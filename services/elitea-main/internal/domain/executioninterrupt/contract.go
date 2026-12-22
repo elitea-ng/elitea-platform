@@ -44,6 +44,10 @@ var (
 	ErrAckConflict = errors.New("execution interrupt ack conflicts with the ledger")
 	// ErrStaleFence is a private call whose claim is not the live one.
 	ErrStaleFence = errors.New("execution interrupt claim fence is not current")
+	// ErrActionNotAllowed is a decision on a card no person decides through
+	// the decision API: an external_condition card (ADR-0045 Amendment 1),
+	// which Main decides and a person continues only through Continue now.
+	ErrActionNotAllowed = errors.New("execution interrupt action is not allowed")
 	// ErrLedgerFault is a stored row that breaks a ledger invariant.
 	ErrLedgerFault = errors.New("execution interrupt ledger invariant broken")
 )
@@ -55,6 +59,10 @@ const (
 	KindHITLNode      Kind = "hitl_node"
 	KindAskUser       Kind = "ask_user"
 	KindDelegatedAuth Kind = "delegated_auth"
+	// KindExternalCondition is a run that waits for an external condition
+	// (ADR-0045 Amendment 1): Main raises and decides it; its only action is
+	// continue, and a person reaches it only through Continue now.
+	KindExternalCondition Kind = "external_condition"
 )
 
 type Action string

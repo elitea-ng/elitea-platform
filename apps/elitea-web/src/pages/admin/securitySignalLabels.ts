@@ -103,6 +103,33 @@ function unknownValue(value: string): string {
   return t('pages.admin.securitySignals.unknownValue', 'Unknown ({{value}})', { value });
 }
 
+/**
+ * The signal types of agentic administration (ADR-0064, taxonomy 1.22.0),
+ * in words. Every other type is shown by its name, as before.
+ */
+function signalTypeLabel(type: string): string | undefined {
+  switch (type) {
+    case 'access.agent_admin_client_authorized':
+      return t('pages.admin.securitySignals.type.agentAdminClientAuthorized', 'A person authorized an administration client');
+    case 'access.agent_admin_refused':
+      return t('pages.admin.securitySignals.type.agentAdminRefused', 'An administration client call was refused');
+    case 'access.agent_admin_critical_applied':
+      return t('pages.admin.securitySignals.type.agentAdminCriticalApplied', 'A critical plan was applied from a client');
+    case 'access.agent_admin_confirmation_declined':
+      return t('pages.admin.securitySignals.type.agentAdminConfirmationDeclined', 'A confirmation was declined');
+    case 'derived.agent_admin_refusal_burst':
+      return t('pages.admin.securitySignals.type.agentAdminRefusalBurst', 'Many refused calls from one person and client');
+    default:
+      return undefined;
+  }
+}
+
+/** The type as the drawer shows it: its label and its name, or its name alone. */
+export function signalTypeText(type: string): string {
+  const label = signalTypeLabel(type);
+  return label === undefined ? type : `${label} (${type})`;
+}
+
 export function severityLabel(severity: string): string {
   switch (severity) {
     case 'critical':

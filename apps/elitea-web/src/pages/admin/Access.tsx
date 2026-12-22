@@ -14,8 +14,6 @@
  *  - Compare: two roles side by side (`./AccessCompare`);
  *  - Tokens: the personal access tokens with administration access
  *    (`./AccessTokens`);
- *  - Break-glass account: the reserved account and the sealed credentials,
- *    for a holder of `access.breakglass.manage` only (`./AccessBreakGlass`);
  *  - Posture: the access posture list (`./AdminAccessPosture`), for a holder
  *    of `access.roles.view`;
  *  - Matrix: the raw permission matrix (`./Roles`), for a holder of
@@ -23,12 +21,16 @@
  *
  * Which tabs show is presentation only, read from the injected permission
  * list; every read is gated by the server. When that list is not the
- * caller's, every tab but Break-glass shows and the server decides: the
- * break-glass list is audited on every read, so it is never read on a guess.
+ * caller's, every tab shows and the server decides.
+ *
+ * The reserved break-glass account and the sealed credentials are on
+ * Security > Break-glass, the one home of break-glass (issue 4200). Access
+ * shows a card that links there, for a stated holder of
+ * `access.breakglass.manage`; the old `?tab=break-glass` address opens it.
  */
 import type { ReactNode } from 'react';
 
-import { useNavigate, useSearch } from '@tanstack/react-router';
+import { Navigate, useNavigate, useSearch } from '@tanstack/react-router';
 
 import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
@@ -41,18 +43,24 @@ import { t } from '@/shared/i18n';
 import { DrawerPage } from '@/shared/ui/settings/DrawerPage';
 
 import { AccessAdministrators } from './AccessAdministrators';
-import { AccessBreakGlass } from './AccessBreakGlass';
+import { AccessBreakGlassCard } from './AccessBreakGlassCard';
 import { AccessCompare } from './AccessCompare';
 import { AccessLegacyPermissions } from './AccessLegacyPermissions';
 import { AccessReviewExport } from './AccessReviewExport';
 import { AccessRoles } from './AccessRoles';
-import { accessTabLabel, accessTabLocation, MATRIX_TAB, showsBreakGlassTab, visibleAccessTabs, type AccessTab } from './accessTabs';
+import { accessTabLabel, accessTabLocation, MATRIX_TAB, visibleAccessTabs, type AccessTab } from './accessTabs';
 import { AccessTokens } from './AccessTokens';
 import { AdminAccessPosture } from './AdminAccessPosture';
 import { AdminViewOnlyNotice, AdminWritable } from './AdminWritable';
 import { ADMIN_ITEM } from './adminItemIds';
 import { useAdminConsole } from './api/adminConsoleApi';
 import { AdminRoles } from './Roles';
+
+/** The value the removed Break-glass tab had in the URL. */
+const BREAK_GLASS_TAB = 'break-glass';
+
+/** Where it moved (typed loosely: the admin route tree is not the generated one). */
+const BREAK_GLASS_PATH: string = '/security/break-glass';
 
 function TabBody({ tab }: { readonly tab: AccessTab }): ReactNode {
   switch (tab) {
@@ -74,8 +82,6 @@ function TabBody({ tab }: { readonly tab: AccessTab }): ReactNode {
       return <AccessCompare />;
     case 'tokens':
       return <AccessTokens />;
-    case 'break-glass':
-      return <AccessBreakGlass />;
     case 'posture':
       return <AdminAccessPosture />;
     case 'matrix':
@@ -127,14 +133,7 @@ function AccessTabs({ tab, visible }: AccessTabsProps): ReactNode {
 function AccessBody({ visible, tab }: { readonly visible: readonly AccessTab[]; readonly tab: AccessTab | undefined }): ReactNode {
   return (
     <>
-      {showsBreakGlassTab(visible) ? null : (
-        <Typography variant="bodySmall" color="role.text" data-testid="admin-access-break-glass-hidden">
-          {t(
-            'pages.admin.access.breakGlassHidden',
-            'The reserved break-glass account and the sealed credentials are shown only to holders of access.breakglass.manage.',
-          )}
-        </Typography>
-      )}
+      <AccessBreakGlassCard />
       {tab === undefined ? (
         <Alert severity="info" data-testid="admin-access-no-tab">
           {t(
@@ -157,6 +156,10 @@ export function AdminAccess(): ReactNode {
   // document opens would otherwise land on another one and read it first.
   const pending = status === 'pending';
   const tab = pending ? undefined : selectedTab(search.tab, visible);
+  // The old tab address: the sealed credentials moved to Break-glass.
+  if (search.tab === BREAK_GLASS_TAB && holdsAction('break_glass_manage') === true) {
+    return <Navigate to={BREAK_GLASS_PATH} replace />;
+  }
   return (
     <AdminWritable itemId={ADMIN_ITEM.access}>
       <DrawerPage sx={{ padding: '1rem 1.5rem', gap: 1.5 }} data-testid="admin-access-page" data-tab={tab ?? ''}>

@@ -23,6 +23,8 @@ import {
 } from '@/shared/api/generated/admin/admin';
 import { unwrapListPage } from '@/shared/api/unwrap';
 
+import { keepWhilePaging } from './keepWhilePaging';
+
 /** The kinds the server serves and filters on. */
 export const TASK_KINDS = ['index', 'agent', 'toolkit', 'execution', 'schedule', 'eval'] as const;
 type TaskKind = (typeof TASK_KINDS)[number];
@@ -55,7 +57,7 @@ export interface AdminTasksPage {
 }
 
 const adminTasksQueryKey = (query: AdminTasksQuery): readonly unknown[] =>
-  ['admin', 'background-jobs', query.kind ?? '', query.status ?? '', query.limit, query.offset];
+  ['admin', 'background-jobs', query.kind ?? '', query.status ?? '', { limit: query.limit, offset: query.offset }];
 
 /**
  * The listing, refetched on an interval.
@@ -85,6 +87,7 @@ export function useAdminTasks(query: AdminTasksQuery, refetchInterval: number | 
         : false;
       return { rows, total, truncated };
     },
+    placeholderData: keepWhilePaging(adminTasksQueryKey(query)),
     refetchInterval,
   });
 }

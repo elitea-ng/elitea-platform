@@ -56,7 +56,7 @@ export const EvalRunResult = zod
       .record(zod.string(), zod.unknown())
       .optional()
       .describe(
-        '`{score, reason}` on success; `{error, raw}` when the judge did not answer in schema. The RAW model text is kept because a judge failure is a prompt problem, and a prompt problem cannot be diagnosed from the word "error".\n',
+        "`{score, reason}` on success; `{error, raw}` when the judge did not answer in schema. The RAW model text is kept because a judge failure is a prompt problem, and a prompt problem cannot be diagnosed from the word \"error\". A result that ended without an answer also carries `limit`: `time`, `steps` or `usage` for a case that ended at its time, step or token and cost limit (nothing failed, and only that case was cut off); `budget` for a model call the gateway refused because the project's or the member's budget is used up (the run stops there); `budget_estimate` for one call refused because its estimated cost did not fit the remaining budget (the run goes on); `case` for a judge call a per-case limit kept from running.\n",
       ),
     evidence: zod
       .record(zod.string(), zod.unknown())

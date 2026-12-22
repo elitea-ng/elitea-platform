@@ -51,7 +51,6 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/audit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	domain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/entitlements"
@@ -266,11 +265,6 @@ func instant(at time.Time) any {
 }
 
 func (a *accessReviewWriter) row(set string, row domain.AccessReviewRow) error {
-	if token, ok := row.(domain.AdminToken); ok && token.AdminAccess == adminaccess.TokenAccessInherit {
-		// The end date the Access listing shows (access_tokens.go).
-		token.InheritEndsOn = adminaccess.InheritEndsOn()
-		row = token
-	}
 	if a.csv != nil {
 		return a.csv.Write(row)
 	}

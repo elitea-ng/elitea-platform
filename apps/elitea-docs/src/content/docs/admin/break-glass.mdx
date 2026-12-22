@@ -51,7 +51,7 @@ Break-glass has two paths. Both end in an elevation of one session, both run out
 
 ## Settings
 
-The **Break-glass** section of **Configuration** holds the policy. Only a holder of `access.breakglass.manage` sees it or changes it. Changing it is a `critical` action: it is refused under an elevation and refused to every personal access token.
+The policy is edited in one place, **Security › Break-glass › Policy**. The **Break-glass** section of **Configuration** keeps its row, and the row opens that page; it has no second form. Only a holder of `access.breakglass.manage` sees the policy or changes it. Changing it is a `critical` action: it is refused under an elevation and refused to every personal access token.
 
 | Setting | Default | Range |
 |---|---|---|
@@ -359,6 +359,9 @@ The table lists every action whose value is not `allow`, reads included (reading
 | `-` | `DELETE /api/v2/admin/native_devices/administration/{deviceID}` | allowed and flagged (`flag`) |
 | `-` | `POST /api/v2/admin/permissions/{scope}/{mode}` | refused (`deny`) |
 | `-` | `PUT /api/v2/admin/permissions/{scope}/{mode}` | refused (`deny`) |
+| `agentic_administration:narrow` | `PUT /api/v2/admin/plugin_config_values/administration/{plugin}` | refused (`deny`) |
+| `agentic_administration:widen` | `PUT /api/v2/admin/plugin_config_values/administration/{plugin}` | refused (`deny`) |
+| `agentic_administration:widen_critical` | `PUT /api/v2/admin/plugin_config_values/administration/{plugin}` | refused (`deny`) |
 | `break_glass` | `PUT /api/v2/admin/plugin_config_values/administration/{plugin}` | refused (`deny`) |
 | `email` | `PUT /api/v2/admin/plugin_config_values/administration/{plugin}` | refused (`deny`) |
 | `maintenance:on` | `PUT /api/v2/admin/plugin_config_values/administration/{plugin}` | allowed and flagged (`flag`) |
@@ -395,6 +398,7 @@ The table lists every action whose value is not `allow`, reads included (reading
 | `-` | `DELETE /api/v2/admin/users/{mode}/{projectID}` | allowed and flagged (`flag`) |
 | `-` | `POST /api/v2/admin/users/{mode}/{projectID}` | allowed and flagged (`flag`) |
 | `-` | `PUT /api/v2/admin/users/{mode}/{projectID}` | allowed and flagged (`flag`) |
+| `-` | `PUT /api/v2/admin/web-providers/{provider}` | allowed and flagged (`flag`) |
 | `-` | `DELETE /api/v2/configurations/configuration/{mode}/{projectID}/{configID}` | allowed and flagged (`flag`) |
 | `-` | `PUT /api/v2/configurations/configuration/{mode}/{projectID}/{configID}` | allowed and flagged (`flag`) |
 | `-` | `DELETE /api/v2/configurations/configuration/{projectID}/{configID}` | allowed and flagged (`flag`) |
@@ -429,6 +433,10 @@ A `critical` action that an elevation may do (for example changing a global prov
 
 This includes writing a guardrail row of the gateway governance (a create, an update of a guardrail or into one, and a delete of one) and deleting a project. For a governance row, the kind of row is read in the transaction of the write, so a write of another kind is not announced.
 
+## The reserved account and the sealed credentials
+
+For a holder of `access.breakglass.manage`, **Security › Break-glass** shows the reserved break-glass account `break-glass@centry.user` and the sealed credentials under it, with the policy below them. The Users page never lists the account, and **Access** shows only a card that links here. Until an operator issues the first unbound credential, the page says the account does not exist yet. Each credential row shows its label, the level of the elevation it starts, the account it signs in as, its state, whether it is split into two halves, and when it was issued, expires and was used or revoked. The page reads the list once each time you open it, so every opening is one audit event; it does not read it again on focus, keeps no copy for a later opening and never refreshes it in the background. For anyone else the page does not show this part and does not read the list.
+
 ## The sealed credential list
 
 The console reads the sealed credentials with `GET /api/v2/admin/access/sealed_credentials`, for a holder of `access.breakglass.manage`. Issuing and revoking a credential stay operator commands (see the [runbook](/deployment/break-glass-runbook#sealed-credentials)); there is no route for either.
@@ -451,8 +459,8 @@ The [access posture](/admin/users-and-roles#access-posture) (`GET /api/v2/admin/
 
 | Id | Severity | Needs attention when | How to clear it |
 | --- | --- | --- | --- |
-| `no_emergency_path` | `fail` | Single sign-on is the only way to sign in, and no usable sealed credential of the level `super_admin` exists. Single sign-on is the only way in when the Form sign-in routes are not served: Main started with the single sign-on plane (which then owns `/auth`, even if its last provider was disabled later), or an identity provider is configured and Form sign-in is off. When a provider is configured but Main started without the single sign-on plane, the sealed sign-in page is not served either, so the check fails until Main restarts, even with a credential. A credential counts only if it is unused, not revoked and not expired, and its person (or the reserved account) still exists and is not suspended. An `admin`-level credential cannot repair identity trust, so it does not count. Until the sunset date, an `inherit` token of a global administrator can also repair a provider; the check does not count it. | Issue a credential from the main workload with `elitea-main break-glass issue --level super_admin` (see the [runbook](/deployment/break-glass-runbook#sealed-credentials)). |
-| `break_glass_approval_off` | `fail` | Approval is off, or a switch-off is scheduled and its delay has not passed yet. The text gives the time it takes effect. | Switch approval on in **Configuration › Break-glass**. This also cancels a scheduled switch-off. |
+| `no_emergency_path` | `fail` | Single sign-on is the only way to sign in, and no usable sealed credential of the level `super_admin` exists. Single sign-on is the only way in when the Form sign-in routes are not served: Main started with the single sign-on plane (which then owns `/auth`, even if its last provider was disabled later), or an identity provider is configured and Form sign-in is off. When a provider is configured but Main started without the single sign-on plane, the sealed sign-in page is not served either, so the check fails until Main restarts, even with a credential. A credential counts only if it is unused, not revoked and not expired, and its person (or the reserved account) still exists and is not suspended. An `admin`-level credential cannot repair identity trust, so it does not count. Since 2026-12-20 no token can repair a provider, so a sealed credential is the only way back in when single sign-on fails. | Issue a credential from the main workload with `elitea-main break-glass issue --level super_admin` (see the [runbook](/deployment/break-glass-runbook#sealed-credentials)). |
+| `break_glass_approval_off` | `fail` | Approval is off, or a switch-off is scheduled and its delay has not passed yet. The text gives the time it takes effect. | Switch approval on in **Security › Break-glass**. This also cancels a scheduled switch-off. |
 | `sealed_without_trusted_proxies` | `fail` | A sealed credential can be used and the trusted proxy list (`global.trustedProxyCidrs`) is empty. Behind an ingress, every request then has the ingress's address, so the attempt limit of the sealed sign-in page is one bucket for everyone. Failed attempts from anywhere can lock the operator out of the page on the day it is needed. | Set `global.trustedProxyCidrs` to the addresses of your ingress. |
 | `sealed_credential_expired` | `fail` | An unused, unrevoked credential is past its expiry. It is no emergency path any more. The text gives the revoke command of each one. | Revoke it with `elitea-main break-glass revoke <id>`, destroy its envelope, and issue a replacement if it was an emergency path. |
 | `no_notice_channel` | `fail` | No mailer and no notice webhook are configured, so nobody is told when break-glass is used. | Configure outbound e-mail, or the [notice webhook](#who-is-told) `main.breakGlass.noticeWebhook`, or both. |

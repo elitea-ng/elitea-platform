@@ -19,8 +19,8 @@ true on 2026-08-18 (a113ad2b). The web path now POSTs first and subscribes to
 `events_url` (useChatStreamTransport.ts); the socket is only a fallback, and a
 no-op socket client is therefore expected, not a defect.
 
-It authenticates with a PAT minted from the deployment's own signing key rather
-than driving an OIDC login, because the whole point is to run without a browser.
+It authenticates with the v2 PAT the caller passes (`standalone-stack.sh` rebuilds
+the bearer of the seeded row, lib/seed-pat.sh) rather than driving an OIDC login, because the whole point is to run without a browser.
 
 Exit codes: 0 pass, 1 fail, 2 skipped (a precondition the stack owner must seed),
 3 blocked by a filed platform gap (the path is reached and the platform refuses).
@@ -29,9 +29,6 @@ Exit codes: 0 pass, 1 fail, 2 skipped (a precondition the stack owner must seed)
 from __future__ import annotations
 
 import argparse
-import base64
-import hashlib
-import hmac
 import json
 import pathlib
 import ssl
@@ -76,21 +73,6 @@ class Blocked(Exception):
     path WAS exercised — the refusal is a real answer from the platform, not a
     missing precondition.
     """
-
-
-def mint_pat(uuid: str, signing_key: bytes) -> str:
-    """Rebuild the current-baseline HS512 bearer for an existing active PAT.
-
-    Mirrors authsvc.SignBaselinePAT: claims are exactly {uuid, expires}, and the
-    key is the same auth-pat-signing-key elitea-main validates with.
-    """
-    def segment(raw: bytes) -> str:
-        return base64.urlsafe_b64encode(raw).rstrip(b"=").decode()
-
-    header = segment(json.dumps({"alg": "HS512", "typ": "JWT"}, separators=(",", ":")).encode())
-    payload = segment(json.dumps({"uuid": uuid, "expires": None}, separators=(",", ":")).encode())
-    signature = segment(hmac.new(signing_key, f"{header}.{payload}".encode(), hashlib.sha512).digest())
-    return f"{header}.{payload}.{signature}"
 
 
 class Client:
@@ -274,8 +256,7 @@ def assert_persisted(client: Client, project: int, conversation: str, expected: 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--base-url", required=True)
-    parser.add_argument("--pat-uuid", required=True)
-    parser.add_argument("--signing-key", required=True, type=pathlib.Path)
+    parser.add_argument("--token", required=True, help="A v2 PAT (elitea_pat_<id>_<secret>), verbatim.")
     parser.add_argument("--user-id", required=True, type=int)
     parser.add_argument("--project", type=int, default=1)
     parser.add_argument("--model", default="vllm/E2E-MOCK-MODEL")
@@ -290,7 +271,7 @@ def main() -> int:
     # Deterministic but unique per run: the mock echoes it back, so finding it in
     # the stream proves this run produced it rather than a leftover message.
     prompt = f"chat smoke {int(time.time())}"
-    client = Client(args.base_url, mint_pat(args.pat_uuid, args.signing_key.read_bytes()), args.ca)
+    client = Client(args.base_url, args.token, args.ca)
 
     try:
         conversation_id, conversation = create_conversation(client, args.project)

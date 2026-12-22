@@ -37,7 +37,7 @@ func (w withoutFile) ReadDir(name string) ([]fs.DirEntry, error) {
 	}
 	kept := entries[:0:0]
 	for _, entry := range entries {
-		if entry.Name() != w.hidden {
+		if entry.Name() != w.hidden && entry.Name() != legacyRemovalFile {
 			kept = append(kept, entry)
 		}
 	}

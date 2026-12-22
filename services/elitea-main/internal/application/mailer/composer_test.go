@@ -178,9 +178,6 @@ func accessNotice(kind adminaccess.NoticeKind) adminaccess.Notice {
 		notice.ActorName = "Ada"
 	case adminaccess.NoticeReviewUnauthorized:
 		notice.ActorName = "Auditor"
-	case adminaccess.NoticeInheritToken:
-		notice = adminaccess.Notice{ID: uuid.New(), Kind: kind, RecipientEmail: "owner@example.com",
-			Tokens: []adminaccess.NoticeToken{{ID: 1, Name: "ci <deploy>"}, {ID: 2}}, EndsOn: "2027-03-01"}
 	}
 	return notice
 }
@@ -188,8 +185,7 @@ func accessNotice(kind adminaccess.NoticeKind) adminaccess.Notice {
 // Each access notice renders in HTML and text under the brand view: the
 // brand colour and product name are in it, user values are escaped, the
 // subject carries no reason text, and the request links to its approval
-// page under the public origin the sender built it from (ADR-0059 R2.5a,
-// R3.15b).
+// page under the public origin the sender built it from (ADR-0059 R2.5a).
 func TestAccessNoticesRenderWithTheBrandView(t *testing.T) {
 	composer, err := New(Config{Transport: &recordingTransport{}, Brand: brandStub{brandedPack()},
 		PublicBaseURL: "https://ai.acme.example/"})
@@ -197,8 +193,8 @@ func TestAccessNoticesRenderWithTheBrandView(t *testing.T) {
 		t.Fatalf("New: %v", err)
 	}
 	kinds := AccessNoticeKinds()
-	if len(kinds) != 7 {
-		t.Fatalf("kinds = %v, want the six elevation kinds and the inherit token notice", kinds)
+	if len(kinds) != 6 {
+		t.Fatalf("kinds = %v, want the six elevation kinds", kinds)
 	}
 	for _, kind := range kinds {
 		t.Run(string(kind), func(t *testing.T) {
@@ -220,14 +216,6 @@ func TestAccessNoticesRenderWithTheBrandView(t *testing.T) {
 			}
 			if strings.TrimSpace(text) == "" || strings.Contains(text, "&lt;") {
 				t.Errorf("text = %q", text)
-			}
-			if kind == adminaccess.NoticeInheritToken {
-				for _, want := range []string{"2027-03-01", "ci <deploy>", "(unnamed)", "https://ai.acme.example/settings/tokens"} {
-					if !strings.Contains(text, want) {
-						t.Errorf("text lacks %q:\n%s", want, text)
-					}
-				}
-				return
 			}
 			for _, want := range []string{"Grace <Ops>", "Reason code: incident", "Reason: the provider is down",
 				"2026-11-25 12:30 UTC"} {

@@ -267,7 +267,7 @@ func (g *CodeWorkspaceGitHub) githubWorkspaceAuthorization(ctx context.Context, 
 	owner, name, _ := strings.Cut(repository, "/")
 	var current githubapp.Token
 	mint := func(ctx context.Context) error {
-		minted, err := githubapp.MintInstallationToken(ctx, g.client, base, appID, privateKey, owner, name, time.Now())
+		minted, err := githubapp.MintInstallationToken(ctx, g.client, base, appID, privateKey, owner, name, nil, time.Now())
 		switch {
 		case err == nil:
 		case errors.Is(err, githubapp.ErrUnavailable):

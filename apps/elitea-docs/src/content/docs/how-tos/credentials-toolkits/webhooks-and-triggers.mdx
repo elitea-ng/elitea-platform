@@ -95,7 +95,7 @@ If the save is refused, the app shows the reason on the field. A thread that you
 
 The save checks three things. The conversation must be in this project, you must be a participant of it (else `404 thread_not_found`), and it must have been sent to the cloud at least once (else `422 not_handed_off`). When credential governance is on, a governed run is bound to the version, so the thread's next turn must address an agent at that version. A model thread, or an agent at another version, is refused with `422 thread_not_governable`. If the thread's participant changes after the save, the occurrence records `skipped_mandate_scope`, and the security audit records `MANDATE_SCOPE_MISMATCH`. A mandate's `schedule.input` scope covers the `prompt` of a thread schedule, not its `input`, both when an administrator attaches the mandate and at each occurrence.
 
-A `target_kind` that the row cannot hold is refused with `400`. A schedule takes `pipeline` or `workspace_thread`. A trigger takes `workspace_thread` or the version's own kind (`pipeline` or `agent`). A GitHub or GitLab trigger with a thread target admits only push and pull or merge request events, as an agent trigger does, unless you set `events`.
+A `target_kind` that the row cannot hold is refused with `400`. A schedule takes `pipeline` or `workspace_thread`. A trigger takes `workspace_thread`, `external_condition_recheck` (see [Make a wait for CI end sooner](#make-a-wait-for-ci-end-sooner)) or the version's own kind (`pipeline` or `agent`). A GitHub or GitLab trigger with a thread target admits only push and pull or merge request events, as an agent trigger does, unless you set `events`.
 
 A save that does not name `target_kind` keeps the stored thread. It checks the thread again only when it sets `active` to true. So you can pause a schedule whose thread was erased. The schedule or the trigger stays on its pipeline or agent version: the version keeps the setting, the people who can change it, and its mandate. The version does not run.
 
@@ -143,6 +143,34 @@ What each part does:
 - **Cost.** GitHub sends a `workflow_run` delivery when a run is requested, when it starts and when it completes, for every workflow of the repository. Each delivery that the filter admits starts a run, even one that the agent ends at once. An agent trigger starts at most 30 runs in 10 minutes, and has at most 4 runs that still stream. A delivery past either limit is answered `429` with `Retry-After`, and GitHub does not send it again by itself.
 
 The run writes its answer in its own conversation. The trigger's `last_run_conversation_uuid` names it.
+
+<Note>
+You do not need this recipe for an agent that waits for CI. An agent with the GitHub toolkit's **Wait for CI** tool pauses and continues by itself, because Elitea checks GitHub on its own, with outbound calls only. A webhook here wakes a new run for each delivery and costs a model call per delivery. Use it only for work that is not a wait on a run that Elitea already holds.
+</Note>
+
+### Make a wait for CI end sooner
+
+This is optional, and it works only where GitHub can reach Elitea. A run that waits for CI continues when Elitea's own check of GitHub finds CI done, which can be up to five minutes after CI ends. A webhook can make that check happen at once. It never continues a run. It only moves the next check of the waiting runs of that repository and commit to now, at most once per 30 seconds for each commit, and the check reads GitHub with the toolkit's own credential and decides. A webhook that claims `success` while GitHub says pending changes nothing. If it is off, or GitHub cannot reach Elitea, the runs continue at the next scheduled check.
+
+1. An administrator turns on **Waits for CI: Webhook Re-check** in **Configuration › Approvals**. It is off by default; while it is off, the events are accepted and ignored.
+2. Create a trigger of the re-check kind on an agent or pipeline version in the project that has no trigger yet (the version only anchors the trigger; it does not run). A version has one trigger, so a create that would replace a trigger of another kind is refused with `409`; revoke the old one first. It is GitHub-signed only: a bearer secret is refused.
+
+   ```http
+   POST /api/v2/pipeline_triggers/prompt_lib/{project_id}/{version_id}
+   Content-Type: application/json
+
+   { "type": "github", "target_kind": "external_condition_recheck" }
+   ```
+
+   `events` is optional and takes any of `check_suite`, `check_run`, `workflow_run` and `status`; by default it is all four. Rotating the trigger with no body keeps the kind.
+3. In the GitHub repository, add a webhook as in the recipe above, with **Payload URL** `secret_url`, **Content type** `application/json` and the secret. Select **Check suites** (or the other three events you chose).
+
+What it does and does not do:
+
+- It reads only the repository's full name and the commit SHA of the event. Nothing else of the payload is read or stored.
+- It starts no run, and it matches only waiting runs of the trigger's own project.
+- A repeated delivery (the same signed body) is answered and does nothing a second time. A trigger accepts at most 120 deliveries a minute on each replica; a delivery past that is answered `429` with `Retry-After`, and GitHub does not send it again by itself.
+- A delivery that names no repository and commit, or an event the trigger does not take, is answered `204`.
 
 ## Webhooks
 

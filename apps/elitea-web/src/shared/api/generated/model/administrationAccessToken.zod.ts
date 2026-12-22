@@ -52,16 +52,8 @@ export const AdministrationAccessToken = zod
       .describe("Null means the token never expires."),
     admin_access: zod
       .string()
-      .describe("`scoped` or `inherit`: a `none` token is not listed."),
-    admin_scopes: zod
-      .array(zod.string())
-      .describe("The scopes of a `scoped` token; empty for `inherit`."),
-    inherit_ends_on: zod.iso
-      .date()
-      .optional()
-      .describe(
-        "The date an `inherit` token ends: the later of the sunset date and 30 days after its owner's notice was delivered (the sunset date until then). Absent while the sunset date is not set.\n",
-      ),
+      .describe("Always `scoped`: a `none` token is not listed."),
+    admin_scopes: zod.array(zod.string()).describe("The scopes of the token."),
     owner_id: zod.int(),
     owner_name: zod.string(),
     owner_email: zod.string(),

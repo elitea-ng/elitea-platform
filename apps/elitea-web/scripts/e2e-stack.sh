@@ -503,13 +503,31 @@ CROSS JOIN (VALUES
     -- had no route at all.
     ('admin.moderation'),
     ('admin.moderation.edit'),
-    -- Unit A14, Configuration. `runtime.plugins` is the SINGLE permission every
-    -- legacy handler in that set declares — schemas, values, suggestions,
-    -- restart, maintenance and all four runtime_* endpoints — and the legacy
-    -- runtime registers its recommended roles as super_admin only. Without this
-    -- row the page renders a 403 for the section list, which a journey must be
-    -- able to tell apart from an unwired route.
-    ('runtime.plugins'),
+    -- Unit A14, Configuration. The legacy runtime declared ONE permission for
+    -- every handler in that set, which ADR-0059 R4.7 removed: the narrow names
+    -- that replaced it open the schemas, values, suggestions, restart,
+    -- maintenance and the runtime_* endpoints. Without these rows the page
+    -- renders a 403 for the section list, which a journey must be able to tell
+    -- apart from an unwired route.
+    ('platform.config.view'),
+    ('platform.config.manage'),
+    ('platform.email.manage'),
+    ('platform.maintenance.manage'),
+    ('platform.operations.view'),
+    ('platform.operations.manage'),
+    ('mcp.catalogue.manage'),
+    ('identity.sso.view'),
+    ('identity.sso.settings.manage'),
+    ('entitlements.export.manage'),
+    ('agents.governance.view'),
+    ('agents.governance.manage'),
+    ('llm.catalogue.view'),
+    ('llm.catalogue.manage'),
+    ('llm.policy.view'),
+    ('llm.policy.manage'),
+    ('llm.guardrails.manage'),
+    ('llm.usage.view'),
+    ('llm.alerts.manage'),
     -- Unit A14, Service Descriptors. Both routes answer 501 — this platform has
     -- no provider hub — and the gate runs BEFORE the refusal, so without these
     -- rows the page would render a 403 and the journey could not tell "the
@@ -1489,12 +1507,14 @@ ON CONFLICT (user_id) DO NOTHING;
 -- p_1.configuration: one mock model config so the personal-token create button is
 -- enabled (tokens.tsx: isAddButtonDisabled = configurations.length === 0). This
 -- row is the CREDENTIAL, section='models', which is what
--- /configurations/configurations/{id}?section=models lists.
+-- /configurations/configurations/{id}?section=models lists. The key is empty:
+-- nothing calls this mock, and a seeded row must hold no plain-text key
+-- (issue 3720).
 INSERT INTO p_1.configuration
     (project_id, elitea_title, type, section, data, meta, shared, status_ok, source, created_at, updated_at)
 VALUES
     (1, 'e2e-mock-model', 'azure_open_ai', 'models',
-     '{"api_key":"e2e-mock-key","api_base":"http://localhost/mock","api_version":"2024-02-01","model":"gpt-4o"}',
+     '{"api_key":"","api_base":"http://localhost/mock","api_version":"2024-02-01","model":"gpt-4o"}',
      '{}', false, true, 'user', NOW(), NOW())
 ON CONFLICT (elitea_title) DO UPDATE SET section = EXCLUDED.section, updated_at = NOW();
 

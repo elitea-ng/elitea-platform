@@ -82,12 +82,10 @@ package admin
 // ## Authorisation
 //
 // The administration routes are gated in internal/api/router.go on
-// RequireConfigurationAccess: `runtime.plugins`, which is the permission every
-// legacy handler in this set declares
-// (`@auth.decorators.check_api(["runtime.plugins"])`), or any narrow name a
-// section declares (ADR-0059 R0.5). The section itself is decided here,
-// because the permission depends on the SECTION and route middleware cannot
-// see it: config_section_access.go states the two paths.
+// RequireConfigurationAccess: any narrow name a section declares (ADR-0059
+// R0.5; the legacy runtime.plugins left with R4.7). The section itself is
+// decided here, because the permission depends on the SECTION and route
+// middleware cannot see it: config_section_access.go states the rule.
 //
 // The `prompt_lib` read is deliberately ungated beyond authentication, matching
 // the legacy `PromptLibAPI`: the Help Center is a page for every user, and its
@@ -102,9 +100,11 @@ package admin
 // administration requests. These handlers take the mode as a Go value.
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"sort"
@@ -112,6 +112,8 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agenticadmin"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/platformconfig"
@@ -361,6 +363,12 @@ func (h *Handler) AdministrationPluginConfigValuesSave(w http.ResponseWriter, r 
 		writeJSON(w, http.StatusBadRequest, map[string]any{"error": reason})
 		return
 	}
+	// The agentic administration limits: never above their ceilings (ADR-0064
+	// section 9).
+	if reason := validateAgenticAdministrationValues(section.id, body.Values); reason != "" {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"error": reason})
+		return
+	}
 	// The agents ceilings' range and tool keys (ADR-0050 decision 3).
 	if reason := validateAgentToolsValues(section.id, body.Values); reason != "" {
 		writeJSON(w, http.StatusBadRequest, map[string]any{"error": reason})
@@ -407,6 +415,12 @@ func (h *Handler) AdministrationPluginConfigValuesSave(w http.ResponseWriter, r 
 	}
 
 	if err := h.storeSectionValues(r, section.id, body.Values, author, beforeWrite); err != nil {
+		if errors.Is(err, errAgenticReasonRequired) {
+			writeJSON(w, http.StatusBadRequest, map[string]any{
+				"error": "this administration action needs a reason_code", "code": adminaccess.CodeReasonRequired,
+			})
+			return
+		}
 		if errors.Is(err, errBreakGlassApprovalOffForbidden) || errors.Is(err, errBreakGlassDelayShortenForbidden) ||
 			errors.Is(err, errBreakGlassFormAdminOffForbidden) {
 			writeJSON(w, http.StatusForbidden, map[string]any{"error": err.Error()})
@@ -487,8 +501,7 @@ func findConfigSection(id string) (configSection, bool) {
 // resolveWritableSection answers 404 for a section that does not exist, 501 with
 // the section's own declared reason for one this platform cannot serve, and 403
 // when the caller passes on neither path of config_section_access.go: the
-// section's narrow permission for the verb (write for a PUT), or the legacy
-// runtime.plugins and the section's `required_permission`.
+// section's narrow permission for the verb (write for a PUT).
 //
 // The 501 is the correction that matters. Before this unit both verbs answered
 // 200 for every section — the GET with schema defaults, the PUT with an empty
@@ -514,32 +527,6 @@ func (h *Handler) resolveWritableSection(w http.ResponseWriter, r *http.Request,
 		return configSection{}, false
 	}
 	return section, true
-}
-
-// hasAdministrationPermission fails CLOSED when no resolver is wired: a section
-// that declares a permission is a section whose contents are privileged, and
-// answering it unchecked because a dependency is missing is how implicit-admin
-// bugs get shipped.
-func (h *Handler) hasAdministrationPermission(r *http.Request, permission string) bool {
-	if h.resolver == nil {
-		return false
-	}
-	principal, ok := auth.UserFromContext(r.Context())
-	if !ok {
-		return false
-	}
-	resolution, err := h.resolver.ResolvePermissions(
-		r.Context(), principal, auth.PermissionModeAdministration, "",
-	)
-	if err != nil {
-		return false
-	}
-	for _, granted := range resolution.Permissions {
-		if granted == permission {
-			return true
-		}
-	}
-	return false
 }
 
 // ---------------------------------------------------------------------------
@@ -676,6 +663,19 @@ func (h *Handler) storeSectionValues(
 		return err
 	}
 
+	// The agentic_administration section as stored before the save: its audit
+	// event says what the save widened, and a kill switch turned off runs the
+	// subscribers once the save has committed.
+	agenticPrior, err := readAgenticAdministrationPriorTx(ctx, tx, section)
+	if err != nil {
+		return err
+	}
+	// A save that widens needs a reason code (ADR-0059 decision 6): the
+	// middleware cannot tell without the stored row, so it is asked here.
+	if err := requireAgenticReason(ctx, section, agenticPrior, values); err != nil {
+		return err
+	}
+
 	// Sorted so the statement order is deterministic — two admins saving the
 	// same section concurrently take row locks in the same order and cannot
 	// deadlock against each other.
@@ -726,7 +726,22 @@ func (h *Handler) storeSectionValues(
 	if err := recordShareLinksTx(ctx, tx, section, shareLinksPrior, values, author); err != nil {
 		return err
 	}
-	return tx.Commit(ctx)
+	// Every agentic_administration save is one config.changed event; a
+	// widening one raises platform.control_disabled (ADR-0064 section 9).
+	if err := recordAgenticAdministrationTx(ctx, tx, section, agenticPrior, values, author); err != nil {
+		return err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return err
+	}
+	if section == agenticadmin.Section {
+		// The surface reads the section on every call, so it is closed at the
+		// next call whatever a subscriber does; the subscribers are the
+		// cleanup and never fail a save that has committed.
+		_ = agenticadmin.NotifyNarrowed(context.WithoutCancel(ctx),
+			agenticadmin.NarrowingOfSave(agenticPrior, values), slog.Default())
+	}
+	return nil
 }
 
 // ---------------------------------------------------------------------------

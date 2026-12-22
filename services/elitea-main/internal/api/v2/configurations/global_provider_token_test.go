@@ -68,14 +68,14 @@ func TestGlobalProviderChangesWithoutAStoredRowNameEveryKey(t *testing.T) {
 	}
 }
 
-// The rewrite refuses an inherit token the route outcome, and lets it make a
+// The rewrite refuses a scoped token the route outcome, and lets it make a
 // settings change.
 func TestTheRewriteAppliesTheTokenRule(t *testing.T) {
 	token := func(body string) (*httptest.ResponseRecorder, bool) {
 		recorder := httptest.NewRecorder()
 		request := providerRequest(http.MethodPut, "/7", body)
 		request = request.WithContext(adminaccess.ContextWithTokenCaller(request.Context(),
-			adminaccess.TokenCaller{Access: adminaccess.TokenAccessInherit, StandingGlobalAdmin: true}))
+			adminaccess.TokenCaller{Access: adminaccess.TokenAccessScoped}))
 		_, ok := providerHandler().rewriteGlobalProviderBody(recorder, request, false)
 		return recorder, ok
 	}

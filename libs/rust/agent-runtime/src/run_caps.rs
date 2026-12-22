@@ -28,7 +28,10 @@
 //!   | every index toolkit | `search_index` | documents returned |
 //!
 //! Counters are per execution: a continuation after a pause is a new
-//! execution and starts at zero.
+//! execution and starts at zero. The one exception is a `condition_resume`
+//! (ADR-0045 Amendment 1, A1.2): a run that waited for an external condition
+//! continues the parked run's counters, so a wait cannot reset the caps
+//! ([`RunCapsMeter::carried`]).
 
 use std::future::Future;
 use std::sync::Arc;
@@ -171,6 +174,33 @@ impl RunCapsMeter {
             records_read: AtomicU64::new(0),
             tripped: AtomicU8::new(0),
         })
+    }
+
+    /// A meter that continues a parked run's counters (a `condition_resume`,
+    /// ADR-0045 Amendment 1, A1.2): `used` is what the run had spent when it
+    /// paused. A carried count that already reached its cap does not latch
+    /// the cap here; the first charge of that kind is refused and trips it,
+    /// exactly as it would have in the parked run.
+    #[must_use]
+    pub fn carried(limits: RunCapLimits, used: crate::request::RunCapsCarried) -> Arc<Self> {
+        Arc::new(Self {
+            limits,
+            tool_calls: AtomicU32::new(used.tool_calls),
+            model_turns: AtomicU32::new(used.model_turns),
+            records_read: AtomicU64::new(used.records_read),
+            tripped: AtomicU8::new(0),
+        })
+    }
+
+    /// The counters as they stand: what a run that pauses on an external
+    /// condition hands to its `condition_resume`.
+    #[must_use]
+    pub fn snapshot(&self) -> crate::request::RunCapsCarried {
+        crate::request::RunCapsCarried {
+            tool_calls: self.tool_calls(),
+            model_turns: self.model_turns(),
+            records_read: self.records_read(),
+        }
     }
 
     #[must_use]

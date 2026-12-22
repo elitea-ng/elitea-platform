@@ -5,6 +5,7 @@ import userEvent from '@testing-library/user-event';
 import { HttpResponse, http } from 'msw';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
+import type { EvalRunResult, EvalScorecard } from '@/shared/api/generated/model';
 import { configureGeneratedClient, resetGeneratedClient } from '@/shared/api/generated/mutator';
 import { server } from '@/test/setup';
 
@@ -44,6 +45,55 @@ const proposal = {
     },
   ],
 };
+
+/** Two of three cases missed: case 11 on both dimensions, case 12 on one. Case 13 met both. */
+const scorecard = {
+  run: {
+    id: '9',
+    dataset_id: '5',
+    application_id: 42,
+    status: 'finished',
+    execution_mode: 'predict_blocking',
+    progress: { done: 3, total: 3 },
+    headline_score: 40,
+    snapshot: {
+      dimensions: { '3': { name: 'Helpfulness' }, '4': { name: 'English' } },
+      bindings: [
+        { dimension_id: '3', engine: 'ai', target: 4, target_operator: '>=' },
+        { dimension_id: '4', engine: 'ai', target: 1, target_operator: '>=' },
+      ],
+    },
+  },
+  results: [
+    result('r1', '11', '3', { native_score: 2, normalized_score: 25, target_met: false }),
+    result('r2', '11', '4', { native_score: 0, normalized_score: 0, target_met: false }),
+    result('r3', '12', '3', { native_score: 5, normalized_score: 100, target_met: true }),
+    result('r4', '12', '4', { native_score: 0, normalized_score: 0, target_met: false }),
+    result('r5', '13', '3', { native_score: 5, normalized_score: 100, target_met: true }),
+    result('r6', '13', '4', { native_score: 1, normalized_score: 100, target_met: true }),
+  ],
+  headline_score: 40,
+  total: 6,
+  offset: 0,
+  unavailable: [],
+} satisfies EvalScorecard;
+
+function result(
+  id: string,
+  caseId: string,
+  dimensionId: string,
+  score: Pick<EvalRunResult, 'native_score' | 'normalized_score' | 'target_met'>,
+): EvalRunResult {
+  return {
+    id,
+    run_id: '9',
+    dataset_case_id: caseId,
+    dimension_id: dimensionId,
+    status: 'ok',
+    evidence: { input: `question of case ${caseId}` },
+    ...score,
+  };
+}
 
 interface Recorded {
   versions: Record<string, unknown>[];
@@ -150,7 +200,7 @@ async function openWizard(user: ReturnType<typeof userEvent.setup>): Promise<voi
 }
 
 async function toReview(user: ReturnType<typeof userEvent.setup>): Promise<void> {
-  for (let step = 0; step < 3; step += 1) {
+  for (let step = 0; step < 4; step += 1) {
     await user.click(await screen.findByTestId('enhance-next'));
   }
 }
@@ -162,11 +212,12 @@ describe('EnhanceWizard', () => {
   it('walks the three proposals and saves each accepted fix through its own route', async () => {
     const recorded = mockServer();
     const user = userEvent.setup();
-    renderWithEvaluationProviders(<EnhanceWithAi projectId="1" runId="9" />);
+    renderWithEvaluationProviders(<EnhanceWithAi projectId="1" scorecard={scorecard} />);
     await openWizard(user);
 
     expect(await screen.findByTestId('enhance-summary')).toHaveTextContent('The agent answers vaguely.');
-    // Step 1: the patch is shown against the PINNED version's instructions.
+    await user.click(screen.getByTestId('enhance-next'));
+    // Step 2: the patch is shown against the PINNED version's instructions.
     expect(await screen.findByTestId('enhance-instruction-diff')).toHaveTextContent('and concrete');
     await user.click(screen.getByTestId('enhance-next'));
     expect(screen.getByTestId('enhance-dimension-3')).toHaveTextContent('New target: >= 3');
@@ -211,9 +262,11 @@ describe('EnhanceWizard', () => {
   it('saves only what is still ticked', async () => {
     const recorded = mockServer();
     const user = userEvent.setup();
-    renderWithEvaluationProviders(<EnhanceWithAi projectId="1" runId="9" />);
+    renderWithEvaluationProviders(<EnhanceWithAi projectId="1" scorecard={scorecard} />);
     await openWizard(user);
 
+    await screen.findByTestId('enhance-summary');
+    await user.click(screen.getByTestId('enhance-next'));
     await user.click(await screen.findByRole('checkbox', { name: /Create a draft version/ }));
     await user.click(screen.getByTestId('enhance-next'));
     await user.click(screen.getByTestId('enhance-next'));
@@ -229,7 +282,7 @@ describe('EnhanceWizard', () => {
   it('reports a refused instruction patch and still saves the others', async () => {
     const recorded = mockServer({ versionStatus: 403 });
     const user = userEvent.setup();
-    renderWithEvaluationProviders(<EnhanceWithAi projectId="1" runId="9" />);
+    renderWithEvaluationProviders(<EnhanceWithAi projectId="1" scorecard={scorecard} />);
     await openWizard(user);
     await screen.findByTestId('enhance-summary');
     await toReview(user);
@@ -254,7 +307,7 @@ describe('EnhanceWizard', () => {
     };
     renderWithEvaluationProviders(
       <RequestPublishSlot.Provider value={renderRequestPublish}>
-        <EnhanceWithAi projectId="1" runId="9" />
+        <EnhanceWithAi projectId="1" scorecard={scorecard} />
       </RequestPublishSlot.Provider>,
     );
     await openWizard(user);
@@ -272,7 +325,7 @@ describe('EnhanceWizard', () => {
   it('offers no publish step when the page supplies no change request dialog', async () => {
     const recorded = mockServer();
     const user = userEvent.setup();
-    renderWithEvaluationProviders(<EnhanceWithAi projectId="1" runId="9" />);
+    renderWithEvaluationProviders(<EnhanceWithAi projectId="1" scorecard={scorecard} />);
     await openWizard(user);
     await screen.findByTestId('enhance-summary');
     await toReview(user);
@@ -293,7 +346,7 @@ describe('EnhanceWizard', () => {
       ),
     );
     const user = userEvent.setup();
-    renderWithEvaluationProviders(<EnhanceWithAi projectId="1" runId="9" />);
+    renderWithEvaluationProviders(<EnhanceWithAi projectId="1" scorecard={scorecard} />);
     await openWizard(user);
     expect(await screen.findByTestId('enhance-error')).toHaveTextContent('nothing to enhance');
     expect(screen.getByTestId('enhance-next')).toBeDisabled();
@@ -303,7 +356,7 @@ describe('EnhanceWizard', () => {
   it('retries only the fixes that failed', async () => {
     const recorded = mockServer({ failFirstVersion: true });
     const user = userEvent.setup();
-    renderWithEvaluationProviders(<EnhanceWithAi projectId="1" runId="9" />);
+    renderWithEvaluationProviders(<EnhanceWithAi projectId="1" scorecard={scorecard} />);
     await openWizard(user);
     await screen.findByTestId('enhance-summary');
     await toReview(user);
@@ -331,7 +384,7 @@ describe('EnhanceWizard', () => {
     const user = userEvent.setup();
     renderWithEvaluationProviders(
       <StrictMode>
-        <EnhanceWithAi projectId="1" runId="9" />
+        <EnhanceWithAi projectId="1" scorecard={scorecard} />
       </StrictMode>,
     );
     expect(recorded.enhanceCalls).toBe(0);
@@ -349,8 +402,10 @@ describe('EnhanceWizard', () => {
       },
     });
     const user = userEvent.setup();
-    renderWithEvaluationProviders(<EnhanceWithAi projectId="1" runId="9" />);
+    renderWithEvaluationProviders(<EnhanceWithAi projectId="1" scorecard={scorecard} />);
     await openWizard(user);
+    await screen.findByTestId('enhance-summary');
+    await user.click(screen.getByTestId('enhance-next'));
     expect(await screen.findByTestId('enhance-nothing')).toHaveTextContent('longer than 24000 characters');
   });
 
@@ -362,11 +417,96 @@ describe('EnhanceWizard', () => {
       },
     });
     const user = userEvent.setup();
-    renderWithEvaluationProviders(<EnhanceWithAi projectId="1" runId="9" />);
+    renderWithEvaluationProviders(<EnhanceWithAi projectId="1" scorecard={scorecard} />);
     await openWizard(user);
     await screen.findByTestId('enhance-summary');
     await user.click(screen.getByTestId('enhance-next'));
+    await user.click(screen.getByTestId('enhance-next'));
     expect(screen.getByTestId('enhance-run-target-3')).toHaveTextContent('judged against >= 4');
     expect(screen.getByTestId('enhance-run-target-3')).toHaveTextContent('default target');
+  });
+
+  // Issue 4158: the wizard starts with what the run missed.
+  it('starts at Analysis with the coverage figures and every missed result', async () => {
+    mockServer();
+    const user = userEvent.setup();
+    renderWithEvaluationProviders(<EnhanceWithAi projectId="1" scorecard={scorecard} />);
+    await openWizard(user);
+    await screen.findByTestId('enhance-summary');
+
+    expect(screen.getByTestId('enhance-figure-cases')).toHaveTextContent('3 of 3');
+    // Helpfulness averages 4 against >= 4 (met); English averages 0.33 against >= 1 (missed).
+    expect(screen.getByTestId('enhance-figure-targets')).toHaveTextContent('1 of 2');
+    expect(screen.getByTestId('enhance-figure-dimensions')).toHaveTextContent('2');
+    expect(screen.getByTestId('enhance-figure-below')).toHaveTextContent('2');
+    expect(screen.getAllByTestId(/^enhance-missed-r\d$/)).toHaveLength(3);
+    expect(screen.getByTestId('enhance-missed-r1')).toHaveTextContent('Case 11');
+    expect(screen.getByTestId('enhance-missed-r1')).toHaveTextContent('Helpfulness');
+    expect(screen.getByTestId('enhance-missed-r1')).toHaveTextContent('25 / 100');
+    expect(screen.getByTestId('enhance-missed-r1')).toHaveTextContent('question of case 11');
+    expect(screen.queryByTestId('enhance-back')).toBeNull();
+    // The diagnosis is the model's, and the page says the cases are not.
+    expect(screen.getByTestId('enhance-analysis')).toHaveTextContent('Diagnosis by the model');
+    expect(screen.getByTestId('enhance-analysis')).toHaveTextContent('not from the model');
+  });
+
+  it('names the cases behind a dimension change from the results', async () => {
+    mockServer();
+    const user = userEvent.setup();
+    renderWithEvaluationProviders(<EnhanceWithAi projectId="1" scorecard={scorecard} />);
+    await openWizard(user);
+    await screen.findByTestId('enhance-summary');
+    await user.click(screen.getByTestId('enhance-next'));
+    await user.click(screen.getByTestId('enhance-next'));
+    expect(screen.getByTestId('enhance-dimension-cases-3')).toHaveTextContent(/target: 11$/);
+  });
+
+  it('claims no cases for a dimension that no result missed', async () => {
+    mockServer();
+    const user = userEvent.setup();
+    const onlyEnglish = { ...scorecard, results: scorecard.results.filter((entry) => entry.dimension_id === '4') };
+    renderWithEvaluationProviders(<EnhanceWithAi projectId="1" scorecard={onlyEnglish} />);
+    await openWizard(user);
+    await screen.findByTestId('enhance-summary');
+    await user.click(screen.getByTestId('enhance-next'));
+    await user.click(screen.getByTestId('enhance-next'));
+    expect(screen.getByTestId('enhance-dimension-3')).toBeInTheDocument();
+    expect(screen.queryByTestId('enhance-dimension-cases-3')).toBeNull();
+  });
+
+  // The figures are the run's own: a model that fails does not take them away.
+  it('keeps the figures and the cases when the model fails', async () => {
+    server.use(
+      http.post(`${LIFECYCLE}/eval_run_enhance/prompt_lib/:projectId/:runId`, () =>
+        HttpResponse.json({ error: 'the model did not answer' }, { status: 502 }),
+      ),
+    );
+    const user = userEvent.setup();
+    renderWithEvaluationProviders(<EnhanceWithAi projectId="1" scorecard={scorecard} />);
+    await openWizard(user);
+    expect(await screen.findByTestId('enhance-error')).toBeInTheDocument();
+    expect(screen.getByTestId('enhance-figure-below')).toHaveTextContent('2');
+    expect(screen.queryByTestId('enhance-summary')).toBeNull();
+  });
+
+  // The proposal is billed, so looking at a result must not throw it away.
+  it('opens a result on the scorecard and comes back to the same proposal', async () => {
+    const recorded = mockServer();
+    const user = userEvent.setup();
+    renderWithEvaluationProviders(
+      <>
+        <div id="scorecard-result-r4" tabIndex={-1} data-testid="row" />
+        <EnhanceWithAi projectId="1" scorecard={scorecard} />
+      </>,
+    );
+    await openWizard(user);
+    await screen.findByTestId('enhance-summary');
+    await user.click(screen.getByTestId('enhance-missed-open-r4'));
+
+    await waitFor(() => expect(screen.getByTestId('row')).toHaveFocus());
+    await waitFor(() => expect(screen.queryByTestId('enhance-analysis')).toBeNull());
+    await user.click(screen.getByTestId('run-enhance-resume'));
+    expect(await screen.findByTestId('enhance-summary')).toHaveTextContent('The agent answers vaguely.');
+    expect(recorded.enhanceCalls).toBe(1);
   });
 });

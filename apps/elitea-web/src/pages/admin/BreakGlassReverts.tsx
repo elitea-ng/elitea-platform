@@ -33,7 +33,7 @@ import { BaseCheckbox } from '@/shared/ui/BaseCheckbox';
 import { useAdminWritable, useAdminWriteControl } from './adminWriteAccess';
 import { ADMIN_ITEM } from './adminItemIds';
 import { formatTimestamp } from './auditFormat';
-import { BreakGlassPager } from './BreakGlassPager';
+import { AdminPager } from './AdminPager';
 import { BREAK_GLASS_ACTION, useConsoleActionAccess } from './breakGlassPermissions';
 import { elevationFailureReason } from './api/adminBreakGlassApi';
 import {
@@ -156,7 +156,7 @@ export function BreakGlassRevertList(): ReactNode {
         <BreakGlassRevertTable rows={reverts.data.rows} />
       )}
       {reverts.data === undefined ? null : (
-        <BreakGlassPager
+        <AdminPager
           offset={offset}
           pageSize={BREAK_GLASS_PAGE_SIZE}
           shown={reverts.data.rows.length}

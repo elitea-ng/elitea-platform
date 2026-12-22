@@ -3,7 +3,6 @@ package admin
 import (
 	"fmt"
 
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/platformconfig"
 )
 
@@ -46,10 +45,9 @@ func delegationSection() map[string]any {
 			"An agent that attaches another agent gets a delegation grant for that edge, approved by an editor " +
 			"of the caller: the callee may use what its caller holds and what the grant lists. The delegations " +
 			"the migration of existing compositions left for review are on the Delegations awaiting review page.",
-		"order":               6,
-		"icon":                "account_tree",
-		"always_visible":      true,
-		"required_permission": adminaccess.ConfigurationGovernance,
+		"order":          6,
+		"icon":           "account_tree",
+		"always_visible": true,
 		"fields": []map[string]any{
 			{
 				"key":   platformconfig.KeyDelegationMaxDepth,

@@ -97,6 +97,30 @@ func TestEveryDeclarationNamesAKnownTool(t *testing.T) {
 		known[CanonicalKey("data_analysis")] = map[string]bool{}
 	}
 	known[CanonicalKey("data_analysis")][CanonicalKey("run_analysis_code")] = true
+	// A provider toolkit (inventory_search) is served through the provider
+	// bridge, not by the catalogue: its tools are the provider descriptor's.
+	var descriptor struct {
+		ProvidedToolkits []struct {
+			Name          string `json:"name"`
+			ProvidedTools []struct {
+				Name string `json:"name"`
+			} `json:"provided_tools"`
+		} `json:"provided_toolkits"`
+	}
+	rawDescriptor := repoFile(t, "services", "elitea-subapp-host", "internal", "apps", "inventory", "descriptor.json")
+	if err := json.Unmarshal(rawDescriptor, &descriptor); err != nil {
+		t.Fatal(err)
+	}
+	for _, toolkit := range descriptor.ProvidedToolkits {
+		if toolkit.Name != "inventory_search" {
+			continue
+		}
+		tools := map[string]bool{}
+		for _, tool := range toolkit.ProvidedTools {
+			tools[CanonicalKey(tool.Name)] = true
+		}
+		known[CanonicalKey(toolkit.Name)] = tools
+	}
 	for toolkit, tools := range declared {
 		for tool := range tools {
 			if !known[toolkit][tool] {

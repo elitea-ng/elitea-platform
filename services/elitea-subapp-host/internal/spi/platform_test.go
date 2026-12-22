@@ -6,6 +6,7 @@ import (
 	"crypto/x509"
 	"crypto/x509/pkix"
 	"errors"
+	"fmt"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -171,4 +172,60 @@ func TestStopMatchingStopsOnlyTheMatchingRunsAndWaitsForThem(t *testing.T) {
 	}
 	stubborn.Store(false)
 	_ = c
+}
+
+// A deletion that has ended leaves no stop fence: a run of the same tool and
+// project submitted right after the deletion's function returned is admitted.
+// The fence used to be removed on a goroutine after the context ended, so the
+// answer "deletion done" could go out first and a client's next start was
+// refused as fenced.
+func TestARunStartedRightAfterADeletionEndsIsAdmitted(t *testing.T) {
+	manager := spi.NewManager(nil, time.Hour, nil)
+	manager.Start(t.Context())
+	t.Cleanup(manager.Stop)
+
+	labels := map[string]string{"project": "7"}
+	submit := func() *spi.Invocation {
+		t.Helper()
+		invocation, err := manager.SubmitLabelled(t.Context(), "T", "tool", labels,
+			func(ctx context.Context, tc *spi.Context) (map[string]any, error) {
+				// Runs until the next deletion stops it.
+				for {
+					if err := tc.Checkpoint(); err != nil {
+						return nil, err
+					}
+					select {
+					case <-ctx.Done():
+						return nil, ctx.Err()
+					case <-time.After(5 * time.Millisecond):
+					}
+				}
+			})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return invocation
+	}
+	// A refused run is terminal with its answer set before Submit returns; an
+	// admitted one is held by the handler, so its Result is untouched.
+	fenced := func(invocation *spi.Invocation) bool {
+		return strings.Contains(fmt.Sprint(invocation.Result), "A deletion of what this invocation works on")
+	}
+
+	fence := spi.StopFence{Tool: "tool", Labels: labels}
+	for i := 0; i < 20; i++ {
+		func() {
+			ctx, end := spi.WithFenceScope(t.Context())
+			defer end()
+			if left := manager.StopMatching(ctx, fence, time.Second); left != 0 {
+				t.Fatalf("%d left", left)
+			}
+			if !fenced(submit()) {
+				t.Error("a matching run was admitted while the deletion was under way")
+			}
+		}()
+		if fenced(submit()) {
+			t.Fatalf("round %d: a run right after the deletion was refused as fenced", i)
+		}
+	}
 }

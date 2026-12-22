@@ -32,7 +32,6 @@
  */
 import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
-import Button from '@mui/material/Button';
 import Tab from '@mui/material/Tab';
 import Tabs from '@mui/material/Tabs';
 import Typography from '@mui/material/Typography';
@@ -44,13 +43,13 @@ import { DrawerPage } from '@/shared/ui/settings/DrawerPage';
 import { AdminBudgetDialog } from './AdminBudgetDialog';
 import { AdminBudgetMembersDrawer } from './AdminBudgetMembersDrawer';
 import { AdminBudgetsTable } from './AdminBudgetsTable';
+import { AdminPager } from './AdminPager';
 import { AdminViewOnlyNotice, AdminWritable } from './AdminWritable';
 import { BudgetEnforcementWarning } from './BudgetEnforcementWarning';
 import {
   ADMIN_BUDGETS_PAGE_SIZE,
   BUDGETS_ITEM_ID,
   useAdminBudgetsPage,
-  type AdminBudgetsPageState,
 } from './useAdminBudgetsPage';
 import type { ProjectTypeFilter } from './api/adminBudgetsApi';
 
@@ -148,7 +147,7 @@ function BudgetsPage() {
           {t('pages.admin.budgets.error.load', 'Failed to load project budgets.')}
         </Alert>
       ) : (
-        <Box sx={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0 }}>
+        <Box sx={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0, gap: 1 }}>
           <AdminBudgetsTable
             rows={state.rows}
             isLoading={state.isLoading}
@@ -156,7 +155,14 @@ function BudgetsPage() {
             onClear={state.onClearProject}
             onOpenMembers={state.onOpenMembers}
           />
-          <BudgetsPager state={state} />
+          <AdminPager
+            offset={state.offset}
+            pageSize={ADMIN_BUDGETS_PAGE_SIZE}
+            shown={state.rows.length}
+            total={state.total}
+            onOffset={state.onOffset}
+            testId="admin-budgets-pager"
+          />
         </Box>
       )}
 
@@ -183,48 +189,5 @@ function BudgetsPage() {
         onClear={state.onClearMember}
       />
     </DrawerPage>
-  );
-}
-
-function BudgetsPager({ state }: { readonly state: AdminBudgetsPageState }) {
-  const { total, page } = state;
-  const lastPage = total === 0 ? 0 : Math.ceil(total / ADMIN_BUDGETS_PAGE_SIZE) - 1;
-  const firstShown = total === 0 ? 0 : page * ADMIN_BUDGETS_PAGE_SIZE + 1;
-  const lastShown = Math.min((page + 1) * ADMIN_BUDGETS_PAGE_SIZE, total);
-
-  return (
-    <Box
-      sx={{
-        display: 'flex',
-        justifyContent: 'flex-end',
-        alignItems: 'center',
-        gap: '0.75rem',
-        paddingTop: '0.5rem',
-      }}
-    >
-      <Typography variant="bodyMedium" color="text.secondary">
-        {`${firstShown}–${lastShown} / ${total}`}
-      </Typography>
-      <Button
-        variant="elitea"
-        color="tertiary"
-        size="small"
-        disabled={page === 0}
-        onClick={state.onPreviousPage}
-        data-testid="admin-budgets-previous"
-      >
-        {t('pages.admin.budgets.previous', 'Previous')}
-      </Button>
-      <Button
-        variant="elitea"
-        color="tertiary"
-        size="small"
-        disabled={page >= lastPage}
-        onClick={state.onNextPage}
-        data-testid="admin-budgets-next"
-      >
-        {t('pages.admin.budgets.next', 'Next')}
-      </Button>
-    </Box>
   );
 }

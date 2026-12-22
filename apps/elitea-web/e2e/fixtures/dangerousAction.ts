@@ -17,3 +17,14 @@ export async function confirmDangerousAction(
   await dialog.getByTestId('admin-dangerous-target').fill(target);
   await dialog.getByTestId('admin-dangerous-confirm').click();
 }
+
+/**
+ * The reason headers of a marked admin request an e2e fixture sends over the
+ * API instead of through the console (ADR-0059 R4.8: a marked request without
+ * a reason answers 400 `reason_required`). The code is one of the closed
+ * list; the text is percent-encoded UTF-8, as the server reads it.
+ */
+export const API_REASON_HEADERS: Readonly<Record<string, string>> = {
+  'Elitea-Reason-Code': 'maintenance',
+  'Elitea-Reason': encodeURIComponent('e2e fixture'),
+};

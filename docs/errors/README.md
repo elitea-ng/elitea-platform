@@ -24,6 +24,14 @@ Panics and unexpected errors also carry a bounded stack (Go `stack`, Rust `backt
 
 ## Codes
 
+### admin
+
+| Code | What happened | What to do | Who sees it | Retry | Raised by |
+|---|---|---|---|---|---|
+| `admin.admission_undecidable` | The administration gates could not tell which action this request is, so it was refused. | Name the action in full, or make the change in the console. | both | no | elitea-main |
+| `admin.permission_not_held` | The person this call acts for does not hold the permission this action needs, so it was refused. | Ask an administrator for a role that holds the permission. | both | no | elitea-main |
+| `admin.scope_missing` | This agent client was not granted the scope this action needs, so it was refused. | Connect the client again and grant the scope on the consent page. | both | no | elitea-main |
+
 ### agent
 
 | Code | What happened | What to do | Who sees it | Retry | Raised by |
@@ -81,6 +89,7 @@ Panics and unexpected errors also carry a bounded stack (Go `stack`, Rust `backt
 
 | Code | What happened | What to do | Who sees it | Retry | Raised by |
 |---|---|---|---|---|---|
+| `auth.mcp_token_not_accepted` | An admin MCP token cannot be sent as an API key, so the request was refused. | Use the admin MCP endpoint with that client, or create a personal access token for the API. | both | no | elitea-main |
 | `auth.saml_missing_cookie` | The assertion request has a missing or invalid login request cookie. | Restart single sign-on from the login page. | user | no | elitea-main |
 | `auth.saml_missing_response` | The assertion request is missing SAMLResponse. | Restart single sign-on from the identity provider. | user | no | elitea-main |
 | `auth.session_create_failed` | The browser session could not be created. | Try signing in again; if it repeats, report the support reference to the platform team. | both | yes | elitea-main |
@@ -116,6 +125,19 @@ Panics and unexpected errors also carry a bounded stack (Go `stack`, Rust `backt
 |---|---|---|---|---|---|
 | `dependency.database_unavailable` | Main lost its database; requests that need it fail and Workers get retryable answers until it is back. | Check PostgreSQL and PgBouncer; Main resumes on its own when the database answers again. | operator | yes | elitea-main |
 | `dependency.nats_unavailable` | Main lost NATS; admitted runs wait in the outbox and claimed runs continue. | Check the NATS server; Main reconnects on its own. | operator | yes | elitea-main |
+
+### evaluation
+
+| Code | What happened | What to do | Who sees it | Retry | Raised by |
+|---|---|---|---|---|---|
+| `evaluation.schedule.actor_refused` | The scheduled evaluation did not start because the user who saved the schedule may not start evaluation runs in the project. | Ask a user who may start evaluation runs to save the gate suite again. | operator | yes | elitea-main |
+| `evaluation.schedule.budget_exhausted` | The scheduled evaluation did not start because the project's budget is used up. | Raise the project's budget or wait for it to reset; the scheduler tries again after one day. | operator | yes | elitea-main |
+| `evaluation.schedule.changed` | The scheduler evaluated the agent because its default version changed after its last score. | No action is needed. | operator | n/a | elitea-main |
+| `evaluation.schedule.interrupted` | The scheduled evaluation did not start because the process stopped while it started the runs. | No action is needed; the scheduler tries again after one day. | operator | yes | elitea-main |
+| `evaluation.schedule.new` | The scheduler evaluated the agent because its default version had no scheduled score. | No action is needed. | operator | n/a | elitea-main |
+| `evaluation.schedule.not_runnable` | The scheduled evaluation did not start because no scheduled suite of the agent can run. | Check that the suite's dataset has an active case and that its dimensions can be scored. | operator | yes | elitea-main |
+| `evaluation.schedule.stale` | The scheduler evaluated the agent because its last score was older than the period of its suite. | No action is needed. | operator | n/a | elitea-main |
+| `evaluation.schedule.start_failed` | The scheduled evaluation did not start because of an unexpected error. | Read the log of the main service; the scheduler tries again after one day. | operator | yes | elitea-main |
 
 ### events
 
@@ -205,6 +227,7 @@ Panics and unexpected errors also carry a bounded stack (Go `stack`, Rust `backt
 |---|---|---|---|---|---|
 | `output.authorization_failed` | Main refused a Worker output stream because its workload session could not be authorized. | Check the Worker workload identity and session state, then inspect Main logs around the run. | operator | no | elitea-main |
 | `output.frame_rejected` | Main rejected an execution output frame from a Worker. | Read error_code and cause; retryable rejections heal within the Worker lease, while protocol or binding mismatches require checking Main and Worker versions. | operator | n/a | elitea-main |
+| `output.response_missing` | A run ended after its chat answer was deleted, so Main settled the run and wrote no message. | No action: a user or the retention sweep deleted the answer while the run was live. Many of these with no deletes point to lost chat rows; find the run by support_ref. | operator | n/a | elitea-main |
 | `output.runtime_failure_recorded` | A Worker reported a terminal runtime failure for an execution, and Main recorded it. | Read runtime_code and search Worker logs by support_ref to inspect the execution failure. | operator | n/a | elitea-main |
 
 ### pipeline
@@ -264,6 +287,36 @@ Panics and unexpected errors also carry a bounded stack (Go `stack`, Rust `backt
 | `pipeline.toolkit.failed` | The Toolkit node could not complete this tool call. | Check the toolkit configuration and inputs, then run the pipeline again. | user | no | elitea-worker-rust |
 | `pipeline.toolkit.timeout` | The Toolkit node exceeded its execution timeout. | Increase the node's timeout or check the target service, then run the pipeline again. | user | yes | elitea-worker-rust |
 
+### run
+
+| Code | What happened | What to do | Who sees it | Retry | Raised by |
+|---|---|---|---|---|---|
+| `run.external_wait.actor_not_allowed` | The person who started the run can no longer continue it, so the run did not continue after CI. | Ask a member of the project with access to the conversation to continue it. | user | no | elitea-main |
+| `run.external_wait.admission_refused` | The run could not continue after waiting for CI, so its wait was closed. | Start the run again; if it repeats, report the support reference to the platform team. | both | no | elitea-main |
+| `run.external_wait.chain_deadline` | The run's unattended deadline came before CI finished, so the wait ended and the run will not continue by itself. | Start the run again, with a longer deadline if CI needs more time. | user | no | elitea-main |
+| `run.external_wait.credential_unsupported` | The GitHub toolkit's credential cannot poll without a person present, so the run did not wait. | Give the GitHub toolkit a GitHub App or an access token credential. | both | no | elitea-main |
+| `run.external_wait.credential_use_refused` | A governed run's wait needs a credential-use decision for each poll, which this deployment cannot make yet, so the run did not wait. | Check CI from the run itself, or run the agent outside the governed profile. | both | no | elitea-main |
+| `run.external_wait.egress_not_allowed` | The GitHub host of the toolkit is not on the host allowlist of the CI poller, so the run did not wait. | Ask an operator to add the GitHub host to ELITEA_EXTERNAL_CONDITION_EGRESS_ALLOWLIST, or leave it empty to allow api.github.com and the toolkit's own GitHub Enterprise host. | both | no | elitea-main |
+| `run.external_wait.egress_refused` | The GitHub host is not on the host allowlist the main service may call, so CI could not be checked. | Ask an operator to add the GitHub host to the Code workspace egress allowlist. | operator | no | elitea-main |
+| `run.external_wait.external_waits_disabled` | Waiting for CI is turned off for this platform, so the run did not wait. | Ask an administrator to turn on Waits for CI in the approvals settings, or check CI again later yourself. | user | no | elitea-main |
+| `run.external_wait.github_unavailable` | GitHub could not be reached to check CI, so the run did not wait. | Try again later. | user | yes | elitea-main |
+| `run.external_wait.invalid_spec` | The wait_for_ci call named no valid pull request or ref, or more check names than allowed, so the run did not wait. | Name one pull request number or one ref, at most 20 check names, and a timeout of at most 2880 minutes. | user | no | elitea-main |
+| `run.external_wait.lacks_permission` | The toolkit's credential cannot read checks, commit statuses or pull requests of this repository. | Give the GitHub App the Checks, Commit statuses and Pull requests read permissions, or use a token that can read them. | both | no | elitea-main |
+| `run.external_wait.no_required_checks` | No ruleset of the base branch requires a check, so there is nothing for required_only to wait for. | Name the checks to wait for in check_names instead of required_only. | user | no | elitea-main |
+| `run.external_wait.not_found` | GitHub could not find the repository, pull request or commit the wait names. | Check the repository, the pull request number or the ref. | user | no | elitea-main |
+| `run.external_wait.not_installed` | GitHub refused the toolkit's credential for this repository: the GitHub App is not installed on it or the token is not valid. | Install the GitHub App on the repository, or update the toolkit's token. | both | no | elitea-main |
+| `run.external_wait.not_parked` | The run ended before it paused on its wait for CI, so the wait was closed. | Start the run again to wait again. | user | no | elitea-main |
+| `run.external_wait.one_wait_per_response` | This answer is already waiting for CI, so a second wait was not started. | Wait for the first wait to end before starting another. | user | no | elitea-main |
+| `run.external_wait.poller_unavailable` | No CI poller runs in this deployment, or an operator switched it off, so the run did not wait. | Check CI from the run instead, or ask an operator to switch on runs.external_condition.poll.v1 on Schedules & Tasks. | both | no | elitea-main |
+| `run.external_wait.rate_limited` | GitHub's rate limit for the toolkit's credential stopped the first check, so the run did not wait. | Try again after the rate limit resets, or give the toolkit its own GitHub App. | user | yes | elitea-main |
+| `run.external_wait.repository_not_allowed` | A governed run can wait only on its GitHub toolkit's saved repository, so this wait was refused. | Wait on the toolkit's saved repository, or use a toolkit saved for the other repository. | user | no | elitea-main |
+| `run.external_wait.stopped` | The wait for CI ended because the run was stopped, regenerated or a new message was sent. | Start the run again to wait again. | user | no | elitea-main |
+| `run.external_wait.superseded` | The wait for CI ended because a newer message replaced this answer. | Nothing to do; the newer answer continues. | user | no | elitea-main |
+| `run.external_wait.surface_unsupported` | Only a chat run in the cloud can wait for CI; a pipeline node or a desktop local turn cannot, so the run did not wait. | Check CI from the run instead, or run the agent in a cloud chat. | user | no | elitea-main |
+| `run.external_wait.suspended` | An emergency stop or a suspension covers this run, so its wait for CI ended and the run will not continue by itself. | Start the run again after the suspension is lifted. | both | no | elitea-main |
+| `run.external_wait.too_many_waits` | This project already has as many runs waiting for CI as the administrator allows, so this run did not wait. | Let a waiting run finish or stop one, or ask an administrator to raise Waits for CI: Open Waits per Project. | user | yes | elitea-main |
+| `run.external_wait.toolkit_unsupported` | The toolkit named by the wait is not a GitHub toolkit this run can use, so the run did not wait. | Call wait_for_ci from a GitHub toolkit of the project. | user | no | elitea-main |
+
 ### runner
 
 | Code | What happened | What to do | Who sees it | Retry | Raised by |
@@ -310,6 +363,7 @@ Panics and unexpected errors also carry a bounded stack (Go `stack`, Rust `backt
 | `runtime.model_budget_exhausted.member` | Your budget in this project is exhausted. Requests are unavailable until the budget resets or an administrator raises your limit. | Raise the member's budget in this project or wait for it to reset. | user | no | elitea-worker-rust |
 | `runtime.model_budget_exhausted.project` | The shared model budget of this project is exhausted. Requests are unavailable until the budget resets or an administrator raises the limit. | Raise the project's shared model budget or wait for it to reset. | user | no | elitea-worker-rust |
 | `runtime.model_budget_exhausted.unknown` | The model budget is exhausted. Ask an administrator to check the project budget or provider billing before retrying. | Check the project budget and the provider's billing. | user | no | elitea-worker-rust |
+| `runtime.model_guardrail_blocked` | A content guardrail blocked this request, so change the content and try again, or ask an administrator which control stopped it. | Read the gateway's guardrail verdict for this support reference to see which control and stage blocked the content. | user | no | elitea-worker-rust |
 | `runtime.model_provider_failure` | The model service reported an error while generating the response. Try again or select another model. An administrator can inspect the execution logs. | Read the gateway's lines for this support reference for the provider's error. | user | yes | elitea-worker-rust |
 | `runtime.model_rate_limited` | The model service reached its request limit. Wait briefly and try again, or select another model. | Check the model provider's rate limits for this model. | user | yes | elitea-worker-rust |
 | `runtime.model_request_rejected` | The model service rejected this request. Check the selected model and its settings, or ask an administrator to inspect the execution logs. | Read the gateway's lines for this support reference to see why the provider refused the request. | user | no | elitea-worker-rust |
@@ -360,6 +414,7 @@ Panics and unexpected errors also carry a bounded stack (Go `stack`, Rust `backt
 | `toolkit.oauth_discovery_failed` | The OAuth discovery endpoint could not be read, so the connection check could not find the identity provider. | Use an https discovery endpoint that publishes OAuth metadata; an administrator can allow a private host with ELITEA_MCP_OAUTH_EGRESS_ALLOWLIST. | both | no | elitea-main |
 | `toolkit.operation_failed` | The server failed to complete the toolkit request. | Try again; if it repeats, report the support reference to the platform team. | both | yes | elitea-main |
 | `toolkit.settings_unresolved` | The toolkit's settings could not be resolved, so the request could not run. | Check the toolkit's credentials and configuration, then reload the page. | both | yes | elitea-main |
+| `toolkit.web_provider_not_shareable` | This search provider's terms allow only a project's own key, so its key cannot be set for the whole platform. | Set the key in the project's own credentials instead. | both | no | elitea-main |
 
 ### workload
 

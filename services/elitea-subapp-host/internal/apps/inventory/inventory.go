@@ -1,7 +1,7 @@
 // Package inventory is the Inventory sub-application as the host sees it:
 // its descriptor, its toolkit admission table, and whichever runner a
-// deployment wires. The descriptor is the legacy-v3 document — a copy of
-// conformance/provider/fixtures/inventory/descriptor/legacy-v3/
+// deployment wires. The descriptor is the legacy-v4 document — a copy of
+// conformance/provider/fixtures/inventory/descriptor/legacy-v4/
 // provider_descriptor.json, pinned byte for byte by a test — with the service
 // location the host is configured with written into it.
 //
@@ -57,6 +57,11 @@
 // toolkit's own sources on demand with each source's credential, which the
 // platform's facade resolves per invocation (`expanded_sources`) and never
 // stores; declaring them lets an agent or a chat call them directly.
+//
+// REVISION legacy-v4 adds one tool to the `inventory_search` family, after
+// `get_entity_content`, and changes nothing else: `get_index_status`, which
+// says which commit and branch each source was last indexed at, and when. It
+// reads the stored status only.
 //
 // The ENGINE reaches this host as a sidecar (services/elitea-inventory-engine) over a
 // Unix socket; internal/apps/inventory/run is the runner in front of it. A host
@@ -144,7 +149,7 @@ var Toolkits = spi.Toolkits{
 			Aliases: []string{"inventory_search"},
 			Tools: []string{
 				"search_knowledge_graph", "get_entity_details", "get_related_entities", "query_graph",
-				"list_entity_types", "investigate", "read_file", "search_code", "get_entity_content",
+				"list_entity_types", "investigate", "read_file", "search_code", "get_entity_content", "get_index_status",
 			},
 			UnknownToolIsInvalidInput: true,
 			Label:                     "inventory_search",

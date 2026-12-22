@@ -15,7 +15,7 @@ import (
 
 // The token rule of the action table on the governance rows (ADR-0059 R1.2b,
 // issue 2993): the middleware leaves the decision to the handler
-// (adminaccess.TokenRuleInHandler), which refuses an inherit token the
+// (adminaccess.TokenRuleInHandler), which refuses a scoped token the
 // guardrail outcome only. The caller holds configuration.governance, so the
 // kind check of the gate admits every row and only the token rule refuses.
 
@@ -27,10 +27,10 @@ const (
 
 func doTokenJSON(h *GovernanceHandler, method, target, body string) *httptest.ResponseRecorder {
 	gates := openGovernanceGates
-	gates.Holds = holdsOnly(adminaccess.ConfigurationGovernance)
+	gates.Holds = holdsOnly(adminaccess.LLMGuardrailsManage, adminaccess.LLMPolicyManage)
 	req := httptest.NewRequest(method, target, strings.NewReader(body))
 	req = req.WithContext(adminaccess.ContextWithTokenCaller(req.Context(),
-		adminaccess.TokenCaller{Access: adminaccess.TokenAccessInherit, StandingGlobalAdmin: true}))
+		adminaccess.TokenCaller{Access: adminaccess.TokenAccessScoped}))
 	rr := httptest.NewRecorder()
 	h.Routes(gates).ServeHTTP(rr, req)
 	return rr
@@ -47,7 +47,7 @@ func tokenRefusalCode(rr *httptest.ResponseRecorder) string {
 	return body.Code
 }
 
-func TestAnInheritTokenIsRefusedTheGuardrailOutcomeOnly(t *testing.T) {
+func TestAScopedTokenIsRefusedTheGuardrailOutcomeOnly(t *testing.T) {
 	for _, tc := range []struct {
 		name, method, target, body, stored string
 		refused                            bool
@@ -102,7 +102,7 @@ func TestATokenMissOnARowThatChangedIsAConflict(t *testing.T) {
 // A browser session is not a token: the same caller writes a guardrail.
 func TestASessionWritesAGuardrail(t *testing.T) {
 	gates := openGovernanceGates
-	gates.Holds = holdsOnly(adminaccess.ConfigurationGovernance)
+	gates.Holds = holdsOnly(adminaccess.LLMGuardrailsManage, adminaccess.LLMPolicyManage)
 	q := &storedKindQuerier{storedType: guardrailType}
 	if got := doJSONWith(NewGovernanceHandler(q), gates, http.MethodDelete, "/governance/id1", "").Code; got != http.StatusNoContent || !q.wrote {
 		t.Errorf("session delete of a guardrail = %d (wrote %v), want 204", got, q.wrote)

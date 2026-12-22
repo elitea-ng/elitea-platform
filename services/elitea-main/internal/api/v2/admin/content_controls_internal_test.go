@@ -39,8 +39,8 @@ func TestContentControlSectionsAreRegistered(t *testing.T) {
 		found[id] = section
 	}
 	for _, id := range []string{platformconfig.SectionAIDisclosure, platformconfig.SectionPlatformPreamble} {
-		if found[id] == nil || found[id]["required_permission"] != "configuration.governance" {
-			t.Errorf("section %q is not registered under configuration.governance", id)
+		if found[id] == nil || found[id][sectionAccessKey] != agentGovernanceAccess() || found[id]["required_permission"] != nil {
+			t.Errorf("section %q is not registered under the agent governance pair", id)
 		}
 	}
 	keys := []string{}

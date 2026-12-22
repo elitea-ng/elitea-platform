@@ -2488,6 +2488,7 @@ const fn runtime_failure_code(failure: RuntimeFailureKind) -> &'static str {
         RuntimeFailureKind::ModelAccessDenied => "runtime.model_access_denied",
         RuntimeFailureKind::ModelBudgetExhausted(_) => "runtime.model_budget_exhausted",
         RuntimeFailureKind::ModelRequestRejected => "runtime.model_request_rejected",
+        RuntimeFailureKind::ModelGuardrailBlocked => "runtime.model_guardrail_blocked",
         RuntimeFailureKind::ModelResponseInvalid => "runtime.model_response_invalid",
         RuntimeFailureKind::ModelResponseUnreadable => {
             elitea_faults::codes::RUNTIME_MODEL_RESPONSE_UNREADABLE.as_str()

@@ -394,6 +394,6 @@ describe('run limits', () => {
     mockReads({ runs: [run({ status: 'errored', limit_reached: 'tokens', error: 'the run stopped' })] });
     renderView();
 
-    expect(await screen.findByTestId('evaluation-run-limit-9')).toHaveTextContent('Token limit reached');
+    expect(await screen.findByTestId('evaluation-run-limit-9')).toHaveTextContent('Run token limit reached');
   });
 });

@@ -55,10 +55,17 @@ type BlockedNotice struct {
 	Reported bool `json:"reported"`
 }
 
+// FailureCodeModelGuardrailBlocked is the public failure code of a request
+// the LLM gateway's content guardrail refused (runtime error code
+// MODEL_GUARDRAIL_BLOCKED, issue 4232).
+const FailureCodeModelGuardrailBlocked = "MODEL_GUARDRAIL_BLOCKED"
+
 // failureNoticeKinds maps each public failure code a control causes to its
 // notice kind. MODEL_REQUEST_REJECTED and MODEL_UNAVAILABLE stay generic in
 // the frame: a guardrail may or may not be the cause, and the notices route
-// turns them into a guardrail notice when a verdict row says so.
+// turns them into a guardrail notice when a verdict row says so (a Worker
+// before MODEL_GUARDRAIL_BLOCKED sent the guardrail's refusal as
+// MODEL_REQUEST_REJECTED).
 // AUTHORIZATION_FAILED stays generic too: it is the worker refusing a
 // command whose signature, claim or authority does not verify, a platform
 // fault and not a control that stopped the person. Every other code
@@ -70,6 +77,9 @@ var failureNoticeKinds = map[string]string{
 	"MODEL_BUDGET_EXHAUSTED":   NoticeKindBudgetExceeded,
 	"CAP_REACHED":              NoticeKindCapReached,
 	"MODEL_ACCESS_DENIED":      NoticeKindAccessDenied,
+	// The worker read the gateway's guardrail refusal itself (#4232): the
+	// frame needs no verdict row to say a control stopped the person.
+	FailureCodeModelGuardrailBlocked: NoticeKindGuardrail,
 }
 
 // FailureNoticeCodes are the codes that carry a notice, for tests and docs.

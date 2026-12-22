@@ -23,13 +23,13 @@
 import { useCallback, useMemo, useState } from 'react';
 
 import type { AdminReason } from './adminDangerousAction';
+import { useAdminDeepLink } from './adminDeepLink';
 import { ADMIN_ITEM } from './adminItemIds';
 import { useAdminWritable } from './adminWriteAccess';
 import { withoutBlankLinks, type ConfigLink } from './ConfigurationLinksEditor';
 import { withoutBlankListEntries } from './ConfigurationListEditor';
 import { listItemTypeFor } from './ConfigurationSectionForm';
 import {
-  ADMIN_CONFIG_PAGE_FEATURES,
   configFailureReason,
   configFailureStatus,
   useAdminConfigSections,
@@ -72,6 +72,14 @@ export interface AdminConfigurationPageState {
    * the stored switch), so it asks a reason of every save of the section.
    */
   readonly maintenanceSave: 'on' | 'other' | undefined;
+  /**
+   * A save of the Agentic Administration section that widens it (ADR-0064
+   * section 9): `widen_critical` when it turns writes or the client apply of
+   * critical plans on, `widen` for any other switch turned on or a limit
+   * raised. The form knows the stored and the edited value, so it asks for the
+   * reason of exactly these saves; one that only narrows has none.
+   */
+  readonly agenticSave: 'widen' | 'widen_critical' | undefined;
   readonly onDiscard: () => void;
   readonly saveError: string | undefined;
   readonly savedAt: number | undefined;
@@ -93,6 +101,34 @@ function maintenanceSave(
   const turnsOn = stored?.[MAINTENANCE_ENABLED_KEY] !== true && draft[MAINTENANCE_ENABLED_KEY] === true;
   return turnsOn ? 'on' : 'other';
 }
+
+/**
+ * What a draft of the Agentic Administration section widens, as the server's
+ * `AgenticAdministrationAction` names it. A switch is widened when it was not
+ * on and is on; a limit when the edited value is above the stored one (or the
+ * stored one cannot be read, which errs toward asking).
+ */
+function agenticSave(
+  section: AdminConfigSection | undefined,
+  stored: Readonly<Record<string, unknown>> | undefined,
+  draft: Readonly<Record<string, unknown>>,
+): 'widen' | 'widen_critical' | undefined {
+  if (section?.id !== AGENTIC_SECTION) return undefined;
+  const widened = Object.entries(draft).filter(([key, value]) => agenticWidens(key, value, stored?.[key]));
+  if (widened.length === 0) return undefined;
+  return widened.some(([key]) => AGENTIC_CRITICAL_KEYS.includes(key)) ? 'widen_critical' : 'widen';
+}
+
+/** Whether one edited key allows more than its stored value did. */
+function agenticWidens(key: string, value: unknown, before: unknown): boolean {
+  if (typeof value === 'boolean') return value && before !== true;
+  if (typeof value !== 'number' || !AGENTIC_LIMIT_PREFIXES.some((prefix) => key.startsWith(prefix))) return false;
+  return typeof before !== 'number' || value > before;
+}
+
+const AGENTIC_SECTION = 'agentic_administration';
+const AGENTIC_CRITICAL_KEYS: readonly string[] = ['writes_enabled', 'critical_in_client'];
+const AGENTIC_LIMIT_PREFIXES: readonly string[] = ['rate_limit_', 'pending_plans_'];
 
 const MAINTENANCE_SECTION = 'maintenance';
 const MAINTENANCE_ENABLED_KEY = 'maintenance_enabled';
@@ -117,7 +153,7 @@ function writeFlags(
  * the way `_links` is keyed, would have made the behaviour depend on what the
  * schema happened to call the field.
  */
-function cleanForSave(
+export function cleanForSave(
   draft: Record<string, unknown>,
   fields: readonly AdminConfigField[],
 ): Record<string, unknown> {
@@ -159,12 +195,15 @@ function cleanForSave(
  * pages partitioning the sections between them is the invariant this whole
  * mechanism protects.
  */
-function useAdminConfigSectionsPage(page: string | undefined, itemId: string): AdminConfigurationPageState {
+function useAdminConfigSectionsPage(
+  belongs: (section: AdminConfigSection) => boolean,
+  itemId: string,
+): AdminConfigurationPageState {
   const access = useAdminWritable(itemId);
   const sectionsQuery = useAdminConfigSections();
   const sections = useMemo(
-    () => (sectionsQuery.data ?? []).filter((section) => (section.page ?? '') === (page ?? '')),
-    [sectionsQuery.data, page],
+    () => (sectionsQuery.data ?? []).filter(belongs),
+    [sectionsQuery.data, belongs],
   );
 
   const [selectedId, setSelectedId] = useState<string | undefined>(undefined);
@@ -217,6 +256,12 @@ function useAdminConfigSectionsPage(page: string | undefined, itemId: string): A
     setSaveError(undefined);
     setSavedAt(undefined);
   }, []);
+
+  // A hit of the command palette opens its section (issue 4202); an id the page
+  // does not list falls back to the default section, as a stale selection does.
+  useAdminDeepLink(({ hash }) => {
+    if (hash !== '') onSelectSection(hash);
+  });
 
   const onFieldChange = useCallback((key: string, next: unknown) => {
     setDraft((previous) => ({ ...previous, [key]: next }));
@@ -283,6 +328,7 @@ function useAdminConfigSectionsPage(page: string | undefined, itemId: string): A
     ...writeFlags(access.writable, activeSection),
     onSave,
     maintenanceSave: maintenanceSave(activeSection, serverValues, draft),
+    agenticSave: agenticSave(activeSection, serverValues, draft),
     onDiscard,
     saveError,
     savedAt,
@@ -304,14 +350,26 @@ function useAdminConfigSectionsPage(page: string | undefined, itemId: string): A
  * feature switches.
  */
 export function useAdminConfigurationPage(): AdminConfigurationPageState {
-  return useAdminConfigSectionsPage(undefined, ADMIN_ITEM.configuration);
+  return useAdminConfigSectionsPage(onConfigurationPage, ADMIN_ITEM.configuration);
 }
 
+function onConfigurationPage(section: AdminConfigSection): boolean {
+  return (section.page ?? '') === '';
+}
+
+/** The one `break_glass` section: its policy editor is on Security > Break-glass (issue 4200). */
+function isBreakGlassPolicy(section: AdminConfigSection): boolean {
+  return section.id === BREAK_GLASS_SECTION;
+}
+
+/** The id of the break-glass policy section, which Configuration lists as a link to its one editor. */
+export const BREAK_GLASS_SECTION = 'break_glass';
+
 /**
- * Admin › Features: five sections (was six — `resources`/"Help Center"
- * moved back to Configuration, A2/ELITEA-0032, `config_schemas.go`'s
- * `resourcesSection` own doc comment has the full history).
+ * The state of the break-glass policy section alone, for its editor on the
+ * Break-glass page. It is the same machine as the Configuration page's, over
+ * the one section: Configuration keeps the row and links here.
  */
-export function useAdminFeaturesPage(): AdminConfigurationPageState {
-  return useAdminConfigSectionsPage(ADMIN_CONFIG_PAGE_FEATURES, ADMIN_ITEM.features);
+export function useAdminBreakGlassPolicy(): AdminConfigurationPageState {
+  return useAdminConfigSectionsPage(isBreakGlassPolicy, ADMIN_ITEM.breakGlass);
 }

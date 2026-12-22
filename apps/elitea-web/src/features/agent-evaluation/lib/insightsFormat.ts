@@ -33,3 +33,10 @@ export function formatDelta(value: number | undefined, format: (n: number) => st
   const sign = value > 0 ? '+' : value < 0 ? '-' : '';
   return `${sign}${format(Math.abs(value))}`;
 }
+
+/** A change as a signed whole percent ("+60%"); "n/a" when the reference is 0 or a side is missing. */
+export function formatPercent(value: number | undefined): string {
+  if (value === undefined) return t('features.agentEvaluation.insights.noComparison', 'n/a');
+  const rounded = Math.round(value);
+  return `${rounded > 0 ? '+' : ''}${rounded}%`;
+}

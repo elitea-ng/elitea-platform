@@ -169,10 +169,8 @@ func NewCurrentExecutionInterruptRoute(useCase ExecutionInterruptUseCase, authCo
 // interruptSelector reads the authenticated owning user and the path ids. A
 // malformed response id cannot name anything, so it answers 404.
 func interruptSelector(w http.ResponseWriter, r *http.Request) (domain.Selector, bool) {
-	user, authenticated := auth.UserFromContext(r.Context())
-	actor, owning := user.OwningUserID()
-	if !authenticated || !owning {
-		writeRequestFault(w, r, http.StatusUnauthorized, faults.ApiAuthenticationRequired, nil)
+	actor, ok := owningActor(w, r)
+	if !ok {
 		return domain.Selector{}, false
 	}
 	projectID, valid := positiveCanonicalID(chi.URLParam(r, "projectID"))
@@ -182,6 +180,19 @@ func interruptSelector(w http.ResponseWriter, r *http.Request) (domain.Selector,
 		return domain.Selector{}, false
 	}
 	return selector, true
+}
+
+// owningActor is the authenticated owning user, or the 401 that answers a
+// request the Auth middleware let through without one. The ledger's routes and
+// the waiting card's routes share it, so the guard is written once.
+func owningActor(w http.ResponseWriter, r *http.Request) (int64, bool) {
+	user, authenticated := auth.UserFromContext(r.Context())
+	actor, owning := user.OwningUserID()
+	if !authenticated || !owning {
+		writeRequestFault(w, r, http.StatusUnauthorized, faults.ApiAuthenticationRequired, nil)
+		return 0, false
+	}
+	return actor, true
 }
 
 // writeInterruptJSON writes a 200 without HTML escaping, so stored card text
@@ -213,6 +224,9 @@ func writeInterruptError(w http.ResponseWriter, r *http.Request, err error, fiel
 		writeInterruptCode(w, http.StatusNotFound, "agent_interrupt_not_found", "This interrupt does not exist.")
 	case errors.Is(err, domain.ErrAlreadyResolved):
 		writeInterruptCode(w, http.StatusConflict, "agent_interrupt_already_resolved", "This request was already answered.")
+	case errors.Is(err, domain.ErrActionNotAllowed):
+		writeInterruptCode(w, http.StatusConflict, "interrupt_action_not_allowed",
+			"This card continues by itself when its condition is met; it cannot be answered.")
 	case errors.Is(err, domain.ErrAuthorizeUnavailable):
 		writeInterruptCode(w, http.StatusBadRequest, "agent_interrupt_invalid_decision",
 			"Signing in from this card is not available; choose Skip.")

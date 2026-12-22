@@ -21,7 +21,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { RouterProvider } from '@tanstack/react-router';
 import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import { HttpResponse, http } from 'msw';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import {
   getGetClientDiscoveryMockHandler,
@@ -140,6 +140,18 @@ const QUEUES_AT_WRITE: Record<string, readonly string[]> = {
   security_auditor: ['break-glass-reviews'],
 };
 
+/**
+ * The router loads the lazy chunk of the route it lands on (here the index
+ * route's `./Users`, a large module graph) after the page the test asserts
+ * on is already on screen. On a cold module cache, and on a loaded machine,
+ * that import took longer than the settle wait of `afterEach` and the first
+ * test of the file ended with the router still `pending`. The chunk is
+ * imported once before any test, so every test finds it in the module cache.
+ */
+beforeAll(async () => {
+  await import('./Users');
+}, testTimeout(60_000));
+
 beforeEach(() => {
   configureGeneratedClient({ baseUrl: 'https://elitea.example' });
   serveQueues();
@@ -175,7 +187,9 @@ describe('Admin › Home', () => {
         expect(screen.getByRole('heading', { level: 1, name: 'Home' })).toBeInTheDocument();
         // Identity-trust has no page of its own, so its card lists what the navigation does.
         const cards = expectedCards(document);
-        if (cards.people_access) cards.people_access = cards.people_access.filter((id) => id !== 'identity-trust');
+        // Nor do the second pages of Credentials and Audit (issue 4200): they are tabs.
+        const tabsOnly = new Set(['identity-trust', 'permission-trimming', 'access-history']);
+        for (const area of Object.keys(cards)) cards[area] = cards[area]!.filter((id) => !tabsOnly.has(id));
         expect(renderedCards()).toEqual(cards);
         expect(renderedQueues()).toEqual(queues);
         expect(screen.getByTestId('admin-nav')).toBeInTheDocument();
@@ -192,7 +206,7 @@ describe('Admin › Home', () => {
     await screen.findByTestId('admin-home', undefined, { timeout: 10_000 });
     expect(renderedCards()).toEqual({
       people_access: ['access'],
-      security: ['security-signals', 'audit-trail', 'access-history', 'break-glass'],
+      security: ['security-signals', 'audit-trail', 'break-glass'],
     });
     expect(screen.queryByTestId('admin-home-item-data-retention')).not.toBeInTheDocument();
     expect(screen.queryByTestId('admin-home-item-credential-inventory')).not.toBeInTheDocument();

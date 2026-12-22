@@ -370,6 +370,8 @@ updates:
       - /scripts/ci
       # Azurite for the storage shard on eng-runner (native-services).
       - /.github/actions/native-services/azurite
+      # The first-party Pi extension for Elitea (pi-elitea-ng).
+      - /extensions/pi-elitea
     multi-ecosystem-group: nightly
     patterns: ["*"]
     ignore:

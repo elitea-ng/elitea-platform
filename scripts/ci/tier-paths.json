@@ -96,6 +96,16 @@
         "scripts/ci/check-client-feature-parity.mjs"
       ]
     },
+    "ci-pi-elitea": {
+      "tier": "fast",
+      "paths": [
+        "extensions/pi-elitea/**",
+        "scripts/ci/check-pi-elitea-release.mjs",
+        "scripts/ci/check-pi-elitea-release.test.mjs",
+        ".github/workflows/ci-pi-elitea.yml",
+        ".github/actions/npm-cache/**"
+      ]
+    },
     "ci-go": {
       "tier": "fast",
       "paths": [
@@ -853,6 +863,15 @@
         "deploy/governed/**",
         "deploy/governed-mocks/**",
         "deploy/scripts/governed-conformance.sh",
+        "services/elitea-main/internal/adminaccess/**",
+        "!services/elitea-main/internal/adminaccess/**/*_test.go",
+        "services/elitea-main/internal/api/v2/auth/token_admin_scopes.go",
+        "services/elitea-main/internal/infra/legacyrbac/**",
+        "!services/elitea-main/internal/infra/legacyrbac/**/*_test.go",
+        "services/elitea-main/migrations/shared/0261_narrow_admin_permissions.sql",
+        "services/elitea-main/migrations/shared/0397_legacy_permission_names_removal.sql",
+        "services/elitea-main/migrations/shared/0265_token_admin_access.sql",
+        "services/elitea-main/migrations/shared/0396_end_of_inherit_tokens.sql",
         ".github/workflows/ci-governed-conformance.yml",
         ".github/workflows/ci-build-once.yml",
         ".github/actions/stack-images/**",

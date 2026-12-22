@@ -13,10 +13,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
   getGetAccessPostureMockHandler,
-  getGetAdminConsoleDocumentResponseMock,
   getGetAdministratorRoleSuggestionMockHandler,
   getGetAdministratorRoleSuggestionResponseMock,
-  getListSealedCredentialsMockHandler,
   getListSealedCredentialsResponseMock,
 } from '@/shared/api/generated/admin/admin.msw';
 import { server } from '@/test/setup';
@@ -225,61 +223,10 @@ describe('Access › Matrix', () => {
   }, T);
 });
 
-describe('Access › Break-glass account', () => {
-  it('shows the reserved account and the sealed credentials to a holder of access.breakglass.manage, no secret', async () => {
-    setActions(['access_read', 'access_review_export', 'break_glass_manage']);
-    server.use(getListSealedCredentialsMockHandler());
-    await mountAdmin('/access?tab=break-glass');
-
-    const account = await screen.findByTestId('admin-access-break-glass-account');
-    expect(account).toHaveTextContent('break-glass@centry.user');
-    const example = getListSealedCredentialsResponseMock();
-    for (const row of example.rows) {
-      expect(screen.getByTestId(`admin-access-sealed-${row.id}`)).toBeInTheDocument();
-    }
-    // Metadata only: nothing that looks like a credential is on the page.
-    expect(screen.getByTestId('admin-access-page').textContent).not.toMatch(/bg_|selector|verifier|digest/i);
-    expect(screen.queryByTestId('admin-access-break-glass-hidden')).toBeNull();
-  }, T);
-
-  // A deep link waits for the document: no other tab is chosen or read first.
-  it('opens a deep link to the tab once the document answers, choosing no other tab before', async () => {
-    setActions(['break_glass_manage']);
-    let answer: () => void = () => undefined;
-    const answered = new Promise<void>((resolve) => {
-      answer = resolve;
-    });
-    const reads: string[] = [];
-    server.events.on('request:start', ({ request }) => {
-      const path = new URL(request.url).pathname;
-      if (path.includes('/admin/access/') && !path.endsWith('/sealed_credentials')) reads.push(path);
-    });
-    server.use(
-      getListSealedCredentialsMockHandler(),
-      http.get('*/admin/console', async () => {
-        await answered;
-        return HttpResponse.json({ ...getGetAdminConsoleDocumentResponseMock(), actions: ['break_glass_manage'] });
-      }),
-    );
-    await mountAdmin('/access?tab=break-glass', 0, 'admin-access-loading');
-    expect(screen.queryByTestId('admin-access-break-glass-hidden')).toBeNull();
-    expect(screen.queryByTestId('admin-access-tab-administrators')).toBeNull();
-    answer();
-    expect(await screen.findByTestId('admin-access-break-glass-account')).toBeInTheDocument();
-    expect(reads).toEqual([]);
-    server.events.removeAllListeners();
-  }, T);
-
-  it('says the account does not exist yet when no credential is unbound', async () => {
-    setActions(['access_read', 'access_review_export', 'break_glass_manage']);
-    const bound = getListSealedCredentialsResponseMock().rows.filter((row) => !row.unbound);
-    server.use(http.get('*/admin/access/sealed_credentials', () => HttpResponse.json({ total: bound.length, rows: bound })));
-    await mountAdmin('/access?tab=break-glass');
-    expect(await screen.findByTestId('admin-access-break-glass-no-account')).toBeInTheDocument();
-  }, T);
-
-  it('reads the list once per opening of the tab: not again on focus, again on a later opening', async () => {
-    const user = userEvent.setup();
+describe('Access › Break-glass link card', () => {
+  // Break-glass has one home, Security > Break-glass (issue 4200): Access shows
+  // a card that links there, never a second editor, and reads no sealed list.
+  it('shows a holder of access.breakglass.manage a card that links to Security > Break-glass, and no tab', async () => {
     let reads = 0;
     server.use(
       http.get('*/admin/access/sealed_credentials', () => {
@@ -288,32 +235,32 @@ describe('Access › Break-glass account', () => {
       }),
     );
     setActions(['access_read', 'access_review_export', 'break_glass_manage']);
-    // A client that keeps queries cached: the tab itself must drop its copy.
-    await mountAdmin('/access?tab=break-glass', 5 * 60_000);
-    await screen.findByTestId('admin-access-break-glass-account');
-    window.dispatchEvent(new Event('focus'));
-    document.dispatchEvent(new Event('visibilitychange'));
-    await user.click(screen.getByTestId('admin-access-tab-roles'));
-    await user.click(screen.getByTestId('admin-access-tab-break-glass'));
-    await screen.findByTestId('admin-access-break-glass-account');
-    expect(reads).toBe(2);
+    await mountAdmin('/access');
+    const link = await screen.findByTestId('admin-access-break-glass-link');
+    expect(link).toHaveAttribute('href', '/admin/app/security/break-glass');
+    expect(screen.queryByTestId('admin-access-tab-break-glass')).toBeNull();
+    expect(screen.queryByTestId('admin-access-break-glass-account')).toBeNull();
+    expect(reads).toBe(0);
   }, T);
 
-  it('is not offered, and never read, without access.breakglass.manage; the page says who sees it', async () => {
-    let reads = 0;
-    server.use(
-      http.get('*/admin/access/sealed_credentials', () => {
-        reads += 1;
-        return HttpResponse.json({ total: 0, rows: [] });
-      }),
-    );
+  it('shows no card without access.breakglass.manage', async () => {
+    setActions(['access_read', 'access_review_export']);
+    await mountAdmin('/access');
+    await screen.findByTestId('admin-access-tab-administrators');
+    expect(screen.queryByTestId('admin-access-break-glass-card')).toBeNull();
+  }, T);
+
+  it('opens the old tab address on the Break-glass page, for a holder', async () => {
+    setActions(['access_read', 'access_review_export', 'break_glass_manage']);
+    await mountAdmin('/access?tab=break-glass');
+    await vi.waitFor(() => expect(window.location.pathname).toBe('/admin/app/security/break-glass'));
+  }, T);
+
+  it('falls back to the first tab at the old tab address for a caller without the permission', async () => {
     setActions(['access_read', 'access_review_export']);
     await mountAdmin('/access?tab=break-glass');
-    expect(await screen.findByTestId('admin-access-break-glass-hidden')).toHaveTextContent('access.breakglass.manage');
-    expect(screen.queryByTestId('admin-access-tab-break-glass')).toBeNull();
-    // The unknown tab falls back to the first one shown.
+    await screen.findByTestId('admin-access-tab-administrators');
     expect(screen.getByTestId('admin-access-page')).toHaveAttribute('data-tab', 'administrators');
-    expect(reads).toBe(0);
   }, T);
 });
 

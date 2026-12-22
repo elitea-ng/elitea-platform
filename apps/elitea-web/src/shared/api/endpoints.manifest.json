@@ -3676,6 +3676,42 @@
       ]
     },
     {
+      "id": "chat.listExternalWaits",
+      "method": "GET",
+      "path": "/elitea_core/task/prompt_lib/{projectId}/{responseMessageId}/external-waits",
+      "operationId": "listExternalWaits",
+      "source": "generated",
+      "responseSchema": "ExternalWaitList",
+      "fixture": null,
+      "usedBy": [
+        "features/chat-messages/api/externalWaitApi.ts"
+      ]
+    },
+    {
+      "id": "chat.checkExternalWait",
+      "method": "POST",
+      "path": "/elitea_core/task/prompt_lib/{projectId}/{responseMessageId}/external-waits/{waitId}/check",
+      "operationId": "checkExternalWait",
+      "source": "generated",
+      "responseSchema": "ExternalWaitCheckResult",
+      "fixture": null,
+      "usedBy": [
+        "features/chat-messages/api/externalWaitApi.ts"
+      ]
+    },
+    {
+      "id": "chat.continueExternalWait",
+      "method": "POST",
+      "path": "/elitea_core/task/prompt_lib/{projectId}/{responseMessageId}/external-waits/{waitId}/continue",
+      "operationId": "continueExternalWait",
+      "source": "generated",
+      "responseSchema": "ExternalWaitContinueResult",
+      "fixture": null,
+      "usedBy": [
+        "features/chat-messages/api/externalWaitApi.ts"
+      ]
+    },
+    {
       "id": "chat.getMessageContextView",
       "method": "GET",
       "path": "/elitea_core/message_context_view/prompt_lib/{projectId}/{messageId}",

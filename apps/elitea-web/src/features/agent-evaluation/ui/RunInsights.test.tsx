@@ -92,7 +92,11 @@ describe('RunInsights', () => {
     // 75 against 50, and the dimension average moved from 50 to 75.
     await waitFor(() => expect(screen.getByTestId('run-comparison-headline')).toHaveTextContent('+25.0'));
     expect(screen.getByTestId('run-comparison-dimension-3')).toHaveTextContent('Helpfulness: +25.0');
-    expect(screen.getByTestId('run-comparison-latency')).toHaveTextContent('-1.0 s');
+    // 1.0 s against a reference p50 of 2.0 s is a 1 s drop: inside the 2 s noise band.
+    expect(screen.getByTestId('run-comparison-verdict-p50')).toHaveTextContent('Within noise');
+    expect(screen.getByTestId('run-comparison-cases')).toHaveTextContent('Compared on 2 of 2 cases');
+    expect(screen.getByTestId('run-comparison-rule')).toHaveTextContent('Latency changes within ±15% or 2 s count as noise');
+    expect(screen.queryByTestId('run-comparison-slower')).toBeNull();
     expect(previousQueries[0]?.get('before_run_id')).toBe('2');
     expect(previousQueries[0]?.get('scored_only')).toBe('true');
     expect(previousQueries[0]?.get('limit')).toBe('200');
@@ -130,5 +134,56 @@ describe('RunInsights', () => {
   it('shows nothing while the run is still active', () => {
     renderWithEvaluationProviders(<RunInsights projectId="1" dimensionNames={names} scorecard={scorecard(run('2', { status: 'running' }), [])} />);
     expect(screen.queryByTestId('run-insights')).toBeNull();
+  });
+
+  it('judges each row, flags a slower run and names a newly timed out case', async () => {
+    server.use(http.get(`${BASE}/elitea_core/eval_run_analytics/prompt_lib/:projectId/:runId`, () => HttpResponse.json(analytics())));
+    mockHistory();
+    // The reference ran cases a and b at 2 s and 3 s. This run took 22 s and 30 s, and case b timed out.
+    renderWithEvaluationProviders(
+      <RunInsights projectId="1" dimensionNames={names} scorecard={scorecard(run('2'), [row('2', 'a', 80, 22_000), row('2', 'b', 70, 30_000, true)])} />,
+    );
+
+    await waitFor(() => expect(screen.getByTestId('run-comparison-slower')).toHaveTextContent('Slower than reference'));
+    expect(screen.getByTestId('run-comparison-newly-timed-out')).toHaveTextContent('Newly timed out: #b');
+    // Case b is left out of latency: 1 of 2 cases judged, which is under the rule's 2 of 2.
+    expect(screen.getByTestId('run-comparison-verdict-p50')).toHaveTextContent('Not comparable');
+  });
+
+  it('says Not comparable when the runs share too few cases', async () => {
+    server.use(http.get(`${BASE}/elitea_core/eval_run_analytics/prompt_lib/:projectId/:runId`, () => HttpResponse.json(analytics())));
+    mockHistory();
+    const cases = ['x', 'y', 'z'].map((id) => row('2', id, 70, 40_000));
+    renderWithEvaluationProviders(<RunInsights projectId="1" dimensionNames={names} scorecard={scorecard(run('2'), cases)} />);
+
+    expect(await screen.findByTestId('run-comparison-too-few')).toHaveTextContent('Only 0 of 3 cases match the reference');
+    expect(screen.getByTestId('run-comparison-verdict-p50')).toHaveTextContent('Not comparable');
+    expect(screen.getByTestId('run-comparison-only-one')).toHaveTextContent('5 case(s) ran in only one');
+    expect(screen.queryByTestId('run-comparison-slower')).toBeNull();
+  });
+
+  it('shows one verdict per run limit and a badge naming every limit that is over', async () => {
+    server.use(
+      http.get(`${BASE}/elitea_core/eval_run_analytics/prompt_lib/:projectId/:runId`, () =>
+        HttpResponse.json(analytics({
+          agent: figures(698, 0.0041),
+          by_case: [
+            { case_id: 'a', agent: figures(400, 0.002), judge: figures(0, 0) },
+            { case_id: 'b', agent: figures(298, 0.0021), judge: figures(0, 0) },
+          ],
+        }))),
+    );
+    mockHistory({ previous: false });
+    const limited = run('2', {
+      limit_reached: 'cost',
+      snapshot: { limits: { token_limit_per_case: 300, token_limit_per_run: 1000, cost_limit_per_run: 0.002, on_run_limit: 'report' } },
+    });
+    renderWithEvaluationProviders(<RunInsights projectId="1" dimensionNames={names} scorecard={scorecard(limited, [row('2', 'a', 80, 100), row('2', 'b', 70, 100)])} />);
+
+    await waitFor(() => expect(screen.getByTestId('run-limit-verdict-tokensPerCase')).toHaveTextContent('Over limit'));
+    expect(screen.getByTestId('run-limit-tokensPerCase')).toHaveTextContent('1 of 2 cases over');
+    expect(screen.getByTestId('run-limit-verdict-tokensPerRun')).toHaveTextContent('Within');
+    expect(screen.getByTestId('run-limit-costPerRun')).toHaveTextContent('reported only');
+    expect(screen.getByTestId('run-limits-over')).toHaveTextContent('Over budget: Per case · tokens, Per run · cost');
   });
 });

@@ -1,14 +1,14 @@
 /**
  * The arithmetic behind a run's insights (issue 2011, step A): per-case
- * latency, the efficiency strip, the consumption summary and the comparison
- * with the previous run.
+ * latency, the efficiency strip and the consumption summary (the comparison with the
+ * previous run is in `runComparison.ts`).
  *
  * ABSENCE IS NOT ZERO. Every figure here is `undefined` when its input is
  * missing: a run scored before the release that records latency has no
  * `agent_latency_ms`, and reporting a p50 of 0 ms for it would claim the agent
  * answered instantly. Callers render `undefined` as "not recorded".
  */
-import type { AnalyticsEvaluationRun, EvalRun, EvalRunResult } from '@/shared/api/generated/model';
+import type { AnalyticsEvaluationRun, EvalRunResult } from '@/shared/api/generated/model';
 
 /** One case's agent turn, as the orchestrator recorded it in the result evidence. */
 interface CaseTurn {
@@ -84,56 +84,4 @@ export function dimensionAverages(results: readonly EvalRunResult[]): Map<string
     sums.set(result.dimension_id, entry);
   }
   return new Map([...sums].map(([id, { total, count }]) => [id, total / count]));
-}
-
-/** `current - previous`, or `undefined` when either side is missing. */
-function delta(current: number | null | undefined, previous: number | null | undefined): number | undefined {
-  if (current === null || current === undefined || previous === null || previous === undefined) return undefined;
-  return current - previous;
-}
-
-interface DimensionDelta {
-  readonly dimensionId: string;
-  readonly current: number;
-  readonly previous: number;
-  readonly delta: number;
-}
-
-export interface RunComparison {
-  readonly previousRunId: string;
-  /** What the delta is against: the run's mode, agent version and start, for the card to name. */
-  readonly previousMode: EvalRun['execution_mode'];
-  readonly previousVersionId: number | undefined;
-  readonly previousStartedAt: string | undefined;
-  readonly headline: number | undefined;
-  readonly dimensions: readonly DimensionDelta[];
-  readonly p50Ms: number | undefined;
-  readonly costPerCase: number | undefined;
-}
-
-interface Side {
-  readonly run: EvalRun;
-  readonly results: readonly EvalRunResult[];
-  readonly efficiency: Efficiency;
-}
-
-/** Only dimensions BOTH runs scored are compared: a delta needs two numbers. */
-export function compareRuns(current: Side, previous: Side): RunComparison {
-  const now = dimensionAverages(current.results);
-  const before = dimensionAverages(previous.results);
-  const dimensions: DimensionDelta[] = [];
-  for (const [dimensionId, value] of now) {
-    const old = before.get(dimensionId);
-    if (old !== undefined) dimensions.push({ dimensionId, current: value, previous: old, delta: value - old });
-  }
-  return {
-    previousRunId: previous.run.id,
-    previousMode: previous.run.execution_mode,
-    previousVersionId: previous.run.application_version_id ?? undefined,
-    previousStartedAt: previous.run.started_at ?? previous.run.created_at,
-    headline: delta(current.run.headline_score, previous.run.headline_score),
-    dimensions,
-    p50Ms: delta(current.efficiency.p50Ms, previous.efficiency.p50Ms),
-    costPerCase: delta(current.efficiency.costPerCase, previous.efficiency.costPerCase),
-  };
 }

@@ -71,9 +71,9 @@ Identity setup is split by action into a trust half and a settings half. Each ha
 
 | Action | Accepted permissions |
 | --- | --- |
-| **Read**: the identity provider list, the SCIM client list, the SCIM group bindings and the roles of a project | `identity.sso.view`, or the permission the route accepted before: `runtime.plugins` (providers), `admin.auth.users` (SCIM clients), `configuration.roles.user_project_permissions.view` (bindings) |
+| **Read**: the identity provider list, the SCIM client list, the SCIM group bindings and the roles of a project | `identity.sso.view`, or the permission the route accepted before: `admin.auth.users` (SCIM clients), `configuration.roles.user_project_permissions.view` (bindings) |
 | **Trust**: every change in the table above, deleting an identity provider, and re-binding accounts | `identity.sso.trust.manage` or `admin.auth.users.super_admin`. Both belong to the `super_admin` role only. No other permission opens a trust action |
-| **Settings**: the display name, the scopes, the login domains, the name attribute, and the changes that only narrow trust | `identity.sso.settings.manage` or `runtime.plugins` |
+| **Settings**: the display name, the scopes, the login domains, the name attribute, and the changes that only narrow trust | `identity.sso.settings.manage` |
 | **Settings**: revoke a SCIM client | `identity.sso.settings.manage` or `admin.auth.users` |
 | **Settings**: create, change or delete a SCIM group binding to a project role | `identity.sso.settings.manage` or `configuration.roles.user_project_permissions.edit` |
 | **Trust**: create, change or delete a SCIM group binding to an administration role | `identity.sso.trust.manage` or `admin.auth.users.super_admin`, held by a standing role. No elevation opens it |
@@ -86,15 +86,15 @@ The permissions `identity.sso.view` and `identity.sso.settings.manage` can be gi
 
 ### Rotate an issuer: re-bind the accounts
 
-When your identity provider really moved to a new issuer (a new tenant, a new Keycloak realm, a new ADFS entity ID), a super admin first saves the provider with the new issuer. The save answers with `previous_issuer`, and the Authentication screen shows a warning that the existing accounts are still bound to it. Then the super admin re-binds the accounts of the old issuer to the new one:
+When your identity provider really moved to a new issuer (a new tenant, a new Keycloak realm, a new ADFS entity ID), a super admin first saves the provider with the new issuer. The save answers with `previous_issuer`, and the Authentication screen shows a warning that the existing accounts are still bound to it. Then the super admin re-binds the accounts of the old issuer to the new one, from the Authentication screen in a browser session. No personal access token can do it: the action says `token: never` since 2026-12-20, so nothing that holds only a token can repair an identity provider. When the identity provider is the thing that is broken and nobody can sign in, use a [sealed break-glass credential](/deployment/break-glass-runbook#sealed-credentials) of the level `super_admin`; a deployment on single sign-on only must hold one before it upgrades.
 
-```bash
-curl -X POST "https://<host>/api/v2/admin/identity_providers/administration/corporate/rebind" \
-  -H "Authorization: Bearer $SUPER_ADMIN_TOKEN" -H "Content-Type: application/json" \
-  -d '{"from_issuer": "https://old-idp.example.com/realms/corp"}'
+The request the screen sends, `POST /api/v2/admin/identity_providers/administration/{key}/rebind` with a reason, takes this body:
+
+```json
+{"from_issuer": "https://old-idp.example.com/realms/corp"}
 ```
 
-`$SUPER_ADMIN_TOKEN` is a personal access token of the super admin with `admin_access` `inherit`: a new token carries no administration rights (see [Which credential carries which administration rights](#which-credential-carries-which-administration-rights)). The answer is `{"provider_key": "corporate", "issuer": "<new issuer>", "rebound": <count>}`. The old binding is removed, so the old issuer stops working. A repeated request moves nothing.
+The answer is `{"provider_key": "corporate", "issuer": "<new issuer>", "rebound": <count>}`. The old binding is removed, so the old issuer stops working. A repeated request moves nothing.
 
 - To move the accounts of another provider, add `"from_provider_key": "<key>"`. Use `"from_provider_key": "@environment"` for the accounts of a provider that was configured through environment variables, when you replace it with a provider on this screen.
 - To bind accounts that have no binding, send `{"from_unbound": true}` alone. After the upgrade, these are the accounts of a protocol that had no enabled stored provider. An account linked by a replica of the previous release while the upgrade rolled out is bound at its next sign-in, as long as the provider has not been saved since the upgrade.
@@ -212,7 +212,7 @@ A browser session that never expires, or that stays valid while nobody uses it, 
 
 ### What is enforced
 
-Every browser session has an absolute expiry and an idle timeout. Under **Configuration › Session Policy**, a platform administrator (permission `runtime.plugins`) sets two maximums:
+Every browser session has an absolute expiry and an idle timeout. Under **Configuration › Session Policy**, a platform administrator (permission `identity.sso.settings.manage`) sets two maximums:
 
 | Setting | Effect | Range |
 | --- | --- | --- |
@@ -351,7 +351,7 @@ Form sessions that existed before this release have no recorded time. They count
 
 ## Personal access token format
 
-A token created now has the form `elitea_pat_<id>_<secret>`. The database stores only the SHA-256 hash of the 32-byte random secret (`auth_core__token.secret_hash`), and the server compares it in constant time. A copy of the database, with or without the signing key, therefore gives no working token. The signed format of earlier releases keeps working for the tokens that already exist, as long as `ELITEA_PAT_LEGACY_FORMAT` allows it (see below).
+A token created now has the form `elitea_pat_<id>_<secret>`. The database stores only the SHA-256 hash of the 32-byte random secret (`auth_core__token.secret_hash`), and the server compares it in constant time. A copy of the database, with or without the signing key, therefore gives no working token. The signed format of earlier releases keeps working for the tokens that already exist, only when `ELITEA_PAT_LEGACY_FORMAT` is set to `accept` or `warn` (see below).
 
 The platform never signs a stored token again. When it needs a credential of its own, for an agent run, a scheduled run of a project system identity or a DeepWiki or Inventory callback, it creates a new token in the `elitea_pat_` format for that one use, with a purpose (`run`, `project_system` or `callback`). A run or scheduled-run token expires after 24 hours, the longest an agent run may last. A callback token keeps the lifetime its job had before. These tokens are not listed on anyone's Personal Tokens page, are never shown in the legacy format, and the scheduler deletes them a day after they expire. Signing in no longer creates a token.
 
@@ -366,11 +366,11 @@ Two signals show how much the older format is still used:
 
 | Value | A legacy-format token |
 |---|---|
-| `accept` (default, also when unset or empty) | authenticates, as before. |
+| `accept` | authenticates, as before. An explicit opt-out for one more release. |
 | `warn` | authenticates. The administration audit record of the request carries `credential_format = legacy`, and the metric counts it with `result="warned"`. |
-| `reject` | is refused with `401` and the reason `legacy_pat_format`. |
+| `reject` (default, also when unset or empty) | is refused with `401` and the reason `legacy_pat_format`. |
 
-Any other value stops elitea-main at start-up. Set it in the chart under `main.env.ELITEA_PAT_LEGACY_FORMAT`. A later release changes the default to `reject`. To prepare, set `warn`, find the remaining callers in the audit log and the metric, ask their owners to create a new token, delete the old ones, and set `reject` when the posture check reports none.
+Any other value stops elitea-main at start-up. Set it in the chart under `main.env.ELITEA_PAT_LEGACY_FORMAT`. The default is `reject`. Before upgrading, check the posture item `legacy_format_tokens` and the metric `elitea_auth_pat_authentications_total{format="legacy"}`. To roll back, set `accept`; to find the remaining callers, set `warn` and read the audit log and the metric, ask their owners to create a new token, delete the old ones, and return to `reject`.
 
 Register the prefix `elitea_pat_` with your secret scanner, so that a token pasted into a repository or a ticket is found.
 
@@ -382,9 +382,8 @@ Each personal access token records which administration permissions it may use, 
 |---|---|
 | `none` | No administration permission. This is the value of every new token. |
 | `scoped` | Only the administration permissions chosen for the token, and only while its owner still holds them. |
-| `inherit` | All administration permissions of its owner, until the sunset date that a later release announces. |
 
-The upgrade that added these values set `inherit` on each existing personal access token whose owner held an administration permission at that time. Every other existing token got `none`, and keeps `none` when its owner gets an administration role later. Desktop and mobile device sessions and project system tokens always have `none`.
+The upgrade that added these values set `inherit` on each existing personal access token whose owner held an administration permission at that time; `inherit` ended on 2026-12-20 and those tokens are `none`. Every other existing token got `none`, and keeps `none` when its owner gets an administration role later. Desktop and mobile device sessions and project system tokens always have `none`.
 
 The platform enforces the value. A `none` token gets `403` on every administration API, also when its owner is an administrator.
 
@@ -404,19 +403,19 @@ A person who holds administration permissions can give a personal access token e
 - **Never some permissions.** These permissions can never be a token scope (`403 token_scope_not_allowed`): the global administrator's own permission (`admin.auth.users.super_admin`), identity trust (`identity.sso.trust.manage`), the four break-glass permissions (`access.breakglass.*`), and the two legacy names `runtime.plugins` and `configuration.governance`. Choose the narrow permissions that replace the legacy names instead.
 - **Never `inherit`.** `admin_access` takes `none` or `scoped`. No request sets `inherit`.
 
-Removing every scope (`{"admin_access": "none"}`) needs a browser sign-in but no recent one. Use it, or a `scoped` change, to move an `inherit` token off `inherit` before its sunset date. Each change of a token's scopes writes the security audit event `admin.access.changed` with the kind `token_scopes`. Refusals are recorded in the admin audit trail with the action `token.mint_refused` (create) or `token.admin_scopes_refused` (change).
+Removing every scope (`{"admin_access": "none"}`) needs a browser sign-in but no recent one. Each change of a token's scopes writes the security audit event `admin.access.changed` with the kind `token_scopes`. Refusals are recorded in the admin audit trail with the action `token.mint_refused` (create) or `token.admin_scopes_refused` (change).
 
 A scoped token still follows its owner: a scope that the owner loses stops working at the next request. And it still follows the [critical action rule](#tokens-and-critical-actions) below.
 
-The token responses carry `admin_access` and `admin_scopes`. An `inherit` token also carries `inherit_ends_on`, the date it ends, once the sunset date is set: the later of the sunset date and 30 days after its owner's notice was delivered, and the sunset date until then. A holder of `access.roles.view` lists every token with `scoped` or `inherit` access, with its owner, at `GET /api/v2/admin/access/tokens` (paged with `limit`, at most 200, and `offset`). The listing never shows a token value.
+The token responses carry `admin_access` and `admin_scopes`. A holder of `access.roles.view` lists every token with `scoped` access, with its owner, at `GET /api/v2/admin/access/tokens` (paged with `limit`, at most 200, and `offset`). The listing never shows a token value.
 
-Once the sunset date is set, the personal access token expiry routine (the scheduled sweep, or `POST /api/v2/admin/background_jobs/administration/pat_expiry_notices:run`, whose answer adds `inherit_owners`, `inherit_queued` and `inherit_unreachable`) queues one e-mail per owner of an `inherit` token, listing that owner's `inherit` tokens and the end date. The `main.access_notice_sender` routine sends it like the [break-glass notices](/admin/break-glass#who-is-told) and records the delivery time on each listed token (`elitea_identity.token_lifecycle.inherit_notice_delivered_at`). A send that fails records nothing and is retried, and the owner stays listed until a delivery is recorded. A suspended owner and an expired token are left out. An owner with no e-mail address cannot be told: `inherit_unreachable` counts them, the sweep logs a warning, and their `inherit` tokens end at the sunset date. Give such an account an address before then to start its 30 days. A deployment that upgrades after the sunset date was set sends the notice when it first runs.
+The personal access token expiry routine sends no `inherit` notice any more: there is no `inherit` token to tell anyone about.
 
 ### Tokens and critical actions
 
 Some administration actions are **critical**: changing who is an administrator, editing the permissions of a role, deleting a role or a project, the identity provider and SCIM trust actions, releasing a legal hold, shortening retention, and the LLM provider routes. A personal access token with `scoped` or `inherit` access gets `403` with the code `token_critical_action_refused` on a critical action. Sign in to the console to do it. The same token keeps working on every other administration action its access covers.
 
-One exception keeps a broken sign-in repairable: the identity provider and SCIM trust actions (create, change the trust settings of, turn off, delete or re-bind an identity provider; create or rotate a SCIM client) accept an `inherit` token whose owner is a global administrator by their standing role. A `scoped` token, or an `inherit` token of any other administrator, is refused them. The exception ends at the sunset date of `inherit`.
+There is no exception: the identity provider and SCIM trust actions (create, change the trust settings of, turn off, delete or re-bind an identity provider; create or rotate a SCIM client) are refused to every token, `scoped` or not. Until 2026-12-20 an `inherit` token of a global administrator could call them; that path ended with `inherit`.
 
 On three routes the danger depends on what the request changes, and only the critical change is refused to a token:
 
@@ -436,10 +435,27 @@ The administration permissions of a request come from the credential that sent i
 | Browser session (Form sign-in) | All of the owner's. None while single sign-on serves sign-ins and the break-glass setting `refuse_form_admin` is on (see [Form or mixed authentication](#form-or-mixed-authentication)). |
 | Personal access token | By its value above: none, its scopes that the owner still holds, or all of the owner's. |
 | Desktop or mobile device session | Only the two checks the apps make in place: working during a maintenance window, and Marketplace moderation. No administration API answers it. |
+| Admin MCP session | The owner's standing set, cut to the area scopes granted to the client. Never a seeded-only or legacy permission, and never an elevation. Refused on every critical action. See [Admin MCP sessions](#admin-mcp-sessions). |
 | Agent run token | None. |
 | Project system token | None. |
 
-A request with the `X-API-Key` header follows the credential the header carries: a personal access token or a run token. A `scoped` token is checked on each request, so a permission its owner loses is lost by the token at once. Project and developer permissions do not depend on the credential.
+A request with the `X-API-Key` header follows the credential the header carries: a personal access token or a run token. An admin MCP token is not accepted on this header: the request is refused with `403` and the code `auth.mcp_token_not_accepted`. A `scoped` token is checked on each request, so a permission its owner loses is lost by the token at once. Project and developer permissions do not depend on the credential.
+
+### Admin MCP sessions
+
+The credential kind `mcp` is the sign-in of an agent client of the admin MCP endpoint (ADR-0064). The kind is in the server and in the audit trail (`credential_kind` is `mcp`); issuing one, and the endpoint itself, arrive in later releases, so no deployment holds such a session yet.
+
+An admin MCP session acts as one person: the person's **standing** set, cut to the scopes granted to the client when the person signed it in. There are two scopes for each of the six console areas, and one for personal data:
+
+| Scope | What it opens |
+|---|---|
+| `admin:<area>:read` | Reads, and the planning of a change, on routes gated by any permission the person holds in the area, whatever its class. It never opens an apply. |
+| `admin:<area>:write` | Applying a step in the area, under the person's permissions. |
+| `admin:personal_data` | The read views that return personal data. |
+
+The areas are `people_access`, `projects`, `models_spend`, `agents_governance`, `security` and `platform`. A scope admits only a permission a [token may hold](#administration-scopes-on-a-token): never `admin.auth.users.super_admin`, `identity.sso.trust.manage` or an `access.breakglass.*` permission, and never a legacy name. A person who holds an area only through a legacy name gets no scope for it: the consent page says so and names the narrow permission that would grant it. An elevation never counts, and a person under an active elevation is refused every call.
+
+An admin MCP session is refused on every critical action, whatever the action's token rule, the identity trust repair actions that accept an `inherit` token included. The one way into a critical action is applying a plan whose approval was confirmed in the console. A call that needs a scope the client lacks is refused with `403` and the code `admin.scope_missing`.
 
 ## Form or mixed authentication
 

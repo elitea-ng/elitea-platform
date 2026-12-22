@@ -88,15 +88,15 @@ func inventoryFixture(t *testing.T, parts ...string) []byte {
 // directory's README for which four and why. It moved to legacy-v2 when the
 // native engine's graph import and export became tools, and to legacy-v3 when
 // Ask's file reads (read_file, search_code) became inventory_search tools
-// (#4008).
+// (#4008), and to legacy-v4 when get_index_status was added to it.
 //
 // legacy-v0 stays in the fixtures. It is the record of what the legacy plugin
 // ACTUALLY declared, which is what a parity question is asked against; the test
 // below reads it as well, so deleting it fails rather than passing quietly.
-const DescriptorRevision = "legacy-v3"
+const DescriptorRevision = "legacy-v4"
 
 func TestTheInventoryApplicationWalksTheWholeSuite(t *testing.T) {
-	// The served descriptor is the frozen legacy-v3 document, byte for byte
+	// The served descriptor is the frozen legacy-v4 document, byte for byte
 	// after canonical whitespace — key ORDER included, which a map-based
 	// encoder would lose. The fixture's location is the settings default.
 	t.Run("the descriptor is byte-identical to the golden fixture", func(t *testing.T) {
@@ -311,7 +311,7 @@ func TestTheInventoryApplicationWalksTheWholeSuite(t *testing.T) {
 		if err := json.Unmarshal(inventoryFixture(t, "descriptor", "legacy-v2", "provider_descriptor.json"), &v2); err != nil {
 			t.Fatal(err)
 		}
-		if err := json.Unmarshal(inventoryFixture(t, "descriptor", DescriptorRevision, "provider_descriptor.json"), &v3); err != nil {
+		if err := json.Unmarshal(inventoryFixture(t, "descriptor", "legacy-v3", "provider_descriptor.json"), &v3); err != nil {
 			t.Fatal(err)
 		}
 		toolkits, _ := v3["provided_toolkits"].([]any)
@@ -346,6 +346,51 @@ func TestTheInventoryApplicationWalksTheWholeSuite(t *testing.T) {
 		after, _ := json.Marshal(v3)
 		if !bytes.Equal(before, after) {
 			t.Fatalf("legacy-v3 changed more than the three inventory_search tools")
+		}
+	})
+
+	// legacy-v4 differs from legacy-v3 by one tool appended to the
+	// inventory_search family after get_entity_content, and nothing else.
+	t.Run("legacy-v4 adds get_index_status to inventory_search and changes nothing else", func(t *testing.T) {
+		var v3, v4 map[string]any
+		if err := json.Unmarshal(inventoryFixture(t, "descriptor", "legacy-v3", "provider_descriptor.json"), &v3); err != nil {
+			t.Fatal(err)
+		}
+		if err := json.Unmarshal(inventoryFixture(t, "descriptor", "legacy-v4", "provider_descriptor.json"), &v4); err != nil {
+			t.Fatal(err)
+		}
+		toolkits, _ := v4["provided_toolkits"].([]any)
+		added := 0
+		for _, raw := range toolkits {
+			toolkit, _ := raw.(map[string]any)
+			tools, _ := toolkit["provided_tools"].([]any)
+			kept := tools[:0:0]
+			var names []string
+			for _, rawTool := range tools {
+				tool, _ := rawTool.(map[string]any)
+				name, _ := tool["name"].(string)
+				names = append(names, name)
+				if toolkit["name"] == "inventory_search" && name == "get_index_status" {
+					added++
+					continue
+				}
+				kept = append(kept, rawTool)
+			}
+			if toolkit["name"] == "inventory_search" {
+				at := slices.Index(names, "get_entity_content")
+				if at < 0 || at+1 >= len(names) || names[at+1] != "get_index_status" {
+					t.Fatalf("inventory_search tools %v: get_index_status must follow get_entity_content", names)
+				}
+			}
+			toolkit["provided_tools"] = kept
+		}
+		if added != 1 {
+			t.Fatalf("legacy-v4 adds %d get_index_status tools, want 1", added)
+		}
+		before, _ := json.Marshal(v3)
+		after, _ := json.Marshal(v4)
+		if !bytes.Equal(before, after) {
+			t.Fatalf("legacy-v4 changed more than the one inventory_search tool")
 		}
 	})
 

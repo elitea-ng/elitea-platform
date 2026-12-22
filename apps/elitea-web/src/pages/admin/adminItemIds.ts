@@ -65,17 +65,20 @@ export const ADMIN_ITEM = {
   toolPrices: 'tool-prices',
   llmGovernance: 'llm-governance',
   budgetsAlerts: 'budgets-alerts',
+  /** The registry, and its tabs: agent identities, grants and mandates (issue 4133). */
+  agentRegistry: 'agent-registry',
   connectorRequests: 'connector-requests',
   delegationReview: 'delegation-review',
   toolkits: 'toolkits',
   credentialInventory: 'credential-inventory',
   permissionTrimming: 'permission-trimming',
   killSwitch: 'kill-switch',
+  /** The Agent policies page: the small agent sections of Configuration (#4201). */
+  agentPolicies: 'agent-policies',
   /** Break-glass request, approval and start (R3.10a), and the banner's End now (R3.10b). */
   breakGlass: 'break-glass',
   dataRetention: 'data-retention',
   configuration: 'configuration',
-  features: 'features',
   branding: 'branding',
   email: 'email',
   schedulesTasks: 'schedules-tasks',

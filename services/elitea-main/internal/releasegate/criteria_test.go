@@ -2,6 +2,7 @@ package releasegate
 
 import (
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/evaluation"
@@ -291,5 +292,55 @@ func TestLoosens(t *testing.T) {
 		if got := Loosens(c.current, c.next); got != c.want {
 			t.Errorf("%s: Loosens = %v, want %v", c.name, got, c.want)
 		}
+	}
+}
+
+// ISSUE 4164. A gate failure names the dimension a person reads in the library,
+// not its numeric id; a dimension no run carries a name for falls back to the
+// id. The regressed cases carry the names beside the ids.
+func TestGateFailuresNameTheDimensionNotItsID(t *testing.T) {
+	named := func(run *RunEvidence) *RunEvidence {
+		run.DimensionNames = map[string]string{"43": "correct", "44": "english"}
+		return run
+	}
+	suite := SuiteConfig{
+		DatasetID: 4, Regression: true,
+		Criteria: []Criterion{threshold("44", 70), noWorse("43", 10)},
+	}
+	baseline := named(finished(11, ok("1", "43", 100, met(true)), ok("1", "44", 100, nil)))
+	candidate := named(finished(10, ok("1", "43", 0, met(false)), ok("1", "44", 50, nil)))
+
+	state, _, failures := Evaluate([]SuiteEvidence{{
+		Suite: suite, Candidate: candidate, Baseline: baseline, CaseNames: map[string]string{"1": "What is the capital of France?"},
+	}})
+	if state != StateFailed {
+		t.Fatalf("state = %s, want failed", state)
+	}
+	var messages string
+	for _, failure := range failures {
+		messages += failure.Message + "\n"
+		for _, regressed := range failure.Cases {
+			if got := strings.Join(regressed.DimensionNames, ","); got != "correct,english" {
+				t.Errorf("regressed case names = %v, want [correct english] beside ids %v", regressed.DimensionNames, regressed.DimensionIDs)
+			}
+		}
+	}
+	for _, want := range []string{`"english" scored 50.00, below the threshold 70.00`,
+		`"correct" scored 0.00, more than 10.00 points below the current release's 100.00`} {
+		if !strings.Contains(messages, want) {
+			t.Errorf("failure texts do not say %q:\n%s", want, messages)
+		}
+	}
+	if strings.Contains(messages, "dimension 43") || strings.Contains(messages, "dimension 44") {
+		t.Errorf("a failure still names a dimension by id:\n%s", messages)
+	}
+
+	// No run carries a name: the id is all there is.
+	_, _, failures = Evaluate([]SuiteEvidence{{
+		Suite:     SuiteConfig{DatasetID: 4, Criteria: []Criterion{threshold("44", 70)}},
+		Candidate: finished(10, ok("1", "44", 50, nil)),
+	}})
+	if len(failures) != 1 || !strings.Contains(failures[0].Message, "dimension 44 scored") {
+		t.Errorf("without a name the text keeps the id: %v", failures)
 	}
 }

@@ -11,7 +11,7 @@
  * dimension the run can score (`ai` or `human`); a button that does nothing when pressed is how each of those
  * reads as a broken feature.
  */
-import { useState, type ReactNode } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 
 import Box from '@mui/material/Box';
 import { BaseCheckbox } from '@/shared/ui/BaseCheckbox';
@@ -21,13 +21,15 @@ import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
 import type { SxProps, Theme } from '@mui/material/styles';
 
-import type { EvalDataset, EvalRunStartRequest, EvalSuite } from '@/shared/api/generated/model';
+import type { EvalDataset, EvalRun, EvalRunStartRequest, EvalSuite } from '@/shared/api/generated/model';
 import { t } from '@/shared/i18n';
 import { BaseBtn } from '@/shared/ui/BaseBtn';
 
 import { runErrorMessage } from '../lib/evaluationError';
+import { estimateRequest } from '../lib/runEstimate';
 import type { ExecutionMode } from '../lib/suiteForm';
 import type { EvalDimension } from '../model/types';
+import { RunEstimatePanel } from './RunEstimatePanel';
 
 const formSx: SxProps<Theme> = {
   display: 'flex',
@@ -43,6 +45,9 @@ const formSx: SxProps<Theme> = {
 const MAX_DIMENSIONS_PER_RUN = 5;
 
 export interface RunStartFormProps {
+  readonly projectId: string | undefined;
+  /** The agent's runs, newest first: what the estimate is based on. `undefined` until they are read. */
+  readonly runs: readonly EvalRun[] | undefined;
   readonly datasets: readonly EvalDataset[];
   /** Already filtered by the caller to what a run can score: the ai and human engines. */
   readonly dimensions: readonly EvalDimension[];
@@ -107,7 +112,8 @@ function runStartBlockedReason(props: {
 }
 
 export function RunStartForm(props: RunStartFormProps): ReactNode {
-  const { datasets, dimensions, suites, applicationId, applicationVersionId, isStarting, error, onStart } = props;
+  const { projectId, runs, datasets, dimensions, suites, applicationId, applicationVersionId } = props;
+  const { isStarting, error, onStart } = props;
   const [datasetId, setDatasetId] = useState('');
   const [dimensionIds, setDimensionIds] = useState<string[]>([]);
   const [chosenSuiteId, setChosenSuiteId] = useState('');
@@ -122,6 +128,19 @@ export function RunStartForm(props: RunStartFormProps): ReactNode {
   // and why this release does not serve it; the transport message would say
   // only "501 from …", which nobody can act on. See lib/evaluationError.ts.
   const startError = runErrorMessage(error);
+
+  const estimate = useMemo(
+    () =>
+      estimateRequest({
+        dataset: datasets.find((dataset) => dataset.id === datasetId),
+        dimensionIds,
+        dimensions,
+        mode,
+        suite: suites.find((suite) => suite.id === suiteId),
+        versionId: applicationVersionId,
+      }),
+    [datasets, datasetId, dimensionIds, dimensions, mode, suites, suiteId, applicationVersionId],
+  );
 
   const toggle = (id: string): void => {
     setDimensionIds((previous) =>
@@ -193,6 +212,8 @@ export function RunStartForm(props: RunStartFormProps): ReactNode {
           label={dimension.name}
         />
       ))}
+
+      <RunEstimatePanel projectId={projectId} runs={runs} request={estimate} />
 
       <BaseBtn
         variant="contained"

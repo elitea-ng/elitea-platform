@@ -36,6 +36,8 @@ import {
 import { EliteaApiError, eliteaFetch } from '@/shared/api/generated/mutator';
 import { unwrapListPage } from '@/shared/api/unwrap';
 
+import { keepWhilePaging } from './keepWhilePaging';
+
 /** Only `administration` has a handler, server-side as in the legacy API. */
 const ADMIN_MODE = 'administration';
 
@@ -165,6 +167,7 @@ export function useAdminAppRequests(
 ): UseQueryResult<AppRequestsPage, Error> {
   return useQuery({
     queryKey: adminAppRequestsKeys.list(params),
+    placeholderData: keepWhilePaging(adminAppRequestsKeys.list(params)),
     queryFn: async (): Promise<AppRequestsPage> =>
       unwrapListPage<AppRequestRow>(
         await eliteaFetch<unknown>(buildQueueUrl(params)),

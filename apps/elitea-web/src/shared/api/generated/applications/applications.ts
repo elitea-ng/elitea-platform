@@ -2780,6 +2780,11 @@ export type startEvalRunResponse401 = {
   status: 401;
 };
 
+export type startEvalRunResponse402 = {
+  data: ErrorResponse;
+  status: 402;
+};
+
 export type startEvalRunResponse403 = {
   data: N403Response;
   status: 403;
@@ -2806,6 +2811,7 @@ export type startEvalRunResponseSuccess = startEvalRunResponse201 & {
 export type startEvalRunResponseError = (
   | startEvalRunResponse400
   | startEvalRunResponse401
+  | startEvalRunResponse402
   | startEvalRunResponse403
   | startEvalRunResponse422
   | startEvalRunResponse500
@@ -2901,7 +2907,7 @@ export const getStartEvalRunQueryKey = (
 export const getStartEvalRunQueryOptions = <
   TData = Awaited<ReturnType<typeof startEvalRun>>,
   TError =
-    N400Response | N401Response | N403Response | ErrorResponse | N500Response,
+    N400Response | N401Response | ErrorResponse | N403Response | N500Response,
 >(
   projectId: string,
   evalRunStartRequest: EvalRunStartRequest,
@@ -2939,12 +2945,12 @@ export type StartEvalRunQueryResult = NonNullable<
   Awaited<ReturnType<typeof startEvalRun>>
 >;
 export type StartEvalRunQueryError =
-  N400Response | N401Response | N403Response | ErrorResponse | N500Response;
+  N400Response | N401Response | ErrorResponse | N403Response | N500Response;
 
 export function useStartEvalRun<
   TData = Awaited<ReturnType<typeof startEvalRun>>,
   TError =
-    N400Response | N401Response | N403Response | ErrorResponse | N500Response,
+    N400Response | N401Response | ErrorResponse | N403Response | N500Response,
 >(
   projectId: string,
   evalRunStartRequest: EvalRunStartRequest,
@@ -2969,7 +2975,7 @@ export function useStartEvalRun<
 export function useStartEvalRun<
   TData = Awaited<ReturnType<typeof startEvalRun>>,
   TError =
-    N400Response | N401Response | N403Response | ErrorResponse | N500Response,
+    N400Response | N401Response | ErrorResponse | N403Response | N500Response,
 >(
   projectId: string,
   evalRunStartRequest: EvalRunStartRequest,
@@ -2994,7 +3000,7 @@ export function useStartEvalRun<
 export function useStartEvalRun<
   TData = Awaited<ReturnType<typeof startEvalRun>>,
   TError =
-    N400Response | N401Response | N403Response | ErrorResponse | N500Response,
+    N400Response | N401Response | ErrorResponse | N403Response | N500Response,
 >(
   projectId: string,
   evalRunStartRequest: EvalRunStartRequest,
@@ -3015,7 +3021,7 @@ export function useStartEvalRun<
 export function useStartEvalRun<
   TData = Awaited<ReturnType<typeof startEvalRun>>,
   TError =
-    N400Response | N401Response | N403Response | ErrorResponse | N500Response,
+    N400Response | N401Response | ErrorResponse | N403Response | N500Response,
 >(
   projectId: string,
   evalRunStartRequest: EvalRunStartRequest,

@@ -80,9 +80,9 @@ const FULL_REPORT = {
       cost_usd: 9.1,
     },
   ],
-  models_truncated: false,
-  projects_truncated: false,
-  members_truncated: false,
+  models_total: 1,
+  projects_total: 1,
+  members_total: 1,
   retention_days: 400,
 };
 

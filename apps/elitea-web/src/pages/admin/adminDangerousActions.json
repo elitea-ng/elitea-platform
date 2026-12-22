@@ -20,6 +20,7 @@
     "DELETE /api/v2/admin/roles/{scope}/{mode}": "critical",
     "DELETE /api/v2/admin/scim_clients/administration/{id}": "dangerous",
     "DELETE /api/v2/admin/scim_group_bindings/administration/{id}": "critical",
+    "DELETE /api/v2/admin/web-providers/{provider}": "dangerous",
     "DELETE /api/v2/projects/project/{mode}/{projectID}": "critical",
     "POST /api/v2/admin/access/legacy_permissions/{role}/replace": "critical",
     "POST /api/v2/admin/auth_users/{mode} delete": "dangerous",
@@ -42,13 +43,16 @@
     "PUT /api/v2/admin/identity_providers/administration/{key} disable": "critical",
     "PUT /api/v2/admin/identity_providers/administration/{key} trust": "critical",
     "PUT /api/v2/admin/permissions/{scope}/{mode}": "critical",
+    "PUT /api/v2/admin/plugin_config_values/administration/{plugin} agentic_administration:widen": "dangerous",
+    "PUT /api/v2/admin/plugin_config_values/administration/{plugin} agentic_administration:widen_critical": "critical",
     "PUT /api/v2/admin/plugin_config_values/administration/{plugin} break_glass": "critical",
     "PUT /api/v2/admin/plugin_config_values/administration/{plugin} maintenance:on": "dangerous",
     "PUT /api/v2/admin/retention/policies/{dataClass} shorten": "critical",
     "PUT /api/v2/admin/retention/policies/{dataClass}/projects/{projectID} shorten": "critical",
     "PUT /api/v2/admin/scim_group_bindings/administration/{id}": "critical",
     "PUT /api/v2/admin/user_project_permissions/administration": "critical",
-    "PUT /api/v2/admin/user_suspend/{mode}/{userID} suspend": "dangerous"
+    "PUT /api/v2/admin/user_suspend/{mode}/{userID} suspend": "dangerous",
+    "PUT /api/v2/admin/web-providers/{provider}": "critical"
   },
   "headers_only": [
     "PUT /api/v2/admin/user_project_permissions/administration"

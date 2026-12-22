@@ -28,8 +28,9 @@ func webSearchSection() map[string]any {
 		"access": platformConfigAccess(adminaccess.AreaAgentsGovernance),
 		"title":  "Web Search",
 		"description": "Which web search and host-intelligence providers agents may use, and the rules of direct " +
-			"page fetches. A provider also needs a credential: the project's own, or a shared one in the public " +
-			"project (Shodan accepts only a project's own key). Spending is limited by the project and member budgets.",
+			"page fetches. A provider also needs a credential: the project's own, or a platform key shared by every " +
+			"project (Shodan accepts only a project's own key). Set the platform keys under Models and spend, " +
+			"Providers and models, Search and web providers. Spending is limited by the project and member budgets.",
 		"order":          9,
 		"icon":           "travel_explore",
 		"always_visible": true,

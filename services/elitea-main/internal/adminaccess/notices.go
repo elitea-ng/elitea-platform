@@ -1,9 +1,8 @@
 package adminaccess
 
 // The access notices (ADR-0059 decision 5, "Loud", "Path 1" step 2 and "The
-// mailer is down"; story R2.5a, issue 2519), and the notice to the owners of
-// `inherit` tokens (decision 2, "Token owners get 30 days from delivery";
-// story R3.15b, issue 2619).
+// mailer is down"; story R2.5a, issue 2519). The notice to the owners of
+// `inherit` tokens (story R3.15b) ended with `inherit` itself (story R4.2).
 //
 // A request that nobody sees expires unseen, and an activation that nobody
 // hears of is not loud. The signal ledger and its notification route come
@@ -31,13 +30,11 @@ package adminaccess
 // hop, no Redis key, no NATS subject.
 
 import (
-	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"slices"
-	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -69,9 +66,6 @@ const (
 	// NoticeReviewUnauthorized: a reviewer recorded the outcome
 	// `unauthorized`.
 	NoticeReviewUnauthorized NoticeKind = "review_unauthorized"
-	// NoticeInheritToken: the administration access of the owner's `inherit`
-	// tokens ends (R3.15b). Not about an elevation.
-	NoticeInheritToken NoticeKind = "inherit_token"
 )
 
 // ElevationNoticeKinds are the kinds WriteElevationNotices writes.
@@ -135,15 +129,7 @@ func (n ElevationNotice) validate() error {
 
 // noticeDetail is the `detail` column: ids, names and codes only.
 type noticeDetail struct {
-	Action      string        `json:"action,omitempty"`
-	Tokens      []NoticeToken `json:"tokens,omitempty"`
-	SunsetAfter string        `json:"sunset_after,omitempty"`
-}
-
-// NoticeToken is one token an `inherit` notice lists.
-type NoticeToken struct {
-	ID   int64  `json:"id"`
-	Name string `json:"name"`
+	Action string `json:"action,omitempty"`
 }
 
 // RowsQuerier is the part of a pool or a transaction a multi-row read needs.
@@ -258,126 +244,6 @@ ORDER BY account.id`,
 	return int(tag.RowsAffected()) + webhook, nil
 }
 
-/* ── the inherit token notice (R3.15b) ─────────────────────────────────── */
-
-// InheritNoticePeriod is how long an `inherit` token keeps working after its
-// owner's notice was delivered, at the least (decision 2).
-const InheritNoticePeriod = 30 * 24 * time.Hour
-
-// InheritTokenEndsOn is the date an `inherit` token ends: the later of the
-// sunset date and 30 days after its owner's notice was delivered. "" while
-// the sunset date is not set. Before the delivery it is the sunset date, the
-// earliest the token can end: a delivery can only move the date later.
-func InheritTokenEndsOn(sunsetAfter string, delivered time.Time) string {
-	if sunsetAfter == "" {
-		return ""
-	}
-	if delivered.IsZero() {
-		return sunsetAfter
-	}
-	// ISO dates compare as strings.
-	if end := delivered.UTC().Add(InheritNoticePeriod).Format(time.DateOnly); end > sunsetAfter {
-		return end
-	}
-	return sunsetAfter
-}
-
-// InheritTokenEndDates answers the end date of each `inherit` token in ids
-// (InheritTokenEndsOn of the registry's sunset date and the token's
-// delivery). It reads nothing while the sunset date is not set: every date is
-// then absent. The token routes and the central listing state it, so a client
-// does no date arithmetic.
-func InheritTokenEndDates(ctx context.Context, q RowsQuerier, ids []int64) (map[int64]string, error) {
-	return InheritTokenEndDatesAt(ctx, q, InheritEndsOn(), ids)
-}
-
-// InheritTokenEndDatesAt is InheritTokenEndDates for the sunset date sunsetAfter.
-func InheritTokenEndDatesAt(ctx context.Context, q RowsQuerier, sunsetAfter string, ids []int64) (map[int64]string, error) {
-	out := make(map[int64]string, len(ids))
-	if sunsetAfter == "" || len(ids) == 0 {
-		return out, nil
-	}
-	rows, err := q.Query(ctx, `
-SELECT token.id::bigint, lifecycle.inherit_notice_delivered_at
-FROM unnest($1::bigint[]) AS token(id)
-LEFT JOIN elitea_identity.token_lifecycle AS lifecycle ON lifecycle.token_id = token.id`, ids)
-	if err != nil {
-		return nil, fmt.Errorf("read the inherit notice deliveries: %w", err)
-	}
-	defer rows.Close()
-	for rows.Next() {
-		var id int64
-		var delivered *time.Time
-		if err := rows.Scan(&id, &delivered); err != nil {
-			return nil, fmt.Errorf("read the inherit notice deliveries: %w", err)
-		}
-		var at time.Time
-		if delivered != nil {
-			at = *delivered
-		}
-		out[id] = InheritTokenEndsOn(sunsetAfter, at)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("read the inherit notice deliveries: %w", err)
-	}
-	return out, nil
-}
-
-// InheritTokenOwner is one owner of `inherit` tokens whose notice was not
-// delivered yet, with those tokens.
-type InheritTokenOwner struct {
-	UserID int64
-	Email  string
-	Name   string
-	Tokens []NoticeToken
-}
-
-// QueueInheritTokenNotice writes the one notice row of an owner, for the
-// sunset date sunsetAfter, and reports whether it wrote one. The row is keyed
-// by the owner and the date only (a fixed-size key: the token ids would grow
-// it past the unique index's row limit), so a pass that runs again writes
-// nothing. One row per owner and date suffices: no request sets `inherit`,
-// so an owner's `inherit` tokens only ever shrink, and the row lists them
-// all. The candidate query also leaves out an owner whose row waits.
-func QueueInheritTokenNotice(ctx context.Context, q Execer, owner InheritTokenOwner, sunsetAfter string, at time.Time) (bool, error) {
-	switch {
-	case q == nil:
-		return false, errors.New("queue the inherit token notice: no database")
-	case owner.UserID <= 0 || strings.TrimSpace(owner.Email) == "":
-		return false, fmt.Errorf("%w: the owner has no id or address", ErrNoticeInvalid)
-	case len(owner.Tokens) == 0:
-		return false, fmt.Errorf("%w: no token to list", ErrNoticeInvalid)
-	case sunsetAfter == "":
-		return false, fmt.Errorf("%w: no sunset date", ErrNoticeInvalid)
-	case at.IsZero():
-		return false, fmt.Errorf("%w: no time given", ErrNoticeInvalid)
-	}
-	tokens := slices.Clone(owner.Tokens)
-	slices.SortFunc(tokens, func(a, b NoticeToken) int { return cmp.Compare(a.ID, b.ID) })
-	encoded, err := json.Marshal(noticeDetail{Tokens: tokens, SunsetAfter: sunsetAfter})
-	if err != nil {
-		return false, fmt.Errorf("queue the inherit token notice: %w", err)
-	}
-	key := InheritTokenNoticeKey(owner.UserID, sunsetAfter)
-	tag, err := q.Exec(ctx, `
-INSERT INTO elitea_auth.admin_access_notices
-    (kind, channel, recipient_user_id, recipient_email, recipient_name, detail, dedupe_key,
-     created_at, next_attempt_at)
-VALUES ($1, '`+NoticeChannelEmail+`', $2, $3, $4, $5::jsonb, $6, $7, $7)
-ON CONFLICT (dedupe_key) WHERE dedupe_key IS NOT NULL DO NOTHING`,
-		string(NoticeInheritToken), owner.UserID, strings.TrimSpace(owner.Email), owner.Name, encoded, key, at.UTC())
-	if err != nil {
-		return false, fmt.Errorf("queue the inherit token notice: %w", err)
-	}
-	return tag.RowsAffected() == 1, nil
-}
-
-// InheritTokenNoticeKey is the dedupe key of an owner's `inherit` token
-// notice for one sunset date.
-func InheritTokenNoticeKey(userID int64, sunsetAfter string) string {
-	return "inherit_token:" + strconv.FormatInt(userID, 10) + ":" + sunsetAfter
-}
-
 /* ── the sender ────────────────────────────────────────────────────────── */
 
 // AccessNoticeSenderRoutineID is the routine registry row of the sender.
@@ -415,7 +281,7 @@ type Notice struct {
 	Kind           NoticeKind
 	RecipientEmail string
 	RecipientName  string
-	// The elevation the notice is about (zero for NoticeInheritToken).
+	// The elevation the notice is about.
 	ElevationID uuid.UUID
 	// PersonName is the person elevated, or to be.
 	PersonName string
@@ -434,10 +300,6 @@ type Notice struct {
 	// and then the mailer makes ApprovalPath absolute against its own.
 	ApprovalURL  string
 	ApprovalPath string
-	// Tokens and EndsOn are the `inherit` notice's: the tokens and the date
-	// their administration access ends if this message is delivered now.
-	Tokens []NoticeToken
-	EndsOn string
 }
 
 // NoApprover reports an activation that nobody approved: approval was off
@@ -486,10 +348,6 @@ type NoticeSender struct {
 	origin string
 	now    func() time.Time
 	batch  int
-	// sunsetAfter is the live sunset date (InheritEndsOn); the date an
-	// `inherit` notice states is computed from it at send time, as the token
-	// routes compute theirs, so the e-mail and the token list agree.
-	sunsetAfter func() string
 	// webhook is the out-of-band channel (R2.5b); nil when not configured.
 	webhook NoticeWebhookSender
 }
@@ -506,7 +364,7 @@ func NewNoticeSender(db NoticeDB, mailer NoticeMailer, origin string, now func()
 		return nil, errors.New("access notice sender: no clock")
 	}
 	return &NoticeSender{db: db, mailer: mailer, origin: strings.TrimRight(origin, "/"), now: now,
-		batch: defaultNoticeBatch, sunsetAfter: InheritEndsOn}, nil
+		batch: defaultNoticeBatch}, nil
 }
 
 // Pass sends the due rows, one claim per row: the e-mail rows, then the
@@ -581,10 +439,7 @@ func (s *NoticeSender) sendEmails(ctx context.Context, result *NoticeSendResult)
 type claimedNotice struct {
 	Notice
 	attempts int
-	tokenIDs []int64
-	// at is the instant of the claim: the end date an `inherit` notice
-	// states and the delivery time stamped on its tokens both derive from
-	// it, so the two never disagree across a midnight.
+	// at is the instant of the claim.
 	at time.Time
 }
 
@@ -598,6 +453,7 @@ func (s *NoticeSender) claim(ctx context.Context) (claimedNotice, bool, error) {
 WITH due AS (
     SELECT id FROM elitea_auth.admin_access_notices
     WHERE sent_at IS NULL AND channel = '`+NoticeChannelEmail+`' AND next_attempt_at <= $1
+      AND kind <> 'inherit_token'
     ORDER BY next_attempt_at, created_at, id
     LIMIT 1
     FOR UPDATE SKIP LOCKED
@@ -649,51 +505,18 @@ LEFT JOIN public.auth_core__user actor ON actor.id = claimed.actor_user_id`,
 			notice.ApprovalURL = s.origin + notice.ApprovalPath
 		}
 	}
-	if notice.Kind == NoticeInheritToken {
-		notice.Tokens = parsed.Tokens
-		// The live date, as the token routes read it; the date stored at
-		// queue time only when the live one was withdrawn since.
-		sunset := parsed.SunsetAfter
-		if s.sunsetAfter != nil {
-			if live := s.sunsetAfter(); live != "" {
-				sunset = live
-			}
-		}
-		notice.EndsOn = InheritTokenEndsOn(sunset, now)
-		for _, token := range parsed.Tokens {
-			notice.tokenIDs = append(notice.tokenIDs, token.ID)
-		}
-	}
 	return notice, true, nil
 }
 
-// markSent records the delivery. For an `inherit` notice it also stamps the
-// delivery time on each listed token that still exists, once: a later notice
-// never moves it. The stamp is the claim instant, from which the e-mail's
-// date was computed (seconds before the mailer accepted it).
+// markSent records the delivery, stamped with the claim instant.
 func (s *NoticeSender) markSent(ctx context.Context, notice claimedNotice) error {
 	at := notice.at
 	if at.IsZero() {
 		at = s.now().UTC()
 	}
-	err := pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
-		if _, err := tx.Exec(ctx, `
+	_, err := s.db.Exec(ctx, `
 UPDATE elitea_auth.admin_access_notices SET sent_at = $2, last_error = NULL
-WHERE id = $1 AND sent_at IS NULL`, notice.ID, at); err != nil {
-			return err
-		}
-		if notice.Kind != NoticeInheritToken || len(notice.tokenIDs) == 0 {
-			return nil
-		}
-		_, err := tx.Exec(ctx, `
-INSERT INTO elitea_identity.token_lifecycle (token_id, inherit_notice_delivered_at)
-SELECT token.id, $2 FROM public.auth_core__token token WHERE token.id = ANY($1::bigint[])
-ON CONFLICT (token_id) DO UPDATE
-    SET inherit_notice_delivered_at = COALESCE(token_lifecycle.inherit_notice_delivered_at,
-                                               EXCLUDED.inherit_notice_delivered_at)`,
-			notice.tokenIDs, at)
-		return err
-	})
+WHERE id = $1 AND sent_at IS NULL`, notice.ID, at)
 	if err != nil {
 		return fmt.Errorf("access notice sender: mark row %s sent: %w", notice.ID, err)
 	}
@@ -716,7 +539,7 @@ WHERE id = $1 AND sent_at IS NULL`,
 func (s *NoticeSender) pending(ctx context.Context) (int, error) {
 	var pending int
 	if err := s.db.QueryRow(ctx, `SELECT count(*) FROM elitea_auth.admin_access_notices
-WHERE sent_at IS NULL AND channel = '`+NoticeChannelEmail+`'`).Scan(&pending); err != nil {
+WHERE sent_at IS NULL AND channel = '`+NoticeChannelEmail+`' AND kind <> 'inherit_token'`).Scan(&pending); err != nil {
 		return 0, fmt.Errorf("access notice sender: count the pending rows: %w", err)
 	}
 	return pending, nil

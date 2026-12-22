@@ -23,6 +23,8 @@ import (
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/adminsurface"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/legacyrbac"
 )
 
 var updateSeparationMatrix = flag.Bool("update", false,
@@ -85,6 +87,10 @@ type matrixRow struct {
 	Answers []string
 	// Elevated holds one class per separationElevations entry.
 	Elevated []string
+	// MCP is the class of an admin MCP session (ADR-0064, F.2): the
+	// standing set of super_admin cut to every area scope, then the token
+	// rule of the action table. "" for a pending row.
+	MCP string
 }
 
 func (r matrixRow) key() string { return r.Method + " " + r.Pattern + " " + r.Action }
@@ -102,9 +108,9 @@ func (r matrixRow) format() string {
 	if r.Pending != 0 {
 		roles = fmt.Sprintf("pending #%d", r.Pending)
 	} else {
-		roles = fmt.Sprintf("%-47s %-10s %-10s", strings.Join(r.Answers, " "), r.elevated(0), r.elevated(1))
+		roles = fmt.Sprintf("%-47s %-10s %-10s %-8s", strings.Join(r.Answers, " "), r.elevated(0), r.elevated(1), r.MCP)
 	}
-	return fmt.Sprintf("%-69s %-7s %s %s %s", roles, r.Class, r.Method, r.Pattern, r.Action)
+	return fmt.Sprintf("%-78s %-7s %s %s %s", roles, r.Class, r.Method, r.Pattern, r.Action)
 }
 
 // elevated is the class of the i-th elevated column, "" when absent.
@@ -139,6 +145,13 @@ const separationMatrixHeader = `# The separation matrix of the administration su
 # elevation values do (internal/adminaccess action_rows.go): the test also
 # checks each such row against the registry.
 #
+# The mcp column (ADR-0064 F.2) is an admin MCP session: the standing set of
+# super_admin cut to every area scope (only what a token may hold, so no
+# seeded-only or legacy permission), then the token rule of the action table,
+# which refuses an mcp session on every critical or "token: never" entry. It
+# is computed from those rules and shows what the credential kind adds; the
+# live-route answers of the endpoint are M0.8's.
+#
 # The classes:
 #   allowed     the administration checks admitted the request. The answer is
 #               not 401, 403 or the maintenance window's 503, or it is what a
@@ -169,7 +182,7 @@ const separationMatrixHeader = `# The separation matrix of the administration su
 # tests hold every method but GET and HEAD to the write rules whatever its class.
 #
 # The columns: super_admin admin llm_manager project_administrator
-# security_auditor emergency_access, elevated admin, elevated super_admin,
+# security_auditor emergency_access, elevated admin, elevated super_admin, mcp,
 # then class, method, route and action.
 `
 
@@ -278,6 +291,7 @@ func computeMatrix(handler http.Handler, opts adminsurface.Options, result admin
 	}
 	var rows []matrixRow
 	unreadable := map[string]string{}
+	mcpSet := separationMCPSet()
 	for _, entry := range result.Surface {
 		variant := variantFor(opts, entry)
 		row := matrixRow{Method: entry.Method, Pattern: entry.Pattern, Action: entryAction(entry), Class: routeClass(entry)}
@@ -298,10 +312,42 @@ func computeMatrix(handler http.Handler, opts adminsurface.Options, result admin
 			row.Elevated = append(row.Elevated,
 				classifyElevated(adminsurface.Send(handler, entry.Route, elevated, opts, role.Set()), full, none))
 		}
+		row.MCP = classRefused
+		if !mcpRefusedByTokenRule(entry) {
+			class, err := classify(adminsurface.Send(handler, entry.Route, variant, opts, mcpSet), full, none)
+			if err != nil {
+				unreadable[row.key()] = err.Error()
+				class = classRefused
+			}
+			row.MCP = class
+		}
 		rows = append(rows, row)
 	}
 	slices.SortFunc(rows, func(a, b matrixRow) int { return strings.Compare(a.sortKey(), b.sortKey()) })
 	return matrix{rows: rows, unreadable: unreadable}, nil
+}
+
+// separationMCPSet is the administration set of an admin MCP session of the
+// widest standing set (super_admin) with every area scope granted.
+func separationMCPSet() []string {
+	role, _ := adminaccess.LookupBuiltInRole(adminaccess.RoleSuperAdmin)
+	return legacyrbac.AdministrationSet(auth.CredentialKindMCP,
+		legacyrbac.TokenAdminAccess{Scopes: adminaccess.AgentScopes()}, role.Set())
+}
+
+// mcpRefusedByTokenRule answers whether the token rule refuses an admin MCP
+// session on a surface entry: some entry of the action table the surface
+// entry may be is critical or says `token: never`.
+func mcpRefusedByTokenRule(entry adminsurface.Entry) bool {
+	for _, action := range adminaccess.ActionTable().Route(entry.Method, entry.Pattern) {
+		if action.Selector.Value != entry.SelectorValue() {
+			continue
+		}
+		if adminaccess.MCPRefusal(action, false) != nil {
+			return true
+		}
+	}
+	return false
 }
 
 // matrix is a computed separation matrix: its rows, and the rows whose answer
@@ -341,6 +387,10 @@ func parseMatrix(text string) ([]matrixRow, error) {
 			// answerFailures names each missing one.
 			for len(row.Elevated) < len(separationElevations) && len(fields) > 4 && validElevatedClass(fields[0]) {
 				row.Elevated, fields = append(row.Elevated, fields[0]), fields[1:]
+			}
+			if len(row.Elevated) == len(separationElevations) && len(fields) > 4 &&
+				(fields[0] == classAllowed || fields[0] == classRefused) {
+				row.MCP, fields = fields[0], fields[1:]
 			}
 		default:
 			return nil, fmt.Errorf("line %d: want %d classes (and %d elevated ones) or a pending marker, a class, "+
@@ -427,6 +477,10 @@ func answerFailures(computed, file []matrixRow) []string {
 					got.key(), role, row.answer(role), got.answer(role)))
 			}
 		}
+		if row.MCP != got.MCP {
+			failures = append(failures, fmt.Sprintf("%s: an mcp session is %s in the file and %s by the router",
+				got.key(), row.MCP, got.MCP))
+		}
 		for i, level := range separationElevations {
 			if row.elevated(i) != got.elevated(i) {
 				failures = append(failures, fmt.Sprintf("%s: elevated %s is %s in the file and %s by the router",
@@ -448,7 +502,7 @@ func withPending(computed, file []matrixRow) []matrixRow {
 	out := slices.Clone(computed)
 	for i := range out {
 		if issue := pending[out[i].key()]; issue != 0 {
-			out[i].Pending, out[i].Answers, out[i].Elevated = issue, nil, nil
+			out[i].Pending, out[i].Answers, out[i].Elevated, out[i].MCP = issue, nil, nil, ""
 		}
 	}
 	return out

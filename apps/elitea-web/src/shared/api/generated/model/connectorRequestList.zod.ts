@@ -45,7 +45,16 @@ import { ConnectorRequest } from "./connectorRequest.zod";
 
 export const ConnectorRequestList = zod.object({
   rows: zod.array(ConnectorRequest),
-  total: zod.int(),
+  total: zod
+    .int()
+    .describe(
+      "How many requests the filter selects in all (the admin list, client contract 1.139; the project list answers the size of its page).\n",
+    ),
+  limit: zod
+    .int()
+    .optional()
+    .describe("The page size applied (the admin list only)."),
+  offset: zod.int().optional().describe("Rows skipped (the admin list only)."),
 });
 
 export type ConnectorRequestList = zod.input<typeof ConnectorRequestList>;

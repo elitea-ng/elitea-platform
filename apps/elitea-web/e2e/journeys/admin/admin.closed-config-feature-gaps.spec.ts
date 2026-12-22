@@ -41,11 +41,11 @@ adminTest('J-config-gap: Service Descriptors has no search field', async ({ page
 adminTest('J-config-gap: Agent Publishing has no restore-to-defaults action for validation rules', async ({ page }) => {
   adminTest.fail(
     true,
-    '#5892: product gap — no "restore to built-in defaults" icon/action exists for the Publish Validation Rules field in either Agent Publishing or Skill Publishing on Admin > Features',
+    '#5892: product gap — no "restore to built-in defaults" icon/action exists for the Publish Validation Rules field in either Agent Publishing or Skill Publishing on Admin > Configuration',
   );
 
-  await page.goto(`${BASE_URL}/admin/app/features`, { waitUntil: 'domcontentloaded' });
-  await expect(page.getByRole('heading', { name: 'Features' })).toBeVisible({ timeout: 20_000 });
+  await page.goto(`${BASE_URL}/admin/app/configuration`, { waitUntil: 'domcontentloaded' });
+  await expect(page.getByRole('heading', { name: 'Configuration' })).toBeVisible({ timeout: 20_000 });
   await expect(page.getByRole('button', { name: /restore to built-in defaults/i })).toBeVisible({
     timeout: 2_000,
   });
@@ -79,10 +79,10 @@ adminTest('J-config-gap: MCP Servers has no configurable Elitea Internal MCP pre
 adminTest('J-config-gap: Surveys feature does not exist', async ({ page }) => {
   adminTest.fail(
     true,
-    '#5936: product gap — no Surveys section exists under Admin > Features, no in-app survey widget, and no Reports menu; this platform has no Surveys feature at all',
+    '#5936: product gap — no Surveys section exists under Admin > Configuration, no in-app survey widget, and no Reports menu; this platform has no Surveys feature at all',
   );
 
-  await page.goto(`${BASE_URL}/admin/app/features`, { waitUntil: 'domcontentloaded' });
-  await expect(page.getByRole('heading', { name: 'Features' })).toBeVisible({ timeout: 20_000 });
+  await page.goto(`${BASE_URL}/admin/app/configuration`, { waitUntil: 'domcontentloaded' });
+  await expect(page.getByRole('heading', { name: 'Configuration' })).toBeVisible({ timeout: 20_000 });
   await expect(page.getByRole('button', { name: /surveys/i })).toBeVisible({ timeout: 2_000 });
 });
