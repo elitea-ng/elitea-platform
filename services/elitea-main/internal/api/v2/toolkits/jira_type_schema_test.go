@@ -163,7 +163,7 @@ func TestJiraCustomHeadersRefuseAPlaintextCredential(t *testing.T) {
 	}
 	for _, headers := range []map[string]any{
 		{"X-Tenant-Id": "acme"},
-		{"X-Api-Key": "{{secret.0123456789abcdef0123456789abcdef}}"},
+		{"X-Api-Key": "{{secret.jira_gateway}}"},
 	} {
 		if recorder := save(headers); recorder.Code != http.StatusCreated {
 			t.Errorf("headers %v: status=%d body=%s, want 201", keysOf(headers), recorder.Code, recorder.Body.String())

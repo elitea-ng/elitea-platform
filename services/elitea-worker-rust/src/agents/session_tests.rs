@@ -2401,6 +2401,129 @@ fn visible_texts(request: &LlmRequest) -> Vec<String> {
         .collect()
 }
 
+/// The one model request that a turn makes, over `sessions`.
+async fn model_request_of(
+    request: &super::request::AgentExecutionRequest,
+    sessions: &Arc<InMemorySessionService>,
+) -> LlmRequest {
+    let profile = OrdinaryNoToolProfile::validate(request)
+        .unwrap_or_else(|error| panic!("the turn must be admitted: {error:?}"));
+    let plan = OrdinaryNativeAgentPlan::from_authorized(
+        request,
+        &profile,
+        &AuthorizedNativeCommandBinding::fixture(),
+        &request.payload.input_attachments,
+    )
+    .expect("native plan");
+    let captured = Arc::new(Mutex::new(Vec::new()));
+    let model = FixtureBoundModel {
+        model: Arc::new(CapturingFinalLlm {
+            requests: Arc::clone(&captured),
+            calls: Arc::new(AtomicUsize::new(0)),
+        }),
+        completed: "The resumed answer is 42.".to_owned(),
+    };
+    let session_service: Arc<dyn SessionService> = sessions.clone();
+    let assembled = assemble_ordinary_native_with_sessions(
+        model,
+        plan,
+        Vec::new(),
+        SensitiveToolCatalog::default(),
+        session_service,
+    )
+    .await
+    .expect("assembly");
+    let (mut run, _projector, completion) = assembled.start().expect("run");
+    while run.next_event().await.expect("event").is_some() {}
+    completion.select().await.expect("completion");
+    let mut requests = captured.lock().expect("captured requests");
+    assert_eq!(requests.len(), 1, "exactly one model request per turn");
+    requests.remove(0)
+}
+
+/// #4087: the text of an attached PDF reaches the model in the message it is
+/// attached to, and in a follow-up message without an attachment. The second
+/// turn gets as history exactly what the first one wrote back, in a new
+/// session, so nothing else can carry the text over.
+#[tokio::test]
+async fn a_pdf_reaches_the_model_in_its_own_message_and_in_a_follow_up() {
+    use super::attachment_context::{
+        AttachmentBudget, AttachmentDocument, render_attachment_reads, stored_attachment_texts,
+    };
+    use super::attachments::{
+        AttachmentRead, AttachmentReads, attachment_marks, attachment_writebacks,
+        pending_attachment_reads, resolved_attachment_chunks,
+    };
+    use crate::transport::runtime_context::{AttachmentTextLayout, AttachmentTextUnit};
+    let body = "Launch city: Lisbon. Ref: PDF-4087.";
+    // What Main sends for a PDF: a header that asks for the read, no text.
+    let header = stored_attachment_chunks("report.pdf", "")[..1].to_vec();
+    let pending = pending_attachment_reads(&header);
+    assert_eq!(pending.len(), 1, "the PDF is read before the first request");
+    let mut reads = AttachmentReads::new();
+    reads.insert(
+        pending[0].clone(),
+        AttachmentRead::Document(AttachmentDocument {
+            content: body.to_owned(),
+            layout: AttachmentTextLayout {
+                format: "pdf".to_owned(),
+                unit_count: 1,
+                units: vec![AttachmentTextUnit {
+                    kind: "page".to_owned(),
+                    label: "1".to_owned(),
+                    start: 0,
+                    end: body.len(),
+                    has_text: true,
+                }],
+                low_text_units: Vec::new(),
+                text_bytes: body.len() as u64,
+                complete: true,
+                partial_reason: String::new(),
+            },
+        }),
+    );
+    let written = attachment_writebacks(&header, &stored_attachment_texts(&reads));
+    let rendered = render_attachment_reads(
+        &pending,
+        reads,
+        &attachment_marks(&header),
+        &AttachmentBudget::new(100_000, false, 0),
+        true,
+    );
+
+    let question = "What is the launch city?";
+    let mut first = ordinary_request(AgentExecutionKind::Adhoc);
+    first.payload.chat_history = Vec::new();
+    first.payload.input_attachments = resolved_attachment_chunks(&header, &rendered.texts);
+    first.payload.user_input = UserInput::Text(question.to_owned());
+    let sent = model_request_of(&first, &Arc::new(InMemorySessionService::new())).await;
+    let texts = visible_texts(&sent);
+    assert!(
+        texts.last().is_some_and(|last| last.contains(body)),
+        "{texts:?}"
+    );
+
+    let stored: Vec<Value> = serde_json::from_slice(&written[0].content).expect("stored chunks");
+    let mut content = vec![json!({"type": "text", "text": question})];
+    content.extend(stored);
+    let mut follow_up = ordinary_request(AgentExecutionKind::Adhoc);
+    follow_up.payload.chat_history = vec![
+        json!({"role": "user", "content": content, "additional_kwargs": {}}),
+        json!({"role": "assistant", "content": [{"type": "text", "text": "Lisbon."}], "additional_kwargs": {}}),
+    ];
+    follow_up.payload.input_attachments = Vec::new();
+    follow_up.payload.user_input = UserInput::Text("And the Ref?".to_owned());
+    let sent = model_request_of(&follow_up, &Arc::new(InMemorySessionService::new())).await;
+    let texts = visible_texts(&sent);
+    assert!(
+        texts
+            .last()
+            .is_some_and(|last| last.starts_with("And the Ref?")),
+        "{texts:?}"
+    );
+    assert!(texts.join("\n").contains(body), "{texts:?}");
+}
+
 /// Demo issue 2: the second and third questions in a chat that already holds
 /// a file failed with `INVALID_INPUT`, because main's history projection keeps
 /// the stored header chunk's `elitea_attachment` marker and history admission
@@ -2451,42 +2574,7 @@ async fn follow_up_turns_in_a_chat_with_attachments_are_admitted_and_answered() 
         request.payload.chat_history = history;
         request.payload.input_attachments = attachments;
         request.payload.user_input = UserInput::Text(question.to_owned());
-        let profile = OrdinaryNoToolProfile::validate(&request)
-            .unwrap_or_else(|error| panic!("turn {} must be admitted: {error:?}", turn + 1));
-        let plan = OrdinaryNativeAgentPlan::from_authorized(
-            &request,
-            &profile,
-            &AuthorizedNativeCommandBinding::fixture(),
-            &request.payload.input_attachments,
-        )
-        .expect("native plan");
-        let captured = Arc::new(Mutex::new(Vec::new()));
-        let model = FixtureBoundModel {
-            model: Arc::new(CapturingFinalLlm {
-                requests: Arc::clone(&captured),
-                calls: Arc::new(AtomicUsize::new(0)),
-            }),
-            completed: "The resumed answer is 42.".to_owned(),
-        };
-        let session_service: Arc<dyn SessionService> = sessions.clone();
-        let assembled = assemble_ordinary_native_with_sessions(
-            model,
-            plan,
-            Vec::new(),
-            SensitiveToolCatalog::default(),
-            session_service,
-        )
-        .await
-        .expect("assembly");
-        let (mut run, _projector, completion) = assembled.start().expect("run");
-        while run.next_event().await.expect("event").is_some() {}
-        completion.select().await.expect("completion");
-
-        let requests = captured.lock().expect("captured requests");
-        let [model_request] = requests.as_slice() else {
-            panic!("exactly one model request per turn");
-        };
-        let texts = visible_texts(model_request);
+        let texts = visible_texts(&model_request_of(&request, &sessions).await);
         let all = texts.join("\n");
         assert!(texts.last().is_some_and(|last| last.starts_with(question)));
         // The first file's text stays in front of the model on every turn.
@@ -3322,6 +3410,107 @@ async fn project_streamed_run<C: NativeAgentCompletionSelector>(
         .and_then(|value| value["content"].as_str().map(ToOwned::to_owned))
         .expect("full message");
     (streamed, steps, full)
+}
+
+/// Answers with `inner` after `wait`, as a provider that is slow to its first
+/// token does: the response opens at once and stays silent.
+struct SlowFirstTokenLlm {
+    inner: Arc<dyn Llm>,
+    wait: Duration,
+}
+
+#[async_trait]
+impl Llm for SlowFirstTokenLlm {
+    fn name(&self) -> &str {
+        self.inner.name()
+    }
+
+    async fn generate_content(
+        &self,
+        request: LlmRequest,
+        stream: bool,
+    ) -> adk_rust::Result<LlmResponseStream> {
+        use adk_rust::futures::StreamExt as _;
+        let responses = self.inner.generate_content(request, stream).await?;
+        let wait = self.wait;
+        Ok(Box::pin(
+            adk_rust::futures::stream::once(async move {
+                tokio::time::sleep(wait).await;
+                responses
+            })
+            .flatten(),
+        ))
+    }
+}
+
+/// #4149: a model step lasts from its request to the end of its answer, so
+/// the wait for the first token counts, and an answer that arrives in one
+/// piece does not read 0 ms. The step in the chat says the same time.
+#[tokio::test]
+async fn a_model_step_starts_when_its_request_is_sent() {
+    const WAIT: Duration = Duration::from_millis(150);
+    let streamed: Arc<dyn Llm> = Arc::new(WordStreamLlm {
+        words: STREAMED_WORDS,
+    });
+    let in_one_piece = bound_model(STREAMED_ANSWER).model;
+    for (shape, inner) in [("streamed", streamed), ("in one piece", in_one_piece)] {
+        let request = ordinary_request(AgentExecutionKind::Application);
+        let profile = OrdinaryNoToolProfile::validate(&request).expect("ordinary profile");
+        let plan = OrdinaryNativeAgentPlan::from_authorized(
+            &request,
+            &profile,
+            &AuthorizedNativeCommandBinding::fixture(),
+            &request.payload.input_attachments,
+        )
+        .expect("native plan");
+        let mut assembled = assemble_ordinary_native_with_sessions(
+            FixtureBoundModel {
+                model: Arc::new(SlowFirstTokenLlm { inner, wait: WAIT }),
+                completed: STREAMED_ANSWER.to_owned(),
+            },
+            plan,
+            Vec::new(),
+            SensitiveToolCatalog::default(),
+            Arc::new(InMemorySessionService::new()),
+        )
+        .await
+        .expect("assembly");
+        assembled
+            .project_start(Utc::now())
+            .expect("projected start");
+        let (mut native, mut projector, _completion) = assembled.start().expect("native start");
+        let recorder = crate::protocol::run_steps::RunStepRecorder::new("execution-1");
+        projector.attach_run_steps(Arc::clone(&recorder));
+        let mut shown = Vec::new();
+        while let Some(event) = native.next_event().await.expect("native event") {
+            for projected in projector.project(&event).expect("projected event") {
+                let value: Value = serde_json::from_slice(
+                    &encode_current_node_event_json(&projected).expect("canonical browser event"),
+                )
+                .expect("browser event JSON");
+                if value["type"] == "agent_llm_end" {
+                    shown.push(value["response_metadata"]["thinking_steps"][0].clone());
+                }
+            }
+        }
+
+        let steps = recorder.next_batch();
+        assert_eq!(steps.len(), 1, "{shape}");
+        let took = steps[0].ended_at_unix_ms - steps[0].started_at_unix_ms;
+        assert!(took >= 150, "{shape}: the model step took {took} ms");
+        assert_eq!(shown.len(), 1, "{shape}");
+        for (key, recorded) in [
+            ("timestamp_start", steps[0].started_at_unix_ms),
+            ("timestamp_finish", steps[0].ended_at_unix_ms),
+        ] {
+            let text = shown[0][key].as_str().expect("step time");
+            assert_eq!(
+                crate::protocol::run_steps::rfc3339_unix_ms(text),
+                recorded,
+                "{shape}: {key}"
+            );
+        }
+    }
 }
 
 /// #1082: ADK's Runner fills a content-less terminal event with every part

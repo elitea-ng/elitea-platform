@@ -14,8 +14,9 @@ import type { SxProps, Theme } from '@mui/material/styles';
 import type { AnalyticsEvaluationRun, AnalyticsUsageFigures } from '@/shared/api/generated/model';
 import { t } from '@/shared/i18n';
 
-import { formatCost, formatCount, formatMs } from '../lib/insightsFormat';
+import { formatAnswerTime, formatBilled, formatCost, formatCostShort, formatCount, formatMs } from '../lib/insightsFormat';
 import type { Efficiency } from '../lib/runInsights';
+import { costOf, type CostFigure } from '../lib/settledCost';
 import type { TrajectorySummary } from '../lib/trajectory';
 
 const cardSx: SxProps<Theme> = {
@@ -42,7 +43,14 @@ function Stat({ label, value, testId }: { readonly label: string; readonly value
   );
 }
 
-function RoleRow({ role, figures, testId }: { readonly role: string; readonly figures: AnalyticsUsageFigures | undefined; readonly testId: string }): ReactNode {
+interface RoleRowProps {
+  readonly role: string;
+  readonly figures: AnalyticsUsageFigures | undefined;
+  readonly cost: CostFigure;
+  readonly testId: string;
+}
+
+function RoleRow({ role, figures, cost, testId }: RoleRowProps): ReactNode {
   return (
     <Box sx={rowSx} data-testid={testId}>
       <Typography variant="bodyMedium" sx={{ minWidth: '4rem' }}>
@@ -51,7 +59,16 @@ function RoleRow({ role, figures, testId }: { readonly role: string; readonly fi
       <Typography variant="bodyMedium">
         {t('features.agentEvaluation.insights.tokens', '{{tokens}} tokens', { tokens: formatCount(figures?.total_tokens) })}
       </Typography>
-      <Typography variant="bodyMedium">{formatCost(figures?.total_cost)}</Typography>
+      {cost.state !== 'estimate' && (
+        <Typography variant="bodyMedium" data-testid={`${testId}-billed`}>
+          {formatBilled(cost)}
+        </Typography>
+      )}
+      <Typography variant="bodyMedium" color={cost.state === 'estimate' ? 'text.primary' : 'role.text'}>
+        {cost.state === 'estimate'
+          ? formatCost(figures?.total_cost)
+          : t('features.agentEvaluation.insights.estimated', '{{amount}} estimated', { amount: formatCost(figures?.total_cost) })}
+      </Typography>
       <Typography variant="bodySmall" color="text.secondary">
         {t('features.agentEvaluation.insights.calls', '{{calls}} call(s)', { calls: formatCount(figures?.llm_calls) })}
       </Typography>
@@ -93,11 +110,16 @@ export function ConsumptionCard({ analytics, gap }: ConsumptionCardProps): React
       )}
       {reason === undefined && analytics?.available === true && (
         <>
-          <RoleRow role={t('features.agentEvaluation.insights.agent', 'Agent')} figures={analytics.agent} testId="run-consumption-agent" />
-          <RoleRow role={t('features.agentEvaluation.insights.judge', 'Judge')} figures={analytics.judge} testId="run-consumption-judge" />
-          <RoleRow role={t('features.agentEvaluation.insights.total', 'Total')} figures={analytics.totals} testId="run-consumption-total" />
+          <RoleRow role={t('features.agentEvaluation.insights.agent', 'Agent')} figures={analytics.agent} cost={costOf(analytics.agent_settlement, analytics.agent)} testId="run-consumption-agent" />
+          <RoleRow role={t('features.agentEvaluation.insights.judge', 'Judge')} figures={analytics.judge} cost={costOf(analytics.judge_settlement, analytics.judge)} testId="run-consumption-judge" />
+          <RoleRow role={t('features.agentEvaluation.insights.total', 'Total')} figures={analytics.totals} cost={costOf(analytics.settlement, analytics.totals)} testId="run-consumption-total" />
           <Typography variant="bodySmall" color="text.secondary">
-            {t('features.agentEvaluation.insights.estimate', 'Money is an estimate at the catalogue rate.')}
+            {analytics.settlement === undefined
+              ? t('features.agentEvaluation.insights.estimate', 'Money is an estimate at the catalogue rate.')
+              : t(
+                  'features.agentEvaluation.insights.billedNote',
+                  'The billed cost comes from the usage ledger and is shown when every model call is billed. The estimate uses the catalogue rate.',
+                )}
           </Typography>
         </>
       )}
@@ -139,15 +161,30 @@ export function EfficiencyStrip({ efficiency, trajectory }: EfficiencyStripProps
       <Box sx={stripSx}>
         <Stat label={t('features.agentEvaluation.insights.p50', 'Latency p50')} value={formatMs(efficiency.p50Ms)} testId="run-efficiency-p50" />
         <Stat label={t('features.agentEvaluation.insights.p95', 'Latency p95')} value={formatMs(efficiency.p95Ms)} testId="run-efficiency-p95" />
+        {trajectory !== undefined && (
+          <Stat
+            label={t('features.agentEvaluation.insights.finalAnswerP50', 'Final answer p50')}
+            value={formatAnswerTime(efficiency.finalAnswerP50Ms)}
+            testId="run-efficiency-final-answer"
+          />
+        )}
         <Stat
           label={t('features.agentEvaluation.insights.timeouts', 'Timeouts')}
           value={formatCount(efficiency.measuredCases === 0 ? undefined : efficiency.timeouts)}
           testId="run-efficiency-timeouts"
         />
         <Stat label={t('features.agentEvaluation.insights.tokensPerCase', 'Tokens per case')} value={formatCount(efficiency.tokensPerCase)} testId="run-efficiency-tokens" />
-        <Stat label={t('features.agentEvaluation.insights.costPerCase', 'Cost per case')} value={formatCost(efficiency.costPerCase)} testId="run-efficiency-cost" />
+        <Stat label={t('features.agentEvaluation.insights.costPerCase', 'Cost per case')} value={efficiency.costPerCase === undefined ? formatCost(undefined) : formatCostShort(efficiency.costPerCase)} testId="run-efficiency-cost" />
         {trajectory !== undefined && <ToolMetrics trajectory={trajectory} />}
       </Box>
+      {trajectory !== undefined && efficiency.finalAnswerCases < efficiency.totalCases && (
+        <Typography variant="bodySmall" color="role.text" data-testid="run-efficiency-final-answer-partial">
+          {t('features.agentEvaluation.insights.finalAnswerPartial', 'The final-answer time is known for {{measured}} of {{total}} case(s).', {
+            measured: efficiency.finalAnswerCases,
+            total: efficiency.totalCases,
+          })}
+        </Typography>
+      )}
       {partial && (
         <Typography variant="bodySmall" color="text.secondary" data-testid="run-efficiency-partial">
           {t('features.agentEvaluation.insights.partial', 'Latency was recorded for {{measured}} of {{total}} case(s).', {

@@ -398,7 +398,7 @@ impl ConfluenceToolKind {
                 "Search for pages in Confluence using site search by query text; returns up to 10 matches with id, title, url and preview text."
             }
             Self::ExecuteGenericConfluence => {
-                "Generic Confluence tool for the official Atlassian Confluence REST API: searching, creating, updating pages, etc. relative_url starts with '/rest/...' and carries no query string; params is a JSON object string sent as query parameters for GET and as the JSON body otherwise. Non-GET methods are remote writes that must be reconciled, not retried automatically, after an unknown outcome."
+                "Generic Confluence tool for the official Atlassian Confluence REST API: searching, creating, updating pages, etc. relative_url starts with '/rest/...' and carries no query string; params is a JSON string: an object of query parameters for GET, and any JSON value, such as an object or an array, as the JSON body otherwise. Non-GET methods are remote writes that must be reconciled, not retried automatically, after an unknown outcome."
             }
             Self::GetPageIdByTitle => {
                 "Provide the page id of a page or blogpost found by its exact title in the toolkit's space."
@@ -751,7 +751,7 @@ fn schema_for(kind: ConfluenceToolKind) -> Value {
                 (
                     "params",
                     nullable(
-                        json!({"type":"string","description":"Optional JSON object string of parameters, sent as query parameters for GET and as the JSON request body otherwise. For searches generate a CQL query and pass it here."}),
+                        json!({"type":"string","description":"Optional JSON string: an object of query parameters for GET, and an object or an array as the JSON request body otherwise. For searches generate a CQL query and pass it here."}),
                         Value::String(String::new()),
                     ),
                 ),

@@ -11,7 +11,7 @@ import (
 
 // ref names the row for the credential resolver.
 func (c credential) ref() CredentialRef {
-	return CredentialRef{OwnerProjectID: c.ownerProjectID, ConfigurationID: c.configID}
+	return CredentialRef{OwnerProjectID: c.ownerProjectID, ConfigurationID: c.configID, Version: c.version}
 }
 
 // needsSecret reports whether the row stores a secret-bearing field. A row
@@ -24,7 +24,9 @@ func (c credential) needsSecret() bool {
 // resolveSecrets makes ONE batched call for the admitted rows that store a
 // secret. A row without one resolves to empty material at no cost. The
 // error fails the whole call: elitea-main unreachable, or the grant refused.
-func (a *EliteaAccount) resolveSecrets(ctx context.Context, rows []credential) (map[CredentialRef]Resolution, error) {
+func (a *EliteaAccount) resolveSecrets(
+	ctx context.Context, projectID string, provider schemas.ModelProvider, rows []credential,
+) (map[CredentialRef]Resolution, error) {
 	out := make(map[CredentialRef]Resolution, len(rows))
 	var refs []CredentialRef
 	for _, c := range rows {
@@ -37,7 +39,19 @@ func (a *EliteaAccount) resolveSecrets(ctx context.Context, rows []credential) (
 	if len(refs) == 0 {
 		return out, nil
 	}
-	resolved, err := a.resolver.ResolveCredentials(ctx, refs)
+	// Only a fetch reads the rows again, a cached secret does not.
+	resolved, err := a.resolver.ResolveCredentials(context.WithValue(ctx, rowReaderKey{}, rowReader(
+		func(ctx context.Context) (map[CredentialRef]bool, error) {
+			current, err := a.loadCredentials(ctx, projectID, provider)
+			if err != nil {
+				return nil, fmt.Errorf("account: read the credential rows again: %w", err)
+			}
+			versions := make(map[CredentialRef]bool, len(current))
+			for _, c := range current {
+				versions[c.ref()] = true
+			}
+			return versions, nil
+		})), refs)
 	if err != nil {
 		// The error names a reason (gatewaycodes) and no secret, grant or
 		// row value.

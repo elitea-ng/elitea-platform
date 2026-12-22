@@ -170,7 +170,9 @@ SELECT create_tenant_schema('p_%d');`,
 // handler, with the real resolver and the real admission built from the same
 // Configurations runtime, and a fake CHECKER — the provider round trip is the
 // one thing a test must not make.
-func storedCheckRouter(t *testing.T, pool *pgxpool.Pool, checker handler.ConnectionChecker) *chi.Mux {
+func storedCheckRouter(
+	t *testing.T, pool *pgxpool.Pool, checker handler.ConnectionChecker, extra ...handler.Option,
+) *chi.Mux {
 	t.Helper()
 	runtime, err := runtimecomposition.NewCurrentConfigurationsRuntime(pool, storedCheckProject, nil)
 	if err != nil {
@@ -192,14 +194,14 @@ func storedCheckRouter(t *testing.T, pool *pgxpool.Pool, checker handler.Connect
 		t.Fatalf("compose the secret sealer: %v", err)
 	}
 
-	configurations := handler.NewHandler(pool,
+	configurations := handler.NewHandler(pool, append([]handler.Option{
 		handler.WithPermissionResolver(entitledResolver()),
 		handler.WithProviderAdmission(admission),
 		handler.WithStoredConfigurationResolver(resolver),
 		handler.WithConnectionChecker(checker),
 		handler.WithSecretSealer(sealer),
 		handler.WithPublicProjectID(storedCheckProject),
-	)
+	}, extra...)...)
 	router := chi.NewRouter()
 	router.Use(withTestUser)
 	router.Mount("/api/v2/configurations", configurations.Routes())

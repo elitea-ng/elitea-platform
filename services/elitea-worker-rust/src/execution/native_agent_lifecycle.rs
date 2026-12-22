@@ -329,6 +329,10 @@ where
         AgentNativeAssemblyOutcome::Failed { run, error } => {
             let mut run = *run;
             let failure = assembly_failure(&error);
+            // #4245: the terminal names the node or variable and the reason.
+            if let Some(detail) = error.author_detail() {
+                crate::protocol::pipeline_detail::note(run.trace_execution_id(), detail);
+            }
             // #2218: a pipeline node that runs a saved pipeline its caller may
             // not delegate to has no tool result to carry the refusal, so the
             // person gets the same delegation notice before the terminal
@@ -2258,6 +2262,9 @@ pub(crate) fn assembly_failure(error: &NativeAgentAssemblyError) -> RuntimeFailu
         NativeAgentAssemblyErrorCode::DependencyUnavailable => {
             RuntimeFailureKind::DependencyUnavailable
         }
+        NativeAgentAssemblyErrorCode::InvalidInput if error.author_detail().is_some() => {
+            RuntimeFailureKind::PipelineDefinitionInvalid
+        }
         NativeAgentAssemblyErrorCode::InvalidInput => RuntimeFailureKind::InvalidInput,
         NativeAgentAssemblyErrorCode::ResourceExhausted => RuntimeFailureKind::ResourceExhausted,
         NativeAgentAssemblyErrorCode::AuthorizationFailed => {
@@ -2835,11 +2842,67 @@ mod taxonomy_tests {
             &configuration,
             "fixture",
         );
-        assert_eq!(assembly_failure(&error), RuntimeFailureKind::InvalidInput);
+        assert_eq!(
+            assembly_failure(&error),
+            RuntimeFailureKind::PipelineDefinitionInvalid
+        );
         assert_eq!(
             error.cause().map(NativeAgentAssemblyCause::code),
             Some("graph.pipeline.invalid_identifier")
         );
+    }
+
+    /// Issue #4245: each of the four reported shapes ends the run with the
+    /// definition failure, and its line names the node or variable and why.
+    #[test]
+    fn a_refused_definition_names_the_node_or_variable_and_the_reason() {
+        use crate::agents::graph::compiler::PipelineDefinition;
+
+        let base = |state: &str, mapping: &str, input: &str, output: &str| {
+            format!(
+                "state:\n  text: {{type: str, value: hello}}\n  out: {{type: str}}\n{state}entry_point: echo\nnodes:\n- id: echo\n  type: llm\n  input: [{input}]\n  input_mapping:\n    system: {{type: fixed, value: Repeat the text.}}\n    task: {{type: fstring, value: 'Text: {{text}}'}}\n{mapping}  output: [{output}]\n  transition: END\n"
+            )
+        };
+        assert!(PipelineDefinition::from_yaml(&base("", "", "text", "out")).is_ok());
+        for (yaml, line) in [
+            (
+                base("  extra: {type: dict, value: ''}\n", "", "text", "out"),
+                "state variable \"extra\": the default value is not of the type dict.",
+            ),
+            (
+                base(
+                    "",
+                    "    page_title: {type: fixed, value: null}\n",
+                    "text",
+                    "out",
+                ),
+                "node \"echo\": the LLM input mapping contains an unsupported field.",
+            ),
+            (
+                base("", "", "text, not_declared", "out"),
+                "node \"echo\": the input \"not_declared\" is not declared in the pipeline state.",
+            ),
+            (
+                base("", "", "text", "not_declared_out"),
+                "node \"echo\": the output \"not_declared_out\" is not declared in the pipeline state.",
+            ),
+            (
+                "entry_point: a\nnodes: [\n".to_owned(),
+                "the pipeline YAML is malformed at line",
+            ),
+        ] {
+            let Err(refusal) = PipelineDefinition::from_yaml(&yaml) else {
+                panic!("admitted: {yaml}");
+            };
+            let error =
+                crate::agents::runtime::pipeline_configuration_assembly_error(&refusal, "fixture");
+            assert_eq!(
+                assembly_failure(&error),
+                RuntimeFailureKind::PipelineDefinitionInvalid
+            );
+            let detail = error.author_detail().expect("a line for the author");
+            assert!(detail.starts_with(line), "{detail}");
+        }
     }
 
     #[test]

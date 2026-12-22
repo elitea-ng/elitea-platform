@@ -621,6 +621,37 @@ async fn direct_tool_output_modes_match_function_node_business_projection() {
     assert_eq!(output.updates.get("report"), Some(&json!({"count": 2})));
 }
 
+/// #4246: a list, or the object a cut list is, goes into a text variable as
+/// its JSON text; a text result stays as it is.
+#[tokio::test]
+async fn a_result_that_is_not_text_fills_a_text_variable_as_json_text() {
+    let types = BTreeMap::from([
+        ("note".to_owned(), "str".to_owned()),
+        ("messages".to_owned(), "list".to_owned()),
+    ]);
+    for (outputs, result, expected) in [
+        ("[note]", json!(["a.rs"]), "[\"a.rs\"]"),
+        ("[note]", json!({"truncated": true}), "{\"truncated\":true}"),
+        ("[note]", json!("plain"), "plain"),
+        ("[note, messages]", json!(["a.rs"]), "[\"a.rs\"]"),
+    ] {
+        let definition = DirectToolNodeDefinition::from_yaml(&format!(
+            "id: lookup\ntype: toolkit\ntoolkit_name: Customer Support\ntool: search_records\noutput: {outputs}\ntransition: END\n"
+        ))
+        .expect("node");
+        let (resolver, _) = fixture_runtime(result, true);
+        let output = DirectToolNode::new(definition, types.clone(), resolver)
+            .execute(&NodeContext::new(
+                HashMap::from([("messages".to_owned(), json!([]))]),
+                ExecutionConfig::new("thread"),
+                0,
+            ))
+            .await
+            .expect("text projection");
+        assert_eq!(output.updates.get("note"), Some(&json!(expected)));
+    }
+}
+
 #[tokio::test]
 async fn effect_or_wrong_structured_shape_fails_without_checkpoint_corruption() {
     let definition = DirectToolNodeDefinition::from_yaml(TOOLKIT_NODE).expect("Toolkit node");
@@ -1719,6 +1750,115 @@ async fn explicit_empty_direct_tool_mapping_sends_no_arguments() {
         assert_eq!(capture.calls, 1);
         assert_eq!(capture.arguments, json!({}));
     }
+}
+
+/// A tool with its own argument schema.
+struct SchemaTool(FixtureTool, Value);
+
+#[async_trait]
+impl Tool for SchemaTool {
+    fn name(&self) -> &str {
+        self.0.name()
+    }
+
+    fn description(&self) -> &str {
+        self.0.description()
+    }
+
+    fn parameters_schema(&self) -> Option<Value> {
+        Some(self.1.clone())
+    }
+
+    fn is_read_only(&self) -> bool {
+        true
+    }
+
+    async fn execute(
+        &self,
+        context: Arc<dyn ToolContext>,
+        arguments: Value,
+    ) -> adk_rust::Result<Value> {
+        self.0.execute(context, arguments).await
+    }
+}
+
+/// #4244: a node without `input_mapping` sends the conversation only to a tool
+/// that declares `messages`.
+#[tokio::test]
+async fn omitted_direct_tool_mapping_sends_messages_only_to_a_tool_that_declares_it() {
+    for (schema, expected) in [
+        (json!({"type": "object", "properties": {}}), json!({})),
+        (json!({"type": "object"}), json!({})),
+        (
+            json!({"type": "object", "additionalProperties": false}),
+            json!({}),
+        ),
+        (
+            json!({"type": "object", "additionalProperties": true}),
+            json!({"messages": ["hello"]}),
+        ),
+        (
+            json!({"$ref": "#/$defs/Input"}),
+            json!({"messages": ["hello"]}),
+        ),
+        (
+            json!({"allOf": [{"properties": {"messages": {"type": "array"}}}]}),
+            json!({"messages": ["hello"]}),
+        ),
+        (
+            json!({"type": "object", "properties": {"messages": {"type": "array"}}}),
+            json!({"messages": ["hello"]}),
+        ),
+    ] {
+        let capture = Arc::new(Mutex::new(InvocationCapture::default()));
+        let resolver = Arc::new(FixtureResolver {
+            alias: "Customer Support".to_owned(),
+            tool: Arc::new(SchemaTool(
+                FixtureTool {
+                    name: "search_records".to_owned(),
+                    read_only: true,
+                    response: json!("done"),
+                    capture: Arc::clone(&capture),
+                },
+                schema,
+            )),
+            sensitive: None,
+        });
+        let definition = DirectToolNodeDefinition::from_yaml(
+            "id: lookup\ntype: toolkit\ntoolkit_name: Customer Support\ntool: search_records\noutput: [messages]\ntransition: END\n",
+        )
+        .unwrap();
+        DirectToolNode::new(definition, state_types(), resolver)
+            .execute(&NodeContext::new(
+                HashMap::from([("messages".to_owned(), json!(["hello"]))]),
+                ExecutionConfig::new("omitted-mapping"),
+                1,
+            ))
+            .await
+            .expect("omitted mapping executes");
+        assert_eq!(capture.lock().unwrap().arguments, expected);
+    }
+}
+
+#[test]
+fn a_receipt_names_the_call_with_or_without_the_default_argument() {
+    let yaml = "id: lookup\ntype: toolkit\ntoolkit_name: Customer Support\ntool: search_records\noutput: [messages]\ntransition: END\n";
+    let omitted = DirectToolNodeDefinition::from_yaml(yaml).unwrap();
+    let explicit = DirectToolNodeDefinition::from_yaml(&yaml.replace(
+        "output:",
+        "input_mapping: {messages: {type: variable, value: messages}}\noutput:",
+    ))
+    .unwrap();
+    let mapped = json!({"messages": ["hello"]});
+    let digest = |arguments: &Value| {
+        super::direct_tool::argument_digest("call", "search_records", arguments).unwrap()
+    };
+    for definition in [&omitted, &explicit] {
+        assert!(definition.sent_arguments("call", &mapped, &digest(&mapped)));
+        assert!(!definition.sent_arguments("call", &mapped, &digest(&json!({"messages": []}))));
+    }
+    assert!(omitted.sent_arguments("call", &mapped, &digest(&json!({}))));
+    assert!(!explicit.sent_arguments("call", &mapped, &digest(&json!({}))));
 }
 
 /// An effectful tool that always asks for delegated authorization and counts its calls.

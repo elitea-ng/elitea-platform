@@ -11,6 +11,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -161,6 +162,20 @@ func TestAgenticAdministrationSaveFlow(t *testing.T) {
 	if code := putAgentic(t, router, map[string]any{"enabled": false}); code != http.StatusOK {
 		t.Fatalf("disable: status %d", code)
 	}
+	// The switch-on runs its subscribers inside the save: a failure keeps the
+	// surface off and writes nothing, and only a switch-on runs them.
+	runs, failure := 0, errors.New("the cleanup failed")
+	agenticadmin.BeforeEnabled(func(context.Context, pgx.Tx) error { runs++; return failure })
+	if code := putAgentic(t, router, map[string]any{"enabled": true}); code < 500 {
+		t.Fatalf("a switch-on whose cleanup failed: status %d", code)
+	}
+	if got := agenticadmin.Settings(ctx); got.Enabled || runs != 1 {
+		t.Fatalf("after the refused switch-on: %+v, %d runs", got, runs)
+	}
+	if code := putAgentic(t, router, map[string]any{"rate_limit_plans_per_hour": 9}); code != http.StatusOK || runs != 1 {
+		t.Fatalf("a save that keeps it off: status %d, %d runs", code, runs)
+	}
+
 	if want := []agenticadmin.Narrowing{{AssistantOff: true}, {EnabledOff: true}}; !slices.Equal(narrowed, want) {
 		t.Fatalf("subscribers saw %+v, want %+v", narrowed, want)
 	}
@@ -169,8 +184,8 @@ func TestAgenticAdministrationSaveFlow(t *testing.T) {
 	}
 
 	events := agenticEvents(t, pool)
-	if len(events) != 7-1 {
-		t.Fatalf("events %q, want six (the refused save wrote none)", events)
+	if len(events) != 7 {
+		t.Fatalf("events %q, want seven (the refused saves wrote none)", events)
 	}
 	const marker = "control_disabled:agentic_admin_widened"
 	for i, want := range []struct {
@@ -183,6 +198,7 @@ func TestAgenticAdministrationSaveFlow(t *testing.T) {
 		{true, "widened:assistant_enabled"},
 		{false, "key:assistant_enabled"},
 		{false, "key:enabled"},
+		{false, "key:rate_limit_plans_per_hour"},
 	} {
 		if strings.Contains(events[i], marker) != want.widened || !strings.Contains(events[i], want.contains) {
 			t.Errorf("event %d = %q, want widened=%v containing %q", i, events[i], want.widened, want.contains)

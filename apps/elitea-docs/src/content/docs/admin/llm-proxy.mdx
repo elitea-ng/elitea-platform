@@ -55,6 +55,8 @@ Normally an AI provider credential belongs to one project. **Providers and model
 A row imported from an older deployment can still hold its key as plain text rather than sealed in the vault. The panel flags this as `sealed: false` without ever displaying the value; re-saving the credential through this screen seals it.
 </Warning>
 
+A saved key belongs to the address you entered it for. When you change the endpoint, region or location of a provider, enter its key again in the same save; the form shows the message on the key field. A new key for the same address, and a provider with workload identity, need nothing more.
+
 ### When the egress allowlist refuses a provider
 
 The gateway calls a provider host only when the egress allowlist permits it. **Test connection** then fails with a message that names the refused host, for example:
@@ -312,6 +314,8 @@ Reads every request the gateway served, including ones a billing-based Usage rep
 The list shows the newest requests first, 100 at a time (25, 50, 100 or 200 by the **Rows per page** choice). The window, the filters and the page are in the address. The first page refreshes every 15 seconds; a later page does not, so the rows stay in place while you read. New requests move older ones down, so a request can show again on the next page. If the server cannot count the requests of the window, the pager shows the range without a total, and **Next** still works.
 
 A streamed request whose caller disconnected shows status 200 and error code `client_disconnected_usage_estimated`. Its token counts are an estimate. See [Billing when a caller stops a stream](/admin/budgets-and-governance#billing-when-a-caller-stops-a-stream).
+
+A client can name the session its calls belong to, so you can see which session caused a spike. It sends the request header `X-Elitea-Client-Session` on its `/llm` calls, and the row shows the value as **Client session**. The value has 1 to 128 characters: letters, digits, `.`, `_`, `:` and `-`, with a letter or a digit first. The gateway ignores any other value, and the call continues. The client chooses the value, so it groups calls and does not prove who made them; the user and the project of the row do. The gateway does not use it for access, budgets or routing, and does not send it to the model provider. Do not put personal data in it.
 
 The gateway keeps each row for 92 days and then deletes it. The period covers the widest Analytics preset (Last 90d). A row identifies the user and the project that made the request, the model, the route, the status and the time. So the log is a 92-day record of each user's LLM activity. Anyone with read access to the database, or to a project's Analytics Users tab, can see that record. The period is fixed in the gateway and no setting changes it.
 </Accordion>

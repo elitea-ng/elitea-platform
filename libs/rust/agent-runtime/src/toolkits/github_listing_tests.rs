@@ -375,32 +375,48 @@ async fn a_folder_that_is_not_there_is_a_clear_not_found() {
 }
 
 #[tokio::test]
-async fn whole_branch_listings_over_the_limits_refuse_with_the_count_and_the_alternatives() {
+async fn whole_branch_listings_over_the_limits_are_cut_and_say_so() {
     let (api, _) = client(monorepo());
     for tool in ["list_files_in_bot_branch", "list_files_in_main_branch"] {
-        let error = run_tool(&api, tool, json!({})).await.expect_err("refused");
-        assert_ne!(error.category, ErrorCategory::InvalidInput, "{tool}");
-        assert_eq!(error.category, ErrorCategory::Unsupported, "{tool}");
-        assert_eq!(error.code, "github.response.resource_exhausted", "{tool}");
-        assert!(!error.retry.should_retry, "{tool}");
-        for needle in ["28000 files", "get_files_from_directory", "search_code"] {
-            assert!(error.message.contains(needle), "{tool}: {}", error.message);
+        let listed = run_tool(&api, tool, json!({})).await.expect("a cut list");
+        let files = listed["files"].as_array().expect("files");
+        assert!(!files.is_empty(), "{tool}");
+        assert_eq!(listed["truncated"], true, "{tool}");
+        assert_eq!(listed["files_shown"], files.len(), "{tool}");
+        assert_eq!(listed["files_counted"], MONOREPO_FILES, "{tool}");
+        let message = listed["message"].as_str().expect("message");
+        for needle in [
+            format!("first {} of 28000 files", files.len()),
+            "get_files_from_directory".to_owned(),
+            "search_code".to_owned(),
+        ] {
+            assert!(message.contains(&needle), "{tool}: {message}");
         }
+        assert!(listed.to_string().chars().count() <= 200_000, "{tool}");
     }
-    let error = api
-        .list_repository_files(GitHubFileScope::ActiveBranch, None)
-        .await
-        .expect_err("refused");
-    assert!(
-        matches!(
-            error,
-            GitHubListingError::TooLarge {
-                files: MONOREPO_FILES,
-                exact: true
-            }
-        ),
-        "{error}"
-    );
+}
+
+/// #4246: about 4,000 files with long paths pass the character limit, not
+/// the file limit.
+#[test]
+fn a_listing_over_the_character_limit_alone_is_cut_to_the_limit() {
+    let blob = sha('b');
+    let long = "nested-folder/".repeat(5);
+    let answer = json!({
+        "tree": (0..4_000)
+            .map(|index| entry(&format!("{long}{index}.rs"), "blob", &blob, 0))
+            .collect::<Vec<_>>(),
+        "truncated": false,
+    });
+    let (listed, _) = test_project_tree_files(&answer, "src/").expect("a cut list");
+    let shown = listed["files"].as_array().expect("files").len();
+    assert!((2_000..4_000).contains(&shown), "{shown}");
+    assert_eq!(listed["files"][0], format!("src/{long}0.rs"));
+    assert_eq!(listed["files_counted"], 4_000);
+    assert!(listed.to_string().chars().count() <= 200_000);
+    let message = listed["message"].as_str().expect("message");
+    assert!(message.contains("in this folder"), "{message}");
+    assert!(message.contains("a sub-folder"), "{message}");
 }
 
 #[tokio::test]
@@ -446,20 +462,16 @@ async fn a_tree_github_truncated_falls_back_to_reading_folder_by_folder() {
 
 #[test]
 fn memory_is_bounded_by_the_projection_not_the_answer() {
-    // Past the file limit the listing keeps counting and keeps no path.
+    // Past the file limit the listing keeps counting and keeps no more paths.
     let blob = sha('b');
     let answer = json!({
         "tree": (0..12_000).map(|index| entry(&format!("{index}.rs"), "blob", &blob, 0)).collect::<Vec<_>>(),
         "truncated": false,
     });
-    assert_eq!(test_retained_paths(&answer), (12_000, 0, 0));
-    assert!(matches!(
-        test_project_tree_files(&answer, ""),
-        Err(GitHubListingError::TooLarge {
-            files: 12_000,
-            exact: true
-        })
-    ));
+    let (counted, kept, _) = test_retained_paths(&answer);
+    assert_eq!((counted, kept), (12_000, 10_000));
+    let (listed, _) = test_project_tree_files(&answer, "").expect("a cut list");
+    assert_eq!(listed["files_shown"], 10_000);
     // Within it, exactly the listed paths are kept.
     let small = json!({"tree": [entry("a.rs", "blob", &blob, 50_000)], "truncated": false});
     assert_eq!(test_retained_paths(&small).0, 1);

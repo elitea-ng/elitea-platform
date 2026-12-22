@@ -168,6 +168,6 @@ describe('IndexDetails', () => {
     });
     await screen.findByText('my-index');
     await user.click(screen.getByRole('button', { name: 'history' }));
-    expect(await screen.findByText('Reindexed')).toBeInTheDocument();
+    expect(await screen.findByText('Indexed')).toBeInTheDocument();
   });
 });

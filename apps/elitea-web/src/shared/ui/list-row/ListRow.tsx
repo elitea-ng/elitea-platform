@@ -6,6 +6,8 @@ import ListItemButton from '@mui/material/ListItemButton';
 import ListItemText from '@mui/material/ListItemText';
 import type { SxProps, Theme } from '@mui/material/styles';
 
+import { isEmptyNode } from '../lib/isEmptyNode';
+
 /**
  * Whether the rows of the list around are dense. `ListRows` sets it once for all its rows; `null` means there is
  * no `ListRows` around, and the row reports it in development (an orphan `<li>` is invalid HTML).
@@ -103,11 +105,6 @@ function reportOrphanRow(): void {
   console.error('ListRow: render it inside ListRows; outside a list it is an <li> with no <ul> around it.');
 }
 
-/** `null`, `false`, `undefined` and `''` draw nothing (a conditional prop must not leave an empty element). */
-function present(node: ReactNode): boolean {
-  return node !== undefined && node !== null && node !== false && node !== '';
-}
-
 /** One row of a `ListRows` list: static, or a button with selected and disabled states. */
 export function ListRow({
   primary,
@@ -128,13 +125,13 @@ export function ListRow({
   const isDisabled = interactive && disabled === true;
   const content = (
     <>
-      {present(start) && <Box sx={slotSx}>{start}</Box>}
+      {!isEmptyNode(start) && <Box sx={slotSx}>{start}</Box>}
       <ListItemText
         primary={primary}
-        secondary={present(secondary) ? secondary : undefined}
+        secondary={isEmptyNode(secondary) ? undefined : secondary}
         sx={textSx}
       />
-      {present(end) && <Box sx={slotSx}>{end}</Box>}
+      {!isEmptyNode(end) && <Box sx={slotSx}>{end}</Box>}
     </>
   );
   return (
@@ -158,7 +155,7 @@ export function ListRow({
       ) : (
         <Box sx={staticSx(dense)}>{content}</Box>
       )}
-      {present(actions) && (
+      {!isEmptyNode(actions) && (
         <Box
           inert={isDisabled}
           sx={isDisabled ? disabledActionsSx : actionsSx}

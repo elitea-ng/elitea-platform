@@ -527,7 +527,18 @@ impl LlmNodeDefinition {
     pub(super) fn freeze_parallel_input(&self, parent: &State) -> Result<State, GraphError> {
         super::parallel::validate_input_state(parent)?;
         let failure = || node_failure(self.id());
-        let input = self.map_execution_input(parent).map_err(|_| failure())?;
+        let input = self
+            .map_execution_input(parent)
+            .map_err(|error| match error {
+                LlmExecutionError::PromptTooLarge { .. } => GraphError::NodeExecutionFailed {
+                    node: self.id().to_owned(),
+                    message: format!(
+                        "graph.parallel.resource_exhausted: LLM branch \"{}\": {error}",
+                        self.id()
+                    ),
+                },
+                _ => failure(),
+            })?;
         let frozen = frozen_model_input(&input.system, &input.task, &input.history);
         // PM-3: the bound keeps its typed code and names the branch.
         super::parallel::ensure_bounded_json(&frozen, MAX_LLM_REPLAY_BYTES, "input").map_err(
@@ -1431,6 +1442,12 @@ impl LlmNode {
         self
     }
 
+    /// The run a failure of this node is reported for.
+    pub(super) fn with_execution_id(mut self, execution_id: Option<Arc<String>>) -> Self {
+        self.execution_id = execution_id;
+        self
+    }
+
     pub(super) fn with_execution_deadline(
         mut self,
         deadline: Option<tokio::time::Instant>,
@@ -1624,6 +1641,17 @@ impl LlmNode {
                         .map_err(|_| node_failure(self.name()))?;
                 }
                 Ok(may_have_started(self.name()))
+            }
+            LlmAttemptFailure::Execution(error @ LlmExecutionError::PromptTooLarge { .. }) => {
+                report_prompt_too_large(
+                    self.factory.event_sender().as_ref(),
+                    self.execution_id.as_deref().map(String::as_str),
+                    self.name(),
+                    error,
+                )
+                .await
+                .map_err(|_| node_failure(self.name()))?;
+                Ok(node_failure(self.name()))
             }
             LlmAttemptFailure::Execution(_) => Ok(node_failure(self.name())),
         }
@@ -1961,6 +1989,14 @@ fn classify_llm_attempt_failure(
             None,
             None,
         ),
+        LlmAttemptFailure::Execution(LlmExecutionError::PromptTooLarge { .. }) => (
+            NodeFailure::new(
+                NodeFailureClass::InvalidInput,
+                ReplaySafety::NoExternalEffect,
+            ),
+            Some(crate::protocol::output::PIPELINE_PROMPT_LIMIT_UPSTREAM_CODE),
+            None,
+        ),
         LlmAttemptFailure::Execution(LlmExecutionError::InvalidInputMapping) => (
             NodeFailure::new(
                 NodeFailureClass::InvalidInput,
@@ -1985,6 +2021,26 @@ fn classify_llm_attempt_failure(
             None,
         ),
     }
+}
+
+/// End the run with the registered prompt-limit failure and name the node, the
+/// size and the limit (issue #4243).
+pub(super) async fn report_prompt_too_large(
+    events: Option<&PipelineNodeEventSender>,
+    execution_id: Option<&str>,
+    node: &str,
+    error: &LlmExecutionError,
+) -> adk_rust::Result<()> {
+    let Some(events) = events else {
+        return Ok(());
+    };
+    events
+        .send_authoring_failure(
+            crate::protocol::output::PIPELINE_PROMPT_LIMIT_UPSTREAM_CODE,
+            execution_id,
+            &format!("node \"{node}\": {error}."),
+        )
+        .await
 }
 
 struct LlmAttemptBody {
@@ -3807,6 +3863,10 @@ pub(crate) enum LlmExecutionError {
     InvalidStructuredOutput,
     #[error("the LLM output exceeds its resource bound")]
     ResourceExhausted,
+    /// A text of the prompt is over its bound (issue #4243). `bytes` is what
+    /// was measured when the bound was passed.
+    #[error("the prompt has {bytes} bytes or more; the limit is {limit} bytes")]
+    PromptTooLarge { bytes: usize, limit: usize },
     #[error("the LLM runtime is unavailable")]
     Unavailable,
     /// A tool crossed its boundary in an earlier run without a receipt.

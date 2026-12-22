@@ -18089,6 +18089,11 @@ export type listExecutionInterruptsResponse200 = {
   status: 200;
 };
 
+export type listExecutionInterruptsResponse400 = {
+  data: InvalidClientVersionResponse;
+  status: 400;
+};
+
 export type listExecutionInterruptsResponse401 = {
   data: N401Response;
   status: 401;
@@ -18104,14 +18109,21 @@ export type listExecutionInterruptsResponse404 = {
   status: 404;
 };
 
+export type listExecutionInterruptsResponse426 = {
+  data: ClientUpgradeRequiredResponse;
+  status: 426;
+};
+
 export type listExecutionInterruptsResponseSuccess =
   listExecutionInterruptsResponse200 & {
     headers: Headers;
   };
 export type listExecutionInterruptsResponseError = (
+  | listExecutionInterruptsResponse400
   | listExecutionInterruptsResponse401
   | listExecutionInterruptsResponse403
   | listExecutionInterruptsResponse404
+  | listExecutionInterruptsResponse426
 ) & {
   headers: Headers;
 };
@@ -18166,7 +18178,12 @@ export const getListExecutionInterruptsQueryKey = (
 
 export const getListExecutionInterruptsQueryOptions = <
   TData = Awaited<ReturnType<typeof listExecutionInterrupts>>,
-  TError = N401Response | N403Response | ExecutionInterruptError,
+  TError =
+    | InvalidClientVersionResponse
+    | N401Response
+    | N403Response
+    | ExecutionInterruptError
+    | ClientUpgradeRequiredResponse,
 >(
   projectId: string,
   responseMessageId: string,
@@ -18215,11 +18232,20 @@ export type ListExecutionInterruptsQueryResult = NonNullable<
   Awaited<ReturnType<typeof listExecutionInterrupts>>
 >;
 export type ListExecutionInterruptsQueryError =
-  N401Response | N403Response | ExecutionInterruptError;
+  | InvalidClientVersionResponse
+  | N401Response
+  | N403Response
+  | ExecutionInterruptError
+  | ClientUpgradeRequiredResponse;
 
 export function useListExecutionInterrupts<
   TData = Awaited<ReturnType<typeof listExecutionInterrupts>>,
-  TError = N401Response | N403Response | ExecutionInterruptError,
+  TError =
+    | InvalidClientVersionResponse
+    | N401Response
+    | N403Response
+    | ExecutionInterruptError
+    | ClientUpgradeRequiredResponse,
 >(
   projectId: string,
   responseMessageId: string,
@@ -18247,7 +18273,12 @@ export function useListExecutionInterrupts<
 };
 export function useListExecutionInterrupts<
   TData = Awaited<ReturnType<typeof listExecutionInterrupts>>,
-  TError = N401Response | N403Response | ExecutionInterruptError,
+  TError =
+    | InvalidClientVersionResponse
+    | N401Response
+    | N403Response
+    | ExecutionInterruptError
+    | ClientUpgradeRequiredResponse,
 >(
   projectId: string,
   responseMessageId: string,
@@ -18275,7 +18306,12 @@ export function useListExecutionInterrupts<
 };
 export function useListExecutionInterrupts<
   TData = Awaited<ReturnType<typeof listExecutionInterrupts>>,
-  TError = N401Response | N403Response | ExecutionInterruptError,
+  TError =
+    | InvalidClientVersionResponse
+    | N401Response
+    | N403Response
+    | ExecutionInterruptError
+    | ClientUpgradeRequiredResponse,
 >(
   projectId: string,
   responseMessageId: string,
@@ -18299,7 +18335,12 @@ export function useListExecutionInterrupts<
 
 export function useListExecutionInterrupts<
   TData = Awaited<ReturnType<typeof listExecutionInterrupts>>,
-  TError = N401Response | N403Response | ExecutionInterruptError,
+  TError =
+    | InvalidClientVersionResponse
+    | N401Response
+    | N403Response
+    | ExecutionInterruptError
+    | ClientUpgradeRequiredResponse,
 >(
   projectId: string,
   responseMessageId: string,
@@ -18337,7 +18378,7 @@ export type decideExecutionInterruptResponse200 = {
 };
 
 export type decideExecutionInterruptResponse400 = {
-  data: ExecutionInterruptError;
+  data: ExecutionInterruptError | InvalidClientVersionError;
   status: 400;
 };
 
@@ -18361,6 +18402,11 @@ export type decideExecutionInterruptResponse409 = {
   status: 409;
 };
 
+export type decideExecutionInterruptResponse426 = {
+  data: ClientUpgradeRequiredResponse;
+  status: 426;
+};
+
 export type decideExecutionInterruptResponseSuccess =
   decideExecutionInterruptResponse200 & {
     headers: Headers;
@@ -18371,6 +18417,7 @@ export type decideExecutionInterruptResponseError = (
   | decideExecutionInterruptResponse403
   | decideExecutionInterruptResponse404
   | decideExecutionInterruptResponse409
+  | decideExecutionInterruptResponse426
 ) & {
   headers: Headers;
 };
@@ -18462,7 +18509,12 @@ export const getDecideExecutionInterruptQueryKey = (
 
 export const getDecideExecutionInterruptQueryOptions = <
   TData = Awaited<ReturnType<typeof decideExecutionInterrupt>>,
-  TError = ExecutionInterruptError | N401Response | N403Response,
+  TError =
+    | ExecutionInterruptError
+    | InvalidClientVersionError
+    | N401Response
+    | N403Response
+    | ClientUpgradeRequiredResponse,
 >(
   projectId: string,
   responseMessageId: string,
@@ -18523,11 +18575,20 @@ export type DecideExecutionInterruptQueryResult = NonNullable<
   Awaited<ReturnType<typeof decideExecutionInterrupt>>
 >;
 export type DecideExecutionInterruptQueryError =
-  ExecutionInterruptError | N401Response | N403Response;
+  | ExecutionInterruptError
+  | InvalidClientVersionError
+  | N401Response
+  | N403Response
+  | ClientUpgradeRequiredResponse;
 
 export function useDecideExecutionInterrupt<
   TData = Awaited<ReturnType<typeof decideExecutionInterrupt>>,
-  TError = ExecutionInterruptError | N401Response | N403Response,
+  TError =
+    | ExecutionInterruptError
+    | InvalidClientVersionError
+    | N401Response
+    | N403Response
+    | ClientUpgradeRequiredResponse,
 >(
   projectId: string,
   responseMessageId: string,
@@ -18557,7 +18618,12 @@ export function useDecideExecutionInterrupt<
 };
 export function useDecideExecutionInterrupt<
   TData = Awaited<ReturnType<typeof decideExecutionInterrupt>>,
-  TError = ExecutionInterruptError | N401Response | N403Response,
+  TError =
+    | ExecutionInterruptError
+    | InvalidClientVersionError
+    | N401Response
+    | N403Response
+    | ClientUpgradeRequiredResponse,
 >(
   projectId: string,
   responseMessageId: string,
@@ -18587,7 +18653,12 @@ export function useDecideExecutionInterrupt<
 };
 export function useDecideExecutionInterrupt<
   TData = Awaited<ReturnType<typeof decideExecutionInterrupt>>,
-  TError = ExecutionInterruptError | N401Response | N403Response,
+  TError =
+    | ExecutionInterruptError
+    | InvalidClientVersionError
+    | N401Response
+    | N403Response
+    | ClientUpgradeRequiredResponse,
 >(
   projectId: string,
   responseMessageId: string,
@@ -18613,7 +18684,12 @@ export function useDecideExecutionInterrupt<
 
 export function useDecideExecutionInterrupt<
   TData = Awaited<ReturnType<typeof decideExecutionInterrupt>>,
-  TError = ExecutionInterruptError | N401Response | N403Response,
+  TError =
+    | ExecutionInterruptError
+    | InvalidClientVersionError
+    | N401Response
+    | N403Response
+    | ClientUpgradeRequiredResponse,
 >(
   projectId: string,
   responseMessageId: string,
@@ -18655,7 +18731,7 @@ export type listExternalWaitsResponse200 = {
 };
 
 export type listExternalWaitsResponse400 = {
-  data: ExternalWaitError;
+  data: ExternalWaitError | InvalidClientVersionError;
   status: 400;
 };
 
@@ -18674,6 +18750,11 @@ export type listExternalWaitsResponse404 = {
   status: 404;
 };
 
+export type listExternalWaitsResponse426 = {
+  data: ClientUpgradeRequiredResponse;
+  status: 426;
+};
+
 export type listExternalWaitsResponseSuccess = listExternalWaitsResponse200 & {
   headers: Headers;
 };
@@ -18682,6 +18763,7 @@ export type listExternalWaitsResponseError = (
   | listExternalWaitsResponse401
   | listExternalWaitsResponse403
   | listExternalWaitsResponse404
+  | listExternalWaitsResponse426
 ) & {
   headers: Headers;
 };
@@ -18753,7 +18835,12 @@ export const getListExternalWaitsQueryKey = (
 
 export const getListExternalWaitsQueryOptions = <
   TData = Awaited<ReturnType<typeof listExternalWaits>>,
-  TError = ExternalWaitError | N401Response | N403Response,
+  TError =
+    | ExternalWaitError
+    | InvalidClientVersionError
+    | N401Response
+    | N403Response
+    | ClientUpgradeRequiredResponse,
 >(
   projectId: string,
   responseMessageId: string,
@@ -18802,11 +18889,20 @@ export type ListExternalWaitsQueryResult = NonNullable<
   Awaited<ReturnType<typeof listExternalWaits>>
 >;
 export type ListExternalWaitsQueryError =
-  ExternalWaitError | N401Response | N403Response;
+  | ExternalWaitError
+  | InvalidClientVersionError
+  | N401Response
+  | N403Response
+  | ClientUpgradeRequiredResponse;
 
 export function useListExternalWaits<
   TData = Awaited<ReturnType<typeof listExternalWaits>>,
-  TError = ExternalWaitError | N401Response | N403Response,
+  TError =
+    | ExternalWaitError
+    | InvalidClientVersionError
+    | N401Response
+    | N403Response
+    | ClientUpgradeRequiredResponse,
 >(
   projectId: string,
   responseMessageId: string,
@@ -18834,7 +18930,12 @@ export function useListExternalWaits<
 };
 export function useListExternalWaits<
   TData = Awaited<ReturnType<typeof listExternalWaits>>,
-  TError = ExternalWaitError | N401Response | N403Response,
+  TError =
+    | ExternalWaitError
+    | InvalidClientVersionError
+    | N401Response
+    | N403Response
+    | ClientUpgradeRequiredResponse,
 >(
   projectId: string,
   responseMessageId: string,
@@ -18862,7 +18963,12 @@ export function useListExternalWaits<
 };
 export function useListExternalWaits<
   TData = Awaited<ReturnType<typeof listExternalWaits>>,
-  TError = ExternalWaitError | N401Response | N403Response,
+  TError =
+    | ExternalWaitError
+    | InvalidClientVersionError
+    | N401Response
+    | N403Response
+    | ClientUpgradeRequiredResponse,
 >(
   projectId: string,
   responseMessageId: string,
@@ -18886,7 +18992,12 @@ export function useListExternalWaits<
 
 export function useListExternalWaits<
   TData = Awaited<ReturnType<typeof listExternalWaits>>,
-  TError = ExternalWaitError | N401Response | N403Response,
+  TError =
+    | ExternalWaitError
+    | InvalidClientVersionError
+    | N401Response
+    | N403Response
+    | ClientUpgradeRequiredResponse,
 >(
   projectId: string,
   responseMessageId: string,
@@ -18924,7 +19035,7 @@ export type checkExternalWaitResponse200 = {
 };
 
 export type checkExternalWaitResponse400 = {
-  data: ExternalWaitError;
+  data: ExternalWaitError | InvalidClientVersionError;
   status: 400;
 };
 
@@ -18948,6 +19059,11 @@ export type checkExternalWaitResponse409 = {
   status: 409;
 };
 
+export type checkExternalWaitResponse426 = {
+  data: ClientUpgradeRequiredResponse;
+  status: 426;
+};
+
 export type checkExternalWaitResponse429 = {
   data: ExternalWaitError;
   status: 429;
@@ -18962,6 +19078,7 @@ export type checkExternalWaitResponseError = (
   | checkExternalWaitResponse403
   | checkExternalWaitResponse404
   | checkExternalWaitResponse409
+  | checkExternalWaitResponse426
   | checkExternalWaitResponse429
 ) & {
   headers: Headers;
@@ -19026,7 +19143,12 @@ export const getCheckExternalWaitQueryKey = (
 
 export const getCheckExternalWaitQueryOptions = <
   TData = Awaited<ReturnType<typeof checkExternalWait>>,
-  TError = ExternalWaitError | N401Response | N403Response,
+  TError =
+    | ExternalWaitError
+    | InvalidClientVersionError
+    | N401Response
+    | N403Response
+    | ClientUpgradeRequiredResponse,
 >(
   projectId: string,
   responseMessageId: string,
@@ -19078,11 +19200,20 @@ export type CheckExternalWaitQueryResult = NonNullable<
   Awaited<ReturnType<typeof checkExternalWait>>
 >;
 export type CheckExternalWaitQueryError =
-  ExternalWaitError | N401Response | N403Response;
+  | ExternalWaitError
+  | InvalidClientVersionError
+  | N401Response
+  | N403Response
+  | ClientUpgradeRequiredResponse;
 
 export function useCheckExternalWait<
   TData = Awaited<ReturnType<typeof checkExternalWait>>,
-  TError = ExternalWaitError | N401Response | N403Response,
+  TError =
+    | ExternalWaitError
+    | InvalidClientVersionError
+    | N401Response
+    | N403Response
+    | ClientUpgradeRequiredResponse,
 >(
   projectId: string,
   responseMessageId: string,
@@ -19111,7 +19242,12 @@ export function useCheckExternalWait<
 };
 export function useCheckExternalWait<
   TData = Awaited<ReturnType<typeof checkExternalWait>>,
-  TError = ExternalWaitError | N401Response | N403Response,
+  TError =
+    | ExternalWaitError
+    | InvalidClientVersionError
+    | N401Response
+    | N403Response
+    | ClientUpgradeRequiredResponse,
 >(
   projectId: string,
   responseMessageId: string,
@@ -19140,7 +19276,12 @@ export function useCheckExternalWait<
 };
 export function useCheckExternalWait<
   TData = Awaited<ReturnType<typeof checkExternalWait>>,
-  TError = ExternalWaitError | N401Response | N403Response,
+  TError =
+    | ExternalWaitError
+    | InvalidClientVersionError
+    | N401Response
+    | N403Response
+    | ClientUpgradeRequiredResponse,
 >(
   projectId: string,
   responseMessageId: string,
@@ -19165,7 +19306,12 @@ export function useCheckExternalWait<
 
 export function useCheckExternalWait<
   TData = Awaited<ReturnType<typeof checkExternalWait>>,
-  TError = ExternalWaitError | N401Response | N403Response,
+  TError =
+    | ExternalWaitError
+    | InvalidClientVersionError
+    | N401Response
+    | N403Response
+    | ClientUpgradeRequiredResponse,
 >(
   projectId: string,
   responseMessageId: string,
@@ -19205,7 +19351,7 @@ export type continueExternalWaitResponse200 = {
 };
 
 export type continueExternalWaitResponse400 = {
-  data: ExternalWaitError;
+  data: ExternalWaitError | InvalidClientVersionError;
   status: 400;
 };
 
@@ -19229,6 +19375,11 @@ export type continueExternalWaitResponse409 = {
   status: 409;
 };
 
+export type continueExternalWaitResponse426 = {
+  data: ClientUpgradeRequiredResponse;
+  status: 426;
+};
+
 export type continueExternalWaitResponseSuccess =
   continueExternalWaitResponse200 & {
     headers: Headers;
@@ -19239,6 +19390,7 @@ export type continueExternalWaitResponseError = (
   | continueExternalWaitResponse403
   | continueExternalWaitResponse404
   | continueExternalWaitResponse409
+  | continueExternalWaitResponse426
 ) & {
   headers: Headers;
 };
@@ -19303,7 +19455,12 @@ export const getContinueExternalWaitQueryKey = (
 
 export const getContinueExternalWaitQueryOptions = <
   TData = Awaited<ReturnType<typeof continueExternalWait>>,
-  TError = ExternalWaitError | N401Response | N403Response,
+  TError =
+    | ExternalWaitError
+    | InvalidClientVersionError
+    | N401Response
+    | N403Response
+    | ClientUpgradeRequiredResponse,
 >(
   projectId: string,
   responseMessageId: string,
@@ -19355,11 +19512,20 @@ export type ContinueExternalWaitQueryResult = NonNullable<
   Awaited<ReturnType<typeof continueExternalWait>>
 >;
 export type ContinueExternalWaitQueryError =
-  ExternalWaitError | N401Response | N403Response;
+  | ExternalWaitError
+  | InvalidClientVersionError
+  | N401Response
+  | N403Response
+  | ClientUpgradeRequiredResponse;
 
 export function useContinueExternalWait<
   TData = Awaited<ReturnType<typeof continueExternalWait>>,
-  TError = ExternalWaitError | N401Response | N403Response,
+  TError =
+    | ExternalWaitError
+    | InvalidClientVersionError
+    | N401Response
+    | N403Response
+    | ClientUpgradeRequiredResponse,
 >(
   projectId: string,
   responseMessageId: string,
@@ -19388,7 +19554,12 @@ export function useContinueExternalWait<
 };
 export function useContinueExternalWait<
   TData = Awaited<ReturnType<typeof continueExternalWait>>,
-  TError = ExternalWaitError | N401Response | N403Response,
+  TError =
+    | ExternalWaitError
+    | InvalidClientVersionError
+    | N401Response
+    | N403Response
+    | ClientUpgradeRequiredResponse,
 >(
   projectId: string,
   responseMessageId: string,
@@ -19417,7 +19588,12 @@ export function useContinueExternalWait<
 };
 export function useContinueExternalWait<
   TData = Awaited<ReturnType<typeof continueExternalWait>>,
-  TError = ExternalWaitError | N401Response | N403Response,
+  TError =
+    | ExternalWaitError
+    | InvalidClientVersionError
+    | N401Response
+    | N403Response
+    | ClientUpgradeRequiredResponse,
 >(
   projectId: string,
   responseMessageId: string,
@@ -19442,7 +19618,12 @@ export function useContinueExternalWait<
 
 export function useContinueExternalWait<
   TData = Awaited<ReturnType<typeof continueExternalWait>>,
-  TError = ExternalWaitError | N401Response | N403Response,
+  TError =
+    | ExternalWaitError
+    | InvalidClientVersionError
+    | N401Response
+    | N403Response
+    | ClientUpgradeRequiredResponse,
 >(
   projectId: string,
   responseMessageId: string,

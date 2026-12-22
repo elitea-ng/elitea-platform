@@ -103,6 +103,19 @@ fn artifact_pipeline_request(definition: &str) -> super::super::request::AgentEx
 fn artifact_assembler(
     responses: &[Value],
 ) -> (PipelineNativeAgentAssembler, Arc<Mutex<Vec<String>>>) {
+    let (assembler, paths, _) = artifact_assembler_with_model(responses, Vec::new());
+    (assembler, paths)
+}
+
+/// [`artifact_assembler`] over a model gateway that answers `model` in order.
+fn artifact_assembler_with_model(
+    responses: &[Value],
+    model: Vec<TestModelGatewayOutcome>,
+) -> (
+    PipelineNativeAgentAssembler,
+    Arc<Mutex<Vec<String>>>,
+    crate::transport::openai_compatible_facade::CapturedModelRequests,
+) {
     let paths = Arc::new(Mutex::new(Vec::new()));
     let runtime = RuntimeContextClient::with_rpc(
         Routes(PipelineRuntimeContextFixture {
@@ -120,8 +133,8 @@ fn artifact_assembler(
         },
     )
     .expect("artifact runtime-context fixture");
-    let (gateway, _) = test_model_gateway_client(Vec::new(), test_model_gateway_config())
-        .expect("unused artifact model gateway");
+    let (gateway, requests) = test_model_gateway_client(model, test_model_gateway_config())
+        .expect("artifact model gateway");
     let assembler = PipelineNativeAgentAssembler::with_state(
         Arc::new(InMemorySessionService::new()),
         Arc::new(MemoryCheckpointer::new()),
@@ -130,7 +143,7 @@ fn artifact_assembler(
         Arc::new(PlatformClient::new(Arc::new(runtime))),
         Arc::new(ModelFacade::from_gateway(gateway)),
     );
-    (assembler, paths)
+    (assembler, paths, requests)
 }
 
 #[tokio::test]
@@ -395,21 +408,39 @@ fn redeem_response() -> Value {
     })
 }
 
+/// The bytes of a one-slide deck. The engine admits a few documents per process
+/// and answers `Busy` at once, and the suite runs in parallel, so the fixture
+/// waits its turn as the production callers do.
+async fn deck_with_text(text: &str) -> Vec<u8> {
+    let started = std::time::Instant::now();
+    loop {
+        let mut deck = elitea_office_core::Deck::new(&elitea_office_core::Limits::default());
+        let slide = deck
+            .add_slide(elitea_office_core::SlideLayout::Blank)
+            .expect("slide");
+        deck.add_text(
+            slide,
+            text,
+            elitea_office_core::Rect::inches(1.0, 1.0, 5.0, 1.0),
+        )
+        .expect("text");
+        match deck.save() {
+            Err(elitea_office_core::OfficeError::Busy) if started.elapsed().as_secs() < 30 => {
+                tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+            }
+            bytes => return bytes.expect("deck bytes"),
+        }
+    }
+}
+
 #[tokio::test(flavor = "current_thread")]
 async fn a_pptx_direct_node_reads_a_deck_through_the_office_host() {
     use crate::transport::office_host_tests::ObjectApi;
     let api = ObjectApi::for_project(&["ephemeral-pipeline-token"], 17);
-    let mut deck = elitea_office_core::Deck::new(&elitea_office_core::Limits::default());
-    let slide = deck
-        .add_slide(elitea_office_core::SlideLayout::Blank)
-        .expect("slide");
-    deck.add_text(
-        slide,
-        "Quarterly pipeline deck",
-        elitea_office_core::Rect::inches(1.0, 1.0, 5.0, 1.0),
-    )
-    .expect("text");
-    api.put("hello.pptx", deck.save().expect("deck bytes"));
+    api.put(
+        "hello.pptx",
+        deck_with_text("Quarterly pipeline deck").await,
+    );
     let (assembler, _) = artifact_assembler(&[redeem_response()]);
     let assembler = assembler.with_office_runtime(Some(Arc::new(api.runtime())));
     let invocation = assembler
@@ -422,6 +453,65 @@ async fn a_pptx_direct_node_reads_a_deck_through_the_office_host() {
         rendered.contains("Quarterly pipeline deck"),
         "the deck's text must reach the pipeline output: {rendered}"
     );
+}
+
+/// #4241: a tool that asks a model (here `fill_template`; a Jira or Azure
+/// `DevOps` image description goes the same way) uses the pipeline version's
+/// own model. Before, the host was built with no model and the tool answered
+/// that none is bound.
+#[tokio::test(flavor = "current_thread")]
+async fn a_pipeline_toolkit_that_asks_a_model_uses_the_versions_model() {
+    use crate::transport::office_host_tests::ObjectApi;
+    let api = ObjectApi::for_project(&["ephemeral-pipeline-token"], 17);
+    api.put("hello.pptx", deck_with_text("{{customer}}").await);
+    let arguments = json!({
+        "file_name": "hello.pptx",
+        "output_file_name": "filled.pptx",
+        "content_description": "The customer is Northwind.",
+    })
+    .to_string();
+    let call = json!({"choices": [{"delta": {"tool_calls": [{
+        "index": 0, "id": "call_fill", "type": "function",
+        "function": {"name": "fill_template", "arguments": arguments},
+    }]}, "finish_reason": null}]});
+    let call = format!(
+        "data: {call}\n\ndata: {{\"choices\":[{{\"delta\":{{}},\"finish_reason\":\"tool_calls\"}}]}}\n\ndata: {{\"choices\":[],\"usage\":{{\"prompt_tokens\":3,\"completion_tokens\":2}}}}\n\ndata: [DONE]\n\n"
+    );
+    let (assembler, _, requests) = artifact_assembler_with_model(
+        &[redeem_response()],
+        vec![
+            TestModelGatewayOutcome::Response(test_model_gateway_response(Body::new(
+                Full::<Bytes>::from(call),
+            ))),
+            TestModelGatewayOutcome::Response(pipeline_text_response(
+                r#"[{"key": "{{customer}}", "content": "Northwind"}]"#,
+            )),
+            TestModelGatewayOutcome::Response(pipeline_text_response("done")),
+        ],
+    );
+    let mut request = pptx_pipeline_request();
+    request
+        .payload
+        .application
+        .get_mut("version_details")
+        .and_then(Value::as_object_mut)
+        .expect("application version fixture")
+        .insert(
+            "instructions".to_owned(),
+            json!("state:\n  input: str\n  messages: list\n  doc: str\nentry_point: fill\nnodes:\n  - id: fill\n    type: llm\n    tool_names:\n      deck: [fill_template]\n    input_mapping:\n      task: {type: fixed, value: 'Fill the deck'}\n    output: [doc]\n    transition: END\n"),
+        );
+    let invocation = assembler
+        .with_office_runtime(Some(Arc::new(api.runtime())))
+        .assemble(authorized(&request))
+        .await
+        .unwrap_or_else(|error| panic!("the fill pipeline was refused: {error}"));
+    let _ = collect_pipeline_completion(invocation).await;
+    let requests = requests.lock().expect("model requests");
+    assert_eq!(requests.len(), 3, "the tool asked the model itself");
+    let asked: Value = serde_json::from_slice(&requests[1].body).expect("model request");
+    let node: Value = serde_json::from_slice(&requests[0].body).expect("model request");
+    assert_eq!(asked["model"], node["model"]);
+    assert!(asked.to_string().contains("{{customer}}"), "{asked}");
 }
 
 /// With no Office runtime the pipeline does not claim the toolkit: the node is

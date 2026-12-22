@@ -68,3 +68,25 @@ func namedVersions(versions []map[string]any, wanted []string) (kept []map[strin
 	}
 	return kept, len(kept) > 0
 }
+
+// toolkitsOfVersions keeps the toolkits, sub-agent stand-ins included, that one
+// of the versions references. Publishing gives a version its own copy of each
+// sub-agent, so two versions of one agent name the same sub-agent by two ids
+// (#4334).
+func toolkitsOfVersions(toolkits, versions []map[string]any) []map[string]any {
+	used := map[string]bool{}
+	for _, version := range versions {
+		for _, tool := range toAnyMaps(version["tools"]) {
+			if ref, _ := tool["import_uuid"].(string); ref != "" {
+				used[ref] = true
+			}
+		}
+	}
+	kept := make([]map[string]any, 0, len(toolkits))
+	for _, toolkit := range toolkits {
+		if ref, _ := toolkit["import_uuid"].(string); used[ref] {
+			kept = append(kept, toolkit)
+		}
+	}
+	return kept
+}

@@ -21,7 +21,7 @@ pub(crate) use direct_runtime::{
     DirectToolkitRuntime, DirectToolkitRuntimeError, DirectToolkitRuntimeErrorCode,
 };
 #[cfg(test)]
-pub(crate) use direct_runtime::{test_configuration_error, test_error};
+pub(crate) use direct_runtime::{test_configuration_error, test_error, test_tool_error};
 #[allow(
     clippy::wildcard_imports,
     reason = "the moved toolkits keep their old paths: every module and item of \

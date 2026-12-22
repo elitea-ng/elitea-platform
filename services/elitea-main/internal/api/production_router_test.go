@@ -1784,6 +1784,7 @@ func TestProductionRouterMatchesMainComposedRouteSurface(t *testing.T) {
 	}
 
 	want := []string{
+		"CONNECT /mcp/admin",
 		"DELETE /api/v2/admin/audit_export/sinks/{sink_id}",
 		"DELETE /api/v2/admin/branding/administration",
 		"DELETE /api/v2/admin/gateway/default_model/",
@@ -1863,7 +1864,10 @@ func TestProductionRouterMatchesMainComposedRouteSurface(t *testing.T) {
 		"DELETE /api/v2/social/pin/prompt_lib/{projectID}/{entityType}/{entityID}",
 		"DELETE /api/v2/webhooks/prompt_lib/{projectID}/{webhookID}",
 		"DELETE /artifacts/s3/{bucket}/*",
+		"DELETE /mcp/admin",
 		"GET /.well-known/elitea-client",
+		"GET /.well-known/oauth-authorization-server",
+		"GET /.well-known/oauth-protected-resource/mcp/admin",
 		"GET /api/docs",
 		"GET /api/docs/app.js",
 		"GET /api/openapi.json",
@@ -2217,9 +2221,12 @@ func TestProductionRouterMatchesMainComposedRouteSurface(t *testing.T) {
 		"GET /avatars/{projectID}/{filename}",
 		"GET /healthz",
 		"GET /icons/{projectID}/{filename}",
+		"GET /mcp/admin",
 		"GET /readyz",
 		"GET /startupz",
 		"HEAD /.well-known/elitea-client",
+		"HEAD /.well-known/oauth-authorization-server",
+		"HEAD /.well-known/oauth-protected-resource/mcp/admin",
 		"HEAD /api/v2/agent_media/{projectID}/{file}",
 		"HEAD /api/v2/artifacts/objects/{projectID}/{bucket}/*",
 		"HEAD /api/v2/branding/assets/{kind}/{file}",
@@ -2227,6 +2234,8 @@ func TestProductionRouterMatchesMainComposedRouteSurface(t *testing.T) {
 		"HEAD /api/v2/branding/pack.json",
 		"HEAD /api/v2/elitea_core/attachments/prompt_lib/{projectID}/{conversationID}/{name}",
 		"HEAD /artifacts/s3/{bucket}/*",
+		"HEAD /mcp/admin",
+		"OPTIONS /mcp/admin",
 		"PATCH /api/v2/artifacts/buckets/{projectID}/{bucket}",
 		"PATCH /api/v2/elitea_core/agent_memory/prompt_lib/{projectID}/{applicationID}/{entryID}",
 		"PATCH /api/v2/elitea_core/application_relation/prompt_lib/{projectID}/{appID}/{versionID}",
@@ -2243,6 +2252,7 @@ func TestProductionRouterMatchesMainComposedRouteSurface(t *testing.T) {
 		"PATCH /api/v2/elitea_core/version/prompt_lib/{projectID}/{applicationID}/{versionID}",
 		"PATCH /api/v2/scim/v2/Groups/{id}",
 		"PATCH /api/v2/scim/v2/Users/{id}",
+		"PATCH /mcp/admin",
 		"POST /api/v2/admin/access/elevations",
 		"POST /api/v2/admin/access/elevations/{elevationID}/acknowledge",
 		"POST /api/v2/admin/access/elevations/{elevationID}/approve",
@@ -2492,6 +2502,7 @@ func TestProductionRouterMatchesMainComposedRouteSurface(t *testing.T) {
 		"POST /api/v2/webhooks/prompt_lib/{projectID}/{webhookID}/rotate_secret",
 		"POST /app/{projectID}/mcp",
 		"POST /app/{projectID}/mcp/*",
+		"POST /mcp/admin",
 		"PUT /api/v2/admin/audit_export/sinks/{sink_id}",
 		"PUT /api/v2/admin/branding/administration",
 		"PUT /api/v2/admin/email/administration",
@@ -2585,6 +2596,9 @@ func TestProductionRouterMatchesMainComposedRouteSurface(t *testing.T) {
 		"PUT /api/v2/social/author/theme",
 		"PUT /api/v2/webhooks/prompt_lib/{projectID}/{webhookID}",
 		"PUT /artifacts/s3/{bucket}/*",
+		"PUT /mcp/admin",
+		"QUERY /mcp/admin",
+		"TRACE /mcp/admin",
 	}
 
 	if len(got) != len(want) {

@@ -15,16 +15,22 @@
  *
  * ABSENCE IS NOT ZERO. A case with no recorded value, a cost with an unpriced
  * call and a figure the analytics could not give are left out or make the row
- * Not comparable; none of them is read as 0 or as "unchanged".
+ * Not comparable; none of them is read as 0 or as "unchanged". The cost row uses
+ * the billed cost (issue 4142): while either run is settling it has no verdict.
+ *
+ * The final-answer time (issue 4149) follows the latency rules: the same noise
+ * band, the matched cases only, and no case that timed out in either run. It
+ * does not set the "Slower" badge, which stays on the whole latency.
  */
 import type { AnalyticsEvaluationRun, EvalRun, EvalRunResult } from '@/shared/api/generated/model';
 
 import { caseTurns, dimensionAverages, percentile } from './runInsights';
 import { COUNT_NOISE, LATENCY_NOISE, enoughCases, judgeChange, notComparable, type Change, type NoiseRule } from './runVerdict';
 import { headlineRuleOf } from './scorecardSummary';
+import { costOf, isSettling } from './settledCost';
 import { summarizeTrajectory } from './trajectory';
 
-export type MetricKey = 'p50' | 'p95' | 'tokens' | 'cost' | 'toolCalls';
+export type MetricKey = 'p50' | 'p95' | 'finalAnswer' | 'tokens' | 'cost' | 'toolCalls';
 
 /** Why a row has no verdict. */
 type NotComparableReason =
@@ -32,8 +38,10 @@ type NotComparableReason =
   | 'too_few_cases'
   /** No matched case has a recorded value on both sides. */
   | 'no_values'
-  /** A matched case has a model call the catalogue does not price. */
+  /** The billed cost of a matched case is not known. */
   | 'unknown_cost'
+  /** One of the runs still waits for its usage ledger rows. */
+  | 'settling_cost'
   /** The analytics could not give the figure, or cut the per-case list. */
   | 'not_recorded';
 
@@ -100,10 +108,11 @@ function blockedValues(reason: NotComparableReason): CaseValues {
   return { values: new Map(), unknown: NONE, blocked: reason };
 }
 
-function latencyValues(results: readonly EvalRunResult[]): CaseValues {
+function turnValues(results: readonly EvalRunResult[], pick: 'latencyMs' | 'finalAnswerMs'): CaseValues {
   const values = new Map<string, number>();
   for (const turn of caseTurns(results)) {
-    if (turn.latencyMs !== undefined) values.set(turn.caseId, turn.latencyMs);
+    const value = turn[pick];
+    if (value !== undefined) values.set(turn.caseId, value);
   }
   return { values, unknown: NONE, blocked: undefined };
 }
@@ -113,16 +122,17 @@ function analyticsValues(analytics: AnalyticsEvaluationRun | undefined, pick: 't
   if (analytics?.available !== true || analytics.by_case === undefined || analytics.by_case_truncated === true) {
     return blockedValues('not_recorded');
   }
+  if (pick === 'cost' && isSettling(analytics.agent_settlement)) return blockedValues('settling_cost');
   const values = new Map<string, number>();
   const unknown = new Set<string>();
   for (const entry of analytics.by_case) {
     if (pick === 'tokens') {
       values.set(entry.case_id, entry.agent.total_tokens);
-    } else if (entry.agent.unpriced_calls > 0) {
-      unknown.add(entry.case_id);
-    } else if (entry.agent.total_cost !== undefined) {
-      values.set(entry.case_id, entry.agent.total_cost);
+      continue;
     }
+    const cost = costOf(entry.agent_settlement, entry.agent);
+    if (cost.usd !== undefined) values.set(entry.case_id, cost.usd);
+    else if (cost.state !== 'estimate' || entry.agent.unpriced_calls > 0) unknown.add(entry.case_id);
   }
   return { values, unknown, blocked: undefined };
 }
@@ -179,14 +189,28 @@ function buildRow(input: RowInput, matched: readonly string[], total: number): M
   };
 }
 
-function metricInputs(current: Side, previous: Side, newlyTimedOut: ReadonlySet<string>): RowInput[] {
-  const latencyNow = latencyValues(current.results);
-  const latencyBefore = latencyValues(previous.results);
+function metricInputs(current: Side, previous: Side, timedOut: ReadonlySet<string>): RowInput[] {
+  const latencyNow = turnValues(current.results, 'latencyMs');
+  const latencyBefore = turnValues(previous.results, 'latencyMs');
+  const isAgentRun = current.run.execution_mode === 'runtime_plane';
   const p50 = (values: readonly number[]): number | undefined => percentile(values, 0.5);
   const p95 = (values: readonly number[]): number | undefined => percentile(values, 0.95);
   const inputs: RowInput[] = [
-    { key: 'p50', rule: LATENCY_NOISE, current: latencyNow, previous: latencyBefore, reduce: p50, excluded: newlyTimedOut },
-    { key: 'p95', rule: LATENCY_NOISE, current: latencyNow, previous: latencyBefore, reduce: p95, excluded: newlyTimedOut },
+    { key: 'p50', rule: LATENCY_NOISE, current: latencyNow, previous: latencyBefore, reduce: p50, excluded: timedOut },
+    { key: 'p95', rule: LATENCY_NOISE, current: latencyNow, previous: latencyBefore, reduce: p95, excluded: timedOut },
+    // The final model step is known only when the cases ran as agent runs.
+    ...(isAgentRun
+      ? [
+          {
+            key: 'finalAnswer' as const,
+            rule: LATENCY_NOISE,
+            current: turnValues(current.results, 'finalAnswerMs'),
+            previous: turnValues(previous.results, 'finalAnswerMs'),
+            reduce: p50,
+            excluded: timedOut,
+          },
+        ]
+      : []),
     {
       key: 'tokens',
       rule: COUNT_NOISE,
@@ -205,7 +229,7 @@ function metricInputs(current: Side, previous: Side, newlyTimedOut: ReadonlySet<
     },
   ];
   // Tool calls exist only when the cases ran as agent runs.
-  if (current.run.execution_mode === 'runtime_plane') {
+  if (isAgentRun) {
     inputs.push({
       key: 'toolCalls',
       rule: COUNT_NOISE,

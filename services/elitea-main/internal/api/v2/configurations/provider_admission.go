@@ -61,17 +61,29 @@ func (h *Handler) admitConfiguration(
 	stored bool,
 	snapshot configurationapp.CurrentConfigurationLifecycleSnapshot,
 ) bool {
+	statusOK, _ := h.admitConfigurationWithRefusal(ctx, schema, stored, snapshot)
+	return statusOK
+}
+
+// admitConfigurationWithRefusal is admitConfiguration plus the reason a row is
+// not usable, for the route a user calls to learn exactly that (#4235).
+func (h *Handler) admitConfigurationWithRefusal(
+	ctx context.Context,
+	schema string,
+	stored bool,
+	snapshot configurationapp.CurrentConfigurationLifecycleSnapshot,
+) (bool, configurationapp.CurrentProviderAdmissionRefusal) {
 	if h == nil || h.providerAdmission == nil || h.pool == nil {
-		return stored
+		return stored, configurationapp.CurrentProviderNotRefused
 	}
 	decision, err := h.providerAdmission.AdmitCurrentProviderConfiguration(ctx, snapshot)
 	if err != nil {
 		slog.WarnContext(ctx, "configuration provider admission did not complete",
 			"project_id", snapshot.ProjectID, "section", snapshot.Section, "err", err)
-		return stored
+		return stored, configurationapp.CurrentProviderNotRefused
 	}
 	if !decision.Managed || decision.StatusOK == stored {
-		return stored
+		return stored, decision.Refusal
 	}
 	query := fmt.Sprintf(
 		`UPDATE %s.configuration SET status_ok = $1 WHERE id = $2 AND project_id = $3`,
@@ -80,9 +92,9 @@ func (h *Handler) admitConfiguration(
 	if _, err := h.pool.Exec(ctx, query, decision.StatusOK, snapshot.ID, snapshot.ProjectID); err != nil {
 		slog.ErrorContext(ctx, "configuration status write failed",
 			"project_id", snapshot.ProjectID, "configuration_id", snapshot.ID, "err", err)
-		return stored
+		return stored, configurationapp.CurrentProviderNotRefused
 	}
-	return decision.StatusOK
+	return decision.StatusOK, decision.Refusal
 }
 
 // configurationAdmissionSnapshot builds the immutable row description the

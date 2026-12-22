@@ -13,7 +13,12 @@ import {
   useGetPipelineInboundTrigger,
   useGetPipelineSchedule,
 } from '@/shared/api/generated/applications/applications';
-import type { PipelineInboundTrigger, PipelineInboundTriggerModeRequest, PipelineSchedule } from '@/shared/api/generated/model';
+import type {
+  PipelineInboundTrigger,
+  PipelineInboundTriggerModeRequest,
+  PipelineSchedule,
+  PipelineScheduleUpdate,
+} from '@/shared/api/generated/model';
 import { scheduleRefusalMessage } from '@/shared/lib/scheduleRefusal';
 
 /**
@@ -61,8 +66,13 @@ export interface PipelineTriggerSettings {
   readonly reveal: () => Promise<void>;
   readonly revoke: () => Promise<void>;
   readonly hideSecret: () => void;
-  /** `timezone` is an IANA zone name; UTC when the schedule has none. */
-  readonly saveSchedule: (cron: string, active: boolean, timezone: string) => Promise<void>;
+  /** `timezone` is an IANA zone name; UTC when the schedule has none. An absent `approval` keeps the stored rule. */
+  readonly saveSchedule: (
+    cron: string,
+    active: boolean,
+    timezone: string,
+    approval?: PipelineScheduleUpdate['on_approval_required'],
+  ) => Promise<void>;
   readonly removeSchedule: () => Promise<void>;
 }
 
@@ -157,9 +167,14 @@ export function usePipelineTriggerSettings(input: PipelineTriggerSettingsInput):
   );
 
   const saveScheduleAction = useCallback(
-    (cron: string, active: boolean, timezone: string) =>
+    (cron: string, active: boolean, timezone: string, approval?: PipelineScheduleUpdate['on_approval_required']) =>
       run(async () => {
-        await savePipelineSchedule(projectId ?? 0, versionId ?? 0, { cron, active, timezone });
+        await savePipelineSchedule(projectId ?? 0, versionId ?? 0, {
+          cron,
+          active,
+          timezone,
+          ...(approval === undefined ? {} : { on_approval_required: approval }),
+        });
         return undefined;
       }),
     [run, projectId, versionId],

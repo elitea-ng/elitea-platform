@@ -194,11 +194,11 @@ describe('import follow-ups', () => {
     const { document } = await readImportFile(mdFile(RICH));
     const followUps = importFollowUps(document, {
       toolkits: [
-        { name: 'Jira', type: 'jira', needs_connection: true },
+        { name: 'Jira', type: 'jira', needs_connection: true, dropped_settings: ['api_key', 'headers.X-Tenant'] },
         { name: 'Calc', type: 'calc', needs_connection: false },
       ],
     });
-    expect(followUps).toEqual({ toolkits: [{ name: 'Jira', type: 'jira' }], memorySeeds: 2, heartbeatAgents: ['Incident Triage'], models: [] });
+    expect(followUps).toEqual({ toolkits: [{ name: 'Jira', type: 'jira', fields: ['api_key', 'headers.X-Tenant'] }], memorySeeds: 2, heartbeatAgents: ['Incident Triage'], models: [] });
   });
 
   it('names no toolkit when the server listed them and marked none', () => {
@@ -208,7 +208,7 @@ describe('import follow-ups', () => {
 
   it('names every toolkit of the file when the server answered no list', () => {
     const followUps = importFollowUps({ applications: [{ name: 'A' }], toolkits: [{ name: 'GitHub', type: 'github' }] });
-    expect(followUps.toolkits).toEqual([{ name: 'GitHub', type: 'github' }]);
+    expect(followUps.toolkits).toEqual([{ name: 'GitHub', type: 'github', fields: [] }]);
     expect(followUps.heartbeatAgents).toEqual([]);
   });
 });

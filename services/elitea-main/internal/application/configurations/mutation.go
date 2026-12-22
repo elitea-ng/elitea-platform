@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/savedvalue"
 )
 
 const (
@@ -42,6 +44,9 @@ const (
 	// engine the ADR-0049 bake-off did not admit (`lite` today; see
 	// platformconfig.BrowserEngineNotAdmittedMessage).
 	CurrentConfigurationMutationEngineNotAdmitted CurrentConfigurationMutationErrorCode = "engine_not_admitted"
+	// CurrentConfigurationMutationReentryRequired refuses a write that keeps a
+	// saved value for a new address (internal/savedvalue).
+	CurrentConfigurationMutationReentryRequired CurrentConfigurationMutationErrorCode = savedvalue.ReentryCode
 )
 
 // CurrentConfigurationMutationError is safe to return through the API. Field
@@ -323,6 +328,9 @@ func (s *CurrentConfigurationMutationService) Create(
 	if err != nil {
 		return CurrentConfiguration{}, err
 	}
+	if err = savedValueError(nil, normalized, dataSchema); err != nil {
+		return CurrentConfiguration{}, err
+	}
 	sanitized, secretMutations, err := s.extractSecrets(ctx, request.Type, dataSchema, normalized)
 	if err != nil {
 		return CurrentConfiguration{}, err
@@ -579,6 +587,17 @@ func (s *CurrentConfigurationMutationService) extractSecrets(
 	return sanitized, mutations, nil
 }
 
+// savedValueError applies the saved-value rule to the data of a saved
+// configuration: a kept value stays with the address it was entered for.
+// before is nil for a new row.
+func savedValueError(before, after, dataSchema map[string]any) error {
+	properties, _ := dataSchema["properties"].(map[string]any)
+	if refusal := savedvalue.Judge(before, after, properties, false); refusal != nil {
+		return currentMutationFieldError(CurrentConfigurationMutationReentryRequired, "data."+refusal.Field)
+	}
+	return nil
+}
+
 func (s *CurrentConfigurationMutationService) buildReplacement(
 	ctx context.Context,
 	existing CurrentConfiguration,
@@ -634,6 +653,9 @@ func (s *CurrentConfigurationMutationService) buildReplacement(
 			candidate,
 		)
 		if err != nil {
+			return CurrentConfigurationReplace{}, nil, nil, err
+		}
+		if err = savedValueError(existing.Data, normalized, dataSchema); err != nil {
 			return CurrentConfigurationReplace{}, nil, nil, err
 		}
 		data, secretMutations, err = s.extractSecrets(ctx, existing.Type, dataSchema, normalized)

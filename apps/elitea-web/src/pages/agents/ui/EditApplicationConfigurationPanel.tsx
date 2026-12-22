@@ -32,6 +32,7 @@ import type { EditApplicationVersionFieldsState } from '../lib/useEditApplicatio
 import { useSkillNav } from '../lib/useSkillNav';
 import { EditApplicationToolsPanel } from './EditApplicationToolsPanel';
 import { EditApplicationTriggersPanel } from './EditApplicationTriggersPanel';
+import { MetaSectionSlot } from './meta/MetaSectionSlot';
 import { RunCapsSection } from './meta/RunCapsSection';
 
 const mcpTagName = 'mcp';
@@ -256,13 +257,15 @@ export function EditApplicationConfigurationPanel(props: EditApplicationConfigur
       />
       {/* Issue 3137 — `meta.run_caps`, bounded by the agent's tier cap. */}
       {!isReadOnly && (
-        <RunCapsSection
-          versionFields={versionFields}
-          disabled={definitionDisabled}
-          projectId={projectId}
-          applicationId={applicationId}
-          refusal={runCapRefusal(props.saveError)}
-        />
+        <MetaSectionSlot>
+          <RunCapsSection
+            versionFields={versionFields}
+            disabled={definitionDisabled}
+            projectId={projectId}
+            applicationId={applicationId}
+            refusal={runCapRefusal(props.saveError)}
+          />
+        </MetaSectionSlot>
       )}
       {/*
        * #898 — the EDITOR NOTES accordion. Free-text documentation for the

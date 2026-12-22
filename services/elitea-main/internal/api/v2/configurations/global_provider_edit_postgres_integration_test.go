@@ -104,8 +104,8 @@ func TestAnAdminProviderEditThatOmitsTheKeyKeepsTheSealedReference(t *testing.T)
 			"elitea_title": "autotest_platform_dial",
 			"type":         "ai_dial",
 			"data": map[string]any{
-				"api_base":    "https://dial-moved.autotest.invalid",
-				"api_version": "2024-02-01",
+				"api_base":    "https://dial.autotest.invalid",
+				"api_version": "2025-01-01",
 				"auth_mode":   "key",
 			},
 		})
@@ -117,8 +117,8 @@ func TestAnAdminProviderEditThatOmitsTheKeyKeepsTheSealedReference(t *testing.T)
 	if got := after["api_key"]; got != before {
 		t.Fatalf("the edit erased the stored key: data.api_key = %#v, want %q; row: %v", got, before, after)
 	}
-	if got := after["api_base"]; got != "https://dial-moved.autotest.invalid" {
-		t.Errorf("data.api_base = %#v, want the edited endpoint", got)
+	if got := after["api_version"]; got != "2025-01-01" {
+		t.Errorf("data.api_version = %#v, want the edited version", got)
 	}
 	if strings.Contains(fmt.Sprint(after), "dial-key-only-the-vault-holds") {
 		t.Errorf("the row holds the key in clear text: %v", after)

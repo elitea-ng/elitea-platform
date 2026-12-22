@@ -2048,14 +2048,10 @@ fn every_host_failure_has_its_own_sentence() {
             "{kind:?} shares its sentence with another cause"
         );
     }
-    // Only the missing-model cause talks about pipelines.
+    // A pipeline lends its model to a toolkit, so no cause blames pipelines.
     for (kind, _) in cases {
         let sentence = host_sentence("x", &OfficeHostError::new(kind, "t"));
-        assert_eq!(
-            sentence.contains("pipeline"),
-            kind == OfficeFailure::NoModel,
-            "{sentence}"
-        );
+        assert!(!sentence.contains("pipeline"), "{sentence}");
     }
 }
 

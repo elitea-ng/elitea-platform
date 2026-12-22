@@ -36,11 +36,12 @@
 // EXACTLY what Update writes, through the same function: admitConfiguration,
 // which writes status_ok and nothing else. No field of the row is touched — no
 // data, no meta, no updated_at. status_logs is deliberately NOT written: the
-// admission decision carries no message (CurrentProviderAdmissionDecision is
-// {Managed, StatusOK}), the lifecycle's own status effect writes status_ok
+// decision is made again on every call, the lifecycle's own status effect writes status_ok
 // alone as well (repos.SetCurrentConfigurationLifecycleStatus), and inventing
 // a log line here would make this route the only writer of a column two other
-// paths leave alone. The stored value is read back and returned unchanged.
+// paths leave alone. The RESPONSE does carry the reason of a refusal in that
+// field (#4235): a credential whose connection works can still be refused, and
+// a refusal with no reason reads as a wrong check.
 //
 // An UNMANAGED row — a generic SDK configuration, or an imported model with no
 // ai_credentials — is left exactly as it is: admitConfiguration returns the
@@ -57,6 +58,7 @@ import (
 	"strconv"
 	"time"
 
+	configurationapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/configurations"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/apierr"
 	"github.com/go-chi/chi/v5"
 )
@@ -127,7 +129,11 @@ func (h *Handler) RevalidateConfiguration(w http.ResponseWriter, r *http.Request
 		apierr.WriteStatus(w, http.StatusInternalServerError, "invalid stored configuration")
 		return
 	}
-	c.StatusOK = h.admitConfiguration(ctx, schema, c.StatusOK, snapshot)
+	var refusal configurationapp.CurrentProviderAdmissionRefusal
+	c.StatusOK, refusal = h.admitConfigurationWithRefusal(ctx, schema, c.StatusOK, snapshot)
+	if message := refusal.Message(); message != "" {
+		c.StatusLogs = message
+	}
 	writeJSON(w, http.StatusOK, c)
 }
 

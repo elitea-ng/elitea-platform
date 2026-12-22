@@ -186,10 +186,10 @@ export function useChatBoxActions({
       if (answer) {
         void handlers.regenerateAnswer(answer.id, ...(unchanged ? [] : [updatedItems]));
       } else {
-        void handlers.sendQuestion({ question: newContent });
+        void handlers.sendQuestion({ question: newContent, addressedTo: takeAddressedTo?.(newContent) ?? [] });
       }
     },
-    [data, messages, handlers],
+    [data, messages, handlers, takeAddressedTo],
   );
 
   // Routed by the card's identity (`getInterruptIdentity`), never by

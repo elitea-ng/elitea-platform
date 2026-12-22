@@ -1,11 +1,19 @@
+use std::collections::{HashMap, HashSet};
+use std::hash::{BuildHasher as _, RandomState};
+use std::rc::Rc;
+
 use serde_json::{Map, Value};
 
 use super::client::{
-    PostmanClientError, conflict, invalid_input, invalid_response, resource_exhausted,
+    PostmanClientError, PostmanClientErrorCode, invalid_input, invalid_response, item_id, quoted,
+    resource_exhausted,
 };
 
 const MAX_TREE_DEPTH: usize = 64;
 const MAX_TREE_ITEMS: usize = 4_096;
+const MAX_TREE_PATH_BYTES: usize = 4 * 1_024;
+/// The most matches an ambiguous path names in its error.
+const MAX_NAMED_MATCHES: usize = 5;
 
 #[derive(Clone, Copy)]
 pub(super) enum TreeKind {
@@ -13,54 +21,294 @@ pub(super) enum TreeKind {
     Request,
 }
 
-pub(super) fn resolve_indices(
+impl TreeKind {
+    const fn noun(self) -> &'static str {
+        match self {
+            Self::Folder => "Folder",
+            Self::Request => "Request",
+        }
+    }
+
+    fn matches(self, item: &Value) -> bool {
+        item.get(match self {
+            Self::Folder => "item",
+            Self::Request => "request",
+        })
+        .is_some()
+    }
+}
+
+/// The name that tells an item apart from a sibling of the same name (#4248):
+/// Postman lets siblings share a name, and only the ID is unique.
+fn name_with_id(name: &str, item: &Value) -> Option<String> {
+    item_id(item).ok().map(|id| format!("{name} (id: {id})"))
+}
+
+fn item_name(item: &Value) -> Result<&str, PostmanClientError> {
+    item.get("name")
+        .and_then(Value::as_str)
+        .ok_or_else(invalid_response)
+}
+
+pub(super) fn path_parts(path: &str) -> Vec<&str> {
+    path.split('/')
+        .map(str::trim)
+        .filter(|part| !part.is_empty())
+        .collect()
+}
+
+/// The items of a collection in order, each with its own path: a name that
+/// siblings share, ignoring case as path lookup does, is written with the
+/// item's ID. No two items get the same path.
+pub(super) struct TreeWalk<'a> {
+    stack: Vec<(Rc<str>, usize, &'a Value, bool)>,
+    /// Hashes of the paths given so far: a tree can hold many long paths.
+    seen: HashSet<u64>,
+    hasher: RandomState,
+}
+
+impl<'a> TreeWalk<'a> {
+    pub(super) fn new(items: &'a [Value]) -> Result<Self, PostmanClientError> {
+        let mut walk = Self {
+            stack: Vec::new(),
+            seen: HashSet::new(),
+            hasher: RandomState::new(),
+        };
+        walk.push(&Rc::from(""), items)?;
+        Ok(walk)
+    }
+
+    /// The item at `indexes` and everything below it.
+    pub(super) fn below(items: &'a [Value], indexes: &[usize]) -> Result<Self, PostmanClientError> {
+        let mut walk = Self::new(items)?;
+        for (depth, index) in indexes.iter().enumerate() {
+            let entry = walk
+                .stack
+                .iter()
+                .find(|entry| entry.1 == *index)
+                .cloned()
+                .ok_or_else(invalid_response)?;
+            walk.stack = vec![entry];
+            if depth + 1 < indexes.len() {
+                walk.next_item()?.ok_or_else(invalid_response)?;
+            }
+        }
+        Ok(walk)
+    }
+
+    fn push(&mut self, parent: &Rc<str>, items: &'a [Value]) -> Result<(), PostmanClientError> {
+        let mut counts = HashMap::<String, usize>::new();
+        for item in items {
+            *counts
+                .entry(item_name(item)?.to_ascii_lowercase())
+                .or_default() += 1;
+        }
+        for (index, item) in items.iter().enumerate().rev() {
+            let shared = counts
+                .get(&item_name(item)?.to_ascii_lowercase())
+                .is_some_and(|count| *count > 1);
+            self.stack.push((Rc::clone(parent), index, item, shared));
+        }
+        Ok(())
+    }
+
+    pub(super) fn next_item(&mut self) -> Result<Option<(String, &'a Value)>, PostmanClientError> {
+        let Some((parent, index, item, shared)) = self.stack.pop() else {
+            return Ok(None);
+        };
+        let name = item_name(item)?;
+        let joined = |name: &str| {
+            if parent.is_empty() {
+                name.to_owned()
+            } else {
+                format!("{parent}/{name}")
+            }
+        };
+        let with_id =
+            || name_with_id(name, item).unwrap_or_else(|| format!("{name} (#{})", index + 1));
+        let mut path = if shared {
+            joined(&with_id())
+        } else {
+            joined(name)
+        };
+        if !self.is_new(&path) {
+            path = joined(&with_id());
+            while !self.is_new(&path) {
+                path.push('\'');
+            }
+        }
+        if path.len() > MAX_TREE_PATH_BYTES {
+            return Err(resource_exhausted());
+        }
+        if let Some(children) = item.get("item") {
+            let children = children.as_array().ok_or_else(invalid_response)?;
+            self.push(&Rc::from(path.as_str()), children)?;
+        }
+        Ok(Some((path, item)))
+    }
+
+    fn is_new(&mut self, path: &str) -> bool {
+        self.seen
+            .insert(self.hasher.hash_one(path.to_ascii_lowercase()))
+    }
+}
+
+/// The items a path names, as `(indexes, path with the last ID)`.
+struct Matches {
+    kind: TreeKind,
+    found: Vec<(Vec<usize>, String)>,
+}
+
+impl Matches {
+    /// Each item is one of its own name or its name with the ID, so an
+    /// ambiguous path has one unambiguous form per match. A name may itself
+    /// hold a `/`, so it can take more than one part of the path.
+    fn collect(
+        &mut self,
+        items: &[Value],
+        parts: &[&str],
+        indexes: &mut Vec<usize>,
+        parent: &str,
+    ) -> Result<(), PostmanClientError> {
+        for (index, item) in items.iter().enumerate() {
+            let name = item_name(item)?;
+            let with_id = name_with_id(name, item);
+            for label in std::iter::once(name).chain(with_id.as_deref()) {
+                let label_parts = path_parts(label);
+                let taken = label_parts.len();
+                let is_prefix = taken > 0
+                    && taken <= parts.len()
+                    && label_parts
+                        .iter()
+                        .zip(parts)
+                        .all(|(left, right)| left.eq_ignore_ascii_case(right));
+                if !is_prefix {
+                    continue;
+                }
+                indexes.push(index);
+                let own = with_id.as_deref().unwrap_or(name);
+                let path = if parent.is_empty() {
+                    own.to_owned()
+                } else {
+                    format!("{parent}/{own}")
+                };
+                if taken == parts.len() {
+                    if self.kind.matches(item) {
+                        self.found.push((indexes.clone(), path));
+                    }
+                } else if let Some(children) = item.get("item").and_then(Value::as_array) {
+                    self.collect(
+                        children,
+                        parts.get(taken..).unwrap_or_default(),
+                        indexes,
+                        &path,
+                    )?;
+                }
+                indexes.pop();
+                break;
+            }
+        }
+        Ok(())
+    }
+}
+
+/// The one item of `kind` that `path` names, `None` when there is none, and a
+/// conflict that names the choices when there are several.
+fn resolve_indices(
     collection: &Map<String, Value>,
     path: &str,
     kind: TreeKind,
 ) -> Result<Option<Vec<usize>>, PostmanClientError> {
-    let parts = path
-        .split('/')
-        .map(str::trim)
-        .filter(|part| !part.is_empty())
-        .collect::<Vec<_>>();
+    let parts = path_parts(path);
     if parts.is_empty() || parts.len() > MAX_TREE_DEPTH {
         return Err(invalid_input());
     }
-    let mut items = collection
+    let items = collection
         .get("item")
         .and_then(Value::as_array)
         .ok_or_else(invalid_response)?;
-    let mut indexes = Vec::with_capacity(parts.len());
-    for (depth, part) in parts.iter().enumerate() {
-        let mut found = None;
-        for (index, item) in items.iter().enumerate() {
-            if item
-                .get("name")
-                .and_then(Value::as_str)
-                .is_some_and(|name| name.eq_ignore_ascii_case(part))
-                && found.replace(index).is_some()
-            {
-                return Err(conflict());
-            }
-        }
-        let Some(index) = found else {
-            return Ok(None);
+    let mut matches = Matches {
+        kind,
+        found: Vec::new(),
+    };
+    matches.collect(items, &parts, &mut Vec::new(), "")?;
+    let count = matches.found.len();
+    if count > 1 {
+        let choices = matches
+            .found
+            .iter()
+            .take(MAX_NAMED_MATCHES)
+            .map(|(_, path)| quoted(path))
+            .collect::<Vec<_>>()
+            .join(", ");
+        let more = if count > MAX_NAMED_MATCHES {
+            " and others"
+        } else {
+            ""
         };
-        indexes.push(index);
-        let item = items.get(index).ok_or_else(invalid_response)?;
-        if depth + 1 == parts.len() {
-            let is_kind = match kind {
-                TreeKind::Folder => item.get("item").is_some(),
-                TreeKind::Request => item.get("request").is_some(),
-            };
-            return Ok(is_kind.then_some(indexes));
-        }
-        items = item
-            .get("item")
-            .and_then(Value::as_array)
-            .ok_or_else(invalid_input)?;
+        return Err(PostmanClientError::explained(
+            PostmanClientErrorCode::Conflict,
+            format!(
+                "The path {} matches {count} items of the type {}. Repeat the call with one of these paths: {choices}{more}.",
+                quoted(path),
+                kind.noun().to_ascii_lowercase()
+            ),
+        ));
     }
-    Ok(None)
+    Ok(matches.found.pop().map(|(indexes, _)| indexes))
+}
+
+/// [`resolve_indices`], with an error that names the missing path.
+pub(super) fn require_indices(
+    collection: &Map<String, Value>,
+    path: &str,
+    kind: TreeKind,
+) -> Result<Vec<usize>, PostmanClientError> {
+    resolve_indices(collection, path, kind)?.ok_or_else(|| {
+        PostmanClientError::explained(
+            PostmanClientErrorCode::NotFound,
+            format!(
+                "{} {} was not found in the collection. Give the full path from the collection root, for example Folder/Name. To see the paths, use get_collection or search_requests.",
+                kind.noun(),
+                quoted(path)
+            ),
+        )
+    })
+}
+
+pub(super) fn require_item<'a>(
+    collection: &'a Map<String, Value>,
+    path: &str,
+    kind: TreeKind,
+) -> Result<&'a Value, PostmanClientError> {
+    item_at(collection, &require_indices(collection, path, kind)?)
+}
+
+/// Where the item at `target` is after the item at `removed` is taken out.
+pub(super) fn indexes_after_removal(removed: &[usize], mut target: Vec<usize>) -> Vec<usize> {
+    if let Some((last, parent)) = removed.split_last()
+        && target.starts_with(parent)
+        && let Some(index) = target.get_mut(parent.len())
+        && *index > *last
+    {
+        *index -= 1;
+    }
+    target
+}
+
+/// The items directly in a folder, or at the collection root.
+pub(super) fn children_at<'a>(
+    collection: &'a Map<String, Value>,
+    parent: Option<&[usize]>,
+) -> Result<&'a [Value], PostmanClientError> {
+    let items = match parent {
+        Some(indexes) => item_at(collection, indexes)?.get("item"),
+        None => collection.get("item"),
+    };
+    items
+        .and_then(Value::as_array)
+        .map(Vec::as_slice)
+        .ok_or_else(invalid_response)
 }
 
 pub(super) fn item_at<'a>(

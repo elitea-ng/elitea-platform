@@ -1,13 +1,14 @@
 /**
  * The durable execution event stream.
  *
- * Parses `text/event-stream` frames, folds `execution.node_event` frames into
- * a text answer, and ends on an `execution.failed` frame, a final
- * turn_ended frame, a stream close, or a timeout. Bounded memory, no
- * credential logging.
+ * Parses `text/event-stream` frames and folds them into the turn (frames.ts).
+ * Reading ends on a terminal frame, a stream close, a break, a timeout or a
+ * cancel; the server itself never closes the stream when a turn ends. Bounded
+ * memory, no credential logging.
  */
 import { requestHeaders } from "./headers.ts";
-import { ApiError } from "./api.ts";
+import { ApiError, apiErrorFrom, retryAfterMs } from "./api.ts";
+import { foldEvent, newFold, type TurnFold } from "./frames.ts";
 
 export interface StreamFrame {
   /** The SSE `event:` name. */
@@ -99,210 +100,126 @@ export class SseParser {
   }
 }
 
+/** Why the reading stopped. */
+export type StreamStop =
+  /** A terminal frame arrived (`fold.end` says which). */
+  | "ended"
+  /** The wait budget is used up; the run continues on the server. */
+  | "timeout"
+  /** The person cancelled the wait; the run continues on the server. */
+  | "cancelled"
+  /** The connection closed, broke or went silent; resume from the cursor. */
+  | "lost";
+
 export interface StreamResult {
-  /** The accumulated text the answer carried. */
-  text: string;
-  /** The cursor of the last dispatched frame (the resume hint). */
+  stop: StreamStop;
+  fold: TurnFold;
+  /** The cursor of the last frame read (the resume point), or null. */
   cursor: string | null;
-  /** The frame that settled the turn, if any ("turn_ended"/"handed_off"/"execution.failed"/null). */
-  settled: string | null;
-  /** Whether the stream reached its normal end (a close, not a timeout/failure). */
-  closed: boolean;
-  /** Set when the connection broke after part of the answer arrived. */
-  interrupted?: string;
-  /** execution.failed payload when the run failed. */
-  failure?: { code?: string; safe_message?: string; retryable?: boolean };
+  /** Whether this connection delivered a frame. */
+  progressed: boolean;
 }
 
-function frameText(frame: StreamFrame): string | null {
-  let data: unknown;
-  try {
-    data = JSON.parse(frame.data);
-  } catch {
-    return null;
-  }
-  if (typeof data !== "object" || data === null) return null;
-  const record = data as Record<string, unknown>;
-  const candidates = [
-    typeof record.content === "string" ? record.content : null,
-    typeof record.text === "string" ? record.text : null,
-    typeof record.payload === "object" && record.payload !== null && typeof (record.payload as Record<string, unknown>).text === "string"
-      ? (record.payload as Record<string, unknown>).text as string
-      : null,
-  ];
-  for (const text of candidates) {
-    if (typeof text === "string" && text.length > 0) return text;
-  }
-  return null;
-}
-
-function frameType(frame: StreamFrame): string | null {
-  let data: unknown;
-  try {
-    data = JSON.parse(frame.data);
-  } catch {
-    return null;
-  }
-  if (typeof data !== "object" || data === null) return null;
-  const record = data as Record<string, unknown>;
-  for (const field of ["type", "kind", "event_type"]) {
-    const value = record[field];
-    if (typeof value === "string") return value;
-  }
-  return null;
-}
-
-
-/** Resolves to null as soon as the given signal aborts; never rejects. */
-function abortPromise(signal: AbortSignal): Promise<null> {
-  return new Promise<null>((resolve) => {
-    if (signal.aborted) {
-      resolve(null);
-      return;
-    }
-    signal.addEventListener("abort", () => resolve(null), { once: true });
-  });
-}
+/** The server sends a heartbeat comment every few seconds; this long without a byte is a dead connection. */
+const SILENCE_MS = 90_000;
+/** How long `pipeline_finish` waits for the `agent_response` that carries the whole reply. */
+const FINISH_GRACE_MS = 1_000;
 
 /**
- * Consume the durable event stream. Ends on a terminal frame, an execution
- * failure, a stream close, a timeout or an abort.
+ * Read one connection of the event stream. A refused request throws a typed
+ * ApiError; everything that can be resumed is a `stop`, never an exception.
  */
-export async function consumeEventsStream(
+export async function readEvents(
   url: string,
   options: {
     token: string | null;
-    /** The USER's cancel signal only. The wait budget is `timeoutMs`; never merge the two. */
+    /** The person's cancel only; the wait budget is `timeoutMs`. */
     signal?: AbortSignal;
     timeoutMs: number;
     maxChars?: number;
     /** Resume after this cursor (sent as Last-Event-ID). */
-    lastEventId?: string | null;
+    cursor?: string | null;
+    /** Continue this turn (a reconnect); a new one otherwise. */
+    fold?: TurnFold;
+    silenceMs?: number;
   },
 ): Promise<StreamResult> {
-  const controller = new AbortController();
-  const onAbort = () => controller.abort();
-  if (options.signal) options.signal.addEventListener("abort", onAbort, { once: true });
-  const timer = setTimeout(() => controller.abort("timeout"), options.timeoutMs);
-
-  const state: StreamResult = {
-    text: "",
-    cursor: null,
-    settled: null,
-    closed: false,
-  };
+  const fold = options.fold ?? newFold();
   const maxChars = options.maxChars ?? 1_000_000;
+  let cursor = options.cursor ?? null;
+  let progressed = false;
+  const controller = new AbortController();
+  let stop: StreamStop | null = null;
+  const halt = (reason: StreamStop) => {
+    stop ??= reason;
+    controller.abort();
+  };
+  if (options.signal?.aborted) return { stop: "cancelled", fold, cursor, progressed };
+  const onCancel = () => halt("cancelled");
+  options.signal?.addEventListener("abort", onCancel, { once: true });
+  const budget = setTimeout(() => halt("timeout"), options.timeoutMs);
+  const silenceMs = options.silenceMs ?? SILENCE_MS;
+  let silence = setTimeout(() => halt("lost"), silenceMs);
+  let grace: ReturnType<typeof setTimeout> | undefined;
+  const aborted = new Promise<null>((resolve) => {
+    controller.signal.addEventListener("abort", () => resolve(null), { once: true });
+  });
 
-  const finish = (overrides?: Partial<StreamResult>): StreamResult => {
-    clearTimeout(timer);
-    if (options.signal) options.signal.removeEventListener("abort", onAbort);
-    return { ...state, ...overrides };
+  const take = (frames: StreamFrame[]): boolean => {
+    for (const frame of frames) {
+      foldEvent(fold, frame.event, frame.data, maxChars);
+      cursor = frame.id ?? cursor;
+      progressed = true;
+      if (fold.end !== null) return true;
+    }
+    if (fold.finishing && grace === undefined) {
+      grace = setTimeout(() => {
+        fold.end = "answered";
+        halt("ended");
+      }, FINISH_GRACE_MS);
+    }
+    return false;
   };
 
   try {
     const headers = requestHeaders({ accept: "text/event-stream" });
     if (options.token) headers.authorization = `Bearer ${options.token}`;
-    if (options.lastEventId) headers["last-event-id"] = options.lastEventId;
+    if (cursor) headers["last-event-id"] = cursor;
     const response = await fetch(url, { headers, signal: controller.signal });
     if (!response.ok || !response.body) {
       const text = await response.text().catch(() => "");
-      throw new ApiError("server", `Events request failed (${response.status})${text ? `: ${text.slice(0, 200)}` : ""}`, response.status);
+      throw apiErrorFrom(response.status, text, retryAfterMs(response));
     }
-
     const reader = response.body.getReader();
     const decoder = new TextDecoder();
     const parser = new SseParser();
-    let done = false;
-    while (!done) {
-      // Wake the loop when the timeout or the outer abort fires, even when
-      // the body read itself never settles.
-      const raced = await Promise.race([
-        reader.read().then((r) => ({ kind: "chunk" as const, r })),
-        abortPromise(controller.signal),
-      ]);
-      if (raced === null) {
-        if (options.signal?.aborted) {
-          throw new ApiError("transport", "Request cancelled");
-        }
-        // The timeout fired — stop and return the partial answer.
-        return finish({ closed: false });
+    for (;;) {
+      const chunk = await Promise.race([reader.read(), aborted]);
+      if (chunk === null) break;
+      clearTimeout(silence);
+      silence = setTimeout(() => halt("lost"), silenceMs);
+      if (chunk.value && take(parser.push(decoder.decode(chunk.value, { stream: true })))) {
+        stop = "ended";
+        break;
       }
-      const { value, done: readerDone } = raced.r;
-      done = readerDone;
-      if (value) {
-        for (const frame of parser.push(decoder.decode(value, { stream: true }))) {
-          const frameSettled = foldFrame(state, frame, maxChars);
-          if (frameSettled) {
-            state.settled = frameSettled.settled;
-            state.failure = frameSettled.failure;
-            state.cursor = frame.id ?? state.cursor;
-            return finish({ closed: false });
-          }
-          state.cursor = frame.id ?? state.cursor;
+      if (chunk.done) {
+        if (take(parser.end()) || fold.finishing) {
+          fold.end ??= "answered";
+          stop = "ended";
         }
-      }
-      if (done) {
-        for (const frame of parser.end()) {
-          const frameSettled = foldFrame(state, frame, maxChars);
-          if (frameSettled) {
-            state.settled = frameSettled.settled;
-            state.failure = frameSettled.failure;
-            state.cursor = frame.id ?? state.cursor;
-            return finish({ closed: true });
-          }
-          state.cursor = frame.id ?? state.cursor;
-        }
+        break;
       }
     }
-    return finish({ closed: true });
+    return { stop: stop ?? "lost", fold, cursor, progressed };
   } catch (error) {
-    if (controller.signal.aborted && options.signal?.aborted !== true) {
-      // The timeout fired — stop and return the partial answer.
-      return finish({ closed: false });
-    }
-    if (options.signal?.aborted) {
-      throw new ApiError("transport", "Request cancelled");
-    }
-    // The connection broke mid-answer: keep what arrived, with the cursor, so
-    // the caller can show it and resume. Nothing arrived yet is a plain error.
-    if (state.text.length > 0 || state.cursor !== null || options.lastEventId) {
-      return finish({ closed: false, interrupted: error instanceof Error ? error.message : String(error) });
-    }
-    throw error;
+    if (error instanceof ApiError) throw error;
+    return { stop: stop ?? "lost", fold, cursor, progressed };
   } finally {
-    clearTimeout(timer);
-    // Release the connection whatever ended the wait.
+    clearTimeout(budget);
+    clearTimeout(silence);
+    clearTimeout(grace);
+    options.signal?.removeEventListener("abort", onCancel);
+    // Release the connection whatever ended the reading.
     controller.abort();
   }
-}
-
-interface SettledFrame {
-  settled: string;
-  failure?: StreamResult["failure"];
-}
-
-function foldFrame(
-  state: StreamResult,
-  frame: StreamFrame,
-  maxChars: number,
-): SettledFrame | null {
-  if (frame.event === "execution.failed") {
-    try {
-      const data = JSON.parse(frame.data) as { code?: string; safe_message?: string; retryable?: boolean };
-      state.failure = { code: data.code, safe_message: data.safe_message, retryable: data.retryable };
-    } catch { /* keep the minimal failure */ }
-    return { settled: "execution.failed", failure: state.failure };
-  }
-  if (frame.event === "execution.node_event") {
-    const type = frameType(frame);
-    if (type === "turn_ended" || type === "handed_off") {
-      return { settled: type };
-    }
-    const text = frameText(frame);
-    if (text) {
-      state.text = (state.text + text).slice(0, maxChars);
-    }
-    return null;
-  }
-  return null;
 }

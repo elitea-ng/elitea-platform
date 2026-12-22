@@ -205,3 +205,114 @@ func TestPKCEAppendixBVector(t *testing.T) {
 		t.Fatal("a different verifier verified")
 	}
 }
+
+// The redirect rules per client kind (ADR-0064 decision 4): an `app` keeps
+// exactly the rules it had, an `mcp` client has loopback and https.
+func TestRedirectURIRulesPerClientKind(t *testing.T) {
+	hosted := "https://agent.example.test/oauth/callback"
+	for _, c := range []struct {
+		kind, uri string
+		want      bool
+	}{
+		{KindApp, "com.example.app:/cb", true},
+		{KindApp, "http://127.0.0.1/cb", true},
+		{KindApp, hosted, false},
+		{KindMCP, "com.example.app:/cb", false},
+		{KindMCP, "http://127.0.0.1/cb", true},
+		{KindMCP, "http://[::1]/cb", true},
+		{KindMCP, hosted, true},
+		{KindMCP, "https://agent.example.test:8443/cb", true},
+		{KindMCP, "http://agent.example.test/cb", false},
+		{KindMCP, "http://localhost/cb", false},
+		{KindMCP, hosted + "?x=1", false},
+		{KindMCP, hosted + "#f", false},
+		{KindMCP, "https://agent.example.test", false},
+		{KindMCP, "https://user@agent.example.test/cb", false},
+		{KindMCP, "https://Agent.example.test/cb", false},
+		{KindMCP, "https://agent.example.test:443/cb", false},
+		{KindMCP, "https://agent.example.test:99999/cb", false},
+		{KindMCP, "https://10.0.0.1/cb", false},
+		{KindMCP, "https://[::1]/cb", false},
+		{KindMCP, "https://localhost/cb", false},
+		{KindMCP, "https://*.example.test/cb", false},
+		{KindMCP, "https://agent.example.test/c%62", false},
+		{"", hosted, false},
+		{"other", "http://127.0.0.1/cb", false},
+	} {
+		if _, err := ValidateRedirectURIFor(c.kind, c.uri); (err == nil) != c.want {
+			t.Errorf("%s client, %q: %v, want accepted %v", c.kind, c.uri, err, c.want)
+		}
+	}
+	for presented, want := range map[string]bool{
+		hosted: true, hosted + "/": false, "https://agent.example.test:8443/oauth/callback": false,
+		"https://agent.example.test/oauth/Callback": false, "https://evil.example.test/oauth/callback": false,
+	} {
+		if got := RedirectMatches(hosted, presented); got != want {
+			t.Errorf("RedirectMatches(%q) = %v, want %v", presented, got, want)
+		}
+	}
+	if FormActionSource(hosted) != "https://agent.example.test" ||
+		HTTPSRedirectOrigin("https://agent.example.test:8443/cb") != "https://agent.example.test:8443" ||
+		HTTPSRedirectOrigin("http://127.0.0.1/cb") != "" || HTTPSRedirectOrigin("com.example.app:/cb") != "" {
+		t.Error("the origin of an https redirect URI")
+	}
+}
+
+func TestTheClientsFileNamesAKindAndRefusesAMix(t *testing.T) {
+	parse := func(extra, redirect string) ([]Client, error) {
+		return ParseClientsFile([]byte(`[{"client_id":"dev.a.b","display_name":"x","redirect_uris":["` + redirect + `"]` + extra + `}]`))
+	}
+	clients, err := parse("", "dev.a.b:/cb")
+	if err != nil || clients[0].Kind != KindApp {
+		t.Fatalf("an entry without a kind = %+v, %v; want an app", clients, err)
+	}
+	const document = "https://agent.example.test/oauth/client.json"
+	clients, err = parse(`,"kind":"mcp","metadata_document_url":"`+document+`"`, "https://agent.example.test/cb")
+	if err != nil || clients[0].Kind != KindMCP || clients[0].MetadataDocumentURL != document {
+		t.Fatalf("an mcp entry = %+v, %v", clients, err)
+	}
+	for name, c := range map[string][2]string{
+		"an unknown kind":             {`,"kind":"agent"`, "http://127.0.0.1/cb"},
+		"an app with https":           {`,"kind":"app"`, "https://agent.example.test/cb"},
+		"an mcp client with a scheme": {`,"kind":"mcp"`, "dev.a.b:/cb"},
+		"an app with a document":      {`,"metadata_document_url":"` + document + `"`, "dev.a.b:/cb"},
+		"a document over http":        {`,"kind":"mcp","metadata_document_url":"http://agent.example.test/c.json"`, "http://127.0.0.1/cb"},
+		"a document with a query":     {`,"kind":"mcp","metadata_document_url":"` + document + `?a=1"`, "http://127.0.0.1/cb"},
+		"a document without a path":   {`,"kind":"mcp","metadata_document_url":"https://agent.example.test"`, "http://127.0.0.1/cb"},
+		"a document over 512 bytes":   {`,"kind":"mcp","metadata_document_url":"` + document + strings.Repeat("a", 512) + `"`, "http://127.0.0.1/cb"},
+	} {
+		if _, err := parse(c[0], c[1]); err == nil {
+			t.Errorf("%s was accepted", name)
+		}
+	}
+}
+
+func TestOnlyAnEnabledAppTurnsNativeSignInOnInDiscovery(t *testing.T) {
+	agent := Client{ClientID: "dev.a.agent", Kind: KindMCP, Enabled: true, RedirectURIs: []string{"http://127.0.0.1/cb"}}
+	registry := NewRegistry([]Client{agent}, nil)
+	if on, err := registry.AnyEnabled(t.Context()); err != nil || on {
+		t.Fatalf("AnyEnabled with an mcp client only = %v, %v", on, err)
+	}
+	if on, err := registry.Registered(t.Context()); err != nil || !on {
+		t.Fatalf("Registered with an mcp client only = %v, %v", on, err)
+	}
+}
+
+func TestResourcesAreExactAndNeedAPublicOrigin(t *testing.T) {
+	const origin = "https://elitea.example.test"
+	resource, ok := NewResources(origin).Lookup(origin + AdminMCPPath)
+	if !ok || resource.Lifetimes != (ResourceLifetimes{Access: 10 * time.Minute, Idle: 8 * time.Hour, Session: 8 * time.Hour}) {
+		t.Fatalf("the administration resource = %+v, %v", resource, ok)
+	}
+	for _, uri := range []string{
+		"", AdminMCPPath, origin, origin + AdminMCPPath + "/", origin + "/app/1/mcp", origin + "/llm",
+		"http://elitea.example.test" + AdminMCPPath, "https://ELITEA.example.test" + AdminMCPPath,
+	} {
+		if _, ok := NewResources(origin).Lookup(uri); ok {
+			t.Errorf("%q names a resource", uri)
+		}
+	}
+	if _, ok := NewResources("").Lookup(AdminMCPPath); ok {
+		t.Error("a deployment without a public origin has a resource")
+	}
+}

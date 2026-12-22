@@ -96,8 +96,8 @@ func TestCurrentProviderAdmissionRefusesUnresolvedCredential(t *testing.T) {
 	if err != nil {
 		t.Fatalf("a failed resolution must be an answer, not an error: %v", err)
 	}
-	if !decision.Managed || decision.StatusOK {
-		t.Fatalf("decision = %#v, want managed and refused", decision)
+	if !decision.Managed || decision.StatusOK || decision.Refusal != CurrentProviderRefusedUnresolved {
+		t.Fatalf("decision = %#v, want managed and refused as unresolved", decision)
 	}
 }
 
@@ -121,7 +121,7 @@ func TestCurrentProviderAdmissionAppliesProjectPolicy(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !refused.Managed || refused.StatusOK {
+	if !refused.Managed || refused.StatusOK || refused.Refusal != CurrentProviderRefusedByPolicy {
 		t.Fatalf("private project decision = %#v, want managed and refused", refused)
 	}
 	if len(resolver.calls) != 0 {
@@ -134,7 +134,7 @@ func TestCurrentProviderAdmissionAppliesProjectPolicy(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !admitted.Managed || !admitted.StatusOK {
+	if !admitted.Managed || !admitted.StatusOK || admitted.Refusal.Message() != "" {
 		t.Fatalf("public project decision = %#v, want managed and usable", admitted)
 	}
 }

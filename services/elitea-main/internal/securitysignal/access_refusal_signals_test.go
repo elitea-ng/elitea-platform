@@ -324,3 +324,21 @@ func TestRepeatedCandidatesAreOfferedOncePerWindow(t *testing.T) {
 		t.Fatalf("remembered %d candidates, bound %d", len(r.seen), maxCandidateRepeats)
 	}
 }
+
+func TestDeriveAgentAdminRefused(t *testing.T) {
+	refusal := accesssignal.Refusal{Kind: accesssignal.KindAgentAdminRefused, UserID: 7, Reason: "elevation_active",
+		EntityKind: accesssignal.EntityMCPClient, EntityID: "test.agent", Route: "/mcp/admin"}
+	in, ok := DeriveAccessRefusalSignal(refusal)
+	if !ok || in.Type != TypeAgentAdminRefused || in.Disposition != DispositionBlocked || in.AttributeValue != "elevation_active" ||
+		in.Actor.UserID != 7 || in.Target == nil || in.Target.Type != TargetTypeMCPClient || in.Target.ID != "test.agent" ||
+		in.API != "/mcp/admin" || !slices.Contains(in.Labels, LabelReason+"elevation_active") {
+		t.Fatalf("input %+v", in)
+	}
+	if BudgetOfRefusal(refusal) != BudgetAuthenticated {
+		t.Fatal("the refusal of an authenticated person took the pre-authentication budget")
+	}
+	refusal.Reason = ""
+	if _, ok := DeriveAccessRefusalSignal(refusal); ok {
+		t.Fatal("a refusal without a reason became a signal")
+	}
+}

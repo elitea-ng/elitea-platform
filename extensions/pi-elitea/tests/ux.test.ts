@@ -432,7 +432,7 @@ test("state files: an existing file is tightened to 0600 and the directory is 07
   try {
     const stateDir = join(dir, "state");
     const resolver = new ProjectResolver(() => resolverClient({}), stateDir, "https://e.example.com");
-    await resolver.resolve();
+    await resolver.switch(7);
     await chmod(join(stateDir, "projects.json"), 0o644);
     resolver.resetCache();
     await resolver.switch(7);

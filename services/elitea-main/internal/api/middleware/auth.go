@@ -378,11 +378,17 @@ func refuseMCPToken(w http.ResponseWriter, r *http.Request, user auth.User) bool
 	if user.CredentialKind != auth.CredentialKindMCP {
 		return false
 	}
+	writeMCPTokenRefusal(w, r)
+	return true
+}
+
+// writeMCPTokenRefusal answers a token of an MCP client on a general route:
+// 403, because the credential is what it says and a refresh changes nothing.
+func writeMCPTokenRefusal(w http.ResponseWriter, r *http.Request) {
 	slog.WarnContext(r.Context(), "an admin MCP token was sent to a general API route",
 		"code", string(faults.AuthMcpTokenNotAccepted), "method", r.Method, "path", r.URL.Path)
 	writeJSONError(w, http.StatusForbidden, "forbidden", string(faults.AuthMcpTokenNotAccepted),
 		faults.AuthMcpTokenNotAccepted.Sentence())
-	return true
 }
 
 // jsonError is the OpenAI-shaped nested error envelope mandated by spec §2.5:
@@ -543,6 +549,9 @@ const (
 	// signed format, on a deployment that refuses that format
 	// (ELITEA_PAT_LEGACY_FORMAT=reject, issue 2961). 401.
 	reasonLegacyPATFormat = "legacy_pat_format"
+	// reasonMCPTokenNotAccepted — an access token of an MCP client on a
+	// route that is not the endpoint it was issued for (ADR-0064). 403.
+	reasonMCPTokenNotAccepted = "mcp_token_not_accepted"
 	// reasonDeviceRevoked — a native access token whose device session was
 	// revoked, expired or deactivated (ADR-0025). 401 device_revoked.
 	reasonDeviceRevoked = "device_revoked"
@@ -694,6 +703,11 @@ func writeTokenRefusal(w http.ResponseWriter, r *http.Request, source string, cf
 	switch {
 	case cfg.Validator == nil:
 		writeCredentialRefusal(w, r, source, reasonTokenValidatorAbsent)
+	case errors.Is(err, auth.ErrMCPTokenNotAccepted):
+		// The native validator refuses a session with an audience before
+		// it builds a principal, so refuseMCPToken never sees one.
+		logCredentialRefusal(r, source, reasonMCPTokenNotAccepted)
+		writeMCPTokenRefusal(w, r)
 	case errors.Is(err, auth.ErrDeviceRevoked):
 		// A NATIVE credential whose device session is gone (ADR-0025
 		// decision 4). Only a validator that recognised a native token can

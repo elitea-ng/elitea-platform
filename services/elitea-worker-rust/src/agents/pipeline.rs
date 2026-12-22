@@ -687,9 +687,10 @@ pub(crate) struct PipelineNativeAgentAssembler {
     /// `None` on a deployment without a `vector_target`.
     index_runtime: Option<Arc<IndexIngestRuntime>>,
     /// The platform object client the Office families (`pptx`, `docx`, `xlsx`) use (ADR-0032).
-    /// A pipeline binds no chat model to a tool, so the Office tools that call
-    /// a model refuse here with a sentence; the rest work.
+    /// A tool that asks a model uses the pipeline version's own (#4241).
     office_runtime: Option<Arc<crate::transport::office_host::OfficeRuntime>>,
+    /// The completions one run's toolkit nodes may make in total.
+    toolkit_model_call_cap: u32,
     /// Test-only: compose fixed Parallel with scoped Agent participants.
     #[cfg(test)]
     fixed_parallel_for_tests: bool,
@@ -789,6 +790,13 @@ impl PipelineNativeAgentAssembler {
         self
     }
 
+    /// The completions one run's toolkit nodes may make in total.
+    #[must_use]
+    pub(crate) fn with_toolkit_model_call_cap(mut self, cap: u32) -> Self {
+        self.toolkit_model_call_cap = cap;
+        self
+    }
+
     /// Lend the web families' runtime (#1238).
     #[must_use]
     pub(crate) fn with_web_runtime(
@@ -828,6 +836,7 @@ impl PipelineNativeAgentAssembler {
             mcp_connector: Arc::new(AdkHttpMcpConnector::new()),
             index_runtime: None,
             office_runtime: None,
+            toolkit_model_call_cap: crate::transport::model_text::DEFAULT_TOOLKIT_MODEL_CALLS,
             web_runtime: None,
             db_worker_semaphore:
                 elitea_agent_runtime::toolkits::DbConnectionLimits::default_worker_semaphore(),
@@ -859,6 +868,7 @@ impl PipelineNativeAgentAssembler {
             mcp_connector: Arc::new(AdkHttpMcpConnector::new()),
             index_runtime: None,
             office_runtime: None,
+            toolkit_model_call_cap: crate::transport::model_text::DEFAULT_TOOLKIT_MODEL_CALLS,
             web_runtime: None,
             db_worker_semaphore:
                 elitea_agent_runtime::toolkits::DbConnectionLimits::default_worker_semaphore(),
@@ -1127,6 +1137,25 @@ impl PipelineNativeAgentAssembler {
         tracing::Span::current().record("stage", "toolsets");
         let (delegation_root, selected_snapshot) =
             root_delegation_and_credentials(runtime_context, profile, toolsets);
+        // ONE completion budget for everything this run's toolkit nodes ask a
+        // model, as on the ordinary path.
+        let toolkit_model_budget =
+            crate::transport::model_text::ModelCallBudget::new(self.toolkit_model_call_cap);
+        let toolkit_model = |context: &Arc<ClaimScopedEliteaContext>| {
+            self.model_facade.as_ref().map_or_else(
+                crate::indexing::tools::LazyStepbackModel::unbound,
+                |facade| {
+                    crate::indexing::tools::LazyStepbackModel::new(
+                        super::ordinary::toolkit_model_binder(
+                            facade,
+                            profile.shell(),
+                            context,
+                            &toolkit_model_budget,
+                        ),
+                    )
+                },
+            )
+        };
         // The claim is lent to the `artifact` family here as on the ordinary
         // path (#906): its authority is the live claim, and a direct node or a
         // model calls it mid-run, after assembly. Without it the family is
@@ -1137,16 +1166,16 @@ impl PipelineNativeAgentAssembler {
                 Arc::clone(runtime_context),
             )));
             // The Office host (ADR-0032): objects under the claim's credential.
-            // No chat model is bound in a pipeline, so `complete` refuses with
-            // a fixed reason and `fill_template` / `translate_presentation`
-            // answer with a sentence saying so; every other Office tool works.
+            // A tool that asks a model (`fill_template`, a Jira image
+            // description) binds the pipeline version's own for that call
+            // (#4241), as a direct agent's tool does.
             match (has_office, self.office_runtime.as_ref(), context.as_ref()) {
                 (true, Some(runtime), Some(context)) => {
                     let host = crate::transport::office_host::ClaimOfficeHost::new(
                         Arc::clone(runtime),
                         &context.model_facade_token(),
                         &context.resource_project_id().to_string(),
-                        crate::indexing::tools::LazyStepbackModel::unbound(),
+                        toolkit_model(context),
                     );
                     match host {
                         Ok(host) => {
@@ -1164,6 +1193,7 @@ impl PipelineNativeAgentAssembler {
                             );
                             // The `imagegen` toolkit's images API (#864): lent
                             // wherever the worker holds a model facade.
+                            let host = host.with_budget(toolkit_model_budget.clone());
                             let host = if let Some(facade) = self.model_facade.as_ref() {
                                 host.with_images(facade.images(), Arc::clone(context))
                             } else {
@@ -1199,9 +1229,7 @@ impl PipelineNativeAgentAssembler {
         };
         // The index tools (ADR-0030 I1) need the redeemed context for the
         // query embedding; the reason it is missing travels with the
-        // materializer, so its warning names the real cause. No pipeline
-        // node binds a chat model to a tool, so the two step-back tools
-        // refuse here; the other three work.
+        // materializer, so its warning names the real cause.
         let index_tools: Result<IndexToolAuthority, IndexToolsWithheld> = match (
             self.index_runtime.as_ref(),
             runtime_context.vector_token(),
@@ -1215,7 +1243,7 @@ impl PipelineNativeAgentAssembler {
                     Arc::clone(runtime),
                     token,
                     Arc::clone(context),
-                    None,
+                    Some(toolkit_model(context)),
                     runtime_context.index_removal_binding(),
                 ))))
             }

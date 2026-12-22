@@ -1731,55 +1731,13 @@ impl OrdinaryNativeAgentAssembler {
         None
     }
 
-    /// A second binding of the agent's model, with no instruction and no
-    /// tools, for the step-back prompts: the agent's own binding captures
-    /// its final answer, which a tool's model call must not touch. The
-    /// binder holds only what the binding needs, so it can run after
-    /// assembly, inside the tool call.
     fn stepback_model_binder(
         &self,
         profile: &super::assembly::OrdinaryNoToolProfile,
         context: &Arc<ClaimScopedEliteaContext>,
         budget: &ModelCallBudget,
     ) -> StepbackBinder {
-        let budget = budget.clone();
-        let facade = Arc::clone(&self.model_facade);
-        let context = Arc::clone(context);
-        let adapter = match profile.model_provider() {
-            OrdinaryModelProvider::OpenAiChat => ModelAdapterKind::OpenAiCompatible,
-            OrdinaryModelProvider::NativeAnthropic => ModelAdapterKind::Anthropic,
-        };
-        let model_project_id = profile.model_project_id();
-        let model_name = profile.model_name().to_owned();
-        let context_budget = profile.context_budget();
-        let max_tokens = profile.max_tokens();
-        let temperature = profile.temperature();
-        Box::new(move || {
-            let invocation = ModelInvocation {
-                response_schema: None,
-                allow_text_continuation: false,
-                context_budget,
-                model_name: model_name.clone(),
-                system_instruction: String::new(),
-                max_tokens,
-                reasoning_effort: None,
-                reasoning: None,
-                temperature,
-                // Single use, enforced by the facade; never the agent's turns.
-                max_model_turns: 1,
-                run_caps: None,
-                preamble: None,
-            };
-            let bound: Result<BoundModelFacade, ModelFacadeError> =
-                facade.bind(adapter, context.as_ref(), model_project_id, invocation);
-            let chat = bound?.admitted_chat();
-            Ok(StepbackBinding {
-                model: chat.model,
-                model_name: model_name.clone(),
-                config: chat.config,
-                budget: Some(budget.clone()),
-            })
-        })
+        toolkit_model_binder(&self.model_facade, profile, context, budget)
     }
 
     fn bind_model(
@@ -2192,6 +2150,58 @@ pub(crate) fn toolkit_needs_office_host(
         // reports), so the agent turn builds what discovery lists.
         family => elitea_agent_runtime::toolkits::toolkit_needs_file_store(family, settings),
     }
+}
+
+/// A second binding of the agent's model, with no instruction and no
+/// tools, for the step-back prompts: the agent's own binding captures
+/// its final answer, which a tool's model call must not touch. The
+/// binder holds only what the binding needs, so it can run after
+/// assembly, inside the tool call. A pipeline's toolkit nodes use the
+/// pipeline version's own model the same way (#4241).
+pub(super) fn toolkit_model_binder(
+    facade: &Arc<ModelFacade>,
+    profile: &super::assembly::OrdinaryNoToolProfile,
+    context: &Arc<ClaimScopedEliteaContext>,
+    budget: &ModelCallBudget,
+) -> StepbackBinder {
+    let budget = budget.clone();
+    let facade = Arc::clone(facade);
+    let context = Arc::clone(context);
+    let adapter = match profile.model_provider() {
+        OrdinaryModelProvider::OpenAiChat => ModelAdapterKind::OpenAiCompatible,
+        OrdinaryModelProvider::NativeAnthropic => ModelAdapterKind::Anthropic,
+    };
+    let model_project_id = profile.model_project_id();
+    let model_name = profile.model_name().to_owned();
+    let context_budget = profile.context_budget();
+    let max_tokens = profile.max_tokens();
+    let temperature = profile.temperature();
+    Box::new(move || {
+        let invocation = ModelInvocation {
+            response_schema: None,
+            allow_text_continuation: false,
+            context_budget,
+            model_name: model_name.clone(),
+            system_instruction: String::new(),
+            max_tokens,
+            reasoning_effort: None,
+            reasoning: None,
+            temperature,
+            // Single use, enforced by the facade; never the agent's turns.
+            max_model_turns: 1,
+            run_caps: None,
+            preamble: None,
+        };
+        let bound: Result<BoundModelFacade, ModelFacadeError> =
+            facade.bind(adapter, context.as_ref(), model_project_id, invocation);
+        let chat = bound?.admitted_chat();
+        Ok(StepbackBinding {
+            model: chat.model,
+            model_name: model_name.clone(),
+            config: chat.config,
+            budget: Some(budget.clone()),
+        })
+    })
 }
 
 /// Whether any configured I1 indexing toolkit in the snapshot carries Main's

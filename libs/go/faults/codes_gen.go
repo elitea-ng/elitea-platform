@@ -10,6 +10,36 @@ const (
 	AdminPermissionNotHeld Code = "admin.permission_not_held"
 	// This agent client was not granted the scope this action needs, so it was refused.
 	AdminScopeMissing Code = "admin.scope_missing"
+	// The administration MCP endpoint needs a bearer token of a signed-in MCP client.
+	AdminMcpCredentialRequired Code = "admin_mcp.credential_required"
+	// Agentic administration is switched off on this deployment.
+	AdminMcpDisabled Code = "admin_mcp.disabled"
+	// An agent cannot act for a person who holds an active break-glass elevation.
+	AdminMcpElevationActive Code = "admin_mcp.elevation_active"
+	// A required MCP request header is missing or does not match the message, so the request was refused.
+	AdminMcpHeaderMismatch Code = "admin_mcp.header_mismatch"
+	// The request is not one valid MCP message.
+	AdminMcpInvalidRequest Code = "admin_mcp.invalid_request"
+	// The administration MCP endpoint answers POST requests only.
+	AdminMcpMethodNotAllowed Code = "admin_mcp.method_not_allowed"
+	// The administration MCP endpoint does not support this method.
+	AdminMcpMethodUnknown Code = "admin_mcp.method_unknown"
+	// The request came from a web origin this endpoint does not accept, so it was refused.
+	AdminMcpOriginRefused Code = "admin_mcp.origin_refused"
+	// The client asked for an MCP protocol version this endpoint does not support.
+	AdminMcpProtocolVersionUnsupported Code = "admin_mcp.protocol_version_unsupported"
+	// The reserved break-glass account cannot be used by an agent.
+	AdminMcpReservedAccount Code = "admin_mcp.reserved_account"
+	// The sign-in of this client has ended, was revoked, or its client is switched off.
+	AdminMcpSessionEnded Code = "admin_mcp.session_ended"
+	// The credential was not issued for the administration MCP endpoint, so it was refused.
+	AdminMcpTokenNotAccepted Code = "admin_mcp.token_not_accepted"
+	// The access token is not valid or has expired.
+	AdminMcpTokenRejected Code = "admin_mcp.token_rejected"
+	// The administration tool could not complete, so nothing was returned.
+	AdminMcpToolFailed Code = "admin_mcp.tool_failed"
+	// There is no administration tool with this name for this client.
+	AdminMcpToolUnknown Code = "admin_mcp.tool_unknown"
 	// This agent uses more attached agents and pipelines, counted with the ones they use in turn, than one export can carry, so nothing was exported.
 	AgentExportTooLarge Code = "agent.export_too_large"
 	// An agent with Swarm Mode on cannot be attached as a tool of another agent or pipeline, because swarm agents run only in direct chat.
@@ -56,7 +86,7 @@ const (
 	AuditCursorInvalid Code = "audit.cursor_invalid"
 	// The Audit Trail event type filter names a type the Audit Trail does not have.
 	AuditEventTypeUnknown Code = "audit.event_type_unknown"
-	// An admin MCP token cannot be sent as an API key, so the request was refused.
+	// A token of an MCP client opens only the endpoint it was issued for, so the request was refused.
 	AuthMcpTokenNotAccepted Code = "auth.mcp_token_not_accepted"
 	// The assertion request has a missing or invalid login request cookie.
 	AuthSamlMissingCookie Code = "auth.saml_missing_cookie"
@@ -98,6 +128,20 @@ const (
 	DependencyDatabaseUnavailable Code = "dependency.database_unavailable"
 	// Main lost NATS; admitted runs wait in the outbox and claimed runs continue.
 	DependencyNatsUnavailable Code = "dependency.nats_unavailable"
+	// The run recorded model calls that the gateway request log does not hold, so the cost of the evaluation run is unknown.
+	EvaluationCostCallsMissing Code = "evaluation.cost_calls_missing"
+	// This database has no usage ledger, so the evaluation run's billed cost cannot be read.
+	EvaluationCostLedgerUnavailable Code = "evaluation.cost_ledger_unavailable"
+	// At least one model call of the evaluation run was still not in the usage ledger 15 minutes after the run ended, so its cost is unknown.
+	EvaluationCostRowsMissing Code = "evaluation.cost_rows_missing"
+	// Every model call of the evaluation run is billed, so the cost is the billed cost.
+	EvaluationCostSettled Code = "evaluation.cost_settled"
+	// The evaluation run's billed cost is not final yet: the run has not finished, or some of its model calls are not billed yet.
+	EvaluationCostSettling Code = "evaluation.cost_settling"
+	// The evaluation run's billed cost cannot be determined.
+	EvaluationCostUnknown Code = "evaluation.cost_unknown"
+	// At least one model call of the evaluation run has no price or no reported token count, so its cost is unknown.
+	EvaluationCostUnpriced Code = "evaluation.cost_unpriced"
 	// The scheduled evaluation did not start because the user who saved the schedule may not start evaluation runs in the project.
 	EvaluationScheduleActorRefused Code = "evaluation.schedule.actor_refused"
 	// The scheduled evaluation did not start because the project's budget is used up.
@@ -164,6 +208,8 @@ const (
 	HttpactionResponseLimitExceeded Code = "httpaction.response_limit_exceeded"
 	// The toolkit's Index data tool is turned off, so the index cannot be built.
 	IndexDataToolNotSelected Code = "index.data_tool_not_selected"
+	// Scheduled indexing is switched off on this deployment, so the schedule cannot be turned on.
+	IndexSchedulingDisabled Code = "index.scheduling_disabled"
 	// A component crashed on an unexpected condition; the request or task it was handling failed.
 	InternalPanic Code = "internal.panic"
 	// An unexpected error stopped this request.
@@ -188,6 +234,16 @@ const (
 	McpSseRequired Code = "mcp.sse_required"
 	// Toolkit run observation is not available on this server.
 	McpToolkitObservationUnavailable Code = "mcp.toolkit_observation_unavailable"
+	// The kind of a registered client cannot change.
+	NativeAuthClientKindFixed Code = "native_auth.client_kind_fixed"
+	// An MCP client can only be disabled or deleted here.
+	NativeAuthClientKindNotEditable Code = "native_auth.client_kind_not_editable"
+	// The sign-in names a resource that is missing, unknown or not the one that was approved.
+	NativeAuthInvalidTarget Code = "native_auth.invalid_target"
+	// This server cannot sign in an MCP client yet.
+	NativeAuthMcpSignInUnavailable Code = "native_auth.mcp_sign_in_unavailable"
+	// The endpoint this client signs in for is switched off, so no token was issued.
+	NativeAuthResourceDisabled Code = "native_auth.resource_disabled"
 	// Main refused a Worker output stream because its workload session could not be authorized.
 	OutputAuthorizationFailed Code = "output.authorization_failed"
 	// Main rejected an execution output frame from a Worker.
@@ -230,6 +286,8 @@ const (
 	PipelineDbTimeout Code = "pipeline.db.timeout"
 	// The DB node could not reach its database dependency.
 	PipelineDbUnavailable Code = "pipeline.db.unavailable"
+	// The pipeline cannot start because its saved definition has an error.
+	PipelineDefinitionInvalid Code = "pipeline.definition_invalid"
 	// The HTTP Request node was refused by egress or authorization policy.
 	PipelineHttpEgressDenied Code = "pipeline.http.egress_denied"
 	// The HTTP Request node could not complete this call.
@@ -452,12 +510,16 @@ const (
 	RuntimePipelineChildInputTypeInvalid Code = "runtime.pipeline_child_input_type_invalid"
 	// The pipeline stopped at a Code node. Check its source, selected input, and sandbox limits. Later nodes did not run. Share the support reference with your administrator before retrying.
 	RuntimePipelineCodeFailed Code = "runtime.pipeline_code_failed"
+	// The pipeline cannot start because its saved definition has an error, so open the pipeline, correct the error and run it again.
+	RuntimePipelineDefinitionInvalid Code = "runtime.pipeline_definition_invalid"
 	// The pipeline stopped because a tool node has invalid input or a stale approval decision. Check its input mapping and restart only after reviewing completed actions.
 	RuntimePipelineInputInvalid Code = "runtime.pipeline_input_invalid"
 	// The pipeline stopped because a tool node input exceeds its size limit. Reduce the mapped input or use smaller batches. This is not a model context limit.
 	RuntimePipelineInputLimit Code = "runtime.pipeline_input_limit"
 	// This pipeline uses a node type that is not available on this deployment. Open the pipeline to see which node, then remove or replace it.
 	RuntimePipelineNodeTypeNotAvailable Code = "runtime.pipeline_node_type_not_available"
+	// The pipeline stopped because the prompt of a node is larger than its limit, so make the mapped input smaller or process it in parts with a Map node.
+	RuntimePipelinePromptLimit Code = "runtime.pipeline_prompt_limit"
 	// The pipeline stopped because a tool result does not match the node output mapping. Check the required fields and their types. Later nodes did not run.
 	RuntimePipelineResultInvalid Code = "runtime.pipeline_result_invalid"
 	// The pipeline stopped because a tool result exceeds the node state size limit. Use smaller batches or reduce the returned data. Later nodes did not run.

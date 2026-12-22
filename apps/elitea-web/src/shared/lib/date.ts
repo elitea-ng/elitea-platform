@@ -84,5 +84,4 @@ export type ExpirationMeasure = (typeof EXPIRATION_MEASURES)[number];
 
 export const DEFAULT_RETENTION_VALUE = 1;
 export const RETENTION_MEASURES = ['days', 'weeks', 'months', 'years'] as const;
-/** @public Wave-1 surface: type-only, for Wave-2 retention-picker features. */
 export type RetentionMeasure = (typeof RETENTION_MEASURES)[number];

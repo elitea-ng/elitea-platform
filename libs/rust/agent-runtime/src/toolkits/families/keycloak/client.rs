@@ -9,7 +9,7 @@ use reqwest::header::{
     ACCEPT, AUTHORIZATION, CONTENT_LENGTH, CONTENT_TYPE, HeaderValue, USER_AGENT,
 };
 use reqwest::{Method, Request, StatusCode, Url};
-use serde_json::{Map, Value};
+use serde_json::Value;
 use tokio::time::timeout;
 use zeroize::Zeroizing;
 
@@ -180,7 +180,7 @@ pub(in crate::toolkits) trait KeycloakApi: Send + Sync {
         &self,
         method: &str,
         relative_url: &str,
-        params: &Map<String, Value>,
+        params: &Value,
     ) -> Result<Value, KeycloakClientError>;
 }
 
@@ -341,7 +341,7 @@ impl KeycloakClient {
         &self,
         method: Method,
         relative_url: &str,
-        params: &Map<String, Value>,
+        params: &Value,
         token: &str,
     ) -> Result<Request, KeycloakClientError> {
         let body = serde_json::to_vec(params).map_err(|_| invalid_input())?;
@@ -395,7 +395,7 @@ impl KeycloakClient {
         &self,
         method: &str,
         relative_url: &str,
-        params: &Map<String, Value>,
+        params: &Value,
     ) -> Result<Value, KeycloakClientError> {
         let method = parse_method(method)?;
         let effect = is_effect(&method);
@@ -439,7 +439,7 @@ impl KeycloakClient {
         &self,
         method: &str,
         relative_url: &str,
-        params: &Map<String, Value>,
+        params: &Value,
         token: &str,
     ) -> Result<Request, KeycloakClientError> {
         self.admin_request(parse_method(method)?, relative_url, params, token)
@@ -452,7 +452,7 @@ impl KeycloakApi for KeycloakClient {
         &self,
         method: &str,
         relative_url: &str,
-        params: &Map<String, Value>,
+        params: &Value,
     ) -> Result<Value, KeycloakClientError> {
         self.execute_inner(method, relative_url, params).await
     }
@@ -522,7 +522,7 @@ fn is_http_token_byte(byte: u8) -> bool {
         )
 }
 
-fn is_effect(method: &Method) -> bool {
+pub(super) fn is_effect(method: &Method) -> bool {
     !matches!(*method, Method::GET | Method::HEAD | Method::OPTIONS)
 }
 

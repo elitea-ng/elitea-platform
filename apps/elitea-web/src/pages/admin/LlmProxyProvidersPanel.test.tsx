@@ -273,6 +273,33 @@ describe('LlmProxyProvidersPanel', () => {
     );
   });
 
+  it('shows a refusal on the field it names, until that field is filled in', async () => {
+    useProviders([SEALED_OPENAI]);
+    server.use(
+      http.put('*/admin/gateway/providers/4', () =>
+        HttpResponse.json(
+          { error: 'The address changed. Enter this value again.', field: 'data.api_key', code: 'secret_reentry_required' },
+          { status: 400 },
+        ),
+      ),
+    );
+    renderAdminRoute(<LlmProxyProvidersPanel />);
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Edit' }));
+    await userEvent.click(await screen.findByTestId('llm-provider-save'));
+    await confirmDangerousAction(userEvent.setup(), 'platform-openai');
+
+    const key = screen.getByTestId('llm-provider-api_key');
+    await waitFor(() => {
+      expect(key).toHaveAccessibleDescription('The address changed. Enter this value again.');
+    });
+    expect(key).toBeInvalid();
+    expect(screen.queryByTestId('llm-provider-dialog-error')).not.toBeInTheDocument();
+
+    await userEvent.type(key, 'sk-new');
+    expect(key).toBeValid();
+  });
+
   it('warns that deleting withdraws the credential from every project', async () => {
     useProviders([SEALED_OPENAI]);
     renderAdminRoute(<LlmProxyProvidersPanel />);

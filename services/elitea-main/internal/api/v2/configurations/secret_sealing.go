@@ -54,6 +54,8 @@ type configurationWriteFailure struct {
 	message string
 	// field is the data field the refusal names, empty when it names none.
 	field string
+	// code is the stable code of the refusal, empty when it has none.
+	code string
 }
 
 func (f *configurationWriteFailure) write(w http.ResponseWriter) {
@@ -64,7 +66,8 @@ func (f *configurationWriteFailure) write(w http.ResponseWriter) {
 	writeJSON(w, f.status, struct {
 		Error string `json:"error"`
 		Field string `json:"field"`
-	}{Error: f.message, Field: f.field})
+		Code  string `json:"code,omitempty"`
+	}{Error: f.message, Field: f.field, Code: f.code})
 }
 
 // newConfigurationSecretID returns one hidden-secret name.

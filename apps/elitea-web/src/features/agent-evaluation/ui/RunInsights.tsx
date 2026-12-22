@@ -24,6 +24,7 @@ import { summarizeTrajectory } from '../lib/trajectory';
 import { isRunTerminal } from '../model/useEvalRuns';
 import { usePreviousRun, useRunAnalytics } from '../model/useRunInsights';
 import { ComparisonCard } from './RunComparisonCard';
+import { RunCaseUsageCard } from './RunCaseUsageCard';
 import { ConsumptionCard, EfficiencyStrip } from './RunInsightCards';
 import { RunLimitsCard } from './RunLimitsCard';
 import { TrajectoryCard } from './TrajectoryCard';
@@ -83,6 +84,7 @@ export function RunInsights({ projectId, scorecard, dimensionNames }: RunInsight
         </Typography>
       )}
       <ConsumptionCard analytics={analyticsQuery.data} gap={gapOf(analyticsQuery.error)} />
+      <RunCaseUsageCard analytics={analyticsQuery.data} results={scorecard.results} />
       <RunLimitsCard rows={limits} />
       <EfficiencyStrip efficiency={efficiency} trajectory={trajectory} />
       {isAgentRun && <TrajectoryCard summary={trajectory} />}

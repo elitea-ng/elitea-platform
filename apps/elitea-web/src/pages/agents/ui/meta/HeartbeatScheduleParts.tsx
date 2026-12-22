@@ -8,18 +8,16 @@ import type { ReactNode } from 'react';
 import { useMemo } from 'react';
 
 import Autocomplete from '@mui/material/Autocomplete';
-import Box from '@mui/material/Box';
 import FormControlLabel from '@mui/material/FormControlLabel';
 import FormGroup from '@mui/material/FormGroup';
 import FormHelperText from '@mui/material/FormHelperText';
 import TextField from '@mui/material/TextField';
-import Typography from '@mui/material/Typography';
 
 import { t } from '@/shared/i18n';
 import { BaseCheckbox } from '@/shared/ui/BaseCheckbox';
+import { FormFields, FormFieldset } from '@/shared/ui/form-section';
 
 import type { MetaBlockHandle } from './metaControls';
-import { metaFieldsetSx, metaFieldsSx } from './metaSection.styles';
 
 interface PartProps {
   readonly handle: MetaBlockHandle;
@@ -59,11 +57,8 @@ export function HeartbeatQuietHours({ handle, disabled }: PartProps): ReactNode 
   const problem = handle.problem(['quiet_hours']);
   const update = (patch: Partial<QuietHours>): void => handle.set(['quiet_hours'], writeQuietHours({ ...quiet, ...patch }));
   return (
-    <Box component="fieldset" sx={metaFieldsetSx}>
-      <Typography component="legend" variant="labelMedium">
-        {t('pages.agents.editApplication.meta.heartbeat.quietHours', 'Quiet hours')}
-      </Typography>
-      <Box sx={metaFieldsSx}>
+    <FormFieldset legend={t('pages.agents.editApplication.meta.heartbeat.quietHours', 'Quiet hours')}>
+      <FormFields>
         <TextField
           type="time"
           label={t('pages.agents.editApplication.meta.heartbeat.quietFrom', 'From')}
@@ -97,11 +92,11 @@ export function HeartbeatQuietHours({ handle, disabled }: PartProps): ReactNode 
             />
           )}
         />
-      </Box>
+      </FormFields>
       <FormHelperText error={problem !== undefined}>
         {problem ?? t('pages.agents.editApplication.meta.heartbeat.quietHelper', 'No wake starts inside the window. Leave all three empty for none.')}
       </FormHelperText>
-    </Box>
+    </FormFieldset>
   );
 }
 
@@ -123,10 +118,7 @@ export function HeartbeatWatchList({ handle, disabled }: PartProps): ReactNode {
     set(checked ? [...watch, kind === 'toolkit_read' ? { kind, tool: '' } : { kind }] : watch.filter((item) => item.kind !== kind));
   const problem = handle.problem(['watch']);
   return (
-    <Box component="fieldset" sx={metaFieldsetSx}>
-      <Typography component="legend" variant="labelMedium">
-        {t('pages.agents.editApplication.meta.heartbeat.watch', 'A wake reads')}
-      </Typography>
+    <FormFieldset legend={t('pages.agents.editApplication.meta.heartbeat.watch', 'A wake reads')}>
       <FormGroup row>
         {WATCH_KINDS.map((kind) => (
           <FormControlLabel
@@ -151,6 +143,6 @@ export function HeartbeatWatchList({ handle, disabled }: PartProps): ReactNode {
       <FormHelperText error={problem !== undefined}>
         {problem ?? t('pages.agents.editApplication.meta.heartbeat.watchHelper', 'None ticked reads the default: conversations and schedule notes.')}
       </FormHelperText>
-    </Box>
+    </FormFieldset>
   );
 }

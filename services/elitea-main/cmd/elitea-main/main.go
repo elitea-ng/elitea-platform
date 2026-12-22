@@ -943,6 +943,8 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 	if err != nil {
 		return fmt.Errorf("load native authorization: %w", err)
 	}
+	agenticadmin.OnNarrowed(revokeAdminMCPOnSwitchOff(native.store, logger))
+	agenticadmin.BeforeEnabled(revokeAdminMCPBeforeSwitchOn(native.store))
 
 	// Outbound e-mail (ADR-0024 WP7, gap G7). The environment is the BOOTSTRAP
 	// DEFAULT; the admin E-mail page's rows lay over it, and the resolver
@@ -2051,6 +2053,11 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 	if err := validateRuntimeComposition(currentConfigurationsConfig, runtimeConfig); err != nil {
 		return err
 	}
+	retentionBuckets, err := dbrepos.NewArtifactBucketsRepository(pool)
+	if err != nil {
+		return fmt.Errorf("construct artifact buckets repository: %w", err)
+	}
+	runtimecomposition.WarnRetentionNotEnforced(ctx, runtimeConfig, retentionBuckets, logger)
 	// The ONE native policy reader, built here because the /llm edge's
 	// execution verifier and the workspace handoff need it too: it stops
 	// attributing an uncommitted local turn the moment `local_work.allowed`

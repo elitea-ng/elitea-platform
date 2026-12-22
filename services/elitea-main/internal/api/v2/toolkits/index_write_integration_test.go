@@ -165,7 +165,7 @@ func TestIndexMetaDeleteRemovesTheRowAndItsSchedule(t *testing.T) {
 	// hand so the two handlers are forced to agree on the storage shape.
 	if code := fixture.do(t, http.MethodPatch,
 		"/index_meta/prompt_lib/1/"+itoa(fixture.toolkitID)+"/"+fixture.indexName,
-		`{"timezone":"UTC","cron":"0 3 * * *","enabled":true}`).Code; code != http.StatusOK {
+		`{"timezone":"UTC","cron":"0 3 * * *","enabled":false}`).Code; code != http.StatusOK {
 		t.Fatalf("seed schedule: status %d", code)
 	}
 	if scheduleFor(fixture.readToolkitMeta(t), fixture.indexName, "-1") == nil {
@@ -241,7 +241,7 @@ func TestIndexMetaUpdateStoresTheScheduleWhereTheClientReadsIt(t *testing.T) {
 
 	response := fixture.do(t, http.MethodPatch,
 		"/index_meta/prompt_lib/1/"+itoa(fixture.toolkitID)+"/"+fixture.indexName,
-		`{"timezone":"Europe/Vilnius","cron":"0 4 * * *","enabled":true,"credentials":"cred-9"}`)
+		`{"timezone":"Europe/Vilnius","cron":"0 4 * * *","enabled":false,"credentials":"cred-9"}`)
 	if response.Code != http.StatusOK {
 		t.Fatalf("PATCH status %d, body %s", response.Code, response.Body.String())
 	}
@@ -253,8 +253,8 @@ func TestIndexMetaUpdateStoresTheScheduleWhereTheClientReadsIt(t *testing.T) {
 	if got, _ := schedule["cron"].(string); got != "0 4 * * *" {
 		t.Errorf("stored cron = %q, want %q", got, "0 4 * * *")
 	}
-	if got, _ := schedule["enabled"].(bool); !got {
-		t.Errorf("stored enabled = %v, want true", schedule["enabled"])
+	if got, stored := schedule["enabled"].(bool); !stored || got {
+		t.Errorf("stored enabled = %v, want false", schedule["enabled"])
 	}
 	if got, _ := schedule["credentials"].(string); got != "cred-9" {
 		t.Errorf("stored credentials = %v, want %q", schedule["credentials"], "cred-9")
@@ -272,7 +272,7 @@ func TestIndexMetaUpdatePreservesFieldsTheRequestOmits(t *testing.T) {
 	path := "/index_meta/prompt_lib/1/" + itoa(fixture.toolkitID) + "/" + fixture.indexName
 
 	if code := fixture.do(t, http.MethodPatch, path,
-		`{"timezone":"UTC","cron":"0 5 * * *","enabled":true}`).Code; code != http.StatusOK {
+		`{"timezone":"UTC","cron":"0 5 * * *","enabled":false}`).Code; code != http.StatusOK {
 		t.Fatalf("first PATCH: status %d", code)
 	}
 	if code := fixture.do(t, http.MethodPatch, path, `{"timezone":"UTC","enabled":false}`).Code; code != http.StatusOK {
@@ -299,11 +299,11 @@ func TestIndexMetaUpdateKeepsOtherIndexesSchedules(t *testing.T) {
 	base := "/index_meta/prompt_lib/1/" + itoa(fixture.toolkitID) + "/"
 
 	if code := fixture.do(t, http.MethodPatch, base+"first-index",
-		`{"timezone":"UTC","cron":"0 1 * * *","enabled":true}`).Code; code != http.StatusOK {
+		`{"timezone":"UTC","cron":"0 1 * * *","enabled":false}`).Code; code != http.StatusOK {
 		t.Fatalf("PATCH first-index: %d", code)
 	}
 	if code := fixture.do(t, http.MethodPatch, base+"second-index",
-		`{"timezone":"UTC","cron":"0 2 * * *","enabled":true}`).Code; code != http.StatusOK {
+		`{"timezone":"UTC","cron":"0 2 * * *","enabled":false}`).Code; code != http.StatusOK {
 		t.Fatalf("PATCH second-index: %d", code)
 	}
 
@@ -317,6 +317,34 @@ func TestIndexMetaUpdateKeepsOtherIndexesSchedules(t *testing.T) {
 	}
 	if second := scheduleFor(meta, "second-index", "-1"); second == nil {
 		t.Errorf("second-index's schedule is missing")
+	}
+}
+
+// #3940: this route answers only where nothing runs index schedules. It stored
+// `enabled: true` with a 200, so the switch was on and no run ever came.
+func TestIndexMetaUpdateRefusesAScheduleNothingWouldRun(t *testing.T) {
+	fixture := newIndexWriteFixture(t)
+	path := "/index_meta/prompt_lib/1/" + itoa(fixture.toolkitID) + "/" + fixture.indexName
+
+	response := fixture.do(t, http.MethodPatch, path, `{"timezone":"UTC","cron":"0 5 * * *","enabled":true}`)
+	if response.Code != http.StatusConflict || !strings.Contains(response.Body.String(), "index.scheduling_disabled") {
+		t.Fatalf("status=%d body=%s", response.Code, response.Body.String())
+	}
+	if schedule := scheduleFor(fixture.readToolkitMeta(t), fixture.indexName, "-1"); schedule != nil {
+		t.Fatalf("a refused schedule was stored: %#v", schedule)
+	}
+
+	// One stored as on by an earlier release: editing its time keeps it on, so
+	// it is refused as well; turning it off is not.
+	if _, err := fixture.pool.Exec(context.Background(), `UPDATE p_1.elitea_tools SET meta = $2::jsonb WHERE id = $1`,
+		fixture.toolkitID, `{"indexes_meta":{"`+fixture.indexName+`":{"schedules":{"-1":{"cron":"0 5 * * *","enabled":true}}}}}`); err != nil {
+		t.Fatal(err)
+	}
+	if code := fixture.do(t, http.MethodPatch, path, `{"timezone":"UTC","cron":"0 6 * * *"}`).Code; code != http.StatusConflict {
+		t.Fatalf("editing a schedule that stays on answered %d, want 409", code)
+	}
+	if code := fixture.do(t, http.MethodPatch, path, `{"timezone":"UTC","enabled":false}`).Code; code != http.StatusOK {
+		t.Fatalf("turning a schedule off answered %d, want 200", code)
 	}
 }
 

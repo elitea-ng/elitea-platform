@@ -32,6 +32,26 @@ Panics and unexpected errors also carry a bounded stack (Go `stack`, Rust `backt
 | `admin.permission_not_held` | The person this call acts for does not hold the permission this action needs, so it was refused. | Ask an administrator for a role that holds the permission. | both | no | elitea-main |
 | `admin.scope_missing` | This agent client was not granted the scope this action needs, so it was refused. | Connect the client again and grant the scope on the consent page. | both | no | elitea-main |
 
+### admin_mcp
+
+| Code | What happened | What to do | Who sees it | Retry | Raised by |
+|---|---|---|---|---|---|
+| `admin_mcp.credential_required` | The administration MCP endpoint needs a bearer token of a signed-in MCP client. | Connect the client again and sign in. | both | no | elitea-main |
+| `admin_mcp.disabled` | Agentic administration is switched off on this deployment. | Ask a global administrator to enable it in Configuration. | both | no | elitea-main |
+| `admin_mcp.elevation_active` | An agent cannot act for a person who holds an active break-glass elevation. | End the elevation in the console, then try again. | both | no | elitea-main |
+| `admin_mcp.header_mismatch` | A required MCP request header is missing or does not match the message, so the request was refused. | Update the client; it must send the MCP headers of the protocol version it uses. | both | no | elitea-main |
+| `admin_mcp.invalid_request` | The request is not one valid MCP message. | Send one message per request, in the form of the protocol version the client uses. | both | no | elitea-main |
+| `admin_mcp.method_not_allowed` | The administration MCP endpoint answers POST requests only. | Use a client that supports the streamable HTTP transport without a server stream. | both | no | elitea-main |
+| `admin_mcp.method_unknown` | The administration MCP endpoint does not support this method. | Use only the methods the endpoint announces. | both | no | elitea-main |
+| `admin_mcp.origin_refused` | The request came from a web origin this endpoint does not accept, so it was refused. | Register the https redirect address of the hosted client, or connect from a client that runs on your computer. | both | no | elitea-main |
+| `admin_mcp.protocol_version_unsupported` | The client asked for an MCP protocol version this endpoint does not support. | Update the client to a version the answer lists as supported. | both | no | elitea-main |
+| `admin_mcp.reserved_account` | The reserved break-glass account cannot be used by an agent. | Sign in with your own administrator account. | both | no | elitea-main |
+| `admin_mcp.session_ended` | The sign-in of this client has ended, was revoked, or its client is switched off. | Connect the client again and sign in. | both | no | elitea-main |
+| `admin_mcp.token_not_accepted` | The credential was not issued for the administration MCP endpoint, so it was refused. | Connect the client to this endpoint and sign in; a personal access token or an app token does not work here. | both | no | elitea-main |
+| `admin_mcp.token_rejected` | The access token is not valid or has expired. | Let the client refresh its token, or connect it again. | both | yes | elitea-main |
+| `admin_mcp.tool_failed` | The administration tool could not complete, so nothing was returned. | Try again; if it repeats, report the support reference to the platform team. | both | yes | elitea-main |
+| `admin_mcp.tool_unknown` | There is no administration tool with this name for this client. | List the tools again and use a name from the list. | both | no | elitea-main |
+
 ### agent
 
 | Code | What happened | What to do | Who sees it | Retry | Raised by |
@@ -89,7 +109,7 @@ Panics and unexpected errors also carry a bounded stack (Go `stack`, Rust `backt
 
 | Code | What happened | What to do | Who sees it | Retry | Raised by |
 |---|---|---|---|---|---|
-| `auth.mcp_token_not_accepted` | An admin MCP token cannot be sent as an API key, so the request was refused. | Use the admin MCP endpoint with that client, or create a personal access token for the API. | both | no | elitea-main |
+| `auth.mcp_token_not_accepted` | A token of an MCP client opens only the endpoint it was issued for, so the request was refused. | Use the admin MCP endpoint with that client, or create a personal access token for the API. | both | no | elitea-main |
 | `auth.saml_missing_cookie` | The assertion request has a missing or invalid login request cookie. | Restart single sign-on from the login page. | user | no | elitea-main |
 | `auth.saml_missing_response` | The assertion request is missing SAMLResponse. | Restart single sign-on from the identity provider. | user | no | elitea-main |
 | `auth.session_create_failed` | The browser session could not be created. | Try signing in again; if it repeats, report the support reference to the platform team. | both | yes | elitea-main |
@@ -130,6 +150,13 @@ Panics and unexpected errors also carry a bounded stack (Go `stack`, Rust `backt
 
 | Code | What happened | What to do | Who sees it | Retry | Raised by |
 |---|---|---|---|---|---|
+| `evaluation.cost_calls_missing` | The run recorded model calls that the gateway request log does not hold, so the cost of the evaluation run is unknown. | Check the request log of the LLM gateway: it dropped calls while the run was going. | both | no | elitea-main |
+| `evaluation.cost_ledger_unavailable` | This database has no usage ledger, so the evaluation run's billed cost cannot be read. | Run the shared database migrations of the platform. | both | no | elitea-main |
+| `evaluation.cost_rows_missing` | At least one model call of the evaluation run was still not in the usage ledger 15 minutes after the run ended, so its cost is unknown. | Check the usage write-back of the LLM gateway and the scheduler; the cost settles if the missing rows arrive later. | both | yes | elitea-main |
+| `evaluation.cost_settled` | Every model call of the evaluation run is billed, so the cost is the billed cost. | Nothing to do. | both | n/a | elitea-main |
+| `evaluation.cost_settling` | The evaluation run's billed cost is not final yet: the run has not finished, or some of its model calls are not billed yet. | Wait: the page reads the cost again until it is settled. | both | yes | elitea-main |
+| `evaluation.cost_unknown` | The evaluation run's billed cost cannot be determined. | Read the reason next to it; the estimated cost is still shown. | both | n/a | elitea-main |
+| `evaluation.cost_unpriced` | At least one model call of the evaluation run has no price or no reported token count, so its cost is unknown. | Ask an administrator to set the model's price in the model catalogue; a later run then has a cost. | both | no | elitea-main |
 | `evaluation.schedule.actor_refused` | The scheduled evaluation did not start because the user who saved the schedule may not start evaluation runs in the project. | Ask a user who may start evaluation runs to save the gate suite again. | operator | yes | elitea-main |
 | `evaluation.schedule.budget_exhausted` | The scheduled evaluation did not start because the project's budget is used up. | Raise the project's budget or wait for it to reset; the scheduler tries again after one day. | operator | yes | elitea-main |
 | `evaluation.schedule.changed` | The scheduler evaluated the agent because its default version changed after its last score. | No action is needed. | operator | n/a | elitea-main |
@@ -188,6 +215,7 @@ Panics and unexpected errors also carry a bounded stack (Go `stack`, Rust `backt
 | Code | What happened | What to do | Who sees it | Retry | Raised by |
 |---|---|---|---|---|---|
 | `index.data_tool_not_selected` | The toolkit's Index data tool is turned off, so the index cannot be built. | Select the Index data tool in the toolkit's configuration, save it, then start the index again. | user | no | elitea-main |
+| `index.scheduling_disabled` | Scheduled indexing is switched off on this deployment, so the schedule cannot be turned on. | Reindex by hand, or ask an operator to turn index scheduling on (it needs index ingest dispatch, and ELITEA_RUNTIME_INDEX_SCHEDULING_ENABLED must not be false). | both | no | elitea-main |
 
 ### internal
 
@@ -221,6 +249,16 @@ Panics and unexpected errors also carry a bounded stack (Go `stack`, Rust `backt
 | `mcp.sse_required` | Resuming an MCP tool stream requires an event-stream Accept header. | Send Accept for event-stream when reconnecting with a resume cursor. | user | no | elitea-main |
 | `mcp.toolkit_observation_unavailable` | Toolkit run observation is not available on this server. | Retry later or start a fresh MCP tool call. | both | yes | elitea-main |
 
+### native_auth
+
+| Code | What happened | What to do | Who sees it | Retry | Raised by |
+|---|---|---|---|---|---|
+| `native_auth.client_kind_fixed` | The kind of a registered client cannot change. | Delete the client and register it again with the other kind. | both | no | elitea-main |
+| `native_auth.client_kind_not_editable` | An MCP client can only be disabled or deleted here. | Send the client unchanged with enabled off, or delete it. | both | no | elitea-main |
+| `native_auth.invalid_target` | The sign-in names a resource that is missing, unknown or not the one that was approved. | Connect the client again with the address this deployment publishes. | both | no | elitea-main |
+| `native_auth.mcp_sign_in_unavailable` | This server cannot sign in an MCP client yet. | Wait for the release that adds the consent page of MCP clients. | both | no | elitea-main |
+| `native_auth.resource_disabled` | The endpoint this client signs in for is switched off, so no token was issued. | Ask a global administrator to enable it, then connect the client again. | both | no | elitea-main |
+
 ### output
 
 | Code | What happened | What to do | Who sees it | Retry | Raised by |
@@ -251,6 +289,7 @@ Panics and unexpected errors also carry a bounded stack (Go `stack`, Rust `backt
 | `pipeline.db.result_too_large` | The DB node stopped because its query result exceeded the size limit. | Narrow the query filter or row limit, then run the pipeline again. | both | no | elitea-worker-rust |
 | `pipeline.db.timeout` | The DB node exceeded its execution timeout. | Increase the node timeout within the 120 second limit or optimize the SQL statements, then run the pipeline again. | user | yes | elitea-worker-rust |
 | `pipeline.db.unavailable` | The DB node could not reach its database dependency. | Check target database connectivity and retry the pipeline. | both | yes | elitea-worker-rust |
+| `pipeline.definition_invalid` | The pipeline cannot start because its saved definition has an error. | Correct the node or state variable that the message names, then save the pipeline and run it again. | user | no | elitea-main |
 | `pipeline.http.egress_denied` | The HTTP Request node was refused by egress or authorization policy. | Check the HTTP egress policy, target host allowlist, and credentials. | both | no | elitea-worker-rust |
 | `pipeline.http.failed` | The HTTP Request node could not complete this call. | Check the HTTP action rule, inputs, and target service response, then run the pipeline again. | user | no | elitea-worker-rust |
 | `pipeline.http.timeout` | The HTTP Request node exceeded its execution timeout. | Increase the node timeout within the 30 second limit or check the target service response time, then run the pipeline again. | user | yes | elitea-worker-rust |
@@ -377,9 +416,11 @@ Panics and unexpected errors also carry a bounded stack (Go `stack`, Rust `backt
 | `runtime.output_projection_limit` | The run stopped because its output exceeded the delivery limit. Some results may be missing. Share the support reference with your administrator before repeating actions. | Read the Worker's lines for this support reference before the user repeats any action. | user | no | elitea-worker-rust |
 | `runtime.pipeline_child_input_type_invalid` | The pipeline stopped because a mapped child input has the wrong type. Compare the Agent node's input mapping with the child pipeline's state types. The child and later nodes did not run. Review earlier completed actions before restarting. | Compare the Agent node's input mapping with the child pipeline's state types. | user | no | elitea-worker-rust |
 | `runtime.pipeline_code_failed` | The pipeline stopped at a Code node. Check its source, selected input, and sandbox limits. Later nodes did not run. Share the support reference with your administrator before retrying. | Read the Code node's sandbox lines for this support reference. | user | no | elitea-worker-rust |
+| `runtime.pipeline_definition_invalid` | The pipeline cannot start because its saved definition has an error, so open the pipeline, correct the error and run it again. | Nothing on the platform; the pipeline's author corrects the node or state variable that the details name. | user | no | elitea-worker-rust |
 | `runtime.pipeline_input_invalid` | The pipeline stopped because a tool node has invalid input or a stale approval decision. Check its input mapping and restart only after reviewing completed actions. | Check the tool node's input mapping and any pending approval decision in the pipeline. | user | no | elitea-worker-rust |
 | `runtime.pipeline_input_limit` | The pipeline stopped because a tool node input exceeds its size limit. Reduce the mapped input or use smaller batches. This is not a model context limit. | Nothing on the platform; the user reduces the mapped input or uses smaller batches. | user | no | elitea-worker-rust |
 | `runtime.pipeline_node_type_not_available` | This pipeline uses a node type that is not available on this deployment. Open the pipeline to see which node, then remove or replace it. | Enable the node type on this deployment or replace the node in the pipeline. | user | no | elitea-worker-rust |
+| `runtime.pipeline_prompt_limit` | The pipeline stopped because the prompt of a node is larger than its limit, so make the mapped input smaller or process it in parts with a Map node. | Nothing on the platform; the user makes the mapped input of the named node smaller. | user | no | elitea-worker-rust |
 | `runtime.pipeline_result_invalid` | The pipeline stopped because a tool result does not match the node output mapping. Check the required fields and their types. Later nodes did not run. | Check the node's output mapping against the tool's result fields and types. | user | no | elitea-worker-rust |
 | `runtime.pipeline_result_limit` | The pipeline stopped because a tool result exceeds the node state size limit. Use smaller batches or reduce the returned data. Later nodes did not run. | Nothing on the platform; the user uses smaller batches or returns less data. | user | no | elitea-worker-rust |
 | `runtime.pipeline_tool_failed` | A pipeline tool call failed. Later nodes did not run. Review the support reference and completed actions before retrying; the tool may have started work. | Read the Worker's lines for this support reference and check the tool's target system before a retry. | user | no | elitea-worker-rust |

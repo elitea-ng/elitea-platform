@@ -144,7 +144,7 @@ export function renderMenu(params: {
               )}
             </Box>
             <Box sx={rowEndSx}>
-              {version.id === defaultVersionId && (
+              {(defaultVersionId === undefined ? version.is_default === true : version.id === defaultVersionId) && (
                 <Typography
                   variant="labelSmall"
                   data-testid="agent-version-default-marker"

@@ -102,11 +102,10 @@ test('"Set as default" moves the dropdown\'s Default marker to the new version',
 
   await page.getByTestId('version-selector-trigger').click();
   let menu = page.getByRole('menu');
-  // Before "Set as default": a freshly created pipeline's `versions[]` carries
-  // no explicit `is_default` row yet (`resolveDefaultVersionId` only reads that
-  // flag — it does not fall back to `base` the way the read API's
-  // `GetDefaultVersion` route does), so NEITHER row carries the marker yet.
-  await expect(menu.getByTestId('agent-version-default-marker')).toHaveCount(0);
+  // Before "Set as default" no default is recorded, and `base` is the version
+  // that runs, so `base` carries the marker (#4255).
+  await expect(menu.getByTestId('agent-version-default-marker')).toHaveCount(1);
+  await expect(menu.getByRole('menuitem', { name: 'base', exact: true }).getByTestId('agent-version-default-marker')).toBeVisible();
 
   const patched = page.waitForResponse(
     (response) => response.request().method() === 'PATCH' && response.url().includes('/default_version/prompt_lib/') && response.status() < 400,
