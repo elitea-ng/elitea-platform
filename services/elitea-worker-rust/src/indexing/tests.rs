@@ -1970,7 +1970,7 @@ async fn a_skipped_document_is_named_in_the_summary() {
     let long = format!("{}.pdf", "n".repeat(300));
     let mut documents = vec![
         binary_document("policy.pdf", b"x"),
-        binary_document("dir/odd\tname\n.pdf?sig=SECRET#part", b"x"),
+        binary_document("https://h/dir/odd\tname\n.pdf?sig=SECRET#part", b"x"),
         binary_document(&long, b"x"),
         document("kept.md", "v1", "# Kept\n\nIndexed as usual.\n"),
     ];
@@ -2003,7 +2003,10 @@ async fn a_skipped_document_is_named_in_the_summary() {
     // checked directly by naming it alone.
     let alone = run(
         &harness,
-        vec![binary_document("dir/odd\tname\n.pdf?sig=SECRET#part", b"x")],
+        vec![binary_document(
+            "https://h/dir/odd\tname\n.pdf?sig=SECRET#part",
+            b"x",
+        )],
         &command(NS, None),
         &parameters(false, json!({})),
         &Always,
@@ -2016,7 +2019,7 @@ async fn a_skipped_document_is_named_in_the_summary() {
         .values()
         .flat_map(|sampled| &sampled.names)
         .collect();
-    assert_eq!(cleaned, vec!["dir/odd name .pdf"], "{alone:?}");
+    assert_eq!(cleaned, vec!["https://h/dir/odd name .pdf"], "{alone:?}");
 }
 
 #[tokio::test(flavor = "multi_thread")]

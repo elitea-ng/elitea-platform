@@ -512,12 +512,17 @@ impl Tally {
     }
 }
 
-/// A document key as the report may name it: no query string or fragment (a
-/// link's token is not a name), control and format characters turned into
+/// A document key as the report may name it: for a link (it has a scheme,
+/// `://`) no query string or fragment (a link's token is not a name; a file
+/// called `C# notes.pdf` keeps its `#`), control and format characters turned into
 /// spaces, runs of spaces folded, cut to [`MAX_SKIPPED_NAME_BYTES`] on a
 /// character boundary. Empty when nothing is left.
 fn skipped_name(key: &str) -> String {
-    let bare = key.split(['?', '#']).next().unwrap_or_default();
+    let bare = if key.contains("://") {
+        key.split(['?', '#']).next().unwrap_or_default()
+    } else {
+        key
+    };
     let spaced: String = bare
         .chars()
         .map(|c| {
@@ -535,6 +540,7 @@ fn skipped_name(key: &str) -> String {
             cut -= 1;
         }
         name.truncate(cut);
+        name.truncate(name.trim_end().len());
     }
     name
 }
@@ -1295,6 +1301,8 @@ impl Runner<'_> {
         let (gate_tx, _gate_rx) = tokio::sync::watch::channel(PictureGate::Waiting);
         let outcome: Result<(), Halt> = async {
             loop {
+                // A skip recorded while no document is being decided has no name.
+                self.tally.current_key.clear();
                 while tasks.len() < self.runtime.limits.document_concurrency {
                     let Some((reference, plan)) = pending.next() else {
                         break;

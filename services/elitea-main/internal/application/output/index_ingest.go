@@ -276,14 +276,17 @@ func NewIndexSkipped(skipped map[string]uint64) (string, error) {
 	return string(encoded), nil
 }
 
-// CleanIndexSkippedName is a document name as the report may carry it: the
-// part before any query string or fragment (a link's token is not a name),
+// CleanIndexSkippedName is a document name as the report may carry it: for a
+// link (it has a scheme, "://") the part before any query string or fragment (a
+// link's token is not a name; a file called "C# notes.pdf" keeps its "#"),
 // control and formatting characters turned into spaces, runs of spaces folded,
 // cut to MaxIndexSkippedNameBytes on a character boundary. "" when nothing is
 // left. A name is user data: it is never logged.
 func CleanIndexSkippedName(name string) string {
-	if cut := strings.IndexAny(name, "?#"); cut >= 0 {
-		name = name[:cut]
+	if strings.Contains(name, "://") {
+		if cut := strings.IndexAny(name, "?#"); cut >= 0 {
+			name = name[:cut]
+		}
 	}
 	name = strings.ToValidUTF8(name, "")
 	name = strings.Join(strings.Fields(strings.Map(func(r rune) rune {
@@ -299,7 +302,7 @@ func CleanIndexSkippedName(name string) string {
 	for end > 0 && !utf8.RuneStart(name[end]) {
 		end--
 	}
-	return name[:end]
+	return strings.TrimRight(name[:end], " ")
 }
 
 // NewIndexSkippedNames encodes the sampled names of the skip reasons in
