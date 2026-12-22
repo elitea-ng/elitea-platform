@@ -557,6 +557,18 @@ pub(crate) mod fake {
         pub(crate) serve_open_fails_with: Mutex<Option<String>>,
     }
 
+    /// A runner that read its handshake and first request, then could not
+    /// open its session: exit 1 with its code.
+    async fn open_failed(stdin: &mut (dyn AsyncRead + Unpin + Send), code: String) -> ExecExit {
+        let mut lines = tokio::io::BufReader::new(stdin).lines();
+        let _ = lines.next_line().await;
+        let _ = lines.next_line().await;
+        ExecExit {
+            exit_code: 1,
+            failure_code: code,
+        }
+    }
+
     struct CountOnDrop(Arc<std::sync::atomic::AtomicUsize>);
 
     impl Drop for CountOnDrop {
@@ -566,6 +578,10 @@ pub(crate) mod fake {
     }
 
     impl FakeBackend {
+        fn open_failure(&self) -> Option<String> {
+            self.serve_open_fails_with.lock().unwrap().clone()
+        }
+
         pub(crate) fn dir(&self, name: &str) -> Option<PathBuf> {
             self.runs
                 .lock()
@@ -661,17 +677,12 @@ pub(crate) mod fake {
                 }
                 "serve" => {
                     let _ended = CountOnDrop(Arc::clone(&self.serves_ended));
+                    if let Some(code) = self.open_failure() {
+                        return Ok(open_failed(stdin, code).await);
+                    }
                     let mut lines = tokio::io::BufReader::new(stdin).lines();
                     if let Ok(Some(env)) = lines.next_line().await {
                         self.env_seen.lock().unwrap().push(env);
-                    }
-                    let open_failure = self.serve_open_fails_with.lock().unwrap().clone();
-                    if let Some(code) = open_failure {
-                        let _ = lines.next_line().await;
-                        return Ok(ExecExit {
-                            exit_code: 1,
-                            failure_code: code,
-                        });
                     }
                     while let Ok(Some(line)) = lines.next_line().await {
                         let request: serde_json::Value =
