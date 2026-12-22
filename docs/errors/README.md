@@ -126,6 +126,19 @@ Panics and unexpected errors also carry a bounded stack (Go `stack`, Rust `backt
 | `dependency.database_unavailable` | Main lost its database; requests that need it fail and Workers get retryable answers until it is back. | Check PostgreSQL and PgBouncer; Main resumes on its own when the database answers again. | operator | yes | elitea-main |
 | `dependency.nats_unavailable` | Main lost NATS; admitted runs wait in the outbox and claimed runs continue. | Check the NATS server; Main reconnects on its own. | operator | yes | elitea-main |
 
+### evaluation
+
+| Code | What happened | What to do | Who sees it | Retry | Raised by |
+|---|---|---|---|---|---|
+| `evaluation.schedule.actor_refused` | The scheduled evaluation did not start because the user who saved the schedule may not start evaluation runs in the project. | Ask a user who may start evaluation runs to save the gate suite again. | operator | yes | elitea-main |
+| `evaluation.schedule.budget_exhausted` | The scheduled evaluation did not start because the project's budget is used up. | Raise the project's budget or wait for it to reset; the scheduler tries again after one day. | operator | yes | elitea-main |
+| `evaluation.schedule.changed` | The scheduler evaluated the agent because its default version changed after its last score. | No action is needed. | operator | n/a | elitea-main |
+| `evaluation.schedule.interrupted` | The scheduled evaluation did not start because the process stopped while it started the runs. | No action is needed; the scheduler tries again after one day. | operator | yes | elitea-main |
+| `evaluation.schedule.new` | The scheduler evaluated the agent because its default version had no scheduled score. | No action is needed. | operator | n/a | elitea-main |
+| `evaluation.schedule.not_runnable` | The scheduled evaluation did not start because no scheduled suite of the agent can run. | Check that the suite's dataset has an active case and that its dimensions can be scored. | operator | yes | elitea-main |
+| `evaluation.schedule.stale` | The scheduler evaluated the agent because its last score was older than the period of its suite. | No action is needed. | operator | n/a | elitea-main |
+| `evaluation.schedule.start_failed` | The scheduled evaluation did not start because of an unexpected error. | Read the log of the main service; the scheduler tries again after one day. | operator | yes | elitea-main |
+
 ### events
 
 | Code | What happened | What to do | Who sees it | Retry | Raised by |
