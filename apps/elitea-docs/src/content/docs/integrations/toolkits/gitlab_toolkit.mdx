@@ -78,6 +78,10 @@ The category of a tool decides when a run needs human approval to call it. See [
 
 **List merge requests** and **Get merge request** give compact merge request metadata without diffs, for throughput, cycle time and aging questions. List merge requests filters by state, time window, source and target branch, author and labels, and **include_details** adds assignees and reviewers. Get merge request takes the merge request's IID and adds discussions, approvals, the latest pipeline or the commits only when you ask for them with the matching **include_** flag; one that cannot be read becomes a one-line notice instead of failing the call. For the diff itself, use **Get pr changes**.
 
+## Listing files in a large repository
+
+**List files** and **List folders** read at most 1,000 entries of the repository tree. Over that, the list is cut. The answer is then an object with `files` or `folders`, `truncated` and a `message`, not a plain list. To get the rest, list one folder at a time with **path**.
+
 ## Common issues
 
 <Note>

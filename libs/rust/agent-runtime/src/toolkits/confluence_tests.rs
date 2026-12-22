@@ -1028,6 +1028,25 @@ async fn delete_tree_title_lookup_and_generic_requests() {
     assert!(!error.retryable());
 }
 
+/// #4246: a tree over the page limit is cut and says so.
+#[tokio::test]
+async fn a_page_tree_over_the_page_limit_is_cut_and_says_so() {
+    let children = (0..1_001)
+        .map(|index| json!({"id": format!("{}", index + 10), "title": "Page"}))
+        .collect::<Vec<_>>();
+    let mut answers = vec![ok(json!({"results": children}))];
+    answers.extend((0..1_000).map(|_| ok(json!({"results": []}))));
+    let (client, _) = fixture_client(&server_settings(), answers);
+    let tree = run(&client, ConfluenceOperation::GetPageTree { page_id: "1" }).await;
+    assert!(
+        tree.ends_with(
+            "\nNotice: the tree is cut: it shows the first 1000 pages. To see the rest, call get_page_tree on a page below '1'."
+        ),
+        "{}",
+        &tree[tree.len().saturating_sub(300)..]
+    );
+}
+
 /// #4247: a write takes any JSON value as its body, an array included; a
 /// read needs named query parameters. The tool counts as a write whatever it
 /// is given, so its approval and risk rules do not depend on the body.

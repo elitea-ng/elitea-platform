@@ -542,11 +542,24 @@ impl GitLabClient {
         suffix: &[&str],
         filters: &[(&str, String)],
     ) -> Result<Vec<Value>, GitLabClientError> {
+        let (output, is_cut) = self.get_all_cut(suffix, filters).await?;
+        if is_cut {
+            return Err(resource_exhausted());
+        }
+        Ok(output)
+    }
+
+    /// [`Self::get_all`], with whether GitLab has more than one listing holds.
+    async fn get_all_cut(
+        &self,
+        suffix: &[&str],
+        filters: &[(&str, String)],
+    ) -> Result<(Vec<Value>, bool), GitLabClientError> {
         let mut output = Vec::new();
         let mut page = 1usize;
         loop {
             if page > MAX_PAGES {
-                return Err(resource_exhausted());
+                return Ok((output, true));
             }
             let mut query = filters.to_vec();
             query.push(("per_page", "100".to_owned()));
@@ -574,7 +587,7 @@ impl GitLabClient {
             }
             page = next;
         }
-        Ok(output)
+        Ok((output, false))
     }
 
     /// python-gitlab `list(**params)`: one page (`page`, `per_page`), or every
@@ -746,14 +759,32 @@ impl GitLabClient {
             filters.push(("path", path.to_owned()));
         }
         filters.push(("ref", branch));
-        let entries = self.get_all(&["repository", "tree"], &filters).await?;
+        let (entries, is_cut) = self
+            .get_all_cut(&["repository", "tree"], &filters)
+            .await?;
         let mut paths = Vec::new();
         for entry in entries {
             if required_string(&entry, "type")? == wanted_type {
                 paths.push(Value::String(required_string(&entry, "path")?.to_owned()));
             }
         }
-        bounded_output(Value::Array(paths))
+        if !is_cut {
+            return bounded_output(Value::Array(paths));
+        }
+        // A large repository is cut and says so, not refused (#4246).
+        let kind = if wanted_type == "blob" {
+            "files"
+        } else {
+            "folders"
+        };
+        let shown = paths.len();
+        bounded_output(json!({
+            (kind): paths,
+            "truncated": true,
+            "message": format!(
+                "The list is cut: it shows {shown} {kind}, from the first {MAX_ITEMS} entries of the repository tree. Do not repeat the call. To get the rest, list one folder at a time with the path argument."
+            ),
+        }))
     }
 
     /// `_write_file`'s update path: one commit with an `update` action. The

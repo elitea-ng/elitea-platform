@@ -385,6 +385,40 @@ fn default_issue_filter() -> ListFilter<'static> {
     }
 }
 
+/// #4246: a repository with more entries than one listing reads is cut and
+/// says so.
+#[tokio::test]
+async fn a_file_list_over_the_limit_is_cut_and_says_so() {
+    let pages = (1..=10).map(|page| {
+        let entries = (0..100)
+            .map(|index| json!({"type": "blob", "path": format!("{page}/{index}.rs")}))
+            .collect::<Vec<_>>();
+        GitLabOrgHttpResponse::fixture(
+            StatusCode::OK,
+            Some(json!(entries)),
+            Some((page + 1).to_string().as_str()),
+        )
+    });
+    let (client, transport) = client(pages);
+    let listed = client
+        .execute(GitLabOperation::ListFiles {
+            path: None,
+            recursive: true,
+            branch: None,
+        })
+        .await
+        .expect("a cut list");
+    assert_eq!(listed["files"].as_array().map(Vec::len), Some(1_000));
+    assert_eq!(listed["truncated"], true);
+    assert!(
+        listed["message"]
+            .as_str()
+            .is_some_and(|message| message.contains("one folder at a time")),
+        "{listed}"
+    );
+    assert_eq!(transport.requests().len(), 10);
+}
+
 #[tokio::test]
 #[allow(clippy::too_many_lines)] // One ordered story over shared fixture state.
 async fn branches_follow_the_active_branch_and_protection_rules() {
