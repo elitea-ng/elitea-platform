@@ -92,7 +92,7 @@ export const defaultPinSx: SxProps<Theme> = (theme: Theme) => ({ width: theme.sp
 export const rowPinSx: SxProps<Theme> = (theme: Theme) => ({
   display: 'inline-flex',
   alignItems: 'center',
-  padding: theme.spacing(0.25),
+  padding: theme.spacing(0.5),
   '& svg': { width: theme.spacing(2), height: theme.spacing(2) },
   borderRadius: theme.vars.shape.radiusSm,
   color: theme.vars.palette.text.default,
