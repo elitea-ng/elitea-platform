@@ -6661,6 +6661,7 @@ fn unrecognised_failure_terminal_under(
         code,
         safe_message: "x".repeat(257),
         retryable,
+        ..Default::default()
     };
     let payload_digest = DigestV1 {
         algorithm: DigestAlgorithmV1::Sha256 as i32,
