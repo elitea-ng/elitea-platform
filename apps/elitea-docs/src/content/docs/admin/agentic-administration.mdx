@@ -3,7 +3,7 @@ title: "Agentic administration"
 description: "The Agentic Administration section of Configuration: the switchboard that is off on every install, what each setting does, the administration MCP endpoint and its rules, how long a client stays signed in, and the environment flag that forces everything off."
 ---
 
-Agentic administration lets an AI client, or the assistant in the console, administer this deployment on behalf of a person, within that person's own permissions. No client can use it yet. This release has the **switchboard** that every part reads, and the **administration MCP endpoint** with its access rules. The endpoint has no tools, and the sign-in page for its clients is not available. The sign-in page, the read tools, the assistant panel and the plan tools arrive in later releases and are described here as they land.
+Agentic administration lets an AI client, or the assistant in the console, administer this deployment on behalf of a person, within that person's own permissions. This release has the **switchboard** that every part reads, the **administration MCP endpoint** with its access rules, and the **sign-in** of its clients. The endpoint has no tools yet. The read tools, the assistant panel and the plan tools arrive in later releases and are described here as they land.
 
 <Note>
 Everything is **off on a new install and on an upgrade**. Nothing in this section does anything until a global administrator turns it on, and no client list exists to fill in: which MCP clients may sign in is decided by the native clients that are registered and enabled.
@@ -94,9 +94,59 @@ A sign-in of an MCP client appears in the device lists of the person and of the 
 
 The environment flag below refuses every request while it is set, but it does not end the sign-ins. To end them, turn the setting off.
 
+## Connect Claude Code and Claude Desktop
+
+These steps are the same for each MCP client that supports sign-in with OAuth and a client id that you give it.
+
+1. Turn on *Enable agentic administration*.
+2. Register the client in the [clients file](/admin/brand-apps#register-the-clients) and restart Main. Do this only when every Main replica runs a release that knows the kind `mcp`.
+
+   ```yaml
+   - client_id: claude-code
+     display_name: Claude Code
+     kind: mcp
+     redirect_uris:
+       - http://127.0.0.1/callback
+   ```
+
+   A client on your computer uses a loopback address; any port is accepted. `localhost` is not accepted, so set the client to use `127.0.0.1`. A hosted client uses its exact `https` address.
+3. In the client, add an MCP server with the address `https://<your deployment>/mcp/admin` and the client id `claude-code`. The client opens your browser.
+4. Sign in, choose the permissions, and select **Continue**.
+
+### The page you approve on
+
+The page names the client, the endpoint and your account. It offers the areas of the console that your own roles hold.
+
+| Permission | Selected when the page opens |
+| --- | --- |
+| **Read, and prepare changes** of an area | Yes |
+| **Apply changes** of an area | No |
+| **Personal data** | No |
+
+- The client never gets more than your roles hold. If you lose a permission later, the client loses it at its next call.
+- An area that you hold only through an old permission name is not offered. The page names the permissions that would offer it.
+- The session name is for your device list. You can change it before you continue.
+- You do not see or copy a token.
+
+### Who can approve
+
+The server checks these rules when it shows the page and again when you answer.
+
+| Rule | Answer when it fails |
+| --- | --- |
+| You signed in to the browser within the last 15 minutes. | `native_auth.recent_sign_in_required`, with a link to sign in again |
+| You signed in with single sign-on, or with a login and password. A sealed emergency session cannot approve. | `native_auth.browser_session_refused` |
+| A login and password is accepted only while [administrators may use it](/admin/break-glass). | `native_auth.form_session_refused` |
+| You hold no active break-glass elevation, and you are not the reserved break-glass account. | `admin_mcp.elevation_active` or `admin_mcp.reserved_account` |
+| You hold each permission that you approve. | `native_auth.scope_refused` |
+
+### A client that identifies itself with an address
+
+Some clients send an `https` address as their client id. The address is a public document that describes the client. Main accepts it only when it is the `metadata_document_url` of a registered client. It then reads the document from a public `https` address, without redirects. The return address of the sign-in must be in the document and in your registration. If not, the answer is `native_auth.metadata_document_refused`.
+
 ## What is recorded
 
-A refused credential, and a refused `Origin`, raises the [security signal](/admin/enterprise-controls/security-signals) `access.authn_failed` with the plane `mcp_admin`. A request without a credential raises none, because every client starts with one. A call that is refused after the person is known writes one audit event with the client, and raises `access.agent_admin_refused`. No token is ever logged.
+A refused credential, and a refused `Origin`, raises the [security signal](/admin/enterprise-controls/security-signals) `access.authn_failed` with the plane `mcp_admin`. A request without a credential raises none, because every client starts with one. A call that is refused after the person is known writes one audit event with the client, and raises `access.agent_admin_refused`. Each approval writes one audit event and raises `access.agent_admin_client_authorized` with the client and its permissions: medium for read permissions only, high with a permission to apply changes or with personal data. An approval that is refused because of the person, the browser session or a permission writes one audit event and raises `access.agent_admin_refused`. No token is ever logged.
 
 ## Force it off for a whole deployment
 
