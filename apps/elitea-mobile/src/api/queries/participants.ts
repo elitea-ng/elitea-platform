@@ -174,11 +174,112 @@ export async function fetchParticipantCandidates(
   return { rows, nextCursor: typeof data?.next_cursor === 'string' ? data.next_cursor : null };
 }
 
+/** The most pages "Whole team" reads (20 people each): a team of 1,000 is read whole; a larger one is added in part, and the sheet says so. */
+export const WHOLE_TEAM_MAX_PAGES = 50;
+/** `addParticipants` refuses more than this many items at once. */
+export const ADD_BATCH_SIZE = 100;
+
+export interface TeamCandidates {
+  /** The project members who are not in the conversation yet. */
+  people: { userId: number; name: string }[];
+  /** False when the walk stopped at `WHOLE_TEAM_MAX_PAGES` with more pages left. */
+  complete: boolean;
+}
+
+/**
+ * Walks every candidate page (no search) and collects the people not in the conversation yet: the
+ * "Whole team" snapshot (#3964). Null when the server does not offer the list. A failed later page
+ * ends the walk with what was read, marked incomplete; a failed first page throws.
+ */
+export async function fetchTeamCandidates(
+  projectId: number,
+  conversationId: string,
+  client: ApiClient = sessionApiClient(),
+  signal?: AbortSignal,
+  maxPages: number = WHOLE_TEAM_MAX_PAGES,
+): Promise<TeamCandidates | null> {
+  const people = new Map<number, { userId: number; name: string }>();
+  let cursor: string | null = null;
+  for (let page = 0; page < maxPages; page += 1) {
+    let got: CandidatePage | null;
+    try {
+      // The walk is sequential by nature: each page names the next one's cursor.
+      got = await fetchParticipantCandidates(projectId, conversationId, '', cursor, client, signal);
+    } catch (error) {
+      if (page === 0) throw error;
+      return { people: [...people.values()], complete: false };
+    }
+    if (got === null) return page === 0 ? null : { people: [...people.values()], complete: false };
+    for (const row of got.rows) if (!row.alreadyParticipant) people.set(row.userId, { userId: row.userId, name: row.name });
+    cursor = got.nextCursor;
+    if (cursor === null) return { people: [...people.values()], complete: true };
+  }
+  return { people: [...people.values()], complete: false };
+}
+
+export interface TeamAddResult {
+  added: number;
+  failed: number;
+  /** The first refusal, so the sheet can say why when nobody was added. */
+  firstError: unknown;
+}
+
+/** Adds people in batches of `ADD_BATCH_SIZE`; a refused batch does not stop the next ones. `onProgress` gets the people done so far. */
+export async function addPeopleInBatches(
+  projectId: number,
+  conversationId: string,
+  people: readonly { userId: number; name: string }[],
+  onProgress?: (done: number, total: number) => void,
+  client: ApiClient = sessionApiClient(),
+): Promise<TeamAddResult> {
+  const result: TeamAddResult = { added: 0, failed: 0, firstError: undefined };
+  for (let start = 0; start < people.length; start += ADD_BATCH_SIZE) {
+    const batch = people.slice(start, start + ADD_BATCH_SIZE);
+    try {
+      // One request at a time: the sheet shows progress.
+      await addParticipants(
+        projectId,
+        conversationId,
+        batch.map((person) => ({ entity_name: 'user', entity_meta: { id: person.userId, user_name: person.name } })),
+        client,
+      );
+      result.added += batch.length;
+    } catch (error) {
+      result.failed += batch.length;
+      result.firstError ??= error;
+    }
+    onProgress?.(result.added + result.failed, people.length);
+  }
+  return result;
+}
+
+/** What the sheet says after "Whole team": null when everybody was added. */
+export function wholeTeamOutcomeText(result: TeamAddResult, total: number, complete: boolean): string | null {
+  if (result.failed === 0 && complete) return null;
+  const parts: string[] = [];
+  if (result.added === 0 && result.failed > 0) parts.push(participantErrorText(result.firstError));
+  else parts.push(`Added ${result.added} of ${total} people.`);
+  if (result.failed > 0 && result.added > 0) parts.push(`${result.failed} could not be added.`);
+  if (!complete) parts.push('The team is larger than the app reads at once. Open Add people again to add the rest.');
+  return parts.join(' ');
+}
+
 export function useParticipantCandidates(projectId: number | null, conversationId: string | null, q: string, enabled: boolean) {
   return useQuery({
     queryKey: [...queryKeys.projectRoot(projectId ?? 0), 'candidates', conversationId ?? '', q.trim()],
     enabled: enabled && projectId !== null && conversationId !== null,
     retry: false,
     queryFn: ({ signal }) => fetchParticipantCandidates(projectId as number, conversationId as string, q, null, sessionApiClient(), signal),
+  });
+}
+
+/** The "Whole team" snapshot: everyone not in the conversation yet. Read only while the people list shows with no search. */
+export function useTeamCandidates(projectId: number | null, conversationId: string | null, enabled: boolean) {
+  return useQuery({
+    queryKey: [...queryKeys.projectRoot(projectId ?? 0), 'candidates-all', conversationId ?? ''],
+    enabled: enabled && projectId !== null && conversationId !== null,
+    retry: false,
+    staleTime: 0,
+    queryFn: ({ signal }) => fetchTeamCandidates(projectId as number, conversationId as string, sessionApiClient(), signal),
   });
 }

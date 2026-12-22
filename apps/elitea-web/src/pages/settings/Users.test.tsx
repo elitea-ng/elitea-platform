@@ -288,4 +288,31 @@ describe('Users (settings)', () => {
     // An MUI Alert carries its severity icon; the tinted box it replaces had none.
     expect(within(alert).getByTestId('ErrorOutlineIcon')).toBeInTheDocument();
   });
+
+  it('sends the search term to the server and shows the rows it answers (#4379)', async () => {
+    const searches: Array<string | null> = [];
+    server.use(
+      http.get('*/admin/users/default/1', ({ request }) => {
+        const search = new URL(request.url).searchParams.get('search');
+        searches.push(search);
+        if (search === 'zed') {
+          return HttpResponse.json({
+            rows: [{ id: 'u-9', email: 'zed@example.com', name: 'Zed Onpageseven', roles: ['viewer'] }],
+            total: 1,
+          });
+        }
+        return HttpResponse.json(MEMBERS_BODY);
+      }),
+    );
+    const user = userEvent.setup();
+    renderSettingsRoute(<Users projectId="1" />, '/settings/users', { projectId: '1' });
+    await screen.findByText('Alice Admin');
+
+    await user.type(screen.getByRole('textbox', { name: /search users/i }), 'zed');
+
+    // The member is on a page the browser never loaded: only the server knows it.
+    expect(await screen.findByText('Zed Onpageseven')).toBeInTheDocument();
+    expect(screen.queryByText('Alice Admin')).not.toBeInTheDocument();
+    expect(searches).toContain('zed');
+  });
 });
