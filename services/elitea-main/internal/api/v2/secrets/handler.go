@@ -1048,15 +1048,37 @@ func (h *Handler) mutateVaultByID(
 	}
 	defer func() { _ = tx.Rollback(context.WithoutCancel(ctx)) }()
 
+	written, err := h.mutateVaultIn(ctx, tx, vaultID, init, mutate)
+	if err != nil || !written {
+		return err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return fmt.Errorf("%w: commit %s vault: %w", errVaultWrite, vaultID, err)
+	}
+	h.announceVaultChange(ctx, vaultID)
+	return nil
+}
+
+// mutateVaultIn is mutateVaultByID in a READ COMMITTED transaction the caller
+// owns. It reports whether it wrote the vault, and neither commits nor
+// announces.
+func (h *Handler) mutateVaultIn(
+	ctx context.Context,
+	tx pgx.Tx,
+	vaultID string,
+	init bool,
+	mutate func(v *vaultData) (write bool, err error),
+) (bool, error) {
 	var (
 		v         vaultData
 		fernetKey []byte
 		created   bool
+		err       error
 	)
 	if init {
 		fernetKey, created, err = h.claimVaultKey(ctx, tx, vaultID)
 		if err != nil {
-			return err
+			return false, err
 		}
 	}
 	if created {
@@ -1067,25 +1089,18 @@ func (h *Handler) mutateVaultByID(
 	} else {
 		v, fernetKey, err = h.openVault(ctx, tx, vaultID, true)
 		if err != nil {
-			return err
+			return false, err
 		}
 	}
 
 	write, err := mutate(&v)
 	if err != nil {
-		return err
+		return false, err
 	}
 	if !write && !created {
-		return nil
+		return false, nil
 	}
-	if err := h.writeVaultRow(ctx, tx, vaultID, fernetKey, v); err != nil {
-		return err
-	}
-	if err := tx.Commit(ctx); err != nil {
-		return fmt.Errorf("%w: commit %s vault: %w", errVaultWrite, vaultID, err)
-	}
-	h.announceVaultChange(ctx, vaultID)
-	return nil
+	return true, h.writeVaultRow(ctx, tx, vaultID, fernetKey, v)
 }
 
 // claimVaultKey inserts a freshly minted key row for `vaultID` if the vault has
@@ -1513,12 +1528,20 @@ func pkcs7Unpad(data []byte) ([]byte, error) {
 // minted it writes the empty vault, and the other opens the vault that is
 // there and leaves it untouched.
 func (h *Handler) EnsureProjectVault(ctx context.Context, projectID string) error {
-	return h.mutateVaultCtx(ctx, projectID, true, func(*vaultData) (bool, error) {
-		// Nothing to change: a vault that exists stays as it is, and one this
-		// call created is written by mutateVaultByID regardless.
-		return false, nil
-	})
+	return h.mutateVaultCtx(ctx, projectID, true, leaveVault)
 }
+
+// EnsureProjectVaultTx is EnsureProjectVault in a transaction the caller owns,
+// for a caller that already holds one: a second connection from the pool would
+// make concurrent callers wait for each other when the pool is empty.
+func (h *Handler) EnsureProjectVaultTx(ctx context.Context, tx pgx.Tx, projectID string) error {
+	_, err := h.mutateVaultIn(ctx, tx, dbKey(projectID), true, leaveVault)
+	return err
+}
+
+// leaveVault changes nothing: a vault that exists stays as it is, and one the
+// call created is written by mutateVaultIn regardless.
+func leaveVault(*vaultData) (bool, error) { return false, nil }
 
 // RemoveProjectVault deletes a project's vault rows.
 //
