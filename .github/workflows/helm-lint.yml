@@ -698,6 +698,7 @@ jobs:
           GATEWAY_ALERTS_REQUIRE_PROMTOOL: "1"
           AUDIT_EXPORT_ALERTS_REQUIRE_PROMTOOL: "1"
           AVAILABILITY_ALERTS_REQUIRE_PROMTOOL: "1"
+          SUBAPP_SCALING_REQUIRE_PROMTOOL: "1"
           DASHBOARD_QUERIES_REQUIRE_PROMTOOL: "1"
           SANDBOX_MATERIAL_ALERTS_REQUIRE_PROMTOOL: "1"
         run: |
@@ -762,6 +763,12 @@ jobs:
           # over kube-state-metrics fire for the supervisor's pods only.
           PROMTOOL="${RUNNER_TEMP}/prometheus-${PROMETHEUS_VERSION}.linux-amd64/promtool" \
             bash deploy/helm/tests/render-sandbox-kubernetes.sh
+          # The sub-app hosts' keda-prometheus scaler (#3906): a busy fleet is
+          # held at the replicas that admit work, an idle one scales in,
+          # demand above the floor still scales out, a draining or gone
+          # replica is not held, the other app's replicas are not counted.
+          PROMTOOL="${RUNNER_TEMP}/prometheus-${PROMETHEUS_VERSION}.linux-amd64/promtool" \
+            bash deploy/helm/tests/scaling-subapp-query-prom.sh
           # The dashboards (ADR-0058 E8.16a, #2454): the JSON lint of every
           # file under files/dashboards/, and every panel query evaluated
           # against the recorded scrape fixtures (an unknown metric or an

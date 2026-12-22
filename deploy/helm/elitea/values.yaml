@@ -7724,6 +7724,10 @@ deepwiki:
     # Long: an invocation runs for minutes, and a replica that is scaled in
     # holds its node for up to its drain.
     cooldownSeconds: 600
+    # source cpu only (#3906): CPU cannot see a run, so that HPA scales out
+    # and never in. true allows scale-in; set it only when the drain
+    # (ELITEA_DEEPWIKI_DRAIN_TIMEOUT_SECONDS) covers the longest run.
+    cpuScaleIn: false
     prometheus:
       # Empty: sum(elitea_subapp_invocations_in_flight{app="elitea-deepwiki",
       # <scaling.prometheus.namespaceLabel>="<release namespace>"}).
@@ -8112,6 +8116,10 @@ inventory:
     # Long: an invocation runs for minutes, and a replica that is scaled in
     # cancels what it could not finish within its drain.
     cooldownSeconds: 600
+    # source cpu only (#3906): CPU cannot see a run, so that HPA scales out
+    # and never in. true allows scale-in; set it only when the drain
+    # (ELITEA_INVENTORY_DRAIN_TIMEOUT_SECONDS) covers the longest run.
+    cpuScaleIn: false
     prometheus:
       # Empty: sum(elitea_subapp_invocations_in_flight{app="elitea-inventory",
       # namespace="<release namespace>"}).

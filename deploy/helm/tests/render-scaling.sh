@@ -343,11 +343,21 @@ echo "== deepwiki"
 # target, so a busy fleet never scales in (#3904). What the SQL returns is
 # proven against a real PostgreSQL by scaling-subapp-query-pg.sh.
 DW_PG_QUERY="SELECT GREATEST(count(*), CASE WHEN bool_or(finished_at IS NULL) THEN (SELECT count(*) FROM host_replicas WHERE admitting AND seen_at > now() - interval '30 seconds') * 1 ELSE 0 END) FROM invocations WHERE finished_at IS NULL OR (finished_at > now() - interval '5 minutes' AND result->>'busy_reason' = 'fleet_full')"
-DW_PROM_QUERY='(sum(elitea_subapp_invocations_in_flight{app="elitea-deepwiki",namespace="elitea"}) or vector(0)) + (sum(increase(elitea_subapp_slot_refusals_total{app="elitea-deepwiki",reason="fleet_full",namespace="elitea"}[5m])) or vector(0))'
+# While any invocation runs, at least the replicas that admit work x the
+# target (#3906); what it returns is proven by scaling-subapp-query-prom.sh.
+DW_PROM_QUERY='max(label_replace((sum(elitea_subapp_invocations_in_flight{app="elitea-deepwiki",namespace="elitea"}) or vector(0)) + (sum(increase(elitea_subapp_slot_refusals_total{app="elitea-deepwiki",reason="fleet_full",namespace="elitea"}[5m])) or vector(0)), "part", "demand", "", "") or label_replace((sum(elitea_subapp_invocations_in_flight{app="elitea-deepwiki",namespace="elitea"}) > bool 0) * count(elitea_subapp_replica_admitting{app="elitea-deepwiki",namespace="elitea"} == 1) * 1, "part", "floor", "", ""))'
 check default "auto without KEDA: a CPU HPA, no ScaledObject, no replicas:" \
   "one('HorizontalPodAutoscaler','elitea-deepwiki')['spec']['metrics'][0]['resource']['name'] == 'cpu' and not has('ScaledObject','elitea-deepwiki') and 'replicas' not in one('Deployment','elitea-deepwiki')['spec']"
 # The slots are per replica and the fleet admits their sum, so the default
 # fleet capacity is 1 slot x 1..3 replicas (the Scaling page states it).
+# CPU cannot see a run, so its HPA never scales in unless the operator says the
+# drain covers the longest run (#3906).
+check default "the CPU HPAs of DeepWiki and Inventory scale out only" \
+  "all(one('HorizontalPodAutoscaler', n)['spec']['behavior']['scaleDown']['selectPolicy'] == 'Disabled' for n in ('elitea-deepwiki', 'elitea-inventory'))"
+expect_render "cpu source with cpuScaleIn" dw-cpu-in \
+  --set deepwiki.autoscaling.cpuScaleIn=true --set inventory.autoscaling.cpuScaleIn=true
+check dw-cpu-in "cpuScaleIn: true lets the CPU HPA scale in, after the stabilisation window" \
+  "all('selectPolicy' not in one('HorizontalPodAutoscaler', n)['spec']['behavior']['scaleDown'] and one('HorizontalPodAutoscaler', n)['spec']['behavior']['scaleDown']['stabilizationWindowSeconds'] == 600 for n in ('elitea-deepwiki', 'elitea-inventory'))"
 check default "DeepWiki defaults: 1 slot per replica, 1 to 3 replicas" \
   "env('elitea-deepwiki','elitea-deepwiki','ELITEA_DEEPWIKI_MAX_PARALLEL_WORKERS') == '1' and one('HorizontalPodAutoscaler','elitea-deepwiki')['spec']['minReplicas'] == 1 and one('HorizontalPodAutoscaler','elitea-deepwiki')['spec']['maxReplicas'] == 3"
 expect_render "auto with KEDA, no Prometheus: the invocation store" dw-pg --set scaling.keda.clusterInstalled=true
@@ -482,13 +492,13 @@ check pq-label "every generated query matches kubernetes_namespace, never namesp
   "trigger('elitea-llm-gateway', 0)['metadata']['query'] == 'sum(gateway_llm_sse_active_connections{kubernetes_namespace=\"elitea\"})' and all('kubernetes_namespace=\"elitea\"' in q and ',namespace=' not in q and '{namespace=' not in q for q in prom_queries())"
 expect_render "namespaceLabel empty" pq-none "${PQ[@]}" --set-string scaling.prometheus.namespaceLabel=
 check pq-none "no generated query names the namespace" \
-  "prom_queries() and all('elitea\"' not in q.replace('elitea-', '') for q in prom_queries()) and trigger('elitea-deepwiki', 0)['metadata']['query'].startswith('(sum(elitea_subapp_invocations_in_flight{app=\"elitea-deepwiki\"})')"
+  "prom_queries() and all('elitea\"' not in q.replace('elitea-', '') for q in prom_queries()) and '(sum(elitea_subapp_invocations_in_flight{app=\"elitea-deepwiki\"})' in trigger('elitea-deepwiki', 0)['metadata']['query']"
 expect_refusal "a namespaceLabel that is not a label name" "scaling.prometheus.namespaceLabel must be a Prometheus label name" \
   "${PQ[@]}" --set scaling.prometheus.namespaceLabel=kube-ns
 expect_render "extraMatchers" pq-extra "${PQ[@]}" \
   --set 'scaling.prometheus.extraMatchers[0]=cluster="prod-eu"' --set 'scaling.prometheus.extraMatchers[1]=env="x"'
 check pq-extra "each extra matcher is appended to every generated query, verbatim" \
-  "trigger('elitea-llm-gateway', 0)['metadata']['query'] == 'sum(gateway_llm_sse_active_connections{namespace=\"elitea\",cluster=\"prod-eu\",env=\"x\"})' and len(prom_queries()) == 3 and all(q.count('namespace=\"elitea\",cluster=\"prod-eu\",env=\"x\"}') == 2 for q in prom_queries() if 'elitea_subapp' in q)"
+  "trigger('elitea-llm-gateway', 0)['metadata']['query'] == 'sum(gateway_llm_sse_active_connections{namespace=\"elitea\",cluster=\"prod-eu\",env=\"x\"})' and len(prom_queries()) == 3 and all(q.count('namespace=\"elitea\",cluster=\"prod-eu\",env=\"x\"}') == 4 for q in prom_queries() if 'elitea_subapp' in q)"
 check dw-prom "the default queries match only the release namespace" \
   "prom_queries() and all(q.count('namespace=\"elitea\"') >= 1 and 'cluster=' not in q for q in prom_queries())"
 

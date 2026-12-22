@@ -293,7 +293,7 @@ Inventory runs on the deployment's engine sidecar, not the Rust/Python agent wor
 </Note>
 
 <Note>
-"Service stopped while the invocation was running" means the replica running the ingestion stopped before the run finished: a rollout, a node drain, or (on older charts, or with an autoscaling source other than `keda-postgresql`) a scale-in. The run is not resumed by itself; select **Resume** on the source. An ingestion saves its graph only at the end, so a run that is cut off saves nothing to the graph, but the files it finished are reused by the next run (see [Resume a stopped run](#resume-a-stopped-run)). An operator can make long runs safe: see [Scale-in waits until the fleet is idle](/deployment/scaling#scale-in-waits-until-the-fleet-is-idle) and [Drain and grace periods](/deployment/scaling#drain-and-grace-periods). The drain must be longer than your longest ingestion.
+"Service stopped while the invocation was running" means the replica running the ingestion stopped before the run finished: a rollout, a node drain, or (on older charts, or with the CPU autoscaling source and `cpuScaleIn` on) a scale-in. The run is not resumed by itself; select **Resume** on the source. An ingestion saves its graph only at the end, so a run that is cut off saves nothing to the graph, but the files it finished are reused by the next run (see [Resume a stopped run](#resume-a-stopped-run)). An operator can make long runs safe: see [Scale-in waits until the fleet is idle](/deployment/scaling#scale-in-waits-until-the-fleet-is-idle) and [Drain and grace periods](/deployment/scaling#drain-and-grace-periods). The drain must be longer than your longest ingestion.
 </Note>
 
 <Note>
