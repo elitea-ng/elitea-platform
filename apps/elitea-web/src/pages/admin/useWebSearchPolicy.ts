@@ -49,6 +49,11 @@ function stringList(value: unknown): readonly string[] {
   return Array.isArray(value) ? value.filter((entry): entry is string => typeof entry === 'string') : NO_PROVIDERS;
 }
 
+function saveErrorText(error: Error | null): string | undefined {
+  if (error === null) return undefined;
+  return configFailureReason(error) ?? t('pages.admin.webProviders.policyError', 'Failed to save the Web Search policy.');
+}
+
 export function useWebSearchPolicy(): WebSearchPolicy {
   const sections = useAdminConfigSections();
   const section = sections.data?.find((candidate) => candidate.id === SECTION_ID);
@@ -85,8 +90,7 @@ export function useWebSearchPolicy(): WebSearchPolicy {
     visible: section !== undefined,
     loading: sections.isPending || (available && values.isPending),
     saving: save.isPending,
-    saveError: save.error === null ? undefined : (configFailureReason(save.error) ??
-        t('pages.admin.webProviders.policyError', 'Failed to save the Web Search policy.')),
+    saveError: saveErrorText(save.error),
     setEnabled,
     setDefault,
   };

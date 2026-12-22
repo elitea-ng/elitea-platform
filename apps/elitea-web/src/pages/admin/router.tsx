@@ -118,7 +118,6 @@ const AdminScim = lazyRouteComponent(() => import('./Scim'), 'AdminScim');
 const AdminClientApplications = lazyRouteComponent(() => import('./ClientApplications'), 'AdminClientApplications');
 // Models and spend: the seven gateway tabs as pages, since R3.5a (issue 2535).
 const AdminLlmProviders = lazyRouteComponent(() => import('./ModelsSpendPages'), 'AdminLlmProviders');
-const AdminWebProviders = lazyRouteComponent(() => import('./ModelsSpendPages'), 'AdminWebProviders');
 const AdminLlmModelsPricing = lazyRouteComponent(() => import('./ModelsSpendPages'), 'AdminLlmModelsPricing');
 const AdminLlmToolPrices = lazyRouteComponent(() => import('./ModelsSpendPages'), 'AdminLlmToolPrices');
 const AdminLlmUsage = lazyRouteComponent(() => import('./ModelsSpendPages'), 'AdminLlmUsage');
@@ -325,7 +324,6 @@ const breakGlassReviewRoute = pageRoute('/break-glass/reviews/$elevationId', Adm
 
 // Models and spend (R3.5a): `./ModelsSpendPages.tsx`; `/configuration#llm_proxy` redirects.
 const llmProvidersRoute = pageRoute('/models/providers', AdminLlmProviders);
-const webProvidersRoute = pageRoute('/models/web-providers', AdminWebProviders);
 const llmModelsPricingRoute = pageRoute('/models/pricing', AdminLlmModelsPricing);
 const llmToolPricesRoute = pageRoute('/models/tool-prices', AdminLlmToolPrices);
 const llmUsageRoute = pageRoute('/models/usage', AdminLlmUsage);
@@ -372,7 +370,7 @@ const adminRouteTree = rootRoute.addChildren([
   scimRoute,
   clientApplicationsRoute,
   llmProvidersRoute,
-  webProvidersRoute,
+  pageRoute('/models/web-providers', lazyRouteComponent(() => import('./ModelsSpendPages'), 'AdminWebProviders')),
   llmModelsPricingRoute,
   llmToolPricesRoute,
   llmUsageRoute,
