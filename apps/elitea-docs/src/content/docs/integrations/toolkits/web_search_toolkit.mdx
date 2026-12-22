@@ -15,11 +15,11 @@ Every call is admitted by the same budget engine as model calls before the provi
 
 <Steps>
 <Step title="Enable the provider">
-In **Admin › Configuration › Web search**, add the provider to **Enabled providers**. A configured key alone doesn't turn a provider on. The same section sets the default search provider, whether direct fetch is allowed, the fetch allow and deny domain lists, and the result caps.
+In **Search and web providers**, switch the provider on (the same list as **Admin › Configuration › Web search › Enabled providers**, which also sets the direct fetch and domain lists, the result caps and the default search provider). A configured key alone doesn't turn a provider on. The same section sets the default search provider, whether direct fetch is allowed, the fetch allow and deny domain lists, and the result caps.
 </Step>
 
-<Step title="Add a credential">
-Create a **tavily**, **firecrawl**, **brave_search**, **duckduckgo_instant** or **shodan** credential. A project uses its own credential first. If it has none, it uses a shared credential in the public project, except for Shodan, which only accepts a project's own key.
+<Step title="Set the platform key">
+In **Admin › Models and spend › Providers and models › Search and web providers**, choose **Set key** on a **Tavily**, **Firecrawl** or **Brave Search** row, paste the key and give the reason. The key is sealed in the vault and shown nowhere afterwards: the row only says **Key set**. **Test connection** checks it with the provider. A project uses its own credential first. If it has none, it uses this platform key. A row with a switched-on provider and **No key** serves only the projects that have their own credential. **DuckDuckGo Instant Answers** needs no key. **Shodan** only accepts a project's own key, so the panel offers no platform key for it and refuses one sent to the API. A project's own credential is still created as a **tavily**, **firecrawl**, **brave_search**, **duckduckgo_instant** or **shodan** credential in its settings.
 </Step>
 
 <Step title="Check the price">

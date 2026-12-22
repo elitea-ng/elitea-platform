@@ -98,6 +98,22 @@ const (
 	DependencyDatabaseUnavailable Code = "dependency.database_unavailable"
 	// Main lost NATS; admitted runs wait in the outbox and claimed runs continue.
 	DependencyNatsUnavailable Code = "dependency.nats_unavailable"
+	// The scheduled evaluation did not start because the user who saved the schedule may not start evaluation runs in the project.
+	EvaluationScheduleActorRefused Code = "evaluation.schedule.actor_refused"
+	// The scheduled evaluation did not start because the project's budget is used up.
+	EvaluationScheduleBudgetExhausted Code = "evaluation.schedule.budget_exhausted"
+	// The scheduler evaluated the agent because its default version changed after its last score.
+	EvaluationScheduleChanged Code = "evaluation.schedule.changed"
+	// The scheduled evaluation did not start because the process stopped while it started the runs.
+	EvaluationScheduleInterrupted Code = "evaluation.schedule.interrupted"
+	// The scheduler evaluated the agent because its default version had no scheduled score.
+	EvaluationScheduleNew Code = "evaluation.schedule.new"
+	// The scheduled evaluation did not start because no scheduled suite of the agent can run.
+	EvaluationScheduleNotRunnable Code = "evaluation.schedule.not_runnable"
+	// The scheduler evaluated the agent because its last score was older than the period of its suite.
+	EvaluationScheduleStale Code = "evaluation.schedule.stale"
+	// The scheduled evaluation did not start because of an unexpected error.
+	EvaluationScheduleStartFailed Code = "evaluation.schedule.start_failed"
 	// The project event source is temporarily unavailable.
 	EventsSourceUnavailable Code = "events.source_unavailable"
 	// The response writer does not support server-sent event streaming.
@@ -490,6 +506,8 @@ const (
 	ToolkitOperationFailed Code = "toolkit.operation_failed"
 	// The toolkit's settings could not be resolved, so the request could not run.
 	ToolkitSettingsUnresolved Code = "toolkit.settings_unresolved"
+	// This search provider's terms allow only a project's own key, so its key cannot be set for the whole platform.
+	ToolkitWebProviderNotShareable Code = "toolkit.web_provider_not_shareable"
 	// A runtime server cannot read workload sessions, so Workers are answered retry until the database is back.
 	WorkloadSessionStoreUnavailable Code = "workload.session_store_unavailable"
 )
