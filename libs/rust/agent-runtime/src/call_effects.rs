@@ -8,10 +8,9 @@
 //! answered with a definite refusal ([`mark_unchanged`]).
 //!
 //! The proof is one-sided. A write counts as refused only when the provider
-//! answered it with a 4xx other than 408 and 429 (the rule the provider
-//! clients apply before they report an unknown outcome), or when it never left
-//! the worker. Everything else keeps the outcome unknown: an accepted write,
-//! a lost answer, a 5xx, a write dropped in flight, a platform file written on
+//! answered it with a status of a closed list ([`is_definite_refusal`]), or
+//! when it never left the worker. Everything else keeps the outcome unknown: an accepted write,
+//! a lost answer, a redirect, a conflict, a 5xx, a write dropped in flight, a platform file written on
 //! the way, and a tool that sent no write through these clients.
 
 use std::future::Future;
@@ -78,12 +77,7 @@ pub(crate) fn sending(method: &Method) -> Sending {
 impl Sending {
     /// The provider answered with `status`.
     pub(crate) fn answered(self, status: StatusCode) {
-        let refused = status.is_client_error()
-            && !matches!(
-                status,
-                StatusCode::REQUEST_TIMEOUT | StatusCode::TOO_MANY_REQUESTS
-            );
-        self.settle(refused);
+        self.settle(is_definite_refusal(status));
     }
 
     /// The request never left the worker.
@@ -100,6 +94,27 @@ impl Sending {
             effects.refused_writes.fetch_add(1, Ordering::SeqCst);
         }
     }
+}
+
+/// Whether `status` says that the provider did not start the write. The list
+/// is closed: a conflict (409) or a failed validation (422) can follow a step
+/// that was already applied, and 408, 425, 429, 499 or a 5xx can come from a
+/// proxy after the provider got the request.
+const fn is_definite_refusal(status: StatusCode) -> bool {
+    matches!(
+        status,
+        StatusCode::BAD_REQUEST
+            | StatusCode::UNAUTHORIZED
+            | StatusCode::FORBIDDEN
+            | StatusCode::NOT_FOUND
+            | StatusCode::METHOD_NOT_ALLOWED
+            | StatusCode::GONE
+            | StatusCode::LENGTH_REQUIRED
+            | StatusCode::PRECONDITION_FAILED
+            | StatusCode::PAYLOAD_TOO_LARGE
+            | StatusCode::URI_TOO_LONG
+            | StatusCode::UNSUPPORTED_MEDIA_TYPE
+    )
 }
 
 /// Record on `error` that the failed call changed nothing.
@@ -165,8 +180,15 @@ mod tests {
                 false,
             ),
             (vec![(Method::POST, Some(500))], false),
+            (vec![(Method::POST, Some(302))], false),
             (vec![(Method::POST, Some(408))], false),
+            // A step before the refused one can already be applied.
+            (vec![(Method::POST, Some(409))], false),
+            (vec![(Method::POST, Some(422))], false),
+            (vec![(Method::POST, Some(425))], false),
             (vec![(Method::POST, Some(429))], false),
+            (vec![(Method::POST, Some(499))], false),
+            (vec![(Method::POST, Some(502))], false),
             // No answer: lost, or dropped in flight.
             (vec![(Method::GET, Some(200)), (Method::POST, None)], false),
         ] {

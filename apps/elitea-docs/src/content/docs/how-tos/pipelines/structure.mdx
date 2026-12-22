@@ -91,7 +91,7 @@ The editor shows a message on the node or the state variable that the runtime ca
 
 - **No input mapping.** A node without `input_mapping` sends the pipeline's `messages` only to a tool that has a `messages` argument. Another tool is called with no arguments.
 - **Tools that ask a model.** Some tools need a model, for example a tool that describes images. In a pipeline they use the model that is selected for the pipeline.
-- **On error.** With **Continue** or **Continue (using error output)**, the pipeline goes on after a tool fails. For a tool that changes data this applies only when the service refused the change. When it is not known if the change was made (a timeout, a lost connection, an error inside the service), the pipeline always stops, so that you can check the service before you run it again.
+- **On error.** With **Continue** or **Continue (using error output)**, the pipeline goes on after a tool fails. For a tool that changes data this applies only when the service refused the change. When it is not known if the change was made (a timeout, a lost connection, a conflict, a failed validation, an error inside the service), the pipeline always stops, so that you can check the service before you run it again.
 
 ## Entry point
 
