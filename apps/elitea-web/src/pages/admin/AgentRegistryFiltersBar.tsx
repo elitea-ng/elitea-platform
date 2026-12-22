@@ -11,8 +11,8 @@ import { t } from '@/shared/i18n';
 
 import type { AgentRegistryFilters } from './api/adminAgentRegistryApi';
 
-const TIERS: readonly AgentRiskTier[] = ['low', 'medium', 'high', 'critical'];
-const STATES: readonly AgentCertificationState[] = ['uncertified', 'certified', 'due', 'lapsed', 'suspended'];
+export const AGENT_RISK_TIERS: readonly AgentRiskTier[] = ['low', 'medium', 'high', 'critical'];
+export const AGENT_CERTIFICATION_STATES: readonly AgentCertificationState[] = ['uncertified', 'certified', 'due', 'lapsed', 'suspended'];
 
 /** The Agent registry page's filters and its two export buttons. */
 export interface AgentRegistryFiltersBarProps {
@@ -43,7 +43,7 @@ export function AgentRegistryFiltersBar({
         slotProps={{ htmlInput: { 'data-testid': 'agent-registry-filter-tier' } }}
       >
         <MenuItem value="">{any}</MenuItem>
-        {TIERS.map((tier) => (
+        {AGENT_RISK_TIERS.map((tier) => (
           <MenuItem key={tier} value={tier}>
             {tier}
           </MenuItem>
@@ -58,7 +58,7 @@ export function AgentRegistryFiltersBar({
         sx={selectSx}
       >
         <MenuItem value="">{any}</MenuItem>
-        {STATES.map((state) => (
+        {AGENT_CERTIFICATION_STATES.map((state) => (
           <MenuItem key={state} value={state}>
             {state}
           </MenuItem>

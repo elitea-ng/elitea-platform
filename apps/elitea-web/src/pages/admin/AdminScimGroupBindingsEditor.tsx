@@ -32,18 +32,21 @@ import { t } from "@/shared/i18n";
 
 import { AdminDangerousActionDialog, type AdminDangerousActionDialogProps } from "./AdminDangerousActionDialog";
 import type { AdminReason } from "./adminDangerousAction";
+import { AdminPager } from "./AdminPager";
 import { AdminScimGroupBindingDialog } from "./AdminScimGroupBindingDialog";
 import { AdminScimGroupBindingTable } from "./AdminScimGroupBindingTable";
 import { ADMIN_ITEM } from "./adminItemIds";
 import { useAdminWritable } from "./adminWriteAccess";
 import { configFailureReason } from "./api/adminConfigurationApi";
 import {
+  SCIM_GROUP_BINDING_PAGE_SIZE,
   useAdminScimGroupBindings,
   useDeleteAdminScimGroupBinding,
   useSaveAdminScimGroupBinding,
   type AdminScimGroupBinding,
   type AdminScimGroupBindingDraft,
 } from "./api/adminScimGroupBindingsApi";
+import { useClampOffset } from "./useAdminListUrlState";
 
 type PendingBindingAction =
   | { readonly kind: "save"; readonly draft: AdminScimGroupBindingDraft }
@@ -122,7 +125,11 @@ export function AdminScimGroupBindingsEditor() {
     [listQueryPage],
   );
   const total = listQueryPage?.total ?? bindings.length;
-  const hasMore = offset + bindings.length < total;
+  useClampOffset(
+    listQueryPage !== undefined,
+    { offset, pageSize: SCIM_GROUP_BINDING_PAGE_SIZE, shown: bindings.length, total },
+    setOffset,
+  );
 
   const handleSubmit = (draft: AdminScimGroupBindingDraft, reason: AdminReason): void => {
     setSaveError(undefined);
@@ -248,10 +255,6 @@ export function AdminScimGroupBindingsEditor() {
 
       <AdminScimGroupBindingTable
         bindings={bindings}
-        total={total}
-        offset={offset}
-        hasMore={hasMore}
-        busy={listQuery.isFetching}
         onEdit={(binding) => {
           setEditing(binding);
           setSaveError(undefined);
@@ -260,7 +263,15 @@ export function AdminScimGroupBindingsEditor() {
         onRemove={(binding) => {
           setPending({ kind: "delete", binding });
         }}
+      />
+
+      <AdminPager
+        offset={offset}
+        pageSize={SCIM_GROUP_BINDING_PAGE_SIZE}
+        shown={bindings.length}
+        total={total}
         onOffset={setOffset}
+        testId="admin-scim-group-bindings-paging"
       />
 
       <AdminScimGroupBindingDialog

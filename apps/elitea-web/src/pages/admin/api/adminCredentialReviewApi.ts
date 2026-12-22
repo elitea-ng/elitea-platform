@@ -28,14 +28,13 @@ import { unwrapBody } from '@/shared/api/unwrap';
 
 import { reasonFields, type AdminReason } from '../adminDangerousAction';
 
-export const INVENTORY_PAGE_SIZE = 100;
 
 /** The inventory filters as typed; blank means "any". */
-export interface InventoryFilters {
+export type InventoryFilters = {
   readonly kind: CredentialKind | '';
   readonly projectId: string;
   readonly stale: 'any' | 'stale' | 'fresh';
-}
+};
 
 export const EMPTY_INVENTORY_FILTERS: InventoryFilters = {
   kind: '',
@@ -69,15 +68,14 @@ function inventoryBody(response: unknown): CredentialInventoryList {
 const INVENTORY_KEY = ['admin', 'credential-inventory'] as const;
 const TRIMMING_KEY = ['admin', 'permission-trimming'] as const;
 
-export function useCredentialInventory(filters: InventoryFilters, offset: number) {
+export function useCredentialInventory(filters: InventoryFilters, page: { readonly limit: number; readonly offset: number }) {
   return useQuery({
-    queryKey: [...INVENTORY_KEY, filters, offset],
+    queryKey: [...INVENTORY_KEY, filters, page],
     queryFn: async () =>
       inventoryBody(
         await listCredentialInventory({
           ...inventoryParams(filters),
-          limit: INVENTORY_PAGE_SIZE,
-          offset,
+          ...page,
         }),
       ),
     placeholderData: keepPreviousData,

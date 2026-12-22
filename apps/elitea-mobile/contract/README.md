@@ -179,6 +179,12 @@ does not animate WebP: Android builds with `expo.webp.animated=false`, iOS anima
 video state its poster, each with the default motion. An SVG is not drawn (the still, then the old icon).
 Reduced motion shows the still only and downloads nothing else.
 
+## Client contract 1.139
+
+| Area | What |
+|---|---|
+| Paged admin lists (issue 4198) | Admin surface only; the client subset and its lock are unchanged, so the app is untouched. `listAdminConnectorRequests` gains `limit` (default 200, at most 500) and `offset`, and its `total` is now the size of the filtered set; `ConnectorRequestList` gains `limit` and `offset`. The admin LLM gateway lists (models, usage, logs) are not in the contract and page by the same words. |
+
 ## Client contract 1.138
 
 | Area | What |

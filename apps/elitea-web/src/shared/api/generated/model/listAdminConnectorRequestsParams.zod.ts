@@ -43,9 +43,24 @@
 import * as zod from "zod";
 import { ConnectorRequestState } from "./connectorRequestState.zod";
 
+export const listAdminConnectorRequestsParamsLimitDefault = 200;
+export const listAdminConnectorRequestsParamsLimitMax = 500;
+
+export const listAdminConnectorRequestsParamsOffsetDefault = 0;
+export const listAdminConnectorRequestsParamsOffsetMin = 0;
+
 export const ListAdminConnectorRequestsParams = zod.object({
   state: ConnectorRequestState.optional(),
   project_id: zod.int().min(1).optional(),
+  limit: zod
+    .int()
+    .min(1)
+    .max(listAdminConnectorRequestsParamsLimitMax)
+    .default(listAdminConnectorRequestsParamsLimitDefault),
+  offset: zod
+    .int()
+    .min(listAdminConnectorRequestsParamsOffsetMin)
+    .default(listAdminConnectorRequestsParamsOffsetDefault),
 });
 
 export type ListAdminConnectorRequestsParams = zod.input<

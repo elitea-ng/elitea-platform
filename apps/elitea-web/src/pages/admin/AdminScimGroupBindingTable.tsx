@@ -8,12 +8,7 @@
  * what it gave, not over what it found. Without that distinction on screen an
  * operator removes somebody from a group and expects them out of the project.
  *
- * ## Why this pages
- *
- * A screen that renders its first page and says nothing about the rest is a
- * screen on which a binding past that page cannot be found, edited or removed.
- * An operator who cannot find one authors a duplicate, and the unique group
- * name refuses it for a reason no screen explains.
+ * The editor draws the pager under this table.
  */
 import Button from "@mui/material/Button";
 import Chip from "@mui/material/Chip";
@@ -28,10 +23,7 @@ import Typography from "@mui/material/Typography";
 import { t } from "@/shared/i18n";
 
 import { useAdminWriteControl } from "./adminWriteAccess";
-import {
-  SCIM_GROUP_BINDING_PAGE_SIZE,
-  type AdminScimGroupBinding,
-} from "./api/adminScimGroupBindingsApi";
+import type { AdminScimGroupBinding } from "./api/adminScimGroupBindingsApi";
 
 /** The members cell. It names who the group granted and who it merely found. */
 function MemberSummary({
@@ -92,133 +84,80 @@ function projectLabel(binding: AdminScimGroupBinding): string {
 
 export interface AdminScimGroupBindingTableProps {
   readonly bindings: readonly AdminScimGroupBinding[];
-  readonly total: number;
-  readonly offset: number;
-  readonly hasMore: boolean;
-  readonly busy: boolean;
   readonly onEdit: (binding: AdminScimGroupBinding) => void;
   readonly onRemove: (binding: AdminScimGroupBinding) => void;
-  readonly onOffset: (offset: number) => void;
 }
 
 export function AdminScimGroupBindingTable({
   bindings,
-  total,
-  offset,
-  hasMore,
-  busy,
   onEdit,
   onRemove,
-  onOffset,
 }: AdminScimGroupBindingTableProps) {
   const viewOnly = useAdminWriteControl().disabled;
   if (bindings.length === 0) return null;
   return (
-    <>
-      <Table
-        size="small"
-        aria-label={t("pages.admin.scimGroups.table.label", "Group bindings")}
-      >
-        <TableHead>
-          <TableRow>
+    <Table
+      size="small"
+      aria-label={t("pages.admin.scimGroups.table.label", "Group bindings")}
+    >
+      <TableHead>
+        <TableRow>
+          <TableCell>
+            {t("pages.admin.scimGroups.table.group", "Group")}
+          </TableCell>
+          <TableCell>
+            {t("pages.admin.scimGroups.table.project", "Project")}
+          </TableCell>
+          <TableCell>
+            {t("pages.admin.scimGroups.table.role", "Role")}
+          </TableCell>
+          <TableCell>
+            {t("pages.admin.scimGroups.table.members", "Members")}
+          </TableCell>
+          <TableCell align="right">
+            {t("pages.admin.scimGroups.table.actions", "Actions")}
+          </TableCell>
+        </TableRow>
+      </TableHead>
+      <TableBody>
+        {bindings.map((binding) => (
+          <TableRow
+            key={binding.id}
+            data-testid={`admin-scim-group-binding-${binding.id}`}
+          >
+            <TableCell>{binding.display_name}</TableCell>
+            <TableCell>{projectLabel(binding)}</TableCell>
+            <TableCell>{binding.role_name}</TableCell>
             <TableCell>
-              {t("pages.admin.scimGroups.table.group", "Group")}
-            </TableCell>
-            <TableCell>
-              {t("pages.admin.scimGroups.table.project", "Project")}
-            </TableCell>
-            <TableCell>
-              {t("pages.admin.scimGroups.table.role", "Role")}
-            </TableCell>
-            <TableCell>
-              {t("pages.admin.scimGroups.table.members", "Members")}
+              <MemberSummary binding={binding} />
             </TableCell>
             <TableCell align="right">
-              {t("pages.admin.scimGroups.table.actions", "Actions")}
+              <Button
+          variant="elitea" color="tertiary"
+                size="small"
+                disabled={viewOnly}
+                onClick={() => {
+                  onEdit(binding);
+                }}
+                sx={{ textTransform: "none" }}
+              >
+                {t("pages.admin.scimGroups.table.edit", "Edit")}
+              </Button>
+              <Button
+          variant="elitea" color="alarm"
+                size="small"
+                disabled={viewOnly}
+                onClick={() => {
+                  onRemove(binding);
+                }}
+                sx={{ textTransform: "none" }}
+              >
+                {t("pages.admin.scimGroups.table.remove", "Remove")}
+              </Button>
             </TableCell>
           </TableRow>
-        </TableHead>
-        <TableBody>
-          {bindings.map((binding) => (
-            <TableRow
-              key={binding.id}
-              data-testid={`admin-scim-group-binding-${binding.id}`}
-            >
-              <TableCell>{binding.display_name}</TableCell>
-              <TableCell>{projectLabel(binding)}</TableCell>
-              <TableCell>{binding.role_name}</TableCell>
-              <TableCell>
-                <MemberSummary binding={binding} />
-              </TableCell>
-              <TableCell align="right">
-                <Button
-            variant="elitea" color="tertiary"
-                  size="small"
-                  disabled={viewOnly}
-                  onClick={() => {
-                    onEdit(binding);
-                  }}
-                  sx={{ textTransform: "none" }}
-                >
-                  {t("pages.admin.scimGroups.table.edit", "Edit")}
-                </Button>
-                <Button
-            variant="elitea" color="alarm"
-                  size="small"
-                  disabled={viewOnly}
-                  onClick={() => {
-                    onRemove(binding);
-                  }}
-                  sx={{ textTransform: "none" }}
-                >
-                  {t("pages.admin.scimGroups.table.remove", "Remove")}
-                </Button>
-              </TableCell>
-            </TableRow>
-          ))}
-        </TableBody>
-      </Table>
-
-      {total > bindings.length || offset > 0 ? (
-        <Stack
-          direction="row"
-          spacing={2}
-          sx={{ alignItems: "center" }}
-          data-testid="admin-scim-group-bindings-paging"
-        >
-          <Typography variant="bodySmall" color="text.secondary">
-            {t(
-              "pages.admin.scimGroups.paging.showing",
-              "Showing {{from}}–{{to}} of {{total}} bindings",
-              { from: offset + 1, to: offset + bindings.length, total },
-            )}
-          </Typography>
-          <Button
-            variant="elitea" color="tertiary"
-            size="small"
-            disabled={offset === 0 || busy}
-            onClick={() => {
-              onOffset(Math.max(0, offset - SCIM_GROUP_BINDING_PAGE_SIZE));
-            }}
-            sx={{ textTransform: "none" }}
-            data-testid="admin-scim-group-bindings-previous"
-          >
-            {t("pages.admin.scimGroups.paging.previous", "Previous")}
-          </Button>
-          <Button
-            variant="elitea" color="tertiary"
-            size="small"
-            disabled={!hasMore || busy}
-            onClick={() => {
-              onOffset(offset + SCIM_GROUP_BINDING_PAGE_SIZE);
-            }}
-            sx={{ textTransform: "none" }}
-            data-testid="admin-scim-group-bindings-next"
-          >
-            {t("pages.admin.scimGroups.paging.next", "Next")}
-          </Button>
-        </Stack>
-      ) : null}
-    </>
+        ))}
+      </TableBody>
+    </Table>
   );
 }
