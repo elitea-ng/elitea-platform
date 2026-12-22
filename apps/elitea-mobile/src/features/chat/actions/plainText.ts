@@ -7,7 +7,7 @@ export function markdownToPlainText(markdown: string): string {
   const kept: string[] = [];
   const keep = (text: string): string => {
     kept.push(text);
-    return `\u0000${kept.length - 1}\u0000`;
+    return `\uE000${kept.length - 1}\uE000`;
   };
   return markdown
     .replace(/```[^\n]*\n([\s\S]*?)```/g, (_match, code: string) => keep(code.replace(/\n$/, '')))
@@ -22,6 +22,6 @@ export function markdownToPlainText(markdown: string): string {
     .replace(/(?<!\w)__(?=\S)(.+?)(?<=\S)__(?!\w)/g, '$1')
     .replace(/(?<![\w*])\*(?=\S)([^*\n]+?)(?<=\S)\*(?![\w*])/g, '$1')
     .replace(/(?<![\w_])_(?=\S)([^_\n]+?)(?<=\S)_(?![\w_])/g, '$1')
-    .replace(/\u0000(\d+)\u0000/g, (_match, index: string) => kept[Number(index)] ?? '')
+    .replace(/\uE000(\d+)\uE000/g, (_match, index: string) => kept[Number(index)] ?? '')
     .trim();
 }
