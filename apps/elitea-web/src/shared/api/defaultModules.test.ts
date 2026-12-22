@@ -36,7 +36,7 @@ describe('reading the defaults', () => {
     },
   };
 
-  it('counts only a stored true; an absent key is off', () => {
+  it('counts a stored value; an absent key is off outside the chat core tools', () => {
     expect(isDefaultModuleOn(author, 'ask_user', 'chat')).toBe(true);
     expect(isDefaultModuleOn(author, 'ask_user', 'agent')).toBe(false);
     expect(isDefaultModuleOn(author, 'pyodide', 'chat')).toBe(false);
@@ -44,7 +44,16 @@ describe('reading the defaults', () => {
     // A value the old standalone switch stored does not switch the module on for new chats.
     expect(isDefaultModuleOn({ personalization: { default_internal_mcp_enabled: true } }, 'internal_mcp', 'chat')).toBe(false);
     expect(isDefaultModuleOn(undefined, 'ask_user', 'chat')).toBe(false);
-    expect(isDefaultModuleOn({ personalization: [] }, 'ask_user', 'chat')).toBe(false);
+  });
+
+  it.each(['ask_user', 'pyodide'])('%s is on for new chats until the person saves a value (issue 4109)', (tool) => {
+    const saved = (value: unknown) => ({ personalization: { [defaultModuleKey(tool, 'chat')]: value } });
+    expect(isDefaultModuleOn({}, tool, 'chat')).toBe(true);
+    expect(isDefaultModuleOn({ personalization: { persona: 'concise' } }, tool, 'chat')).toBe(true);
+    expect(isDefaultModuleOn(saved(true), tool, 'chat')).toBe(true);
+    expect(isDefaultModuleOn(saved(false), tool, 'chat')).toBe(false);
+    // A new agent starts with neither.
+    expect(isDefaultModuleOn({}, tool, 'agent')).toBe(false);
   });
 
   it('answers each surface’s modules, and none the section does not list', () => {

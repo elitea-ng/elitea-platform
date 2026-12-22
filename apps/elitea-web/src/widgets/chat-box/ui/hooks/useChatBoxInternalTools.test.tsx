@@ -132,7 +132,7 @@ describe('a tool the deployment cannot run (issue 3362)', () => {
 describe('a new chat inherits the Default Modules for chats (#3717)', () => {
   let personalization: Record<string, unknown> = {};
   beforeEach(() => {
-    personalization = { default_ask_user_enabled: true, default_agent_planner_enabled: true };
+    personalization = { default_ask_user_enabled: true, default_pyodide_enabled: false, default_agent_planner_enabled: true };
     server.use(http.get('/api/v2/social/author', () => HttpResponse.json({ ...getGetCurrentAuthorResponseMock(), personalization })));
   });
   const enabled = (result: { current: ReturnType<typeof useChatBoxInternalTools> }, key: string) =>
@@ -148,6 +148,43 @@ describe('a new chat inherits the Default Modules for chats (#3717)', () => {
     expect(edit).not.toHaveBeenCalled();
   });
 
+  it('has Ask User and Python sandbox on when the person never saved a default (issue 4109)', async () => {
+    personalization = {};
+    const { result } = await mount(newChat);
+    await waitFor(() => expect(enabled(result, 'ask_user')).toBe(true));
+    expect(enabled(result, 'pyodide')).toBe(true);
+    expect(await result.current.getInternalToolsForSend()).toEqual(['ask_user', 'pyodide']);
+  });
+
+  it('has neither when the person saved both off', async () => {
+    personalization = { default_ask_user_enabled: false, default_pyodide_enabled: false, default_planner_enabled: true };
+    const { result } = await mount(newChat);
+    await waitFor(() => expect(enabled(result, 'planner')).toBe(true));
+    expect(enabled(result, 'ask_user')).toBe(false);
+    expect(await result.current.getInternalToolsForSend()).toEqual(['planner']);
+  });
+
+  it('a send before the profile is read waits for it instead of sending an empty list', async () => {
+    personalization = {};
+    const read = deferred();
+    server.use(http.get('/api/v2/social/author', async () => {
+      await read.promise;
+      return HttpResponse.json({ ...getGetCurrentAuthorResponseMock(), personalization });
+    }));
+    const { result } = await mount(newChat);
+    expect(enabled(result, 'ask_user')).toBe(false);
+    const sending = result.current.getInternalToolsForSend();
+    read.resolve();
+    expect(await sending).toEqual(['ask_user', 'pyodide']);
+  });
+
+  it('sends what the menu shows when the profile cannot be read', async () => {
+    server.use(http.get('/api/v2/social/author', () => HttpResponse.json({ error: 'boom' }, { status: 500 })));
+    const { result } = await mount(newChat);
+    expect(await result.current.getInternalToolsForSend()).toEqual([]);
+    expect(enabled(result, 'ask_user')).toBe(false);
+  });
+
   it('keeps the person’s own choice in the new chat', async () => {
     const { result } = await mount(newChat);
     await waitFor(() => expect(enabled(result, 'ask_user')).toBe(true));
@@ -160,13 +197,14 @@ describe('a new chat inherits the Default Modules for chats (#3717)', () => {
     const { result, client } = await mount(newChat);
     await waitFor(() => expect(enabled(result, 'ask_user')).toBe(true));
     act(() => result.current.handleInternalToolChange('ask_user', false));
-    personalization = { default_planner_enabled: true };
+    personalization = { default_ask_user_enabled: false, default_pyodide_enabled: false, default_planner_enabled: true };
     await act(async () => { await client.invalidateQueries(); });
     await waitFor(() => expect(enabled(result, 'planner')).toBe(true));
     expect(enabled(result, 'ask_user')).toBe(false);
   });
 
-  it('leaves an existing conversation’s modules as they are', async () => {
+  it('leaves an existing conversation’s modules as they are, also when no default was ever saved', async () => {
+    personalization = {};
     const { result } = await mount(existing);
     await new Promise((resolve) => setTimeout(resolve, 50));
     expect(enabled(result, 'ask_user')).toBe(false);
