@@ -2,12 +2,17 @@ package tenant
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strconv"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/db/sqlcgen"
 	"github.com/jackc/pgx/v5"
 )
+
+// ErrProjectUnavailable is wrapped by the errors that say the project, or its
+// schema, is not there: a caller reading another project may treat it as absence.
+var ErrProjectUnavailable = errors.New("tenant: project unavailable")
 
 // Project identifies an already authorized project. Callers cannot provide a
 // database schema name.
@@ -56,10 +61,10 @@ func BindProject(ctx context.Context, tx pgx.Tx, project Project) error {
 		return fmt.Errorf("tenant: resolve project: %w", err)
 	}
 	if !resolved.ProjectExists {
-		return fmt.Errorf("tenant: project does not exist")
+		return fmt.Errorf("%w: the project does not exist", ErrProjectUnavailable)
 	}
 	if !resolved.SchemaExists {
-		return fmt.Errorf("tenant: schema %s does not exist", schema)
+		return fmt.Errorf("%w: schema %s does not exist", ErrProjectUnavailable, schema)
 	}
 
 	searchPath := pgx.Identifier{schema}.Sanitize()

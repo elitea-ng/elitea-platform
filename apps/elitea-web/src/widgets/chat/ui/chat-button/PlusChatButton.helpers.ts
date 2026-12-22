@@ -165,7 +165,9 @@ function toToolItems(
       return { key: tool.name, label: tool.title, checked: false, disabled: true, ...(tool.unavailableReason ? { reason: tool.unavailableReason } : {}) };
     }
     const isEnabled = enabledToolNames.includes(tool.name);
-    return { key: tool.name, label: tool.title, checked: isEnabled, onClick: () => onChange?.({ key: tool.name, value: !isEnabled }) };
+    // Issue 4335: there is no switch of its own for the Project Context builder; its row says where it is.
+    const secondary = tool.name === 'internal_mcp' ? t('widgets.chat.plusChatButton.builderIncludes', 'Includes the Skills builder and the Project Context builder') : undefined;
+    return { key: tool.name, label: tool.title, checked: isEnabled, ...(secondary !== undefined ? { secondary } : {}), onClick: () => onChange?.({ key: tool.name, value: !isEnabled }) };
   });
 }
 

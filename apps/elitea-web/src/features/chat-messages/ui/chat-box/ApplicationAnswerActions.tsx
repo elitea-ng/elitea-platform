@@ -54,6 +54,8 @@ interface ApplicationAnswerActionsState {
 interface ApplicationAnswerActionsHandlers {
   readonly onAutoSpeak?: (() => void) | undefined;
   readonly onCopy?: (() => void) | undefined;
+  /** "Copy as plain text" in the ⋯ menu (issue 4336); the Copy button copies the markdown. */
+  readonly onCopyText?: (() => void) | undefined;
   readonly onRegenerate?: (() => void) | undefined;
   readonly onDelete?: (() => void) | undefined;
   /** "Fork from here" (client contract 1.11); omitted, no row renders. */
@@ -117,8 +119,8 @@ interface MoreMenuProps {
 }
 
 function hasMoreRows({ state, handlers, memory, onInspect }: Pick<MoreMenuProps, 'state' | 'handlers' | 'memory' | 'onInspect'>): boolean {
-  const { onOpenAsDocument, onFork, onDelete } = handlers;
-  return Boolean(memory?.available) || Boolean(onOpenAsDocument && state.hasContent) || Boolean(onFork) || Boolean(onDelete) || Boolean(onInspect);
+  const { onOpenAsDocument, onFork, onDelete, onCopyText } = handlers;
+  return Boolean(onCopyText && state.hasContent) || Boolean(memory?.available) || Boolean(onOpenAsDocument && state.hasContent) || Boolean(onFork) || Boolean(onDelete) || Boolean(onInspect);
 }
 
 /** One menu row that runs `action` and closes the menu. */
@@ -134,7 +136,7 @@ function ActionRow({ icon, label, testId, disabled, action, close }: {
 }
 
 function MoreMenu({ state, handlers, memory, anchor, onAnchor, onInspect }: MoreMenuProps): ReactNode {
-  const { onOpenAsDocument, onFork, onDelete } = handlers;
+  const { onOpenAsDocument, onFork, onDelete, onCopyText } = handlers;
   if (!hasMoreRows({ state, handlers, memory, onInspect })) return null;
   const close = (): void => onAnchor(null);
   const label = t('features.chatMessages.replyActions.more', 'More actions');
@@ -160,6 +162,9 @@ function MoreMenu({ state, handlers, memory, anchor, onAnchor, onInspect }: More
           },
         }}
       >
+        {onCopyText && state.hasContent && (
+          <ActionRow icon={<ContentCopyIcon />} label={t('features.chatMessages.replyActions.copyText', 'Copy as plain text')} testId="answer-copy-text" disabled={state.isProcessing} action={onCopyText} close={close} />
+        )}
         {memory && <RememberMemoryMenuRow memory={memory} disabled={state.isProcessing} onDone={close} />}
         {onOpenAsDocument && state.hasContent && (
           <ActionRow icon={<ArticleOutlinedIcon />} label={openAsDocument} testId="answer-open-as-document" disabled={state.isProcessing} action={onOpenAsDocument} close={close} />

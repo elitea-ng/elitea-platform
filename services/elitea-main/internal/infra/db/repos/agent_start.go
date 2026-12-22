@@ -760,6 +760,7 @@ func (repository *CurrentAgentStartRepository) resolveCatalogueApplicationSource
 		return nil, nil, agentexecutionapp.ErrUnsupportedCurrentAgentStart
 	}
 	var versionDetails, sourceVersionDetails json.RawMessage
+	var publisher cataloguePublisher
 	err := repository.projects.WithinProjectTx(
 		ctx,
 		int64(repository.catalogueProjectID),
@@ -837,11 +838,30 @@ func (repository *CurrentAgentStartRepository) resolveCatalogueApplicationSource
 				return fmt.Errorf("materialize catalogue nested skills: %w", materializeErr)
 			}
 			versionDetails = materialized
-			return nil
+			// #3757: where the twin came from, for the skills it holds none of.
+			var originErr error
+			publisher, originErr = cataloguePublisherOf(ctx, tx, reference.applicationID, reference.versionID)
+			return originErr
 		},
 	)
 	if err != nil {
 		return nil, nil, err
+	}
+	// #3757: the twin holds no skills; the publisher's clone does. Read in its
+	// own transaction, after the catalogue one has closed.
+	skills, err := repository.readCataloguePublishedSkills(ctx, publisher)
+	if err != nil {
+		return nil, nil, err
+	}
+	if skills != nil {
+		if versionDetails, err = setVersionSkills(versionDetails, skills); err != nil {
+			return nil, nil, err
+		}
+		// The captured source holds them too, so a replay sees the same document. The flag in them is
+		// only ever read by the freeze of THIS run's runtime copy; it is never an authority taken from a store.
+		if sourceVersionDetails, err = setVersionSkills(sourceVersionDetails, skills); err != nil {
+			return nil, nil, err
+		}
 	}
 	return versionDetails, sourceVersionDetails, nil
 }

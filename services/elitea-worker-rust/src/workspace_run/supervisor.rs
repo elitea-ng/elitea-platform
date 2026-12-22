@@ -370,8 +370,14 @@ impl SupervisorSandbox {
                         }
                         pending.extend_from_slice(&chunk);
                     }
-                    // The runner ended mid-turn.
-                    Output::Exit { .. } => return Err(SandboxRunError::Unavailable),
+                    // The runner ended mid-turn, or could not open its session
+                    // at this first request: its exit says which (a stable
+                    // `runner.*` code), a clean exit is just "gone".
+                    Output::Exit { code, failure } => {
+                        return Err(exit_error(&self.wire.name, code, &failure)
+                            .err()
+                            .unwrap_or(SandboxRunError::Unavailable));
+                    }
                 }
             }
         };

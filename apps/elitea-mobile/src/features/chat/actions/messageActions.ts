@@ -16,7 +16,7 @@ import type { ChatMessage } from '@/features/chat/messageModel';
  *   question or an answer: persisted, not streaming, not waiting for the user.
  */
 
-export type MessageActionKey = 'copy' | 'copy_code' | 'share' | 'read_aloud' | 'like' | 'dislike' | 'regenerate' | 'fork';
+export type MessageActionKey = 'copy' | 'copy_text' | 'copy_code' | 'share' | 'read_aloud' | 'like' | 'dislike' | 'regenerate' | 'fork';
 
 export interface CodeBlock {
   /** The fence's info string (`python`), or null. */
@@ -89,6 +89,7 @@ export function planActions(message: Pick<ChatMessage, 'role' | 'text' | 'uuid' 
   const actions: MessageActionKey[] = [];
   if (hasText && context.shareOut) {
     actions.push('copy');
+    if (message.role === 'assistant') actions.push('copy_text');
     if (blocks.length > 0) actions.push('copy_code');
     actions.push('share');
   }

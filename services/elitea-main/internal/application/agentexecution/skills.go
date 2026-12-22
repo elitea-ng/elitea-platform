@@ -142,7 +142,7 @@ func projectApplicationSkills(
 		}
 		referenced := make(map[string]struct{}, len(instructionSkills))
 		for _, skill := range instructionSkills {
-			referenced[currentSkillIdentity(skill["skill_id"])] = struct{}{}
+			referenced[currentAttachedSkillKey(skill)] = struct{}{}
 		}
 		for _, skill := range attached {
 			name, nameOK := skill["name"].(string)
@@ -151,7 +151,7 @@ func projectApplicationSkills(
 				continue
 			}
 			description, _ := skill["description"].(string)
-			if _, ok := referenced[currentSkillIdentity(skill["skill_id"])]; ok {
+			if _, ok := referenced[currentAttachedSkillKey(skill)]; ok {
 				description = strings.TrimSpace(strings.TrimSpace(description) + " " + currentInstructionReferencedSkillHint)
 			}
 			disclosable = append(disclosable, currentSkillAuthorityProjection(map[string]any{
@@ -379,4 +379,13 @@ func currentInvokedSkillProjection(skill map[string]any) map[string]any {
 		"icon_meta":        skill["icon_meta"],
 		"instructions":     skill["instructions"],
 	}, skill)
+}
+
+// currentAttachedSkillKey names an attached skill: its frozen id when it has one
+// (a skill taken from a publisher has no skill id, only its own id), else its skill id.
+func currentAttachedSkillKey(skill map[string]any) string {
+	if id, ok := skill["id"].(string); ok && id != "" {
+		return id
+	}
+	return currentSkillIdentity(skill["skill_id"])
 }

@@ -98,7 +98,7 @@ export const INTERNAL_TOOLS_LIST: readonly InternalToolDescriptor[] = [
     title: 'Agent & Pipeline Builder',
     icon: 'McpIcon',
     infoTooltip: {
-      text: `Enable unified ${productName()} MCP & Builder tools to search, inspect, propose, and manage agents, pipelines, toolkits, MCPs, skills, and project context directly from conversations.`,
+      text: `Enable unified ${productName()} MCP & Builder tools to search, inspect, propose, and manage agents, pipelines, toolkits, MCPs, skills, and project context directly from conversations. It includes the Skills builder and the Project Context builder.`,
     },
   },
   {
