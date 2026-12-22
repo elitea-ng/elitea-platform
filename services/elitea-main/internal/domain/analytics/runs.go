@@ -50,8 +50,13 @@ type UsageFigures struct {
 	// setting can be seen; they are not added to TotalTokens again. A call
 	// whose provider reports no count adds 0.
 	ReasoningTokens int64 `json:"reasoning_tokens"`
-	TotalTokens     int64 `json:"total_tokens"`
-	Errors          int64 `json:"errors"`
+	// CacheReadTokens and CacheWriteTokens are the prompt tokens the provider
+	// read from and wrote to its cache (shared migration 0139). They are a
+	// PART of PromptTokens, not an addition to it.
+	CacheReadTokens  int64 `json:"cache_read_tokens"`
+	CacheWriteTokens int64 `json:"cache_write_tokens"`
+	TotalTokens      int64 `json:"total_tokens"`
+	Errors           int64 `json:"errors"`
 	// AvgDurationMS is the mean gateway latency of the calls.
 	AvgDurationMS float64 `json:"avg_duration_ms"`
 	// UnpricedCalls is how many calls the catalogue does not price. A large
@@ -73,6 +78,9 @@ type ModelFigures struct {
 	Provider string `json:"provider"`
 	Model    string `json:"model"`
 	UsageFigures
+	// Settlement is the billed cost of the row. Only the rows of an evaluation
+	// run have it.
+	Settlement *EvaluationSettlement `json:"settlement,omitempty"`
 }
 
 // UserFigures is one caller inside a run. Email and Name are empty when the
@@ -82,6 +90,42 @@ type UserFigures struct {
 	Email  string `json:"email"`
 	Name   string `json:"name,omitempty"`
 	UsageFigures
+	// Settlement is the billed cost of the row, as on ModelFigures.
+	Settlement *EvaluationSettlement `json:"settlement,omitempty"`
+}
+
+// EvaluationToolFigures is one tool of an evaluation run, from the recorded
+// steps of its case runs (issue 4144).
+type EvaluationToolFigures struct {
+	ToolName    string `json:"tool_name"`
+	ToolkitID   string `json:"toolkit_id,omitempty"`
+	ToolkitName string `json:"toolkit_name,omitempty"`
+	Calls       int64  `json:"calls"`
+	// Users is the number of people the calls were made for.
+	Users         int64   `json:"users"`
+	Errors        int64   `json:"errors"`
+	AvgDurationMS float64 `json:"avg_duration_ms"`
+}
+
+// EvaluationEventFigures is one kind of work of an evaluation run.
+type EvaluationEventFigures struct {
+	// EventType is agent_model_call or judge_model_call, counted in the gateway
+	// request log, or tool_call, retrieval or delegation, counted in the
+	// recorded steps.
+	EventType string `json:"event_type"`
+	Total     int64  `json:"total"`
+	Errors    int64  `json:"errors"`
+	// ErrorRate is a percentage with one decimal.
+	ErrorRate     float64 `json:"error_rate"`
+	AvgDurationMS float64 `json:"avg_duration_ms"`
+}
+
+// EvaluationStepCoverage says how much of a run the recorded steps cover. A
+// case run without recorded steps is not a case run without tools: its steps
+// were not recorded, or their retention time is over.
+type EvaluationStepCoverage struct {
+	CaseRuns     int64 `json:"case_runs"`
+	RecordedRuns int64 `json:"recorded_runs"`
 }
 
 // ExecutionAnalytics is one runtime execution's totals (legacy issues 6667
@@ -158,9 +202,20 @@ type EvaluationRunAnalytics struct {
 	JudgeSettlement *EvaluationSettlement `json:"judge_settlement,omitempty"`
 	// ByCaseTruncated is true when ByCase was cut to its cap. The roles and
 	// the total still cover every case.
-	ByCaseTruncated bool             `json:"by_case_truncated,omitempty"`
-	ByModel         []ModelFigures   `json:"by_model,omitempty"`
-	ByErrorCode     []ErrorCodeCount `json:"by_error_code,omitempty"`
+	ByCaseTruncated bool `json:"by_case_truncated,omitempty"`
+	// ByModel and ByUser cover every call of the run, the calls that name no
+	// model or no user included, so each adds up to Totals.
+	ByModel     []ModelFigures   `json:"by_model,omitempty"`
+	ByUser      []UserFigures    `json:"by_user,omitempty"`
+	ByErrorCode []ErrorCodeCount `json:"by_error_code,omitempty"`
+
+	// StepCoverage is absent when the run executed no case as an agent run, or
+	// this database records no steps: Tools is then absent too. Both can be
+	// present when Available is false, because they do not read the request log.
+	StepCoverage *EvaluationStepCoverage `json:"step_coverage,omitempty"`
+	Tools        []EvaluationToolFigures `json:"tools,omitempty"`
+	// Health is one row per kind of work the run did.
+	Health []EvaluationEventFigures `json:"health,omitempty"`
 }
 
 // AutomatedActivity is one unattended trigger origin's share of a window

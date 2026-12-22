@@ -250,6 +250,8 @@ const figuresColumns = `count(*) FILTER (WHERE NOT is_tool)::bigint,
        coalesce(sum(prompt_tokens) FILTER (WHERE NOT is_tool), 0)::bigint,
        coalesce(sum(completion_tokens) FILTER (WHERE NOT is_tool), 0)::bigint,
        coalesce(sum(reasoning_tokens) FILTER (WHERE NOT is_tool), 0)::bigint,
+       coalesce(sum(cache_read_tokens) FILTER (WHERE NOT is_tool), 0)::bigint,
+       coalesce(sum(cache_write_tokens) FILTER (WHERE NOT is_tool), 0)::bigint,
        count(*) FILTER (WHERE NOT is_tool AND ` + errorPredicate + `)::bigint,
        coalesce(avg(duration_ms) FILTER (WHERE NOT is_tool), 0)::double precision,
        count(*) FILTER (WHERE NOT is_tool AND (in_rate IS NOT NULL OR out_rate IS NOT NULL))::bigint,
@@ -322,7 +324,7 @@ func figuresTargets(figures *analytics.UsageFigures) ([]any, func()) {
 	var inCost, outCost, totalCost, toolCost string
 	targets := []any{
 		&figures.LLMCalls, &figures.PromptTokens, &figures.CompletionTokens,
-		&figures.ReasoningTokens, &figures.Errors, &figures.AvgDurationMS, &pricedCalls,
+		&figures.ReasoningTokens, &figures.CacheReadTokens, &figures.CacheWriteTokens, &figures.Errors, &figures.AvgDurationMS, &pricedCalls,
 		&inCost, &outCost, &totalCost, &figures.ToolCalls, &toolCost,
 	}
 	return targets, func() {
@@ -348,6 +350,33 @@ func figuresTargets(figures *analytics.UsageFigures) ([]any, func()) {
 // person's work, so the cap is a backstop.
 const runRowsLimit = 100
 
+// rowCover says which rows a per-model or per-user list holds.
+type rowCover bool
+
+const (
+	// namedRows leaves out the calls that name no model or no user, and stops
+	// at runRowsLimit.
+	namedRows rowCover = false
+	// allRows keeps every call, so the list adds up to the totals.
+	allRows rowCover = true
+)
+
+func (cover rowCover) filter(named string) string {
+	if cover == allRows {
+		return ""
+	}
+	return `
+WHERE ` + named
+}
+
+func (cover rowCover) limit() string {
+	if cover == allRows {
+		return ""
+	}
+	return `
+LIMIT ` + strconv.Itoa(runRowsLimit)
+}
+
 // evaluationCaseRowsLimit caps an evaluation run's per-case list. A dataset
 // can hold many cases, so the cap is wider than runRowsLimit, and a cut is
 // reported (ByCaseTruncated) rather than implied.
@@ -364,14 +393,12 @@ SELECT `+figuresColumns+` FROM calls`, args...).Scan(targets...); err != nil {
 	return figures, nil
 }
 
-func scopeByModel(ctx context.Context, q analyticsQuerier, sources figuresSources, scope string, args ...any) ([]analytics.ModelFigures, error) {
+func scopeByModel(ctx context.Context, q analyticsQuerier, sources figuresSources, cover rowCover, scope string, args ...any) ([]analytics.ModelFigures, error) {
 	rows, err := q.Query(ctx, figuresSource(sources, scope)+`
 SELECT provider, model, `+figuresColumns+`
-FROM calls
-WHERE model <> ''
+FROM calls`+cover.filter(`model <> ''`)+`
 GROUP BY provider, model
-ORDER BY count(*) DESC, model ASC, provider ASC
-LIMIT `+strconv.Itoa(runRowsLimit), args...)
+ORDER BY count(*) DESC, model ASC, provider ASC`+cover.limit(), args...)
 	if err != nil {
 		return nil, fmt.Errorf("analytics: run models: %w", err)
 	}
@@ -389,51 +416,50 @@ LIMIT `+strconv.Itoa(runRowsLimit), args...)
 	return out, rows.Err()
 }
 
-func scopeByUser(ctx context.Context, q analyticsQuerier, sources figuresSources, scope string, args ...any) ([]analytics.UserFigures, error) {
+func scopeByUser(ctx context.Context, q analyticsQuerier, sources figuresSources, cover rowCover, scope string, args ...any) ([]analytics.UserFigures, error) {
 	rows, err := q.Query(ctx, figuresSource(sources, scope)+`
-SELECT user_id, `+figuresColumns+`
-FROM calls
-WHERE user_id IS NOT NULL
+SELECT coalesce(user_id::text, ''), `+figuresColumns+`
+FROM calls`+cover.filter(`user_id IS NOT NULL`)+`
 GROUP BY user_id
-ORDER BY count(*) DESC, user_id ASC
-LIMIT `+strconv.Itoa(runRowsLimit), args...)
+ORDER BY count(*) DESC, user_id ASC`+cover.limit(), args...)
 	if err != nil {
 		return nil, fmt.Errorf("analytics: run users: %w", err)
 	}
+	defer rows.Close()
 	out := make([]analytics.UserFigures, 0)
-	ids := make([]int64, 0)
 	for rows.Next() {
-		var (
-			row    analytics.UserFigures
-			userID int64
-		)
+		var row analytics.UserFigures
 		targets, fold := figuresTargets(&row.UsageFigures)
-		if err := rows.Scan(append([]any{&userID}, targets...)...); err != nil {
-			rows.Close()
+		if err := rows.Scan(append([]any{&row.UserID}, targets...)...); err != nil {
 			return nil, fmt.Errorf("analytics: run users scan: %w", err)
 		}
 		fold()
-		row.UserID = strconv.FormatInt(userID, 10)
 		out = append(out, row)
-		ids = append(ids, userID)
 	}
-	rows.Close()
-	if err := rows.Err(); err != nil {
-		return nil, err
+	return out, rows.Err()
+}
+
+// nameUsers puts the e-mail address and the name on the rows that name a user.
+func nameUsers(ctx context.Context, q analyticsQuerier, users []analytics.UserFigures) error {
+	ids := make([]int64, 0, len(users))
+	for _, user := range users {
+		if id, err := strconv.ParseInt(user.UserID, 10, 64); err == nil {
+			ids = append(ids, id)
+		}
 	}
-	if len(out) == 0 {
-		return out, nil
+	if len(ids) == 0 {
+		return nil
 	}
 	identities, err := userIdentities(ctx, q, ids)
 	if err != nil {
-		return nil, err
+		return err
 	}
-	for i := range out {
-		if identity, ok := identities[out[i].UserID]; ok {
-			out[i].Email, out[i].Name = identity.email, identity.name
+	for i := range users {
+		if identity, ok := identities[users[i].UserID]; ok {
+			users[i].Email, users[i].Name = identity.email, identity.name
 		}
 	}
-	return out, nil
+	return nil
 }
 
 func scopeByErrorCode(ctx context.Context, q analyticsQuerier, scope string, args ...any) ([]analytics.ErrorCodeCount, error) {
@@ -586,10 +612,13 @@ func (r *AnalyticsRepo) GetExecutionAnalytics(ctx context.Context, projectIDRaw,
 	result.Available = true
 	result.Totals = &totals
 
-	if result.ByModel, err = scopeByModel(ctx, tx, sources, scope, args...); err != nil {
+	if result.ByModel, err = scopeByModel(ctx, tx, sources, namedRows, scope, args...); err != nil {
 		return analytics.ExecutionAnalytics{}, err
 	}
-	if result.ByUser, err = scopeByUser(ctx, tx, sources, scope, args...); err != nil {
+	if result.ByUser, err = scopeByUser(ctx, tx, sources, namedRows, scope, args...); err != nil {
+		return analytics.ExecutionAnalytics{}, err
+	}
+	if err := nameUsers(ctx, tx, result.ByUser); err != nil {
 		return analytics.ExecutionAnalytics{}, err
 	}
 	if result.ByErrorCode, err = scopeByErrorCode(ctx, tx, scope, args...); err != nil {
@@ -820,6 +849,16 @@ WHERE id = $1`, run).Scan(&result.ApplicationID, &result.ApplicationVersionID, &
 		return analytics.EvaluationRunAnalytics{}, fmt.Errorf("analytics: evaluation run lookup: %w", err)
 	}
 
+	scope, caseRunSources, err := evaluationScopeFor(ctx, tx, schema, run)
+	if err != nil {
+		return analytics.EvaluationRunAnalytics{}, err
+	}
+	// The steps do not come from the request log, so they are read before the
+	// checks of what the log can answer.
+	if err := evaluationSteps(ctx, tx, id, schema, run, caseRunSources, &result); err != nil {
+		return analytics.EvaluationRunAnalytics{}, err
+	}
+
 	// The orchestrator began signing its calls in the release that ran shared
 	// 0140. A run created before that has no attributed call at all.
 	boundary, err := migrationAppliedAt(ctx, tx, triggerOriginMigration)
@@ -846,10 +885,6 @@ WHERE id = $1`, run).Scan(&result.ApplicationID, &result.ApplicationVersionID, &
 	sources := figuresSources{prices: prices}
 	prefix := "eval:" + result.RunID + ":"
 	args := []any{id, likePrefix(prefix), result.CreatedAt, result.FinishedAt}
-	scope, caseRunSources, err := evaluationScopeFor(ctx, tx, schema, run)
-	if err != nil {
-		return analytics.EvaluationRunAnalytics{}, err
-	}
 	totals, err := scopeTotals(ctx, tx, sources, scope, args...)
 	if err != nil {
 		return analytics.EvaluationRunAnalytics{}, err
@@ -887,9 +922,17 @@ WHERE id = $1`, run).Scan(&result.ApplicationID, &result.ApplicationVersionID, &
 		return analytics.EvaluationRunAnalytics{}, err
 	}
 	attachSettlement(&result, detail)
-	if result.ByModel, err = scopeByModel(ctx, tx, sources, scope, args...); err != nil {
+	if result.ByModel, err = scopeByModel(ctx, tx, sources, allRows, scope, args...); err != nil {
 		return analytics.EvaluationRunAnalytics{}, err
 	}
+	if result.ByUser, err = scopeByUser(ctx, tx, sources, allRows, scope, args...); err != nil {
+		return analytics.EvaluationRunAnalytics{}, err
+	}
+	attachSplits(&result, detail)
+	if err := nameUsers(ctx, tx, result.ByUser); err != nil {
+		return analytics.EvaluationRunAnalytics{}, err
+	}
+	result.Health = append(modelCallHealth(agent, judge), result.Health...)
 	if result.ByErrorCode, err = scopeByErrorCode(ctx, tx, scope, args...); err != nil {
 		return analytics.EvaluationRunAnalytics{}, err
 	}

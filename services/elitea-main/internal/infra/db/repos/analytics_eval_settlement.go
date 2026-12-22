@@ -1,8 +1,11 @@
 package repos
 
 import (
+	"cmp"
 	"context"
 	"fmt"
+	"maps"
+	"slices"
 	"time"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/analytics"
@@ -48,7 +51,7 @@ func evaluationSettlement(
 
 func settlementCalls(ctx context.Context, q analyticsQuerier, ids string, prices bool, args ...any) ([]analytics.EvaluationCall, error) {
 	rows, err := q.Query(ctx, figuresSource(figuresSources{prices: prices}, ids+lifetimeOnLog+inferenceRouteOnLog)+`
-SELECT execution_id, provider, model, prompt_tokens, completion_tokens, `+errorPredicate+`,
+SELECT execution_id, provider, model, coalesce(user_id::text, ''), prompt_tokens, completion_tokens, `+errorPredicate+`,
        in_rate IS NULL AND out_rate IS NULL,
        coalesce(prompt_tokens::numeric * in_rate + completion_tokens::numeric * out_rate = 0, false)
 FROM calls
@@ -60,7 +63,7 @@ ORDER BY occurred_at, id`, args...)
 	var out []analytics.EvaluationCall
 	for rows.Next() {
 		var call analytics.EvaluationCall
-		if err := rows.Scan(&call.ExecutionID, &call.Provider, &call.Model, &call.PromptTokens, &call.CompletionTokens,
+		if err := rows.Scan(&call.ExecutionID, &call.Provider, &call.Model, &call.UserID, &call.PromptTokens, &call.CompletionTokens,
 			&call.Failed, &call.Unpriced, &call.Free); err != nil {
 			return nil, fmt.Errorf("analytics: settlement calls scan: %w", err)
 		}
@@ -82,7 +85,7 @@ func settlementBills(ctx context.Context, q analyticsQuerier, ids string, args .
   AND l.operation = 'llm'`
 	}
 	rows, err := q.Query(ctx, `
-SELECT l.execution_id, l.provider, l.model, l.prompt_tokens, l.completion_tokens, (l.cost_usd * 1000000000)::bigint
+SELECT l.execution_id, l.provider, l.model, coalesce(l.user_id::text, ''), l.prompt_tokens, l.completion_tokens, (l.cost_usd * 1000000000)::bigint
 FROM gateway.llm_usage_events AS l
 WHERE l.project_id = $1 AND `+ids+lifetimeOnLog+modelCalls+`
 ORDER BY l.occurred_at, l.event_id`, args...)
@@ -93,7 +96,7 @@ ORDER BY l.occurred_at, l.event_id`, args...)
 	var out []analytics.EvaluationBill
 	for rows.Next() {
 		var row analytics.EvaluationBill
-		if err := rows.Scan(&row.ExecutionID, &row.Provider, &row.Model, &row.PromptTokens, &row.CompletionTokens,
+		if err := rows.Scan(&row.ExecutionID, &row.Provider, &row.Model, &row.UserID, &row.PromptTokens, &row.CompletionTokens,
 			&row.NanoUSD); err != nil {
 			return nil, fmt.Errorf("analytics: settlement ledger scan: %w", err)
 		}
@@ -172,5 +175,45 @@ func attachSettlement(result *analytics.EvaluationRunAnalytics, detail analytics
 			continue
 		}
 		row.AgentSettlement, row.JudgeSettlement, row.ByAgent = &entry.Agent, &entry.Judge, entry.ByAgent
+	}
+}
+
+// attachSplits puts the billed cost on the rows by model and by user, and adds
+// a row for a ledger row that names a model or a user no logged call has: it is
+// part of the run's cost, so without it the tables would not add up. It runs
+// before the names of the users are read.
+func attachSplits(result *analytics.EvaluationRunAnalytics, detail analytics.EvaluationDetail) {
+	models := map[analytics.ModelRef]bool{}
+	for index := range result.ByModel {
+		row := &result.ByModel[index]
+		ref := analytics.ModelRef{Provider: row.Provider, Model: row.Model}
+		models[ref] = true
+		if entry, found := detail.ByModel[ref]; found {
+			row.Settlement = &entry
+		}
+	}
+	refs := slices.SortedFunc(maps.Keys(detail.ByModel), func(a, b analytics.ModelRef) int {
+		return cmp.Or(cmp.Compare(a.Model, b.Model), cmp.Compare(a.Provider, b.Provider))
+	})
+	for _, ref := range refs {
+		if !models[ref] {
+			entry := detail.ByModel[ref]
+			result.ByModel = append(result.ByModel, analytics.ModelFigures{Provider: ref.Provider, Model: ref.Model, Settlement: &entry})
+		}
+	}
+
+	users := map[string]bool{}
+	for index := range result.ByUser {
+		row := &result.ByUser[index]
+		users[row.UserID] = true
+		if entry, found := detail.ByUser[row.UserID]; found {
+			row.Settlement = &entry
+		}
+	}
+	for _, id := range slices.Sorted(maps.Keys(detail.ByUser)) {
+		if !users[id] {
+			entry := detail.ByUser[id]
+			result.ByUser = append(result.ByUser, analytics.UserFigures{UserID: id, Settlement: &entry})
+		}
 	}
 }
