@@ -4,7 +4,7 @@ import { useMemo, useState, type ReactNode } from 'react';
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { screen } from '@testing-library/react';
+import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { HttpResponse, http } from 'msw';
 
@@ -48,6 +48,15 @@ function Harness(): ReactNode {
 }
 
 describe('RunCapsSection', () => {
+  it('is a region named by its h3 heading, with the tier line as its description', async () => {
+    renderWithQueryAndTheme(<Harness />);
+    const region = screen.getByRole('region', { name: 'Run caps' });
+    expect(region).toBe(screen.getByTestId('agent-meta-run-caps'));
+    expect(within(region).getByRole('heading', { name: 'Run caps', level: 3 })).toBeInTheDocument();
+    expect(await within(region).findByText(/risk tier, medium/)).toBe(screen.getByTestId('agent-meta-run-caps-tier'));
+    expect(region).toHaveAccessibleDescription(/risk tier, medium/);
+  });
+
   it('names the tier and shows its caps as placeholders', async () => {
     renderWithQueryAndTheme(<Harness />);
     expect(await screen.findByText(/risk tier, medium/)).toBeInTheDocument();

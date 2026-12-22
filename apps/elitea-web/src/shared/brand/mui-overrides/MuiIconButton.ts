@@ -32,8 +32,9 @@ export const MuiIconButton: EliteaComponents['MuiIconButton'] = {
   variants: [
     {
       props: { color: 'primary' },
+      // The label reads role.onPrimary, as MuiButton's brand-filled variants do.
       style: ({ theme }) => ({
-        color: theme.vars.palette.text.button.primary,
+        color: theme.vars.palette.role.onPrimary,
         background: theme.vars.palette.background.button.primary.default,
         '&:hover': { background: theme.vars.palette.background.button.primary.hover },
         '&:active': { background: theme.vars.palette.background.button.primary.pressed },

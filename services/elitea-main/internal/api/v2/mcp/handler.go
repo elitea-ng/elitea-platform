@@ -303,6 +303,10 @@ func WithToolkitArgumentSchemas(source ToolkitArgumentSchemaSource) Option {
 func WithInternalToolkitHandler(handler *toolkitsapi.Handler) Option {
 	return func(mcpHandler *Handler) {
 		mcpHandler.internalToolkits = newHandlerInternalToolkitExecutor(handler)
+		// The builder reads a version's toolkits as the REST route does.
+		if executor, ok := mcpHandler.internalApplications.(*postgresInternalApplicationExecutor); ok && handler != nil {
+			executor.applications.WithToolkitSettingsExporter(handler)
+		}
 	}
 }
 
