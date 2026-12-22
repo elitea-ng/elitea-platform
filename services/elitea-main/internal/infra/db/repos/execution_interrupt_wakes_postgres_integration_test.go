@@ -103,10 +103,16 @@ func newWakeHarness(t *testing.T) *wakeHarness {
 // response row carrying fanout_parked_v1.
 func (w *wakeHarness) parkable(responseID string) {
 	w.t.Helper()
-	executionID := w.executions[responseID]
 	// A parked execution ran under a claim: the closer of record when its
 	// wake fails.
 	w.bindLiveClaim(responseID)
+	w.parkClaimed(responseID)
+}
+
+// parkClaimed is parkable for a response whose execution has its claim.
+func (w *wakeHarness) parkClaimed(responseID string) {
+	w.t.Helper()
+	executionID := w.executions[responseID]
 	var generation string
 	if err := w.pool.QueryRow(w.t.Context(), `SELECT gen_random_uuid()::text`).Scan(&generation); err != nil {
 		w.t.Fatal(err)

@@ -1,9 +1,12 @@
 package repos
 
 import (
+	"context"
 	"errors"
+	"log/slog"
 	"strings"
 	"testing"
+	"time"
 
 	"google.golang.org/protobuf/proto"
 
@@ -61,14 +64,6 @@ func (f *turnFixture) scan(into any, query string, args ...any) {
 func (f *turnFixture) answeredLater() {
 	f.t.Helper()
 	f.exec(`UPDATE p_1.chat_message_group SET is_streaming = FALSE WHERE uuid = $1::uuid`, f.newResponse())
-}
-
-// parkAnswer makes the answer one that waits for its cards.
-func (f *turnFixture) parkAnswer() {
-	f.t.Helper()
-	f.exec(`UPDATE p_1.chat_message_group SET is_streaming = FALSE, meta = meta || jsonb_build_object('thread_id', 'thread-1',
-'fanout_parked_v1', '{"decision_revision_seen":0,"pending":[],"schema":"elitea.pipeline.fanout-parked.v1"}'::jsonb)
-WHERE uuid = $1::uuid`, f.response)
 }
 
 func (f *turnFixture) uuid() (id string) {
@@ -259,6 +254,19 @@ func TestANewTurnAndAnotherWriterOfTheEarlierAnswerBothFinish(t *testing.T) {
 	})
 }
 
+// claimedWakes serves wakes that are claimed before the overlap, so the sweep
+// goes straight to the admission.
+type claimedWakes struct {
+	*ExecutionInterruptRepository
+	targets []agentexecutionapp.FanoutWakeTarget
+}
+
+func (claimedWakes) CloseStrandedCards(context.Context) (int, error) { return 0, nil }
+
+func (c claimedWakes) ClaimFanoutWakes(context.Context, int, time.Duration, int) ([]agentexecutionapp.FanoutWakeTarget, error) {
+	return c.targets, nil
+}
+
 // A regenerate, a continuation and a fan-out wake write on the answer itself.
 // A delete that is first removes the answer, so each of them is refused.
 func TestATurnOnAnAnswerThatADeleteRemovesIsRefused(t *testing.T) {
@@ -266,24 +274,32 @@ func TestATurnOnAnAnswerThatADeleteRemovesIsRefused(t *testing.T) {
 		prepare func(*turnFixture)
 		admit   func(*turnFixture) error
 	}{
-		"regenerate": {(*turnFixture).parkAnswer, (*turnFixture).regenerate},
+		"regenerate": {func(f *turnFixture) { f.parkClaimed(f.response) }, (*turnFixture).regenerate},
 		"continue": {func(f *turnFixture) {
 			f.exec(`UPDATE p_1.chat_message_group SET is_streaming = FALSE, meta = meta ||
 '{"output_limit_reached":true,"output_limit_sequence":3,"thread_id":"thread-1"}'::jsonb WHERE uuid = $1::uuid`, f.response)
 		}, (*turnFixture).continueCutAnswer},
 		"wake": {func(f *turnFixture) {
-			f.parkAnswer()
+			f.parkClaimed(f.response)
 			if _, err := f.park(f.response, 0); err != nil {
 				f.t.Fatal(err)
 			}
-			f.raise(f.response, "fanout-interrupt-card-v1.map-ask-user.json")
 			if err := f.decision(f.key, cardDecisions[0])(); err != nil {
+				f.t.Fatal(err)
+			}
+			targets, err := f.repo.ClaimFanoutWakes(f.t.Context(), 1, time.Minute, 5)
+			if err != nil || len(targets) != 1 {
+				f.t.Fatalf("claimed wakes = %d, %v", len(targets), err)
+			}
+			f.admitter, err = agentexecutionapp.NewFanoutWakeAdmitter(claimedWakes{f.repo, targets}, f.admissions,
+				slog.New(slog.NewTextHandler(f.logs, nil)))
+			if err != nil {
 				f.t.Fatal(err)
 			}
 		}, func(f *turnFixture) error {
 			admitted, err := f.admitter.Sweep(f.t.Context())
 			if err == nil && admitted == 0 {
-				err = agentexecutionapp.ErrUnsupportedCurrentAgentStart
+				err = agentexecutionapp.ErrFanoutWakeTargetGone
 			}
 			return err
 		}},
@@ -297,8 +313,10 @@ func TestATurnOnAnAnswerThatADeleteRemovesIsRefused(t *testing.T) {
 			if deleteErr != nil || turnErr == nil || strings.Contains(turnErr.Error(), "deadlock") {
 				t.Fatalf("delete = %v, turn = %v", deleteErr, turnErr)
 			}
-			if strings.Contains(f.logs.String(), "deadlock") {
-				t.Fatalf("the admission deadlocked: %s", f.logs.String())
+			// The wake admitter logs a database error with a fixed reason and
+			// tries again later; a deadlock must not reach it.
+			if logs := f.logs.String(); strings.Contains(logs, "deferred") {
+				t.Fatalf("wake admission = %s", logs)
 			}
 			f.noAnswer()
 		})
