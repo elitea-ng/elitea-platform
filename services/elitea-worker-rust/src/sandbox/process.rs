@@ -105,10 +105,6 @@ enum DatabaseSslMode {
     VerifyCa,
 }
 
-fn default_kubernetes_startup_timeout_seconds() -> u32 {
-    super::kubernetes::DEFAULT_STARTUP_TIMEOUT_SECONDS
-}
-
 #[derive(Default, Deserialize)]
 #[serde(tag = "kind", rename_all = "lowercase", deny_unknown_fields)]
 enum Backend {
@@ -127,8 +123,12 @@ enum Backend {
         image_pull_policy: super::kubernetes::ImagePullPolicy,
         #[serde(default)]
         image_pull_secrets: Vec<String>,
-        #[serde(default = "default_kubernetes_startup_timeout_seconds")]
-        startup_timeout_seconds: u32,
+        #[serde(default)]
+        startup_timeout_seconds: Option<u32>,
+        #[serde(default)]
+        allow_empty_node_selector: bool,
+        #[serde(default)]
+        expanded_harvester_resources: bool,
     },
 }
 
@@ -310,6 +310,8 @@ impl Config {
             image_pull_policy,
             image_pull_secrets,
             startup_timeout_seconds,
+            allow_empty_node_selector,
+            expanded_harvester_resources,
             ..
         } = &self.backend
         else {
@@ -327,6 +329,8 @@ impl Config {
             image_pull_policy: *image_pull_policy,
             image_pull_secrets: image_pull_secrets.clone(),
             startup_timeout_seconds: *startup_timeout_seconds,
+            allow_empty_node_selector: *allow_empty_node_selector,
+            expanded_harvester_resources: *expanded_harvester_resources,
             memory_bytes: self.memory_bytes,
             workspace_bytes: self.native_workspace_bytes.unwrap_or(256 * 1024 * 1024),
             cpu_millis,
@@ -788,6 +792,34 @@ mod tests {
     }
 
     #[test]
+    fn kubernetes_profile_without_new_keys_keeps_its_previous_policy() {
+        let mut input: serde_json::Value = serde_json::from_str(EXAMPLE).unwrap();
+        let digest = input["image_digest"].as_str().unwrap().to_owned();
+        input["backend"] = serde_json::json!({
+            "kind": "kubernetes",
+            "cluster": "demo",
+            "namespace": "elitea-code-execution",
+            "image": format!("registry.example/code@{digest}"),
+            "runtime_class": "gvisor",
+            "node_selector": {"sandbox": "true"}
+        });
+        let config: Config = serde_json::from_value(input.clone()).unwrap();
+        config.validate().unwrap();
+        let policy = config.kubernetes_policy().unwrap();
+        assert_eq!(
+            policy.image_pull_policy,
+            super::super::kubernetes::ImagePullPolicy::Never
+        );
+        assert_eq!(policy.startup_timeout_seconds, None);
+        assert!(!policy.allow_empty_node_selector);
+        assert!(!policy.expanded_harvester_resources);
+        // An empty selector stays rejected without the explicit opt-in.
+        input["backend"]["node_selector"] = serde_json::json!({});
+        let config: Config = serde_json::from_value(input).unwrap();
+        assert!(config.validate().is_err());
+    }
+
+    #[test]
     fn kubernetes_profile_defaults_for_autopilot_and_validates_database_ssl_mode() {
         let mut input: serde_json::Value = serde_json::from_str(EXAMPLE).unwrap();
         let digest = input["image_digest"].as_str().unwrap().to_owned();
@@ -796,17 +828,23 @@ mod tests {
             "cluster": "demo-gke",
             "namespace": "elitea-code-execution",
             "image": format!("registry.example/code@{digest}"),
-            "runtime_class": "gvisor"
+            "runtime_class": "gvisor",
+            "image_pull_policy": "IfNotPresent",
+            "startup_timeout_seconds": 180,
+            "allow_empty_node_selector": true,
+            "expanded_harvester_resources": true
         });
         let config: Config = serde_json::from_value(input.clone()).unwrap();
         config.validate().unwrap();
         let policy = config.kubernetes_policy().unwrap();
         assert!(policy.node_selector.is_empty());
+        assert!(policy.allow_empty_node_selector);
+        assert!(policy.expanded_harvester_resources);
         assert_eq!(
             policy.image_pull_policy,
             super::super::kubernetes::ImagePullPolicy::IfNotPresent
         );
-        assert_eq!(policy.startup_timeout_seconds, 180);
+        assert_eq!(policy.startup_timeout_seconds, Some(180));
         assert!(matches!(
             config.database_ssl_mode,
             DatabaseSslMode::VerifyFull

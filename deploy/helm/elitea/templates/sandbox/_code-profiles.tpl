@@ -23,6 +23,17 @@ and projected into /run/elitea-sandbox alongside the material Secret.
 {{- if gt (len $nodeSelector) 16 }}{{ fail "sandboxKubernetes.code.nodeSelector admits at most 16 entries" }}{{ end -}}
 {{- $tolerations := $c.tolerations | default list -}}
 {{- if gt (len $tolerations) 16 }}{{ fail "sandboxKubernetes.code.tolerations admits at most 16 entries" }}{{ end -}}
+{{- range $tolerations -}}
+{{- if not (kindIs "map" .) }}{{ fail "sandboxKubernetes.code.tolerations entries must be maps with key, operator, value, effect" }}{{ end -}}
+{{- range $field, $v := . -}}
+{{- if not (has $field (list "key" "operator" "value" "effect")) }}{{ fail (printf "sandboxKubernetes.code.tolerations entry has unknown field %q (allowed: key, operator, value, effect)" $field) }}{{ end -}}
+{{- if not (kindIs "string" $v) }}{{ fail (printf "sandboxKubernetes.code.tolerations %s must be a string, not %s (quote values such as \"true\" or \"1\")" $field (kindOf $v)) }}{{ end -}}
+{{- end -}}
+{{- if and (eq (default "Equal" .operator) "Exists") .value }}{{ fail "sandboxKubernetes.code.tolerations: operator Exists must not carry a value" }}{{ end -}}
+{{- if and (eq (default "Equal" .operator) "Equal") (not .key) }}{{ fail "sandboxKubernetes.code.tolerations: operator Equal needs a key" }}{{ end -}}
+{{- if and .operator (not (has .operator (list "Equal" "Exists"))) }}{{ fail (printf "sandboxKubernetes.code.tolerations operator must be Equal or Exists, not %q" .operator) }}{{ end -}}
+{{- if and .effect (not (has .effect (list "NoSchedule" "PreferNoSchedule" "NoExecute"))) }}{{ fail (printf "sandboxKubernetes.code.tolerations effect must be NoSchedule, PreferNoSchedule or NoExecute, not %q" .effect) }}{{ end -}}
+{{- end -}}
 {{- $pullSecrets := $c.imagePullSecrets | default list -}}
 {{- if gt (len $pullSecrets) 8 }}{{ fail "sandboxKubernetes.code.imagePullSecrets admits at most 8 entries" }}{{ end -}}
 {{- range $pullSecrets -}}
@@ -112,8 +123,11 @@ and projected into /run/elitea-sandbox alongside the material Secret.
 {{- end -}}
 {{- $owner := toString (default "" $cfg.owner) -}}
 {{- if not $owner }}{{ fail (printf "sandboxKubernetes.code profile %s requires an owner" $key) }}{{ end -}}
-{{- $backend := dict "kind" "kubernetes" "cluster" $cluster "namespace" $spec.namespace "image" $image "runtime_class" $s.runtimeClass.name "image_pull_policy" $pullPolicy "startup_timeout_seconds" $startup -}}
-{{- if $nodeSelector }}{{ $_ := set $backend "node_selector" $nodeSelector }}{{ end -}}
+{{- $backend := dict "kind" "kubernetes" "cluster" $cluster "namespace" $spec.namespace "image" $image "runtime_class" $s.runtimeClass.name "image_pull_policy" $pullPolicy "startup_timeout_seconds" $startup "expanded_harvester_resources" true -}}
+{{- /* The worker rejects an empty node selector unless the profile opts in
+(Autopilot picks nodes through the runtime class); a pool with a selector
+keeps the strict check. */ -}}
+{{- if $nodeSelector }}{{ $_ := set $backend "node_selector" $nodeSelector }}{{ else }}{{ $_ := set $backend "allow_empty_node_selector" true }}{{ end -}}
 {{- if $tolerations }}{{ $_ := set $backend "tolerations" $tolerations }}{{ end -}}
 {{- if $pullSecrets }}{{ $_ := set $backend "image_pull_secrets" $pullSecrets }}{{ end -}}
 {{- $certPath := printf "%s/%s" $dir $cfg.material.certificate -}}
