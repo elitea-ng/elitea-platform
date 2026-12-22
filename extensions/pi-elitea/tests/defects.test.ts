@@ -81,7 +81,7 @@ test("models: an address in the model list is ignored; the bearer goes to the co
       return true;
     };
     const extension = createExtension({ getAgentDir: () => dir });
-    const [model] = await extension.refreshModels({ allowNetwork: true, credential: { type: "api_key", key: TOKEN } } as never);
+    const [model] = await extension.refreshModels({ allowNetwork: true, publish: async () => true, credential: { type: "api_key", key: TOKEN } } as never);
     assert.equal(model.baseUrl, `${elitea.origin}/llm/v1`);
   });
 });
