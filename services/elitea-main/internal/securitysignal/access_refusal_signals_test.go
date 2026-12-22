@@ -342,3 +342,20 @@ func TestDeriveAgentAdminRefused(t *testing.T) {
 		t.Fatal("a refusal without a reason became a signal")
 	}
 }
+
+func TestDeriveAgentAdminClientAuthorized(t *testing.T) {
+	authorized := accesssignal.Refusal{Kind: accesssignal.KindAgentAdminClientAuthorized, UserID: 7, Reason: ScopeClassWrite,
+		Scopes: []string{"admin:security:read", "admin:security:write"}, EntityKind: accesssignal.EntityMCPClient, EntityID: "test.agent"}
+	in, ok := DeriveAccessRefusalSignal(authorized)
+	if !ok || in.Type != TypeAgentAdminClientAuthorized || in.Disposition != DispositionObserved || in.AttributeValue != ScopeClassWrite ||
+		in.Target == nil || in.Target.ID != "test.agent" || !slices.Contains(in.Labels, LabelScope+"admin:security:write") {
+		t.Fatalf("input %+v", in)
+	}
+	if BudgetOfRefusal(authorized) != BudgetAuthenticated {
+		t.Fatal("an approval took the pre-authentication budget")
+	}
+	authorized.Reason = ""
+	if _, ok := DeriveAccessRefusalSignal(authorized); ok {
+		t.Fatal("an approval without a class became a signal")
+	}
+}
