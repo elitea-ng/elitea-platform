@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::sync::Arc;
 use std::time::Duration;
@@ -14,7 +14,12 @@ use tokio_stream::StreamExt;
 use zeroize::{Zeroize, Zeroizing};
 
 use super::config::{DynamicExecutionProfile, PostmanToolkitConfig};
+use super::collection::{
+    TreeKind, TreeWalk, append_at, children_at, indexes_after_removal, item_at, path_parts,
+    remove_at, require_indices, require_item, resolve_indices, strip_ids,
+};
 use crate::egress::BuildForRun as _;
+use crate::toolkits::mcp_error::{McpErrorRedaction, family_visible_error_coded};
 
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
@@ -52,10 +57,13 @@ pub(crate) enum PostmanClientErrorCode {
     UnknownOutcome,
 }
 
-/// Stable provider failure without origin, path, payload, body, or credential.
+/// Stable provider failure without origin, payload, body, or credential.
+/// `detail` is a sentence of ours for the model: it may quote only what the
+/// caller asked for and the names of the collection's own items (#4249).
 pub(crate) struct PostmanClientError {
     code: PostmanClientErrorCode,
     retryable: bool,
+    detail: Option<Box<str>>,
 }
 
 impl PostmanClientError {
@@ -67,6 +75,32 @@ impl PostmanClientError {
     #[must_use]
     pub(crate) const fn retryable(&self) -> bool {
         self.retryable
+    }
+
+    pub(super) fn explained(code: PostmanClientErrorCode, detail: String) -> Self {
+        Self {
+            code,
+            retryable: false,
+            detail: Some(detail.into_boxed_str()),
+        }
+    }
+
+    /// A read's own answer when the item it asks for is missing or ambiguous:
+    /// an expected outcome the model can act on, not a failure of the tool.
+    pub(super) fn into_answer(
+        self,
+        answer: impl FnOnce(Box<str>) -> Value,
+    ) -> Result<Value, Self> {
+        match (self.code, self.detail) {
+            (PostmanClientErrorCode::NotFound | PostmanClientErrorCode::Conflict, Some(detail)) => {
+                Ok(answer(detail))
+            }
+            (code, detail) => Err(Self {
+                code,
+                retryable: self.retryable,
+                detail,
+            }),
+        }
     }
 
     pub(crate) fn into_adk(self) -> AdkError {
@@ -132,6 +166,14 @@ impl PostmanClientError {
                 "the remote effect may have been applied; reconcile it before retrying",
             ),
         };
+        if let Some(detail) = self.detail {
+            return family_visible_error_coded(
+                category,
+                code,
+                &detail,
+                &McpErrorRedaction::new(std::iter::empty(), ""),
+            );
+        }
         AdkError::new(ErrorComponent::Tool, category, code, message).with_retry(RetryHint {
             should_retry: self.retryable,
             retry_after_ms: None,
@@ -144,7 +186,11 @@ impl PostmanClientError {
         code: PostmanClientErrorCode,
         retryable: bool,
     ) -> Self {
-        Self { code, retryable }
+        Self {
+            code,
+            retryable,
+            detail: None,
+        }
     }
 }
 
@@ -538,6 +584,16 @@ impl PostmanClient {
                 allow_empty: false,
             })
             .await
+            .map_err(|error| match error.code() {
+                PostmanClientErrorCode::NotFound => PostmanClientError::explained(
+                    PostmanClientErrorCode::NotFound,
+                    format!(
+                        "Postman did not find the collection {}, or the API key of this toolkit cannot read it. Check the collection ID.",
+                        quoted(collection_id)
+                    ),
+                ),
+                _ => error,
+            })
     }
 
     async fn get_collection_flat(
@@ -552,20 +608,39 @@ impl PostmanClient {
     async fn get_folder_flat(&self, folder_path: &str) -> Result<Value, PostmanClientError> {
         validate_path(folder_path)?;
         let collection = self.get_collection(&self.management.collection_id).await?;
-        bounded_output(flatten_collection(&collection, Some(folder_path))?, false)
+        let answer = flatten_collection(&collection, Some(folder_path))
+            .or_else(|error| error.into_answer(unsuccessful))?;
+        bounded_output(answer, false)
     }
 
     async fn get_request_by_path(&self, request_path: &str) -> Result<Value, PostmanClientError> {
         validate_path(request_path)?;
         let collection = self.get_collection(&self.management.collection_id).await?;
-        let request =
-            find_request(collection_data(&collection)?, request_path)?.ok_or_else(not_found)?;
+        let request = match require_item(
+            collection_data(&collection)?,
+            request_path,
+            TreeKind::Request,
+        ) {
+            Ok(request) => request,
+            Err(error) => return error.into_answer(unsuccessful),
+        };
         let request_id = item_id(request)?;
         self.get_request_by_id(request_id).await
     }
 
     async fn get_request_by_id(&self, request_id: &str) -> Result<Value, PostmanClientError> {
-        let value = self.get_raw_request_by_id(request_id).await?;
+        let value = match self.get_raw_request_by_id(request_id).await {
+            Err(error) if error.code() == PostmanClientErrorCode::NotFound => {
+                return Ok(unsuccessful(
+                    format!(
+                        "Request {} was not found in the collection. Check the request ID with get_collection or search_requests.",
+                        quoted(request_id)
+                    )
+                    .into_boxed_str(),
+                ));
+            }
+            value => value?,
+        };
         bounded_output(redact_sensitive_fields(value), false)
     }
 
@@ -599,8 +674,14 @@ impl PostmanClient {
             return Err(invalid_input());
         }
         let collection = self.get_collection(&self.management.collection_id).await?;
-        let request =
-            find_request(collection_data(&collection)?, request_path)?.ok_or_else(not_found)?;
+        let request = match require_item(
+            collection_data(&collection)?,
+            request_path,
+            TreeKind::Request,
+        ) {
+            Ok(request) => request,
+            Err(error) => return error.into_answer(unsuccessful),
+        };
         let request_id = item_id(request)?;
         let mut script = script_from_events(request, script_type)?;
         if script.is_none()
@@ -650,7 +731,6 @@ impl PostmanClient {
         let mut matches = Map::new();
         collect_search_matches(
             collection_items(collection)?,
-            "",
             &query_lower,
             search_in,
             method,
@@ -726,70 +806,27 @@ fn collection_items_mut(
         .ok_or_else(invalid_response)
 }
 
-fn path_parts(path: &str) -> Vec<&str> {
-    path.split('/')
-        .map(str::trim)
-        .filter(|part| !part.is_empty())
-        .collect()
+/// A read's answer when what it asks for is missing or ambiguous, in the shape
+/// `get_request_script` already uses.
+fn unsuccessful(message: Box<str>) -> Value {
+    json!({"success": false, "message": message})
 }
 
-#[derive(Clone, Copy)]
-pub(super) enum ItemKind {
-    Folder,
-    Request,
-}
-
-pub(super) fn resolve_item<'a>(
-    collection: &'a Map<String, Value>,
-    path: &str,
-    kind: ItemKind,
-) -> Result<Option<&'a Value>, PostmanClientError> {
-    let parts = path_parts(path);
-    let Some(mut items) = collection.get("item").and_then(Value::as_array) else {
-        return Err(invalid_response());
-    };
-    for (index, part) in parts.iter().enumerate() {
-        let mut matches = items.iter().filter(|item| {
-            item.get("name")
-                .and_then(Value::as_str)
-                .is_some_and(|name| name.eq_ignore_ascii_case(part))
-        });
-        let Some(item) = matches.next() else {
-            return Ok(None);
-        };
-        if matches.next().is_some() {
-            return Err(conflict());
-        }
-        if index + 1 == parts.len() {
-            let matches_kind = match kind {
-                ItemKind::Folder => item.get("item").is_some(),
-                ItemKind::Request => item.get("request").is_some(),
-            };
-            return Ok(matches_kind.then_some(item));
-        }
-        let Some(next) = item.get("item").and_then(Value::as_array) else {
-            return Ok(None);
-        };
-        items = next;
+/// A caller's path or ID, or an item's path, inside a message to the model.
+pub(super) fn quoted(value: &str) -> String {
+    const MAX_QUOTED_CHARS: usize = 200;
+    let mut text = value
+        .chars()
+        .filter(|character| !character.is_control())
+        .take(MAX_QUOTED_CHARS)
+        .collect::<String>();
+    if value.chars().count() > MAX_QUOTED_CHARS {
+        text.push_str("...");
     }
-    Ok(None)
+    format!("'{text}'")
 }
 
-fn find_request<'a>(
-    collection: &'a Map<String, Value>,
-    path: &str,
-) -> Result<Option<&'a Value>, PostmanClientError> {
-    resolve_item(collection, path, ItemKind::Request)
-}
-
-fn find_folder<'a>(
-    collection: &'a Map<String, Value>,
-    path: &str,
-) -> Result<Option<&'a Value>, PostmanClientError> {
-    resolve_item(collection, path, ItemKind::Folder)
-}
-
-fn item_id(item: &Value) -> Result<&str, PostmanClientError> {
+pub(super) fn item_id(item: &Value) -> Result<&str, PostmanClientError> {
     item.get("id")
         .or_else(|| item.get("_postman_id"))
         .and_then(Value::as_str)
@@ -839,6 +876,17 @@ fn flatten_collection(
         .get("info")
         .and_then(Value::as_object)
         .ok_or_else(invalid_response)?;
+    let items = collection_items(collection)?;
+    let mut walk = if let Some(path) = folder_path {
+        let Some(indexes) = resolve_indices(collection, path, TreeKind::Folder)? else {
+            return Ok(Value::String(format!(
+                "Folder '{path}' not found in collection"
+            )));
+        };
+        TreeWalk::below(items, &indexes)?
+    } else {
+        TreeWalk::new(items)?
+    };
     let mut result = if let Some(path) = folder_path {
         json!({"folder_path": path, "items": {}})
     } else {
@@ -858,74 +906,23 @@ fn flatten_collection(
         .get_mut("items")
         .and_then(Value::as_object_mut)
         .ok_or_else(invalid_response)?;
-    let mut stack = Vec::new();
-    for item in collection_items(collection)?.iter().rev() {
-        stack.push((String::new(), item));
-    }
-    let mut folder_found = folder_path.is_none();
-    while let Some((parent, item)) = stack.pop() {
+    while let Some((path, item)) = walk.next_item()? {
         let item = item.as_object().ok_or_else(invalid_response)?;
-        let name = item
-            .get("name")
-            .and_then(Value::as_str)
-            .ok_or_else(invalid_response)?;
-        validate_text(name, MAX_IDENTIFIER_BYTES, true)?;
-        let path = if parent.is_empty() {
-            name.to_owned()
+        validate_text(&path, MAX_PATH_BYTES, true)?;
+        let projected = if item.contains_key("item") {
+            json!({
+                "type": "folder",
+                "id": item.get("id").cloned().unwrap_or(Value::Null),
+                "uid": item.get("uid").cloned().unwrap_or(Value::Null),
+                "description": item.get("description").cloned().unwrap_or(Value::Null)
+            })
         } else {
-            format!("{parent}/{name}")
+            flatten_request(item, &path)?
         };
-        if path.len() > MAX_PATH_BYTES {
-            return Err(resource_exhausted());
-        }
-        let in_scope = folder_path.is_none_or(|target| {
-            path.eq_ignore_ascii_case(target)
-                || path
-                    .get(..target.len())
-                    .is_some_and(|prefix| prefix.eq_ignore_ascii_case(target))
-                    && path.as_bytes().get(target.len()) == Some(&b'/')
-        });
-        let is_ancestor = folder_path.is_some_and(|target| {
-            target
-                .get(..path.len())
-                .is_some_and(|prefix| prefix.eq_ignore_ascii_case(&path))
-                && target.as_bytes().get(path.len()) == Some(&b'/')
-        });
-        if in_scope {
-            if path.eq_ignore_ascii_case(folder_path.unwrap_or_default()) {
-                folder_found = true;
-            }
-            let projected = if let Some(children) = item.get("item") {
-                let children = children.as_array().ok_or_else(invalid_response)?;
-                for child in children.iter().rev() {
-                    stack.push((path.clone(), child));
-                }
-                json!({
-                    "type": "folder",
-                    "id": item.get("id").cloned().unwrap_or(Value::Null),
-                    "uid": item.get("uid").cloned().unwrap_or(Value::Null),
-                    "description": item.get("description").cloned().unwrap_or(Value::Null)
-                })
-            } else {
-                flatten_request(item, &path)?
-            };
-            if output.insert(path, projected).is_some() {
-                return Err(conflict());
-            }
-        } else if is_ancestor && let Some(children) = item.get("item").and_then(Value::as_array) {
-            for child in children.iter().rev() {
-                stack.push((path.clone(), child));
-            }
-        }
+        output.insert(path, projected);
         if output.len() > MAX_ITEMS {
             return Err(resource_exhausted());
         }
-    }
-    if !folder_found || (folder_path.is_some() && output.is_empty()) {
-        return Ok(Value::String(format!(
-            "Folder '{}' not found in collection",
-            folder_path.unwrap_or_default()
-        )));
     }
     Ok(result)
 }
@@ -986,37 +983,21 @@ fn flatten_request(item: &Map<String, Value>, path: &str) -> Result<Value, Postm
 
 fn collect_search_matches(
     items: &[Value],
-    parent: &str,
     query: &str,
     search_in: &str,
     method: Option<&str>,
     output: &mut Map<String, Value>,
 ) -> Result<(), PostmanClientError> {
-    let mut stack = Vec::new();
-    for item in items.iter().rev() {
-        stack.push((parent.to_owned(), item));
-    }
-    while let Some((parent, item)) = stack.pop() {
+    let mut walk = TreeWalk::new(items)?;
+    while let Some((path, item)) = walk.next_item()? {
         let object = item.as_object().ok_or_else(invalid_response)?;
+        if object.contains_key("item") {
+            continue;
+        }
         let name = object
             .get("name")
             .and_then(Value::as_str)
             .ok_or_else(invalid_response)?;
-        let path = if parent.is_empty() {
-            name.to_owned()
-        } else {
-            format!("{parent}/{name}")
-        };
-        if path.len() > MAX_PATH_BYTES {
-            return Err(resource_exhausted());
-        }
-        if let Some(children) = object.get("item") {
-            let children = children.as_array().ok_or_else(invalid_response)?;
-            for child in children.iter().rev() {
-                stack.push((path.clone(), child));
-            }
-            continue;
-        }
         let request = object
             .get("request")
             .and_then(Value::as_object)
@@ -1046,14 +1027,11 @@ fn collect_search_matches(
             || (matches!(search_in, "all" | "description")
                 && description.to_lowercase().contains(query));
         if found {
-            if output.len() >= MAX_ITEMS || output.contains_key(&path) {
-                return Err(if output.contains_key(&path) {
-                    conflict()
-                } else {
-                    resource_exhausted()
-                });
+            if output.len() >= MAX_ITEMS {
+                return Err(resource_exhausted());
             }
-            output.insert(path.clone(), flatten_request(object, &path)?);
+            let projected = flatten_request(object, &path)?;
+            output.insert(path, projected);
         }
     }
     Ok(())
@@ -1392,7 +1370,7 @@ impl PostmanClient {
                     .await
             }
             PostmanOperation::DeleteFolder { folder_path } => {
-                self.remove_tree_item(&folder_path, super::collection::TreeKind::Folder)
+                self.remove_tree_item(&folder_path, TreeKind::Folder)
                     .await?;
                 bounded_output(
                     json!({"message": format!("Folder '{folder_path}' deleted successfully")}),
@@ -1406,7 +1384,7 @@ impl PostmanClient {
                 self.move_tree_item(
                     &source_path,
                     target_path.as_deref(),
-                    super::collection::TreeKind::Folder,
+                    TreeKind::Folder,
                 )
                 .await?;
                 bounded_output(
@@ -1450,7 +1428,7 @@ impl PostmanClient {
                 .await
             }
             PostmanOperation::DeleteRequest { request_path } => {
-                self.remove_tree_item(&request_path, super::collection::TreeKind::Request)
+                self.remove_tree_item(&request_path, TreeKind::Request)
                     .await?;
                 bounded_output(
                     json!({"message": format!("Request '{request_path}' deleted successfully")}),
@@ -1472,7 +1450,7 @@ impl PostmanClient {
                 self.move_tree_item(
                     &source_path,
                     target_path.as_deref(),
-                    super::collection::TreeKind::Request,
+                    TreeKind::Request,
                 )
                 .await?;
                 bounded_output(
@@ -1670,7 +1648,7 @@ impl PostmanClient {
                 .ok_or_else(invalid_response)?
                 .insert("name".to_owned(), Value::String(new_name.to_owned()));
         }
-        super::collection::strip_ids(&mut original)?;
+        strip_ids(&mut original)?;
         let body = json!({"collection": collection_data(&original)?.clone()});
         let result = self
             .management
@@ -1702,14 +1680,7 @@ impl PostmanClient {
         let collection = collection_data_mut(&mut current)?;
         let parent = if let Some(path) = parent_path {
             validate_path(path)?;
-            Some(
-                super::collection::resolve_indices(
-                    collection,
-                    path,
-                    super::collection::TreeKind::Folder,
-                )?
-                .ok_or_else(not_found)?,
-            )
+            Some(require_indices(collection, path, TreeKind::Folder)?)
         } else {
             None
         };
@@ -1726,7 +1697,7 @@ impl PostmanClient {
         if let Some(auth) = auth {
             folder.insert("auth".to_owned(), auth);
         }
-        super::collection::append_at(collection, parent.as_deref(), Value::Object(folder))?;
+        append_at(collection, parent.as_deref(), Value::Object(folder))?;
         self.put_full_collection(
             &self.management.collection_id,
             Value::Object(collection.clone()),
@@ -1753,7 +1724,7 @@ impl PostmanClient {
             validate_text(value, MAX_TEXT_BYTES, true)?;
         }
         let collection = self.get_collection(&self.management.collection_id).await?;
-        let folder = find_folder(collection_data(&collection)?, path)?.ok_or_else(not_found)?;
+        let folder = require_item(collection_data(&collection)?, path, TreeKind::Folder)?;
         let id = item_id(folder)?.to_owned();
         let mut update = Map::new();
         if let Some(name) = name {
@@ -1798,14 +1769,13 @@ impl PostmanClient {
     async fn remove_tree_item(
         &self,
         path: &str,
-        kind: super::collection::TreeKind,
+        kind: TreeKind,
     ) -> Result<(), PostmanClientError> {
         validate_path(path)?;
         let mut current = self.get_collection(&self.management.collection_id).await?;
         let collection = collection_data_mut(&mut current)?;
-        let indexes =
-            super::collection::resolve_indices(collection, path, kind)?.ok_or_else(not_found)?;
-        super::collection::remove_at(collection, &indexes)?;
+        let indexes = require_indices(collection, path, kind)?;
+        remove_at(collection, &indexes)?;
         self.put_full_collection(
             &self.management.collection_id,
             Value::Object(collection.clone()),
@@ -1818,38 +1788,36 @@ impl PostmanClient {
         &self,
         source: &str,
         target: Option<&str>,
-        kind: super::collection::TreeKind,
+        kind: TreeKind,
     ) -> Result<(), PostmanClientError> {
         validate_path(source)?;
         if let Some(target) = target {
             validate_path(target)?;
-            if source.eq_ignore_ascii_case(target)
-                || target
-                    .get(..source.len())
-                    .is_some_and(|prefix| prefix.eq_ignore_ascii_case(source))
-                    && target.as_bytes().get(source.len()) == Some(&b'/')
-            {
-                return Err(invalid_input());
-            }
         }
         let mut current = self.get_collection(&self.management.collection_id).await?;
         let collection = collection_data_mut(&mut current)?;
-        let source_indexes =
-            super::collection::resolve_indices(collection, source, kind)?.ok_or_else(not_found)?;
-        let item = super::collection::remove_at(collection, &source_indexes)?;
-        let target_indexes = if let Some(target) = target {
-            Some(
-                super::collection::resolve_indices(
-                    collection,
-                    target,
-                    super::collection::TreeKind::Folder,
-                )?
-                .ok_or_else(not_found)?,
-            )
-        } else {
-            None
-        };
-        super::collection::append_at(collection, target_indexes.as_deref(), item)?;
+        // Both paths are read from the tree as the caller sees it: taking the
+        // source out can turn an ambiguous target into a clear one.
+        let source_indexes = require_indices(collection, source, kind)?;
+        let target_indexes = target
+            .map(|target| require_indices(collection, target, TreeKind::Folder))
+            .transpose()?;
+        if target_indexes
+            .as_ref()
+            .is_some_and(|target| target.starts_with(&source_indexes))
+        {
+            return Err(PostmanClientError::explained(
+                PostmanClientErrorCode::InvalidInput,
+                format!(
+                    "Folder {} cannot move into itself or into one of its own sub-folders. Give another target folder.",
+                    quoted(source)
+                ),
+            ));
+        }
+        let target_indexes =
+            target_indexes.map(|target| indexes_after_removal(&source_indexes, target));
+        let item = remove_at(collection, &source_indexes)?;
+        append_at(collection, target_indexes.as_deref(), item)?;
         self.put_full_collection(
             &self.management.collection_id,
             Value::Object(collection.clone()),
@@ -1885,14 +1853,7 @@ impl PostmanClient {
         let collection = collection_data_mut(&mut current)?;
         let parent = if let Some(path) = folder_path {
             validate_path(path)?;
-            Some(
-                super::collection::resolve_indices(
-                    collection,
-                    path,
-                    super::collection::TreeKind::Folder,
-                )?
-                .ok_or_else(not_found)?,
-            )
+            Some(require_indices(collection, path, TreeKind::Folder)?)
         } else {
             None
         };
@@ -1930,7 +1891,11 @@ impl PostmanClient {
         if !events.is_empty() {
             item.insert("event".to_owned(), Value::Array(events));
         }
-        super::collection::append_at(collection, parent.as_deref(), Value::Object(item))?;
+        let siblings = children_at(collection, parent.as_deref())?
+            .iter()
+            .filter_map(|item| item_id(item).ok().map(str::to_owned))
+            .collect::<BTreeSet<_>>();
+        append_at(collection, parent.as_deref(), Value::Object(item))?;
         self.put_full_collection(
             &self.management.collection_id,
             Value::Object(collection.clone()),
@@ -1940,13 +1905,17 @@ impl PostmanClient {
             .get_collection(&self.management.collection_id)
             .await
             .map_err(|_| unknown_outcome())?;
-        let path = folder_path.map_or_else(|| name.to_owned(), |folder| format!("{folder}/{name}"));
-        let created = find_request(
-            collection_data(&confirmed).map_err(|_| unknown_outcome())?,
-            &path,
-        )
-        .map_err(|_| unknown_outcome())?
-        .ok_or_else(unknown_outcome)?;
+        // By place, not by path: another request may have the same name.
+        let created = collection_data(&confirmed)
+            .and_then(|collection| children_at(collection, parent.as_deref()))
+            .map_err(|_| unknown_outcome())?
+            .iter()
+            .rfind(|item| {
+                item.get("name").and_then(Value::as_str) == Some(name)
+                    && item.get("request").is_some()
+                    && !item_id(item).is_ok_and(|id| siblings.contains(id))
+            })
+            .ok_or_else(unknown_outcome)?;
         let mut result = Map::from_iter([(
             "message".to_owned(),
             Value::String(format!("Request '{name}' created successfully")),
@@ -1966,7 +1935,7 @@ impl PostmanClient {
     ) -> Result<(Value, String), PostmanClientError> {
         validate_path(path)?;
         let collection = self.get_collection(&self.management.collection_id).await?;
-        let request = find_request(collection_data(&collection)?, path)?.ok_or_else(not_found)?;
+        let request = require_item(collection_data(&collection)?, path, TreeKind::Request)?;
         Ok((request.clone(), item_id(request)?.to_owned()))
     }
 
@@ -2111,32 +2080,20 @@ impl PostmanClient {
         validate_text(new_name, MAX_IDENTIFIER_BYTES, false)?;
         let mut current = self.get_collection(&self.management.collection_id).await?;
         let collection = collection_data_mut(&mut current)?;
-        let source_indexes = super::collection::resolve_indices(
-            collection,
-            source,
-            super::collection::TreeKind::Request,
-        )?
-        .ok_or_else(not_found)?;
-        let mut copy = super::collection::item_at(collection, &source_indexes)?.clone();
-        super::collection::strip_ids(&mut copy)?;
+        let source_indexes = require_indices(collection, source, TreeKind::Request)?;
+        let mut copy = item_at(collection, &source_indexes)?.clone();
+        strip_ids(&mut copy)?;
         copy.as_object_mut()
             .ok_or_else(invalid_response)?
             .insert("name".to_owned(), Value::String(new_name.to_owned()));
-        let default_parent = source.rsplit_once('/').map(|(parent, _)| parent);
-        let parent = target.or(default_parent);
-        let parent_indexes = if let Some(path) = parent {
-            Some(
-                super::collection::resolve_indices(
-                    collection,
-                    path,
-                    super::collection::TreeKind::Folder,
-                )?
-                .ok_or_else(not_found)?,
-            )
-        } else {
-            None
+        let parent_indexes = match target {
+            Some(path) => Some(require_indices(collection, path, TreeKind::Folder)?),
+            None => source_indexes
+                .split_last()
+                .map(|(_, parent)| parent.to_vec())
+                .filter(|parent| !parent.is_empty()),
         };
-        super::collection::append_at(collection, parent_indexes.as_deref(), copy)?;
+        append_at(collection, parent_indexes.as_deref(), copy)?;
         self.put_full_collection(
             &self.management.collection_id,
             Value::Object(collection.clone()),
@@ -2185,7 +2142,7 @@ impl PostmanClient {
             .ok_or_else(invalid_configuration)?;
         let collection_response = self.get_collection(&self.management.collection_id).await?;
         let collection = collection_data(&collection_response)?;
-        let request_item = find_request(collection, request_path)?.ok_or_else(not_found)?;
+        let request_item = require_item(collection, request_path, TreeKind::Request)?;
         let request = request_item
             .get("request")
             .and_then(Value::as_object)
@@ -3156,6 +3113,7 @@ const fn invalid_configuration() -> PostmanClientError {
     PostmanClientError {
         code: PostmanClientErrorCode::InvalidConfiguration,
         retryable: false,
+        detail: None,
     }
 }
 
@@ -3163,6 +3121,7 @@ pub(super) const fn invalid_input() -> PostmanClientError {
     PostmanClientError {
         code: PostmanClientErrorCode::InvalidInput,
         retryable: false,
+        detail: None,
     }
 }
 
@@ -3170,6 +3129,7 @@ const fn authentication() -> PostmanClientError {
     PostmanClientError {
         code: PostmanClientErrorCode::Authentication,
         retryable: false,
+        detail: None,
     }
 }
 
@@ -3177,6 +3137,7 @@ const fn authorization() -> PostmanClientError {
     PostmanClientError {
         code: PostmanClientErrorCode::Authorization,
         retryable: false,
+        detail: None,
     }
 }
 
@@ -3184,13 +3145,15 @@ const fn not_found() -> PostmanClientError {
     PostmanClientError {
         code: PostmanClientErrorCode::NotFound,
         retryable: false,
+        detail: None,
     }
 }
 
-pub(super) const fn conflict() -> PostmanClientError {
+const fn conflict() -> PostmanClientError {
     PostmanClientError {
         code: PostmanClientErrorCode::Conflict,
         retryable: false,
+        detail: None,
     }
 }
 
@@ -3198,6 +3161,7 @@ const fn rate_limited(retryable: bool) -> PostmanClientError {
     PostmanClientError {
         code: PostmanClientErrorCode::RateLimited,
         retryable,
+        detail: None,
     }
 }
 
@@ -3205,6 +3169,7 @@ const fn timeout(retryable: bool) -> PostmanClientError {
     PostmanClientError {
         code: PostmanClientErrorCode::Timeout,
         retryable,
+        detail: None,
     }
 }
 
@@ -3212,6 +3177,7 @@ const fn dependency_unavailable(retryable: bool) -> PostmanClientError {
     PostmanClientError {
         code: PostmanClientErrorCode::DependencyUnavailable,
         retryable,
+        detail: None,
     }
 }
 
@@ -3219,6 +3185,7 @@ pub(super) const fn invalid_response() -> PostmanClientError {
     PostmanClientError {
         code: PostmanClientErrorCode::InvalidResponse,
         retryable: false,
+        detail: None,
     }
 }
 
@@ -3226,6 +3193,7 @@ pub(super) const fn resource_exhausted() -> PostmanClientError {
     PostmanClientError {
         code: PostmanClientErrorCode::ResourceExhausted,
         retryable: false,
+        detail: None,
     }
 }
 
@@ -3233,5 +3201,6 @@ const fn unknown_outcome() -> PostmanClientError {
     PostmanClientError {
         code: PostmanClientErrorCode::UnknownOutcome,
         retryable: false,
+        detail: None,
     }
 }
