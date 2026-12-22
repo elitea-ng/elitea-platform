@@ -3,10 +3,13 @@ import { fetchAgentVersion } from '@/api/queries/agents';
 import {
   ParticipantError,
   addAgentParticipant,
+  addPeopleInBatches,
   addPersonParticipant,
   fetchParticipantCandidates,
+  fetchTeamCandidates,
   participantErrorText,
   removeParticipant,
+  wholeTeamOutcomeText,
 } from '@/api/queries/participants';
 import { prepareTurn } from '@/api/queries/sendMessage';
 import { chatTarget } from '@/features/chat/messageModel';
@@ -161,5 +164,72 @@ describe('the chosen agent', () => {
     setTarget(targetKey(7, '42'), 5);
     await endSession({ reason: 'user_logout' });
     expect(getTarget(targetKey(7, '42'))).toBeNull();
+  });
+});
+
+describe('whole team (#3964)', () => {
+  const CANDIDATES = '/elitea_core/participant_candidates/prompt_lib/7/3';
+  const row = (id: number, here = false) => ({ user_id: id, name: `Person ${id}`, already_participant: here });
+
+  it('walks every cursor page and keeps only people who are not here yet', async () => {
+    const server = fakeServer();
+    server.on(
+      'GET',
+      CANDIDATES,
+      { status: 200, body: candidatesPage([row(1), row(2, true)], 'c2') },
+      { status: 200, body: candidatesPage([row(3), row(1)], 'c3') },
+      { status: 200, body: candidatesPage([row(4)]) },
+    );
+    const found = await fetchTeamCandidates(7, '3', server.client);
+    expect(found?.complete).toBe(true);
+    expect(found?.people.map((p) => p.userId)).toEqual([1, 3, 4]);
+    // The second and third request carry the cursor the page before named.
+    expect(server.requests.map((r) => r.url.searchParams.get('cursor'))).toEqual([null, 'c2', 'c3']);
+  });
+
+  it('stops at the page bound and says the team is incomplete', async () => {
+    const server = fakeServer();
+    server.on('GET', CANDIDATES, { status: 200, body: candidatesPage([row(1)], 'more') });
+    const found = await fetchTeamCandidates(7, '3', server.client, undefined, 3);
+    expect(server.requests).toHaveLength(3);
+    expect(found?.complete).toBe(false);
+  });
+
+  it('is null when the server has no candidate list, and keeps what it read when a later page fails', async () => {
+    const none = fakeServer();
+    none.on('GET', CANDIDATES, { status: 404 });
+    await expect(fetchTeamCandidates(7, '3', none.client)).resolves.toBeNull();
+    const broken = fakeServer();
+    broken.on('GET', CANDIDATES, { status: 200, body: candidatesPage([row(1)], 'c2') }, { status: 500 });
+    const found = await fetchTeamCandidates(7, '3', broken.client);
+    expect(found).toEqual({ people: [{ userId: 1, name: 'Person 1' }], complete: false });
+  });
+
+  it('adds 250 people in batches of 100, 100 and 50, and reports progress', async () => {
+    const server = fakeServer();
+    server.on('POST', '/elitea_core/participants/prompt_lib/7/3', { status: 200, body: [] });
+    const people = Array.from({ length: 250 }, (_, i) => ({ userId: i + 1, name: `Person ${i + 1}` }));
+    const seen: number[] = [];
+    const result = await addPeopleInBatches(7, '3', people, (done) => seen.push(done), server.client);
+    expect(server.requests.map((r) => (JSON.parse(r.body ?? '[]') as unknown[]).length)).toEqual([100, 100, 50]);
+    expect(seen).toEqual([100, 200, 250]);
+    expect(result).toMatchObject({ added: 250, failed: 0 });
+  });
+
+  it('counts a refused batch as not added, goes on with the next one, and says so', async () => {
+    const server = fakeServer();
+    server.on('POST', '/elitea_core/participants/prompt_lib/7/3', { status: 200, body: [] }, { status: 500 });
+    const people = Array.from({ length: 150 }, (_, i) => ({ userId: i + 1, name: `Person ${i + 1}` }));
+    const result = await addPeopleInBatches(7, '3', people, undefined, server.client);
+    expect(result).toMatchObject({ added: 100, failed: 50 });
+    expect(wholeTeamOutcomeText(result, 150, true)).toBe('Added 100 of 150 people. 50 could not be added.');
+  });
+
+  it('says nothing when all were added, and explains a cut-short walk and a total refusal', () => {
+    expect(wholeTeamOutcomeText({ added: 5, failed: 0, firstError: undefined }, 5, true)).toBeNull();
+    expect(wholeTeamOutcomeText({ added: 5, failed: 0, firstError: undefined }, 5, false)).toContain('Open Add people again');
+    expect(wholeTeamOutcomeText({ added: 0, failed: 5, firstError: new ParticipantError('not_allowed', 403) }, 5, true)).toBe(
+      "You can't change who is in this conversation.",
+    );
   });
 });
