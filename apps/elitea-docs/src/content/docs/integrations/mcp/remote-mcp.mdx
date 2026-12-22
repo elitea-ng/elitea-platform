@@ -70,7 +70,7 @@ With caching enabled, the tool list is reused for **Cache TTL** seconds (60 to 3
 </Note>
 
 <Note>
-**Max Tool Description Length** limits how many characters of each tool's description the agent sees. The default, 0, keeps the full description. A positive value shortens longer descriptions at a sentence, line or word boundary, ends them with `...`, and keeps the line that names the MCP server. Use it when a server publishes very long descriptions that fill the model's context.
+**Max Tool Description Length** limits how many characters of each tool's description the agent sees. The default, 0, keeps the full description. A positive value shortens longer descriptions at a sentence, line or word boundary, ends them with `...`, and keeps the line that names the MCP server. Use it when a server publishes very long descriptions that fill the model's context. An MCP that was saved before a setting existed opens with the default of that setting, and the next save stores it.
 </Note>
 
 <Note>

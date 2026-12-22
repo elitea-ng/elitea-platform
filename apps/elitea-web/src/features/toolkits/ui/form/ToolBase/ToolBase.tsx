@@ -9,6 +9,7 @@ import { resolveCoreProps, resolveCredentialContext, resolveFieldBehavior, resol
 import { resolveFieldEntryGroups, ToolBaseConfigurationBody, ToolBaseStatusSlots, ToolBaseToolsSection } from './ToolBase.render';
 import type { ToolBasePropertyFormState } from './ToolBaseProperty';
 import type { ToolBaseProps } from './ToolBase.types';
+import { withMissingSettingsDefaults } from '../../../lib/helpers/schemaDefaults';
 import { useIsMcpVisible } from '../../../api/useIsMcpVisible';
 
 // Only `ToolBaseProps` is re-exported: it's the one type external callers
@@ -136,7 +137,8 @@ export type { ToolBaseProps } from './ToolBase.types';
 export function ToolBase(props: ToolBaseProps): ReactNode {
   const core = resolveCoreProps(props);
   const { editToolDetail, setEditToolDetail, editField, toolErrors, setToolErrors, showValidation, schema, disabled, shouldUseAccordionView } = core;
-  const { settings, enableEditEliteaTitle = false } = editToolDetail;
+  const { settings: storedSettings, type: toolType = '', enableEditEliteaTitle = false } = editToolDetail;
+  const settings = useMemo(() => withMissingSettingsDefaults(toolType, schema.properties, storedSettings), [toolType, schema.properties, storedSettings]);
 
   const presentation = resolveFieldPresentation(props);
   const behavior = resolveFieldBehavior(props);

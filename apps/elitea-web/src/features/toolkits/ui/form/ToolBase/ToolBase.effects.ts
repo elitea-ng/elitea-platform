@@ -35,7 +35,11 @@ export function useRequiredFieldsValidation(
   }, [schema, settings, sectionProps, enableEditEliteaTitle]);
 }
 
-/** Ported from `ToolBase.jsx:119-145`. */
+/**
+ * Ported from `ToolBase.jsx:119-145`, except for a setting that is not stored:
+ * an optional one is not an error (#4236). A toolkit saved before the setting
+ * existed has no value for it, and the save fills its default.
+ */
 export function useIntegerConstraintsValidation(
   schema: ToolSchema,
   settings: Readonly<Record<string, unknown>>,
@@ -49,6 +53,7 @@ export function useIntegerConstraintsValidation(
       const constraints = getIntegerConstraints(propertySchema);
       if (!constraints) continue;
       const currentValue = settings[propertyKey] as string | number | boolean | null | undefined;
+      if ((currentValue === undefined || currentValue === null) && !schema.required?.includes(propertyKey)) continue;
       const errorMessage = validateIntegerConstraints(currentValue, constraints);
       if (errorMessage) constraintErrors[propertyKey] = errorMessage;
     }
