@@ -1857,6 +1857,9 @@ func (r *ApplicationsRepo) DeleteVersion(ctx context.Context, projectID, applica
 	if !isNumericRowID(applicationID) || !isNumericRowID(versionID) {
 		return apierr.NotFound("version not found")
 	}
+	if err := refuseSystemVersion(ctx, r.pool, s, versionID); err != nil {
+		return err
+	}
 	// The one version of an installed agent is its definition (ADR-0051).
 	if marketplace.IsInstalledVersion(ctx, r.pool, s, versionID) {
 		return apierr.Conflict(marketplace.ReadOnlyMessage)
@@ -1902,6 +1905,9 @@ func (r *ApplicationsRepo) SetDefaultVersion(ctx context.Context, projectID, app
 	if !isNumericRowID(applicationID) || !isNumericRowID(versionID) {
 		return apierr.NotFound("version not found")
 	}
+	if err := refuseSystemApplication(ctx, r.pool, s, applicationID); err != nil {
+		return versionRefusal(err)
+	}
 
 	// The version must exist and belong to this application; otherwise the
 	// previous implementation reported success while writing a dangling id.
@@ -1936,6 +1942,11 @@ func (r *ApplicationsRepo) BatchReplaceVersion(ctx context.Context, projectID, o
 	}
 	if !isNumericRowID(oldVersionID) || !isNumericRowID(newVersionID) {
 		return apierr.NotFound("version not found")
+	}
+	for _, id := range []string{oldVersionID, newVersionID} {
+		if err := refuseSystemVersion(ctx, r.pool, s, id); err != nil {
+			return err
+		}
 	}
 
 	tx, err := r.pool.Begin(ctx)
@@ -2120,4 +2131,19 @@ func versionRefusal(err error) error {
 		return apierr.NotFound("version not found")
 	}
 	return err
+}
+
+// refuseSystemVersion is refuseSystemApplication for a version id.
+func refuseSystemVersion(ctx context.Context, q querier, schema, versionID string) error {
+	var system bool
+	err := q.QueryRow(ctx, fmt.Sprintf(
+		`SELECT EXISTS (SELECT 1 FROM %[1]s.application_versions v JOIN %[1]s.applications a ON a.id = v.application_id
+		  WHERE v.id = $1 AND %[2]s)`, schema, systemApplicationSQL("a")), versionID).Scan(&system)
+	if err != nil {
+		return fmt.Errorf("applications: system check: %w", err)
+	}
+	if system {
+		return apierr.NotFound("version not found")
+	}
+	return nil
 }

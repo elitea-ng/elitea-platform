@@ -139,6 +139,12 @@ func TestTheScorerApplicationIsNobodysToListEditRunOrDelete(t *testing.T) {
 	_, err = repo.UpdateVersion(ctx, testProjectID, scorer, version, applications.Version{Name: "y"})
 	require.Equal(t, 404, apiStatus(err), "update version: %v", err)
 	require.Equal(t, 404, apiStatus(repo.Delete(ctx, testProjectID, scorer)), "delete")
+	require.Equal(t, 404, apiStatus(repo.DeleteVersion(ctx, testProjectID, scorer, version)), "delete version")
+	require.Equal(t, 404, apiStatus(repo.SetDefaultVersion(ctx, testProjectID, scorer, version)), "set default version")
+	require.Equal(t, 404, apiStatus(repo.BatchReplaceVersion(ctx, testProjectID, version, version, true)), "batch replace version")
+	var versionsLeft int
+	require.NoError(t, repo.pool.QueryRow(ctx, `SELECT count(*) FROM p_1.application_versions WHERE id = $1`, versionID).Scan(&versionsLeft))
+	require.Equal(t, 1, versionsLeft, "the scorer's version must be untouched")
 
 	var left int
 	require.NoError(t, repo.pool.QueryRow(ctx, `SELECT count(*) FROM p_1.applications WHERE id = $1 AND name = $2`,

@@ -181,7 +181,9 @@ func (s *EvalRuntimeStore) DiscardConversation(ctx context.Context, projectID in
 // the sandbox execution) is stored on the evaluation result, so the transcript
 // is not needed afterwards, and a run of many cases must not leave one
 // conversation per case behind. A conversation under a legal hold, or one
-// that is still in use, stays; the retention sweep takes it later.
+// that is held stays (the retention sweep skips it too). A run that is still
+// live is cancelled by the deletion, which is what a validation that timed out
+// or was cancelled wants; a completed one has nothing left to cancel.
 func (s *EvalRuntimeStore) ForgetConversation(ctx context.Context, projectID int64, conversationUUID string) {
 	schema, err := evalSchemaOf(projectID)
 	if err != nil || conversationUUID == "" {
@@ -198,7 +200,7 @@ func (s *EvalRuntimeStore) ForgetConversation(ctx context.Context, projectID int
 		return
 	}
 	// The cutoff is a moment after every message the validation can hold, so
-	// the age check passes; the in-use and legal-hold checks still decide.
+	// the age check passes; the legal-hold check still decides.
 	if _, _, err := NewConversationsRepo(s.pool).DeleteExpiredConversation(ctx, projectID, id, time.Now().Add(time.Hour)); err != nil {
 		s.logger.Warn("evaluation: delete the validation conversation failed", "conversation_uuid", conversationUUID, "error", err)
 	}

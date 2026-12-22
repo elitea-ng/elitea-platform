@@ -174,12 +174,14 @@ test('an evaluation scores a Code dimension in the real sandbox and a failing on
     expect(JSON.stringify(row.verdict)).toContain(RAISED_MESSAGE);
   }
 
-  // The platform's scorer pipeline is nobody's: not in the agent list, and not
-  // readable through the application route.
+  // The platform's scorer pipeline is nobody's: the project's list works (it
+  // holds the agent under evaluation) and does not show the scorer.
   const list = await page.request.get(
     `${BASE_URL}/api/v2/elitea_core/applications/prompt_lib/${projectId}?limit=100&offset=0`,
   );
   expect(list.ok()).toBe(true);
   const listed = (await list.json()) as { rows?: readonly { id: string | number; name: string }[] };
-  expect((listed.rows ?? []).map((row) => row.name)).not.toContain('Evaluation code scorer (system)');
+  const names = (listed.rows ?? []).map((row) => row.name);
+  expect(names, 'the list must answer, and hold the agent under evaluation').toContain(name);
+  expect(names).not.toContain('Evaluation code scorer (system)');
 });
