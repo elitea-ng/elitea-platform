@@ -2,6 +2,7 @@ package auth
 
 import (
 	"context"
+	"crypto/hmac"
 	"crypto/rand"
 	"crypto/sha256"
 	"crypto/subtle"
@@ -340,25 +341,64 @@ func oidcAttemptCookie(base, state string) string {
 	return base + "_" + hex.EncodeToString(sum[:8])
 }
 
-// oidcDoneCookie marks ONE completed attempt. Callback sets it, signed over
-// the attempt's state, when the sign-in succeeded, and a repeated callback of
-// that attempt is recognised by it. The target of that redirect therefore
-// comes from a state this server signed and the browser's own callback
-// repeated, never from the query alone.
+// oidcDoneCookie marks ONE completed attempt. Callback sets it when the
+// sign-in succeeded, and a repeated callback of that attempt is recognised by
+// it. The mark is signed under a key derived from the sign-in secret for this
+// purpose alone (oidcDoneKey), so a state cookie, which is signed under the
+// secret itself, is never a valid mark and a mark is never a valid state. The
+// signed value carries the time it was issued, the digest of the session the
+// sign-in issued, and the attempt's state:
+//
+//	<unix seconds>|<session digest>|<state>
+//
+// so its age is signed (not only the cookie's Max-Age), the repeat is honoured
+// only for the session that sign-in created (another person's live session in
+// the same browser is refused), and the target comes from a state this server
+// signed, never from the query alone.
 const oidcDoneCookie = "oidc_done"
 
 // oidcDoneLifetime is how long a completed attempt is remembered.
 const oidcDoneLifetime = 2 * time.Minute
 
-// oidcMaxOpenAttempts bounds the attempts one browser keeps open. A start
-// beyond it expires the oldest attempts' cookies, so a burst of starts cannot
-// grow the Cookie header without bound.
+// oidcMaxOpenAttempts bounds the attempts one browser keeps open, and the
+// completion marks it keeps. A start beyond it expires the oldest ones, so a
+// burst of starts cannot grow the Cookie header without bound. The order is
+// the browser's own (RFC 6265 section 5.4): a browser that lies about it, or
+// sends cookies in any order, only chooses which of ITS OWN attempts to lose.
+// Every check reads the signed value of the cookie it is given and never the
+// order, so no check is weakened.
 const oidcMaxOpenAttempts = 4
 
-func (h *OIDCHandler) markAttemptDone(w http.ResponseWriter, state string) {
+// oidcDoneKey derives the signing key of the completion marks.
+func oidcDoneKey(secret string) string {
+	mac := hmac.New(sha256.New, []byte(secret))
+	mac.Write([]byte("elitea oidc completion mark v1"))
+	return hex.EncodeToString(mac.Sum(nil))
+}
+
+func (h *OIDCHandler) doneKeys() []string {
+	keys := make([]string, 0, len(h.previousSecrets))
+	for _, previous := range h.previousSecrets {
+		keys = append(keys, oidcDoneKey(previous))
+	}
+	return keys
+}
+
+func sessionDigest(cookieValue string) string {
+	sum := sha256.Sum256([]byte(cookieValue))
+	return hex.EncodeToString(sum[:8])
+}
+
+// markAttemptDone records the completed attempt. sessionCookie is the value
+// the sign-in issued, "" when none was issued (no mark is written then).
+func (h *OIDCHandler) markAttemptDone(w http.ResponseWriter, state, sessionCookie string, now time.Time) {
+	if sessionCookie == "" {
+		return
+	}
+	value := strconv.FormatInt(now.Unix(), 10) + "|" + sessionDigest(sessionCookie) + "|" + state
 	http.SetCookie(w, &http.Cookie{
 		Name:     oidcAttemptCookie(oidcDoneCookie, state),
-		Value:    signBrowserValue(h.secretKey, state),
+		Value:    signBrowserValue(oidcDoneKey(h.secretKey), value),
 		Path:     "/",
 		HttpOnly: true,
 		Secure:   h.secureCookies,
@@ -368,11 +408,16 @@ func (h *OIDCHandler) markAttemptDone(w http.ResponseWriter, state string) {
 }
 
 // dropOldestAttempts expires the cookies of the attempts this browser holds
-// beyond the newest oidcMaxOpenAttempts-1, to make room for the one starting.
-// Browsers send cookies oldest first (RFC 6265 section 5.4), and the state
+// beyond the newest oidcMaxOpenAttempts-1, and the completion marks beyond the
+// newest oidcMaxOpenAttempts-1, to make room for the one starting. The state
 // cookie's name ends in the digest the nonce and verifier cookies share.
 func (h *OIDCHandler) dropOldestAttempts(w http.ResponseWriter, r *http.Request) {
-	prefix := oidcStateCookie + "_"
+	h.dropOldest(w, r, oidcStateCookie, []string{oidcStateCookie, oidcNonceCookie, oidcPKCECookie})
+	h.dropOldest(w, r, oidcDoneCookie, []string{oidcDoneCookie})
+}
+
+func (h *OIDCHandler) dropOldest(w http.ResponseWriter, r *http.Request, lead string, bases []string) {
+	prefix := lead + "_"
 	var suffixes []string
 	for _, cookie := range r.Cookies() {
 		if strings.HasPrefix(cookie.Name, prefix) {
@@ -380,7 +425,7 @@ func (h *OIDCHandler) dropOldestAttempts(w http.ResponseWriter, r *http.Request)
 		}
 	}
 	for len(suffixes) > oidcMaxOpenAttempts-1 {
-		for _, base := range []string{oidcStateCookie, oidcNonceCookie, oidcPKCECookie} {
+		for _, base := range bases {
 			http.SetCookie(w, &http.Cookie{
 				Name: base + "_" + suffixes[0], Value: "", Path: "/", HttpOnly: true,
 				Secure: h.secureCookies, SameSite: http.SameSiteLaxMode, MaxAge: -1,
@@ -391,12 +436,13 @@ func (h *OIDCHandler) dropOldestAttempts(w http.ResponseWriter, r *http.Request)
 }
 
 // signedInTarget returns the page a repeated callback should land on, or ""
-// when it must be refused. All three must hold: this browser holds the signed
-// completion mark of THIS attempt (so the state is one this server signed and
-// finished here), the mark verifies against the callback's state, and the
-// browser has a live session. The target is the one the signed state carries,
-// narrowed to a same-origin path by consumeState. It exchanges nothing.
-func (h *OIDCHandler) signedInTarget(r *http.Request, queryState string) string {
+// when it must be refused. All must hold: this browser holds the completion
+// mark of THIS attempt, signed for this purpose, issued within
+// oidcDoneLifetime (by its signed time) and not in the future; the mark's
+// state equals the callback's state; the browser presents the very session
+// that sign-in issued, and it is still live. The target is the one the signed
+// state carries, narrowed to a same-origin path. It exchanges nothing.
+func (h *OIDCHandler) signedInTarget(r *http.Request, queryState string, now time.Time) string {
 	if h.sessions == nil || queryState == "" {
 		return ""
 	}
@@ -404,18 +450,34 @@ func (h *OIDCHandler) signedInTarget(r *http.Request, queryState string) string 
 	if err != nil || mark.Value == "" {
 		return ""
 	}
-	login, ok := h.consumeState(mark.Value, queryState)
-	if !ok {
+	value, verified := verifyBrowserValueWith(oidcDoneKey(h.secretKey), h.doneKeys(), mark.Value)
+	if !verified {
+		return ""
+	}
+	parts := strings.SplitN(value, "|", 3)
+	if len(parts) != 3 {
+		return ""
+	}
+	issued, err := strconv.ParseInt(parts[0], 10, 64)
+	if err != nil {
+		return ""
+	}
+	age := now.Sub(time.Unix(issued, 0))
+	if age < -time.Minute || age > oidcDoneLifetime {
+		return ""
+	}
+	if subtle.ConstantTimeCompare([]byte(parts[2]), []byte(queryState)) != 1 {
 		return ""
 	}
 	cookie, err := r.Cookie(browsersession.CookieName)
-	if err != nil || cookie.Value == "" {
+	if err != nil || cookie.Value == "" ||
+		subtle.ConstantTimeCompare([]byte(sessionDigest(cookie.Value)), []byte(parts[1])) != 1 {
 		return ""
 	}
 	if _, err := h.sessions.Validate(r.Context(), cookie.Value); err != nil {
 		return ""
 	}
-	return login.targetTo
+	return parseLoginState(parts[2]).targetTo
 }
 
 // oidcPKCECookie holds the PKCE code verifier of ONE login attempt.
@@ -477,9 +539,14 @@ func (h *OIDCHandler) consumeState(cookieValue, queryState string) (oidcLoginSta
 	if subtle.ConstantTimeCompare([]byte(state), []byte(queryState)) != 1 {
 		return oidcLoginState{}, false
 	}
-	// The target and the limit are read from the SIGNED value, never from the
-	// query, so a browser cannot redirect itself anywhere the login did not
-	// agree to, nor drop the limit the login was started with.
+	return parseLoginState(state), true
+}
+
+// parseLoginState reads a VERIFIED state. The target and the limit are read
+// from the SIGNED value, never from the query, so a browser cannot redirect
+// itself anywhere the login did not agree to, nor drop the limit the login was
+// started with.
+func parseLoginState(state string) oidcLoginState {
 	login := oidcLoginState{targetTo: "/"}
 	head := state
 	if separator := strings.Index(state, "|"); separator >= 0 {
@@ -490,7 +557,7 @@ func (h *OIDCHandler) consumeState(cookieValue, queryState string) (oidcLoginSta
 	if login.limited {
 		login.sessionRef = decodeLoginSessionRef(head)
 	}
-	return login, true
+	return login
 }
 
 // oidcNonceCookie holds the nonce of ONE login attempt.
@@ -549,7 +616,7 @@ func (h *OIDCHandler) Callback(w http.ResponseWriter, r *http.Request) {
 		// duplicate tab, a refresh of the callback address) finds its state
 		// cookie consumed. The person is signed in: send them on to the
 		// target, instead of an error page about a sign-in that succeeded.
-		if target := h.signedInTarget(r, queryState); target != "" {
+		if target := h.signedInTarget(r, queryState, time.Now()); target != "" {
 			http.Redirect(w, r, target, http.StatusFound)
 			return
 		}
@@ -811,7 +878,7 @@ func (h *OIDCHandler) Callback(w http.ResponseWriter, r *http.Request) {
 
 	slog.Info("OIDC login successful",
 		"email", claims.Email, "user_id", userID, "provider", runtime.origin)
-	h.markAttemptDone(w, queryState)
+	h.markAttemptDone(w, queryState, issuedSessionCookie(w.Header()), time.Now())
 	http.Redirect(w, r, targetTo, http.StatusFound)
 }
 

@@ -18,6 +18,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth/browsersession"
 )
 
 // browserJar is the cookie store of one browser. A later Set-Cookie of a name
@@ -264,6 +266,15 @@ func completedSignIn(t *testing.T, target string) repeatFixture {
 	return repeatFixture{handler: handler, jar: jar, attempt: attempt}
 }
 
+// mark writes a completion mark as the server would, for tests that need one
+// the real flow does not produce.
+func (f repeatFixture) mark(state, sessionCookie string, at time.Time, key string) {
+	value := strconv.FormatInt(at.Unix(), 10) + "|" + sessionDigest(sessionCookie) + "|" + state
+	f.jar.set(oidcAttemptCookie(oidcDoneCookie, state), signBrowserValue(key, value))
+}
+
+func (f repeatFixture) session() string { return f.jar.values[browsersession.CookieName] }
+
 func (f repeatFixture) repeat(t *testing.T, state string) *httptest.ResponseRecorder {
 	t.Helper()
 	request := httptest.NewRequest(http.MethodGet, "/auth/oidc/callback?code=again&state="+url.QueryEscape(state), nil)
@@ -299,27 +310,82 @@ func TestARepeatedCallbackWithAForgedOrForeignStateIsRefused(t *testing.T) {
 		})
 	}
 	// Another attempt's mark does not answer this state either.
-	other := "nonce-y|/admin"
-	f.jar.set(oidcAttemptCookie(oidcDoneCookie, "nonce-x|/admin"), signBrowserValue(f.handler.secretKey, other))
+	f.mark("nonce-y|/admin", f.session(), time.Now(), oidcDoneKey(f.handler.secretKey))
+	f.jar.set(oidcAttemptCookie(oidcDoneCookie, "nonce-x|/admin"), f.jar.values[oidcAttemptCookie(oidcDoneCookie, "nonce-y|/admin")])
 	if recorder := f.repeat(t, "nonce-x|/admin"); recorder.Header().Get("Location") != "" {
 		t.Fatalf("a mark signed over another state was followed: %q", recorder.Header().Get("Location"))
 	}
 	// A mark signed with another key is not this server's.
-	f.jar.set(oidcAttemptCookie(oidcDoneCookie, "nonce-z|/admin"), signBrowserValue("another-secret", "nonce-z|/admin"))
+	f.mark("nonce-z|/admin", f.session(), time.Now(), oidcDoneKey("another-secret"))
 	if recorder := f.repeat(t, "nonce-z|/admin"); recorder.Header().Get("Location") != "" {
 		t.Fatalf("a mark signed with another key was followed: %q", recorder.Header().Get("Location"))
+	}
+	// A well-formed mark signed with the secret itself, the key of the state
+	// cookie, is not a mark: the two purposes use separate keys.
+	f.mark("nonce-w|/admin", f.session(), time.Now(), f.handler.secretKey)
+	if recorder := f.repeat(t, "nonce-w|/admin"); recorder.Header().Get("Location") != "" {
+		t.Fatalf("a state cookie was accepted as a mark: %q", recorder.Header().Get("Location"))
+	}
+}
+
+// The mark's age is signed: an old mark is refused whatever the cookie's own
+// lifetime says, and so is one dated in the future.
+func TestARepeatedCallbackWithAnOldOrFutureMarkIsRefused(t *testing.T) {
+	f := completedSignIn(t, "/projects/7")
+	key := oidcDoneKey(f.handler.secretKey)
+	f.mark(f.attempt.state, f.session(), time.Now().Add(-oidcDoneLifetime-time.Minute), key)
+	if recorder := f.repeat(t, f.attempt.state); recorder.Header().Get("Location") != "" {
+		t.Fatalf("an expired mark was followed: %q", recorder.Header().Get("Location"))
+	}
+	f.mark(f.attempt.state, f.session(), time.Now().Add(time.Hour), key)
+	if recorder := f.repeat(t, f.attempt.state); recorder.Header().Get("Location") != "" {
+		t.Fatalf("a future mark was followed: %q", recorder.Header().Get("Location"))
+	}
+	f.mark(f.attempt.state, f.session(), time.Now(), key)
+	if recorder := f.repeat(t, f.attempt.state); recorder.Header().Get("Location") != "/projects/7" {
+		t.Fatalf("a fresh mark was refused: %d", recorder.Code)
+	}
+}
+
+// Another person's live session in the same browser is not the session this
+// sign-in issued: the repeat is refused, so it never reads as the first
+// person's successful sign-in.
+func TestARepeatedCallbackWithAnotherPersonsSessionIsRefused(t *testing.T) {
+	f := completedSignIn(t, "/projects/7")
+	other, err := f.handler.sessions.Create(context.Background(), browsersession.NewSession{
+		UserID: 8, Email: "other@example.test", Provider: browsersession.ProviderOIDC,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.jar.set(browsersession.CookieName, other)
+	if recorder := f.repeat(t, f.attempt.state); !refusedForMissingCookie(recorder) {
+		t.Fatalf("repeat under another session = %d %q", recorder.Code, recorder.Header().Get("Location"))
+	}
+}
+
+// A burst of starts also bounds the completion marks.
+func TestABurstOfCompletionMarksIsBounded(t *testing.T) {
+	f := completedSignIn(t, "/projects/7")
+	for i := 0; i < 10; i++ {
+		f.mark("nonce-"+strconv.Itoa(i)+"|/", f.session(), time.Now(), oidcDoneKey(f.handler.secretKey))
+	}
+	startSignIn(t, f.handler, f.jar, "/")
+	marks := 0
+	for _, name := range f.jar.names {
+		if strings.HasPrefix(name, oidcDoneCookie+"_") {
+			marks++
+		}
+	}
+	if marks > oidcMaxOpenAttempts {
+		t.Fatalf("the browser keeps %d completion marks, want at most %d", marks, oidcMaxOpenAttempts)
 	}
 }
 
 // Without a live session even the completed attempt is refused.
 func TestARepeatedCallbackWithoutALiveSessionIsRefused(t *testing.T) {
 	f := completedSignIn(t, "/projects/7")
-	f.jar.remove("elitea_session")
-	for _, name := range append([]string(nil), f.jar.names...) {
-		if strings.Contains(name, "session") {
-			f.jar.remove(name)
-		}
-	}
+	f.jar.remove(browsersession.CookieName)
 	if recorder := f.repeat(t, f.attempt.state); !refusedForMissingCookie(recorder) {
 		t.Fatalf("repeat without a session = %d %q", recorder.Code, recorder.Header().Get("Location"))
 	}
@@ -332,7 +398,7 @@ func TestARepeatedCallbackNeverFollowsATargetThatIsNotASameOriginPath(t *testing
 	for _, target := range []string{"https://evil.example/", "//evil.example/", "/\\evil.example", "javascript:alert(1)", "evil"} {
 		t.Run(target, func(t *testing.T) {
 			state := "nonce-q|" + target
-			f.jar.set(oidcAttemptCookie(oidcDoneCookie, state), signBrowserValue(f.handler.secretKey, state))
+			f.mark(state, f.session(), time.Now(), oidcDoneKey(f.handler.secretKey))
 			recorder := f.repeat(t, state)
 			if location := recorder.Header().Get("Location"); location != "/" && location != "" {
 				t.Fatalf("Location = %q, want the fallback / or a refusal", location)
