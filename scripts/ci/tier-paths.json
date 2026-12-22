@@ -315,6 +315,7 @@
         ".github/workflows/publish.yml",
         ".github/workflows/nightly-image-scan.yml",
         ".github/image-scan-exempt.txt",
+        ".github/image-scan-waivers.txt",
         "scripts/ci/image-matrix.sh",
         "scripts/ci/image-scan-gate.sh",
         "scripts/ci/image-scan-gate-test.sh",

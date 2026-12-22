@@ -20,6 +20,9 @@
 #   * an exempt image reports its findings and passes;
 #   * an exempt image with zero findings FAILS, because the exemption is stale;
 #   * the dormancy guards block the exempt image too;
+#   * a finding named in the waiver register passes while it has no fix, and
+#     blocks again when a fix exists, when it is CRITICAL, in another package,
+#     or beside another finding; a malformed register is refused;
 #   * a `blocking` value that is neither true nor false is refused.
 #
 # Run it directly:
@@ -125,6 +128,34 @@ expects 1 "the dormancy guard blocks the exempt image too" \
 expects 1 "a missing report blocks the exempt image too" \
   "$WORK/no-such-report.json" an-exempt-image python-pkg false
 
+# ── A finding with no fix, named in the register ─────────────────────────────
+echo "== a waived finding =="
+# waiver_report <file> <severity> <package> <fixed-version> [extra finding]
+waiver_report() {
+  printf '{"Results":[{"Target":"img (debian 13.8)","Type":"debian","Vulnerabilities":[{"Severity":"%s","PkgName":"%s","InstalledVersion":"1.0","VulnerabilityID":"CVE-2026-1000"%s}%s]},{"Target":"bin","Type":"gobinary"}]}' \
+    "$2" "$3" "${4:+,\"FixedVersion\":\"$4\"}" "${5:-}" > "$WORK/$1"
+}
+waiver_report w-open.json HIGH libc6 ""
+waiver_report w-fixed.json HIGH libc6 1.1
+waiver_report w-critical.json CRITICAL libc6 ""
+waiver_report w-package.json HIGH libc6-dev ""
+waiver_report w-second.json HIGH libc6 "" ',{"Severity":"HIGH","PkgName":"zlib1g","InstalledVersion":"1.0","VulnerabilityID":"CVE-2026-1001"}'
+printf '# a comment\n\nCVE-2026-1000 libc6\n' > "$WORK/waivers.txt"
+printf 'CVE-2026-1000\n' > "$WORK/waivers-bad.txt"
+export IMAGE_SCAN_WAIVERS="$WORK/waivers.txt"
+expects 0 "a named finding with no fix does not stop the release" "$WORK/w-open.json" img gobinary true
+expects 1 "the same finding stops it when a fix exists" "$WORK/w-fixed.json" img gobinary true
+expects 1 "the same finding stops it when it is CRITICAL" "$WORK/w-critical.json" img gobinary true
+expects 1 "the same CVE in another package stops it" "$WORK/w-package.json" img gobinary true
+expects 1 "another finding beside it stops it" "$WORK/w-second.json" img gobinary true
+expects 1 "a waiver does not replace the scan of the application" "$WORK/w-open.json" img rustbinary true
+export IMAGE_SCAN_WAIVERS="$WORK/waivers-bad.txt"
+expects 2 "a line without a package is refused" "$WORK/w-open.json" img gobinary true
+export IMAGE_SCAN_WAIVERS="$WORK/no-such-file.txt"
+expects 1 "with no register the finding stops it" "$WORK/w-open.json" img gobinary true
+unset IMAGE_SCAN_WAIVERS
+expects 0 "the register of this repository can be read" "$WORK/clean-gobinary.json" elitea-main gobinary true
+
 # ── The gate refuses input it cannot act on ──────────────────────────────────
 echo "== input the gate must refuse =="
 expects 2 "a blocking value that is neither true nor false is refused" \
@@ -137,8 +168,8 @@ echo "${CHECKS} checks, ${FAILURES} failed."
 [ "$FAILURES" -eq 0 ] || exit 1
 # A run that measured nothing is not a pass. The count below moves only when
 # this file gains or loses a check.
-if [ "$CHECKS" -lt 13 ]; then
-  echo "ERROR: only ${CHECKS} checks ran; this file states 13. A check that stopped running" >&2
+if [ "$CHECKS" -lt 22 ]; then
+  echo "ERROR: only ${CHECKS} checks ran; this file states 22. A check that stopped running" >&2
   echo "       reports a pass for an arm nobody measured." >&2
   exit 1
 fi
