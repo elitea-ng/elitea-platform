@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/faults"
+	"github.com/elitea-ng/elitea-platform/libs/go/routines"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/evaluation"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/releasegate"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/scheduledeval"
@@ -34,7 +35,7 @@ type scheduledEvaluationFixture struct {
 
 func newScheduledEvaluationFixture(t *testing.T) *scheduledEvaluationFixture {
 	t.Helper()
-	fixture := &scheduledEvaluationFixture{releaseGateFixture: newReleaseGateFixture(t), clock: time.Now()}
+	fixture := &scheduledEvaluationFixture{releaseGateFixture: newReleaseGateFixture(t), clock: time.Now().Truncate(time.Microsecond)}
 	ctx := t.Context()
 	if _, err := fixture.pool.Exec(ctx, `
 		ALTER TABLE p_1.application_versions ADD COLUMN IF NOT EXISTS name TEXT NOT NULL DEFAULT 'base';
@@ -84,14 +85,22 @@ func (f *scheduledEvaluationFixture) suite(t *testing.T, project, application, d
 
 func (f *scheduledEvaluationFixture) scheduler(t *testing.T, store scheduledeval.Store) *scheduledeval.Scheduler {
 	t.Helper()
-	scheduler, err := scheduledeval.New(store, f.starter,
+	scheduler, err := scheduledeval.New(clockedStore{store, f}, f.starter, f.runs,
 		func(context.Context, int64, int64) (bool, error) { return true, nil },
 		slog.New(slog.NewTextHandler(io.Discard, nil)))
 	if err != nil {
 		t.Fatal(err)
 	}
-	return scheduler.WithClock(func() time.Time { return f.clock })
+	return scheduler
 }
+
+// clockedStore answers the fixture's time in place of the database's.
+type clockedStore struct {
+	scheduledeval.Store
+	fixture *scheduledEvaluationFixture
+}
+
+func (s clockedStore) Now(context.Context) (time.Time, error) { return s.fixture.clock, nil }
 
 func (f *scheduledEvaluationFixture) pass(t *testing.T, step time.Duration) scheduledeval.Result {
 	t.Helper()
@@ -405,6 +414,77 @@ func TestScheduledEvaluationRestartInAPassPostgres(t *testing.T) {
 	}
 }
 
+// A process that stops between the insert of a run and its record leaves a run
+// that the attempt does not name. The next pass finds it: the slot stays taken
+// while it executes, and the version is not scored again.
+func TestScheduledEvaluationFindsAnUnrecordedRunPostgres(t *testing.T) {
+	f := newScheduledEvaluationFixture(t)
+	f.suite(t, 1, 4, f.dataset4, 7)
+	f.pass(t, 0)
+	f.pass(t, scheduledeval.QuietPeriod)
+	if _, err := f.pool.Exec(t.Context(), `
+		UPDATE elitea_lifecycle.scheduled_evaluations
+		SET run_ids = '{}', scored_version_id = NULL, scored_digest = NULL, suite_scores = '{}'`); err != nil {
+		t.Fatal(err)
+	}
+	f.pass(t, time.Hour)
+	open, err := f.scheduled.OpenAttempts(t.Context())
+	if err != nil || len(open) != 1 || len(open[0].RunIDs) != 1 {
+		t.Fatalf("open attempts = %+v, %v", open, err)
+	}
+	f.finishRun(t, f.scheduledRuns(t, 4)[0].ID)
+	if result := f.pass(t, 48*time.Hour); result.CarriedForward != 1 || len(f.scheduledRuns(t, 4)) != 1 {
+		t.Fatalf("pass = %+v, %d runs", result, len(f.scheduledRuns(t, 4)))
+	}
+}
+
+// The scheduler takes its time from the database, so the clocks of the
+// replicas do not matter.
+func TestScheduledEvaluationClockIsTheDatabasePostgres(t *testing.T) {
+	f := newScheduledEvaluationFixture(t)
+	f.suite(t, 1, 4, f.dataset4, 7)
+	scheduler, err := scheduledeval.New(f.scheduled, f.starter, f.runs,
+		func(context.Context, int64, int64) (bool, error) { return true, nil },
+		slog.New(slog.NewTextHandler(io.Discard, nil)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var before, after, seen time.Time
+	if err := f.pool.QueryRow(t.Context(), `SELECT clock_timestamp()`).Scan(&before); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := scheduler.Pass(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.pool.QueryRow(t.Context(), `
+		SELECT clock_timestamp(), seen_since FROM elitea_lifecycle.scheduled_evaluations`).Scan(&after, &seen); err != nil {
+		t.Fatal(err)
+	}
+	if seen.Before(before) || seen.After(after) {
+		t.Fatalf("seen at %s, outside %s to %s", seen, before, after)
+	}
+}
+
+// The upgrade note tells operators to insert this row before the upgrade. The
+// registration of the routine must keep it off, so no pass runs.
+func TestScheduledEvaluationCanBeOffBeforeItsFirstPassPostgres(t *testing.T) {
+	pool := newMigratedPostgresIntegrationPool(t)
+	if _, err := pool.Exec(t.Context(), `
+		INSERT INTO elitea_runtime.platform_routines (id, owner, default_schedule, enabled)
+		VALUES ('main.scheduled_evaluation', 'main', '5m', false)
+		ON CONFLICT (id) DO UPDATE SET enabled = false`); err != nil {
+		t.Fatal(err)
+	}
+	loop := &routines.Loop{Backend: routines.NewStore(pool), Def: routines.Definition{
+		ID: "main.scheduled_evaluation", Owner: routines.OwnerMain, DefaultSchedule: "5m", MinInterval: time.Minute}}
+	passes := 0
+	loop.Step(t.Context(), func(context.Context) (string, error) { passes++; return routines.OutcomeOK, nil })
+	row, err := routines.NewStore(pool).Get(t.Context(), "main.scheduled_evaluation")
+	if err != nil || row.Enabled || passes != 0 || row.MinInterval != time.Minute {
+		t.Fatalf("row = %+v, %v, %d passes", row, err, passes)
+	}
+}
+
 // One project with many due agents gets one slot at a time, and the slots of
 // the deployment go to the projects in turn.
 func TestScheduledEvaluationSlotsAreSharedPostgres(t *testing.T) {
@@ -426,7 +506,7 @@ func TestScheduledEvaluationSlotsAreSharedPostgres(t *testing.T) {
 		}
 		var claimed []scheduledeval.Candidate
 		for _, candidate := range candidates {
-			if err := f.scheduled.Observe(t.Context(), candidate.Agent, nil, now); err != nil {
+			if err := f.scheduled.Observe(t.Context(), candidate.Agent, nil, now, now); err != nil {
 				t.Fatal(err)
 			}
 			_, err := f.scheduled.Claim(t.Context(), candidate, faults.EvaluationScheduleNew, now)

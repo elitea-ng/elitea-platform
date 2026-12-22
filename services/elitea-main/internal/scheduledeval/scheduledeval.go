@@ -7,10 +7,10 @@
 // score cannot change a verdict, a certification or a publish.
 //
 // An agent takes part when at least one of its gate suites has a
-// re-evaluation period, and only those suites run. A pass starts an agent
-// whose default version has no scheduled score (new), changed since that
-// score (changed), or was scored longer ago than the shortest period
-// (stale). Every other score is carried forward. So is a default version
+// re-evaluation period. A pass starts an agent whose default version has no
+// scheduled score (new) or changed since that score (changed): every suite with
+// a period runs. When a score is older than the period of its suite (stale),
+// that suite runs. Every other score is carried forward. So is a default version
 // with the same instructions and model as the current release: the release's
 // own scheduled gate measures it.
 //
@@ -26,8 +26,11 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"slices"
 	"strconv"
 	"time"
+
+	"github.com/google/uuid"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/faults"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/evaluation"
@@ -81,11 +84,18 @@ func (v Version) Digest() [sha256.Size]byte {
 	return digest
 }
 
-// Mark is a version and its digest at a point in time.
+// Mark is a version and its digest at some time.
 type Mark struct {
 	VersionID int64
 	Digest    [sha256.Size]byte
-	At        time.Time
+}
+
+// Run is one evaluation run of an attempt and what it measures.
+type Run struct {
+	ID         int64
+	DatasetID  int64
+	Version    Version
+	Unfinished bool
 }
 
 func (m *Mark) matches(version Version) bool {
@@ -101,15 +111,16 @@ type Agent struct {
 // Candidate is an agent that takes part and may be attempted again.
 type Candidate struct {
 	Agent
-	// Days is the shortest period of the agent's suites.
-	Days int
-	// ActorID is the user who last saved a suite with a period.
-	ActorID *int64
+	// Periods are the days of each suite that has a period, by dataset.
+	Periods map[int64]int
 	// Attempt is the number of attempts so far: what a claim must still find.
 	Attempt int64
-	// Seen is the version last seen and since when; Scored the version last
-	// scored and when. Nil when there is none.
+	// Seen is the version last seen, unchanged since SeenSince. Scored is the
+	// version last scored, and SuiteScores when each suite scored it, by
+	// dataset. A mark is nil when there is none.
 	Seen, Scored *Mark
+	SeenSince    time.Time
+	SuiteScores  map[int64]time.Time
 	// Release is the published release's definition, or nil.
 	Release *Version
 }
@@ -134,6 +145,9 @@ var (
 
 // Store is the scheduler's storage (*repos.ScheduledEvaluations).
 type Store interface {
+	// Now answers the database's clock. The bounds must hold when the clocks
+	// of two replicas differ, so no time comes from the process.
+	Now(ctx context.Context) (time.Time, error)
 	// Candidates answers the agents that take part and whose last attempt
 	// ended and is not newer than attemptedBefore: the ones checked longest
 	// ago, in the order in which they get the free slots. Every project's
@@ -145,20 +159,19 @@ type Store interface {
 	DefaultVersions(ctx context.Context, tenantProjectID int64, applicationIDs []int64) (map[int64]Version, error)
 	// Observe stores that the pass looked at the agent, and the version it
 	// saw (nil when the agent does not exist).
-	Observe(ctx context.Context, agent Agent, seen *Mark, now time.Time) error
+	Observe(ctx context.Context, agent Agent, seen *Mark, seenSince, now time.Time) error
 	// Claim starts an attempt if candidate.Attempt is still the last one and
 	// a slot is free. It answers the new attempt, or ErrTaken, ErrFull or
 	// ErrProjectFull.
 	Claim(ctx context.Context, candidate Candidate, reason faults.Code, now time.Time) (int64, error)
-	// RecordRun adds a run to the attempt and records the version as scored.
-	RecordRun(ctx context.Context, agent Agent, attempt, runID int64, scored Mark) error
+	// RecordRun adds a run to the attempt and records its suite as scored.
+	RecordRun(ctx context.Context, agent Agent, attempt int64, run Run, now time.Time) error
 	// End ends the attempt. refusal is empty when it started a run.
 	End(ctx context.Context, agent Agent, attempt int64, refusal faults.Code, now time.Time) error
 	// OpenAttempts answers the attempts that have not ended.
 	OpenAttempts(ctx context.Context) ([]OpenAttempt, error)
-	// UnfinishedRuns counts the runs that are not terminal. A deleted run, or
-	// one of a deleted project, is finished.
-	UnfinishedRuns(ctx context.Context, tenantProjectID int64, runIDs []int64) (int, error)
+	// AttemptRuns finds the runs with these uuids that still exist.
+	AttemptRuns(ctx context.Context, tenantProjectID int64, uuids []string) ([]Run, error)
 	// ListSuites answers the agent's gate suites.
 	ListSuites(ctx context.Context, tenantProjectID, applicationID int64) ([]releasegate.SuiteConfig, error)
 }
@@ -167,27 +180,23 @@ type Store interface {
 type Scheduler struct {
 	store      Store
 	starter    releasegate.Starter
+	budget     evaluation.BudgetReader
 	actorCheck releasegate.ActorCheck
 	logger     *slog.Logger
-	now        func() time.Time
 }
 
 // New builds the scheduler. Every dependency is required: without the actor
-// check nobody would confirm that the user may still start runs.
-func New(store Store, starter releasegate.Starter, actorCheck releasegate.ActorCheck, logger *slog.Logger) (*Scheduler, error) {
-	if store == nil || starter == nil || actorCheck == nil {
-		return nil, errors.New("scheduled evaluation: a store, a run starter and an actor check are required")
+// check nobody would confirm that the user may still start runs. The starter
+// also reads the budget, but it starts a run whose budget it cannot read. That
+// is right for a person who waits, not for a run that nobody watches.
+func New(store Store, starter releasegate.Starter, budget evaluation.BudgetReader, actorCheck releasegate.ActorCheck, logger *slog.Logger) (*Scheduler, error) {
+	if store == nil || starter == nil || budget == nil || actorCheck == nil {
+		return nil, errors.New("scheduled evaluation: a store, a run starter, a budget reader and an actor check are required")
 	}
 	if logger == nil {
 		logger = slog.Default()
 	}
-	return &Scheduler{store: store, starter: starter, actorCheck: actorCheck, logger: logger, now: time.Now}, nil
-}
-
-// WithClock replaces time.Now, for tests.
-func (s *Scheduler) WithClock(now func() time.Time) *Scheduler {
-	s.now = now
-	return s
+	return &Scheduler{store: store, starter: starter, budget: budget, actorCheck: actorCheck, logger: logger}, nil
 }
 
 // Result counts what one pass did.
@@ -205,10 +214,14 @@ type Result struct {
 // pass continues.
 func (s *Scheduler) Pass(ctx context.Context) (Result, error) {
 	var result Result
-	if err := s.endFinished(ctx); err != nil {
+	now, err := s.store.Now(ctx)
+	if err != nil {
 		return result, err
 	}
-	candidates, err := s.store.Candidates(ctx, s.now().Add(-AttemptInterval), maxChecked)
+	if err := s.endFinished(ctx, now); err != nil {
+		return result, err
+	}
+	candidates, err := s.store.Candidates(ctx, now.Add(-AttemptInterval), maxChecked)
 	if err != nil {
 		return result, err
 	}
@@ -225,29 +238,28 @@ func (s *Scheduler) Pass(ctx context.Context) (Result, error) {
 		}
 		version, exists := found[candidate.ApplicationID]
 		if !exists {
-			s.observe(ctx, candidate, nil)
+			s.observe(ctx, candidate, nil, now, now)
 			continue
 		}
-		now := s.now()
-		seen := &Mark{VersionID: version.ID, Digest: version.Digest(), At: now}
+		seen, seenSince := &Mark{VersionID: version.ID, Digest: version.Digest()}, now
 		if candidate.Seen.matches(version) {
-			seen.At = candidate.Seen.At
+			seenSince = candidate.SeenSince
 		}
 		// The row must exist before the claim, which updates it.
-		if !s.observe(ctx, candidate, seen) {
+		if !s.observe(ctx, candidate, seen, seenSince, now) {
 			continue
 		}
-		reason := dueReason(candidate, version, now)
+		reason, datasets := due(candidate, version, now)
 		if reason == "" {
 			result.CarriedForward++
 			continue
 		}
-		editing := reason != faults.EvaluationScheduleStale && now.Sub(seen.At) < QuietPeriod
+		editing := reason != faults.EvaluationScheduleStale && now.Sub(seenSince) < QuietPeriod
 		if editing || full || fullProjects[candidate.TenantProjectID] {
 			result.Waiting++
 			continue
 		}
-		started, err := s.start(ctx, candidate, version, reason)
+		started, err := s.start(ctx, candidate, version, reason, datasets)
 		switch {
 		case errors.Is(err, ErrTaken):
 		case errors.Is(err, ErrFull):
@@ -268,21 +280,39 @@ func (s *Scheduler) Pass(ctx context.Context) (Result, error) {
 	return result, nil
 }
 
-// dueReason answers why the agent is due, or "" when its score is carried
-// forward.
-func dueReason(candidate Candidate, version Version, now time.Time) faults.Code {
+// due answers why the agent is due and the datasets of the suites to run, or
+// "" when its scores are carried forward.
+func due(candidate Candidate, version Version, now time.Time) (faults.Code, map[int64]bool) {
 	if candidate.Release != nil && candidate.Release.Digest() == version.Digest() {
-		return ""
+		return "", nil
 	}
-	switch {
-	case candidate.Scored == nil && candidate.Release == nil:
-		return faults.EvaluationScheduleNew
-	case !candidate.Scored.matches(version):
-		return faults.EvaluationScheduleChanged
-	case !candidate.Scored.At.After(now.AddDate(0, 0, -candidate.Days)):
-		return faults.EvaluationScheduleStale
+	datasets := make(map[int64]bool, len(candidate.Periods))
+	if !candidate.Scored.matches(version) {
+		for dataset := range candidate.Periods {
+			datasets[dataset] = true
+		}
+		if candidate.Scored == nil && candidate.Release == nil {
+			return faults.EvaluationScheduleNew, datasets
+		}
+		return faults.EvaluationScheduleChanged, datasets
 	}
-	return ""
+	var reason faults.Code
+	for dataset, days := range candidate.Periods {
+		scored, found := candidate.SuiteScores[dataset]
+		switch {
+		case !found:
+			// A suite that was added later, or that was refused before.
+			if reason == "" {
+				reason = faults.EvaluationScheduleNew
+			}
+		case !scored.After(now.Add(-time.Duration(days) * 24 * time.Hour)):
+			reason = faults.EvaluationScheduleStale
+		default:
+			continue
+		}
+		datasets[dataset] = true
+	}
+	return reason, datasets
 }
 
 // defaultVersions reads the default versions project by project. A project
@@ -304,8 +334,8 @@ func (s *Scheduler) defaultVersions(ctx context.Context, candidates []Candidate)
 	return versions
 }
 
-func (s *Scheduler) observe(ctx context.Context, candidate Candidate, seen *Mark) bool {
-	if err := s.store.Observe(ctx, candidate.Agent, seen, s.now()); err != nil {
+func (s *Scheduler) observe(ctx context.Context, candidate Candidate, seen *Mark, seenSince, now time.Time) bool {
+	if err := s.store.Observe(ctx, candidate.Agent, seen, seenSince, now); err != nil {
 		s.logger.Error("scheduled evaluation: could not store what the pass saw",
 			"project_id", candidate.TenantProjectID, "application_id", candidate.ApplicationID, "error", err)
 		return false
@@ -313,16 +343,32 @@ func (s *Scheduler) observe(ctx context.Context, candidate Candidate, seen *Mark
 	return true
 }
 
-// start claims the agent and starts one run per scheduled suite. It answers
-// whether a run started. The attempt is stored before the first run, so an
-// agent whose start fails, or whose process stops, waits AttemptInterval like
-// any other and is not tried on every pass.
-func (s *Scheduler) start(ctx context.Context, candidate Candidate, version Version, reason faults.Code) (bool, error) {
-	attempt, err := s.store.Claim(ctx, candidate, reason, s.now())
+// start claims the agent and starts one run per due suite. It answers whether
+// a run started. The attempt is stored before the first run, so an agent whose
+// start fails, or whose process stops, waits AttemptInterval like any other and
+// is not tried on every pass.
+func (s *Scheduler) start(ctx context.Context, candidate Candidate, version Version, reason faults.Code, datasets map[int64]bool) (bool, error) {
+	// Read again: a pass can be long, and the next attempt counts from here.
+	now, err := s.store.Now(ctx)
 	if err != nil {
 		return false, err
 	}
-	started, refusal, cause := s.startRuns(ctx, candidate, attempt, version)
+	attempt, err := s.store.Claim(ctx, candidate, reason, now)
+	if err != nil {
+		return false, err
+	}
+	started, refusal, cause := s.startRuns(ctx, candidate.Agent, attempt, version, datasets, now)
+	settleCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), settleTimeout)
+	defer cancel()
+	if refusal == faults.EvaluationScheduleStartFailed {
+		// A start that failed can still have stored its run (a lost answer).
+		// When that cannot be read, the attempt stays open for endFinished.
+		runs, err := s.adopt(settleCtx, OpenAttempt{Agent: candidate.Agent, Attempt: attempt, StartedAt: now})
+		if err != nil {
+			return false, err
+		}
+		started = len(runs)
+	}
 	log := s.logger.With("project_id", candidate.TenantProjectID, "application_id", candidate.ApplicationID,
 		"application_version_id", version.ID, "attempt", attempt, "reason", string(reason))
 	if started > 0 {
@@ -331,48 +377,55 @@ func (s *Scheduler) start(ctx context.Context, candidate Candidate, version Vers
 		return true, nil
 	}
 	log.Warn("scheduled evaluation: not started", "code", string(refusal), "error", cause)
-	endCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), settleTimeout)
-	defer cancel()
-	return false, s.store.End(endCtx, candidate.Agent, attempt, refusal, s.now())
+	return false, s.store.End(settleCtx, candidate.Agent, attempt, refusal, now)
 }
 
-// startRuns starts the runs of an attempt and answers how many started. With
-// none, it answers the refusal and its cause. A suite that cannot run does
-// not stop the others: each score stands alone.
-func (s *Scheduler) startRuns(ctx context.Context, candidate Candidate, attempt int64, version Version) (int, faults.Code, error) {
-	if candidate.ActorID == nil {
+// startRuns starts the runs of an attempt and answers how many started, and
+// the refusal of the last suite that did not start, with its cause. A suite
+// that cannot run does not stop the others: each score stands alone, and a
+// suite with no score is due again after AttemptInterval.
+func (s *Scheduler) startRuns(ctx context.Context, agent Agent, attempt int64, version Version, datasets map[int64]bool, now time.Time) (int, faults.Code, error) {
+	// The suites are read again, so a period that was cleared, or saved by
+	// another user, counts from this attempt.
+	suites, err := s.store.ListSuites(ctx, agent.TenantProjectID, agent.ApplicationID)
+	if err != nil {
+		return 0, faults.EvaluationScheduleStartFailed, err
+	}
+	actor := scheduleActor(suites)
+	if actor == nil {
 		return 0, faults.EvaluationScheduleActorRefused, errors.New("no user is recorded on the schedule")
 	}
-	allowed, err := s.actorCheck(ctx, candidate.TenantProjectID, *candidate.ActorID)
+	allowed, err := s.actorCheck(ctx, agent.TenantProjectID, *actor)
 	if err != nil {
 		return 0, faults.EvaluationScheduleStartFailed, err
 	}
 	if !allowed {
-		return 0, faults.EvaluationScheduleActorRefused, fmt.Errorf("user %d may not start evaluation runs", *candidate.ActorID)
+		return 0, faults.EvaluationScheduleActorRefused, fmt.Errorf("user %d may not start evaluation runs", *actor)
 	}
-	suites, err := s.store.ListSuites(ctx, candidate.TenantProjectID, candidate.ApplicationID)
-	if err != nil {
-		return 0, faults.EvaluationScheduleStartFailed, err
-	}
-	started := 0
+	started, tried := 0, 0
 	refusal, cause := faults.EvaluationScheduleNotRunnable, errors.New("no scheduled suite has a dataset")
 	for _, suite := range suites {
-		if suite.ReevaluateEveryDays == nil || suite.DatasetMissing {
+		if suite.ReevaluateEveryDays == nil || suite.DatasetMissing || !datasets[suite.DatasetID] {
 			continue
 		}
-		runID, err := s.startRun(ctx, candidate, version, suite)
+		if tried == releasegate.MaxSuites {
+			break
+		}
+		runID, err := s.startRun(ctx, agent, *actor, version, suite, runUUID(agent, attempt, tried))
+		tried++
 		if err == nil {
 			started++
-			err = s.recordRun(ctx, candidate.Agent, attempt, runID, version)
-			if err != nil {
-				// The run executes, but the attempt does not name it. Starting
-				// more runs that nobody can count would break the bounds.
-				return started, "", s.logSuite(candidate, suite, err)
+			run := Run{ID: runID, DatasetID: suite.DatasetID, Version: version}
+			if err = s.recordRun(ctx, agent, attempt, run, now); err == nil {
+				continue
 			}
-			continue
+			// The run executes. endFinished finds it by its uuid.
+			err = fmt.Errorf("record run %d: %w", runID, err)
 		}
-		cause = s.logSuite(candidate, suite, err)
-		refusal = refusalCode(err)
+		s.logger.Warn("scheduled evaluation: a suite was not started or not recorded",
+			"project_id", agent.TenantProjectID, "application_id", agent.ApplicationID,
+			"dataset_id", suite.DatasetID, "error", err)
+		refusal, cause = refusalCode(err), err
 		if refusal != faults.EvaluationScheduleNotRunnable {
 			break // the budget or the store refuses the next suite too
 		}
@@ -380,41 +433,92 @@ func (s *Scheduler) startRuns(ctx context.Context, candidate Candidate, attempt 
 	return started, refusal, cause
 }
 
-func (s *Scheduler) logSuite(candidate Candidate, suite releasegate.SuiteConfig, err error) error {
-	s.logger.Warn("scheduled evaluation: a suite was not started or not recorded",
-		"project_id", candidate.TenantProjectID, "application_id", candidate.ApplicationID,
-		"dataset_id", suite.DatasetID, "error", err)
-	return err
+// scheduleActor answers the user who last saved a suite with a period.
+func scheduleActor(suites []releasegate.SuiteConfig) *int64 {
+	var newest *releasegate.SuiteConfig
+	for index, suite := range suites {
+		if suite.ReevaluateEveryDays != nil && (newest == nil || suite.UpdatedAt.After(newest.UpdatedAt)) {
+			newest = &suites[index]
+		}
+	}
+	if newest == nil {
+		return nil
+	}
+	return newest.UpdatedBy
 }
 
-func (s *Scheduler) recordRun(ctx context.Context, agent Agent, attempt, runID int64, version Version) error {
+// runSpace is the namespace of the run uuids.
+var runSpace = uuid.MustParse("0b6b9c0e-6f0b-4d53-9b6e-3f8a5b4c4162")
+
+// runUUID is the uuid of the n-th run of an attempt. It is made from the
+// attempt, so a process that finds an open attempt finds its runs too, and the
+// unique uuid column refuses a second copy of a run.
+func runUUID(agent Agent, attempt int64, n int) string {
+	return uuid.NewSHA1(runSpace, fmt.Appendf(nil, "%d:%d:%d:%d",
+		agent.TenantProjectID, agent.ApplicationID, attempt, n)).String()
+}
+
+// adopt reads the runs of an attempt and records the ones that it does not
+// name yet.
+func (s *Scheduler) adopt(ctx context.Context, attempt OpenAttempt) ([]Run, error) {
+	uuids := make([]string, releasegate.MaxSuites)
+	for n := range uuids {
+		uuids[n] = runUUID(attempt.Agent, attempt.Attempt, n)
+	}
+	runs, err := s.store.AttemptRuns(ctx, attempt.TenantProjectID, uuids)
+	if err != nil {
+		return nil, err
+	}
+	for _, run := range runs {
+		if slices.Contains(attempt.RunIDs, run.ID) {
+			continue
+		}
+		if err := s.store.RecordRun(ctx, attempt.Agent, attempt.Attempt, run, attempt.StartedAt); err != nil {
+			return nil, err
+		}
+	}
+	return runs, nil
+}
+
+func (s *Scheduler) recordRun(ctx context.Context, agent Agent, attempt int64, run Run, now time.Time) error {
 	recordCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), settleTimeout)
 	defer cancel()
-	return s.store.RecordRun(recordCtx, agent, attempt, runID,
-		Mark{VersionID: version.ID, Digest: version.Digest(), At: s.now()})
+	return s.store.RecordRun(recordCtx, agent, attempt, run, now)
 }
 
 // startRun starts one run through the starter that the run route and the
 // release gate use, so the budget check and the run bounds are the same. The
 // definition is frozen: an edit after this moment changes nothing in the run.
-func (s *Scheduler) startRun(ctx context.Context, candidate Candidate, version Version, suite releasegate.SuiteConfig) (int64, error) {
-	application, versionID, actor := int(candidate.ApplicationID), int(version.ID), int(*candidate.ActorID)
+func (s *Scheduler) startRun(ctx context.Context, agent Agent, actorID int64, version Version, suite releasegate.SuiteConfig, runUUID string) (int64, error) {
+	project := strconv.FormatInt(agent.TenantProjectID, 10)
+	exhausted, err := s.budget.ProjectBudgetExhausted(ctx, project)
+	if err != nil {
+		return 0, fmt.Errorf("read the project's budget: %w", err)
+	}
+	if exhausted {
+		return 0, errBudget
+	}
+	application, versionID, actor := int(agent.ApplicationID), int(version.ID), int(actorID)
 	input := evaluation.RunStartInput{
 		DatasetID: strconv.FormatInt(suite.DatasetID, 10), ApplicationID: &application,
 		ApplicationVersionID: &versionID, DimensionIDs: suite.DimensionIDs(),
-		TriggerType: evaluation.RunTriggerOfflineBatch,
+		TriggerType: evaluation.RunTriggerOfflineBatch, UUID: runUUID,
 	}
 	input.Normalize()
 	if err := input.Validate(); err != nil {
 		return 0, err
 	}
-	run, err := s.starter.Start(ctx, strconv.FormatInt(candidate.TenantProjectID, 10), input, &actor,
+	run, err := s.starter.Start(ctx, project, input, &actor,
 		&evaluation.SnapshotAgent{Instructions: version.Instructions, ModelName: version.ModelName})
 	if err != nil {
 		return 0, err
 	}
 	return strconv.ParseInt(run.ID, 10, 64)
 }
+
+// errBudget is a project whose enforced budget is used up.
+var errBudget error = &apierr.APIError{Status: http.StatusPaymentRequired, Code: "payment_required",
+	Message: evaluation.BudgetExhaustedMessage}
 
 // refusalCode maps a refused run start to its registered code.
 func refusalCode(err error) faults.Code {
@@ -433,30 +537,29 @@ func refusalCode(err error) faults.Code {
 
 // endFinished frees the slots of the attempts whose runs are terminal, and of
 // those whose process stopped before it recorded a run.
-func (s *Scheduler) endFinished(ctx context.Context) error {
+func (s *Scheduler) endFinished(ctx context.Context, now time.Time) error {
 	open, err := s.store.OpenAttempts(ctx)
 	if err != nil {
 		return err
 	}
 	for _, attempt := range open {
+		runs, err := s.adopt(ctx, attempt)
+		if err != nil {
+			s.logger.Error("scheduled evaluation: could not read the runs of an attempt",
+				"project_id", attempt.TenantProjectID, "application_id", attempt.ApplicationID, "error", err)
+			continue
+		}
+		if slices.ContainsFunc(runs, func(run Run) bool { return run.Unfinished }) {
+			continue
+		}
 		var refusal faults.Code
-		if len(attempt.RunIDs) == 0 {
-			if s.now().Sub(attempt.StartedAt) < startTimeout {
+		if len(runs) == 0 && len(attempt.RunIDs) == 0 {
+			if now.Sub(attempt.StartedAt) < startTimeout {
 				continue
 			}
 			refusal = faults.EvaluationScheduleInterrupted
-		} else {
-			unfinished, err := s.store.UnfinishedRuns(ctx, attempt.TenantProjectID, attempt.RunIDs)
-			if err != nil {
-				s.logger.Error("scheduled evaluation: could not read the runs of an attempt",
-					"project_id", attempt.TenantProjectID, "application_id", attempt.ApplicationID, "error", err)
-				continue
-			}
-			if unfinished > 0 {
-				continue
-			}
 		}
-		if err := s.store.End(ctx, attempt.Agent, attempt.Attempt, refusal, s.now()); err != nil {
+		if err := s.store.End(ctx, attempt.Agent, attempt.Attempt, refusal, now); err != nil {
 			return err
 		}
 	}

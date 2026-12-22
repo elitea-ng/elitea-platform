@@ -51,8 +51,7 @@ func (s *ScheduledEvaluations) Candidates(ctx context.Context, attemptedBefore t
 	rows, err := s.pool.Query(ctx, `
 		WITH cadence AS (
 			SELECT tenant_project_id, application_id,
-			       min(reevaluate_every_days) AS days,
-			       (array_agg(updated_by ORDER BY updated_at DESC))[1] AS actor
+			       jsonb_object_agg(dataset_id::text, reevaluate_every_days) AS periods
 			FROM elitea_lifecycle.release_gate_suites
 			WHERE reevaluate_every_days IS NOT NULL
 			GROUP BY tenant_project_id, application_id
@@ -60,7 +59,8 @@ func (s *ScheduledEvaluations) Candidates(ctx context.Context, attemptedBefore t
 			SELECT cadence.*, COALESCE(state.attempt, 0) AS attempt, state.checked_at,
 			       state.attempt_started_at, state.attempt_ended_at,
 			       state.seen_version_id, state.seen_digest, state.seen_since,
-			       state.scored_version_id, state.scored_digest, state.scored_at,
+			       state.scored_version_id, state.scored_digest,
+			       COALESCE(state.suite_scores, '{}'::jsonb) AS suite_scores,
 			       max(state.attempt_started_at) OVER (PARTITION BY cadence.tenant_project_id) AS project_served_at
 			FROM cadence
 			LEFT JOIN elitea_lifecycle.scheduled_evaluations AS state
@@ -76,9 +76,9 @@ func (s *ScheduledEvaluations) Candidates(ctx context.Context, attemptedBefore t
 			ORDER BY place, checked_at NULLS FIRST, tenant_project_id
 			LIMIT $2
 		)
-		SELECT looked.tenant_project_id, looked.application_id, looked.days, looked.actor, looked.attempt,
+		SELECT looked.tenant_project_id, looked.application_id, looked.periods, looked.attempt,
 		       looked.seen_version_id, looked.seen_digest, looked.seen_since,
-		       looked.scored_version_id, looked.scored_digest, looked.scored_at,
+		       looked.scored_version_id, looked.scored_digest, looked.suite_scores,
 		       release.application_version_id,
 		       COALESCE(release.definition ->> 'instructions', ''),
 		       COALESCE(release.definition -> 'llm_settings' ->> 'model_name', '')
@@ -107,15 +107,18 @@ func scanScheduledCandidate(row pgx.CollectableRow) (scheduledeval.Candidate, er
 	var candidate scheduledeval.Candidate
 	var seenVersion, scoredVersion, releaseVersion *int64
 	var seenDigest, scoredDigest []byte
-	var seenAt, scoredAt *time.Time
+	var seenAt *time.Time
 	var release scheduledeval.Version
-	if err := row.Scan(&candidate.TenantProjectID, &candidate.ApplicationID, &candidate.Days, &candidate.ActorID,
-		&candidate.Attempt, &seenVersion, &seenDigest, &seenAt, &scoredVersion, &scoredDigest, &scoredAt,
+	if err := row.Scan(&candidate.TenantProjectID, &candidate.ApplicationID, &candidate.Periods, &candidate.Attempt,
+		&seenVersion, &seenDigest, &seenAt, &scoredVersion, &scoredDigest, &candidate.SuiteScores,
 		&releaseVersion, &release.Instructions, &release.ModelName); err != nil {
 		return scheduledeval.Candidate{}, err
 	}
-	candidate.Seen = scheduledMark(seenVersion, seenDigest, seenAt)
-	candidate.Scored = scheduledMark(scoredVersion, scoredDigest, scoredAt)
+	candidate.Seen = scheduledMark(seenVersion, seenDigest)
+	if candidate.Seen != nil && seenAt != nil {
+		candidate.SeenSince = *seenAt
+	}
+	candidate.Scored = scheduledMark(scoredVersion, scoredDigest)
 	if releaseVersion != nil {
 		release.ID = *releaseVersion
 		candidate.Release = &release
@@ -123,11 +126,20 @@ func scanScheduledCandidate(row pgx.CollectableRow) (scheduledeval.Candidate, er
 	return candidate, nil
 }
 
-func scheduledMark(versionID *int64, digest []byte, at *time.Time) *scheduledeval.Mark {
-	if versionID == nil || at == nil || len(digest) != sha256.Size {
+func scheduledMark(versionID *int64, digest []byte) *scheduledeval.Mark {
+	if versionID == nil || len(digest) != sha256.Size {
 		return nil
 	}
-	return &scheduledeval.Mark{VersionID: *versionID, Digest: [sha256.Size]byte(digest), At: *at}
+	return &scheduledeval.Mark{VersionID: *versionID, Digest: [sha256.Size]byte(digest)}
+}
+
+// Now answers the database's clock: one clock for every replica.
+func (s *ScheduledEvaluations) Now(ctx context.Context) (time.Time, error) {
+	var now time.Time
+	if err := s.pool.QueryRow(ctx, `SELECT clock_timestamp()`).Scan(&now); err != nil {
+		return time.Time{}, fmt.Errorf("scheduled evaluations: read the clock: %w", err)
+	}
+	return now, nil
 }
 
 // DefaultVersions reads the version a chat with each agent runs: its default
@@ -171,12 +183,12 @@ func (s *ScheduledEvaluations) DefaultVersions(ctx context.Context, tenantProjec
 }
 
 // Observe stores that the pass looked at the agent, and the version it saw.
-func (s *ScheduledEvaluations) Observe(ctx context.Context, agent scheduledeval.Agent, seen *scheduledeval.Mark, now time.Time) error {
+func (s *ScheduledEvaluations) Observe(ctx context.Context, agent scheduledeval.Agent, seen *scheduledeval.Mark, seenSince, now time.Time) error {
 	var versionID *int64
 	var digest []byte
 	var since *time.Time
 	if seen != nil {
-		versionID, digest, since = &seen.VersionID, seen.Digest[:], &seen.At
+		versionID, digest, since = &seen.VersionID, seen.Digest[:], &seenSince
 	}
 	if _, err := s.pool.Exec(ctx, `
 		INSERT INTO elitea_lifecycle.scheduled_evaluations (
@@ -239,14 +251,21 @@ func (s *ScheduledEvaluations) Claim(ctx context.Context, candidate scheduledeva
 	return attempt, nil
 }
 
-// RecordRun adds a run to the attempt and records the version as scored.
-func (s *ScheduledEvaluations) RecordRun(ctx context.Context, agent scheduledeval.Agent, attempt, runID int64, scored scheduledeval.Mark) error {
+// RecordRun adds a run to the attempt and records its suite as scored. The
+// suites of another version are forgotten.
+func (s *ScheduledEvaluations) RecordRun(ctx context.Context, agent scheduledeval.Agent, attempt int64, run scheduledeval.Run, now time.Time) error {
+	digest := run.Version.Digest()
 	return s.update(ctx, "record run", `
 		UPDATE elitea_lifecycle.scheduled_evaluations
-		SET run_ids = run_ids || $4::bigint, attempt_ended_at = NULL,
-		    scored_version_id = $5, scored_digest = $6, scored_at = $7
+		SET run_ids = CASE WHEN $4::bigint = ANY(run_ids) THEN run_ids ELSE run_ids || $4::bigint END,
+		    attempt_ended_at = NULL,
+		    scored_version_id = $5, scored_digest = $6,
+		    suite_scores = CASE WHEN scored_version_id = $5 AND scored_digest = $6
+		                        THEN suite_scores ELSE '{}'::jsonb END
+		                   || jsonb_build_object($7::text, $8::timestamptz)
 		WHERE tenant_project_id = $1 AND application_id = $2 AND attempt = $3`,
-		agent.TenantProjectID, agent.ApplicationID, attempt, runID, scored.VersionID, scored.Digest[:], scored.At)
+		agent.TenantProjectID, agent.ApplicationID, attempt, run.ID, run.Version.ID, digest[:],
+		strconv.FormatInt(run.DatasetID, 10), now)
 }
 
 // End ends the attempt.
@@ -292,21 +311,34 @@ func (s *ScheduledEvaluations) OpenAttempts(ctx context.Context) ([]scheduledeva
 	return open, nil
 }
 
-// UnfinishedRuns counts the runs that still wait or execute.
-func (s *ScheduledEvaluations) UnfinishedRuns(ctx context.Context, tenantProjectID int64, runIDs []int64) (int, error) {
+// AttemptRuns finds the runs of an attempt by their uuids.
+func (s *ScheduledEvaluations) AttemptRuns(ctx context.Context, tenantProjectID int64, uuids []string) ([]scheduledeval.Run, error) {
 	schema, err := tenantSchema(strconv.FormatInt(tenantProjectID, 10))
 	if err != nil {
-		return 0, err
+		return nil, err
 	}
-	var unfinished int
-	err = s.pool.QueryRow(ctx, fmt.Sprintf(`
-		SELECT count(*) FROM %s.eval_runs
-		WHERE id = ANY($1::bigint[]) AND status IN ('created', 'running')`, schema), runIDs).Scan(&unfinished)
+	rows, err := s.pool.Query(ctx, fmt.Sprintf(`
+		SELECT id::bigint, dataset_id::bigint, COALESCE(application_version_id, 0)::bigint,
+		       COALESCE(snapshot -> 'agent' ->> 'instructions', ''),
+		       COALESCE(snapshot -> 'agent' ->> 'model_name', ''),
+		       status IN ('created', 'running')
+		FROM %s.eval_runs
+		WHERE uuid = ANY($1::text[]::uuid[])
+		ORDER BY id`, schema), uuids)
+	var runs []scheduledeval.Run
+	if err == nil {
+		runs, err = pgx.CollectRows(rows, func(row pgx.CollectableRow) (scheduledeval.Run, error) {
+			var run scheduledeval.Run
+			err := row.Scan(&run.ID, &run.DatasetID, &run.Version.ID, &run.Version.Instructions,
+				&run.Version.ModelName, &run.Unfinished)
+			return run, err
+		})
+	}
 	if missingRelation(err) {
-		return 0, nil // the project was deleted
+		return nil, nil // the project was deleted
 	}
 	if err != nil {
-		return 0, fmt.Errorf("scheduled evaluations: unfinished runs: %w", err)
+		return nil, fmt.Errorf("scheduled evaluations: runs of an attempt: %w", err)
 	}
-	return unfinished, nil
+	return runs, nil
 }

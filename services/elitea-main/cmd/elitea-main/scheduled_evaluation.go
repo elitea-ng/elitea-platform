@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"time"
@@ -9,6 +10,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/libs/go/routines"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	dbrepos "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/platformconfig"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/releasegate"
@@ -34,7 +36,7 @@ func startScheduledEvaluation(
 	if err != nil {
 		return fmt.Errorf("compose the scheduled evaluation store: %w", err)
 	}
-	scheduler, err := scheduledeval.New(store, starter, actorCheck, logger)
+	scheduler, err := scheduledeval.New(store, starter, dbrepos.NewEvalRunsRepo(pool), deniedIsRefused(actorCheck), logger)
 	if err != nil {
 		return fmt.Errorf("compose the scheduled evaluation: %w", err)
 	}
@@ -79,6 +81,18 @@ func scheduledEvaluationPass(
 				"waiting", result.Waiting, "carried_forward", result.CarriedForward)
 		}
 		return routines.OutcomeOK, nil
+	}
+}
+
+// deniedIsRefused makes a removed or suspended user, or a suspended project, a
+// refusal: the permission resolver answers those with an error.
+func deniedIsRefused(check releasegate.ActorCheck) releasegate.ActorCheck {
+	return func(ctx context.Context, tenantProjectID, userID int64) (bool, error) {
+		allowed, err := check(ctx, tenantProjectID, userID)
+		if errors.Is(err, auth.ErrPermissionDenied) {
+			return false, nil
+		}
+		return allowed, err
 	}
 }
 

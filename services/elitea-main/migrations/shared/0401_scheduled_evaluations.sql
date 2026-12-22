@@ -22,8 +22,12 @@
 --       refusal_code      the registered code of an attempt that started no
 --                         run, NULL otherwise.
 --       run_ids           the evaluation runs of the last attempt.
---       scored_*          the version and digest that the last attempt that
---                         started a run measured, and when.
+--                         A run also carries a uuid made from the attempt, so
+--                         a run that a stopped process did not record is found.
+--       scored_*          the version and digest that the last scheduled run
+--                         measured.
+--       suite_scores      for that version, when each suite was scored:
+--                         {dataset id: time}. Each suite has its own period.
 --
 -- Ids are per tenant schema, so the key carries tenant_project_id. There is no
 -- foreign key, as in 0203. No permission. Additive and idempotent. No
@@ -44,7 +48,7 @@ CREATE TABLE IF NOT EXISTS elitea_lifecycle.scheduled_evaluations (
     run_ids            bigint[] NOT NULL DEFAULT '{}',
     scored_version_id  bigint,
     scored_digest      bytea CHECK (scored_digest IS NULL OR length(scored_digest) = 32),
-    scored_at          timestamptz,
+    suite_scores       jsonb NOT NULL DEFAULT '{}'::jsonb CHECK (jsonb_typeof(suite_scores) = 'object'),
     PRIMARY KEY (tenant_project_id, application_id),
     CONSTRAINT scheduled_evaluations_attempt_complete
         CHECK ((attempt = 0) = (attempt_started_at IS NULL)
@@ -52,8 +56,8 @@ CREATE TABLE IF NOT EXISTS elitea_lifecycle.scheduled_evaluations (
     CONSTRAINT scheduled_evaluations_refusal_ended
         CHECK (refusal_code IS NULL OR attempt_ended_at IS NOT NULL),
     CONSTRAINT scheduled_evaluations_scored_complete
-        CHECK ((scored_at IS NULL) = (scored_version_id IS NULL)
-               AND (scored_at IS NULL) = (scored_digest IS NULL))
+        CHECK ((scored_version_id IS NULL) = (scored_digest IS NULL)
+               AND (scored_version_id IS NULL) = (suite_scores = '{}'::jsonb))
 );
 
 CREATE INDEX IF NOT EXISTS scheduled_evaluations_open
