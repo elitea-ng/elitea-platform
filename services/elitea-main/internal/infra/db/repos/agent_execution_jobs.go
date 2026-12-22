@@ -820,6 +820,12 @@ ON CONFLICT (root_execution_id) DO NOTHING`,
 		if err := recordContextView(ctx, tx, turn.ResponseMessageID, turn.ContextView); err != nil {
 			return executionapp.AdmissionOutcome{}, nil, err
 		}
+		// The version that answers the turn (tenant/0264, ADR-0040
+		// Amendment 1): the monitoring of chat turns scores one version.
+		versionID, releaseID := answeringVersion(admission, turn.ApplicationVersionID)
+		if err := recordAnsweringVersion(ctx, tx, turn.ResponseMessageID, versionID, releaseID); err != nil {
+			return executionapp.AdmissionOutcome{}, nil, err
+		}
 	} else if admission.CurrentAdhocTurn != nil {
 		turn := admission.CurrentAdhocTurn
 		if err := insertCurrentAdhocTurn(
@@ -853,6 +859,12 @@ ON CONFLICT (root_execution_id) DO NOTHING`,
 		// (fanout-interrupt-decisions §5), so a late ACK meets a closed card.
 		regenerate := admission.CurrentRegenerateTurn
 		if err := recordContextView(ctx, tx, regenerate.ResponseMessageID, regenerate.ContextView); err != nil {
+			return executionapp.AdmissionOutcome{}, nil, err
+		}
+		// A regeneration may run another version than the answer it
+		// replaces: the group records the version that gives the new one.
+		versionID, releaseID := answeringVersion(admission, regenerate.ApplicationVersionID)
+		if err := recordAnsweringVersion(ctx, tx, regenerate.ResponseMessageID, versionID, releaseID); err != nil {
 			return executionapp.AdmissionOutcome{}, nil, err
 		}
 		_, notice, err := closeOpenExecutionInterrupts(ctx, pgxExecutor{queryer: tx}, regenerate.ResponseMessageID,

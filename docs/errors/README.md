@@ -249,6 +249,17 @@ Panics and unexpected errors also carry a bounded stack (Go `stack`, Rust `backt
 | `mcp.sse_required` | Resuming an MCP tool stream requires an event-stream Accept header. | Send Accept for event-stream when reconnecting with a resume cursor. | user | no | elitea-main |
 | `mcp.toolkit_observation_unavailable` | Toolkit run observation is not available on this server. | Retry later or start a fresh MCP tool call. | both | yes | elitea-main |
 
+### monitoring
+
+| Code | What happened | What to do | Who sees it | Retry | Raised by |
+|---|---|---|---|---|---|
+| `monitoring.caps_invalid` | A sampling cap for chat history is missing or outside its hard bounds, so no chat turn was read. | Correct the monitoring caps in the platform settings. | operator | no | elitea-main |
+| `monitoring.consent_missing` | The project has not agreed that agent answers are scored from chat history, so no chat turn was read. | Ask a project administrator to grant the consent first. | both | no | elitea-main |
+| `monitoring.history_too_thin` | The agent has too few eligible chat turns after the sampling caps, so it was not scored from chat history. | Wait until more chats with the current version exist. | both | yes | elitea-main |
+| `monitoring.judge_unparseable` | The judge model answered in a form that the platform cannot read, so the turn has no score. | No action is needed; the next run judges the turn again. | both | n/a | elitea-main |
+| `monitoring.platform_disabled` | The platform setting for scoring chat history is off, so no chat turn was read. | Ask a platform administrator to turn the setting on. | both | no | elitea-main |
+| `monitoring.turn_unmaskable` | The platform could not mask a chat turn with certainty, so it left the turn out of the sample. | No action is needed. | operator | n/a | elitea-main |
+
 ### native_auth
 
 | Code | What happened | What to do | Who sees it | Retry | Raised by |

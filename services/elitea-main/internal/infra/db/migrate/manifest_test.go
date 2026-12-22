@@ -2309,7 +2309,19 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// pipeline_triggers.target_kind admits `external_condition_recheck`, the
 	// optional webhook that only moves a waiting target's next poll to now
 	// (ADR-0045 Amendment 1, A1.7; issue 4123). No permission.
-	require.EqualValues(t, 263, Head(tenant))
+	//
+	// 264: tenant/0264_chat_message_group_answering_version.sql,
+	// chat_message_group.answering_version_id and answering_release_id: the
+	// agent version (and release) that answered a chat turn, written at
+	// admission; NULL for every turn before it (ADR-0040 Amendment 1, story
+	// 0; issue 4131). No permission.
+	//
+	// 265: tenant/0265_monitoring_runs_and_turn_results.sql, monitoring_runs
+	// and monitoring_turn_results: runs that score stored chat turns, with the
+	// conversation key the erase uses and no turn text (ADR-0040 Amendment 1,
+	// story 2; issue 4131). No permission; the monitoring permissions are
+	// story 1's shared migration.
+	require.EqualValues(t, 265, Head(tenant))
 
 	// The agentstate scope is this branch's, and it is counted separately: the
 	// native runtime's ADK sessions and graph checkpoints live in their own

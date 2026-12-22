@@ -1152,6 +1152,54 @@
       "audience": "both",
       "retryable": "no",
       "owner": "elitea-main"
+    },
+    {
+      "code": "monitoring.consent_missing",
+      "sentence": "The project has not agreed that agent answers are scored from chat history, so no chat turn was read.",
+      "action": "Ask a project administrator to grant the consent first.",
+      "audience": "both",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "monitoring.platform_disabled",
+      "sentence": "The platform setting for scoring chat history is off, so no chat turn was read.",
+      "action": "Ask a platform administrator to turn the setting on.",
+      "audience": "both",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "monitoring.history_too_thin",
+      "sentence": "The agent has too few eligible chat turns after the sampling caps, so it was not scored from chat history.",
+      "action": "Wait until more chats with the current version exist.",
+      "audience": "both",
+      "retryable": "yes",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "monitoring.caps_invalid",
+      "sentence": "A sampling cap for chat history is missing or outside its hard bounds, so no chat turn was read.",
+      "action": "Correct the monitoring caps in the platform settings.",
+      "audience": "operator",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "monitoring.judge_unparseable",
+      "sentence": "The judge model answered in a form that the platform cannot read, so the turn has no score.",
+      "action": "No action is needed; the next run judges the turn again.",
+      "audience": "both",
+      "retryable": "n/a",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "monitoring.turn_unmaskable",
+      "sentence": "The platform could not mask a chat turn with certainty, so it left the turn out of the sample.",
+      "action": "No action is needed.",
+      "audience": "operator",
+      "retryable": "n/a",
+      "owner": "elitea-main"
     }
   ]
 }
