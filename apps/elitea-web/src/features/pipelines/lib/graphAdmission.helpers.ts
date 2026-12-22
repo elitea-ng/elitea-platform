@@ -29,6 +29,7 @@ import { declaresNodeErrors, graphNodeSettingsIssues, NODE_ERRORS_KEY } from './
 import { RuntimeContractConstants } from './flow-editor/constants';
 import type { YamlPipelineDocument } from './flow-editor/helpers/pipelineFlow.types';
 import { isValidGraphId, isValidOutputKey } from './graphAdmission.nodeReads';
+import { llmMappingFieldRule, stateDefaultRule } from './graphAdmission.definition';
 import { NODE_ADMISSION_RULES } from './graphAdmission.nodes';
 import type { AdmissionGraph, AdmissionNode, GraphAdmissionIssue, GraphAdmissionRule } from './graphAdmission.types';
 import { admissionIssue, readNodeIdentity } from './graphAdmission.types';
@@ -303,8 +304,10 @@ export const GRAPH_ADMISSION_RULES: readonly GraphAdmissionRule[] = [
   stateKeyRule,
   stateTypeRule,
   builtinStateTypeRule,
+  stateDefaultRule,
   stateReducerRule,
   ...NODE_ADMISSION_RULES,
+  llmMappingFieldRule,
 ];
 
 /** Every reason the Rust pipeline compiler would refuse `document`. Empty means "admissible". */

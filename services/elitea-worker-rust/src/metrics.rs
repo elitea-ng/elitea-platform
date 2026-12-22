@@ -646,6 +646,8 @@ fn refused(kind: RuntimeFailureKind) -> bool {
             | RuntimeFailureKind::ApplicationCompositionInvalid
             | RuntimeFailureKind::ApplicationCompositionTooLarge
             | RuntimeFailureKind::PipelineInputLimit
+            | RuntimeFailureKind::PipelinePromptLimit
+            | RuntimeFailureKind::PipelineDefinitionInvalid
     )
 }
 

@@ -94,6 +94,9 @@ pub struct NativeAgentAssemblyError {
     /// The refusal itself, for a caller that can still answer it as a tool
     /// result (a saved pipeline offered as a tool, FU-335).
     delegation_refusal: Option<Box<RefusedDelegation>>,
+    /// What the author of a refused definition has to correct (#4245): one
+    /// line of node and variable names, never a value from the state.
+    author_detail: Option<Box<str>>,
 }
 
 impl NativeAgentAssemblyError {
@@ -105,7 +108,21 @@ impl NativeAgentAssemblyError {
             cause: None,
             delegation_notice: None,
             delegation_refusal: None,
+            author_detail: None,
         }
+    }
+
+    /// Attach the line that tells the author what to correct, so the run's
+    /// terminal failure can name the node or variable and the reason.
+    #[must_use]
+    pub fn with_author_detail(mut self, detail: Option<String>) -> Self {
+        self.author_detail = detail.map(String::into_boxed_str);
+        self
+    }
+
+    #[must_use]
+    pub fn author_detail(&self) -> Option<&str> {
+        self.author_detail.as_deref()
     }
 
     /// Attach the notice of a delegation this failure refused (ADR-0044

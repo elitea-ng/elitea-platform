@@ -2345,3 +2345,46 @@ nodes:
         Some(RECOVERY_REFUSED_UPSTREAM_CODE)
     );
 }
+
+/// Issue #4243: a prompt over the limit ends the run with its own code, and
+/// the line for the author names the node, the size and the limit. No model
+/// is called.
+#[tokio::test]
+async fn a_prompt_over_the_limit_names_the_node_the_size_and_the_limit() {
+    const TOO_LARGE: usize = 103_944;
+    let pipeline = PipelineDefinition::from_yaml(
+        "state:\n  analysis: str\n  answer: str\nentry_point: ask\nnodes:\n  - id: ask\n    type: llm\n    input: [analysis]\n    input_mapping:\n      task: {type: fstring, value: '{analysis}'}\n    output: [answer]\n    transition: END\n",
+    )
+    .expect("llm pipeline");
+    let calls = Arc::new(AtomicUsize::new(0));
+    let (sender, receiver) = pipeline_node_event_channel();
+    let factory: Arc<dyn PipelineLlmAgentFactory> = Arc::new(ScriptedLlmFactory {
+        attempts: Arc::new(Mutex::new(VecDeque::new())),
+        calls: Arc::clone(&calls),
+        events: Some(sender),
+    });
+    let node = LlmNode::new(
+        pipeline.llm_definition_fixture("ask").expect("llm node"),
+        BTreeMap::from([("answer".to_owned(), "str".to_owned())]),
+        factory,
+    )
+    .with_execution_id(Some(Arc::new("exec-prompt-limit".to_owned())));
+    let state = State::from([("analysis".to_owned(), json!("x".repeat(TOO_LARGE)))]);
+    let ctx = NodeContext::new(state, ExecutionConfig::new("prompt-limit-thread"), 1);
+    assert!(node.execute(&ctx).await.is_err());
+    assert_eq!(calls.load(Ordering::SeqCst), 0);
+    assert_eq!(
+        receiver.try_failure_code().await,
+        Some(crate::protocol::output::PIPELINE_PROMPT_LIMIT_UPSTREAM_CODE)
+    );
+    assert_eq!(
+        crate::protocol::output::model_failure(Some(
+            crate::protocol::output::PIPELINE_PROMPT_LIMIT_UPSTREAM_CODE
+        )),
+        crate::protocol::output::RuntimeFailureKind::PipelinePromptLimit
+    );
+    assert_eq!(
+        crate::protocol::pipeline_detail::take("exec-prompt-limit").as_deref(),
+        Some("node \"ask\": the prompt has 103944 bytes or more; the limit is 65536 bytes.")
+    );
+}
