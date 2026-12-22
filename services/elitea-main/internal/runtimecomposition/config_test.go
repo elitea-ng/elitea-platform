@@ -244,6 +244,46 @@ func TestConfigIndexSchedulingFollowsIndexIngest(
 	}
 }
 
+// The sweeps delete files for good, so the scheduling default of #3940 must not
+// start them: only a deployment that asked for scheduling had them before.
+func TestConfigMaintenanceSweepsKeepWhatTheDeploymentRan(t *testing.T) {
+	for name, test := range map[string]struct {
+		scheduling string
+		sweeps     string
+		want       bool
+		refusal    string
+	}{
+		"nothing set":                      {},
+		"scheduling asked for":             {scheduling: "true", want: true},
+		"scheduling off":                   {scheduling: "false"},
+		"sweeps asked for":                 {sweeps: "true", want: true},
+		"sweeps off beside scheduling":     {scheduling: "true", sweeps: "false"},
+		"sweeps without a scheduler":       {scheduling: "false", sweeps: "true", refusal: "require index scheduling"},
+		"a value that is not a true/false": {sweeps: "TRUE", refusal: "MAINTENANCE_SWEEPS_ENABLED must be true or false"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			environment := validEnvironment()
+			environment["ELITEA_RUNTIME_INDEX_INGEST_DISPATCH_ENABLED"] = "true"
+			environment["ELITEA_RUNTIME_INDEX_INGEST_COMMAND_STREAM"] = "ELITEA_RT_V1_INDEX"
+			environment["ELITEA_RUNTIME_INDEX_SCHEDULING_ENABLED"] = test.scheduling
+			environment["ELITEA_RUNTIME_MAINTENANCE_SWEEPS_ENABLED"] = test.sweeps
+			config, err := ConfigFromEnv(mapLookup(environment))
+			if test.refusal != "" {
+				if err == nil || !strings.Contains(err.Error(), test.refusal) {
+					t.Fatalf("error=%v want %q", err, test.refusal)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if config.MaintenanceSweepsEnabled != test.want {
+				t.Fatalf("sweeps=%v want=%v", config.MaintenanceSweepsEnabled, test.want)
+			}
+		})
+	}
+}
+
 func TestConfigIndexSchedulingRequiresCanonicalUniqueInstanceID(t *testing.T) {
 	for _, instanceID := range []string{"Elitea-Main-1", "-main", "main/1"} {
 		t.Run(instanceID, func(t *testing.T) {

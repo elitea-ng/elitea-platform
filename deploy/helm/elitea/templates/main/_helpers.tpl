@@ -1778,13 +1778,16 @@ too, whatever the value:
        above (S10: enabled=false is the one switch). */ -}}
 {{- end -}}
 
-{{/* Index scheduling: the job that runs index schedules, and the platform's
-     retention sweeps beside it. `enabled` unset follows indexIngestDispatch. */}}
+{{/* Index scheduling: the job that runs index schedules. `enabled` unset follows
+     indexIngestDispatch. The maintenance sweeps run on the same runner. */}}
 {{- if and $scheduling.enabled (not $ingest.enabled) -}}
 {{- fail "runtime.indexScheduling.enabled=true needs runtime.indexIngestDispatch.enabled=true. config.go: \"runtime index scheduling requires index ingest dispatch\"." -}}
 {{- end -}}
 {{- if and $scheduling.instanceId (or (not $ingest.enabled) (eq (toString $scheduling.enabled) "false")) -}}
 {{- fail "runtime.indexScheduling.instanceId is set but index scheduling is off. config.go: \"runtime scheduler instance ID requires index scheduling\"." -}}
+{{- end -}}
+{{- if and (eq (toString ($runtime.maintenanceSweeps | default dict).enabled) "true") (or (not $ingest.enabled) (eq (toString $scheduling.enabled) "false")) -}}
+{{- fail "runtime.maintenanceSweeps.enabled=true needs index scheduling, which is off. config.go: \"runtime maintenance sweeps require index scheduling\"." -}}
 {{- end -}}
 
 {{- end -}}
@@ -1848,6 +1851,10 @@ ELITEA_RUNTIME_INDEX_SCHEDULING_ENABLED: {{ $scheduling.enabled | toString | quo
 {{- end }}
 {{- with $scheduling.instanceId }}
 ELITEA_RUNTIME_SCHEDULER_INSTANCE_ID: {{ . | quote }}
+{{- end }}
+{{- $sweeps := $runtime.maintenanceSweeps | default dict }}
+{{- if kindIs "bool" $sweeps.enabled }}
+ELITEA_RUNTIME_MAINTENANCE_SWEEPS_ENABLED: {{ $sweeps.enabled | toString | quote }}
 {{- end }}
 {{/* The runtime command bus (docs/runtime-command-bus.md), as the
      elitea-main-runtime NATS identity (templates/natsClient.yaml). */}}

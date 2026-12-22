@@ -10,8 +10,13 @@ import (
 )
 
 const (
-	currentIndexScheduleCapability     = "index.schedule.scan.v1"
-	currentIndexScheduleRevision       = "current-index-scheduling-r1"
+	currentIndexScheduleCapability = "index.schedule.scan.v1"
+	// The first scan of a revision is where its schedules start to count
+	// (Runner.WithSchedulingStart): what was due before it is not caught up.
+	// r2 is the revision that runs by default, so an upgrade to it does not
+	// start every overdue schedule at once (#3940). Change the revision only
+	// when that is wanted again.
+	currentIndexScheduleRevision       = "current-index-scheduling-r2"
 	currentIndexScheduleCadence        = "* * * * *"
 	currentIndexScheduleLeaseDuration  = 2 * time.Minute
 	currentIndexScheduleHandlerTimeout = 30 * time.Second

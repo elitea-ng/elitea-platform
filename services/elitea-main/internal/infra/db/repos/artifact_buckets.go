@@ -288,6 +288,19 @@ func (r *ArtifactBucketsRepository) ListBucketsNeedingExpiryNotice(ctx context.C
 	return result, nil
 }
 
+// CountBucketsWithRetention counts the live buckets of every project that have a
+// retention, for the start-up line that says nothing enforces it.
+func (r *ArtifactBucketsRepository) CountBucketsWithRetention(ctx context.Context) (int64, error) {
+	var count int64
+	if err := r.pool.QueryRow(ctx, `
+		SELECT count(*) FROM elitea_storage.buckets
+		WHERE retention_days IS NOT NULL AND deleted_at IS NULL AND bucket_type <> 'workspace'`,
+	).Scan(&count); err != nil {
+		return 0, fmt.Errorf("count artifact buckets with a retention: %w", err)
+	}
+	return count, nil
+}
+
 // ListProjectIDsWithBuckets enumerates every project that owns at least one
 // non-deleted bucket — S18's per-project byte-usage gauge needs this to
 // know which projects to call SumProjectBytes for on each retention sweeper

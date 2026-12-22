@@ -446,3 +446,63 @@ func dueCandidate(projectID, toolkitID int64, index string) Candidate {
 		},
 	}
 }
+
+// #3940: scheduling that starts for the first time must not start every
+// schedule that is overdue. Each waits for its next regular time.
+func TestRunnerDoesNotCatchUpWhatWasDueBeforeSchedulingStarted(t *testing.T) {
+	started := time.Date(2026, 12, 21, 10, 0, 0, 0, time.UTC)
+	for name, test := range map[string]struct {
+		cron     string
+		lastRun  string
+		scan     time.Time
+		admitted int
+	}{
+		"overdue on the first scan":           {"0 3 * * *", "2026-11-01T03:00:00Z", started, 0},
+		"still waiting an hour later":         {"0 3 * * *", "2026-11-01T03:00:00Z", started.Add(time.Hour), 0},
+		"its next regular time":               {"0 3 * * *", "2026-11-01T03:00:00Z", time.Date(2026, 12, 22, 3, 0, 0, 0, time.UTC), 1},
+		"regular time is the first scan":      {"0 10 * * *", "2026-11-01T10:00:00Z", started, 1},
+		"missed in an outage after the start": {"0 3 * * *", "2026-12-22T03:00:05Z", time.Date(2026, 12, 23, 3, 20, 0, 0, time.UTC), 1},
+	} {
+		t.Run(name, func(t *testing.T) {
+			candidate := dueCandidate(1, 1, "docs")
+			candidate.Schedule.Cron = test.cron
+			candidate.Schedule.Timezone = "UTC"
+			candidate.Schedule.LastRun = test.lastRun
+			catalog := &scheduleCatalogStub{
+				projects:    []int64{1},
+				toolkits:    map[int64][]ToolkitSchedules{1: {{ProjectID: 1, ToolkitID: 1, Candidates: []Candidate{candidate}}}},
+				markChanged: true,
+			}
+			executor := &scheduleExecutorStub{}
+			runner, err := newRunner(catalog, scheduleAvailabilityStub{available: true}, executor,
+				&scheduleFailureStub{}, func() time.Time { return test.scan })
+			if err != nil {
+				t.Fatal(err)
+			}
+			runner.WithSchedulingStart(func(context.Context) (time.Time, error) { return started, nil })
+			result, err := runner.RunDue(context.Background(), test.scan)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if result.Admitted != test.admitted || len(executor.keys) != test.admitted {
+				t.Fatalf("admitted=%d want=%d: %+v", result.Admitted, test.admitted, result)
+			}
+		})
+	}
+}
+
+func TestRunnerStartsNothingWhenTheSchedulingStartCannotBeRead(t *testing.T) {
+	catalog := &scheduleCatalogStub{projects: []int64{1}}
+	runner, err := newRunner(catalog, scheduleAvailabilityStub{available: true}, &scheduleExecutorStub{},
+		&scheduleFailureStub{}, time.Now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	runner.WithSchedulingStart(func(context.Context) (time.Time, error) { return time.Time{}, errors.New("down") })
+	if _, err := runner.RunDue(context.Background(), time.Now()); !errors.Is(err, ErrScheduleDependency) {
+		t.Fatalf("error=%v", err)
+	}
+	if len(catalog.projectCallsSnapshot()) != 0 {
+		t.Fatal("projects were scanned without a scheduling start")
+	}
+}

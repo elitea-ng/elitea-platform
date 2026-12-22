@@ -95,6 +95,7 @@ type Runner struct {
 	executor     Executor
 	failures     FailureRecorder
 	now          func() time.Time
+	started      func(context.Context) (time.Time, error)
 	logger       *slog.Logger
 	ticking      atomic.Bool
 }
@@ -105,6 +106,16 @@ func (runner *Runner) WithLogger(logger *slog.Logger) *Runner {
 	if logger != nil {
 		runner.logger = logger
 	}
+	return runner
+}
+
+// WithSchedulingStart gives the runner the time of the first scan of this
+// deployment, shared by its replicas. An occurrence before that scan was missed
+// because nothing ran schedules then, so it is not caught up: the schedule waits
+// for its next regular time. A miss after that scan, such as a short outage,
+// still gets its one catch-up run. Call it before RunDue.
+func (runner *Runner) WithSchedulingStart(started func(context.Context) (time.Time, error)) *Runner {
+	runner.started = started
 	return runner
 }
 
@@ -167,6 +178,12 @@ func (runner *Runner) RunDue(ctx context.Context, scanTime time.Time) (
 	}
 
 	scanTime = scanTime.UTC()
+	var started time.Time
+	if runner.started != nil {
+		if started, err = runner.started(ctx); err != nil {
+			return TickResult{}, dependencyError(ctx, err)
+		}
+	}
 	var projectCursor int64
 	for {
 		projects, err := runner.catalog.ListProjectPage(
@@ -188,7 +205,7 @@ func (runner *Runner) RunDue(ctx context.Context, scanTime time.Time) (
 				return result, err
 			}
 			result.Projects++
-			if err := runner.scanProject(ctx, projectID, scanTime, &result); err != nil {
+			if err := runner.scanProject(ctx, projectID, scanTime, started, &result); err != nil {
 				if contextErr := ctx.Err(); contextErr != nil {
 					return result, contextErr
 				}
@@ -214,6 +231,7 @@ func (runner *Runner) scanProject(
 	ctx context.Context,
 	projectID int64,
 	scanTime time.Time,
+	started time.Time,
 	result *TickResult,
 ) error {
 	var toolkitCursor int64
@@ -246,6 +264,7 @@ func (runner *Runner) scanProject(
 					ctx,
 					candidate,
 					scanTime,
+					started,
 					result,
 				); err != nil {
 					return err
@@ -263,6 +282,7 @@ func (runner *Runner) executeCandidate(
 	ctx context.Context,
 	candidate Candidate,
 	scanTime time.Time,
+	started time.Time,
 	result *TickResult,
 ) error {
 	result.Candidates++
@@ -271,7 +291,7 @@ func (runner *Runner) executeCandidate(
 		runner.logCandidate(ctx, candidate, "a stored index schedule is invalid and never runs", nil)
 		return nil
 	}
-	occurrence, due, err := DueOccurrence(candidate.Schedule, scanTime)
+	occurrence, due, err := DueOccurrenceSince(candidate.Schedule, started, scanTime)
 	if err != nil {
 		result.Invalid++
 		runner.logCandidate(ctx, candidate, "a stored index schedule is invalid and never runs", err)

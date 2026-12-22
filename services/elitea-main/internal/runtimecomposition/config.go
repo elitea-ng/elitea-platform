@@ -156,8 +156,15 @@ type Config struct {
 	// WorkerEgressPrivatePermit is ELITEA_WORKER_EGRESS_PRIVATE_PERMIT
 	// (#2950): the deployment's private destinations, merged into every
 	// worker command's private permit beside the platform section's.
-	WorkerEgressPrivatePermit     []string
-	IndexSchedulingEnabled        bool
+	WorkerEgressPrivatePermit []string
+	IndexSchedulingEnabled    bool
+	// MaintenanceSweepsEnabled is ELITEA_RUNTIME_MAINTENANCE_SWEEPS_ENABLED:
+	// the artifact retention, token expiry and agent media jobs, which run on
+	// the index scheduler's runner. Retention deletes files for good, so the
+	// jobs do not follow the scheduling default: unset, they run only where
+	// ELITEA_RUNTIME_INDEX_SCHEDULING_ENABLED is an explicit "true", which is
+	// where they ran before they had a setting of their own.
+	MaintenanceSweepsEnabled      bool
 	SchedulerInstanceID           string
 	IndexIngestCommandStream      string
 	AgentExecutionDispatchEnabled bool
@@ -420,6 +427,19 @@ func ConfigFromEnv(lookup LookupEnv) (Config, error) {
 			"ELITEA_RUNTIME_INDEX_SCHEDULING_ENABLED must be true or false",
 		)
 	}
+	maintenanceSweepsEnabled, _ := lookup("ELITEA_RUNTIME_MAINTENANCE_SWEEPS_ENABLED")
+	switch maintenanceSweepsEnabled {
+	case "":
+		config.MaintenanceSweepsEnabled = indexSchedulingEnabled == "true"
+	case "false":
+	case "true":
+		if !config.IndexSchedulingEnabled {
+			return Config{}, errors.New("runtime maintenance sweeps require index scheduling")
+		}
+		config.MaintenanceSweepsEnabled = true
+	default:
+		return Config{}, errors.New("ELITEA_RUNTIME_MAINTENANCE_SWEEPS_ENABLED must be true or false")
+	}
 	switch {
 	case !config.IndexSchedulingEnabled && schedulerInstanceID != "":
 		return Config{}, errors.New(
@@ -610,6 +630,9 @@ func (c Config) Validate() error {
 		return errors.New(
 			"runtime scheduler instance ID requires index scheduling",
 		)
+	}
+	if c.MaintenanceSweepsEnabled && !c.IndexSchedulingEnabled {
+		return errors.New("runtime maintenance sweeps require index scheduling")
 	}
 	if c.NATSURL == "" || len(c.NATSURL) > maxNATSURLBytes || strings.ContainsAny(c.NATSURL, " \r\n\t\x00") {
 		return errors.New("runtime NATS URL is invalid")

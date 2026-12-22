@@ -279,3 +279,29 @@ func TestIndexArtifactBucketRefusesALeftoverNonSystemBucket(t *testing.T) {
 		t.Fatalf("second use = %+v, %v; want the same bucket", again, err)
 	}
 }
+
+func TestCountBucketsWithRetentionSkipsDeletedAndUnlimited(t *testing.T) {
+	repo := newArtifactBucketsTestRepo(t)
+	ctx := context.Background()
+	before, err := repo.CountBucketsWithRetention(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	days := int32(7)
+	mustCreateArtifactBucket(t, repo, 9071, "unlimited")
+	for _, name := range []string{"kept", "gone"} {
+		bucket := mustCreateArtifactBucket(t, repo, 9071, name)
+		if _, err := repo.UpdateBucketRetention(ctx, bucket.ID, &days, nil); err != nil {
+			t.Fatal(err)
+		}
+		if name == "gone" {
+			if err := repo.SoftDeleteBucket(ctx, bucket.ID); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	after, err := repo.CountBucketsWithRetention(ctx)
+	if err != nil || after-before != 1 {
+		t.Fatalf("counted %d more buckets, error %v; want 1", after-before, err)
+	}
+}
