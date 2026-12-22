@@ -264,10 +264,8 @@ fn signal_publisher_parts(
     ))
 }
 
-#[allow(clippy::too_many_arguments, clippy::too_many_lines)]
-// Keeping the state transitions linear makes the authority handoff auditable.
-async fn execute_owned<A, C, R, RC, K>(
-    run: AuthorizedAgentRun,
+/// The owners one lifecycle run hands to its phases.
+struct LifecycleOwners<A, C, R, RC, K> {
     native_factory: Arc<A>,
     connector: C,
     control: Arc<AgentControlClient<R>>,
@@ -275,7 +273,27 @@ async fn execute_owned<A, C, R, RC, K>(
     clock: Arc<K>,
     max_output_sessions: usize,
     terminal_recovery: AgentTerminalRecoveryConfig,
-) -> AgentAuthorizedLifecycleCompletion
+}
+
+/// The pre-start phase's result for a connector and an assembler.
+type PreStart<C, A> = Phase<StartedAuthorizedAgentRun<C, <A as NativeAgentAssembler>::Completion>>;
+
+/// What a lifecycle phase hands on: the run's finished completion, or the
+/// state the next phase starts from.
+enum Phase<T> {
+    Done(AgentAuthorizedLifecycleCompletion),
+    Next(T),
+}
+
+// Assembly and the start event take their large construction temporaries in
+// this frame, which is gone before the stream phase starts; the caller keeps
+// only the started run, so the deepest chain stays within a 2 MiB stack.
+#[allow(clippy::too_many_lines)]
+// Keeping the state transitions linear makes the authority handoff auditable.
+async fn execute_pre_start<A, C, R, RC, K>(
+    run: AuthorizedAgentRun,
+    owners: LifecycleOwners<A, C, R, RC, K>,
+) -> PreStart<C, A>
 where
     A: NativeAgentAssembler,
     C: AgentProgressConnector + AgentTerminalReplay + Send + Sync + 'static,
@@ -283,6 +301,15 @@ where
     RC: CommandRetirementClient + 'static,
     K: UnixMillisClock,
 {
+    let LifecycleOwners {
+        native_factory,
+        connector,
+        control,
+        retirer,
+        clock,
+        max_output_sessions,
+        terminal_recovery,
+    } = owners;
     tracing::info!(event = "agent_native_lifecycle_started");
     let mut run = match run.bind_progress_publisher(connector, max_output_sessions) {
         Ok(run) => {
@@ -291,7 +318,7 @@ where
         }
         Err(failure) => {
             let (run, _connector, error) = failure.into_parts();
-            return Box::pin(run.close_no_ack(error.code(), error.retryable())).await;
+            return Phase::Done(Box::pin(run.close_no_ack(error.code(), error.retryable())).await);
         }
     };
 
@@ -299,24 +326,28 @@ where
         .bind_sandbox_stop(native_factory.sandbox_stop_delivery())
         .is_err()
     {
-        return Box::pin(run.close_no_ack("sandbox.stop_authority_invalid", false)).await;
+        return Phase::Done(
+            Box::pin(run.close_no_ack("sandbox.stop_authority_invalid", false)).await,
+        );
     }
 
     match pre_start_boundary(&run, clock.as_ref()) {
         LifecycleBoundary::Continue => {}
         LifecycleBoundary::Terminal(failure) => {
-            return Box::pin(finalize(
-                run,
-                failure,
-                control,
-                retirer,
-                clock,
-                terminal_recovery,
-            ))
-            .await;
+            return Phase::Done(
+                Box::pin(finalize(
+                    run,
+                    failure,
+                    control,
+                    retirer,
+                    clock,
+                    terminal_recovery,
+                ))
+                .await,
+            );
         }
         LifecycleBoundary::RecoveryRequired { code, retryable } => {
-            return Box::pin(run.close_no_ack(code, retryable)).await;
+            return Phase::Done(Box::pin(run.close_no_ack(code, retryable)).await);
         }
     }
 
@@ -368,16 +399,18 @@ where
                     error_code = error.code().as_str(),
                     "native agent requires connection authorization; user notice published"
                 );
-                return finish_after_stream(
-                    run,
-                    None,
-                    FreshAgentTerminalSelection::Completed,
-                    control,
-                    retirer,
-                    clock,
-                    terminal_recovery,
-                )
-                .await;
+                return Phase::Done(
+                    finish_after_stream(
+                        run,
+                        None,
+                        FreshAgentTerminalSelection::Completed,
+                        control,
+                        retirer,
+                        clock,
+                        terminal_recovery,
+                    )
+                    .await,
+                );
             }
             tracing::error!(
                 event = "agent_native_assembly_failed",
@@ -387,41 +420,49 @@ where
                 failure_reason = %error,
                 "native agent assembly failed; execution cannot start"
             );
-            return Box::pin(finalize(
-                run,
-                failure,
-                control,
-                retirer,
-                clock,
-                terminal_recovery,
-            ))
-            .await;
+            return Phase::Done(
+                Box::pin(finalize(
+                    run,
+                    failure,
+                    control,
+                    retirer,
+                    clock,
+                    terminal_recovery,
+                ))
+                .await,
+            );
         }
         AgentNativeAssemblyOutcome::Lease {
             run,
             error: ClaimLeaseError::Cancelled(_),
         } => {
             let run = *run;
-            return Box::pin(finalize(
-                run,
-                RuntimeFailureKind::Cancelled,
-                control,
-                retirer,
-                clock,
-                terminal_recovery,
-            ))
-            .await;
+            return Phase::Done(
+                Box::pin(finalize(
+                    run,
+                    RuntimeFailureKind::Cancelled,
+                    control,
+                    retirer,
+                    clock,
+                    terminal_recovery,
+                ))
+                .await,
+            );
         }
         AgentNativeAssemblyOutcome::Lease { run, error } => {
             let run = *run;
-            return Box::pin(run.close_no_ack(error.code().as_str(), error.retryable())).await;
+            return Phase::Done(
+                Box::pin(run.close_no_ack(error.code().as_str(), error.retryable())).await,
+            );
         }
     };
 
     tracing::info!(event = "agent_start_event_projection_started");
     let start_time = match sampled_time(clock.as_ref()) {
         Ok((_, time)) => time,
-        Err(code) => return native_assembly.into_run().close_no_ack(code, false).await,
+        Err(code) => {
+            return Phase::Done(native_assembly.into_run().close_no_ack(code, false).await);
+        }
     };
     let start_batch = match native_assembly.project_start(start_time) {
         Ok(batch) => batch,
@@ -432,15 +473,17 @@ where
                 error_code = error.code().as_str(),
                 "native agent start-event projection failed"
             );
-            return Box::pin(finalize(
-                run,
-                failure,
-                control,
-                retirer,
-                clock,
-                terminal_recovery,
-            ))
-            .await;
+            return Phase::Done(
+                Box::pin(finalize(
+                    run,
+                    failure,
+                    control,
+                    retirer,
+                    clock,
+                    terminal_recovery,
+                ))
+                .await,
+            );
         }
     };
     tracing::info!(event = "agent_start_event_publication_started");
@@ -456,49 +499,57 @@ where
         }
         BatchPublication::Rejected => {
             let run = native_assembly.into_run();
-            return Box::pin(finalize(
-                run,
-                RuntimeFailureKind::Cancelled,
-                control,
-                retirer,
-                clock,
-                terminal_recovery,
-            ))
-            .await;
+            return Phase::Done(
+                Box::pin(finalize(
+                    run,
+                    RuntimeFailureKind::Cancelled,
+                    control,
+                    retirer,
+                    clock,
+                    terminal_recovery,
+                ))
+                .await,
+            );
         }
         BatchPublication::RecoveryRequired { code, retryable } => {
-            return Box::pin(native_assembly.into_run().close_no_ack(code, retryable)).await;
+            return Phase::Done(
+                Box::pin(native_assembly.into_run().close_no_ack(code, retryable)).await,
+            );
         }
     }
 
     if let Err(error) = native_assembly.ensure_lease_running() {
         let run = native_assembly.into_run();
-        return Box::pin(finish_lease_boundary(
-            run,
-            error,
-            control,
-            retirer,
-            clock,
-            terminal_recovery,
-        ))
-        .await;
-    }
-    match deadline_reached_assembled(&native_assembly, clock.as_ref()) {
-        Ok(false) => {}
-        Ok(true) => {
-            let run = native_assembly.into_run();
-            return Box::pin(finalize(
+        return Phase::Done(
+            Box::pin(finish_lease_boundary(
                 run,
-                RuntimeFailureKind::DeadlineExceeded,
+                error,
                 control,
                 retirer,
                 clock,
                 terminal_recovery,
             ))
-            .await;
+            .await,
+        );
+    }
+    match deadline_reached_assembled(&native_assembly, clock.as_ref()) {
+        Ok(false) => {}
+        Ok(true) => {
+            let run = native_assembly.into_run();
+            return Phase::Done(
+                Box::pin(finalize(
+                    run,
+                    RuntimeFailureKind::DeadlineExceeded,
+                    control,
+                    retirer,
+                    clock,
+                    terminal_recovery,
+                ))
+                .await,
+            );
         }
         Err(code) => {
-            return native_assembly.into_run().close_no_ack(code, false).await;
+            return Phase::Done(native_assembly.into_run().close_no_ack(code, false).await);
         }
     }
 
@@ -521,16 +572,73 @@ where
                 failure_diagnostic = %error.diagnostic_detail(),
                 "native agent runtime failed to start"
             );
-            return Box::pin(finalize(
-                run,
-                model_failure(error.upstream_code()),
-                control,
-                retirer,
-                clock,
-                terminal_recovery,
-            ))
-            .await;
+            return Phase::Done(
+                Box::pin(finalize(
+                    run,
+                    model_failure(error.upstream_code()),
+                    control,
+                    retirer,
+                    clock,
+                    terminal_recovery,
+                ))
+                .await,
+            );
         }
+    };
+    Phase::Next(started)
+}
+
+// Construct the pre-start phase outside the caller's poll frame (the factory
+// pattern of `execute_started`).
+#[inline(never)]
+fn pre_start_boxed<A, C, R, RC, K>(
+    run: AuthorizedAgentRun,
+    owners: LifecycleOwners<A, C, R, RC, K>,
+) -> std::pin::Pin<Box<impl std::future::Future<Output = PreStart<C, A>>>>
+where
+    A: NativeAgentAssembler,
+    C: AgentProgressConnector + AgentTerminalReplay + Send + Sync + 'static,
+    R: ControlRpc + 'static,
+    RC: CommandRetirementClient + 'static,
+    K: UnixMillisClock,
+{
+    Box::pin(execute_pre_start(run, owners))
+}
+
+#[allow(clippy::too_many_arguments)] // Original owner list of the lifecycle entry point.
+async fn execute_owned<A, C, R, RC, K>(
+    run: AuthorizedAgentRun,
+    native_factory: Arc<A>,
+    connector: C,
+    control: Arc<AgentControlClient<R>>,
+    retirer: Arc<CommandRetirer<RC>>,
+    clock: Arc<K>,
+    max_output_sessions: usize,
+    terminal_recovery: AgentTerminalRecoveryConfig,
+) -> AgentAuthorizedLifecycleCompletion
+where
+    A: NativeAgentAssembler,
+    C: AgentProgressConnector + AgentTerminalReplay + Send + Sync + 'static,
+    R: ControlRpc + 'static,
+    RC: CommandRetirementClient + 'static,
+    K: UnixMillisClock,
+{
+    let started = match pre_start_boxed(
+        run,
+        LifecycleOwners {
+            native_factory,
+            connector,
+            control: Arc::clone(&control),
+            retirer: Arc::clone(&retirer),
+            clock: Arc::clone(&clock),
+            max_output_sessions,
+            terminal_recovery,
+        },
+    )
+    .await
+    {
+        Phase::Done(completion) => return completion,
+        Phase::Next(started) => started,
     };
     execute_started(started, control, retirer, clock, terminal_recovery).await
 }

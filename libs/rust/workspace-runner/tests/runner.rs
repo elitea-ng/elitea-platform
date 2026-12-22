@@ -368,3 +368,77 @@ async fn the_runner_neither_offers_nor_points_at_git_push() {
         answers[1]
     );
 }
+
+/// #4022: serve and unpack start on separate tasks, in either order. The
+/// session decides git or copy checkpoints when it opens, so it opens at the
+/// first request, after the unpack has made the repository: both orders give
+/// git checkpoints. The order is forced by the test, not by timing.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_checkpoint_kind_is_git_whichever_of_serve_and_unpack_starts_first() {
+    if !git_available() {
+        return;
+    }
+    for serve_first in [true, false] {
+        let checkout = tempfile::tempdir().unwrap();
+        fs::write(checkout.path().join("README.md"), "hello\n").unwrap();
+        let mut archive = Vec::new();
+        workspace_archive::write_tree(checkout.path(), &mut archive, LIMITS).unwrap();
+        let workspace = tempfile::tempdir().unwrap();
+        let data = tempfile::tempdir().unwrap();
+        let config = RunnerConfig {
+            root: workspace.path().to_path_buf(),
+            data_dir: data.path().to_path_buf(),
+            policy: RunnerPolicy::default(),
+            env: Vec::new(),
+        };
+        let opened = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let (mut to_runner, runner_in) = tokio::io::duplex(1 << 16);
+        let (runner_out, from_runner) = tokio::io::duplex(1 << 16);
+        let start_serve = |config: RunnerConfig| {
+            let opened = std::sync::Arc::clone(&opened);
+            tokio::spawn(elitea_workspace_runner::serve_lazy(
+                move || {
+                    let session = open_session(&config)?;
+                    opened.lock().unwrap().push(std::sync::Arc::clone(&session));
+                    Ok(session)
+                },
+                None,
+                tokio::io::BufReader::new(runner_in),
+                runner_out,
+            ))
+        };
+        let unpack_now = || {
+            unpack(&mut archive.as_slice(), workspace.path(), LIMITS).unwrap();
+        };
+        let runner = if serve_first {
+            let runner = start_serve(config);
+            unpack_now();
+            runner
+        } else {
+            unpack_now();
+            start_serve(config)
+        };
+        // Nothing has asked yet, so nothing has decided.
+        assert!(opened.lock().unwrap().is_empty());
+        let request = json!({"tool": "read_file", "call_id": "1", "args": {"path": "README.md"}});
+        to_runner
+            .write_all(format!("{request}\n").as_bytes())
+            .await
+            .unwrap();
+        let mut answers = tokio::io::BufReader::new(from_runner).lines();
+        let line = answers.next_line().await.unwrap().expect("an answer");
+        assert_eq!(
+            serde_json::from_str::<Value>(&line).unwrap()["status"],
+            "ok"
+        );
+        let kinds: Vec<_> = opened
+            .lock()
+            .unwrap()
+            .iter()
+            .map(|session| session.checkpoints().kind())
+            .collect();
+        assert_eq!(kinds, ["git"], "serve_first = {serve_first}");
+        drop(to_runner);
+        runner.await.unwrap().unwrap();
+    }
+}

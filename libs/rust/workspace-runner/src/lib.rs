@@ -467,25 +467,89 @@ pub async fn serve_capped<R, W>(
     session: Arc<LocalSession>,
     cap: Option<WorkspaceCap>,
     input: R,
-    mut output: W,
+    output: W,
 ) -> std::io::Result<()>
 where
     R: AsyncBufRead + Unpin,
     W: AsyncWrite + Unpin,
 {
-    // One turn per runner: its first change takes the one checkpoint.
-    session.begin_turn("cloud turn");
+    match serve_lazy(move || Ok(session), cap, input, output).await {
+        Ok(()) => Ok(()),
+        Err(ServeError::Io(error)) => Err(error),
+        Err(ServeError::Open(code)) => Err(std::io::Error::other(code)),
+    }
+}
+
+/// Why [`serve_lazy`] ended in failure.
+#[derive(Debug)]
+pub enum ServeError {
+    /// Reading or writing the streams failed.
+    Io(std::io::Error),
+    /// The session could not be opened (its stable code).
+    Open(String),
+}
+
+/// [`serve_capped`], opening the session at the first request instead of at
+/// start-up.
+///
+/// The session decides once, when it opens, whether the workspace is a git
+/// work tree (git checkpoints) or not (copy checkpoints), and `unpack` is
+/// what creates the repository. The supervisor starts the serve and unpack
+/// execs on separate tasks, so serve may begin before or after unpack; the
+/// worker sends its first request only once unpack has finished, so opening
+/// there makes the checkpoint kind the same in either order (#4022). A
+/// stream that closes before any request never opens a session.
+///
+/// # Errors
+///
+/// [`ServeError::Open`] (its code is also answered on the request that
+/// needed it), or [`ServeError::Io`].
+pub async fn serve_lazy<R, W>(
+    open: impl FnOnce() -> Result<Arc<LocalSession>, String>,
+    cap: Option<WorkspaceCap>,
+    input: R,
+    mut output: W,
+) -> Result<(), ServeError>
+where
+    R: AsyncBufRead + Unpin,
+    W: AsyncWrite + Unpin,
+{
+    let mut open = Some(open);
+    let mut session: Option<Arc<LocalSession>> = None;
     let mut lines = input.lines();
-    while let Some(line) = lines.next_line().await? {
+    while let Some(line) = lines.next_line().await.map_err(ServeError::Io)? {
         let answer = if line.len() > MAX_REQUEST_LINE_BYTES {
             json!({"status": "error", "code": "runner.request_too_large", "message": "the request is too large"})
         } else {
+            if session.is_none()
+                && let Some(open) = open.take()
+            {
+                match open() {
+                    Ok(opened) => {
+                        // One turn per runner: its first change takes the one
+                        // checkpoint.
+                        opened.begin_turn("cloud turn");
+                        session = Some(opened);
+                    }
+                    Err(code) => {
+                        let answer = json!({"status": "error", "code": code, "message": "the workspace cannot be opened"});
+                        let mut encoded = serde_json::to_vec(&answer).unwrap_or_default();
+                        encoded.push(b'\n');
+                        output.write_all(&encoded).await.map_err(ServeError::Io)?;
+                        output.flush().await.map_err(ServeError::Io)?;
+                        return Err(ServeError::Open(code));
+                    }
+                }
+            }
+            let Some(session) = session.as_ref() else {
+                return Err(ServeError::Open(WORKSPACE_UNAVAILABLE.to_owned()));
+            };
             // One request, then its answer. stdin closing while a call runs
             // (the worker stopped waiting for it: a take back's wrap-up)
             // cancels the call, and dropping it kills the command's process
             // group, so nothing writes to the workspace after the worker
             // packs it. A line before the answer is not the worker either.
-            let call = handle_line_capped(&session, cap.as_ref(), &line);
+            let call = handle_line_capped(session, cap.as_ref(), &line);
             tokio::pin!(call);
             tokio::select! {
                 biased;
@@ -495,8 +559,8 @@ where
         };
         let mut encoded = serde_json::to_vec(&answer).unwrap_or_else(|_| b"{}".to_vec());
         encoded.push(b'\n');
-        output.write_all(&encoded).await?;
-        output.flush().await?;
+        output.write_all(&encoded).await.map_err(ServeError::Io)?;
+        output.flush().await.map_err(ServeError::Io)?;
     }
     Ok(())
 }
