@@ -1,4 +1,6 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
+
+import { defaultRunVersionId } from '@/entities/version';
 
 import type { AgentPipelineVersionOption } from '../lib/types';
 
@@ -106,6 +108,20 @@ function withoutDeleted(
 }
 
 /**
+ * A new agent has no recorded default, and `base` is the version that then runs.
+ * It is flagged, so the menu marks it (#4255). `defaultVersionId` stays
+ * undefined: the menu order and "Set as default" follow the RECORDED default.
+ */
+function withRunDefault(
+  versions: readonly AgentPipelineVersionOption[],
+  recordedDefaultId: number | undefined,
+): readonly AgentPipelineVersionOption[] {
+  if (recordedDefaultId !== undefined) return versions;
+  const runs = defaultRunVersionId(versions, undefined);
+  return versions.map((version) => (version.id === runs ? { ...version, is_default: true } : version));
+}
+
+/**
  * One confirmed set-default attempt.
  *
  * Module-level, not inline in the `useCallback` below, for the §3.5
@@ -203,10 +219,15 @@ export function useVersionBarCommands(input: VersionBarCommandsInput): VersionBa
 
   const canSetDefault = canWrite && projectId !== undefined;
   const canDelete = canSetDefault && versionDelete !== undefined;
+  const defaultVersionId = resolveDefaultVersionId(versions, justSetDefaultId);
+  const visibleVersions = useMemo(
+    () => withRunDefault(withoutDeleted(versions, deletedVersionIds), defaultVersionId),
+    [versions, deletedVersionIds, defaultVersionId],
+  );
 
   return {
-    visibleVersions: withoutDeleted(versions, deletedVersionIds),
-    defaultVersionId: resolveDefaultVersionId(versions, justSetDefaultId),
+    visibleVersions,
+    defaultVersionId,
     onSetDefaultVersion: canSetDefault ? requestSetDefault : undefined,
     onDeleteVersion: canDelete ? setPendingDelete : undefined,
     setDefaultDialog: {

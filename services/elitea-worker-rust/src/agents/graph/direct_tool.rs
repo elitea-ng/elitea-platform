@@ -68,8 +68,8 @@ struct RawDirectToolNodeDefinition {
     node_type: String,
     toolkit_name: String,
     tool: String,
-    #[serde(default = "default_input_mapping")]
-    input_mapping: BTreeMap<String, RawInputMapping>,
+    #[serde(default)]
+    input_mapping: Option<BTreeMap<String, RawInputMapping>>,
     #[serde(default)]
     input: Vec<String>,
     #[serde(default)]
@@ -140,6 +140,9 @@ pub(crate) struct DirectToolNodeDefinition {
     id: String,
     selection: DirectToolSelection,
     input_mapping: BTreeMap<String, DirectToolInputMapping>,
+    /// The stored node has no `input_mapping`: [`default_input_mapping`]
+    /// stands in, and its argument goes only to a tool that declares it.
+    default_mapping: bool,
     input: Vec<String>,
     output: Vec<String>,
     structured_output: bool,
@@ -187,7 +190,12 @@ impl DirectToolNodeDefinition {
                 "the direct-tool node tool identity is malformed",
             ));
         }
-        if raw.input_mapping.len() > MAX_MAPPING_ENTRIES
+        let default_mapping = raw.input_mapping.is_none();
+        let raw_mapping = raw
+            .input_mapping
+            .take()
+            .unwrap_or_else(default_input_mapping);
+        if raw_mapping.len() > MAX_MAPPING_ENTRIES
             || raw.input.len() > MAX_NODE_VARIABLES
             || raw.output.len() > MAX_NODE_VARIABLES
         {
@@ -219,7 +227,7 @@ impl DirectToolNodeDefinition {
                 "the direct-tool node transition is malformed",
             ));
         }
-        let input_mapping = validate_input_mapping(raw.input_mapping)?;
+        let input_mapping = validate_input_mapping(raw_mapping)?;
         Ok(Self {
             id: raw.id,
             selection: DirectToolSelection {
@@ -228,6 +236,7 @@ impl DirectToolNodeDefinition {
                 tool: raw.tool,
             },
             input_mapping,
+            default_mapping,
             input: raw.input,
             output: raw.output,
             structured_output: raw.structured_output,
@@ -340,6 +349,29 @@ impl DirectToolNodeDefinition {
         }
         ensure_bounded_value(&Value::Object(arguments.clone()))?;
         Ok(Value::Object(arguments))
+    }
+
+    /// A node without `input_mapping` sends the conversation only to a tool
+    /// that declares `messages` (#4244); any other tool gets no arguments, as
+    /// with `input_mapping: {}`.
+    fn drop_undeclared_default(&self, arguments: &mut Value, tool: &dyn Tool) {
+        if !self.default_mapping || declares_parameter(tool, DEFAULT_ARGUMENT) {
+            return;
+        }
+        if let Value::Object(arguments) = arguments {
+            arguments.remove(DEFAULT_ARGUMENT);
+        }
+    }
+
+    /// Whether `digest` names a call this node makes with the mapped
+    /// `arguments`. A receipt check has no tool to ask whether the default
+    /// argument was sent, so both forms of the default mapping count.
+    pub(super) fn sent_arguments(&self, call_id: &str, arguments: &Value, digest: &str) -> bool {
+        let names = |arguments: &Value| {
+            argument_digest(call_id, self.selection.tool(), arguments)
+                .is_ok_and(|expected| expected == digest)
+        };
+        names(arguments) || (self.default_mapping && names(&Value::Object(Map::new())))
     }
 
     fn project_result(
@@ -566,7 +598,7 @@ impl DirectToolNode {
             return Ok(NodeOutput::new());
         }
         tracing::Span::current().record("stage", "input_mapping");
-        let arguments = self
+        let mut arguments = self
             .definition
             .map_arguments(&context.state)
             .map_err(|cause| DirectNodeFailure::new("input_mapping", cause))?;
@@ -575,6 +607,8 @@ impl DirectToolNode {
             .resolver
             .resolve(self.definition.selection())
             .map_err(|cause| DirectNodeFailure::new("tool_binding", cause))?;
+        self.definition
+            .drop_undeclared_default(&mut arguments, tool.as_ref());
         if self.requires_effect_journal(tool.as_ref()) && self.recovery.is_none() {
             return Err(DirectNodeFailure::policy(
                 "tool_binding",
@@ -1422,39 +1456,16 @@ impl NodeAttemptBody for DirectToolAttempt {
             }
             Err(failure) => {
                 let is_timeout = matches!(failure.cause, DirectNodeFailureCause::Timeout);
-                let is_pre_dispatch_deadline = matches!(
-                    failure.cause,
-                    DirectNodeFailureCause::DeadlineExceededBeforeDispatch
-                );
                 let is_in_flight_deadline = matches!(
                     failure.cause,
                     DirectNodeFailureCause::DeadlineExceededInFlight
                 );
                 let class = failure.failure_class();
-                let recorded = if is_pre_dispatch_deadline {
-                    NodeFailure::new(
-                        NodeFailureClass::DeadlineInsufficient,
-                        ReplaySafety::NoExternalEffect,
-                    )
-                } else if is_in_flight_deadline {
-                    // SEC-5B2-01: tool.execute() already started; keep the
-                    // effect uncertain so node recovery Reconciles with 0 repeats.
-                    NodeFailure::new(NodeFailureClass::DeadlineInsufficient, unknown)
-                } else {
-                    match failure.stage {
-                        "argument_digest" => NodeFailure::new(
-                            NodeFailureClass::InvalidInput,
-                            ReplaySafety::NoExternalEffect,
-                        ),
-                        "state_projection" => NodeFailure::new(
-                            NodeFailureClass::InvalidResult,
-                            ReplaySafety::CompletedExternalEffect {
-                                receipt_id: effect_id,
-                            },
-                        ),
-                        _ => NodeFailure::new(class, unknown),
-                    }
-                };
+                let recorded = failure.recorded(effect_id);
+                let retry_after_ms = failure
+                    .changed_nothing
+                    .then_some(failure.retry_after_ms)
+                    .flatten();
                 // On a timeout, in-flight deadline expiry, or retryable failure
                 // of an effectful tool under `settings:`, surface the Reconcile
                 // recovery card (0 repeats) instead of swallowing it behind `control`.
@@ -1479,7 +1490,7 @@ impl NodeAttemptBody for DirectToolAttempt {
                     failure: recorded,
                     terminal_code: Some("pipeline.tool_failed"),
                     failure_detail: None,
-                    retry_after_ms: None,
+                    retry_after_ms,
                 })
             }
         }
@@ -1652,9 +1663,9 @@ impl DirectToolCommittedProjector {
             .map_arguments(&context.state)
             .map_err(|_| reject())?;
         let call_id = format!("pipeline:{}:{}", self.definition.id(), context.step);
-        let expected_arguments =
-            argument_digest(&call_id, self.definition.selection().tool(), &arguments)
-                .map_err(|_| reject())?;
+        let arguments_match =
+            self.definition
+                .sent_arguments(&call_id, &arguments, &binding.argument_digest);
         if binding.execution_id != self.execution_id
             || binding.original_generation != self.generation
             || binding.dispatch_activation != hex(&authority.dispatch_activation())
@@ -1662,7 +1673,7 @@ impl DirectToolCommittedProjector {
             || binding.node_digest != hex(&self.definition.config_digest())
             || binding.toolkit_alias != self.definition.selection().alias()
             || binding.tool_name != self.definition.selection().tool()
-            || binding.argument_digest != expected_arguments
+            || !arguments_match
             || visit.activation_id != proof.activation_id
             || visit.attempt != proof.attempt
             || visit.expected_revision != proof.expected_revision
@@ -1959,7 +1970,7 @@ impl DirectToolNodeDefinition {
     }
 }
 
-fn argument_digest(
+pub(super) fn argument_digest(
     call_id: &str,
     tool_name: &str,
     arguments: &Value,
@@ -2305,10 +2316,31 @@ impl ToolContext for PipelineToolContext {
     }
 }
 
+/// The one argument a node without `input_mapping` maps.
+const DEFAULT_ARGUMENT: &str = "messages";
+
+/// Whether the tool's own schema takes `parameter`. A schema that is absent,
+/// composed (`$ref`, `allOf`, `anyOf`, `oneOf`) or open to other properties
+/// cannot tell that it does not, so it counts as declared.
+fn declares_parameter(tool: &dyn Tool, parameter: &str) -> bool {
+    tool.parameters_schema().is_none_or(|schema| {
+        ["$ref", "allOf", "anyOf", "oneOf"]
+            .iter()
+            .any(|keyword| schema.get(keyword).is_some())
+            || schema
+                .get("additionalProperties")
+                .is_some_and(|open| *open != Value::Bool(false))
+            || schema
+                .get("properties")
+                .and_then(Value::as_object)
+                .is_some_and(|properties| properties.contains_key(parameter))
+    })
+}
+
 // Omitted mappings retain legacy message input. Explicit empty maps send no arguments.
 fn default_input_mapping() -> BTreeMap<String, RawInputMapping> {
     BTreeMap::from([(
-        "messages".to_owned(),
+        DEFAULT_ARGUMENT.to_owned(),
         RawInputMapping {
             kind: "variable".to_owned(),
             value: Value::String("messages".to_owned()),
@@ -2556,6 +2588,9 @@ struct DirectNodeFailure {
     upstream_code: Option<&'static str>,
     category: Option<ErrorCategory>,
     retry_after_ms: Option<u64>,
+    /// The toolkit proved that the failed call changed nothing
+    /// (`elitea_agent_runtime::call_effects`, #4242).
+    changed_nothing: bool,
 }
 
 #[derive(Debug, Error)]
@@ -2583,6 +2618,47 @@ enum DirectNodeFailureCause {
 }
 
 impl DirectNodeFailure {
+    /// What the attempt journal records: the class, and what is known about the
+    /// external effect of the call named `effect_id`.
+    fn recorded(&self, effect_id: [u8; 32]) -> NodeFailure {
+        let class = self.failure_class();
+        let replay = match (&self.cause, self.stage) {
+            (DirectNodeFailureCause::DeadlineExceededBeforeDispatch, _) => {
+                return NodeFailure::new(
+                    NodeFailureClass::DeadlineInsufficient,
+                    ReplaySafety::NoExternalEffect,
+                );
+            }
+            // SEC-5B2-01: tool.execute() already started; keep the effect
+            // uncertain so node recovery Reconciles with 0 repeats.
+            (DirectNodeFailureCause::DeadlineExceededInFlight, _) => {
+                return NodeFailure::new(
+                    NodeFailureClass::DeadlineInsufficient,
+                    ReplaySafety::UnknownExternalEffect { effect_id },
+                );
+            }
+            (_, "argument_digest") => {
+                return NodeFailure::new(
+                    NodeFailureClass::InvalidInput,
+                    ReplaySafety::NoExternalEffect,
+                );
+            }
+            (_, "state_projection") => {
+                return NodeFailure::new(
+                    NodeFailureClass::InvalidResult,
+                    ReplaySafety::CompletedExternalEffect {
+                        receipt_id: effect_id,
+                    },
+                );
+            }
+            // The provider refused the write: a known failure, so `on_error`
+            // applies (#4242).
+            _ if self.changed_nothing => ReplaySafety::NoExternalEffect,
+            _ => ReplaySafety::UnknownExternalEffect { effect_id },
+        };
+        NodeFailure::new(class, replay)
+    }
+
     fn public_code(&self) -> &'static str {
         match (&self.cause, self.stage) {
             (
@@ -2664,6 +2740,7 @@ impl DirectNodeFailure {
             upstream_code: None,
             category: None,
             retry_after_ms: None,
+            changed_nothing: false,
         }
     }
 
@@ -2674,6 +2751,7 @@ impl DirectNodeFailure {
             upstream_code: None,
             category: None,
             retry_after_ms: None,
+            changed_nothing: false,
         }
     }
 
@@ -2684,6 +2762,7 @@ impl DirectNodeFailure {
             upstream_code: None,
             category: None,
             retry_after_ms: None,
+            changed_nothing: false,
         }
     }
 
@@ -2694,6 +2773,7 @@ impl DirectNodeFailure {
             upstream_code: Some("tool.timeout"),
             category: Some(ErrorCategory::Timeout),
             retry_after_ms: None,
+            changed_nothing: false,
         }
     }
 
@@ -2704,6 +2784,7 @@ impl DirectNodeFailure {
             upstream_code: Some("tool.deadline_exceeded"),
             category: Some(ErrorCategory::Timeout),
             retry_after_ms: None,
+            changed_nothing: false,
         }
     }
 
@@ -2714,6 +2795,7 @@ impl DirectNodeFailure {
             upstream_code: Some("tool.deadline_exceeded"),
             category: Some(ErrorCategory::Timeout),
             retry_after_ms: None,
+            changed_nothing: false,
         }
     }
 
@@ -2724,6 +2806,7 @@ impl DirectNodeFailure {
             upstream_code: None,
             category: None,
             retry_after_ms: None,
+            changed_nothing: false,
         }
     }
 
@@ -2734,6 +2817,7 @@ impl DirectNodeFailure {
             upstream_code: Some(error.code),
             category: Some(error.category),
             retry_after_ms: error.retry.retry_after_ms,
+            changed_nothing: elitea_agent_runtime::call_effects::changed_nothing(error),
         }
     }
 }

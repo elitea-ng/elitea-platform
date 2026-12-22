@@ -90,20 +90,6 @@ func TestPipelineScheduleInstanceIDIsAcceptedByTheScheduler(t *testing.T) {
 	}
 }
 
-// TestCanonicalScheduleInstanceIDRejectsWhatItCannotProject documents the one
-// answer that matters to the caller: "" means "nothing usable here", so the
-// fallback runs instead of a name the scheduler would refuse.
-func TestCanonicalScheduleInstanceIDRejectsWhatItCannotProject(t *testing.T) {
-	for _, raw := range []string{"", "   ", "///", "-", "..."} {
-		if got := canonicalScheduleInstanceID(raw); got != "" {
-			t.Fatalf("canonicalScheduleInstanceID(%q) = %q, want the empty answer", raw, got)
-		}
-	}
-	if got := canonicalScheduleInstanceID("Pod-7/Main"); got != "pod-7main" {
-		t.Fatalf("canonicalScheduleInstanceID = %q, want %q", got, "pod-7main")
-	}
-}
-
 func mustParsePipelineCadence(t *testing.T) schedulingapp.Schedule {
 	t.Helper()
 	cadence, err := schedulingapp.ParseCron(v2pipelinetriggers.ScheduleJobCadence)

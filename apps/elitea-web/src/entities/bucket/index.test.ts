@@ -12,11 +12,15 @@ import * as entity from './index';
  * this slice ahead of its Wave-2 consumers.
  */
 const PUBLIC_SURFACE = [
+  'daysToRetention',
   'filterBucketsByQuery',
   'isPinnedBucket',
   'isSystemBucket',
   'normaliseBucket',
   'normaliseBuckets',
+  'retentionMeasureLabel',
+  'retentionText',
+  'retentionToDays',
   'sortBucketsPinnedFirst',
   'SYSTEM_BUCKET_NAMES',
 ] as const;

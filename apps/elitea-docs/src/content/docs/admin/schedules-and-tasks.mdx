@@ -29,6 +29,32 @@ Open **Schedules and tasks**. It lists every recurring routine the platform runs
 What a routine does is fixed in code and cannot be edited here: only whether it runs, and when. The editing controls need the `configuration.scheduling.schedules.edit` permission; with only the view permission the page is read-only. If the scheduling registry cannot be read, the main service's scheduled jobs pause until it can, rather than running unchecked.
 </Note>
 
+## Index schedules and the maintenance sweeps
+
+The routine `index.schedule.scan.v1` starts the index schedules that are due. It is on wherever indexing runs. An operator can switch it off with the chart value `main.runtime.indexScheduling.enabled: false`; a user then cannot turn an index schedule on.
+
+Three more routines have their own setting, `main.runtime.maintenanceSweeps.enabled` (`ELITEA_RUNTIME_MAINTENANCE_SWEEPS_ENABLED`):
+
+- artifact retention, which deletes files that are past the retention of their bucket;
+- the notice that an access token is about to expire;
+- the cleanup of agent media that nothing uses any more.
+
+They run only if the setting is `true`, or if it is not set and `main.runtime.indexScheduling.enabled` is an explicit `true`. Otherwise they do not run, and **buckets keep files that are past their retention**. The main service then writes one warning at start with the number of buckets that have a retention.
+
+<Warning title="Deleted files cannot be restored">
+The first run deletes every file that is past its retention, also files that expired long ago. List them before you turn the sweeps on:
+
+```sql
+SELECT b.project_id, b.name AS bucket, o.key, o.byte_length, o.expires_at
+FROM elitea_storage.objects o
+JOIN elitea_storage.buckets b ON b.id = o.bucket_id
+WHERE o.expires_at < now()
+ORDER BY b.project_id, b.name, o.key;
+```
+
+A file keeps the expiry it got when it was added. To clear the retention of a bucket does not change the files that are already in it.
+</Warning>
+
 ## Scheduled evaluation
 
 The routine `main.scheduled_evaluation` runs every 5 minutes and pauses in maintenance. It scores the **default version** of an agent, published or not, so that a new or changed agent has a score before a person starts a run. An agent takes part when at least one of its [release gate suites](/admin/enterprise-controls/agent-lifecycle#evaluation-gate) has **Re-evaluate every (days)** set. Only the suites with that setting run.

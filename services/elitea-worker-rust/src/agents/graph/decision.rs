@@ -18,7 +18,8 @@ use tracing::Instrument as _;
 
 use super::compiler::PIPELINE_YAML_BUDGET;
 use super::llm::{
-    LlmExecutionInput, LlmNodeDefinition, PipelineLlmAgentFactory, run_model_agent_text,
+    LlmExecutionError, LlmExecutionInput, LlmNodeDefinition, PipelineLlmAgentFactory,
+    report_prompt_too_large, run_model_agent_text,
 };
 use super::model_prompt::{PromptOrigins, PromptView};
 use super::router::{RouteTargets, graph_target};
@@ -154,7 +155,10 @@ impl DecisionNodeDefinition {
     /// output in its envelope); `messages` is the history.
     fn execution_input(&self, state: &State) -> Result<LlmExecutionInput, DecisionExecutionError> {
         let view = PromptView::new(state, &self.prompt_origins);
-        let invalid = |_| DecisionExecutionError::InvalidInput;
+        let invalid = |error| match error {
+            LlmExecutionError::PromptTooLarge { .. } => DecisionExecutionError::Prompt(error),
+            _ => DecisionExecutionError::InvalidInput,
+        };
         let history = if self.inputs.iter().any(|field| field == "messages")
             && state.contains_key("messages")
         {
@@ -207,6 +211,7 @@ pub(super) struct DecisionNode {
     definition: DecisionNodeDefinition,
     model_definition: LlmNodeDefinition,
     factory: Arc<dyn PipelineLlmAgentFactory>,
+    execution_id: Option<Arc<String>>,
 }
 
 impl DecisionNode {
@@ -219,7 +224,14 @@ impl DecisionNode {
             definition,
             model_definition,
             factory,
+            execution_id: None,
         }
+    }
+
+    /// The run a failure of this node is reported for.
+    pub(super) fn with_execution_id(mut self, execution_id: Option<Arc<String>>) -> Self {
+        self.execution_id = execution_id;
+        self
     }
 }
 
@@ -246,10 +258,21 @@ impl Node for DecisionNode {
                 route_count = self.definition.routes.route_count(),
                 "Dispatching pipeline decision node execution"
             );
-            let input = self
-                .definition
-                .execution_input(&context.state)
-                .map_err(|_| node_failure(self.name()))?;
+            let input = match self.definition.execution_input(&context.state) {
+                Ok(input) => input,
+                Err(DecisionExecutionError::Prompt(error)) => {
+                    report_prompt_too_large(
+                        self.factory.event_sender().as_ref(),
+                        self.execution_id.as_deref().map(String::as_str),
+                        self.name(),
+                        &error,
+                    )
+                    .await
+                    .map_err(|_| node_failure(self.name()))?;
+                    return Err(node_failure(self.name()));
+                }
+                Err(_) => return Err(node_failure(self.name())),
+            };
             tracing::Span::current().record("stage", "agent_binding");
             let answer =
                 run_model_agent_text(&self.model_definition, input, None, &self.factory, context)
@@ -289,7 +312,9 @@ fn validate_inputs(inputs: &[String]) -> Result<(), DecisionConfigurationError> 
 /// overhead), as before the model-prompt boundary.
 const fn ensure_bound(content_bytes: usize) -> Result<(), DecisionExecutionError> {
     if content_bytes > MAX_PROMPT_BYTES {
-        return Err(DecisionExecutionError::ResourceExhausted);
+        return Err(DecisionExecutionError::Prompt(
+            super::model_prompt::prompt_too_large(content_bytes, MAX_PROMPT_BYTES),
+        ));
     }
     Ok(())
 }
@@ -329,6 +354,8 @@ pub(super) enum DecisionConfigurationError {
 enum DecisionExecutionError {
     #[error("the Decision input is malformed")]
     InvalidInput,
+    #[error("the Decision prompt is too large")]
+    Prompt(LlmExecutionError),
     #[error("the Decision prompt exceeds its resource bound")]
     ResourceExhausted,
 }

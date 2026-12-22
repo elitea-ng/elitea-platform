@@ -146,6 +146,16 @@ describe('artifacts API', () => {
     await expect(createArtifactBucket('1', 'docs')).rejects.toThrow('Failed to create the bucket.');
   });
 
+  it('surfaces the server message of a refused retention change', async () => {
+    vi.mocked(generatedArtifacts.updateBucket).mockRejectedValue(new generatedMutator.EliteaApiError({
+      kind: 'http', status: 403, url: '/x',
+      body: { error: { code: 'QuotaExceeded', message: "retention_days exceeds the project's policy ceiling" } },
+    }));
+    await expect(setArtifactBucketRetention('1', 'docs', 730)).rejects.toThrow("retention_days exceeds the project's policy ceiling");
+    vi.mocked(generatedArtifacts.updateBucket).mockRejectedValue(new Error('boom'));
+    await expect(setArtifactBucketRetention('1', 'docs', 730)).rejects.toThrow('Failed to update the bucket.');
+  });
+
   /* #2015 — rename is a server move: POST :move with {from, to}, never replacing silently */
   it('renames a file through the :move operation and names a taken name', async () => {
     vi.mocked(generatedArtifacts.moveObject).mockResolvedValue(okResponse as never);

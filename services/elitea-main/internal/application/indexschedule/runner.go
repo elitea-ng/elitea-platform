@@ -6,6 +6,8 @@ import (
 	"encoding/binary"
 	"encoding/hex"
 	"errors"
+	"fmt"
+	"log/slog"
 	"strconv"
 	"strings"
 	"sync/atomic"
@@ -94,7 +96,31 @@ type Runner struct {
 	executor     Executor
 	failures     FailureRecorder
 	now          func() time.Time
-	ticking      atomic.Bool
+	started      func(context.Context) (time.Time, error)
+	logger       *slog.Logger
+	// logged is the last line written for each schedule. Only a scan writes it,
+	// and scans do not overlap (ticking).
+	logged  map[string]string
+	ticking atomic.Bool
+}
+
+// WithLogger names the projects and toolkits whose due schedule did not start.
+// Without it the runner logs nothing. Call it before RunDue.
+func (runner *Runner) WithLogger(logger *slog.Logger) *Runner {
+	if logger != nil {
+		runner.logger = logger
+	}
+	return runner
+}
+
+// WithSchedulingStart gives the runner the time of the first scan of this
+// deployment, shared by its replicas. An occurrence before that scan was missed
+// because nothing ran schedules then, so it is not caught up: the schedule waits
+// for its next regular time. A miss after that scan, such as a short outage,
+// still gets its one catch-up run. Call it before RunDue.
+func (runner *Runner) WithSchedulingStart(started func(context.Context) (time.Time, error)) *Runner {
+	runner.started = started
+	return runner
 }
 
 func NewRunner(
@@ -126,6 +152,8 @@ func newRunner(
 	return &Runner{
 		catalog: catalog, availability: availability, executor: executor,
 		failures: failures, now: now,
+		logger: slog.New(slog.DiscardHandler),
+		logged: map[string]string{},
 	}, nil
 }
 
@@ -155,6 +183,12 @@ func (runner *Runner) RunDue(ctx context.Context, scanTime time.Time) (
 	}
 
 	scanTime = scanTime.UTC()
+	var started time.Time
+	if runner.started != nil {
+		if started, err = runner.started(ctx); err != nil {
+			return TickResult{}, dependencyError(ctx, err)
+		}
+	}
 	var projectCursor int64
 	for {
 		projects, err := runner.catalog.ListProjectPage(
@@ -176,8 +210,19 @@ func (runner *Runner) RunDue(ctx context.Context, scanTime time.Time) (
 				return result, err
 			}
 			result.Projects++
-			if err := runner.scanProject(ctx, projectID, scanTime, &result); err != nil {
-				return result, err
+			if err := runner.scanProject(ctx, projectID, scanTime, started, &result); err != nil {
+				if contextErr := ctx.Err(); contextErr != nil {
+					return result, contextErr
+				}
+				if errors.Is(err, context.Canceled) ||
+					errors.Is(err, context.DeadlineExceeded) {
+					return result, err
+				}
+				// One project whose schedules cannot be read must not keep
+				// every project after it from being scanned (#3940).
+				result.DependencyErrors++
+				runner.logger.ErrorContext(ctx, "index schedules of a project could not be scanned",
+					"project_id", projectID, "err", err)
 			}
 		}
 		projectCursor = projects[len(projects)-1]
@@ -191,6 +236,7 @@ func (runner *Runner) scanProject(
 	ctx context.Context,
 	projectID int64,
 	scanTime time.Time,
+	started time.Time,
 	result *TickResult,
 ) error {
 	var toolkitCursor int64
@@ -223,6 +269,7 @@ func (runner *Runner) scanProject(
 					ctx,
 					candidate,
 					scanTime,
+					started,
 					result,
 				); err != nil {
 					return err
@@ -240,16 +287,19 @@ func (runner *Runner) executeCandidate(
 	ctx context.Context,
 	candidate Candidate,
 	scanTime time.Time,
+	started time.Time,
 	result *TickResult,
 ) error {
 	result.Candidates++
 	if !validCandidate(candidate) {
 		result.Invalid++
+		runner.logCandidate(ctx, candidate, time.Time{}, "a stored index schedule is invalid and never runs", nil)
 		return nil
 	}
-	occurrence, due, err := DueOccurrence(candidate.Schedule, scanTime)
+	occurrence, due, err := DueOccurrenceSince(candidate.Schedule, started, scanTime)
 	if err != nil {
 		result.Invalid++
+		runner.logCandidate(ctx, candidate, time.Time{}, "a stored index schedule is invalid and never runs", err)
 		return nil
 	}
 	if !due {
@@ -272,10 +322,15 @@ func (runner *Runner) executeCandidate(
 			return err
 		}
 		result.DependencyErrors++
+		runner.logCandidate(ctx, candidate, occurrence, "a due index schedule could not start; the next scan tries again", err)
 		return nil
 	}
 	switch outcome.Disposition {
-	case ExecutionSkippedActive, ExecutionSkippedUnavailable:
+	case ExecutionSkippedUnavailable:
+		result.Skipped++
+		runner.logCandidate(ctx, candidate, occurrence, "a due index schedule was skipped: its toolkit or index cannot be indexed now", nil)
+		return nil
+	case ExecutionSkippedActive:
 		result.Skipped++
 		return nil
 	case ExecutionInitializationFailed:
@@ -297,6 +352,7 @@ func (runner *Runner) executeCandidate(
 				return err
 			}
 			result.DependencyErrors++
+			runner.logCandidate(ctx, candidate, occurrence, "the failure of a due index schedule could not be recorded", err)
 			return nil
 		}
 		result.Failed++
@@ -323,6 +379,7 @@ func (runner *Runner) executeCandidate(
 			return err
 		}
 		result.DependencyErrors++
+		runner.logCandidate(ctx, candidate, occurrence, "the last run of an index schedule could not be stored", err)
 		return nil
 	}
 	if updated {
@@ -331,6 +388,23 @@ func (runner *Runner) executeCandidate(
 		result.ChangedBeforeMark++
 	}
 	return nil
+}
+
+// logCandidate names a schedule by its ids only: an index name can be private.
+// A schedule that cannot start stays due and is tried on every scan, so the same
+// message for the same occurrence is written once, not once a minute.
+func (runner *Runner) logCandidate(ctx context.Context, candidate Candidate, occurrence time.Time, message string, err error) {
+	key := fmt.Sprintf("%d/%d/%d/%s", candidate.ProjectID, candidate.ToolkitID, candidate.ScheduleUserID, candidate.IndexMetaID)
+	line := occurrence.UTC().Format(time.RFC3339) + " " + message
+	if runner.logged[key] == line {
+		return
+	}
+	runner.logged[key] = line
+	attributes := []any{"project_id", candidate.ProjectID, "toolkit_id", candidate.ToolkitID}
+	if err != nil {
+		attributes = append(attributes, "err", err)
+	}
+	runner.logger.WarnContext(ctx, message, attributes...)
 }
 
 func StableIdempotencyKey(candidate Candidate, occurrence time.Time) string {

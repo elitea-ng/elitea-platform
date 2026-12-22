@@ -48,11 +48,11 @@ describe('IndexViews', () => {
         index={{ id: '1', metadata: { history: [{ state: 'completed', updated_on: 1 }] } }}
       />,
     );
-    expect(getByText('Reindexed')).toBeInTheDocument();
+    expect(getByText('Indexed')).toBeInTheDocument();
   });
 
   it('defaults to an empty history array when index has none', () => {
     const { queryByText } = renderWithTheme(<Harness activeView="history" />);
-    expect(queryByText('Reindexed')).not.toBeInTheDocument();
+    expect(queryByText('Indexed')).not.toBeInTheDocument();
   });
 });

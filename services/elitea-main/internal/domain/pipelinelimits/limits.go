@@ -84,7 +84,7 @@ func Refusal(err error) *apierr.APIError {
 		return nil
 	}
 	switch api.Code {
-	case CodeNodeTypeUnsupported, CodeSandboxUnavailable, CodeToolkitNotAttached, CodeParallelBranchUnsupported, CodeMapFormUnsupported, CodeNodeSettingsInvalid, CodeHTTPNodeInvalid, CodeDBNodeInvalid, outputcontract.Code:
+	case CodeNodeTypeUnsupported, CodeSandboxUnavailable, CodeToolkitNotAttached, CodeParallelBranchUnsupported, CodeMapFormUnsupported, CodeNodeSettingsInvalid, CodeHTTPNodeInvalid, CodeDBNodeInvalid, CodeDefinitionInvalid, outputcontract.Code:
 		return api
 	}
 	if errors.Is(err, ErrInstructionsTooLarge) || errors.Is(err, ErrTooManyNodes) || errors.Is(err, ErrExpansionTooLarge) {
@@ -121,7 +121,8 @@ func Check(instructions string) error {
 }
 
 // CheckStart is the start-time admission of a stored pipeline: everything
-// Check refuses, plus a direct `toolkit`/`mcp` node whose `toolkit_name` names
+// Check refuses, a state variable or a node the Worker compiler refuses
+// (definition.go), and a direct `toolkit`/`mcp` node whose `toolkit_name` names
 // no toolkit in attached, the `toolkit_name`s of the version's frozen tools.
 // The Worker refuses such a node too (pipeline.rs validate_tool_snapshot) but
 // may only say "The execution input is invalid."; here the refusal names the
@@ -192,6 +193,11 @@ func check(instructions string, attached *[]string) error {
 		}
 		if err := checkNodeSettings(declared, state); err != nil {
 			return err
+		}
+		if attached != nil {
+			if err := checkDefinition(declared, state); err != nil {
+				return err
+			}
 		}
 	}
 	// ADR-0043 decision 2: the output contract of every LLM node. The

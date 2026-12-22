@@ -2444,6 +2444,16 @@ func New(ctx context.Context, config Config, dependencies Dependencies) (*Runtim
 			if runnerErr != nil {
 				return nil, runnerErr
 			}
+			indexRunner.WithLogger(dependencies.Logger)
+			firstScans, firstScansErr := repos.NewScheduleOccurrenceRepository(dependencies.AdmissionPool)
+			if firstScansErr != nil {
+				return nil, fmt.Errorf("construct index schedule start: %w", firstScansErr)
+			}
+			indexRunner.WithSchedulingStart(func(ctx context.Context) (time.Time, error) {
+				return firstScans.FirstOccurrence(ctx, schedulingapp.RegisteredJob{
+					ID: currentIndexScheduleCapability, Revision: currentIndexScheduleRevision,
+				})
+			})
 			indexDueWork, dueWorkErr := newCurrentIndexScheduleDueWork(
 				indexRunner,
 			)
@@ -2491,10 +2501,11 @@ func New(ctx context.Context, config Config, dependencies Dependencies) (*Runtim
 			// The retention sweeper (S14) piggybacks on this registry when the
 			// Go artifacts capability is enabled. Mixed deployments keep the
 			// current Centry artifacts capability authoritative, so a nil store
-			// deliberately omits only this job, not index scheduling itself.
+			// deliberately omits only this job, not index scheduling itself. This
+			// job and the two below also need MaintenanceSweepsEnabled.
 			var retentionHandler schedulingapp.Handler
 			var retentionSchedule schedulingapp.Schedule
-			if dependencies.ObjectStore != nil {
+			if config.MaintenanceSweepsEnabled && dependencies.ObjectStore != nil {
 				artifactBuckets, artifactBucketsErr := repos.NewArtifactBucketsRepository(dependencies.AdmissionPool)
 				if artifactBucketsErr != nil {
 					return nil, fmt.Errorf("construct artifact buckets repository: %w", artifactBucketsErr)
@@ -2544,7 +2555,7 @@ func New(ctx context.Context, config Config, dependencies Dependencies) (*Runtim
 			// references and deletes from the object store, so it needs both.
 			var agentMediaHandler schedulingapp.Handler
 			var agentMediaSchedule schedulingapp.Schedule
-			if dependencies.ObjectStore != nil && dependencies.AdmissionPool != nil {
+			if config.MaintenanceSweepsEnabled && dependencies.ObjectStore != nil && dependencies.AdmissionPool != nil {
 				agentMediaReferences, agentMediaReferencesErr := repos.NewAgentMediaReferencesRepository(dependencies.AdmissionPool)
 				if agentMediaReferencesErr != nil {
 					return nil, fmt.Errorf("construct agent media references repository: %w", agentMediaReferencesErr)
@@ -2569,7 +2580,7 @@ func New(ctx context.Context, config Config, dependencies Dependencies) (*Runtim
 			// cannot run.
 			var patExpiryHandler schedulingapp.Handler
 			var patExpirySchedule schedulingapp.Schedule
-			if dependencies.AdmissionPool != nil {
+			if config.MaintenanceSweepsEnabled && dependencies.AdmissionPool != nil {
 				patExpiryNotifier, patExpiryNotifierErr := repos.NewPATNotifier(dependencies.AdmissionPool)
 				if patExpiryNotifierErr != nil {
 					return nil, fmt.Errorf("construct personal access token expiry notifier: %w", patExpiryNotifierErr)

@@ -4925,12 +4925,22 @@ main:
     toolkitDiscovery:
       enabled: true
 
-    # The index schedule write and delete routes. NEEDS indexIngestDispatch.
+    # Runs index schedules. NEEDS indexIngestDispatch. `null` follows
+    # indexIngestDispatch. With `false` a user cannot turn an index schedule on.
     indexScheduling:
-      enabled: false
-      # Lowercase letters, digits, dot, underscore and hyphen; it must start with
-      # a letter or a digit.
+      enabled: null
+      # Optional: the default is the pod name. Lowercase letters, digits, dot,
+      # underscore and hyphen; it must start with a letter or a digit. One value
+      # for several replicas makes them share one lease holder name.
       instanceId: ""
+
+    # Artifact retention, the token expiry notice and the agent media cleanup.
+    # They run on the index scheduler, so `true` NEEDS index scheduling.
+    # RETENTION DELETES EXPIRED FILES FOR GOOD. `null` runs them only where
+    # indexScheduling.enabled is an explicit `true`. While they are off, buckets
+    # keep expired files, and elitea-main logs that at start.
+    maintenanceSweeps:
+      enabled: null
 
     # Must equal the key id inside command-signing-keyring.json. The composition
     # cross-checks the two and refuses to start on a mismatch. The default is

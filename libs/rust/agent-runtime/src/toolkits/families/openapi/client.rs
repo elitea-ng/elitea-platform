@@ -316,21 +316,27 @@ impl OpenApiTransport for RustlsOpenApiTransport {
         let request = request.into_inner();
         let url =
             reqwest::Url::parse(&request.uri().to_string()).map_err(|_| invalid_configuration())?;
-        self.egress
-            .check_url(&url)
-            .map_err(|_| dependency_unavailable())?;
+        let sending = crate::call_effects::sending(request.method());
+        if self.egress.check_url(&url).is_err() {
+            sending.not_sent();
+            return Err(dependency_unavailable());
+        }
         // Inside `guarded`, the connector's resolver applies the SSRF rule
         // under the run's private permit (#2950); a refusal is named to the
         // tool call, which fails as `egress_host_not_allowed`.
-        let response = self
+        let Ok(sent) = self
             .egress
             .guarded(
                 &url,
                 tokio::time::timeout(REQUEST_TIMEOUT, execute_http(http, request)),
             )
             .await
-            .map_err(|_| dependency_unavailable())?
-            .map_err(|_| timeout())??;
+        else {
+            sending.not_sent();
+            return Err(dependency_unavailable());
+        };
+        let response = sent.map_err(|_| timeout())??;
+        sending.answered(response.status);
         self.egress.record_reached(&url);
         Ok(response)
     }

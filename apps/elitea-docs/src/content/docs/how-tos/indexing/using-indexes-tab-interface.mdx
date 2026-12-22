@@ -43,7 +43,7 @@ Opening an index from its card gives you a **Run / Configuration / History** swi
 
 ## Review index history
 
-The index's history view lists every past run — the initial index, manual reindexes, and scheduled reindexes — in order, with status and file counts for each. Use it to confirm a scheduled reindex actually ran, or to see when an index last failed. Select a run to see its outcome: the index's first finished run reads "Successfully indexed", every later one "Successfully reindexed" (or "Partially indexed"), each with that run's counts as `{ "indexed": …, "total": … }` — the documents the run wrote and the documents in scope. The entry does not record who started a run, so it doesn't say whether a person or the schedule did; a schedule that could not start its run is the one entry that names the schedule.
+The index's history view lists every past run — the initial index, manual reindexes, and scheduled reindexes — in order, with status and file counts for each. A new index has one entry, **Indexed**, with the result of its first run; each later run adds one entry, **Reindexed**. Use it to confirm a scheduled reindex actually ran, or to see when an index last failed. Select a run to see its outcome: the index's first finished run reads "Successfully indexed", every later one "Successfully reindexed" (or "Partially indexed"), each with that run's counts as `{ "indexed": …, "total": … }` — the documents the run wrote and the documents in scope. The entry does not record who started a run, so it doesn't say whether a person or the schedule did; a schedule that could not start its run is the one entry that names the schedule.
 
 <Screenshot id="index-history-list" alt="Index history list showing past indexing runs" />
 

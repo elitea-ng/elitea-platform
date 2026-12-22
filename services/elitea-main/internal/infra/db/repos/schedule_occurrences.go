@@ -40,6 +40,24 @@ func (r *ScheduleOccurrenceRepository) Now(ctx context.Context) (time.Time, erro
 	return now.Time.UTC(), nil
 }
 
+// FirstOccurrence is the due time of the earliest occurrence planned for this
+// revision of a job, or the zero time when there is none. Every replica reads the
+// same value, and it does not move while the occurrence history is kept.
+func (r *ScheduleOccurrenceRepository) FirstOccurrence(ctx context.Context, job schedulingapp.RegisteredJob) (time.Time, error) {
+	var first pgtype.Timestamptz
+	if err := r.pool.QueryRow(ctx, `
+		SELECT min(due_at) FROM elitea_runtime.scheduled_occurrences
+		WHERE job_id = $1 AND schedule_revision = $2`,
+		job.ID, job.Revision,
+	).Scan(&first); err != nil {
+		return time.Time{}, fmt.Errorf("read first scheduled occurrence: %w", err)
+	}
+	if !first.Valid {
+		return time.Time{}, nil
+	}
+	return first.Time.UTC(), nil
+}
+
 func (r *ScheduleOccurrenceRepository) ClaimPlanning(
 	ctx context.Context,
 	job schedulingapp.RegisteredJob,

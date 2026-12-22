@@ -88,6 +88,15 @@ const CONFIGURATION_RESOURCE_ROOTS = [
   ['settings', 'configurations'],
   ['settings', 'availableTypes'],
   ['models'],
+  // The model catalogue under each reader's own key. Without them a model that
+  // was just added stayed out of the AI provider Default lists, the chat's model
+  // picker and the toolkit and index forms for as long as their answer was fresh
+  // (#4234). One list for every model kind.
+  ['settings', 'ai-configuration', 'models'],
+  ['settings', 'models'],
+  ['chat-input', 'models'],
+  ['toolkits', 'models'],
+  ['workspace', 'index', 'models'],
 ] as const;
 
 function invalidateConfigurationResource(queryClient: ReturnType<typeof useQueryClient>): void {

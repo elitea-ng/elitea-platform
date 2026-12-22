@@ -507,7 +507,7 @@ On a `skip`, the platform is the actor of the decision. The ledger row has `acto
 | **Unattended Default** (`approvals.unattended_default`) | `fail`, `skip`, `notify_and_wait` | `fail` |
 | **Unattended Wait (hours)** (`approvals.unattended_wait_hours`) | 1 to 720 | 24 |
 
-**Per schedule and per trigger.** Set `on_approval_required` on the schedule or on the trigger of a pipeline version. If you do not set it, the platform default applies. The settings read shows the value that applies.
+**Per schedule and per trigger.** For a pipeline schedule, open the section **Triggers & schedules** of the pipeline and select **When a step needs an approval**: **End the run** (`fail`), **Skip the step and continue** (`skip`) or **Notify me and wait** (`notify_and_wait`). Through the API, set `on_approval_required` on the schedule or on the trigger of a pipeline version. If you do not set it, the platform default applies. The settings read shows the value that applies.
 
 | Method and path | Field |
 | --- | --- |

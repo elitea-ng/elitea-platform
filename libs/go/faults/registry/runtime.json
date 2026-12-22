@@ -482,6 +482,16 @@
       "wire_code": "RUNTIME_ERROR_CODE_V1_PIPELINE_CODE_FAILED"
     },
     {
+      "code": "runtime.pipeline_definition_invalid",
+      "sentence": "The pipeline cannot start because its saved definition has an error, so open the pipeline, correct the error and run it again.",
+      "action": "Nothing on the platform; the pipeline's author corrects the node or state variable that the details name.",
+      "audience": "user",
+      "retryable": "no",
+      "owner": "elitea-worker-rust",
+      "runtime_kind": "PipelineDefinitionInvalid",
+      "wire_code": "RUNTIME_ERROR_CODE_V1_INVALID_INPUT"
+    },
+    {
       "code": "runtime.pipeline_input_invalid",
       "sentence": "The pipeline stopped because a tool node has invalid input or a stale approval decision. Check its input mapping and restart only after reviewing completed actions.",
       "action": "Check the tool node's input mapping and any pending approval decision in the pipeline.",
@@ -510,6 +520,16 @@
       "owner": "elitea-worker-rust",
       "runtime_kind": "PipelineNodeTypeNotAvailable",
       "wire_code": "RUNTIME_ERROR_CODE_V1_UNSUPPORTED_CAPABILITY"
+    },
+    {
+      "code": "runtime.pipeline_prompt_limit",
+      "sentence": "The pipeline stopped because the prompt of a node is larger than its limit, so make the mapped input smaller or process it in parts with a Map node.",
+      "action": "Nothing on the platform; the user makes the mapped input of the named node smaller.",
+      "audience": "user",
+      "retryable": "no",
+      "owner": "elitea-worker-rust",
+      "runtime_kind": "PipelinePromptLimit",
+      "wire_code": "RUNTIME_ERROR_CODE_V1_PIPELINE_INPUT_LIMIT"
     },
     {
       "code": "runtime.pipeline_result_invalid",

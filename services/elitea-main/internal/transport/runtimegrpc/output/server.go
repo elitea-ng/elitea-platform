@@ -1412,6 +1412,15 @@ func runtimeFailurePolicyForError(payload *runtimev1.RuntimeErrorV1) (runtimeFai
 	if payload.GetCode() == runtimev1.RuntimeErrorCodeV1_RUNTIME_ERROR_CODE_V1_MODEL_RESPONSE_INVALID && payload.GetSafeMessage() == outputcontract.ViolationSafeMessage {
 		return runtimeFailurePolicy{Code: outputcontract.ViolationCode, SafeMessage: outputcontract.ViolationSafeMessage}, true
 	}
+	// What a pipeline's author has to correct (#4243, #4245): a sentence of
+	// its own under the older code, alone or followed by one line that names
+	// the node and the reason.
+	if payload.GetCode() == runtimev1.RuntimeErrorCodeV1_RUNTIME_ERROR_CODE_V1_PIPELINE_INPUT_LIMIT && outputapp.PipelineAuthoringFailure(outputapp.PipelineInputLimitCode, payload.GetSafeMessage()) {
+		return runtimeFailurePolicy{Code: outputapp.PipelineInputLimitCode, SafeMessage: payload.GetSafeMessage()}, true
+	}
+	if payload.GetCode() == runtimev1.RuntimeErrorCodeV1_RUNTIME_ERROR_CODE_V1_INVALID_INPUT && outputapp.PipelineAuthoringFailure(outputapp.PipelineDefinitionInvalidCode, payload.GetSafeMessage()) {
+		return runtimeFailurePolicy{Code: outputapp.PipelineDefinitionInvalidCode, SafeMessage: payload.GetSafeMessage()}, true
+	}
 	// The model's provider answered in a format the platform could not read
 	// (#4114): one fixed sentence under MODEL_RESPONSE_INVALID, retryable
 	// like it, alone or followed by the model's name.
