@@ -432,7 +432,7 @@ project). Read only and online only: generating, editing and the wiki chat stay 
 - **Page:** the title, then the Markdown. Citation markers become links (code lines on the
   code host at the wiki's commit, through the confirm-then-browser rule; a wiki page in the
   app) or code spans when no commit pins them. A `mermaid` block is drawn in a sandboxed
-  WebView (Mermaid 12.4.1, pinned on its own in package.json (the web app is on 13), bundled as an asset by
+  WebView (Mermaid 13.0.0, the web app's version, bundled as an asset by
   `scripts/mermaid-asset.mjs` and inlined; `securityLevel: 'strict'`, a CSP that allows no
   source, no navigation); not drawn within 15 s it falls back to the source card with **View
   in the web app**. A `slug` param scrolls to its heading (web's slugger) and follows it while

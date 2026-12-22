@@ -2,7 +2,7 @@
 /**
  * The wiki reader's diagram script (#3994 L9), as an app asset: copies
  * node_modules/mermaid/dist/mermaid.min.js (the self-contained build, pinned in
- * package.json on its own, not the web app's version) to assets/generated/mermaid.min.txt,
+ * package.json to the web app's version) to assets/generated/mermaid.min.txt,
  * which Metro bundles as a file (`txt` in `assetExts`, metro.config.js). The
  * diagram WebView reads it from the app and loads nothing from the network.
  *
