@@ -123,6 +123,7 @@ func TestSettleEndsTheChainOnce(t *testing.T) {
 		{"failed", executionapp.SettlementFailed, func(*SettleView) {}, unattended.EndFailed},
 		{"error answer", executionapp.SettlementSucceeded, func(v *SettleView) { v.IsError = true }, unattended.EndFailed},
 		{"cancelled", executionapp.SettlementCancelled, func(*SettleView) {}, unattended.EndCancelled},
+		{"stopped by a new message", executionapp.SettlementSucceeded, func(v *SettleView) { v.IsError, v.Cancelled = true, true }, unattended.EndCancelled},
 		{"paused", executionapp.SettlementSucceeded, func(v *SettleView) { v.Paused = true }, unattended.EndWaiting},
 		{"output limit without grant", executionapp.SettlementSucceeded, func(v *SettleView) {
 			v.OutputLimitReached, v.OutputLimitSequence, v.Chain.Grant.ContinueOutputLimit = true, 1, false

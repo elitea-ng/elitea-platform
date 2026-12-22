@@ -375,52 +375,68 @@ func (r *EvalDatasetsRepo) AddCase(
 	if err != nil {
 		return evaluation.DatasetCase{}, err
 	}
-	variables, err := json.Marshal(input.Variables)
-	if err != nil {
-		return evaluation.DatasetCase{}, apierr.BadRequest("variables must be a JSON object")
-	}
 
 	var created evaluation.DatasetCase
 	err = pgx.BeginFunc(ctx, r.pool, func(tx pgx.Tx) error {
-		// The dataset is confirmed to exist FIRST, so "no such dataset" answers
-		// 404 and "the dataset is full" answers 409 — a single zero-row insert
-		// cannot tell the two apart, and answering the same code for both sends
-		// the caller looking in the wrong place. The same read takes the lock.
-		var locked int
-		if err := tx.QueryRow(ctx, fmt.Sprintf(
-			`SELECT id FROM %s.eval_datasets WHERE id = $1 FOR UPDATE`, schema), id).
-			Scan(&locked); err != nil {
-			if errors.Is(err, pgx.ErrNoRows) {
-				return apierr.NotFound("dataset not found")
-			}
-			return fmt.Errorf("eval datasets: add case: lock dataset: %w", err)
+		if _, err := lockEvalDataset(ctx, tx, schema, id); err != nil {
+			return err
 		}
-
-		row, err := scanCase(tx.QueryRow(ctx, fmt.Sprintf(`
-			INSERT INTO %[1]s.eval_dataset_cases
-				(dataset_id, input, variables, expected_output, source_type, order_index, excluded)
-			SELECT $1, $2, $3::jsonb, $4, $5,
-			       COALESCE((SELECT max(order_index) + 1 FROM %[1]s.eval_dataset_cases WHERE dataset_id = $1), 0),
-			       COALESCE($7::boolean, false)
-			WHERE (SELECT count(*) FROM %[1]s.eval_dataset_cases WHERE dataset_id = $1) < $6
-			RETURNING `+caseColumns, schema),
-			id, input.Input, string(variables), input.ExpectedOutput,
-			evaluation.CaseSourceManual, evaluation.MaxCasesPerDataset, input.Excluded))
-		if err != nil {
-			if errors.Is(err, pgx.ErrNoRows) {
-				return apierr.Conflict(fmt.Sprintf(
-					"a dataset holds at most %d cases, excluded cases included: a run spends two model calls per case, so the cap is what stands between a large paste and an unauthorised bill. Remove a case to add another",
-					evaluation.MaxCasesPerDataset))
-			}
-			return wrapEvalWrite("case create", err)
-		}
-		created = row
-		return nil
+		created, err = insertEvalCase(ctx, tx, schema, id, input, evaluation.CaseSourceManual)
+		return err
 	})
 	if err != nil {
 		return evaluation.DatasetCase{}, err
 	}
 	return created, nil
+}
+
+// lockEvalDataset confirms that the dataset exists and locks its row, and
+// answers the agent it belongs to (nil for a project-wide dataset).
+//
+// It runs FIRST, so "no such dataset" answers 404 and "the dataset is full"
+// answers 409 — a single zero-row insert cannot tell the two apart, and
+// answering the same code for both sends the caller looking in the wrong place.
+func lockEvalDataset(ctx context.Context, tx pgx.Tx, schema string, id int) (*int, error) {
+	var applicationID *int
+	if err := tx.QueryRow(ctx, fmt.Sprintf(
+		`SELECT application_id FROM %s.eval_datasets WHERE id = $1 FOR UPDATE`, schema), id).
+		Scan(&applicationID); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, apierr.NotFound("dataset not found")
+		}
+		return nil, fmt.Errorf("eval datasets: lock dataset: %w", err)
+	}
+	return applicationID, nil
+}
+
+// insertEvalCase appends one case with its source, refusing past the cap. The
+// caller holds the dataset's lock.
+func insertEvalCase(
+	ctx context.Context, tx pgx.Tx, schema string, id int, input evaluation.CaseWriteInput, source string,
+) (evaluation.DatasetCase, error) {
+	variables, err := json.Marshal(input.Variables)
+	if err != nil {
+		return evaluation.DatasetCase{}, apierr.BadRequest("variables must be a JSON object")
+	}
+	row, err := scanCase(tx.QueryRow(ctx, fmt.Sprintf(`
+		INSERT INTO %[1]s.eval_dataset_cases
+			(dataset_id, input, variables, expected_output, source_type, order_index, excluded)
+		SELECT $1, $2, $3::jsonb, $4, $5,
+		       COALESCE((SELECT max(order_index) + 1 FROM %[1]s.eval_dataset_cases WHERE dataset_id = $1), 0),
+		       COALESCE($7::boolean, false)
+		WHERE (SELECT count(*) FROM %[1]s.eval_dataset_cases WHERE dataset_id = $1) < $6
+		RETURNING `+caseColumns, schema),
+		id, input.Input, string(variables), input.ExpectedOutput,
+		source, evaluation.MaxCasesPerDataset, input.Excluded))
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return evaluation.DatasetCase{}, apierr.Conflict(fmt.Sprintf(
+				"a dataset holds at most %d cases, excluded cases included: a run spends two model calls per case, so the cap is what stands between a large paste and an unauthorised bill. Remove a case to add another",
+				evaluation.MaxCasesPerDataset))
+		}
+		return evaluation.DatasetCase{}, wrapEvalWrite("case create", err)
+	}
+	return row, nil
 }
 
 // SetCaseExcluded writes ONLY the exclusion flag of one case.
@@ -565,6 +581,9 @@ func wrapEvalWrite(op string, err error) error {
 			return apierr.BadRequest("this row references something that does not exist in this project: " + pgErr.ConstraintName)
 		case "23505":
 			return apierr.Conflict("this row already exists: " + pgErr.ConstraintName)
+		case "22P05":
+			// A NUL character inside a jsonb value (a case's variables).
+			return apierr.BadRequest("the text has a character that cannot be stored")
 		}
 	}
 	return fmt.Errorf("eval: %s: %w", op, err)
