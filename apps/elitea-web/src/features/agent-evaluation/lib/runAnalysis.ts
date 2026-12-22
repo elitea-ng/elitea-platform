@@ -31,8 +31,12 @@ export interface RunAnalysis {
   readonly targetsDecided: number;
   /** Dimensions with at least one missed result. */
   readonly dimensionsWithGaps: number;
+  /** The names behind `dimensionsWithGaps`, in the order they first miss. */
+  readonly gapDimensionNames: readonly string[];
   /** Cases with at least one missed result. */
   readonly casesBelowTarget: number;
+  /** The case ids behind `casesBelowTarget`, in the order they first miss. */
+  readonly casesBelowTargetIds: readonly string[];
   readonly missed: readonly MissedResult[];
 }
 
@@ -87,13 +91,17 @@ export function analyseRun({ run, results }: Pick<EvalScorecard, 'run' | 'result
       score: result.normalized_score ?? undefined,
     }));
   const decisions = targetDecisions(run, results);
+  const gapDimensionIds = [...new Set(missed.map((entry) => entry.dimensionId))];
+  const belowTargetIds = [...new Set(missed.map((entry) => entry.caseId))];
   return {
     casesEvaluated: new Set(results.filter((entry) => entry.status === 'ok').map((entry) => entry.dataset_case_id)).size,
     casesTotal: run.progress.total,
     targetsMissed: decisions.filter((met) => !met).length,
     targetsDecided: decisions.length,
-    dimensionsWithGaps: new Set(missed.map((entry) => entry.dimensionId)).size,
-    casesBelowTarget: new Set(missed.map((entry) => entry.caseId)).size,
+    dimensionsWithGaps: gapDimensionIds.length,
+    gapDimensionNames: gapDimensionIds.map((id) => missed.find((entry) => entry.dimensionId === id)?.dimensionName ?? id),
+    casesBelowTarget: belowTargetIds.length,
+    casesBelowTargetIds: belowTargetIds,
     missed,
   };
 }

@@ -32,7 +32,18 @@ const missedSx: SxProps<Theme> = {
 const inputSx: SxProps<Theme> = { color: 'role.textMuted', flexBasis: '100%', overflowWrap: 'anywhere' };
 const mutedSx: SxProps<Theme> = { color: 'role.textMuted' };
 
-function Figure({ label, value, testId }: { readonly label: string; readonly value: string; readonly testId: string }): ReactNode {
+function Figure({
+  label,
+  value,
+  testId,
+  detail,
+}: {
+  readonly label: string;
+  readonly value: string;
+  readonly testId: string;
+  /** What is behind the figure: the case ids or the dimension names. */
+  readonly detail?: string;
+}): ReactNode {
   return (
     <Box data-testid={testId}>
       <Typography variant="bodySmall" component="div" sx={mutedSx}>
@@ -41,6 +52,11 @@ function Figure({ label, value, testId }: { readonly label: string; readonly val
       <Typography variant="labelMedium" component="div">
         {value}
       </Typography>
+      {detail !== undefined && (
+        <Typography variant="bodySmall" component="div" sx={mutedSx} data-testid={`${testId}-detail`}>
+          {detail}
+        </Typography>
+      )}
     </Box>
   );
 }
@@ -107,11 +123,17 @@ export function EnhanceAnalysis({ analysis, proposal, onOpenResult }: EnhanceAna
           label={t('features.agentEvaluation.analysis.dimensionsWithGaps', 'Dimensions with gaps')}
           value={String(analysis.dimensionsWithGaps)}
           testId="enhance-figure-dimensions"
+          detail={analysis.gapDimensionNames.length > 0 ? analysis.gapDimensionNames.join(', ') : undefined}
         />
         <Figure
           label={t('features.agentEvaluation.analysis.casesBelowTarget', 'Cases below target')}
           value={String(analysis.casesBelowTarget)}
           testId="enhance-figure-below"
+          detail={
+            analysis.casesBelowTargetIds.length > 0
+              ? t('features.agentEvaluation.analysis.caseIds', 'Cases {{ids}}', { ids: analysis.casesBelowTargetIds.join(', ') })
+              : undefined
+          }
         />
       </Box>
 

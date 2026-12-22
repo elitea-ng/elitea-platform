@@ -2327,7 +2327,11 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// conversation key the erase uses and no turn text (ADR-0040 Amendment 1,
 	// story 2; issue 4131). No permission; the monitoring permissions are
 	// story 1's shared migration.
-	require.EqualValues(t, 265, Head(tenant))
+	//
+	// 266: tenant/0266_eval_expected_path.sql, eval_dataset_cases.expected_path
+	// (the rules of a case's tool path) and the built-in platform dimension
+	// "Expected path" with the `path` engine (issue 4135). No permission.
+	require.EqualValues(t, 266, Head(tenant))
 
 	// The agentstate scope is this branch's, and it is counted separately: the
 	// native runtime's ADK sessions and graph checkpoints live in their own

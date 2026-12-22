@@ -14,6 +14,7 @@ import {
   getApplicationVersionDetail,
   listEvalRuns,
   saveApplicationNewVersion,
+  updateApplicationVersion,
   updateEvalDatasetCase,
 } from '@/shared/api/generated/applications/applications';
 import type {
@@ -22,6 +23,7 @@ import type {
   EvalEnhanceProposal,
   EvalRun,
   SaveApplicationNewVersionBody,
+  VersionWriteRequest,
 } from '@/shared/api/generated/model';
 
 import { dimensionWriteInput, caseWriteInput, draftVersionBody, draftVersionName } from '../lib/enhanceApply';
@@ -83,9 +85,18 @@ export async function requestEnhancement(projectId: string, runId: string): Prom
 /** What the reviewer accepted. */
 export interface Acceptance {
   readonly instructions: boolean;
+  /**
+   * How the instruction fix is saved (issue 4161): a new draft version with this
+   * name (empty reads as the generated name), or an update of the pinned version
+   * itself. In place is for a version that is itself an unreleased draft; the
+   * server refuses any other.
+   */
+  readonly version: VersionSave;
   readonly dimensionIds: ReadonlySet<string>;
   readonly caseIds: ReadonlySet<string>;
 }
+
+export type VersionSave = { readonly mode: 'new'; readonly name: string } | { readonly mode: 'in_place' };
 
 type AppliedKind = 'instructions' | 'dimension' | 'case';
 
@@ -117,6 +128,7 @@ async function attempt(
 async function applyInstructionPatch(
   projectId: string,
   proposal: EvalEnhanceProposal,
+  save: VersionSave,
 ): Promise<ApplicationVersionDetail | undefined> {
   const patch = proposal.instruction_patch;
   if (patch === null || patch === undefined) return undefined;
@@ -128,9 +140,19 @@ async function applyInstructionPatch(
   // The PINNED version is the base, not the agent's current one: the patch was
   // written against what the run scored.
   const base = body<ApplicationVersionDetail>(await getApplicationVersionDetail(projectId, applicationId, versionId));
+  if (save.mode === 'in_place') {
+    // Rewrites the pinned version itself. A finished run of this version keeps
+    // its results, but the text it ran with is gone. The server refuses a
+    // published or embedded version; its reason is shown as it is.
+    const updated = await updateApplicationVersion(projectId, applicationId, versionId, {
+      ...draftVersionBody(base, patch.instructions),
+      name: base.name,
+    } satisfies VersionWriteRequest);
+    return body<ApplicationVersionDetail>(updated);
+  }
   const created = await saveApplicationNewVersion(projectId, applicationId, {
     ...draftVersionBody(base, patch.instructions),
-    name: draftVersionName(proposal.run_id),
+    name: save.name.trim() === '' ? draftVersionName(proposal.run_id) : save.name.trim(),
     copy_skills_from_version_id: versionId,
     copy_tools_from_version_id: versionId,
   } satisfies SaveApplicationNewVersionBody);
@@ -150,7 +172,7 @@ export async function applyEnhancement(
 ): Promise<AppliedFix[]> {
   const applied: AppliedFix[] = [];
   if (accepted.instructions && proposal.instruction_patch !== null && proposal.instruction_patch !== undefined) {
-    applied.push(await attempt('instructions', 'instructions', 'instructions', () => applyInstructionPatch(projectId, proposal)));
+    applied.push(await attempt('instructions', 'instructions', 'instructions', () => applyInstructionPatch(projectId, proposal, accepted.version)));
   }
   for (const change of proposal.dimension_changes) {
     if (!accepted.dimensionIds.has(change.dimension_id)) continue;
@@ -178,8 +200,14 @@ export async function applyEnhancement(
   return applied;
 }
 
-/** The pinned version's instructions, so the wizard can show the patch against them. */
-export async function fetchVersionInstructions(projectId: string, applicationId: number, versionId: number): Promise<string> {
+/** What the wizard reads of the pinned version: the text to diff against, and whether it may be updated in place. */
+export interface VersionBase {
+  readonly instructions: string;
+  readonly status: string;
+  readonly name: string;
+}
+
+export async function fetchVersionBase(projectId: string, applicationId: number, versionId: number): Promise<VersionBase> {
   const detail = body<ApplicationVersionDetail>(await getApplicationVersionDetail(projectId, applicationId, versionId));
-  return detail.instructions ?? '';
+  return { instructions: detail.instructions ?? '', status: detail.status, name: detail.name };
 }

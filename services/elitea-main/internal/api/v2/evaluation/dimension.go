@@ -60,6 +60,10 @@ const (
 	EngineAI    = "ai"
 	EngineHuman = "human"
 	EngineCode  = "code"
+	// EnginePath is the built-in expected-path check (issue 4135): platform
+	// code, no model. Only the platform dimension "Expected path" carries it,
+	// and it is not authorable (it is not in knownEngines).
+	EnginePath = "path"
 )
 
 // Tier is the scope a dimension is authored at.

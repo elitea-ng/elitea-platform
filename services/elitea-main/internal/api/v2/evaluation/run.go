@@ -130,6 +130,9 @@ type SnapshotBinding struct {
 type SnapshotCase struct {
 	ID         string `json:"id"`
 	OrderIndex int    `json:"order_index"`
+	// ExpectedPath is the case's tool path rules as they were when the run
+	// started (issue 4135): editing the case later changes no run.
+	ExpectedPath *ExpectedPath `json:"expected_path,omitempty"`
 }
 
 // SnapshotAgent is the agent turn's instructions and model, frozen when the

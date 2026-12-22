@@ -44,10 +44,12 @@ import { BaseBtn } from '@/shared/ui/BaseBtn';
 import { BaseCheckbox } from '@/shared/ui/BaseCheckbox';
 
 import { datasetErrorMessage } from '../lib/evaluationError';
+import { EMPTY_PATH_FORM, formToPath, pathFormError, type ExpectedPathForm } from '../lib/expectedPath';
 import { useEvalDataset, useEvalDatasetMutations } from '../model/useEvalRuns';
 import { CaseDetailsModal } from './CaseDetailsModal';
 import { caseSourceLabel, DatasetCaseSourceControls } from './DatasetCaseSourceControls';
 import { EvaluationStatus } from './EvaluationStatus';
+import { ExpectedPathFields } from './ExpectedPathFields';
 import { secondaryTextSx } from './secondaryText';
 
 const panelSx: SxProps<Theme> = {
@@ -182,6 +184,7 @@ export function DatasetCasesPanel(props: DatasetCasesPanelProps): ReactNode {
 
   const [input, setInput] = useState('');
   const [expected, setExpected] = useState('');
+  const [pathForm, setPathForm] = useState<ExpectedPathForm>(EMPTY_PATH_FORM);
   const [togglingIds, setTogglingIds] = useState<ReadonlySet<string>>(() => new Set());
   // Keyed by case id. The mutation's own `.error` is the LATEST call's, so a
   // second toggle would wipe the first one's refusal before anyone read it.
@@ -190,6 +193,7 @@ export function DatasetCasesPanel(props: DatasetCasesPanelProps): ReactNode {
 
   const detail = detailQuery.data;
   const cases = detail?.cases ?? [];
+  const detailsCase = cases.find((datasetCase) => datasetCase.id === detailsCaseId);
   const activeCount = cases.filter((datasetCase) => !datasetCase.excluded).length;
   const addError = datasetErrorMessage(mutations.addCase.error);
   // The toggle and the remove button fail SILENTLY without these: there is
@@ -234,12 +238,14 @@ export function DatasetCasesPanel(props: DatasetCasesPanelProps): ReactNode {
           variables: {},
           // `null`, not `''`. See the module note.
           expected_output: expected.trim() === '' ? null : expected.trim(),
+          expected_path: formToPath(pathForm),
         },
       },
       {
         onSuccess: () => {
           setInput('');
           setExpected('');
+          setPathForm(EMPTY_PATH_FORM);
         },
       },
     );
@@ -301,8 +307,17 @@ export function DatasetCasesPanel(props: DatasetCasesPanelProps): ReactNode {
       ))}
 
       <CaseDetailsModal
-        datasetCase={cases.find((datasetCase) => datasetCase.id === detailsCaseId)}
-        onClose={() => setDetailsCaseId(undefined)}
+        datasetCase={detailsCase}
+        canEdit={canEdit}
+        isSaving={mutations.setCasePath.isPending}
+        saveError={datasetErrorMessage(mutations.setCasePath.error)}
+        onSavePath={(path) => {
+          if (detailsCase !== undefined) mutations.setCasePath.mutate({ datasetId, datasetCase: detailsCase, path });
+        }}
+        onClose={() => {
+          mutations.setCasePath.reset();
+          setDetailsCaseId(undefined);
+        }}
       />
 
       {toggleError !== undefined && (
@@ -342,10 +357,11 @@ export function DatasetCasesPanel(props: DatasetCasesPanelProps): ReactNode {
             slotProps={{ htmlInput: { 'data-testid': 'dataset-case-expected' } }}
             onChange={(event) => setExpected(event.target.value)}
           />
+          <ExpectedPathFields form={pathForm} onChange={setPathForm} />
           <BaseBtn
             variant="contained"
             data-testid="dataset-case-add"
-            disabled={input.trim() === '' || mutations.addCase.isPending}
+            disabled={input.trim() === '' || mutations.addCase.isPending || pathFormError(pathForm) !== undefined}
             onClick={handleAdd}
           >
             {t('features.agentEvaluation.cases.add', 'Add case')}

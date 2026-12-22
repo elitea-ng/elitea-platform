@@ -14,7 +14,11 @@ import { EVAL_ENGINE, type EvalDimension } from '../model/types';
 
 /** True when a run of this release can score the dimension: it allows the AI judge or a human. */
 export function isScorableByThisRelease(dimension: EvalDimension): boolean {
-  return dimension.allowed_engines.includes(EVAL_ENGINE.ai) || dimension.allowed_engines.includes(EVAL_ENGINE.human);
+  return (
+    dimension.allowed_engines.includes(EVAL_ENGINE.ai) ||
+    dimension.allowed_engines.includes(EVAL_ENGINE.human) ||
+    dimension.allowed_engines.includes(EVAL_ENGINE.path)
+  );
 }
 
 /** Why a code-only dimension is not scored. */

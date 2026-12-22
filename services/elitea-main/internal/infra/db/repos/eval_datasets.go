@@ -77,12 +77,13 @@ const caseColumns = `
 	source_type,
 	order_index,
 	excluded,
+	expected_path,
 	created_at,
 	updated_at`
 
 func scanCase(row pgx.Row) (evaluation.DatasetCase, error) {
 	var datasetCase evaluation.DatasetCase
-	var variables []byte
+	var variables, expectedPath []byte
 	var createdAt, updatedAt time.Time
 	err := row.Scan(
 		&datasetCase.ID,
@@ -93,6 +94,7 @@ func scanCase(row pgx.Row) (evaluation.DatasetCase, error) {
 		&datasetCase.SourceType,
 		&datasetCase.OrderIndex,
 		&datasetCase.Excluded,
+		&expectedPath,
 		&createdAt,
 		&updatedAt,
 	)
@@ -108,9 +110,31 @@ func scanCase(row pgx.Row) (evaluation.DatasetCase, error) {
 			return evaluation.DatasetCase{}, fmt.Errorf("eval datasets: case variables are not an object: %w", err)
 		}
 	}
+	if len(expectedPath) > 0 {
+		var rules evaluation.ExpectedPath
+		if err := json.Unmarshal(expectedPath, &rules); err != nil {
+			return evaluation.DatasetCase{}, fmt.Errorf("eval datasets: case expected_path is not valid: %w", err)
+		}
+		if !rules.IsEmpty() {
+			datasetCase.ExpectedPath = &rules
+		}
+	}
 	datasetCase.CreatedAt = createdAt.UTC().Format(time.RFC3339)
 	datasetCase.UpdatedAt = updatedAt.UTC().Format(time.RFC3339)
 	return datasetCase, nil
+}
+
+// expectedPathJSON is the jsonb text of a case's rules, or nil for none.
+func expectedPathJSON(rules *evaluation.ExpectedPath) (*string, error) {
+	if rules.IsEmpty() {
+		return nil, nil
+	}
+	encoded, err := json.Marshal(rules)
+	if err != nil {
+		return nil, apierr.BadRequest("expected_path must be a JSON object")
+	}
+	text := string(encoded)
+	return &text, nil
 }
 
 // ListDatasets returns this project's datasets, optionally widened with ONE
@@ -418,16 +442,20 @@ func insertEvalCase(
 	if err != nil {
 		return evaluation.DatasetCase{}, apierr.BadRequest("variables must be a JSON object")
 	}
+	rules, err := expectedPathJSON(input.ExpectedPath.Value)
+	if err != nil {
+		return evaluation.DatasetCase{}, err
+	}
 	row, err := scanCase(tx.QueryRow(ctx, fmt.Sprintf(`
 		INSERT INTO %[1]s.eval_dataset_cases
-			(dataset_id, input, variables, expected_output, source_type, order_index, excluded)
+			(dataset_id, input, variables, expected_output, source_type, order_index, excluded, expected_path)
 		SELECT $1, $2, $3::jsonb, $4, $5,
 		       COALESCE((SELECT max(order_index) + 1 FROM %[1]s.eval_dataset_cases WHERE dataset_id = $1), 0),
-		       COALESCE($7::boolean, false)
+		       COALESCE($7::boolean, false), $8::jsonb
 		WHERE (SELECT count(*) FROM %[1]s.eval_dataset_cases WHERE dataset_id = $1) < $6
 		RETURNING `+caseColumns, schema),
 		id, input.Input, string(variables), input.ExpectedOutput,
-		source, evaluation.MaxCasesPerDataset, input.Excluded))
+		source, evaluation.MaxCasesPerDataset, input.Excluded, rules))
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return evaluation.DatasetCase{}, apierr.Conflict(fmt.Sprintf(
@@ -435,6 +463,11 @@ func insertEvalCase(
 				evaluation.MaxCasesPerDataset))
 		}
 		return evaluation.DatasetCase{}, wrapEvalWrite("case create", err)
+	}
+	if rules != nil {
+		if err := ensurePathDimension(ctx, tx, schema); err != nil {
+			return evaluation.DatasetCase{}, err
+		}
 	}
 	return row, nil
 }
@@ -499,6 +532,10 @@ func (r *EvalDatasetsRepo) UpdateCase(
 	if err != nil {
 		return evaluation.DatasetCase{}, apierr.BadRequest("variables must be a JSON object")
 	}
+	rules, err := expectedPathJSON(input.ExpectedPath.Value)
+	if err != nil {
+		return evaluation.DatasetCase{}, err
+	}
 
 	// `dataset_id = $5` is in the predicate and not only in the URL. Without
 	// it, a caller who knows any case id can edit it through any dataset's
@@ -513,15 +550,22 @@ func (r *EvalDatasetsRepo) UpdateCase(
 		    variables = $2::jsonb,
 		    expected_output = $3,
 		    excluded = COALESCE($6::boolean, excluded),
+		    expected_path = CASE WHEN $7::boolean THEN $8::jsonb ELSE expected_path END,
 		    updated_at = now()
 		WHERE id = $4 AND dataset_id = $5
 		RETURNING `+caseColumns, schema),
-		input.Input, string(variables), input.ExpectedOutput, caseKey, datasetKey, input.Excluded))
+		input.Input, string(variables), input.ExpectedOutput, caseKey, datasetKey, input.Excluded,
+		input.ExpectedPath.Set, rules))
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return evaluation.DatasetCase{}, apierr.NotFound("case not found in this dataset")
 		}
 		return evaluation.DatasetCase{}, wrapEvalWrite("case update", err)
+	}
+	if rules != nil {
+		if err := ensurePathDimension(ctx, r.pool, schema); err != nil {
+			return evaluation.DatasetCase{}, err
+		}
 	}
 	return updated, nil
 }
@@ -587,4 +631,25 @@ func wrapEvalWrite(op string, err error) error {
 		}
 	}
 	return fmt.Errorf("eval: %s: %w", op, err)
+}
+
+// ensurePathDimension makes the built-in platform dimension "Expected path"
+// exist in the tenant schema (issue 4135), the first time a case gets rules.
+// The unique index of tenant 0266 makes a concurrent first save harmless.
+type evalExec interface {
+	Exec(ctx context.Context, sql string, arguments ...any) (pgconn.CommandTag, error)
+}
+
+func ensurePathDimension(ctx context.Context, exec evalExec, schema string) error {
+	if _, err := exec.Exec(ctx, fmt.Sprintf(`
+		INSERT INTO %s.eval_dimensions (
+			name, description, tier, allowed_engines, scale_type, scale_min, scale_max,
+			polarity, default_weight, default_target, default_target_operator)
+		VALUES ('Expected path',
+		        'Scores 1 when the agent kept to the expected tool path of the case (no required call missing, no forbidden tool called, within the most tool calls), 0 when a rule is broken. Judged by the platform''s own code on every step, never by a model. A case with no rules is skipped.',
+		        'platform', ARRAY['path']::text[], 'binary', 0, 1, 'higher_better', 1, 1, '>=')
+		ON CONFLICT DO NOTHING`, schema)); err != nil {
+		return fmt.Errorf("eval datasets: the Expected path dimension: %w", err)
+	}
+	return nil
 }

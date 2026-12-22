@@ -603,9 +603,13 @@ func (o *Orchestrator) walk(ctx context.Context, ref RunRef, run Run, progress *
 		// (the dimension id of that row) instead of a copy.
 		var trajectory map[string]any
 		trajectoryHolder := ""
+		// What the case's expected path rules found (issue 4135). A run that
+		// does not execute the agent has no steps to judge them on.
+		pathCheck := PathCheck{Skipped: PathSkippedNoSteps}
 		if runtime {
 			turn := o.runtimeCase(ctx, ref, run, testCase, settings)
 			output, agentErr, turnEvidence, trajectory = turn.output, turn.err, turn.evidence, turn.trajectory
+			pathCheck = turn.path
 		} else {
 			turnStarted := time.Now()
 			output, agentErr = o.agentTurn(ctx, ref, actor(run), version, testCase)
@@ -632,6 +636,16 @@ func (o *Orchestrator) walk(ctx context.Context, ref RunRef, run Run, progress *
 					Status:  ResultStatusSkipped,
 					Verdict: map[string]any{"error": "this run's snapshot has no dimension for the binding"},
 				})
+				continue
+			}
+			if binding.Engine == EnginePath && agentErr == nil {
+				// Judged by code and not by a model: no judge call, no case limit.
+				scored := pathResult(ref, testCase, binding, output, pathCheck)
+				for key, value := range turnEvidence {
+					scored.Evidence[key] = value
+				}
+				attachTrajectory(&scored, binding.DimensionID, trajectory, &trajectoryHolder)
+				save(scored)
 				continue
 			}
 			if binding.Engine == EngineAI && agentErr == nil {
@@ -1009,4 +1023,38 @@ func caseLimitResult(ref RunRef, testCase DatasetCase, binding SnapshotBinding, 
 		Verdict:  map[string]any{"error": reason + "; the case was not judged on this dimension", "limit": "case"},
 		Evidence: evidence,
 	}
+}
+
+// pathResult is the result of the built-in expected-path dimension for one
+// case: 1 when no rule is broken, 0 with every broken rule named, and `skipped`
+// with the reason when the rules could not be judged. The check itself is in
+// CheckPath and runs on every step of the case's run.
+func pathResult(ref RunRef, testCase DatasetCase, binding SnapshotBinding, output string, check PathCheck) RunResult {
+	result := RunResult{
+		RunID: ref.RunID, DatasetCaseID: testCase.ID, DimensionID: binding.DimensionID,
+		Evidence: map[string]any{"input": testCase.Input, "output": output, "path_check": check.Evidence()},
+	}
+	if testCase.ExpectedOutput != nil {
+		result.Evidence["expected_output"] = *testCase.ExpectedOutput
+	}
+	if check.Skipped != "" {
+		result.Status = ResultStatusSkipped
+		result.Verdict = map[string]any{"reason": "Skipped: " + check.Skipped}
+		return result
+	}
+	native := 1.0
+	if !check.Passed() {
+		native = 0
+	}
+	result.Status = ResultStatusOK
+	result.NativeScore = &native
+	normalized := native * 100
+	result.NormalizedScore = &normalized
+	result.Verdict = map[string]any{"score": native, "reason": check.Reason(), "scored_by": "code"}
+	if binding.Target != nil && binding.TargetOperator != "" {
+		if met, decidable := EvaluateTargetMet(native, binding.TargetOperator, *binding.Target); decidable {
+			result.TargetMet = &met
+		}
+	}
+	return result
 }

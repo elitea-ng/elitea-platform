@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import type { EvalEnhanceProposal } from '@/shared/api/generated/model';
 
-import { applyEnhancement, fetchVersionInstructions, requestEnhancement, type Acceptance } from '../api/evaluationInsightsApi';
+import { applyEnhancement, fetchVersionBase, requestEnhancement, type Acceptance } from '../api/evaluationInsightsApi';
 import type { EvalDimension } from './types';
 
 export function useEnhanceRun(projectId: string | undefined) {
@@ -41,12 +41,13 @@ function isId(value: number | null | undefined): value is number {
   return value !== null && value !== undefined;
 }
 
-export function useVersionInstructions(projectId: string | undefined, proposal: EvalEnhanceProposal | undefined) {
+/** The pinned version: its instructions to diff against, and its status for the in-place choice. */
+export function useVersionBase(projectId: string | undefined, proposal: EvalEnhanceProposal | undefined) {
   const applicationId = proposal?.application_id;
   const versionId = proposal?.application_version_id;
   return useQuery({
     queryKey: ['evalRuns', projectId ?? '', 'versionInstructions', applicationId, versionId],
-    queryFn: () => fetchVersionInstructions(projectId ?? '', applicationId ?? 0, versionId ?? 0),
+    queryFn: () => fetchVersionBase(projectId ?? '', applicationId ?? 0, versionId ?? 0),
     enabled: projectId !== undefined && projectId !== '' && isId(applicationId) && isId(versionId) && hasPatch(proposal),
     retry: false,
   });

@@ -18,9 +18,11 @@ import { useMutation, useQuery, useQueryClient, type UseQueryResult } from '@tan
 
 import type {
   EvalDataset,
+  EvalDatasetCase,
   EvalDatasetCaseWriteRequest,
   EvalDatasetDetail,
   EvalDatasetWriteRequest,
+  EvalExpectedPath,
   EvalRun,
   EvalRunStartRequest,
   EvalScorecard,
@@ -38,6 +40,7 @@ import {
   removeCase,
   removeDataset,
   setCaseExcluded,
+  setCasePath,
   startRun,
 } from '../api/evaluationRunsApi';
 
@@ -148,6 +151,12 @@ interface AddCaseArgs {
   readonly input: EvalDatasetCaseWriteRequest;
 }
 
+interface SetCasePathArgs {
+  readonly datasetId: string;
+  readonly datasetCase: EvalDatasetCase;
+  readonly path: EvalExpectedPath | null;
+}
+
 interface SetCaseExcludedArgs {
   readonly datasetId: string;
   readonly caseId: string;
@@ -191,6 +200,11 @@ export function useEvalDatasetMutations(projectId: string | undefined) {
     setCaseExcluded: useMutation({
       mutationFn: (args: SetCaseExcludedArgs) =>
         setCaseExcluded(projectId ?? '', args.datasetId, args.caseId, args.excluded),
+      onSuccess: invalidateDatasets,
+    }),
+    /** Sets or clears the expected tool path of one case (issue 4135). */
+    setCasePath: useMutation({
+      mutationFn: (args: SetCasePathArgs) => setCasePath(projectId ?? '', args.datasetId, args.datasetCase, args.path),
       onSuccess: invalidateDatasets,
     }),
     removeCase: useMutation({

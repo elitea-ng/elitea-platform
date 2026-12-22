@@ -8,6 +8,7 @@ import type { ReactNode } from 'react';
 
 import Box from '@mui/material/Box';
 import FormControlLabel from '@mui/material/FormControlLabel';
+import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
 import type { SxProps, Theme } from '@mui/material/styles';
 
@@ -21,6 +22,7 @@ import { lineDiff } from '@/shared/lib/lineDiff';
 import { BaseCheckbox } from '@/shared/ui/BaseCheckbox';
 import { DiffView } from '@/shared/ui/DiffView';
 
+import type { VersionBase } from '../api/evaluationInsightsApi';
 import { casesMissing, type RunAnalysis } from '../lib/runAnalysis';
 
 const itemSx: SxProps<Theme> = {
@@ -52,13 +54,68 @@ function Accept({ checked, label, onChange }: { readonly checked: boolean; reado
 
 export interface InstructionStepProps {
   readonly proposal: EvalEnhanceProposal;
-  /** The pinned version's current instructions; `undefined` when they could not be read. */
-  readonly current: string | undefined;
+  /** The pinned version; `undefined` when it could not be read. */
+  readonly base: VersionBase | undefined;
   readonly accepted: boolean;
   readonly onChange: (next: boolean) => void;
+  readonly versionName: string;
+  readonly onVersionName: (next: string) => void;
+  readonly inPlace: boolean;
+  readonly onInPlace: (next: boolean) => void;
 }
 
-export function InstructionStep({ proposal, current, accepted, onChange }: InstructionStepProps): ReactNode {
+/** Whether the pinned version may be rewritten in place: only an unreleased draft. The server refuses the rest. */
+function inPlaceBlock(base: VersionBase | undefined): string | undefined {
+  if (base === undefined) {
+    return t('features.agentEvaluation.enhance.inPlaceUnread', 'The pinned version could not be read, so it cannot be updated in place.');
+  }
+  if (base.status === 'draft') return undefined;
+  return t(
+    'features.agentEvaluation.enhance.inPlaceNotDraft',
+    '{{name}} is not an unreleased draft (it is {{status}}). A fix to it is saved as a new draft version, which follows the release path.',
+    { name: base.name, status: base.status },
+  );
+}
+
+function VersionChoice(props: Omit<InstructionStepProps, 'proposal' | 'accepted' | 'onChange'>): ReactNode {
+  const { base, versionName, onVersionName, inPlace, onInPlace } = props;
+  const blocked = inPlaceBlock(base);
+  return (
+    <Box sx={itemSx} data-testid="enhance-version-choice">
+      <TextField
+        size="small"
+        fullWidth
+        disabled={inPlace}
+        label={t('features.agentEvaluation.enhance.versionName', 'Name of the new version (optional)')}
+        value={versionName}
+        slotProps={{ htmlInput: { maxLength: 128, 'data-testid': 'enhance-version-name' } }}
+        onChange={(event) => onVersionName(event.target.value)}
+      />
+      <FormControlLabel
+        label={t('features.agentEvaluation.enhance.inPlace', 'Update “{{name}}” in place', { name: base?.name ?? '' })}
+        control={
+          <BaseCheckbox
+            checked={inPlace}
+            disabled={blocked !== undefined}
+            data-testid="enhance-in-place"
+            onChange={(event) => onInPlace(event.target.checked)}
+          />
+        }
+      />
+      <Typography variant="bodySmall" color="text.secondary" data-testid="enhance-in-place-note">
+        {blocked ??
+          t(
+            'features.agentEvaluation.enhance.inPlaceNote',
+            'Rewrites this version. A later evaluation has no earlier text to compare with, and the runs already made of it keep their results only.',
+          )}
+      </Typography>
+    </Box>
+  );
+}
+
+export function InstructionStep(props: InstructionStepProps): ReactNode {
+  const { proposal, base, accepted, onChange } = props;
+  const current = base?.instructions;
   const patch = proposal.instruction_patch;
   if (patch === null || patch === undefined) {
     // When the instructions were too long to rewrite, say that; a plain "none proposed" would hide it.
@@ -94,6 +151,7 @@ export function InstructionStep({ proposal, current, accepted, onChange }: Instr
         label={t('features.agentEvaluation.enhance.acceptInstructions', 'Create a draft version with these instructions')}
         onChange={onChange}
       />
+      {accepted && <VersionChoice {...props} />}
     </Box>
   );
 }

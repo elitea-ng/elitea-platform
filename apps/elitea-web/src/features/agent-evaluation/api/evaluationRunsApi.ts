@@ -49,6 +49,7 @@ import type {
   EvalDatasetCaseWriteRequest,
   EvalDatasetDetail,
   EvalDatasetWriteRequest,
+  EvalExpectedPath,
   EvalRun,
   EvalRunStartRequest,
   EvalScorecard,
@@ -132,6 +133,25 @@ export async function setCaseExcluded(
   excluded: boolean,
 ): Promise<EvalDatasetCase> {
   const envelope = await updateEvalDatasetCase(projectId, datasetId, caseId, { excluded });
+  return body<EvalDatasetCase>(envelope);
+}
+
+/**
+ * Sets the expected tool path of ONE case (issue 4135). The route takes a whole
+ * case, so the stored text is sent back with the rules; `null` clears them.
+ */
+export async function setCasePath(
+  projectId: string,
+  datasetId: string,
+  datasetCase: EvalDatasetCase,
+  path: EvalExpectedPath | null,
+): Promise<EvalDatasetCase> {
+  const envelope = await updateEvalDatasetCase(projectId, datasetId, datasetCase.id, {
+    input: datasetCase.input,
+    variables: datasetCase.variables,
+    expected_output: datasetCase.expected_output,
+    expected_path: path,
+  });
   return body<EvalDatasetCase>(envelope);
 }
 

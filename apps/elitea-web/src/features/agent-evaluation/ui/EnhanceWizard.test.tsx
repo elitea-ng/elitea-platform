@@ -97,6 +97,8 @@ function result(
 
 interface Recorded {
   versions: Record<string, unknown>[];
+  /** Bodies of the in-place updates of the pinned version. */
+  updates: Record<string, unknown>[];
   dimensions: Record<string, unknown>[];
   cases: Record<string, unknown>[];
   publishCalls: string[];
@@ -108,9 +110,11 @@ function mockServer(
     readonly versionStatus?: number;
     readonly proposal?: Record<string, unknown>;
     readonly failFirstVersion?: boolean;
+    /** The status of the pinned version; `draft` when absent. */
+    readonly baseStatus?: string;
   } = {},
 ): Recorded {
-  const recorded: Recorded = { versions: [], dimensions: [], cases: [], publishCalls: [], enhanceCalls: 0 };
+  const recorded: Recorded = { versions: [], updates: [], dimensions: [], cases: [], publishCalls: [], enhanceCalls: 0 };
   server.use(
     http.post(`${LIFECYCLE}/eval_run_enhance/prompt_lib/:projectId/:runId`, () => {
       recorded.enhanceCalls += 1;
@@ -121,7 +125,7 @@ function mockServer(
         id: '7',
         application_id: '42',
         name: 'base',
-        status: 'draft',
+        status: options.baseStatus ?? 'draft',
         instructions: 'be helpful',
         agent_type: 'openai',
         llm_settings: { model_name: 'qwen' },
@@ -177,6 +181,10 @@ function mockServer(
       if (options.versionStatus !== undefined)
         return HttpResponse.json({ error: 'version create is not permitted' }, { status: options.versionStatus });
       return HttpResponse.json({ id: '8', application_id: '42', name: 'eval-fix-9', status: 'draft' }, { status: 201 });
+    }),
+    http.put(`${LIFECYCLE}/version/prompt_lib/:projectId/:applicationId/:versionId`, async ({ request }) => {
+      recorded.updates.push((await request.json()) as Record<string, unknown>);
+      return HttpResponse.json({ id: '7', application_id: '42', name: 'base', status: 'draft' }, { status: 201 });
     }),
     http.put(`${LIFECYCLE}/eval_dimension/prompt_lib/:projectId/:dimensionId`, async ({ request }) => {
       recorded.dimensions.push((await request.json()) as Record<string, unknown>);
@@ -426,6 +434,59 @@ describe('EnhanceWizard', () => {
     expect(screen.getByTestId('enhance-run-target-3')).toHaveTextContent('default target');
   });
 
+  // Issue 4161: name the new version, or update an unreleased draft in place.
+  async function toInstructions(user: ReturnType<typeof userEvent.setup>): Promise<void> {
+    await openWizard(user);
+    await screen.findByTestId('enhance-summary');
+    await user.click(screen.getByTestId('enhance-next'));
+    await screen.findByTestId('enhance-version-choice');
+  }
+
+  it('saves the new version under the name the person typed', async () => {
+    const recorded = mockServer();
+    const user = userEvent.setup();
+    renderWithEvaluationProviders(<EnhanceWithAi projectId="1" scorecard={scorecard} />);
+    await toInstructions(user);
+
+    await user.type(screen.getByTestId('enhance-version-name'), '  Concise answers  ');
+    for (let step = 0; step < 3; step += 1) await user.click(await screen.findByTestId('enhance-next'));
+    await user.click(await screen.findByTestId('enhance-save'));
+    await screen.findByTestId('enhance-draft-created');
+
+    expect(recorded.versions).toHaveLength(1);
+    expect(recorded.versions[0]?.['name']).toBe('Concise answers');
+    expect(recorded.updates).toEqual([]);
+  });
+
+  it('updates the pinned version in place when it is an unreleased draft, and creates no version', async () => {
+    const recorded = mockServer();
+    const user = userEvent.setup();
+    renderWithEvaluationProviders(<EnhanceWithAi projectId="1" scorecard={scorecard} />);
+    await toInstructions(user);
+
+    expect(screen.getByTestId('enhance-in-place-note')).toHaveTextContent('Rewrites this version');
+    await user.click(screen.getByTestId('enhance-in-place'));
+    expect(screen.getByTestId('enhance-version-name')).toBeDisabled();
+    for (let step = 0; step < 3; step += 1) await user.click(await screen.findByTestId('enhance-next'));
+    await user.click(await screen.findByTestId('enhance-save'));
+    await waitFor(() => expect(recorded.updates).toHaveLength(1));
+
+    expect(recorded.updates[0]).toMatchObject({ name: 'base', instructions: 'be helpful\nand concrete' });
+    expect(recorded.versions).toEqual([]);
+    expect(recorded.publishCalls).toEqual([]);
+  });
+
+  it('does not offer in place for a version that is not an unreleased draft, and says why', async () => {
+    const recorded = mockServer({ baseStatus: 'published' });
+    const user = userEvent.setup();
+    renderWithEvaluationProviders(<EnhanceWithAi projectId="1" scorecard={scorecard} />);
+    await toInstructions(user);
+
+    expect(screen.getByTestId('enhance-in-place')).toBeDisabled();
+    expect(screen.getByTestId('enhance-in-place-note')).toHaveTextContent('base is not an unreleased draft (it is published)');
+    expect(recorded.updates).toEqual([]);
+  });
+
   // Issue 4158: the wizard starts with what the run missed.
   it('starts at Analysis with the coverage figures and every missed result', async () => {
     mockServer();
@@ -439,6 +500,10 @@ describe('EnhanceWizard', () => {
     expect(screen.getByTestId('enhance-figure-targets')).toHaveTextContent('1 of 2');
     expect(screen.getByTestId('enhance-figure-dimensions')).toHaveTextContent('2');
     expect(screen.getByTestId('enhance-figure-below')).toHaveTextContent('2');
+    // The figures name what is behind them (issue 4158): the cases and the dimensions.
+    expect(screen.getByTestId('enhance-figure-below-detail')).toHaveTextContent(/^Cases \d+, \d+$/);
+    expect(screen.getByTestId('enhance-figure-dimensions-detail')).toHaveTextContent('Helpfulness');
+    expect(screen.getByTestId('enhance-figure-dimensions-detail')).toHaveTextContent('English');
     expect(screen.getAllByTestId(/^enhance-missed-r\d$/)).toHaveLength(3);
     expect(screen.getByTestId('enhance-missed-r1')).toHaveTextContent('Case 11');
     expect(screen.getByTestId('enhance-missed-r1')).toHaveTextContent('Helpfulness');

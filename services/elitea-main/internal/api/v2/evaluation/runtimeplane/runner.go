@@ -395,9 +395,25 @@ func (r *Runner) collectSteps(ctx context.Context, project int64, request evalua
 		return nil
 	}
 	mayRead := r.mayCopyOutputs(ctx, project, request)
+	ruleTools := make(map[string]bool, len(request.RuleTools))
+	for _, name := range request.RuleTools {
+		ruleTools[name] = true
+	}
+	late := 0
 	steps := make([]evaluation.AgentStep, 0, len(records))
 	for _, record := range records {
-		steps = append(steps, r.step(ctx, project, request, record, mayRead))
+		step := r.step(ctx, project, request, record, mayRead)
+		// An expected-path rule on a call's arguments is judged on EVERY call
+		// of the tool, not only on the first maxKeptOutputs steps (issue 4135).
+		// The input is read under the same permission, audit and masking as the
+		// kept ones, and only for the rule's tools; it is judged and not
+		// stored (the trajectory list stays cut at maxTrajectoryItems).
+		if mayRead && step.Input == "" && step.IsToolStep() && int(record.Seq) > maxKeptOutputs &&
+			ruleTools[step.Name] && late < evaluation.MaxRuleArgumentReads {
+			late++
+			step.Input = r.toolArguments(ctx, project, request, record)
+		}
+		steps = append(steps, step)
 	}
 	return steps
 }
