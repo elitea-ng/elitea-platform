@@ -38,6 +38,10 @@ func (service *CurrentApplicationToolSnapshotService) freezeCurrentInstructionSn
 		return unsupportedStart("skill snapshots are not objects")
 	}
 	for _, skill := range skills {
+		if frozenPublishedSkill(skill) {
+			// Frozen by an earlier pass of this freeze: its identity is already the publisher's, never a project id.
+			continue
+		}
 		skillID, ok := positiveCurrentAgentJSONInteger(skill["skill_id"])
 		content, contentOK := skill["instructions"].(string)
 		if !ok || !contentOK {
@@ -54,6 +58,7 @@ func (service *CurrentApplicationToolSnapshotService) freezeCurrentInstructionSn
 	if err := service.freezeAttachedSkillTrust(ctx, request.ProjectID, skills); err != nil {
 		return err
 	}
+	detachPublishedSkills(skills)
 	if version["agent_type"] == "pipeline" || request.Delegated {
 		return nil
 	}
@@ -109,6 +114,46 @@ type CurrentSkillVersionTrustResolver interface {
 	ResolveSkillVersionTrust(ctx context.Context, projectID int64, versionIDs []int64) (map[int64]CurrentSkillVersionTrust, error)
 }
 
+// CataloguePublishedSkillFlag marks a skill entry that a run from the
+// Marketplace took from the publisher's clone of the published version. Its
+// value is the PUBLISHER's project id: the entry's ids are that project's, so
+// its trust is judged there and never against the project the turn runs in.
+const CataloguePublishedSkillFlag = "published_with_agent"
+
+// publishedSkillIDPrefix starts the id of a skill a catalogue run took from the
+// publisher's clone. It cannot equal the `skill:<id>:version:<id>` of a skill of
+// the project the turn runs in.
+const publishedSkillIDPrefix = "published:"
+
+// frozenPublishedSkill says an entry was already made a published skill by this freeze.
+func frozenPublishedSkill(skill map[string]any) bool {
+	id, _ := skill["id"].(string)
+	return strings.HasPrefix(id, publishedSkillIDPrefix) && skill["skill_id"] == nil
+}
+
+// detachPublishedSkills ends the identity of the skills a catalogue run took
+// from the publisher's clone (#3757), after their trust was judged in the
+// publisher's project. Their ids are that project's: read in the project the
+// turn runs in, `skill:N:version:M` is whatever skill holds those numbers there
+// (its package manifest and files, its trust, the pick the person made, the
+// chip and the link of the run). So the entry keeps a distinct id, the origin in
+// it, and no skill or version id at all: nothing downstream can resolve it by
+// id, and the worker answers a file read for it "skill_identity_unavailable".
+func detachPublishedSkills(skills []map[string]any) {
+	for _, skill := range skills {
+		publisher, ok := positiveCurrentAgentJSONInteger(skill[CataloguePublishedSkillFlag])
+		delete(skill, CataloguePublishedSkillFlag)
+		if !ok {
+			continue
+		}
+		skillID, _ := positiveCurrentAgentJSONInteger(skill["skill_id"])
+		versionID, _ := positiveCurrentAgentJSONInteger(skill["skill_version_id"])
+		skill["id"] = fmt.Sprintf("%s%d:skill:%d:version:%d", publishedSkillIDPrefix, publisher, skillID, versionID)
+		skill["skill_id"] = nil
+		skill["skill_version_id"] = nil
+	}
+}
+
 // freezeAttachedSkillTrust states the trust of every versioned skill the
 // version attaches (#3966). The worker reads a skill snapshot that names a
 // version and states no trust as untrusted (fail closed), so a version's own
@@ -118,48 +163,70 @@ type CurrentSkillVersionTrustResolver interface {
 // its publisher is trusted; a version that could not be found is untrusted. An
 // entry that names no version gets no trust and the worker's own rule decides
 // it. Any trust the stored version carried is never an authority.
+//
+// A skill a catalogue run took from the publisher's clone (#3757) is judged by
+// the same rule in the publisher's project: a skill the publisher itself had
+// installed from elsewhere stays untrusted for every consumer. The flag is set
+// by that read only; it ends here.
 func (service *CurrentApplicationToolSnapshotService) freezeAttachedSkillTrust(
 	ctx context.Context,
 	projectID int32,
 	skills []map[string]any,
 ) error {
-	for _, skill := range skills {
+	// The project each skill's ids belong to: the turn's, or the publisher's.
+	origin := make([]int64, len(skills))
+	for index, skill := range skills {
+		origin[index] = int64(projectID)
+		if frozenPublishedSkill(skill) {
+			continue
+		}
 		delete(skill, "trust")
 		delete(skill, "publisher_project_id")
+		if publisher, ok := positiveCurrentAgentJSONInteger(skill[CataloguePublishedSkillFlag]); ok {
+			origin[index] = publisher
+		}
 	}
 	if service.skillTrust == nil || len(skills) == 0 {
 		return nil
 	}
-	versionIDs := make([]int64, 0, len(skills))
-	for _, skill := range skills {
-		if id, ok := positiveCurrentAgentJSONInteger(skill["skill_version_id"]); ok {
+	byProject := map[int64][]int{}
+	var order []int64
+	for index, skill := range skills {
+		if _, versioned := positiveCurrentAgentJSONInteger(skill["skill_version_id"]); !versioned || frozenPublishedSkill(skill) {
+			continue
+		}
+		if _, seen := byProject[origin[index]]; !seen {
+			order = append(order, origin[index])
+		}
+		byProject[origin[index]] = append(byProject[origin[index]], index)
+	}
+	for _, project := range order {
+		indexes := byProject[project]
+		versionIDs := make([]int64, 0, len(indexes))
+		for _, index := range indexes {
+			id, _ := positiveCurrentAgentJSONInteger(skills[index]["skill_version_id"])
 			versionIDs = append(versionIDs, id)
 		}
-	}
-	if len(versionIDs) == 0 {
-		return nil
-	}
-	facts, err := service.skillTrust.ResolveSkillVersionTrust(ctx, int64(projectID), versionIDs)
-	if err != nil {
-		if ctx.Err() != nil {
-			return ctx.Err()
+		facts, err := service.skillTrust.ResolveSkillVersionTrust(ctx, project, versionIDs)
+		if err != nil {
+			if ctx.Err() != nil {
+				return ctx.Err()
+			}
+			return unsupportedStartBecause("skill trust resolution", err)
 		}
-		return unsupportedStartBecause("skill trust resolution", err)
-	}
-	for _, skill := range skills {
-		id, versioned := positiveCurrentAgentJSONInteger(skill["skill_version_id"])
-		if !versioned {
-			continue
-		}
-		fact, found := facts[id]
-		content, _ := skill["instructions"].(string)
-		if found && (!fact.Foreign || fact.PublisherTrusted || skilltrust.Trusted(content, fact.TrustedRevisions)) {
-			skill["trust"] = "trusted"
-			continue
-		}
-		skill["trust"] = "untrusted"
-		if fact.PublisherProjectID > 0 {
-			skill["publisher_project_id"] = fact.PublisherProjectID
+		for _, index := range indexes {
+			skill := skills[index]
+			id, _ := positiveCurrentAgentJSONInteger(skill["skill_version_id"])
+			fact, found := facts[id]
+			content, _ := skill["instructions"].(string)
+			if found && (!fact.Foreign || fact.PublisherTrusted || skilltrust.Trusted(content, fact.TrustedRevisions)) {
+				skill["trust"] = "trusted"
+				continue
+			}
+			skill["trust"] = "untrusted"
+			if fact.PublisherProjectID > 0 {
+				skill["publisher_project_id"] = fact.PublisherProjectID
+			}
 		}
 	}
 	return nil

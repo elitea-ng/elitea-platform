@@ -77,6 +77,9 @@ func TestOriginalRootCatalogueSourceRetainsExactAdmittedReadAndOldWrapper(t *tes
 	catalogueRaw := []byte(e.version.ApplicationVersionDetailsJson)
 	// FU-244: the catalogue start runs the same composition check (two resolves).
 	scriptRootComposition(e, 2)
+	// #3757: each catalogue start also reads where the twin came from (here: nowhere).
+	none := scriptedRow{values: []any{int64(0), int64(0), int64(0)}}
+	e.rowResults = []scriptedRow{e.rowResults[0], none, e.rowResults[1], none}
 	store := &rootSourceProjectStore{rootSourceVersionExecutor: e}
 	repo, err := newCurrentAgentStartRepository(store, 1)
 	if err != nil {

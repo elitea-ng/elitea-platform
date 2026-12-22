@@ -45,6 +45,8 @@ export interface ApplicationAnswerStatus {
 /** Copy/delete/regenerate action handlers, grouped to stay under the component-props budget. */
 export interface ApplicationAnswerActionHandlers {
   readonly onCopy?: (() => void) | undefined;
+  /** "Copy as plain text": the reply without its markdown (issue 4336). `onCopy` copies the markdown. */
+  readonly onCopyText?: (() => void) | undefined;
   readonly onDelete?: (() => void) | undefined;
   readonly onRegenerate?: (() => void) | undefined;
   /** "Fork from here": a new conversation up to and including this answer. */
