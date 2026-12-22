@@ -83,3 +83,37 @@ func TestDiscoveryOfAnMCPWithoutAURLAdmitsNothing(t *testing.T) {
 		})
 	}
 }
+
+// #4053: the typed cause and status a worker sets on its failure reach the
+// caller, and a failure from a worker that sets none carries none. The cause
+// is read from the typed fields, so a message that names one changes nothing.
+func TestFailedDiscoveryCarriesTheWorkersTypedCause(t *testing.T) {
+	dependency := runtimev1.RuntimeErrorCodeV1_RUNTIME_ERROR_CODE_V1_DEPENDENCY_UNAVAILABLE
+	for name, tc := range map[string]struct {
+		failure *runtimev1.RuntimeErrorV1
+		cause   runtimev1.ToolkitDiscoveryCauseV1
+		status  uint32
+	}{
+		"status": {&runtimev1.RuntimeErrorV1{Code: dependency, DiscoveryCause: runtimev1.ToolkitDiscoveryCauseV1_TOOLKIT_DISCOVERY_CAUSE_V1_HTTP_STATUS, DiscoveryHttpStatus: 404},
+			runtimev1.ToolkitDiscoveryCauseV1_TOOLKIT_DISCOVERY_CAUSE_V1_HTTP_STATUS, 404},
+		"host": {&runtimev1.RuntimeErrorV1{Code: dependency, DiscoveryCause: runtimev1.ToolkitDiscoveryCauseV1_TOOLKIT_DISCOVERY_CAUSE_V1_HOST_UNREACHABLE},
+			runtimev1.ToolkitDiscoveryCauseV1_TOOLKIT_DISCOVERY_CAUSE_V1_HOST_UNREACHABLE, 0},
+		// An older worker: no typed field, and a message that must not be read as one.
+		"older worker": {&runtimev1.RuntimeErrorV1{Code: dependency, SafeMessage: "the host name could not be resolved"},
+			runtimev1.ToolkitDiscoveryCauseV1_TOOLKIT_DISCOVERY_CAUSE_V1_UNSPECIFIED, 0},
+	} {
+		t.Run(name, func(t *testing.T) {
+			payload, err := proto.Marshal(tc.failure)
+			if err != nil {
+				t.Fatal(err)
+			}
+			store := &resultStore{found: true, settlement: Settlement{PayloadType: "RUNTIME_FAILURE", Outcome: executionapp.SettlementFailed, Payload: payload}}
+			admissions := &admissionStub{admitted: AdmittedRun{Outcome: executionapp.AdmissionOutcome{ExecutionID: "execution"}}}
+			_, err = discoveryService(t, resolverStub{}, store, admissions).AvailableTools(context.Background(), Request{ProjectID: 7, ActorUserID: 42, ToolkitID: 19})
+			var failure *RuntimeFailure
+			if !errors.As(err, &failure) || failure.Code != dependency || failure.Cause != tc.cause || failure.HTTPStatus != tc.status {
+				t.Fatalf("err=%v failure=%+v", err, failure)
+			}
+		})
+	}
+}

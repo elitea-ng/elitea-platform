@@ -50,6 +50,62 @@
       "owner": "elitea-main"
     },
     {
+      "code": "toolkit.mcp_host_unreachable",
+      "sentence": "The MCP server's host name does not resolve, or its host or port is not one this deployment connects to, so its tools could not be listed.",
+      "action": "Check the host name and port in the URL; an administrator can allow a private host in the egress rules.",
+      "audience": "both",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "toolkit.mcp_not_tls",
+      "sentence": "The MCP server did not answer the secure connection with TLS, so its tools could not be listed.",
+      "action": "Check the scheme and the port in the URL: an https URL must name a port that serves HTTPS.",
+      "audience": "both",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "toolkit.mcp_tls_untrusted",
+      "sentence": "The MCP server's TLS certificate is not trusted or does not match its host name, so its tools could not be listed.",
+      "action": "Check the URL, or ask an administrator to add the server's certificate authority.",
+      "audience": "both",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "toolkit.mcp_timeout",
+      "sentence": "The MCP server did not answer in time, so its tools could not be listed.",
+      "action": "Check that the server is running and the URL is right, or raise the toolkit's timeout.",
+      "audience": "both",
+      "retryable": "yes",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "toolkit.mcp_connection_refused",
+      "sentence": "The MCP server refused the connection, so its tools could not be listed.",
+      "action": "Check the port in the URL and that the server is running.",
+      "audience": "both",
+      "retryable": "yes",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "toolkit.mcp_connection_closed",
+      "sentence": "The MCP server closed the connection before it answered, so its tools could not be listed.",
+      "action": "Check that the URL names an MCP endpoint.",
+      "audience": "both",
+      "retryable": "yes",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "toolkit.mcp_http_status",
+      "sentence": "The MCP server answered with an HTTP error status, so its tools could not be listed.",
+      "action": "Read the status in the message: check the path and the credentials in the headers, or try again later for a 429 or 5xx.",
+      "audience": "both",
+      "retryable": "yes",
+      "owner": "elitea-main"
+    },
+    {
       "code": "code.registration_failed",
       "sentence": "Main could not complete a Code visit or intent registration because a dependency failed, so it answered it as retryable.",
       "action": "Read stage and cause; check Main's database if it repeats. The Worker tries the same registration again.",
