@@ -1046,6 +1046,157 @@ func deletePrefix(
 	return len(check.Objects) == 0, nil
 }
 
+// purgeBatch is how many segment rows one step of PurgeProject reads.
+const purgeBatch = 200
+
+// PurgeProject deletes every object the project's workspace segments hold, in
+// whichever physical store holds it (the default bucket or the dedicated one,
+// the same stores the writer uses), and marks the rows purged as it goes. It
+// is the byte half of a project delete (internal/application/projectprovisioning):
+// the rows stay until it reports success, because they are the only handle on
+// a dedicated bucket's objects.
+//
+// It is safe to repeat after a crash at any point: a row is marked only after
+// its object is gone (or was never there), and a repeat lists only the rows
+// not yet marked. It reads and deletes under this project's prefix and rows
+// alone, and keeps an object another project's row still needs.
+//
+// Objects with no row (a temporary upload that never published) are removed by
+// a sweep of the project's `t/` prefix in each physical store, which keeps any
+// key another project's row names.
+func (s *Service) PurgeProject(ctx context.Context, projectID int64) error {
+	if projectID <= 0 || projectID > 2147483647 {
+		return ErrInvalid
+	}
+	var failures []error
+	after := int64(0)
+	for {
+		rows, err := s.repo.ProjectSegmentsToPurge(ctx, projectID, after, purgeBatch)
+		if err != nil {
+			return errors.Join(append(failures, err)...)
+		}
+		if len(rows) == 0 {
+			break
+		}
+		purged := make([]int64, 0, len(rows))
+		for _, row := range rows {
+			after = row.ID
+			if row.Shared {
+				purged = append(purged, row.ID)
+				continue
+			}
+			store, ok := s.buckets.open(row.PhysicalBucket)
+			if !ok {
+				failures = append(failures, fmt.Errorf("workspace store: segment %d is in bucket %q, which this process has no store for", row.ID, row.PhysicalBucket))
+				continue
+			}
+			name, err := s.purgeBucketName(ctx, projectID)
+			if err != nil {
+				return errors.Join(append(failures, err)...)
+			}
+			ref, err := storage.NewObjectRef(strconv.FormatInt(projectID, 10), name, row.ObjectKey)
+			if err != nil {
+				failures = append(failures, fmt.Errorf("workspace store: segment %d: %w", row.ID, err))
+				continue
+			}
+			if err := store.Delete(ctx, ref); err != nil && !errors.Is(err, storage.ErrNotFound) {
+				failures = append(failures, fmt.Errorf("workspace store: delete segment %d: %w", row.ID, err))
+				continue
+			}
+			purged = append(purged, row.ID)
+		}
+		if err := s.repo.MarkSegmentsPurged(ctx, projectID, purged); err != nil {
+			return errors.Join(append(failures, err)...)
+		}
+		if len(rows) < purgeBatch {
+			break
+		}
+	}
+	if len(failures) > 0 {
+		return errors.Join(failures...)
+	}
+	return s.purgeProjectPrefix(ctx, projectID)
+}
+
+// purgeBucketName is the logical bucket the project's objects are under, for a
+// purge: a soft-deleted workspace bucket row still names it (a delete that
+// already ran the artifact step soft-deleted it), and only a project with no
+// row at all falls back to the default name.
+func (s *Service) purgeBucketName(ctx context.Context, projectID int64) (string, error) {
+	bucket, ok, err := s.repo.WorkspaceBucketIncludingDeleted(ctx, projectID)
+	if err != nil {
+		return "", err
+	}
+	if !ok {
+		return storage.WorkspaceBucketName, nil
+	}
+	return bucket.Name, nil
+}
+
+// PurgeOrphanedProjects purges the workspace segments of projects whose delete
+// is recorded as completed and that no longer exist, at most limit projects per
+// call, and answers how many it purged. A delete run by a replica that did not
+// yet know the workspace step finishes its journal row without it; this finds
+// what it left. The rows of the other workspace tables are the caller's.
+func (s *Service) PurgeOrphanedProjects(ctx context.Context, limit int) ([]int64, error) {
+	ids, err := s.repo.ProjectsWithUnpurgedSegments(ctx, limit)
+	if err != nil {
+		return nil, err
+	}
+	done := []int64{}
+	var failures []error
+	for _, id := range ids {
+		if err := s.PurgeProject(ctx, id); err != nil {
+			failures = append(failures, err)
+			continue
+		}
+		done = append(done, id)
+	}
+	return done, errors.Join(failures...)
+}
+
+// purgeProjectPrefix removes the objects under the project's `t/` prefix that
+// no row of another project names, in every physical store.
+func (s *Service) purgeProjectPrefix(ctx context.Context, projectID int64) error {
+	name, err := s.purgeBucketName(ctx, projectID)
+	if err != nil {
+		return err
+	}
+	for _, physical := range s.buckets.all() {
+		// One pass deletes at most maxPrefixPages pages; the final listing is
+		// empty only when nothing was kept, so a pass that deleted nothing
+		// means what is left is what another project's row names.
+		for {
+			var keepErr error
+			deleted := 0
+			done, err := deletePrefix(ctx, physical.Store, projectID, name, "t/", func(object storage.ObjectInfo) bool {
+				if keepErr != nil {
+					return false
+				}
+				other, err := s.repo.KeyReferencedByOtherProject(ctx, projectID, physical.Name, object.Key)
+				if err != nil {
+					keepErr = err
+					return false
+				}
+				if !other {
+					deleted++
+				}
+				return !other
+			})
+			if keepErr != nil {
+				return keepErr
+			}
+			if err != nil {
+				return err
+			}
+			if done || deleted == 0 {
+				break
+			}
+		}
+	}
+	return nil
+}
+
 // SweepResult counts one sweep.
 type SweepResult struct {
 	SupersededDeleted int

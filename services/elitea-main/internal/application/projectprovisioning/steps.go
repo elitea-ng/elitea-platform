@@ -92,7 +92,13 @@ const (
 	StepSystemToken        = "system_token"
 	StepProjectSecrets     = "project_secrets"
 	StepArtifactBuckets    = "artifact_buckets"
-	StepProjectAdmin       = "project_admin"
+	// StepWorkspaceStore is reported by Deprovision only: the project's
+	// workspace segments (their objects, in whichever physical store holds
+	// them) and the rows of the workspace tables (#3853). It runs before
+	// StepArtifactBuckets, which soft-deletes the hidden workspace bucket the
+	// purge names the objects by.
+	StepWorkspaceStore = "workspace_store"
+	StepProjectAdmin   = "project_admin"
 	// StepDeepWikiData and StepInventoryData are reported by Deprovision only,
 	// and only where the application's engine is wired (WithApplicationData):
 	// the deletion of the project's wiki search indexes, or of its Inventory

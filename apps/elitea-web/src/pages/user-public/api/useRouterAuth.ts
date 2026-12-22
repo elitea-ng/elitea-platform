@@ -1,7 +1,7 @@
 import { useRouteContext } from '@tanstack/react-router';
 
-import { getConfig } from '@/shared/config';
 import type { ConfigResult } from '@/shared/config';
+import { useIsPublicProject as useIsPublicProjectShared } from '@/shared/lib/hooks/usePublicProjectId';
 
 /**
  * Local copies of the "read the current user / selected project id from the
@@ -106,6 +106,12 @@ export function isPublicProjectId(projectId: string | undefined, config: ConfigR
   return config.status === 'ok' && config.config.vite_public_project_id === projectId;
 }
 
+/**
+ * The server's `public_project_id` first, the build-time id as the fallback
+ * (#3962: the same answer the settings menu and the Environment page use),
+ * with "no project selected" still meaning "the public catalog" as above.
+ */
 export function useIsPublicProject(projectId: string | undefined): boolean {
-  return isPublicProjectId(projectId, getConfig());
+  const isPublic = useIsPublicProjectShared(projectId);
+  return projectId === undefined ? true : isPublic;
 }
