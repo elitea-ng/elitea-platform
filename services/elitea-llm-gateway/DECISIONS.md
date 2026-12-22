@@ -1685,6 +1685,27 @@ in a release note.**
   builds the binary, starts it, and scrapes it over HTTP. Remove the mount and
   that test answers 404, while every handler-level test still passes.
 
+- **2026-12-21 (issue #4298) — `X-Elitea-Client-Session` is a log label, and
+  only that.** A client names the session its calls belong to, and the request
+  log stores the name in `client_session` (shared migration 0402). The value is
+  client input, so:
+
+  - *It is not identity.* elitea-main does not sign it, the gateway takes it
+    from the request head and not from the identity metadata, and no
+    authorization, budget or routing code reads it.
+  - *It is bounded.* 1 to 128 characters of `A-Z a-z 0-9 . _ : -`, first a
+    letter or a digit, exactly one value. elitea-main and the gateway each apply
+    the rule. A bad value is dropped and the call is served. No log line prints
+    a bad value.
+  - *The provider never gets it.*
+    `TestTheClientSessionNeverReachesTheProvider` proves this through the real
+    bifrost core.
+
+  *Why a column and not a log line:* the question is "which session caused this
+  spike", and the admin request log answers it. *Why no index:* every read is
+  bounded by `occurred_at`, and an index build would hold the lock of the
+  hottest table (the rule of 0365).
+
 - **[human decision] 2026-07-26, implemented 2026-08-28 (issue #17) —
   `X-Elapsed-Ms` measures INSIDE the router, up to the resolved credential.**
   *Finding:* the header fed the BFF.9d overhead gate (design §10.2) with

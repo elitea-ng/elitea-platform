@@ -10138,5 +10138,6 @@
   "features.agentEvaluation.suites.hintStop": "Stop the run: the run ends as errored when a run limit is reached, and the cases scored so far stay. The check runs between model calls, so a run can pass the limit by the call that crosses it.",
   "features.agentEvaluation.insights.runLimits": "Run limits",
   "features.agentEvaluation.insights.casesOverUnknown": "{{over}} of {{total}} cases over; {{count}} unknown (no price)",
-  "features.agentEvaluation.insights.usedReportedOnly": "Used {{amount}}; reported only"
+  "features.agentEvaluation.insights.usedReportedOnly": "Used {{amount}}; reported only",
+  "pages.admin.llmLogs.clientSession": "Client session: {{label}}"
 }

@@ -87,6 +87,16 @@ describe('LlmProxyLogsPanel', () => {
     expect(table).toHaveTextContent('402 budget_exceeded');
   });
 
+  it('shows the client session of a call that has one', async () => {
+    useLogs(page([{ ...OK_ROW, client_session: 'pi-session-1' }, { ...REFUSED_ROW, client_session: '' }]));
+    renderAdminRoute(<LlmProxyLogsPanel />);
+
+    await screen.findByTestId('llm-logs-table');
+    // One line, on the row that has a label: a call without one shows nothing.
+    expect(screen.getAllByText(/Client session/)).toHaveLength(1);
+    expect(screen.getByText('Client session: pi-session-1')).toBeVisible();
+  });
+
   it('reports the window totals, not the page', async () => {
     useLogs(page([OK_ROW]));
     renderAdminRoute(<LlmProxyLogsPanel />);

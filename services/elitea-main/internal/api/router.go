@@ -1745,6 +1745,7 @@ func mountMCPServerRoutes(
 	platformTools *desktopopsapi.PlatformToolBridge,
 	governed *v2mcp.GovernedInbound,
 	remoteAgents *v2mcp.RemoteAgentInbound,
+	clientVersion func(http.Handler) http.Handler,
 ) {
 	// The resolver ASKS for the personal project it could not find, for the
 	// reason stated at `withPersonalProjects`: an MCP client authenticates
@@ -1784,6 +1785,13 @@ func mountMCPServerRoutes(
 	}
 	r.Group(func(r chi.Router) {
 		r.Use(authenticate)
+		// The minimum client version of the /api/v2 group (ADR-0025 WP4): a
+		// native client that is too old gets the same 426 here (#4299). Only a
+		// native bearer that states its version is judged, so a personal
+		// access token and the worker's run credential pass as before. The
+		// maintenance gate is NOT mounted: it would also refuse the internal
+		// tool calls of runs that are already in progress.
+		r.Use(clientVersion)
 		r.Use(apimw.RequireProjectAccess(pool))
 		if remoteAgents != nil {
 			// After authentication: an assertion is bound to the
@@ -2537,6 +2545,10 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 	// reason check, in the same place and for the same reasons, and marked
 	// from the same finished router.
 	reauthRule := &criticalActionReauth{}
+	clientVersionGate := apimw.ClientVersion(apimw.ClientVersionConfig{
+		MinimumFor:           nativePolicy.MinimumFor,
+		NativeClientForToken: nativeClientForToken,
+	})
 	apiGates := []func(http.Handler) http.Handler{
 		apimw.Maintenance(apimw.MaintenanceConfig{
 			Pool:                cfg.Pool,
@@ -2544,10 +2556,7 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 			Resolver:            permissionResolver,
 			AdministrationRoute: administrationRoutes.decides,
 		}),
-		apimw.ClientVersion(apimw.ClientVersionConfig{
-			MinimumFor:           nativePolicy.MinimumFor,
-			NativeClientForToken: nativeClientForToken,
-		}),
+		clientVersionGate,
 	}
 	mountArtifactRoutes(r, ArtifactDeps{
 		Handler:      artifactHandler,
@@ -2757,6 +2766,7 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 		cfg.ToolkitArgumentSchemas, cfg.MCPToolkitRun, personalProjects,
 		cfg.InternalConfigurationTools, draftHandler, cfg.ToolkitDiscovery, convHandler, folderHandler,
 		cfg.PlatformMCPTools, cfg.GovernedMCPInbound, cfg.RemoteAgentMCPInbound,
+		clientVersionGate,
 	)
 
 	// SCIM 2.0 provisioning (shared migrations 0096, 0098, 0134).

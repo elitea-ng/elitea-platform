@@ -88,6 +88,11 @@ const reasoningTokensMigrationPath = "shared/0225_model_reasoning_control.sql"
 // the columns, so a test database built without it answers 42P01 or 42703.
 const imagePricingMigrationPath = "shared/0243_gateway_image_pricing.sql"
 
+// clientSessionMigrationPath is the EIGHTH file of the gateway schema (issue
+// 4298): the client_session column of the request log, which the admin
+// request-log listing selects.
+const clientSessionMigrationPath = "shared/0402_gateway_request_log_client_session.sql"
+
 // tokenBindingMigrationPath is the access-token project binding (ADR-0018,
 // spec-llm-project-scope §3), inside the LEDGERED corpus.
 //
@@ -275,11 +280,15 @@ func GatewayMigrationSQL() (string, error) {
 	if err != nil {
 		return "", err
 	}
+	clientSession, err := ledgeredMigrationSQL(clientSessionMigrationPath)
+	if err != nil {
+		return "", err
+	}
 	// A newline between them: the ledgered runner executes each file separately,
 	// and concatenating without a separator would splice the last statement of
 	// one onto the first of the next. 0086 comes last because it ALTERs the
 	// table 0067 creates.
-	return base + "\n" + dimensions + "\n" + audio + "\n" + requestLog + "\n" + metered + "\n" + reasoning + "\n" + imagePricing, nil
+	return base + "\n" + dimensions + "\n" + audio + "\n" + requestLog + "\n" + metered + "\n" + reasoning + "\n" + imagePricing + "\n" + clientSession, nil
 }
 
 // TokenBindingMigrationSQL returns the token project binding migration as SQL,

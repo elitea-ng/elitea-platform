@@ -95,6 +95,16 @@ function LogSummaryRow({ summary }: { readonly summary: LlmLogSummary }): ReactN
   );
 }
 
+/** The session the client says the call belongs to; nothing for a call without one. */
+function ClientSession({ label }: { readonly label: string | undefined }): ReactNode {
+  if (label === undefined || label === '') return null;
+  return (
+    <Typography variant="bodySmall" color="text.secondary" sx={{ wordBreak: 'break-all' }}>
+      {t('pages.admin.llmLogs.clientSession', 'Client session: {{label}}', { label })}
+    </Typography>
+  );
+}
+
 function LogRows({ rows }: { readonly rows: readonly LlmRequestLogRow[] }): ReactNode {
   return (
     <TableContainer component={Paper} variant="outlined">
@@ -131,6 +141,7 @@ function LogRows({ rows }: { readonly rows: readonly LlmRequestLogRow[] }): Reac
                   {row.route}
                   {row.streaming ? t('pages.admin.llmLogs.streamed', ' · streamed') : ''}
                 </Typography>
+                <ClientSession label={row.client_session} />
               </TableCell>
               <TableCell>
                 <Typography variant="bodySmall">
