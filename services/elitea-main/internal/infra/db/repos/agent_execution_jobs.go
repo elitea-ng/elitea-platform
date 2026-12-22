@@ -793,6 +793,27 @@ ON CONFLICT (root_execution_id) DO NOTHING`,
 			return executionapp.AdmissionOutcome{}, nil, err
 		}
 	}
+	// A person's message wins over an automatic continuation (#4048): the
+	// continuation that streams is stopped, and the open chains end, in this
+	// transaction and before the gate of the insert below reads the answers.
+	// Its locks are those of lockEarlierAnswers.
+	if personsNewQuestion(admission) && currentProjectID > 0 {
+		actor := int64(0)
+		if admission.CurrentTurn != nil {
+			actor = admission.CurrentTurn.ActorUserID
+		} else {
+			actor = admission.CurrentAdhocTurn.ActorUserID
+		}
+		_, stopped, supersedeErr := supersedeAutomaticContinuations(ctx, tx, currentProjectID,
+			admission.Binding.ClientStreamID, actor)
+		if supersedeErr != nil {
+			return executionapp.AdmissionOutcome{}, nil, supersedeErr
+		}
+		notices = append(notices, stopped...)
+		if err := endOpenChainsOfConversation(ctx, tx, admission.Binding.ClientStreamID); err != nil {
+			return executionapp.AdmissionOutcome{}, nil, err
+		}
+	}
 	if admission.CurrentTurn != nil {
 		turn := admission.CurrentTurn
 		if err := insertCurrentApplicationTurn(
@@ -806,11 +827,12 @@ ON CONFLICT (root_execution_id) DO NOTHING`,
 		}
 		// A new user turn supersedes the open cards of the conversation's
 		// earlier responses (fanout-interrupt-decisions §5), atomically.
-		notices, err = supersedeEarlierTurnInterrupts(ctx, pgxExecutor{queryer: tx}, turn.ProjectID,
+		superseded, err := supersedeEarlierTurnInterrupts(ctx, pgxExecutor{queryer: tx}, turn.ProjectID,
 			turn.ConversationUUID, turn.ResponseMessageID, turn.ActorUserID)
 		if err != nil {
 			return executionapp.AdmissionOutcome{}, nil, err
 		}
+		notices = append(notices, superseded...)
 		// The turn-taking rows (ADR-0050 decision 7c, agent_floor.go): a
 		// new human message's exchange and its queued turns, or the start
 		// of a queued turn, in this transaction.
@@ -830,11 +852,12 @@ ON CONFLICT (root_execution_id) DO NOTHING`,
 		); err != nil {
 			return executionapp.AdmissionOutcome{}, nil, err
 		}
-		notices, err = supersedeEarlierTurnInterrupts(ctx, pgxExecutor{queryer: tx}, turn.ProjectID,
+		superseded, err := supersedeEarlierTurnInterrupts(ctx, pgxExecutor{queryer: tx}, turn.ProjectID,
 			turn.ConversationUUID, turn.ResponseMessageID, turn.ActorUserID)
 		if err != nil {
 			return executionapp.AdmissionOutcome{}, nil, err
 		}
+		notices = append(notices, superseded...)
 		if err := recordContextView(ctx, tx, turn.ResponseMessageID, turn.ContextView); err != nil {
 			return executionapp.AdmissionOutcome{}, nil, err
 		}

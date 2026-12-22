@@ -343,10 +343,23 @@ func (repository *CurrentAgentStartRepository) resolveAfterCurrentResponseSettle
 	projectID int64,
 	conversationUUID pgtype.UUID,
 	resolve func() error,
+	supersede func() (bool, error),
 ) error {
 	err := resolve()
 	if !errors.Is(err, agentexecutionapp.ErrUnsupportedCurrentAgentStart) {
 		return err
+	}
+	// A person's message wins over an automatic continuation that streams
+	// (#4048): stop it, and resolve again at once. No wait: the person did
+	// not ask for that answer, and it may run for minutes.
+	if supersede != nil {
+		stopped, supersedeErr := supersede()
+		if supersedeErr != nil {
+			return supersedeErr
+		}
+		if stopped {
+			return resolve()
+		}
 	}
 	deadline := time.Now().Add(currentAgentSettleBudget)
 	for time.Now().Before(deadline) {
@@ -647,8 +660,15 @@ func (repository *CurrentAgentStartRepository) ResolveCurrentApplication(
 		target.SourceVersionDetails = sourceVersionDetails
 		return nil
 	}
+	var supersede func() (bool, error)
+	if request.UnattendedContinuation == nil && request.FloorTurn == nil && !request.Heartbeat &&
+		!request.TriggerOrigin.Automated() {
+		supersede = func() (bool, error) {
+			return repository.stopAutomaticContinuation(ctx, request.ProjectID, request.ConversationUUID, request.ActorUserID)
+		}
+	}
 	if err := repository.resolveAfterCurrentResponseSettles(
-		ctx, request.ProjectID, conversationUUID, resolve,
+		ctx, request.ProjectID, conversationUUID, resolve, supersede,
 	); err != nil {
 		return agentexecutionapp.CurrentApplicationTarget{}, err
 	}
@@ -1012,8 +1032,14 @@ func (repository *CurrentAgentStartRepository) ResolveCurrentAdhoc(
 			},
 		)
 	}
+	var supersede func() (bool, error)
+	if request.UnattendedContinuation == nil && !request.TriggerOrigin.Automated() {
+		supersede = func() (bool, error) {
+			return repository.stopAutomaticContinuation(ctx, request.ProjectID, request.ConversationUUID, request.ActorUserID)
+		}
+	}
 	if err := repository.resolveAfterCurrentResponseSettles(
-		ctx, request.ProjectID, conversationUUID, resolve,
+		ctx, request.ProjectID, conversationUUID, resolve, supersede,
 	); err != nil {
 		return agentexecutionapp.CurrentAdhocTarget{}, err
 	}
