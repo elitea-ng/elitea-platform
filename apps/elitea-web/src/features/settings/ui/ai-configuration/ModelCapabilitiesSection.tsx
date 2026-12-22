@@ -59,7 +59,7 @@ function modelCapabilitiesSectionStyles(theme: Theme) {
     capabilitiesContainer: { display: 'flex', flexWrap: 'wrap', gap: '0.5rem' },
     capabilityChip: {
       backgroundColor: theme.vars.palette.primary.main,
-      color: theme.vars.palette.common.white,
+      color: theme.vars.palette.role.onPrimary,
       fontWeight: 500,
       fontSize: theme.typography.bodySmall.fontSize,
       height: '1.75rem',
