@@ -9,6 +9,7 @@ import (
 	indexingapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/indexing"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/runmandate"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/runmandate/runmandatetest"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/credentialgovernance/profile"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/mandate"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/runtime/securitycontext"
 )
@@ -107,5 +108,92 @@ func TestWithMandatesNeedsBoth(t *testing.T) {
 	}
 	if dependencies.system.calls != 1 {
 		t.Fatalf("an ungoverned executor must keep the system identity check, calls=%d", dependencies.system.calls)
+	}
+}
+
+type fixedIndexMode profile.Mode
+
+func (m fixedIndexMode) Resolve(context.Context) profile.Resolution {
+	return profile.Resolution{Mode: profile.Mode(m), RevisionID: "r1"}
+}
+
+func modeExecutor(t *testing.T, mode profile.Mode, attached string) (*CurrentExecutor, *currentExecutorDependencies, *contextStarter, *runmandatetest.Store) {
+	t.Helper()
+	candidate := scheduledExecutorCandidate(-1)
+	executor, dependencies := validCurrentExecutor(t, candidate)
+	starter := &contextStarter{scheduledStarterStub: dependencies.start}
+	executor.start = starter
+	store := runmandatetest.New()
+	store.PutBinding("binding-1", candidate.ProjectID, 0)
+	store.PutMandate("auto", candidate.ProjectID, mandate.KindAutonomous, "binding-1", 0)
+	executor.WithMandates(scheduleMandatesStub{"docs": attached}, store.ServiceWithModes(fixedIndexMode(mode)))
+	return executor, dependencies, starter, store
+}
+
+// In Off and Audit only an index schedule with no mandate takes the legacy
+// path: the project system identity, and no run authority.
+func TestIndexScheduleWithoutAMandateIsLegacyInOffAndAuditOnly(t *testing.T) {
+	for _, mode := range []profile.Mode{profile.ModeOff, profile.ModeAudit} {
+		t.Run(string(mode), func(t *testing.T) {
+			executor, dependencies, starter, store := modeExecutor(t, mode, "")
+			outcome, err := executor.ExecuteScheduled(context.Background(), scheduledExecutorCandidate(-1), time.Now(), "index-schedule-v1:legacy")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if outcome.Disposition != ExecutionAdmitted || dependencies.start.calls != 1 || dependencies.system.calls != 1 {
+				t.Fatalf("outcome=%+v start=%d system=%d", outcome, dependencies.start.calls, dependencies.system.calls)
+			}
+			if starter.found {
+				t.Fatalf("a legacy run carried an authority: %+v", starter.authority)
+			}
+			if len(store.Refusals()) != 0 {
+				t.Fatalf("refusals = %+v", store.Refusals())
+			}
+		})
+	}
+}
+
+// A valid mandate is a stop check only in Off and Audit: its authority is not
+// used and the project identity path is the legacy one.
+func TestIndexScheduleMandateGrantsNothingInOffAndAuditOnly(t *testing.T) {
+	for _, mode := range []profile.Mode{profile.ModeOff, profile.ModeAudit} {
+		t.Run(string(mode), func(t *testing.T) {
+			executor, dependencies, starter, _ := modeExecutor(t, mode, "auto")
+			outcome, err := executor.ExecuteScheduled(context.Background(), scheduledExecutorCandidate(-1), time.Now(), "index-schedule-v1:valid")
+			if err != nil || outcome.Disposition != ExecutionAdmitted {
+				t.Fatalf("outcome=%+v err=%v", outcome, err)
+			}
+			if starter.found || dependencies.system.calls != 1 {
+				t.Fatalf("authority=%+v found=%v system=%d", starter.authority, starter.found, dependencies.system.calls)
+			}
+		})
+	}
+}
+
+// A revoked mandate refuses in every mode, before anything starts.
+func TestIndexScheduleRevokedMandateRefusesInEveryMode(t *testing.T) {
+	for _, mode := range []profile.Mode{profile.ModeOff, profile.ModeAudit, profile.ModeEnforce} {
+		t.Run(string(mode), func(t *testing.T) {
+			executor, dependencies, _, store := modeExecutor(t, mode, "auto")
+			store.Update("auto", func(m *mandate.Mandate) { m.State = mandate.StateRevoked })
+			outcome, err := executor.ExecuteScheduled(context.Background(), scheduledExecutorCandidate(-1), time.Now(), "index-schedule-v1:revoked")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if outcome.Disposition != ExecutionInitializationFailed ||
+				!strings.HasPrefix(outcome.SafeReason, runmandate.CodeMandateNotUsable+":") || dependencies.start.calls != 0 {
+				t.Fatalf("outcome=%+v start=%d", outcome, dependencies.start.calls)
+			}
+		})
+	}
+}
+
+// Enforce is today's behaviour: no mandate, no run.
+func TestIndexScheduleWithoutAMandateIsRefusedInEnforce(t *testing.T) {
+	executor, dependencies, _, _ := modeExecutor(t, profile.ModeEnforce, "")
+	outcome, err := executor.ExecuteScheduled(context.Background(), scheduledExecutorCandidate(-1), time.Now(), "index-schedule-v1:enforce")
+	if err != nil || outcome.Disposition != ExecutionInitializationFailed ||
+		!strings.HasPrefix(outcome.SafeReason, runmandate.CodeMandateRequired+":") || dependencies.start.calls != 0 {
+		t.Fatalf("outcome=%+v err=%v", outcome, err)
 	}
 }

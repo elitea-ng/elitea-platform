@@ -1923,7 +1923,13 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// metadata_document_url, native_authorizations and native_sessions gain
 	// resource and scopes, and revoke_reason admits setting_off. Every existing
 	// client reads as `app`. No permission.
-	require.EqualValues(t, 403, Head(shared))
+	// 404: shared/0404_credential_governance_mode.sql, the runtime mode of
+	// credential governance (ADR-0039 Amendment 2, issue 4224): the state and
+	// history tables with their constraint trigger, the would-deny aggregate,
+	// and the two permissions models.credential_governance.mode.manage and
+	// .approve, granted to super_admin and admin in the administration mode.
+	// Empty with the flag off.
+	require.EqualValues(t, 404, Head(shared))
 
 	tenant, err := LoadManifest(platformmigrations.Files, ScopeTenant)
 	require.NoError(t, err)

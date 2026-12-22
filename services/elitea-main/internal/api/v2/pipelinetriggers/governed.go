@@ -86,30 +86,31 @@ func scheduleTarget(projectID int64, schedule scheduleRow) runmandate.Target {
 }
 
 // scheduleAuthority is the governed fire-time check of one schedule. It
-// answers the authority, or the last_result and detail of the skip; an
-// error is a fault of this deployment, not of the schedule.
+// answers the admitted mandate (its authority only under Enforce; see
+// runmandate.Service.AdmitUnattended), or the last_result and detail of the
+// skip; an error is a fault of this deployment, not of the schedule.
 func (h *Handler) scheduleAuthority(
 	ctx context.Context, tenant scheduleTenant, schedule scheduleRow,
-) (securitycontext.RunAuthority, string, string, error) {
+) (runmandate.Admitted, string, string, error) {
 	mandateID, err := h.attachedMandate(ctx, tenant.Schema, "pipeline_schedules", schedule.ID)
 	if err != nil {
-		return securitycontext.RunAuthority{}, "", "", err
+		return runmandate.Admitted{}, "", "", err
 	}
 	target := scheduleTarget(tenant.ProjectID, schedule)
-	authority, err := h.governed.Admit(ctx, mandateID, target)
+	admitted, err := h.governed.AdmitUnattended(ctx, mandateID, target)
 	if err == nil {
-		return authority, "", "", nil
+		return admitted, "", "", nil
 	}
 	code := runmandate.Code(err)
 	if code == "" {
-		return securitycontext.RunAuthority{}, "", "", err
+		return runmandate.Admitted{}, "", "", err
 	}
 	if auditErr := h.governed.Refuse(ctx, target, mandateID, err); auditErr != nil {
 		h.log().Error("pipelinetriggers: record the mandate refusal",
 			"project_id", tenant.ProjectID, "schedule_id", schedule.ID, "err", auditErr)
 	}
 	result, detail := mandateSkip(code)
-	return securitycontext.RunAuthority{}, result, detail, nil
+	return runmandate.Admitted{}, result, detail, nil
 }
 
 // mandateSkip is the settings-tab answer for a refusal code. The detail
@@ -146,23 +147,23 @@ func triggerMandateTarget(projectID int64, trigger triggerRow) runmandate.Target
 func (h *Handler) triggerAuthority(
 	w http.ResponseWriter, r *http.Request, schema string, projectID int64, trigger triggerRow,
 	record func(status int, projectID, userID, versionID int64, reason string),
-) (securitycontext.RunAuthority, bool) {
+) (runmandate.Admitted, bool) {
 	mandateID, err := h.attachedMandate(r.Context(), schema, "pipeline_triggers", trigger.ID)
 	if err != nil {
 		h.log().Error("pipelinetriggers: read the trigger mandate", "err", err)
 		record(http.StatusServiceUnavailable, projectID, trigger.CreatedBy, trigger.VersionID, "the mandate could not be read")
 		writeError(w, http.StatusServiceUnavailable, "this trigger could not be checked")
-		return securitycontext.RunAuthority{}, false
+		return runmandate.Admitted{}, false
 	}
 	target := triggerMandateTarget(projectID, trigger)
-	authority, err := h.governed.Admit(r.Context(), mandateID, target)
+	admitted, err := h.governed.AdmitUnattended(r.Context(), mandateID, target)
 	if err != nil {
 		code := runmandate.Code(err)
 		if code == "" {
 			h.log().Error("pipelinetriggers: check the trigger mandate", "err", err)
 			record(http.StatusServiceUnavailable, projectID, trigger.CreatedBy, trigger.VersionID, "the mandate could not be checked")
 			writeError(w, http.StatusServiceUnavailable, "this trigger could not be checked")
-			return securitycontext.RunAuthority{}, false
+			return runmandate.Admitted{}, false
 		}
 		if auditErr := h.governed.Refuse(r.Context(), target, mandateID, err); auditErr != nil {
 			h.log().Error("pipelinetriggers: record the mandate refusal", "err", auditErr)
@@ -172,14 +173,14 @@ func (h *Handler) triggerAuthority(
 		writeJSON(w, http.StatusForbidden, map[string]any{
 			"error": "this trigger has no usable mandate", "code": code,
 		})
-		return securitycontext.RunAuthority{}, false
+		return runmandate.Admitted{}, false
 	}
 	// The inbound credential proved the caller; it is recorded, not trusted.
-	authority.Caller = securitycontext.Caller{
+	admitted.Authority.Caller = securitycontext.Caller{
 		AuthenticationSource: "pipeline_trigger." + trigger.AuthMode,
 		CallingApplicationID: "pipeline_trigger:" + strconv.FormatInt(trigger.ID, 10),
 	}
-	return authority, true
+	return admitted, true
 }
 
 // saveCovered is the governed save check: a schedule with an attached

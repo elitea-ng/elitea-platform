@@ -87,6 +87,12 @@ const (
 	ManageAgentIdentity Capability = "manage_agent_identity"
 	// ApproveAgentIdentity approves agent identity bindings and mandates.
 	ApproveAgentIdentity Capability = "approve_agent_identity"
+	// ManageCredentialGovernanceMode proposes and cancels a change of the
+	// credential governance runtime mode (Off, Audit only, Enforce;
+	// ADR-0039 Amendment 2).
+	ManageCredentialGovernanceMode Capability = "manage_credential_governance_mode"
+	// ApproveCredentialGovernanceMode confirms or declines such a change.
+	ApproveCredentialGovernanceMode Capability = "approve_credential_governance_mode"
 	// ManageProjects creates, deletes and suspends projects.
 	ManageProjects Capability = "manage_projects"
 	// AdministerPlatform changes platform configuration: maintenance,
@@ -255,6 +261,9 @@ var Capabilities = map[string][]Capability{
 	"models.agent_identity.external.manage":  {ManageAgentIdentity},
 	"models.agent_identity.bindings.approve": {ApproveAgentIdentity},
 	"models.agent_identity.mandates.approve": {ApproveAgentIdentity},
+	// The runtime mode of credential governance (ADR-0039 Amendment 2).
+	"models.credential_governance.mode.manage":  {ManageCredentialGovernanceMode},
+	"models.credential_governance.mode.approve": {ApproveCredentialGovernanceMode},
 
 	// Projects and the platform.
 	"projects.projects.project.create": {ManageProjects},

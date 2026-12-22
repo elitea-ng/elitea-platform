@@ -484,10 +484,21 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 	if err != nil {
 		return err
 	}
+	// The stored runtime mode (ADR-0039 Amendment 2): reconciled with the boot
+	// configuration before any admission path exists; nothing with the flag off.
+	var credentialModeReader *profile.CachedModeReader
+	var credentialModeBoot profile.ModeBoot
+	credentialAdmission, credentialModeReader, credentialModeBoot, err = credentialGovernanceModeAtBoot(
+		ctx, os.LookupEnv, credentialAdmission, credentialRevision, credentialGovernanceStore, pool, logger)
+	if err != nil {
+		return err
+	}
 	logger.Info("credential governance profile resolved",
 		"profile", string(credentialAdmission.Profile()),
 		"policy_revision", credentialRevision.ID,
-		"continuation_guard", credentialAdmission.ContinuationGuard())
+		"continuation_guard", credentialAdmission.ContinuationGuard(),
+		"mode", string(credentialModeBoot.State.Mode),
+		"mode_lock", credentialModeBoot.Lock)
 	// The runtime safety metrics (ADR-0041: active suspensions, breaker
 	// trips), served on the main metrics listener with the audit export's.
 	safetyMetrics := breaker.NewMetrics()
@@ -561,6 +572,7 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 	if err != nil {
 		return err
 	}
+	listenGovernanceModeInvalidation(securityInvalidations, credentialModeReader)
 	credentialProbeHandler, err := credentialProbeAdmin(credentialAdmission, pool)
 	if err != nil {
 		return err

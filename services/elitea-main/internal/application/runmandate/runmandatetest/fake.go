@@ -32,9 +32,14 @@ func New() *Store {
 }
 
 // Service builds the real runmandate.Service over s.
-func (s *Store) Service() *runmandate.Service {
+func (s *Store) Service() *runmandate.Service { return s.ServiceWithModes(nil) }
+
+// ServiceWithModes builds the real runmandate.Service over s with a runtime
+// mode (ADR-0039 Amendment 2); nil is Enforce.
+func (s *Store) ServiceWithModes(modes runmandate.Modes) *runmandate.Service {
 	service, err := runmandate.New(runmandate.Config{
 		Mandates: mandatesOf{s}, Bindings: bindingsOf{s}, Epochs: epochsOf{s}, Policy: policyOf{s}, Refusals: s,
+		Modes: modes,
 	})
 	if err != nil {
 		panic(err)

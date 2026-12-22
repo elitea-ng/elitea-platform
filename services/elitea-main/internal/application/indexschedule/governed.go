@@ -24,6 +24,7 @@ import (
 	"strconv"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/runmandate"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/credentialgovernance/profile"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/runtime/securitycontext"
 )
 
@@ -34,7 +35,7 @@ type ScheduleMandates interface {
 
 // MandateGate is the fire-time mandate check (runmandate.Service).
 type MandateGate interface {
-	Admit(ctx context.Context, mandateID string, target runmandate.Target) (securitycontext.RunAuthority, error)
+	AdmitUnattended(ctx context.Context, mandateID string, target runmandate.Target) (runmandate.Admitted, error)
 	Refuse(ctx context.Context, target runmandate.Target, mandateID string, cause error) error
 }
 
@@ -51,12 +52,16 @@ func (executor *CurrentExecutor) WithMandates(mandates ScheduleMandates, gate Ma
 // admission must run in and the user the toolkit is read as (the mandate's
 // subject, when it has one), or the outcome of a refused occurrence. An
 // error is a dependency failure.
+//
+// enforced is false under the Off and Audit only modes (ADR-0039 Amendment 2,
+// A2.2): the mandate was a stop check only, the run is a legacy run and the
+// caller skips the credential freeze and the governed marking.
 func (executor *CurrentExecutor) admitMandate(
 	ctx context.Context, candidate Candidate, accessUserID int64,
-) (context.Context, int64, *ExecutionOutcome, error) {
+) (_ context.Context, _ int64, refused *ExecutionOutcome, enforced bool, _ error) {
 	mandateID, err := executor.mandates.IndexScheduleMandate(ctx, candidate.ProjectID, candidate.ToolkitID, candidate.IndexMetaID)
 	if err != nil {
-		return ctx, 0, nil, err
+		return ctx, 0, nil, false, err
 	}
 	target := runmandate.Target{
 		Origin:          runmandate.OriginIndexSchedule,
@@ -64,22 +69,27 @@ func (executor *CurrentExecutor) admitMandate(
 		ResourceID:      strconv.FormatInt(candidate.ToolkitID, 10) + ":" + candidate.IndexMetaID,
 		Cron:            candidate.Schedule.Cron,
 	}
-	authority, err := executor.gate.Admit(ctx, mandateID, target)
+	admitted, err := executor.gate.AdmitUnattended(ctx, mandateID, target)
 	if err != nil {
 		code := runmandate.Code(err)
 		if code == "" {
-			return ctx, 0, nil, err
+			return ctx, 0, nil, false, err
 		}
 		if auditErr := executor.gate.Refuse(ctx, target, mandateID, err); auditErr != nil {
-			return ctx, 0, nil, auditErr
+			return ctx, 0, nil, false, auditErr
 		}
 		refused := scheduleInitializationFailure(code + ": " + mandateRefusalReason(code))
-		return ctx, 0, &refused, nil
+		return ctx, 0, &refused, false, nil
 	}
-	if authority.SubjectUserID > 0 {
-		accessUserID = authority.SubjectUserID
+	// One resolution for the stop check and the admission that follows.
+	ctx = profile.WithResolution(ctx, admitted.Resolution)
+	if !admitted.Enforced() {
+		return ctx, accessUserID, nil, false, nil
 	}
-	return securitycontext.WithRunAuthority(ctx, authority), accessUserID, nil, nil
+	if admitted.Authority.SubjectUserID > 0 {
+		accessUserID = admitted.Authority.SubjectUserID
+	}
+	return securitycontext.WithRunAuthority(ctx, admitted.Authority), accessUserID, nil, true, nil
 }
 
 func mandateRefusalReason(code string) string {

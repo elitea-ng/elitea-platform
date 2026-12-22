@@ -16,6 +16,7 @@ import (
 	"google.golang.org/protobuf/proto"
 
 	executionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/execution"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/credentialgovernance/profile"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/agentworkforce"
 	executiondomain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/execution"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/guardrails"
@@ -245,6 +246,13 @@ type AdmissionService struct {
 	retired RetiredAgents
 	// governed freezes governed credential references (WithGovernedCredentials).
 	governed *GovernedCredentials
+	// modes resolves the runtime mode of each admission
+	// (WithCredentialModes); nil keeps the flag-on behaviour of before the
+	// mode existed, which is Enforce.
+	modes *credentialModes
+	// auditOnly records what Enforce would refuse while the mode is Audit
+	// only (WithAuditOnlyEvaluator).
+	auditOnly AuditOnlyEvaluator
 	// preamble freezes the platform preamble into the input
 	// (WithPlatformPreamble, ADR-0043 decision 3).
 	preamble PlatformPreambleSource
@@ -305,7 +313,12 @@ func (s *AdmissionService) Submit(
 		}
 		// Before the bundle is built: the frozen references are part of the
 		// request entry, so the bundle digest covers them (#1119).
-		input, freeze, err := s.governed.Freeze(ctx, request)
+		//
+		// The mode is resolved here, once (ADR-0039 Amendment 2): the freeze,
+		// the pin and the security context of this admission all follow it.
+		resolution := s.resolveCredentialMode(ctx, request)
+		ctx = profile.WithResolution(ctx, resolution)
+		input, freeze, err := s.freezeForMode(ctx, request, resolution)
 		if err != nil {
 			return executionapp.AdmissionOutcome{}, err
 		}

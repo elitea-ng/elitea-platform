@@ -45,6 +45,7 @@ import (
 	"time"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/credentialbroker/epoch"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/credentialgovernance/profile"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/agentidentity"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/mandate"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/runtime/securitycontext"
@@ -171,8 +172,16 @@ type Config struct {
 	Epochs   epoch.Reader
 	Policy   KindPolicy
 	Refusals RefusalRecorder
+	// Modes resolves the runtime mode of credential governance (ADR-0039
+	// Amendment 2). Nil means Enforce, which is today's behaviour.
+	Modes Modes
 	// Now is the clock; nil is time.Now.
 	Now func() time.Time
+}
+
+// Modes resolves how a new admission is decided (profile.Admission).
+type Modes interface {
+	Resolve(ctx context.Context) profile.Resolution
 }
 
 // Service checks attached mandates.
@@ -182,6 +191,7 @@ type Service struct {
 	epochs   epoch.Reader
 	policy   KindPolicy
 	refusals RefusalRecorder
+	modes    Modes
 	now      func() time.Time
 }
 
@@ -196,7 +206,7 @@ func New(cfg Config) (*Service, error) {
 	}
 	return &Service{
 		mandates: cfg.Mandates, bindings: cfg.Bindings, epochs: cfg.Epochs,
-		policy: cfg.Policy, refusals: cfg.Refusals, now: now,
+		policy: cfg.Policy, refusals: cfg.Refusals, modes: cfg.Modes, now: now,
 	}, nil
 }
 
@@ -267,6 +277,65 @@ func (s *Service) Admit(ctx context.Context, mandateID string, target Target) (s
 		authority.SubjectUserID = *m.SubjectUserID
 	}
 	return authority, nil
+}
+
+// Admitted is the answer of AdmitUnattended.
+type Admitted struct {
+	// Authority is the mandate's authority the run is admitted under. It is
+	// the zero value unless the mode is Enforce: in Off and Audit only a
+	// mandate is a stop check and grants nothing.
+	Authority securitycontext.RunAuthority
+	// Resolution is the one mode resolution of this fire. The caller carries
+	// it into the admission (profile.WithResolution).
+	Resolution profile.Resolution
+}
+
+// Enforced reports whether the run runs under the mandate's authority.
+func (a Admitted) Enforced() bool { return a.Resolution.Enforcing() }
+
+// AdmitUnattended is Admit for the schedule, trigger and index schedule
+// callers under the runtime mode (ADR-0039 Amendment 2, A2.2, P3).
+//
+// In Enforce it is Admit, and "no mandate, no run" stands. In Off and Audit
+// only the mandate is a stop check and nothing else:
+//
+//   - a mandate that is revoked, suspended or expired refuses the run
+//     (ErrMandateNotUsable), in every mode;
+//   - a valid mandate is checked and its RunAuthority is DISCARDED: the run
+//     is legacy-pinned and the normal permission check of the author or
+//     creator applies, so an autonomous mandate grants nothing here;
+//   - no mandate (or one that no longer exists) runs the legacy path. Audit
+//     only records a would-deny mandate_missing in a later story.
+//
+// The heartbeat does not call this: it acts only with a valid delegated
+// mandate of its owner in every mode.
+func (s *Service) AdmitUnattended(ctx context.Context, mandateID string, target Target) (Admitted, error) {
+	resolution := profile.Resolution{Mode: profile.ModeEnforce}
+	if s.modes != nil {
+		resolution = s.modes.Resolve(ctx)
+		if !resolution.Mode.Valid() {
+			resolution.Mode = profile.ModeEnforce
+		}
+	}
+	if resolution.Enforcing() {
+		authority, err := s.Admit(ctx, mandateID, target)
+		return Admitted{Authority: authority, Resolution: resolution}, err
+	}
+	if strings.TrimSpace(mandateID) == "" {
+		return Admitted{Resolution: resolution}, nil
+	}
+	m, err := s.mandates.Get(ctx, mandateID)
+	if errors.Is(err, mandate.ErrMandateNotFound) {
+		return Admitted{Resolution: resolution}, nil
+	}
+	if err != nil {
+		return Admitted{}, fmt.Errorf("runmandate: read the mandate: %w", err)
+	}
+	switch m.EffectiveState(s.now().UTC()) {
+	case mandate.StateRevoked, mandate.StateSuspended, mandate.StateExpired:
+		return Admitted{}, ErrMandateNotUsable
+	}
+	return Admitted{Resolution: resolution}, nil
 }
 
 // Refuse records the security audit event of a refused run. cause is the
