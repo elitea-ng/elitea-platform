@@ -76,5 +76,36 @@ message RuntimeErrorV1 {
   RuntimeErrorCodeV1 code = 1;
   string safe_message = 2;
   bool retryable = 3;
-  reserved 4 to 15;
+  // Why a toolkit's tool listing failed, when the worker could tell (#4053).
+  // Set only on a DEPENDENCY_UNAVAILABLE failure of a `toolkit.available_tools.v1`
+  // run; UNSPECIFIED everywhere else, and from a worker before this field. Main
+  // maps it to a sentence of its own and never reads it from the message text.
+  ToolkitDiscoveryCauseV1 discovery_cause = 4;
+  // The HTTP status the server answered with; set only with
+  // TOOLKIT_DISCOVERY_CAUSE_V1_HTTP_STATUS, 0 otherwise.
+  uint32 discovery_http_status = 5;
+  reserved 6 to 15;
+}
+
+// The cause of a failed MCP tool listing, as far as the worker classified it.
+// There is deliberately no member for "the egress guard refused the host": a
+// host the guard refuses and a host that does not resolve are both
+// HOST_UNREACHABLE, so the answer cannot tell a person which internal names
+// exist. A value a reader does not know reads as UNSPECIFIED.
+enum ToolkitDiscoveryCauseV1 {
+  TOOLKIT_DISCOVERY_CAUSE_V1_UNSPECIFIED = 0;
+  // The host name does not resolve, or resolves only to a destination the
+  // platform never connects to.
+  TOOLKIT_DISCOVERY_CAUSE_V1_HOST_UNREACHABLE = 1;
+  // An https URL whose port did not answer the TLS handshake with TLS.
+  TOOLKIT_DISCOVERY_CAUSE_V1_NOT_TLS = 2;
+  // The server's TLS certificate is not trusted or does not match the host.
+  TOOLKIT_DISCOVERY_CAUSE_V1_TLS_UNTRUSTED = 3;
+  // The server did not answer within the toolkit's timeout.
+  TOOLKIT_DISCOVERY_CAUSE_V1_TIMEOUT = 4;
+  TOOLKIT_DISCOVERY_CAUSE_V1_CONNECTION_REFUSED = 5;
+  // The connection was closed or reset before an answer.
+  TOOLKIT_DISCOVERY_CAUSE_V1_CONNECTION_CLOSED = 6;
+  // The server answered with an HTTP status (discovery_http_status).
+  TOOLKIT_DISCOVERY_CAUSE_V1_HTTP_STATUS = 7;
 }

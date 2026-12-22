@@ -318,8 +318,8 @@ pub use materialize::{
 };
 pub use mcp::{
     AdkHttpMcpConnector, GovernedMcpToolsets, INTERNAL_TOOLS_ORIGIN, InternalOboMcpConnector,
-    McpConnector, McpMaterializationError, McpMaterializationErrorCode, RETIRED_SSE_MESSAGE,
-    authorization_required_toolset, materialize_governed_mcp_toolsets,
+    McpConnector, McpFailureCause, McpMaterializationError, McpMaterializationErrorCode,
+    RETIRED_SSE_MESSAGE, authorization_required_toolset, materialize_governed_mcp_toolsets,
     materialize_mcp_toolsets_with_tokens_and_authorization,
 };
 #[cfg(any(test, feature = "test-support"))]

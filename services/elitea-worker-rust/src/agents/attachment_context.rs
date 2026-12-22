@@ -278,14 +278,31 @@ pub(crate) fn render_attachment_reads(
     RenderedAttachments { texts, library }
 }
 
-/// The text of each document this turn read WHOLE, as it is to be stored on
-/// its attachment row (#607, #3933): every unit, with the unit markers the
+/// The most text one stored row keeps of a document read whole. Past it the
+/// row keeps an excerpt ([`stored_excerpt`]). It leaves room under the 32 KiB
+/// an `attachment_contents` entry may hold for the header chunk and for JSON
+/// escapes.
+const MAX_STORED_WHOLE_BYTES: usize = 24 * 1024;
+
+/// The most text one stored EXCERPT keeps, its closing note included. Smaller
+/// than the whole-document bound so that a turn with two large documents
+/// still has room for the second note in the one frame.
+const MAX_STORED_EXCERPT_BYTES: usize = 16 * 1024;
+
+/// Room kept inside [`MAX_STORED_EXCERPT_BYTES`] for the closing note.
+const EXCERPT_NOTE_RESERVE: usize = 640;
+
+/// The text of each document this turn read, as it is to be stored on its
+/// attachment row (#607, #3933, #4055): the units with the unit markers the
 /// model cites, and no block around it — the turn that reads it back wraps it
 /// ([`stored_attachment_block`]) with that turn's author marks.
 ///
-/// A document the platform could only partly extract is left out: stored, it
-/// would claim to be the file on every later turn with nothing to say it is
-/// not. So is a file with no text; it degrades to its header, as before.
+/// A document read whole and small enough is stored whole. A document the
+/// platform could only partly extract, or one too large for a row, is stored
+/// as a bounded EXCERPT that ends in a note saying it is one and what is
+/// missing ([`stored_excerpt`]), so a follow-up question about its first pages
+/// can be answered and the model is never led to think it holds the file. A
+/// file with no text is left out; it degrades to its header, as before.
 #[must_use]
 pub(crate) fn stored_attachment_texts(reads: &AttachmentReads) -> AttachmentContents {
     let mut stored = AttachmentContents::new();
@@ -294,19 +311,101 @@ pub(crate) fn stored_attachment_texts(reads: &AttachmentReads) -> AttachmentCont
             continue;
         };
         let layout = &document.layout;
-        if !layout.complete || layout.units.is_empty() || layout.units.len() < layout.unit_count {
+        if layout.units.is_empty() {
             continue;
         }
         // A NUL is dropped: a stored row is replayed as history on every
         // later turn, and history refuses a part that holds one (Postgres
         // `jsonb` refuses it too).
-        let body = render_units(&document.content, &layout.units, 0, layout.units.len() - 1)
-            .replace('\0', "");
+        let whole = layout.complete && layout.units.len() >= layout.unit_count;
+        let body = if whole {
+            let body = render_units(&document.content, &layout.units, 0, layout.units.len() - 1)
+                .replace('\0', "");
+            if body.len() <= MAX_STORED_WHOLE_BYTES {
+                body
+            } else {
+                stored_excerpt(reference, document)
+            }
+        } else {
+            stored_excerpt(reference, document)
+        };
         if !body.is_empty() {
             stored.insert(reference.clone(), body);
         }
     }
     stored
+}
+
+/// The longest prefix of `text` of at most `limit` bytes that ends on a
+/// character boundary.
+fn char_prefix(text: &str, limit: usize) -> &str {
+    let mut end = limit.min(text.len());
+    while !text.is_char_boundary(end) {
+        end -= 1;
+    }
+    &text[..end]
+}
+
+/// A bounded excerpt of a document that cannot be stored whole (#4055): the
+/// leading units that fit [`MAX_STORED_EXCERPT_BYTES`], or the start of the
+/// first unit cut at a character boundary when even that does not fit, and a
+/// closing note. The note is a worker sentence, not document text: it says
+/// the text is an excerpt, how much of the document it covers, and that the
+/// rest was not kept. It points at `read_attachment` only as a tool the model
+/// may have, because the tool is bound on a later turn only when the agent's
+/// Attachments module is on.
+///
+/// The excerpt is the same text on every later turn (the row is replayed
+/// as it was written), so it adds nothing that varies to the provider's
+/// prompt prefix.
+fn stored_excerpt(reference: &AttachmentReference, document: &AttachmentDocument) -> String {
+    let layout = &document.layout;
+    let room = MAX_STORED_EXCERPT_BYTES - EXCERPT_NOTE_RESERVE;
+    let mut shown = 0_usize;
+    let mut body = String::new();
+    for last in 0..layout.units.len() {
+        let candidate = render_units(&document.content, &layout.units, 0, last).replace('\0', "");
+        if candidate.len() > room {
+            break;
+        }
+        body = candidate;
+        shown = last + 1;
+    }
+    let mut cut_inside = false;
+    if shown == 0 {
+        let first = render_units(&document.content, &layout.units, 0, 0).replace('\0', "");
+        char_prefix(&first, room).clone_into(&mut body);
+        cut_inside = body.len() < first.len();
+        shown = 1;
+    }
+    let noun = unit_noun(layout_kind(layout), true);
+    let total_units = layout.unit_count.max(layout.units.len());
+    let id = attachment_id(reference);
+    let mut note = String::new();
+    if cut_inside {
+        let _ = write!(
+            note,
+            "\n[Truncated: only the start of the first of {total_units} {noun} was kept"
+        );
+    } else {
+        let _ = write!(
+            note,
+            "\n[Truncated: only the first {shown} of {total_units} {noun} were kept"
+        );
+    }
+    if !layout.complete && !layout.partial_reason.is_empty() {
+        let _ = write!(
+            note,
+            "; the platform could extract only part of this file ({})",
+            char_prefix(&layout.partial_reason, 80).replace(['\n', '\r', '[', ']'], " ")
+        );
+    }
+    let _ = write!(
+        note,
+        ". The rest of the document is not kept in this conversation. If a read_attachment tool is available, read the rest with id {id}; otherwise say that the rest is missing and ask the user to attach the file again.]"
+    );
+    body.push_str(&note);
+    body
 }
 
 /// An earlier turn's stored attachment text as the model reads it in history

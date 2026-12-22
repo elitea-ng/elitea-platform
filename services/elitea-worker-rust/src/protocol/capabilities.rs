@@ -430,6 +430,7 @@ mod tests {
                                 code: crate::protocol::elitea::runtime::v1::RuntimeErrorCodeV1::ProtocolViolation as i32,
                                 safe_message: "The claim request is malformed.".to_owned(),
                                 retryable: false,
+                                ..Default::default()
                             }),
                         },
                     ));

@@ -202,15 +202,99 @@ func (RuntimeErrorCodeV1) EnumDescriptor() ([]byte, []int) {
 	return file_elitea_runtime_v1_errors_proto_rawDescGZIP(), []int{0}
 }
 
+// The cause of a failed MCP tool listing, as far as the worker classified it.
+// There is deliberately no member for "the egress guard refused the host": a
+// host the guard refuses and a host that does not resolve are both
+// HOST_UNREACHABLE, so the answer cannot tell a person which internal names
+// exist. A value a reader does not know reads as UNSPECIFIED.
+type ToolkitDiscoveryCauseV1 int32
+
+const (
+	ToolkitDiscoveryCauseV1_TOOLKIT_DISCOVERY_CAUSE_V1_UNSPECIFIED ToolkitDiscoveryCauseV1 = 0
+	// The host name does not resolve, or resolves only to a destination the
+	// platform never connects to.
+	ToolkitDiscoveryCauseV1_TOOLKIT_DISCOVERY_CAUSE_V1_HOST_UNREACHABLE ToolkitDiscoveryCauseV1 = 1
+	// An https URL whose port did not answer the TLS handshake with TLS.
+	ToolkitDiscoveryCauseV1_TOOLKIT_DISCOVERY_CAUSE_V1_NOT_TLS ToolkitDiscoveryCauseV1 = 2
+	// The server's TLS certificate is not trusted or does not match the host.
+	ToolkitDiscoveryCauseV1_TOOLKIT_DISCOVERY_CAUSE_V1_TLS_UNTRUSTED ToolkitDiscoveryCauseV1 = 3
+	// The server did not answer within the toolkit's timeout.
+	ToolkitDiscoveryCauseV1_TOOLKIT_DISCOVERY_CAUSE_V1_TIMEOUT            ToolkitDiscoveryCauseV1 = 4
+	ToolkitDiscoveryCauseV1_TOOLKIT_DISCOVERY_CAUSE_V1_CONNECTION_REFUSED ToolkitDiscoveryCauseV1 = 5
+	// The connection was closed or reset before an answer.
+	ToolkitDiscoveryCauseV1_TOOLKIT_DISCOVERY_CAUSE_V1_CONNECTION_CLOSED ToolkitDiscoveryCauseV1 = 6
+	// The server answered with an HTTP status (discovery_http_status).
+	ToolkitDiscoveryCauseV1_TOOLKIT_DISCOVERY_CAUSE_V1_HTTP_STATUS ToolkitDiscoveryCauseV1 = 7
+)
+
+// Enum value maps for ToolkitDiscoveryCauseV1.
+var (
+	ToolkitDiscoveryCauseV1_name = map[int32]string{
+		0: "TOOLKIT_DISCOVERY_CAUSE_V1_UNSPECIFIED",
+		1: "TOOLKIT_DISCOVERY_CAUSE_V1_HOST_UNREACHABLE",
+		2: "TOOLKIT_DISCOVERY_CAUSE_V1_NOT_TLS",
+		3: "TOOLKIT_DISCOVERY_CAUSE_V1_TLS_UNTRUSTED",
+		4: "TOOLKIT_DISCOVERY_CAUSE_V1_TIMEOUT",
+		5: "TOOLKIT_DISCOVERY_CAUSE_V1_CONNECTION_REFUSED",
+		6: "TOOLKIT_DISCOVERY_CAUSE_V1_CONNECTION_CLOSED",
+		7: "TOOLKIT_DISCOVERY_CAUSE_V1_HTTP_STATUS",
+	}
+	ToolkitDiscoveryCauseV1_value = map[string]int32{
+		"TOOLKIT_DISCOVERY_CAUSE_V1_UNSPECIFIED":        0,
+		"TOOLKIT_DISCOVERY_CAUSE_V1_HOST_UNREACHABLE":   1,
+		"TOOLKIT_DISCOVERY_CAUSE_V1_NOT_TLS":            2,
+		"TOOLKIT_DISCOVERY_CAUSE_V1_TLS_UNTRUSTED":      3,
+		"TOOLKIT_DISCOVERY_CAUSE_V1_TIMEOUT":            4,
+		"TOOLKIT_DISCOVERY_CAUSE_V1_CONNECTION_REFUSED": 5,
+		"TOOLKIT_DISCOVERY_CAUSE_V1_CONNECTION_CLOSED":  6,
+		"TOOLKIT_DISCOVERY_CAUSE_V1_HTTP_STATUS":        7,
+	}
+)
+
+func (x ToolkitDiscoveryCauseV1) Enum() *ToolkitDiscoveryCauseV1 {
+	p := new(ToolkitDiscoveryCauseV1)
+	*p = x
+	return p
+}
+
+func (x ToolkitDiscoveryCauseV1) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (ToolkitDiscoveryCauseV1) Descriptor() protoreflect.EnumDescriptor {
+	return file_elitea_runtime_v1_errors_proto_enumTypes[1].Descriptor()
+}
+
+func (ToolkitDiscoveryCauseV1) Type() protoreflect.EnumType {
+	return &file_elitea_runtime_v1_errors_proto_enumTypes[1]
+}
+
+func (x ToolkitDiscoveryCauseV1) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use ToolkitDiscoveryCauseV1.Descriptor instead.
+func (ToolkitDiscoveryCauseV1) EnumDescriptor() ([]byte, []int) {
+	return file_elitea_runtime_v1_errors_proto_rawDescGZIP(), []int{1}
+}
+
 // RuntimeErrorV1 contains only a registered safe code/message pair. Detailed
 // causes remain in the owning service's protected diagnostics.
 type RuntimeErrorV1 struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Code          RuntimeErrorCodeV1     `protobuf:"varint,1,opt,name=code,proto3,enum=elitea.runtime.v1.RuntimeErrorCodeV1" json:"code,omitempty"`
-	SafeMessage   string                 `protobuf:"bytes,2,opt,name=safe_message,json=safeMessage,proto3" json:"safe_message,omitempty"`
-	Retryable     bool                   `protobuf:"varint,3,opt,name=retryable,proto3" json:"retryable,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state       protoimpl.MessageState `protogen:"open.v1"`
+	Code        RuntimeErrorCodeV1     `protobuf:"varint,1,opt,name=code,proto3,enum=elitea.runtime.v1.RuntimeErrorCodeV1" json:"code,omitempty"`
+	SafeMessage string                 `protobuf:"bytes,2,opt,name=safe_message,json=safeMessage,proto3" json:"safe_message,omitempty"`
+	Retryable   bool                   `protobuf:"varint,3,opt,name=retryable,proto3" json:"retryable,omitempty"`
+	// Why a toolkit's tool listing failed, when the worker could tell (#4053).
+	// Set only on a DEPENDENCY_UNAVAILABLE failure of a `toolkit.available_tools.v1`
+	// run; UNSPECIFIED everywhere else, and from a worker before this field. Main
+	// maps it to a sentence of its own and never reads it from the message text.
+	DiscoveryCause ToolkitDiscoveryCauseV1 `protobuf:"varint,4,opt,name=discovery_cause,json=discoveryCause,proto3,enum=elitea.runtime.v1.ToolkitDiscoveryCauseV1" json:"discovery_cause,omitempty"`
+	// The HTTP status the server answered with; set only with
+	// TOOLKIT_DISCOVERY_CAUSE_V1_HTTP_STATUS, 0 otherwise.
+	DiscoveryHttpStatus uint32 `protobuf:"varint,5,opt,name=discovery_http_status,json=discoveryHttpStatus,proto3" json:"discovery_http_status,omitempty"`
+	unknownFields       protoimpl.UnknownFields
+	sizeCache           protoimpl.SizeCache
 }
 
 func (x *RuntimeErrorV1) Reset() {
@@ -264,15 +348,31 @@ func (x *RuntimeErrorV1) GetRetryable() bool {
 	return false
 }
 
+func (x *RuntimeErrorV1) GetDiscoveryCause() ToolkitDiscoveryCauseV1 {
+	if x != nil {
+		return x.DiscoveryCause
+	}
+	return ToolkitDiscoveryCauseV1_TOOLKIT_DISCOVERY_CAUSE_V1_UNSPECIFIED
+}
+
+func (x *RuntimeErrorV1) GetDiscoveryHttpStatus() uint32 {
+	if x != nil {
+		return x.DiscoveryHttpStatus
+	}
+	return 0
+}
+
 var File_elitea_runtime_v1_errors_proto protoreflect.FileDescriptor
 
 const file_elitea_runtime_v1_errors_proto_rawDesc = "" +
 	"\n" +
-	"\x1eelitea/runtime/v1/errors.proto\x12\x11elitea.runtime.v1\"\x92\x01\n" +
+	"\x1eelitea/runtime/v1/errors.proto\x12\x11elitea.runtime.v1\"\x9b\x02\n" +
 	"\x0eRuntimeErrorV1\x129\n" +
 	"\x04code\x18\x01 \x01(\x0e2%.elitea.runtime.v1.RuntimeErrorCodeV1R\x04code\x12!\n" +
 	"\fsafe_message\x18\x02 \x01(\tR\vsafeMessage\x12\x1c\n" +
-	"\tretryable\x18\x03 \x01(\bR\tretryableJ\x04\b\x04\x10\x10*\xd3\x0e\n" +
+	"\tretryable\x18\x03 \x01(\bR\tretryable\x12S\n" +
+	"\x0fdiscovery_cause\x18\x04 \x01(\x0e2*.elitea.runtime.v1.ToolkitDiscoveryCauseV1R\x0ediscoveryCause\x122\n" +
+	"\x15discovery_http_status\x18\x05 \x01(\rR\x13discoveryHttpStatusJ\x04\b\x06\x10\x10*\xd3\x0e\n" +
 	"\x12RuntimeErrorCodeV1\x12%\n" +
 	"!RUNTIME_ERROR_CODE_V1_UNSPECIFIED\x10\x00\x120\n" +
 	",RUNTIME_ERROR_CODE_V1_UNSUPPORTED_CAPABILITY\x10\x01\x12.\n" +
@@ -313,7 +413,16 @@ const file_elitea_runtime_v1_errors_proto_rawDesc = "" +
 	".RUNTIME_ERROR_CODE_V1_GOVERNED_WORKER_REQUIRED\x10#\x122\n" +
 	".RUNTIME_ERROR_CODE_V1_GOVERNED_CONTEXT_MISSING\x10$\x127\n" +
 	"3RUNTIME_ERROR_CODE_V1_RECOVERY_FRONTIER_UNSUPPORTED\x10%\x121\n" +
-	"-RUNTIME_ERROR_CODE_V1_MODEL_GUARDRAIL_BLOCKED\x10&BTZRgithub.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1;runtimev1b\x06proto3"
+	"-RUNTIME_ERROR_CODE_V1_MODEL_GUARDRAIL_BLOCKED\x10&*\x85\x03\n" +
+	"\x17ToolkitDiscoveryCauseV1\x12*\n" +
+	"&TOOLKIT_DISCOVERY_CAUSE_V1_UNSPECIFIED\x10\x00\x12/\n" +
+	"+TOOLKIT_DISCOVERY_CAUSE_V1_HOST_UNREACHABLE\x10\x01\x12&\n" +
+	"\"TOOLKIT_DISCOVERY_CAUSE_V1_NOT_TLS\x10\x02\x12,\n" +
+	"(TOOLKIT_DISCOVERY_CAUSE_V1_TLS_UNTRUSTED\x10\x03\x12&\n" +
+	"\"TOOLKIT_DISCOVERY_CAUSE_V1_TIMEOUT\x10\x04\x121\n" +
+	"-TOOLKIT_DISCOVERY_CAUSE_V1_CONNECTION_REFUSED\x10\x05\x120\n" +
+	",TOOLKIT_DISCOVERY_CAUSE_V1_CONNECTION_CLOSED\x10\x06\x12*\n" +
+	"&TOOLKIT_DISCOVERY_CAUSE_V1_HTTP_STATUS\x10\aBTZRgithub.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1;runtimev1b\x06proto3"
 
 var (
 	file_elitea_runtime_v1_errors_proto_rawDescOnce sync.Once
@@ -327,19 +436,21 @@ func file_elitea_runtime_v1_errors_proto_rawDescGZIP() []byte {
 	return file_elitea_runtime_v1_errors_proto_rawDescData
 }
 
-var file_elitea_runtime_v1_errors_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
+var file_elitea_runtime_v1_errors_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
 var file_elitea_runtime_v1_errors_proto_msgTypes = make([]protoimpl.MessageInfo, 1)
 var file_elitea_runtime_v1_errors_proto_goTypes = []any{
-	(RuntimeErrorCodeV1)(0), // 0: elitea.runtime.v1.RuntimeErrorCodeV1
-	(*RuntimeErrorV1)(nil),  // 1: elitea.runtime.v1.RuntimeErrorV1
+	(RuntimeErrorCodeV1)(0),      // 0: elitea.runtime.v1.RuntimeErrorCodeV1
+	(ToolkitDiscoveryCauseV1)(0), // 1: elitea.runtime.v1.ToolkitDiscoveryCauseV1
+	(*RuntimeErrorV1)(nil),       // 2: elitea.runtime.v1.RuntimeErrorV1
 }
 var file_elitea_runtime_v1_errors_proto_depIdxs = []int32{
 	0, // 0: elitea.runtime.v1.RuntimeErrorV1.code:type_name -> elitea.runtime.v1.RuntimeErrorCodeV1
-	1, // [1:1] is the sub-list for method output_type
-	1, // [1:1] is the sub-list for method input_type
-	1, // [1:1] is the sub-list for extension type_name
-	1, // [1:1] is the sub-list for extension extendee
-	0, // [0:1] is the sub-list for field type_name
+	1, // 1: elitea.runtime.v1.RuntimeErrorV1.discovery_cause:type_name -> elitea.runtime.v1.ToolkitDiscoveryCauseV1
+	2, // [2:2] is the sub-list for method output_type
+	2, // [2:2] is the sub-list for method input_type
+	2, // [2:2] is the sub-list for extension type_name
+	2, // [2:2] is the sub-list for extension extendee
+	0, // [0:2] is the sub-list for field type_name
 }
 
 func init() { file_elitea_runtime_v1_errors_proto_init() }
@@ -352,7 +463,7 @@ func file_elitea_runtime_v1_errors_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_elitea_runtime_v1_errors_proto_rawDesc), len(file_elitea_runtime_v1_errors_proto_rawDesc)),
-			NumEnums:      1,
+			NumEnums:      2,
 			NumMessages:   1,
 			NumExtensions: 0,
 			NumServices:   0,

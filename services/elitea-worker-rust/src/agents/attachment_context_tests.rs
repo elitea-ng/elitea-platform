@@ -667,28 +667,134 @@ fn a_stored_block_without_room_in_the_view_is_left_out_whole() {
 }
 
 #[test]
-fn a_partial_unreadable_or_oversized_document_is_not_written_back() {
+fn an_unreadable_document_is_not_written_back() {
+    let mut reads = AttachmentReads::new();
+    reads.insert(
+        reference("conv/report.pdf"),
+        AttachmentRead::Unreadable("encrypted"),
+    );
+    assert!(stored_attachment_texts(&reads).is_empty());
+}
+
+/// #4055: a document the platform could only partly extract is kept as what
+/// was extracted, and the stored text says so.
+#[test]
+fn a_partly_read_document_is_stored_as_a_marked_excerpt() {
     let name = "conv/report.pdf";
     let mut partial = paged_document(3, 64);
     partial.layout.complete = false;
+    partial.layout.unit_count = 10;
+    partial.layout.partial_reason = "size_limit".to_owned();
     let mut reads = AttachmentReads::new();
     reads.insert(reference(name), AttachmentRead::Document(partial));
-    assert!(stored_attachment_texts(&reads).is_empty());
+    let stored = stored_attachment_texts(&reads);
+    let text = stored.get(&reference(name)).expect("an excerpt is stored");
+    assert!(text.contains("Page 3 heading"), "{text}");
+    assert!(
+        text.contains("Truncated: only the first 3 of 10 pages were kept"),
+        "{text}"
+    );
+    assert!(text.contains("size_limit"), "{text}");
+    assert!(
+        text.contains(&attachment_id(&reference(name))),
+        "the note names the id read_attachment takes: {text}"
+    );
+    let entries =
+        crate::agents::attachments::attachment_writebacks(&[marked_header(name)], &stored);
+    assert_eq!(entries.len(), 1);
+}
 
-    let mut reads = AttachmentReads::new();
-    reads.insert(reference(name), AttachmentRead::Unreadable("encrypted"));
-    assert!(stored_attachment_texts(&reads).is_empty());
-
+/// #4055: a document read whole that is too large for a row keeps its leading
+/// pages, never more than the bound, and the note counts what was left out.
+#[test]
+fn an_oversized_document_is_stored_as_a_bounded_excerpt() {
+    let name = "conv/report.pdf";
     let mut reads = AttachmentReads::new();
     reads.insert(
         reference(name),
-        AttachmentRead::Document(paged_document(1, 40 * 1024)),
+        AttachmentRead::Document(paged_document(8, 10 * 1024)),
     );
     let stored = stored_attachment_texts(&reads);
-    assert_eq!(stored.len(), 1);
+    let text = stored.get(&reference(name)).expect("an excerpt is stored");
+    assert!(text.len() <= MAX_STORED_EXCERPT_BYTES, "{}", text.len());
+    assert!(text.contains("Page 1 heading"), "{text}");
+    assert!(!text.contains("Page 2 heading"), "{text}");
+    assert!(
+        text.contains("Truncated: only the first 1 of 8 pages were kept"),
+        "{text}"
+    );
+    // It fits the row, so a later turn gets it.
     let entries =
         crate::agents::attachments::attachment_writebacks(&[marked_header(name)], &stored);
-    assert_eq!(entries.len(), 0);
+    assert_eq!(entries.len(), 1);
+    // And a later turn shows it inside the untrusted block, note included.
+    let content: serde_json::Value =
+        serde_json::from_slice(&entries[0].content).expect("a JSON array of chunks");
+    let mut parts = vec![json!({"type": "text", "text": "More?"})];
+    parts.extend(content.as_array().expect("chunks").iter().cloned());
+    let message = json!({"role": "user", "content": parts, "additional_kwargs": {}});
+    let view = crate::agents::assembly::pipeline_state_history(&[message])
+        .expect("the stored excerpt replays as history");
+    let block = view[0]["content"][2]["text"].as_str().expect("block");
+    assert!(block.contains(BLOCK_TAG_PREFIX), "{block}");
+    assert!(block.contains("Truncated: only the first"), "{block}");
+}
+
+/// A document that fits a row is still stored whole, without a note.
+#[test]
+fn a_document_that_fits_a_row_is_stored_whole() {
+    let name = "conv/report.pdf";
+    let mut reads = AttachmentReads::new();
+    reads.insert(
+        reference(name),
+        AttachmentRead::Document(paged_document(2, 4 * 1024)),
+    );
+    let stored = stored_attachment_texts(&reads);
+    let text = stored.get(&reference(name)).expect("stored");
+    assert!(text.contains("Page 2 heading"), "{text}");
+    assert!(!text.contains("Truncated"), "{text}");
+}
+
+/// #4055: when even the first unit is too large the excerpt is the start of
+/// it, cut on a character boundary, with a note that says it is cut inside
+/// the unit.
+#[test]
+fn an_excerpt_cut_inside_a_unit_ends_on_a_character_boundary() {
+    let name = "conv/book.txt";
+    // Three-byte characters, so most byte limits fall inside one.
+    let content = "\u{20ac}".repeat(20_000);
+    let document = AttachmentDocument {
+        layout: AttachmentTextLayout {
+            format: "text".to_owned(),
+            units: vec![AttachmentTextUnit {
+                kind: "part".to_owned(),
+                label: "1".to_owned(),
+                start: 0,
+                end: content.len(),
+                has_text: true,
+            }],
+            unit_count: 1,
+            low_text_units: Vec::new(),
+            text_bytes: content.len() as u64,
+            complete: true,
+            partial_reason: String::new(),
+        },
+        content,
+    };
+    let mut reads = AttachmentReads::new();
+    reads.insert(reference(name), AttachmentRead::Document(document));
+    let stored = stored_attachment_texts(&reads);
+    let text = stored.get(&reference(name)).expect("an excerpt is stored");
+    assert!(text.len() <= MAX_STORED_EXCERPT_BYTES, "{}", text.len());
+    let (kept, note) = text.split_once("\n[Truncated").expect("the note");
+    assert!(!kept.is_empty() && kept.chars().all(|c| c == '\u{20ac}'));
+    assert!(
+        note.contains("only the start of the first of 1 parts"),
+        "{note}"
+    );
+    assert_eq!(char_prefix("a\u{20ac}", 2), "a");
+    assert_eq!(char_prefix("a\u{20ac}", 4), "a\u{20ac}");
+    assert_eq!(char_prefix("abc", 0), "");
 }
 
 #[test]

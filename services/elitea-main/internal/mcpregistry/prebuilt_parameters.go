@@ -28,10 +28,22 @@ var reservedPrebuiltParameterNames = map[string]struct{}{
 	"base_url": {}, "cache_ttl": {}, "client_id": {}, "client_secret": {},
 	"enable_caching": {}, "excluded_tools": {}, "headers": {}, "selected_tools": {},
 	"server_name": {}, "ssl_verify": {}, "timeout": {}, "url": {},
+	"max_tool_description_length": {},
 	// These values belong to the authenticated execution. An operator can use
 	// them in a trusted prebuilt template, but a toolkit form must never ask a
 	// user to provide or persist either value.
 	"personal_token": {}, "project_id": {},
+}
+
+// PrebuiltPassthroughSettings are the toolkit's own settings that a pre-built MCP
+// type keeps whatever the operator's template declares: how its tools are chosen
+// and how the worker caches and words them. One list serves the settings an
+// agent run admits and the settings it resolves, and a test reads it against the
+// served form, so a setting added here reaches every pre-built type or fails a
+// test (#4055). Each name is also reserved, so a template cannot claim it.
+var PrebuiltPassthroughSettings = []string{
+	"selected_tools", "excluded_tools", "enable_caching", "cache_ttl",
+	"max_tool_description_length",
 }
 
 var runtimePrebuiltParameterNames = map[string]struct{}{

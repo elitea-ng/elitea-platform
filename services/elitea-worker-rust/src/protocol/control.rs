@@ -1736,7 +1736,8 @@ impl AgentExecutionOutputAuthority {
             ToolkitExecuteReadTerminalOutput::IndexIngest(result) => {
                 self.claim.matches_index_ingest_result_binding(result)
             }
-            ToolkitExecuteReadTerminalOutput::Failure(_) => true,
+            ToolkitExecuteReadTerminalOutput::Failure(_)
+            | ToolkitExecuteReadTerminalOutput::DiscoveryFailure(_) => true,
         };
         if !inputs_match {
             return Err(ProtocolError::AuthorizationFailed(

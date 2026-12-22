@@ -615,6 +615,7 @@ async fn every_non_authorized_outcome_is_closed_without_submission() {
                         code: RuntimeErrorCodeV1::DependencyUnavailable as i32,
                         safe_message: "server detail must not escape".to_owned(),
                         retryable: true,
+                        ..Default::default()
                     }),
                 };
             }
@@ -683,6 +684,7 @@ async fn mixed_authorization_response_carries_payload_to_terminal_only() {
             code: RuntimeErrorCodeV1::Internal as i32,
             safe_message: String::new(),
             retryable: false,
+            ..Default::default()
         }),
     };
     let admission = admission(1, Duration::from_secs(1));
@@ -1108,6 +1110,7 @@ async fn toolkit_invocation_authority_preserves_all_control_outcomes() {
                         code: RuntimeErrorCodeV1::Cancelled as i32,
                         safe_message: "Execution was cancelled.".to_owned(),
                         retryable: false,
+                        ..Default::default()
                     }),
                 }
             }

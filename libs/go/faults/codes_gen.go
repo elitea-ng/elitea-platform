@@ -602,6 +602,20 @@ const (
 	ToolkitAlwaysDraftInvalid Code = "toolkit.always_draft_invalid"
 	// The credential this toolkit uses was deleted or is not shared with you, so the turn ran without the toolkit.
 	ToolkitCredentialUnavailable Code = "toolkit.credential_unavailable"
+	// The MCP server closed the connection before it answered, so its tools could not be listed.
+	ToolkitMcpConnectionClosed Code = "toolkit.mcp_connection_closed"
+	// The MCP server refused the connection, so its tools could not be listed.
+	ToolkitMcpConnectionRefused Code = "toolkit.mcp_connection_refused"
+	// The MCP server's host name does not resolve, or its host or port is not one this deployment connects to, so its tools could not be listed.
+	ToolkitMcpHostUnreachable Code = "toolkit.mcp_host_unreachable"
+	// The MCP server answered with an HTTP error status, so its tools could not be listed.
+	ToolkitMcpHttpStatus Code = "toolkit.mcp_http_status"
+	// The MCP server did not answer the secure connection with TLS, so its tools could not be listed.
+	ToolkitMcpNotTls Code = "toolkit.mcp_not_tls"
+	// The MCP server did not answer in time, so its tools could not be listed.
+	ToolkitMcpTimeout Code = "toolkit.mcp_timeout"
+	// The MCP server's TLS certificate is not trusted or does not match its host name, so its tools could not be listed.
+	ToolkitMcpTlsUntrusted Code = "toolkit.mcp_tls_untrusted"
 	// The OAuth discovery endpoint could not be read, so the connection check could not find the identity provider.
 	ToolkitOauthDiscoveryFailed Code = "toolkit.oauth_discovery_failed"
 	// The server failed to complete the toolkit request.
