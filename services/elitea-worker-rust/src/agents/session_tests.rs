@@ -1431,14 +1431,18 @@ async fn an_invalid_ask_user_call_returns_a_tool_error_the_model_can_retry() {
 async fn a_model_that_always_sends_bad_ask_user_arguments_ends_at_the_step_limit() {
     let (plan, internal_tools) = ask_user_plan(Some(2));
     let model_calls = Arc::new(AtomicUsize::new(0));
+    let requests = Arc::new(Mutex::new(Vec::new()));
     let model = NoTextBoundModel {
-        model: Arc::new(SequencedLlm {
-            responses: Mutex::new(VecDeque::from([
-                invalid_ask_user_call_response("ask-bad-1"),
-                invalid_ask_user_call_response("ask-bad-2"),
-                invalid_ask_user_call_response("ask-bad-3"),
-            ])),
-            calls: Arc::clone(&model_calls),
+        model: Arc::new(RequestCapturingLlm {
+            inner: Arc::new(SequencedLlm {
+                responses: Mutex::new(VecDeque::from([
+                    invalid_ask_user_call_response("ask-bad-1"),
+                    invalid_ask_user_call_response("ask-bad-2"),
+                    invalid_ask_user_call_response("ask-bad-3"),
+                ])),
+                calls: Arc::clone(&model_calls),
+            }),
+            requests: Arc::clone(&requests),
         }),
     };
     let runtime = OrdinaryRuntimeBindings::new(
@@ -1476,6 +1480,20 @@ async fn a_model_that_always_sends_bad_ask_user_arguments_ends_at_the_step_limit
         "the bounded reason is the step limit"
     );
     assert!(model_calls.load(Ordering::SeqCst) <= 3);
+    // The second request carries the tool error of the first bad call.
+    let requests = requests.lock().expect("provider requests");
+    assert!(
+        requests.get(1).is_some_and(|request| request
+            .contents
+            .iter()
+            .flat_map(|content| &content.parts)
+            .any(|part| matches!(
+                part,
+                Part::FunctionResponse { function_response, id: Some(id), .. }
+                    if id == "ask-bad-1" && function_response.response["error"].is_string()
+            ))),
+        "the model must be told what was wrong before the limit"
+    );
 }
 
 /// #866: an agent configured with an internal tool this runtime does not

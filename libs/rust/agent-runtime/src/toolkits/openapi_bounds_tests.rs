@@ -14,7 +14,7 @@ use super::families::openapi::spec::{
     MAX_SCHEMA_EXPANSION_NODES, MAX_SPEC_EXPANSION_NODES, OpenApiSpecErrorCode, SPEC_YAML_BUDGET,
     parse_operations,
 };
-use crate::bounded_yaml::refusal_work;
+use crate::bounded_yaml::{YamlBudgetLimit, refusal_work};
 
 fn spec_error(spec: &Value) -> OpenApiSpecErrorCode {
     parse_operations(spec, None, &[])
@@ -94,6 +94,7 @@ fn yaml_specification_expansion_refusal_is_bounded_and_identical_on_replay() {
     };
     let first = refusal_work(yaml, SPEC_YAML_BUDGET).expect("the expansion must be refused");
     let second = refusal_work(yaml, SPEC_YAML_BUDGET).expect("the expansion must be refused");
+    assert_eq!(first.0, YamlBudgetLimit::Nodes);
     assert!(
         first.1 <= SPEC_YAML_BUDGET.nodes,
         "the refusal counted {} nodes, over the budget of {}",

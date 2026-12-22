@@ -1316,8 +1316,10 @@ struct AskUserGate {
 #[async_trait]
 impl adk_rust::agent::ToolCallConfirmation for AskUserGate {
     async fn requires_confirmation(&self, tool_name: &str, args: &Value) -> bool {
-        if tool_name == ASK_USER_TOOL_NAME {
-            return AskUserRequest::from_arguments(args).is_ok();
+        // A call that decodes pauses for the person. A malformed one is not shown,
+        // but the wrapped gate (an untrusted read, ADR-0043) still gets its say.
+        if tool_name == ASK_USER_TOOL_NAME && AskUserRequest::from_arguments(args).is_ok() {
+            return true;
         }
         match &self.next {
             Some(next) => next.requires_confirmation(tool_name, args).await,
@@ -1326,8 +1328,8 @@ impl adk_rust::agent::ToolCallConfirmation for AskUserGate {
     }
 }
 
-/// `next` with the `ask_user` argument gate in front of it, when the run serves
-/// `ask_user`; `next` itself otherwise. The one place the three agent paths
+/// `next` with the `ask_user` argument gate in front of it, when `enabled` (the
+/// run serves `ask_user`, or a sub-agent is interactive); `next` itself otherwise. The one place the three agent paths
 /// (root, sub-agent, saved agent) decide whether an `ask_user` call pauses.
 pub(crate) fn ask_user_gate(
     enabled: bool,

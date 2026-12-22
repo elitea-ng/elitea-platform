@@ -1062,8 +1062,9 @@ fn report_retained_summaries(
     }
 }
 
-/// How many deliveries of one command may end with Main refusing its terminal
-/// in a non-retryable answer before the command is abandoned (#3945). The
+/// The delivery count at which a command whose terminal Main refuses in a
+/// non-retryable answer is abandoned (#3945). The count is the bus's, so it
+/// includes redeliveries for other reasons. The
 /// consumer redelivers about once a minute, so this is about ten minutes: long
 /// enough for a rollover to finish, short enough that a terminal Main will
 /// never accept does not come back for ever.
@@ -1094,13 +1095,23 @@ impl AgentDeliveryProcessError {
     }
 
     /// Main refused the terminal output in an answer that is not retryable, on
-    /// a delivery at or past [`MAX_TERMINAL_REFUSAL_DELIVERIES`]. Decided on the
+    /// a delivery at or after the [`MAX_TERMINAL_REFUSAL_DELIVERIES`]th (the bus's
+    /// delivery count, which also counts earlier redeliveries). Decided on the
     /// typed output error, never on its text.
     fn terminal_output_refusal_exhausted(&self, delivered: u64) -> bool {
         let refused = match self {
             Self::TerminalRecovery(AgentTerminalRecoveryError::Output(error))
             | Self::FailureTerminal(AgentFailureTerminalError::Output(error)) => {
-                !reconnectable_output(error)
+                // Only an answer that is permanent by nature: a draining or
+                // overloaded Main, a cancellation or a deadline can pass.
+                matches!(
+                    error,
+                    OutputGrpcError::Protocol(
+                        OutputProtocolError::ResultRefused
+                            | OutputProtocolError::AuthorizationFailed(_)
+                            | OutputProtocolError::InvalidInput(_)
+                    )
+                ) && !reconnectable_output(error)
             }
             _ => false,
         };
@@ -1365,6 +1376,8 @@ mod terminal_abandon_tests {
         for error in [
             OutputGrpcError::Unavailable("Main is restarting"),
             OutputGrpcError::Protocol(OutputProtocolError::DependencyUnavailable),
+            OutputGrpcError::Protocol(OutputProtocolError::Draining),
+            OutputGrpcError::Protocol(OutputProtocolError::DeadlineWon),
         ] {
             assert!(
                 !recovery(error)
