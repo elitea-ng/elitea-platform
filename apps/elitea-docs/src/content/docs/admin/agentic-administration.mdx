@@ -3,7 +3,7 @@ title: "Agentic administration"
 description: "The Agentic Administration section of Configuration: the switchboard that is off on every install, what each setting does, the administration MCP endpoint and its rules, how long a client stays signed in, and the environment flag that forces everything off."
 ---
 
-Agentic administration lets an AI client, or the assistant in the console, administer this deployment on behalf of a person, within that person's own permissions. This release has the **switchboard** that every part reads, the **administration MCP endpoint** with its access rules, and the **sign-in** of its clients. The endpoint has no tools yet. The read tools, the assistant panel and the plan tools arrive in later releases and are described here as they land.
+Agentic administration lets an AI client, or the assistant in the console, administer this deployment on behalf of a person, within that person's own permissions. This release has the **switchboard** that every part reads, the **administration MCP endpoint** with its access rules, and the **sign-in** of its clients. The endpoint serves read tools, resources and prompts. The assistant panel and the plan tools arrive in later releases and are described here as they land.
 
 <Note>
 Everything is **off on a new install and on an upgrade**. Nothing in this section does anything until a global administrator turns it on, and no client list exists to fill in: which MCP clients may sign in is decided by the native clients that are registered and enabled.
@@ -178,7 +178,7 @@ Some clients send an `https` address as their client id. The address is a public
 
 ## The tools
 
-The endpoint serves three hand-written reads and the grouped read tools described below. Any session that was granted at least one scope can call them, and each one answers only what the person's own permissions open, cut to the granted scopes. A person whose granted scopes cover none of their permissions, or who holds only the `emergency_access` role, gets no tool at all.
+The endpoint serves three hand-written reads and the grouped read tools described below, and its [resources and prompts](#resources-and-prompts). Any session that was granted at least one scope can call them, and each one answers only what the person's own permissions open, cut to the granted scopes. A person whose granted scopes cover none of their permissions, or who holds only the `emergency_access` role, gets no tool at all.
 
 | Tool | What it answers |
 | --- | --- |
@@ -233,6 +233,37 @@ A person can make 600 reads per hour through one client, the setting *Reads per 
 ### Refusals raise a signal
 
 Every refused tool call raises `access.agent_admin_refused`. Its `reason` is one of `scope_missing`, `permission_not_held`, `token_critical_action_refused`, `reason_required`, `reauthentication_required`, `admission_undecidable`, `elevation_active`, `reserved_account`, `credential_refused`, `rate_limited`, `no_administration_access` or `audit_unavailable`.
+
+## Resources and prompts
+
+Beside its tools, the endpoint serves read-only resources and four prompts. They help the person and grant nothing: reading one opens no tool, adds no scope and skips no confirmation. A session that holds at least one scope is offered them, and a person who may be offered no tool is offered none.
+
+| Resource | What it is |
+| --- | --- |
+| `admin://capabilities` | The capability document of the caller. It is the answer of the `capabilities` tool, run as the same step: the same gates, the same audit event and the same text. |
+| `admin://posture` | The access posture. It is the `posture` view of `read_access`, run as that view is, so it is listed only to a client that holds the read scope of the area and the personal data scope, and it needs the setting *Personal data for external clients*. |
+| `admin://guides/single-sign-on`, `admin://guides/llm-provider`, `admin://guides/onboard-team` | A short summary of a setup, and a link to its page in the documentation of this deployment, on its public address: [Set up single sign-on](/how-tos/administration/set-up-single-sign-on), [Add an LLM provider](/how-tos/administration/add-an-llm-provider) and [Onboard a team](/how-tos/administration/onboard-a-team). Nothing of the documentation is copied into the server, and the link never follows the `Host` header of the request. |
+
+A resource holds no platform data beyond what the caller may already read through the tools. The guides hold none at all.
+
+| Prompt | What it frames |
+| --- | --- |
+| **Set up single sign-on** | The questions to ask and the order of the steps of connecting an identity provider. |
+| **Add an LLM provider** | The same for a model provider. The prompt says that the key goes into a secret slot, never into the chat. |
+| **Onboard a team** | The same for a project, its invitations, roles and budget. |
+| **Why was this request refused?** | Takes the request id of a refusal (32 lowercase hexadecimal characters, optional) and asks the model to call `explain_refusal` and say what would allow the call. |
+
+A prompt is text that the person picks. It holds the product name that the brand of the deployment sets (so a client-branded build names its own product), a link on the public address and, for the last prompt, the request id. It never asks the model to leave out a confirmation: it says that every confirmation stays with the person. When no tool that prepares changes is listed, it asks the model to describe each change for the administrator to make in the console.
+
+## Routes no tool reaches
+
+Every route of the administration surface is either reached by a tool or listed, with its reason, in `admin_mcp_not_exposed.txt` beside the endpoint's code. A build fails when a new administration route has neither, so a new route cannot land without a decision. The reached routes are read from the tools themselves.
+
+Some routes are never reached, whatever a later release adds: break-glass and sealed credentials, the role matrix, token scopes and minting, a secret value, the re-identification of a signal, the resolving of an evidence reference, the exports of personal data and of the audit trail, and the Configuration sections `agentic_administration` and `break_glass`. The other routes are changes that the plan tools of a later release will plan, changes that stay in the console, and reads that have no view yet.
+
+## Every tool result is structured
+
+The text of a tool result is the same JSON as its `structuredContent`, on success and on failure, never prose. A failure holds `code`, its sentence as `message` and, when there is one, `request_id` and `retry_after_seconds`. Text that people control, such as names and descriptions, reaches the model only inside string fields of that structure, with a length cap.
 
 ## What is recorded
 

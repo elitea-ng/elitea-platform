@@ -7,8 +7,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
 	"regexp"
 	"slices"
+	"strings"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
@@ -50,6 +52,12 @@ type Tool struct {
 	// needs AnyScope, so a tool never has two floors. Every view is still
 	// decided again, by the step runner, when it is called.
 	Opens func(granted []string) bool
+	// Reaches lists the routes of the administration surface that the tool
+	// reads or changes, each as "METHOD pattern", as administration_surface.txt
+	// writes them. A route that no tool reaches is listed, with its reason, in
+	// admin_mcp_not_exposed.txt (ADR-0064 test 4): the list of reached routes
+	// is derived from the tools, never written beside them.
+	Reaches []string
 	// Run answers the structured content.
 	Run func(ctx context.Context, user auth.User, arguments json.RawMessage) (any, error)
 }
@@ -105,7 +113,30 @@ func (t Tool) validate() error {
 	case t.Run == nil:
 		return errors.New("no handler")
 	}
+	for _, route := range t.Reaches {
+		if method, pattern, ok := strings.Cut(route, " "); !ok || !slices.Contains(routeMethods, method) ||
+			!strings.HasPrefix(pattern, "/api/v2/") {
+			return fmt.Errorf("the reached route %q is not \"METHOD /api/v2/pattern\"", route)
+		}
+	}
 	return nil
+}
+
+var routeMethods = []string{http.MethodGet, http.MethodPost, http.MethodPut, http.MethodPatch, http.MethodDelete}
+
+// Reached answers the routes of the administration surface that a tool of the
+// catalogue reaches, each "METHOD pattern", with the names of the tools.
+func (t *Tools) Reached() map[string][]string {
+	reached := map[string][]string{}
+	if t == nil {
+		return reached
+	}
+	for _, name := range t.names {
+		for _, route := range t.byName[name].Reaches {
+			reached[route] = append(reached[route], name)
+		}
+	}
+	return reached
 }
 
 func objectSchema(raw json.RawMessage) bool {

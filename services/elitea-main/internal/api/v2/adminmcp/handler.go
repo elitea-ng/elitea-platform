@@ -37,6 +37,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/libs/go/faults"
 	"github.com/elitea-ng/elitea-platform/libs/go/faults/httperr"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/accesssignal"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agenticadmin/reads"
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/mcpwire"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/audit"
@@ -96,7 +97,13 @@ type Config struct {
 	ClientVersion func(http.Handler) http.Handler
 	Clients       Clients
 	Tools         *Tools
-	Audit         audit.Recorder
+	// Reads is the read catalogue, which decides whether a resource backed by
+	// one of its views is listed. Nil lists such a resource by its tool alone.
+	Reads *reads.Catalogue
+	// ProductName answers the product name of the deployment's brand, for the
+	// text of a resource or a prompt. Nil, or empty, is DefaultProductName.
+	ProductName func(ctx context.Context) string
+	Audit       audit.Recorder
 	// ToolAccess says whether a person may be offered any tool: false lists
 	// none. Nil lists by scope alone. Each call is still decided by the step
 	// runner, so this only keeps a client from offering the person tools that
@@ -382,7 +389,7 @@ func (h *Handler) dispatch(w http.ResponseWriter, r *http.Request, user auth.Use
 	case method == "server/discover" && stateless:
 		mcpwire.Write(w, http.StatusOK, c.resultOfType("complete", map[string]any{
 			"supportedVersions": SupportedVersions,
-			"capabilities":      map[string]any{"tools": map[string]any{}},
+			"capabilities":      serverCapabilities(),
 			"instructions":      instructions,
 			"_meta":             map[string]any{metaServerInfo: h.serverInfo()},
 			"cacheScope":        "private",
@@ -391,20 +398,32 @@ func (h *Handler) dispatch(w http.ResponseWriter, r *http.Request, user auth.Use
 	case method == "initialize" && !stateless:
 		mcpwire.Write(w, http.StatusOK, c.result(map[string]any{
 			"protocolVersion": c.version,
-			"capabilities":    map[string]any{"tools": map[string]any{}},
+			"capabilities":    serverCapabilities(),
 			"serverInfo":      h.serverInfo(),
 			"instructions":    instructions,
 		}))
 	case method == "ping" && !stateless:
 		mcpwire.Write(w, http.StatusOK, c.result(map[string]any{}))
 	case method == "tools/list":
-		scopes := user.CredentialScopes
-		if h.cfg.ToolAccess != nil && !h.cfg.ToolAccess(r.Context(), user) {
-			scopes = nil
-		}
 		mcpwire.Write(w, http.StatusOK, c.result(map[string]any{
-			"tools": h.cfg.Tools.visible(scopes), "cacheScope": "private", "ttlMs": listTTLMillis,
+			"tools": h.cfg.Tools.visible(h.listScopes(r.Context(), user)), "cacheScope": "private", "ttlMs": listTTLMillis,
 		}))
+	case method == "resources/list":
+		mcpwire.Write(w, http.StatusOK, c.result(map[string]any{
+			"resources": h.listResources(h.listScopes(r.Context(), user)), "cacheScope": "private", "ttlMs": listTTLMillis,
+		}))
+	case method == "resources/templates/list":
+		mcpwire.Write(w, http.StatusOK, c.result(map[string]any{
+			"resourceTemplates": []any{}, "cacheScope": "private", "ttlMs": listTTLMillis,
+		}))
+	case method == "resources/read":
+		h.readResource(w, r, user, c)
+	case method == "prompts/list":
+		mcpwire.Write(w, http.StatusOK, c.result(map[string]any{
+			"prompts": h.listPrompts(h.listScopes(r.Context(), user)), "cacheScope": "private", "ttlMs": listTTLMillis,
+		}))
+	case method == "prompts/get":
+		h.getPrompt(w, r, user, c)
 	case method == "tools/call":
 		h.callTool(w, r, user, c)
 	default:
@@ -416,6 +435,12 @@ func (h *Handler) dispatch(w http.ResponseWriter, r *http.Request, user auth.Use
 			status: status, code: mcpwire.CodeMethodNotFound, fault: faults.AdminMcpMethodUnknown,
 		})
 	}
+}
+
+// serverCapabilities are the features the endpoint serves: tools, resources
+// and prompts. None of them lists changes by itself, so none declares it.
+func serverCapabilities() map[string]any {
+	return map[string]any{"tools": map[string]any{}, "resources": map[string]any{}, "prompts": map[string]any{}}
 }
 
 // listTTLMillis is how long a client may keep the tool list: the scopes and the
@@ -465,9 +490,8 @@ func (h *Handler) callTool(w http.ResponseWriter, r *http.Request, user auth.Use
 	encoded, encodeErr := json.Marshal(content)
 	if err = errors.Join(err, encodeErr); err != nil {
 		code := faults.AdminMcpToolFailed
-		slog.ErrorContext(r.Context(), "an administration MCP tool failed",
-			"code", string(code), "tool", tool.Name, "err", err, "support_ref", faults.SupportRef(r.Context()))
-		mcpwire.Write(w, http.StatusOK, c.result(toolResult(code.Sentence()+" ("+string(code)+")", nil, true)))
+		logToolFailure(r.Context(), tool.Name, code, err)
+		mcpwire.Write(w, http.StatusOK, c.result(codedFailure(code)))
 		return
 	}
 	mcpwire.Write(w, http.StatusOK, c.result(toolResult(string(encoded), encoded, false)))
@@ -478,6 +502,18 @@ type StepRequired struct{ Step PersonStep }
 
 func (*StepRequired) Error() string { return "adminmcp: the person must take a step first" }
 
+// logToolFailure logs a failure of a tool or a resource. The client gets the
+// registered code only.
+func logToolFailure(ctx context.Context, name string, code faults.Code, err error) {
+	slog.ErrorContext(ctx, "an administration MCP tool failed",
+		"code", string(code), "tool", name, "err", err, "support_ref", faults.SupportRef(ctx))
+}
+
+// toolResult is the result of a tool. The text block is the same JSON as the
+// structured content, never prose: user-controlled text reaches a model only as
+// a string field of a named, bounded structure (ADR-0064 decision 5, "Prompt
+// injection", layer 1). A result with no structured content is the link of a
+// step that waits for the person.
 func toolResult(text string, structured json.RawMessage, failed bool) map[string]any {
 	result := map[string]any{
 		"content": []any{map[string]any{"type": "text", "text": text}},

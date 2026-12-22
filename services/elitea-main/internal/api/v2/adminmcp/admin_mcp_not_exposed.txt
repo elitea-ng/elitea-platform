@@ -1,0 +1,298 @@
+# The surface ratchet of the administration MCP endpoint (ADR-0064, CI test 4).
+#
+# Every route of internal/adminaccess/administration_surface.txt is either
+# reached by a tool of the catalogue (Tools.Reached, derived from the tools) or
+# listed here with the reason no tool reaches it. A route that joins the surface
+# fails TestEveryAdministrationRouteIsReachedOrDecided until it has a tool or a
+# line here, so a new admin route cannot land without a decision. A route that a
+# tool starts to reach must leave this file (TestNoListedRouteIsReached).
+#
+# One line per route, in the order of the surface file:
+#
+#   METHOD pattern | category | reason
+#
+# The reason is about that route alone. The category is one of a closed set
+# (the test names them) and a few are checked against the sources of truth:
+#
+#   no_contract_operation  the route has no operation in v2.yaml, so no output
+#                          schema exists to build a view from (checked)
+#   read_pending           a read that is in the contract and has no view yet
+#                          (checked: the operation exists)
+#   read_excluded          a stream, a file download or the gateway request log
+#   plan_pending           a change that a write tool of the ADR names; the
+#                          tool does not exist yet, and the line goes when it does
+#   write_console          a change that no tool of the first set plans: a person
+#                          makes it in the console
+#   console_only           an entry marked console_only (checked against the
+#                          action table): role assignment, identity trust, group
+#                          to role bindings
+#   role_matrix            an edit or editor feed of the role matrix
+#   sealed_credentials     break-glass sealed credentials
+#   token_scopes           tokens and their scopes: reading, minting, rotating
+#   secrets                a secret value or a credential set
+#   config_sections        the Configuration sections, among them
+#                          agentic_administration and break_glass
+#   reidentification       re-identification of a security signal
+#   evidence_resolve       resolving an evidence reference
+#   personal_data_export   a bulk export of personal data
+#   export_destinations    the destinations of the audit export
+#
+# The text of a reason never names a person, a customer or a value.
+DELETE /api/v2/admin/agent_identities/{id}/toolkits/{toolkitID} | write_console | Removes one toolkit from an agent identity binding, which narrows or breaks what the agent identity may call; the first plan tools do not cover agent identity bindings, so a person does it in the console
+DELETE /api/v2/admin/audit_export/sinks/{sink_id} | write_console | Deletes a SIEM export sink and with it the delivery of the audit trail to that destination; the route is refused under elevation and no plan tool owns export sinks
+DELETE /api/v2/admin/branding/administration | plan_pending | Resets the brand pack's database layer to the file defaults, a dangerous change the plan_branding_and_email tool will plan with a reason; no write tool exists yet
+DELETE /api/v2/admin/gateway/default_model | plan_pending | Clears the default model of the gateway; it is the optional default-model step of plan_add_llm_provider, which does not exist yet
+DELETE /api/v2/admin/gateway/governance/{id} | write_console | Deletes one gateway governance rule, and for a guardrail rule the action table says token: never, so no agent token may change it; the console is the only way
+DELETE /api/v2/admin/gateway/models/{id} | plan_pending | Removes one model from the gateway catalogue; the model list is a step of plan_add_llm_provider, which does not exist yet
+DELETE /api/v2/admin/gateway/platform_models/{configID} | plan_pending | Removes a platform model entry (dangerous, since agents may still name it); part of plan_add_llm_provider's model steps, not built yet
+DELETE /api/v2/admin/gateway/providers/{configID} | plan_pending | Deletes a global provider with its endpoint and credential slot (dangerous); the provider lifecycle belongs to plan_add_llm_provider, not built yet
+DELETE /api/v2/admin/identity_providers/administration/{key} | console_only | Removes a sign-in identity provider: a change of identity trust, marked console_only and sealed against elevation, so no plan applies it from a client
+DELETE /api/v2/admin/mandate_attachments/index_schedules/{projectID}/{toolkitID}/{indexName} | write_console | Detaches a mandate from one index schedule of a project toolkit; mandates have no plan tool in the first set
+DELETE /api/v2/admin/mandate_attachments/pipeline_schedules/{projectID}/{versionID} | write_console | Detaches a mandate from the schedule of one pipeline version; mandates have no plan tool in the first set
+DELETE /api/v2/admin/mandate_attachments/pipeline_triggers/{projectID}/{versionID} | write_console | Detaches a mandate from the trigger of one pipeline version; mandates have no plan tool in the first set
+DELETE /api/v2/admin/mcp_prebuilt_servers/administration/{key} | plan_pending | Removes a pre-built MCP server from the catalogue of allowed servers; the allow-list is what plan_toolkit_access will plan, and it does not exist yet
+DELETE /api/v2/admin/modes/administration | console_only | Removes a person from an administration role: the assignment and removal of administrator roles is console_only and token: never
+DELETE /api/v2/admin/native_clients/administration/{clientID} | write_console | Deletes a registered native or MCP client, which ends its sign-ins; no plan tool registers or removes clients, and the client list decides who may connect
+DELETE /api/v2/admin/native_devices/administration/{deviceID} | write_console | Revokes one signed-in device or agent session of a person; flagged for the elevation review, and device revocation has no plan tool
+DELETE /api/v2/admin/retention/policies/{dataClass}/projects/{projectID} | write_console | Removes a project's retention override; shortening retention is critical with token: never, so no client applies it
+DELETE /api/v2/admin/roles/{scope}/{mode} | role_matrix | Deletes a role definition: an edit of the role matrix, which no tool does in any phase
+DELETE /api/v2/admin/scim_clients/administration/{id} | console_only | Deletes a SCIM provisioning client, which changes who the deployment trusts to create accounts; identity trust is console_only
+DELETE /api/v2/admin/scim_group_bindings/administration/{id} | console_only | Removes the binding of an identity group to a role; group-to-role bindings are console_only, critical and refused under elevation
+DELETE /api/v2/admin/security_signal_routes/{route_id} | write_console | Deletes a notification route of security signals, which can silence an alert path; refused under elevation and no tool changes signal routing
+DELETE /api/v2/admin/toolkit_types/administration/{type}/projects/{projectID} | plan_pending | Withdraws a toolkit type from one project; toolkit access is what plan_toolkit_access will plan, not built yet
+DELETE /api/v2/admin/users/administration/{projectID} | plan_pending | Removes a member from a project in administration mode; membership is a step of plan_onboard_team, not built yet
+DELETE /api/v2/admin/users/{mode}/{projectID} | plan_pending | Removes a member from a project through the mode route; the same membership step of plan_onboard_team, not built yet
+DELETE /api/v2/admin/web-providers/{provider} | write_console | Removes a web search provider and its stored key; critical with token: never in the action table, so no agent token may apply it
+DELETE /api/v2/configurations/configuration/{mode}/{projectID}/{configID} | write_console | Deletes a project configuration entry (a credential set) in a given mode; sealed project credentials are changed in the console only
+DELETE /api/v2/configurations/configuration/{projectID}/{configID} | write_console | Deletes a project configuration entry on the short route; the same credential set, changed in the console only
+DELETE /api/v2/elitea_core/project_budget/administration/{projectID}/budget | plan_pending | Removes a project's budget; budgets are the plan_set_budget tool, not built yet
+DELETE /api/v2/elitea_core/register_descriptor/{projectID} | write_console | Removes a service descriptor registration of a project's provider hub; no plan tool registers descriptors
+DELETE /api/v2/elitea_core/user_budget/administration/{projectID}/user_budget/{userID} | plan_pending | Removes one person's budget inside a project; user budgets are part of plan_set_budget, not built yet
+DELETE /api/v2/projects/project/{mode}/{projectID} | write_console | Deletes a project with everything in it: critical with token: never, so it is only done in the console
+DELETE /api/v2/secrets/secret/{mode}/{projectID}/{name} | secrets | Deletes a stored secret by name; secrets are changed through the secret slot page, never through a tool, and a delete would also hide the value from review
+GET /api/v2/admin/access/legacy_permissions | read_pending | Lists the custom roles that still hold a legacy permission, a feed for the role repair screen; it is in the contract but belongs to the repair action, which no tool offers, so it has no view in the first catalogue
+GET /api/v2/admin/access/sealed_credentials | sealed_credentials | Lists the sealed break-glass credentials (metadata only); the entry is token: never and elevation: deny, and no tool touches sealed credentials in any phase
+GET /api/v2/admin/access/tokens | token_scopes | Lists the personal access tokens that carry administration access, with their scopes; tokens and their scopes are never read or set through a tool
+GET /api/v2/admin/agent_identities | read_pending | Lists agent identity bindings; the agents-and-governance area has no read view in the first catalogue, and binding names are user-controlled text that needs a length-capped view first
+GET /api/v2/admin/agent_registry | read_pending | Lists the agent registry across projects; a cross-project list of user-named agents that needs a capped view before a tool returns it
+GET /api/v2/admin/audit_export/chain_state | export_destinations | Lists the audit export chain breaks of the SIEM export plane; the plane's routes are refused under elevation and its destinations are managed in the console
+GET /api/v2/admin/audit_export/settings | export_destinations | Reads the administrator sink settings of the audit export; the settings name the destinations the trail is sent to, so they are not offered to a client
+GET /api/v2/admin/audit_export/sinks | export_destinations | Lists the audit export sinks, that is the outside destinations of the audit trail; the read catalogue refuses every export route by name
+GET /api/v2/admin/audit_export/sinks/{sink_id} | export_destinations | Reads one audit export sink with its destination and delivery state; an export destination is never offered to a client
+GET /api/v2/admin/background_jobs/administration | read_pending | Lists the platform's background jobs; the platform area has no read view yet, and job names and states have not been reviewed for a view
+GET /api/v2/admin/branding/administration | read_pending | Reads the brand pack's database layer and the effective pack; it is the current-state read of plan_branding_and_email, which will add its view with the tool
+GET /api/v2/admin/branding/package/administration | read_excluded | Downloads the current brand as a zip package, a binary file and not a reviewed JSON view
+GET /api/v2/admin/branding/package/administration/versions | read_pending | Lists the kept branding packages, newest first; it goes with the branding import and restore steps, which have no tool yet
+GET /api/v2/admin/connector_inventory | read_pending | Counts the connectors in use without an approved request; it feeds the connector approval step of plan_toolkit_access, which has no tool yet
+GET /api/v2/admin/connector_requests | read_pending | Lists the connector requests of every project, each with a requester's note; the note is user-controlled text that needs a capped view before a model reads it
+GET /api/v2/admin/connector_requests/{requestID} | no_contract_operation | Reads one connector request and its note; it has no operation in v2.yaml, so there is no schema to build a view from
+GET /api/v2/admin/credential_inventory | read_pending | Lists every credential an agent can use, by reference and kind; it names credentials without a value, but it goes with the credential revoke action, which no tool has
+GET /api/v2/admin/credential_references | read_pending | Lists a project's credential references (names and state, no value); the credential reference lifecycle has no tool yet
+GET /api/v2/admin/credential_references/{id} | read_pending | Reads one credential reference; part of the same lifecycle as the list, and without a tool for the lifecycle it has no view
+GET /api/v2/admin/delegation_review | read_pending | Lists the delegations that await review, per project; a review queue whose actions have no tool
+GET /api/v2/admin/email/administration | no_contract_operation | Reads the e-mail settings, including the SMTP host and the credential slot; the current-state read of plan_branding_and_email, whose view must leave the credential out
+GET /api/v2/admin/entitlements | personal_data_export | Exports who holds which role and governance capability for the whole deployment, one row per person; a bulk export of personal data
+GET /api/v2/admin/entitlements/access_review | personal_data_export | Exports the administration access of a period for an access review, a bulk export of who held what and when
+GET /api/v2/admin/execution_suspensions | read_pending | Lists execution suspensions (the kill switch); the safety area has no read view yet
+GET /api/v2/admin/external_agent_identities | read_pending | Lists external agent identities; part of the agents-and-governance reads that are not in the first catalogue
+GET /api/v2/admin/external_agent_identities/drift | read_pending | Lists open drift findings of external agent identities; reviewed together with the identity list, not in the first catalogue
+GET /api/v2/admin/gateway/budget-alerts | no_contract_operation | The gateway budget alert thresholds are read with plan_set_budget later
+GET /api/v2/admin/gateway/default_model | no_contract_operation | The default model is read by plan_add_llm_provider's current-state step later
+GET /api/v2/admin/gateway/governance | no_contract_operation | Gateway governance rules include guardrail rules, whose view must be reviewed on its own
+GET /api/v2/admin/gateway/logs | read_excluded | The gateway request log, which can hold prompt content; the catalogue never lists it, and a test derives that from the route name
+GET /api/v2/admin/gateway/metered-prices | no_contract_operation | Prices are read next to the models they price
+GET /api/v2/admin/gateway/models | no_contract_operation | The model list of the gateway belongs to the models-and-spend reads
+GET /api/v2/admin/gateway/platform_models | no_contract_operation | The platform model entries belong to the models-and-spend reads
+GET /api/v2/admin/gateway/platform_models/{configID}/default_usage | no_contract_operation | It counts what uses a model as the default, to show before a removal
+GET /api/v2/admin/gateway/providers | no_contract_operation | A provider's endpoint and credential slot need a view that leaves the credential out
+GET /api/v2/admin/gateway/status | no_contract_operation | The gateway health is not a console item of the first views
+GET /api/v2/admin/gateway/usage | no_contract_operation | The usage tables come with the analytics reads
+GET /api/v2/admin/identity_providers/administration | no_contract_operation | Lists the sign-in identity providers with their settings; the identity trust values are console_only to change, and the read has no view until a view can leave the client secret out
+GET /api/v2/admin/legal_holds | read_pending | Lists legal holds; legal hold release is critical with token: never, and the list has no view in the first catalogue
+GET /api/v2/admin/maintenance/{mode} | no_contract_operation | The maintenance window is a platform-area read
+GET /api/v2/admin/mandates | read_pending | Lists mandates of agent identities; the mandates family has no tool and no view in the first catalogue
+GET /api/v2/admin/mcp_prebuilt_servers/administration | no_contract_operation | The allowed MCP servers are read by plan_toolkit_access's current-state step later
+GET /api/v2/admin/microsoft_oauth_apps | read_pending | Lists the registered Microsoft apps, the settings and the Entra checklist; app registrations carry client ids and have no view yet
+GET /api/v2/admin/moderation_statuses/administration | no_contract_operation | The moderation statuses are a platform-area read
+GET /api/v2/admin/native_clients/administration | read_pending | Lists registered native and MCP clients; the client list decides who may connect, and it has no view in the first catalogue
+GET /api/v2/admin/permission_trimming | read_pending | Reports granted permissions against their use across projects, per person; it goes with the permission removal action, which no tool has
+GET /api/v2/admin/permissions/{scope}/{mode} | role_matrix | It is the editor feed of the role matrix, whose edit no tool does; the role_definitions view already shows what each role can do
+GET /api/v2/admin/platform_routines/administration | read_pending | Lists the platform's recurring routines; a platform-area read with no view yet
+GET /api/v2/admin/plugin_config_schemas/{mode} | no_contract_operation | The schemas of the Configuration sections belong to a configuration read view
+GET /api/v2/admin/plugin_config_suggestions/{mode}/{key} | no_contract_operation | The suggestions fill one Configuration form field
+GET /api/v2/admin/plugin_config_values/administration/{plugin} | config_sections | It reads any Configuration section, including agentic_administration and break_glass, which a configuration read tool must never return
+GET /api/v2/admin/project_cloud_executor/administration/{projectID} | no_contract_operation | The cloud executor setting of one project
+GET /api/v2/admin/projects/{mode} | no_contract_operation | The projects list is a projects-area read
+GET /api/v2/admin/retention/policies | read_pending | Lists the retention policy of every data class; the platform-area retention reads are not in the first catalogue
+GET /api/v2/admin/roles/administration/{projectID} | no_contract_operation | The roles of one project in administration mode
+GET /api/v2/admin/roles/{mode}/{projectID} | no_contract_operation | The roles of one project through the mode route
+GET /api/v2/admin/scim_clients/administration | no_contract_operation | SCIM clients are identity trust, and a view must leave the credential prefix out
+GET /api/v2/admin/scim_group_bindings/administration | no_contract_operation | The group-to-role bindings are read with the identity setup tool, plan_sso_setup
+GET /api/v2/admin/scim_group_bindings/administration/administration_roles | no_contract_operation | It lists the administration roles a group may be bound to
+GET /api/v2/admin/scim_group_bindings/administration/project_roles/{projectID} | no_contract_operation | It lists the project roles a group may be bound to
+GET /api/v2/admin/security_signal_responses | read_pending | Lists the security signal responses that restrict a person; the security reads of the first catalogue cover signals and the audit trail, not responses
+GET /api/v2/admin/security_signal_routes | read_pending | Lists the security signal notification routes, which name outside recipients; no view in the first catalogue
+GET /api/v2/admin/security_signal_routes/{route_id} | read_pending | Reads one security signal notification route and its recipient; no view in the first catalogue
+GET /api/v2/admin/security_signal_rules | read_pending | Lists the security signal correlation rules; the rules are tuned in the console and have no view yet
+GET /api/v2/admin/security_signals/client_health | read_pending | Reads the client error report aggregates; not a console item of the first views
+GET /api/v2/admin/security_signals/references/{reference} | evidence_resolve | Resolves a blocked-notice evidence reference in any project, which returns the stored evidence; an evidence resolve is never a tool
+GET /api/v2/admin/security_signals/stream | read_excluded | New security signals as Server-Sent Events; the endpoint opens no stream, and a test derives that the stream is never listed
+GET /api/v2/admin/system_info/{mode} | no_contract_operation | The system information page is a platform-area read
+GET /api/v2/admin/toolkit_types/administration | no_contract_operation | The toolkit type catalogue is read by plan_toolkit_access's current-state step later
+GET /api/v2/admin/user_project_permissions/administration | role_matrix | Reads the permission matrix that personal projects grant; the matrix is edited in the console only, and role_definitions already shows what roles can do
+GET /api/v2/admin/users/administration/{projectID} | no_contract_operation | The members of one project, a personal data read
+GET /api/v2/admin/users/{mode}/{projectID} | no_contract_operation | The members of one project through the mode route, a personal data read
+GET /api/v2/admin/web-providers | no_contract_operation | Web search providers with their stored keys, which a view must leave out
+GET /api/v2/admin/worker_egress/hosts | read_pending | Lists the public hosts runs reached and were refused; the hosts are outside names that need a capped view
+GET /api/v2/auth/permissions/administration | read_pending | Lists the caller's administration-mode permissions; whoami already answers the standing set from the resolver, so no view is needed
+GET /api/v2/configurations/configuration/{mode}/{projectID}/{configID} | secrets | One project configuration entry, which is a credential set
+GET /api/v2/configurations/configuration/{projectID}/{configID} | secrets | The same credential set on the short route
+GET /api/v2/configurations/configurations/{mode}/{projectID} | secrets | The credential sets of a project through the mode route
+GET /api/v2/configurations/configurations/{projectID} | secrets | The credential sets of a project on the short route
+GET /api/v2/elitea_core/admin/administration | no_contract_operation | The administration entry document of the console
+GET /api/v2/elitea_core/admin_published_agents/administration | read_pending | Lists the agents this deployment has published; an agents-and-governance read with no view yet
+GET /api/v2/elitea_core/audit_chain_verify/administration | read_pending | Verifies the audit trail's hash chain, which walks the stored rows and costs a scan; it is not a cheap read and has no view
+GET /api/v2/elitea_core/audit_export/administration | personal_data_export | Exports the filtered Audit Trail rows as a file; a bulk export of personal data, which the audit_trail view pages instead
+GET /api/v2/elitea_core/audit_heatmap/{mode} | no_contract_operation | The audit heat map, a chart feed
+GET /api/v2/elitea_core/audit_trace_heatmap/{mode} | no_contract_operation | The trace heat map, a chart feed
+GET /api/v2/elitea_core/audit_traces/{mode} | no_contract_operation | Per-call traces, whose detail has not been reviewed for what it can hold
+GET /api/v2/elitea_core/project_budget/administration/{projectID}/budget | no_contract_operation | One project's budget, read next to plan_set_budget
+GET /api/v2/elitea_core/project_user_activity/{mode} | no_contract_operation | The activity of the people of a project, a personal data read
+GET /api/v2/elitea_core/user_activity_summary/administration | read_pending | Counts one person's model calls per day across projects, a per-person read with no view in the first catalogue
+GET /api/v2/elitea_core/user_budget/administration/{projectID}/user_budget/{userID} | no_contract_operation | One person's budget inside a project
+GET /api/v2/elitea_core/user_budgets/administration/{projectID} | no_contract_operation | The per-person budgets of a project
+GET /api/v2/secrets/secret/{mode}/{projectID}/{name} | secrets | Reads one secret, including its plaintext value; no tool reads a secret value, ever
+GET /api/v2/secrets/secrets/{mode}/{projectID} | secrets | Lists the secret names of a project; the names are the index of what a project holds, and secrets are handled through the secret slot page only
+GET /api/v2/tracing/status/administration | read_pending | Reads the tracing ingest status and its configuration; a platform-area read with no view yet
+POST /api/v2/admin/access/legacy_permissions/{role}/replace | role_matrix | Replaces the legacy permissions of one custom role with narrow ones: an edit of a role, critical, console_only and refused under elevation
+POST /api/v2/admin/agent_identities | write_console | Proposes an agent identity binding, which names what an agent may act as; bindings have no plan tool in the first set
+POST /api/v2/admin/agent_identities/{id}:approve | write_console | Approves or reactivates an agent identity binding, the grant that lets an agent act; approval stays with a person in the console
+POST /api/v2/admin/agent_identities/{id}:repin | write_console | Re-pins a binding to its version's computed definition digest, which accepts a changed agent definition; a person reviews that change in the console
+POST /api/v2/admin/agent_identities/{id}:revoke | write_console | Revokes an agent identity binding for good; irreversible, and no plan tool owns bindings
+POST /api/v2/admin/agent_identities/{id}:suspend | write_console | Suspends an active agent identity binding; no plan tool owns bindings
+POST /api/v2/admin/audit_export/chain_reanchor | write_console | Re-anchors an audit export chain after a break, which rewrites the point the integrity check starts from; refused under elevation and done by a person
+POST /api/v2/admin/audit_export/sinks | export_destinations | Creates an export sink: a new outside destination for the audit trail, with its delivery credential
+POST /api/v2/admin/audit_export/sinks/{sink_id}/backfill | export_destinations | Re-sends the history of an export sink from a start date, which pushes stored audit rows to the destination again
+POST /api/v2/admin/audit_export/sinks/{sink_id}/dead_letters/redrive | export_destinations | Sends the undelivered events of an export sink again; it moves audit rows to an outside destination
+POST /api/v2/admin/audit_export/sinks/{sink_id}/test | export_destinations | Sends a test event to an export sink, a call to an outside system that planning never makes
+POST /api/v2/admin/auth_users/{mode} | console_only | One route for two actions: deleting users (dangerous, planned later by plan_user_lifecycle) and set_admin_role, which assigns administrator roles and is console_only, so the route is only ever reached through a step that refuses the second
+POST /api/v2/admin/background_jobs/administration/pat_expiry_notices:run | write_console | Runs the personal access token expiry notice job now, which e-mails token owners; no tool starts jobs
+POST /api/v2/admin/background_jobs/administration/security_signal_notifications:run | write_console | Runs the security signal notification job now, which sends alerts to the configured routes; no tool starts jobs
+POST /api/v2/admin/background_jobs/administration/{kind}/{jobID}:cancel | write_console | Stops one running background job; a platform operation with no plan tool
+POST /api/v2/admin/branding/assets/{kind} | write_console | Uploads one brand asset (logo, mark, font) as a file; a tool call carries JSON, not a file upload
+POST /api/v2/admin/branding/package/administration | write_console | Imports a branding package (a zip) with a dry run; a file upload that a tool call cannot carry
+POST /api/v2/admin/branding/package/administration/versions/{digest}/restore | plan_pending | Re-imports a kept branding package; a step of plan_branding_and_email, which does not exist yet
+POST /api/v2/admin/branding/test_email/administration | write_console | Sends one branded test e-mail, a call to an outside system that planning never makes; a person runs it
+POST /api/v2/admin/connector_inventory/requests | write_console | Creates connector requests for the connectors in use, which notifies the approvers; no plan tool creates requests
+POST /api/v2/admin/connector_requests/{requestID}/approve | plan_pending | Approves a connector request, which adds an outside endpoint; it is the answer step of plan_toolkit_access and always needs confirmation, but the tool is not built yet
+POST /api/v2/admin/connector_requests/{requestID}/reject | plan_pending | Rejects a connector request; the other answer step of plan_toolkit_access, not built yet
+POST /api/v2/admin/credential_inventory/revoke | write_console | Revokes a personal access token or a credential use grant (dangerous); revocation of credentials has no plan tool
+POST /api/v2/admin/credential_references | write_console | Creates a staged credential reference, the first step of a secret handled through the secret slot page; a model never carries a secret
+POST /api/v2/admin/credential_references/{id}:activate | write_console | Activates a staged credential reference, which makes the credential usable by agents; approval stays with a person
+POST /api/v2/admin/credential_references/{id}:attach | write_console | Attaches a credential reference to a toolkit, which lets that toolkit use the credential
+POST /api/v2/admin/credential_references/{id}:cancel_rotation | write_console | Cancels the pending rotation of a credential reference's secret; part of the credential lifecycle with no tool
+POST /api/v2/admin/credential_references/{id}:detach | write_console | Detaches a credential reference from a toolkit; part of the credential lifecycle with no tool
+POST /api/v2/admin/credential_references/{id}:retire | write_console | Retires a credential reference for good; part of the credential lifecycle with no tool
+POST /api/v2/admin/credential_references/{id}:rotate | write_console | Rotates the secret of an active credential reference, which stages a new secret value; secrets are entered on the secret slot page only
+POST /api/v2/admin/delegation_review/scan | write_console | Scans the compositions again for delegations that need a grant; starts a scan job, which no tool does
+POST /api/v2/admin/email/test/administration | write_console | Sends a test e-mail through the configured SMTP host, a call to an outside system that planning never makes
+POST /api/v2/admin/evidence_references/administration/resolve | evidence_resolve | Follows an evidence reference of any signal, with a reason, and returns the stored evidence; an evidence resolve is never a tool
+POST /api/v2/admin/execution_suspensions | write_console | Suspends execution of an agent, a project, a toolkit type or the whole platform; the platform scope is dangerous, and the kill switch has no plan tool
+POST /api/v2/admin/execution_suspensions/{suspension_id}:resume | write_console | Resumes a suspension, which lets suspended runs start again; the kill switch has no plan tool
+POST /api/v2/admin/external_agent_identities | write_console | Creates an external agent identity record; external identities have no plan tool
+POST /api/v2/admin/external_agent_identities/{id}:activate | write_console | Activates an external agent identity, which grants it standing; approval stays with a person
+POST /api/v2/admin/external_agent_identities/{id}:provision | write_console | Creates the provider object of an external agent identity, a call to an outside system that planning never makes
+POST /api/v2/admin/external_agent_identities/{id}:resume | write_console | Resumes a suspended external agent identity; external identities have no plan tool
+POST /api/v2/admin/external_agent_identities/{id}:retire | write_console | Retires an external agent identity for good; external identities have no plan tool
+POST /api/v2/admin/external_agent_identities/{id}:suspend | write_console | Suspends an external agent identity; external identities have no plan tool
+POST /api/v2/admin/gateway/governance | write_console | Creates a gateway governance rule; for a guardrail rule the entry is critical with token: never, so it is applied in the console
+POST /api/v2/admin/gateway/governance/validate-cel | write_console | Evaluates a draft expression of a governance rule and stores nothing; it belongs to editing a rule, which is a console task
+POST /api/v2/admin/gateway/platform_models | plan_pending | Adds a platform model entry; one of the model steps of plan_add_llm_provider, which does not exist yet
+POST /api/v2/admin/gateway/providers | plan_pending | Creates a global provider with its endpoint and credential slot (critical, the first step of plan_add_llm_provider); the tool is not built yet
+POST /api/v2/admin/gateway/providers/{configID}/check | write_console | Checks a provider by calling it with its credential, a credentialed probe that planning never makes; a person runs it
+POST /api/v2/admin/gateway/providers/{configID}/models | plan_pending | Registers the models of one provider in the catalogue; a model step of plan_add_llm_provider, not built yet
+POST /api/v2/admin/gateway/providers/{configID}/revalidate | write_console | Revalidates a provider's credential against the provider, a credentialed probe that planning never makes
+POST /api/v2/admin/identity_providers/administration/{key}/rebind | console_only | Rebinds an identity provider key, a repair of identity trust: console_only, critical, sealed against elevation
+POST /api/v2/admin/invites_bulk/administration | plan_pending | Adds many users to many projects with one role (dangerous, access-granting); the bulk form of plan_onboard_team's invite step, not built yet
+POST /api/v2/admin/legal_holds | write_console | Places a legal hold, which freezes deletion of matching data; legal holds have no plan tool
+POST /api/v2/admin/legal_holds/{id}/release | write_console | Releases a legal hold, which lets held data be deleted; critical, token: never and refused under elevation
+POST /api/v2/admin/mandates | write_console | Issues a mandate, which lets an agent identity act on a person's behalf; mandates have no plan tool in the first set
+POST /api/v2/admin/mandates/{id}:approve | write_console | Approves or reactivates a mandate, the grant itself; approval stays with a person
+POST /api/v2/admin/mandates/{id}:revoke | write_console | Revokes a mandate for good; mandates have no plan tool in the first set
+POST /api/v2/admin/mandates/{id}:suspend | write_console | Suspends an active mandate; mandates have no plan tool in the first set
+POST /api/v2/admin/microsoft_oauth_apps | write_console | Registers a Microsoft app, which carries a client id and secret reference; app registration has no plan tool
+POST /api/v2/admin/microsoft_oauth_apps/{id}/disable | write_console | Disables a registered Microsoft app, which stops sign-ins and connectors that use it
+POST /api/v2/admin/microsoft_oauth_apps/{id}/enable | write_console | Enables a registered Microsoft app; app registration has no plan tool
+POST /api/v2/admin/microsoft_oauth_apps/{id}/test | write_console | Tests a registered Microsoft app against Microsoft, a call to an outside system that planning never makes
+POST /api/v2/admin/modes/administration | console_only | Gives a person one more administration role: the assignment of administrator roles is console_only, critical and token: never
+POST /api/v2/admin/permission_trimming/remove | write_console | Removes one unused permission from the people who hold it; permission removal has no plan tool, and the report that feeds it is not listed either
+POST /api/v2/admin/permissions/{scope}/{mode} | role_matrix | Adds a permission to a role: an edit of the role matrix, critical, console_only and refused under elevation
+POST /api/v2/admin/roles/{scope}/{mode} | role_matrix | Creates a role: an edit of the role matrix, console_only and refused under elevation
+POST /api/v2/admin/scim_clients/administration | console_only | Registers a SCIM provisioning client and returns its bearer secret: identity trust and a minted token, console_only and sealed against elevation
+POST /api/v2/admin/scim_clients/administration/{id}/revoke | write_console | Revokes a SCIM client's token (dangerous); the way back is a new client, which only the console can create
+POST /api/v2/admin/scim_clients/administration/{id}/rotate | token_scopes | Rotates a SCIM client's bearer secret, which mints a new token; minting tokens is never a tool, and the entry is console_only
+POST /api/v2/admin/scim_group_bindings/administration | console_only | Binds an identity group to a role: a binding to an administration role is console_only, critical and refused under elevation
+POST /api/v2/admin/security_signal_responses/{response_id}:end | write_console | Ends a security signal response early, which lifts a restriction placed on a person; flagged for the elevation review and no tool does it
+POST /api/v2/admin/security_signal_routes | write_console | Creates a security signal notification route to an outside recipient; refused under elevation and no tool changes signal routing
+POST /api/v2/admin/security_signal_rules/{rule_id}/reset | write_console | Resets one security signal rule to its code defaults; tuning detection is a console task
+POST /api/v2/admin/security_signal_rules/{rule_id}:dry_run | write_console | Replays a draft of a signal rule over the stored signals; part of tuning detection in the console
+POST /api/v2/admin/security_signals/administration/reidentify | reidentification | Resolves the person behind a pseudonym of a signal, with a stated reason; re-identification is never a tool
+POST /api/v2/admin/security_signals/{signal_id}/actions/{action} | write_console | Runs a response action on one security signal, which can restrict a person; a person decides it in the console
+POST /api/v2/admin/toolkit_types/administration/bulk | plan_pending | Changes several toolkit types at once; the toolkit catalogue is what plan_toolkit_access will plan, not built yet
+POST /api/v2/admin/user_invite/administration | plan_pending | Creates a platform user record for an address, which is an invitation; the invite step of plan_onboard_team, not built yet
+POST /api/v2/admin/users/administration/{projectID} | plan_pending | Adds a member to a project in administration mode; the membership step of plan_onboard_team, not built yet
+POST /api/v2/admin/users/{mode}/{projectID} | plan_pending | Adds a member to a project through the mode route; the same membership step of plan_onboard_team, not built yet
+POST /api/v2/admin/web-providers/{provider}/test | write_console | Tests a web search provider with its stored key, a credentialed probe that planning never makes
+POST /api/v2/configurations/configurations/{mode}/{projectID} | secrets | Creates a project configuration entry (a credential set) in a mode; credential values are entered on the secret slot page only
+POST /api/v2/configurations/configurations/{projectID} | secrets | Creates a project configuration entry on the short route; credential values are entered on the secret slot page only
+POST /api/v2/elitea_core/register_descriptor/{projectID} | write_console | Registers a provider hub descriptor of a project, which adds service endpoints; no plan tool registers descriptors
+POST /api/v2/elitea_core/register_descriptor/{projectID}/activate | write_console | Activates a registered descriptor, which makes its endpoints callable
+POST /api/v2/elitea_core/register_descriptor/{projectID}/deactivate | write_console | Deactivates a registered descriptor; no plan tool manages descriptors
+POST /api/v2/projects/project/{mode} | plan_pending | Creates a project; the first step of plan_onboard_team, not built yet
+POST /api/v2/secrets/hide/{mode}/{projectID}/{name} | secrets | Moves a secret into the hidden secrets of a project; secrets are handled through the secret slot page only
+POST /api/v2/secrets/secret/{mode}/{projectID}/{name} | secrets | Creates one secret value in administration mode; a secret is never typed into a tool call
+PUT /api/v2/admin/agent_identities/{id}/toolkits/{toolkitID} | write_console | Attaches a toolkit to an agent identity binding, which widens what the agent identity may call; bindings have no plan tool
+PUT /api/v2/admin/audit_export/sinks/{sink_id} | export_destinations | Changes an export sink, including where the audit trail is sent; refused under elevation and done in the console
+PUT /api/v2/admin/branding/administration | plan_pending | Writes the brand pack's database layer; the main step of plan_branding_and_email, not built yet
+PUT /api/v2/admin/email/administration | plan_pending | Writes the e-mail settings and the SMTP host, an outside endpoint, so it always needs confirmation; a step of plan_branding_and_email, not built yet
+PUT /api/v2/admin/gateway/budget-alerts | plan_pending | Sets the gateway budget alert thresholds; the alert step of plan_set_budget, not built yet
+PUT /api/v2/admin/gateway/default_model | plan_pending | Sets the default model of the gateway; the optional default-model step of plan_add_llm_provider, not built yet
+PUT /api/v2/admin/gateway/governance/{id} | write_console | Changes one gateway governance rule; for a guardrail rule the entry is critical with token: never
+PUT /api/v2/admin/gateway/metered-prices | plan_pending | Sets the metered prices of models; the price step of plan_add_llm_provider, not built yet
+PUT /api/v2/admin/gateway/models | plan_pending | Replaces the model list of the gateway; a model step of plan_add_llm_provider, not built yet
+PUT /api/v2/admin/gateway/platform_models/{configID} | plan_pending | Changes a platform model entry; a model step of plan_add_llm_provider, not built yet
+PUT /api/v2/admin/gateway/providers/{configID} | plan_pending | Changes a provider's route (critical, token: never) or its settings; the provider step of plan_add_llm_provider, and the critical part needs the console either way
+PUT /api/v2/admin/identity_providers/administration/{key} | console_only | Changes an identity provider: its trust values and its disable switch are console_only and critical, its settings are flagged for review
+PUT /api/v2/admin/maintenance/{mode} | write_console | Sets the maintenance window, which shuts people out of the platform; a platform operation with no plan tool
+PUT /api/v2/admin/mandate_attachments/index_schedules/{projectID}/{toolkitID}/{indexName} | write_console | Attaches a mandate to one index schedule of a project toolkit; mandates have no plan tool
+PUT /api/v2/admin/mandate_attachments/pipeline_schedules/{projectID}/{versionID} | write_console | Attaches a mandate to the schedule of one pipeline version; mandates have no plan tool
+PUT /api/v2/admin/mandate_attachments/pipeline_triggers/{projectID}/{versionID} | write_console | Attaches a mandate to the trigger of one pipeline version; mandates have no plan tool
+PUT /api/v2/admin/mcp_prebuilt_servers/administration/{key} | plan_pending | Adds or changes a pre-built MCP server in the allow-list, an outside endpoint; a step of plan_toolkit_access, not built yet
+PUT /api/v2/admin/microsoft_oauth_apps/settings | write_console | Allows or refuses Custom app mode for Microsoft sign-ins; a sign-in setting with no plan tool
+PUT /api/v2/admin/microsoft_oauth_apps/{id} | write_console | Changes a registered Microsoft app, including its client id and secret reference; app registration has no plan tool
+PUT /api/v2/admin/moderation_status/administration | write_console | Changes the moderation status of a published item; a moderation decision stays with a person
+PUT /api/v2/admin/native_clients/administration/{clientID} | write_console | Changes a registered native or MCP client (enable, disable, redirect addresses); the client list decides who may connect
+PUT /api/v2/admin/permissions/{scope}/{mode} | role_matrix | Replaces the permissions of a role: an edit of the role matrix, critical, console_only and refused under elevation
+PUT /api/v2/admin/platform_routines/administration/{id} | write_console | Switches a recurring routine on or off or changes its schedule; a platform operation with no plan tool
+PUT /api/v2/admin/plugin_config_values/administration/{plugin} | config_sections | Saves one Configuration section: plan_update_configuration_section will reach it for ordinary sections, and must refuse the agentic_administration and break_glass sections, which no tool changes
+PUT /api/v2/admin/project_cloud_executor/administration/{projectID} | write_console | Sets the cloud executor of one project, which decides where its runs execute; flagged for review and no tool owns it
+PUT /api/v2/admin/project_suspend/{mode}/{projectID} | write_console | Suspends or reactivates a whole project; no tool in the first set suspends a project
+PUT /api/v2/admin/retention/policies/{dataClass} | write_console | Sets the retention of a data class; shortening it is critical with token: never, so the route is not reachable by a token for that case
+PUT /api/v2/admin/retention/policies/{dataClass}/projects/{projectID} | write_console | Sets a project's retention override; shortening it is critical with token: never
+PUT /api/v2/admin/roles/{scope}/{mode} | role_matrix | Edits a role definition: an edit of the role matrix, console_only
+PUT /api/v2/admin/scim_group_bindings/administration/{id} | console_only | Changes the role a group is bound to: group-to-role bindings are console_only, critical and refused under elevation
+PUT /api/v2/admin/security_signal_routes/{route_id} | write_console | Replaces one security signal notification route, which can redirect alerts to an outside recipient; refused under elevation
+PUT /api/v2/admin/security_signal_rules/{rule_id} | write_console | Tunes one security signal rule, which can weaken detection; refused under elevation
+PUT /api/v2/admin/security_signals/{signal_id}/review | write_console | Sets the triage state of one security signal; the review decision stays with a person and is flagged for the elevation review
+PUT /api/v2/admin/toolkit_types/administration/{type} | plan_pending | Allows or withdraws a toolkit type for the deployment; a step of plan_toolkit_access, not built yet
+PUT /api/v2/admin/toolkit_types/administration/{type}/projects/{projectID} | plan_pending | Allows a toolkit type for one project; a step of plan_toolkit_access, not built yet
+PUT /api/v2/admin/user_project_permissions/administration | role_matrix | Applies a permission matrix across every personal or team project: critical, console_only and refused under elevation
+PUT /api/v2/admin/user_suspend/{mode}/{userID} | plan_pending | Suspends (dangerous) or reactivates a person; the lifecycle step of plan_user_lifecycle, not built yet
+PUT /api/v2/admin/users/administration/{projectID} | plan_pending | Changes a project member's role in administration mode; the role step of plan_onboard_team, not built yet
+PUT /api/v2/admin/users/{mode}/{projectID} | plan_pending | Changes a project member's role through the mode route; the same role step of plan_onboard_team, not built yet
+PUT /api/v2/admin/web-providers/{provider} | write_console | Sets a web search provider and its key; critical with token: never in the action table, so a client cannot apply it
+PUT /api/v2/configurations/configuration/{mode}/{projectID}/{configID} | secrets | Changes a project configuration entry (a credential set) in a mode; credential values are entered on the secret slot page only
+PUT /api/v2/configurations/configuration/{projectID}/{configID} | secrets | Changes a project configuration entry on the short route; credential values are entered on the secret slot page only
+PUT /api/v2/elitea_core/project_budget/administration/{projectID}/budget | plan_pending | Sets a project's budget; the main step of plan_set_budget, not built yet
+PUT /api/v2/elitea_core/user_budget/administration/{projectID}/user_budget/{userID} | plan_pending | Sets one person's budget inside a project; the user step of plan_set_budget, not built yet
+PUT /api/v2/secrets/secret/{mode}/{projectID}/{name} | secrets | Renames or re-values a secret; a secret value is never carried by a tool call

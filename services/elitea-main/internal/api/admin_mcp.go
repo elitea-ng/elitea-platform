@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -17,6 +18,7 @@ import (
 	nativeapi "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/nativeauth"
 	v2adminconsole "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/adminmcp"
+	v2branding "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/branding"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/audit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/egress"
@@ -70,7 +72,7 @@ func exceptAgentSignIn(middleware func(http.Handler) http.Handler) func(http.Han
 // gate judges the client of an authenticated principal.
 func mountAdminMCP(
 	r chi.Router, cfg RouterConfig, recorder audit.Recorder, clientVersion func(http.Handler) http.Handler,
-	resolver auth.PermissionResolver,
+	resolver auth.PermissionResolver, brand func(context.Context) string,
 ) {
 	resource, _ := nativeauth.NewResources(cfg.PublicOrigin).ByPath(nativeauth.AdminMCPPath)
 	roles := cfg.ConsoleRoles
@@ -137,6 +139,8 @@ func mountAdminMCP(
 		ClientVersion: clientVersion,
 		Clients:       cfg.NativeClients,
 		Tools:         tools,
+		Reads:         catalogue,
+		ProductName:   brand,
 		Audit:         recorder,
 		ToolAccess: func(ctx context.Context, user auth.User) bool {
 			resolution, err := resolver.ResolvePermissions(ctx, user, auth.PermissionModeAdministration, "")
@@ -153,6 +157,23 @@ func mountAdminMCP(
 			r.MethodFunc(method, adminmcp.ProtectedResourceMetadataPath, handler.ServeProtectedResourceMetadata)
 		}
 	})
+}
+
+// brandProductName is the product name of the deployment's brand, for the text
+// the administration MCP endpoint writes (its resources and prompts). A pack
+// that names no product gives "", and the text uses its default.
+func brandProductName(source interface {
+	Current(ctx context.Context) v2branding.Snapshot
+}) func(context.Context) string {
+	return func(ctx context.Context) string {
+		if source == nil {
+			return ""
+		}
+		if snapshot := source.Current(ctx); snapshot.Pack != nil {
+			return strings.TrimSpace(snapshot.Pack.Product.Name)
+		}
+		return ""
+	}
 }
 
 // refusalReader is the audit reader of explain_refusal; a router composed

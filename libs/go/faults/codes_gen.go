@@ -36,6 +36,8 @@ const (
 	AdminMcpPersonalDataExternalOff Code = "admin_mcp.personal_data_external_off"
 	// This view returns personal data, and this client was not granted the personal data scope.
 	AdminMcpPersonalDataScopeMissing Code = "admin_mcp.personal_data_scope_missing"
+	// There is no administration prompt with this name for this client, or its argument is not valid.
+	AdminMcpPromptUnknown Code = "admin_mcp.prompt_unknown"
 	// The client asked for an MCP protocol version this endpoint does not support.
 	AdminMcpProtocolVersionUnsupported Code = "admin_mcp.protocol_version_unsupported"
 	// The record this read names does not exist, or you may not see it.
@@ -46,6 +48,8 @@ const (
 	AdminMcpRefusalNotFound Code = "admin_mcp.refusal_not_found"
 	// The reserved break-glass account cannot be used by an agent.
 	AdminMcpReservedAccount Code = "admin_mcp.reserved_account"
+	// There is no administration resource with this address for this client.
+	AdminMcpResourceUnknown Code = "admin_mcp.resource_unknown"
 	// The sign-in of this client has ended, was revoked, or its client is switched off.
 	AdminMcpSessionEnded Code = "admin_mcp.session_ended"
 	// This credential cannot run an administration step, so it was refused.

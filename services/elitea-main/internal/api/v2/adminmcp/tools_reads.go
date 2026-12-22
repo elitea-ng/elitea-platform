@@ -83,8 +83,13 @@ func ReadTools(deps ReadDeps) []Tool {
 }
 
 func (d ReadDeps) tool(group reads.Tool) Tool {
+	reaches := make([]string, 0, len(group.Views))
+	for _, view := range group.Views {
+		reaches = append(reaches, http.MethodGet+" "+view.Route)
+	}
 	return Tool{
-		Name: group.Name, Title: group.Title, Description: group.Description(),
+		Reaches: reaches,
+		Name:    group.Name, Title: group.Title, Description: group.Description(),
 		InputSchema: group.InputSchema(), OutputSchema: group.OutputSchema(),
 		Annotations: readOnly(), AnyScope: true,
 		Opens: func(granted []string) bool {
