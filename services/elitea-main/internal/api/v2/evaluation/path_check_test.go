@@ -258,3 +258,20 @@ func TestPredictBlockingPathResultIsSkippedNamingWhy(t *testing.T) {
 		}
 	}
 }
+
+// A masked copy holds a mask token where the value was hidden. A rule that asks
+// for the token itself must not pass on it: the check never saw the value.
+func TestPathRequiredMaskTokenNeverMatchesAMaskedValue(t *testing.T) {
+	t.Parallel()
+
+	for _, token := range []string{"[secret]", "[email]", "[phone]", "[card]", "[iban]"} {
+		rule := lookupRule(map[string]any{"value": token})
+		check := CheckPath(rule, []AgentStep{toolStep(1, "lookup", `{"value":"`+token+`"}`)})
+		if check.Passed() {
+			t.Errorf("a rule requiring %s passed on a masked value", token)
+		}
+	}
+	if check := CheckPath(lookupRule(map[string]any{"value": "plain"}), []AgentStep{toolStep(1, "lookup", `{"value":"plain"}`)}); !check.Passed() {
+		t.Errorf("a plain value must still match: %+v", check)
+	}
+}

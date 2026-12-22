@@ -8,6 +8,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal/excerpt/mask"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/apierr"
 )
 
@@ -352,8 +353,21 @@ func subset(expected, actual any) bool {
 		return errA == nil && errB == nil && math.Abs(a-b) < 1e-9
 	case string:
 		have, ok := actual.(string)
-		return ok && have == want
+		return ok && have == want && !carriesMaskToken(want)
 	default:
 		return expected == actual
 	}
+}
+
+// carriesMaskToken reports whether a required value holds one of the tokens a
+// masked value is stored as. The stored copy holds such a token in the place of
+// what masking hid, so a rule that requires the token itself would match a call
+// whose real value the check never saw: it must read as broken, never as held.
+func carriesMaskToken(value string) bool {
+	for _, token := range []string{mask.TokenSecret, mask.TokenEmail, mask.TokenPhone, mask.TokenCard, mask.TokenIBAN} {
+		if strings.Contains(value, token) {
+			return true
+		}
+	}
+	return false
 }
