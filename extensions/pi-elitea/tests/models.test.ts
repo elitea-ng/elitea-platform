@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { getSupportedThinkingLevels } from "@earendil-works/pi-ai";
 import { createExtension } from "../src/extension.ts";
@@ -41,6 +42,20 @@ test("models: the join uses gateway_model_id, then one equal name, and never gue
   assert.equal(catalogueRow([row(), row({ project_id: 1 })], "large"), null, "two rows with the name");
   assert.equal(catalogueRow([row({ gateway_model_id: "vendor/large" })], "large"), null, "the row belongs to another gateway id");
   assert.equal(catalogueRow([row({ name: "vendor/large" })], "large"), null, "a similar name is not the same model");
+  assert.equal(catalogueRow([row({ name: "x", gateway_model_id: "X" }), row()], "large"), null, "the gateway does not serve the row without an id");
+  const old = row();
+  assert.equal(catalogueRow([row({ name: "x" }), old], "large"), old, "an older server states no id: one equal name");
+});
+
+test("models: the join gives each gateway model its own row, on the ids that Main and the gateway test", () => {
+  // Main proves that the catalogue states these ids, the gateway that it lists them.
+  const file = "../../../services/elitea-main/internal/application/configurations/testdata/gateway_model_ids.json";
+  const ids = JSON.parse(readFileSync(new URL(file, import.meta.url), "utf8")) as { listed: string[]; catalogue: Array<{ scope: string; name: string; gateway_model_id: string }> };
+  const rows = ids.catalogue.map(({ scope, name, gateway_model_id }) => row({ name, scope, ...(gateway_model_id ? { gateway_model_id } : {}) }));
+  const joined = ids.listed.map((id) => [id, catalogueRow(rows, id)?.gateway_model_id ?? null]);
+  const stated = new Set(ids.catalogue.map((item) => item.gateway_model_id).filter((id) => id !== ""));
+  assert.deepEqual(joined, ids.listed.map((id) => [id, stated.has(id) ? id : null]));
+  assert.equal(joined.filter(([, id]) => id !== null).length, stated.size, "every stated id is used");
 });
 
 test("models: /thinking offers what the model accepts", () => {

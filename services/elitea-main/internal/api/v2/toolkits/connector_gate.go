@@ -24,6 +24,7 @@ import (
 	"strings"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/connectorapproval"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/toolkitexport"
 )
 
 // WithConnectorGate supplies the connector catalogue gate. Nil is the open
@@ -88,6 +89,14 @@ func (h *Handler) catalogueFilter(ctx context.Context, surface, projectID string
 func (h *Handler) refuseUnapprovedConnector(
 	w http.ResponseWriter, r *http.Request, surface, projectID, toolkitType string, settings map[string]any,
 ) bool {
+	return h.refuseUnapprovedTarget(w, r, surface, projectID, toolkitType, settings, false)
+}
+
+// refuseUnapprovedTarget is refuseUnapprovedConnector. storedAddress is an
+// address the caller did not send: the refusal names it as a form shows it.
+func (h *Handler) refuseUnapprovedTarget(
+	w http.ResponseWriter, r *http.Request, surface, projectID, toolkitType string, settings map[string]any, storedAddress bool,
+) bool {
 	if h == nil || h.connectors == nil || strings.TrimSpace(toolkitType) == "" {
 		return false
 	}
@@ -107,6 +116,9 @@ func (h *Handler) refuseUnapprovedConnector(
 	slog.WarnContext(r.Context(), "connector catalogue: refused an unapproved connector",
 		"surface", surface, "project_id", projectID, "toolkit_type", toolkitType,
 		"target_kind", string(decision.Kind))
+	if storedAddress {
+		decision.Target = toolkitexport.ShownAddress(decision.Target)
+	}
 	refusal := connectorapproval.NotApproved(decision)
 	writeJSON(w, refusal.Status(), refusal.Body())
 	return true
@@ -118,7 +130,7 @@ func (h *Handler) refuseUnapprovedConnector(
 // type at all the update fails on its own (the row is missing).
 func (h *Handler) refuseUnapprovedUpdate(
 	w http.ResponseWriter, r *http.Request, projectID, toolkitID, bodyType string,
-	bodySettings map[string]any, hasSettings bool,
+	bodySettings map[string]any, hasSettings, storedAddress bool,
 ) bool {
 	if h == nil || h.connectors == nil {
 		return false
@@ -131,7 +143,7 @@ func (h *Handler) refuseUnapprovedUpdate(
 				toolkitType, _ = stored["type"].(string)
 			}
 			if !hasSettings {
-				settings, _ = stored["settings"].(map[string]any)
+				settings = settingsOf(stored)
 			}
 		}
 	}
@@ -139,5 +151,5 @@ func (h *Handler) refuseUnapprovedUpdate(
 		// Nothing to judge: the update itself fails on the missing row.
 		return false
 	}
-	return h.refuseUnapprovedConnector(w, r, "update_toolkit", projectID, toolkitType, settings)
+	return h.refuseUnapprovedTarget(w, r, "update_toolkit", projectID, toolkitType, settings, storedAddress || !hasSettings)
 }

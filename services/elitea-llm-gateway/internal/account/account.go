@@ -689,7 +689,7 @@ func (a *EliteaAccount) GetKeysForProvider(ctx context.Context, provider schemas
 	// every admitted row. It runs only after every guard above, so a refused
 	// row is never sent. The plaintext goes only into bifrost's in-memory
 	// schemas.Key.
-	resolved, err := a.resolveSecrets(ctx, admitted)
+	resolved, err := a.resolveSecrets(ctx, projectID, provider, admitted)
 	if err != nil {
 		return nil, err
 	}

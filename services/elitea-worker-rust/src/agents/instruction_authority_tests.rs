@@ -554,3 +554,87 @@ async fn compaction_keeps_original_skill_and_project_revisions_after_source_edit
     assert!(fresh.contains("orange"));
     assert!(!fresh.contains("use teal"));
 }
+
+/// A resumed turn offers both instruction tools even when it holds nothing for
+/// them, so "nothing here" is an expected answer: no `error`, which every
+/// client shows as a failed step (#4103).
+#[tokio::test]
+async fn instructions_that_do_not_exist_are_answered_without_an_error() {
+    let plan = InstructionPlan::fixture("run-1", true, &[], &[])
+        .unwrap()
+        .with_orchestrator_skills(true);
+    let sessions = Arc::new(InMemorySessionService::new());
+    sessions
+        .create(CreateRequest {
+            app_name: "test".to_owned(),
+            user_id: "user".to_owned(),
+            session_id: Some("session".to_owned()),
+            state: std::collections::HashMap::default(),
+        })
+        .await
+        .unwrap();
+    let model = Arc::new(RecordingModel {
+        requests: Mutex::new(Vec::new()),
+        load: true,
+        load_context: true,
+        pause: false,
+    });
+    let events = run(&plan, sessions, model).await;
+    let answers: Vec<Value> = events
+        .iter()
+        .filter_map(|event| event.llm_response.content.as_ref())
+        .flat_map(|content| &content.parts)
+        .filter_map(|part| match part {
+            Part::FunctionResponse {
+                function_response, ..
+            } => Some(function_response.response.clone()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(answers.len(), 2, "{answers:?}");
+    for answer in &answers {
+        assert_eq!(answer["status"], "not_found", "{answer}");
+        assert!(answer.get("error").is_none(), "{answer}");
+        assert!(
+            answer["message"]
+                .as_str()
+                .is_some_and(|text| text.contains("Continue without it"))
+        );
+    }
+}
+
+/// #4091: a skill that Main sends as invoked (pinned, or called as `~first`)
+/// is an active instruction of the first model request. The model does not
+/// have to load it, so no step shows it.
+#[tokio::test]
+async fn an_invoked_skill_is_in_the_first_model_request() {
+    let text = "Start each answer with FIRST-SKILL.";
+    let mut request = crate::agents::assembly_tests::ordinary_request(
+        crate::agents::request::AgentExecutionKind::Adhoc,
+    );
+    let mut first = skill(text);
+    first["name"] = json!("first");
+    request.payload.invoked_skills = vec![first];
+    let plan = InstructionPlan::admit(&request).unwrap();
+    let sessions = Arc::new(InMemorySessionService::new());
+    sessions
+        .create(CreateRequest {
+            app_name: "test".to_owned(),
+            user_id: "user".to_owned(),
+            session_id: Some("session".to_owned()),
+            state: std::collections::HashMap::default(),
+        })
+        .await
+        .unwrap();
+    let model = Arc::new(RecordingModel {
+        requests: Mutex::new(Vec::new()),
+        load: false,
+        load_context: false,
+        pause: false,
+    });
+    run(&plan, sessions, model.clone()).await;
+    let requests = model.requests.lock().unwrap();
+    let seen = serde_json::to_string(&requests[0].contents).unwrap();
+    assert!(seen.contains("<active_instruction id="), "{seen}");
+    assert_eq!(seen.matches(text).count(), 1, "{seen}");
+}

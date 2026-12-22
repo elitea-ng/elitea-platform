@@ -14,12 +14,15 @@ function renderActions(
   onConversationCreated: OnConversationCreated,
   mentionState: Record<string, unknown> = {},
   messages: readonly ChatMessage[] = [],
+  takeAddressedTo?: UseChatBoxActionsParams['takeAddressedTo'],
 ) {
   return renderHook(() =>
     useChatBoxActions({
+      takeAddressedTo,
       chatInputRef: { current: { reset: vi.fn(), setValue: vi.fn() } },
       data: {
         hasPendingHitlInterrupt: false,
+        setChatHistory: vi.fn(),
         attachments: { state: { attachments: [], onClearAttachments: vi.fn() } },
       } as never,
       state: {
@@ -247,6 +250,19 @@ describe('issue 980: an unchanged save retries rather than rewrites', () => {
     expect(regenerateAnswer.mock.calls[0]?.[1], 'a real edit must carry its new text').toEqual([
       { content: 'a different question', item_type: 'text_message' },
     ]);
+  });
+});
+
+describe('issue 3931: an edited question without an answer keeps its mentions', () => {
+  it('sends the new text to the agents that text names', () => {
+    const sendQuestion = vi.fn().mockResolvedValue({ status: 'started' });
+    const takeAddressedTo = vi.fn((text: string) => (text.includes('#Scribe') ? [42] : []));
+    const question = { id: 'q1', role: 'user', content: 'the question' } as never;
+    const { result } = renderActions(sendQuestion, vi.fn<OnConversationCreated>(), {}, [question], takeAddressedTo);
+
+    act(() => result.current.handleSubmitEditedMessage('q1', [{ content: '#Scribe write a poem', item_type: 'text_message' }]));
+
+    expect(sendQuestion).toHaveBeenCalledWith({ question: '#Scribe write a poem', addressedTo: [42] });
   });
 });
 

@@ -803,3 +803,29 @@ func TestAFailedSectionReadIsNotReportedAsADeletedCredential(t *testing.T) {
 		}
 	}
 }
+
+// Every password field of a provider type is one of globalProviderSecretFields:
+// a new one must join the list, which the edit and the listing read.
+func TestEveryProviderPasswordFieldIsAKnownSecretField(t *testing.T) {
+	handler := NewHandler(nil)
+	found := 0
+	for _, providerType := range handler.admittedGlobalProviderTypes() {
+		properties, _ := handler.configurationDataProperties(providerType)
+		for name, schema := range properties {
+			encoded, err := json.Marshal(schema)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !strings.Contains(string(encoded), `"format":"password"`) {
+				continue
+			}
+			found++
+			if providerSecretField(name) == "" {
+				t.Errorf("%s.%s is not in globalProviderSecretFields", providerType, name)
+			}
+		}
+	}
+	if found == 0 {
+		t.Fatal("no provider type declares a password field")
+	}
+}

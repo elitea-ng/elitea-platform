@@ -2401,6 +2401,129 @@ fn visible_texts(request: &LlmRequest) -> Vec<String> {
         .collect()
 }
 
+/// The one model request that a turn makes, over `sessions`.
+async fn model_request_of(
+    request: &super::request::AgentExecutionRequest,
+    sessions: &Arc<InMemorySessionService>,
+) -> LlmRequest {
+    let profile = OrdinaryNoToolProfile::validate(request)
+        .unwrap_or_else(|error| panic!("the turn must be admitted: {error:?}"));
+    let plan = OrdinaryNativeAgentPlan::from_authorized(
+        request,
+        &profile,
+        &AuthorizedNativeCommandBinding::fixture(),
+        &request.payload.input_attachments,
+    )
+    .expect("native plan");
+    let captured = Arc::new(Mutex::new(Vec::new()));
+    let model = FixtureBoundModel {
+        model: Arc::new(CapturingFinalLlm {
+            requests: Arc::clone(&captured),
+            calls: Arc::new(AtomicUsize::new(0)),
+        }),
+        completed: "The resumed answer is 42.".to_owned(),
+    };
+    let session_service: Arc<dyn SessionService> = sessions.clone();
+    let assembled = assemble_ordinary_native_with_sessions(
+        model,
+        plan,
+        Vec::new(),
+        SensitiveToolCatalog::default(),
+        session_service,
+    )
+    .await
+    .expect("assembly");
+    let (mut run, _projector, completion) = assembled.start().expect("run");
+    while run.next_event().await.expect("event").is_some() {}
+    completion.select().await.expect("completion");
+    let mut requests = captured.lock().expect("captured requests");
+    assert_eq!(requests.len(), 1, "exactly one model request per turn");
+    requests.remove(0)
+}
+
+/// #4087: the text of an attached PDF reaches the model in the message it is
+/// attached to, and in a follow-up message without an attachment. The second
+/// turn gets as history exactly what the first one wrote back, in a new
+/// session, so nothing else can carry the text over.
+#[tokio::test]
+async fn a_pdf_reaches_the_model_in_its_own_message_and_in_a_follow_up() {
+    use super::attachment_context::{
+        AttachmentBudget, AttachmentDocument, render_attachment_reads, stored_attachment_texts,
+    };
+    use super::attachments::{
+        AttachmentRead, AttachmentReads, attachment_marks, attachment_writebacks,
+        pending_attachment_reads, resolved_attachment_chunks,
+    };
+    use crate::transport::runtime_context::{AttachmentTextLayout, AttachmentTextUnit};
+    let body = "Launch city: Lisbon. Ref: PDF-4087.";
+    // What Main sends for a PDF: a header that asks for the read, no text.
+    let header = stored_attachment_chunks("report.pdf", "")[..1].to_vec();
+    let pending = pending_attachment_reads(&header);
+    assert_eq!(pending.len(), 1, "the PDF is read before the first request");
+    let mut reads = AttachmentReads::new();
+    reads.insert(
+        pending[0].clone(),
+        AttachmentRead::Document(AttachmentDocument {
+            content: body.to_owned(),
+            layout: AttachmentTextLayout {
+                format: "pdf".to_owned(),
+                unit_count: 1,
+                units: vec![AttachmentTextUnit {
+                    kind: "page".to_owned(),
+                    label: "1".to_owned(),
+                    start: 0,
+                    end: body.len(),
+                    has_text: true,
+                }],
+                low_text_units: Vec::new(),
+                text_bytes: body.len() as u64,
+                complete: true,
+                partial_reason: String::new(),
+            },
+        }),
+    );
+    let written = attachment_writebacks(&header, &stored_attachment_texts(&reads));
+    let rendered = render_attachment_reads(
+        &pending,
+        reads,
+        &attachment_marks(&header),
+        &AttachmentBudget::new(100_000, false, 0),
+        true,
+    );
+
+    let question = "What is the launch city?";
+    let mut first = ordinary_request(AgentExecutionKind::Adhoc);
+    first.payload.chat_history = Vec::new();
+    first.payload.input_attachments = resolved_attachment_chunks(&header, &rendered.texts);
+    first.payload.user_input = UserInput::Text(question.to_owned());
+    let sent = model_request_of(&first, &Arc::new(InMemorySessionService::new())).await;
+    let texts = visible_texts(&sent);
+    assert!(
+        texts.last().is_some_and(|last| last.contains(body)),
+        "{texts:?}"
+    );
+
+    let stored: Vec<Value> = serde_json::from_slice(&written[0].content).expect("stored chunks");
+    let mut content = vec![json!({"type": "text", "text": question})];
+    content.extend(stored);
+    let mut follow_up = ordinary_request(AgentExecutionKind::Adhoc);
+    follow_up.payload.chat_history = vec![
+        json!({"role": "user", "content": content, "additional_kwargs": {}}),
+        json!({"role": "assistant", "content": [{"type": "text", "text": "Lisbon."}], "additional_kwargs": {}}),
+    ];
+    follow_up.payload.input_attachments = Vec::new();
+    follow_up.payload.user_input = UserInput::Text("And the Ref?".to_owned());
+    let sent = model_request_of(&follow_up, &Arc::new(InMemorySessionService::new())).await;
+    let texts = visible_texts(&sent);
+    assert!(
+        texts
+            .last()
+            .is_some_and(|last| last.starts_with("And the Ref?")),
+        "{texts:?}"
+    );
+    assert!(texts.join("\n").contains(body), "{texts:?}");
+}
+
 /// Demo issue 2: the second and third questions in a chat that already holds
 /// a file failed with `INVALID_INPUT`, because main's history projection keeps
 /// the stored header chunk's `elitea_attachment` marker and history admission
@@ -2451,42 +2574,7 @@ async fn follow_up_turns_in_a_chat_with_attachments_are_admitted_and_answered() 
         request.payload.chat_history = history;
         request.payload.input_attachments = attachments;
         request.payload.user_input = UserInput::Text(question.to_owned());
-        let profile = OrdinaryNoToolProfile::validate(&request)
-            .unwrap_or_else(|error| panic!("turn {} must be admitted: {error:?}", turn + 1));
-        let plan = OrdinaryNativeAgentPlan::from_authorized(
-            &request,
-            &profile,
-            &AuthorizedNativeCommandBinding::fixture(),
-            &request.payload.input_attachments,
-        )
-        .expect("native plan");
-        let captured = Arc::new(Mutex::new(Vec::new()));
-        let model = FixtureBoundModel {
-            model: Arc::new(CapturingFinalLlm {
-                requests: Arc::clone(&captured),
-                calls: Arc::new(AtomicUsize::new(0)),
-            }),
-            completed: "The resumed answer is 42.".to_owned(),
-        };
-        let session_service: Arc<dyn SessionService> = sessions.clone();
-        let assembled = assemble_ordinary_native_with_sessions(
-            model,
-            plan,
-            Vec::new(),
-            SensitiveToolCatalog::default(),
-            session_service,
-        )
-        .await
-        .expect("assembly");
-        let (mut run, _projector, completion) = assembled.start().expect("run");
-        while run.next_event().await.expect("event").is_some() {}
-        completion.select().await.expect("completion");
-
-        let requests = captured.lock().expect("captured requests");
-        let [model_request] = requests.as_slice() else {
-            panic!("exactly one model request per turn");
-        };
-        let texts = visible_texts(model_request);
+        let texts = visible_texts(&model_request_of(&request, &sessions).await);
         let all = texts.join("\n");
         assert!(texts.last().is_some_and(|last| last.starts_with(question)));
         // The first file's text stays in front of the model on every turn.

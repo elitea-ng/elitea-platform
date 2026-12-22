@@ -1,12 +1,15 @@
 package account
 
 import (
+	"context"
+	"errors"
 	"testing"
 	"time"
 
 	"github.com/maximhq/bifrost/core/schemas"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/natsconn"
+	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/credentialgrant"
 )
 
 func guardrailCalls(svc *credentialService) int {
@@ -215,5 +218,86 @@ func TestApplyCredentialChange_ModelsEventDropsModelScopedEntries(t *testing.T) 
 	}
 	if got := len(svc.calls()); got != 3 {
 		t.Fatalf("calls = %d, want the project-scoped entry kept", got)
+	}
+}
+
+// An address and a key stay together: an unchanged row is served from the
+// cache, and a changed row is fetched again with no event needed.
+func TestACachedKeyStaysWithTheAddressOfItsRow(t *testing.T) {
+	row := func(address, secret string) *fakeDB {
+		return &fakeDB{rows: [][]any{{"cfg-a", "A", []byte(`{"api_base":"` + address + `","api_key":"{{secret.` + secret + `}}"}`)}}}
+	}
+	svc := &credentialService{keys: map[string]string{"cfg-a": "key-one"}}
+	r := newRemote(t, startCredentialService(t, svc), DefaultCredentialCacheTTL, nil)
+	serve := func(db *fakeDB) (string, string) {
+		t.Helper()
+		keys, err := remoteAccount(t, db, r).GetKeysForProvider(
+			callCtx("7", testGrant(t, 7, time.Now().Add(time.Minute))), schemas.VLLM)
+		if err != nil || len(keys) != 1 || keys[0].VLLMKeyConfig == nil {
+			t.Fatalf("got %d keys, err %v", len(keys), err)
+		}
+		return keys[0].VLLMKeyConfig.URL.GetValue(), keys[0].Value.GetValue()
+	}
+	for range 2 {
+		if address, key := serve(row("http://one.example.test", "a")); address != "http://one.example.test" || key != "key-one" {
+			t.Fatalf("an unchanged row served %q with %q", address, key)
+		}
+	}
+	if got := len(svc.calls()); got != 1 {
+		t.Fatalf("calls = %d, want one for an unchanged row", got)
+	}
+	svc.set(func(s *credentialService) { s.keys["cfg-a"] = "key-two" })
+	if address, key := serve(row("http://two.example.test", "b")); address != "http://two.example.test" || key != "key-two" {
+		t.Fatalf("a changed row served %q with %q", address, key)
+	}
+	batch := func(version string) []CredentialRef {
+		return []CredentialRef{{OwnerProjectID: "7", ConfigurationID: "cfg-a", Version: version}}
+	}
+	scope := credentialgrant.Scope{ProjectID: "7"}
+	if flightKey(scope, batch("1")) == flightKey(scope, batch("2")) {
+		t.Fatal("two versions of a row share one call")
+	}
+}
+
+// changingDB serves the row before a save to the first read and the row after
+// it to every later read.
+type changingDB struct {
+	fakeDB
+	after *fakeDB
+}
+
+func (d *changingDB) Query(ctx context.Context, sql string, args ...any) (pgxRows, error) {
+	if len(d.gotSQL) > 0 {
+		return d.after.Query(ctx, sql, args...)
+	}
+	return d.fakeDB.Query(ctx, sql, args...)
+}
+
+// A row that a save changes during the call is refused once, and the next
+// call reads it again.
+func TestARowChangedDuringTheCallIsReadAgain(t *testing.T) {
+	row := func(address, secret string) fakeDB {
+		return fakeDB{rows: [][]any{{"cfg-a", "A", []byte(`{"api_base":"` + address + `","api_key":"{{secret.` + secret + `}}"}`)}}}
+	}
+	svc := &credentialService{keys: map[string]string{"cfg-a": "key-two"}}
+	r := newRemote(t, startCredentialService(t, svc), DefaultCredentialCacheTTL, nil)
+	after := row("http://two.example.test", "b")
+	a, err := New(Config{
+		DB: &changingDB{fakeDB: row("http://one.example.test", "a"), after: &after}, Resolver: r, ProviderConcurrency: 50,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := func() context.Context { return callCtx("7", testGrant(t, 7, time.Now().Add(time.Minute))) }
+	if keys, err := a.GetKeysForProvider(ctx(), schemas.VLLM); !errors.Is(err, ErrCredentialSecretUnresolved) {
+		t.Fatalf("got %d keys, err %v", len(keys), err)
+	}
+	keys, err := a.GetKeysForProvider(ctx(), schemas.VLLM)
+	if err != nil || len(keys) != 1 || keys[0].VLLMKeyConfig.URL.GetValue() != "http://two.example.test" ||
+		keys[0].Value.GetValue() != "key-two" {
+		t.Fatalf("the next call got %d keys, err %v", len(keys), err)
+	}
+	if got := len(svc.calls()); got != 2 {
+		t.Fatalf("calls = %d, want the refused key not cached", got)
 	}
 }

@@ -82,6 +82,13 @@ const (
 // holdsCredential reports whether a text holds a credential anywhere in it.
 // It reads the whole text, however long.
 func holdsCredential(text string) bool {
+	return holdsCredentialOutsidePath(text) ||
+		!strings.ContainsAny(strings.TrimSpace(text), "\r\n") && urlHoldsCredential(strings.TrimSpace(text))
+}
+
+// holdsCredentialOutsidePath is holdsCredential without the judgement of a
+// URL's path and parameters.
+func holdsCredentialOutsidePath(text string) bool {
 	trimmed := strings.TrimSpace(text)
 	if trimmed == "" {
 		return false
@@ -105,7 +112,7 @@ func holdsCredential(text string) bool {
 			return true
 		}
 	}
-	return urlHoldsCredential(trimmed)
+	return false
 }
 
 func urlUserHoldsCredential(text string) bool {

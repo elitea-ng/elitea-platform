@@ -19,6 +19,8 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/credentialchange"
 	"github.com/go-chi/chi/v5"
+
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/savedvalue"
 )
 
 const (
@@ -645,6 +647,12 @@ func writeCurrentConfigurationMutationServiceError(w http.ResponseWriter, err er
 			writeCurrentConfigurationMutationError(w, http.StatusBadRequest, "Configuration field is immutable", field)
 		case configurationapp.CurrentConfigurationMutationPlatformOnly:
 			writeCurrentConfigurationMutationError(w, http.StatusBadRequest, keylessCredentialPlatformOnlyMessage, field)
+		case configurationapp.CurrentConfigurationMutationReentryRequired:
+			setCurrentConfigurationMutationResponseHeaders(w)
+			writeJSON(w, http.StatusBadRequest, map[string]any{
+				"error": savedvalue.AddressChanged, "field": safeCurrentConfigurationMutationField(field),
+				"code": savedvalue.ReentryCode,
+			})
 		case configurationapp.CurrentConfigurationMutationSharedNotAllowed:
 			writeCurrentConfigurationMutationError(w, http.StatusBadRequest,
 				"shared_config_not_allowed: this configuration type can only be used by its own project", field)

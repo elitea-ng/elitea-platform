@@ -655,7 +655,13 @@ func (h *Handler) rewriteGlobalProviderBody(
 			return nil, false
 		}
 		before := stored.dataCopy()
-		mergeStoredGlobalProviderData(body, stored)
+		kept := mergeStoredGlobalProviderData(body, stored)
+		// A kept key stays with its address (saved_value.go). It is judged
+		// first: a save that writes nothing is no route change to flag.
+		if failure := h.refuseMovedProviderKey(body, stored, before, kept); failure != nil {
+			failure.write(w)
+			return nil, false
+		}
 		// The token rule of the action table (ADR-0059 R1.2b, issue 2993):
 		// an update that changes the endpoint, the credential or the keyless
 		// identity is the critical `route` outcome, one that changes only
@@ -766,11 +772,15 @@ func (h *Handler) readStoredGlobalProvider(w http.ResponseWriter, r *http.Reques
 //
 // A body with no `data` object is left alone: the delegated handler then does
 // not touch the column, and a malformed `data` is its refusal to make.
-func mergeStoredGlobalProviderData(body map[string]any, stored storedGlobalProvider) {
+//
+// It returns the keys it brought back: a key among them keeps its address
+// (refuseMovedProviderKey).
+func mergeStoredGlobalProviderData(body map[string]any, stored storedGlobalProvider) []string {
 	incoming, isObject := body["data"].(map[string]any)
 	if !isObject || !stored.found {
-		return
+		return nil
 	}
+	var kept []string
 	sent := make(map[string]struct{}, len(incoming))
 	for key := range incoming {
 		sent[key] = struct{}{}
@@ -778,9 +788,15 @@ func mergeStoredGlobalProviderData(body map[string]any, stored storedGlobalProvi
 	for key, value := range stored.data {
 		if _, present := incoming[key]; !present {
 			incoming[key] = value
+			kept = append(kept, key)
 		}
 	}
 	dropMergedModeFields(incoming, sent)
+	// api_token is the older name of api_key: a new key replaces both.
+	if _, typed := sent["api_key"]; typed && holdsProviderKey(incoming["api_key"]) && slices.Contains(kept, "api_token") {
+		delete(incoming, "api_token")
+	}
+	return kept
 }
 
 // globalProviderForcedFields are the top-level fields this router sets itself

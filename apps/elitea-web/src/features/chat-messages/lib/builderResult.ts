@@ -47,9 +47,14 @@ function decoded(raw: unknown): unknown {
   return value;
 }
 
-/** The text of an MCP result envelope (`{content: [{type: 'text', text}]}`), if that is what this is. */
+/**
+ * The text of a tool result envelope, if that is what this is. The worker hands
+ * a text-only MCP result on as `{output: "<text>"}` (`call_result_value` in
+ * `mcp_internal.rs`; #3936), an MCP server answers `{content: [{type: 'text', text}]}`.
+ */
 function envelopeText(value: unknown): unknown {
   if (value === null || typeof value !== 'object') return value;
+  if ('output' in value && !('entity_type' in value)) return value.output;
   const content = (value as { content?: unknown }).content;
   if (!Array.isArray(content)) return value;
   const texts = content.flatMap((part: unknown) => {

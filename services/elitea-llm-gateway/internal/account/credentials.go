@@ -33,6 +33,8 @@ type credential struct {
 	// The Fernet vault MUST be read with this id, because a {{secret.NAME}}
 	// reference in a shared row names a secret in the public project's vault.
 	ownerProjectID string
+	// version is CredentialRef.Version.
+	version string
 	// shared is the row's `shared` flag as stored. It is read back so the
 	// public-scope result can be re-verified in Go (defence in depth against a
 	// query that loses its predicate).
@@ -390,6 +392,7 @@ func (a *EliteaAccount) loadCredentialScope(
 			configType:            configType,
 			keyID:                 keyID,
 			ownerProjectID:        scopeProjectID,
+			version:               rowVersion(configType, dataBytes),
 			shared:                shared,
 			name:                  title,
 			apiBase:               d.APIBase,

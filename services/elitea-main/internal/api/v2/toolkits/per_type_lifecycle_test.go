@@ -38,6 +38,7 @@ import (
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/toolkits"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/guardrails"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/toolkitexport"
 )
 
 // lifecycleRepo is a Repository that remembers what the handler asked it to do.
@@ -298,7 +299,7 @@ func schemaValueFixture(property map[string]any) (any, bool) {
 		// A secret field holds a vault reference: plaintext there is sealed
 		// into the vault at save (#2964), and this in-memory repository has
 		// no vault, so a plaintext fixture would test the 503 instead.
-		return "{{secret.0123456789abcdef0123456789abcdef}}", true
+		return "{{secret.autotest_reference}}", true
 	}
 	if enum, ok := property["enum"].([]any); ok && len(enum) > 0 {
 		return enum[0], true
@@ -495,7 +496,12 @@ func TestEveryServedToolkitTypeSurvivesTheInstanceLifecycle(t *testing.T) {
 			if readType, _ := readRow["type"].(string); readType != toolkitType {
 				t.Errorf("read %s answered type %q", toolkitType, readType)
 			}
-			assertSettingsRoundTrip(t, toolkitType, "read", settings, readRow)
+			wantRead := cloneSettings(settings)
+			if _, holds := wantRead["connection_string"]; holds {
+				// Read as a mark, which a save sends back unchanged.
+				wantRead["connection_string"] = toolkitexport.Withheld
+			}
+			assertSettingsRoundTrip(t, toolkitType, "read", wantRead, readRow)
 
 			// ── update: the settings the form re-posts, with one field renamed
 			// so the assertion cannot pass on the stored copy.

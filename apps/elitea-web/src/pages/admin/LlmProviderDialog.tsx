@@ -74,6 +74,8 @@ export interface LlmProviderDialogProps {
   readonly isSaving: boolean;
   /** The server's own words when the last attempt was refused. */
   readonly serverError: string | undefined;
+  /** The field that refusal names (`data.api_key`), when it names one. */
+  readonly serverErrorField?: string | undefined;
   readonly onClose: () => void;
   readonly onSubmit: (draft: LlmProviderDraft) => void;
 }
@@ -104,12 +106,42 @@ function placeholderFor(
   return origin === '' ? undefined : origin;
 }
 
+/** The key of the shown field that the server's refusal names, if any. */
+function refusedFieldKey(
+  serverErrorField: string | undefined,
+  fields: readonly ProviderField[],
+): string | undefined {
+  const key = serverErrorField?.replace(/^data\./, '');
+  return fields.find((field) => field.key === key)?.key;
+}
+
+/** What is wrong with one field: its own shape, or the server's refusal of it. A new secret answers that refusal. */
+function fieldError(
+  field: ProviderField,
+  value: string | undefined,
+  invalidText: string | undefined,
+  refusal: string | undefined,
+): string | undefined {
+  if (invalidText !== undefined) return invalidText;
+  return field.secret && (value ?? '').trim() !== '' ? undefined : refusal;
+}
+
+/** The text under a field that has no error. */
+function fieldHelp(field: ProviderField, editing: boolean): string | undefined {
+  if (!field.secret || !editing) return field.helperText;
+  return t(
+    'pages.admin.llmProviders.field.secretUnchanged',
+    'Leave blank to keep the stored value. It cannot be read back.',
+  );
+}
+
 export function LlmProviderDialog({
   open,
   providerTypes,
   editing,
   isSaving,
   serverError,
+  serverErrorField,
   onClose,
   onSubmit,
 }: LlmProviderDialogProps): ReactNode {
@@ -141,6 +173,9 @@ export function LlmProviderDialog({
   const fields = providerFields(type, authMode);
   const missing = missingProviderFields(type, values, editing !== undefined, editing?.auth_mode);
   const invalid = invalidProviderFields(type, values);
+  const refusedKey = refusedFieldKey(serverErrorField, fields);
+  const errorOf = (field: ProviderField) =>
+    fieldError(field, values[field.key], invalid[field.key], field.key === refusedKey ? serverError : undefined);
   const canSubmit =
     name.trim() !== '' && missing.length === 0 && Object.keys(invalid).length === 0 && !isSaving;
 
@@ -156,7 +191,7 @@ export function LlmProviderDialog({
             specific — a self-referential endpoint, a type the gateway cannot
             dispatch to — and those words are the only ones that say what to
             change. */}
-        {serverError !== undefined ? (
+        {serverError !== undefined && refusedKey === undefined ? (
           <Alert severity="error" data-testid="llm-provider-dialog-error">
             {serverError}
           </Alert>
@@ -259,16 +294,8 @@ export function LlmProviderDialog({
               required={field.required && !(field.secret && editing !== undefined)}
               placeholder={placeholderFor(field, values)}
               slotProps={{ htmlInput: { 'data-testid': `llm-provider-${field.key}` } }}
-              error={invalid[field.key] !== undefined}
-              helperText={
-                invalid[field.key] ??
-                (field.secret && editing !== undefined
-                  ? t(
-                      'pages.admin.llmProviders.field.secretUnchanged',
-                      'Leave blank to keep the stored value. It cannot be read back.',
-                    )
-                  : field.helperText)
-              }
+              error={errorOf(field) !== undefined}
+              helperText={errorOf(field) ?? fieldHelp(field, editing !== undefined)}
             />
           ),
         )}

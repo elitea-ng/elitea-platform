@@ -13,10 +13,11 @@ var CredentialRPCs = []string{"provider_credentials", "guardrail_secret"}
 // CredentialRefusalCodes are the reasons a resolution gave no secret:
 // grant_refused (elitea-main refused the grant, or the call had none),
 // not_found, not_permitted, secret_missing and literal_refused (a per-row
-// answer), and unavailable (the call failed: elitea-main unreachable, an
+// answer), row_changed (a save changed the row while its secret was fetched),
+// and unavailable (the call failed: elitea-main unreachable, an
 // Unimplemented answer from an older elitea-main, a refused client identity).
 var CredentialRefusalCodes = []string{
-	"grant_refused", "not_found", "not_permitted", "secret_missing", "literal_refused", "unavailable",
+	"grant_refused", "not_found", "not_permitted", "secret_missing", "literal_refused", "row_changed", "unavailable",
 }
 
 // CredentialChangeOutcomes are the outcomes of one credential change event
@@ -53,7 +54,7 @@ var (
 	})
 	CredentialRefusals = newFamily(&Family{
 		Name: "gateway_credential_refusals_total", Kind: "counter",
-		Help:   "Provider credential rows and guardrail secrets that did not resolve, by code: grant_refused, not_found, not_permitted, secret_missing, literal_refused, unavailable.",
+		Help:   "Provider credential rows and guardrail secrets that did not resolve, by code: grant_refused, not_found, not_permitted, secret_missing, literal_refused, row_changed, unavailable.",
 		Labels: []Label{{Name: "code", Values: CredentialRefusalCodes, Exhaustive: true}},
 	})
 	LiteralCredentials = newFamily(&Family{

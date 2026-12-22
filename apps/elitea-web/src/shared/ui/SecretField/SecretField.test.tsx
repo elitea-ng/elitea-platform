@@ -50,6 +50,40 @@ describe('SecretField', () => {
       expect(onSave).toHaveBeenCalledTimes(1);
     });
 
+    it('says that a value is saved, and sends only a new one', () => {
+      const onChange = vi.fn();
+      const { getByLabelText, getByText } = renderWithTheme(
+        <SecretField
+          value="{{secret.withheld_on_export}}"
+          onChange={onChange}
+          label="API key"
+          secrets={{ options: [] }}
+        />,
+      );
+      const input = getByLabelText('API key', { exact: false });
+      expect(input).toHaveValue('');
+      expect(getByText('A value is saved. Type a new value to replace it.')).toBeInTheDocument();
+      expect(onChange).not.toHaveBeenCalled();
+      fireEvent.change(input, { target: { value: 'new-value' } });
+      expect(onChange).toHaveBeenCalledWith('new-value');
+    });
+
+    it('keeps a saved value while the person looks at the other entry mode', () => {
+      const onChange = vi.fn();
+      const { getByRole, getByText } = renderWithTheme(
+        <SecretField
+          value="{{secret.withheld_on_export}}"
+          onChange={onChange}
+          label="API key"
+          secrets={{ options: [] }}
+        />,
+      );
+      fireEvent.click(getByRole('button', { name: 'Secret' }));
+      expect(getByText('A value is saved. Type a new value to replace it.')).toBeInTheDocument();
+      fireEvent.click(getByRole('button', { name: 'Password' }));
+      expect(onChange).not.toHaveBeenCalled();
+    });
+
     it('renders the given helperText and error state', () => {
       const { getByText, getByLabelText } = renderWithTheme(
         <SecretField

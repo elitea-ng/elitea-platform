@@ -39,8 +39,11 @@ export async function readCatalogue(client: ApiClient, signal?: AbortSignal): Pr
 export function catalogueRow(items: CatalogueItem[], id: string): CatalogueItem | null {
   const exact = items.filter((item) => item.gateway_model_id === id);
   if (exact.length > 0) return exact.length === 1 ? exact[0] : null;
-  // A row that names its gateway id belongs to that id only.
-  const named = items.filter((item) => asString(item.gateway_model_id) === null && item.name === id);
+  // A server that states the ids leaves one out when the gateway does not serve that row (contract
+  // 1.142). An equal name is then another model. A server that states none is an older one,
+  // or its gateway serves no row of this catalogue; nothing in the answer tells these apart.
+  if (items.some((item) => asString(item.gateway_model_id) !== null)) return null;
+  const named = items.filter((item) => item.name === id);
   return named.length === 1 ? named[0] : null;
 }
 

@@ -28,6 +28,12 @@ Advanced users can switch a toolkit's configuration to **Raw JSON** editing from
 
 A value in a field the toolkit type marks secret is moved into the project vault when you save. Save refuses a toolkit whose type is not in the catalogue (`unknown toolkit type`), and a credential in a field the type does not declare: the error names the field. Enter the credential in a secret field or select a **Credential** instead. See [Credentials in plain text](/deployment/configuration#credentials-in-plain-text).
 
+### Edit a toolkit with saved credentials
+
+The form says when a value is saved, and does not show the value. Raw JSON and the header list show the mark `{{secret.withheld_on_export}}` in its place. Leave the field or the mark as it is to keep the saved value, or type a new one. To remove a saved value in Raw JSON, set it to an empty text; Save refuses settings that leave the field out.
+
+A saved value belongs to the address you entered it for. When you change the address, host, port, certificate check, saved configuration or type of the toolkit, enter the credential values again in the same save.
+
 ## Shared credentials in team projects
 
 If a toolkit uses a shared credential that each team member must supply individually, a **Credential setup required** banner appears on its card until you create the matching private credential. Changing a shared credential can make the toolkit stop working for teammates who have not configured their own — consider the impact before doing so.

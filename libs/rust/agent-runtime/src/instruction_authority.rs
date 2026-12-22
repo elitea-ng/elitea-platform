@@ -46,6 +46,10 @@ const ORIGIN_CATALOGUE: &str = "catalogue";
 /// to find and answers a request a project skill was written for without it.
 const CATALOGUE_HINT: &str = "\nProject skills are available for this turn. Before you answer a request a skill may fit, call list_skills with a few words of the request as its query, and load the skill that fits with load_skill.\n";
 
+/// The `status` of an instruction tool that found nothing to load. Clients read
+/// it to show the step as "not found" instead of "loaded".
+const INSTRUCTION_NOT_FOUND: &str = "not_found";
+
 /// Frozen skill `run_settings` validated at admission.
 /// Only honored from trusted (`!untrusted`) active skills.
 #[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq)]
@@ -1000,6 +1004,21 @@ fn merge_activation_delta(value: &mut Value, previous: Option<Value>) -> adk_cor
 struct InstructionTool {
     kind: &'static str,
 }
+
+impl InstructionTool {
+    /// The answer when the turn holds no such instructions. It is an expected
+    /// answer and not a failure (#4103), so it carries no `error`: a result
+    /// with one is shown and recorded as a failed step.
+    fn nothing_found(&self) -> Value {
+        let message = if self.kind == "skill" {
+            "No skill with this name is available in this turn. Continue without it, or use list_skills if you have it."
+        } else {
+            "This project has no project context for this turn. Continue without it."
+        };
+        json!({"status": INSTRUCTION_NOT_FOUND, "message": message})
+    }
+}
+
 #[async_trait]
 impl Tool for InstructionTool {
     fn name(&self) -> &str {
@@ -1050,7 +1069,7 @@ impl Tool for InstructionTool {
             state.catalog.values().find(|s| s.kind == self.kind)
         };
         let Some(source) = source.cloned() else {
-            return Ok(json!({"error":"instruction_not_found"}));
+            return Ok(self.nothing_found());
         };
         if let Some(refusal) = state.turn_skill_limit_refusal(&source) {
             return Ok(refusal);

@@ -37,6 +37,8 @@ import (
 
 	configurationapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/configurations"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/llmproxy"
+
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/savedvalue"
 )
 
 // checkableConnectionTypes is the set of configuration `type` values this
@@ -472,6 +474,17 @@ func (h *Handler) CheckConnection(w http.ResponseWriter, r *http.Request) {
 	// type may carry the form's own `{{secret.NAME}}` picks, which the
 	// provider cannot authenticate as written (#2095).
 	if configType != llmModelConfigurationType {
+		bound, err := h.savedValueBound(r.Context(), projectID, configType, data)
+		if err != nil {
+			slog.WarnContext(r.Context(), "check_connection: the saved configurations were not read",
+				"project_id", projectID, "type", configType, "err", err)
+		}
+		if !bound {
+			writeJSON(w, http.StatusBadRequest, map[string]any{
+				"success": false, "message": savedvalue.AddressChanged, "code": savedvalue.ReentryCode,
+			})
+			return
+		}
 		resolved, ok := h.resolveUnsavedSecretReferences(r.Context(), projectID, data)
 		if !ok {
 			writeJSON(w, http.StatusBadRequest, map[string]any{"success": false, "message": unsavedSecretUnresolvedMessage})
