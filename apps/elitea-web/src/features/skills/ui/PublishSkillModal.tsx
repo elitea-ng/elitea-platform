@@ -76,6 +76,14 @@ function ValidationReport({ state }: { readonly state: SkillPublishingState }): 
         issues={state.report.critical_issues}
         severity="error"
       />
+      {state.report.critical_issues.some((issue) => issue.field === 'icon') && !state.canSetIcon && (
+        <Alert severity="info" sx={{ mt: 1 }} data-testid="skill-publish-icon-no-permission">
+          {t(
+            'skills.publish.iconNoPermission',
+            'Your role cannot set a skill icon, so you cannot fix this yourself. Ask a project administrator to add an icon to the skill, or to give your role the skill icon permissions, then publish again.',
+          )}
+        </Alert>
+      )}
       <IssueList title={t('skills.publish.warnings', 'Warnings')} issues={state.report.warnings} severity="warning" />
       {!state.report.ai_validation_available && (
         <Typography variant="bodySmall" color="text.secondary" sx={{ display: 'block', mt: 1 }}>

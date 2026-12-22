@@ -355,4 +355,50 @@ describe('PublishSkillModal', () => {
     expect(await screen.findByRole('option', { name: 'Security' })).toBeInTheDocument();
     expect(screen.getByRole('option', { name: 'Development' })).toBeInTheDocument();
   });
+
+  // #4392 follow-up: a role with publish but no icon permission must not be told advice it cannot follow.
+  it.each([
+    ['without the icon permission', new Set([PERMISSIONS.skills.publish]), true],
+    ['with the icon permission', new Set([PERMISSIONS.skills.publish, PERMISSIONS.skills.updateIcon]), false],
+  ])('a missing icon, %s: says who can set it only when the caller cannot', async (_label, permissions, noted) => {
+    const user = userEvent.setup();
+    server.use(
+      http.post(
+        `${BASE}/elitea_core/publish_skill_validate/prompt_lib/:projectId/:skillId/:versionId`,
+        () =>
+          HttpResponse.json(
+            {
+              status: 'FAIL',
+              critical_issues: [{ field: 'icon', issue: 'No custom icon set', fix: 'Add a custom icon before publishing' }],
+              warnings: [],
+              recommendations: [],
+              summary: 'Skill has 1 critical issue(s) that must be fixed before publishing.',
+              ai_validation_available: false,
+            },
+            { status: 422 },
+          ),
+      ),
+    );
+    function Harness() {
+      const state = useSkillPublishing(PROJECT, draftTarget, permissions);
+      return (
+        <>
+          <button type="button" onClick={state.open}>open</button>
+          <PublishSkillModal state={state} />
+        </>
+      );
+    }
+    renderWithProviders(<Harness />);
+    await user.click(screen.getByRole('button', { name: 'open' }));
+    await user.type(screen.getByLabelText('Published version name'), 'v1.0-first');
+    await user.click(screen.getByRole('button', { name: 'Continue' }));
+
+    expect(await screen.findByText(/No custom icon set/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Publish' })).toBeDisabled();
+    if (noted) {
+      expect(screen.getByTestId('skill-publish-icon-no-permission')).toHaveTextContent('Your role cannot set a skill icon');
+    } else {
+      expect(screen.queryByTestId('skill-publish-icon-no-permission')).not.toBeInTheDocument();
+    }
+  });
 });

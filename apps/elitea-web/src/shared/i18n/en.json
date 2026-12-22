@@ -2620,6 +2620,7 @@
   "skills.publish.criticals": "Blocking issues",
   "skills.publish.deterministicOnly": "Deterministic checks only — this deployment runs no AI review before publishing.",
   "skills.publish.explain": "Publishing snapshots this version under a new name and copies it into the public skill catalog.",
+  "skills.publish.iconNoPermission": "Your role cannot set a skill icon, so you cannot fix this yourself. Ask a project administrator to add an icon to the skill, or to give your role the skill icon permissions, then publish again.",
   "skills.publish.title": "Publish skill",
   "skills.publish.validating": "Running the pre-publish checks…",
   "skills.publish.versionName": "Published version name",
