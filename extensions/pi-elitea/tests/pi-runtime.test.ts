@@ -85,3 +85,21 @@ test("runtime: the cached models of one deployment are not used for another", as
     assert.deepEqual(ids(second), []);
   });
 });
+
+test("runtime: the models in memory are not used after the deployment changes, nor after a new sign-in", async () => {
+  await scene(async (s) => {
+    const runtime = await s.start();
+    await runtime.login("elitea", "oauth", interaction);
+    await runtime.refresh({ allowNetwork: true, providers: ["elitea"] });
+    assert.deepEqual(ids(runtime), ["large", "small"]);
+    // Another person signs in: the list of the first one is not theirs.
+    await runtime.login("elitea", "oauth", interaction);
+    assert.deepEqual(ids(runtime), []);
+    await runtime.refresh({ allowNetwork: true, providers: ["elitea"] });
+    assert.deepEqual(ids(runtime), ["large", "small"]);
+    // The old address must not get the token of the new deployment, also when that one does not answer.
+    await s.point("http://127.0.0.1:9");
+    await runtime.refresh({ allowNetwork: true, providers: ["elitea"] });
+    assert.deepEqual(ids(runtime), []);
+  });
+});
