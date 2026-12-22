@@ -91,22 +91,22 @@ test("drift warns when main's entries leave the plan or the budget, and names th
   assert.deepEqual(near.warnings, []);
   assert.equal(near.largest[0], "3.50 a");
   assert.equal(near.overrun, null);
-  const far = drift({ caches: [{ key: "a", ref: "refs/heads/main", size_in_bytes: 9 * G }], entries });
+  const far = drift({ caches: [{ key: "a", ref: "refs/heads/main", size_in_bytes: 10 * G }], entries });
   assert.equal(far.warnings.length, 1);
   assert.match(far.warnings.join("\n"), /update its measured sizes/);
-  assert.match(far.overrun, /over the 8 GiB budget/);
+  assert.match(far.overrun, /over the 9.25 GiB budget/);
 });
 
 test("drift: a plan that matches but a cache over budget is an overrun, and the report sums by key family", () => {
   const G = 1024 ** 3;
   const caches = [
     { key: "v0-rust-worker-rust-test-Linux-x64-a5cc1cd7-62527f11", ref: "refs/heads/main", size_in_bytes: 4.2 * G },
-    { key: "buildkit-blob-1-sha256:aa", ref: "refs/heads/main", size_in_bytes: 2.2 * G },
-    { key: "buildkit-blob-1-sha256:bb", ref: "refs/heads/main", size_in_bytes: 2 * G },
+    { key: "buildkit-blob-1-sha256:aa", ref: "refs/heads/main", size_in_bytes: 2.6 * G },
+    { key: "buildkit-blob-1-sha256:bb", ref: "refs/heads/main", size_in_bytes: 2.6 * G },
   ];
-  const r = drift({ caches, entries: [{ what: "x", gib: 8.2 }] });
+  const r = drift({ caches, entries: [{ what: "x", gib: 9.2 }] });
   assert.deepEqual(r.warnings, []);
-  assert.match(r.overrun, /8\.40 GiB, over the 8 GiB budget/);
+  assert.match(r.overrun, /9\.40 GiB, over the 9.25 GiB budget/);
   assert.equal(r.families[0], "4.200 v0-rust-worker-rust-test-Linux-x64 (1)");
   assert.equal(r.families.length, 3);
 });

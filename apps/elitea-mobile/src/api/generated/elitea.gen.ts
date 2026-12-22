@@ -4,7 +4,7 @@
  * Types derived from services/elitea-main/api/openapi/v2.yaml (this repository), pruned to
  * contract/client-operations.json. scripts/check-generated-client.mjs fails when it is stale.
  *
- * client contract:    1.145
+ * client contract:    1.146
  * operations sha256:  761eda6c8726c8db0bf513d796168902a207af77c75763e760e1fda078ce689f
  */
 export interface paths {
@@ -5609,7 +5609,7 @@ export interface components {
             redirect_uri?: string;
             /** @description The current refresh token (refresh_token grant). */
             refresh_token?: string;
-            /** @description RFC 8707. Required from a client of the kind `mcp`, on both grants: the exact audience the person approved. A client of the kind `app` must not send it. Either mistake is invalid_target. */
+            /** @description RFC 8707. Required from a client of the kind `mcp`, on both grants: the audience the person approved, which is one of the three resources of this deployment, `{origin}/mcp/admin`, `{origin}/app/{project}/mcp` (the numeric project id) and `{origin}/llm`. It is compared in its canonical form (scheme and host in lower case, no default port, no trailing slash, unreserved characters unescaped), so a trailing slash or a different case of the host names the same resource. A URI with a dot segment, an escaped separator, a query, a fragment or user information names none. A refresh keeps the resource of its session: it cannot move to another resource or project. A client of the kind `app` must not send it. Any other value, or one that is not the approved one, is invalid_target. */
             resource?: string;
         };
         /** @description A native token pair. Both tokens are opaque. NOTE(W2): internal/api/nativeauth/token.go:242 (`writeGrant`). */

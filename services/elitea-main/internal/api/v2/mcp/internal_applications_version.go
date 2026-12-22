@@ -24,6 +24,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/projectskills"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/toolenvelope"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/toolrelation"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/apierr"
 )
 
@@ -89,6 +90,12 @@ func (executor *postgresInternalApplicationExecutor) updateVersion(
 	update, problem := parseInternalVersionUpdate(arguments, state)
 	if problem != nil {
 		return *problem, nil
+	}
+	if refused, err := refuseUnknownToolkits(ctx, tx, schema, update.toolLinks); refused != nil || err != nil {
+		if refused != nil {
+			return *refused, err
+		}
+		return internalApplicationExecution{}, err
 	}
 	// FU-244: a kind switch walks the stored composition as the new kind; a
 	// switch to a pipeline first bounds the stored text it will run, as the
@@ -269,6 +276,15 @@ type internalVersionUpdate struct {
 	tags       []any
 	hasVars    bool
 	hasTags    bool
+	toolLinks  []internalToolLink
+}
+
+// internalToolLink is one entry of the `tools` argument: a toolkit of the
+// project to link to the version. selected is the JSON list of tool names the
+// version may use, or nil to leave an existing selection alone.
+type internalToolLink struct {
+	toolkitID int64
+	selected  []byte
 }
 
 func parseInternalVersionUpdate(
@@ -280,7 +296,7 @@ func parseInternalVersionUpdate(
 		"name": true, "agent_type": true, "welcome_message": true,
 		"llm_settings": true, "conversation_starters": true, "variables": true,
 		"tags": true, "meta": true, "pipeline_settings": true, "notes": true,
-		"instructions": true,
+		"instructions": true, "tools": true,
 	}
 	for name := range arguments {
 		if !allowed[name] {
@@ -475,7 +491,14 @@ func parseInternalVersionUpdate(
 		}
 		update.tags, update.hasTags = values, true
 	}
-	if len(update.setClauses) == 0 && !update.hasVars && !update.hasTags {
+	if raw, present := arguments["tools"]; present && raw != nil {
+		links, problem := parseInternalToolLinks(raw)
+		if problem != nil {
+			return internalVersionUpdate{}, problem
+		}
+		update.toolLinks = links
+	}
+	if len(update.setClauses) == 0 && !update.hasVars && !update.hasTags && len(update.toolLinks) == 0 {
 		problem, _ := internalApplicationBadRequest("at least one non-instruction field is required")
 		return internalVersionUpdate{}, &problem
 	}
@@ -508,7 +531,108 @@ func applyInternalVersionUpdate(
 			return err
 		}
 	}
+	for _, link := range update.toolLinks {
+		if err := toolrelation.Attach(ctx, tx, schema, state.id, state.applicationID, toolrelation.EntityType, link.toolkitID, link.selected); err != nil {
+			return err
+		}
+	}
 	return nil
+}
+
+// parseInternalToolLinks reads the `tools` argument. It adds links only; a
+// toolkit named twice is one link, the later selected_tools winning.
+func parseInternalToolLinks(raw any) ([]internalToolLink, *internalApplicationExecution) {
+	invalid := func(message string) ([]internalToolLink, *internalApplicationExecution) {
+		problem, _ := internalApplicationBadRequest(message)
+		return nil, &problem
+	}
+	entries, ok := raw.([]any)
+	if !ok || len(entries) > maxInternalVersionToolLinks {
+		return invalid(fmt.Sprintf("tools must be a list of at most %d entries like {\"toolkit_id\": 12}", maxInternalVersionToolLinks))
+	}
+	var links []internalToolLink
+	position := map[int64]int{}
+	for _, entry := range entries {
+		item, ok := entry.(map[string]any)
+		if !ok {
+			return invalid("each tools entry must be an object like {\"toolkit_id\": 12}; to link another agent use patch_elitea_core_application_relation")
+		}
+		for name := range item {
+			if name != "toolkit_id" && name != "selected_tools" {
+				return invalid("unsupported tools entry field: " + name + "; accepted are toolkit_id and selected_tools")
+			}
+		}
+		id, err := requiredPositiveID(item, "toolkit_id")
+		if err != nil {
+			return invalid("tools entry: " + err.Error())
+		}
+		toolkitID, _ := strconv.ParseInt(id, 10, 64)
+		link := internalToolLink{toolkitID: toolkitID}
+		if rawSelected, present := item["selected_tools"]; present && rawSelected != nil {
+			names, ok := rawSelected.([]any)
+			if !ok {
+				return invalid("selected_tools must be a list of tool names")
+			}
+			for _, name := range names {
+				if text, ok := name.(string); !ok || strings.TrimSpace(text) == "" {
+					return invalid("selected_tools must be a list of non-empty tool names")
+				}
+			}
+			link.selected, _ = json.Marshal(names)
+		}
+		if at, seen := position[toolkitID]; seen {
+			// A later entry that gives no selection keeps the earlier one.
+			if link.selected == nil {
+				link.selected = links[at].selected
+			}
+			links[at] = link
+			continue
+		}
+		position[toolkitID] = len(links)
+		links = append(links, link)
+	}
+	return links, nil
+}
+
+// refuseUnknownToolkits answers a 400 naming every toolkit of the request that
+// is not a toolkit of this project. Nothing has been written when it does.
+func refuseUnknownToolkits(ctx context.Context, tx pgx.Tx, schema string, links []internalToolLink) (*internalApplicationExecution, error) {
+	if len(links) == 0 {
+		return nil, nil
+	}
+	ids := make([]int64, 0, len(links))
+	for _, link := range links {
+		ids = append(ids, link.toolkitID)
+	}
+	rows, err := tx.Query(ctx, fmt.Sprintf(`SELECT id FROM %s.elitea_tools WHERE id = ANY($1) FOR SHARE`, schema), ids)
+	if err != nil {
+		return nil, fmt.Errorf("check toolkits: %w", err)
+	}
+	found := map[int64]bool{}
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			rows.Close()
+			return nil, fmt.Errorf("scan toolkit: %w", err)
+		}
+		found[id] = true
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("read toolkits: %w", err)
+	}
+	var missing []string
+	for _, id := range ids {
+		if !found[id] {
+			missing = append(missing, strconv.FormatInt(id, 10))
+		}
+	}
+	if len(missing) == 0 {
+		return nil, nil
+	}
+	refusal, _ := internalApplicationBadRequest("toolkit " + strings.Join(missing, ", ") +
+		" is not a toolkit of this project, so nothing was changed. Read the toolkits with get_elitea_core_tools.")
+	return &refusal, nil
 }
 
 func lockInternalVersion(

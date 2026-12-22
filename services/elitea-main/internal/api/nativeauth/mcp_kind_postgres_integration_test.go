@@ -44,11 +44,17 @@ func agentStack(t *testing.T, admit *error) *stack {
 	return newStack(t, withFileClients(fileClient(), agentClient()),
 		func(_ *nativeapi.Config, cfg *domain.Config, _ *stackSetup) {
 			cfg.Resources = domain.NewResources(testOrigin)
-			cfg.Admission = domain.ResourceAdmissionFunc(func(context.Context, domain.Querier, domain.Resource, domain.ResourcePerson) error {
-				if admit == nil {
-					return nil
+			// As the composition root admits: the administration endpoint and no
+			// other resource of the table (the project MCP server and the model
+			// endpoint have no admission until they have a resource server).
+			cfg.Admission = domain.ResourceAdmissionFunc(func(_ context.Context, _ domain.Querier, resource domain.Resource, _ domain.ResourcePerson) error {
+				if admit != nil {
+					return *admit
 				}
-				return *admit
+				if resource.Kind != domain.ResourceAdminMCP {
+					return domain.ErrResourceDisabled
+				}
+				return nil
 			})
 		})
 }
@@ -218,8 +224,8 @@ func TestAgentRefreshReuseRevokesWhateverTheResourceSays(t *testing.T) {
 func TestTheTokenEndpointHoldsTheResource(t *testing.T) {
 	s := agentStack(t, nil)
 	userID := s.seedUser("agent-resource@autotest.local")
-	wrong := []string{"-", "", testOrigin, agentResource + "/", testOrigin + "/app/1/mcp", testOrigin + "/llm",
-		"https://other.example.test" + domain.AdminMCPPath}
+	wrong := []string{"-", "", testOrigin, testOrigin + "/app/1/mcp", testOrigin + "/llm",
+		"https://other.example.test" + domain.AdminMCPPath, agentResource + "/../mcp/admin", agentResource + "/extra"}
 
 	code := s.approve(userID, agentClientID, agentRedirect, agentResource, agentScope)
 	for _, resource := range wrong {

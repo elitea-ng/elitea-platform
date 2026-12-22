@@ -13,11 +13,11 @@
 import { Type } from "typebox";
 import { realpath } from "node:fs/promises";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
-import { ApiClient, ApiError, errorText } from "./api.ts";
+import { ApiClient, ApiError, errorText } from "./core/api.ts";
 import { MAX_ARTIFACT_BYTES, checkBucket, contentTypeFor, getArtifact, putArtifact } from "./artifacts.ts";
 import { posix } from "node:path";
-import { controlPathReason, isGlob, matchFiles, resolveSource, type Source } from "./safe-fs.ts";
-import { safeLine } from "./safe-text.ts";
+import { controlPathReason, isGlob, matchFiles, resolveSource, type Source } from "./core/safe-fs.ts";
+import { safeLine } from "./core/safe-text.ts";
 import type { EliteaSession } from "./tools.ts";
 import { getToken } from "./credential.ts";
 
