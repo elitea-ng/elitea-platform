@@ -78,8 +78,8 @@ export function RunLimitNotes(props: { readonly run: EvalRun }): ReactNode {
       {reached !== '' && (
         <Typography variant="bodySmall" sx={warnSx} data-testid={`evaluation-run-limit-${run.id}`}>
           {reached === 'cost'
-            ? t('features.agentEvaluation.runs.costLimitReached', 'Cost limit reached')
-            : t('features.agentEvaluation.runs.tokenLimitReached', 'Token limit reached')}
+            ? t('features.agentEvaluation.runs.costLimitReached', 'Run cost limit reached')
+            : t('features.agentEvaluation.runs.tokenLimitReached', 'Run token limit reached')}
         </Typography>
       )}
       {run.limit_unchecked === 'cost' && (
