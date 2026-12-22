@@ -19,7 +19,7 @@ This page assumes the platform is installed ([Deploy from scratch](/deployment/f
 |---|---|
 | `code.imagePullPolicy` | `IfNotPresent` (default in the chart; works on Autopilot and autoscaling pools) or `Never` (needs the images pre-cached with `sandboxImageWarmup`). |
 | `code.startupTimeoutSeconds` | How long a cold Pod may take to schedule and pull its image: 15 to 600, default 180. It is separate from each job's `timeoutSeconds` and is added to the Pod's deadline. |
-| `code.nodeSelector` | Empty on Autopilot, which picks gVisor nodes through the RuntimeClass. With a selector, the worker keeps refusing an empty one. |
+| `code.nodeSelector` | Empty on Autopilot, which picks gVisor nodes through the RuntimeClass: the chart then sets `allow_empty_node_selector` in each profile. With a selector set, it does not, and the worker's strict check stays on. |
 | `code.tolerations` | Up to 16 entries with `key`, `operator` (`Equal` or `Exists`), `value`, `effect`. All fields are strings: quote `"true"`. The chart rejects other types and unknown fields. |
 | `code.databaseSslMode` | `verify-full` or `verify-ca`, see below. |
 | `code.certManager` | Let cert-manager issue the per-profile server and content client certificates. |

@@ -296,6 +296,8 @@ for bad in \
   '--set sandboxKubernetes.code.databaseSslMode=require' \
   '--set-json sandboxKubernetes.code.tolerations=[{"key":"k","operator":"Equal","value":true}]' \
   '--set-json sandboxKubernetes.code.tolerations=[{"key":"k","operator":"Maybe"}]' \
+  '--set-json sandboxKubernetes.code.tolerations=[{"key":"k","operator":"Exists","value":"v"}]' \
+  '--set-json sandboxKubernetes.code.tolerations=[{"operator":"Equal","value":"v"}]' \
   '--set-json sandboxKubernetes.code.tolerations=[{"key":"k","effect":"Sometimes","value":"v"}]' \
   '--set-json sandboxKubernetes.code.tolerations=[{"key":"k","value":"v","extra":"x"}]' \
   '--set sandboxKubernetes.preparation.enabled=false' \

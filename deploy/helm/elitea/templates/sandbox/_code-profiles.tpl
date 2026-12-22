@@ -29,6 +29,8 @@ and projected into /run/elitea-sandbox alongside the material Secret.
 {{- if not (has $field (list "key" "operator" "value" "effect")) }}{{ fail (printf "sandboxKubernetes.code.tolerations entry has unknown field %q (allowed: key, operator, value, effect)" $field) }}{{ end -}}
 {{- if not (kindIs "string" $v) }}{{ fail (printf "sandboxKubernetes.code.tolerations %s must be a string, not %s (quote values such as \"true\" or \"1\")" $field (kindOf $v)) }}{{ end -}}
 {{- end -}}
+{{- if and (eq (default "Equal" .operator) "Exists") .value }}{{ fail "sandboxKubernetes.code.tolerations: operator Exists must not carry a value" }}{{ end -}}
+{{- if and (eq (default "Equal" .operator) "Equal") (not .key) }}{{ fail "sandboxKubernetes.code.tolerations: operator Equal needs a key" }}{{ end -}}
 {{- if and .operator (not (has .operator (list "Equal" "Exists"))) }}{{ fail (printf "sandboxKubernetes.code.tolerations operator must be Equal or Exists, not %q" .operator) }}{{ end -}}
 {{- if and .effect (not (has .effect (list "NoSchedule" "PreferNoSchedule" "NoExecute"))) }}{{ fail (printf "sandboxKubernetes.code.tolerations effect must be NoSchedule, PreferNoSchedule or NoExecute, not %q" .effect) }}{{ end -}}
 {{- end -}}
