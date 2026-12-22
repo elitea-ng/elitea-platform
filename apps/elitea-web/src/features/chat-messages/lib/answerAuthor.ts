@@ -77,7 +77,7 @@ export function participantIconUrl(participant: MessageParticipantWire | undefin
  * memory a "remembered" chip addresses (ADR-0050 decision 1b); `undefined`
  * for a person, a system row or an unknown participant.
  */
-export function participantApplicationId(participants: readonly MessageParticipantWire[], participantId: unknown): number | undefined {
+function participantApplicationId(participants: readonly MessageParticipantWire[], participantId: unknown): number | undefined {
   const id = participantIdOf(participantId);
   const row = id === undefined ? undefined : participants.find((candidate) => participantIdOf(candidate.id) === id);
   return row?.entity_name === 'application' ? participantIdOf(row.entity_meta?.id) : undefined;
