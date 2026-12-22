@@ -13,11 +13,11 @@ use tokio::sync::Mutex;
 use tokio_stream::StreamExt;
 use zeroize::{Zeroize, Zeroizing};
 
-use super::config::{DynamicExecutionProfile, PostmanToolkitConfig};
 use super::collection::{
     TreeKind, TreeWalk, append_at, children_at, indexes_after_removal, item_at, path_parts,
     remove_at, require_indices, require_item, resolve_indices, strip_ids,
 };
+use super::config::{DynamicExecutionProfile, PostmanToolkitConfig};
 use crate::egress::BuildForRun as _;
 use crate::toolkits::mcp_error::{McpErrorRedaction, family_visible_error_coded};
 
@@ -87,10 +87,7 @@ impl PostmanClientError {
 
     /// A read's own answer when the item it asks for is missing or ambiguous:
     /// an expected outcome the model can act on, not a failure of the tool.
-    pub(super) fn into_answer(
-        self,
-        answer: impl FnOnce(Box<str>) -> Value,
-    ) -> Result<Value, Self> {
+    pub(super) fn into_answer(self, answer: impl FnOnce(Box<str>) -> Value) -> Result<Value, Self> {
         match (self.code, self.detail) {
             (PostmanClientErrorCode::NotFound | PostmanClientErrorCode::Conflict, Some(detail)) => {
                 Ok(answer(detail))
@@ -1399,12 +1396,8 @@ impl PostmanClient {
                 source_path,
                 target_path,
             } => {
-                self.move_tree_item(
-                    &source_path,
-                    target_path.as_deref(),
-                    TreeKind::Folder,
-                )
-                .await?;
+                self.move_tree_item(&source_path, target_path.as_deref(), TreeKind::Folder)
+                    .await?;
                 bounded_output(
                     json!({"message": format!("Folder moved from '{source_path}' to '{}'", target_path.as_deref().unwrap_or("root"))}),
                     true,
@@ -1465,12 +1458,8 @@ impl PostmanClient {
                 source_path,
                 target_path,
             } => {
-                self.move_tree_item(
-                    &source_path,
-                    target_path.as_deref(),
-                    TreeKind::Request,
-                )
-                .await?;
+                self.move_tree_item(&source_path, target_path.as_deref(), TreeKind::Request)
+                    .await?;
                 bounded_output(
                     json!({"message": format!("Request moved from '{source_path}' to '{}'", target_path.as_deref().unwrap_or("root"))}),
                     true,
@@ -1784,11 +1773,7 @@ impl PostmanClient {
         )
     }
 
-    async fn remove_tree_item(
-        &self,
-        path: &str,
-        kind: TreeKind,
-    ) -> Result<(), PostmanClientError> {
+    async fn remove_tree_item(&self, path: &str, kind: TreeKind) -> Result<(), PostmanClientError> {
         validate_path(path)?;
         let mut current = self.get_collection(&self.management.collection_id).await?;
         let collection = collection_data_mut(&mut current)?;

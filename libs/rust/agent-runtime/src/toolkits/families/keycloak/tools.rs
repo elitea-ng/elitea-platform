@@ -10,7 +10,8 @@ use crate::toolkits::invocation::{MaterializedToolsetError, admit_materialized_t
 use crate::toolkits::policy::ToolAdmissionPolicy;
 
 use super::client::{
-    KeycloakApi, KeycloakClient, KeycloakClientError, is_effect, parse_method, validate_relative_url,
+    KeycloakApi, KeycloakClient, KeycloakClientError, is_effect, parse_method,
+    validate_relative_url,
 };
 use super::config::{KeycloakConfigError, KeycloakToolkitConfig};
 
@@ -370,9 +371,7 @@ fn resource_exhausted() -> AdkError {
 }
 
 #[cfg(test)]
-pub(in crate::toolkits) fn test_parse_params(
-    value: Option<&Value>,
-) -> adk_core::Result<Value> {
+pub(in crate::toolkits) fn test_parse_params(value: Option<&Value>) -> adk_core::Result<Value> {
     parse_params(value)
 }
 

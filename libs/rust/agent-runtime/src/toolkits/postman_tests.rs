@@ -1163,7 +1163,10 @@ async fn twin_answer(operation: PostmanOperation) -> Value {
         json_response(StatusCode::OK, twin_folders_response()),
         json_response(StatusCode::OK, json!({"data":{"id":"fetched"}})),
     ]);
-    client.execute(operation).await.expect("a readable collection")
+    client
+        .execute(operation)
+        .await
+        .expect("a readable collection")
 }
 
 #[tokio::test]

@@ -1052,8 +1052,7 @@ async fn a_page_tree_over_the_page_limit_is_cut_and_says_so() {
 /// is given, so its approval and risk rules do not depend on the body.
 #[tokio::test]
 async fn a_generic_write_sends_an_array_body_and_a_generic_read_refuses_one() {
-    let (client, transport) =
-        fixture_client(&cloud_settings(), vec![ok(json!({"results": []}))]);
+    let (client, transport) = fixture_client(&cloud_settings(), vec![ok(json!({"results": []}))]);
     assert!(test_catalog().contains(&("execute_generic_confluence", false)));
     let labels = r#"[{"prefix": "global", "name": "reviewed"}]"#;
     let output = run(

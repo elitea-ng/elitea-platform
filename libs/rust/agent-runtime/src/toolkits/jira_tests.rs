@@ -1177,7 +1177,12 @@ async fn a_generic_write_sends_the_whole_body_and_a_generic_read_needs_an_object
         output.contains("For GET, params must be a JSON object of query parameters"),
         "{output}"
     );
-    assert!(transport.requests().iter().all(|request| !request.url.contains("search")));
+    assert!(
+        transport
+            .requests()
+            .iter()
+            .all(|request| !request.url.contains("search"))
+    );
 }
 
 #[tokio::test]

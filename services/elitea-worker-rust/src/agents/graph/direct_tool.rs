@@ -2487,11 +2487,7 @@ fn assistant_message(result: &Value) -> Result<Value, DirectToolExecutionError> 
 /// written as its JSON text (#4246). The author chose the variable's type but
 /// not the result's shape, which the tool may change (a list that is cut
 /// becomes an object). Structured output names typed fields and stays strict.
-fn text_for_str_variable(
-    key: &str,
-    value: Value,
-    state_types: &BTreeMap<String, String>,
-) -> Value {
+fn text_for_str_variable(key: &str, value: Value, state_types: &BTreeMap<String, String>) -> Value {
     let declared = state_types
         .get(key)
         .map(String::as_str)

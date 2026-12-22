@@ -759,9 +759,7 @@ impl GitLabClient {
             filters.push(("path", path.to_owned()));
         }
         filters.push(("ref", branch));
-        let (entries, is_cut) = self
-            .get_all_cut(&["repository", "tree"], &filters)
-            .await?;
+        let (entries, is_cut) = self.get_all_cut(&["repository", "tree"], &filters).await?;
         let mut paths = Vec::new();
         for entry in entries {
             if required_string(&entry, "type")? == wanted_type {
