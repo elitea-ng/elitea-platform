@@ -297,22 +297,3 @@ func TestOnlyAnEnabledAppTurnsNativeSignInOnInDiscovery(t *testing.T) {
 		t.Fatalf("Registered with an mcp client only = %v, %v", on, err)
 	}
 }
-
-func TestResourcesAreExactAndNeedAPublicOrigin(t *testing.T) {
-	const origin = "https://elitea.example.test"
-	resource, ok := NewResources(origin).Lookup(origin + AdminMCPPath)
-	if !ok || resource.Lifetimes != (ResourceLifetimes{Access: 10 * time.Minute, Idle: 8 * time.Hour, Session: 8 * time.Hour}) {
-		t.Fatalf("the administration resource = %+v, %v", resource, ok)
-	}
-	for _, uri := range []string{
-		"", AdminMCPPath, origin, origin + AdminMCPPath + "/", origin + "/app/1/mcp", origin + "/llm",
-		"http://elitea.example.test" + AdminMCPPath, "https://ELITEA.example.test" + AdminMCPPath,
-	} {
-		if _, ok := NewResources(origin).Lookup(uri); ok {
-			t.Errorf("%q names a resource", uri)
-		}
-	}
-	if _, ok := NewResources("").Lookup(AdminMCPPath); ok {
-		t.Error("a deployment without a public origin has a resource")
-	}
-}

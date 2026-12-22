@@ -547,7 +547,7 @@ These jobs are routed (when `ENG_RUNNER` is on, on our own pull requests):
 | `ci-handoff-loadgate.yml` | `loadgate` |
 | `ci-governed-conformance.yml` | `unit` |
 | `ci-docs.yml`, `ci-mobile.yml` | `docs`, `check` |
-| `ci-pi-elitea.yml` | `pi-elitea` |
+| `ci-pi-elitea.yml` | `pi-elitea` (also runs the shared client core's tests, `libs/ts/elitea-client-core`) |
 | `ci-build-once.yml` | `model-path-changes` |
 | `image-matrix.yml` | `gate-selftest`, `issue-script` |
 | `no-binaries.yml` | `repo-gates`, `history-gates` |

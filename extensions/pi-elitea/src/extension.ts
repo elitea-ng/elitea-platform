@@ -11,19 +11,20 @@ import type { RefreshModelsContext } from "@earendil-works/pi-ai";
 import type { OAuthCredentials, OAuthLoginCallbacks } from "@earendil-works/pi-ai/oauth";
 import { chmod, mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
-import { requestHeaders } from "./headers.ts";
-import { ApiClient, withTimeout } from "./api.ts";
-import { DiscoveryError, fetchDiscovery, versionProblem, type Discovery } from "./discovery.ts";
-import { CALLBACK_PATH, CLIENT_ID, REGISTRATION_HINT, TokenError, exchangeCode, refreshToken } from "./auth.ts";
+import { CLIENT_ID, CLIENT_VERSION } from "./profile.ts";
+import { requestHeaders } from "./core/headers.ts";
+import { ApiClient, withTimeout } from "./core/api.ts";
+import { DiscoveryError, fetchDiscovery, versionProblem, type Discovery } from "./core/discovery.ts";
+import { CALLBACK_PATH, TokenError, registrationHint, exchangeCode, refreshToken } from "./core/auth.ts";
 import { CLIENT_SESSION_HEADER, NO_SESSION } from "./client-session.ts";
 import { resolveConfigValue } from "./config-value.ts";
 import { catalogueRow, readCatalogue, reasoningControl, registerThinkingNotice, toPiModel, type CatalogueItem, type ChatModelConfig, type ReasoningControl } from "./models.ts";
-import { generatePkce, generateState } from "./pkce.ts";
-import { startLoopbackCallback, type LoopbackCallback } from "./loopback.ts";
-import { isSafe } from "./safe-text.ts";
+import { generatePkce, generateState } from "./core/pkce.ts";
+import { startLoopbackCallback, type LoopbackCallback } from "./core/loopback.ts";
+import { isSafe } from "./core/safe-text.ts";
 
 /** The extension's own version, sent as X-Client-Version on every request. */
-export const CLIENT_VERSION = requestHeaders()["x-client-version"] ?? "0.0.0";
+export { CLIENT_VERSION };
 
 interface EliteaConfig {
   /** models.json `elitea` entry (canonical). */
@@ -52,7 +53,7 @@ export const LOGIN_TIMEOUT_MS = 5 * 60_000;
 const MODEL_LIST_TIMEOUT_MS = 15_000;
 
 export const LOGIN_TIMEOUT_MESSAGE =
-  `Browser sign-in did not complete. If the browser showed "This app is not registered", ${REGISTRATION_HINT}. ` +
+  `Browser sign-in did not complete. If the browser showed "This app is not registered", ${registrationHint()}. ` +
   "Or skip the browser: set ELITEA_API_KEY to a personal access token and run /login elitea again.";
 
 function stripJsonComments(text: string): string {
@@ -323,7 +324,7 @@ export function createExtension({ getAgentDir, loginTimeoutMs = LOGIN_TIMEOUT_MS
       url: url.toString(),
       instructions:
         "Continue in your browser. If the browser is on another machine, paste the final redirect URL here. " +
-        `If the browser says this app is not registered, ${REGISTRATION_HINT}.`,
+        `If the browser says this app is not registered, ${registrationHint()}.`,
     });
 
     // Race the browser callback against a manual paste; either path wins.

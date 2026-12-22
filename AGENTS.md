@@ -28,6 +28,7 @@ prototype shortcuts into new code merely to preserve current behavior.
 | `brand/` | The Elitea AI brand guide (static site + `BRAND.md` for agents), published to GitHub Pages at `/brand/`; read `brand/BRAND.md` before any work that touches colour, type, the logo or UI copy. Its own `AGENTS.md` says how to edit it |
 | `libs/go/` | Shared Go libraries; keep dependencies narrow and consumer-driven |
 | `libs/ts/client-core/` | `@elitea/client-core`: pure TypeScript that the web, desktop and mobile clients compile from source (brand defaults, chat stream parsing). Its README records what is shared and what is not; `docs/client-feature-parity.md` tracks features across the three clients |
+| `libs/ts/elitea-client-core/` | `elitea-client-core`: the TypeScript core of the coding clients (sign-in, token store with a cross-process lock, API client, project resolver, event stream), no host imports. `extensions/pi-elitea` ships a copy of it (made by `prepack` into `src/core`, ignored by git); its README says how a client uses it |
 | `libs/proto/` | Versioned cross-language contracts and generated-code inputs |
 | `deploy/` | Local compose and Kubernetes packaging |
 | `docs/` | Prototype-local implementation notes; architecture decisions belong in `elitea-docs` |
