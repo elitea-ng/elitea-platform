@@ -71,32 +71,47 @@ function UsersPager(): ReactNode {
   );
 }
 
+// The row of `pages/admin/Users.tsx`: the search is limited in width, so the buttons stay beside the title.
+const actionsSx = {
+  display: 'flex',
+  alignItems: 'center',
+  gap: 1,
+  flex: '1 1 auto',
+  justifyContent: 'flex-end',
+  minWidth: 0,
+} as const;
+const searchSx = { flex: '1 1 12rem', minWidth: '8rem', maxWidth: '20rem' } as const;
+
+const tabsOf = (platformUsers: number): ReactNode => (
+  <BaseTabs value={0} aria-label="User kind">
+    <BaseTab label={`Platform Users (${platformUsers})`} />
+    <BaseTab label="System Users (0)" />
+  </BaseTabs>
+);
+
 const header = {
   title: 'Users',
   actions: (
-    <>
-      <SimpleSearchBar
-        value=""
-        onChange={() => undefined}
-        placeholder="Search by name or email"
-        aria-label="Search users"
-      />
+    <Box sx={actionsSx}>
+      <Box sx={searchSx}>
+        <SimpleSearchBar
+          value=""
+          onChange={() => undefined}
+          placeholder="Search by name or email"
+          aria-label="Search users"
+        />
+      </Box>
       <BaseBtn variant="tertiary">Bulk invite</BaseBtn>
-    </>
+    </Box>
   ),
-  tabs: (
-    <BaseTabs value={0} aria-label="User kind">
-      <BaseTab label="Platform Users (12)" />
-      <BaseTab label="System Users (0)" />
-    </BaseTabs>
-  ),
+  tabs: tabsOf(12),
 } satisfies Partial<AdminPageTemplateProps>;
 
 /** What the page gives each zone, per state. */
 const STATES = {
   data: { ...header, children: <UsersTable />, footer: <UsersPager /> },
   loading: { ...header, children: <UsersTable isLoading /> },
-  empty: { ...header, children: <EmptyState title="No users" /> },
+  empty: { ...header, tabs: tabsOf(0), children: <EmptyState title="No users" /> },
   error: {
     ...header,
     children: <Alert severity="error">Failed to load users.</Alert>,
@@ -121,6 +136,10 @@ const SHOWN: Record<StateName, (canvasElement: HTMLElement) => Promise<void>> = 
     await expect(canvas.getByRole('table')).toBeInTheDocument();
     await expect(canvas.getByText('mei.lin@example.com')).toBeInTheDocument();
     await expect(canvas.getByText('1–3 of 12')).toBeInTheDocument();
+    // One row of actions: a search without a width limit pushes the button to a row of its own.
+    const search = canvas.getByRole('textbox', { name: 'Search users' }).getBoundingClientRect();
+    const invite = canvas.getByRole('button', { name: 'Bulk invite' }).getBoundingClientRect();
+    await expect(invite.top).toBeLessThan(search.bottom);
   },
   loading: async (canvasElement) => {
     const canvas = within(canvasElement);
@@ -129,6 +148,7 @@ const SHOWN: Record<StateName, (canvasElement: HTMLElement) => Promise<void>> = 
   empty: async (canvasElement) => {
     const canvas = within(canvasElement);
     await expect(canvas.getByText('No users')).toBeInTheDocument();
+    await expect(canvas.getByRole('tab', { name: 'Platform Users (0)' })).toBeInTheDocument();
   },
   error: async (canvasElement) => {
     const canvas = within(canvasElement);

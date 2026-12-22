@@ -36,7 +36,8 @@ const KINDS = {
     title: 'You cannot open Users',
     message: 'Your administration roles do not include Users. The server refuses its pages and changes for you.',
     details: (
-      <Box>
+      // The card centres its text; a centred list leaves its markers away from the items.
+      <Box sx={{ textAlign: 'start' }}>
         <Typography component="p" variant="bodyMedium">
           These roles open it:
         </Typography>
