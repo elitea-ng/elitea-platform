@@ -27,7 +27,7 @@ pub(super) struct ClosedModelTurn<'a> {
 
 /// `step` with the agent it belongs to (#4154, `RunStepV1.summary_json`):
 /// `agent_depth` on every step, and `agent_name` and `parent_tool_call_id` on
-/// a sub-agent's. They come first, so a cut summary keeps them.
+/// a sub-agent's.
 fn agent_step(step: StepDraft, agent: &super::StepAgent) -> StepDraft {
     let step = step.summary("agent_depth", json!(agent.depth));
     if agent.depth == 0 {

@@ -32,7 +32,7 @@
  * that would leave three working tables looking broken.
  */
 import type { ReactNode } from 'react';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 
 import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
@@ -49,32 +49,15 @@ import Typography from '@mui/material/Typography';
 import { t } from '@/shared/i18n';
 
 import { UsageWindowSelect } from './LlmProxyModelsPanel';
-import { meteredRowLabel, meteredUnitsLabel } from './meteredToolLabels';
+import { UsageBreakdown, costLabel, countLabel } from './LlmProxyUsageBreakdown';
 import {
   useAdminLlmUsage,
   type LlmUsageDay,
-  type LlmUsageSlice,
+  type LlmUsageOffsets,
+  type LlmUsageSection,
   type LlmUsageTotals,
 } from './api/adminLlmUsageApi';
-import type { UsageWindow } from './api/adminLlmProxyApi';
-
-/**
- * Money, at a precision that separates "billed something" from "billed nothing".
- *
- * Same rule as the catalogue's `costLabel`, and it exists for the same reason:
- * an uncatalogued audio model bills zero and no budget can stop it, so rounding
- * a real sub-cent spend to `$0.0000` would hide the one distinction this surface
- * is here to make visible.
- */
-function costLabel(value: number): string {
-  if (value > 0 && value < 0.0001) return '<$0.0001';
-  return `$${value.toFixed(4)}`;
-}
-
-/** Thousands separators, so a seven-digit token count is readable at a glance. */
-function countLabel(value: number): string {
-  return value.toLocaleString('en-US');
-}
+import type { UsageWindow } from './api/usageWindow';
 
 /** One headline figure. */
 function StatTile({ label, value, hint }: {
@@ -171,110 +154,19 @@ function UsageSeries({ daily }: { readonly daily: readonly LlmUsageDay[] }): Rea
   );
 }
 
-/**
- * One breakdown table, with its own failure, its own empty state and its own
- * truncation notice.
- *
- * The three breakdowns differ only in their heading and the meaning of the
- * secondary column, so they share this component: three copies would be three
- * places for the "a failed section renders as an empty one" mistake to come
- * back.
- */
-function UsageBreakdown({
-  title,
-  detailHeading,
-  rows,
-  truncated,
-  error,
-  testId,
-}: {
-  readonly title: string;
-  readonly detailHeading: string;
-  readonly rows: readonly LlmUsageSlice[];
-  readonly truncated: boolean;
-  readonly error: string | undefined;
-  readonly testId: string;
-}): ReactNode {
-  return (
-    <Box sx={{ display: 'flex', flexDirection: 'column', gap: '0.5rem', flex: '1 1 22rem' }}>
-      <Typography variant="headingSmall">
-        {title}
-      </Typography>
-
-      {/* Stated where the table would be. A breakdown that FAILED and one with
-          no spend in it look identical otherwise, and the second is the
-          reassuring reading an operator would take. */}
-      {error !== undefined ? (
-        <Alert severity="warning" data-testid={`${testId}-error`}>
-          {error}
-        </Alert>
-      ) : null}
-
-      {error === undefined && rows.length === 0 ? (
-        <Typography variant="bodySmall" color="text.secondary" data-testid={`${testId}-empty`}>
-          {t('pages.admin.llmProxy.usage.noRows', 'No billed requests in this window.')}
-        </Typography>
-      ) : null}
-
-      {rows.length > 0 ? (
-        <TableContainer component={Paper} variant="outlined">
-          <Table size="small" data-testid={testId}>
-            <TableHead>
-              <TableRow>
-                <TableCell>{title}</TableCell>
-                <TableCell>{detailHeading}</TableCell>
-                <TableCell align="right">
-                  {t('pages.admin.llmProxy.usage.requests', 'Requests')}
-                </TableCell>
-                <TableCell align="right">
-                  {t('pages.admin.llmProxy.usage.tokens', 'Tokens')}
-                </TableCell>
-                <TableCell align="right">{t('pages.admin.llmProxy.usage.spend', 'Spend')}</TableCell>
-              </TableRow>
-            </TableHead>
-            <TableBody>
-              {rows.map((row) => {
-                // A metered tool row has no tokens: it is labelled as the
-                // tool and shows the units it was billed in.
-                const tool = row.operation === 'tool';
-                return (
-                  <TableRow key={row.key} data-operation={row.operation}>
-                    <TableCell>{tool ? meteredRowLabel(row.label, row.detail) : row.label}</TableCell>
-                    <TableCell>
-                      <Typography variant="bodySmall" color="text.secondary">
-                        {row.detail}
-                      </Typography>
-                    </TableCell>
-                    <TableCell align="right">{countLabel(row.requests)}</TableCell>
-                    <TableCell align="right">
-                      {tool ? meteredUnitsLabel(row.units ?? 0, row.unit) : countLabel(row.total_tokens)}
-                    </TableCell>
-                    <TableCell align="right">{costLabel(row.cost_usd)}</TableCell>
-                  </TableRow>
-                );
-              })}
-            </TableBody>
-          </Table>
-        </TableContainer>
-      ) : null}
-
-      {/* A capped list says so, for the reason the catalogue's does: a short
-          list that looks complete is how an operator concludes a project is not
-          spending anything when it is merely past the cap. */}
-      {truncated ? (
-        <Typography variant="bodySmall" color="text.secondary" data-testid={`${testId}-truncated`}>
-          {t('pages.admin.llmProxy.usage.truncated', 'Showing the highest-spending rows only.')}
-        </Typography>
-      ) : null}
-    </Box>
-  );
-}
+const FIRST_PAGES: LlmUsageOffsets = { models: 0, projects: 0, members: 0 };
 
 export function LlmProxyUsagePanel(): ReactNode {
   // `usageWindow`, not `window`: the latter shadows the DOM global for the whole
   // of this function — the same naming rule `ModelsTab` states.
   const [usageWindow, setUsageWindow] = useState<UsageWindow>('24h');
-  const { data, isPending, error } = useAdminLlmUsage(usageWindow);
+  const [offsets, setOffsets] = useState<LlmUsageOffsets>(FIRST_PAGES);
+  const { data, isPending, error } = useAdminLlmUsage(usageWindow, offsets);
+  const { setModels, setProjects, setMembers } = useMemo(() => {
+    const setter = (section: LlmUsageSection) => (offset: number) =>
+      setOffsets((current) => ({ ...current, [section]: offset }));
+    return { setModels: setter('models'), setProjects: setter('projects'), setMembers: setter('members') };
+  }, []);
 
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
@@ -285,7 +177,13 @@ export function LlmProxyUsagePanel(): ReactNode {
         )}
       </Typography>
 
-      <UsageWindowSelect usageWindow={usageWindow} onChange={setUsageWindow} />
+      <UsageWindowSelect
+        usageWindow={usageWindow}
+        onChange={(next) => {
+          setUsageWindow(next);
+          setOffsets(FIRST_PAGES);
+        }}
+      />
 
       {/* The transport failure and the server's own refusal are separate
           statements. A 403 on the route and "the totals query timed out" call
@@ -334,7 +232,9 @@ export function LlmProxyUsagePanel(): ReactNode {
               title={t('pages.admin.llmProxy.usage.byModel', 'By model')}
               detailHeading={t('pages.admin.llmProxy.usage.provider', 'Provider')}
               rows={data.models}
-              truncated={data.models_truncated}
+              total={data.models_total}
+              offset={offsets.models}
+              onOffset={setModels}
               error={data.models_error}
               testId="llm-proxy-usage-models"
             />
@@ -342,7 +242,9 @@ export function LlmProxyUsagePanel(): ReactNode {
               title={t('pages.admin.llmProxy.usage.byProject', 'By project')}
               detailHeading={t('pages.admin.llmProxy.usage.projectId', 'Project ID')}
               rows={data.projects}
-              truncated={data.projects_truncated}
+              total={data.projects_total}
+              offset={offsets.projects}
+              onOffset={setProjects}
               error={data.projects_error}
               testId="llm-proxy-usage-projects"
             />
@@ -350,7 +252,9 @@ export function LlmProxyUsagePanel(): ReactNode {
               title={t('pages.admin.llmProxy.usage.byMember', 'By member')}
               detailHeading={t('pages.admin.llmProxy.usage.userId', 'User ID')}
               rows={data.members}
-              truncated={data.members_truncated}
+              total={data.members_total}
+              offset={offsets.members}
+              onOffset={setMembers}
               error={data.members_error}
               testId="llm-proxy-usage-members"
             />

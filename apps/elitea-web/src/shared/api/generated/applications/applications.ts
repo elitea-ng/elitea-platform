@@ -140,13 +140,17 @@ import type {
   EntityFolderPinRequest,
   EntityFolderUpdateRequest,
   ErrorResponse,
+  EvalCaseSourceList,
   EvalDataset,
   EvalDatasetCase,
+  EvalDatasetCaseFromTurnRequest,
   EvalDatasetCaseUpdateRequest,
   EvalDatasetCaseWriteRequest,
   EvalDatasetDetail,
+  EvalDatasetImportResult,
   EvalDatasetList,
   EvalDatasetWriteRequest,
+  EvalDimensionDrafts,
   EvalEnhanceProposal,
   EvalHumanScoreList,
   EvalHumanScoreRecorded,
@@ -167,6 +171,7 @@ import type {
   ForkResponse,
   GenerateApplicationDraftRequest,
   GenerateApplicationDraftStreamRequest,
+  GenerateEvalDimensionsRequest,
   GetApplicationIconsParams,
   GetEvalDatasetParams,
   GetEvalScorecardParams,
@@ -178,6 +183,7 @@ import type {
   IconMetaRequest,
   IconUploadForm,
   IconUploadResponse,
+  ImportEvalDatasetCasesBody,
   ImportRefusal,
   ImportWizardRequest,
   ImportWizardResponse,
@@ -196,6 +202,7 @@ import type {
   ListAgentWorkforceProposalsParams,
   ListApplicationsParams,
   ListDelegationGrantsParams,
+  ListEvalCaseSourcesParams,
   ListEvalDatasetsParams,
   ListEvalRunsParams,
   ListProjectIconsParams,
@@ -1954,6 +1961,886 @@ export function useAddEvalDatasetCase<
     projectId,
     datasetId,
     evalDatasetCaseWriteRequest,
+    options,
+  );
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export type importEvalDatasetCasesResponse201 = {
+  data: EvalDatasetImportResult;
+  status: 201;
+};
+
+export type importEvalDatasetCasesResponse400 = {
+  data: ErrorResponse;
+  status: 400;
+};
+
+export type importEvalDatasetCasesResponse401 = {
+  data: N401Response;
+  status: 401;
+};
+
+export type importEvalDatasetCasesResponse403 = {
+  data: N403Response;
+  status: 403;
+};
+
+export type importEvalDatasetCasesResponse404 = {
+  data: N404Response;
+  status: 404;
+};
+
+export type importEvalDatasetCasesResponse409 = {
+  data: ErrorResponse;
+  status: 409;
+};
+
+export type importEvalDatasetCasesResponse413 = {
+  data: ErrorResponse;
+  status: 413;
+};
+
+export type importEvalDatasetCasesResponse500 = {
+  data: N500Response;
+  status: 500;
+};
+
+export type importEvalDatasetCasesResponseSuccess =
+  importEvalDatasetCasesResponse201 & {
+    headers: Headers;
+  };
+export type importEvalDatasetCasesResponseError = (
+  | importEvalDatasetCasesResponse400
+  | importEvalDatasetCasesResponse401
+  | importEvalDatasetCasesResponse403
+  | importEvalDatasetCasesResponse404
+  | importEvalDatasetCasesResponse409
+  | importEvalDatasetCasesResponse413
+  | importEvalDatasetCasesResponse500
+) & {
+  headers: Headers;
+};
+
+export type importEvalDatasetCasesResponse =
+  importEvalDatasetCasesResponseSuccess | importEvalDatasetCasesResponseError;
+
+export const getImportEvalDatasetCasesUrl = (
+  projectId: string,
+  datasetId: string,
+) => {
+  return `/elitea_core/eval_dataset_import/prompt_lib/${projectId}/${datasetId}`;
+};
+
+/**
+ * Client contract 1.141 (issue 4138). The file name must end in `.csv` or
+ * `.json`, the text must be UTF-8 (a byte-order mark is accepted) and the
+ * file at most 1 MiB. A CSV file has a header row with the column `input`
+ * and, optionally, `expected_output`. A JSON file is an array of objects
+ * with the fields of a typed case. An empty expected answer is stored as
+ * none.
+ *
+ * ALL OR NOTHING. Every row passes the rules of a typed case, and one
+ * refused row, or one row more than the dataset has room for, stores no
+ * case. The message names the row. Each stored case has the source
+ * `import`. Requires `models.applications.evaluation.dataset.update`.
+ * @summary Import cases from a CSV or JSON file
+ */
+export const importEvalDatasetCases = async (
+  projectId: string,
+  datasetId: string,
+  importEvalDatasetCasesBody: ImportEvalDatasetCasesBody,
+  options?: Parameters<typeof eliteaFetch>[1],
+): Promise<importEvalDatasetCasesResponse> => {
+  const formData = new FormData();
+  formData.append(`file`, importEvalDatasetCasesBody.file);
+
+  return eliteaFetch<importEvalDatasetCasesResponse>(
+    getImportEvalDatasetCasesUrl(projectId, datasetId),
+    {
+      ...options,
+      method: "POST",
+      body: formData,
+    },
+  );
+};
+
+export const getImportEvalDatasetCasesQueryKey = (
+  projectId: string,
+  datasetId: string,
+  importEvalDatasetCasesBody?: ImportEvalDatasetCasesBody,
+) => {
+  return [
+    "POST",
+    `/elitea_core/eval_dataset_import/prompt_lib/${projectId}/${datasetId}`,
+    importEvalDatasetCasesBody,
+  ] as const;
+};
+
+export const getImportEvalDatasetCasesQueryOptions = <
+  TData = Awaited<ReturnType<typeof importEvalDatasetCases>>,
+  TError =
+    ErrorResponse | N401Response | N403Response | N404Response | N500Response,
+>(
+  projectId: string,
+  datasetId: string,
+  importEvalDatasetCasesBody: ImportEvalDatasetCasesBody,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof importEvalDatasetCases>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ??
+    getImportEvalDatasetCasesQueryKey(
+      projectId,
+      datasetId,
+      importEvalDatasetCasesBody,
+    );
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof importEvalDatasetCases>>
+  > = ({ signal }) =>
+    importEvalDatasetCases(projectId, datasetId, importEvalDatasetCasesBody, {
+      signal,
+      ...requestOptions,
+    });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled:
+      projectId !== null &&
+      projectId !== undefined &&
+      datasetId !== null &&
+      datasetId !== undefined,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof importEvalDatasetCases>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type ImportEvalDatasetCasesQueryResult = NonNullable<
+  Awaited<ReturnType<typeof importEvalDatasetCases>>
+>;
+export type ImportEvalDatasetCasesQueryError =
+  ErrorResponse | N401Response | N403Response | N404Response | N500Response;
+
+export function useImportEvalDatasetCases<
+  TData = Awaited<ReturnType<typeof importEvalDatasetCases>>,
+  TError =
+    ErrorResponse | N401Response | N403Response | N404Response | N500Response,
+>(
+  projectId: string,
+  datasetId: string,
+  importEvalDatasetCasesBody: ImportEvalDatasetCasesBody,
+  options: {
+    query: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof importEvalDatasetCases>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof importEvalDatasetCases>>,
+          TError,
+          Awaited<ReturnType<typeof importEvalDatasetCases>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useImportEvalDatasetCases<
+  TData = Awaited<ReturnType<typeof importEvalDatasetCases>>,
+  TError =
+    ErrorResponse | N401Response | N403Response | N404Response | N500Response,
+>(
+  projectId: string,
+  datasetId: string,
+  importEvalDatasetCasesBody: ImportEvalDatasetCasesBody,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof importEvalDatasetCases>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof importEvalDatasetCases>>,
+          TError,
+          Awaited<ReturnType<typeof importEvalDatasetCases>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useImportEvalDatasetCases<
+  TData = Awaited<ReturnType<typeof importEvalDatasetCases>>,
+  TError =
+    ErrorResponse | N401Response | N403Response | N404Response | N500Response,
+>(
+  projectId: string,
+  datasetId: string,
+  importEvalDatasetCasesBody: ImportEvalDatasetCasesBody,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof importEvalDatasetCases>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+/**
+ * @summary Import cases from a CSV or JSON file
+ */
+
+export function useImportEvalDatasetCases<
+  TData = Awaited<ReturnType<typeof importEvalDatasetCases>>,
+  TError =
+    ErrorResponse | N401Response | N403Response | N404Response | N500Response,
+>(
+  projectId: string,
+  datasetId: string,
+  importEvalDatasetCasesBody: ImportEvalDatasetCasesBody,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof importEvalDatasetCases>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+} {
+  const queryOptions = getImportEvalDatasetCasesQueryOptions(
+    projectId,
+    datasetId,
+    importEvalDatasetCasesBody,
+    options,
+  );
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export type listEvalCaseSourcesResponse200 = {
+  data: EvalCaseSourceList;
+  status: 200;
+};
+
+export type listEvalCaseSourcesResponse400 = {
+  data: N400Response;
+  status: 400;
+};
+
+export type listEvalCaseSourcesResponse401 = {
+  data: N401Response;
+  status: 401;
+};
+
+export type listEvalCaseSourcesResponse403 = {
+  data: N403Response;
+  status: 403;
+};
+
+export type listEvalCaseSourcesResponse500 = {
+  data: N500Response;
+  status: 500;
+};
+
+export type listEvalCaseSourcesResponseSuccess =
+  listEvalCaseSourcesResponse200 & {
+    headers: Headers;
+  };
+export type listEvalCaseSourcesResponseError = (
+  | listEvalCaseSourcesResponse400
+  | listEvalCaseSourcesResponse401
+  | listEvalCaseSourcesResponse403
+  | listEvalCaseSourcesResponse500
+) & {
+  headers: Headers;
+};
+
+export type listEvalCaseSourcesResponse =
+  listEvalCaseSourcesResponseSuccess | listEvalCaseSourcesResponseError;
+
+export const getListEvalCaseSourcesUrl = (
+  projectId: string,
+  applicationId: number,
+  params?: ListEvalCaseSourcesParams,
+) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? "null" : String(value));
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/elitea_core/eval_case_sources/prompt_lib/${projectId}/${applicationId}?${stringifiedParams}`
+    : `/elitea_core/eval_case_sources/prompt_lib/${projectId}/${applicationId}`;
+};
+
+/**
+ * Client contract 1.141 (issue 4139). One row for each finished answer of
+ * the agent, newest first, with the question it answers. ONLY turns the
+ * CALLER may read are listed, by the rule of the chat transcript itself: a
+ * private chat is listed for its participants alone. Streaming, failed,
+ * paused and cut-off answers are left out, and so are hidden chats.
+ *
+ * `runs` are the agent's editor Tests, MCP calls, triggers, schedules and
+ * heartbeats; `chats` are the rest. The texts are previews.
+ *
+ * Requires `models.applications.evaluation.dataset.update`,
+ * `models.chat.conversations.list` and `models.chat.messages.list`.
+ * @summary List the chat turns or runs that can become a dataset case
+ */
+export const listEvalCaseSources = async (
+  projectId: string,
+  applicationId: number,
+  params?: ListEvalCaseSourcesParams,
+  options?: Parameters<typeof eliteaFetch>[1],
+): Promise<listEvalCaseSourcesResponse> => {
+  return eliteaFetch<listEvalCaseSourcesResponse>(
+    getListEvalCaseSourcesUrl(projectId, applicationId, params),
+    {
+      ...options,
+      method: "GET",
+    },
+  );
+};
+
+export const getListEvalCaseSourcesQueryKey = (
+  projectId: string,
+  applicationId: number,
+  params?: ListEvalCaseSourcesParams,
+) => {
+  return [
+    `/elitea_core/eval_case_sources/prompt_lib/${projectId}/${applicationId}`,
+    ...(params ? [params] : []),
+  ] as const;
+};
+
+export const getListEvalCaseSourcesQueryOptions = <
+  TData = Awaited<ReturnType<typeof listEvalCaseSources>>,
+  TError = N400Response | N401Response | N403Response | N500Response,
+>(
+  projectId: string,
+  applicationId: number,
+  params?: ListEvalCaseSourcesParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof listEvalCaseSources>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ??
+    getListEvalCaseSourcesQueryKey(projectId, applicationId, params);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof listEvalCaseSources>>
+  > = ({ signal }) =>
+    listEvalCaseSources(projectId, applicationId, params, {
+      signal,
+      ...requestOptions,
+    });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled:
+      projectId !== null &&
+      projectId !== undefined &&
+      applicationId !== null &&
+      applicationId !== undefined,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof listEvalCaseSources>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type ListEvalCaseSourcesQueryResult = NonNullable<
+  Awaited<ReturnType<typeof listEvalCaseSources>>
+>;
+export type ListEvalCaseSourcesQueryError =
+  N400Response | N401Response | N403Response | N500Response;
+
+export function useListEvalCaseSources<
+  TData = Awaited<ReturnType<typeof listEvalCaseSources>>,
+  TError = N400Response | N401Response | N403Response | N500Response,
+>(
+  projectId: string,
+  applicationId: number,
+  params: undefined | ListEvalCaseSourcesParams,
+  options: {
+    query: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof listEvalCaseSources>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listEvalCaseSources>>,
+          TError,
+          Awaited<ReturnType<typeof listEvalCaseSources>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useListEvalCaseSources<
+  TData = Awaited<ReturnType<typeof listEvalCaseSources>>,
+  TError = N400Response | N401Response | N403Response | N500Response,
+>(
+  projectId: string,
+  applicationId: number,
+  params?: ListEvalCaseSourcesParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof listEvalCaseSources>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listEvalCaseSources>>,
+          TError,
+          Awaited<ReturnType<typeof listEvalCaseSources>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useListEvalCaseSources<
+  TData = Awaited<ReturnType<typeof listEvalCaseSources>>,
+  TError = N400Response | N401Response | N403Response | N500Response,
+>(
+  projectId: string,
+  applicationId: number,
+  params?: ListEvalCaseSourcesParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof listEvalCaseSources>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+/**
+ * @summary List the chat turns or runs that can become a dataset case
+ */
+
+export function useListEvalCaseSources<
+  TData = Awaited<ReturnType<typeof listEvalCaseSources>>,
+  TError = N400Response | N401Response | N403Response | N500Response,
+>(
+  projectId: string,
+  applicationId: number,
+  params?: ListEvalCaseSourcesParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof listEvalCaseSources>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+} {
+  const queryOptions = getListEvalCaseSourcesQueryOptions(
+    projectId,
+    applicationId,
+    params,
+    options,
+  );
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export type addEvalDatasetCaseFromTurnResponse201 = {
+  data: EvalDatasetCase;
+  status: 201;
+};
+
+export type addEvalDatasetCaseFromTurnResponse400 = {
+  data: N400Response;
+  status: 400;
+};
+
+export type addEvalDatasetCaseFromTurnResponse401 = {
+  data: N401Response;
+  status: 401;
+};
+
+export type addEvalDatasetCaseFromTurnResponse403 = {
+  data: N403Response;
+  status: 403;
+};
+
+export type addEvalDatasetCaseFromTurnResponse404 = {
+  data: ErrorResponse;
+  status: 404;
+};
+
+export type addEvalDatasetCaseFromTurnResponse409 = {
+  data: ErrorResponse;
+  status: 409;
+};
+
+export type addEvalDatasetCaseFromTurnResponse500 = {
+  data: N500Response;
+  status: 500;
+};
+
+export type addEvalDatasetCaseFromTurnResponseSuccess =
+  addEvalDatasetCaseFromTurnResponse201 & {
+    headers: Headers;
+  };
+export type addEvalDatasetCaseFromTurnResponseError = (
+  | addEvalDatasetCaseFromTurnResponse400
+  | addEvalDatasetCaseFromTurnResponse401
+  | addEvalDatasetCaseFromTurnResponse403
+  | addEvalDatasetCaseFromTurnResponse404
+  | addEvalDatasetCaseFromTurnResponse409
+  | addEvalDatasetCaseFromTurnResponse500
+) & {
+  headers: Headers;
+};
+
+export type addEvalDatasetCaseFromTurnResponse =
+  | addEvalDatasetCaseFromTurnResponseSuccess
+  | addEvalDatasetCaseFromTurnResponseError;
+
+export const getAddEvalDatasetCaseFromTurnUrl = (
+  projectId: string,
+  datasetId: string,
+) => {
+  return `/elitea_core/eval_dataset_promote/prompt_lib/${projectId}/${datasetId}`;
+};
+
+/**
+ * Client contract 1.141 (issue 4139). The body names ONE answer. The
+ * server checks again that the caller may read it, and copies the question
+ * as `input` and the answer as `expected_output`, with the source
+ * `conversation`. A body that carries text is refused.
+ *
+ * The case is a COPY that everyone who may read the project's datasets can
+ * read, also when the chat is private. A client must say so before it
+ * sends this request. For a private chat the request must also carry
+ * `confirm_private_copy: true`.
+ *
+ * Requires `models.applications.evaluation.dataset.update` and
+ * `models.chat.messages.list`.
+ * @summary Add a case from a chat turn or a run
+ */
+export const addEvalDatasetCaseFromTurn = async (
+  projectId: string,
+  datasetId: string,
+  evalDatasetCaseFromTurnRequest: EvalDatasetCaseFromTurnRequest,
+  options?: Parameters<typeof eliteaFetch>[1],
+): Promise<addEvalDatasetCaseFromTurnResponse> => {
+  const getHeaders = (
+    h?: NonNullable<RequestInit["headers"]>,
+  ): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(
+          h as Iterable<Iterable<string>>,
+          (entry) => Array.from(entry) as [string, string],
+        ),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<
+      string | readonly string[] | undefined
+    >(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+  return eliteaFetch<addEvalDatasetCaseFromTurnResponse>(
+    getAddEvalDatasetCaseFromTurnUrl(projectId, datasetId),
+    {
+      ...options,
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        ...getHeaders(options?.headers),
+      },
+      body: JSON.stringify(evalDatasetCaseFromTurnRequest),
+    },
+  );
+};
+
+export const getAddEvalDatasetCaseFromTurnQueryKey = (
+  projectId: string,
+  datasetId: string,
+  evalDatasetCaseFromTurnRequest?: EvalDatasetCaseFromTurnRequest,
+) => {
+  return [
+    "POST",
+    `/elitea_core/eval_dataset_promote/prompt_lib/${projectId}/${datasetId}`,
+    evalDatasetCaseFromTurnRequest,
+  ] as const;
+};
+
+export const getAddEvalDatasetCaseFromTurnQueryOptions = <
+  TData = Awaited<ReturnType<typeof addEvalDatasetCaseFromTurn>>,
+  TError =
+    N400Response | N401Response | N403Response | ErrorResponse | N500Response,
+>(
+  projectId: string,
+  datasetId: string,
+  evalDatasetCaseFromTurnRequest: EvalDatasetCaseFromTurnRequest,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof addEvalDatasetCaseFromTurn>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ??
+    getAddEvalDatasetCaseFromTurnQueryKey(
+      projectId,
+      datasetId,
+      evalDatasetCaseFromTurnRequest,
+    );
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof addEvalDatasetCaseFromTurn>>
+  > = ({ signal }) =>
+    addEvalDatasetCaseFromTurn(
+      projectId,
+      datasetId,
+      evalDatasetCaseFromTurnRequest,
+      { signal, ...requestOptions },
+    );
+
+  return {
+    queryKey,
+    queryFn,
+    enabled:
+      projectId !== null &&
+      projectId !== undefined &&
+      datasetId !== null &&
+      datasetId !== undefined,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof addEvalDatasetCaseFromTurn>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type AddEvalDatasetCaseFromTurnQueryResult = NonNullable<
+  Awaited<ReturnType<typeof addEvalDatasetCaseFromTurn>>
+>;
+export type AddEvalDatasetCaseFromTurnQueryError =
+  N400Response | N401Response | N403Response | ErrorResponse | N500Response;
+
+export function useAddEvalDatasetCaseFromTurn<
+  TData = Awaited<ReturnType<typeof addEvalDatasetCaseFromTurn>>,
+  TError =
+    N400Response | N401Response | N403Response | ErrorResponse | N500Response,
+>(
+  projectId: string,
+  datasetId: string,
+  evalDatasetCaseFromTurnRequest: EvalDatasetCaseFromTurnRequest,
+  options: {
+    query: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof addEvalDatasetCaseFromTurn>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof addEvalDatasetCaseFromTurn>>,
+          TError,
+          Awaited<ReturnType<typeof addEvalDatasetCaseFromTurn>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useAddEvalDatasetCaseFromTurn<
+  TData = Awaited<ReturnType<typeof addEvalDatasetCaseFromTurn>>,
+  TError =
+    N400Response | N401Response | N403Response | ErrorResponse | N500Response,
+>(
+  projectId: string,
+  datasetId: string,
+  evalDatasetCaseFromTurnRequest: EvalDatasetCaseFromTurnRequest,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof addEvalDatasetCaseFromTurn>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof addEvalDatasetCaseFromTurn>>,
+          TError,
+          Awaited<ReturnType<typeof addEvalDatasetCaseFromTurn>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useAddEvalDatasetCaseFromTurn<
+  TData = Awaited<ReturnType<typeof addEvalDatasetCaseFromTurn>>,
+  TError =
+    N400Response | N401Response | N403Response | ErrorResponse | N500Response,
+>(
+  projectId: string,
+  datasetId: string,
+  evalDatasetCaseFromTurnRequest: EvalDatasetCaseFromTurnRequest,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof addEvalDatasetCaseFromTurn>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+/**
+ * @summary Add a case from a chat turn or a run
+ */
+
+export function useAddEvalDatasetCaseFromTurn<
+  TData = Awaited<ReturnType<typeof addEvalDatasetCaseFromTurn>>,
+  TError =
+    N400Response | N401Response | N403Response | ErrorResponse | N500Response,
+>(
+  projectId: string,
+  datasetId: string,
+  evalDatasetCaseFromTurnRequest: EvalDatasetCaseFromTurnRequest,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof addEvalDatasetCaseFromTurn>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+} {
+  const queryOptions = getAddEvalDatasetCaseFromTurnQueryOptions(
+    projectId,
+    datasetId,
+    evalDatasetCaseFromTurnRequest,
     options,
   );
 
@@ -27803,6 +28690,350 @@ export function usePredictLLM<
   const queryOptions = getPredictLLMQueryOptions(
     projectId,
     predictLLMRequest,
+    options,
+  );
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export type generateEvalDimensionsResponse200 = {
+  data: EvalDimensionDrafts;
+  status: 200;
+};
+
+export type generateEvalDimensionsResponse400 = {
+  data: N400Response;
+  status: 400;
+};
+
+export type generateEvalDimensionsResponse401 = {
+  data: N401Response;
+  status: 401;
+};
+
+export type generateEvalDimensionsResponse403 = {
+  data: N403Response;
+  status: 403;
+};
+
+export type generateEvalDimensionsResponse404 = {
+  data: N404Response;
+  status: 404;
+};
+
+export type generateEvalDimensionsResponse413 = {
+  data: ErrorResponse;
+  status: 413;
+};
+
+export type generateEvalDimensionsResponse422 = {
+  data: ErrorResponse;
+  status: 422;
+};
+
+export type generateEvalDimensionsResponse500 = {
+  data: N500Response;
+  status: 500;
+};
+
+export type generateEvalDimensionsResponse502 = {
+  data: ErrorResponse;
+  status: 502;
+};
+
+export type generateEvalDimensionsResponse503 = {
+  data: PredictLLMUnavailableResponse;
+  status: 503;
+};
+
+export type generateEvalDimensionsResponseSuccess =
+  generateEvalDimensionsResponse200 & {
+    headers: Headers;
+  };
+export type generateEvalDimensionsResponseError = (
+  | generateEvalDimensionsResponse400
+  | generateEvalDimensionsResponse401
+  | generateEvalDimensionsResponse403
+  | generateEvalDimensionsResponse404
+  | generateEvalDimensionsResponse413
+  | generateEvalDimensionsResponse422
+  | generateEvalDimensionsResponse500
+  | generateEvalDimensionsResponse502
+  | generateEvalDimensionsResponse503
+) & {
+  headers: Headers;
+};
+
+export type generateEvalDimensionsResponse =
+  generateEvalDimensionsResponseSuccess | generateEvalDimensionsResponseError;
+
+export const getGenerateEvalDimensionsUrl = (projectId: string) => {
+  return `/elitea_core/generate_eval_dimensions/prompt_lib/${projectId}`;
+};
+
+/**
+ * Client contract 1.141 (issue 4137). One model call, through the gateway
+ * hop of the other draft routes and metered as they are, reads the
+ * instructions of a SAVED agent version and proposes dimensions.
+ *
+ * NOTHING IS STORED. A client saves the drafts a person selects with the
+ * dimension create route. Each draft has passed the rules of a dimension
+ * typed by hand; a proposal that fails, or that asks for the Code engine
+ * (which is not scored), is dropped and counted in `dropped`.
+ *
+ * Requires `models.applications.evaluation.dimension.create` and
+ * `models.applications.versions.get` (the drafts restate the instructions).
+ * @summary Draft evaluation dimensions from an agent's instructions (Build with AI)
+ */
+export const generateEvalDimensions = async (
+  projectId: string,
+  generateEvalDimensionsRequest: GenerateEvalDimensionsRequest,
+  options?: Parameters<typeof eliteaFetch>[1],
+): Promise<generateEvalDimensionsResponse> => {
+  const getHeaders = (
+    h?: NonNullable<RequestInit["headers"]>,
+  ): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(
+          h as Iterable<Iterable<string>>,
+          (entry) => Array.from(entry) as [string, string],
+        ),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<
+      string | readonly string[] | undefined
+    >(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+  return eliteaFetch<generateEvalDimensionsResponse>(
+    getGenerateEvalDimensionsUrl(projectId),
+    {
+      ...options,
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        ...getHeaders(options?.headers),
+      },
+      body: JSON.stringify(generateEvalDimensionsRequest),
+    },
+  );
+};
+
+export const getGenerateEvalDimensionsQueryKey = (
+  projectId: string,
+  generateEvalDimensionsRequest?: GenerateEvalDimensionsRequest,
+) => {
+  return [
+    "POST",
+    `/elitea_core/generate_eval_dimensions/prompt_lib/${projectId}`,
+    generateEvalDimensionsRequest,
+  ] as const;
+};
+
+export const getGenerateEvalDimensionsQueryOptions = <
+  TData = Awaited<ReturnType<typeof generateEvalDimensions>>,
+  TError =
+    | N400Response
+    | N401Response
+    | N403Response
+    | N404Response
+    | ErrorResponse
+    | N500Response
+    | PredictLLMUnavailableResponse,
+>(
+  projectId: string,
+  generateEvalDimensionsRequest: GenerateEvalDimensionsRequest,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof generateEvalDimensions>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ??
+    getGenerateEvalDimensionsQueryKey(projectId, generateEvalDimensionsRequest);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof generateEvalDimensions>>
+  > = ({ signal }) =>
+    generateEvalDimensions(projectId, generateEvalDimensionsRequest, {
+      signal,
+      ...requestOptions,
+    });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: projectId !== null && projectId !== undefined,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof generateEvalDimensions>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type GenerateEvalDimensionsQueryResult = NonNullable<
+  Awaited<ReturnType<typeof generateEvalDimensions>>
+>;
+export type GenerateEvalDimensionsQueryError =
+  | N400Response
+  | N401Response
+  | N403Response
+  | N404Response
+  | ErrorResponse
+  | N500Response
+  | PredictLLMUnavailableResponse;
+
+export function useGenerateEvalDimensions<
+  TData = Awaited<ReturnType<typeof generateEvalDimensions>>,
+  TError =
+    | N400Response
+    | N401Response
+    | N403Response
+    | N404Response
+    | ErrorResponse
+    | N500Response
+    | PredictLLMUnavailableResponse,
+>(
+  projectId: string,
+  generateEvalDimensionsRequest: GenerateEvalDimensionsRequest,
+  options: {
+    query: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof generateEvalDimensions>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof generateEvalDimensions>>,
+          TError,
+          Awaited<ReturnType<typeof generateEvalDimensions>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useGenerateEvalDimensions<
+  TData = Awaited<ReturnType<typeof generateEvalDimensions>>,
+  TError =
+    | N400Response
+    | N401Response
+    | N403Response
+    | N404Response
+    | ErrorResponse
+    | N500Response
+    | PredictLLMUnavailableResponse,
+>(
+  projectId: string,
+  generateEvalDimensionsRequest: GenerateEvalDimensionsRequest,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof generateEvalDimensions>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof generateEvalDimensions>>,
+          TError,
+          Awaited<ReturnType<typeof generateEvalDimensions>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useGenerateEvalDimensions<
+  TData = Awaited<ReturnType<typeof generateEvalDimensions>>,
+  TError =
+    | N400Response
+    | N401Response
+    | N403Response
+    | N404Response
+    | ErrorResponse
+    | N500Response
+    | PredictLLMUnavailableResponse,
+>(
+  projectId: string,
+  generateEvalDimensionsRequest: GenerateEvalDimensionsRequest,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof generateEvalDimensions>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+/**
+ * @summary Draft evaluation dimensions from an agent's instructions (Build with AI)
+ */
+
+export function useGenerateEvalDimensions<
+  TData = Awaited<ReturnType<typeof generateEvalDimensions>>,
+  TError =
+    | N400Response
+    | N401Response
+    | N403Response
+    | N404Response
+    | ErrorResponse
+    | N500Response
+    | PredictLLMUnavailableResponse,
+>(
+  projectId: string,
+  generateEvalDimensionsRequest: GenerateEvalDimensionsRequest,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof generateEvalDimensions>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+} {
+  const queryOptions = getGenerateEvalDimensionsQueryOptions(
+    projectId,
+    generateEvalDimensionsRequest,
     options,
   );
 

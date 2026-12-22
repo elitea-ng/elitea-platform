@@ -4,7 +4,7 @@
  * 4147) and its output.
  *
  * The server masks and cuts the arguments, and leaves them out for a reader who
- * may not see tool outputs. A run stored before it recorded agents shows the
+ * may not read the run evidence. A run stored before it recorded agents shows the
  * flat list: no nesting, name or argument is made up.
  */
 import type { ReactNode } from 'react';
@@ -54,7 +54,7 @@ function StepRow({ node }: { readonly node: StepNode }): ReactNode {
         {item.error === undefined ? '' : `: ${item.error}`}
       </Typography>
       {item.input !== undefined && (
-        <StepText label={t('features.agentEvaluation.trajectory.arguments', 'Arguments')} value={item.input} testId={`trajectory-arguments-${item.seq}`} />
+        <StepText label={t('features.agentEvaluation.trajectory.arguments', 'Input')} value={item.input} testId={`trajectory-arguments-${item.seq}`} />
       )}
       {item.output !== undefined && (
         <StepText label={t('features.agentEvaluation.trajectory.output', 'Output')} value={item.output} testId={`trajectory-output-${item.seq}`} />

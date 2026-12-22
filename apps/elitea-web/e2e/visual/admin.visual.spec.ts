@@ -53,7 +53,8 @@
  *    listing whose default is `{platform: 0, system: 0}`-shaped, so the tabs
  *    render `Platform Users (0)` etc. DURING LOAD. A count regex `\(\d+\)`
  *    matches the loading state.
- *  - Their pagination footers render `0–0 / 0` during load, for the same reason.
+ *  - Their pagers are absent during load and also when every row fits on one
+ *    page (`AdminPager`), so a pager says nothing about loading.
  *  - Configuration renders "This deployment publishes no
  *    configuration sections." while `sections` is still `[]` — the empty state
  *    and the loading state are the same string.
@@ -228,10 +229,10 @@ const ADMIN_ROUTES: readonly AdminVisualRoute[] = [
     name: 'admin-users',
     path: '/admin/app/users',
     // A seeded row's email, scoped to `<main>`. NOT the DataGrid, its column
-    // headers, the tab counts or the pagination text: measured, all four render
+    // headers or the tab counts: measured, all three render
     // under a sustained stall (`rows=[]` + `loading` still draws the header row
     // and the stock overlay; `counts` defaults to zeros so the tabs read
-    // `Platform Users (0)` / `System Users (0)`; the footer reads `0–0 / 0`).
+    // `Platform Users (0)` / `System Users (0)`).
     // The scope matters as well as the locator: the nav footer shows the
     // signed-in operator, who IS `e2e-admin@autotest.local`, so an unscoped
     // `getByText` matches the chrome and resolves during load too.

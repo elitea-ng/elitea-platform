@@ -22,6 +22,8 @@ import type { Permission } from '@/shared/api/generated/model';
 import { PERMISSIONS } from '@/shared/lib/permissions';
 
 const VERSIONS_GET = 'models.applications.versions.get';
+const CHATS_LIST = 'models.chat.conversations.list';
+const CHAT_MESSAGES_LIST = 'models.chat.messages.list';
 
 export interface EvaluationPermissions {
   readonly canRead: boolean;
@@ -40,6 +42,8 @@ export interface EvaluationPermissions {
   readonly canReadVersions: boolean;
   /** The usage and the cost of a run, with usage by user: the platform's analytics permission. */
   readonly canViewAnalytics: boolean;
+  /** A case from a chat turn reads chats and their messages. */
+  readonly canReadChats: boolean;
 }
 
 export function useEvaluationPermissions(projectId: string | undefined): EvaluationPermissions {
@@ -65,6 +69,7 @@ export function useEvaluationPermissions(projectId: string | undefined): Evaluat
       canScoreHuman: granted.has(PERMISSIONS.evaluation.humanScoreCreate),
       canReadVersions: granted.has(VERSIONS_GET),
       canViewAnalytics: granted.has(PERMISSIONS.analytics.view),
+      canReadChats: granted.has(CHATS_LIST) && granted.has(CHAT_MESSAGES_LIST),
     };
   }, [permissionQuery.data]);
 }

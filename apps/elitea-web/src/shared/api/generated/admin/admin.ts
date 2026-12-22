@@ -24203,7 +24203,7 @@ export const getListAdminConnectorRequestsUrl = (
 };
 
 /**
- * The admin Connector requests page (ADR-0044 decision 1). Every request of every project, newest first, at most 500, optionally of one state or one project. Gated on `connector.approve` in the administration mode.
+ * The admin Connector requests page (ADR-0044 decision 1). The requests of every project, newest first, optionally of one state or one project, one page at a time. Client contract 1.139: `limit` (default 200, the page this route always returned; at most 500, a larger value is clamped) and `offset`; `total` is now the size of the filtered set, not of the page. Gated on `connector.approve` in the administration mode.
  * @summary List the connector requests of every project
  */
 export const listAdminConnectorRequests = async (

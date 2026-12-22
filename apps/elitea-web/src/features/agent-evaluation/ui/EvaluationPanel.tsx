@@ -43,7 +43,7 @@ const stripSx: SxProps<Theme> = { marginBottom: '0.75rem' };
 export interface EvaluationPanelProps {
   readonly projectId: string | undefined;
   readonly applicationId: number | undefined;
-  /** The version a run scores. `undefined` disables the start control with a stated reason. */
+  /** The version a run scores and Build with AI reads. `undefined` disables the start control with a stated reason. */
   readonly applicationVersionId: number | undefined;
   /** Renders the change-request dialog for a draft Enhance with AI created; see `requestPublishSlot`. */
   readonly renderRequestPublish?: RenderRequestPublish;
@@ -88,7 +88,11 @@ export function EvaluationPanel(props: EvaluationPanelProps): ReactNode {
         </BaseTabs>
 
         {view === EVALUATION_VIEWS.library && (
-          <EvaluationLibraryView projectId={projectId} applicationId={applicationId} />
+          <EvaluationLibraryView
+            projectId={projectId}
+            applicationId={applicationId}
+            applicationVersionId={applicationVersionId}
+          />
         )}
         {view === EVALUATION_VIEWS.datasets && (
           <EvaluationDatasetsView projectId={projectId} applicationId={applicationId} />

@@ -17,10 +17,20 @@ missing amount as zero. `total_cost` is still the estimate at the catalogue rate
 either order. Nested steps, usage per agent and the final-answer time need the
 new worker; runs from an older worker show a flat list and no split.
 
-**Store tool outputs in the results** now also keeps the masked arguments of
-each tool step. Saved run limits that have it on keep arguments from the next
-run. To keep them out, switch it off. The permission to read the run evidence is
-needed to see them, as for the outputs.
+**Tool inputs are now stored: check your saved run limits.** The setting
+**Store tool outputs in the results** is now named **Store tool inputs and
+outputs in the results** (`store_tool_outputs` in the API, unchanged). Where it
+is on, an agent run also stores the input of each tool step, with secrets and
+personal data masked and at most 1000 characters. It is on by default, so this
+starts without any action, from the first run after the upgrade, for:
+
+- saved run limits (suites) that already have the setting on, or never set it;
+- agent runs started with no saved run limits.
+
+To store no inputs, switch it off in **Run limits**. This also stops storing the
+outputs: there is one setting for both. Runs that ended before the upgrade do not
+get inputs. The permission to read the run evidence is needed to see them, as for
+the outputs.
 
 The billed cost reads the request log and the usage ledger of the LLM gateway. A
 run whose request log rows are gone has no figures, as before.

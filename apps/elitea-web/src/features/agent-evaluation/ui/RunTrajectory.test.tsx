@@ -135,7 +135,7 @@ describe('the Trajectory card (issue 2011, step B)', () => {
     expect(within(nested).getByText('tool_call search')).toBeInTheDocument();
     expect(nested).not.toHaveTextContent('writer');
     expect(screen.getByTestId('trajectory-steps-a')).toHaveTextContent('Sub-agent writer (the step that started it is not recorded)');
-    expect(screen.getByTestId('trajectory-arguments-2')).toHaveTextContent('{"task":"find"}');
+    expect(screen.getByTestId('trajectory-arguments-2')).toHaveTextContent('Input{"task":"find"}');
     expect(screen.getByTestId('trajectory-arguments-4')).toHaveTextContent('[secret]');
     expect(screen.getByTestId('trajectory-final-answer-a')).toHaveTextContent('final answer: 1.5 s');
     expect(screen.getByTestId('trajectory-final-answer-b')).toHaveTextContent('final answer: Unknown');
@@ -156,6 +156,6 @@ describe('the Trajectory card (issue 2011, step B)', () => {
     expect(within(steps).getAllByRole('list', { hidden: true })).toHaveLength(1);
     expect(within(steps).getAllByRole('listitem', { hidden: true })).toHaveLength(3);
     expect(steps).not.toHaveTextContent('Sub-agent');
-    expect(steps).not.toHaveTextContent('Arguments');
+    expect(steps).not.toHaveTextContent('Input');
   });
 });

@@ -85,7 +85,7 @@ export const EvalSuiteWriteRequest = zod
       .boolean()
       .nullish()
       .describe(
-        "Whether a case's stored evidence keeps the tool outputs of its steps. Absent or null reads as true.\n",
+        "Whether a case's stored evidence keeps the tool outputs of its steps and, since client contract 1.142, their masked inputs. Absent or null reads as true.\n",
       ),
   })
   .describe(
