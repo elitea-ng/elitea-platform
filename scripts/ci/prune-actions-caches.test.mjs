@@ -21,7 +21,7 @@ const entry = (key, gib, { ref = MAIN_REF, created = 24, accessed = 1 } = {}) =>
 
 test("a key's family drops its hash, date and run id", () => {
   const h = "a".repeat(64);
-  assert.equal(familyOf(`go-v1-Linux-X64-go1.26.9-${h}`), "go-v1-Linux-X64-go1.26.9");
+  assert.equal(familyOf(`go-v2-Linux-X64-go1.26.9-${h}`), "go-v2-Linux-X64-go1.26.9");
   assert.equal(familyOf("windows-host-windows-host-Windows_NT-x64-bc559819-c55e23bc"), "windows-host-windows-host-Windows_NT-x64");
   assert.equal(familyOf(`buildkit-mounts-v3-Linux-go-${h}-123456789-1`), "buildkit-mounts-v3-Linux-go");
   assert.equal(familyOf("cache-trivy-2026-11-19"), "cache-trivy");
@@ -70,9 +70,9 @@ test("over the cap, the least recently accessed entries go first until it fits",
 test("the 2026-11-19 measurement: 11.2 GiB with three stale Go entries comes under the cap", () => {
   const h = (c) => c.repeat(64);
   const caches = [
-    entry(`go-v1-Linux-X64-go1.26.9-${h("a")}`, 1.3, { created: 90 }),
-    entry(`go-v1-Linux-X64-go1.26.9-${h("b")}`, 1.2, { created: 60 }),
-    entry(`go-v1-Linux-X64-go1.26.9-${h("c")}`, 1.2, { created: 20 }),
+    entry(`go-v2-Linux-X64-go1.26.9-${h("a")}`, 1.3, { created: 90 }),
+    entry(`go-v2-Linux-X64-go1.26.9-${h("b")}`, 1.2, { created: 60 }),
+    entry(`go-v2-Linux-X64-go1.26.9-${h("c")}`, 1.2, { created: 20 }),
     entry("windows-host-windows-host-Windows_NT-x64-bc559819-c55e23bc", 2.58, { created: 22 }),
     entry("handoff-journey-handoff-journey-Linux-x64-770ca156-cc1d5db9", 1.58, { created: 22 }),
     entry("v0-rust-worker-rust-test-Linux-x64-a74c6f26-23dbcfb8", 1.27, { created: 22 }),
@@ -119,7 +119,7 @@ test("npm caches of different lockfiles all survive: the hash in the key is the 
 test("2026-12-22: CodeQL's overlay-base database goes at once, even the only and newest entry of its family", () => {
   const key = "codeql-overlay-base-database-2-9af1d65f3980e190-javascript-2.27.7-a39586624a6ace64399e80dab275a09e03c5e150-51036851877-1";
   const overlay = entry(key, 1.18, { created: 1 });
-  const go = entry(`go-v1-Linux-X64-go1.27.5-${"a".repeat(64)}`, 2.14);
+  const go = entry(`go-v2-Linux-X64-go1.27.5-${"a".repeat(64)}`, 2.14);
   const { doomed, kept } = decide([overlay, go], { now: NOW });
   assert.deepEqual(doomed.map((d) => d.key), [key]);
   assert.match(doomed[0].reason, /nothing reads it/);
@@ -131,10 +131,19 @@ test("the overlay rule deletes only the CodeQL overlay-base family, on every ref
   const keep = [
     entry("codeql-status-2026-12-22", 0.01),
     entry("golangci-lint.cache-Linux-sec", 0.01),
-    entry("go-v1-Linux-X64-go1.27.5-" + "b".repeat(64), 2.1),
+    entry("go-v2-Linux-X64-go1.27.5-" + "b".repeat(64), 2.1),
     entry("codeql-overlay-note", 0.01),
   ];
   const gone = [entry(overlay, 1.18, { created: 1 }), entry(overlay.replace("javascript", "go"), 1, { created: 1 })];
   const { doomed } = decide([...keep, ...gone], { now: NOW });
   assert.deepEqual(doomed.map((d) => d.id).sort(), gone.map((d) => d.id).sort());
+});
+
+test("a go-v1 entry stays until a go-v2 one exists on its ref, then goes at once", () => {
+  const v1 = entry(`go-v1-Linux-X64-go1.27.5-${"a".repeat(64)}`, 2.14);
+  const v1pr = entry(`go-v1-Linux-X64-go1.27.5-${"c".repeat(64)}`, 1, { ref: "refs/tags/v8.0.0" });
+  const v2 = entry(`go-v2-Linux-X64-go1.27.5-${"b".repeat(64)}`, 1.85);
+  assert.deepEqual(decide([v1, v1pr], { now: NOW }).doomed, [], "no replacement yet: the nightly restores it as its starting point");
+  const { doomed } = decide([v1, v1pr, v2], { now: NOW });
+  assert.deepEqual(doomed.map((d) => d.id), [v1.id], "only the old family of the ref that has the new one");
 });

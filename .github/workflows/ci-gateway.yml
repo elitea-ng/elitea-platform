@@ -184,6 +184,7 @@ jobs:
           # bifrost/core's minimum), and the runner cache can lag behind it.
           check-latest: true
       - name: Restore the Go cache (pull requests read, main writes)
+        id: gocache
         uses: ./.github/actions/go-cache
         with:
           cache-dependency-path: services/elitea-llm-gateway/go.sum
@@ -258,3 +259,11 @@ jobs:
       - name: Upload the service logs (eng-runner)
         if: failure()
         uses: ./.github/actions/native-services-logs
+
+      # LAST STEP ON PURPOSE: the cache action saves in its post step, after this
+      # one. The module zips are the extracted trees' second copy
+      # (scripts/ci/trim-go-cache.mjs); only a save (main, no exact hit) needs it.
+      - name: Trim the module zips from the Go cache before it is saved
+        if: ${{ success() && github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && steps.gocache.outputs.cache-hit != 'true' }}
+        working-directory: .
+        run: node scripts/ci/trim-go-cache.mjs

@@ -202,7 +202,8 @@
         "apps/elitea-docs/src/content/docs/admin/enterprise-controls/erasure-and-standing-exceptions.mdx",
         "apps/elitea-docs/src/content/docs/admin/break-glass.mdx",
         "apps/elitea-docs/src/content/docs/deployment/vault-key-rotation-runbook.mdx",
-        "apps/elitea-docs/src/content/docs/integrations/siem/**"
+        "apps/elitea-docs/src/content/docs/integrations/siem/**",
+        "scripts/ci/trim-go-cache.mjs"
       ]
     },
     "ci-web": {
@@ -263,7 +264,8 @@
         "libs/rust/agent-runtime/tests/fixtures/untrusted_*.json",
         "libs/rust/agent-runtime/tests/fixtures/deepwiki_ask_golden.json",
         "libs/rust/agent-runtime/tests/fixtures/indexing_proposal_golden.json",
-        "libs/jsonschema/guardrail/**"
+        "libs/jsonschema/guardrail/**",
+        "scripts/ci/trim-go-cache.mjs"
       ]
     },
     "ci-mock-llm": {

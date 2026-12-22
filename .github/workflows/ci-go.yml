@@ -413,6 +413,13 @@ jobs:
       # scripts/ci/check-cache-path-parity.mjs). It saves on a hosted runner or
       # on eng-runner (the job's runner when the nightly is routed): on both,
       # `../../..` of the workspace is HOME, which the tar's relative paths need.
+      # The module zips are the extracted trees' second copy and no build reads
+      # them (scripts/ci/trim-go-cache.mjs): out of the saved entry. An exact hit,
+      # which is every job after this one, never needs them.
+      - name: Trim the module zips from the Go cache before it is saved
+        if: ${{ !cancelled() && github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && steps.gocache.outputs.cache-hit != 'true' }}
+        run: node scripts/ci/trim-go-cache.mjs
+
       - name: Save the Go cache (main, even after a red gate)
         if: ${{ !cancelled() && github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && steps.gocache.outputs.cache-hit != 'true' }}
         uses: actions/cache/save@v6

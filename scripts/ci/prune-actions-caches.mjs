@@ -30,7 +30,7 @@
 
 import { isEntrypoint } from "./py-compat.mjs";
 
-export const CAP_BYTES = 9.5 * 1024 ** 3;
+export const CAP_BYTES = 9.25 * 1024 ** 3;
 export const MAIN_REF = "refs/heads/main";
 export const PR_COPY_GRACE_MS = 12 * 60 * 60 * 1000;
 /** Families that hold many entries on purpose; the newest-only rule does not apply. */
@@ -43,7 +43,13 @@ export const MANY_BY_DESIGN = [/^buildkit-blob-/, /^index-/, /^node-cache-/];
  */
 export const NEVER_KEPT = [/^codeql-overlay-base-database-/];
 /** Families with a fixed number of live entries: the Go cache is keyed by the go.sum list, and two workflows list different files. */
-export const KEEP_NEWEST = [[/^go-v1-/, 2]];
+export const KEEP_NEWEST = [[/^go-v2-/, 2]];
+/**
+ * [old, new]: an entry of the old family goes as soon as one of the new family exists on its ref. go-v1 held the module
+ * zips (scripts/ci/trim-go-cache.mjs); the family was renamed so the next nightly writes a trimmed entry, and the old
+ * ones must not wait for the cap.
+ */
+export const SUPERSEDED_BY = [[/^go-v1-/, /^go-v2-/]];
 
 /** The key without its trailing hash segments, date, or run id and attempt. */
 export function familyOf(key) {
@@ -76,6 +82,10 @@ export function decide(caches, { now = Date.now(), capBytes = CAP_BYTES } = {}) 
   }
   for (const c of caches) {
     if (NEVER_KEPT.some((re) => re.test(c.key))) doom(c, "nothing reads it: no workflow analyses a pull request with CodeQL overlay");
+  }
+  for (const [oldRe, newRe] of SUPERSEDED_BY) {
+    const refsWithNew = new Set(caches.filter((c) => newRe.test(c.key)).map((c) => c.ref));
+    for (const c of caches) if (oldRe.test(c.key) && refsWithNew.has(c.ref)) doom(c, "superseded: its replacement family has an entry");
   }
   const families = new Map();
   for (const c of caches) {

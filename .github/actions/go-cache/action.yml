@@ -14,7 +14,14 @@ description: >-
 # The key spells what setup-go keyed on, under its own prefix so it cannot be
 # mistaken for (or collide with) a setup-go entry:
 #
-#   go-v1-<os>-<arch>-<go version>-<hash of cache-dependency-path>
+#   go-v2-<os>-<arch>-<go version>-<hash of cache-dependency-path>
+#
+# v2 (2026-12-23): the saved entry no longer holds the module zips
+# (scripts/ci/trim-go-cache.mjs). An exact hit never re-saves, so the entries
+# main already held (go-v1-) would have kept them until their go.sum changed;
+# a new family makes the next nightly write the trimmed entry. The first
+# nightly restores a go-v1 entry as its starting point (the last restore-keys
+# line); the janitor deletes go-v1 entries once a go-v2 one exists.
 #
 # The restore-keys fall back to the newest entry for the same Go version, so a
 # go.sum bump restores the closest older cache instead of starting cold.
@@ -40,7 +47,7 @@ outputs:
     description: >-
       The exact cache key, for a caller that saves the cache itself with
       `save: "false"` plus a final actions/cache/save step.
-    value: go-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.go.outputs.version }}-${{ steps.go.outputs.hash }}
+    value: go-v2-${{ runner.os }}-${{ runner.arch }}-${{ steps.go.outputs.version }}-${{ steps.go.outputs.hash }}
 runs:
   using: composite
   steps:
@@ -105,8 +112,9 @@ runs:
         path: |
           ${{ steps.go.outputs.gocache }}
           ${{ steps.go.outputs.gomodcache }}
-        key: go-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.go.outputs.version }}-${{ steps.go.outputs.hash }}
+        key: go-v2-${{ runner.os }}-${{ runner.arch }}-${{ steps.go.outputs.version }}-${{ steps.go.outputs.hash }}
         restore-keys: |
+          go-v2-${{ runner.os }}-${{ runner.arch }}-${{ steps.go.outputs.version }}-
           go-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.go.outputs.version }}-
     # Without an exact hit, modules the restored cache lacks were fetched
     # lazily by whichever later step first needed them (go vet, go test), with
