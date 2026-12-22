@@ -16,6 +16,7 @@ use adk_tool::SimpleToolContext;
 use serde_json::Value;
 
 use super::delegated_auth::delegated_authorization_requirement;
+use super::mcp_error::{MCP_TOOL_ERROR_RESULT_CODE, is_family_visible_error};
 use super::policy::{ToolAdmissionDecision, ToolAdmissionPolicy};
 use super::tool_binding::{ToolBindingError, freeze_toolsets};
 
@@ -47,14 +48,24 @@ pub enum DirectToolkitExecutionErrorCode {
 /// A redacted direct-tool failure.
 ///
 /// Toolkit settings, arguments, results, provider bodies and delegated tokens
-/// are intentionally absent from both `Debug` and `Display`.
+/// are intentionally absent from both `Debug` and `Display`. A test run keeps
+/// the sentence the tool wrote for its reader (#4249), which is already
+/// bounded and redacted.
 pub struct DirectToolkitExecutionError {
     code: DirectToolkitExecutionErrorCode,
     retryable: bool,
     authorization: Option<Box<super::DelegatedAuthorizationRequirement>>,
+    visible_message: Option<Box<str>>,
 }
 
 impl DirectToolkitExecutionError {
+    /// Why the tool failed, in the tool's own words for its reader. `None`
+    /// when the tool gave no such sentence.
+    #[must_use]
+    pub fn visible_message(&self) -> Option<&str> {
+        self.visible_message.as_deref()
+    }
+
     #[must_use]
     pub const fn code(&self) -> DirectToolkitExecutionErrorCode {
         self.code
@@ -310,14 +321,20 @@ fn invocation_failure(
             code: DirectToolkitExecutionErrorCode::AuthorizationRequired,
             retryable: false,
             authorization: Some(Box::new(requirement)),
+            visible_message: None,
+        }
+    } else if test_outcome {
+        let is_visible = is_family_visible_error(error) || error.code == MCP_TOOL_ERROR_RESULT_CODE;
+        DirectToolkitExecutionError {
+            visible_message: is_visible.then(|| Box::from(error.message.as_str())),
+            ..failure(
+                DirectToolkitExecutionErrorCode::ToolError,
+                error.is_retryable(),
+            )
         }
     } else {
         failure(
-            if test_outcome {
-                DirectToolkitExecutionErrorCode::ToolError
-            } else {
-                DirectToolkitExecutionErrorCode::DependencyUnavailable
-            },
+            DirectToolkitExecutionErrorCode::DependencyUnavailable,
             error.is_retryable(),
         )
     }
@@ -385,5 +402,6 @@ const fn failure(
         code,
         retryable,
         authorization: None,
+        visible_message: None,
     }
 }

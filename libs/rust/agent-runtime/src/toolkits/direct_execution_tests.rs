@@ -379,6 +379,16 @@ async fn shared_test_preserves_values_and_tool_failures_without_opening_effects(
     .expect_err("tool failure");
     assert_eq!(failed.code(), DirectToolkitExecutionErrorCode::ToolError);
     assert!(!format!("{failed:?} {failed}").contains("protected-provider-detail"));
+    assert_eq!(failed.visible_message(), None);
+    // #4249: a sentence the tool wrote for its reader does pass.
+    let explained = execute_test_toolsets(
+        toolset("repo", vec![Arc::new(ExplainingTool)]),
+        invocation("repo", "result", json!({})),
+        &allow_all(),
+    )
+    .await
+    .expect_err("tool failure");
+    assert_eq!(explained.visible_message(), Some("the item was not found"));
 
     let effect = Arc::new(FixtureTool::effectful("write"));
     let refused = execute_test_toolsets(
@@ -393,6 +403,33 @@ async fn shared_test_preserves_values_and_tool_failures_without_opening_effects(
         DirectToolkitExecutionErrorCode::EffectfulToolUnavailable
     );
     assert_eq!(effect.calls.load(Ordering::SeqCst), 0);
+}
+
+struct ExplainingTool;
+
+#[async_trait]
+impl Tool for ExplainingTool {
+    fn name(&self) -> &'static str {
+        "result"
+    }
+    fn description(&self) -> &'static str {
+        "test result"
+    }
+    fn is_read_only(&self) -> bool {
+        true
+    }
+    async fn execute(
+        &self,
+        _context: Arc<dyn ToolContext>,
+        _arguments: Value,
+    ) -> adk_core::Result<Value> {
+        Err(super::mcp_error::family_visible_error_coded(
+            adk_core::ErrorCategory::NotFound,
+            "test.not_found",
+            "the item was not found",
+            &super::mcp_error::McpErrorRedaction::new(std::iter::empty(), ""),
+        ))
+    }
 }
 
 struct OutcomeTool(Result<Value, ()>);
