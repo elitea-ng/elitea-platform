@@ -463,9 +463,11 @@ updates:
       # `::placeholder` rule (`Cannot read properties of undefined (reading
       # 'push')`). Measured with stylis 4.4.0 and @emotion/cache 11.14.0
       # (stylis 4.2.0): in a right-to-left language, every screen with a text
-      # field showed the error screen; rtlStyleCache.test.ts fails 2/2.
-      # mermaid keeps its own nested stylis. Move it by hand when
-      # @emotion/cache moves to another stylis: set `stylis` in
+      # field showed the error screen; rtlStyleCache.test.ts fails.
+      # Another package that needs a newer stylis gets its own nested copy.
+      # No `versions:` here on purpose: @emotion/cache asks for one exact
+      # stylis, so every other version is wrong, a patch too. Move it by hand
+      # when @emotion/cache moves to another stylis: set `stylis` in
       # apps/elitea-web/package.json to that version (rtlStyleCache.test.ts
       # checks that the two are equal).
       - dependency-name: stylis
