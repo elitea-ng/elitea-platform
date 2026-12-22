@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { test } from "node:test";
+import extension from "../index.ts";
 import { CLIENT_SESSION_HEADER, registerClientSession, sessionLabels } from "../src/client-session.ts";
 import { registerElitea } from "../src/extension.ts";
 import { makePi } from "./support/pi.ts";
@@ -69,4 +70,13 @@ test("client session: the label is sent once, also when the headers have one alr
   const headers = await send(h, { ...providerHeaders(), "x-elitea-client-session": "old", "X-ELITEA-CLIENT-SESSION": "older" });
   const labels = Object.entries(headers).filter(([name]) => name.toLowerCase() === "x-elitea-client-session");
   assert.deepEqual(labels, [[CLIENT_SESSION_HEADER, id]]);
+});
+
+test("client session: the extension that Pi loads sends the label", async () => {
+  const h = makePi();
+  let headers: Headers = {};
+  Object.assign(h.pi, { registerProvider: (_name: string, def: { headers: Headers }) => { headers = def.headers; } });
+  (h.ctx as { sessionManager: { getSessionId?: () => string } }).sessionManager.getSessionId = () => "6f0f1f6e-2f1b-7c55-8a39-2f6a0c1f2b3d";
+  extension(h.pi);
+  assert.equal((await send(h, { ...headers }))[CLIENT_SESSION_HEADER], "6f0f1f6e-2f1b-7c55-8a39-2f6a0c1f2b3d");
 });
