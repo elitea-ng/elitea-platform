@@ -203,6 +203,9 @@ type Run struct {
 	CreatedAt      string `json:"created_at"`
 	StartedAt      string `json:"started_at,omitempty"`
 	FinishedAt     string `json:"finished_at,omitempty"`
+	// Summary is the verdict and its counts (SummarizeRun). The list and the
+	// single read carry it; the answer to a start or a cancel does not.
+	Summary *RunSummary `json:"summary,omitempty"`
 }
 
 // RunProgress is the reference's `progress{done,total}`.

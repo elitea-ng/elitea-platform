@@ -29,7 +29,7 @@ import { RequestPublishSlot, type RenderRequestPublish } from '../model/requestP
 
 import { EvaluationDatasetsView } from './EvaluationDatasetsView';
 import { EvaluationLibraryView } from './EvaluationLibraryView';
-import { EvaluationRunsView } from './EvaluationRunsView';
+import { EvaluationRunsView, type EvaluationRunsViewProps } from './EvaluationRunsView';
 
 const EVALUATION_VIEWS = {
   library: 'library',
@@ -47,11 +47,17 @@ export interface EvaluationPanelProps {
   readonly applicationVersionId: number | undefined;
   /** Renders the change-request dialog for a draft Enhance with AI created; see `requestPublishSlot`. */
   readonly renderRequestPublish?: RenderRequestPublish;
+  /** Open on Runs: the way back from the Analytics page of a run. */
+  readonly startOnRuns?: boolean | undefined;
+  /** The agent's versions, to name the one a run scored. */
+  readonly versions?: EvaluationRunsViewProps['versions'];
+  /** Opens the Analytics page of a run; it has its own address. */
+  readonly onOpenAnalytics?: EvaluationRunsViewProps['onOpenAnalytics'];
 }
 
 export function EvaluationPanel(props: EvaluationPanelProps): ReactNode {
-  const { projectId, applicationId, applicationVersionId, renderRequestPublish } = props;
-  const [view, setView] = useState<EvaluationView>(EVALUATION_VIEWS.library);
+  const { projectId, applicationId, applicationVersionId, renderRequestPublish, startOnRuns, versions, onOpenAnalytics } = props;
+  const [view, setView] = useState<EvaluationView>(startOnRuns === true ? EVALUATION_VIEWS.runs : EVALUATION_VIEWS.library);
 
   const handleChange = (_event: SyntheticEvent, value: EvaluationView): void => setView(value);
 
@@ -96,6 +102,8 @@ export function EvaluationPanel(props: EvaluationPanelProps): ReactNode {
             projectId={projectId}
             applicationId={applicationId}
             applicationVersionId={applicationVersionId}
+            versions={versions}
+            onOpenAnalytics={onOpenAnalytics}
           />
         )}
       </Box>

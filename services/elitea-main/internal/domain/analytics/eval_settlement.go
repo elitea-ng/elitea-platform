@@ -1,6 +1,7 @@
 package analytics
 
 import (
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -74,7 +75,9 @@ type EvaluationAgentFigures struct {
 
 // EvaluationCall is one model call of a run, from the request log.
 type EvaluationCall struct {
-	ExecutionID, Provider, Model   string
+	ExecutionID, Provider, Model string
+	// UserID is the caller the log names, "" for none.
+	UserID                         string
 	PromptTokens, CompletionTokens int64
 	// Failed is a call the gateway or the provider refused.
 	Failed bool
@@ -88,6 +91,7 @@ type EvaluationCall struct {
 // EvaluationBill is one ledger row of a run.
 type EvaluationBill struct {
 	ExecutionID, Provider, Model   string
+	UserID                         string
 	PromptTokens, CompletionTokens int64
 	NanoUSD                        int64
 }
@@ -128,7 +132,16 @@ type EvaluationCaseDetail struct {
 type EvaluationDetail struct {
 	Total, Agent, Judge EvaluationSettlement
 	ByCase              map[string]EvaluationCaseDetail
+	// ByModel and ByUser split Total by the model and by the caller (issue
+	// 4144). Each split covers every call and every ledger row of the run, so
+	// its billed costs add up to Total's. The key of the rows that name no
+	// model or no user is the zero value.
+	ByModel map[ModelRef]EvaluationSettlement
+	ByUser  map[string]EvaluationSettlement
 }
+
+// ModelRef names one model of one provider.
+type ModelRef struct{ Provider, Model string }
 
 type callKey struct {
 	execution, provider, model string
@@ -165,6 +178,24 @@ func (b *bill) add(other bill) {
 	b.unpriced = b.unpriced || other.unpriced
 	b.unlogged = b.unlogged || other.unlogged
 	b.uncounted = b.uncounted || other.uncounted
+}
+
+// bills are the sums of a split, by its key.
+type bills[K comparable] map[K]*bill
+
+func (b bills[K]) add(key K, part bill) {
+	if b[key] == nil {
+		b[key] = &bill{}
+	}
+	b[key].add(part)
+}
+
+func settleSplit[K comparable](rows EvaluationRows, split bills[K]) map[K]EvaluationSettlement {
+	out := make(map[K]EvaluationSettlement, len(split))
+	for key, sums := range split {
+		out[key] = rows.settle(*sums)
+	}
+	return out
 }
 
 type agentTally struct {
@@ -208,6 +239,7 @@ func (c *caseTally) of(key agentKey) *agentTally {
 func SettleEvaluation(rows EvaluationRows) EvaluationDetail {
 	var total, agent, judge bill
 	cases := map[string]*caseTally{}
+	models, users := bills[ModelRef]{}, bills[string]{}
 	at := func(executionID string) (*caseTally, bool) {
 		caseID, isJudge := evaluationCaseOf(executionID, rows.Cases)
 		tally := cases[caseID]
@@ -252,13 +284,15 @@ func SettleEvaluation(rows EvaluationRows) EvaluationDetail {
 			steps[match] = append(steps[match], key)
 		}
 	}
-	bills := map[callKey][]int64{}
+	ledger := map[callKey][]EvaluationBill{}
 	for _, row := range rows.Bills {
 		key := callKey{row.ExecutionID, row.Provider, row.Model, row.PromptTokens, row.CompletionTokens}
-		bills[key] = append(bills[key], row.NanoUSD)
+		ledger[key] = append(ledger[key], row)
 	}
 
 	record := func(call EvaluationCall, part bill) {
+		models.add(ModelRef{call.Provider, call.Model}, part)
+		users.add(call.UserID, part)
 		tally := charge(call.ExecutionID, part)
 		if tally == nil {
 			return
@@ -291,12 +325,12 @@ func SettleEvaluation(rows EvaluationRows) EvaluationDetail {
 		// A call the catalogue does not price is billed at a fallback rate.
 		part := bill{unpriced: call.Unpriced}
 		key := callKey{call.ExecutionID, call.Provider, call.Model, call.PromptTokens, call.CompletionTokens}
-		if waiting := bills[key]; len(waiting) > 0 {
-			bills[key] = waiting[1:]
-			part.billed, part.expected, part.nano = 1, 1, waiting[0]
+		if waiting := ledger[key]; len(waiting) > 0 {
+			ledger[key] = waiting[1:]
+			part.billed, part.expected, part.nano = 1, 1, waiting[0].NanoUSD
 			// A ledger row of zero for a call that has a price is not a cost
 			// of zero that anyone can check.
-			part.unpriced = part.unpriced || (waiting[0] <= 0 && !call.Free)
+			part.unpriced = part.unpriced || (part.nano <= 0 && !call.Free)
 		} else if !call.Free {
 			part.expected = 1
 		}
@@ -304,29 +338,43 @@ func SettleEvaluation(rows EvaluationRows) EvaluationDetail {
 	}
 	for _, call := range uncounted {
 		part := bill{expected: 1}
-		if nano, found := takeSpareBill(bills, steps, modelKey{call.ExecutionID, call.Provider, call.Model}); found {
+		if nano, found := takeSpareBill(ledger, steps, modelKey{call.ExecutionID, call.Provider, call.Model}); found {
 			part.billed, part.nano, part.unpriced = 1, nano, call.Unpriced || nano <= 0
 		} else {
 			part.uncounted = true
 		}
 		record(call, part)
 	}
+	for key, waiting := range ledger {
+		for _, row := range waiting {
+			part := bill{nano: row.NanoUSD}
+			models.add(ModelRef{row.Provider, row.Model}, part)
+			users.add(row.UserID, part)
+			if tally := charge(key.execution, part); tally != nil {
+				tally.of(agentKey{}).nano += row.NanoUSD
+			}
+		}
+	}
 	for key, waiting := range steps {
 		if len(waiting) > 0 {
 			charge(key.execution, bill{unlogged: true})
 		}
 	}
-	for key, waiting := range bills {
-		for _, nano := range waiting {
-			if tally := charge(key.execution, bill{nano: nano}); tally != nil {
-				tally.of(agentKey{}).nano += nano
-			}
+	if total.unlogged {
+		// Nothing says which model or person the lost call belongs to, so no
+		// row of these splits can claim to be complete.
+		for _, sums := range models {
+			sums.unlogged = true
+		}
+		for _, sums := range users {
+			sums.unlogged = true
 		}
 	}
 
 	detail := EvaluationDetail{
 		Total: rows.settle(total), Agent: rows.settle(agent), Judge: rows.settle(judge),
-		ByCase: make(map[string]EvaluationCaseDetail, len(cases)),
+		ByCase:  make(map[string]EvaluationCaseDetail, len(cases)),
+		ByModel: settleSplit(rows, models), ByUser: settleSplit(rows, users),
 	}
 	for caseID, tally := range cases {
 		entry := EvaluationCaseDetail{Agent: rows.settle(tally.agent), Judge: rows.settle(tally.judge)}
@@ -341,19 +389,19 @@ func SettleEvaluation(rows EvaluationRows) EvaluationDetail {
 // takeSpareBill takes the smallest ledger row of an execution and model that no
 // logged call matched. A row that a step with the same token counts still waits
 // for is that step's: its call was not logged, and the row stays.
-func takeSpareBill(bills map[callKey][]int64, steps map[stepKey][]agentKey, of modelKey) (int64, bool) {
+func takeSpareBill(ledger map[callKey][]EvaluationBill, steps map[stepKey][]agentKey, of modelKey) (int64, bool) {
 	var (
 		best  callKey
 		at    int
 		found bool
 	)
-	for key, waiting := range bills {
+	for key, waiting := range ledger {
 		if (modelKey{key.execution, key.provider, key.model}) != of ||
 			len(waiting) <= len(steps[stepKey{key.execution, key.prompt, key.completion}]) {
 			continue
 		}
-		for index, nano := range waiting {
-			if !found || nano < bills[best][at] {
+		for index, row := range waiting {
+			if !found || row.NanoUSD < ledger[best][at].NanoUSD {
 				best, at, found = key, index, true
 			}
 		}
@@ -361,8 +409,8 @@ func takeSpareBill(bills map[callKey][]int64, steps map[stepKey][]agentKey, of m
 	if !found {
 		return 0, false
 	}
-	nano := bills[best][at]
-	bills[best] = append(append([]int64{}, bills[best][:at]...), bills[best][at+1:]...)
+	nano := ledger[best][at].NanoUSD
+	ledger[best] = slices.Concat(ledger[best][:at], ledger[best][at+1:])
 	return nano, true
 }
 

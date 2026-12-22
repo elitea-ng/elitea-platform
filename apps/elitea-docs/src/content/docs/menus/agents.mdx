@@ -225,6 +225,38 @@ Only the agent's own model calls count toward a limit (sub-agents included). The
 
 A **cost** limit needs a price. When a model call of the run has no price in the catalogue, its cost is unknown, not zero: a cost limit that the priced calls have not reached cannot be checked, the run does not stop on it, and the run says "Cost limit not checked" instead of reading as within the limit. A cost limit the priced calls have already reached is reached. A token limit is exact whatever the prices are. A case that reaches its own limit is not judged further (its remaining judge results are skipped, with the reason), and the run goes on. Changing or deleting saved limits does not change runs that already started. Anyone who can read runs sees the limits; changing them needs the permission to start runs. The steps, time and tool output controls below appear only when the saved limits run cases as agent runs.
 
+### Run verdict
+
+Each run row and each scorecard states the verdict of the run in a word, with the reason and the counts of its cases:
+
+- **Failed**: the overall score is below 50.
+- **Warning**: the score is 50 or more, but a target was missed or some of the evidence is missing. The reason says which, for example **1 of 3 target(s) missed** or **Some results ended with an error**.
+- **Passed**: the score is 50 or more, every result was scored and no target was missed.
+- **No verdict**: the run has not finished, or nothing in it was scored.
+
+A run with missing evidence never reads **Passed**. Missing evidence is a result that ended with an error, a result without a score (skipped, or waiting for a person), a run that ended with an error and a run that was stopped. When a run limit caused the gap, the reason says so. A run that only reported a reached limit and scored every case can read **Passed**.
+
+A dimension without a target is not met and not missed: it counts through the score only. A run in which no dimension has a target says **No dimension has a target**.
+
+The verdict is about the scores only. The comparison with the previous run judges time, tokens and cost, and the **Run limits** card judges the limits; neither changes the verdict. A run can read **Passed** and also **Slower than reference** or **Over budget**. A case that timed out has no score, so its run never reads **Passed**.
+
+The counts are **Cases**, **Met all targets**, **Missed** (cases with at least one missed target) and **Errors**. **Not scored** and **Without a target** appear when a case is in that group. Each case is in one group only, so the groups add up to **Cases**.
+
+### Run analytics and export
+
+The menu of a run row has two actions.
+
+**Analytics** opens a page for the run. It has its own address, so you can reload it or send the link. It needs the analytics permission, because it shows usage by user; without it the menu does not have the action. The page has four tabs:
+
+- **Costs**: the billed total with its state (**Settled**, **Settling** or **Unknown**, as in the **Consumption** card), and the estimated total, input and output cost at the catalogue rate. A table by user and a table by model show the same figures. The billed amounts in each table add up to the total. When one model call cannot be matched to a user and a model, the rows read **Unknown**.
+- **Tokens**: total, input, output, cache read and cache write tokens, by user and by model. Cached tokens are part of the input tokens.
+- **Tools**: each tool the run's cases called, with its toolkit, calls, users, average latency and errors. The page says when the steps of some case runs are not recorded. A run of one model call per case uses no tools.
+- **Health**: each type of event (model calls of the agent and of the judge, tool calls, retrievals, delegations) with its total, errors, error rate and average latency.
+
+A run that has not finished shows the figures so far and says that they are not complete.
+
+**Export to Excel** saves an `.xlsx` file with a summary, one row for each result as the scorecard shows it, and, with the analytics permission, the usage by user and by model, the tools and the health. The file does not have the steps of the cases. A text that a spreadsheet would read as a formula gets an apostrophe in front. A text longer than 32767 characters, the limit of a cell, is cut and ends with `[…]`. A run with more than 2000 results, or with more than 20 million characters, is too large for one file: the page says so and saves nothing.
+
 ### Insights on a finished run
 
 Open a finished run's scorecard to see these cards above the scores:

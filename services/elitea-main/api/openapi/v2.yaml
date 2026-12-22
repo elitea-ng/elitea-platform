@@ -5,7 +5,7 @@ info:
   # The client contract (ADR-0025 decision 6): the major/minor version of the
   # `client`-tagged subset. internal/api/clientcontract pins it to the lock
   # file of the same major and to what discovery serves.
-  x-elitea-client-contract: "1.143"
+  x-elitea-client-contract: "1.144"
   description: |
     External REST API for the Elitea Platform (elitea-main Go service).
     Wire-compatible with the Elitea Python SDK and with the clients built for
@@ -1954,6 +1954,20 @@ components:
             (ADR-0038 decision 5). A subset, not an addition. 0 for a provider
             that reports none and for a call logged before shared migration
             0225.
+        cache_read_tokens:
+          type: integer
+          format: int64
+          example: 96
+          description: >
+            The part of prompt_tokens the provider read from its cache. A
+            subset, not an addition. Client contract 1.144.
+        cache_write_tokens:
+          type: integer
+          format: int64
+          example: 32
+          description: >
+            The part of prompt_tokens the provider wrote to its cache. A
+            subset, not an addition. Client contract 1.144.
         total_tokens:
           type: integer
           format: int64
@@ -2019,6 +2033,20 @@ components:
             (ADR-0038 decision 5). A subset, not an addition. 0 for a provider
             that reports none and for a call logged before shared migration
             0225.
+        cache_read_tokens:
+          type: integer
+          format: int64
+          example: 96
+          description: >
+            The part of prompt_tokens the provider read from its cache. A
+            subset, not an addition. Client contract 1.144.
+        cache_write_tokens:
+          type: integer
+          format: int64
+          example: 32
+          description: >
+            The part of prompt_tokens the provider wrote to its cache. A
+            subset, not an addition. Client contract 1.144.
         total_tokens:
           type: integer
           format: int64
@@ -2056,7 +2084,12 @@ components:
           description: >
             What the gateway billed for tool_calls, an exact decimal. Billed,
             not estimated. ABSENT when there was no tool call.
-      description: One (provider, model) inside a run.
+        settlement: { $ref: '#/components/schemas/AnalyticsEvaluationSettlement' }
+      description: >
+        One (provider, model) inside a run. `settlement` is the billed cost of
+        the row and only an evaluation run has it (client contract 1.144).
+        Both names are empty on the row of an evaluation run's calls that
+        resolved no model.
 
     AnalyticsRunUser:
       type: object
@@ -2085,6 +2118,20 @@ components:
             (ADR-0038 decision 5). A subset, not an addition. 0 for a provider
             that reports none and for a call logged before shared migration
             0225.
+        cache_read_tokens:
+          type: integer
+          format: int64
+          example: 96
+          description: >
+            The part of prompt_tokens the provider read from its cache. A
+            subset, not an addition. Client contract 1.144.
+        cache_write_tokens:
+          type: integer
+          format: int64
+          example: 32
+          description: >
+            The part of prompt_tokens the provider wrote to its cache. A
+            subset, not an addition. Client contract 1.144.
         total_tokens:
           type: integer
           format: int64
@@ -2122,6 +2169,7 @@ components:
           description: >
             What the gateway billed for tool_calls, an exact decimal. Billed,
             not estimated. ABSENT when there was no tool call.
+        settlement: { $ref: '#/components/schemas/AnalyticsEvaluationSettlement' }
       description: One caller inside a run.
 
     AnalyticsAutomatedActivity:
@@ -2159,6 +2207,20 @@ components:
             (ADR-0038 decision 5). A subset, not an addition. 0 for a provider
             that reports none and for a call logged before shared migration
             0225.
+        cache_read_tokens:
+          type: integer
+          format: int64
+          example: 96
+          description: >
+            The part of prompt_tokens the provider read from its cache. A
+            subset, not an addition. Client contract 1.144.
+        cache_write_tokens:
+          type: integer
+          format: int64
+          example: 32
+          description: >
+            The part of prompt_tokens the provider wrote to its cache. A
+            subset, not an addition. Client contract 1.144.
         total_tokens:
           type: integer
           format: int64
@@ -2369,14 +2431,91 @@ components:
         by_model:
           type: array
           items: { $ref: '#/components/schemas/AnalyticsRunModel' }
+          description: >
+            Every call of the run by model, the calls that resolved no model
+            included, so the rows add up to `totals` and their `settlement` to
+            the run's.
+        by_user:
+          type: array
+          items: { $ref: '#/components/schemas/AnalyticsRunUser' }
+          description: >
+            Every call of the run by the person it was made for, so the rows
+            add up to `totals`. `user_id` is empty on the row of the calls that
+            name no person. Client contract 1.144.
         by_error_code:
           type: array
           items: { $ref: '#/components/schemas/AnalyticsErrorCodeCount' }
+        step_coverage: { $ref: '#/components/schemas/AnalyticsEvaluationStepCoverage' }
+        tools:
+          type: array
+          items: { $ref: '#/components/schemas/AnalyticsEvaluationTool' }
+          description: >
+            The tool calls of the case runs, from their recorded steps. Absent
+            when there was none: read `step_coverage` first. It does not come
+            from the request log, so it can be present when `available` is
+            false. Client contract 1.144.
+        health:
+          type: array
+          items: { $ref: '#/components/schemas/AnalyticsEvaluationEvent' }
+          description: One row per kind of work the run did. Client contract 1.144.
       description: >
         One evaluation run's analytics. `agent` and `judge` read the same row
         set as `totals` (inference routes, inside the run's lifetime), so they
         add up to it. Source internal/domain/analytics/runs.go.
 
+
+    AnalyticsEvaluationStepCoverage:
+      type: object
+      required: [case_runs, recorded_runs]
+      properties:
+        case_runs:
+          type: integer
+          format: int64
+          description: The agent runs that answered the cases.
+        recorded_runs:
+          type: integer
+          format: int64
+          description: How many of them have recorded steps.
+      description: >
+        How much of an evaluation run `tools` and `health` cover. Fewer
+        recorded runs than case runs means steps that were not recorded or whose
+        retention time is over, not runs without tools. The object is absent for
+        a run that answered its cases without the agent runtime. Client contract
+        1.144.
+
+    AnalyticsEvaluationTool:
+      type: object
+      required: [tool_name, calls, users, errors, avg_duration_ms]
+      properties:
+        tool_name: { type: string }
+        toolkit_id: { type: string }
+        toolkit_name: { type: string }
+        calls: { type: integer, format: int64 }
+        users:
+          type: integer
+          format: int64
+          description: The number of people the calls were made for.
+        errors: { type: integer, format: int64 }
+        avg_duration_ms: { type: number }
+      description: One tool of an evaluation run. Client contract 1.144.
+
+    AnalyticsEvaluationEvent:
+      type: object
+      required: [event_type, total, errors, error_rate, avg_duration_ms]
+      properties:
+        event_type:
+          type: string
+          description: >
+            `agent_model_call` or `judge_model_call`, counted in the gateway
+            request log, or `tool_call`, `retrieval` or `delegation`, counted in
+            the recorded steps. A client shows any other value as it is.
+        total: { type: integer, format: int64 }
+        errors: { type: integer, format: int64 }
+        error_rate:
+          type: number
+          description: A percentage with one decimal.
+        avg_duration_ms: { type: number }
+      description: One kind of work of an evaluation run. Client contract 1.144.
     AnalyticsEstimateEvaluation:
       type: object
       required: [evaluation_dimension_available]
@@ -30288,8 +30427,60 @@ components:
         created_at: { type: string }
         started_at: { type: string }
         finished_at: { type: string }
+        summary: { $ref: '#/components/schemas/EvalRunSummary' }
       required: [id, dataset_id, status, execution_mode, progress, headline_score]
 
+    EvalRunSummary:
+      type: object
+      required: [verdict, reasons, cases, met_all_targets, missed, errors, unscored, no_targets, targets, targets_missed]
+      properties:
+        verdict:
+          type: string
+          description: >
+            A registered code. `evaluation.verdict_failed`: the headline score
+            is below 50. `evaluation.verdict_warning`: it is not, but a target
+            was missed or some of the evidence is missing.
+            `evaluation.verdict_passed`: neither. `evaluation.verdict_none`: the
+            run has not ended or nothing was scored. A client reads any other
+            value as no verdict.
+        reasons:
+          type: array
+          items: { type: string }
+          description: >
+            Registered `evaluation.verdict_reason_*` codes, the most important
+            first. Empty for a run that passed against its targets.
+        cases:
+          type: integer
+          description: >
+            The cases of the run. Each is in exactly one of the five groups
+            that follow.
+        met_all_targets:
+          type: integer
+          description: Fully scored cases that met every target.
+        missed:
+          type: integer
+          description: Cases that missed at least one target.
+        errors:
+          type: integer
+          description: Other cases with a result that ended with an error.
+        unscored:
+          type: integer
+          description: Other cases with a result that is absent, skipped or waiting for a person.
+        no_targets:
+          type: integer
+          description: Fully scored cases of a run with no target.
+        targets:
+          type: integer
+          description: Dimensions of the run with a target.
+        targets_missed:
+          type: integer
+          description: Dimensions whose target at least one case missed.
+      description: >
+        The verdict of a run and its counts (issue 4145). The server computes
+        it on every read, from the frozen snapshot and the stored results. The
+        list and the single read carry it; the answer to a start or a cancel
+        does not. Source internal/api/v2/evaluation/summary.go. Client contract
+        1.144.
     EvalRunList:
       type: object
       properties:

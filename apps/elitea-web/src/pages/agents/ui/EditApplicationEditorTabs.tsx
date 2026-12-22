@@ -64,6 +64,7 @@ import { t } from '@/shared/i18n';
 import { BaseTab } from '@/shared/ui/BaseTab';
 import { BaseTabs } from '@/shared/ui/BaseTabs';
 
+import type { EvaluationRunsLink } from '../lib/useEvaluationRunsLink';
 import { EvaluationRequestPublish } from './EvaluationRequestPublish';
 import { HeartbeatScheduleSection } from './meta/HeartbeatScheduleSection';
 import { MemorySettingsSection } from './meta/MemorySettingsSection';
@@ -143,12 +144,16 @@ export interface EditApplicationEditorTabsProps {
    * on a read-only view: the tabs then show only their panels.
    */
   readonly metaControls?: MetaSectionProps | undefined;
+  /** Issue 4144 — the way to the Analytics page of a run and back to the Runs list. */
+  readonly evaluationRuns?: EvaluationRunsLink | undefined;
 }
 
 export function EditApplicationEditorTabs(props: EditApplicationEditorTabsProps): ReactNode {
-  const { projectId, applicationId, applicationVersionId, configurationPanel, personaPanel, avatarPanel, versions, metaControls } =
+  const { projectId, applicationId, applicationVersionId, configurationPanel, personaPanel, avatarPanel, versions, metaControls, evaluationRuns } =
     props;
-  const [tab, setTab] = useState<EditorTab>(EDITOR_TABS.configuration);
+  const [tab, setTab] = useState<EditorTab>(
+    evaluationRuns?.startOnRuns === true ? EDITOR_TABS.evaluation : EDITOR_TABS.configuration,
+  );
 
   const handleChange = (_event: SyntheticEvent, value: EditorTab): void => setTab(value);
 
@@ -225,6 +230,9 @@ export function EditApplicationEditorTabs(props: EditApplicationEditorTabsProps)
             projectId={projectId}
             applicationId={applicationId}
             applicationVersionId={applicationVersionId}
+            versions={versions}
+            startOnRuns={evaluationRuns?.startOnRuns}
+            onOpenAnalytics={evaluationRuns?.onOpenAnalytics}
             renderRequestPublish={(args) => <EvaluationRequestPublish projectId={projectId} {...args} />}
           />
         )}
