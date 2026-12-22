@@ -19,11 +19,11 @@ import { t } from '@/shared/i18n';
 import { isLocalWorkConversation } from '@/shared/lib/localWork';
 import { NAME_MAX_LENGTH, exceedsLimit, isNearLimit } from '@/shared/lib/textLimits';
 import { CharacterCounter } from '@/shared/ui/CharacterCounter';
-import { useNeedsYouCount, useNeedsYouRows } from '@/shared/lib/conversationActivity';
-import { GroupActivitySummary, NeedsYouButton } from '@/shared/ui/ConversationActivity';
+import { NeedsYouButton } from '@/shared/ui/ConversationActivity';
 
 import type { ConversationRowActions } from '../lib/conversationMenu';
 import type { ChatRail } from '../model/chatRail';
+import { useNeedsYouGroup, type NeedsYouGroup } from '../model/useNeedsYouGroup';
 import { folderDropId, UNGROUPED_DROP_ID, type useSidebarChatDrag } from '../model/useSidebarChatDrag';
 import { ConversationRow, type NativeContextMenu } from './ConversationRow';
 import { FolderClosedIcon, FolderOpenIcon, PinnedStatus } from './folderIcons';
@@ -108,29 +108,15 @@ interface ChatGroupProps {
  * already holds: the listing has no such filter, so "Show more" stays.
  */
 export function ChatGroup({ caption, count, open, onToggle, rows, serverNeedsYou, openId, env, onMore }: ChatGroupProps): React.JSX.Element {
-  const [onlyNeedsYou, setOnlyNeedsYou] = useState(false);
-  const needsYou = useNeedsYouCount(rows, serverNeedsYou);
-  const matches = useNeedsYouRows(shownRows(rows, env));
-  // The last match answered: the filter ends, so a later one does not bring it back.
-  if (onlyNeedsYou && matches.length === 0) setOnlyNeedsYou(false);
-  const filtered = onlyNeedsYou && matches.length > 0;
-  const showNeedsYou = (): void => {
-    const [only] = matches;
-    if (filtered) setOnlyNeedsYou(false);
-    else if (needsYou === 1 && only !== undefined) env.actions.open(only);
-    else {
-      if (!open) onToggle();
-      if (only === undefined) onMore?.();
-      else setOnlyNeedsYou(true);
-    }
-  };
+  const group = useNeedsYouGroup({ rows, serverNeedsYou, shown: shownRows(rows, env), open, onOpen: onToggle, onOpenChat: env.actions.open, onMore });
+  const { filtered, matches } = group;
   return (
-    <Group caption={caption} count={count} open={open} onToggle={onToggle} needsYou={<NeedsYouButton count={needsYou} pressed={filtered} onClick={showNeedsYou} />}>
+    <Group caption={caption} count={count} open={open} onToggle={onToggle} needsYou={<NeedsYouButton count={group.needsYou} pressed={filtered} onClick={group.press} />}>
       <Rows conversations={filtered ? matches : rows} openId={openId} indent={CHILD_INDENT} env={env} />
       {onMore !== undefined && <ShowMore indent={CHILD_INDENT} onClick={onMore} />}
       {filtered && (
         <li>
-          <ShellRow testId="shell-chats-show-all" muted indent={CHILD_INDENT} label={t('desktop.chats.showAllInGroup', 'Show all chats')} onClick={() => setOnlyNeedsYou(false)} />
+          <ShellRow testId="shell-chats-show-all" muted indent={CHILD_INDENT} label={t('desktop.chats.showAllInGroup', 'Show all chats')} onClick={group.showAll} />
         </li>
       )}
     </Group>
@@ -186,6 +172,19 @@ interface FolderProps {
   readonly canDeleteFolder: boolean;
 }
 
+/** A folder's "N needs you" (issue 3965): the same behaviour as a date group, over the folder's loaded rows. */
+function useFolderNeedsYou(rail: ChatRail, folder: ChatRail['folders'][number], expanded: boolean, onExpand: () => void, env: RowEnv): NeedsYouGroup {
+  return useNeedsYouGroup({
+    rows: folder.conversations,
+    serverNeedsYou: folder.needsYou,
+    shown: shownRows(folder.conversations, env),
+    open: expanded,
+    onOpen: onExpand,
+    onOpenChat: env.actions.open,
+    onMore: rail.hasMore(folder) ? () => rail.loadMoreInFolder(folder.id) : undefined,
+  });
+}
+
 /** A folder row (a drop target), and its conversations while it is open. A dragged row that hovers a closed folder opens it. */
 export function FolderItem({ rail, folder, expanded, onToggle, onExpand, openId, env, drag, canUpdateFolder, canDeleteFolder }: FolderProps): React.JSX.Element {
   const id = folderDropId(folder.id);
@@ -198,6 +197,8 @@ export function FolderItem({ rail, folder, expanded, onToggle, onExpand, openId,
     return () => window.clearTimeout(timer);
   }, [dropActive, expanded, onExpand]);
   const count = folder.total ?? folder.conversations.length;
+  // "N needs you" is a control beside the folder's button, so the hover menu cannot cover it (issue 3965).
+  const group = useFolderNeedsYou(rail, folder, expanded, onExpand, env);
   const owner = rail.canModifyFolder(folder);
   return (
     <li>
@@ -219,7 +220,8 @@ export function FolderItem({ rail, folder, expanded, onToggle, onExpand, openId,
             ariaExpanded={expanded}
             label={folder.name}
             meta={String(count)}
-            status={<PinnedStatus pinned={folder.isPinned === true}><GroupActivitySummary rows={folder.conversations} serverNeedsYou={folder.needsYou} /></PinnedStatus>}
+            status={<PinnedStatus pinned={folder.isPinned === true} />}
+            statusAction={group.needsYou > 0 ? <NeedsYouButton count={group.needsYou} pressed={group.filtered} onClick={group.press} /> : undefined}
             dropActive={dropActive}
             onClick={onToggle}
             trailingOnHover
@@ -239,8 +241,13 @@ export function FolderItem({ rail, folder, expanded, onToggle, onExpand, openId,
       </Box>
       {expanded && (
         <Box component="ul" sx={LIST_SX}>
-          <Rows conversations={folder.conversations} openId={openId} indent={CHILD_INDENT} env={env} />
+          <Rows conversations={group.filtered ? group.matches : folder.conversations} openId={openId} indent={CHILD_INDENT} env={env} />
           {rail.hasMore(folder) && <ShowMore indent={CHILD_INDENT} onClick={() => rail.loadMoreInFolder(folder.id)} />}
+          {group.filtered && (
+            <li>
+              <ShellRow testId="shell-chats-show-all" muted indent={CHILD_INDENT} label={t('desktop.chats.showAllInGroup', 'Show all chats')} onClick={group.showAll} />
+            </li>
+          )}
         </Box>
       )}
     </li>
