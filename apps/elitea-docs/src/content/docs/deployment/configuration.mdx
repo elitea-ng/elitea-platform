@@ -628,6 +628,7 @@ The agent worker serves Prometheus text on `GET /metrics` at `ELITEA_WORKER_METR
 |---|---|---|
 | `elitea_worker_commands_claimed_total` | counter | none (claims elitea-main accepted, of agent runs, toolkit reads, configuration validations and index ingests; a redelivery it routes to retry or recovery is not counted) |
 | `elitea_worker_command_claim_failures_total` | counter | none |
+| `elitea_worker_terminal_recoveries_abandoned_total` | counter | none (agent commands the worker gave up redelivering after Main refused their terminal output on the tenth delivery or later with an answer that cannot succeed; each one also writes one `agent_delivery.terminal_abandoned` error line with the run's support reference) |
 | `elitea_worker_command_queue_wait_seconds` | histogram | `route` (the time from the command's publication on the stream to its accepted claim) |
 | `elitea_worker_run_duration_seconds` | histogram | `outcome` |
 | `elitea_worker_tool_calls_total` | counter | `tool_class`, `outcome` |

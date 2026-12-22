@@ -16,13 +16,13 @@ import Typography from '@mui/material/Typography';
 import type { SxProps, Theme } from '@mui/material/styles';
 
 import { useGetConversation } from '@/shared/api/generated/chat/chat';
-import type { ConversationDetail, ConversationSummary, EditorTestRun } from '@/shared/api/generated/model';
+import type { ConversationDetail, ConversationSummary } from '@/shared/api/generated/model';
 import { unwrapBody } from '@/shared/api/unwrap';
 import { t } from '@/shared/i18n';
 
 import { formatRunDuration } from '../lib/formatRunDuration';
 import { formatRunTimestamp } from '../lib/formatRunTimestamp';
-import { oneLinePreview, runPreview } from '../lib/runExchange';
+import { runPreview } from '../lib/runExchange';
 
 export interface RunHistoryListProps {
   /** Needed to read each run's first message (#1981); without it a row shows its title. */
@@ -124,53 +124,6 @@ export function RunHistoryList({
               <Typography variant="labelSmall">{t('entities.runHistory.list.restore', 'Restore')}</Typography>
             </Button>
           )}
-        </ListItemButton>
-      ))}
-    </List>
-  );
-}
-
-/** Every row is keyed by its original receipt, not by conversation activity. */
-export function editorTestRunKey(run: EditorTestRun): string {
-  return `${run.execution_id}:${run.execution_generation}:${run.response_message_id}`;
-}
-
-export function EditorTestRunHistoryList({
-  rows,
-  selectedKey,
-  onSelect,
-  inputOf,
-}: {
-  readonly rows: readonly EditorTestRun[];
-  readonly selectedKey: string | undefined;
-  readonly onSelect: (run: EditorTestRun) => void;
-  /** The run's input text when it is known: shown on the row so runs can be told apart (#3786). */
-  readonly inputOf?: (run: EditorTestRun) => string | undefined;
-}): ReactNode {
-  return (
-    <List dense sx={listSx} data-testid="editor-test-run-history-list">
-      {rows.map((run) => (
-        <ListItemButton
-          key={editorTestRunKey(run)}
-          selected={editorTestRunKey(run) === selectedKey}
-          onClick={() => onSelect(run)}
-          data-testid="editor-test-run-history-row"
-          data-execution-id={run.execution_id}
-          data-execution-generation={run.execution_generation}
-          data-response-id={run.response_message_id}
-        >
-          <ListItemText
-            primary={run.state}
-            secondary={[
-              oneLinePreview(inputOf?.(run)),
-              run.admitted_at,
-              formatRunDuration(run.admitted_at, run.settled_at ?? undefined),
-              run.phase,
-            ]
-              .filter((part) => part !== undefined)
-              .join(" · ")}
-            slotProps={{ secondary: { variant: "bodySmall" } }}
-          />
         </ListItemButton>
       ))}
     </List>

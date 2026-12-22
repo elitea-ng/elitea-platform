@@ -998,6 +998,7 @@ mod tests {
             safe_message: "Execution cancellation won before this output became durable."
                 .to_owned(),
             retryable: false,
+            ..Default::default()
         });
         assert_eq!(
             state.validate_ack(&cancellation),
@@ -1010,6 +1011,7 @@ mod tests {
             code: RuntimeErrorCodeV1::DeadlineExceeded as i32,
             safe_message: DEADLINE_EXCEEDED_SAFE_MESSAGE.to_owned(),
             retryable: true,
+            ..Default::default()
         });
         assert_eq!(
             state.validate_ack(&deadline),
@@ -1032,6 +1034,7 @@ mod tests {
             code: RuntimeErrorCodeV1::Cancelled as i32,
             safe_message: "forged".to_owned(),
             retryable: true,
+            ..Default::default()
         });
         assert!(matches!(
             state.validate_ack(&ack),

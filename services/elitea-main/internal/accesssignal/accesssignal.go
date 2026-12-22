@@ -58,6 +58,12 @@ const (
 	// 5). Reason is the severity attribute; EntityKind EntityMCPClient and
 	// EntityID name the client. Authenticated budget.
 	KindAgentAdminRefused Kind = "access.agent_admin_refused"
+	// KindResourceRateLimited is resource.rate_limited: a limit refused a call
+	// of an authenticated person (ADR-0058 decision 1). The administration
+	// step runner raises it when the read limit of a person and client is
+	// reached (ADR-0064 decision 5, "Rate limits"). EntityKind
+	// EntityMCPClient and EntityID name the client, and Reason the limit.
+	KindResourceRateLimited Kind = "resource.rate_limited"
 	// KindAgentAdminClientAuthorized is access.agent_admin_client_authorized:
 	// a person approved an administration MCP client. It is the one kind that
 	// is not a refusal; it takes the same path, because the same request

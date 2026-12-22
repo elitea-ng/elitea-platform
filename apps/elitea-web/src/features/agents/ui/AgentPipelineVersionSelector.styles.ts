@@ -85,7 +85,20 @@ export const refreshIconStyle = { width: '0.75rem', height: '0.75rem' };
 /** #147 — the trailing cluster of a version row: the "Default" marker, then the selected check. */
 export const rowEndSx: SxProps<Theme> = { display: 'flex', alignItems: 'center', gap: '0.25rem', flexShrink: 0 };
 
-export const defaultMarkerSx: SxProps<Theme> = (theme: Theme) => ({ color: theme.vars.palette.text.default, textTransform: 'uppercase' });
+/** The filled pin that marks the default version (#3894). */
+export const defaultPinSx: SxProps<Theme> = (theme: Theme) => ({ width: theme.spacing(2), height: theme.spacing(2), color: theme.vars.palette.text.default });
+
+/** The per-row pin that sets a version as the default (#3894): a pointer shortcut, see `DefaultVersionPin`'s file. */
+export const rowPinSx: SxProps<Theme> = (theme: Theme) => ({
+  display: 'inline-flex',
+  alignItems: 'center',
+  padding: theme.spacing(0.5),
+  '& svg': { width: theme.spacing(2), height: theme.spacing(2) },
+  borderRadius: theme.vars.shape.radiusSm,
+  color: theme.vars.palette.text.default,
+  cursor: 'pointer',
+  '&:hover': { color: theme.vars.palette.text.createButton },
+});
 
 /** `justifyContent: 'flex-start'` overrides `menuItemBaseSx`'s `space-between`: this row is an icon+label pair, not a label with a trailing marker. */
 export const setDefaultItemSx: SxProps<Theme> = (theme: Theme) => ({

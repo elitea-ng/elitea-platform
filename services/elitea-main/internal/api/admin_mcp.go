@@ -2,14 +2,23 @@ package api
 
 import (
 	"context"
+	"errors"
 	"net/http"
+	"strings"
+	"time"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agenticadmin"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agenticadmin/reads"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agenticadmin/steprunner"
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	nativeapi "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/nativeauth"
+	v2adminconsole "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/adminmcp"
+	v2branding "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/branding"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/audit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/egress"
@@ -63,9 +72,60 @@ func exceptAgentSignIn(middleware func(http.Handler) http.Handler) func(http.Han
 // gate judges the client of an authenticated principal.
 func mountAdminMCP(
 	r chi.Router, cfg RouterConfig, recorder audit.Recorder, clientVersion func(http.Handler) http.Handler,
+	resolver auth.PermissionResolver, brand func(context.Context) string,
 ) {
 	resource, _ := nativeauth.NewResources(cfg.PublicOrigin).ByPath(nativeauth.AdminMCPPath)
-	tools, err := adminmcp.NewTools()
+	roles := cfg.ConsoleRoles
+	if roles == nil && cfg.Pool != nil {
+		roles = v2adminconsole.NewPostgresRoles(cfg.Pool)
+	}
+	elevations := cfg.ConsoleElevations
+	if elevations == nil && cfg.Pool != nil {
+		elevations = v2adminconsole.NewPostgresElevationReader(cfg.Pool)
+	}
+	console := v2adminconsole.NewHandler(resolver, roles, elevations)
+	// The step runner: one admission function, the audit slot and recorder of
+	// the REST routes, and the elevation and read limit asked on every call.
+	runner := steprunner.New(steprunner.Config{
+		Resolver: resolver,
+		Audit:    recorder,
+		Elevation: func(ctx context.Context, userID int64, at time.Time) (bool, error) {
+			if cfg.Pool == nil {
+				// No database to ask: the answer is unknown, and unknown refuses.
+				return false, errors.New("admin mcp: no database to read the elevation from")
+			}
+			return adminaccess.ActiveElevation(ctx, cfg.Pool, userID, at)
+		},
+		ReadsPerHour: func(ctx context.Context) int { return agenticadmin.Settings(ctx).RateLimits.ReadsPerHour },
+	})
+	catalogue, err := reads.Load()
+	if err != nil {
+		panic(err) // the read catalogue is a file of this binary
+	}
+	readTools := adminmcp.ReadTools(adminmcp.ReadDeps{
+		Runner: runner, Catalogue: catalogue,
+		// The finished router, so every read passes the route's own gates.
+		Getter:               routerGetter{root: r, catalogue: catalogue},
+		PersonalDataExternal: func(ctx context.Context) bool { return agenticadmin.Settings(ctx).PersonalDataExternal },
+	})
+	tools, err := adminmcp.NewTools(append(adminmcp.HandTools(adminmcp.HandDeps{
+		Runner: runner,
+		Document: func(ctx context.Context, user auth.User) (any, error) {
+			return console.Document(ctx, user)
+		},
+		Refusals: refusalReader(cfg.Pool),
+		RoleNames: func(ctx context.Context, permissions []string) ([]string, error) {
+			if roles == nil {
+				return nil, nil
+			}
+			granting, err := roles.GrantingRoles(ctx, permissions)
+			names := make([]string, 0, len(granting))
+			for _, role := range granting {
+				names = append(names, role.Name)
+			}
+			return names, err
+		},
+	}), readTools...)...)
 	if err != nil {
 		panic(err) // the catalogue is a constant of this binary
 	}
@@ -79,7 +139,13 @@ func mountAdminMCP(
 		ClientVersion: clientVersion,
 		Clients:       cfg.NativeClients,
 		Tools:         tools,
+		Reads:         catalogue,
+		ProductName:   brand,
 		Audit:         recorder,
+		ToolAccess: func(ctx context.Context, user auth.User) bool {
+			resolution, err := resolver.ResolvePermissions(ctx, user, auth.PermissionModeAdministration, "")
+			return err == nil && len(resolution.Permissions) > 0
+		},
 		AuthorizePath: nativeapi.AuthorizePath,
 		TokenPath:     nativeapi.TokenPath,
 		RevokePath:    nativeapi.RevokePath,
@@ -89,7 +155,33 @@ func mountAdminMCP(
 		r.Handle(nativeauth.AdminMCPPath, handler)
 		for _, method := range []string{http.MethodGet, http.MethodHead} {
 			r.MethodFunc(method, adminmcp.ProtectedResourceMetadataPath, handler.ServeProtectedResourceMetadata)
-			r.MethodFunc(method, adminmcp.AuthorizationServerMetadataPath, handler.ServeAuthorizationServerMetadata)
 		}
 	})
+}
+
+// brandProductName is the product name of the deployment's brand, for the text
+// the administration MCP endpoint writes (its resources and prompts). A pack
+// that names no product gives "", and the text uses its default.
+func brandProductName(source interface {
+	Current(ctx context.Context) v2branding.Snapshot
+}) func(context.Context) string {
+	return func(ctx context.Context) string {
+		if source == nil {
+			return ""
+		}
+		if snapshot := source.Current(ctx); snapshot.Pack != nil {
+			return strings.TrimSpace(snapshot.Pack.Product.Name)
+		}
+		return ""
+	}
+}
+
+// refusalReader is the audit reader of explain_refusal; a router composed
+// without a database gets none, and the tool then fails with a clean error
+// instead of dereferencing a nil pool.
+func refusalReader(pool *pgxpool.Pool) adminmcp.RefusalSource {
+	if pool == nil {
+		return nil
+	}
+	return adminmcp.NewPostgresRefusals(pool)
 }

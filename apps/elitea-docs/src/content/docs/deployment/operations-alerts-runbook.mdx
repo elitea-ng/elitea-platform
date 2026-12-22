@@ -161,6 +161,8 @@ Two more PrometheusRules carry operational alerts. They have no `runbook_url` an
 
 **What to do.** Finish the rollout so both sides run one version, or fix the signing key. Then delete the records you handled. The run of a dead-lettered command does not start: ask its owner to start it again.
 
+A record can also name the reason `agent_delivery.terminal_abandoned`. It is not a version mismatch: elitea-main refused the terminal output of an agent run, on the tenth delivery or later, with an answer that cannot succeed (an answer that Main gives to no frame it can settle). The worker stops redelivering it, writes one `agent_delivery.terminal_abandoned` error line with the run's support reference, and counts it in `elitea_worker_terminal_recoveries_abandoned_total`. A refusal that can pass, such as an unreachable elitea-main or a restarting database, never ends this way. A run whose chat answer was deleted, or taken by a newer run of the same conversation, does not reach it: elitea-main settles that run itself, without writing a message. An abandoned run is not settled by the worker; find it by its support reference and stop or retry it.
+
 ### EliteaRuntimeCommandStreamNearlyFull
 
 **What it means.** A command stream is near its message limit (`natsBootstrap.runtime.<route>.maxMsgs`, 1024 by default). When it is full, elitea-main keeps new commands in its PostgreSQL outbox and runs start late; nothing is lost.

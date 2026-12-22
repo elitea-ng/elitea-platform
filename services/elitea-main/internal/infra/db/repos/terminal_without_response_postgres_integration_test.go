@@ -356,43 +356,87 @@ func TestTerminalResultWithoutAnswerSettlesTheRun(t *testing.T) {
 	}
 }
 
-// An answer that exists but is not this run's is never written, and the
-// frame stays refused: only a deleted answer ends a run without one.
-func TestTerminalForAnAnswerOfAnotherRunIsRefused(t *testing.T) {
+// An answer that exists but is not this run's is never written. When a newer
+// run or generation of the same conversation has taken it, the run ends
+// without a message (#3945: its worker would otherwise replay a refused frame
+// for ever and the run would stay RUNNING). An answer whose conversation is
+// not the run's is a damaged binding, and the frame stays refused.
+func TestTerminalForAnAnswerTakenByANewerRunSettlesTheRunAndWritesNothing(t *testing.T) {
 	for name, change := range map[string]func(*terminalHarness){
 		"answer taken by a newer run": func(h *terminalHarness) { h.bindAnswer("newer-execution", h.generation) },
 		"newer generation":            func(h *terminalHarness) { h.bindAnswer(h.execution, "newer-generation") },
-		"another conversation": func(h *terminalHarness) {
-			h.exec(`UPDATE elitea_runtime.agent_execution_jobs SET client_stream_id = 'another' WHERE execution_id = $1`, h.execution)
-		},
 	} {
-		t.Run(name, func(t *testing.T) {
+		t.Run("failure/"+name, func(t *testing.T) {
 			h := newTerminalHarness(t)
 			change(h)
 			before := h.answer()
-			if _, err := h.projectFailure(h.failure()); err == nil ||
-				err.Error() != "current agent terminal response message group is unavailable" {
-				t.Fatalf("failure for another run's answer = %v", err)
+			frame := h.failure()
+			first, err := h.projectFailure(frame)
+			if err != nil || !first.Inserted {
+				t.Fatalf("terminal failure for a superseded run: %+v %v", first, err)
 			}
-			h.inbox(0)
+			again, err := h.projectFailure(frame)
+			if err != nil || again.Inserted || again.Cursor != first.Cursor {
+				t.Fatalf("redelivered terminal: %+v %v", again, err)
+			}
+			h.inbox(1)
 			if after := h.answer(); after != before {
-				t.Fatalf("the answer changed:\n%s\n%s", before, after)
+				t.Fatalf("the newer run's answer changed:\n%s\n%s", before, after)
 			}
+			h.settle(frame.Frame.Settlement, "FAILED")
+		})
+		t.Run("result/"+name, func(t *testing.T) {
+			h := newTerminalHarness(t)
+			projection := h.success(outputapp.AgentExecutionTerminalCompleted, "full_message", `{"thread_id":"thread-1"}`)
+			change(h)
+			before := h.answer()
+			first, err := h.projectSuccess(projection)
+			if err != nil || !first.Inserted {
+				t.Fatalf("terminal result for a superseded run: %+v %v", first, err)
+			}
+			again, err := h.projectSuccess(projection)
+			if err != nil || again.Inserted {
+				t.Fatalf("redelivered terminal: %+v %v", again, err)
+			}
+			h.inbox(1)
+			if after := h.answer(); after != before {
+				t.Fatalf("the newer run's answer changed:\n%s\n%s", before, after)
+			}
+			h.settle(projection.Frame.Settlement, "SUCCEEDED")
 		})
 	}
-	t.Run("result", func(t *testing.T) {
-		h := newTerminalHarness(t)
-		projection := h.success(outputapp.AgentExecutionTerminalCompleted, "full_message", `{"thread_id":"thread-1"}`)
-		h.bindAnswer("newer-execution", h.generation)
-		before := h.answer()
-		if _, err := h.projectSuccess(projection); !errors.Is(err, errAgentResponseUnavailable) {
-			t.Fatalf("result for another run's answer = %v", err)
-		}
-		h.inbox(0)
-		if after := h.answer(); after != before {
-			t.Fatalf("the answer changed:\n%s\n%s", before, after)
-		}
-	})
+}
+
+// A run that is already terminal is not touched by a late superseded frame:
+// the fence refuses it before the answer is looked at.
+func TestTerminalForASupersededRunThatAlreadySettledIsRefused(t *testing.T) {
+	h := newTerminalHarness(t)
+	h.bindAnswer("newer-execution", h.generation)
+	frame := h.failure()
+	if _, err := h.projectFailure(frame); err != nil {
+		t.Fatal(err)
+	}
+	h.settle(frame.Frame.Settlement, "FAILED")
+	late := h.failureAt(3)
+	if _, err := h.projectFailure(late); err == nil {
+		t.Fatal("a frame after the run settled was accepted")
+	}
+	assertPostgresCount(t, t.Context(), h.pool, 1, `SELECT count(*) FROM elitea_runtime.execution_jobs
+WHERE execution_id = $1 AND state = 'FAILED' AND settled_at IS NOT NULL`, h.execution)
+}
+
+func TestTerminalForAnAnswerOfAnotherConversationIsRefused(t *testing.T) {
+	h := newTerminalHarness(t)
+	h.exec(`UPDATE elitea_runtime.agent_execution_jobs SET client_stream_id = 'another' WHERE execution_id = $1`, h.execution)
+	before := h.answer()
+	if _, err := h.projectFailure(h.failure()); err == nil ||
+		err.Error() != "current agent terminal response message group is unavailable" {
+		t.Fatalf("failure for another conversation's answer = %v", err)
+	}
+	h.inbox(0)
+	if after := h.answer(); after != before {
+		t.Fatalf("the answer changed:\n%s\n%s", before, after)
+	}
 }
 
 func (h *terminalHarness) answer() (snapshot string) {

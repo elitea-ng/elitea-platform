@@ -11,7 +11,6 @@ import (
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agenticadmin"
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/adminmcp"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/nativepolicy"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/nativeauth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/publicorigin"
@@ -96,6 +95,7 @@ func nativeAuthFromEnv(
 	getenv func(string) string,
 	pool *pgxpool.Pool,
 	publicOrigin string,
+	admission nativeauth.ResourceAdmission,
 	logger *slog.Logger,
 ) (nativeAuthComposition, error) {
 	if logger == nil {
@@ -108,7 +108,7 @@ func nativeAuthFromEnv(
 	// The audiences of the `mcp`-kind clients (ADR-0064): none without a
 	// public origin.
 	cfg.Resources = nativeauth.NewResources(publicOrigin)
-	cfg.Admission = nativeauth.ResourceAdmissionFunc(adminmcp.AdmitResource)
+	cfg.Admission = admission
 	fileClients, err := nativeauth.LoadClientsFile(getenv(nativeauth.NativeClientsPathEnv))
 	if err != nil {
 		return nativeAuthComposition{}, err

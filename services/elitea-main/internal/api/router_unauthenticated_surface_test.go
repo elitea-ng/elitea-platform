@@ -92,6 +92,7 @@ var publicByDesign = map[string]string{
 	// scope names only, and answer 404 while agentic administration is off,
 	// which is the default. The endpoint itself, /mcp/admin, is NOT listed: it
 	// authenticates on its own.
+	"/.well-known/oauth-protected-resource/llm":       "the model endpoint's RFC 9728 metadata: URLs and scope names only; 404 until the endpoint accepts these sign-ins.",
 	"/.well-known/oauth-protected-resource/mcp/admin": "the administration MCP endpoint's RFC 9728 metadata: URLs and scope names only.",
 	"/.well-known/oauth-authorization-server":         "the RFC 8414 metadata of the native authorization server: URLs and scope names only.",
 

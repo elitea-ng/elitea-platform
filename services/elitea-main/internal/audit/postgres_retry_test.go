@@ -213,3 +213,29 @@ func TestAFullQueueCountsUnderQueueFull(t *testing.T) {
 		t.Fatalf("dropped counter %v, Dropped() %d; want queue_full=1 and 1", got, recorder.Dropped())
 	}
 }
+
+// RecordChecked tells the caller whether its own row was accepted, whatever
+// other writers lost: the administration step runner returns no result for a
+// row the recorder refused.
+func TestRecordCheckedSaysWhetherTheRowWasAccepted(t *testing.T) {
+	event := Event{EventType: EventTypeAPI, Action: "GET /x"}
+	var absent *PostgresRecorder
+	if err := absent.RecordChecked(context.Background(), event); !errors.Is(err, ErrNotRecorded) {
+		t.Fatalf("a recorder that is not composed accepted a row: %v", err)
+	}
+	full := &PostgresRecorder{log: slog.New(slog.DiscardHandler), queue: make(chan item)}
+	if err := full.RecordChecked(context.Background(), event); !errors.Is(err, ErrNotRecorded) || full.Dropped() != 1 {
+		t.Fatalf("a full queue: err=%v dropped=%d", err, full.Dropped())
+	}
+	room := &PostgresRecorder{log: slog.New(slog.DiscardHandler), queue: make(chan item, 1)}
+	if err := room.RecordChecked(context.Background(), event); err != nil || room.Dropped() != 0 {
+		t.Fatalf("a queue with room: err=%v dropped=%d", err, room.Dropped())
+	}
+	closed := newPostgresRecorder(&fakeSender{}, slog.New(slog.DiscardHandler), nil)
+	if err := closed.Close(boundedContext(t)); err != nil {
+		t.Fatal(err)
+	}
+	if err := closed.RecordChecked(context.Background(), event); !errors.Is(err, ErrNotRecorded) {
+		t.Fatalf("a closed recorder accepted a row: %v", err)
+	}
+}

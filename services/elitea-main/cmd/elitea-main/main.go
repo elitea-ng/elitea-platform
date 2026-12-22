@@ -40,6 +40,7 @@ import (
 	v2auth "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/browsersessions"
 	v2canvaspresence "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/canvaspresence"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/codingmeta"
 	configurationapi "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/configurations"
 	v2convs "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/conversations"
 	v2conversationskills "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/conversationskills"
@@ -951,7 +952,16 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 	// exists, so its routes are mounted and answer 404 until a client is
 	// registered; the access-token validator joins the API group, the /auth
 	// edge endpoint and the Form graph's gateway edge below.
-	native, err := nativeAuthFromEnv(ctx, os.Getenv, pool, publicOrigin, logger)
+	//
+	// The coding resources (the project MCP server and the model endpoint) are
+	// closed unless the boot switch is on; the issuer is filled in below, once
+	// it is resolved, before the first request is served.
+	codingEnabled, err := codingmeta.ResolveEnabled(strings.TrimSpace(os.Getenv(codingmeta.EnabledEnv)))
+	if err != nil {
+		return err
+	}
+	codingClients := &api.CodingClients{Enabled: codingEnabled}
+	native, err := nativeAuthFromEnv(ctx, os.Getenv, pool, publicOrigin, api.CodingAdmission(codingClients), logger)
 	if err != nil {
 		return fmt.Errorf("load native authorization: %w", err)
 	}
@@ -1304,6 +1314,18 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		mcpAuthorizationEgressGuard, logger)
 	if err != nil {
 		return err
+	}
+	// Which authorization server the project MCP metadata names (ADR-0064
+	// Amendment 2, A2.2). An unknown value stops the start.
+	projectMCPIssuer, err := codingmeta.ResolveIssuer(strings.TrimSpace(os.Getenv(codingmeta.IssuerEnv)),
+		governedMCPComposed.Inbound != nil)
+	if err != nil {
+		return err
+	}
+	codingClients.Issuer = projectMCPIssuer
+	if codingEnabled {
+		logger.Info("coding clients are on: the project MCP server and the model endpoint accept MCP client tokens",
+			"issuer", string(codingClients.Issuer))
 	}
 	// Inbound remote agents (ADR-0044 decision 4): delegation assertions
 	// on the MCP endpoint and the governed agent invocation policy.
@@ -3711,6 +3733,8 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		CredentialReferencesAdmin:     credentialReferencesHandler,
 		AgentAssertionWellKnown:       eliteaNative.WellKnown,
 		GovernedMCPInbound:            governedMCPComposed.Inbound,
+		ProjectMCPIssuer:              projectMCPIssuer,
+		CodingClientsEnabled:          codingEnabled,
 		RemoteAgentMCPInbound:         remoteAgentInbound,
 		GovernedMCPOutbound:           governedMCPComposed.Outbound,
 		WebUpstream:                   webUpstream,

@@ -1,5 +1,5 @@
 /** ROUTE-020 `/pipelines/:tab/:agentId` -> `EditPipeline` (nav-block — Wave-2 concern). Adds PARAM-059 `history_run_id`. */
-import { createFileRoute, Outlet } from '@tanstack/react-router';
+import { createFileRoute, Outlet, useMatch } from '@tanstack/react-router';
 
 import { EditPipeline } from '@/pages/pipelines/EditPipeline';
 
@@ -14,9 +14,11 @@ export const Route = createFileRoute('/_shell/pipelines/$tab/$agentId')({
 });
 
 function EditPipelineRoute() {
+  // The Run history page (#3894) takes the place of the editor; the editor is not mounted behind it.
+  const onHistory = useMatch({ from: '/_shell/pipelines/$tab/$agentId/history', shouldThrow: false }) !== undefined;
   return (
     <>
-      <EditPipeline />
+      {!onHistory && <EditPipeline />}
       <Outlet />
     </>
   );

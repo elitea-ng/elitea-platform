@@ -23,6 +23,8 @@ export interface GridTableRowProps<Row> {
   readonly selected?: boolean | undefined;
   /** The row's identity, as `data-row-key`, for a test or a journey to address it by. */
   readonly rowKey?: string | undefined;
+  /** Further `data-*` attributes on the row, for a test or a journey to address it by (#3894). */
+  readonly dataAttributes?: Readonly<Record<`data-${string}`, string | undefined>> | undefined;
   readonly 'data-testid'?: string | undefined;
   /** `<prefix>-column-value-<field>` on each cell. */
   readonly cellTestIdPrefix?: string | undefined;
@@ -49,6 +51,7 @@ export function GridTableRow<Row>({
   onClick,
   selected,
   rowKey,
+  dataAttributes,
   'data-testid': dataTestId,
   cellTestIdPrefix,
 }: GridTableRowProps<Row>): ReactNode {
@@ -58,6 +61,7 @@ export function GridTableRow<Row>({
       component="tr"
       data-testid={dataTestId}
       data-row-key={rowKey}
+      {...dataAttributes}
       data-selected={isSelected === true ? 'true' : undefined}
       aria-selected={isSelected}
       tabIndex={onClick === undefined ? undefined : 0}
