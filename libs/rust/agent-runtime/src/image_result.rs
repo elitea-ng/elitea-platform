@@ -30,12 +30,15 @@ pub const IMAGE_KIND: &str = "image";
 /// longest side the tools allow), not by its size.
 pub const TOKEN_ESTIMATE: u64 = 1_600;
 
-/// The most bytes of one image a file read hands the model (#4229). The cloud
-/// model clients refuse an image over 256 KiB outright, and the request budget
-/// counts an inline image by its encoded bytes, not by what a provider bills
-/// for it, so a smaller ceiling keeps one picture from using up a small
-/// context window.
-pub const MAX_READ_IMAGE_BYTES: usize = 128 * 1024;
+/// The most bytes of one image a file read hands the model (#4229): the
+/// per-image cap of the cloud model clients (`MAX_INLINE_IMAGE_BYTES`, the
+/// size an attached image may have), so `read_file` and attachments agree. An
+/// image of this size is about 342 KB as base64; it fits every cap on its way
+/// (the tool result carries no size cap of its own, the bytes are removed
+/// before events and stored history, and a request with
+/// [`MAX_IMAGES_IN_REQUEST`] of them is far under the 8 MiB request body
+/// limit). The request estimate counts an inline image once, not by its bytes.
+pub const MAX_READ_IMAGE_BYTES: usize = 256 * 1024;
 /// The most images of a conversation a model request carries as pixels. An
 /// image costs about [`TOKEN_ESTIMATE`] tokens every time the request is sent
 /// again, so the newest ones are sent and an older one is replaced by its

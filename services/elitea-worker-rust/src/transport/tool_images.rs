@@ -275,4 +275,55 @@ mod tests {
         assert_eq!(images(&shown), 0);
         assert!(no_base64(&shown));
     }
+
+    fn sized(path: &str, len: usize) -> Value {
+        let mut bytes = vec![0_u8; len];
+        bytes[..8].copy_from_slice(&[0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A]);
+        image_result::image_result(path, "image/png", &bytes)
+    }
+
+    fn asked_with(images: Vec<Value>) -> LlmRequest {
+        let mut contents = vec![Content::new("user").with_text("look")];
+        for (number, image) in images.into_iter().enumerate() {
+            contents.push(tool_content(&format!("c{number}"), image));
+        }
+        let mut request = request(contents);
+        request.model = "fixture-model".to_owned();
+        request.config = Some(
+            super::super::openai_compatible_facade::admitted_generation_config(
+                &super::super::openai_compatible_facade::test_model_facade_invocation(),
+            ),
+        );
+        request
+    }
+
+    /// The bodies of all three request builders carry `count` pictures.
+    fn pictures_in_bodies(request: &LlmRequest) -> [usize; 3] {
+        use super::super::anthropic_facade::test_encoded_anthropic_body;
+        use super::super::openai_compatible_facade::{
+            test_encoded_body, test_model_facade_invocation,
+        };
+        let invocation = test_model_facade_invocation();
+        let count = |body: &Value| body.to_string().matches("base64").count();
+        [
+            count(&test_encoded_body(request, &invocation, false)),
+            count(&test_encoded_body(request, &invocation, true)),
+            count(&test_encoded_anthropic_body(request, &invocation)),
+        ]
+    }
+
+    #[test]
+    fn an_image_at_the_limit_reaches_every_request_builder_and_one_byte_more_does_not() {
+        let limit = image_result::MAX_READ_IMAGE_BYTES;
+        // Two images at the limit, the most a request carries.
+        let exact = asked_with(vec![sized("/b/1.png", limit), sized("/b/2.png", limit)]);
+        let shown = rendered(&exact);
+        assert_eq!(images(&shown), 2);
+        assert!(no_base64(&shown));
+        assert_eq!(pictures_in_bodies(&exact), [2, 2, 2]);
+        // One byte more is never sent; the request still goes out.
+        let over = asked_with(vec![sized("/b/3.png", limit + 1)]);
+        assert_eq!(images(&rendered(&over)), 0);
+        assert_eq!(pictures_in_bodies(&over), [0, 0, 0]);
+    }
 }

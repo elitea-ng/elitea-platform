@@ -286,6 +286,22 @@ async fn an_unnamed_file_that_is_an_image_is_recognised_by_its_content() {
 }
 
 #[tokio::test]
+async fn an_image_of_exactly_the_limit_is_shown_and_one_byte_more_is_not() {
+    let rig = rig(Main::NotText, true, true).await;
+    let mut exact = PNG.to_vec();
+    exact.resize(image_result::MAX_READ_IMAGE_BYTES, 0);
+    rig.put("exact.png", &exact);
+    let result = rig.read(json!({"filename": "exact.png"})).await;
+    assert_eq!(result["kind"], image_result::IMAGE_KIND);
+    assert_eq!(result["bytes"], exact.len());
+    let mut over = exact;
+    over.push(0);
+    rig.put("over.png", &over);
+    let text = rig.says(json!({"filename": "over.png"})).await;
+    assert!(text.contains(&format!("{} bytes", over.len())), "{text}");
+}
+
+#[tokio::test]
 async fn an_image_over_the_limit_is_refused_with_its_size() {
     let rig = rig(Main::PastCeiling, true, true).await;
     let mut big = PNG.to_vec();

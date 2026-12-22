@@ -607,6 +607,16 @@ fn anthropic_image_media_type(mime_type: &str) -> Option<ImageMediaType> {
     }
 }
 
+/// The request body this facade sends for `request` (#4229 wire tests).
+#[cfg(test)]
+pub(super) fn test_encoded_anthropic_body(
+    request: &LlmRequest,
+    invocation: &ModelFacadeInvocation,
+) -> serde_json::Value {
+    let encoded = encode_anthropic_body(request, true, invocation).expect("encode the body");
+    serde_json::from_slice(&encoded).expect("the body is JSON")
+}
+
 #[cfg(test)]
 pub(super) fn anthropic_message_for_test(
     content: &Content,
