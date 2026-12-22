@@ -1192,7 +1192,8 @@ type OrchestratorConfigV1 struct {
 	// The core tools the conversation's module switches turned off (#4109):
 	// "ask_user" and "pyodide". Empty for a conversation with no module list,
 	// and from a Main that does not send it: the Orchestrator's core tools stay
-	// on. A Worker ignores a name it does not know.
+	// on. A Worker ignores a name it does not know, but a Worker from before
+	// this field refuses the input: roll out the Worker first.
 	CoreToolsOff  []string `protobuf:"bytes,16,rep,name=core_tools_off,json=coreToolsOff,proto3" json:"core_tools_off,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
