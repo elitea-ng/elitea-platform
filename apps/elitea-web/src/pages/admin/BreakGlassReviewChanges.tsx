@@ -28,7 +28,7 @@ import type { ElevationReviewChange, ElevationReviewChanges } from '@/shared/api
 import { t } from '@/shared/i18n';
 
 import { formatTimestamp } from './auditFormat';
-import { BreakGlassPager } from './BreakGlassPager';
+import { AdminPager } from './AdminPager';
 import { REVIEW_CHANGES_PAGE_SIZE } from './api/adminBreakGlassReviewApi';
 
 /** The route prefixes of the identity trust writes a sealed elevation exists to make. */
@@ -135,7 +135,7 @@ export function BreakGlassReviewChanges({ changes, sealed, offset, onOffset }: B
           </Table>
         </TableContainer>
       )}
-      <BreakGlassPager
+      <AdminPager
         offset={offset}
         pageSize={REVIEW_CHANGES_PAGE_SIZE}
         shown={changes.rows.length}

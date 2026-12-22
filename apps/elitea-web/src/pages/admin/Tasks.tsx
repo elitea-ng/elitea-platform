@@ -51,19 +51,13 @@ import Typography from '@mui/material/Typography';
 import { t } from '@/shared/i18n';
 import { DrawerPage } from '@/shared/ui/settings/DrawerPage';
 
+import { AdminPager } from './AdminPager';
 import { AdminViewOnlyNotice, AdminWritable } from './AdminWritable';
 import { ADMIN_ACTION, ADMIN_ITEM } from './adminItemIds';
 import { useAdminActionControl } from './adminWriteAccess';
 import { AdminTasksTable } from './AdminTasksTable';
 import { TASK_KINDS, type AdminTaskRow } from './api/adminTasksApi';
-import { useAdminTasksPage } from './useAdminTasksPage';
-
-/** The statuses the three sources use, offered as one flat filter list. */
-const TASK_STATUSES = [
-  'PENDING', 'DISPATCHED', 'CLAIMED', 'RUNNING', 'SETTLING', 'CANCELLING',
-  'SUCCEEDED', 'FAILED', 'CANCELLED', 'COMPLETED', 'SUPERSEDED',
-  'created', 'running', 'finished', 'errored', 'cancelled',
-] as const;
+import { TASK_STATUSES, useAdminTasksPage } from './useAdminTasksPage';
 
 function kindLabel(kind: string): string {
   return t(`pages.admin.tasks.kind.${kind}`, kind);
@@ -174,12 +168,15 @@ function TasksPage(props: AdminTasksProps): ReactNode {
           {t('pages.admin.tasks.count', 'Jobs')}
           {`: ${page.total}`}
         </Typography>
-        <Button size="small" disabled={!page.hasPrevious} onClick={page.previousPage}>
-          {t('common.previous', 'Previous')}
-        </Button>
-        <Button size="small" disabled={!page.hasNext} onClick={page.nextPage}>
-          {t('common.next', 'Next')}
-        </Button>
+        <AdminPager
+          offset={page.offset}
+          pageSize={page.pageSize}
+          shown={page.rows.length}
+          total={page.total}
+          onOffset={page.setOffset}
+          onPageSize={page.setPageSize}
+          testId="admin-tasks-pager"
+        />
       </Box>
 
       <Dialog open={pendingCancel !== undefined} onClose={() => setPendingCancel(undefined)}>

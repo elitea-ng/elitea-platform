@@ -3824,6 +3824,8 @@ export const getListAdminConnectorRequestsResponseMock = (
     ]),
   })),
   total: faker.number.int(),
+  limit: faker.helpers.arrayElement([faker.number.int(), undefined]),
+  offset: faker.helpers.arrayElement([faker.number.int(), undefined]),
   ...overrideResponse,
 });
 

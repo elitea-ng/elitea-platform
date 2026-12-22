@@ -41,11 +41,10 @@ import { t } from '@/shared/i18n';
 
 import { useAdminWriteControl } from './adminWriteAccess';
 import {
-  USAGE_WINDOWS,
   type LlmModelRow,
   type UnpricedLlmModel,
-  type UsageWindow,
 } from './api/adminLlmProxyApi';
+import { USAGE_WINDOWS, type UsageWindow } from './api/usageWindow';
 import { monoFontFamily } from '@/shared/brand/typeScale';
 
 /**

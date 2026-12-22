@@ -275,7 +275,16 @@ WHERE execution_id = $1 AND state = 'WAITING' AND expires_at <= clock_timestamp(
 // still-open pause gets its timed_out row, and the run ends with
 // approval_timed_out.
 func expireUnattendedWait(ctx context.Context, tx sqlExecutor, responseMessageID, executionID, path string) error {
-	// Lock order: the response row first.
+	// Lock order: the job, then the response row. A fan-out run may still be
+	// live and is stopped below; Stop, a delete and a terminal frame of the
+	// run take the job first too. FOR NO KEY UPDATE lets a decision, which
+	// holds the response, still reference the job.
+	if path != approvalPathRoot {
+		if _, err := tx.Exec(ctx, `SELECT 1 FROM elitea_runtime.execution_jobs
+WHERE execution_id = $1 ORDER BY generation FOR NO KEY UPDATE`, executionID); err != nil {
+			return fmt.Errorf("lock the unattended run: %w", err)
+		}
+	}
 	pause, err := lockPausedResponse(ctx, tx, responseMessageID, executionID)
 	if err != nil {
 		return err

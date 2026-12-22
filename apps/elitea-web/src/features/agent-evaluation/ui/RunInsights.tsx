@@ -17,15 +17,15 @@ import type { SxProps, Theme } from '@mui/material/styles';
 import { EliteaApiError } from '@/shared/api/generated/mutator';
 import type { EvalScorecard } from '@/shared/api/generated/model';
 
-import {
-  caseTurns,
-  compareRuns,
-  summarizeEfficiency,
-} from '../lib/runInsights';
+import { compareRuns } from '../lib/runComparison';
+import { limitRows } from '../lib/runLimits';
+import { caseTurns, summarizeEfficiency } from '../lib/runInsights';
 import { summarizeTrajectory } from '../lib/trajectory';
 import { isRunTerminal } from '../model/useEvalRuns';
 import { usePreviousRun, useRunAnalytics } from '../model/useRunInsights';
-import { ComparisonCard, ConsumptionCard, EfficiencyStrip } from './RunInsightCards';
+import { ComparisonCard } from './RunComparisonCard';
+import { ConsumptionCard, EfficiencyStrip } from './RunInsightCards';
+import { RunLimitsCard } from './RunLimitsCard';
 import { TrajectoryCard } from './TrajectoryCard';
 
 const rootSx: SxProps<Theme> = { display: 'flex', flexDirection: 'column', gap: '0.75rem' };
@@ -64,12 +64,15 @@ export function RunInsights({ projectId, scorecard, dimensionNames }: RunInsight
   );
   const comparison = useMemo(() => {
     if (previous === undefined || previousScorecard.data === undefined) return undefined;
-    const previousEfficiency = summarizeEfficiency(caseTurns(previousScorecard.data.results), previousAnalytics.data);
     return compareRuns(
-      { run, results: scorecard.results, efficiency },
-      { run: previous, results: previousScorecard.data.results, efficiency: previousEfficiency },
+      { run, results: scorecard.results, analytics: analyticsQuery.data },
+      { run: previous, results: previousScorecard.data.results, analytics: previousAnalytics.data },
     );
-  }, [run, scorecard.results, efficiency, previous, previousScorecard.data, previousAnalytics.data]);
+  }, [run, scorecard.results, analyticsQuery.data, previous, previousScorecard.data, previousAnalytics.data]);
+  const limits = useMemo(
+    () => limitRows(run, analyticsQuery.data, efficiency.totalCases),
+    [run, analyticsQuery.data, efficiency.totalCases],
+  );
 
   if (!settled) return null;
   return (
@@ -80,6 +83,7 @@ export function RunInsights({ projectId, scorecard, dimensionNames }: RunInsight
         </Typography>
       )}
       <ConsumptionCard analytics={analyticsQuery.data} gap={gapOf(analyticsQuery.error)} />
+      <RunLimitsCard rows={limits} />
       <EfficiencyStrip efficiency={efficiency} trajectory={trajectory} />
       {isAgentRun && <TrajectoryCard summary={trajectory} />}
       <ComparisonCard comparison={comparison} noPrevious={previous === undefined && !loading} dimensionNames={dimensionNames} />

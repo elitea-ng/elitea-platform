@@ -179,9 +179,10 @@ func (r *AgentExecutionResultsRepository) ProjectAgentExecution(ctx context.Cont
 	}
 	var outcome outputapp.ProjectionOutcome
 	cancellationWon := false
+	responseMissing := false
 	var parked *currentAgentFanoutParked
 	err = r.projects.WithinProjectTx(ctx, projectID, pgx.TxOptions{IsoLevel: pgx.ReadCommitted, AccessMode: pgx.ReadWrite}, func(tx sqlExecutor) error {
-		parked = nil
+		parked, responseMissing = nil, false
 		terminal, err := loadCurrentAgentTerminal(ctx, tx, projectDatabaseID, projection)
 		if err != nil {
 			return err
@@ -254,10 +255,25 @@ func (r *AgentExecutionResultsRepository) ProjectAgentExecution(ctx context.Cont
 			outcome = outputapp.ProjectionOutcome{Inserted: true, Cursor: uint64(terminal.Cursor), CommittedSequence: record.Sequence}
 			return nil
 		}
-		if err := persistCurrentAgentTerminal(ctx, tx, projection.Expected, terminal); err != nil {
+		err = persistCurrentAgentTerminal(ctx, tx, projection.Expected, terminal)
+		if errors.Is(err, errAgentResponseUnavailable) {
+			deleted, lookupErr := responseDeleted(ctx, tx, projectID, record.ExecutionID, record.Generation)
+			if lookupErr != nil {
+				return lookupErr
+			}
+			if !deleted {
+				return err
+			}
+			// Nothing to write and nobody to ask: a pause raises no card.
+			// The condition card the run answered is still consumed.
+			responseMissing = true
+			err = consumeConditionCards(ctx, tx, record.ExecutionID, int64(record.Generation))
+		} else if err == nil {
+			parked = terminal.FanoutParked
+		}
+		if err != nil {
 			return err
 		}
-		parked = terminal.FanoutParked
 		if err := markOutputProjected(ctx, tx, record.EventID); err != nil {
 			return err
 		}
@@ -269,6 +285,9 @@ func (r *AgentExecutionResultsRepository) ProjectAgentExecution(ctx context.Cont
 	}
 	if cancellationWon {
 		return outputapp.ProjectionOutcome{}, outputapp.ErrOutputCancelled
+	}
+	if responseMissing {
+		logResponseMissing(ctx, record.ExecutionID)
 	}
 	// After commit: a park that found a decision waiting queued one wake.
 	r.signals.wakeQueued(parked != nil && parked.Settlement.WakeQueued)
@@ -687,7 +706,7 @@ func persistCurrentAgentTerminal(ctx context.Context, tx sqlExecutor, expected o
 		},
 	)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return errors.New("current agent response message group is unavailable")
+		return errAgentResponseUnavailable
 	}
 	if err != nil {
 		return fmt.Errorf("lock current agent response message group: %w", err)
