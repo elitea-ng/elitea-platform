@@ -16,7 +16,8 @@ import (
 //
 // The stored case is a COPY in a project dataset. Everyone who may read the
 // project's datasets can read it, also when the chat is private; the UI says
-// so before the save.
+// so before the save. For a PRIVATE chat the request itself must confirm the
+// copy, so an API client cannot make it by accident either.
 
 // Case turn kinds: the two tabs of the dialog.
 const (
@@ -75,6 +76,7 @@ type CaseSourceRepository interface {
 	// ListCaseTurns lists the turns of one agent that the caller in ctx may read.
 	ListCaseTurns(ctx context.Context, projectID string, filter CaseTurnFilter) (CaseTurnPage, error)
 	// AddCaseFromTurn re-checks that the caller in ctx may read the turn, and
-	// stores it as a case with the source `conversation`.
-	AddCaseFromTurn(ctx context.Context, projectID, datasetID, messageID string) (DatasetCase, error)
+	// stores it as a case with the source `conversation`. A turn of a private
+	// chat is refused unless copyPrivate confirms the copy.
+	AddCaseFromTurn(ctx context.Context, projectID, datasetID, messageID string, copyPrivate bool) (DatasetCase, error)
 }

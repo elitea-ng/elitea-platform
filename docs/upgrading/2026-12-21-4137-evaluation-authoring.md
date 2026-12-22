@@ -17,7 +17,7 @@ Who is affected:
 
 - API clients that read dataset cases. `source_type` can now be `conversation` as well as `manual` and `import`. The contract already listed all three values.
 - API clients that write cases or dimensions. Text with a NUL character now answers 400. Before, the database refused it and the answer was 500.
-- Project administrators. A person who can read a chat and update a dataset can copy one question and answer into that dataset, also from a private chat. The dialog says so before the save. Everyone who can read the project's datasets can read the copy, and deleting the chat does not delete it.
+- Project administrators. A person who can read a chat and update a dataset can copy one question and answer into that dataset, also from a private chat. The dialog says so before the save, and a copy from a private chat needs a confirmation: the dialog asks for it, and an API client must send `confirm_private_copy: true`. Everyone who can read the project's datasets can read the copy, and deleting the chat does not delete it.
 
 The dimension drafts call the model through the LLM gateway and count toward the project's budget. Without a gateway the route answers 503, as the other AI drafts do.
 

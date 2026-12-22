@@ -126,7 +126,80 @@ func turnNames(page evaluation.CaseTurnPage) string {
 
 func promote(t *testing.T, router http.Handler, user, dataset, message string) *httptest.ResponseRecorder {
 	t.Helper()
-	return callAsUser(t, router, user, http.MethodPost, "/promote/1/"+dataset, `{"message_id":"`+message+`"}`)
+	return callAsUser(t, router, user, http.MethodPost, "/promote/1/"+dataset, `{"message_id":"`+message+`","confirm_private_copy":true}`)
+}
+
+// A copy of a private chat needs the confirmation in the request, and the
+// server decides from the chat as it is NOW: made private or deleted after the
+// list was read, it is not copied for a person who can no longer open it.
+func TestCaseTurnCopyFollowsTheChatAsItIsNow(t *testing.T) {
+	pool := newMigratedPostgresIntegrationPool(t)
+	router := newCaseSourcesRouter(pool)
+	dataset := createEvalDataset(t, router, `{"name":"d"}`)
+	message := seedTurn(t, pool, "chat", seededTurn{question: "q", answer: "a"})
+	unconfirmed := func(user string) *httptest.ResponseRecorder {
+		return callAsUser(t, router, user, http.MethodPost, "/promote/1/"+dataset.ID, `{"message_id":"`+message+`"}`)
+	}
+	expectCases := func(want int) {
+		t.Helper()
+		if got := len(readEvalDataset(t, router, dataset.ID).Cases); got != want {
+			t.Fatalf("the dataset has %d cases, want %d", got, want)
+		}
+	}
+	if response := unconfirmed("77"); response.Code != http.StatusCreated {
+		t.Fatalf("an open chat needs no confirmation: %d %s", response.Code, response.Body)
+	}
+	expectCases(1)
+
+	if _, err := pool.Exec(context.Background(), `UPDATE p_1.chat_conversations SET is_private = true`); err != nil {
+		t.Fatal(err)
+	}
+	if response := promote(t, router, "77", dataset.ID, message); response.Code != http.StatusNotFound {
+		t.Errorf("a chat made private answered another user %d, want 404", response.Code)
+	}
+	if response := unconfirmed("42"); response.Code != http.StatusBadRequest || !strings.Contains(response.Body.String(), "confirm_private_copy") {
+		t.Errorf("an unconfirmed private copy answered %d %s", response.Code, response.Body)
+	}
+	expectCases(1)
+	if response := promote(t, router, "42", dataset.ID, message); response.Code != http.StatusCreated {
+		t.Fatalf("a confirmed private copy answered %d %s", response.Code, response.Body)
+	}
+	expectCases(2)
+
+	if _, err := pool.Exec(context.Background(), `DELETE FROM p_1.chat_message_group WHERE uuid = $1::uuid`, message); err != nil {
+		t.Fatal(err)
+	}
+	if response := promote(t, router, "42", dataset.ID, message); response.Code != http.StatusNotFound {
+		t.Errorf("a deleted answer answered %d, want 404", response.Code)
+	}
+	expectCases(2)
+}
+
+// Two imports into the last places: one wins whole, the other stores nothing.
+func TestCaseImportCapHoldsUnderConcurrentImports(t *testing.T) {
+	pool := newMigratedPostgresIntegrationPool(t)
+	repo, router := NewEvalDatasetsRepo(pool), newCaseSourcesRouter(pool)
+	dataset := createEvalDataset(t, router, `{"name":"d"}`)
+	results := make(chan error, 4)
+	for range cap(results) {
+		go func() {
+			cases := make([]evaluation.CaseWriteInput, 6)
+			for i := range cases {
+				cases[i] = evaluation.CaseWriteInput{Input: "q", Variables: map[string]any{}}
+			}
+			_, err := repo.ImportCases(context.Background(), "1", dataset.ID, cases)
+			results <- err
+		}()
+	}
+	stored := 0
+	for range cap(results) {
+		if err := <-results; err == nil {
+			stored++
+		}
+	}
+	if got := len(readEvalDataset(t, router, dataset.ID).Cases); stored != 1 || got != 6 {
+		t.Fatalf("%d imports succeeded and the dataset has %d cases, want 1 and 6", stored, got)
+	}
 }
 
 func TestCaseTurnsRespectWhoMayReadTheChat(t *testing.T) {

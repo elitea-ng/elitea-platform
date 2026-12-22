@@ -1,6 +1,8 @@
 /** React-query bindings for the authoring calls (issues 4137, 4138 and 4139). */
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
+import type { EvalDatasetCaseFromTurnRequest } from '@/shared/api/generated/model';
+
 import {
   addCaseFromTurn,
   draftDimensions,
@@ -30,7 +32,7 @@ export function useCaseSourceMutations(projectId: string | undefined, datasetId:
       onSuccess,
     }),
     addFromTurn: useMutation({
-      mutationFn: (messageId: string) => addCaseFromTurn(projectId ?? '', datasetId, messageId),
+      mutationFn: (request: EvalDatasetCaseFromTurnRequest) => addCaseFromTurn(projectId ?? '', datasetId, request),
       onSuccess,
     }),
   };

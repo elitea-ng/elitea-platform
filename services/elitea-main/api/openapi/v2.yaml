@@ -29925,6 +29925,10 @@ components:
       type: object
       properties:
         message_id: { type: string, format: uuid }
+        confirm_private_copy:
+          type: boolean
+          default: false
+          description: Required as true when the chat is private. Without it the copy is refused with 400.
       required: [message_id]
       additionalProperties: false
 
@@ -42007,7 +42011,8 @@ paths:
 
         The case is a COPY that everyone who may read the project's datasets can
         read, also when the chat is private. A client must say so before it
-        sends this request.
+        sends this request. For a private chat the request must also carry
+        `confirm_private_copy: true`.
 
         Requires `models.applications.evaluation.dataset.update` and
         `models.chat.messages.list`.

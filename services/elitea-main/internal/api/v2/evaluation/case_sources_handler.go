@@ -133,10 +133,12 @@ func caseTurnFilter(r *http.Request) (CaseTurnFilter, error) {
 	return filter, nil
 }
 
-// caseFromTurnInput is the whole body: the id of the agent's answer. The body
-// is strict, so a client that sends text gets a refusal, not a silent drop.
+// caseFromTurnInput is the whole body: the id of the agent's answer, and the
+// confirmation a private chat needs. The body is strict, so a client that
+// sends text gets a refusal, not a silent drop.
 type caseFromTurnInput struct {
-	MessageID string `json:"message_id"`
+	MessageID          string `json:"message_id"`
+	ConfirmPrivateCopy bool   `json:"confirm_private_copy"`
 }
 
 // AddCaseFromTurn stores one chat turn or run as a case.
@@ -151,7 +153,7 @@ func (h *DatasetHandler) AddCaseFromTurn(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	created, err := h.repo.AddCaseFromTurn(r.Context(),
-		chi.URLParam(r, "projectID"), chi.URLParam(r, "datasetID"), id.String())
+		chi.URLParam(r, "projectID"), chi.URLParam(r, "datasetID"), id.String(), input.ConfirmPrivateCopy)
 	if err != nil {
 		apierr.Write(w, err)
 		return

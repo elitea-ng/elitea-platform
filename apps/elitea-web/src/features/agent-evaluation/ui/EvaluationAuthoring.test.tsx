@@ -125,7 +125,7 @@ describe('From chats & runs', () => {
   const CHAT_ID = '0f8fad5b-d9cb-469f-a165-70867728950e';
   const RUN_ID = '7c9e6679-7425-40de-944b-e07fc1f90ae7';
 
-  it('says who can read the copy, and sends only the id of the selected answer', async () => {
+  it('says who can read the copy, and sends the id of the selected answer and no text', async () => {
     mockPermissions([...DATASET_PERMISSIONS, ...CHAT_PERMISSIONS]);
     const state = mockDataset();
     let sent: unknown;
@@ -151,6 +151,9 @@ describe('From chats & runs', () => {
     const add = dialog.getByRole('button', { name: 'Add case' });
     expect(add).toBeDisabled();
     await userEvent.click(await dialog.findByRole('radio', { name: /Capital of Canada/ }));
+    // The chat is private: the copy needs a confirmation of its own.
+    expect(add).toBeDisabled();
+    await userEvent.click(dialog.getByRole('checkbox', { name: /This chat is private/ }));
     expect(add).toBeEnabled();
 
     // The selection does not survive a change of the list.
@@ -158,10 +161,12 @@ describe('From chats & runs', () => {
     const run = await dialog.findByRole('radio', { name: /Test question/ });
     expect(add).toBeDisabled();
     await userEvent.click(run);
+    expect(add).toBeDisabled();
+    await userEvent.click(dialog.getByRole('checkbox', { name: /This chat is private/ }));
     await userEvent.click(add);
 
     expect(await screen.findByTestId('dataset-case-source-11')).toHaveTextContent('Source: Chats');
-    expect(sent).toEqual({ message_id: RUN_ID });
+    expect(sent).toEqual({ message_id: RUN_ID, confirm_private_copy: true });
   });
 
   it('is not offered to a person who may not read chats', async () => {

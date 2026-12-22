@@ -121,6 +121,7 @@ type sourceRepo struct {
 	imported  []evaluation.CaseWriteInput
 	filter    evaluation.CaseTurnFilter
 	messageID string
+	confirmed bool
 	calls     int
 }
 
@@ -136,9 +137,9 @@ func (r *sourceRepo) ListCaseTurns(_ context.Context, _ string, filter evaluatio
 	return evaluation.CaseTurnPage{}, nil
 }
 
-func (r *sourceRepo) AddCaseFromTurn(_ context.Context, _, _, messageID string) (evaluation.DatasetCase, error) {
+func (r *sourceRepo) AddCaseFromTurn(_ context.Context, _, _, messageID string, copyPrivate bool) (evaluation.DatasetCase, error) {
 	r.calls++
-	r.messageID = messageID
+	r.messageID, r.confirmed = messageID, copyPrivate
 	return evaluation.DatasetCase{}, nil
 }
 
@@ -211,8 +212,11 @@ func TestCaseTurnRoutesTakeOnlyBoundedInput(t *testing.T) {
 		t.Errorf("an empty page has no rows array: %s", response.Body)
 	}
 	const id = "0f8fad5b-d9cb-469f-a165-70867728950e"
-	if response := do(t, router, http.MethodPost, "/promote/1/5", `{"message_id":"`+id+`"}`); response.Code != http.StatusCreated || repo.messageID != id {
-		t.Fatalf("promote answered %d for %q", response.Code, repo.messageID)
+	if response := do(t, router, http.MethodPost, "/promote/1/5", `{"message_id":"`+id+`"}`); response.Code != http.StatusCreated || repo.messageID != id || repo.confirmed {
+		t.Fatalf("promote answered %d for %q, confirmed %v", response.Code, repo.messageID, repo.confirmed)
+	}
+	if do(t, router, http.MethodPost, "/promote/1/5", `{"message_id":"`+id+`","confirm_private_copy":true}`); !repo.confirmed {
+		t.Fatal("the confirmation did not reach the store")
 	}
 
 	repo.calls = 0

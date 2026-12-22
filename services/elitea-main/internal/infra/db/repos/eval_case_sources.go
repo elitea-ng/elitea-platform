@@ -235,7 +235,7 @@ func previewText(text string) (string, bool) {
 // is another agent's answers the same 404, so the refusal tells nobody that a
 // private chat exists.
 func (r *EvalDatasetsRepo) AddCaseFromTurn(
-	ctx context.Context, projectID, datasetID, messageID string,
+	ctx context.Context, projectID, datasetID, messageID string, copyPrivate bool,
 ) (evaluation.DatasetCase, error) {
 	schema, err := tenantSchema(projectID)
 	if err != nil {
@@ -269,13 +269,19 @@ func (r *EvalDatasetsRepo) AddCaseFromTurn(
 			where = append(where, fmt.Sprintf(`agent.entity_meta ->> 'id' = $%d`, len(args)))
 		}
 		var question, answer string
-		err = tx.QueryRow(ctx, `SELECT `+evalTurnText(schema, "question")+`, `+evalTurnText(schema, "answer")+
-			fmt.Sprintf(evalTurnFrom, schema)+` WHERE `+strings.Join(where, " AND "), args...).Scan(&question, &answer)
+		var isPrivate bool
+		err = tx.QueryRow(ctx, `SELECT c.is_private, `+evalTurnText(schema, "question")+`, `+evalTurnText(schema, "answer")+
+			fmt.Sprintf(evalTurnFrom, schema)+` WHERE `+strings.Join(where, " AND "), args...).Scan(&isPrivate, &question, &answer)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return apierr.NotFound("this answer is not available: it must be a finished answer of this agent in a chat or run that you can open")
 		}
 		if err != nil {
 			return fmt.Errorf("eval datasets: read turn: %w", err)
+		}
+		// Asked HERE and not from the list: the chat can have been made private
+		// after the caller saw it. Only a caller who may read it gets this far.
+		if isPrivate && !copyPrivate {
+			return apierr.BadRequest("this chat is private: everyone who can read the project's datasets will be able to read the copy. Send confirm_private_copy to copy it")
 		}
 
 		input := evaluation.CaseWriteInput{Input: question, ExpectedOutput: &answer}

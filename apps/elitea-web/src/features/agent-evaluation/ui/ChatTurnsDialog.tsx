@@ -13,10 +13,13 @@ import { useState, type ReactNode, type SyntheticEvent } from 'react';
 import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
 import CircularProgress from '@mui/material/CircularProgress';
+import FormControlLabel from '@mui/material/FormControlLabel';
 import Typography from '@mui/material/Typography';
 import type { SxProps, Theme } from '@mui/material/styles';
 
+import type { EvalCaseSource } from '@/shared/api/generated/model';
 import { t } from '@/shared/i18n';
+import { BaseCheckbox } from '@/shared/ui/BaseCheckbox';
 import { BaseModal } from '@/shared/ui/BaseModal';
 import { BaseTab } from '@/shared/ui/BaseTab';
 import { BaseTabs } from '@/shared/ui/BaseTabs';
@@ -28,11 +31,17 @@ import { useCaseSourceMutations, useCaseSources } from '../model/useEvalAuthorin
 import { ChatTurnList } from './ChatTurnList';
 
 const columnSx: SxProps<Theme> = { display: 'flex', flexDirection: 'column', gap: 2 };
+
 export interface ChatTurnsDialogProps {
   readonly projectId: string | undefined;
   readonly applicationId: number;
   readonly datasetId: string;
   readonly onClose: () => void;
+}
+
+/** A copy of a private chat needs this confirmation; the server refuses the copy without it. */
+function needsConfirmation(turn: EvalCaseSource | undefined, confirmedId: string | undefined): boolean {
+  return turn?.is_private === true && turn.message_id !== confirmedId;
 }
 
 /** Mounted only while it is open, so each opening starts clean. */
@@ -41,6 +50,8 @@ export function ChatTurnsDialog({ projectId, applicationId, datasetId, onClose }
   const [query, setQuery] = useState('');
   const [offset, setOffset] = useState(0);
   const [selectedId, setSelectedId] = useState<string>();
+  // The confirmation is for ONE turn: another selection asks again.
+  const [confirmedId, setConfirmedId] = useState<string>();
   const turnsQuery = useCaseSources(projectId, applicationId, { kind, query: query.trim(), offset });
   const { addFromTurn } = useCaseSourceMutations(projectId, datasetId);
 
@@ -49,7 +60,12 @@ export function ChatTurnsDialog({ projectId, applicationId, datasetId, onClose }
   const selected = turnsQuery.isPlaceholderData ? undefined : turns.find((turn) => turn.message_id === selectedId);
 
   const handleAdd = (): void => {
-    if (selected !== undefined) addFromTurn.mutate(selected.message_id, { onSuccess: onClose });
+    if (selected === undefined) return;
+    addFromTurn.mutate(
+      { message_id: selected.message_id, ...(selected.is_private ? { confirm_private_copy: true } : {}) },
+      // Read again after a refusal: the chat can have become private or gone.
+      { onSuccess: onClose, onError: () => void turnsQuery.refetch() },
+    );
   };
 
   return (
@@ -63,7 +79,7 @@ export function ChatTurnsDialog({ projectId, applicationId, datasetId, onClose }
       actions={{
         confirmText: t('features.agentEvaluation.cases.add', 'Add case'),
         confirming: addFromTurn.isPending,
-        confirmDisabled: selected === undefined,
+        confirmDisabled: selected === undefined || needsConfirmation(selected, confirmedId),
       }}
       content={
         <Box sx={columnSx}>
@@ -104,6 +120,20 @@ export function ChatTurnsDialog({ projectId, applicationId, datasetId, onClose }
               selectedId={selected?.message_id}
               onSelect={setSelectedId}
               onOffsetChange={setOffset}
+            />
+          )}
+          {selected?.is_private === true && (
+            <FormControlLabel
+              control={
+                <BaseCheckbox
+                  checked={!needsConfirmation(selected, confirmedId)}
+                  onChange={(event) => setConfirmedId(event.target.checked ? selected.message_id : undefined)}
+                />
+              }
+              label={t(
+                'features.agentEvaluation.turns.confirmPrivate',
+                'This chat is private. Copy it for everyone who can read the datasets of this project.',
+              )}
             />
           )}
           {addFromTurn.isError && (

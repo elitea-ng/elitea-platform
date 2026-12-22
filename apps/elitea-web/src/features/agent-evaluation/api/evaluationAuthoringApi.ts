@@ -13,6 +13,7 @@ import {
 import type {
   EvalCaseSourceList,
   EvalDatasetCase,
+  EvalDatasetCaseFromTurnRequest,
   EvalDatasetImportResult,
   EvalDimensionDrafts,
 } from '@/shared/api/generated/model';
@@ -44,9 +45,13 @@ export async function fetchCaseSources(
   return body<EvalCaseSourceList>(await listEvalCaseSources(projectId, applicationId, params));
 }
 
-/** Only the id of the answer is sent. The server reads the text itself. */
-export async function addCaseFromTurn(projectId: string, datasetId: string, messageId: string): Promise<EvalDatasetCase> {
-  return body<EvalDatasetCase>(await addEvalDatasetCaseFromTurn(projectId, datasetId, { message_id: messageId }));
+/** No text is sent: the server reads the turn itself. A private chat needs the person's confirmation. */
+export async function addCaseFromTurn(
+  projectId: string,
+  datasetId: string,
+  request: EvalDatasetCaseFromTurnRequest,
+): Promise<EvalDatasetCase> {
+  return body<EvalDatasetCase>(await addEvalDatasetCaseFromTurn(projectId, datasetId, request));
 }
 
 export async function draftDimensions(
