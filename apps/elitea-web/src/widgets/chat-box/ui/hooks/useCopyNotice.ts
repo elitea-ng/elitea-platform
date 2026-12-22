@@ -13,7 +13,7 @@ export function useCopyNotice<M>(copy: (message: M, format?: 'markdown' | 'text'
   const [state, setState] = useState<Pick<CopyNotice, 'copied' | 'error'>>({ copied: undefined, error: undefined });
   const handleCopy = useCallback(
     (message: M, format?: 'markdown' | 'text') => {
-      void copy(message, format).then((done) => setState(done
+      void (format === undefined ? copy(message) : copy(message, format)).then((done) => setState(done
         ? { copied: t('widgets.chatBox.messageCopied', 'Copied'), error: undefined }
         : { copied: undefined, error: t('widgets.chatBox.messageCopyFailed', 'The message was not copied. Select its text and copy it.') }));
     },

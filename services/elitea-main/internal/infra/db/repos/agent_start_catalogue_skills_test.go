@@ -11,8 +11,10 @@ import (
 func TestCatalogueRunCarriesTheSkillsOfThePublishersClone(t *testing.T) {
 	e := sourceVersionExecutor(t)
 	e.nodes[41] = currentApplicationNestingTestNode(t, 41, 31, "agent")
-	e.version.ApplicationVersionDetailsJson = `{"id":41,"application_id":31,"agent_type":"agent","status":"published","instructions":"Catalogue twin","meta":{"source_project_id":9,"source_version_id":"77"},"tools":[],"skills":[]}`
+	e.version.ApplicationVersionDetailsJson = `{"id":41,"application_id":31,"agent_type":"agent","status":"published","instructions":"Catalogue twin","meta":{},"tools":[],"skills":[{"skill_id":1,"name":"stale","instructions":"x"}]}`
 	scriptRootComposition(e, 1)
+	// The origin the publish wrote on the twin: project 9, clone 77.
+	e.rowResults = append(e.rowResults, scriptedRow{values: []any{int64(9), int64(77)}})
 	e.rowResults = append(e.rowResults, scriptedRow{values: []any{[]byte(`[{"skill_id":5,"skill_version_id":6,"name":"house-rule","instructions":"Say TOKEN-A","published_with_agent":true}]`)}})
 	store := &rootSourceProjectStore{rootSourceVersionExecutor: e}
 	repo, err := newCurrentAgentStartRepository(store, 1)
@@ -27,6 +29,7 @@ func TestCatalogueRunCarriesTheSkillsOfThePublishersClone(t *testing.T) {
 		var version struct {
 			Skills []map[string]any `json:"skills"`
 		}
+		// One entry, and the twin's own list is replaced, never added to (a regenerate or a continuation reads again).
 		if err := json.Unmarshal(details, &version); err != nil || len(version.Skills) != 1 || version.Skills[0]["name"] != "house-rule" {
 			t.Fatalf("%s skills = %s (%v)", name, details, err)
 		}
@@ -38,14 +41,5 @@ func TestCatalogueRunCarriesTheSkillsOfThePublishersClone(t *testing.T) {
 	last := e.rowCalls[len(e.rowCalls)-1]
 	if len(last.args) != 1 || last.args[0] != int64(77) {
 		t.Fatalf("skills read args = %v, want the source version 77", last.args)
-	}
-}
-
-func TestCatalogueRunWithoutASourceReadsNoSkills(t *testing.T) {
-	for _, meta := range []string{`{}`, `{"source_project_id":9}`, `{"source_project_id":0,"source_version_id":"4"}`, `{"source_project_id":9,"source_version_id":"x"}`} {
-		details := json.RawMessage(`{"meta":` + meta + `}`)
-		if _, _, ok := catalogueSourceOf(details); ok {
-			t.Fatalf("meta %s names a source", meta)
-		}
 	}
 }

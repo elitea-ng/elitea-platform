@@ -738,6 +738,7 @@ func (repository *CurrentAgentStartRepository) resolveCatalogueApplicationSource
 		return nil, nil, agentexecutionapp.ErrUnsupportedCurrentAgentStart
 	}
 	var versionDetails, sourceVersionDetails json.RawMessage
+	var publisherProjectID, publisherCloneID int64
 	err := repository.projects.WithinProjectTx(
 		ctx,
 		int64(repository.catalogueProjectID),
@@ -815,7 +816,10 @@ func (repository *CurrentAgentStartRepository) resolveCatalogueApplicationSource
 				return fmt.Errorf("materialize catalogue nested skills: %w", materializeErr)
 			}
 			versionDetails = materialized
-			return nil
+			// #3757: where the twin came from, for the skills it holds none of.
+			var originErr error
+			publisherProjectID, publisherCloneID, originErr = cataloguePublisherOf(ctx, tx, reference.applicationID, reference.versionID)
+			return originErr
 		},
 	)
 	if err != nil {
@@ -823,7 +827,7 @@ func (repository *CurrentAgentStartRepository) resolveCatalogueApplicationSource
 	}
 	// #3757: the twin holds no skills; the publisher's clone does. Read in its
 	// own transaction, after the catalogue one has closed.
-	skills, err := repository.readCataloguePublishedSkills(ctx, versionDetails)
+	skills, err := repository.readCataloguePublishedSkills(ctx, publisherProjectID, publisherCloneID)
 	if err != nil {
 		return nil, nil, err
 	}

@@ -45,6 +45,7 @@ import { t } from '@/shared/i18n';
 import { CONVERSATION_COLUMN } from '@/shared/ui/conversation-column';
 
 import type { ChatMessageListProps } from './ChatMessageList.types';
+import { copyHandlers, forkHandler } from './messageRowHandlers';
 
 // `ChatMessageListProps` and the per-group prop interfaces it composes
 // (`ChatMessageListActions`/`Canvas`/`Tts`/`Continuation`/`Pagination`) live
@@ -304,11 +305,8 @@ export function ChatMessageList({
             isLastMessage && message.id !== WELCOME_MESSAGE_ID && !message.isSummarized && canDeleteMessage && onDeleteAnswer
               ? () => { onDeleteAnswer(messageId); }
               : undefined;
-          const handleCopy = onCopyToClipboard ? () => { onCopyToClipboard(message); } : undefined;
-          const handleCopyText = onCopyToClipboard ? () => { onCopyToClipboard(message, 'text'); } : undefined;
-          // A fork point must be settled on the server: not streaming, not loading, not waiting for an approval, and stored (not the welcome row).
-          const isSettled = !messageIsStreaming && !message.isLoading && !message.isRegenerating && message.hitlInterrupt === undefined && (message.hitlInterrupts?.length ?? 0) === 0 && message.staticPause === undefined;
-          const handleFork = onForkFromMessage && isSettled && message.id !== WELCOME_MESSAGE_ID ? () => { onForkFromMessage(messageId); } : undefined;
+          const { handleCopy, handleCopyText } = copyHandlers(onCopyToClipboard, message);
+          const handleFork = forkHandler(onForkFromMessage, message, messageId, messageIsStreaming);
 
           return (
             <Box

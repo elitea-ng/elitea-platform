@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"strconv"
 
 	"github.com/jackc/pgx/v5"
 
@@ -62,43 +61,31 @@ SELECT COALESCE((
 FROM application_versions AS version
 WHERE version.id = $1 AND version.status = 'published'`
 
-// catalogueSourceOf names the publisher's clone a twin was made from.
-func catalogueSourceOf(details json.RawMessage) (projectID, versionID int64, ok bool) {
-	var version struct {
-		Meta struct {
-			SourceProjectID any `json:"source_project_id"`
-			SourceVersionID any `json:"source_version_id"`
-		} `json:"meta"`
-	}
-	if json.Unmarshal(details, &version) != nil {
-		return 0, 0, false
-	}
-	projectID, projectOK := positiveMetaInteger(version.Meta.SourceProjectID)
-	versionID, versionOK := positiveMetaInteger(version.Meta.SourceVersionID)
-	return projectID, versionID, projectOK && versionOK
-}
+// cataloguePublisherSQL reads where a catalogue twin came from: the columns
+// the publish wrote (catalog_mirror.go), not the twin's `meta`, which a
+// moderator can edit. No origin is 0, 0 (a version authored in the catalogue
+// project itself already carries its own skills).
+const cataloguePublisherSQL = `
+SELECT COALESCE(shared_owner_id, 0)::bigint, COALESCE(shared_id, 0)::bigint
+FROM application_versions WHERE id = $1 AND application_id = $2`
 
-func positiveMetaInteger(value any) (int64, bool) {
-	switch typed := value.(type) {
-	case float64:
-		id := int64(typed)
-		return id, id > 0 && float64(id) == typed
-	case string:
-		id, err := strconv.ParseInt(typed, 10, 64)
-		return id, err == nil && id > 0
+// cataloguePublisherOf names the publisher's project and clone of a twin.
+func cataloguePublisherOf(ctx context.Context, tx sqlExecutor, applicationID, versionID int32) (projectID, cloneID int64, err error) {
+	err = tx.QueryRow(ctx, cataloguePublisherSQL, versionID, applicationID).Scan(&projectID, &cloneID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return 0, 0, nil
 	}
-	return 0, false
+	return projectID, cloneID, err
 }
 
 // readCataloguePublishedSkills reads the skills the publisher's clone of a
-// catalogue version holds. A twin that names no source, or a source that is no
+// catalogue version holds. A twin with no origin, or a source that is no
 // longer published, has none to add: the agent runs as it did before (nil).
 func (repository *CurrentAgentStartRepository) readCataloguePublishedSkills(
 	ctx context.Context,
-	details json.RawMessage,
+	sourceProjectID, sourceVersionID int64,
 ) (json.RawMessage, error) {
-	sourceProjectID, sourceVersionID, ok := catalogueSourceOf(details)
-	if !ok {
+	if sourceProjectID <= 0 || sourceVersionID <= 0 {
 		return nil, nil
 	}
 	var skills json.RawMessage
