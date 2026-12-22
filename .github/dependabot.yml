@@ -471,6 +471,21 @@ updates:
       # apps/elitea-web/package.json to that version (rtlStyleCache.test.ts
       # checks that the two are equal).
       - dependency-name: stylis
+      # oxlint 1.98.0 with oxlint-tsgolint 7.1.2000 (measured on the 2026-12-22
+      # dependency PR, apps/elitea-web) fails `npm run lint` with 120 new
+      # findings in 91 files, none in code that changed: no-unnecessary-type-
+      # assertion (86, `as` casts the type checker now sees as redundant),
+      # no-deprecated (24: csstype's `WebkitBoxOrient` and `clip`, MUI X's
+      # `getActions`, a deprecated `message` parameter) and
+      # no-meaningless-void-operator (10). 1.93.0 with 7.0.2006 is clean on the
+      # same tree, also with TypeScript 7.1.2. Fixing 91 files at once would
+      # conflict with every open pull request, so it is its own change.
+      # Lift when that change has landed (`npx oxlint` clean on the new pair),
+      # then bump both together; oxlint 1.98 needs tsgolint >= 7.0.2008.
+      - dependency-name: oxlint
+        versions: [">= 1.94.0"]
+      - dependency-name: oxlint-tsgolint
+        versions: [">= 7.0.2007"]
 
   # /apps/elitea-docs is its own npm entry ONLY so that it can carry an ignore
   # the other npm directories must not: an `ignore` holds a package name in
