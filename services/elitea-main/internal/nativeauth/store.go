@@ -505,8 +505,10 @@ func (s *Store) audience(kind, approved, presented string, scopes []string) (*Re
 		}
 		return nil, nil
 	case KindMCP:
+		// Both are compared as the resource they name: a client may send the
+		// URI in any spelling of one canonical form, never another resource.
 		resource, served := s.cfg.Resources.Lookup(presented)
-		if !served || approved != presented {
+		if !served || approved != resource.URI {
 			return nil, ErrInvalidTarget
 		}
 		return &resource, nil

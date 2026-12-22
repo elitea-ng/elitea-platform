@@ -239,8 +239,7 @@ func (v *ResourceValidator) Authenticate(ctx context.Context, token string) (aut
 	if err := row.live(now); err != nil {
 		return auth.User{}, err
 	}
-	row.touch(ctx, v.pool, now)
-	return auth.User{
+	user := auth.User{
 		ID:               formatID(row.userID),
 		UserID:           formatID(row.userID),
 		TokenID:          formatID(*row.tokenID),
@@ -250,7 +249,16 @@ func (v *ResourceValidator) Authenticate(ctx context.Context, token string) (aut
 		NativePlatform:   row.platform,
 		CredentialKind:   auth.CredentialKindMCP,
 		CredentialScopes: row.scopes,
-	}, nil
+	}
+	if v.resource.Kind == ResourceProjectMCP {
+		// The project is the one in the audience, and the roles are read now,
+		// on every call: a role removed an instant ago does not work.
+		if user.ProjectID, user.Roles, err = projectCall(ctx, v.pool, v.resource, row.userID); err != nil {
+			return auth.User{}, err
+		}
+	}
+	row.touch(ctx, v.pool, now)
+	return user, nil
 }
 
 // ClientID resolves the registered client of an `elnat_` access token without
