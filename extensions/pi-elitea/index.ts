@@ -14,13 +14,18 @@ import { registerElitea } from "./src/extension.ts";
 import { registerTools } from "./src/tools.ts";
 import { registerAsk } from "./src/ask-tools.ts";
 import { registerChats } from "./src/chats.ts";
+import { DialogQueue } from "./src/decide.ts";
+import { registerRunTool } from "./src/run-tool.ts";
+import { registerRuns } from "./src/runs.ts";
 import { registerGreeting } from "./src/greeting.ts";
 import { registerAccount } from "./src/account.ts";
 
 export default function (pi: ExtensionAPI): void {
   registerElitea(pi, getAgentDir);
   const session = registerTools(pi, getAgentDir);
-  registerAsk(pi, session);
+  const dialogs = new DialogQueue();
+  registerAsk(pi, session, dialogs);
+  registerRunTool(pi, registerRuns(pi, session, dialogs));
   registerChats(pi, session);
   registerAccount(pi, getAgentDir);
   registerGreeting(pi, getAgentDir);

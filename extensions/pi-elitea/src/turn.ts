@@ -46,6 +46,8 @@ export interface TurnOutcome {
   reason?: string;
   /** For `running`: what ended the wait. */
   ended?: "timeout" | "cancelled" | "lost" | "refused";
+  /** For `refused`: the credential is missing or no longer accepted. */
+  signedOut?: boolean;
 }
 
 /** Reconnects without a new frame before the reader gives up. */
@@ -166,7 +168,7 @@ export async function followTurn(deps: Deps, start: TurnRef, options: FollowOpti
     let retryIn = 0;
     try {
       const token = await deps.getToken();
-      if (!token) return over("refused", "You are not signed in. Run /login elitea.");
+      if (!token) return { ...over("refused", "You are not signed in. Run /login elitea."), signedOut: true };
       const resumeFrom: string | null = cursor;
       const read: StreamResult = await timed(() => readEvents(eventsUrlOf(deps.origin, ref), {
         token, signal: options.signal, maxChars: options.maxChars, cursor: resumeFrom, fold, timeoutMs: left,
@@ -181,7 +183,7 @@ export async function followTurn(deps: Deps, start: TurnRef, options: FollowOpti
         // The execution's events are gone; the transcript still has the answer.
         losses = MAX_LOSSES;
       } else if (!retryable) {
-        return over("refused", errorText(error));
+        return { ...over("refused", errorText(error)), signedOut: error.kind === "unauthenticated" };
       }
       retryIn = Math.min(error.retryAfterMs ?? 0, 30_000);
     }

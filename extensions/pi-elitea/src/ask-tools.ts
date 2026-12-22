@@ -33,8 +33,7 @@ export function requireConversation(value: unknown): string | undefined {
   return value === undefined || value === "" || value === "new" ? (value || undefined) as string | undefined : requireUuid(value, "conversationId");
 }
 
-export function registerAsk(pi: ExtensionAPI, session: EliteaSession): void {
-  const queue = new DialogQueue();
+export function registerAsk(pi: ExtensionAPI, session: EliteaSession, queue = new DialogQueue()): void {
   const askAgent = async (ctx: ExtensionContext, input: Question & { timeoutMs?: number }) => {
     const deps = await session.deps(ctx);
     const project = await session.project(ctx, input.signal);

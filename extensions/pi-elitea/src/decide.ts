@@ -344,11 +344,8 @@ export function makeDecide(deps: Deps, ctx: ExtensionContext, options: DecideOpt
   };
 
   const cards = async (ref: TurnRef): Promise<Decision> => {
-    const base = `/elitea_core/task/prompt_lib/${ref.projectId}/${encodeURIComponent(ref.messageId)}`;
-    const listing = await deps.client.get<Record<string, unknown>>(`${base}/interrupts`, { signal });
-    const open = (Array.isArray(listing?.interrupts) ? listing.interrupts : []).map(asRecord)
-      .filter((row): row is Record<string, unknown> => row?.state === "PENDING" && asRecord(row.card) !== null);
-    const forPerson = open.filter((row) => asRecord(row.card)?.kind !== "external_condition");
+    const base = taskPath(ref);
+    const { open, forPerson } = await pendingCards(deps, ref, signal);
     if (open.length > 0 && forPerson.length === 0) return waiting(await describeWaits(deps, base, signal));
     for (const [i, row] of forPerson.entries()) {
       const card = asRecord(row.card) ?? {};
@@ -386,7 +383,7 @@ export function makeDecide(deps: Deps, ctx: ExtensionContext, options: DecideOpt
     if (!canAsk(ctx)) {
       // CI waits need nobody: say what they wait for, also without dialogs.
       if (pause.kind === "cards") {
-        const facts = await describeWaits(deps, `/elitea_core/task/prompt_lib/${ref.projectId}/${encodeURIComponent(ref.messageId)}`, signal);
+        const facts = await describeWaits(deps, taskPath(ref), signal);
         return waiting(`${facts} This session has no dialogs, so Pi decided nothing.`);
       }
       return waiting("This session has no dialogs, so Pi decided nothing.");
@@ -408,6 +405,27 @@ export function makeDecide(deps: Deps, ctx: ExtensionContext, options: DecideOpt
       return waiting(errorText(error));
     }
   });
+}
+
+const taskPath = (ref: TurnRef) => `/elitea_core/task/prompt_lib/${ref.projectId}/${encodeURIComponent(ref.messageId)}`;
+
+/** The open cards of a run that is parked on the interrupt ledger: does a person have to act, and for what. */
+export async function openCards(deps: Deps, ref: TurnRef, signal?: AbortSignal): Promise<{ person: boolean; key: string; facts: string }> {
+  const { open, forPerson } = await pendingCards(deps, ref, signal);
+  if (forPerson.length === 0) return { person: false, key: "", facts: open.length > 0 ? await describeWaits(deps, taskPath(ref), signal) : "" };
+  const names = forPerson.map((row) => cardInterrupt(asRecord(row.card) ?? {})).map((i) => safeLine(i.actionLabel ?? i.toolName ?? i.nodeName ?? "a question", 120));
+  return {
+    person: true,
+    key: `cards:${forPerson.map((row) => String(asRecord(row.card)?.interrupt_key)).sort().join(",")}`,
+    facts: `It waits for ${forPerson.length === 1 ? "a decision" : `${forPerson.length} decisions`}: ${names.join(", ")}.`,
+  };
+}
+
+async function pendingCards(deps: Deps, ref: TurnRef, signal?: AbortSignal) {
+  const listing = await deps.client.get<Record<string, unknown>>(`${taskPath(ref)}/interrupts`, { signal });
+  const open = (Array.isArray(listing?.interrupts) ? listing.interrupts : []).map(asRecord)
+    .filter((row): row is Record<string, unknown> => row?.state === "PENDING" && asRecord(row.card) !== null);
+  return { open, forPerson: open.filter((row) => asRecord(row.card)?.kind !== "external_condition") };
 }
 
 /** What the run's CI waits wait for, one line each (ExternalWait). */
