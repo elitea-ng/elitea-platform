@@ -179,6 +179,12 @@ does not animate WebP: Android builds with `expo.webp.animated=false`, iOS anima
 video state its poster, each with the default motion. An SVG is not drawn (the still, then the old icon).
 Reduced motion shows the still only and downloads nothing else.
 
+## Client contract 1.149
+
+| Area | What |
+|---|---|
+| Credential governance mode, second approver of a delegation grant (issues 4133, 4134) | The app does not change and has no administration screen. The spec gains the credential governance mode routes under `/admin/credential_governance`, the agent definition digest read, and `second_approver_required` and `approve_blocked_reason` on a delegation grant. None of those operations is in the client subset, so the generated file changes only in the contract version it records. |
+
 ## Client contract 1.147
 
 | Area | What |

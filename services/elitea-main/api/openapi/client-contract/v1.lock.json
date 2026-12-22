@@ -1,5 +1,5 @@
 {
-  "client_contract": "1.147",
+  "client_contract": "1.149",
   "operations": {
     "DELETE /auth/native/devices/{device_id}": {
       "operation_id": "revokeNativeDevice",
@@ -1157,6 +1157,9 @@
                 "updated_at"
               ],
               "properties": {
+                "approve_blocked_reason": {
+                  "type": "string"
+                },
                 "approved_at": {
                   "type": "string",
                   "format": "date-time"
@@ -1322,6 +1325,9 @@
                 "revoked_by": {
                   "type": "integer",
                   "format": "int64"
+                },
+                "second_approver_required": {
+                  "type": "boolean"
                 },
                 "state": {
                   "type": "string"
@@ -12388,6 +12394,9 @@
                 "updated_at"
               ],
               "properties": {
+                "approve_blocked_reason": {
+                  "type": "string"
+                },
                 "approved_at": {
                   "type": "string",
                   "format": "date-time"
@@ -12553,6 +12562,9 @@
                 "revoked_by": {
                   "type": "integer",
                   "format": "int64"
+                },
+                "second_approver_required": {
+                  "type": "boolean"
                 },
                 "state": {
                   "type": "string"
@@ -12792,6 +12804,9 @@
                       "updated_at"
                     ],
                     "properties": {
+                      "approve_blocked_reason": {
+                        "type": "string"
+                      },
                       "approved_at": {
                         "type": "string",
                         "format": "date-time"
@@ -12957,6 +12972,9 @@
                       "revoked_by": {
                         "type": "integer",
                         "format": "int64"
+                      },
+                      "second_approver_required": {
+                        "type": "boolean"
                       },
                       "state": {
                         "type": "string"
@@ -13300,6 +13318,9 @@
                     "updated_at"
                   ],
                   "properties": {
+                    "approve_blocked_reason": {
+                      "type": "string"
+                    },
                     "approved_at": {
                       "type": "string",
                       "format": "date-time"
@@ -13465,6 +13486,9 @@
                     "revoked_by": {
                       "type": "integer",
                       "format": "int64"
+                    },
+                    "second_approver_required": {
+                      "type": "boolean"
                     },
                     "state": {
                       "type": "string"
@@ -34289,6 +34313,9 @@
                 "updated_at"
               ],
               "properties": {
+                "approve_blocked_reason": {
+                  "type": "string"
+                },
                 "approved_at": {
                   "type": "string",
                   "format": "date-time"
@@ -34454,6 +34481,9 @@
                 "revoked_by": {
                   "type": "integer",
                   "format": "int64"
+                },
+                "second_approver_required": {
+                  "type": "boolean"
                 },
                 "state": {
                   "type": "string"

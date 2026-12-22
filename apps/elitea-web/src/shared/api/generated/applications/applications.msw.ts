@@ -2200,6 +2200,14 @@ export const getListDelegationGrantsResponseMock = (
       },
       undefined,
     ]),
+    second_approver_required: faker.helpers.arrayElement([
+      faker.datatype.boolean(),
+      undefined,
+    ]),
+    approve_blocked_reason: faker.helpers.arrayElement([
+      faker.string.alpha({ length: { min: 10, max: 20 } }),
+      undefined,
+    ]),
   })),
   ...overrideResponse,
 });
@@ -2289,6 +2297,14 @@ export const getProposeDelegationGrantResponseMock = (
         ]),
       })),
     },
+    undefined,
+  ]),
+  second_approver_required: faker.helpers.arrayElement([
+    faker.datatype.boolean(),
+    undefined,
+  ]),
+  approve_blocked_reason: faker.helpers.arrayElement([
+    faker.string.alpha({ length: { min: 10, max: 20 } }),
     undefined,
   ]),
   ...overrideResponse,
@@ -2443,6 +2459,14 @@ export const getPreviewDelegationGrantResponseMock = (
         },
         undefined,
       ]),
+      second_approver_required: faker.helpers.arrayElement([
+        faker.datatype.boolean(),
+        undefined,
+      ]),
+      approve_blocked_reason: faker.helpers.arrayElement([
+        faker.string.alpha({ length: { min: 10, max: 20 } }),
+        undefined,
+      ]),
     },
     undefined,
   ]),
@@ -2536,6 +2560,14 @@ export const getGetDelegationGrantResponseMock = (
     },
     undefined,
   ]),
+  second_approver_required: faker.helpers.arrayElement([
+    faker.datatype.boolean(),
+    undefined,
+  ]),
+  approve_blocked_reason: faker.helpers.arrayElement([
+    faker.string.alpha({ length: { min: 10, max: 20 } }),
+    undefined,
+  ]),
   ...overrideResponse,
 });
 
@@ -2626,6 +2658,14 @@ export const getRevokeDelegationGrantResponseMock = (
     },
     undefined,
   ]),
+  second_approver_required: faker.helpers.arrayElement([
+    faker.datatype.boolean(),
+    undefined,
+  ]),
+  approve_blocked_reason: faker.helpers.arrayElement([
+    faker.string.alpha({ length: { min: 10, max: 20 } }),
+    undefined,
+  ]),
   ...overrideResponse,
 });
 
@@ -2714,6 +2754,14 @@ export const getApproveDelegationGrantResponseMock = (
         ]),
       })),
     },
+    undefined,
+  ]),
+  second_approver_required: faker.helpers.arrayElement([
+    faker.datatype.boolean(),
+    undefined,
+  ]),
+  approve_blocked_reason: faker.helpers.arrayElement([
+    faker.string.alpha({ length: { min: 10, max: 20 } }),
     undefined,
   ]),
   ...overrideResponse,
