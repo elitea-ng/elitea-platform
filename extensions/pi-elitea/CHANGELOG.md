@@ -4,6 +4,10 @@ Each release of `pi-elitea-ng` has one entry. The newest entry must be for the
 version in `package.json` (`scripts/ci/check-pi-elitea-release.mjs` fails the
 pull request otherwise). `whats-new.json` is the short, user-facing list and is kept by hand.
 
+## 0.4.2 - 2026-12-22
+
+- No change in what the extension does. Sign-in, the API client, the project resolver and the event stream moved into one shared client core (`libs/ts/elitea-client-core` in the repository) that has no Pi imports, so the `elitea` command line can use the same code. The package carries a copy of it under `src/core`, made when the package is built, so `pi install npm:pi-elitea-ng` needs nothing more than before.
+
 ## 0.4.1 - 2026-12-22
 
 - `/login elitea` no longer ends with "local model state could not be synchronized", and the models load after it. Pi asks for the saved model list first; without one the extension answered with an error, which also stopped every later refresh. The list is now saved, so the next start of Pi has the models at once.

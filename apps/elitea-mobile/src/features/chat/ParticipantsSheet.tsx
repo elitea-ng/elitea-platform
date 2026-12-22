@@ -4,11 +4,16 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useAgents } from '@/api/queries/agents';
 import {
+  ParticipantError,
   addAgentParticipant,
+  addPeopleInBatches,
   addPersonParticipant,
+  fetchTeamCandidates,
   participantErrorText,
   removeParticipant,
   useParticipantCandidates,
+  useTeamCandidates,
+  wholeTeamOutcomeText,
   type Participant,
 } from '@/api/queries/participants';
 import { setConversationLead } from '@/api/queries/conversationActions';
@@ -179,6 +184,10 @@ function SheetBody({
   const candidates = useParticipantCandidates(projectId, conversationId, mode === 'people' ? query : '', !offline);
   const agents = useAgents(mode === 'agents' && !offline ? projectId : null, query);
   const peopleAvailable = candidates.data !== null;
+  // #3964: "Whole team (N)" on top of the unsearched people list. N is read by walking the pages once.
+  const teamShown = mode === 'people' && query.trim() === '' && !offline && candidates.data !== undefined && candidates.data !== null;
+  const team = useTeamCandidates(projectId, conversationId, teamShown);
+  const [progress, setProgress] = useState<string | null>(null);
   // ADR-0050 amendment 1, A1.3: the skills pinned to the conversation, in their own section below the
   // participants. null = this workspace has none (before client contract 1.57), so the section is left out.
   const pins = useConversationSkills(projectId, conversationId, !offline);
@@ -214,6 +223,53 @@ function SheetBody({
       .catch((e: unknown) => setError(participantErrorText(e)))
       .finally(() => setBusy(false));
   };
+
+  /** Adds everyone who is not here yet, as a snapshot (no following later joiners), in batches of 100, and says who was left out. */
+  const addWholeTeam = () => {
+    if (busy || offline) return;
+    setBusy(true);
+    setError(null);
+    setProgress('Reading the team…');
+    (async () => {
+      const found = await fetchTeamCandidates(projectId, conversationId);
+      if (found === null) throw new ParticipantError('not_available');
+      if (found.people.length === 0) {
+        const none = { added: 0, failed: 0, firstError: undefined };
+        return { found, outcome: found.complete ? null : wholeTeamOutcomeText(none, 0, false) };
+      }
+      const result = await addPeopleInBatches(projectId, conversationId, found.people, (done, total) =>
+        setProgress(`Adding people… ${done} of ${total}`),
+      );
+      return { found, outcome: wholeTeamOutcomeText(result, found.people.length, found.complete), added: result.added };
+    })()
+      .then(({ found, outcome }) => {
+        if (found.people.length > 0) onChanged();
+        void candidates.refetch();
+        void team.refetch();
+        if (outcome === null) {
+          setMode('list');
+          setQuery('');
+        } else setError(outcome);
+      })
+      .catch((e: unknown) => setError(participantErrorText(e)))
+      .finally(() => {
+        setBusy(false);
+        setProgress(null);
+      });
+  };
+  const confirmWholeTeam = (count: number) => {
+    Alert.alert(
+      `Add ${count} ${count === 1 ? 'person' : 'people'}?`,
+      'Everyone in this project who is not in the conversation joins it now. People who join the project later are not added.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'Add', onPress: addWholeTeam },
+      ],
+    );
+  };
+  const teamPeople = team.data?.people ?? [];
+  const teamCount = teamPeople.length;
+  const teamLabel = `Whole team (${teamCount}${team.data?.complete === false ? '+' : ''})`;
 
   const confirmRemove = (participant: Participant) => {
     const name = participantName(participant) ?? 'this participant';
@@ -272,6 +328,11 @@ function SheetBody({
         </View>
       ) : null}
       {busy ? <ActivityIndicator color={colors.accent} /> : null}
+      {progress !== null ? (
+        <Text variant="footnote" tone="secondary" accessibilityLiveRegion="polite" testID="whole-team-progress">
+          {progress}
+        </Text>
+      ) : null}
 
       {mode === 'list' ? (
         <ScrollView contentContainerStyle={[styles.list, { paddingBottom: Math.max(insets.bottom, 16) }]}>
@@ -441,7 +502,23 @@ function SheetBody({
                       />
                     ))
                 : mode === 'people'
-                ? (candidates.data?.rows ?? []).map((c) => (
+                ? [
+                    ...(teamShown && teamCount > 0
+                      ? [
+                          <ListRow
+                            key="whole-team"
+                            title={teamLabel}
+                            subtitle="Adds everyone who is not here yet, once. People who join later are not added."
+                            leading={<Icon name="personAdd" size={24} tone="accent" />}
+                            trailing={<Icon name="plus" size={20} tone="accent" />}
+                            accessibilityLabel={teamLabel}
+                            disabled={busy}
+                            chevron={false}
+                            onPress={() => confirmWholeTeam(teamCount)}
+                          />,
+                        ]
+                      : []),
+                    ...(candidates.data?.rows ?? []).map((c) => (
                     <ListRow
                       key={c.userId}
                       title={c.name}
@@ -454,7 +531,8 @@ function SheetBody({
                       chevron={false}
                       onPress={() => run(async () => void (await addPersonParticipant(projectId, conversationId, c)))}
                     />
-                  ))
+                  )),
+                  ]
                 : (agents.data ?? []).map((a) => {
                     const here = attachedAgentIds.has(a.id);
                     return (

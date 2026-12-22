@@ -9,13 +9,13 @@
  */
 import { Type } from "typebox";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
-import { ApiClient, ApiError, boundedText, errorText } from "./api.ts";
-import { ProjectResolver, type ProjectInfo, type ProjectOverride, type Resolution } from "./projects.ts";
-import { BINDING_DIRECTORY, BINDING_FILE, OVERRIDE_CODE, readBinding, repositoryRoot, writeBinding } from "./binding.ts";
+import { ApiClient, ApiError, boundedText, errorText } from "./core/api.ts";
+import { ProjectResolver, type ProjectInfo, type ProjectOverride, type Resolution } from "./core/projects.ts";
+import { BINDING_DIRECTORY, BINDING_FILE, OVERRIDE_CODE, readBinding, repositoryRoot, writeBinding } from "./core/binding.ts";
 import { CLIENT_VERSION, readEliteaConfig, noDeployment } from "./extension.ts";
-import { CLIENT_ID } from "./auth.ts";
-import { fetchDiscovery, versionProblem } from "./discovery.ts";
-import type { Deps } from "./turn.ts";
+import { CLIENT_ID } from "./profile.ts";
+import { fetchDiscovery, versionProblem } from "./core/discovery.ts";
+import type { Deps } from "./core/turn.ts";
 import { loadWhatsNew, latestEntries, formatGreeting } from "./whatsnew.ts";
 import { join } from "node:path";
 
