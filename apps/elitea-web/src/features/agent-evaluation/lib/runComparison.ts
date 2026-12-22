@@ -276,7 +276,7 @@ function scoringOf(run: EvalRun): string {
  * weights, so the difference would be the settings, not the agent. A run with
  * no bindings (stored before snapshots carried them) has nothing to differ on.
  */
-export function scoringDiffers(current: EvalRun, previous: EvalRun): boolean {
+function scoringDiffers(current: EvalRun, previous: EvalRun): boolean {
   const now = current.snapshot?.bindings ?? [];
   const before = previous.snapshot?.bindings ?? [];
   if (now.length === 0 || before.length === 0) return false;
