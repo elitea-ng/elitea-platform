@@ -709,6 +709,11 @@ export type getMcpAuthorizationChallengeResponse200 = {
   status: 200;
 };
 
+export type getMcpAuthorizationChallengeResponse400 = {
+  data: McpOAuthError | InvalidClientVersionError;
+  status: 400;
+};
+
 export type getMcpAuthorizationChallengeResponse401 = {
   data: N401Response;
   status: 401;
@@ -719,9 +724,14 @@ export type getMcpAuthorizationChallengeResponse403 = {
   status: 403;
 };
 
+export type getMcpAuthorizationChallengeResponse426 = {
+  data: ClientUpgradeRequiredResponse;
+  status: 426;
+};
+
 export type getMcpAuthorizationChallengeResponseDefault = {
   data: McpOAuthError;
-  status: Exclude<HTTPStatusCodes, 200 | 401 | 403>;
+  status: Exclude<HTTPStatusCodes, 200 | 400 | 401 | 403 | 426>;
 };
 
 export type getMcpAuthorizationChallengeResponseSuccess =
@@ -729,8 +739,10 @@ export type getMcpAuthorizationChallengeResponseSuccess =
     headers: Headers;
   };
 export type getMcpAuthorizationChallengeResponseError = (
+  | getMcpAuthorizationChallengeResponse400
   | getMcpAuthorizationChallengeResponse401
   | getMcpAuthorizationChallengeResponse403
+  | getMcpAuthorizationChallengeResponse426
   | getMcpAuthorizationChallengeResponseDefault
 ) & {
   headers: Headers;
@@ -782,7 +794,12 @@ export const getGetMcpAuthorizationChallengeQueryKey = (
 
 export const getGetMcpAuthorizationChallengeQueryOptions = <
   TData = Awaited<ReturnType<typeof getMcpAuthorizationChallenge>>,
-  TError = N401Response | N403Response | McpOAuthError,
+  TError =
+    | McpOAuthError
+    | InvalidClientVersionError
+    | N401Response
+    | N403Response
+    | ClientUpgradeRequiredResponse,
 >(
   projectId: string,
   toolkitId: number,
@@ -831,11 +848,20 @@ export type GetMcpAuthorizationChallengeQueryResult = NonNullable<
   Awaited<ReturnType<typeof getMcpAuthorizationChallenge>>
 >;
 export type GetMcpAuthorizationChallengeQueryError =
-  N401Response | N403Response | McpOAuthError;
+  | McpOAuthError
+  | InvalidClientVersionError
+  | N401Response
+  | N403Response
+  | ClientUpgradeRequiredResponse;
 
 export function useGetMcpAuthorizationChallenge<
   TData = Awaited<ReturnType<typeof getMcpAuthorizationChallenge>>,
-  TError = N401Response | N403Response | McpOAuthError,
+  TError =
+    | McpOAuthError
+    | InvalidClientVersionError
+    | N401Response
+    | N403Response
+    | ClientUpgradeRequiredResponse,
 >(
   projectId: string,
   toolkitId: number,
@@ -863,7 +889,12 @@ export function useGetMcpAuthorizationChallenge<
 };
 export function useGetMcpAuthorizationChallenge<
   TData = Awaited<ReturnType<typeof getMcpAuthorizationChallenge>>,
-  TError = N401Response | N403Response | McpOAuthError,
+  TError =
+    | McpOAuthError
+    | InvalidClientVersionError
+    | N401Response
+    | N403Response
+    | ClientUpgradeRequiredResponse,
 >(
   projectId: string,
   toolkitId: number,
@@ -891,7 +922,12 @@ export function useGetMcpAuthorizationChallenge<
 };
 export function useGetMcpAuthorizationChallenge<
   TData = Awaited<ReturnType<typeof getMcpAuthorizationChallenge>>,
-  TError = N401Response | N403Response | McpOAuthError,
+  TError =
+    | McpOAuthError
+    | InvalidClientVersionError
+    | N401Response
+    | N403Response
+    | ClientUpgradeRequiredResponse,
 >(
   projectId: string,
   toolkitId: number,
@@ -915,7 +951,12 @@ export function useGetMcpAuthorizationChallenge<
 
 export function useGetMcpAuthorizationChallenge<
   TData = Awaited<ReturnType<typeof getMcpAuthorizationChallenge>>,
-  TError = N401Response | N403Response | McpOAuthError,
+  TError =
+    | McpOAuthError
+    | InvalidClientVersionError
+    | N401Response
+    | N403Response
+    | ClientUpgradeRequiredResponse,
 >(
   projectId: string,
   toolkitId: number,

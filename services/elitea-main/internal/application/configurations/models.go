@@ -27,7 +27,14 @@ const (
 // shapes. Pointer fields distinguish a present false/zero value from a field
 // that is absent for another section.
 type CurrentModelCatalogItem struct {
-	Name        string  `json:"name"`
+	Name string `json:"name"`
+	// GatewayModelID is the id GET /llm/v1/models lists for this model
+	// (gateway_model_id.go, issue 4291). Set on section=llm items only, and
+	// absent when the gateway serves another model, or none, for that id.
+	GatewayModelID *string `json:"gateway_model_id,omitempty"`
+	// RowID is the configuration row the item was read from. It never
+	// reaches the wire; with ProjectID it decides GatewayModelID.
+	RowID       int32   `json:"-"`
 	DisplayName *string `json:"display_name,omitempty"`
 	// Description is the llm_model's optional one-line description
 	// (model_description.go). It is display text for the pickers only.
@@ -271,6 +278,7 @@ func normalizeCurrentModelItem(section CurrentModelSection, item CurrentModelCat
 	}
 
 	item.Description = nil
+	item.GatewayModelID = nil
 	item.ContextWindow = nil
 	item.MaxOutputTokens = nil
 	item.MaxInputTokens = nil

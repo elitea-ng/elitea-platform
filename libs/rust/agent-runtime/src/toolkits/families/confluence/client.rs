@@ -1315,16 +1315,18 @@ impl ConfluenceClient {
         };
         let mut stack: Vec<(String, VecDeque<(String, Value)>)> = vec![(page_id.to_owned(), root)];
         let mut unexpanded = Vec::new();
+        let mut is_cut = false;
         while let Some((parent, queue)) = stack.last_mut() {
             let Some((id, title)) = queue.pop_front() else {
                 stack.pop();
                 continue;
             };
+            if descendants.len() >= MAX_TREE_PAGES {
+                is_cut = true;
+                break;
+            }
             let parent = parent.clone();
             descendants.insert(id.clone(), json!([title, parent]));
-            if descendants.len() > MAX_TREE_PAGES {
-                return Err(resource_exhausted());
-            }
             if stack.len() < MAX_TREE_DEPTH {
                 let children = match self.children(&id).await? {
                     Ok(children) => children,
@@ -1346,6 +1348,12 @@ impl ConfluenceClient {
                 output,
                 "\nNotice: the tree is cut at depth {MAX_TREE_DEPTH}; the children of these pages were not expanded (call get_page_tree on them to continue): {}",
                 render(&Value::Array(unexpanded))
+            );
+        }
+        if is_cut {
+            let _ = write!(
+                output,
+                "\nNotice: the tree is cut: it shows the first {MAX_TREE_PAGES} pages. To see the rest, call get_page_tree on a page below '{page_id}'."
             );
         }
         Ok(output)
@@ -1385,8 +1393,9 @@ impl ConfluenceClient {
                     children.push_back((id, child.get("title").cloned().unwrap_or(Value::Null)));
                 }
             }
+            // Enough for the caller to cut the tree and say so.
             if start > MAX_TREE_PAGES {
-                return Err(resource_exhausted());
+                return Ok(Ok(children));
             }
         }
     }
@@ -1719,16 +1728,9 @@ impl ConfluenceClient {
             ));
         };
         let payload = match params.filter(|params| !params.trim().is_empty()) {
-            None => Map::new(),
+            None => Value::Object(Map::new()),
             Some(params) => match serde_json::from_str::<Value>(params) {
-                Ok(Value::Object(payload)) => payload,
-                Ok(_) => {
-                    return Ok((
-                        "Confluence tool exception. Passed params must be a JSON object."
-                            .to_owned(),
-                        false,
-                    ));
-                }
+                Ok(payload) => payload,
                 Err(error) => {
                     return Ok((
                         format!(
@@ -1739,11 +1741,26 @@ impl ConfluenceClient {
                 }
             },
         };
-        let body = if method_name == "GET" {
-            append_query(&mut url, &payload);
-            None
+        // A write sends any JSON value as its body: some endpoints take an
+        // array, such as the one that adds labels (#4247). Query parameters
+        // have names, so a read needs an object.
+        let body = if effect {
+            Some(payload)
         } else {
-            Some(Value::Object(payload))
+            let Value::Object(payload) = payload else {
+                return Ok((
+                    format!(
+                        "Confluence tool exception. For {method_name}, params must be a JSON object of query parameters, for example {{\"limit\": 5}}."
+                    ),
+                    false,
+                ));
+            };
+            if method_name == "GET" {
+                append_query(&mut url, &payload);
+                None
+            } else {
+                Some(Value::Object(payload))
+            }
         };
         let request = self.request(http_method, url, body.as_ref())?;
         let response = self.transport.execute(request, effect).await?;

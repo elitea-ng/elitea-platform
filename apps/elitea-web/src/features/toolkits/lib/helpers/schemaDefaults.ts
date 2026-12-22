@@ -63,6 +63,20 @@ export function newToolkitSettingsDefaults(toolType: string, properties: Readonl
   return isMcpToolkitType(toolType) ? scalarSchemaDefaults(properties) : {};
 }
 
+/**
+ * The settings the form of a stored toolkit shows (#4236): a setting the row
+ * does not have, because it is newer than the toolkit, shows the default it
+ * runs with. The same object comes back when nothing is missing.
+ */
+export function withMissingSettingsDefaults(
+  toolType: string,
+  properties: Readonly<Record<string, unknown>> | undefined,
+  settings: Readonly<Record<string, unknown>>,
+): Readonly<Record<string, unknown>> {
+  const missing = Object.entries(newToolkitSettingsDefaults(toolType, properties)).filter(([key]) => settings[key] === undefined || settings[key] === null);
+  return missing.length === 0 ? settings : { ...settings, ...Object.fromEntries(missing) };
+}
+
 export function scalarSchemaDefaults(properties: Readonly<Record<string, unknown>> | undefined): Readonly<Record<string, boolean | number>> {
   const defaults: Record<string, boolean | number> = {};
   for (const [key, property] of Object.entries(properties ?? {})) {

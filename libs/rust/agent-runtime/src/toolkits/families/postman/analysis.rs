@@ -3,9 +3,10 @@ use std::collections::BTreeMap;
 use serde_json::{Map, Value, json};
 
 use super::client::{
-    ItemKind, PostmanClientError, collection_data, collection_items, invalid_input,
-    invalid_response, resolve_item, resource_exhausted, sanitize_url,
+    PostmanClientError, collection_data, collection_items, invalid_input, invalid_response,
+    resource_exhausted, sanitize_url,
 };
+use super::collection::{TreeKind, TreeWalk, require_item};
 
 const MAX_ANALYSIS_ITEMS: usize = 4_096;
 
@@ -20,8 +21,10 @@ pub(in crate::toolkits) fn analyze(
     match scope {
         "request" => {
             let path = target_path.ok_or_else(invalid_input)?;
-            let request =
-                resolve_item(collection, path, ItemKind::Request)?.ok_or_else(invalid_response)?;
+            let request = match require_item(collection, path, TreeKind::Request) {
+                Ok(request) => request,
+                Err(error) => return error.into_answer(|message| json!({"error": message})),
+            };
             let mut analysis = request_analysis(request)?;
             analysis.insert("request_path".to_owned(), Value::String(path.to_owned()));
             analysis.insert(
@@ -40,8 +43,9 @@ pub(in crate::toolkits) fn analyze(
         }
         "folder" => {
             let path = target_path.ok_or_else(invalid_input)?;
-            let Some(folder) = resolve_item(collection, path, ItemKind::Folder)? else {
-                return Ok(json!({"error": format!("Folder '{path}' not found")}));
+            let folder = match require_item(collection, path, TreeKind::Folder) {
+                Ok(folder) => folder,
+                Err(error) => return error.into_answer(|message| json!({"error": message})),
             };
             let mut analysis = folder_analysis(folder, path)?;
             if include_improvements {
@@ -119,29 +123,14 @@ fn collection_analysis(
 
 fn all_folder_analyses(items: &[Value]) -> Result<Vec<Value>, PostmanClientError> {
     let mut output = Vec::new();
-    let mut stack = Vec::new();
-    for item in items.iter().rev() {
-        stack.push((String::new(), item));
-    }
-    while let Some((parent, item)) = stack.pop() {
-        let Some(children) = item.get("item").and_then(Value::as_array) else {
+    let mut walk = TreeWalk::new(items)?;
+    while let Some((path, item)) = walk.next_item()? {
+        if item.get("item").is_none() {
             continue;
-        };
-        let name = item
-            .get("name")
-            .and_then(Value::as_str)
-            .ok_or_else(invalid_response)?;
-        let path = if parent.is_empty() {
-            name.to_owned()
-        } else {
-            format!("{parent}/{name}")
-        };
+        }
         output.push(Value::Object(folder_analysis(item, &path)?));
         if output.len() > MAX_ANALYSIS_ITEMS {
             return Err(resource_exhausted());
-        }
-        for child in children.iter().rev() {
-            stack.push((path.clone(), child));
         }
     }
     Ok(output)
