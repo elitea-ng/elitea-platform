@@ -70,6 +70,7 @@ test("2026-12-22: a download that runs into its bound moves on to the next mirro
 test("a slow update fails over too, and every mirror failing fails the step with the last reason", () => {
   const h = harness(() => ({ status: null, timedOut: true }));
   assert.equal(installWithFailover(h.io, ["x"]), 1);
+  assert.equal(h.fsApi.store.get("/etc/apt/sources.list.d/ubuntu.sources"), DEB822, "a failed run leaves the sources as it found them");
   assert.equal(h.calls.length, plan({ sourcesText: DEB822, arch: "amd64" }).length, "one bounded update per mirror, no download after a timed-out update");
   assert.match(h.logs.at(-1), /^::error::apt-install: no mirror delivered the packages \(last: update took more than 180 s on http:\/\/mirrors\.edge\.kernel\.org/);
 });
