@@ -30090,7 +30090,8 @@ components:
           nullable: true
           description: >
             Whether a case's stored evidence keeps the tool outputs of its
-            steps. Absent or null reads as true.
+            steps and, since client contract 1.142, their masked inputs. Absent
+            or null reads as true.
 
     EvalRun:
       type: object
@@ -30298,7 +30299,8 @@ components:
           nullable: true
           description: >
             Whether a case's stored evidence keeps the tool outputs of its
-            steps. Absent or null reads as true.
+            steps and, since client contract 1.142, their masked inputs. Absent
+            or null reads as true.
         created_at: { type: string }
         updated_at: { type: string }
       required: [id, name, on_run_limit]
@@ -30436,7 +30438,8 @@ components:
           nullable: true
           description: >
             Whether a case's stored evidence keeps the tool outputs of its
-            steps. Absent or null reads as true.
+            steps and, since client contract 1.142, their masked inputs. Absent
+            or null reads as true.
       required: [name]
       additionalProperties: false
 

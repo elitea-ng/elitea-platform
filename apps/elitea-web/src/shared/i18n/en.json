@@ -6541,7 +6541,7 @@
   "features.agentEvaluation.suites.secondsPerCase": "Time per case (seconds)",
   "features.agentEvaluation.suites.stepsHelp": "Model calls and tool calls. The run is cancelled when it passes this. Empty means no limit.",
   "features.agentEvaluation.suites.stepsPerCase": "Steps per case",
-  "features.agentEvaluation.suites.storeToolOutputs": "Store tool outputs in the results",
+  "features.agentEvaluation.suites.storeToolOutputs": "Store tool inputs and outputs in the results",
   "features.agentEvaluation.suites.timeHelp": "The run is cancelled at the deadline and the case stores a timeout. Empty means 15 minutes.",
   "features.agentEvaluation.runs.modeLabel": "How a case runs",
   "features.agentEvaluation.runs.modeDefault": "As the saved limits set",
@@ -10133,12 +10133,13 @@
   "features.agentEvaluation.insights.finalAnswerPartial": "The final-answer time is known for {{measured}} of {{total}} case(s).",
   "features.agentEvaluation.insights.limitSettling": "The billed cost is still settling",
   "features.agentEvaluation.insights.reasonSettling": "The billed cost of one of the runs is still settling.",
-  "features.agentEvaluation.trajectory.arguments": "Arguments",
+  "features.agentEvaluation.trajectory.arguments": "Input",
   "features.agentEvaluation.trajectory.finalAnswer": "final answer: {{time}}",
   "features.agentEvaluation.trajectory.orphanSteps": "{{agent}} (the step that started it is not recorded)",
   "features.agentEvaluation.trajectory.output": "Output",
   "features.agentEvaluation.trajectory.subAgent": "Sub-agent {{name}}",
   "features.agentEvaluation.trajectory.subAgentUnnamed": "Sub-agent",
   "features.agentEvaluation.estimate.costNotBilled": "Estimated cost: Unknown. The billed cost of run {{run}} is unknown.",
-  "features.agentEvaluation.estimate.costSettling": "Estimated cost: Unknown until the billed cost of run {{run}} is settled."
+  "features.agentEvaluation.estimate.costSettling": "Estimated cost: Unknown until the billed cost of run {{run}} is settled.",
+  "features.agentEvaluation.suites.storeToolOutputsHelp": "Keeps what each tool was asked and what it returned. Secrets and personal data in the inputs are masked before they are stored."
 }

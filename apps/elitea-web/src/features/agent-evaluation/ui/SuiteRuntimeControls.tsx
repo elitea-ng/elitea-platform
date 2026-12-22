@@ -1,13 +1,13 @@
 /**
  * The execution mode of a suite and the controls that belong to its agent-run
  * mode (issue 2013, step 2): a steps limit and a time limit per case, and
- * whether the stored evidence keeps tool outputs.
+ * whether the stored evidence keeps the tool inputs and outputs.
  *
  * THE THREE CONTROLS ARE SHOWN ONLY FOR `runtime_plane`. A case of the default
  * mode is one model call with no steps and no tools, so a steps limit or a tool
  * outputs setting would change nothing, and showing it would mislead.
  */
-import type { ReactNode } from 'react';
+import { useId, type ReactNode } from 'react';
 
 import Box from '@mui/material/Box';
 import FormControlLabel from '@mui/material/FormControlLabel';
@@ -49,6 +49,7 @@ function WholeField(props: {
 }
 
 export function SuiteRuntimeControls({ form, disabled, onChange }: SuiteRuntimeControlsProps): ReactNode {
+  const storeHelpId = useId();
   const runtime = form.executionMode === 'runtime_plane';
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }} data-testid="suite-execution">
@@ -98,11 +99,18 @@ export function SuiteRuntimeControls({ form, disabled, onChange }: SuiteRuntimeC
                 checked={form.storeToolOutputs}
                 disabled={disabled}
                 data-testid="suite-store-tool-outputs"
+                slotProps={{ input: { 'aria-describedby': storeHelpId } }}
                 onChange={(event) => onChange({ storeToolOutputs: event.target.checked })}
               />
             }
-            label={t('features.agentEvaluation.suites.storeToolOutputs', 'Store tool outputs in the results')}
+            label={t('features.agentEvaluation.suites.storeToolOutputs', 'Store tool inputs and outputs in the results')}
           />
+          <Typography variant="bodySmall" color="role.text" id={storeHelpId} data-testid="suite-store-tool-outputs-help">
+            {t(
+              'features.agentEvaluation.suites.storeToolOutputsHelp',
+              'Keeps what each tool was asked and what it returned. Secrets and personal data in the inputs are masked before they are stored.',
+            )}
+          </Typography>
         </>
       )}
     </Box>
