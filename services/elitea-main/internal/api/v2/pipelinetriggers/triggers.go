@@ -297,6 +297,11 @@ func (h *Handler) CreateOrRotateTrigger(w http.ResponseWriter, r *http.Request) 
 	}
 
 	previous, previousErr := h.triggerByVersion(r.Context(), schema, versionID)
+	// A rotation that names no target keeps a re-check target, as it keeps a
+	// thread target.
+	if !requestedThread.named && previousErr == nil && previous.TargetKind == TargetKindExternalConditionRecheck {
+		requestedThread = requestedTarget{named: true, recheck: true, kind: TargetKindExternalConditionRecheck}
+	}
 	// A ROTATION THAT NAMES NO MODE KEEPS THE ONE THAT IS STORED.
 	//
 	// This route is one operation for create and rotate, and the rotate button
@@ -321,6 +326,25 @@ func (h *Handler) CreateOrRotateTrigger(w http.ResponseWriter, r *http.Request) 
 		requestedThread = requestedTarget{named: true, thread: true, target: previous.Target}
 	}
 	kind := targetKindOf(target)
+	// One trigger per version: a re-check trigger and an ordinary one replace
+	// each other silently, so a create that would turn one into the other is
+	// refused. Revoke the stored trigger first, or use another version.
+	if previousErr == nil && previous.RevokedAt == nil &&
+		(previous.TargetKind == TargetKindExternalConditionRecheck) != requestedThread.recheck {
+		writeError(w, http.StatusConflict,
+			"this version already has a trigger of another kind; revoke it first, or use another version")
+		return
+	}
+	if requestedThread.recheck {
+		// HMAC mode only (A1.7): a bearer secret in a URL would sit in proxy
+		// logs, and the target is GitHub's webhook.
+		if mode.AuthMode != AuthModeHMACSHA256 || mode.Provider != ProviderGitHub {
+			writeError(w, http.StatusBadRequest,
+				"`target_kind: external_condition_recheck` takes a GitHub webhook signed with HMAC: use `type: github`")
+			return
+		}
+		kind = TargetKindExternalConditionRecheck
+	}
 	var thread threadTarget
 	if requestedThread.thread {
 		if thread, ok = h.checkThreadTarget(w, r, projectID, versionID, requestedThread); !ok {
@@ -329,6 +353,10 @@ func (h *Handler) CreateOrRotateTrigger(w http.ResponseWriter, r *http.Request) 
 		kind = TargetKindWorkspaceThread
 	}
 	controls, err := resolveControlsForKind(requested, mode, modeNamed, previous, previousErr == nil, kind)
+	if errors.Is(err, errInvalidRecheckEvents) {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
 	if err != nil {
 		writeError(w, http.StatusBadRequest,
 			"`events` filters a GitHub or GitLab trigger only: a custom sender names no provider event")

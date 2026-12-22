@@ -94,3 +94,29 @@ func TestEveryRuntimeErrorCodeHasRegisteredTextOrIsNotATerminal(t *testing.T) {
 		}
 	}
 }
+
+// Issue 4232, mixed versions: a Main from before MODEL_GUARDRAIL_BLOCKED does
+// not know code 38. It has no policy for an unregistered code and answers the
+// frame with a PROTOCOL_VIOLATION rejection, which is what the worker keys on
+// to send the run's failure again once as MODEL_REQUEST_REJECTED. The number
+// below is one no release defines, standing for any code a Main does not know.
+func TestUnregisteredRuntimeErrorCodeIsRefusedCleanlyAsAProtocolViolation(t *testing.T) {
+	const unknown = runtimev1.RuntimeErrorCodeV1(9999)
+	if _, ok := runtimeFailurePolicyFor(unknown); ok {
+		t.Fatal("an unregistered code has a policy")
+	}
+	frame := proto.Clone(readCorpusFrame(t, "unsupported")).(*runtimev1.ExecutionOutputFrameV1)
+	frame.GetRuntimeError().Code = unknown
+	frame.GetRuntimeError().SafeMessage = "A content guardrail blocked this request, so change the content and try again, or ask an administrator which control stopped it."
+	frame.GetRuntimeError().Retryable = false
+	rebindFramePayload(t, frame, frame.GetRuntimeError())
+	failures := &failureIngestorStub{}
+	server := newOutputTestServer(t, &validationIngestorStub{}, failures)
+	stream := &outputStreamStub{context: context.Background(), frames: []*runtimev1.ExecutionOutputFrameV1{frame}}
+	if err := server.Publish(stream); err != nil {
+		t.Fatal(err)
+	}
+	if len(stream.acks) != 2 || stream.acks[1].GetRejection().GetCode() != runtimev1.RuntimeErrorCodeV1_RUNTIME_ERROR_CODE_V1_PROTOCOL_VIOLATION || len(failures.frames) != 0 {
+		t.Fatalf("an unknown code was not refused cleanly: acks=%v failures=%d", stream.acks, len(failures.frames))
+	}
+}

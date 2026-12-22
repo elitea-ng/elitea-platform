@@ -33,6 +33,9 @@ type EvalCaseTurn struct {
 	// Failed is the projected runtime failure, with its safe message.
 	Failed  bool
 	Failure string
+	// FailureCode is the public failure code stored with it (error_code, for
+	// example MODEL_REQUEST_REJECTED); empty when none was stored.
+	FailureCode string
 	// Paused is a human-approval, authorization or output-limit pause.
 	Paused string
 	// Text is the assistant's answer.
@@ -186,6 +189,7 @@ func (s *EvalRuntimeStore) ReadTurn(ctx context.Context, projectID int64, respon
 SELECT response.is_streaming,
        COALESCE(response.meta ->> 'is_error', 'false') = 'true',
        COALESCE(response.meta ->> 'error', ''),
+       COALESCE(response.meta ->> 'error_code', ''),
        response.meta ? 'hitl_interrupt',
        response.meta ? 'authorization_requests',
        COALESCE(response.meta -> 'output_limit_reached' = 'true'::jsonb, FALSE),
@@ -198,7 +202,7 @@ SELECT response.is_streaming,
        ), '')
 FROM %[1]s.chat_message_group AS response
 WHERE response.uuid = $1::uuid`, schema), responseMessageID).Scan(
-		&streaming, &turn.Failed, &turn.Failure, &hitl, &auth, &ol, &turn.Text)
+		&streaming, &turn.Failed, &turn.Failure, &turn.FailureCode, &hitl, &auth, &ol, &turn.Text)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			// The admission committed the row, so its absence means somebody

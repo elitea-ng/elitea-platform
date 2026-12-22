@@ -54,15 +54,28 @@ var decisionSixFirstList = []decisionItem{
 		"DELETE /api/v2/admin/gateway/governance/{id} guardrail"}},
 	{"change the endpoint, credential or keyless identity of a global provider", adminaccess.DangerCritical, []string{
 		"POST /api/v2/admin/gateway/providers", "PUT /api/v2/admin/gateway/providers/{configID} route"}},
+	// Issue 4199: the key of a web search provider chooses the vendor account
+	// every project's search traffic goes to, the same reach as the credential
+	// of a global provider. ADR-0059 decision 6 carries a matching line.
+	{"set or replace the platform key of a web search provider", adminaccess.DangerCritical, []string{
+		"PUT /api/v2/admin/web-providers/{provider}"}},
 	{"change the break_glass section", adminaccess.DangerCritical, []string{
 		"PUT /api/v2/admin/plugin_config_values/administration/{plugin} break_glass"}},
+	// ADR-0064 section 9 (the amendment to decision 6): turning writes_enabled
+	// or critical_in_client on.
+	{"turn writes or the client apply of critical plans on in agentic administration", adminaccess.DangerCritical, []string{
+		"PUT /api/v2/admin/plugin_config_values/administration/{plugin} agentic_administration:widen_critical"}},
 	// dangerous
+	{"turn another agentic administration setting on or raise a limit", adminaccess.DangerDangerous, []string{
+		"PUT /api/v2/admin/plugin_config_values/administration/{plugin} agentic_administration:widen"}},
 	{"suspend or delete a user", adminaccess.DangerDangerous, []string{
 		"PUT /api/v2/admin/user_suspend/{mode}/{userID} suspend", users + " delete"}},
 	{"revoke a SCIM client", adminaccess.DangerDangerous, []string{
 		"POST " + scim + "/{id}/revoke", "DELETE " + scim + "/{id}"}},
 	{"delete a provider or a platform model that projects use", adminaccess.DangerDangerous, []string{
 		"DELETE /api/v2/admin/gateway/providers/{configID}", "DELETE /api/v2/admin/gateway/platform_models/{configID}"}},
+	{"withdraw the platform key of a web search provider", adminaccess.DangerDangerous, []string{
+		"DELETE /api/v2/admin/web-providers/{provider}"}},
 	{"platform-wide kill switch", adminaccess.DangerDangerous, []string{"POST /api/v2/admin/execution_suspensions platform"}},
 	{"maintenance mode on", adminaccess.DangerDangerous, []string{
 		"PUT /api/v2/admin/plugin_config_values/administration/{plugin} maintenance:on"}},

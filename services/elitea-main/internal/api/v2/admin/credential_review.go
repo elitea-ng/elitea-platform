@@ -3,7 +3,6 @@ package admin
 import (
 	"fmt"
 
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/platformconfig"
 )
 
@@ -24,10 +23,9 @@ func credentialReviewSection() map[string]any {
 			"the permission trimming report looks for use. Revoke applies to personal access tokens and " +
 			"credential use grants only; toolkit secrets, MCP OAuth tokens and credential references are " +
 			"flagged, because the system that issued them rotates and revokes them.",
-		"order":               9,
-		"icon":                "key",
-		"always_visible":      true,
-		"required_permission": adminaccess.ConfigurationGovernance,
+		"order":          9,
+		"icon":           "key",
+		"always_visible": true,
 		"fields": []map[string]any{
 			{
 				"key":   platformconfig.KeyStaleAfterDays,

@@ -44,6 +44,7 @@ import { request as apiRequest, type APIRequestContext } from '@playwright/test'
 
 import { BASE_URL, STORAGE_STATE } from '../../playwright.config';
 import { API_BASE, AUTOTEST_PREFIX } from './api';
+import { API_REASON_HEADERS } from './dangerousAction';
 
 /** The seeded persona accounts (`scripts/e2e-stack.sh seed`). */
 const ADMIN_EMAIL = 'e2e-admin@autotest.local';
@@ -170,6 +171,7 @@ export async function deleteScratchProject(project: ScratchProject | undefined):
   try {
     for (let attempt = 1; attempt <= ATTEMPTS; attempt++) {
       const deleted = await api.delete(`${API_BASE}/projects/project/administration/${project.id}`, {
+        headers: API_REASON_HEADERS,
         timeout: 120_000,
       });
       if (deleted.ok()) return;

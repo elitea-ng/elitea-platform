@@ -14,7 +14,7 @@ Open **Budgets**. Each row is a project or a project member with a spend ceiling
     Search, then open its budget dialog.
   </Step>
   <Step title="Set the ceiling">
-    Choose a monthly limit, or mark it unlimited. The gateway bills on the calendar month; no other period is enforced.
+    Choose a monthly limit, or mark it unlimited. The gateway bills on the calendar month; no other period is enforced. The dialog shows what is spent this month. If an enforced limit is not above that spend, the dialog warns, before you save, that shared-model calls will be blocked immediately. You can still save it. With **Enforce this budget** off, the dialog says that the limit blocks no calls.
   </Step>
   <Step title="Set the failure policy">
     Choose whether the gateway fails open (allows calls through) or fails closed (refuses calls) if it cannot reach its budget counter, or inherit the platform default.
@@ -29,6 +29,8 @@ Open **Budgets**. Each row is a project or a project member with a spend ceiling
 <Warning>
 A budget stored here is only enforced if the LLM gateway is configured with `GATEWAY_NATS_URL`. Without it, every number on this page round-trips and saves, but no call is ever refused for exceeding it. The page shows a warning only when the gateway itself reports enforcement is off — never from silence.
 </Warning>
+
+An agent evaluation run is refused when it starts if the project's enforced budget is used up, with HTTP 402 and the reason (see [When the budget is used up](/menus/agents#when-the-budget-is-used-up)). A run that is already going stops at the first call the gateway refuses.
 
 <Note>
 The spend ceiling on this page is set per project and per member only — there is no per-agent or per-tool spend cap, and setting one is not planned. To see WHICH agent or tool a project's cost came from, open Settings › Analytics on the project and use the Costs tab's **Cost by Agent** and **Cost by Tool** tables ([#875](https://github.com/elitea-ng/elitea-platform/issues/875)).
@@ -85,9 +87,9 @@ Each editable row has **Edit** and **Delete** buttons in the **Actions** column,
 | Read the rules and validate a CEL expression | `llm.policy.view` |
 | Create, edit or delete a routing rule, rate limit, budget or model config rule | `llm.policy.manage` |
 | Create, edit or delete a content guardrail | `llm.guardrails.manage` |
-| Create, edit or delete an egress allowlist, MCP allowlist or credential policy | `configuration.governance` only |
+| Create, edit or delete an egress allowlist, MCP allowlist or credential policy | `agents.governance.manage`, beside `llm.policy.manage` or `llm.guardrails.manage` for the route |
 
-`configuration.governance` still does every action in this table. The check uses the kind of the rule. A holder of `llm.policy.manage` cannot create a guardrail, cannot change a guardrail into another kind, and cannot delete one. Guardrails are a safety control, so the LLM manager role can read them but cannot change them.
+The removed name `configuration.governance` was replaced in every role by the narrow set, which holds all of these. The check uses the kind of the rule. A holder of `llm.policy.manage` cannot create a guardrail, cannot change a guardrail into another kind, and cannot delete one. Guardrails are a safety control, so the LLM manager role can read them but cannot change them.
 
 Project and member budgets on the **Budgets** page keep their own permissions, `models.admin.project_budgets.view` and `models.admin.project_budgets.edit`.
 

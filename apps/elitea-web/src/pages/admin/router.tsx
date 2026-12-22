@@ -74,7 +74,8 @@ const AdminRetention = lazyRouteComponent(() => import('./Retention'), 'AdminRet
 const AdminProjects = lazyRouteComponent(() => import('./Projects'), 'AdminProjects');
 const AdminSecrets = lazyRouteComponent(() => import('./Secrets'), 'AdminSecrets');
 const AdminConfiguration = lazyRouteComponent(() => import('./Configuration'), 'AdminConfiguration');
-const AdminFeatures = lazyRouteComponent(() => import('./Features'), 'AdminFeatures');
+const AdminFeaturesRedirect = lazyRouteComponent(() => import('./AdminFeaturesRedirect'), 'AdminFeaturesRedirect');
+const AdminAgentPolicies = lazyRouteComponent(() => import('./AgentPolicies'), 'AdminAgentPolicies');
 const AdminSchedulesTasks = lazyRouteComponent(
   () => import('./SchedulesTasks'),
   'AdminSchedulesTasks',
@@ -92,6 +93,9 @@ const AdminGatewayGovernance = lazyRouteComponent(
   'AdminGatewayGovernance',
 );
 const AdminAgentRegistry = lazyRouteComponent(() => import('./AgentRegistry'), 'AdminAgentRegistry');
+const AdminAgentIdentities = lazyRouteComponent(() => import('./AgentIdentities'), 'AdminAgentIdentities');
+const AdminCredentialGrants = lazyRouteComponent(() => import('./CredentialGrants'), 'AdminCredentialGrants');
+const AdminAgentMandates = lazyRouteComponent(() => import('./AgentMandates'), 'AdminAgentMandates');
 const AdminConnectorRequests = lazyRouteComponent(() => import('./ConnectorRequests'), 'AdminConnectorRequests');
 const AdminDelegationReview = lazyRouteComponent(() => import('./DelegationReview'), 'AdminDelegationReview');
 const AdminCredentialInventory = lazyRouteComponent(
@@ -166,7 +170,10 @@ const secretsRoute = pageRoute('/secrets', AdminSecrets);
 
 const configurationRoute = pageRoute('/configuration', AdminConfiguration);
 
-const featuresRoute = pageRoute('/features', AdminFeatures);
+const agentPoliciesRoute = pageRoute('/agent-policies', AdminAgentPolicies);
+
+/** `/features` redirects to Configuration, which holds the Features sections (#4201). */
+const featuresRoute = pageRoute('/features', AdminFeaturesRedirect);
 
 const schedulesRoute = createRoute({
   getParentRoute: () => rootRoute,
@@ -233,18 +240,6 @@ const governanceRoute = createRoute({
 });
 
 /**
- * Admin › Budgets (gap G4). The per-project and per-member LLM spend limits.
- * The REST routes have existed since #246 and had no caller at all; this is the
- * screen behind them, and the only writer of `gateway.project_budget`'s
- * `budget_period` and `nats_fail_mode` columns.
- */
-const agentRegistryRoute = createRoute({
-  getParentRoute: () => rootRoute,
-  path: '/agent-registry',
-  component: AdminAgentRegistry,
-});
-
-/**
  * Admin › Connector requests (ADR-0044 decision 1, #1501). The approval
  * queue of the default-deny connector catalogue. See
  * `./ConnectorRequests.tsx`'s header.
@@ -274,6 +269,18 @@ const credentialInventoryRoute = createRoute({
 
 const permissionTrimmingRoute = pageRoute('/permission-trimming', AdminPermissionTrimming);
 
+/** Admin › Agent registry (ADR-0040, #1497), and the governed agent records as its tabs (ADR-0039, issue 4133). */
+const agentRegistryRoute = pageRoute('/agent-registry', AdminAgentRegistry);
+const agentIdentitiesRoute = pageRoute('/agent-identities', AdminAgentIdentities);
+const credentialGrantsRoute = pageRoute('/credential-grants', AdminCredentialGrants);
+const agentMandatesRoute = pageRoute('/agent-mandates', AdminAgentMandates);
+
+/**
+ * Admin › Budgets (gap G4). The per-project and per-member LLM spend limits.
+ * The REST routes have existed since #246 and had no caller at all; this is the
+ * screen behind them, and the only writer of `gateway.project_budget`'s
+ * `budget_period` and `nats_fail_mode` columns.
+ */
 const budgetsRoute = pageRoute('/budgets', AdminBudgets);
 
 /**
@@ -347,8 +354,12 @@ const adminRouteTree = rootRoute.addChildren([
   serviceDescriptorsRoute,
   toolkitTypesRoute,
   featuresRoute,
+  agentPoliciesRoute,
   governanceRoute,
   agentRegistryRoute,
+  agentIdentitiesRoute,
+  credentialGrantsRoute,
+  agentMandatesRoute,
   connectorRequestsRoute,
   delegationReviewRoute,
   credentialInventoryRoute,
@@ -359,6 +370,7 @@ const adminRouteTree = rootRoute.addChildren([
   scimRoute,
   clientApplicationsRoute,
   llmProvidersRoute,
+  pageRoute('/models/web-providers', lazyRouteComponent(() => import('./ModelsSpendPages'), 'AdminWebProviders')),
   llmModelsPricingRoute,
   llmToolPricesRoute,
   llmUsageRoute,

@@ -2,10 +2,34 @@ package evaluation
 
 import (
 	"context"
+	"log/slog"
 	"net/http"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/apierr"
 )
+
+// BudgetReader answers whether a project's enforced monthly budget is used up.
+// The run repository implements it; the starter type-asserts it, as the
+// orchestrator does the limit markers, so a double that does not care is not
+// forced to.
+type BudgetReader interface {
+	ProjectBudgetExhausted(ctx context.Context, projectID string) (bool, error)
+}
+
+// errBudgetExhausted is the 402 a run start is refused with when the project's
+// enforced budget is used up: every model call of the run would be refused by
+// the gateway, and the run would end "No score" with only a status code
+// (issue 4160). It names the budget and what to do about it.
+var errBudgetExhausted error = &apierr.APIError{
+	Status:  http.StatusPaymentRequired,
+	Code:    "payment_required",
+	Message: BudgetExhaustedMessage + "; the run was not started",
+}
+
+// BudgetExhaustedMessage is the reason a project's used-up budget is given
+// everywhere an evaluation names it: the refusal at run start, and the case
+// and run a gateway refusal ends.
+const BudgetExhaustedMessage = "the project's monthly budget is used up, so every model call is refused until the budget resets or an administrator raises the limit"
 
 // RunStarter starts a run: it reads the cases, freezes the snapshot, writes
 // the `created` row and enqueues it. The run start route and the release
@@ -46,6 +70,10 @@ func (s *RunStarter) Start(
 	createdBy *int,
 	agent *SnapshotAgent,
 ) (Run, error) {
+	if err := s.refuseWhenBudgetExhausted(ctx, projectID); err != nil {
+		return Run{}, err
+	}
+
 	// The cases are read through the SAME project id the route is scoped to.
 	// A dataset id belonging to another project resolves against p_<this
 	// project> and simply is not found, which is the cross-project refusal:
@@ -72,6 +100,9 @@ func (s *RunStarter) Start(
 		return Run{}, err
 	}
 	snapshot.Agent = agent
+	// A run started now takes the weighted headline; the rule is on the run so
+	// the scorecard says which one applied (issue 4146).
+	snapshot.HeadlineRule = HeadlineRuleWeighted
 	if err := s.freezeSuite(ctx, projectID, input, &snapshot); err != nil {
 		return Run{}, err
 	}
@@ -86,6 +117,7 @@ func (s *RunStarter) Start(
 	freezeExecutionMode(&snapshot, mode)
 
 	created, err := s.runs.CreateRun(ctx, projectID, Run{
+		UUID:                 input.UUID,
 		DatasetID:            input.DatasetID,
 		ApplicationID:        input.ApplicationID,
 		ApplicationVersionID: input.ApplicationVersionID,
@@ -107,6 +139,27 @@ func (s *RunStarter) Start(
 		s.orchestrator.Enqueue(RunRef{ProjectID: projectID, RunID: created.ID})
 	}
 	return created, nil
+}
+
+// refuseWhenBudgetExhausted refuses the start when the project's enforced
+// budget is used up. A budget that cannot be read does not block the start:
+// the gateway still refuses each call, and the run ends with the budget as the
+// reason (orchestrator budget stop).
+func (s *RunStarter) refuseWhenBudgetExhausted(ctx context.Context, projectID string) error {
+	reader, ok := s.runs.(BudgetReader)
+	if !ok {
+		return nil
+	}
+	exhausted, err := reader.ProjectBudgetExhausted(ctx, projectID)
+	if err != nil {
+		slog.WarnContext(ctx, "evaluation: could not read the project's budget; the run is started and the gateway decides each call",
+			"project_id", projectID, "error", err)
+		return nil
+	}
+	if exhausted {
+		return errBudgetExhausted
+	}
+	return nil
 }
 
 // CancelRun cancels a run this starter started and nobody will read (a

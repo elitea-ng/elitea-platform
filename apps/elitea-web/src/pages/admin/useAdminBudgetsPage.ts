@@ -32,6 +32,7 @@ import {
 } from './api/adminBudgetsApi';
 import type { BudgetDialogInitialValues } from './AdminBudgetDialog';
 import { useAdminWritable, type AdminWriteAccess } from './adminWriteAccess';
+import { useClampOffset } from './useAdminListUrlState';
 
 export const ADMIN_BUDGETS_PAGE_SIZE = 20;
 
@@ -55,7 +56,7 @@ export interface AdminBudgetsPageState {
   readonly counts: Readonly<Record<string, number>>;
   readonly isLoading: boolean;
   readonly loadFailed: boolean;
-  readonly page: number;
+  readonly offset: number;
   readonly search: string;
   readonly projectType: ProjectTypeFilter;
   readonly errorMessage: string;
@@ -79,8 +80,7 @@ export interface AdminBudgetsPageState {
 
   readonly onSearchChange: (value: string) => void;
   readonly onProjectTypeChange: (value: ProjectTypeFilter) => void;
-  readonly onPreviousPage: () => void;
-  readonly onNextPage: () => void;
+  readonly onOffset: (offset: number) => void;
   readonly onEditProject: (row: ProjectBudgetRow) => void;
   readonly onClearProject: (row: ProjectBudgetRow) => void;
   readonly onOpenMembers: (row: ProjectBudgetRow) => void;
@@ -96,6 +96,11 @@ export interface AdminBudgetsPageState {
 /** Has anybody authored a ceiling on this page? Gates the enforcement banner. */
 function hasAuthoredCeiling(rows: readonly ProjectBudgetRow[]): boolean {
   return rows.some((row) => row.monthly_limit !== null && row.monthly_limit !== undefined);
+}
+
+/** The period's spend, or `undefined` when no spend is recorded: the table shows a dash for it, not zero. */
+function recordedSpend(state: ProjectBudget | MemberBudgetRow): number | undefined {
+  return state.spend_available === false ? undefined : (state.spend ?? undefined);
 }
 
 /**
@@ -117,6 +122,7 @@ function budgetDialogSeed(
       monthlyLimit: target.row.monthly_limit ?? null,
       enabled: target.row.enabled ?? true,
       softAlertPct: target.row.warning_pct ?? null,
+      spend: recordedSpend(target.row),
     };
   }
   if (stored === undefined) return undefined;
@@ -126,6 +132,7 @@ function budgetDialogSeed(
     softAlertPct: stored.warning_pct ?? null,
     budgetPeriod: stored.budget_period,
     natsFailMode: stored.nats_fail_mode,
+    spend: recordedSpend(stored),
   };
 }
 
@@ -250,7 +257,7 @@ function useBudgetWrites(sinks: BudgetWriteSinks, access: AdminWriteAccess) {
 }
 
 export function useAdminBudgetsPage(): AdminBudgetsPageState {
-  const [page, setPage] = useState(0);
+  const [offset, setOffset] = useState(0);
   const [search, setSearch] = useState('');
   const [projectType, setProjectType] = useState<ProjectTypeFilter>('all');
   const [target, setTarget] = useState<DialogTarget | undefined>(undefined);
@@ -261,7 +268,7 @@ export function useAdminBudgetsPage(): AdminBudgetsPageState {
 
   const listing = useProjectBudgets({
     limit: ADMIN_BUDGETS_PAGE_SIZE,
-    offset: page * ADMIN_BUDGETS_PAGE_SIZE,
+    offset,
     search,
     projectType,
   });
@@ -329,17 +336,24 @@ export function useAdminBudgetsPage(): AdminBudgetsPageState {
   // page 3 of the new one, and an out-of-range offset renders empty.
   const onSearchChange = useCallback((value: string) => {
     setSearch(value);
-    setPage(0);
+    setOffset(0);
   }, []);
   const onProjectTypeChange = useCallback((value: ProjectTypeFilter) => {
     setProjectType(value);
-    setPage(0);
+    setOffset(0);
   }, []);
 
+  const view = listingView(listing);
+  useClampOffset(
+    listing.data !== undefined,
+    { offset, pageSize: ADMIN_BUDGETS_PAGE_SIZE, shown: view.rows.length, total: view.total },
+    setOffset,
+  );
+
   return {
-    ...listingView(listing),
+    ...view,
     ...membersView(membersProject, members),
-    page,
+    offset,
     search,
     projectType,
     errorMessage,
@@ -355,8 +369,7 @@ export function useAdminBudgetsPage(): AdminBudgetsPageState {
 
     onSearchChange,
     onProjectTypeChange,
-    onPreviousPage: useCallback(() => setPage((current) => Math.max(0, current - 1)), []),
-    onNextPage: useCallback(() => setPage((current) => current + 1), []),
+    onOffset: setOffset,
     onEditProject: useCallback((row: ProjectBudgetRow) => {
       setSaveError(undefined);
       setTarget({ scope: 'project', projectId: row.project_id, name: row.display_name });

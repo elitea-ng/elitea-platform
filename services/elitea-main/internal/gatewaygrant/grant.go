@@ -20,9 +20,8 @@
 // same key under its own domain label, binds one grant (by its project and
 // call id) to the call's scope: the model the caller asked for, "no
 // credential", or the whole project. It travels beside the grant
-// (ScopeMetadataKey), so the grant itself keeps its version 1 bytes. An
-// elitea-main or a gateway of the release before ignores the scope token
-// and keeps the project scope; the rollout is safe in every order.
+// (ScopeMetadataKey), so the grant itself keeps its version 1 bytes. A grant
+// that arrives without its scope token is refused (issue #3558).
 //
 // ROTATION. A grant is minted under the ring's ACTIVE key and verified under
 // every key of the ring, so a key rotation (#2957) never refuses a grant

@@ -253,6 +253,11 @@ func (s *ReleaseGates) CreateGate(ctx context.Context, gate releasegate.GateResu
 	}
 	var id int64
 	err = pgx.BeginTxFunc(ctx, s.pool, pgx.TxOptions{}, func(tx pgx.Tx) error {
+		if gate.Kind == releasegate.KindScheduled {
+			if err := refuseSecondScheduledGate(ctx, tx, gate); err != nil {
+				return err
+			}
+		}
 		if err := tx.QueryRow(ctx, `
 			INSERT INTO elitea_lifecycle.release_gates (
 				tenant_project_id, application_id, kind, candidate_version_id,
@@ -282,6 +287,34 @@ func (s *ReleaseGates) CreateGate(ctx context.Context, gate releasegate.GateResu
 		return 0, fmt.Errorf("release gates: create gate: %w", err)
 	}
 	return id, nil
+}
+
+// refuseSecondScheduledGate answers ErrScheduledTaken when another pass
+// already started the agent's scheduled gate. The lock makes the check and the
+// insert one step. The routine's lease normally lets one replica run, but a
+// replica that lost its lease can still hold a due agent it read before. The
+// shortest period is one day, so a gate of the same release that is younger
+// than 23 hours is never a due one.
+func refuseSecondScheduledGate(ctx context.Context, tx pgx.Tx, gate releasegate.GateResult) error {
+	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended(
+		format('elitea_lifecycle.release_gates:%s:%s', $1::bigint, $2::bigint), 0))`,
+		gate.TenantProjectID, gate.ApplicationID); err != nil {
+		return err
+	}
+	var taken bool
+	if err := tx.QueryRow(ctx, `
+		SELECT EXISTS (
+			SELECT 1 FROM elitea_lifecycle.release_gates
+			WHERE tenant_project_id = $1 AND application_id = $2 AND kind = 'scheduled'
+			  AND (state = 'pending'
+			       OR (current_release_id = $3 AND created_at > clock_timestamp() - interval '23 hours')))`,
+		gate.TenantProjectID, gate.ApplicationID, gate.CurrentReleaseID).Scan(&taken); err != nil {
+		return err
+	}
+	if taken {
+		return releasegate.ErrScheduledTaken
+	}
+	return nil
 }
 
 // AddGateRuns records runs a starting gate started.
@@ -538,8 +571,8 @@ func (s *ReleaseGates) PendingGates(ctx context.Context, limit int) ([]releasega
 // DueScheduled answers the agents whose scheduled re-evaluation is due:
 // a published release, at least one suite with reevaluate_every_days, no
 // pending scheduled gate, and no scheduled gate of the published release
-// within the shortest cadence of its suites. The agents that waited
-// longest come first.
+// within the shortest cadence of its suites. The agents that waited longest
+// come first, one per project before any project's second one.
 func (s *ReleaseGates) DueScheduled(ctx context.Context, now time.Time, limit int) ([]releasegate.ScheduledDue, error) {
 	rows, err := s.pool.Query(ctx, `
 		WITH cadence AS (
@@ -566,7 +599,9 @@ func (s *ReleaseGates) DueScheduled(ctx context.Context, now time.Time, limit in
 		) AS last ON true
 		WHERE NOT COALESCE(last.pending, false)
 		  AND (last.last_at IS NULL OR last.last_at <= $1::timestamptz - make_interval(days => cadence.days))
-		ORDER BY last.last_at ASC NULLS FIRST, cadence.tenant_project_id, cadence.application_id
+		ORDER BY row_number() OVER (PARTITION BY cadence.tenant_project_id
+		                            ORDER BY last.last_at ASC NULLS FIRST, cadence.application_id),
+		         last.last_at ASC NULLS FIRST, cadence.tenant_project_id
 		LIMIT $2`, now, limit)
 	if err != nil {
 		return nil, fmt.Errorf("release gates: due scheduled gates: %w", err)

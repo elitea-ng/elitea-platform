@@ -11,6 +11,7 @@ import (
 	"io"
 	"log/slog"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -867,5 +868,62 @@ func TestAReanchoredMissingRangeVerifies(t *testing.T) {
 		Break: chainlink.Position{Sequence: 5}, Ack: chainlink.Position{Sequence: 5}, Gap: true})
 	if r := verifyWith(t, pool, 0, keys); r.Break != nil || len(r.Acknowledged) != 1 || r.Checked != 3 {
 		t.Fatalf("after the re-anchor of the gap: %+v %+v", r, r.Break)
+	}
+}
+
+// shared 0399 (ADR-0064 F.3): the recorder writes the fields of an agent's
+// step; the chain hashes them in form v4 and verifies; a step of another
+// kind alongside it writes with the statement that names no new column.
+func TestTheRecorderWritesAnAgentsStepAndTheChainHashesIt(t *testing.T) {
+	pool := newChainPool(t, 4)
+	ctx := context.Background()
+	recorder := NewPostgresRecorder(pool, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	user := int64(7)
+	status := int32(200)
+	// A fresh database hashes positions 1 and 2 in v2 and v3 (0276 and 0336
+	// each take one position when no row has been chained), and every later
+	// row in v4.
+	for _, action := range []string{"PUT /plain", "PUT /plain-2"} {
+		recorder.Record(ctx, Event{EventType: "api", Action: action, UserID: &user, StatusCode: &status})
+	}
+	recorder.Record(ctx, Event{EventType: "api", Action: "PUT /agent", UserID: &user, StatusCode: &status,
+		CredentialKind: CredentialKindMCP, Via: ViaMCP, MCPClient: "Example Client", Tool: "apply_plan",
+		PlanID: "plan-1", ApprovalID: "approval-1", CriticalApply: CriticalApplyConsole,
+		ConversationID: "c-1", TurnID: "t-1"})
+	if err := recorder.Close(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if recorder.Dropped() != 0 {
+		t.Fatalf("the recorder dropped %d events", recorder.Dropped())
+	}
+	var kind, via, client, tool, plan, approval, critical, conversation, turn *string
+	if err := pool.QueryRow(ctx, `
+SELECT credential_kind, via, mcp_client, tool, plan_id, approval_id, critical_apply, conversation_id, turn_id
+  FROM centry.audit_events WHERE action = 'PUT /agent'`).Scan(&kind, &via, &client, &tool, &plan, &approval, &critical, &conversation, &turn); err != nil {
+		t.Fatal(err)
+	}
+	got := []string{*kind, *via, *client, *tool, *plan, *approval, *critical, *conversation, *turn}
+	want := []string{"mcp", "mcp", "Example Client", "apply_plan", "plan-1", "approval-1", "console", "c-1", "t-1"}
+	if !slices.Equal(got, want) {
+		t.Fatalf("stored %v, want %v", got, want)
+	}
+	var nulls int
+	if err := pool.QueryRow(ctx, `
+SELECT count(*) FROM centry.audit_events
+ WHERE action LIKE 'PUT /plain%' AND via IS NULL AND mcp_client IS NULL AND tool IS NULL AND plan_id IS NULL
+   AND approval_id IS NULL AND critical_apply IS NULL AND conversation_id IS NULL AND turn_id IS NULL`).Scan(&nulls); err != nil || nulls != 2 {
+		t.Fatalf("a plain row has agentic values: %d, %v", nulls, err)
+	}
+	if c := canonicalOf(t, pool, 3); !strings.HasPrefix(c, `["elitea.audit_events.v4"`) || !strings.Contains(c, `"Example Client"`) ||
+		!strings.Contains(c, `"apply_plan"`) {
+		t.Fatalf("canonical of the agent's step = %s, want v4 with the fields", c)
+	}
+	if report := verify(t, pool, 0, 0); report.Break != nil || report.Checked != 3 {
+		t.Fatalf("chain: %+v (break %+v)", report, report.Break)
+	}
+	// The trigger refuses a change of a field the row's form hashes.
+	if _, err := pool.Exec(ctx, `UPDATE centry.audit_events SET tool = 'other' WHERE action = 'PUT /agent'`); err == nil ||
+		!strings.Contains(err.Error(), "append-only") {
+		t.Fatalf("UPDATE of tool: err = %v, want the append-only refusal", err)
 	}
 }

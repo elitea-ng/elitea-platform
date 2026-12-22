@@ -23,6 +23,7 @@ type fakeStore struct {
 	gates    map[int64]*GateResult
 	nextID   int64
 	addErr   error
+	due      []ScheduledDue
 }
 
 func newFakeStore() *fakeStore {
@@ -122,7 +123,7 @@ func (s *fakeStore) PendingGates(context.Context, int) ([]GateKey, error) {
 	return keys, nil
 }
 func (s *fakeStore) DueScheduled(context.Context, time.Time, int) ([]ScheduledDue, error) {
-	return nil, nil
+	return s.due, nil
 }
 func (s *fakeStore) ReferenceRuns(context.Context, int64, int64, int64) ([]GateRun, error) {
 	return nil, nil
@@ -575,5 +576,38 @@ func TestFailedRunDoesNotWaitForHumanScoresOfAnotherRun(t *testing.T) {
 	result, _ = gate.Result(context.Background(), 1, id)
 	if result.State != StateFailed {
 		t.Fatalf("state = %s, want failed: the errored run decides", result.State)
+	}
+}
+
+// Maintenance holds back the scheduled gates and still settles finished ones.
+func TestPassStartsNoScheduledGateWhilePaused(t *testing.T) {
+	for name, test := range map[string]struct {
+		paused  bool
+		err     error
+		started int
+	}{
+		"running":    {started: 1},
+		"paused":     {paused: true},
+		"unreadable": {err: errors.New("unreadable")},
+	} {
+		gate, store, runs, starter := newTestGate(t)
+		store.suites = []SuiteConfig{{ApplicationID: 3, DatasetID: 4, Criteria: []Criterion{threshold("1", 50)}}}
+		head := store.releases[5]
+		store.head = &head
+		pending, err := gate.StartGate(context.Background(), 1, 3, 30, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		runs.finish("100", evaluation.RunStatusErrored)
+		store.due = []ScheduledDue{{TenantProjectID: 1, ApplicationID: 3, ReleaseID: 5}}
+		gate.WithPause(func(context.Context) (bool, error) { return test.paused, test.err })
+
+		result, err := gate.Pass(context.Background())
+		if !errors.Is(err, test.err) || result.Started != test.started || result.Paused != test.paused {
+			t.Errorf("%s: pass = %+v, %v", name, result, err)
+		}
+		if len(starter.started) != 1+test.started || store.gates[pending].State != StateFailed {
+			t.Errorf("%s: %d runs, pending gate %s", name, len(starter.started), store.gates[pending].State)
+		}
 	}
 }

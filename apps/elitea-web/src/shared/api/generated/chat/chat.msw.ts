@@ -68,6 +68,9 @@ import type {
   CreatedConversation,
   ExecutionInterruptDecisionResult,
   ExecutionInterruptList,
+  ExternalWaitCheckResult,
+  ExternalWaitContinueResult,
+  ExternalWaitList,
   GeneratedConversationName,
   GoalCheckResult,
   LocalChildTurnStarted,
@@ -2832,6 +2835,7 @@ export const getListExecutionInterruptsResponseMock = (
         "hitl_node",
         "ask_user",
         "delegated_auth",
+        "external_condition",
       ] as const),
       available_actions: faker.helpers.arrayElements([
         "approve",
@@ -2852,6 +2856,7 @@ export const getListExecutionInterruptsResponseMock = (
           "pipeline_static",
           "clarifying_question",
           "mcp_auth",
+          "external_condition",
         ] as const),
         node_name: faker.helpers.arrayElement([
           faker.string.alpha({ length: { min: 1, max: 128 } }),
@@ -2958,6 +2963,87 @@ export const getDecideExecutionInterruptResponseMock = (
   state: faker.helpers.arrayElement(["DECIDED", "CONSUMED"] as const),
   revision: faker.number.int({ min: 1 }),
   request_id: faker.helpers.fromRegExp("^[0-9a-f]{64}$"),
+  replay: faker.datatype.boolean(),
+  ...overrideResponse,
+});
+
+export const getListExternalWaitsResponseMock = (
+  overrideResponse: Partial<Extract<ExternalWaitList, object>> = {},
+): ExternalWaitList => ({
+  waits: Array.from(
+    { length: faker.number.int({ min: 1, max: 16 }) },
+    (_, i) => i + 1,
+  ).map(() => ({
+    wait_id: faker.string.uuid(),
+    state: faker.string.alpha({ length: { min: 10, max: 20 } }),
+    repository: faker.string.alpha({ length: { min: 10, max: 20 } }),
+    pr_number: faker.helpers.arrayElement([faker.number.int(), null]),
+    ref: faker.helpers.arrayElement([
+      faker.string.alpha({ length: { min: 10, max: 20 } }),
+      null,
+    ]),
+    sha: faker.helpers.arrayElement([
+      faker.string.alpha({ length: { min: 10, max: 20 } }),
+      null,
+    ]),
+    last_checked_at: faker.helpers.arrayElement([
+      faker.date.past().toISOString().slice(0, 19) + "Z",
+      null,
+    ]),
+    wait_until: faker.date.past().toISOString().slice(0, 19) + "Z",
+    checks: faker.helpers.arrayElement([
+      {
+        total: faker.number.int({ min: 0 }),
+        running: faker.number.int({ min: 0 }),
+        passed: faker.number.int({ min: 0 }),
+        failed: faker.number.int({ min: 0 }),
+      },
+      null,
+    ]),
+    can_continue: faker.datatype.boolean(),
+    can_check: faker.datatype.boolean(),
+    agent_path: Array.from(
+      { length: faker.number.int({ min: 1, max: 6 }) },
+      (_, i) => i + 1,
+    ).map(() => faker.string.alpha({ length: { min: 10, max: 20 } })),
+    interrupt_key: faker.helpers.arrayElement([
+      faker.helpers.fromRegExp("^[0-9a-f]{64}$"),
+      undefined,
+    ]),
+    tool_call_id: faker.helpers.arrayElement([
+      faker.string.alpha({ length: { min: 10, max: 512 } }),
+      undefined,
+    ]),
+  })),
+  ...overrideResponse,
+});
+
+export const getCheckExternalWaitResponseMock = (
+  overrideResponse: Partial<Extract<ExternalWaitCheckResult, object>> = {},
+): ExternalWaitCheckResult => ({
+  wait_id: faker.string.uuid(),
+  state: faker.string.alpha({ length: { min: 10, max: 20 } }),
+  last_checked_at: faker.helpers.arrayElement([
+    faker.date.past().toISOString().slice(0, 19) + "Z",
+    null,
+  ]),
+  checks: faker.helpers.arrayElement([
+    {
+      total: faker.number.int({ min: 0 }),
+      running: faker.number.int({ min: 0 }),
+      passed: faker.number.int({ min: 0 }),
+      failed: faker.number.int({ min: 0 }),
+    },
+    null,
+  ]),
+  ...overrideResponse,
+});
+
+export const getContinueExternalWaitResponseMock = (
+  overrideResponse: Partial<Extract<ExternalWaitContinueResult, object>> = {},
+): ExternalWaitContinueResult => ({
+  wait_id: faker.string.uuid(),
+  state: faker.string.alpha({ length: { min: 10, max: 20 } }),
   replay: faker.datatype.boolean(),
   ...overrideResponse,
 });
@@ -5573,6 +5659,84 @@ export const getDecideExecutionInterruptMockHandler = (
   );
 };
 
+export const getListExternalWaitsMockHandler = (
+  overrideResponse?:
+    | ExternalWaitList
+    | ((
+        info: Parameters<Parameters<typeof http.get>[1]>[0],
+      ) => Promise<ExternalWaitList> | ExternalWaitList),
+  options?: RequestHandlerOptions,
+) => {
+  return http.get(
+    "*/elitea_core/task/prompt_lib/:projectId/:responseMessageId/external-waits",
+    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+      await delay(0);
+
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === "function"
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getListExternalWaitsResponseMock(),
+        { status: 200 },
+      );
+    },
+    options,
+  );
+};
+
+export const getCheckExternalWaitMockHandler = (
+  overrideResponse?:
+    | ExternalWaitCheckResult
+    | ((
+        info: Parameters<Parameters<typeof http.post>[1]>[0],
+      ) => Promise<ExternalWaitCheckResult> | ExternalWaitCheckResult),
+  options?: RequestHandlerOptions,
+) => {
+  return http.post(
+    "*/elitea_core/task/prompt_lib/:projectId/:responseMessageId/external-waits/:waitId/check",
+    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+      await delay(0);
+
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === "function"
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getCheckExternalWaitResponseMock(),
+        { status: 200 },
+      );
+    },
+    options,
+  );
+};
+
+export const getContinueExternalWaitMockHandler = (
+  overrideResponse?:
+    | ExternalWaitContinueResult
+    | ((
+        info: Parameters<Parameters<typeof http.post>[1]>[0],
+      ) => Promise<ExternalWaitContinueResult> | ExternalWaitContinueResult),
+  options?: RequestHandlerOptions,
+) => {
+  return http.post(
+    "*/elitea_core/task/prompt_lib/:projectId/:responseMessageId/external-waits/:waitId/continue",
+    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+      await delay(0);
+
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === "function"
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getContinueExternalWaitResponseMock(),
+        { status: 200 },
+      );
+    },
+    options,
+  );
+};
+
 export const getSteerChatExecutionMockHandler = (
   overrideResponse?:
     | SteeringMessage
@@ -6415,6 +6579,9 @@ export const getChatMock = () => [
   getCancelChatExecutionMockHandler(),
   getListExecutionInterruptsMockHandler(),
   getDecideExecutionInterruptMockHandler(),
+  getListExternalWaitsMockHandler(),
+  getCheckExternalWaitMockHandler(),
+  getContinueExternalWaitMockHandler(),
   getSteerChatExecutionMockHandler(),
   getListChatExecutionSteeringMockHandler(),
   getHandOffChatExecutionSteeringMockHandler(),

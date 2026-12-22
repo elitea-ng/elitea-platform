@@ -52,11 +52,8 @@ func (g *criticalActionReauth) middleware(next http.Handler) http.Handler {
 			return
 		}
 		candidates, r = apimw.SelectAdminActions(candidates, r, rctx)
-		if !adminaccess.AnyRecentAuthenticationRequired(candidates, principal.Credential().IsSealed()) {
-			next.ServeHTTP(w, r)
-			return
-		}
-		if _, recent := g.check.Check(r); !recent {
+		_, recent := g.check.Check(r)
+		if adminaccess.RecentSignInGate(candidates, principal.Credential().IsSealed(), recent) != nil {
 			g.check.Refuse(w, r)
 			return
 		}

@@ -1,0 +1,47 @@
+---
+title: "Agentic administration"
+description: "The Agentic Administration section of Configuration: the switchboard that is off on every install, what each setting does, the limits and their ceilings, who can change it, and the environment flag that forces it off."
+---
+
+Agentic administration lets an AI client, or the assistant in the console, administer this deployment on behalf of a person, within that person's own permissions. It is not available yet: this page covers the **switchboard** that every part of it reads, which ships first so that nothing can be turned on by accident. The endpoint, the assistant panel and the plan tools arrive in later releases and are described here as they land.
+
+<Note>
+Everything is **off on a new install and on an upgrade**. Nothing in this section does anything until a global administrator turns it on, and no client list exists to fill in: which MCP clients may sign in is decided by the native clients that are registered and enabled.
+</Note>
+
+## Where it is and who can change it
+
+**Configuration › Agentic Administration.** Only a **global administrator** (the `admin.auth.users.super_admin` permission) can see or change it. Other administrators, including holders of `runtime.plugins` and `platform.config.manage`, do not see the section. The permission is held by a person's role only: it can never be a personal access token scope, and no administration tool of an MCP client can read or change these settings.
+
+Saving the section is refused under a [break-glass](/admin/break-glass) elevation, and refused to every personal access token.
+
+## The settings
+
+| Setting | Default | What it does |
+| --- | --- | --- |
+| Enable agentic administration | off | Off: the administration endpoint answers 404 and the assistant panel is hidden. Every other setting needs this one. |
+| Allow plans (writes) | off | Off: only read tools exist. On: a client can prepare plans that a person then applies. Turning it on is a **critical** change. |
+| Enable the assistant panel | off | The administration assistant in the console. |
+| Apply critical plans from a client | off | Off: a critical plan is applied in the console only. Needs *Allow plans*. Turning it on is a **critical** change. |
+| Personal data for external models and clients | off | Allows external clients, and the assistant when its model is external, to call reads that return personal data. |
+| Assistant model | empty | The model the assistant uses. Empty is the deployment's default model. |
+| The assistant model is internal | off | You mark the model as running inside this deployment. It is never detected automatically. |
+| Plans per hour | 30 | Ceiling 120. |
+| Applies per hour | 10 | Ceiling 40. |
+| Reads per hour | 600 | Ceiling 2,400. |
+| Pending plans per person | 20 | Can be lowered, never raised. |
+| Pending plans per deployment | 500 | Can be lowered, never raised. |
+
+A setting that depends on another is off whenever the other is off: with the endpoint off, nothing else takes effect, and *Apply critical plans from a client* does nothing without *Allow plans*. A value that is missing, of the wrong type or not understood counts as off, and a limit outside its range counts as its default. The section is read on every call, so turning a setting off takes effect at the next call.
+
+## Limits and ceilings
+
+You can lower a limit at any time. You can raise one up to its ceiling, which is a change in code, not a setting. A value above the ceiling is refused with a message that names the setting; it is never rounded down for you.
+
+## Every widening is recorded
+
+Turning a setting on, or raising a limit, is a **dangerous** change and needs a reason code; turning on *Allow plans* or *Apply critical plans from a client* is **critical**. The console asks for the reason in a dialog on exactly those saves, and the server refuses such a save without a reason code (400 `reason_required`); it decides from the stored section, so a save that only turns settings off, lowers a limit or changes the model name is never asked for one. Each save is one `config.changed` audit event (action `config.agentic_administration.changed`) that names the changed keys, never a value. A save that widens anything also raises the [security signal](/admin/enterprise-controls/security-signals) `platform.control_disabled` with the change `agentic_admin_widened`, in the same transaction.
+
+## Force it off for a whole deployment
+
+Set `ELITEA_AGENTIC_ADMIN_FORCE_OFF` on Main (the Helm value `main.env.ELITEA_AGENTIC_ADMIN_FORCE_OFF`) to force the endpoint and everything that depends on it off, whatever the section says. See [Configuration reference](/deployment/configuration#agentic-administration). The section keeps what was saved, so removing the flag brings the saved settings back after the next start.

@@ -17,6 +17,7 @@ describe('classifyRuntimeFailure', () => {
     ['PROJECT_BUDGET_EXHAUSTED', 'policy'],
     ['MEMBER_BUDGET_EXHAUSTED', 'policy'],
     ['MODEL_REQUEST_REJECTED', 'policy'],
+    ['MODEL_GUARDRAIL_BLOCKED', 'policy'],
     ['RESULT_REFUSED', 'policy'],
     ['RECOVERY_REFUSED', 'policy'],
     ['RESOURCE_EXHAUSTED', 'policy'],

@@ -15,8 +15,11 @@ func TestApprovalPolicySectionIsDeclared(t *testing.T) {
 	if _, unavailable := section.raw["unavailable_reason"]; unavailable {
 		t.Fatal("the approval policy section is declared unavailable")
 	}
-	if section.raw["required_permission"] != "configuration.governance" {
-		t.Fatalf("permission = %v", section.raw["required_permission"])
+	if section.access != agentGovernanceAccess() {
+		t.Fatalf("access = %+v, want the agent governance pair", section.access)
+	}
+	if _, retired := section.raw["required_permission"]; retired {
+		t.Fatalf("the section still serves required_permission %v", section.raw["required_permission"])
 	}
 	fields, _ := section.raw["fields"].([]map[string]any)
 	keys := map[string]any{}

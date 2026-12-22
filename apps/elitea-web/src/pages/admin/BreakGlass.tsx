@@ -39,7 +39,9 @@ import { BreakGlassApprovalQueue } from './BreakGlassApprovalQueue';
 import { BreakGlassElevationHistory, BreakGlassReviewQueue } from './BreakGlassElevations';
 import { BreakGlassOwnRequest } from './BreakGlassOwnRequest';
 import { BreakGlassRequestCard } from './BreakGlassRequestCard';
+import { BreakGlassPolicy } from './BreakGlassPolicy';
 import { BreakGlassRevertList } from './BreakGlassReverts';
+import { BreakGlassSealedCredentials } from './BreakGlassSealedCredentials';
 import { useKeptRows } from './breakGlassKeptRows';
 import { BREAK_GLASS_ACTION, useConsoleActionAccess } from './breakGlassPermissions';
 import { elevationFailureReason, useOwnElevationRequest, usePendingElevationRequests } from './api/adminBreakGlassApi';
@@ -71,8 +73,26 @@ function ElevationRecords({ canReview, canManage }: { readonly canReview: boolea
   );
 }
 
+/**
+ * The reserved account, its sealed credentials and the policy: the one home
+ * of what Access and Configuration link to (issue 4200). For a stated holder
+ * of `access.breakglass.manage` only: the sealed list is audited on every
+ * read, so an unknown document never reads it.
+ */
+function BreakGlassAccount(): ReactNode {
+  return (
+    <Stack spacing={2} data-testid="break-glass-account">
+      <Typography variant="headingMedium" component="h2">
+        {t('pages.admin.breakGlass.account.title', 'Reserved account and sealed credentials')}
+      </Typography>
+      <BreakGlassSealedCredentials />
+      <BreakGlassPolicy />
+    </Stack>
+  );
+}
+
 function BreakGlassPage(): ReactNode {
-  const { mayUse } = useConsoleActionAccess();
+  const { mayUse, holds } = useConsoleActionAccess();
   const canRequest = mayUse(BREAK_GLASS_ACTION.request);
   const canApprove = mayUse(BREAK_GLASS_ACTION.approve);
   const canReview = mayUse(BREAK_GLASS_ACTION.review);
@@ -93,6 +113,7 @@ function BreakGlassPage(): ReactNode {
       {canRequest ? <BreakGlassOwnRequest /> : null}
       {canApprove ? <BreakGlassApprovalQueue withOwn={canRequest} /> : null}
       {canReview || canManage ? <ElevationRecords canReview={canReview} canManage={canManage} /> : null}
+      {holds(BREAK_GLASS_ACTION.manage) ? <BreakGlassAccount /> : null}
       {canRequest || canApprove || canReview || canManage ? null : (
         <Alert severity="info" data-testid="break-glass-nothing">
           {t('pages.admin.breakGlass.nothingAtAll', 'Your roles open this page but no part of break-glass.')}

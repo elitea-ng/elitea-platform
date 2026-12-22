@@ -82,8 +82,14 @@ func (Token) MarshalJSON() ([]byte, error) { return json.Marshal(redacted) }
 // Enterprise Server's https://host/api/v3). client is the caller's own
 // egress-guarded client: the mint goes where the caller's reads go and
 // nowhere else. Every failure is one of the errors above.
-func MintInstallationToken(ctx context.Context, client *http.Client, base *url.URL, appID, privateKeyPEM, owner, repository string, now time.Time) (Token, error) {
-	if client == nil || base == nil || !validSegment(owner) || !validSegment(repository) {
+//
+// permissions, when not nil, narrows the token to those permissions as well
+// (GitHub's `permissions` body member, e.g. {"checks": "read"}); nil keeps
+// every permission the installation has, narrowed to the repository only.
+// GitHub refuses a permission the installation was not granted, which
+// answers ErrLacksPermission.
+func MintInstallationToken(ctx context.Context, client *http.Client, base *url.URL, appID, privateKeyPEM, owner, repository string, permissions map[string]string, now time.Time) (Token, error) {
+	if client == nil || base == nil || !validSegment(owner) || !validSegment(repository) || !validPermissions(permissions) {
 		return Token{}, ErrInvalid
 	}
 	appJWT, err := JWT(appID, privateKeyPEM, now)
@@ -100,7 +106,11 @@ func MintInstallationToken(ctx context.Context, client *http.Client, base *url.U
 	if err != nil || id == 0 {
 		return Token{}, ErrInvalid
 	}
-	body, err := json.Marshal(map[string][]string{"repositories": {repository}})
+	request := struct {
+		Repositories []string          `json:"repositories"`
+		Permissions  map[string]string `json:"permissions,omitempty"`
+	}{Repositories: []string{repository}, Permissions: permissions}
+	body, err := json.Marshal(request)
 	if err != nil {
 		return Token{}, ErrInvalid
 	}
@@ -116,6 +126,37 @@ func MintInstallationToken(ctx context.Context, client *http.Client, base *url.U
 		return Token{}, ErrInvalid
 	}
 	return Token{value: minted.Token, expiresAt: expires}, nil
+}
+
+// ReadChecksPermissions are the read permissions of the external-condition
+// poller (ADR-0045 Amendment 1, A1.4): checks, commit statuses, pull
+// requests and metadata, and nothing else (least privilege, ADR-0044). The
+// classic branch-protection endpoint, which needs Administration read, is
+// never called.
+func ReadChecksPermissions() map[string]string {
+	return map[string]string{"checks": "read", "statuses": "read", "pull_requests": "read", "metadata": "read"}
+}
+
+// validPermissions admits nil, or 1-16 GitHub permission names with the
+// level read or write.
+func validPermissions(permissions map[string]string) bool {
+	if permissions == nil {
+		return true
+	}
+	if len(permissions) == 0 || len(permissions) > 16 {
+		return false
+	}
+	for name, level := range permissions {
+		if (level != "read" && level != "write") || name == "" || len(name) > 64 {
+			return false
+		}
+		for _, r := range name {
+			if (r < 'a' || r > 'z') && r != '_' {
+				return false
+			}
+		}
+	}
+	return true
 }
 
 func call(ctx context.Context, client *http.Client, base *url.URL, method string, segments []string, body []byte, appJWT string, want int, mint bool, output any) (err error) {

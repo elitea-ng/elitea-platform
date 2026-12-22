@@ -61,6 +61,13 @@ enum RuntimeErrorCodeV1 {
   // frozen Agent node, does not match its frozen definition, or is not parked
   // in a fixed Parallel. Nothing is repeated. Never retryable.
   RUNTIME_ERROR_CODE_V1_RECOVERY_FRONTIER_UNSUPPORTED = 37;
+  // The LLM gateway's content guardrail refused the model request (HTTP 400,
+  // code guardrail_blocked, at the input or the output stage). It is a
+  // refusal of the content, not of the request's form: never retryable. One
+  // value serves both stages: the stage and the support reference are read
+  // from the gateway's verdict, not carried here. A Worker before this value
+  // sent MODEL_REQUEST_REJECTED for the same refusal.
+  RUNTIME_ERROR_CODE_V1_MODEL_GUARDRAIL_BLOCKED = 38;
 }
 
 // RuntimeErrorV1 contains only a registered safe code/message pair. Detailed

@@ -392,6 +392,21 @@ fn loopback_source(port: u16) -> Source {
     source(&json!({"github_configuration": {"base_url": format!("http://127.0.0.1:{port}")}}))
 }
 
+/// The commit a completed run read, with its branch and time
+/// (`get_index_status`).
+#[cfg(feature = "loopback-git-http")]
+fn assert_indexed_at_a_commit(status: &Value, source: &str, branch: &str) {
+    let row = &status["sources"][source];
+    assert!(
+        row["commit_sha"]
+            .as_str()
+            .is_some_and(|commit| !commit.is_empty()),
+        "{status}"
+    );
+    assert_eq!(row["indexed_branch"], json!(branch));
+    assert!(row["indexed_at"].is_string(), "{status}");
+}
+
 #[cfg(feature = "loopback-git-http")]
 #[tokio::test]
 async fn a_source_is_cloned_ingested_and_re_ingested_incrementally() {
@@ -426,6 +441,7 @@ async fn a_source_is_cloned_ingested_and_re_ingested_incrementally() {
     assert_eq!(status["sources"]["5"]["status"], json!("completed"));
     assert_eq!(status["sources"]["5"]["documents_processed"], json!(2));
     assert_eq!(status["sources"]["5"]["branch"], json!("main"));
+    assert_indexed_at_a_commit(&status, "5", "main");
     let mut said = Vec::new();
     while let Ok(line) = lines.try_recv() {
         said.push(line.to_json().to_string());
@@ -604,6 +620,9 @@ async fn a_refused_clone_is_recorded_and_commits_nothing() {
     assert!(store::load(&pool, key).await.expect("load").is_none());
     let status = sources::status_document(&pool, key).await.expect("status");
     assert_eq!(status["sources"]["5"]["status"], json!("error"));
+    // A run that never completed read no commit.
+    assert!(status["sources"]["5"]["commit_sha"].is_null(), "{status}");
+    assert!(status["sources"]["5"]["indexed_at"].is_null(), "{status}");
     assert!(
         status["sources"]["5"]["error_message"]
             .as_str()

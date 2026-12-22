@@ -7,7 +7,7 @@ import (
 
 func TestBrowserSectionIsGovernanceGated(t *testing.T) {
 	section := browserSection()
-	if section["id"] != "browser" || section["required_permission"] != "configuration.governance" {
+	if section["id"] != "browser" || section[sectionAccessKey] != agentGovernanceAccess() || section["required_permission"] != nil {
 		t.Fatalf("section=%v", section)
 	}
 	found := false

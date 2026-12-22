@@ -23,26 +23,20 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/apierr"
 )
 
 // accessToken is one token with administration access.
 type accessToken struct {
-	ID          int64      `json:"id"`
-	Name        *string    `json:"name"`
-	Expires     *time.Time `json:"expires"`
-	AdminAccess string     `json:"admin_access"`
-	AdminScopes []string   `json:"admin_scopes"`
-	// InheritEndsOn is the end date of an `inherit` token
-	// (adminaccess.InheritTokenEndDates: the later of the sunset date and 30
-	// days after its owner's notice), absent while the sunset date is not
-	// set and for a `scoped` token.
-	InheritEndsOn  string `json:"inherit_ends_on,omitempty"`
-	OwnerID        int    `json:"owner_id"`
-	OwnerName      string `json:"owner_name"`
-	OwnerEmail     string `json:"owner_email"`
-	OwnerSuspended bool   `json:"owner_suspended"`
+	ID             int64      `json:"id"`
+	Name           *string    `json:"name"`
+	Expires        *time.Time `json:"expires"`
+	AdminAccess    string     `json:"admin_access"`
+	AdminScopes    []string   `json:"admin_scopes"`
+	OwnerID        int        `json:"owner_id"`
+	OwnerName      string     `json:"owner_name"`
+	OwnerEmail     string     `json:"owner_email"`
+	OwnerSuspended bool       `json:"owner_suspended"`
 	// LastUsedAt is when the token was last seen authenticating, from the
 	// credential inventory's last-use record (shared 0208; accurate to the
 	// recorder's flush, about an hour). Null when it was never seen.
@@ -52,8 +46,7 @@ type accessToken struct {
 // AccessTokens serves `GET /admin/access/tokens`.
 //
 // Query: `limit` (1..200, default 50) and `offset` page, like the role
-// history: the upgrade backfilled `inherit` onto every token of an
-// administrator, so the list is not small on a large deployment. `total`
+// history: a deployment can hold many scoped tokens. `total`
 // counts every row.
 func (h *Handler) AccessTokens(w http.ResponseWriter, r *http.Request) {
 	if h.pool == nil {
@@ -106,8 +99,10 @@ func accessPage(w http.ResponseWriter, r *http.Request) (limit, offset int, ok b
 
 // accessTokenFilter is the rows listed: a row with uuid NULL is a native
 // device session anchor, not a personal access token (shared 0265), and is
-// never listed whatever its column says.
-const accessTokenFilter = `token.uuid IS NOT NULL AND token.admin_access <> 'none'`
+// never listed whatever its column says. Only `scoped` tokens hold
+// administration access; a row an older release wrote as `inherit` (ended by
+// shared 0396) holds nothing and is not listed.
+const accessTokenFilter = `token.uuid IS NOT NULL AND token.admin_access = 'scoped'`
 
 // accessTokens reads one page of the tokens.
 func (h *Handler) accessTokens(ctx context.Context, limit, offset int) ([]accessToken, error) {
@@ -143,9 +138,6 @@ LIMIT $1 OFFSET $2`, limit, offset)
 		if token.AdminScopes == nil {
 			token.AdminScopes = []string{}
 		}
-		if token.AdminAccess == adminaccess.TokenAccessInherit {
-			token.InheritEndsOn = adminaccess.InheritEndsOn()
-		}
 		return token, err
 	})
 	if err != nil {
@@ -153,23 +145,6 @@ LIMIT $1 OFFSET $2`, limit, offset)
 	}
 	if tokens == nil {
 		tokens = []accessToken{}
-	}
-	// The end date counts from each owner's notice (R3.15b); the sunset date
-	// stands until a delivery is read.
-	var inherit []int64
-	for _, token := range tokens {
-		if token.AdminAccess == adminaccess.TokenAccessInherit {
-			inherit = append(inherit, token.ID)
-		}
-	}
-	ends, err := adminaccess.InheritTokenEndDates(ctx, h.pool, inherit)
-	if err != nil {
-		return nil, fmt.Errorf("list tokens with administration access: %w", err)
-	}
-	for i := range tokens {
-		if endsOn := ends[tokens[i].ID]; endsOn != "" {
-			tokens[i].InheritEndsOn = endsOn
-		}
 	}
 	return tokens, nil
 }

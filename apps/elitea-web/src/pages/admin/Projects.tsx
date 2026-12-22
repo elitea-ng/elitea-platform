@@ -86,6 +86,7 @@ import { AdminProjectCloudExecutorDialog } from './AdminProjectCloudExecutorDial
 import { AdminProjectCreateDialog } from './AdminProjectCreateDialog';
 import { AdminDangerousActionDialog } from './AdminDangerousActionDialog';
 import { AdminProjectDeleteFacts, projectDeleteCopy } from './AdminProjectDeleteFacts';
+import { AdminPager } from './AdminPager';
 import { AdminProjectsTable } from './AdminProjectsTable';
 import { ProjectActivityDrawer } from './ProjectActivityDrawer';
 import { ProjectMemberDialog } from './ProjectMemberDialog';
@@ -108,11 +109,8 @@ function ProjectsPage() {
   const createControl = useAdminActionControl(ADMIN_ACTION.projectCreate);
   const deleteControl = useAdminActionControl(ADMIN_ACTION.projectDelete);
 
-  const { total, page, provisioning } = state;
+  const { provisioning } = state;
   const selectedCount = provisioning.selectedProjects.length;
-  const lastPage = total === 0 ? 0 : Math.ceil(total / ADMIN_PROJECTS_PAGE_SIZE) - 1;
-  const firstShown = total === 0 ? 0 : page * ADMIN_PROJECTS_PAGE_SIZE + 1;
-  const lastShown = Math.min((page + 1) * ADMIN_PROJECTS_PAGE_SIZE, total);
 
   const createLabel = t('pages.admin.projects.action.create', 'Create project');
   const deleteLabel = t('pages.admin.projects.action.delete', 'Delete projects');
@@ -252,7 +250,7 @@ function ProjectsPage() {
           {t('pages.admin.projects.error.load', 'Failed to load projects.')}
         </Alert>
       ) : (
-        <Box sx={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0 }}>
+        <Box sx={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0, gap: 1 }}>
           <AdminProjectsTable
             projects={state.rows}
             isLoading={state.isFetching}
@@ -268,27 +266,14 @@ function ProjectsPage() {
             onSelectionChange={provisioning.onSelectionChange}
           />
 
-          <Box
-            sx={{
-              display: 'flex',
-              justifyContent: 'flex-end',
-              alignItems: 'center',
-              gap: '0.75rem',
-              paddingTop: '0.5rem',
-            }}
-          >
-            <Typography variant="bodyMedium" color="text.secondary">
-              {`${firstShown}–${lastShown} / ${total}`}
-            </Typography>
-            <Button
-            variant="elitea" color="tertiary" size="small" disabled={page === 0} onClick={state.onPreviousPage}>
-              {t('pages.admin.projects.pagination.previous', 'Previous')}
-            </Button>
-            <Button
-            variant="elitea" color="tertiary" size="small" disabled={page >= lastPage} onClick={state.onNextPage}>
-              {t('pages.admin.projects.pagination.next', 'Next')}
-            </Button>
-          </Box>
+          <AdminPager
+            offset={state.offset}
+            pageSize={ADMIN_PROJECTS_PAGE_SIZE}
+            shown={state.rows.length}
+            total={state.total}
+            onOffset={state.onOffset}
+            testId="admin-projects-pager"
+          />
         </Box>
       )}
 

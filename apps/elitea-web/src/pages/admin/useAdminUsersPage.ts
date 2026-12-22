@@ -18,6 +18,7 @@ import { t } from '@/shared/i18n';
 
 import type { AdminUserRowActions } from './AdminUsersTable';
 import type { AdminReason } from './adminDangerousAction';
+import { useAdminDeepLink } from './adminDeepLink';
 import { ADMIN_ACTION, ADMIN_ITEM } from './adminItemIds';
 import { useAdminConsole } from './api/adminConsoleApi';
 import { useAdminWritable } from './adminWriteAccess';
@@ -25,6 +26,7 @@ import { downloadCsv, fetchAllPages } from './adminCsv';
 import { buildAdminUsersCsv } from './adminUsersCsv';
 import { useAdminUserDangerousActions, type AdminUserDangerousDialog } from './useAdminUserDangerousActions';
 import { useAdministrationRoles, type AdministrationRole } from './api/adminRoleOptionsApi';
+import { useClampOffset } from './useAdminListUrlState';
 import {
   fetchAdminUsersPage,
   useAdminUsers,
@@ -45,7 +47,7 @@ export interface AdminUsersPageState {
   readonly activeTab: number;
   readonly isSystemTab: boolean;
   readonly search: string;
-  readonly page: number;
+  readonly offset: number;
   readonly sortField: string;
   readonly sortDirection: 'asc' | 'desc';
   readonly selectedIds: number[];
@@ -74,8 +76,7 @@ export interface AdminUsersPageState {
   readonly onTabChange: (event: unknown, next: number) => void;
   readonly onSearchChange: (value: string) => void;
   readonly onSort: (field: string, direction: 'asc' | 'desc') => void;
-  readonly onPreviousPage: () => void;
-  readonly onNextPage: () => void;
+  readonly onOffset: (offset: number) => void;
   readonly onDismissError: () => void;
   readonly onRequestDelete: (ids: number[]) => void;
   readonly onCancelDangerous: () => void;
@@ -166,7 +167,7 @@ function collectPendingIds(
 export function useAdminUsersPage(): AdminUsersPageState {
   const [activeTab, setActiveTab] = useState(0);
   const [search, setSearch] = useState('');
-  const [page, setPage] = useState(0);
+  const [offset, setOffset] = useState(0);
   const [sortField, setSortField] = useState('name');
   const [sortDirection, setSortDirection] = useState<'asc' | 'desc'>('asc');
   const [selectedIds, setSelectedIds] = useState<number[]>([]);
@@ -185,7 +186,7 @@ export function useAdminUsersPage(): AdminUsersPageState {
 
   const listQuery = useAdminUsers({
     limit: ADMIN_USERS_PAGE_SIZE,
-    offset: page * ADMIN_USERS_PAGE_SIZE,
+    offset,
     search: search || undefined,
     userType,
     sortBy: sortField,
@@ -193,6 +194,11 @@ export function useAdminUsersPage(): AdminUsersPageState {
   });
 
   const listing = useMemo(() => readListing(listQuery.data), [listQuery.data]);
+  useClampOffset(
+    listQuery.data !== undefined,
+    { offset, pageSize: ADMIN_USERS_PAGE_SIZE, shown: listing.rows.length, total: listing.total },
+    setOffset,
+  );
   const onDeleted = useCallback((ids: readonly number[]) => {
     setSelectedIds((previous) => previous.filter((id) => !ids.includes(id)));
   }, []);
@@ -236,7 +242,7 @@ export function useAdminUsersPage(): AdminUsersPageState {
 
   const onTabChange = useCallback((_event: unknown, next: number) => {
     setActiveTab(next);
-    setPage(0);
+    setOffset(0);
     setSearch('');
     setSelectedIds([]);
     setErrorMessage('');
@@ -244,23 +250,23 @@ export function useAdminUsersPage(): AdminUsersPageState {
 
   const onSearchChange = useCallback((value: string) => {
     setSearch(value);
-    setPage(0);
+    setOffset(0);
     setSelectedIds([]);
   }, []);
+
+  // A hit of the command palette opens the list already searched (issue 4202).
+  useAdminDeepLink(({ q }) => {
+    if (q !== '') onSearchChange(q);
+  });
 
   const onSort = useCallback((field: string, direction: 'asc' | 'desc') => {
     setSortField(field);
     setSortDirection(direction);
-    setPage(0);
+    setOffset(0);
   }, []);
 
-  const onPreviousPage = useCallback(() => {
-    setPage((previous) => Math.max(0, previous - 1));
-    setSelectedIds([]);
-  }, []);
-
-  const onNextPage = useCallback(() => {
-    setPage((previous) => previous + 1);
+  const onOffset = useCallback((next: number) => {
+    setOffset(next);
     setSelectedIds([]);
   }, []);
 
@@ -331,7 +337,7 @@ export function useAdminUsersPage(): AdminUsersPageState {
     activeTab,
     isSystemTab,
     search,
-    page,
+    offset,
     sortField,
     sortDirection,
     selectedIds: isSystemTab ? [] : selectedIds,
@@ -355,8 +361,7 @@ export function useAdminUsersPage(): AdminUsersPageState {
     onTabChange,
     onSearchChange,
     onSort,
-    onPreviousPage,
-    onNextPage,
+    onOffset,
     onDismissError: useCallback(() => setErrorMessage(''), []),
     onRequestDelete,
     onCancelDangerous: dangerous.onCancel,

@@ -7,7 +7,7 @@ import (
 
 func TestRemoteAgentsSectionIsGovernanceGated(t *testing.T) {
 	section := remoteAgentsSection()
-	if section["id"] != "remote_agents" || section["required_permission"] != "configuration.governance" {
+	if section["id"] != "remote_agents" || section[sectionAccessKey] != agentGovernanceAccess() || section["required_permission"] != nil {
 		t.Fatalf("section=%v", section)
 	}
 	found := false

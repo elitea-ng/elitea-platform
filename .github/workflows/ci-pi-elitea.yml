@@ -1,0 +1,67 @@
+name: CI — Pi extension
+
+# The Pi extension (extensions/pi-elitea, published as pi-elitea-ng). It is its
+# own npm package with its own lockfile, so a change to it starts this workflow
+# and nothing else. It runs the extension's own `npm run check` (typecheck, the
+# tests, and a dry-run pack), and the release consistency check: package.json,
+# package-lock.json and CHANGELOG.md must name the same version
+# (scripts/ci/check-pi-elitea-release.mjs). publish.yml runs the same two steps
+# again before it publishes.
+on:
+  # Called by ci.yml, which owns the PR tiers and the path filter
+  # (scripts/ci/tier-paths.json); no `pull_request` arm of its own.
+  workflow_call:
+  # No push arm: a merge starts no run (scripts/ci/check-no-push-triggers.mjs).
+  # The nightly run on main is the one that WRITES the npm cache pull
+  # requests read (scripts/ci/check-workflow-cache-writes.mjs).
+  schedule:
+    - cron: "50 0 * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: ci-pi-elitea-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  pi-elitea:
+    name: Release check, typecheck, tests and pack
+    runs-on: ${{ (vars.ENG_RUNNER == 'on' && github.repository == 'elitea-ng/elitea-platform' && github.actor != 'dependabot[bot]' && github.triggering_actor != 'dependabot[bot]' && ((github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login != 'dependabot[bot]') || github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')) && 'eng-runner' || 'ubuntu-latest' }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      # eng-runner: caches and TMPDIR on the work volume (does nothing on hosted).
+      - uses: ./.github/actions/eng-runner-env
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "26"
+          # The npm cache is .github/actions/npm-cache below.
+          package-manager-cache: false
+      - name: Restore the npm cache (pull requests read, main writes)
+        uses: ./.github/actions/npm-cache
+        with:
+          cache-dependency-path: extensions/pi-elitea/package-lock.json
+          # A small lockfile: restore its own cache only, never another app's.
+          prefix-fallback: "false"
+      # On a pull request the check also needs the base branch: a change to the
+      # extension must raise the version (the merge commit is checked out, so
+      # a two-dot diff against the base tip is the pull request's change).
+      - name: Fetch the base branch
+        if: github.event_name == 'pull_request'
+        env:
+          BASE: ${{ github.base_ref }}
+        run: git fetch --no-tags --depth=1 origin "refs/heads/${BASE}:refs/remotes/origin/${BASE}"
+      - name: Version, lockfile and changelog agree; a change raises the version
+        env:
+          BASE: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || '' }}
+        run: node scripts/ci/check-pi-elitea-release.mjs ${BASE:+--base "$BASE"}
+      - name: Release check script tests
+        run: node --test scripts/ci/check-pi-elitea-release.test.mjs
+      - name: Install (locked)
+        working-directory: extensions/pi-elitea
+        run: npm ci --no-audit --no-fund
+      - name: Typecheck, tests and package contents
+        working-directory: extensions/pi-elitea
+        run: npm run check

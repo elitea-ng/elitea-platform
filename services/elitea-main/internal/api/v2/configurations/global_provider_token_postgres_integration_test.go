@@ -3,7 +3,7 @@ package configurations_test
 // The token rule of the action table on the global provider update (ADR-0059
 // R1.2b, issue 2993): the middleware leaves the decision to the handler
 // (adminaccess.TokenRuleInHandler), which classifies the update against the
-// stored row and refuses an inherit token the `route` outcome only.
+// stored row and refuses a scoped token the `route` outcome only.
 //
 // Requires a PostgreSQL service (ELITEA_TEST_DATABASE_URL).
 
@@ -22,7 +22,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 )
 
-// providerTokenRouter is providerEventRouter for an inherit personal access
+// providerTokenRouter is providerEventRouter for a scoped personal access
 // token, with the token caller the middleware records.
 func providerTokenRouter(pool *pgxpool.Pool) chi.Router {
 	handler := configurations.NewHandler(pool, configurations.WithPublicProjectID(globalScopeProject))
@@ -32,7 +32,7 @@ func providerTokenRouter(pool *pgxpool.Pool) chi.Router {
 			ctx := auth.ContextWithUser(req.Context(),
 				auth.User{ID: "7", UserID: "7", CredentialKind: auth.CredentialKindToken, TokenID: "5"})
 			ctx = adminaccess.ContextWithTokenCaller(ctx,
-				adminaccess.TokenCaller{Access: adminaccess.TokenAccessInherit, StandingGlobalAdmin: true})
+				adminaccess.TokenCaller{Access: adminaccess.TokenAccessScoped})
 			next.ServeHTTP(w, req.WithContext(ctx))
 		})
 	})
@@ -50,7 +50,7 @@ func storedGlobalProviderAPIBase(t *testing.T, pool *pgxpool.Pool, id int) strin
 	return apiBase
 }
 
-func TestAnInheritTokenIsRefusedAGlobalProviderRouteChangeOnly(t *testing.T) {
+func TestAScopedTokenIsRefusedAGlobalProviderRouteChangeOnly(t *testing.T) {
 	pool := newCreateEchoPool(t)
 	created := platformSurfacePost(t, providerEventRouter(pool), "/gateway/providers", map[string]any{
 		"elitea_title": "autotest_provider_token",

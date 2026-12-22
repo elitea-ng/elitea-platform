@@ -21,6 +21,7 @@ func TestClassifyToolGroup(t *testing.T) {
 		"read_multiple_files":      toolkits.ToolGroupRead,
 		"search_using_jql":         toolkits.ToolGroupRead,
 		"grep_file":                toolkits.ToolGroupRead,
+		"list_milestones":          toolkits.ToolGroupRead,
 		"stepback_search_index":    toolkits.ToolGroupRead,
 		"search_index":             toolkits.ToolGroupRead,
 		"list_indexes":             toolkits.ToolGroupRead,
@@ -34,6 +35,8 @@ func TestClassifyToolGroup(t *testing.T) {
 		// Create & update.
 		"create_issue":                 toolkits.ToolGroupCreateUpdate,
 		"update_issue":                 toolkits.ToolGroupCreateUpdate,
+		"create_milestone":             toolkits.ToolGroupCreateUpdate,
+		"update_milestone":             toolkits.ToolGroupCreateUpdate,
 		"add_comments":                 toolkits.ToolGroupCreateUpdate,
 		"set_issue_status":             toolkits.ToolGroupCreateUpdate,
 		"append_data":                  toolkits.ToolGroupCreateUpdate,

@@ -179,6 +179,36 @@ does not animate WebP: Android builds with `expo.webp.animated=false`, iOS anima
 video state its poster, each with the default motion. An SVG is not drawn (the still, then the old icon).
 Reduced motion shows the still only and downloads nothing else.
 
+## Client contract 1.139
+
+| Area | What |
+|---|---|
+| Paged admin lists (issue 4198) | Admin surface only; the client subset and its lock are unchanged, so the app is untouched. `listAdminConnectorRequests` gains `limit` (default 200, at most 500) and `offset`, and its `total` is now the size of the filtered set; `ConnectorRequestList` gains `limit` and `offset`. The admin LLM gateway lists (models, usage, logs) are not in the contract and page by the same words. |
+
+## Client contract 1.138
+
+| Area | What |
+|---|---|
+| Waiting card for a run that waits for CI (ADR-0045 Amendment 1, issues 4122 and 4123) | Chat operations only, no `client`-tagged operation: the client subset and its lock are unchanged, so the app is untouched (mobile has no card renderer yet; an unknown card kind is a plain waiting card). New operations `listExternalWaits`, `checkExternalWait` (Check now, once a minute, 429 `Retry-After`) and `continueExternalWait` (Continue now, replayable), the live event `agent_external_wait_updated`, the response meta `external_wait_resumes`, and the trigger `target_kind` value `external_condition_recheck`. |
+
+## Client contract 1.137
+
+| Area | What |
+|---|---|
+| Agent Evaluation correctness (issues 4132, 4141, 4143, 4146, 4156, 4160, 4164 and 4165) | Web and the evaluation API only; the client subset and its lock are unchanged, so the app is untouched. `EvalRunSnapshot` gains `headline_rule`, `EvalRun` gains `limit_unchecked`, `ReleaseGateRegressedCase` gains `dimension_names`, the `EvalRunResult.verdict` description names `limit`, the `headline_score` description names the rule, and `startEvalRun` documents a 402 when the project budget is used up. |
+
+## Client contract 1.136
+
+| Area | What |
+|---|---|
+| Sunset removal of the legacy administration items (ADR-0059 R4.2, R4.7, R4.8, issues 2548, 2553 and 2554) | Admin surface only; the client subset and its lock are unchanged, so the app is untouched. The version moves so a deployment states that the removal shipped: `inherit` administration access on personal access tokens ended (the `admin_access` description, `inherit_ends_on` gone from the token responses and the access review), the legacy permission names `runtime.plugins` and `configuration.governance` were removed, and a dangerous administration action without a reason answers 400 `reason_required` (the `Elitea-Reason-Missing` header is gone; the reason header is required on the operations that have no body field for it). None of these is a native client operation. |
+
+## Client contract 1.135
+
+| Area | What |
+|---|---|
+| Wait for CI card (ADR-0045 Amendment 1, issues 4120 and 4121) | Web and the decision API only: an interrupt card's `kind` and `display.guardrail_type` gain `external_condition` (a run waiting for CI, decided by Main), and the decision error gains `interrupt_action_not_allowed`. The app shows an unknown card kind as a plain waiting card and decides no such card, so no operation it uses changes; the generated header moves. |
+
 ## Client contract 1.134
 
 | Area | What |
@@ -457,7 +487,7 @@ Reduced motion shows the still only and downloads nothing else.
 | Area | What |
 |---|---|
 | Blocked notice (ADR-0058 E6.1a, issue 2421) | `BlockedNotice` (`kind`, `stage`, `policy`, `reference`, `retry_after`, `reported`) may arrive as `response_metadata.blocked_notice` on a failure frame (`error`, `llm_error`, `agent_exception`) or an `agent_tool_error`, and as `blocked_notices` on `listRunGuardrailNotices` (regenerated here). The app parses and words it with client-core (`parseBlockedNotice`, `blockedNoticeText`), showing the English source strings: it has no translation library. A server before 1.72 never sends it. |
-| Blocked notice on mobile (ADR-0058 E6.6, issue 2426) | The app renders it (`src/features/chat/blockedNotice.ts`, `BlockedNoticeRows.tsx`): a failure frame's notice shows at once under the answer; when the turn ends the app reads `listRunGuardrailNotices` for a failure whose code maps to a notice kind (the web's table: `MODEL_REQUEST_REJECTED`, `MODEL_UNAVAILABLE`, `MODEL_RATE_LIMITED`, the three budget codes, `CAP_REACHED`, `MODEL_ACCESS_DENIED`, `AUTHORIZATION_FAILED`), for a failure whose frame carried a notice, and for a finished answer, and a `blocked_notices` entry of the same kind replaces the frame's, adding the reference (selectable, with Copy reference). A stored failed answer with a mapped `meta.error_code` reads the route again for its `task_id`, once per run. `CAP_REACHED` (`execution.failed` `cap`, stored `meta.cap`) shows the `cap_reached` notice with the cap's name and says to ask an administrator; there is no override on mobile. An old `blocked` or `unavailable` notice shows as the guardrail notice of its stage, without the entry, the detector or the labels; `redacted` and `warned` are unchanged. Source strings only (no translation library). |
+| Blocked notice on mobile (ADR-0058 E6.6, issue 2426) | The app renders it (`src/features/chat/blockedNotice.ts`, `BlockedNoticeRows.tsx`): a failure frame's notice shows at once under the answer; when the turn ends the app reads `listRunGuardrailNotices` for a failure whose code maps to a notice kind (the web's table: `MODEL_REQUEST_REJECTED`, `MODEL_GUARDRAIL_BLOCKED`, `MODEL_UNAVAILABLE`, `MODEL_RATE_LIMITED`, the three budget codes, `CAP_REACHED`, `MODEL_ACCESS_DENIED`, `AUTHORIZATION_FAILED`), for a failure whose frame carried a notice, and for a finished answer, and a `blocked_notices` entry of the same kind replaces the frame's, adding the reference (selectable, with Copy reference). A stored failed answer with a mapped `meta.error_code` reads the route again for its `task_id`, once per run. `CAP_REACHED` (`execution.failed` `cap`, stored `meta.cap`) shows the `cap_reached` notice with the cap's name and says to ask an administrator; there is no override on mobile. An old `blocked` or `unavailable` notice shows as the guardrail notice of its stage, without the entry, the detector or the labels; `redacted` and `warned` are unchanged. Source strings only (no translation library). |
 
 ## Client contract 1.71
 

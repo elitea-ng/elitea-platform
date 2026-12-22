@@ -52,6 +52,9 @@ type SettleView struct {
 	// ParticipantID is the agent the settled run answered as; 0 when not
 	// recorded.
 	ParticipantID int64
+	// ConditionWait is true when the run paused on wait_for_ci and its only
+	// open card is the external_condition card (ADR-0045 Amendment 1, A1.2).
+	ConditionWait bool
 }
 
 // Chains reads and ends chains.
@@ -164,6 +167,11 @@ func (h *Hook) Settle(ctx context.Context, executionID string, outcome execution
 		return h.end(ctx, chain, unattended.EndCancelled)
 	case view.IsError:
 		return h.end(ctx, chain, unattended.EndFailed)
+	case view.Paused && view.ConditionWait:
+		// A pause on an external condition keeps the chain open: Main
+		// resumes it as a condition_resume link (ADR-0045 Amendment 1, A1.2).
+		// Its deadline still runs, and a wait never outlives it.
+		return nil
 	case view.Paused:
 		return h.end(ctx, chain, unattended.EndWaiting)
 	case view.OutputLimitReached && view.OutputLimitSequence > 0:

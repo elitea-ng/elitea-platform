@@ -187,6 +187,21 @@ describe('repository blueprints through readImportFile (issue 3137)', () => {
     avatarsUploaded += await expectPacks(result);
   });
 
+  it.each(['factory-triage.agent.md', 'factory-reviewer.agent.md', 'factory-docs-writer.agent.md'])(
+    'imports the Inventory search toolkit of %s with no Inventory toolkit chosen',
+    async (name) => {
+      const text = readFileSync(join(BLUEPRINTS, 'agents', name), 'utf8');
+      const result = await readImportFile(new File([text], name, { type: 'text/markdown' }));
+      const toolkits = (result.document.toolkits as Rec[]).filter((toolkit) => toolkit['type'] === 'inventory_search');
+      expect(toolkits).toHaveLength(1);
+      const settings = (toolkits[0]?.['settings'] ?? {}) as Rec;
+      // The id of an Inventory toolkit exists only in the destination project: the person picks it after the import.
+      expect(settings).not.toHaveProperty('inventory_toolkit');
+      expect(settings['selected_tools']).not.toContain('investigate');
+      expect(result.skipped).toEqual([]);
+    },
+  );
+
   it('read every agent file of the tree and uploaded the avatar media a team carries', () => {
     expect(filesRead).toBeGreaterThanOrEqual(MIN_FILES);
     expect(avatarsUploaded).toBeGreaterThan(0);

@@ -78,6 +78,8 @@ reason on every write of it.
 | `POST /api/v2/admin/modes/administration` | whole route | critical |
 | `POST /api/v2/admin/permissions/{scope}/{mode}` | whole route | critical |
 | `PUT /api/v2/admin/permissions/{scope}/{mode}` | whole route | critical |
+| `PUT /api/v2/admin/plugin_config_values/administration/{plugin}` | `agentic_administration:widen` | dangerous |
+| `PUT /api/v2/admin/plugin_config_values/administration/{plugin}` | `agentic_administration:widen_critical` | critical |
 | `PUT /api/v2/admin/plugin_config_values/administration/{plugin}` | `break_glass` | critical |
 | `PUT /api/v2/admin/plugin_config_values/administration/{plugin}` | `maintenance:on` | dangerous |
 | `PUT /api/v2/admin/retention/policies/{dataClass}` | `shorten` | critical |
@@ -93,4 +95,6 @@ reason on every write of it.
 | `PUT /api/v2/admin/scim_group_bindings/administration/{id}` | whole route | critical |
 | `PUT /api/v2/admin/user_project_permissions/administration` | whole route | critical |
 | `PUT /api/v2/admin/user_suspend/{mode}/{userID}` | `suspend` | dangerous |
+| `DELETE /api/v2/admin/web-providers/{provider}` | whole route | dangerous |
+| `PUT /api/v2/admin/web-providers/{provider}` | whole route | critical |
 | `DELETE /api/v2/projects/project/{mode}/{projectID}` | whole route | critical |

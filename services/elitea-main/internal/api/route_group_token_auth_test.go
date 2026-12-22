@@ -23,7 +23,7 @@ package api
 // AUTHENTICATED IS NOT AUTHORIZED (ADR-0059 R1.2a). The administration rows
 // above prove the bearer AUTHENTICATES there (no 401). What the token may then
 // do is its credential's administration set: `none` (every new token) holds
-// nothing, `inherit` the owner's set, and a native device session only the two
+// nothing, `scoped` its scopes, and a native device session only the two
 // in-application checks. TestANativeSessionOfAnAdminKeepsOnlyTheInApplicationChecks
 // pins that half.
 
@@ -160,7 +160,7 @@ var credentialKindAdminSet = []string{
 	adminaccess.AdminAuthUsers,
 	adminaccess.IdentitySSOView,
 	adminaccess.RuntimeAdminPublishedAgents,
-	adminaccess.RuntimePlugins,
+	adminaccess.PlatformMaintenanceManage,
 }
 
 // A native device session of an `admin` (ADR-0059 decision 7, "Native
@@ -168,8 +168,8 @@ var credentialKindAdminSet = []string{
 // the maintenance bypass (adminaccess.AdmitsDuringMaintenance) and Marketplace
 // moderation (eliteacore.PublishedAgentsListPermission), and no
 // administration route admits it: GET /admin/identity_providers/administration
-// accepts runtime.plugins, the native session holds it, and the answer is
-// still 403. An `inherit` token of the same owner, through the same router, is
+// accepts identity.sso.view, the native session's owner holds it, and the
+// answer is still 403. A scoped token of the same owner, through the same router, is
 // admitted. internal/api/middleware (maintenance) and
 // internal/api/v2/eliteacore (moderation) prove the two checks pass for it.
 func TestANativeSessionOfAnAdminKeepsOnlyTheInApplicationChecks(t *testing.T) {
@@ -179,10 +179,10 @@ func TestANativeSessionOfAnAdminKeepsOnlyTheInApplicationChecks(t *testing.T) {
 		// kind from NativeClientID either way.
 		CredentialKind: auth.CredentialKindNative,
 	}
-	inherit := auth.User{ID: "1", UserID: "1", TokenID: "6", AuthType: "token", CredentialKind: auth.CredentialKindToken}
+	scoped := auth.User{ID: "1", UserID: "1", TokenID: "6", AuthType: "token", CredentialKind: auth.CredentialKindToken}
 	none := auth.User{ID: "1", UserID: "1", TokenID: "7", AuthType: "token", CredentialKind: auth.CredentialKindToken}
 	access := map[string]legacyrbac.TokenAdminAccess{
-		"6": {Access: legacyrbac.TokenAdminAccessInherit},
+		"6": {Access: legacyrbac.TokenAdminAccessScoped, Scopes: []string{adminaccess.IdentitySSOView}},
 		"7": {Access: legacyrbac.TokenAdminAccessNone},
 	}
 
@@ -215,7 +215,7 @@ func TestANativeSessionOfAnAdminKeepsOnlyTheInApplicationChecks(t *testing.T) {
 	for _, permission := range listed {
 		names = append(names, permission.Name)
 	}
-	want := []string{eliteacore.PublishedAgentsListPermission, adminaccess.RuntimePlugins}
+	want := []string{eliteacore.PublishedAgentsListPermission, adminaccess.PlatformMaintenanceManage}
 	slices.Sort(want)
 	if !slices.Equal(names, want) {
 		t.Fatalf("a native session of an admin resolves %v, want exactly the maintenance bypass and "+
@@ -234,9 +234,9 @@ func TestANativeSessionOfAnAdminKeepsOnlyTheInApplicationChecks(t *testing.T) {
 	}
 	// The control: the gate admits the owner's set through a token that
 	// carries it, so the 403 above is the credential, not the route.
-	if response, _ := serve(inherit, http.MethodGet, identityProviders); response.Code == http.StatusForbidden ||
+	if response, _ := serve(scoped, http.MethodGet, identityProviders); response.Code == http.StatusForbidden ||
 		response.Code == http.StatusUnauthorized {
-		t.Fatalf("an `inherit` token of an admin got %d on %s, want the gate to admit it",
+		t.Fatalf("a scoped token of an admin got %d on %s, want the gate to admit it",
 			response.Code, identityProviders)
 	}
 }

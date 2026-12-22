@@ -60,7 +60,9 @@ type Store interface {
 
 	// CreateGate stores a gate and its runs in one transaction. A gate
 	// whose State is not pending is stored settled. A Starting gate is
-	// stored before its runs start and is not evaluated until FinishStart.
+	// stored before its runs start and is not evaluated until FinishStart. A
+	// scheduled gate is refused with ErrScheduledTaken when the agent has a
+	// pending one, or one of the same release from the same day.
 	CreateGate(ctx context.Context, gate GateResult) (int64, error)
 	// AddGateRuns records runs a starting gate started.
 	AddGateRuns(ctx context.Context, tenantProjectID, gateID int64, runs []GateRun) error
@@ -125,6 +127,9 @@ type Gate struct {
 	// actorCheck, when set, resolves again that a scheduled gate's user may
 	// start evaluation runs in the project (WithActorCheck).
 	actorCheck ActorCheck
+	// paused, when set, answers whether scheduled gates may not start now
+	// (WithPause).
+	paused func(context.Context) (bool, error)
 }
 
 // ActorCheck answers whether a user may start evaluation runs in a
@@ -134,6 +139,13 @@ type ActorCheck func(ctx context.Context, tenantProjectID, userID int64) (bool, 
 // WithActorCheck sets the check a scheduled gate makes on its user.
 func (g *Gate) WithActorCheck(check ActorCheck) *Gate {
 	g.actorCheck = check
+	return g
+}
+
+// WithPause sets the check that holds back scheduled gates (maintenance). An
+// error holds them back too: they spend money with nobody watching.
+func (g *Gate) WithPause(paused func(context.Context) (bool, error)) *Gate {
+	g.paused = paused
 	return g
 }
 
@@ -249,7 +261,8 @@ func (g *Gate) StartGate(ctx context.Context, tenantProjectID, applicationID, ca
 // gate of a release has no reference: only its threshold criteria decide
 // it, and when it passes its runs become the reference. runActor is the
 // user the runs' model calls are made for. An agent with no published
-// release answers 0 and no error.
+// release, or whose scheduled gate another pass just started, answers 0 and no
+// error.
 func (g *Gate) StartScheduled(ctx context.Context, tenantProjectID, applicationID int64, runActor *int64) (int64, error) {
 	release, err := g.store.CurrentRelease(ctx, tenantProjectID, applicationID)
 	if err != nil || release == nil {
@@ -267,12 +280,16 @@ func (g *Gate) StartScheduled(ctx context.Context, tenantProjectID, applicationI
 	if err != nil {
 		return 0, err
 	}
-	return g.start(ctx, startRequest{
+	id, err := g.start(ctx, startRequest{
 		tenantProjectID: tenantProjectID, applicationID: applicationID, kind: KindScheduled,
 		candidateVersionID: release.ApplicationVersionID,
 		candidateAgent:     evaluation.SnapshotAgent{Instructions: release.Instructions, ModelName: release.ModelName},
 		release:            release, references: byDataset, runActor: runActor, actorRefused: refused,
 	})
+	if errors.Is(err, ErrScheduledTaken) {
+		return 0, nil
+	}
+	return id, err
 }
 
 // refuseActor answers why the user may not have a scheduled gate's model
@@ -655,6 +672,10 @@ func (g *Gate) readRun(ctx context.Context, project string, runID int64) (RunEvi
 		return evidence, false, nil
 	}
 	evidence.Status, evidence.Error = run.Status, run.Error
+	evidence.DimensionNames = make(map[string]string, len(run.Snapshot.Dimensions))
+	for dimensionID, dimension := range run.Snapshot.Dimensions {
+		evidence.DimensionNames[dimensionID] = dimension.Name
+	}
 	if run.Status != evaluation.RunStatusFinished {
 		return evidence, true, nil
 	}
@@ -741,6 +762,8 @@ func onlyActorRefused(gate GateResult) bool {
 type PassResult struct {
 	Settled int
 	Started int
+	// Paused: no scheduled gate was started (WithPause).
+	Paused bool
 }
 
 // Bounds of one routine pass.
@@ -768,6 +791,11 @@ func (g *Gate) Pass(ctx context.Context) (PassResult, error) {
 		}
 		if gate.State != StatePending {
 			result.Settled++
+		}
+	}
+	if g.paused != nil {
+		if result.Paused, err = g.paused(ctx); err != nil || result.Paused {
+			return result, err
 		}
 	}
 	due, err := g.store.DueScheduled(ctx, g.now(), passDueLimit)

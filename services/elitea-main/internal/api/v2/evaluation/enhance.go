@@ -142,6 +142,8 @@ Propose fixes of three kinds. Propose only what the evidence supports; an empty 
 2. dimension_changes: a rubric (description) or target change for a dimension whose rubric is ambiguous, or whose target is unreachable or too lax given the evidence. Use only the dimension ids you were given.
 3. dataset_changes: a corrected expected_output for a case whose expected answer is wrong, outdated or too narrow, judging by the agent's answer and the judge's rationale. Use only the case ids you were given.
 
+Name the cases. In the summary and in every rationale, name each case that is the evidence for what you say, as "case <case_id>" with the ids you were given. Name no case that is not evidence for it.
+
 Reply with a single JSON object and nothing else, in exactly this shape:
 {"summary": "<two or three sentences on what went wrong>",
  "instruction_patch": null | {"rationale": "<why>", "instructions": "<the complete new instructions>"},

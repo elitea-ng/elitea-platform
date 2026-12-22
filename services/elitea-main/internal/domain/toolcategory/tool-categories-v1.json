@@ -247,6 +247,7 @@
       "list_files_in_bot_branch": "read",
       "list_files_in_main_branch": "read",
       "list_indexes": "read",
+      "list_milestones": "read",
       "list_open_pull_requests": "read",
       "list_project_issues": "read",
       "list_pull_request_diffs": "read",
@@ -260,7 +261,8 @@
       "search_issues": "read",
       "search_project_issues": "read",
       "stepback_search_index": "read",
-      "stepback_summary_index": "read"
+      "stepback_summary_index": "read",
+      "wait_for_ci": "read"
     },
     "gitlab": {
       "comment_on_issue": "external_send",
@@ -302,6 +304,14 @@
     "google_places": {
       "find_near": "read",
       "places": "read"
+    },
+    "inventory_search": {
+      "get_entity_details": "read",
+      "get_index_status": "read",
+      "get_related_entities": "read",
+      "list_entity_types": "read",
+      "query_graph": "read",
+      "search_knowledge_graph": "read"
     },
     "jira": {
       "add_comments": "external_send",

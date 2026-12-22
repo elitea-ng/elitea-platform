@@ -3,7 +3,6 @@ package admin
 import (
 	"fmt"
 
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/platformconfig"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/remoteagent"
 )
@@ -26,10 +25,9 @@ func remoteAgentsSection() map[string]any {
 			"remote server the user, the project, the run, the mandate and the run's toolkit types. Runs under the " +
 			"governed credential profile always send one. Inbound: the MCP endpoint accepts an assertion only from " +
 			"the issuers listed below.",
-		"order":               6,
-		"icon":                "hub",
-		"always_visible":      true,
-		"required_permission": adminaccess.ConfigurationGovernance,
+		"order":          6,
+		"icon":           "hub",
+		"always_visible": true,
 		"fields": []map[string]any{
 			{"key": platformconfig.KeyRemoteAgentsOutboundAssertions, "type": "string", "title": "Outbound Assertions",
 				"description": "off (the default) sends no assertion; allowlist sends one only to the origins listed in " +

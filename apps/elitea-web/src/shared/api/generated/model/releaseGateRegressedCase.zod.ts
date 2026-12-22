@@ -51,6 +51,12 @@ export const ReleaseGateRegressedCase = zod
         "The start of the case input. Empty when the case was deleted.",
       ),
     dimension_ids: zod.array(zod.string()),
+    dimension_names: zod
+      .array(zod.string())
+      .optional()
+      .describe(
+        "The names of those dimensions, in the same order as `dimension_ids`, from the run's own snapshot (issue 4164). A client shows these and keeps the ids for links. Absent on a gate stored before it.\n",
+      ),
   })
   .describe("NOTE(W2): internal/releasegate/types.go, RegressedCase.\n");
 

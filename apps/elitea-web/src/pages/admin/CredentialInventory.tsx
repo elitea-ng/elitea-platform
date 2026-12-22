@@ -32,14 +32,18 @@ import { DrawerPage } from '@/shared/ui/settings/DrawerPage';
 
 import {
   EMPTY_INVENTORY_FILTERS,
-  INVENTORY_PAGE_SIZE,
   useCredentialInventory,
   type InventoryFilters,
 } from './api/adminCredentialReviewApi';
+import { AdminPager } from './AdminPager';
 import { AdminViewOnlyNotice, AdminWritable } from './AdminWritable';
 import { ADMIN_ITEM } from './adminItemIds';
 import { useAdminWriteControl } from './adminWriteAccess';
 import { CredentialRevokeDialog } from './CredentialRevokeDialog';
+import { useAdminListUrlState, useClampOffset } from './useAdminListUrlState';
+
+/** Rows per page when the address names no size. */
+const DEFAULT_PAGE_SIZE = 100;
 
 const KINDS: readonly CredentialKind[] = [
   'pat',
@@ -49,6 +53,8 @@ const KINDS: readonly CredentialKind[] = [
   'credential_reference',
   'credential_grant',
 ];
+
+const FILTER_VALUES = { kind: ['', ...KINDS], stale: ['any', 'stale', 'fresh'] } as const;
 
 function credentialKindLabel(kind: CredentialKind): string {
   switch (kind) {
@@ -85,17 +91,17 @@ export function AdminCredentialInventory(): ReactNode {
 }
 
 function CredentialInventoryPage(): ReactNode {
-  const [filters, setFilters] = useState<InventoryFilters>(EMPTY_INVENTORY_FILTERS);
-  const [offset, setOffset] = useState(0);
+  const { filters, setFilter, offset, setOffset, pageSize, setPageSize } = useAdminListUrlState(
+    EMPTY_INVENTORY_FILTERS,
+    DEFAULT_PAGE_SIZE,
+    FILTER_VALUES,
+  );
   const [revoking, setRevoking] = useState<CredentialInventoryCredential>();
-  const list = useCredentialInventory(filters, offset);
+  const list = useCredentialInventory(filters, { limit: pageSize, offset });
   const rows = list.data?.rows ?? [];
   const total = list.data?.total ?? 0;
 
-  const changeFilters = (next: InventoryFilters): void => {
-    setFilters(next);
-    setOffset(0);
-  };
+  useClampOffset(list.data !== undefined, { offset, pageSize, shown: rows.length, total }, setOffset);
 
   return (
     <DrawerPage sx={{ padding: '1rem 1.5rem' }}>
@@ -126,12 +132,7 @@ function CredentialInventoryPage(): ReactNode {
           size="small"
           label={t('pages.admin.credentialInventory.filter.kind', 'Kind')}
           value={filters.kind}
-          onChange={(event) =>
-            changeFilters({
-              ...filters,
-              kind: event.target.value as CredentialKind | '',
-            })
-          }
+          onChange={(event) => setFilter('kind', event.target.value as CredentialKind | '')}
           sx={selectSx}
           slotProps={{
             htmlInput: { 'data-testid': 'credential-inventory-filter-kind' },
@@ -148,7 +149,7 @@ function CredentialInventoryPage(): ReactNode {
           size="small"
           label={t('pages.admin.credentialInventory.filter.project', 'Project id')}
           value={filters.projectId}
-          onChange={(event) => changeFilters({ ...filters, projectId: event.target.value })}
+          onChange={(event) => setFilter('projectId', event.target.value)}
           slotProps={{
             htmlInput: {
               inputMode: 'numeric',
@@ -162,12 +163,7 @@ function CredentialInventoryPage(): ReactNode {
           size="small"
           label={t('pages.admin.credentialInventory.filter.stale', 'Stale')}
           value={filters.stale}
-          onChange={(event) =>
-            changeFilters({
-              ...filters,
-              stale: event.target.value as InventoryFilters['stale'],
-            })
-          }
+          onChange={(event) => setFilter('stale', event.target.value as InventoryFilters['stale'])}
           sx={selectSx}
           slotProps={{
             htmlInput: { 'data-testid': 'credential-inventory-filter-stale' },
@@ -186,7 +182,7 @@ function CredentialInventoryPage(): ReactNode {
         </Alert>
       )}
 
-      <Table size="small" data-testid="credential-inventory-table">
+      <Table size="small" sx={tableSx} data-testid="credential-inventory-table">
         <TableHead>
           <TableRow>
             <TableCell>{t('pages.admin.credentialInventory.column.kind', 'Kind')}</TableCell>
@@ -215,29 +211,15 @@ function CredentialInventoryPage(): ReactNode {
         </TableBody>
       </Table>
 
-      <Box sx={pagerSx}>
-        <Typography variant="bodySmall" color="text.secondary" data-testid="credential-inventory-count">
-          {t('pages.admin.credentialInventory.count', '{{from}}-{{to}} of {{total}}', {
-            from: total === 0 ? 0 : offset + 1,
-            to: offset + rows.length,
-            total,
-          })}
-        </Typography>
-        <Button
-          size="small"
-          disabled={offset === 0}
-          onClick={() => setOffset(Math.max(0, offset - INVENTORY_PAGE_SIZE))}
-        >
-          {t('pages.admin.credentialInventory.previous', 'Previous')}
-        </Button>
-        <Button
-          size="small"
-          disabled={offset + rows.length >= total}
-          onClick={() => setOffset(offset + INVENTORY_PAGE_SIZE)}
-        >
-          {t('pages.admin.credentialInventory.next', 'Next')}
-        </Button>
-      </Box>
+      <AdminPager
+        offset={offset}
+        pageSize={pageSize}
+        shown={rows.length}
+        total={total}
+        onOffset={setOffset}
+        onPageSize={setPageSize}
+        testId="credential-inventory-pager"
+      />
       <CredentialRevokeDialog row={revoking} onClose={() => setRevoking(undefined)} />
     </DrawerPage>
   );
@@ -319,10 +301,4 @@ const toolbarSx: SxProps<Theme> = {
 const selectSx: SxProps<Theme> = { minWidth: '12rem' };
 const idSx: SxProps<Theme> = { width: '9rem' };
 const chipSx: SxProps<Theme> = { marginLeft: '0.5rem' };
-const pagerSx: SxProps<Theme> = {
-  display: 'flex',
-  alignItems: 'center',
-  justifyContent: 'flex-end',
-  gap: '0.5rem',
-  paddingTop: '0.5rem',
-};
+const tableSx: SxProps<Theme> = { marginBottom: 1 };

@@ -246,6 +246,10 @@ and implementation changes here linked by the relevant ADR/specification. Pull
 requests must state the compatibility surface changed, security assumptions,
 failure modes exercised, and checks that were run or intentionally skipped.
 
+**No attribution footer.** Do not add a "Generated with Claude Code" (or similar
+model- or tool-name footer) to pull requests, review comments or commit
+messages. The PR author is the signing identity.
+
 **Open a pull request as a draft.** CI runs in two tiers
 (`docs/contributing/ci.md`). A draft runs only the fast tier: static gates,
 vet, lint, unit tests, Rust format and Clippy. Follow these steps:

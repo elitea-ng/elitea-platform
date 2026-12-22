@@ -9,8 +9,6 @@
 import { useState, type ReactNode } from 'react';
 
 import Alert from '@mui/material/Alert';
-import Box from '@mui/material/Box';
-import Button from '@mui/material/Button';
 import LinearProgress from '@mui/material/LinearProgress';
 import Table from '@mui/material/Table';
 import TableBody from '@mui/material/TableBody';
@@ -24,15 +22,19 @@ import type { AgentRegistryRecord } from '@/shared/api/generated/model';
 import { t } from '@/shared/i18n';
 import { DrawerPage } from '@/shared/ui/settings/DrawerPage';
 
-import { AgentRegistryFiltersBar } from './AgentRegistryFiltersBar';
+import { AdminPager } from './AdminPager';
+import { AGENT_CERTIFICATION_STATES, AGENT_RISK_TIERS, AgentRegistryFiltersBar } from './AgentRegistryFiltersBar';
 import {
   EMPTY_REGISTRY_FILTERS,
-  REGISTRY_PAGE_SIZE,
   downloadRegistryCsv,
   downloadRegistryJson,
   useAdminAgentRegistry,
-  type AgentRegistryFilters,
 } from './api/adminAgentRegistryApi';
+import { useAdminListUrlState, useClampOffset } from './useAdminListUrlState';
+
+/** Rows per page when the address names no size. */
+const DEFAULT_PAGE_SIZE = 100;
+const FILTER_VALUES = { tier: ['', ...AGENT_RISK_TIERS], state: ['', ...AGENT_CERTIFICATION_STATES] } as const;
 
 function when(value: string | null): string {
   return value === null ? '—' : new Date(value).toLocaleDateString();
@@ -43,18 +45,18 @@ function owner(id: number | null): string {
 }
 
 export function AdminAgentRegistry(): ReactNode {
-  const [filters, setFilters] = useState<AgentRegistryFilters>(EMPTY_REGISTRY_FILTERS);
-  const [offset, setOffset] = useState(0);
+  const { filters, setFilters, offset, setOffset, pageSize, setPageSize } = useAdminListUrlState(
+    EMPTY_REGISTRY_FILTERS,
+    DEFAULT_PAGE_SIZE,
+    FILTER_VALUES,
+  );
   const [exportError, setExportError] = useState<string>();
   const [exporting, setExporting] = useState(false);
-  const list = useAdminAgentRegistry(filters, offset);
+  const list = useAdminAgentRegistry(filters, { limit: pageSize, offset });
   const rows = list.data?.rows ?? [];
   const total = list.data?.total ?? 0;
 
-  const changeFilters = (next: AgentRegistryFilters): void => {
-    setFilters(next);
-    setOffset(0);
-  };
+  useClampOffset(list.data !== undefined, { offset, pageSize, shown: rows.length, total }, setOffset);
   const runExport = (download: () => Promise<unknown>): void => {
     setExportError(undefined);
     setExporting(true);
@@ -77,7 +79,7 @@ export function AdminAgentRegistry(): ReactNode {
 
       <AgentRegistryFiltersBar
         filters={filters}
-        onChange={changeFilters}
+        onChange={setFilters}
         exporting={exporting}
         onExportCsv={() => runExport(() => downloadRegistryCsv(filters))}
         onExportJson={() =>
@@ -100,7 +102,7 @@ export function AdminAgentRegistry(): ReactNode {
         <Alert severity="error" onClose={() => setExportError(undefined)}>{exportError}</Alert>
       )}
 
-      <Table size="small" data-testid="agent-registry-table">
+      <Table size="small" sx={tableSx} data-testid="agent-registry-table">
         <TableHead>
           <TableRow>
             <TableCell>{t('pages.admin.agentRegistry.column.project', 'Project')}</TableCell>
@@ -126,25 +128,15 @@ export function AdminAgentRegistry(): ReactNode {
         </TableBody>
       </Table>
 
-      <Box sx={pagerSx}>
-        <Typography variant="bodySmall" color="text.secondary" data-testid="agent-registry-count">
-          {t('pages.admin.agentRegistry.count', '{{from}}-{{to}} of {{total}}', {
-            from: total === 0 ? 0 : offset + 1,
-            to: offset + rows.length,
-            total,
-          })}
-        </Typography>
-        <Button size="small" disabled={offset === 0} onClick={() => setOffset(Math.max(0, offset - REGISTRY_PAGE_SIZE))}>
-          {t('pages.admin.agentRegistry.previous', 'Previous')}
-        </Button>
-        <Button
-          size="small"
-          disabled={offset + rows.length >= total}
-          onClick={() => setOffset(offset + REGISTRY_PAGE_SIZE)}
-        >
-          {t('pages.admin.agentRegistry.next', 'Next')}
-        </Button>
-      </Box>
+      <AdminPager
+        offset={offset}
+        pageSize={pageSize}
+        shown={rows.length}
+        total={total}
+        onOffset={setOffset}
+        onPageSize={setPageSize}
+        testId="agent-registry-pager"
+      />
     </DrawerPage>
   );
 }
@@ -172,4 +164,4 @@ function RegistryRow({ row }: { readonly row: AgentRegistryRecord }): ReactNode 
 
 const titleSx: SxProps<Theme> = { marginBottom: '0.25rem' };
 const subtitleSx: SxProps<Theme> = { marginBottom: '1rem' };
-const pagerSx: SxProps<Theme> = { display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: '0.5rem', paddingTop: '0.5rem' };
+const tableSx: SxProps<Theme> = { marginBottom: 1 };

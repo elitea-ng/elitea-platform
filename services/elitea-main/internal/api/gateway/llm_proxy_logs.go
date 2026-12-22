@@ -55,6 +55,9 @@ const logReadTimeout = 15 * time.Second
 // screen shows a scrolling list where a bigger page buys nothing.
 const logPageSize = 100
 
+// maxLogPageSize is the largest page one request may ask for; larger is clamped.
+const maxLogPageSize = 200
+
 // RequestLogRow is one served request, as the admin listing reports it.
 type RequestLogRow struct {
 	// ID is the cursor. Exposed as a string because it is a BIGSERIAL and a
@@ -92,6 +95,7 @@ type logFilters struct {
 	model      string
 	failedOnly bool
 	cursor     *int64
+	page       pageRequest
 }
 
 // listLogsSQL reads one page.
@@ -111,7 +115,7 @@ const listLogsSQL = `
 	   AND ($4::boolean = false OR status >= 400)
 	   AND ($5::bigint IS NULL OR id < $5::bigint)
 	 ORDER BY id DESC
-	 LIMIT $6`
+	 LIMIT $6 OFFSET $7`
 
 // logSummarySQL is the window's shape, over the SAME predicates as the page.
 //
@@ -163,12 +167,21 @@ func (h *LLMProxyHandler) Logs(w http.ResponseWriter, r *http.Request) {
 		// request a page keyed on "".
 		"retention_days": requestLogRetentionDays,
 	}
-	if len(rows) == logPageSize {
+	if len(rows) == filters.page.limit {
 		body["next_cursor"] = rows[len(rows)-1].ID
 	}
 
 	summary, summaryErr := h.queryLogSummary(ctx, filters)
 	body["summary"] = summary
+	// `total` is the size of the filtered window, which the summary already
+	// counts. Omitted when the summary failed rather than guessed. The log grows
+	// at the top, so an offset drifts under live traffic; the cursor is the
+	// stable way back through time and is still returned.
+	body["limit"] = filters.page.limit
+	body["offset"] = filters.page.offset
+	if summaryErr == nil {
+		body["total"] = summary.Requests
+	}
 	if summaryErr != nil {
 		// Reported separately: the page is still worth showing, and a summary
 		// that failed must not render as "0 failures in this window", which is
@@ -222,6 +235,7 @@ func parseLogFilters(r *http.Request) (logFilters, string) {
 		interval:   strconv.FormatInt(int64(interval/time.Second), 10) + " seconds",
 		model:      strings.TrimSpace(query.Get("model")),
 		failedOnly: query.Get("failed") == "true",
+		page:       parsePage(query, "limit", "offset", logPageSize, maxLogPageSize),
 	}
 
 	if raw := strings.TrimSpace(query.Get("project_id")); raw != "" {
@@ -247,13 +261,13 @@ func parseLogFilters(r *http.Request) (logFilters, string) {
 func (h *LLMProxyHandler) queryLogs(ctx context.Context, filters logFilters) ([]RequestLogRow, error) {
 	rows, err := h.db.Query(ctx, listLogsSQL,
 		filters.interval, filters.projectID, filters.model, filters.failedOnly,
-		filters.cursor, logPageSize)
+		filters.cursor, filters.page.limit, filters.page.offset)
 	if err != nil {
 		return nil, fmt.Errorf("read the request log: %w", err)
 	}
 	defer rows.Close()
 
-	items := make([]RequestLogRow, 0, logPageSize)
+	items := make([]RequestLogRow, 0, filters.page.limit)
 	for rows.Next() {
 		var row RequestLogRow
 		var occurredAt time.Time

@@ -3,7 +3,6 @@ package admin
 import (
 	"fmt"
 
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/platformconfig"
 )
 
@@ -22,10 +21,9 @@ func browserSection() map[string]any {
 			"The browser reaches the internet only through the egress proxy. Allowlist (the default) limits it to " +
 			"the worker egress allowlist, the project's worker egress entries and the project's browser domains. " +
 			"Open lets it reach any public host. Runs under the governed credential profile always use the allowlist.",
-		"order":               6,
-		"icon":                "travel_explore",
-		"always_visible":      true,
-		"required_permission": adminaccess.ConfigurationGovernance,
+		"order":          6,
+		"icon":           "travel_explore",
+		"always_visible": true,
 		"fields": []map[string]any{
 			{"key": platformconfig.KeyBrowserEgress, "type": "string", "title": "Browser Egress",
 				"description": "allowlist (the default) or open. open lets the browser reach any public host and must be chosen explicitly.", "section": section,

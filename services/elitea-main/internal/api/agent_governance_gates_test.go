@@ -2,26 +2,18 @@ package api
 
 // The agent governance routes of ADR-0059 R0.15 (issue 2552): the agent
 // registry, the delegation review list and scan and the worker egress hosts
-// each accept the agent governance pair beside configuration.governance.
+// each accept the agent governance pair; the retired configuration.governance
+// is refused.
 //
 // Every request goes through the production router (NewRouter) with no
-// database; the resolver grants exactly the holder's names. The answers of a
-// holder of configuration.governance alone are pinned in
-// testdata/admin_agent_governance_legacy.golden, captured on main before the
-// change: such a holder sees no change.
+// database; the resolver grants exactly the holder's names.
 
 import (
-	"fmt"
 	"net/http"
-	"os"
-	"path/filepath"
-	"strings"
 	"testing"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 )
-
-const goldenAdminAgentGovernanceLegacy = "testdata/admin_agent_governance_legacy.golden"
 
 // agentGovernanceRoutes are the routes of R0.15, each with the narrow names it
 // accepts. A read accepts either name of the pair; the scan only the manage
@@ -36,45 +28,22 @@ var agentGovernanceRoutes = []struct {
 	{http.MethodGet, "/api/v2/admin/worker_egress/hosts", []string{adminaccess.AgentsGovernanceView, adminaccess.AgentsGovernanceManage}},
 }
 
-// TestAgentGovernanceRoutesAnswerTheLegacyHolderAsBefore pins every touched
-// route's answer to a holder of configuration.governance alone. Regenerate
-// the file with UPDATE_GOLDEN=1 only for a change that means to alter what a
-// legacy holder sees.
-func TestAgentGovernanceRoutesAnswerTheLegacyHolderAsBefore(t *testing.T) {
-	router := newPlatformGateRouter(t, adminaccess.ConfigurationGovernance)
-	var b strings.Builder
+// TestAgentGovernanceRoutesRefuseTheRetiredName: a holder of the retired
+// configuration.governance alone is refused on every touched route.
+func TestAgentGovernanceRoutesRefuseTheRetiredName(t *testing.T) {
+	router := newPlatformGateRouter(t, "configuration.governance")
 	for _, route := range agentGovernanceRoutes {
-		rec := servePlatformGate(t, router, route.method, route.path, "")
-		fmt.Fprintf(&b, "%s\t%s\t%d\n", route.method, route.path, rec.Code)
-	}
-	got := b.String()
-	if os.Getenv("UPDATE_GOLDEN") == "1" {
-		if err := os.MkdirAll(filepath.Dir(goldenAdminAgentGovernanceLegacy), 0o755); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(goldenAdminAgentGovernanceLegacy, []byte(got), 0o644); err != nil {
-			t.Fatal(err)
-		}
-	}
-	want, err := os.ReadFile(goldenAdminAgentGovernanceLegacy)
-	if err != nil {
-		t.Fatalf("read %s: %v (regenerate with UPDATE_GOLDEN=1)", goldenAdminAgentGovernanceLegacy, err)
-	}
-	if got != string(want) {
-		t.Errorf("a holder of configuration.governance gets different answers than before:\n got:\n%s\nwant:\n%s", got, want)
-	}
-	for _, line := range strings.Split(strings.TrimSpace(got), "\n") {
-		if strings.HasSuffix(line, "\t403") {
-			t.Errorf("%s: the legacy holder is refused", line)
+		if got := servePlatformGate(t, router, route.method, route.path, "").Code; got != http.StatusForbidden {
+			t.Errorf("%s %s = %d for the retired name, want 403", route.method, route.path, got)
 		}
 	}
 }
 
-// A holder of one name of the pair gets the legacy holder's answer on the
+// A holder of one name of the pair gets the answer of a holder of the whole pair on the
 // routes that accept it and the gate's 403 on the others. A holder of nothing
 // is refused everywhere.
 func TestAgentGovernanceRoutesAdmitThePair(t *testing.T) {
-	legacy := newPlatformGateRouter(t, adminaccess.ConfigurationGovernance)
+	admitted := newPlatformGateRouter(t, adminaccess.AgentsGovernanceView, adminaccess.AgentsGovernanceManage)
 	for _, holder := range []string{"", adminaccess.AgentsGovernanceView, adminaccess.AgentsGovernanceManage} {
 		router := newPlatformGateRouter(t, holder)
 		for _, route := range agentGovernanceRoutes {
@@ -89,9 +58,9 @@ func TestAgentGovernanceRoutesAdmitThePair(t *testing.T) {
 				}
 				continue
 			}
-			want := servePlatformGate(t, legacy, route.method, route.path, "").Code
+			want := servePlatformGate(t, admitted, route.method, route.path, "").Code
 			if got != want || got == http.StatusForbidden {
-				t.Errorf("holder %q: %s %s = %d, want the legacy holder's %d", holder, route.method, route.path, got, want)
+				t.Errorf("holder %q: %s %s = %d, want the answer %d of a holder of the whole pair", holder, route.method, route.path, got, want)
 			}
 		}
 	}

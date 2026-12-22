@@ -7,7 +7,7 @@
  * section, and is refused what its role does not give:
  *
  *  1. Home shows the six areas.
- *  2. On Configuration it changes Credential Review's "Stale After (days)",
+ *  2. On Agent policies it changes Credential Review's "Stale After (days)",
  *     saves, and the value comes back from the store after a reload. The
  *     section's value is put back when the test ends. Credential Review is
  *     touched by no other journey, and the change moves only when a
@@ -39,7 +39,7 @@ const DEFAULT_STALE_AFTER_DAYS = 90;
 
 const AREAS = ['people_access', 'projects', 'models_spend', 'agents_governance', 'security', 'platform'];
 
-test('the platform administrator reaches Home and changes a Configuration section', async ({ page }) => {
+test('the platform administrator reaches Home and changes an Agent policies section', async ({ page }) => {
   test.setTimeout(180_000);
 
   /* ── Home ──────────────────────────────────────────────────────────── */
@@ -58,23 +58,27 @@ test('the platform administrator reaches Home and changes a Configuration sectio
     restore = typeof stored === 'number' ? stored : DEFAULT_STALE_AFTER_DAYS;
     const changed = restore === DEFAULT_STALE_AFTER_DAYS ? DEFAULT_STALE_AFTER_DAYS + 1 : DEFAULT_STALE_AFTER_DAYS;
 
-    await page.getByTestId('admin-home-item-configuration').click();
-    await expect(page).toHaveURL(/\/admin\/app\/configuration/);
-    await page.getByRole('button', { name: /^Credential Review/ }).click();
-    const field = page.getByLabel(FIELD);
+    await page.getByTestId('admin-home-item-agent-policies').click();
+    await expect(page).toHaveURL(/\/admin\/app\/agent-policies/);
+    // Credential Review is a section of the "content" group of Agent policies
+    // (#4201): its field, and the group's one Save, are scoped to them.
+    const block = page.getByTestId('admin-agent-policy-credential_review');
+    const group = page.getByTestId('admin-agent-policies-group-content');
+    const field = block.getByLabel(FIELD);
     await expect(field).toBeVisible({ timeout: 20_000 });
     await field.fill(String(changed));
     const [saved] = await Promise.all([
       page.waitForResponse((r) => r.url().startsWith(SECTION_URL) && r.request().method() === 'PUT'),
-      page.getByRole('button', { name: 'Save' }).click(),
+      group.getByRole('button', { name: 'Save', exact: true }).click(),
     ]);
     expect(saved.status(), await saved.text()).toBe(200);
-    await expect(page.getByTestId('admin-configuration-saved')).toBeVisible();
+    await expect(page.getByTestId('admin-agent-policies-saved-content')).toBeVisible();
 
     // From the store, not from the form state that wrote it.
     await page.reload({ waitUntil: 'domcontentloaded' });
-    await page.getByRole('button', { name: /^Credential Review/ }).click();
-    await expect(page.getByLabel(FIELD)).toHaveValue(String(changed), { timeout: 20_000 });
+    await expect(
+      page.getByTestId('admin-agent-policy-credential_review').getByLabel(FIELD),
+    ).toHaveValue(String(changed), { timeout: 20_000 });
   } finally {
     // Saves are per-key upserts with no delete, so a key that was never
     // stored is written back at its code default: the same value, now

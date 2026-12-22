@@ -31,7 +31,7 @@ import { t } from '@/shared/i18n';
 import { formatTimestamp } from './auditFormat';
 import { BREAK_GLASS_ACTION, useConsoleActionAccess } from './breakGlassPermissions';
 import { elevationLevelLabel, elevationReasonLabel } from './breakGlassCopy';
-import { BreakGlassPager } from './BreakGlassPager';
+import { AdminPager } from './AdminPager';
 import { REVIEWABLE_STATES, elevationPathLabel, elevationStateLabel } from './breakGlassReviewCopy';
 import { elevationFailureReason } from './api/adminBreakGlassApi';
 import { BREAK_GLASS_PAGE_SIZE, useElevationHistory, useElevationReviewQueue } from './api/adminBreakGlassReviewApi';
@@ -114,7 +114,7 @@ export function BreakGlassReviewQueue(): ReactNode {
         rows={queue.data.rows}
         label={t('pages.admin.breakGlass.elevations.waitingLabel', 'Elevations waiting for your review')}
       />
-      <BreakGlassPager
+      <AdminPager
         offset={offset}
         pageSize={BREAK_GLASS_PAGE_SIZE}
         shown={queue.data.rows.length}
@@ -150,7 +150,7 @@ export function BreakGlassElevationHistory(): ReactNode {
         <ElevationTable rows={history.data.rows} label={t('pages.admin.breakGlass.elevations.title', 'Elevations')} />
       )}
       {history.data === undefined ? null : (
-        <BreakGlassPager
+        <AdminPager
           offset={offset}
           pageSize={BREAK_GLASS_PAGE_SIZE}
           shown={history.data.rows.length}

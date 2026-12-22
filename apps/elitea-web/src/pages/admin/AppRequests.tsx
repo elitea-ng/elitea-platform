@@ -1,5 +1,5 @@
 /**
- * Admin › App Requests — unit A14, issue #200.
+ * Admin › Access requests — unit A14, issue #200.
  *
  * Reference (read-only): `frontends/admin_ui/frontend/src/pages/AppRequestsPage/`.
  * Rewritten against this app's stack: Redux Toolkit → TanStack Query
@@ -46,7 +46,6 @@
  */
 import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
-import Button from '@mui/material/Button';
 import LinearProgress from '@mui/material/LinearProgress';
 import MenuItem from '@mui/material/MenuItem';
 import Tab from '@mui/material/Tab';
@@ -58,6 +57,7 @@ import { SimpleSearchBar } from '@/shared/ui/SimpleSearchBar';
 import { t } from '@/shared/i18n';
 import { DrawerPage } from '@/shared/ui/settings/DrawerPage';
 
+import { AdminPager } from './AdminPager';
 import { AdminViewOnlyNotice, AdminWritable } from './AdminWritable';
 import { ADMIN_ITEM } from './adminItemIds';
 import { AppRequestsTable } from './AppRequestsTable';
@@ -105,11 +105,6 @@ export function AdminAppRequests() {
 function AppRequestsPage() {
   const state = useAdminAppRequestsPage();
 
-  const { total, page } = state;
-  const lastPage = total === 0 ? 0 : Math.ceil(total / ADMIN_APP_REQUESTS_PAGE_SIZE) - 1;
-  const firstShown = total === 0 ? 0 : page * ADMIN_APP_REQUESTS_PAGE_SIZE + 1;
-  const lastShown = Math.min((page + 1) * ADMIN_APP_REQUESTS_PAGE_SIZE, total);
-
   return (
     <DrawerPage sx={{ padding: '1rem 1.5rem', gap: '0.75rem' }}>
       <Box
@@ -122,7 +117,7 @@ function AppRequestsPage() {
         }}
       >
         <Typography variant="headingLarge" component="h1">
-          {t('pages.admin.appRequests.title', 'App Requests')}
+          {t('pages.admin.nav.accessRequests', 'Access requests')}
         </Typography>
         <Box sx={{ display: 'flex', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap' }}>
           {/*
@@ -203,10 +198,10 @@ function AppRequestsPage() {
       {state.isError ? (
         <Alert severity="warning" data-testid="admin-app-requests-unavailable">
           {state.unavailableReason ??
-            t('pages.admin.appRequests.error.load', 'Failed to load app requests.')}
+            t('pages.admin.appRequests.error.loadAccess', 'Failed to load access requests.')}
         </Alert>
       ) : (
-        <Box sx={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0 }}>
+        <Box sx={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0, gap: 1 }}>
           <AppRequestsTable
             requests={state.rows}
             isLoading={state.isFetching}
@@ -218,27 +213,14 @@ function AppRequestsPage() {
             pendingIds={state.pendingIds}
           />
 
-          <Box
-            sx={{
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'flex-end',
-              gap: '0.75rem',
-              paddingTop: '0.5rem',
-            }}
-          >
-            <Typography variant="bodySmall" color="text.secondary">
-              {`${firstShown}–${lastShown} / ${total}`}
-            </Typography>
-            <Button
-            variant="elitea" color="tertiary" size="small" disabled={page === 0} onClick={state.onPreviousPage}>
-              {t('pages.admin.appRequests.previous', 'Previous')}
-            </Button>
-            <Button
-            variant="elitea" color="tertiary" size="small" disabled={page >= lastPage} onClick={state.onNextPage}>
-              {t('pages.admin.appRequests.next', 'Next')}
-            </Button>
-          </Box>
+          <AdminPager
+            offset={state.offset}
+            pageSize={ADMIN_APP_REQUESTS_PAGE_SIZE}
+            shown={state.rows.length}
+            total={state.total}
+            onOffset={state.onOffset}
+            testId="admin-app-requests-pager"
+          />
         </Box>
       )}
 
