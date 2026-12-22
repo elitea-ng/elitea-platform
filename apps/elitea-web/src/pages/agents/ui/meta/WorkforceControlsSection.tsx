@@ -8,15 +8,13 @@
 import type { ReactNode } from 'react';
 import { useState } from 'react';
 
-import Box from '@mui/material/Box';
 import TextField from '@mui/material/TextField';
-import Typography from '@mui/material/Typography';
 
 import { t } from '@/shared/i18n';
+import { FormSection } from '@/shared/ui/form-section';
 
 import { formatToolLimits, formatToolList, parseToolLimits, parseToolList } from '../../lib/toolEnvelopeText';
 import { MetaSwitchField, useMetaBlock, type MetaBlockHandle, type MetaSectionProps } from './metaControls';
-import { metaSectionSx } from './metaSection.styles';
 
 interface LinesFieldProps {
   readonly handle: MetaBlockHandle;
@@ -66,13 +64,12 @@ export function WorkforceControlsSection({ versionFields, disabled }: MetaSectio
   const capabilities = useMetaBlock(versionFields, 'capabilities');
   const envelope = useMetaBlock(versionFields, 'tool_envelope');
   return (
-    <Box component="section" sx={metaSectionSx} data-testid="agent-meta-workforce" aria-labelledby="agent-meta-workforce-title">
-      <Typography id="agent-meta-workforce-title" component="h3" variant="headingSmall">
-        {t('pages.agents.editApplication.meta.workforce.title', 'Capabilities and tool envelope')}
-      </Typography>
-      <Typography variant="bodySmall" color="text.secondary">
-        {t('pages.agents.editApplication.meta.workforce.intro', 'Saved with the version.')}
-      </Typography>
+    <FormSection
+      title={t('pages.agents.editApplication.meta.workforce.title', 'Capabilities and tool envelope')}
+      description={t('pages.agents.editApplication.meta.workforce.intro', 'Saved with the version.')}
+      headingLevel={3}
+      data-testid="agent-meta-workforce"
+    >
       <MetaSwitchField handle={capabilities} path={['can_propose_agents']} label={t('pages.agents.editApplication.meta.workforce.propose', 'May propose saving a sub-agent it started as a new agent')} disabled={disabled} testId="agent-meta-can-propose" />
       <MetaSwitchField handle={capabilities} path={['can_review_agents']} label={t('pages.agents.editApplication.meta.workforce.review', 'Workforce manager: may propose a ladder stage for other agents')} disabled={disabled} testId="agent-meta-can-review" />
       <LinesField
@@ -99,6 +96,6 @@ export function WorkforceControlsSection({ versionFields, disabled }: MetaSectio
         testId="agent-meta-subagent-tools"
         disabled={disabled}
       />
-    </Box>
+    </FormSection>
   );
 }
