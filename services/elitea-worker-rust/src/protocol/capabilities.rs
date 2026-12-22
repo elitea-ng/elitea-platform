@@ -23,6 +23,14 @@ pub const CAP_GOVERNED_SECURITY_CONTEXT: &str = "runtime.governed_security_conte
 pub const CAP_FANOUT_INTERRUPT_DECISIONS: &str = "runtime.fanout_interrupt_decisions.v1";
 pub const CAP_FANOUT_DELEGATED_CREDENTIALS: &str = "runtime.fanout_delegated_credentials.v1";
 pub const CAP_IDLE_COMPACTION: &str = "runtime.idle_compaction.v1";
+/// This worker resumes a run that waited for an external condition: it
+/// answers the paused `wait_for_ci` call with the decision's result and
+/// continues the parked run's counters (ADR-0045 Amendment 1), so Main may
+/// grant it a `condition_resume` continuation. It has no legacy boolean: it
+/// is advertised with the fan-out opt-in (`ClaimCommandRequestV1.
+/// fanout_interrupt_decisions`), so an ordinary agent claim carries it and a
+/// recovery claim, which clears that flag, does not.
+pub const CAP_CONDITION_RESUME: &str = "runtime.condition_resume.v1";
 /// The worker sends public toolkit traffic through the egress proxy the
 /// claim receipt names (`ClaimReceiptV1.egress_proxy`, issue 2989).
 pub const CAP_WORKER_EGRESS_PROXY: &str = "runtime.worker_egress_proxy.v1";
@@ -152,9 +160,12 @@ impl NegotiatedCapabilities {
 /// request's legacy boolean opt-in fields so both wire representations stay
 /// identical during zero-deployment-order rolling upgrades.
 pub fn sync_worker_capabilities(request: &mut ClaimCommandRequestV1) {
-    let mut caps = Vec::with_capacity(6);
+    let mut caps = Vec::with_capacity(7);
     if request.agent_model_checkpoint_recovery {
         caps.push(CAP_AGENT_MODEL_CHECKPOINT_RECOVERY.to_owned());
+    }
+    if request.fanout_interrupt_decisions {
+        caps.push(CAP_CONDITION_RESUME.to_owned());
     }
     if request.fanout_delegated_credentials {
         caps.push(CAP_FANOUT_DELEGATED_CREDENTIALS.to_owned());
@@ -322,12 +333,50 @@ mod tests {
         assert_eq!(
             req.worker_capabilities,
             vec![
+                CAP_CONDITION_RESUME.to_owned(),
                 CAP_FANOUT_DELEGATED_CREDENTIALS.to_owned(),
                 CAP_FANOUT_INTERRUPT_DECISIONS.to_owned(),
                 CAP_GOVERNED_SECURITY_CONTEXT.to_owned(),
                 CAP_IDLE_COMPACTION.to_owned(),
             ]
         );
+    }
+
+    /// ADR-0045 Amendment 1: an ordinary agent claim (the fan-out opt-in that
+    /// `build_agent_claim_request` sets) advertises `runtime.condition_resume.v1`,
+    /// so Main may grant it a `condition_resume`; a recovery claim clears that
+    /// opt-in and does not, and nor does a toolkit claim, which never sets it.
+    #[test]
+    fn condition_resume_is_advertised_with_the_fanout_opt_in_only() {
+        assert_eq!(CAP_CONDITION_RESUME, "runtime.condition_resume.v1");
+        assert!(valid_capability_name(CAP_CONDITION_RESUME));
+        let mut ordinary = ClaimCommandRequestV1 {
+            fanout_interrupt_decisions: true,
+            ..ClaimCommandRequestV1::default()
+        };
+        sync_worker_capabilities(&mut ordinary);
+        assert!(
+            ordinary
+                .worker_capabilities
+                .iter()
+                .any(|capability| capability == CAP_CONDITION_RESUME)
+        );
+        let mut recovery = ClaimCommandRequestV1 {
+            fanout_interrupt_decisions: false,
+            node_recovery: true,
+            ..ClaimCommandRequestV1::default()
+        };
+        sync_worker_capabilities(&mut recovery);
+        assert!(
+            !recovery
+                .worker_capabilities
+                .iter()
+                .any(|capability| capability == CAP_CONDITION_RESUME)
+        );
+        // Sorted, so both wire forms stay identical.
+        let mut sorted = ordinary.worker_capabilities.clone();
+        sorted.sort();
+        assert_eq!(ordinary.worker_capabilities, sorted);
     }
 
     fn fixture_vector(name: &str) -> Vec<u8> {

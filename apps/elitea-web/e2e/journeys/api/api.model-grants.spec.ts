@@ -59,6 +59,7 @@ import {
   resolvePublishAuthorProjectId,
 } from '../../fixtures/api';
 import { STORAGE_STATE } from '../../../playwright.config';
+import { API_REASON_HEADERS } from '../../fixtures/dangerousAction';
 
 import type { APIRequestContext, APIResponse } from '@playwright/test';
 
@@ -102,6 +103,7 @@ async function createPlatformProvider(
   title: string,
 ): Promise<void> {
   const response = await request.post(PROVIDERS_URL, {
+    headers: API_REASON_HEADERS,
     data: {
       elitea_title: title,
       type: 'open_ai',
@@ -201,7 +203,7 @@ async function deletePlatformRow(
   id: number | undefined,
 ): Promise<void> {
   if (id === undefined || Number.isNaN(id)) return;
-  await request.delete(`${url}/${String(id)}`);
+  await request.delete(`${url}/${String(id)}`, { headers: API_REASON_HEADERS });
 }
 
 /** The provider row's id, so the cleanup can address it. */

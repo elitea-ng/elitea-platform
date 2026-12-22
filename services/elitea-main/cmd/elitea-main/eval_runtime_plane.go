@@ -3,9 +3,12 @@ package main
 import (
 	"context"
 	"log/slog"
+	"slices"
 	"strconv"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/guardrailoutcome"
 
 	agentexecutionapi "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/agentexecution"
 	v2evaluation "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/evaluation"
@@ -72,20 +75,25 @@ type guardrailCounts struct{ steps *dbrepos.RunSteps }
 
 const maxGuardrailVerdictsPerCase = 1000
 
-func (g guardrailCounts) GuardrailOutcomes(ctx context.Context, projectID int64, runID string) (map[string]int, bool, error) {
+func (g guardrailCounts) ReadGuardrails(ctx context.Context, projectID int64, runID string) (v2evaluation.GuardrailReading, error) {
 	verdicts, err := g.steps.GuardrailVerdicts(ctx, projectID, runID, maxGuardrailVerdictsPerCase+1)
 	if err != nil {
-		return nil, false, err
+		return v2evaluation.GuardrailReading{}, err
 	}
-	truncated := len(verdicts) > maxGuardrailVerdictsPerCase
-	if truncated {
+	reading := v2evaluation.GuardrailReading{Truncated: len(verdicts) > maxGuardrailVerdictsPerCase}
+	if reading.Truncated {
 		verdicts = verdicts[:maxGuardrailVerdictsPerCase]
 	}
-	counts := make(map[string]int, len(verdicts))
+	reading.Outcomes = make(map[string]int, len(verdicts))
+	refusing := guardrailoutcome.RefusalOutcomes()
 	for _, verdict := range verdicts {
-		counts[verdict.Outcome]++
+		reading.Outcomes[verdict.Outcome]++
+		// Oldest first, so the last refusing verdict is the latest.
+		if slices.Contains(refusing, verdict.Outcome) {
+			reading.LastRefusalStage = verdict.Stage
+		}
 	}
-	return counts, truncated, nil
+	return reading, nil
 }
 
 // evidencePermission answers whether the author of an evaluation run holds

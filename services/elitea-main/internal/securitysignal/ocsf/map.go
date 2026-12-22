@@ -354,6 +354,19 @@ func fill(out *Event, class int, e auditexport.Event) bool {
 		if s.Type == securitysignal.TypeAdminLocalSignin {
 			out.StatusID = statusSuccess
 		}
+	case ClassAuthorizeSession:
+		// The person who authorized the client, and the scopes they gave it
+		// as the privileges (just_one of privileges and group in the class).
+		// Without a person or a scope it is a Detection Finding.
+		user := personActor(e.Actor)
+		scopes := labelValues(s.Labels, securitysignal.LabelScope)
+		if user == nil || len(scopes) == 0 {
+			return false
+		}
+		setClass(out, class, 1, "") // Assign Privileges
+		out.User = user
+		out.Privileges = scopes
+		out.StatusID = statusSuccess
 	case ClassUserAccessManagement:
 		roles := labelValues(s.Labels, securitysignal.LabelRole)
 		if e.Target == nil || e.Target.Type != "user" || e.Target.ID == "" || len(roles) == 0 {
@@ -393,7 +406,12 @@ func fill(out *Event, class int, e auditexport.Event) bool {
 		if user == nil || s.API == "" || endpoint == nil {
 			return false
 		}
-		setClass(out, class, activityOther, "Refuse")
+		activityName, status := "Refuse", statusFailure
+		if s.Disposition == string(securitysignal.DispositionObserved) {
+			// A step the platform let through (a critical apply).
+			activityName, status = "Apply", statusSuccess
+		}
+		setClass(out, class, activityOther, activityName)
 		out.Actor = &Actor{User: user}
 		out.API = &API{Operation: s.API}
 		out.SrcEndpoint = endpoint
@@ -403,7 +421,7 @@ func fill(out *Event, class int, e auditexport.Event) bool {
 			}
 			out.Unmapped["src_endpoint"] = map[string]any{"prefix": endpoint.prefix}
 		}
-		out.StatusID = statusFailure
+		out.StatusID = status
 	case ClassNetworkActivity:
 		// The refused destination and the workload that dialled. A refusal
 		// that named no destination (an invalid run token before any host

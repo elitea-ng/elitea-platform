@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"github.com/elitea-ng/elitea-platform/libs/go/vaultkey"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agenticadmin"
 	browserapi "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/browserauth"
 	v2branding "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/branding"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/brandpackage"
@@ -447,6 +448,10 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 	// before the pool closes (defers run in reverse order).
 	defer registerMainPoolMetrics(pool)()
 	enableProvisionalGrants(ctx, pool, logger)
+	// Agentic administration (ADR-0064 section 9): the section is read on
+	// every call and is off until a global administrator turns it on; the
+	// boot flag forces it off whatever the section says.
+	agenticadmin.WirePool(pool, os.LookupEnv, logger)
 	// The security signal keys (ADR-0058 E0.14a): read again on a timer, and
 	// a dropped episode raised while the deployment key is missing. Deferred
 	// after pool.Close, so it is stopped and joined before the pool closes.
@@ -1334,6 +1339,14 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 	// record and the posture check read them. An identity provider enabled
 	// in the database is read per request.
 	adminaccess.SetSignInPlanes(signInPlanesAtBoot(oidcCfg, oidcSessionHandler != nil, formGraph))
+	// The failing `no_emergency_path` check, once, at start (ADR-0059 R2.14b):
+	// the log only, never a reason to stop, so the deployment can still boot
+	// and have a sealed credential issued.
+	if pool != nil {
+		logEmergencyPathAtStart(ctx, pool, adminaccess.PostureSources{
+			BreakGlass: breakGlassPostureSources(os.Getenv, scimClientAddresses.Configured()),
+		}, logger)
+	}
 
 	// A deployment where nobody can sign in through a browser is legal (an
 	// API-only install), but it is never what a first install meant.
@@ -2595,6 +2608,7 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 	var pipelineTriggers *v2pipelinetriggers.Handler
 	var currentNodeRecovery http.Handler
 	var currentExecutionInterrupts http.Handler
+	var currentExternalWaits http.Handler
 	var currentAgentCancel http.Handler
 	var currentAgentSteering http.Handler
 	var currentApplicationTask http.Handler
@@ -2904,6 +2918,10 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 			// through the SAME use case as chat, MCP and the support widget —
 			// see internal/api/v2/pipelinetriggers for why there is one
 			// admission path and not four.
+			pipelineRecheck, recheckErr := pipelineExternalConditionRecheck(pool)
+			if recheckErr != nil {
+				return recheckErr
+			}
 			pipelineTriggers = v2pipelinetriggers.NewPlatformHandler(
 				pool,
 				publicRoutes.AgentStart,
@@ -2915,6 +2933,7 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 				pipelineRunsRepo,
 				v2pipelinetriggers.WithGovernedRuns(governedTriggers.Runs),
 				pipelineThreadRuns(workspaceHandoff.Continuer),
+				pipelineRecheck,
 			)
 			// The schedule TICK. It rides elitea-main's platform scheduler —
 			// the same framework `index.schedule.scan.v1` uses — so the clock,
@@ -3027,6 +3046,12 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		}
 		if publicRoutes.ExecutionInterrupts != nil {
 			currentExecutionInterrupts, err = agentexecutionapi.NewCurrentExecutionInterruptRoute(publicRoutes.ExecutionInterrupts, apiGroupAuth, legacyrbac.NewPostgresResolver(pool))
+			if err != nil {
+				return err
+			}
+		}
+		if publicRoutes.ExternalWaits != nil {
+			currentExternalWaits, err = agentexecutionapi.NewCurrentExternalWaitRoute(publicRoutes.ExternalWaits, apiGroupAuth, legacyrbac.NewPostgresResolver(pool))
 			if err != nil {
 				return err
 			}
@@ -3783,6 +3808,7 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		GovernedProviderToolkits:       governedToolkits,
 		CurrentNodeRecovery:            currentNodeRecovery,
 		CurrentExecutionInterrupts:     currentExecutionInterrupts,
+		CurrentExternalWaits:           currentExternalWaits,
 		CurrentApplicationTask:         currentApplicationTask,
 		CurrentIndexCancel:             currentIndexCancel,
 		CurrentIndexMeta:               currentIndexMeta,

@@ -289,6 +289,14 @@ func (h *Handler) Trigger(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// THE WEBHOOK ACCELERATOR (recheck.go) starts no run: it only moves the
+	// next poll of a waiting target. It returns before the mandate, the
+	// variables and the run admission below.
+	if trigger.TargetKind == TargetKindExternalConditionRecheck {
+		h.handleRecheck(w, r, schema, projectID, trigger, raw, event, record)
+		return
+	}
+
 	// `variables` re-value the agent's instructions, so they are read only
 	// for a trigger that opts in (controls.go). Ignored otherwise, and the
 	// audit row says so.

@@ -6,6 +6,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/rustonly"
 )
 
 // The embedded copy is the shared contract, byte for byte.
@@ -39,17 +41,43 @@ func TestDisclosureNamesExternalSendToolsAndTheirArguments(t *testing.T) {
 	if err := json.Unmarshal(raw, &snapshot); err != nil {
 		t.Fatal(err)
 	}
+	// The catalogue also serves tools that the frozen snapshot lacks, from the
+	// Rust-only document: `types` adds tools of an SDK type and `overrides`
+	// replaces the SDK schema of a tool, as the served catalogue merges them.
+	type argsSchema struct {
+		Properties map[string]json.RawMessage `json:"properties"`
+	}
+	var rustOnly struct {
+		Types     map[string]map[string]argsSchema `json:"types"`
+		Overrides map[string]map[string]argsSchema `json:"overrides"`
+	}
+	if err := json.Unmarshal(rustonly.JSON, &rustOnly); err != nil {
+		t.Fatal(err)
+	}
+	// schemasOf is every schema the catalogue serves for toolkit.tool.
+	schemasOf := func(toolkit, tool string) []argsSchema {
+		var schemas []argsSchema
+		for _, catalogue := range snapshot.Entries {
+			if schema, ok := catalogue.ArgsSchemas[tool]; ok && CanonicalKey(catalogue.Type) == CanonicalKey(toolkit) {
+				schemas = append(schemas, argsSchema{Properties: schema.Properties})
+			}
+		}
+		for _, section := range []map[string]map[string]argsSchema{rustOnly.Types, rustOnly.Overrides} {
+			for toolkitType, byTool := range section {
+				if schema, ok := byTool[tool]; ok && CanonicalKey(toolkitType) == CanonicalKey(toolkit) {
+					schemas = append(schemas, schema)
+				}
+			}
+		}
+		return schemas
+	}
 	for toolkit, tools := range document.Toolkits {
 		for tool, entry := range tools {
 			if got := Of(toolkit, tool); got != ExternalSend && got != Write {
 				t.Errorf("%s.%s is %q, not external_send or write", toolkit, tool, got)
 			}
 			found := false
-			for _, catalogue := range snapshot.Entries {
-				schema, ok := catalogue.ArgsSchemas[tool]
-				if CanonicalKey(catalogue.Type) != CanonicalKey(toolkit) || !ok {
-					continue
-				}
+			for _, schema := range schemasOf(toolkit, tool) {
 				found = true
 				for _, path := range entry.TextParameters {
 					top, _, _ := strings.Cut(path, "[].")

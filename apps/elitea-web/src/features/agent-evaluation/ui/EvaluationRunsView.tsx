@@ -17,17 +17,20 @@ import CircularProgress from '@mui/material/CircularProgress';
 import Typography from '@mui/material/Typography';
 import type { SxProps, Theme } from '@mui/material/styles';
 
-import type { EvalRun, EvalSuite } from '@/shared/api/generated/model';
+import type { EvalSuite } from '@/shared/api/generated/model';
 import { t } from '@/shared/i18n';
 import { BaseBtn } from '@/shared/ui/BaseBtn';
 
+import { splitByScorability } from '../lib/dimensionScoring';
 import { useEvalDimensions } from '../model/useEvalDimensions';
 import { isRunTerminal, useEvalDatasets, useEvalRunMutations, useEvalRuns } from '../model/useEvalRuns';
 import { useEvalSuites } from '../model/useEvalSuites';
 import { useEvaluationPermissions } from '../model/useEvaluationPermissions';
 import { EvaluationStatus } from './EvaluationStatus';
+import { RunLimitNotes, RunTriggerBadge } from './RunProvenance';
 import { RunScorecard } from './RunScorecard';
 import { RunSuitesPanel } from './RunSuitesPanel';
+import { UnscoredDimensionsNote } from './UnscoredDimensionsNote';
 import { RunStartForm } from './RunStartForm';
 
 const rootSx: SxProps<Theme> = { display: 'flex', flexDirection: 'column', gap: '0.5rem' };
@@ -57,19 +60,6 @@ function RunLimitsToggle(props: {
   );
 }
 
-/** Says which run limit a run reached, whether it stopped or only reported it. */
-function RunLimitNote(props: { readonly run: EvalRun }): ReactNode {
-  const { run } = props;
-  if (run.limit_reached === undefined || run.limit_reached === '') return null;
-  return (
-    <Typography variant="bodySmall" color="warning.main" data-testid={`evaluation-run-limit-${run.id}`}>
-      {run.limit_reached === 'cost'
-        ? t('features.agentEvaluation.runs.costLimitReached', 'Cost limit reached')
-        : t('features.agentEvaluation.runs.tokenLimitReached', 'Token limit reached')}
-    </Typography>
-  );
-}
-
 export interface EvaluationRunsViewProps {
   readonly projectId: string | undefined;
   readonly applicationId: number | undefined;
@@ -89,13 +79,10 @@ export function EvaluationRunsView(props: EvaluationRunsViewProps): ReactNode {
   const mutations = useEvalRunMutations(projectId);
 
   // The `ai` and `human` engines can be scored by this release. Offering a
-  // `code` one would produce a 501 the person could not have predicted from
-  // the form.
-  const runnableDimensions = useMemo(
-    () =>
-      (dimensionsQuery.data ?? []).filter(
-        (dimension) => dimension.allowed_engines.includes('ai') || dimension.allowed_engines.includes('human'),
-      ),
+  // `code`-only dimension would produce a 501 the person could not have
+  // predicted from the form, so it is left out AND named, with the reason.
+  const { runnable: runnableDimensions, unscored: unscoredDimensions } = useMemo(
+    () => splitByScorability(dimensionsQuery.data),
     [dimensionsQuery.data],
   );
 
@@ -117,16 +104,21 @@ export function EvaluationRunsView(props: EvaluationRunsViewProps): ReactNode {
       <Typography variant="labelMedium">{t('features.agentEvaluation.runs.title', 'Runs')}</Typography>
 
       {permissions.canStartRuns && (
-        <RunStartForm
-          datasets={datasetsQuery.data ?? []}
-          dimensions={runnableDimensions}
-          suites={suitesQuery.data ?? []}
-          applicationId={applicationId}
-          applicationVersionId={applicationVersionId}
-          isStarting={mutations.start.isPending}
-          error={mutations.start.error}
-          onStart={(input) => mutations.start.mutate(input)}
-        />
+        <>
+          <RunStartForm
+            projectId={projectId}
+            runs={runsQuery.data}
+            datasets={datasetsQuery.data ?? []}
+            dimensions={runnableDimensions}
+            suites={suitesQuery.data ?? []}
+            applicationId={applicationId}
+            applicationVersionId={applicationVersionId}
+            isStarting={mutations.start.isPending}
+            error={mutations.start.error}
+            onStart={(input) => mutations.start.mutate(input)}
+          />
+          <UnscoredDimensionsNote dimensions={unscoredDimensions} />
+        </>
       )}
 
       <RunLimitsToggle
@@ -169,7 +161,8 @@ export function EvaluationRunsView(props: EvaluationRunsViewProps): ReactNode {
               ? t('features.agentEvaluation.runs.noScore', 'No score')
               : t('features.agentEvaluation.runs.score', 'Score {{score}}', { score: run.headline_score })}
           </Typography>
-          <RunLimitNote run={run} />
+          <RunTriggerBadge run={run} />
+          <RunLimitNotes run={run} />
           {run.error !== undefined && run.error !== '' && (
             <Typography role="alert" variant="bodySmall" color="error">
               {run.error}

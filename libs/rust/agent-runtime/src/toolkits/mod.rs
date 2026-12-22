@@ -117,6 +117,8 @@ mod github_listing_tests;
 #[cfg(test)]
 mod github_tests;
 #[cfg(test)]
+mod github_wait_tests;
+#[cfg(test)]
 mod github_writes_tests;
 #[cfg(test)]
 mod gitlab_org_tests;
@@ -266,6 +268,9 @@ pub use families::data_analysis::sandbox_tool::{
 pub use families::data_analysis::tools::{
     AnalysisGate, AttachmentBucketError, AttachmentBucketResolver, DataAnalysisAuthority,
     DataAnalysisToolsetError, FileStager, build_data_analysis_toolset, close_analysis_gate,
+};
+pub use families::github::external_wait::{
+    AdmittedWait, ExternalWaitAuthority, ExternalWaitState, ONE_WAIT_PER_RESPONSE, WAIT_FOR_CI,
 };
 pub use families::imagegen::{
     IMAGE_GENERATION_TOOL, ImageArtifactBucket, ImageBucketError, ImageFamily,

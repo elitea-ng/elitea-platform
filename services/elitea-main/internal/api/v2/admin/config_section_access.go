@@ -1,45 +1,29 @@
 package admin
 
-// Who may open a Configuration section (ADR-0059 decision 2, story R0.5).
+// Who may open a Configuration section (ADR-0059 decision 2, story R0.5; the
+// legacy path ended with the sunset removal, R4.7).
 //
-// # Two paths
+// A request passes on the section's NARROW permission alone: its narrow read
+// permission (a GET) or its write permission (a PUT). A write permission also
+// reads: a section its holder may save is a section its holder may see.
 //
-// Before this story a section was gated twice: the route on `runtime.plugins`
-// and the section, in the handler, on its own `required_permission`. A caller
-// needed both, so no narrow role could edit one section. Now a request passes
-// on one of two paths:
-//
-//   - the NARROW path: the section's narrow read permission (a GET) or write
-//     permission (a PUT) alone. A write permission also reads: a section
-//     its holder may save is a section its holder may see;
-//   - the LEGACY path, unchanged: `runtime.plugins` AND the section's
-//     `required_permission`, for both verbs.
-//
-// A section declares its console area and its pair in an `access` value next
-// to `required_permission`. The agent governance sections declare
-// `agents.governance.view` and `.manage` (R0.15). `required_permission` stays
-// in the JSON the web reads until R3.7 stops using it.
+// A section declares its console area and its pair in an `access` value. The
+// agent governance sections declare `agents.governance.view` and `.manage`
+// (R0.15). Until the removal a request also passed on the legacy path, the
+// retired runtime.plugins together with the section's own required
+// permission; that path and the `required_permission` of the sections that
+// named a retired name are gone.
 //
 // # The route gate is computed from the declarations
 //
-// The three Configuration routes admit `runtime.plugins` or ANY narrow name a
-// section declares (configurationRoutePermissions), and the handler then
-// decides per section. The list is read from the sections, not kept by hand,
-// so a new section's permission cannot be forgotten at the route. That is
-// also why the gate is a method here rather than a middleware call in
-// router.go with literal arguments: a computed argument list is one the
-// source-reading grant test cannot resolve. The names it admits are held to
-// the registry by TestEverySectionDeclaresAnAreaAndARegisteredPair.
-//
-// # One resolution per question
-//
-// The legacy section check (hasAdministrationPermission), the
-// `runtime.plugins` half of the legacy path (holdsRuntimePlugins) and the
-// narrow check (holdsNarrowSectionPermission) each resolve the caller's set
-// themselves. internal/api/adminsurface learns what a check accepts by
-// probing each resolution in turn, so each question has to be its own
-// resolution, asked from its own function, for the surface to name the
-// section's legacy permission as the one the legacy check accepts.
+// The three Configuration routes admit ANY narrow name a section declares
+// (configurationRoutePermissions), and the handler then decides per section.
+// The list is read from the sections, not kept by hand, so a new section's
+// permission cannot be forgotten at the route. That is also why the gate is a
+// method here rather than a middleware call in router.go with literal
+// arguments: a computed argument list is one the source-reading grant test
+// cannot resolve. The names it admits are held to the registry by
+// TestEverySectionDeclaresAnAreaAndARegisteredPair.
 
 import (
 	"net/http"
@@ -62,9 +46,6 @@ type sectionAccess struct {
 	// single permission names it for both halves.
 	Read  string `json:"read_permission,omitempty"`
 	Write string `json:"write_permission,omitempty"`
-	// LegacyOnly is true for a section with no narrow path yet; Read and
-	// Write are then empty.
-	LegacyOnly bool `json:"legacy_only,omitempty"`
 }
 
 // narrowAccess declares a read and a write permission.
@@ -82,12 +63,6 @@ func singleAccess(area adminaccess.Area, permission string) sectionAccess {
 // platform.config.view and platform.config.manage.
 func platformConfigAccess(area adminaccess.Area) sectionAccess {
 	return narrowAccess(area, adminaccess.PlatformConfigView, adminaccess.PlatformConfigManage)
-}
-
-// legacyOnlyAccess declares a section with no narrow path: only
-// runtime.plugins and its required_permission open it.
-func legacyOnlyAccess(area adminaccess.Area) sectionAccess {
-	return sectionAccess{Area: area, LegacyOnly: true}
 }
 
 // agentGovernanceAccess declares an agent governance section: the pair of
@@ -110,13 +85,12 @@ var (
 )
 
 // narrowPermissions answers the narrow names that admit a verb: the write
-// permission for a write, either half for a read. Nil for a legacy-only
-// section, and nil for an incomplete declaration (no area, or half a pair, or
-// none: a section that forgot its `access`), so an omission fails closed to
-// the legacy path rather than admitting an empty name. The registry test
-// fails on such a section.
+// permission for a write, either half for a read. Nil for an incomplete
+// declaration (no area, or half a pair, or none: a section that forgot its
+// `access`), so an omission fails closed and admits no one rather than
+// admitting an empty name. The registry test fails on such a section.
 func (a sectionAccess) narrowPermissions(write bool) []string {
-	if a.LegacyOnly || a.Area == "" || a.Read == "" || a.Write == "" {
+	if a.Area == "" || a.Read == "" || a.Write == "" {
 		return nil
 	}
 	if write {
@@ -141,15 +115,14 @@ func configurationSections() []configSection {
 func newConfigSection(raw map[string]any) configSection {
 	id, _ := raw["id"].(string)
 	fields, _ := raw["fields"].([]map[string]any)
-	legacy, _ := raw["required_permission"].(string)
 	access, _ := raw[sectionAccessKey].(sectionAccess)
-	return configSection{id: id, fields: fields, raw: raw, legacyPermission: legacy, access: access}
+	return configSection{id: id, fields: fields, raw: raw, access: access}
 }
 
 // configurationRoutePermissions answers the names the three Configuration
-// routes admit: runtime.plugins and every narrow name a section declares.
+// routes admit: every narrow name a section declares.
 func configurationRoutePermissions() []string {
-	names := []string{adminaccess.RuntimePlugins}
+	var names []string
 	for _, section := range configurationSections() {
 		for _, name := range section.access.narrowPermissions(false) {
 			if !slices.Contains(names, name) {
@@ -160,23 +133,18 @@ func configurationRoutePermissions() []string {
 	return names
 }
 
-// readableBy reports whether a caller holding held may read the section:
-// on the legacy path or on the narrow one.
+// readableBy reports whether a caller holding held may read the section.
 func (s configSection) readableBy(held []string) bool {
 	return s.openTo(held, false)
 }
 
 // writableBy reports whether a caller holding held may save the section: on
-// the legacy path, which opens both verbs, or on the narrow write permission.
+// the narrow write permission.
 func (s configSection) writableBy(held []string) bool {
 	return s.openTo(held, true)
 }
 
 func (s configSection) openTo(held []string, write bool) bool {
-	if slices.Contains(held, adminaccess.RuntimePlugins) &&
-		(s.legacyPermission == "" || slices.Contains(held, s.legacyPermission)) {
-		return true
-	}
 	return slices.ContainsFunc(s.access.narrowPermissions(write), func(name string) bool {
 		return slices.Contains(held, name)
 	})
@@ -200,7 +168,7 @@ func (s configSection) levelFor(held []string) string {
 }
 
 // RequireConfigurationAccess is the route gate of the three Configuration
-// routes: runtime.plugins or any narrow section name. It fails closed when no
+// routes: any narrow section name. It fails closed when no
 // resolver is wired.
 func (h *Handler) RequireConfigurationAccess(next http.Handler) http.Handler {
 	admitted := configurationRoutePermissions()
@@ -214,46 +182,13 @@ func (h *Handler) RequireConfigurationAccess(next http.Handler) http.Handler {
 	})
 }
 
-// authorizeSection decides one request for one section: the legacy path
-// first, then the narrow one.
+// authorizeSection decides one request for one section: the narrow path.
 func (h *Handler) authorizeSection(r *http.Request, section configSection, write bool) bool {
-	if h.legacySectionAccess(r, section) {
-		return true
-	}
 	return h.holdsNarrowSectionPermission(r, section.access.narrowPermissions(write))
 }
 
-// legacySectionAccess is the legacy path: the section's required_permission
-// and runtime.plugins.
-func (h *Handler) legacySectionAccess(r *http.Request, section configSection) bool {
-	if section.legacyPermission != "" && !h.hasAdministrationPermission(r, section.legacyPermission) {
-		return false
-	}
-	if section.legacyPermission == adminaccess.RuntimePlugins {
-		return true
-	}
-	return h.holdsRuntimePlugins(r)
-}
-
-// holdsRuntimePlugins is the runtime.plugins half of the legacy path, which
-// the route gate no longer guarantees.
-func (h *Handler) holdsRuntimePlugins(r *http.Request) bool {
-	if h.resolver == nil {
-		return false
-	}
-	principal, ok := auth.UserFromContext(r.Context())
-	if !ok {
-		return false
-	}
-	resolution, err := h.resolver.ResolvePermissions(r.Context(), principal, auth.PermissionModeAdministration, "")
-	if err != nil {
-		return false
-	}
-	return slices.Contains(resolution.Permissions, adminaccess.RuntimePlugins)
-}
-
 // holdsNarrowSectionPermission is the narrow path: any of names alone. No
-// name (a legacy-only section) is a refusal.
+// name (an incomplete declaration) is a refusal.
 func (h *Handler) holdsNarrowSectionPermission(r *http.Request, names []string) bool {
 	if len(names) == 0 || h.resolver == nil {
 		return false

@@ -110,6 +110,28 @@ rule elitea_access_admin_role_changed {
     $e
 }
 
+rule elitea_access_agent_admin_client_authorized {
+  meta:
+    description = "A person authorized a new administration MCP client"
+    severity = "High"
+  events:
+    $e.metadata.product_name = "Elitea"
+    $e.security_result.rule_name = "access.agent_admin_client_authorized"
+  condition:
+    $e
+}
+
+rule elitea_access_agent_admin_critical_applied {
+  meta:
+    description = "A critical administration plan was applied from a client"
+    severity = "High"
+  events:
+    $e.metadata.product_name = "Elitea"
+    $e.security_result.rule_name = "access.agent_admin_critical_applied"
+  condition:
+    $e
+}
+
 rule elitea_access_break_glass_activated {
   meta:
     description = "Break-glass elevation started"

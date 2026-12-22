@@ -429,6 +429,9 @@ FOR UPDATE`,
 	return state, nil
 }
 
+// lockNodeEventAuthority locks the run of a progress frame. A frame that raises
+// a card locks the answer next, so the job lock has the mode that
+// lockOutputInboxAuthority explains.
 func lockNodeEventAuthority(ctx context.Context, tx sqlExecutor, frame outputapp.NodeEventFrame, resourceProjectID, projectionProjectID int64) (bool, error) {
 	var claimID string
 	err := tx.QueryRow(ctx, `
@@ -460,7 +463,7 @@ WHERE c.execution_id = $1
   AND c.lease_expires_at > clock_timestamp()
   AND o.retired_at IS NULL
   AND o.authority_granted_at IS NOT NULL
-FOR UPDATE OF j, o, c`,
+FOR NO KEY UPDATE OF j FOR UPDATE OF o, c`,
 		frame.Fence.ExecutionID,
 		int64(frame.Fence.Generation),
 		frame.TenantID,

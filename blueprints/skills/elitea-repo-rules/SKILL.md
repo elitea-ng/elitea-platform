@@ -54,6 +54,13 @@ These rules condense the repository's `AGENTS.md` and `docs/contributing/ci.md`,
   - colours from `theme.vars.palette.role.*`, spacing from `theme.spacing(n)`.
 - A change to a screen that `apps/elitea-mobile` also has needs the same change there.
 
+## Finding code
+
+- The graph from an `inventory_search` toolkit describes the commit it was indexed at, not your branch. Call `get_index_status` first and note the commit.
+- Find that commit in the `get_commits` history of the base of the pull request, or of `main`, and read more pages if it is not on the first. If it is not there, or commits that touch your area come after it, the graph is behind: trust a GitHub read of your ref over any graph answer.
+- A graph hit is a lead, not a fact. Read the file on your ref with the GitHub tools before you edit it, cite it or call a symbol unused. Call sites found by name can be wrong.
+- If `get_index_status` says no sources are indexed, or a call fails or answers with nothing, treat the toolkit as not connected. An empty graph answer is never proof that a symbol is unused. Use the GitHub read tools and say in your report that you did not use the graph.
+
 ## Sources
 
 - `AGENTS.md`: Architecture boundaries, Working agreements, Language, Delivery.

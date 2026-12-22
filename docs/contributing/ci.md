@@ -418,6 +418,10 @@ A change to `ci.yml`, to `tier-paths.json` or to the gate scripts runs every job
   exact hit never saves, so the desktop host's key moved to `prefix-key: v1-rust` (the package dry run reads the
   same) to get a trimmed entry written; the worker's key changed with its debug-info setting.
 
+  The Pi extension's lockfile (`extensions/pi-elitea/package-lock.json`, `ci-pi-elitea.yml`) has its own small npm
+  entry, restored by its exact key only (about the docs lockfile's size, 0.1 to 0.2 GiB; the budget estimates 0.2 until the
+  nightly measures it).
+
   The npm cache is Linux only. On macOS the web lockfile's entry was a second copy, 0.19 GiB, so the macOS jobs
   fetch from the registry, as the Windows jobs already did.
 
@@ -543,6 +547,7 @@ These jobs are routed (when `ENG_RUNNER` is on, on our own pull requests):
 | `ci-handoff-loadgate.yml` | `loadgate` |
 | `ci-governed-conformance.yml` | `unit` |
 | `ci-docs.yml`, `ci-mobile.yml` | `docs`, `check` |
+| `ci-pi-elitea.yml` | `pi-elitea` |
 | `ci-build-once.yml` | `model-path-changes` |
 | `image-matrix.yml` | `gate-selftest`, `issue-script` |
 | `no-binaries.yml` | `repo-gates`, `history-gates` |

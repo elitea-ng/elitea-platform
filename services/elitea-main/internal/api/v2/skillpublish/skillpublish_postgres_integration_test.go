@@ -22,6 +22,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -355,6 +356,74 @@ func TestPublishRefusesValidationFailureAndWritesNothing(t *testing.T) {
 	}
 	if count := countRows(t, pool, `SELECT COUNT(*) FROM p_2.skill_versions WHERE skill_id = $1`, skillID); count != 1 {
 		t.Errorf("source versions after a refused publish = %d, want 1 (no snapshot written)", count)
+	}
+}
+
+// TestPublishRefusesASecretInInstructions — issue 4240: the server, not only
+// the dialog, refuses a skill whose instructions carry a key, whether the caller
+// presents no token or asks validate first; nothing is written and the answer
+// never repeats the key.
+func TestPublishRefusesASecretInInstructions(t *testing.T) {
+	pool := newSkillPublishPool(t)
+	router := newRouter(skillpublish.NewHandler(pool))
+	const key = "sk-abcdefghijklmnopqrstuvwxyz012345"
+	skillID, versionID := seedSkill(t, pool, userSchema, "pr-reviewer",
+		"Reviews pull requests for style and correctness issues.",
+		"Review every pull request carefully and report findings. Use api_key: "+key+" when calling the service.",
+		[]string{"review"})
+	base := fmt.Sprintf("/elitea_core/publish_skill/prompt_lib/%s/%d/%d", userProject, skillID, versionID)
+
+	recorder := do(t, router, http.MethodPost, base, map[string]any{"version_name": "v1.0-initial"})
+	if recorder.Code != http.StatusBadRequest {
+		t.Fatalf("publish status = %d, want 400 (body %s)", recorder.Code, recorder.Body.String())
+	}
+	result, _ := decode(t, recorder)["validation_result"].(map[string]any)
+	if result == nil || result["status"] != "FAIL" {
+		t.Fatalf("refusal carries no FAIL validation_result: %s", recorder.Body.String())
+	}
+	if strings.Contains(recorder.Body.String(), key) {
+		t.Error("the refusal repeats the secret")
+	}
+
+	validate := do(t, router, http.MethodPost,
+		fmt.Sprintf("/elitea_core/publish_skill_validate/prompt_lib/%s/%d/%d", userProject, skillID, versionID),
+		map[string]any{"version_name": "v1.0-initial"})
+	if validate.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("validate status = %d, want 422 (body %s)", validate.Code, validate.Body.String())
+	}
+	if token, _ := decode(t, validate)["validation_token"].(string); token != "" {
+		t.Error("a FAIL validation minted a token")
+	}
+	if count := countRows(t, pool, `SELECT COUNT(*) FROM p_1.skills`); count != 0 {
+		t.Errorf("public skills rows after a refused publish = %d, want 0", count)
+	}
+}
+
+// TestPublishRefusesATokenMintedBeforeTheSecretBlocked — a token signs the
+// version and the content hash only, so one issued while a secret was a warning
+// still verifies; the publish call checks the secret again.
+func TestPublishRefusesATokenMintedBeforeTheSecretBlocked(t *testing.T) {
+	pool := newSkillPublishPool(t)
+	handler := skillpublish.NewHandler(pool)
+	router := newRouter(handler)
+	const key = "sk-abcdefghijklmnopqrstuvwxyz012345"
+	instructions := "Review every pull request carefully and report findings. Use api_key: " + key + " when calling the service."
+	skillID, versionID := seedSkill(t, pool, userSchema, "pr-reviewer",
+		"Reviews pull requests for style and correctness issues.", instructions, []string{"review"})
+	token := handler.IssueValidationTokenForTest(fmt.Sprint(versionID), "pr-reviewer",
+		"Reviews pull requests for style and correctness issues.", instructions)
+
+	recorder := do(t, router, http.MethodPost,
+		fmt.Sprintf("/elitea_core/publish_skill/prompt_lib/%s/%d/%d", userProject, skillID, versionID),
+		map[string]any{"version_name": "v1.0-initial", "validation_token": token})
+	if recorder.Code != http.StatusBadRequest || refusalField(t, recorder) == "" {
+		t.Fatalf("publish with an old token: status %d body %s, want a 400 refusal", recorder.Code, recorder.Body.String())
+	}
+	if strings.Contains(recorder.Body.String(), key) {
+		t.Error("the refusal repeats the secret")
+	}
+	if count := countRows(t, pool, `SELECT COUNT(*) FROM p_1.skills`); count != 0 {
+		t.Errorf("public skills rows = %d, want 0", count)
 	}
 }
 

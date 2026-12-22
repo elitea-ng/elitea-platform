@@ -90,7 +90,11 @@ beforeEach(() => {
   );
 });
 
-afterEach(() => resetGeneratedClient());
+afterEach(() => {
+  resetGeneratedClient();
+  // The list keeps its filters and page in the address: do not leak them into the next test.
+  window.history.replaceState(null, '', '/');
+});
 
 describe('AdminConnectorRequests', () => {
   it('lists the submitted requests with what an approver judges', async () => {

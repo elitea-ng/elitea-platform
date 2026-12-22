@@ -45,9 +45,11 @@ import * as zod from "zod";
 export const ReasonRefusal = zod.object({
   error: zod.string(),
   code: zod
-    .enum(["reason_invalid"])
+    .enum(["reason_invalid", "reason_required"])
     .optional()
-    .describe("reason_invalid when the reason is what the server refused."),
+    .describe(
+      "reason_required when a dangerous action carries no reason code; reason_invalid when the reason is what the server refused.",
+    ),
 });
 
 export type ReasonRefusal = zod.input<typeof ReasonRefusal>;

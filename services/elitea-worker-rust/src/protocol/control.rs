@@ -5297,6 +5297,7 @@ fn runtime_rejection(error: &RuntimeErrorV1) -> ControlSemanticError {
             | RuntimeErrorCodeV1::ModelAccessDenied
             | RuntimeErrorCodeV1::ModelBudgetExhausted
             | RuntimeErrorCodeV1::ModelRequestRejected
+            | RuntimeErrorCodeV1::ModelGuardrailBlocked
             | RuntimeErrorCodeV1::ModelResponseInvalid
             | RuntimeErrorCodeV1::ContextBudgetExceeded
             | RuntimeErrorCodeV1::ModelRequestTooLarge

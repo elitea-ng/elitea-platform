@@ -2150,3 +2150,97 @@ fn only_calls_that_may_not_rerun_are_journaled() {
         sensitive_catalog_for(&["double"], true).with_other_tool("fixture", "lookup", true);
     assert!(replay(&read_only).journaled_call_ids(&read_only).is_empty());
 }
+
+// ADR-0045 Amendment 1: `continue` is the one action of an external
+// condition, and only there.
+
+fn pending_wait_events(arguments: Value) -> Vec<Event> {
+    let mut events = pending_events(arguments);
+    events[0].llm_response.content = Some(Content {
+        role: "model".to_owned(),
+        parts: vec![Part::FunctionCall {
+            name: "wait_for_ci".to_owned(),
+            args: events[1]
+                .actions
+                .tool_confirmation
+                .as_ref()
+                .expect("confirmation")
+                .args
+                .clone(),
+            id: Some("call-1".to_owned()),
+            thought_signature: None,
+        }],
+    });
+    if let Some(request) = events[1].actions.tool_confirmation.as_mut() {
+        request.tool_name = "wait_for_ci".to_owned();
+    }
+    events[1].provider_metadata.insert(
+        super::external_wait::EXTERNAL_WAIT_METADATA_KEY.to_owned(),
+        json!({"wait_id": "0b6f0e0a-1d6e-4a55-9a59-5d5d4d2b6a10", "toolkit_name": "gh", "toolkit_id": 3})
+            .to_string(),
+    );
+    events
+}
+
+#[test]
+fn continue_is_refused_for_every_kind_but_an_external_condition() {
+    let arguments = json!({"pr_number": 7});
+    let result = json!({"status": "finished"}).to_string();
+    // A sensitive tool and a delegated authorization refuse it.
+    for events in [
+        pending_events(arguments.clone()),
+        pending_authorization_events(arguments.clone()),
+    ] {
+        let (interrupt_id, _) =
+            sensitive_call_identity("invocation-1", "call-1", "double", &arguments).unwrap();
+        let error =
+            DirectHitlDecision::from_payload(&direct_payload("continue", &result, &interrupt_id))
+                .unwrap()
+                .resolve(&session(events))
+                .err()
+                .expect("continue is refused");
+        assert_eq!(error.code(), DirectHitlErrorCode::StaleDecision);
+    }
+}
+
+#[test]
+fn an_external_condition_takes_continue_with_a_json_result_and_nothing_else() {
+    let arguments = json!({"pr_number": 7});
+    let (interrupt_id, _) =
+        sensitive_call_identity("invocation-1", "call-1", "wait_for_ci", &arguments).unwrap();
+    let result = json!({"status": "finished", "conclusion": "success"});
+    let resolved = DirectHitlDecision::from_payload(&direct_payload(
+        "continue",
+        &result.to_string(),
+        &interrupt_id,
+    ))
+    .unwrap()
+    .resolve(&session(pending_wait_events(arguments.clone())))
+    .expect("an external condition continues");
+    assert!(resolved.is_external_condition());
+    assert!(!resolved.approves_sensitive_call());
+    assert!(resolved.into_external_condition_replay().is_ok());
+    // The other actions do not decide it.
+    for action in ["approve", "reject"] {
+        let error = DirectHitlDecision::from_payload(&direct_payload(action, "", &interrupt_id))
+            .unwrap()
+            .resolve(&session(pending_wait_events(arguments.clone())))
+            .err()
+            .expect("refused");
+        assert_eq!(error.code(), DirectHitlErrorCode::StaleDecision, "{action}");
+    }
+    // A result that is not one JSON object is not an answer.
+    let resolved =
+        DirectHitlDecision::from_payload(&direct_payload("continue", "not json", &interrupt_id))
+            .unwrap()
+            .resolve(&session(pending_wait_events(arguments)))
+            .expect("resolved");
+    assert_eq!(
+        resolved
+            .into_external_condition_replay()
+            .err()
+            .expect("refused")
+            .code(),
+        DirectHitlErrorCode::InvalidInput
+    );
+}

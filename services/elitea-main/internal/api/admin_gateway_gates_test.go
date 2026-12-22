@@ -2,7 +2,7 @@ package api
 
 // The /admin/gateway routes of ADR-0059 R0.3: one group-wide
 // configuration.governance gate became one gate per sub-surface, each
-// accepting a narrow permission OR configuration.governance.
+// accepting a narrow permission; the retired name is refused.
 //
 // Every request goes through the production router (NewRouter), so the gate
 // under test is the one router.go composes, not a hand-mounted copy. The
@@ -11,11 +11,10 @@ package api
 //
 // Two kinds of proof live here:
 //
-//   - The gate tables (no database). The legacy holder's answers are pinned
-//     in testdata/admin_gateway_legacy.golden, captured on main before the
-//     split: a holder of configuration.governance sees no change. A narrow
-//     holder gets the legacy holder's answer on the routes of its name and the
-//     gate's 403 everywhere else.
+//   - The gate tables (no database). A holder of the retired
+//     configuration.governance is refused everywhere. A narrow holder gets the
+//     answer of a holder of every narrow name on the routes of its name and
+//     the gate's 403 everywhere else.
 //   - The database tables (ELITEA_TEST_DATABASE_URL). A read holder gets 200
 //     on every read and 403 on every write; an alerts manager saves the budget
 //     alerts.
@@ -25,7 +24,6 @@ import (
 	"fmt"
 	"net/http"
 	"os"
-	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -39,11 +37,9 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
 )
 
-const goldenAdminGatewayLegacy = "testdata/admin_gateway_legacy.golden"
-
 // gatewayGateRoute is one route under /admin/gateway. class is the class of
 // the permission its gate takes (read or write); narrow are the narrow names
-// its gate accepts beside configuration.governance.
+// its gate accepts.
 type gatewayGateRoute struct {
 	method, path, body string
 	class              string
@@ -131,41 +127,22 @@ func gatewayAnswers(t *testing.T, router http.Handler) string {
 	return b.String()
 }
 
-// TestGatewayRoutesAnswerTheLegacyHolderAsBefore pins every /admin/gateway
-// route's answer to a holder of configuration.governance alone. The file was
-// captured on main before the group gate was split; regenerate it with
-// UPDATE_GOLDEN=1 only for a change that means to alter what a legacy holder
-// sees.
-func TestGatewayRoutesAnswerTheLegacyHolderAsBefore(t *testing.T) {
-	got := gatewayAnswers(t, newPlatformGateRouter(t, adminaccess.ConfigurationGovernance))
-
-	if os.Getenv("UPDATE_GOLDEN") == "1" {
-		if err := os.MkdirAll(filepath.Dir(goldenAdminGatewayLegacy), 0o755); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(goldenAdminGatewayLegacy, []byte(got), 0o644); err != nil {
-			t.Fatal(err)
-		}
-	}
-	want, err := os.ReadFile(goldenAdminGatewayLegacy)
-	if err != nil {
-		t.Fatalf("read %s: %v (regenerate with UPDATE_GOLDEN=1)", goldenAdminGatewayLegacy, err)
-	}
-	if got != string(want) {
-		t.Errorf("a holder of configuration.governance gets different answers than before:\n got:\n%s\nwant:\n%s", got, want)
-	}
+// TestGatewayRoutesRefuseTheRetiredName: a holder of the retired
+// configuration.governance alone is refused on every /admin/gateway route.
+func TestGatewayRoutesRefuseTheRetiredName(t *testing.T) {
+	got := gatewayAnswers(t, newPlatformGateRouter(t, "configuration.governance"))
 	for _, line := range strings.Split(strings.TrimSpace(got), "\n") {
-		if strings.HasSuffix(line, "\t403") {
-			t.Errorf("%s: the legacy holder is refused", line)
+		if !strings.HasSuffix(line, "\t403") {
+			t.Errorf("%s: the retired name is admitted", line)
 		}
 	}
 }
 
 // TestGatewayRoutesAdmitTheirNarrowNameOnly: a holder of one narrow name gets
-// the legacy holder's answer on the routes of that name and the gate's 403 on
+// the answer of a holder of every narrow name on the routes of that name and the gate's 403 on
 // every other route. A holder of nothing is refused everywhere.
 func TestGatewayRoutesAdmitTheirNarrowNameOnly(t *testing.T) {
-	legacy := newPlatformGateRouter(t, adminaccess.ConfigurationGovernance)
+	admitted := newPlatformGateRouter(t, gatewayNarrowNames...)
 	for _, holder := range append([]string{""}, gatewayNarrowNames...) {
 		router := newPlatformGateRouter(t, holder)
 		for _, route := range gatewayGateRoutes {
@@ -176,9 +153,9 @@ func TestGatewayRoutesAdmitTheirNarrowNameOnly(t *testing.T) {
 				}
 				continue
 			}
-			want := servePlatformGate(t, legacy, route.method, route.path, route.body).Code
+			want := servePlatformGate(t, admitted, route.method, route.path, route.body).Code
 			if got != want || got == http.StatusForbidden {
-				t.Errorf("holder %q: %s %s = %d, want the legacy holder's %d", holder, route.method, route.path, got, want)
+				t.Errorf("holder %q: %s %s = %d, want the answer %d of a holder of every narrow name", holder, route.method, route.path, got, want)
 			}
 		}
 	}
@@ -214,7 +191,7 @@ func TestGuardrailWriteTakesTheGuardrailsName(t *testing.T) {
 	}{
 		{adminaccess.LLMPolicyManage, true},
 		{adminaccess.LLMGuardrailsManage, false},
-		{adminaccess.ConfigurationGovernance, false},
+		{"configuration.governance", true},
 	} {
 		for _, method := range []string{http.MethodPost, http.MethodPut} {
 			path := gatewayPrefix + "/governance"

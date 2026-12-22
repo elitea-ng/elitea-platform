@@ -29,6 +29,8 @@ Or, under ArgoCD, let `selfHeal: true` reconcile the bumped `targetRevision`/par
 </Step>
 </Steps>
 
+**Runs during an upgrade.** A replaced `elitea-main` pod does not end the runs that are in progress: the worker claims them again and continues, and an open chat reconnects to the run's stream. If a run ends with an error, its answer shows the run's own error and support reference. If a user deletes a message or a conversation while its run is live, `elitea-main` asks that run to stop. If the answer is already gone when the run ends, `elitea-main` settles the run, writes no message and logs `output.response_missing` with the run's support reference.
+
 ## Changing SECRETS_MASTER_KEY
 
 The key has three states, and moving between them is not symmetric:
@@ -348,7 +350,7 @@ Who can work during a window:
 
 | Caller | What they reach |
 |---|---|
-| Holds `platform.maintenance.manage` or `runtime.plugins` | The whole application, as before. The app does not show the splash to them. A desktop or mobile session keeps this. |
+| Holds `platform.maintenance.manage` | The whole application, as before. The app does not show the splash to them. A desktop or mobile session keeps this. |
 | Holds any other administration permission (for example a budget or audit permission) | The administration routes of that permission, wherever they are mounted (budgets and the audit trail under `/elitea_core`, project create and delete, the administration secrets), with the same answers as outside a window. Every other route answers the maintenance `503`. |
 | Holds no administration permission | Only the open routes above. |
 

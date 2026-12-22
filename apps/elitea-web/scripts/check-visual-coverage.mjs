@@ -166,6 +166,12 @@ const EXEMPT = new Map([
   // Issue 1497 (ADR-0040 decision 1). New in the change that added it, like
   // retention above: the baseline comes from a ci-web-e2e workflow_dispatch.
   ['/admin/app/agent-registry', 'not snapshotted yet — new page (issue 1497). The table lists the seeded agents with their backfilled tier, so pin it with a landmark on agent-registry-table, add a spec to admin.visual.spec.ts and regenerate the baseline through ci-web-e2e workflow_dispatch to remove this entry.'],
+  // Issue 4133 (ADR-0039). The three governed agent pages. The test stack runs
+  // with credential governance off, so the identities and the mandates show the
+  // "not enabled" notice there and the grants ask for a project.
+  ['/admin/app/agent-identities', 'not snapshotted yet — new page (issue 4133). With credential governance off the page shows its notice; add a spec to admin.visual.spec.ts with agent-identities-off as the landmark and regenerate the baseline through ci-web-e2e workflow_dispatch to remove this entry.'],
+  ['/admin/app/credential-grants', 'not snapshotted yet — new page (issue 4133). It asks for a project first; add a spec to admin.visual.spec.ts with credential-grants-choose-project as the landmark and regenerate the baseline through ci-web-e2e workflow_dispatch to remove this entry.'],
+  ['/admin/app/agent-mandates', 'not snapshotted yet — new page (issue 4133). With credential governance off the page shows its notice; add a spec to admin.visual.spec.ts with agent-mandates-off as the landmark and regenerate the baseline through ci-web-e2e workflow_dispatch to remove this entry.'],
   // Issue 1501 (ADR-0044 decision 5). Needs a fixed-timestamp fixture, not
   // only a baseline: see the reason.
   ['/admin/app/credential-inventory', 'not snapshotted yet — new page (issue 1501). Its last-use and staleness columns depend on when the stack seeded its tokens, so pin it with a landmark and a fixed-timestamp fixture, add a spec to admin.visual.spec.ts and regenerate the baseline through ci-web-e2e workflow_dispatch to remove this entry.'],

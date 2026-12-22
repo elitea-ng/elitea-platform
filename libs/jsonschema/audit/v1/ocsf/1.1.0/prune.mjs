@@ -24,7 +24,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 /** The classes the class table uses (services/elitea-main/internal/securitysignal/ocsf). */
-export const CLASS_UIDS = [2004, 3002, 3004, 3005, 4001, 6003];
+export const CLASS_UIDS = [2004, 3002, 3003, 3004, 3005, 4001, 6003];
 
 const DROPPED_KEYS = new Set(["description", "references"]);
 

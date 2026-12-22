@@ -26,7 +26,7 @@ A HITL node can pause a pipeline that an agent or another pipeline calls. For ex
 - When you approve or reject, the paused pipeline continues one time, at the level that paused. Then each caller continues.
 - When you reject, the pipeline takes its **Reject** route. The tool after the HITL node does not run, and the caller reads the result of the **Reject** route.
 
-**Supported depth.** A HITL node can have a maximum of 3 delegations above it. One delegation is an agent that calls another agent or a pipeline, or a pipeline node that runs a saved agent or pipeline. For example, an agent that calls an agent that calls an agent that calls the pipeline is supported. The delegation depth limit in **Configuration › Delegation** (default 4) also applies.
+**Supported depth.** A HITL node can have a maximum of 3 delegations above it. One delegation is an agent that calls another agent or a pipeline, or a pipeline node that runs a saved agent or pipeline. For example, an agent that calls an agent that calls an agent that calls the pipeline is supported. The delegation depth limit in **Agent policies › Delegation** (default 4) also applies.
 
 **Not supported.** The worker does not offer these pipelines to the agent. The agent answers without the pipeline, and the log names the pipeline and a reason code (`pipeline.child_pause_unsupported`):
 

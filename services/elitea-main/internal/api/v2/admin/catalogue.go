@@ -3,7 +3,6 @@ package admin
 import (
 	"fmt"
 
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/platformconfig"
 )
 
@@ -25,10 +24,9 @@ func catalogueSection() map[string]any {
 			"custom MCP server URL usable only by the projects an approved connector request names; approval also " +
 			"adds the request's hosts to the worker egress allowlist. Runs under the governed credential profile " +
 			"always use approved only. Review requests under Connector Requests.",
-		"order":               6,
-		"icon":                "verified_user",
-		"always_visible":      true,
-		"required_permission": adminaccess.ConfigurationGovernance,
+		"order":          6,
+		"icon":           "verified_user",
+		"always_visible": true,
 		"fields": []map[string]any{
 			{"key": platformconfig.KeyCatalogueMode, "type": "string", "title": "Mode",
 				"description": "open (the default) or approved_only.", "section": section,

@@ -6,7 +6,8 @@
 //! author's settings. Absent is the worker's defaults
 //! ([`RunCapLimits::worker_default`]: 200 tool calls, no other cap). 0 is no
 //! cap. One meter serves every path of the execution; a continuation is a
-//! new execution and starts at zero.
+//! new execution and starts at zero, except a `condition_resume` (ADR-0045
+//! Amendment 1, A1.2), whose input carries the parked run's counters.
 
 use std::sync::Arc;
 
@@ -31,6 +32,20 @@ pub fn limits_from_command(command: &WorkerCommandV1) -> RunCapLimits {
 #[must_use]
 pub fn meter_from_command(command: &WorkerCommandV1) -> Arc<RunCapsMeter> {
     RunCapsMeter::new(limits_from_command(command))
+}
+
+/// The meter of one execution of the command that may continue a parked
+/// run's counters: `carried` is the input's `run_caps_carried`, present only
+/// for a `condition_resume`. Without it the meter starts at zero.
+#[must_use]
+pub fn meter_for_execution(
+    command: &WorkerCommandV1,
+    carried: Option<elitea_agent_runtime::request::RunCapsCarried>,
+) -> Arc<RunCapsMeter> {
+    match carried {
+        Some(used) => RunCapsMeter::carried(limits_from_command(command), used),
+        None => meter_from_command(command),
+    }
 }
 
 #[cfg(test)]

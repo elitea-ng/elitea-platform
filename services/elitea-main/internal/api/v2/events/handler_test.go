@@ -225,7 +225,7 @@ func waitForBody(t *testing.T, rec *lockedRecorder, want string) {
 
 func TestForwardedIsExactlyPresenceAndSoftAlert(t *testing.T) {
 	for _, eventType := range []string{"canvas.editors", "budget.soft_alert", "workspace.handoff", "conversation_activity",
-		"agent_hitl_resolved", "agent_fanout_wake_admitted", "provider_token", "provider_token_end"} {
+		"agent_hitl_resolved", "agent_fanout_wake_admitted", "agent_external_wait_updated", "provider_token", "provider_token_end"} {
 		if !Forwarded(eventType) {
 			t.Errorf("Forwarded(%q) = false, want true", eventType)
 		}
@@ -280,6 +280,9 @@ func TestForwardedIsExactlyPresenceAndSoftAlert(t *testing.T) {
 		{"project:7:workspace", "canvas.editors", false},
 		{"project:7:conversations", "agent_hitl_resolved", true},
 		{"project:7:conversations", "agent_fanout_wake_admitted", true},
+		{"project:7:conversations", "agent_external_wait_updated", true},
+		{"project:7:workspace", "agent_external_wait_updated", false},
+		{"project:8:conversations", "agent_external_wait_updated", false},
 		{"project:7:workspace", "agent_hitl_resolved", false},
 		{"project:7:workspace", "agent_fanout_wake_admitted", false},
 		{"project:7:conversations", "workspace.handoff", false},

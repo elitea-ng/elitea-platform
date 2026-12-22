@@ -41,6 +41,7 @@ use super::application_pipeline::{
     PipelinePauseError, PipelinePauseIdentity, PipelineToolResume, pipeline_pause_identity,
 };
 use super::events::{DESCENDANT_CONTAINER_INVOCATION_KEY, DESCENDANT_PARENT_CALL_KEY};
+use super::external_wait::{EXTERNAL_WAIT_METADATA_KEY, ExternalWaitPause};
 use super::graph::resume::pipeline_hitl_graph_action;
 use super::internal_tools::{ASK_USER_METADATA_KEY, AskUserRequest, decode_ask_user_request};
 use super::request::AgentExecutionPayload;
@@ -186,6 +187,10 @@ enum DirectHitlAction {
     Authorize,
     Skip,
     Answer,
+    /// ADR-0045 Amendment 1: the one action of an `external_condition` card,
+    /// whose value is the wait's result. Every other guardrail refuses it
+    /// (`resolved_guardrail_decision`).
+    Continue,
 }
 
 #[derive(Clone, Copy, Deserialize, Eq, PartialEq)]
@@ -194,6 +199,8 @@ enum DirectGuardrailType {
     SensitiveTool,
     McpAuth,
     ClarifyingQuestion,
+    /// A run waiting for an external condition (ADR-0045 Amendment 1).
+    ExternalCondition,
     /// A child pipeline's own graph `hitl` node (#973). It is never a
     /// `ToolConfirmationRequest`, so it is resolved before the confirmation
     /// scan rather than through `resolved_guardrail_decision`.
@@ -421,6 +428,7 @@ impl DirectDelegatedAuthorizationContinuation {
             application_route: None,
             delegated_authorization: Some(requirement),
             clarifying_question: None,
+            external_condition: None,
             prior_authorization_declines: authorization_scope(confirmation_event)?,
             pipeline: None,
         })
@@ -763,10 +771,13 @@ impl DirectHitlDecision {
         }
         let value = if matches!(
             raw.action,
-            DirectHitlAction::BlockWithComment | DirectHitlAction::Answer | DirectHitlAction::Edit
+            DirectHitlAction::BlockWithComment
+                | DirectHitlAction::Answer
+                | DirectHitlAction::Edit
+                | DirectHitlAction::Continue
         ) {
             let maximum = match raw.action {
-                DirectHitlAction::Answer => MAX_ANSWER_BYTES,
+                DirectHitlAction::Answer | DirectHitlAction::Continue => MAX_ANSWER_BYTES,
                 DirectHitlAction::Edit => MAX_EDIT_BYTES,
                 _ => MAX_COMMENT_BYTES,
             };
@@ -858,7 +869,7 @@ impl DirectHitlDecision {
         if matching_calls != 1 {
             return Err(DirectHitlError::new(DirectHitlErrorCode::CorruptSession));
         }
-        let (decision, delegated_authorization, clarifying_question) =
+        let (decision, delegated_authorization, clarifying_question, external_condition) =
             resolved_guardrail_decision(confirmation_event, self.guardrail_type, self.action)?;
         let is_delegated_authorization = delegated_authorization.is_some();
         let denial_comment = (decision == ToolConfirmationDecision::Deny)
@@ -867,7 +878,10 @@ impl DirectHitlDecision {
         let user_content = replay_user_content(&interrupt_id, decision, denial_comment);
         // The sensitive-tool pause replays its whole assistant message; the
         // other two guardrails stay on the single call they name.
-        let replay_calls = if delegated_authorization.is_some() || clarifying_question.is_some() {
+        let replay_calls = if delegated_authorization.is_some()
+            || clarifying_question.is_some()
+            || external_condition.is_some()
+        {
             vec![ReplayCall {
                 call_id: call_id.to_owned(),
                 tool_name: request.tool_name.clone(),
@@ -913,6 +927,7 @@ impl DirectHitlDecision {
             application_route,
             delegated_authorization,
             clarifying_question,
+            external_condition,
             prior_authorization_declines: authorization_scope(confirmation_event)?,
             pipeline: None,
         })
@@ -1002,6 +1017,7 @@ impl DirectHitlDecision {
             application_route: Some(route),
             delegated_authorization: None,
             clarifying_question: None,
+            external_condition: None,
             pipeline: Some(Box::new(resume)),
             prior_authorization_declines: authorization_scope(event)?,
         })
@@ -1075,18 +1091,19 @@ fn resume_state(
     )
 }
 
+/// What one confirmation event's guardrail makes of the submitted action.
+type GuardrailDecision = (
+    ToolConfirmationDecision,
+    Option<DelegatedAuthorizationRequirement>,
+    Option<AskUserRequest>,
+    Option<ExternalWaitPause>,
+);
+
 fn resolved_guardrail_decision(
     confirmation: &Event,
     submitted_guardrail: Option<DirectGuardrailType>,
     action: DirectHitlAction,
-) -> Result<
-    (
-        ToolConfirmationDecision,
-        Option<DelegatedAuthorizationRequirement>,
-        Option<AskUserRequest>,
-    ),
-    DirectHitlError,
-> {
+) -> Result<GuardrailDecision, DirectHitlError> {
     let authorization = confirmation
         .provider_metadata
         .get(DELEGATED_AUTHORIZATION_METADATA_KEY)
@@ -1096,13 +1113,30 @@ fn resolved_guardrail_decision(
         .provider_metadata
         .get(ASK_USER_METADATA_KEY)
         .and_then(|value| decode_ask_user_request(value));
-    if is_authorization && clarifying_question.is_some() {
+    let external_condition = confirmation
+        .provider_metadata
+        .get(EXTERNAL_WAIT_METADATA_KEY)
+        .and_then(|value| ExternalWaitPause::decode(value));
+    // One confirmation is one guardrail: a marker of two kinds is not a card
+    // this worker wrote.
+    if [
+        is_authorization,
+        clarifying_question.is_some(),
+        external_condition.is_some(),
+    ]
+    .into_iter()
+    .filter(|marked| *marked)
+    .count()
+        > 1
+    {
         return Err(DirectHitlError::new(DirectHitlErrorCode::CorruptSession));
     }
     let expected_guardrail = if is_authorization {
         DirectGuardrailType::McpAuth
     } else if clarifying_question.is_some() {
         DirectGuardrailType::ClarifyingQuestion
+    } else if external_condition.is_some() {
+        DirectGuardrailType::ExternalCondition
     } else {
         DirectGuardrailType::SensitiveTool
     };
@@ -1112,7 +1146,10 @@ fn resolved_guardrail_decision(
     let decision = match (expected_guardrail, action) {
         (DirectGuardrailType::SensitiveTool, DirectHitlAction::Approve)
         | (DirectGuardrailType::McpAuth, DirectHitlAction::Authorize)
-        | (DirectGuardrailType::ClarifyingQuestion, DirectHitlAction::Answer) => {
+        | (DirectGuardrailType::ClarifyingQuestion, DirectHitlAction::Answer)
+        // `continue` is the one action of an external condition, and only
+        // there: every other kind refuses it here.
+        | (DirectGuardrailType::ExternalCondition, DirectHitlAction::Continue) => {
             ToolConfirmationDecision::Approve
         }
         (
@@ -1122,7 +1159,12 @@ fn resolved_guardrail_decision(
         | (DirectGuardrailType::McpAuth, DirectHitlAction::Skip) => ToolConfirmationDecision::Deny,
         _ => return Err(DirectHitlError::new(DirectHitlErrorCode::StaleDecision)),
     };
-    Ok((decision, authorization, clarifying_question))
+    Ok((
+        decision,
+        authorization,
+        clarifying_question,
+        external_condition,
+    ))
 }
 
 impl DirectHitlAction {
@@ -1135,6 +1177,7 @@ impl DirectHitlAction {
             Self::Authorize => "authorize",
             Self::Skip => "skip",
             Self::Answer => "answer",
+            Self::Continue => "continue",
         }
     }
 }
@@ -1289,6 +1332,10 @@ pub(crate) struct ResolvedDirectHitlDecision {
     application_route: Option<DirectHitlApplicationRoute>,
     delegated_authorization: Option<DelegatedAuthorizationRequirement>,
     clarifying_question: Option<AskUserRequest>,
+    /// ADR-0045 Amendment 1: set only when this decision answers a run's wait
+    /// for an external condition; its replay answers the paused call with the
+    /// decision's result.
+    external_condition: Option<ExternalWaitPause>,
     prior_authorization_declines: Vec<DelegatedAuthorizationRequirement>,
     /// #973: set only when this decision answers a child PIPELINE's graph
     /// pause. Every replay path below refuses it, because a graph is re-entered
@@ -1392,6 +1439,7 @@ impl ResolvedDirectHitlDecision {
         self.decision == ToolConfirmationDecision::Approve
             && self.delegated_authorization.is_none()
             && self.clarifying_question.is_none()
+            && self.external_condition.is_none()
             && self.pipeline.is_none()
     }
 
@@ -1412,6 +1460,17 @@ impl ResolvedDirectHitlDecision {
         self.clarifying_question.is_some()
     }
 
+    /// Whether this decision answers a run's wait for an external condition
+    /// (ADR-0045 Amendment 1).
+    pub(crate) const fn is_external_condition(&self) -> bool {
+        self.external_condition.is_some()
+    }
+
+    /// The wait this decision answers, when it is one.
+    pub(crate) const fn external_condition(&self) -> Option<&ExternalWaitPause> {
+        self.external_condition.as_ref()
+    }
+
     /// Whether this decision answers a child pipeline's own graph pause (#973).
     pub(crate) const fn is_pipeline_node(&self) -> bool {
         self.pipeline.is_some()
@@ -1423,6 +1482,7 @@ impl ResolvedDirectHitlDecision {
     const fn is_other_guardrail(&self) -> bool {
         self.delegated_authorization.is_some()
             || self.clarifying_question.is_some()
+            || self.external_condition.is_some()
             || self.pipeline.is_some()
     }
 
@@ -1610,6 +1670,54 @@ impl ResolvedDirectHitlDecision {
         let result = request
             .format_answer(answer)
             .map_err(|_| DirectHitlError::new(DirectHitlErrorCode::InvalidInput))?;
+        if matches!(self.resume_mode, ReplayResumeMode::ContinueAfterResult)
+            && self.persisted_result.as_ref() != Some(&result)
+        {
+            return Err(DirectHitlError::new(DirectHitlErrorCode::StaleDecision));
+        }
+        Ok(DirectHitlReplay {
+            decision_invocation_id: self.invocation_id.clone(),
+            interrupt_id: self.interrupt_id.clone(),
+            journals: false,
+            approvals: vec![(self.call_id.clone(), self.fingerprint.clone())],
+            blocked: vec![BlockedToolReplay {
+                call_id: self.call_id.clone(),
+                tool_name: self.tool_name.clone(),
+                arguments: self.arguments.clone(),
+                response: result,
+                confirmation_decision: ToolConfirmationDecision::Approve,
+                rejected: false,
+            }],
+            calls: self.replay_calls,
+            call_id: self.call_id,
+            tool_name: self.tool_name,
+            arguments: self.arguments,
+            user_content: self.user_content,
+            resume_mode: self.resume_mode,
+        })
+    }
+
+    /// The replay of a run's wait for an external condition (ADR-0045
+    /// Amendment 1): the paused `wait_for_ci` call is answered with the
+    /// decision's value, parsed as the tool result the model reads. Nothing
+    /// dispatches and nothing is journaled: the call ran before the pause, and
+    /// the answer is data Main decided.
+    pub(crate) fn into_external_condition_replay(
+        self,
+    ) -> Result<DirectHitlReplay, DirectHitlError> {
+        if self.delegated_authorization.is_some()
+            || self.decision != ToolConfirmationDecision::Approve
+            || self.tool_name != elitea_agent_runtime::toolkits::WAIT_FOR_CI
+            || self.external_condition.is_none()
+        {
+            return Err(DirectHitlError::new(DirectHitlErrorCode::CorruptSession));
+        }
+        let result = self
+            .decision_value
+            .as_deref()
+            .and_then(|value| serde_json::from_str::<Value>(value).ok())
+            .filter(Value::is_object)
+            .ok_or_else(|| DirectHitlError::new(DirectHitlErrorCode::InvalidInput))?;
         if matches!(self.resume_mode, ReplayResumeMode::ContinueAfterResult)
             && self.persisted_result.as_ref() != Some(&result)
         {

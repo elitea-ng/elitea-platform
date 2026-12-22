@@ -4,6 +4,12 @@ package faults
 
 // The registered codes. Each one has a sentence and an action in the registry.
 const (
+	// The administration gates could not tell which action this request is, so it was refused.
+	AdminAdmissionUndecidable Code = "admin.admission_undecidable"
+	// The person this call acts for does not hold the permission this action needs, so it was refused.
+	AdminPermissionNotHeld Code = "admin.permission_not_held"
+	// This agent client was not granted the scope this action needs, so it was refused.
+	AdminScopeMissing Code = "admin.scope_missing"
 	// This agent uses more attached agents and pipelines, counted with the ones they use in turn, than one export can carry, so nothing was exported.
 	AgentExportTooLarge Code = "agent.export_too_large"
 	// An agent with Swarm Mode on cannot be attached as a tool of another agent or pipeline, because swarm agents run only in direct chat.
@@ -50,6 +56,8 @@ const (
 	AuditCursorInvalid Code = "audit.cursor_invalid"
 	// The Audit Trail event type filter names a type the Audit Trail does not have.
 	AuditEventTypeUnknown Code = "audit.event_type_unknown"
+	// An admin MCP token cannot be sent as an API key, so the request was refused.
+	AuthMcpTokenNotAccepted Code = "auth.mcp_token_not_accepted"
 	// The assertion request has a missing or invalid login request cookie.
 	AuthSamlMissingCookie Code = "auth.saml_missing_cookie"
 	// The assertion request is missing SAMLResponse.
@@ -90,6 +98,22 @@ const (
 	DependencyDatabaseUnavailable Code = "dependency.database_unavailable"
 	// Main lost NATS; admitted runs wait in the outbox and claimed runs continue.
 	DependencyNatsUnavailable Code = "dependency.nats_unavailable"
+	// The scheduled evaluation did not start because the user who saved the schedule may not start evaluation runs in the project.
+	EvaluationScheduleActorRefused Code = "evaluation.schedule.actor_refused"
+	// The scheduled evaluation did not start because the project's budget is used up.
+	EvaluationScheduleBudgetExhausted Code = "evaluation.schedule.budget_exhausted"
+	// The scheduler evaluated the agent because its default version changed after its last score.
+	EvaluationScheduleChanged Code = "evaluation.schedule.changed"
+	// The scheduled evaluation did not start because the process stopped while it started the runs.
+	EvaluationScheduleInterrupted Code = "evaluation.schedule.interrupted"
+	// The scheduler evaluated the agent because its default version had no scheduled score.
+	EvaluationScheduleNew Code = "evaluation.schedule.new"
+	// The scheduled evaluation did not start because no scheduled suite of the agent can run.
+	EvaluationScheduleNotRunnable Code = "evaluation.schedule.not_runnable"
+	// The scheduler evaluated the agent because its last score was older than the period of its suite.
+	EvaluationScheduleStale Code = "evaluation.schedule.stale"
+	// The scheduled evaluation did not start because of an unexpected error.
+	EvaluationScheduleStartFailed Code = "evaluation.schedule.start_failed"
 	// The project event source is temporarily unavailable.
 	EventsSourceUnavailable Code = "events.source_unavailable"
 	// The response writer does not support server-sent event streaming.
@@ -168,6 +192,8 @@ const (
 	OutputAuthorizationFailed Code = "output.authorization_failed"
 	// Main rejected an execution output frame from a Worker.
 	OutputFrameRejected Code = "output.frame_rejected"
+	// A run ended after its chat answer was deleted, so Main settled the run and wrote no message.
+	OutputResponseMissing Code = "output.response_missing"
 	// A Worker reported a terminal runtime failure for an execution, and Main recorded it.
 	OutputRuntimeFailureRecorded Code = "output.runtime_failure_recorded"
 	// The Aggregate node could not aggregate this input.
@@ -274,6 +300,56 @@ const (
 	PipelineToolkitFailed Code = "pipeline.toolkit.failed"
 	// The Toolkit node exceeded its execution timeout.
 	PipelineToolkitTimeout Code = "pipeline.toolkit.timeout"
+	// The person who started the run can no longer continue it, so the run did not continue after CI.
+	RunExternalWaitActorNotAllowed Code = "run.external_wait.actor_not_allowed"
+	// The run could not continue after waiting for CI, so its wait was closed.
+	RunExternalWaitAdmissionRefused Code = "run.external_wait.admission_refused"
+	// The run's unattended deadline came before CI finished, so the wait ended and the run will not continue by itself.
+	RunExternalWaitChainDeadline Code = "run.external_wait.chain_deadline"
+	// The GitHub toolkit's credential cannot poll without a person present, so the run did not wait.
+	RunExternalWaitCredentialUnsupported Code = "run.external_wait.credential_unsupported"
+	// A governed run's wait needs a credential-use decision for each poll, which this deployment cannot make yet, so the run did not wait.
+	RunExternalWaitCredentialUseRefused Code = "run.external_wait.credential_use_refused"
+	// The GitHub host of the toolkit is not on the host allowlist of the CI poller, so the run did not wait.
+	RunExternalWaitEgressNotAllowed Code = "run.external_wait.egress_not_allowed"
+	// The GitHub host is not on the host allowlist the main service may call, so CI could not be checked.
+	RunExternalWaitEgressRefused Code = "run.external_wait.egress_refused"
+	// Waiting for CI is turned off for this platform, so the run did not wait.
+	RunExternalWaitExternalWaitsDisabled Code = "run.external_wait.external_waits_disabled"
+	// GitHub could not be reached to check CI, so the run did not wait.
+	RunExternalWaitGithubUnavailable Code = "run.external_wait.github_unavailable"
+	// The wait_for_ci call named no valid pull request or ref, or more check names than allowed, so the run did not wait.
+	RunExternalWaitInvalidSpec Code = "run.external_wait.invalid_spec"
+	// The toolkit's credential cannot read checks, commit statuses or pull requests of this repository.
+	RunExternalWaitLacksPermission Code = "run.external_wait.lacks_permission"
+	// No ruleset of the base branch requires a check, so there is nothing for required_only to wait for.
+	RunExternalWaitNoRequiredChecks Code = "run.external_wait.no_required_checks"
+	// GitHub could not find the repository, pull request or commit the wait names.
+	RunExternalWaitNotFound Code = "run.external_wait.not_found"
+	// GitHub refused the toolkit's credential for this repository: the GitHub App is not installed on it or the token is not valid.
+	RunExternalWaitNotInstalled Code = "run.external_wait.not_installed"
+	// The run ended before it paused on its wait for CI, so the wait was closed.
+	RunExternalWaitNotParked Code = "run.external_wait.not_parked"
+	// This answer is already waiting for CI, so a second wait was not started.
+	RunExternalWaitOneWaitPerResponse Code = "run.external_wait.one_wait_per_response"
+	// No CI poller runs in this deployment, or an operator switched it off, so the run did not wait.
+	RunExternalWaitPollerUnavailable Code = "run.external_wait.poller_unavailable"
+	// GitHub's rate limit for the toolkit's credential stopped the first check, so the run did not wait.
+	RunExternalWaitRateLimited Code = "run.external_wait.rate_limited"
+	// A governed run can wait only on its GitHub toolkit's saved repository, so this wait was refused.
+	RunExternalWaitRepositoryNotAllowed Code = "run.external_wait.repository_not_allowed"
+	// The wait for CI ended because the run was stopped, regenerated or a new message was sent.
+	RunExternalWaitStopped Code = "run.external_wait.stopped"
+	// The wait for CI ended because a newer message replaced this answer.
+	RunExternalWaitSuperseded Code = "run.external_wait.superseded"
+	// Only a chat run in the cloud can wait for CI; a pipeline node or a desktop local turn cannot, so the run did not wait.
+	RunExternalWaitSurfaceUnsupported Code = "run.external_wait.surface_unsupported"
+	// An emergency stop or a suspension covers this run, so its wait for CI ended and the run will not continue by itself.
+	RunExternalWaitSuspended Code = "run.external_wait.suspended"
+	// This project already has as many runs waiting for CI as the administrator allows, so this run did not wait.
+	RunExternalWaitTooManyWaits Code = "run.external_wait.too_many_waits"
+	// The toolkit named by the wait is not a GitHub toolkit this run can use, so the run did not wait.
+	RunExternalWaitToolkitUnsupported Code = "run.external_wait.toolkit_unsupported"
 	// A background runner failed its pass and will try again.
 	RunnerCycleFailed Code = "runner.cycle_failed"
 	// A background runner stopped on a dependency failure and is being restarted.
@@ -348,6 +424,8 @@ const (
 	RuntimeModelBudgetExhaustedProject Code = "runtime.model_budget_exhausted.project"
 	// The model budget is exhausted. Ask an administrator to check the project budget or provider billing before retrying.
 	RuntimeModelBudgetExhaustedUnknown Code = "runtime.model_budget_exhausted.unknown"
+	// A content guardrail blocked this request, so change the content and try again, or ask an administrator which control stopped it.
+	RuntimeModelGuardrailBlocked Code = "runtime.model_guardrail_blocked"
 	// The model service reported an error while generating the response. Try again or select another model. An administrator can inspect the execution logs.
 	RuntimeModelProviderFailure Code = "runtime.model_provider_failure"
 	// The model service reached its request limit. Wait briefly and try again, or select another model.
@@ -428,6 +506,8 @@ const (
 	ToolkitOperationFailed Code = "toolkit.operation_failed"
 	// The toolkit's settings could not be resolved, so the request could not run.
 	ToolkitSettingsUnresolved Code = "toolkit.settings_unresolved"
+	// This search provider's terms allow only a project's own key, so its key cannot be set for the whole platform.
+	ToolkitWebProviderNotShareable Code = "toolkit.web_provider_not_shareable"
 	// A runtime server cannot read workload sessions, so Workers are answered retry until the database is back.
 	WorkloadSessionStoreUnavailable Code = "workload.session_store_unavailable"
 )

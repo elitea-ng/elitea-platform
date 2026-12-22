@@ -44,7 +44,7 @@ import (
 // new severity row, a retired type, a new detector) raises the minor
 // version; the listing test refuses a changed listing under an unchanged
 // version. A type is never renamed, so the major version does not move.
-const TaxonomyVersion = "1.21.0"
+const TaxonomyVersion = "1.22.0"
 
 // DefaultWindow is the coalescing window of a type that sets none (ADR-0058
 // decision 4).
@@ -236,14 +236,15 @@ var breakGlassFloorTypes = []string{
 
 // IsFloorType is the floor-type rule of ADR-0058 decision 2: every
 // platform.* type except platform.sink_test, and the three
-// access.break_glass_* types. A floor type's severity cannot be set below
+// access.break_glass_* types and access.agent_admin_critical_applied
+// (ADR-0064, taxonomy 1.22.0). A floor type's severity cannot be set below
 // its default, every platform sink receives it, and the default notification
 // route cannot be narrowed below it. The rule is code, not configuration.
 func IsFloorType(name string) bool {
 	if strings.HasPrefix(name, "platform.") {
 		return name != "platform.sink_test"
 	}
-	return slices.Contains(breakGlassFloorTypes, name)
+	return slices.Contains(breakGlassFloorTypes, name) || name == TypeAgentAdminCriticalApplied
 }
 
 // ErrUnknownType reports a type the registry does not hold.

@@ -1,8 +1,10 @@
 package credentialgrpc
 
-// Rolling upgrade (issue #3501): elitea-main and the LLM gateway roll at
-// different times, so each pairing of an old and a new component must keep
-// resolving. These tests use the real Minter and Verifier.
+// Rolling upgrade (issue #3501) and its close-out (issue #3558): the grant
+// stays version 1 and the scope token travels beside it. Since #3558 a grant
+// that arrives without its token is refused, so a gateway that drops or strips
+// the token gets the call refused, not the project scope. These tests use the
+// real Minter and Verifier.
 
 import (
 	"testing"
@@ -50,30 +52,27 @@ func (f fixture) resolveScoped(t *testing.T, grant, scope string, refs ...*gatew
 	return response
 }
 
-// New Main, old gateway: the old gateway forwards the grant only. Main
-// resolves it with the project scope, as the release before did.
-func TestPairing_NewMainOldGateway(t *testing.T) {
+// A gateway that forwards the grant only (it drops the scope token) gets the
+// call refused: Main never widens it to the project scope (issue #3558).
+func TestPairing_GrantWithoutScopeTokenIsRefused(t *testing.T) {
 	f, minter := realGrants(t)
 	grant, _, err := minter.Mint(callerProject, 3, time.Time{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	got := f.resolveScoped(t, grant, "", ref(callerProject, rowOwn), ref(publicProject, rowShared)).GetCredentials()
-	if got[0].GetRefusal() != refusalNone || got[1].GetRefusal() != refusalNone {
-		t.Fatalf("a grant without a scope token = %v, want the project scope", got)
+	response := f.resolveScoped(t, grant, "", ref(callerProject, rowOwn), ref(publicProject, rowShared))
+	if response.GetGrantStatus() != gatewayv1.CredentialGrantStatus_CREDENTIAL_GRANT_STATUS_REFUSED || len(response.GetCredentials()) != 0 {
+		t.Fatalf("a grant without a scope token = %v, want the grant refused", response)
 	}
 	if f.rows.callReads != 0 {
-		t.Fatal("the project scope read the model's row set")
+		t.Fatal("a refused grant read the model's row set")
 	}
 }
 
-// Old Main, new gateway: an old Main mints no token, so the new gateway
-// sends the grant only (TestRemoteResolver_OldMainSendsNoScopeToken in the
-// gateway). And when a new Main minted the token but an old Main replica
-// serves ProviderCredentialService, the old replica skips grant_scope as an
-// unknown field. Both reduce to "the grant without a token": this proves an
-// old reader drops the field and still reads the grant.
-func TestPairing_OldMainSkipsTheScopeField(t *testing.T) {
+// A hop that strips the scope token on the wire (the proto field grant_scope,
+// number 3) is refused, whatever strips it: the grant alone resolves nothing
+// (issue #3558).
+func TestPairing_StrippedScopeFieldIsRefused(t *testing.T) {
 	f, minter := realGrants(t)
 	grant, _, err := minter.Mint(callerProject, 3, time.Time{})
 	if err != nil {
@@ -89,8 +88,8 @@ func TestPairing_OldMainSkipsTheScopeField(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// An old Main's message has fields 1 (grant) and 2 (credentials) only:
-	// strip field 3 to read the bytes as it does.
+	// Strip field 3 (grant_scope), leaving fields 1 (grant) and 2
+	// (credentials), as a gateway that does not forward the token sends it.
 	var old []byte
 	for rest := wire; len(rest) > 0; {
 		num, typ, n := protowire.ConsumeTag(rest)
@@ -110,9 +109,12 @@ func TestPairing_OldMainSkipsTheScopeField(t *testing.T) {
 	if err := proto.Unmarshal(old, &read); err != nil {
 		t.Fatal(err)
 	}
-	got := f.resolveScoped(t, read.GetGrant(), read.GetGrantScope(), read.GetCredentials()...).GetCredentials()
-	if got[0].GetRefusal() != refusalNone || got[0].GetMaterial()[FieldAPIKey] != "sk-own" {
-		t.Fatalf("the old reader's view = %v, want the project scope", got)
+	if read.GetGrantScope() != "" {
+		t.Fatal("the stripped request still carries a scope token")
+	}
+	response := f.resolveScoped(t, read.GetGrant(), read.GetGrantScope(), read.GetCredentials()...)
+	if response.GetGrantStatus() != gatewayv1.CredentialGrantStatus_CREDENTIAL_GRANT_STATUS_REFUSED || len(response.GetCredentials()) != 0 {
+		t.Fatalf("a stripped scope token = %v, want the grant refused", response)
 	}
 }
 

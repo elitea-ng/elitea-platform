@@ -1883,7 +1883,39 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// target_call_id (1..128 safe call/agent id bytes), updates the injected
 	// constraint so child-targeted steering injects without a root chat message
 	// group, and adds the partial claim lookup index.
-	require.EqualValues(t, 394, Head(shared))
+	//
+	// 395: shared/0395_external_condition_waits.sql, a run waits for an
+	// external condition (ADR-0045 Amendment 1, issues 4120 and 4121):
+	// execution_interrupts.kind gains external_condition (action continue
+	// only); execution_interrupt_wakes gains kind (fanout_wake or
+	// condition_resume) and wait_id with a per-kind derived key;
+	// run_chain_links gains the kind condition_resume and `counted`; new
+	// tables external_condition_targets, external_condition_rate_budgets and
+	// external_waits. No permission.
+	//
+	// 396: shared/0396_end_of_inherit_tokens.sql, every personal access token
+	// with admin_access `inherit` becomes `none` (ADR-0059 R4.2, issue 2548).
+	// The CHECK constraint keeps admitting `inherit` so a replica of the
+	// previous release can still write during a rolling upgrade. No permission.
+	//
+	// 397: shared/0397_legacy_permission_names_removal.sql, replaces every grant
+	// of runtime.plugins and configuration.governance with the narrow set and
+	// deletes the two names (ADR-0059 R4.7).
+	// 399: shared/0399_audit_events_chain_form_v4.sql, chain form v4 of
+	// centry.audit_events recorded after the head and every earlier cut-over:
+	// eight nullable columns (via, mcp_client, tool, plan_id, approval_id,
+	// critical_apply, conversation_id, turn_id) hashed by v4, two CHECKs, a
+	// refresh of the cached plans of the routines that read the table (issue
+	// 3806, ADR-0064 F.3). 0396 and 0397 sit just below it. No permission.
+	// 400: shared/0400_external_wait_check_requests.sql, Check now and the
+	// webhook re-check (issues 4122 and 4123): external_waits gains
+	// check_requested_at and external_condition_targets recheck_requested_at,
+	// the two compare-and-set timestamps of the per-minute and per-30-second
+	// limits. No permission.
+	// 401: shared/0401_scheduled_evaluations.sql, the scheduler's memory and
+	// claim for the evaluation of an agent's default version (issue 4162):
+	// elitea_lifecycle.scheduled_evaluations. No data, no permission.
+	require.EqualValues(t, 401, Head(shared))
 
 	tenant, err := LoadManifest(platformmigrations.Files, ScopeTenant)
 	require.NoError(t, err)
@@ -2259,7 +2291,17 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// 261: tenant/0261_pipeline_schedule_timezone.sql,
 	// pipeline_schedules.timezone: an IANA zone for the cron, NULL meaning
 	// UTC as before (issue 3782). No permission.
-	require.EqualValues(t, 261, Head(tenant))
+	//
+	// 262: tenant/0262_eval_runs_limit_unchecked.sql,
+	// eval_runs.limit_unchecked: 'cost' when a run's cost limit could not be
+	// checked because a model call has no catalogue price (issue 4143). No
+	// permission.
+	//
+	// 263: tenant/0263_pipeline_trigger_external_condition_recheck.sql,
+	// pipeline_triggers.target_kind admits `external_condition_recheck`, the
+	// optional webhook that only moves a waiting target's next poll to now
+	// (ADR-0045 Amendment 1, A1.7; issue 4123). No permission.
+	require.EqualValues(t, 263, Head(tenant))
 
 	// The agentstate scope is this branch's, and it is counted separately: the
 	// native runtime's ADK sessions and graph checkpoints live in their own

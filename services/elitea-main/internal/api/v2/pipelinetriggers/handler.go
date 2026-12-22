@@ -212,6 +212,11 @@ type Handler struct {
 	// threads starts the turns of `workspace_thread` targets
 	// (workspacethread.go). Nil when no cloud executor is composed.
 	threads ThreadRuns
+	// rechecks and rechecksEnabled are the webhook accelerator's effect and
+	// its live setting (recheck.go); nil where it is not composed.
+	rechecks        ExternalConditionRechecker
+	rechecksEnabled func(context.Context) (bool, error)
+	recheckLimiter  recheckLimiter
 }
 
 // EventEmitter is the seam to internal/events.Publisher, declared locally so

@@ -64,12 +64,12 @@
         {
           "id": "usage",
           "label_key": "pages.admin.console.item.usage",
-          "level": "write"
+          "level": "read"
         },
         {
           "id": "logs",
           "label_key": "pages.admin.console.item.logs",
-          "level": "write"
+          "level": "read"
         },
         {
           "id": "llm-governance",
@@ -121,6 +121,11 @@
           "id": "kill-switch",
           "label_key": "pages.admin.console.item.kill-switch",
           "level": "write"
+        },
+        {
+          "id": "agent-policies",
+          "label_key": "pages.admin.console.item.agent-policies",
+          "level": "write"
         }
       ]
     },
@@ -162,11 +167,6 @@
         {
           "id": "configuration",
           "label_key": "pages.admin.console.item.configuration",
-          "level": "write"
-        },
-        {
-          "id": "features",
-          "label_key": "pages.admin.console.item.features",
           "level": "write"
         },
         {

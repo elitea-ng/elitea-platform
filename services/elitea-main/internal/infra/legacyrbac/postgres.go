@@ -233,6 +233,11 @@ func (r *PostgresResolver) administrationResolution(
 	var access TokenAdminAccess
 	switch credential.Kind {
 	case auth.CredentialKindSession, auth.CredentialKindNative:
+	case auth.CredentialKindMCP:
+		// The scopes granted at consent cut the owner's standing set
+		// (AdministrationSet); the session row's scopes are not read again
+		// here, the authenticating code put them on the principal.
+		access.Scopes = credential.Scopes
 	case auth.CredentialKindForm:
 		// break_glass.refuse_form_admin beside single sign-on (ADR-0059
 		// R2.15): the Form session holds no administration set, standing or
@@ -269,7 +274,7 @@ func (r *PostgresResolver) administrationResolution(
 			return auth.PermissionResolution{}, err
 		}
 		resolution.TokenAdminAccess = access.Access
-		if access.Access != TokenAdminAccessScoped && access.Access != TokenAdminAccessInherit {
+		if access.Access != TokenAdminAccessScoped {
 			return resolution, nil
 		}
 	default:
@@ -534,17 +539,21 @@ func credentialShapeCoherent(credential auth.Credential) bool {
 	switch credential.Kind {
 	case auth.CredentialKindSession, auth.CredentialKindForm, auth.CredentialKindSealed:
 		return credential.TokenID == ""
-	case auth.CredentialKindToken, auth.CredentialKindNative, auth.CredentialKindRun, auth.CredentialKindSystem:
+	case auth.CredentialKindToken, auth.CredentialKindNative, auth.CredentialKindMCP,
+		auth.CredentialKindRun, auth.CredentialKindSystem:
 		return credential.TokenID != ""
 	}
 	return false
 }
 
-// The values of auth_core__token.admin_access (shared 0265).
+// The values of auth_core__token.admin_access a token can hold (shared 0265).
+// A third value, written by releases before the end of the owner-set grant
+// (shared 0396), is not named here: any value but scoped holds no
+// administration permission, so a row that still carries it (a replica of an
+// older release, a rollback) resolves nothing, never its owner's set.
 const (
-	TokenAdminAccessNone    = "none"
-	TokenAdminAccessScoped  = "scoped"
-	TokenAdminAccessInherit = "inherit"
+	TokenAdminAccessNone   = "none"
+	TokenAdminAccessScoped = "scoped"
 )
 
 // TokenAdminAccess is the administration access a personal access token row
@@ -578,10 +587,9 @@ func AdministrationSet(kind auth.CredentialKind, access TokenAdminAccess, owner 
 	case auth.CredentialKindSession, auth.CredentialKindForm:
 		keep = func(string) bool { return true }
 	case auth.CredentialKindToken:
-		switch access.Access {
-		case TokenAdminAccessInherit:
-			keep = func(string) bool { return true }
-		case TokenAdminAccessScoped:
+		// Only scoped holds anything: none and every unknown value hold
+		// nothing (fail closed).
+		if access.Access == TokenAdminAccessScoped {
 			keep = func(name string) bool {
 				return slices.Contains(access.Scopes, name) && tokenScopeAllowed(name)
 			}
@@ -591,6 +599,12 @@ func AdministrationSet(kind auth.CredentialKind, access TokenAdminAccess, owner 
 			row, ok := adminaccess.Lookup(name)
 			return ok && row.NativeClient
 		}
+	case auth.CredentialKindMCP:
+		// The standing set cut to the granted area scopes (ADR-0064
+		// decision 4): a name is kept only when a granted scope covers it,
+		// which the registry opts in with the token eligibility, so no
+		// seeded-only or legacy name is ever kept.
+		keep = adminaccess.AgentScopeCovers(access.Scopes)
 	}
 	set := make([]string, 0, len(owner))
 	if keep == nil {

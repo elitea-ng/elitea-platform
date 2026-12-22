@@ -201,7 +201,6 @@ var Capabilities = map[string][]Capability{
 
 	// Caps and gates.
 	"models.admin.project_budgets.edit": {OverrideCaps},
-	"configuration.governance":          {OverrideCaps},
 
 	// Connectors.
 	ConnectorApprovePermission:         {ApproveConnectors},
@@ -261,7 +260,6 @@ var Capabilities = map[string][]Capability{
 	"projects.projects.project.create": {ManageProjects},
 	"projects.projects.project.delete": {ManageProjects},
 	"projects.projects.projects.edit":  {ManageProjects},
-	"runtime.plugins":                  {AdministerPlatform},
 	"configuration.native_clients":     {AdministerPlatform},
 	// The Microsoft Default app registry (ADR-0057 decision 11).
 	"configuration.microsoft_apps": {AdministerPlatform},
@@ -269,9 +267,9 @@ var Capabilities = map[string][]Capability{
 	"configuration.scheduling.schedules.edit": {AdministerPlatform},
 
 	// The narrow administration permissions of ADR-0059 decision 2 (shared
-	// 0261). A write carries at least every capability of each legacy name
-	// it narrows (TestNarrowWritesCarryTheirLegacyCapabilities); the reads
-	// are in NotGovernanceRelevant.
+	// 0261). A write carries at least every capability of each retired
+	// legacy name it replaced (TestNarrowWritesCarryTheirLegacyCapabilities);
+	// the reads are in NotGovernanceRelevant.
 	adminaccess.LLMCatalogueManage:        {OverrideCaps},
 	adminaccess.LLMPolicyManage:           {OverrideCaps, AdministerPlatform},
 	adminaccess.LLMGuardrailsManage:       {OverrideCaps, AdministerPlatform},
@@ -297,11 +295,11 @@ var Capabilities = map[string][]Capability{
 	adminaccess.AccessBreakglassReview:  {Attest},
 
 	ExportPermission: {ExportEntitlements},
-	// Which SCIM clients read the entitlement tree (#3026): it narrows
-	// runtime.plugins and the export, and carries both.
+	// Which SCIM clients read the entitlement tree (#3026): it carries the
+	// platform and the export.
 	adminaccess.EntitlementsExportManage: {AdministerPlatform, ExportEntitlements},
-	// The agent governance pair (R0.15, shared 0279): the write narrows
-	// configuration.governance and runtime.plugins, and carries both.
+	// The agent governance pair (R0.15, shared 0279): the write carries the
+	// capabilities of both retired legacy names.
 	adminaccess.AgentsGovernanceManage: {OverrideCaps, AdministerPlatform},
 }
 

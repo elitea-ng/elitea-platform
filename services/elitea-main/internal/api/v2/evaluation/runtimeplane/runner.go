@@ -86,12 +86,12 @@ type Evidence interface {
 	RecordContentRead(ctx context.Context, userID, projectID int64, runID, stepID string, side runevidence.Side, route string) error
 }
 
-// Guardrails counts the guardrail verdicts the LLM gateway recorded for a run
-// (ADR-0043), by outcome. The verdicts are not in the run's step chain: the
-// gateway writes its own table, keyed by the run id. truncated says the run had
-// more verdicts than one read returns, so the counts are a lower bound.
+// Guardrails reads the guardrail verdicts the LLM gateway recorded for a run
+// (ADR-0043). The verdicts are not in the run's step chain: the gateway writes
+// its own table, keyed by the run id. One read yields the counts and the
+// refusal stage together.
 type Guardrails interface {
-	GuardrailOutcomes(ctx context.Context, projectID int64, runID string) (outcomes map[string]int, truncated bool, err error)
+	ReadGuardrails(ctx context.Context, projectID int64, runID string) (evaluation.GuardrailReading, error)
 }
 
 // Content reads a step's stored content.
@@ -185,8 +185,8 @@ func (r *Runner) RunCase(ctx context.Context, request evaluation.AgentRunRequest
 		r.stop(ctx, project, int64(request.ActorUserID), started.outcome.ResponseMessageID)
 	}
 	result.Steps = r.collectSteps(ctx, project, request, result.ExecutionID)
-	result.GuardrailOutcomes, result.GuardrailTruncated = r.collectGuardrails(ctx, project, result.ExecutionID)
 	r.finish(&result, turn, outcome, reason, request)
+	r.collectGuardrails(ctx, project, &result)
 	return result, nil
 }
 
@@ -344,6 +344,7 @@ func (r *Runner) finish(result *evaluation.AgentRunResult, turn Turn, outcome, r
 		result.Outcome, result.Failure = evaluation.AgentOutcomePaused, pauseReason(turn.Paused)
 	case turn.Failed:
 		result.Outcome, result.Failure = evaluation.AgentOutcomeFailed, failureText(turn.Failure)
+		result.FailureCode = turn.FailureCode
 	case turn.Text == "":
 		result.Outcome, result.Failure = evaluation.AgentOutcomeFailed, "the agent run finished without producing any text"
 	default:
@@ -401,23 +402,32 @@ func (r *Runner) collectSteps(ctx context.Context, project int64, request evalua
 	return steps
 }
 
-// collectGuardrails reads the guardrail verdicts of the case's run. A read that
-// fails is logged and answers nil: the figures are then absent from the case,
-// not zero.
-func (r *Runner) collectGuardrails(ctx context.Context, project int64, executionID string) (map[string]int, bool) {
+// collectGuardrails reads the guardrail verdicts of the case's run into result,
+// once. A read that fails is logged and leaves the figures nil: they are then
+// absent from the case, not zero.
+//
+// KNOWN LIMIT (issue 4232): the gateway writes a verdict with the request's log
+// record, flushed once per requestlog.FlushInterval (1 s), after the handler
+// returns. A refused request fails the case at once, so this read can run before
+// the refusal's verdict exists; the case then reads as a rejected model request
+// and no block is counted. The read is not repeated: waiting for the write is a
+// race, not a fix. The follow-up carries the typed refusal in the runtime error
+// code, which does not depend on the verdict store.
+func (r *Runner) collectGuardrails(ctx context.Context, project int64, result *evaluation.AgentRunResult) {
 	if r.guardrails == nil {
-		return nil, false
+		return
 	}
-	outcomes, truncated, err := r.guardrails.GuardrailOutcomes(context.WithoutCancel(ctx), project, executionID)
+	reading, err := r.guardrails.ReadGuardrails(context.WithoutCancel(ctx), project, result.ExecutionID)
 	if err != nil {
 		r.logger.Warn("evaluation: could not read a case's guardrail verdicts",
-			"project_id", project, "execution_id", executionID, "error", err)
-		return nil, false
+			"project_id", project, "execution_id", result.ExecutionID, "error", err)
+		return
 	}
-	if outcomes == nil {
-		outcomes = map[string]int{}
+	if reading.Outcomes == nil {
+		reading.Outcomes = map[string]int{}
 	}
-	return outcomes, truncated
+	result.GuardrailOutcomes, result.GuardrailTruncated = reading.Outcomes, reading.Truncated
+	result.GuardrailRefusalStage = reading.LastRefusalStage
 }
 
 // mayCopyOutputs decides once per case whether tool outputs may be copied into

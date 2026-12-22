@@ -139,9 +139,9 @@ describe('EditApplication — the Evaluation tab', () => {
   it('mounts the three evaluation sub-views on the real agent editor route', async () => {
     renderAgentsRoute(<EditApplication />, '/agents/all/42', { projectId: '9' });
 
-    await userEvent.click(await screen.findByTestId('edit-application-tab-evaluation', {}, { timeout: 5_000 }));
+    await userEvent.click(await screen.findByTestId('edit-application-tab-evaluation', {}, { timeout: testTimeout(5_000) }));
 
-    const panel = await screen.findByTestId('evaluation-panel', {}, { timeout: 5_000 });
+    const panel = await screen.findByTestId('evaluation-panel', {}, { timeout: testTimeout(5_000) });
     expect(panel).toContainElement(screen.getByTestId('evaluation-view-library'));
     expect(panel).toContainElement(screen.getByTestId('evaluation-view-datasets'));
     expect(panel).toContainElement(screen.getByTestId('evaluation-view-runs'));
@@ -150,10 +150,10 @@ describe('EditApplication — the Evaluation tab', () => {
   it('reaches a dataset through the Datasets sub-view', async () => {
     renderAgentsRoute(<EditApplication />, '/agents/all/42', { projectId: '9' });
 
-    await userEvent.click(await screen.findByTestId('edit-application-tab-evaluation', {}, { timeout: 5_000 }));
-    await userEvent.click(await screen.findByTestId('evaluation-view-datasets', {}, { timeout: 5_000 }));
+    await userEvent.click(await screen.findByTestId('edit-application-tab-evaluation', {}, { timeout: testTimeout(5_000) }));
+    await userEvent.click(await screen.findByTestId('evaluation-view-datasets', {}, { timeout: testTimeout(5_000) }));
 
-    expect(await screen.findByText('Support answers', {}, { timeout: 5_000 })).toBeInTheDocument();
+    expect(await screen.findByText('Support answers', {}, { timeout: testTimeout(5_000) })).toBeInTheDocument();
   }, testTimeout(20_000));
 
   /*
@@ -165,10 +165,10 @@ describe('EditApplication — the Evaluation tab', () => {
   it('gives the run form the version the editor has open', async () => {
     renderAgentsRoute(<EditApplication />, '/agents/all/42', { projectId: '9' });
 
-    await userEvent.click(await screen.findByTestId('edit-application-tab-evaluation', {}, { timeout: 5_000 }));
-    await userEvent.click(await screen.findByTestId('evaluation-view-runs', {}, { timeout: 5_000 }));
+    await userEvent.click(await screen.findByTestId('edit-application-tab-evaluation', {}, { timeout: testTimeout(5_000) }));
+    await userEvent.click(await screen.findByTestId('evaluation-view-runs', {}, { timeout: testTimeout(5_000) }));
 
-    const form = await screen.findByTestId('run-start-form', {}, { timeout: 5_000 });
+    const form = await screen.findByTestId('run-start-form', {}, { timeout: testTimeout(5_000) });
     await waitFor(() => expect(form).not.toHaveTextContent('Save this agent'));
     // The remaining blocker is the one a person can clear on this screen.
     expect(screen.getByTestId('run-start-error')).toHaveTextContent('Choose a dataset.');
@@ -177,11 +177,11 @@ describe('EditApplication — the Evaluation tab', () => {
   it('opens a run’s scorecard from the editor', async () => {
     renderAgentsRoute(<EditApplication />, '/agents/all/42', { projectId: '9' });
 
-    await userEvent.click(await screen.findByTestId('edit-application-tab-evaluation', {}, { timeout: 5_000 }));
-    await userEvent.click(await screen.findByTestId('evaluation-view-runs', {}, { timeout: 5_000 }));
-    await userEvent.click(await screen.findByTestId('evaluation-run-open-9', {}, { timeout: 5_000 }));
+    await userEvent.click(await screen.findByTestId('edit-application-tab-evaluation', {}, { timeout: testTimeout(5_000) }));
+    await userEvent.click(await screen.findByTestId('evaluation-view-runs', {}, { timeout: testTimeout(5_000) }));
+    await userEvent.click(await screen.findByTestId('evaluation-run-open-9', {}, { timeout: testTimeout(5_000) }));
 
-    expect(await screen.findByTestId('scorecard-headline', {}, { timeout: 5_000 })).toHaveTextContent(
+    expect(await screen.findByTestId('scorecard-headline', {}, { timeout: testTimeout(5_000) })).toHaveTextContent(
       'Overall 100 / 100',
     );
     // WHAT ACTUALLY RAN reaches the screen through the whole stack, so a

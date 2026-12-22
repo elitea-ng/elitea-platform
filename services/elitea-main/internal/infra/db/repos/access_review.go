@@ -8,7 +8,7 @@ package repos
 //     history for it: since when, by whom, from which source;
 //   - role_history: the rows of elitea_auth.admin_role_grants (shared 0260)
 //     that occurred in the period, every mode;
-//   - tokens: the personal access tokens whose admin_access is not `none`
+//   - tokens: the personal access tokens whose admin_access is `scoped`
 //     NOW (shared 0265), as the Access page lists them;
 //   - elevations: the elevations whose life overlaps the period (shared 0269
 //     and later), with the latest review attestation (shared 0283).
@@ -90,7 +90,7 @@ SELECT token.id::bigint, token.name, account.id::bigint, COALESCE(account.name, 
        token.admin_access, token.admin_scopes, token.expires
 FROM public.auth_core__token AS token
 JOIN public.auth_core__user AS account ON account.id = token.user_id
-WHERE token.uuid IS NOT NULL AND token.admin_access <> 'none'
+WHERE token.uuid IS NOT NULL AND token.admin_access = 'scoped'
 ORDER BY account.id, token.id`
 
 // An elevation belongs to the period when its life overlaps it: from the

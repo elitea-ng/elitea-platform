@@ -17,10 +17,29 @@ pub(crate) async fn prepare_static_application_resume(
     applications: &ApplicationToolPresentationCatalog,
     coordinator: &ApplicationResumeCoordinator,
     delegate: Arc<dyn Llm>,
+    journal: &super::super::dispatch_journal::DispatchJournal,
+    parent_agent: &str,
 ) -> Result<PreparedNestedApplicationResume, NativeAgentAssemblyError> {
     let (resumes, ids) = build_static_application_resumes(events, decisions, applications)?;
-    let calls = application_replay_calls(&resumes)?;
     let batch = application_replay_batch(&resumes, &ids)?;
+    // C0 (#4112): a mixed root's calls held by the pipeline's pause run once
+    // after it, as for a nested agent's pause.
+    let held = held_parent_calls(
+        events,
+        events,
+        &batch.event_id,
+        &resumes,
+        applications,
+        &ids,
+    )?;
+    let calls = merged_replay_calls(&resumes, &held)?;
+    let batch = batch.with_held(&held);
+    let parallel = held.is_empty() && !coordinator.turn_hold().is_mixed_root();
+    let run_config = super::super::turn_hold::confirm_held(application_run_config(), &held);
+    coordinator
+        .turn_hold()
+        .install(parent_agent, held, Some(journal))
+        .map_err(|_| invalid_configuration())?;
     coordinator.install_root(resumes).await?;
     let user_content = nested_resume_user_content(&ids);
     Ok(PreparedNestedApplicationResume {
@@ -35,7 +54,8 @@ pub(crate) async fn prepare_static_application_resume(
             owner: None,
         }),
         user_content,
-        run_config: application_run_config(),
+        run_config,
+        parallel,
     })
 }
 
@@ -317,7 +337,7 @@ mod tests {
             panic!("untouched pipeline must be retained");
         };
         assert_eq!(serde_json::to_vec(&retained.events[0]).unwrap(), stored_two);
-        let calls = application_replay_calls(&resumes).unwrap();
+        let calls = merged_replay_calls(&resumes, &[]).unwrap();
         assert_eq!(
             calls
                 .iter()
@@ -385,7 +405,7 @@ mod tests {
         assert_eq!(second["call-two"].ordinal, 2);
         assert_eq!(second["call-two"].batch_event_id, original.id);
         assert_eq!(
-            application_replay_calls(&second)
+            merged_replay_calls(&second, &[])
                 .unwrap()
                 .iter()
                 .map(|call| call.call_id.as_str())

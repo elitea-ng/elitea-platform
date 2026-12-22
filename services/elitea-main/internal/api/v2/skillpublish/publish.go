@@ -116,6 +116,17 @@ func (h *Handler) Publish(w http.ResponseWriter, r *http.Request) {
 				})
 				return
 			}
+			// A token minted before a secret was a critical finding still
+			// verifies (it signs the version and the content hash only), so
+			// the secret check runs again here (issue 4240).
+			if findings := secretFindings(row); len(findings) > 0 {
+				writeJSON(w, http.StatusBadRequest, map[string]any{
+					"error":             "validation_token_invalid",
+					"msg":               "Skill failed pre-publish validation. Use /publish_skill_validate first.",
+					"validation_result": map[string]any{"status": "FAIL", "critical_issues": findings},
+				})
+				return
+			}
 		} else {
 			result := h.validate(ctx, schema, row, body.VersionName, body.Category, activeCategories)
 			if result.Status == "FAIL" {

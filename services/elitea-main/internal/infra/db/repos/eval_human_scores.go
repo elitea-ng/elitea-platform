@@ -163,30 +163,40 @@ func (r *EvalRunsRepo) RecordHumanScore(
 	// by FinishRun's recompute or applied to the finished run here, and the
 	// stored headline cannot be left stale.
 	var runStatus string
+	var rawSnapshot []byte
 	if err := tx.QueryRow(ctx, fmt.Sprintf(
-		`SELECT status FROM %s.eval_runs WHERE id = $1 FOR UPDATE`, schema), runID).Scan(&runStatus); err != nil {
+		`SELECT status, snapshot FROM %s.eval_runs WHERE id = $1 FOR UPDATE`, schema), runID).
+		Scan(&runStatus, &rawSnapshot); err != nil {
 		return evaluation.HumanScoreRecorded{}, fmt.Errorf("eval human scores: lock run: %w", err)
 	}
+	// The snapshot says which headline rule the run was started under, so a
+	// human score moves the headline by the same rule the run finished with.
+	var snapshot evaluation.RunSnapshot
+	if len(rawSnapshot) > 0 {
+		if err := json.Unmarshal(rawSnapshot, &snapshot); err != nil {
+			return evaluation.HumanScoreRecorded{}, fmt.Errorf("eval human scores: snapshot is not readable: %w", err)
+		}
+	}
 	rows, err := tx.Query(ctx, fmt.Sprintf(`
-		SELECT normalized_score FROM %s.eval_results
+		SELECT dataset_case_id::text, dimension_id::text, normalized_score FROM %s.eval_results
 		WHERE run_id = $1 AND status = 'ok' AND normalized_score IS NOT NULL`, schema), runID)
 	if err != nil {
 		return evaluation.HumanScoreRecorded{}, fmt.Errorf("eval human scores: headline read: %w", err)
 	}
-	scores := []float64{}
+	cells := []evaluation.ScoredCell{}
 	for rows.Next() {
-		var value float64
-		if scanErr := rows.Scan(&value); scanErr != nil {
+		var cell evaluation.ScoredCell
+		if scanErr := rows.Scan(&cell.CaseID, &cell.DimensionID, &cell.Score); scanErr != nil {
 			rows.Close()
 			return evaluation.HumanScoreRecorded{}, fmt.Errorf("eval human scores: headline scan: %w", scanErr)
 		}
-		scores = append(scores, value)
+		cells = append(cells, cell)
 	}
 	rows.Close()
 	if err := rows.Err(); err != nil {
 		return evaluation.HumanScoreRecorded{}, fmt.Errorf("eval human scores: headline read: %w", err)
 	}
-	headline := evaluation.HeadlineFromScores(scores)
+	headline := evaluation.ComputeHeadline(snapshot, cells)
 
 	// A run that is still executing computes its headline when it finishes,
 	// from the same results, so only a run that has already stopped is
@@ -205,6 +215,25 @@ func (r *EvalRunsRepo) RecordHumanScore(
 		return evaluation.HumanScoreRecorded{}, fmt.Errorf("eval human scores: commit: %w", err)
 	}
 	return evaluation.HumanScoreRecorded{Score: score, Result: result, HeadlineScore: current}, nil
+}
+
+// MarkLimitUnchecked records that a run's cost limit could not be checked,
+// because a model call of the run has no catalogue price (migration
+// tenant/0262).
+func (r *EvalRunsRepo) MarkLimitUnchecked(ctx context.Context, projectID, runID, limit string) error {
+	schema, err := tenantSchema(projectID)
+	if err != nil {
+		return err
+	}
+	id, err := parseEvalID(runID, "run")
+	if err != nil {
+		return err
+	}
+	if _, err := r.pool.Exec(ctx, fmt.Sprintf(
+		`UPDATE %s.eval_runs SET limit_unchecked = $2 WHERE id = $1`, schema), id, limit); err != nil {
+		return fmt.Errorf("eval runs: mark unchecked limit: %w", err)
+	}
+	return nil
 }
 
 // MarkLimitReached records the run limit a run reached (`tokens` or `cost`).

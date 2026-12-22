@@ -376,6 +376,13 @@ pub(crate) trait GitHubApi: Send + Sync {
         repository: Option<&str>,
         page: GitHubPage,
     ) -> Result<Value, GitHubClientError>;
+
+    async fn list_milestones(
+        &self,
+        state: &str,
+        repository: Option<&str>,
+        page: GitHubPage,
+    ) -> Result<Value, GitHubClientError>;
 }
 
 /// Selects one of the two immutable branches admitted with the toolkit.
@@ -1005,6 +1012,15 @@ impl GitHubApi for GitHubClient {
     ) -> Result<Value, GitHubClientError> {
         self.pull_request_review_comments(pull_request_number, repository, page)
             .await
+    }
+
+    async fn list_milestones(
+        &self,
+        state: &str,
+        repository: Option<&str>,
+        page: GitHubPage,
+    ) -> Result<Value, GitHubClientError> {
+        self.milestones_page(state, repository, page).await
     }
 
     async fn list_project_issues(

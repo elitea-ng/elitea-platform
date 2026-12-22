@@ -520,6 +520,11 @@ export const getGetAdminConsoleDocumentResponseMock =
             label_key: "pages.admin.console.item.kill-switch",
             level: "write",
           },
+          {
+            id: "agent-policies",
+            label_key: "pages.admin.console.item.agent-policies",
+            level: "write",
+          },
         ],
       },
       {
@@ -560,11 +565,6 @@ export const getGetAdminConsoleDocumentResponseMock =
           {
             id: "configuration",
             label_key: "pages.admin.console.item.configuration",
-            level: "write",
-          },
-          {
-            id: "features",
-            label_key: "pages.admin.console.item.features",
             level: "write",
           },
           {
@@ -846,8 +846,8 @@ export const getListAdministrationAccessTokensResponseMock =
         id: 31,
         name: "nightly-sync",
         expires: "2027-02-01T00:00:00Z",
-        admin_access: "inherit",
-        admin_scopes: [],
+        admin_access: "scoped",
+        admin_scopes: ["llm.usage.view"],
         owner_id: 11,
         owner_name: "Ada Admin",
         owner_email: "ada@example.com",
@@ -1072,11 +1072,11 @@ export const getGetAccessPostureResponseMock = (): AccessPosture => ({
     {
       id: "inherit_tokens",
       severity: "warn",
-      state: "attention",
+      state: "pass",
       text_key: "admin.access.posture.inherit_tokens",
-      text: "2 personal access tokens have inherit administration access: each acts with its owner's whole administration set. Give each the scopes it needs, or none.",
+      text: "No personal access token has inherit administration access.",
       facts: {
-        count: 2,
+        count: 0,
         roles: [],
         people: [],
         credentials: [],
@@ -2481,7 +2481,6 @@ export const getExportAccessReviewResponseMock = ():
           admin_access: "scoped",
           admin_scopes: ["access.roles.view"],
           expires: null,
-          inherit_ends_on: "",
         },
       ],
       elevations: [
@@ -3825,6 +3824,8 @@ export const getListAdminConnectorRequestsResponseMock = (
     ]),
   })),
   total: faker.number.int(),
+  limit: faker.helpers.arrayElement([faker.number.int(), undefined]),
+  offset: faker.helpers.arrayElement([faker.number.int(), undefined]),
   ...overrideResponse,
 });
 

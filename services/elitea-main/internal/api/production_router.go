@@ -237,6 +237,11 @@ func mountReviewedAPIRoutes(r chi.Router, cfg RouterConfig) {
 		r.Method(http.MethodGet, agentexecutionapi.CurrentExecutionInterruptsPath, cfg.CurrentExecutionInterrupts)
 		r.Method(http.MethodPost, agentexecutionapi.CurrentExecutionInterruptDecisionPath, cfg.CurrentExecutionInterrupts)
 	}
+	if cfg.CurrentExternalWaits != nil {
+		r.Method(http.MethodGet, agentexecutionapi.CurrentExternalWaitsPath, cfg.CurrentExternalWaits)
+		r.Method(http.MethodPost, agentexecutionapi.CurrentExternalWaitCheckPath, cfg.CurrentExternalWaits)
+		r.Method(http.MethodPost, agentexecutionapi.CurrentExternalWaitContinuePath, cfg.CurrentExternalWaits)
+	}
 	if cfg.CurrentAgentCancel != nil {
 		r.Method(http.MethodDelete, agentexecutionapi.CurrentAgentCancelPath, cfg.CurrentAgentCancel)
 	}

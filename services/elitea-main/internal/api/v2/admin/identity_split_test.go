@@ -46,10 +46,9 @@ const splitMarker = "R04C-MARKER-SECRET-7f3a9"
 var (
 	settingsOnly = []string{adminaccess.IdentitySSOSettingsManage}
 	viewOnly     = []string{adminaccess.IdentitySSOView}
-	// The built-in `admin` role's names on these routes: every legacy name,
-	// no trust name.
+	// The built-in `admin` role's names on these routes: no trust name.
 	plainAdministrator = []string{
-		adminaccess.RuntimePlugins, adminaccess.AdminAuthUsers,
+		adminaccess.AdminAuthUsers,
 		adminaccess.ConfigurationRolesUserProjectPermsView, adminaccess.ConfigurationRolesUserProjectPermsEdit,
 		adminaccess.IdentitySSOView, adminaccess.IdentitySSOSettingsManage,
 	}
@@ -226,9 +225,8 @@ func identityRoutes(handler *admin.Handler, resolver auth.PermissionResolver, us
 	central := func(names ...string) func(http.Handler) http.Handler {
 		return apimw.RequireCentralPermissions(resolver, auth.PermissionModeAdministration, names...)
 	}
-	providersView := central(adminaccess.IdentitySSOView, adminaccess.RuntimePlugins)
-	providersEdit := central(adminaccess.IdentitySSOSettingsManage, adminaccess.IdentitySSOTrustManage,
-		adminaccess.RuntimePlugins)
+	providersView := central(adminaccess.IdentitySSOView)
+	providersEdit := central(adminaccess.IdentitySSOSettingsManage, adminaccess.IdentitySSOTrustManage)
 	clientsView := central(adminaccess.IdentitySSOView, adminaccess.AdminAuthUsers)
 	clientsEdit := central(adminaccess.IdentitySSOSettingsManage, adminaccess.IdentitySSOTrustManage,
 		adminaccess.AdminAuthUsers)

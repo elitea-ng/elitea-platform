@@ -121,6 +121,15 @@ func withClassFields(e auditexport.Event) auditexport.Event {
 		e.Signal.Labels = append(e.Signal.Labels, securitysignal.LabelRole+"editor", securitysignal.LabelRole+"viewer")
 	case securitysignal.TypeAdminRoleChanged:
 		e.Signal.Labels = append(e.Signal.Labels, securitysignal.LabelKind+"role_permissions", securitysignal.LabelRole+"investigators")
+	case securitysignal.TypeAgentAdminClientAuthorized:
+		// The scopes the person gave the client are the privileges.
+		e.Signal.Labels = append(e.Signal.Labels, securitysignal.LabelScope+"admin:read", securitysignal.LabelScope+"admin:write")
+	case securitysignal.TypeAgentAdminRefused, securitysignal.TypeAgentAdminConfirmationDeclined,
+		securitysignal.TypeAgentAdminCriticalApplied:
+		// A call of an administration MCP client from outside: the tool and
+		// the exported client address (ADR-0064 F.4, E7.4).
+		e.Signal.API = "apply_plan"
+		e.Signal.ClientAddress = securitysignal.ExportClientAddress(e.Signal.Type, "203.0.113.9", false)
 	case "access.credential_denied":
 		// A credential denied to a run: the worker called the credential
 		// plane (#2366).
@@ -262,7 +271,16 @@ func missing(t *testing.T) []missingCase {
 	// 6003: a refused request whose client address was not resolved.
 	noAddress := build("access.authz_denied", 8009)
 	noAddress.Signal.ClientAddress = ""
+	// 3003: a client authorized with no scope label has no privileges.
+	noScopes := build(securitysignal.TypeAgentAdminClientAuthorized, 8012)
+	noScopes.Signal.Labels = slices.DeleteFunc(noScopes.Signal.Labels, func(l string) bool { return strings.HasPrefix(l, securitysignal.LabelScope) })
+	// 6003: a refusal of an administration MCP call whose client address
+	// was not resolved.
+	noClientAddress := build(securitysignal.TypeAgentAdminRefused, 8013)
+	noClientAddress.Signal.ClientAddress = ""
 	return []missingCase{
+		{"3003 without privileges", noScopes, []string{"privileges", "group"}},
+		{"6003 administration refusal without an address", noClientAddress, []string{"actor", "api", "src_endpoint"}},
 		{"6003 refused request without an address", noAddress, []string{"actor", "api", "src_endpoint"}},
 		{"3002 without user", authn, []string{"user"}},
 		{"3005 without user", membership, []string{"user", "privileges"}},
@@ -571,4 +589,51 @@ func anyRowValue(typ securitysignal.Type, disposition securitysignal.Disposition
 		}
 	}
 	return "other"
+}
+
+// ADR-0064 F.4: each agentic administration type maps to its class. The
+// client authorization is Authorize Session with the scopes as privileges,
+// a refusal and a declined confirmation are failed API Activity, a critical
+// apply is a successful one, and the derived burst is a Detection Finding.
+func TestAgentAdministrationTypesMapToTheirClass(t *testing.T) {
+	want := map[string]int{
+		securitysignal.TypeAgentAdminClientAuthorized:     ClassAuthorizeSession,
+		securitysignal.TypeAgentAdminRefused:              ClassAPIActivity,
+		securitysignal.TypeAgentAdminCriticalApplied:      ClassAPIActivity,
+		securitysignal.TypeAgentAdminConfirmationDeclined: ClassAPIActivity,
+		securitysignal.TypeAgentAdminRefusalBurst:         ClassDetectionFinding,
+	}
+	if ClassAuthorizeSession != 3003 {
+		t.Fatalf("Authorize Session is class %d, want 3003", ClassAuthorizeSession)
+	}
+	reg := securitysignal.Builtin()
+	n := 7000
+	for name, class := range want {
+		typ, ok := reg.Lookup(name)
+		if !ok {
+			t.Fatalf("%s is not registered", name)
+		}
+		for _, row := range typ.Severity {
+			n++
+			out, _ := mapped(t, withClassFields(signalEnvelope(typ, row, n)))
+			if out.ClassUID != class {
+				t.Errorf("%s/%s: class %d, want %d", name, row.Value, out.ClassUID, class)
+			}
+		}
+	}
+	applied, _ := reg.Lookup(securitysignal.TypeAgentAdminCriticalApplied)
+	out, _ := mapped(t, withClassFields(signalEnvelope(applied, applied.Severity[0], 7100)))
+	if out.StatusID != statusSuccess || out.ActivityName != "Apply" {
+		t.Errorf("a critical apply: status %d activity %q, want success Apply", out.StatusID, out.ActivityName)
+	}
+	refused, _ := reg.Lookup(securitysignal.TypeAgentAdminRefused)
+	out, _ = mapped(t, withClassFields(signalEnvelope(refused, refused.Severity[0], 7101)))
+	if out.StatusID != statusFailure || out.ActivityName != "Refuse" {
+		t.Errorf("a refusal: status %d activity %q, want failure Refuse", out.StatusID, out.ActivityName)
+	}
+	authorized, _ := reg.Lookup(securitysignal.TypeAgentAdminClientAuthorized)
+	out, _ = mapped(t, withClassFields(signalEnvelope(authorized, authorized.Severity[0], 7102)))
+	if !slices.Equal(out.Privileges, []string{"admin:read", "admin:write"}) || out.User == nil {
+		t.Errorf("an authorized client: user %v privileges %v", out.User, out.Privileges)
+	}
 }

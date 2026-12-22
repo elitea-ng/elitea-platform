@@ -60,7 +60,12 @@ message AgentExecutionInputV1 {
   // {schema, response_message_id, decision_revision}). A wake input carries
   // no decisions (hitl_resume false, empty hitl_decisions and user_input); the
   // worker re-enters the parked fan-out node and fetches the decided cards
-  // (fanout-interrupt-decisions-v1.md section 8.1).
+  // (fanout-interrupt-decisions-v1.md section 8.1). condition_resume_v1 marks
+  // a condition_resume continuation (schema elitea.runtime.condition-resume.v1:
+  // {schema, response_message_id, wait_id}, ADR-0045 Amendment 1): it is a
+  // hitl_resume whose one decision (action continue) answers the paused
+  // wait_for_ci call, and Main grants it only to a claim with the
+  // runtime.condition_resume.v1 capability.
   bytes meta = 22;
   optional string conversation_id = 23;
   string persona = 24;
@@ -234,6 +239,19 @@ message AgentExecutionInputV1 {
   // skill_version_files at admission (RFC PR 7+ progressive skill loading
   // and air-gapped script execution).
   repeated SkillExecutionItemV1 skill_items = 80;
+  // The per-run cap counters of the parked run a condition_resume continues
+  // (ADR-0045 Amendment 1, A1.2): the worker's RunCapsMeter starts from them,
+  // not from zero. Absent for every other continuation kind, which starts at
+  // zero as before.
+  RunCapsCarriedV1 run_caps_carried = 81;
+}
+
+// RunCapsCarriedV1 is the parked run's counters, carried across one wait.
+message RunCapsCarriedV1 {
+  uint32 tool_calls = 1;
+  uint32 model_turns = 2;
+  uint64 records_read = 3;
+  reserved 4 to 15;
 }
 
 // One frozen file entry inside a skill version package manifest.

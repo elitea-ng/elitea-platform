@@ -1047,12 +1047,22 @@
     {
       "file": null,
       "route": "/admin/app/features",
-      "targetComponent": "src/pages/admin/Features.tsx",
+      "targetComponent": "src/pages/admin/AdminFeaturesRedirect.tsx",
       "theme": "dark",
       "wiringStatus": "wired",
-      "notes": "MCP Configuration (the first AVAILABLE section, selected by default) with both switches on and Discard/Save disabled; sidebar shows Skill Publishing and Support Assistant unavailable. Requires BOTH the section-list and the section-values queries to have resolved.",
+      "notes": "Features is merged into Configuration (#4201): /admin/app/features redirects, so this shot is the Configuration page reached through the old address, the way /admin/app/roles keeps its Matrix shot.",
       "surface": "admin",
       "baseline": "e2e/snapshots/visual/admin.visual.spec.ts-snapshots/admin-features-visual-linux.png"
+    },
+    {
+      "file": null,
+      "route": "/admin/app/agent-policies",
+      "targetComponent": "src/pages/admin/AgentPolicies.tsx",
+      "theme": "dark",
+      "wiringStatus": "wired",
+      "notes": "Agent policies (#4201): four headings, each with its sections stacked and one Save/Discard per group; Run Caps is the first section. The server's own section tags decide placement, so the shot follows the seeded deployment's sections.",
+      "surface": "admin",
+      "baseline": "e2e/snapshots/visual/admin.visual.spec.ts-snapshots/admin-agent-policies-visual-linux.png"
     },
     {
       "file": null,
@@ -1091,6 +1101,36 @@
       "theme": "dark",
       "wiringStatus": "wired",
       "notes": "The cross-project agent registry (ADR-0040 decision 1, issue 1497): owners, risk tier and certification with tier, state, owner and project filters, CSV and JSON export. WIRED and NOT snapshotted yet — see the EXEMPT entry in scripts/check-visual-coverage.mjs.",
+      "surface": "admin",
+      "baseline": null
+    },
+    {
+      "file": null,
+      "route": "/admin/app/agent-identities",
+      "targetComponent": "src/pages/admin/AgentIdentities.tsx",
+      "theme": "dark",
+      "wiringStatus": "wired",
+      "notes": "The governed agent identities (ADR-0039, issue 4133): the bindings of an agent version to an identity, with create, approve, suspend, revoke and re-pin. WIRED and NOT snapshotted yet — see the EXEMPT entry in scripts/check-visual-coverage.mjs.",
+      "surface": "admin",
+      "baseline": null
+    },
+    {
+      "file": null,
+      "route": "/admin/app/credential-grants",
+      "targetComponent": "src/pages/admin/CredentialGrants.tsx",
+      "theme": "dark",
+      "wiringStatus": "wired",
+      "notes": "The credential use grants of one project (ADR-0039, issue 4133), with create, approve, suspend and revoke. Asks for the project first. WIRED and NOT snapshotted yet — see the EXEMPT entry in scripts/check-visual-coverage.mjs.",
+      "surface": "admin",
+      "baseline": null
+    },
+    {
+      "file": null,
+      "route": "/admin/app/agent-mandates",
+      "targetComponent": "src/pages/admin/AgentMandates.tsx",
+      "theme": "dark",
+      "wiringStatus": "wired",
+      "notes": "The mandates of unattended runs (ADR-0039, issue 4133), with create, approve, suspend and revoke. WIRED and NOT snapshotted yet — see the EXEMPT entry in scripts/check-visual-coverage.mjs.",
       "surface": "admin",
       "baseline": null
     },
@@ -1223,6 +1263,26 @@
       "notes": "The light half: Tool prices (R3.5a): the metered tool prices, formerly the Tools tab.",
       "surface": "admin",
       "baseline": "e2e/snapshots/visual/admin.visual.spec.ts-snapshots/admin-llm-tool-prices-light-visual-linux.png"
+    },
+    {
+      "file": null,
+      "route": "/admin/app/models/web-providers",
+      "targetComponent": "src/pages/admin/ModelsSpendPages.tsx",
+      "theme": "dark",
+      "wiringStatus": "wired",
+      "notes": "Search and web providers (#4199): which web search providers are enabled, the platform key of each, and the default provider.",
+      "surface": "admin",
+      "baseline": "e2e/snapshots/visual/admin.visual.spec.ts-snapshots/admin-web-providers-visual-linux.png"
+    },
+    {
+      "file": null,
+      "route": "/admin/app/models/web-providers",
+      "targetComponent": "src/pages/admin/ModelsSpendPages.tsx",
+      "theme": "light",
+      "wiringStatus": "wired",
+      "notes": "The light half: Search and web providers (#4199): which web search providers are enabled, the platform key of each, and the default provider.",
+      "surface": "admin",
+      "baseline": "e2e/snapshots/visual/admin.visual.spec.ts-snapshots/admin-web-providers-light-visual-linux.png"
     },
     {
       "file": null,

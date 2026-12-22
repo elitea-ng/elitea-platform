@@ -158,9 +158,15 @@ func TestProviderCredentialsResolveAgainstPostgres(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// The gateway sends the scope token with every grant (issue #3558
+	// refuses a grant without it); these calls are not bound to a model.
+	grantScope, err := minter.MintScope(grant, gatewaygrant.BindProject)
+	if err != nil {
+		t.Fatal(err)
+	}
 
 	response, err := server.ResolveProviderCredentials(gatewayContext(t), &gatewayv1.ResolveProviderCredentialsRequest{
-		Grant: grant,
+		Grant: grant, GrantScope: grantScope,
 		Credentials: []*gatewayv1.ProviderCredentialRef{
 			ref(caller, own), ref(public, shared), ref(public, unshared),
 			ref(caller, "99999999-9999-4999-8999-999999999999"),
@@ -194,7 +200,7 @@ func TestProviderCredentialsResolveAgainstPostgres(t *testing.T) {
 		t.Fatal(err)
 	}
 	again, err := server.ResolveProviderCredentials(gatewayContext(t), &gatewayv1.ResolveProviderCredentialsRequest{
-		Grant: grant, Credentials: []*gatewayv1.ProviderCredentialRef{ref(public, shared)},
+		Grant: grant, GrantScope: grantScope, Credentials: []*gatewayv1.ProviderCredentialRef{ref(public, shared)},
 	})
 	if err != nil || again.GetCredentials()[0].GetRefusal() != gatewayv1.CredentialRefusal_CREDENTIAL_REFUSAL_NOT_PERMITTED {
 		t.Fatalf("after unsharing = %v, %v", again, err)
@@ -206,7 +212,7 @@ func TestProviderCredentialsResolveAgainstPostgres(t *testing.T) {
 	resolveUnshared := func() gatewayv1.CredentialRefusal {
 		t.Helper()
 		response, err := server.ResolveProviderCredentials(gatewayContext(t), &gatewayv1.ResolveProviderCredentialsRequest{
-			Grant: grant, Credentials: []*gatewayv1.ProviderCredentialRef{ref(public, unshared)},
+			Grant: grant, GrantScope: grantScope, Credentials: []*gatewayv1.ProviderCredentialRef{ref(public, unshared)},
 		})
 		if err != nil {
 			t.Fatal(err)
@@ -233,7 +239,7 @@ func TestProviderCredentialsResolveAgainstPostgres(t *testing.T) {
 	}
 
 	secret, err := server.ResolveGuardrailSecret(gatewayContext(t), &gatewayv1.ResolveGuardrailSecretRequest{
-		Grant: grant, GuardrailId: guardrail, Detector: "moderator", Field: "auth_secret",
+		Grant: grant, GrantScope: grantScope, GuardrailId: guardrail, Detector: "moderator", Field: "auth_secret",
 	})
 	if err != nil || secret.GetSecret() != "guard-plain" {
 		t.Fatalf("guardrail auth_secret = %v, %v", secret, err)

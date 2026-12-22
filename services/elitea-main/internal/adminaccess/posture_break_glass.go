@@ -270,8 +270,7 @@ func checkNoEmergencyPath(ctx context.Context, s PostureSources) (PostureFinding
 			"exists: if the identity provider is down, nobody can sign in to repair it. An expired, used or " +
 			"revoked credential does not count, nor one whose account is suspended or gone, and an admin-level one cannot " +
 			"repair identity trust. Issue one from the main workload with `elitea-main break-glass issue --level " +
-			"super_admin`. Until the sunset date a personal access token with inherit administration access of a " +
-			"global administrator can also repair a provider; this check does not count it."
+			"super_admin`. A personal access token cannot repair a provider: that ended with `inherit`."
 	}
 	return finding, nil
 }
