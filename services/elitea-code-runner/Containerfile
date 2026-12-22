@@ -36,6 +36,8 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
 
 # Minimal runner verification target. The Deno language target extends it below.
 FROM python:3.12-slim-trixie@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016 AS verification
+# The base's packages that trixie-security already fixed (#4395); see rust-runtime.
+RUN apt-get update && apt-get upgrade -y && rm -rf /var/lib/apt/lists/*
 COPY --from=builder /usr/local/bin/elitea-code-runner /usr/local/bin/elitea-code-runner
 COPY adapters/prepare_skill_python.py /opt/elitea-code/prepare_skill_python.py
 RUN mkdir -p /workspace/repository && chown -R 10001:10001 /workspace && chmod -R a+rX /opt/elitea-code
@@ -81,7 +83,27 @@ COPY adapters/rust/src/platform.rs adapters/rust/src/platform_client.rs adapters
 RUN mkdir -p /opt/elitea-rust-platform-v1/.cargo && \
     cargo vendor --locked --manifest-path /opt/elitea-rust-platform-v1/Cargo.toml /opt/rust-platform-vendor > /opt/elitea-rust-platform-v1/.cargo/config.toml
 
-FROM rust:1.99.1-trixie@sha256:767c71592f7d1f3f242292000f8efd4e67b6732363da176772f4d220332e264f AS rust-runtime
+# Only the toolchain is taken from this image (rust-runtime below).
+FROM rust:1.99.1-trixie@sha256:767c71592f7d1f3f242292000f8efd4e67b6732363da176772f4d220332e264f AS rust-toolchain
+
+# Debian slim plus the toolchain, not the full Rust image: that one is built on
+# buildpack-deps, whose database, image and kernel header packages no run
+# needs and which carried 21 critical and over 1200 high scan findings.
+# Compiled code links with gcc; a crate's build script may need a C or C++
+# compiler, make, or OpenSSL through pkg-config.
+FROM debian:trixie-slim@sha256:a72b4433de1cf7d6bae0c4cee74d0547f58601a643b3375f070c51600d63b6b2 AS rust-runtime
+# `apt-get upgrade` so base packages trixie-security already fixed are taken
+# even when the pinned base trails (#1330).
+RUN apt-get update && \
+    apt-get upgrade -y && \
+    apt-get install --no-install-recommends -y \
+        ca-certificates g++ gcc libc6-dev libssl-dev make pkg-config && \
+    rm -rf /var/lib/apt/lists/*
+ENV RUSTUP_HOME=/usr/local/rustup \
+    CARGO_HOME=/usr/local/cargo \
+    PATH=/usr/local/cargo/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+COPY --from=rust-toolchain /usr/local/rustup /usr/local/rustup
+COPY --from=rust-toolchain /usr/local/cargo /usr/local/cargo
 COPY --from=builder /usr/local/bin/elitea-code-runner /usr/local/bin/elitea-code-runner
 COPY --from=builder /usr/local/bin/elitea-code-execute /usr/local/bin/elitea-code-execute
 COPY --from=builder /usr/local/bin/elitea-code-rust /usr/local/bin/elitea-code-rust
