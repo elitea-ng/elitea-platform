@@ -146,7 +146,7 @@ Some clients send an `https` address as their client id. The address is a public
 
 ## The tools
 
-The endpoint serves three hand-written reads. Any session that was granted at least one scope can call them, and each one answers only what the person's own permissions open, cut to the granted scopes. A person whose granted scopes cover none of their permissions, or who holds only the `emergency_access` role, gets no tool at all.
+The endpoint serves three hand-written reads and the grouped read tools described below. Any session that was granted at least one scope can call them, and each one answers only what the person's own permissions open, cut to the granted scopes. A person whose granted scopes cover none of their permissions, or who holds only the `emergency_access` role, gets no tool at all.
 
 | Tool | What it answers |
 | --- | --- |
@@ -154,7 +154,41 @@ The endpoint serves three hand-written reads. Any session that was granted at le
 | `capabilities` | The console capability document of the person: the areas and items they can open, at read or write, their roles and their actions. It is the document that `GET /api/v2/admin/console` returns, built by the same code. |
 | `explain_refusal` | For the request id that a refusal answered with, the refusal code, its sentence and what would allow the call: the permission, the scope and the names of the roles that hold the permission. It reads your own refused calls only, unless you hold `models.admin.audit_trail.view`. It names roles, never people. A request id that is not yours answers like one that does not exist. |
 
-A tool does not call the REST route over HTTP. Each call is one step of the administration step runner, which builds a real principal with the credential kind `mcp`, asks for an active elevation on every call, and runs the same admission function as the REST middleware: the administration set cut to the scopes, the credential rule, the elevation rule, the reason, the recent sign-in, the route's permission and the classifier. A decision that cannot be made refuses the call. The runner writes the audit row of the step through the same annotation slot and recorder as a REST route.
+The three hand-written tools do not call a REST route. Each call is one step of the administration step runner, which builds a real principal with the credential kind `mcp`, asks for an active elevation on every call, and runs the same admission function as the REST middleware: the administration set cut to the scopes, the credential rule, the elevation rule, the reason, the recent sign-in, the route's permission and the classifier. A decision that cannot be made refuses the call. The runner writes the audit row of the step through the same annotation slot and recorder as a REST route.
+
+### The grouped read tools
+
+The other reads come in groups, one tool for each part of the console. A tool takes a `view` argument that picks one reviewed `GET` route. The list of views is one committed file, `admin_mcp_reads.yaml`. A route that is not in that file cannot be reached.
+
+| Tool | Views |
+| --- | --- |
+| `read_users` | `accounts`, `mode_roles`, `devices` |
+| `read_access` | `administrators`, `role_definitions`, `role_comparison`, `posture`, `role_suggestion`, `history` |
+| `read_budgets` | `project_budgets` |
+| `read_security` | `audit_event_types`, `audit_trail`, `signals`, `signal`, `signal_aggregates`, `signals_posture` |
+
+These areas are not in the catalogue yet: projects, agents and governance, platform, and the gateway routes. The next releases add them.
+
+A view makes the same read as the console, and no other. The call passes the step runner and then the real route: the route's own gates and handler answer, with the live permissions of the person. A change of role takes effect on the next call. The view is listed for a client when it holds the read scope of the area of the view's permission.
+
+A view never returns a secret, a sealed value, a stream, an export, the gateway request log, a re-identification or an evidence reference. The answer holds only the fields of the view's output schema, which is generated from the 200 response of the route in the API contract. A field that the contract does not name is not returned.
+
+#### Size and paging
+
+An answer holds at most 32 KB of data and 200 items in one list. A text value has at most 400 characters. When the answer holds less than the route gave, `truncated` is `true`. A paged view gives `next_cursor`. Send it as `cursor` in the next call, with the same `limit`. A map in the contract is returned as a list of `key` and `value` entries.
+
+### Personal data
+
+A view that returns personal data says so in its description, and needs two things:
+
+- the scope `admin:personal_data`, which the consent page never preselects;
+- for an external client, the setting *Personal data for external clients*, which is off by default. Without it the answer is `admin_mcp.personal_data_external_off`.
+
+A client without the scope does not see a tool whose views all return personal data. For a mixed tool, the call answers `admin_mcp.personal_data_scope_missing`.
+
+These views return the person's id and display name. They return no e-mail address and no IP address, unless the call asks: send `include` with `email`, `ip` or both. Main removes any other e-mail address or IP address from the whole answer, including free text such as a description or a name. A view that is not a personal data view ignores `include`. An error answer holds a registered code and its sentence, never the text of the route.
+
+Data that an external client reads goes to that client and to the model it uses, outside the deployment. To switch it off, leave *Personal data for external clients* off, or do not grant the personal data scope.
 
 ### What a read leaves in the audit trail
 

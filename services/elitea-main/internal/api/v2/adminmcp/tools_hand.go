@@ -334,6 +334,7 @@ func toolFailure(err error) (map[string]any, bool) {
 	var refused *steprunner.Refused
 	var invalid *ArgumentError
 	var missing *RefusalNotFound
+	var absent *ReadNotFound
 	switch {
 	case errors.As(err, &refused):
 		data := map[string]any{"code": refused.Code, "reason": refused.Reason}
@@ -353,6 +354,8 @@ func toolFailure(err error) (map[string]any, bool) {
 		return codedFailure(faults.AdminMcpArgumentsInvalid), true
 	case errors.As(err, &missing):
 		return codedFailure(faults.AdminMcpRefusalNotFound), true
+	case errors.As(err, &absent):
+		return codedFailure(faults.AdminMcpReadNotFound), true
 	}
 	return nil, false
 }

@@ -11,6 +11,7 @@ import (
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agenticadmin"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agenticadmin/reads"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agenticadmin/steprunner"
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	nativeapi "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/nativeauth"
@@ -95,7 +96,17 @@ func mountAdminMCP(
 		},
 		ReadsPerHour: func(ctx context.Context) int { return agenticadmin.Settings(ctx).RateLimits.ReadsPerHour },
 	})
-	tools, err := adminmcp.NewTools(adminmcp.HandTools(adminmcp.HandDeps{
+	catalogue, err := reads.Load()
+	if err != nil {
+		panic(err) // the read catalogue is a file of this binary
+	}
+	readTools := adminmcp.ReadTools(adminmcp.ReadDeps{
+		Runner: runner, Catalogue: catalogue,
+		// The finished router, so every read passes the route's own gates.
+		Getter:               routerGetter{root: r, catalogue: catalogue},
+		PersonalDataExternal: func(ctx context.Context) bool { return agenticadmin.Settings(ctx).PersonalDataExternal },
+	})
+	tools, err := adminmcp.NewTools(append(adminmcp.HandTools(adminmcp.HandDeps{
 		Runner: runner,
 		Document: func(ctx context.Context, user auth.User) (any, error) {
 			return console.Document(ctx, user)
@@ -112,7 +123,7 @@ func mountAdminMCP(
 			}
 			return names, err
 		},
-	})...)
+	}), readTools...)...)
 	if err != nil {
 		panic(err) // the catalogue is a constant of this binary
 	}

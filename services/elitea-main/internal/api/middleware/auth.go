@@ -148,6 +148,17 @@ type AuthConfig struct {
 func Auth(cfg AuthConfig) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			// A read the process runs for a person of the administration MCP
+			// endpoint (auth.ContextWithInProcessPrincipal): no network
+			// request can carry it, and it reads no header and no cookie.
+			if person, ok := auth.InProcessPrincipal(r.Context()); ok {
+				if _, err := validatePrincipal(r.Context(), cfg, person); err != nil {
+					writeInactivePrincipal(w)
+					return
+				}
+				serveAuthenticated(next, w, withReauthenticationLimit(r, cfg.SessionStore), person, auth.AuthenticationSourceToken)
+				return
+			}
 			// The recent-authentication limit of the composed session
 			// manager, for RecentAuthentication on the routes behind this.
 			r = withReauthenticationLimit(r, cfg.SessionStore)
