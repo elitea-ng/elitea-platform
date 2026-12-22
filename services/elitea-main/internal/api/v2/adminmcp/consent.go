@@ -74,7 +74,12 @@ func (c Consent) Offer(ctx context.Context, resource nativeauth.Resource, person
 }
 
 func offerFor(standing []string) nativeauth.ResourceOffer {
-	offer := nativeauth.ResourceOffer{Title: "the administration of this deployment"}
+	offer := nativeauth.ResourceOffer{
+		Title: "the administration of this deployment",
+		Paragraph: "It asks to use the administration of this deployment in your name, " +
+			"with the permissions you choose below and never more than you hold.",
+		Nothing: "Your roles hold no administration area that a client can use, so there is nothing to approve.",
+	}
 	for _, area := range adminaccess.Areas() {
 		read := adminaccess.AgentScopeName(area, adminaccess.ScopeRead)
 		// Seeded-only and legacy names are members of no scope, so a person

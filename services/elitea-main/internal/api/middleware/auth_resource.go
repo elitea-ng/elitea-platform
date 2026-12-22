@@ -113,6 +113,7 @@ func serveResourceToken(next http.Handler, w http.ResponseWriter, r *http.Reques
 	user.CredentialScopes = claimed.CredentialScopes
 	user.NativeClientID, user.NativePlatform = claimed.NativeClientID, claimed.NativePlatform
 	user.ProjectID, user.Roles = claimed.ProjectID, claimed.Roles
+	user.DefaultProjectID = claimed.DefaultProjectID
 	if route.Scopes == nil {
 		logCredentialRefusal(r, route.Source, reasonMCPTokenNotAccepted)
 		writeMCPTokenRefusal(w, r)

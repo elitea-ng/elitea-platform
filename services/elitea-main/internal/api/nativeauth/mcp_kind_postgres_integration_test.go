@@ -77,6 +77,17 @@ func (s *stack) approve(userID int64, clientID, redirect, resource string, scope
 	if authorization.Resource != resource || !slices.Equal(authorization.Scopes, scopes) {
 		s.t.Fatalf("the authorization holds %q %v", authorization.Resource, authorization.Scopes)
 	}
+	if resource == modelResource {
+		// The sign-in for the model endpoint is made for a project: the
+		// person's own, as the consent page offers it first.
+		decision, err := s.store.DecideResource(ctx, authorization.ID, domain.Consent{
+			UserID: userID, Allow: true, Scopes: scopes, DeviceName: "Agent on macOS", DefaultProjectID: s.modelProject(userID),
+		})
+		if err != nil {
+			s.t.Fatalf("approve: %v", err)
+		}
+		return decision.Code
+	}
 	decision, err := s.store.Decide(ctx, authorization.ID, true, userID)
 	if err != nil {
 		s.t.Fatalf("approve: %v", err)
@@ -553,4 +564,18 @@ func TestAgentSecretsAreStoredAsHashes(t *testing.T) {
 			t.Errorf("%s: %d of %d rows hold a secret", table, holding, rows)
 		}
 	}
+}
+
+// modelProject is a project the person belongs to, made when a test first needs
+// one for a sign-in to the model endpoint.
+func (s *stack) modelProject(userID int64) int64 {
+	s.t.Helper()
+	id := 2000 + userID
+	if _, err := s.pool.Exec(context.Background(), `
+		INSERT INTO centry.project (id, name, owner_id, keycloak_groups, create_success)
+		VALUES ($1::int, 'model_project_' || $1::text, 1, '{}', true) ON CONFLICT DO NOTHING`, id); err != nil {
+		s.t.Fatalf("seed the model project: %v", err)
+	}
+	s.role(id, userID, "editor")
+	return id
 }

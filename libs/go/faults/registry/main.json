@@ -1242,6 +1242,14 @@
       "owner": "elitea-main"
     },
     {
+      "code": "native_auth.default_project_unavailable",
+      "sentence": "The project this sign-in bills model calls to is no longer available to you.",
+      "action": "Connect the client again and choose a project you belong to.",
+      "audience": "both",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
       "code": "native_auth.insufficient_scope",
       "sentence": "This sign-in does not hold the scope that this request needs.",
       "action": "Connect the client again and allow the scope named in the WWW-Authenticate header.",
@@ -1307,7 +1315,7 @@
     },
     {
       "code": "native_auth.recent_sign_in_required",
-      "sentence": "To approve an MCP client you must have signed in within the last 15 minutes.",
+      "sentence": "To approve an MCP client you must have signed in recently.",
       "action": "Sign in again and return to the page.",
       "audience": "both",
       "retryable": "no",

@@ -280,6 +280,8 @@ const (
 	NativeAuthClientKindFixed Code = "native_auth.client_kind_fixed"
 	// An MCP client can only be disabled or deleted here.
 	NativeAuthClientKindNotEditable Code = "native_auth.client_kind_not_editable"
+	// The project this sign-in bills model calls to is no longer available to you.
+	NativeAuthDefaultProjectUnavailable Code = "native_auth.default_project_unavailable"
 	// A sign-in with a login and password cannot approve an MCP client on this deployment.
 	NativeAuthFormSessionRefused Code = "native_auth.form_session_refused"
 	// This sign-in does not hold the scope that this request needs.
@@ -290,7 +292,7 @@ const (
 	NativeAuthMcpSignInUnavailable Code = "native_auth.mcp_sign_in_unavailable"
 	// The metadata document of this client could not be read or does not match its registration.
 	NativeAuthMetadataDocumentRefused Code = "native_auth.metadata_document_refused"
-	// To approve an MCP client you must have signed in within the last 15 minutes.
+	// To approve an MCP client you must have signed in recently.
 	NativeAuthRecentSignInRequired Code = "native_auth.recent_sign_in_required"
 	// The endpoint this client signs in for is switched off, so no token was issued.
 	NativeAuthResourceDisabled Code = "native_auth.resource_disabled"

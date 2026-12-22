@@ -14,7 +14,9 @@
           <p class="lede">{{.Origin}}</p>
           <p class="consent-text" data-testid="native-consent-summary"><strong>{{.ClientName}}</strong> wants to sign in to <strong>{{.Brand.ProductName}}</strong> as <strong>{{.Email}}</strong>.</p>
           {{- if .Resource}}
-          <p class="consent-text">It asks to use {{.Resource.Title}} in your name, with the permissions you choose below and never more than you hold.</p>
+          {{- if .Resource.Paragraph}}
+          <p class="consent-text" data-testid="native-consent-paragraph">{{.Resource.Paragraph}}</p>
+          {{- end}}
           <p class="consent-muted">Address: {{.Resource.URI}}. Client id: {{.ClientID}}. Only continue if you just started signing in from this client.</p>
           {{- else}}
           <p class="consent-text">The app says this device is <strong>{{.DeviceName}}</strong> ({{.Platform}}).</p>
@@ -24,8 +26,19 @@
             <input type="hidden" name="request" value="{{.Request}}">
             <input type="hidden" name="uid" value="{{.UserID}}">
             {{- with .Resource}}
+            {{- if .CSRF}}
+            <input type="hidden" name="csrf" value="{{.CSRF}}">
+            {{- end}}
             {{- if .Notice}}
             <p class="login-error" role="alert" data-testid="native-consent-notice">{{template "error-icon"}}<span>{{.Notice}}</span></p>
+            {{- end}}
+            {{- if .Projects}}
+            <label class="field-label" for="project_id">{{.ProjectLabel}}</label>
+            <select class="form-control consent-name" id="project_id" name="project_id" required>
+              {{- range .Projects}}
+              <option value="{{.ID}}"{{if .Selected}} selected{{end}}>{{.Name}}</option>
+              {{- end}}
+            </select>
             {{- end}}
             {{- range .Groups}}
             <fieldset class="consent-scopes">
@@ -41,9 +54,12 @@
             {{- if .Groups}}
             <label class="field-label" for="device_name">Session name</label>
             <input class="form-control consent-name" type="text" id="device_name" name="device_name" value="{{$.DeviceName}}" maxlength="64" autocomplete="off" required>
+            {{- if .Lifetime}}
+            <p class="consent-muted" data-testid="native-consent-lifetime">{{.Lifetime}}</p>
+            {{- end}}
             <p class="consent-muted">You will not see or copy a token. The session appears under this name in your device list, where you can end it at any time.</p>
             {{- else}}
-            <p class="consent-text" data-testid="native-consent-nothing">Your roles hold no administration area that a client can use, so there is nothing to approve.</p>
+            <p class="consent-text" data-testid="native-consent-nothing">{{.Nothing}}</p>
             {{- end}}
             {{- end}}
             {{- if or (not .Resource) .Resource.Groups}}
