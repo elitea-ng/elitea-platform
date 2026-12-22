@@ -23,6 +23,7 @@ import { useEditApplicationEditorBridge } from './lib/useEditApplicationEditorBr
 import { useEditApplicationForm } from './lib/useEditApplicationForm';
 import { useEditApplicationVersionControls } from './lib/useEditApplicationVersionControls';
 import { useEditApplicationVersionFields } from './lib/useEditApplicationVersionFields';
+import { useEvaluationRunsLink } from './lib/useEvaluationRunsLink';
 import { useIsVersionNotFound } from './lib/useIsVersionNotFound';
 import { isDefinitionLocked, useMarketplaceOrigin } from './lib/useMarketplaceOrigin';
 import { useSelectedProjectId } from './lib/useSelectedProjectId';
@@ -258,6 +259,7 @@ export function EditApplication(): ReactNode {
 
   // Confirming the discard LEAVES editing; the disarm must precede the navigation or the reset form prompts again.
   const navigate = useNavigate();
+  const evaluationRuns = useEvaluationRunsLink(params.tab, params.agentId);
   const handleDiscarded = useCallback(() => {
     disarmUnsavedChangesNavBlocker();
     void navigate({ to: '/agents/$tab', params: { tab: params.tab ?? 'latest' } });
@@ -357,13 +359,12 @@ export function EditApplication(): ReactNode {
               projectId={projectId}
               applicationId={applicationId}
               /*
-               * The version an evaluation run scores. It comes from the version
-               * controls, which is the same value the Save button writes to —
-               * resolving it a second time inside the evaluation feature could
-               * disagree with what the editor thinks is open.
+               * The version an evaluation run scores: the version controls' value, which the Save button
+               * writes to. A second resolution inside the feature could disagree with it.
                */
               applicationVersionId={versionControls.activeVersionId}
               versions={versionControls.versionOptions}
+              evaluationRuns={evaluationRuns}
               personaPanel={
                 <EditApplicationPersonaPanel
                   versionFields={versionFields}

@@ -930,6 +930,118 @@
       "owner": "elitea-main"
     },
     {
+      "code": "evaluation.verdict_passed",
+      "sentence": "The evaluation run is complete, its score is 50 or more, and no result missed its target.",
+      "action": "Nothing to do.",
+      "audience": "user",
+      "retryable": "n/a",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "evaluation.verdict_warning",
+      "sentence": "The evaluation run's score is not below 50, but a target was missed or some of the evidence is missing.",
+      "action": "Read the reasons next to it, then the results that missed a target or have no score.",
+      "audience": "user",
+      "retryable": "n/a",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "evaluation.verdict_failed",
+      "sentence": "The evaluation run's overall score is below 50.",
+      "action": "Read the results with a low score, then change the agent and run the evaluation again.",
+      "audience": "user",
+      "retryable": "n/a",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "evaluation.verdict_none",
+      "sentence": "The evaluation run has no verdict: it has not finished, or nothing was scored.",
+      "action": "Wait for the run to finish, or read the results to see why there is no score.",
+      "audience": "user",
+      "retryable": "n/a",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "evaluation.verdict_reason_score_low",
+      "sentence": "The overall score is below 50.",
+      "action": "Read the results with a low score.",
+      "audience": "user",
+      "retryable": "n/a",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "evaluation.verdict_reason_targets_missed",
+      "sentence": "At least one dimension missed its target.",
+      "action": "Read the results that say Missed.",
+      "audience": "user",
+      "retryable": "n/a",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "evaluation.verdict_reason_cases_errored",
+      "sentence": "At least one case has a result with an error, so it was not fully scored.",
+      "action": "Read the reason on the results that were not scored.",
+      "audience": "user",
+      "retryable": "n/a",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "evaluation.verdict_reason_cases_unscored",
+      "sentence": "At least one case has a result that is missing, skipped or waiting for a person.",
+      "action": "Record the human scores that are waiting, or run the evaluation again.",
+      "audience": "user",
+      "retryable": "n/a",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "evaluation.verdict_reason_limit_reached",
+      "sentence": "The run reached its token or cost limit before every case was scored.",
+      "action": "Raise the run limit, or use fewer cases.",
+      "audience": "user",
+      "retryable": "n/a",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "evaluation.verdict_reason_run_failed",
+      "sentence": "The run ended with an error.",
+      "action": "Read the error on the run, correct the cause and run the evaluation again.",
+      "audience": "user",
+      "retryable": "n/a",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "evaluation.verdict_reason_run_stopped",
+      "sentence": "The run was stopped before it finished.",
+      "action": "Run the evaluation again to get a full verdict.",
+      "audience": "user",
+      "retryable": "n/a",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "evaluation.verdict_reason_no_targets",
+      "sentence": "No dimension of the run has a target, so the verdict is based on the score alone.",
+      "action": "Set a target on the dimensions to check them.",
+      "audience": "user",
+      "retryable": "n/a",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "evaluation.verdict_reason_no_score",
+      "sentence": "Nothing in the run was scored.",
+      "action": "Read the results to see why there is no score.",
+      "audience": "user",
+      "retryable": "n/a",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "evaluation.verdict_reason_not_finished",
+      "sentence": "The run has not finished.",
+      "action": "Wait for the run to finish.",
+      "audience": "user",
+      "retryable": "n/a",
+      "owner": "elitea-main"
+    },
+    {
       "code": "evaluation.schedule.new",
       "sentence": "The scheduler evaluated the agent because its default version had no scheduled score.",
       "action": "No action is needed.",
