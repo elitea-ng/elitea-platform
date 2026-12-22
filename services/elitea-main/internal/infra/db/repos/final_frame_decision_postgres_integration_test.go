@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	agentexecutionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/agentexecution"
 	executionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/execution"
 	recoveryapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/noderecovery"
 	outputapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/output"
@@ -282,4 +283,72 @@ func TestADecisionAndARecoveryReadThatOverlapBothFinish(t *testing.T) {
 			return err
 		})
 	})
+}
+
+// newTurn writes the question of a new turn, which locks the conversation,
+// and then closes the open cards of the earlier answer, as an admission does.
+func (h *terminalHarness) newTurn(next string) func() error {
+	return func() error {
+		return h.repo.projects.WithinProjectTx(h.t.Context(), 1, interruptWriteTx, func(tx sqlExecutor) error {
+			if _, err := tx.Exec(h.t.Context(), `
+INSERT INTO chat_message_group (uuid, author_participant_id, conversation_id, created_at)
+SELECT gen_random_uuid(), question.author_participant_id, question.conversation_id, now() AT TIME ZONE 'UTC'
+FROM chat_message_group answer JOIN chat_message_group question ON question.id = answer.reply_to_id
+WHERE answer.uuid = $1::uuid`, next); err != nil {
+				return err
+			}
+			_, err := supersedeEarlierTurnInterrupts(h.t.Context(), tx, 1, h.conversation, next, interruptAsker)
+			return err
+		})
+	}
+}
+
+// The worker's steering call locks the job, and its injected message then
+// locks the conversation. A new turn takes the two in the other order.
+func TestASteeringMessageAndANewTurnThatOverlapBothFinish(t *testing.T) {
+	h := newTerminalHarness(t)
+	key := h.raise(h.response, "fanout-interrupt-card-v1.json")
+	next := h.newResponse()
+	const steering = "22222222-3333-4444-8555-666666666666"
+	h.exec(`INSERT INTO elitea_runtime.execution_steering_messages (
+    steering_id, execution_id, generation, project_id, response_message_id, author_user_id, idempotency_key,
+    content, state, claim_lease_epoch)
+VALUES ($1::uuid, $2, 1, 1, $3::uuid, 8, 'steer', 'use the staging database', 'claimed', 1)`, steering, h.execution, h.response)
+	repository, err := NewSteeringRepository(h.pool)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.overlap("elitea_runtime.execution_interrupts", h.newTurn(next), func() error {
+		_, _, err := repository.ClaimSteering(t.Context(), agentexecutionapp.SteeringClaimRequest{
+			Fence: h.fence, Acknowledged: []string{steering}, AcknowledgeOnly: true})
+		return err
+	})
+	assertPostgresCount(t, t.Context(), h.pool, 1, `SELECT count(*) FROM elitea_runtime.execution_steering_messages
+WHERE steering_id = $1::uuid AND state = 'injected'`, steering)
+	if state := h.cardState(h.response, key); state != "SUPERSEDED" {
+		t.Fatalf("card = %s", state)
+	}
+}
+
+// The worker parks a run that has open cards, so a root pause leaves nobody to
+// read their decision. The decision gets one answer, before the settlement and
+// after it, and the root pause stays on the answer.
+func TestARootPauseKeepsItsPauseAndRefusesACard(t *testing.T) {
+	h := newTerminalHarness(t)
+	key := h.raise(h.response, "fanout-interrupt-card-v1.json")
+	frame := h.success(outputapp.AgentExecutionTerminalPausedHITL, "agent_hitl_interrupt", hitlPauseMetadata)
+	if _, err := h.projectSuccess(frame); err != nil {
+		t.Fatal(err)
+	}
+	for _, when := range []string{"before", "after"} {
+		if err := h.decision(key, cardDecisions[0])(); !errors.Is(err, domain.ErrAlreadyResolved) {
+			t.Fatalf("decision %s the settlement = %v", when, err)
+		}
+		if when == "before" {
+			h.settle(frame.Frame.Settlement, "SUCCEEDED")
+		}
+	}
+	if answer := h.answer(); !strings.Contains(answer, "hitl_interrupts") || h.transitions(key, "DECIDED") != 0 {
+		t.Fatalf("answer = %s", answer)
+	}
 }

@@ -549,7 +549,9 @@ WHERE steering_id = $1::uuid AND state IN ('pending', 'claimed')`, request.Steer
 // steeringClaimAuthoritySQL locks the live claim of the execution: an
 // ordinary claim (never node recovery) inside its lease, of an agent job that
 // runs and has no terminal output. The control server has verified the same
-// fence already; this lock keeps it true until the claim commits.
+// fence already; this lock keeps it true until the claim commits. An injected
+// message locks the conversation next, so the job lock has the mode that
+// lockOutputInboxAuthority explains.
 const steeringClaimAuthoritySQL = `
 SELECT j.resource_project_id
 FROM elitea_runtime.execution_jobs j
@@ -562,7 +564,7 @@ WHERE j.execution_id = $1 AND j.generation = $2
  AND j.capability_id IN ('agent.execute.application.v1', 'agent.execute.adhoc.v1')
  AND NOT EXISTS (SELECT 1 FROM elitea_runtime.output_inbox terminal
                  WHERE terminal.execution_id = j.execution_id AND terminal.generation = j.generation)
-FOR UPDATE OF j, c`
+FOR NO KEY UPDATE OF j FOR UPDATE OF c`
 
 // ClaimSteering serves one worker call of a verified claim fence: first the
 // acknowledged messages become conversation messages, then the messages that

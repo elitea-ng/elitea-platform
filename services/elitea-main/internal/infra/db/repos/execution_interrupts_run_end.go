@@ -24,7 +24,9 @@ const strandedCardsBatch = 16
 // to latestExecutionSQL, whether the response's run ended without parking:
 // the latest execution bound to the response is terminal, or its final frame
 // is accepted and only the settlement is left (the worker reads no decision
-// after that frame, and a park commits with it). The response is
+// after that frame). A fan-out park and an armed external wait commit with the
+// frame, so they are never read as ended; the worker does not send a root pause
+// while cards are open. The response is
 // not parked, and no wake is queued. The second column is the latest claim
 // that ran for the response, the closer of record.
 const runEndedColumnsSQL = `
