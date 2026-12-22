@@ -16,20 +16,22 @@ import (
 )
 
 // codingResourceServed is the ONE place that says which resources of an `mcp`
-// sign-in are open: the discovery documents are served for exactly these, and
-// the 401 of exactly these names them.
+// sign-in are open: the discovery documents are served for exactly these, the
+// 401 of exactly these names them, and (through CodingClients.Open and
+// CodingAdmission) a token is issued for, and read at, exactly these.
 //
 // The administration endpoint is open while the switch of agentic
 // administration is on. The project MCP server and the model endpoint are
-// closed: the composed admission refuses a sign-in for them
-// (adminmcp.AdmitResource) and their routes refuse every token of the `mcp`
-// kind, so a document would promise a sign-in that fails. The story that makes
-// their routes accept those tokens (C0.3, #4272) opens them here, in the same
-// change as the admission, and in no other place: the project MCP server only
-// while the issuer is codingmeta.IssuerNative.
-func codingResourceServed(adminEnabled func(context.Context) bool) func(context.Context, nativeauth.ResourceKind) bool {
+// CLOSED unless the boot switch codingmeta.EnabledEnv is on, and the project
+// MCP server only while the issuer is codingmeta.IssuerNative.
+func codingResourceServed(
+	adminEnabled func(context.Context) bool, coding CodingClients,
+) func(context.Context, nativeauth.ResourceKind) bool {
 	return func(ctx context.Context, kind nativeauth.ResourceKind) bool {
-		return kind == nativeauth.ResourceAdminMCP && adminEnabled(ctx)
+		if kind == nativeauth.ResourceAdminMCP {
+			return adminEnabled(ctx)
+		}
+		return coding.Open(kind)
 	}
 }
 
@@ -39,7 +41,7 @@ func newCodingDiscovery(cfg RouterConfig) *codingmeta.Handler {
 	adminEnabled := adminmcp.CachedSwitch(func(ctx context.Context) bool { return agenticadmin.Settings(ctx).Enabled })
 	config := codingmeta.Config{
 		PublicOrigin:  cfg.PublicOrigin,
-		Served:        codingResourceServed(adminEnabled),
+		Served:        codingResourceServed(adminEnabled, CodingClients{Enabled: cfg.CodingClientsEnabled, Issuer: cfg.ProjectMCPIssuer}),
 		AdminScopes:   adminaccess.AgentScopes(),
 		AuthorizePath: nativeapi.AuthorizePath,
 		TokenPath:     nativeapi.TokenPath,

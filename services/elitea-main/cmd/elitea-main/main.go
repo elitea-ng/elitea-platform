@@ -952,7 +952,16 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 	// exists, so its routes are mounted and answer 404 until a client is
 	// registered; the access-token validator joins the API group, the /auth
 	// edge endpoint and the Form graph's gateway edge below.
-	native, err := nativeAuthFromEnv(ctx, os.Getenv, pool, publicOrigin, logger)
+	//
+	// The coding resources (the project MCP server and the model endpoint) are
+	// closed unless the boot switch is on; the issuer is filled in below, once
+	// it is resolved, before the first request is served.
+	codingEnabled, err := codingmeta.ResolveEnabled(strings.TrimSpace(os.Getenv(codingmeta.EnabledEnv)))
+	if err != nil {
+		return err
+	}
+	codingClients := &api.CodingClients{Enabled: codingEnabled}
+	native, err := nativeAuthFromEnv(ctx, os.Getenv, pool, publicOrigin, api.CodingAdmission(codingClients), logger)
 	if err != nil {
 		return fmt.Errorf("load native authorization: %w", err)
 	}
@@ -1312,6 +1321,11 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		governedMCPComposed.Inbound != nil)
 	if err != nil {
 		return err
+	}
+	codingClients.Issuer = projectMCPIssuer
+	if codingEnabled {
+		logger.Info("coding clients are on: the project MCP server and the model endpoint accept MCP client tokens",
+			"issuer", string(codingClients.Issuer))
 	}
 	// Inbound remote agents (ADR-0044 decision 4): delegation assertions
 	// on the MCP endpoint and the governed agent invocation policy.
@@ -3714,6 +3728,7 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		AgentAssertionWellKnown:       eliteaNative.WellKnown,
 		GovernedMCPInbound:            governedMCPComposed.Inbound,
 		ProjectMCPIssuer:              projectMCPIssuer,
+		CodingClientsEnabled:          codingEnabled,
 		RemoteAgentMCPInbound:         remoteAgentInbound,
 		GovernedMCPOutbound:           governedMCPComposed.Outbound,
 		WebUpstream:                   webUpstream,

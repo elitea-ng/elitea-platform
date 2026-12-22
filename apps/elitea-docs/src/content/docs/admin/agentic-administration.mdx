@@ -98,7 +98,23 @@ The lifetimes in this table are fixed in this release; they are not settings yet
 
 A token is accepted only at the address it names. A token for the administration endpoint is refused at the project MCP server and at the model endpoint, and the other way round; none of them is accepted on the application API. The address is compared in one form: the case of the scheme and the host, a default port and a trailing slash do not matter. An address with `.` or `..` in the path, an escaped `/`, a query, a fragment or a user name names nothing and is refused as `invalid_target`. A sign-in for a project is bound to that project. It is refused when the person is not a member of the project, and the answer is the same for a project that does not exist. The person's role in the project is read at every call. A refresh keeps the resource, the project and the end of the session, and cannot change them.
 
-**In this release only the administration endpoint can be signed in to.** The project MCP server and the model endpoint still accept the tokens they accepted before, and no MCP client token. A sign-in for either of them is refused as `native_auth.resource_disabled`.
+**The project MCP server and the model endpoint are off by default.** Until you turn them on, only the administration endpoint can be signed in to. They still accept the tokens they accepted before and no MCP client token, a sign-in for either of them is refused as `native_auth.resource_disabled`, and the two discovery documents answer `404`. One start-up setting turns both on together: `ELITEA_CODING_CLIENTS_ENABLED=true`. It is off when it is empty or `false`, and a value that is not a boolean stops elitea-main at start. The project MCP server also needs `ELITEA_CODING_CLIENTS_PROJECT_MCP_ISSUER` to be `native` (see [governed inbound MCP](/deployment/credential-governance)); a deployment that names `governed_inbound` keeps that route for its own issuer. A later release moves the switch into the Configuration section for coding clients, with a switch for each endpoint.
+
+With the setting on, a sign-in for either endpoint is a token of kind `mcp` that the endpoint reads as follows.
+
+| Endpoint | Scope | What it allows |
+| --- | --- | --- |
+| Project MCP server | `project.mcp.tools` | List and call the tools the person's role in that project allows |
+| Project MCP server | `project.mcp.agents` | Call agents and pipelines, the tools that start a run |
+| Model endpoint | `llm.invoke` | Chat, completions, responses, messages, token counting, embeddings and the model list |
+
+A scope only cuts. The person's role in the project, their model access and their budget are read at every call, and a scope never adds to them. A token with no scope opens nothing. A token that lacks the scope a request needs is answered `403` with `error="insufficient_scope"` and the scope in `WWW-Authenticate`, as RFC 6750 asks; the project MCP server lists only the tools the scopes cover. The model endpoint serves an MCP client token only on the routes above: the provider checks, images, audio, realtime and metered routes are refused to it whatever its scope. No scope reaches billing, provider keys or any administration route, and an `mcp` token is refused on `/api/v2`, the artifact routes and every other route before any handler runs.
+
+The model endpoint applies the project's budget, model access, guardrails, request log and rate limits as it does for a personal access token. The call is made as the person, in the project named by the `X-Project-Id` header (or the person's own project): Main checks the token, the scope and the person's membership of that project, then signs the person and project into the gRPC call to the gateway, which checks that signature and applies its limits. The token itself never reaches the gateway.
+
+A personal access token, the `X-API-Key` header and the run token of a governed run keep working on both endpoints exactly as before, for clients that cannot sign in with a browser (the GitHub Copilot cloud agent, CI jobs, `claude -p`). Prefer a sign-in where the client supports it. The administration endpoint still accepts no personal access token.
+
+These sign-ins end at the next call when the session is revoked, the client is disabled, the person is suspended or leaves the project, or the project is suspended.
 
 In this release you can register an MCP client in the [clients file](/admin/brand-apps#register-the-clients) only, with `kind: mcp` and, if the client has one, `metadata_document_url`. The console can disable or delete such a client, and nothing else.
 
