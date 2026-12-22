@@ -69,3 +69,27 @@ func ParseParked(raw []byte) (Parked, error) {
 	}
 	return parked, nil
 }
+
+// Without returns the payload with the closed cards removed. The caller keeps
+// at least one card: a park on no card is not a valid payload.
+func (p Parked) Without(closed map[string]struct{}) (Parked, error) {
+	type card struct {
+		InterruptKey string `json:"interrupt_key"`
+		InterruptID  string `json:"interrupt_id"`
+	}
+	wire := struct {
+		Schema               string `json:"schema"`
+		DecisionRevisionSeen int64  `json:"decision_revision_seen"`
+		Pending              []card `json:"pending"`
+	}{Schema: ParkedSchema, DecisionRevisionSeen: p.DecisionRevisionSeen}
+	for _, entry := range p.Pending {
+		if _, gone := closed[entry.InterruptKey]; !gone {
+			wire.Pending = append(wire.Pending, card(entry))
+		}
+	}
+	raw, err := json.Marshal(wire)
+	if err != nil {
+		return Parked{}, ErrInvalidParked
+	}
+	return ParseParked(raw)
+}

@@ -201,9 +201,8 @@ func TestANewTurnAfterAnOverlappingFinalFrameIsAdmitted(t *testing.T) {
 	}
 }
 
-// The new turn wins: it closes the card, and a frame that ends the run is
-// still written. A frame that parks the run on the closed card is refused, as
-// it is without an overlap.
+// The new turn wins: it closes the card, and the frame is still written. A
+// frame that parks the run on the closed card ends the run.
 func TestAFinalFrameAfterAnOverlappingNewTurnIsAccepted(t *testing.T) {
 	for _, frame := range finalFrames {
 		for name, ask := range newTurns {
@@ -212,14 +211,12 @@ func TestAFinalFrameAfterAnOverlappingNewTurnIsAccepted(t *testing.T) {
 				f.answeredLater()
 				ids := f.newTurnIDs()
 				project, settlement := frame.prepare(f.terminalHarness, f.key)
-				turnErr, frameErr := f.overlapResults("elitea_runtime.execution_interrupts",
+				f.overlap("elitea_runtime.execution_interrupts",
 					func() error { _, err := ask(f, ids); return err }, project)
-				if turnErr != nil || (frame.parked != errors.Is(frameErr, domain.ErrInvalidParked)) || (!frame.parked && frameErr != nil) {
-					t.Fatalf("new turn = %v, final frame = %v", turnErr, frameErr)
-				}
-				if !frame.parked {
-					f.inbox(1)
-					f.settle(settlement, frame.settlement)
+				f.inbox(1)
+				f.settle(settlement, frame.settlement)
+				if frame.parked {
+					f.superseded(f.key)
 				}
 				f.turnsInOrder(ids)
 				if state := f.cardState(f.response, f.key); state != "SUPERSEDED" {

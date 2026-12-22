@@ -71,9 +71,11 @@ func decodeCurrentAgentFanoutParked(contentJSON, responseMetadata json.RawMessag
 // persistCurrentAgentFanoutParked records the parked response and settles
 // the park in the terminal transaction, under the response row lock the
 // caller already holds (LockCurrentAgentResponseForTerminal), so it
-// serializes with Decide (contract §8). Every pending entry must be an open
-// (PENDING or DECIDED) card of this response; the response row keeps the canonical payload for Web to
-// reconcile from.
+// serializes with Decide (contract §8). Every pending entry must be a card of
+// this response that is open (PENDING or DECIDED), or that a new turn closed
+// while the run was live: the worker does not know about that. The response
+// row keeps the canonical payload of the open cards for Web to reconcile
+// from. With no open card left, the run ends (endSupersededPark).
 func persistCurrentAgentFanoutParked(ctx context.Context, tx sqlExecutor, expected outputapp.ExpectedAgentExecution, messageGroupID int64, existingSkills string, terminal currentAgentTerminal) error {
 	parked := terminal.FanoutParked
 	projectID, err := parseProjectID(expected.ProjectionProjectID)
@@ -84,23 +86,17 @@ func persistCurrentAgentFanoutParked(ctx context.Context, tx sqlExecutor, expect
 	if err != nil {
 		return outputapp.ErrAgentExecutionResultMismatch
 	}
-	keys := make([]string, 0, len(parked.Parked.Pending))
-	ids := make([]string, 0, len(parked.Parked.Pending))
-	for _, card := range parked.Parked.Pending {
-		keys, ids = append(keys, card.InterruptKey), append(ids, card.InterruptID)
+	closed, err := supersededParkCards(ctx, tx, projectID, expected.ClientMessageID, parked.Parked)
+	if err != nil {
+		return err
 	}
-	var matched int
-	if err := tx.QueryRow(ctx, `
-SELECT count(*)
-FROM elitea_runtime.execution_interrupts card
-JOIN unnest($3::text[], $4::text[]) AS pending(interrupt_key, interrupt_id)
-  ON card.interrupt_key = pending.interrupt_key AND card.interrupt_id = pending.interrupt_id
-WHERE card.root_response_id = $1::uuid AND card.project_id = $2 AND card.state IN ('PENDING', 'DECIDED')`,
-		expected.ClientMessageID, projectID, keys, ids).Scan(&matched); err != nil {
-		return fmt.Errorf("check parked interrupt cards: %w", err)
+	if len(closed) == len(parked.Parked.Pending) {
+		return endSupersededPark(ctx, tx, projectID, messageGroupID, expected, terminal, skills)
 	}
-	if matched != len(keys) {
-		return errInvalidParkedTerminal
+	if len(closed) > 0 {
+		if parked.Parked, err = parked.Parked.Without(closed); err != nil {
+			return errInvalidParkedTerminal
+		}
 	}
 	tag, err := tx.Exec(ctx, `
 UPDATE chat_message_group
@@ -137,4 +133,91 @@ WHERE id = $1`, messageGroupID, parked.ThreadID, string(parked.Parked.Canonical)
 	default:
 		return err
 	}
+}
+
+// parkSupersededMessage is the sentence a person sees on an answer whose run
+// parked only on cards that a new turn had closed.
+const parkSupersededMessage = "This answer stopped. It waited for a decision, and a new message in the conversation closed the request."
+
+// supersededParkCards checks the pending cards of a park and returns those
+// that a person's new turn closed. A card that is unknown, that another state
+// or another writer closed (an acknowledgement has a claim and no actor), or
+// that has another id, refuses the frame.
+func supersededParkCards(ctx context.Context, tx sqlExecutor, projectID int64, responseID string, parked domain.Parked) (map[string]struct{}, error) {
+	keys := make([]string, 0, len(parked.Pending))
+	ids := make([]string, 0, len(parked.Pending))
+	for _, card := range parked.Pending {
+		keys, ids = append(keys, card.InterruptKey), append(ids, card.InterruptID)
+	}
+	var matched int
+	var superseded []string
+	if err := tx.QueryRow(ctx, `
+SELECT count(*), COALESCE(array_agg(card.interrupt_key) FILTER (WHERE card.state = 'SUPERSEDED'), '{}')
+FROM elitea_runtime.execution_interrupts card
+JOIN unnest($3::text[], $4::text[]) AS pending(interrupt_key, interrupt_id)
+  ON card.interrupt_key = pending.interrupt_key AND card.interrupt_id = pending.interrupt_id
+WHERE card.root_response_id = $1::uuid AND card.project_id = $2
+  AND (card.state IN ('PENDING', 'DECIDED')
+       OR (card.state = 'SUPERSEDED' AND EXISTS (
+           SELECT 1 FROM elitea_runtime.execution_interrupt_audit AS audit
+           WHERE audit.root_response_id = card.root_response_id AND audit.interrupt_key = card.interrupt_key
+             AND audit.transition = 'SUPERSEDED' AND audit.actor_id IS NOT NULL)))`,
+		responseID, projectID, keys, ids).Scan(&matched, &superseded); err != nil {
+		return nil, fmt.Errorf("check parked interrupt cards: %w", err)
+	}
+	if matched != len(keys) {
+		return nil, errInvalidParkedTerminal
+	}
+	closed := make(map[string]struct{}, len(superseded))
+	for _, key := range superseded {
+		closed[key] = struct{}{}
+	}
+	return closed, nil
+}
+
+// endSupersededPark ends a run that parked only on cards a new turn closed.
+// Nothing can continue it, so it records no park and queues no wake. The
+// answer says why it stopped: it is an error for the readers that ask whether
+// the run finished its work, so an unattended chain does not count it as done
+// or continue it next to the new question.
+func endSupersededPark(ctx context.Context, tx sqlExecutor, projectID, messageGroupID int64, expected outputapp.ExpectedAgentExecution, terminal currentAgentTerminal, skills []byte) error {
+	tag, err := tx.Exec(ctx, `
+UPDATE chat_message_group
+SET is_streaming = FALSE,
+    meta = (meta - 'hitl_interrupt' - 'hitl_interrupts' - 'authorization_requests' - 'fanout_parked_v1')
+        || jsonb_build_object(
+            'thread_id', $2::text,
+            'is_error', TRUE,
+            'error', $3::text,
+            'error_code', 'CANCELLED',
+            'invoked_skills', $4::jsonb)
+        || CASE WHEN jsonb_typeof($5::jsonb) = 'object'
+            THEN jsonb_build_object('skipped_capabilities', $5::jsonb)
+            ELSE '{}'::jsonb END,
+    updated_at = (clock_timestamp() AT TIME ZONE 'UTC')
+WHERE id = $1`, messageGroupID, terminal.FanoutParked.ThreadID, parkSupersededMessage, string(skills),
+		string(cloneJSONOrDefault(terminal.SkippedCapabilities, []byte("null"))))
+	if err != nil {
+		return fmt.Errorf("end the superseded fan-out park: %w", err)
+	}
+	if tag.RowsAffected() != 1 {
+		return errors.New("end the superseded fan-out park: response row is unavailable")
+	}
+	var current int64
+	if err := tx.QueryRow(ctx, `
+SELECT decision_revision FROM elitea_runtime.execution_interrupt_responses
+WHERE root_response_id = $1::uuid AND project_id = $2 FOR UPDATE`, expected.ClientMessageID, projectID).Scan(&current); err != nil {
+		return fmt.Errorf("end the superseded fan-out park: %w", err)
+	}
+	if terminal.FanoutParked.Parked.DecisionRevisionSeen > current {
+		return errInvalidParkedTerminal
+	}
+	// The wake this run answered is over (settleParkedResponse).
+	if _, err := tx.Exec(ctx, `UPDATE elitea_runtime.execution_interrupt_wakes
+SET state = 'DONE', updated_at = clock_timestamp()
+WHERE root_response_id = $1::uuid AND state = 'ADMITTED' AND wake_execution_id = $2`,
+		expected.ClientMessageID, expected.ExecutionID); err != nil {
+		return fmt.Errorf("end the superseded fan-out park: %w", err)
+	}
+	return nil
 }
