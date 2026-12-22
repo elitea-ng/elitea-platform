@@ -186,7 +186,7 @@ func TestConfigRefusesTheRetiredCurrentMainBaseURL(t *testing.T) {
 	}
 }
 
-func TestConfigIndexSchedulingIsExplicitAndRequiresDurableIndexAdmission(
+func TestConfigIndexSchedulingFollowsIndexIngest(
 	t *testing.T,
 ) {
 	baseline, err := ConfigFromEnv(mapLookup(validEnvironment()))
@@ -207,6 +207,22 @@ func TestConfigIndexSchedulingIsExplicitAndRequiresDurableIndexAdmission(
 	enabled := validEnvironment()
 	enabled["ELITEA_RUNTIME_INDEX_INGEST_DISPATCH_ENABLED"] = "true"
 	enabled["ELITEA_RUNTIME_INDEX_INGEST_COMMAND_STREAM"] = "ELITEA_RT_V1_INDEX"
+	// #3940: the switch was off unless asked for, and nothing said so.
+	byDefault, err := ConfigFromEnv(mapLookup(enabled))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !byDefault.IndexSchedulingEnabled || !validSchedulerInstanceID(byDefault.SchedulerInstanceID) {
+		t.Fatalf("index ingest without a scheduling switch must schedule: %+v", byDefault)
+	}
+	enabled["ELITEA_RUNTIME_INDEX_SCHEDULING_ENABLED"] = "false"
+	optedOut, err := ConfigFromEnv(mapLookup(enabled))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if optedOut.IndexSchedulingEnabled || optedOut.SchedulerInstanceID != "" {
+		t.Fatalf("an explicit false must keep scheduling off: %+v", optedOut)
+	}
 	enabled["ELITEA_RUNTIME_INDEX_SCHEDULING_ENABLED"] = "true"
 	enabled["ELITEA_RUNTIME_SCHEDULER_INSTANCE_ID"] = "elitea-main-pov-1"
 	config, err := ConfigFromEnv(mapLookup(enabled))
@@ -229,7 +245,7 @@ func TestConfigIndexSchedulingIsExplicitAndRequiresDurableIndexAdmission(
 }
 
 func TestConfigIndexSchedulingRequiresCanonicalUniqueInstanceID(t *testing.T) {
-	for _, instanceID := range []string{"", "Elitea-Main-1", "-main", "main/1"} {
+	for _, instanceID := range []string{"Elitea-Main-1", "-main", "main/1"} {
 		t.Run(instanceID, func(t *testing.T) {
 			environment := validEnvironment()
 			environment["ELITEA_RUNTIME_INDEX_INGEST_DISPATCH_ENABLED"] = "true"
@@ -245,7 +261,7 @@ func TestConfigIndexSchedulingRequiresCanonicalUniqueInstanceID(t *testing.T) {
 	disabled := validEnvironment()
 	disabled["ELITEA_RUNTIME_SCHEDULER_INSTANCE_ID"] = "elitea-main-1"
 	if _, err := ConfigFromEnv(mapLookup(disabled)); err == nil ||
-		!strings.Contains(err.Error(), "requires explicit index scheduling") {
+		!strings.Contains(err.Error(), "requires index scheduling") {
 		t.Fatalf("disabled scheduler instance error=%v", err)
 	}
 }

@@ -1,8 +1,11 @@
 package indexschedule
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"log/slog"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -14,6 +17,7 @@ type scheduleCatalogStub struct {
 	toolkits     map[int64][]ToolkitSchedules
 	projectCalls []int64
 	toolkitCalls map[int64][]int64
+	toolkitErrs  map[int64]error
 	marked       []Candidate
 	markedAt     []time.Time
 	markChanged  bool
@@ -56,6 +60,9 @@ func (stub *scheduleCatalogStub) ListToolkitSchedulePage(
 		stub.toolkitCalls = map[int64][]int64{}
 	}
 	stub.toolkitCalls[projectID] = append(stub.toolkitCalls[projectID], after)
+	if err := stub.toolkitErrs[projectID]; err != nil {
+		return nil, err
+	}
 	page := make([]ToolkitSchedules, 0, limit)
 	for _, toolkit := range stub.toolkits[projectID] {
 		if toolkit.ToolkitID > after && len(page) < limit {
@@ -194,6 +201,37 @@ func TestRunnerTickPagesAndPreservesDispositionSemantics(t *testing.T) {
 	}
 	if executor.keys[0] == executor.keys[1] {
 		t.Fatal("different index identities produced the same idempotency key")
+	}
+}
+
+// #3940: a project whose schedules cannot be read (no tenant schema, a broken
+// row) ended the scan, so no project with a higher id was ever indexed on time.
+func TestRunnerScansTheProjectsAfterABrokenOne(t *testing.T) {
+	now := time.Date(2026, 7, 28, 4, 0, 0, 0, time.UTC)
+	catalog := &scheduleCatalogStub{
+		projects:    []int64{1, 2},
+		toolkitErrs: map[int64]error{1: ErrScheduleDependency},
+		toolkits: map[int64][]ToolkitSchedules{
+			2: {{ProjectID: 2, ToolkitID: 1, Candidates: []Candidate{dueCandidate(2, 1, "docs")}}},
+		},
+		markChanged: true,
+	}
+	var logged bytes.Buffer
+	runner, err := newRunner(catalog, scheduleAvailabilityStub{available: true},
+		&scheduleExecutorStub{}, &scheduleFailureStub{}, func() time.Time { return now })
+	if err != nil {
+		t.Fatal(err)
+	}
+	runner.WithLogger(slog.New(slog.NewTextHandler(&logged, nil)))
+	result, err := runner.RunDue(context.Background(), now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.Admitted != 1 || result.DependencyErrors != 1 {
+		t.Fatalf("the project after the broken one was not scanned: %+v", result)
+	}
+	if !strings.Contains(logged.String(), "project_id=1") {
+		t.Fatalf("the broken project is not named in the log: %q", logged.String())
 	}
 }
 

@@ -312,7 +312,7 @@ export function IndexDetails(props: IndexDetailsProps): ReactNode {
     isPrivateProject,
     renderCredentialsSelect,
     configSave,
-    buildBlockedReason: props.buildBlockedReason,
+    buildBlockedReason: props.buildBlockedReason, onError,
   };
 
   return (

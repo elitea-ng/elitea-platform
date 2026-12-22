@@ -48,6 +48,8 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/faults"
+	"github.com/elitea-ng/elitea-platform/libs/go/faults/httperr"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenantschema"
 )
@@ -213,6 +215,10 @@ func (h *Handler) IndexMetaDelete(w http.ResponseWriter, r *http.Request) {
 
 // ─────────────────────────────── PATCH ────────────────────────────────
 
+// errIndexSchedulingDisabled refuses a schedule that is on where no scheduler
+// would run it.
+var errIndexSchedulingDisabled = errors.New("index scheduling is not composed in this process")
+
 // indexScheduleUpdate is the PATCH body the web client sends. Only `timezone`
 // is always present; the rest are whatever the schedule modal changed.
 type indexScheduleUpdate struct {
@@ -241,6 +247,12 @@ type indexScheduleUpdate struct {
 // of the same bug this issue is about.
 //
 // Responds with the whole `indexes_meta` object, as the legacy runtime does.
+//
+// This route answers ONLY where nothing runs index schedules: with index
+// scheduling on, production_router.go mounts the reviewed route on the same
+// path. So it refuses a schedule that is on. It used to store it and answer
+// 200: the switch showed on, and no run ever came (#3940). A schedule can still
+// be edited while off, and turned off.
 func (h *Handler) IndexMetaUpdate(w http.ResponseWriter, r *http.Request) {
 	target, ok := resolveIndexWriteTarget(w, r)
 	if !ok {
@@ -272,6 +284,10 @@ func (h *Handler) IndexMetaUpdate(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):
 		writeJSON(w, http.StatusNotFound, map[string]any{"ok": false, "error": "Toolkit not found"})
+		return
+	case errors.Is(err, errIndexSchedulingDisabled):
+		httperr.Write(w, r, slog.Default(), http.StatusConflict,
+			faults.New(faults.IndexSchedulingDisabled, err), httperr.KeepOKFalse())
 		return
 	case err != nil:
 		writeIndexInternalError(w, r, "index_meta_update", "failed to update the index schedule", err)
@@ -347,7 +363,14 @@ func (h *Handler) writeIndexSchedule(
 	if update.Timezone != "" {
 		schedule["timezone"] = update.Timezone
 	}
+	if enabled, _ := schedule["enabled"].(bool); enabled {
+		return nil, errIndexSchedulingDisabled
+	}
+	// A number, as the schedule kernel reads it.
 	schedule["created_by"] = createdBy
+	if userID, err := strconv.ParseInt(createdBy, 10, 64); err == nil {
+		schedule["created_by"] = userID
+	}
 	schedule["last_run"] = time.Now().UTC().Format(time.RFC3339)
 
 	schedules[strconv.Itoa(scheduleUserID)] = schedule

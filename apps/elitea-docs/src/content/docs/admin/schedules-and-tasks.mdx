@@ -29,6 +29,10 @@ Open **Schedules and tasks**. It lists every recurring routine the platform runs
 What a routine does is fixed in code and cannot be edited here: only whether it runs, and when. The editing controls need the `configuration.scheduling.schedules.edit` permission; with only the view permission the page is read-only. If the scheduling registry cannot be read, the main service's scheduled jobs pause until it can, rather than running unchecked.
 </Note>
 
+## Index schedules and the retention sweeps
+
+The routine `index.schedule.scan.v1` starts the index schedules that are due. Artifact retention, the token expiry notice and the agent media sweeps are registered with it. All of them are on wherever indexing runs. An operator can switch them off with the chart value `main.runtime.indexScheduling.enabled: false`; these routines are then not in the list, a user cannot turn an index schedule on, and buckets keep files that are past their retention.
+
 ## Marketplace snapshot retention
 
 The routine `main.marketplace_retention` runs once a day and pauses in maintenance. It deletes withdrawn Marketplace listing versions, the snapshots, that no project has installed or as a fork origin. It deletes them 30 days after the publisher unpublished them. It also deletes a listing that has no version left. A snapshot that a project holds is never deleted.

@@ -6,6 +6,7 @@ import (
 	"encoding/binary"
 	"encoding/hex"
 	"errors"
+	"log/slog"
 	"strconv"
 	"strings"
 	"sync/atomic"
@@ -94,7 +95,17 @@ type Runner struct {
 	executor     Executor
 	failures     FailureRecorder
 	now          func() time.Time
+	logger       *slog.Logger
 	ticking      atomic.Bool
+}
+
+// WithLogger names the projects and toolkits whose due schedule did not start.
+// Without it the runner logs nothing. Call it before RunDue.
+func (runner *Runner) WithLogger(logger *slog.Logger) *Runner {
+	if logger != nil {
+		runner.logger = logger
+	}
+	return runner
 }
 
 func NewRunner(
@@ -126,6 +137,7 @@ func newRunner(
 	return &Runner{
 		catalog: catalog, availability: availability, executor: executor,
 		failures: failures, now: now,
+		logger: slog.New(slog.DiscardHandler),
 	}, nil
 }
 
@@ -177,7 +189,18 @@ func (runner *Runner) RunDue(ctx context.Context, scanTime time.Time) (
 			}
 			result.Projects++
 			if err := runner.scanProject(ctx, projectID, scanTime, &result); err != nil {
-				return result, err
+				if contextErr := ctx.Err(); contextErr != nil {
+					return result, contextErr
+				}
+				if errors.Is(err, context.Canceled) ||
+					errors.Is(err, context.DeadlineExceeded) {
+					return result, err
+				}
+				// One project whose schedules cannot be read must not keep
+				// every project after it from being scanned (#3940).
+				result.DependencyErrors++
+				runner.logger.ErrorContext(ctx, "index schedules of a project could not be scanned",
+					"project_id", projectID, "err", err)
 			}
 		}
 		projectCursor = projects[len(projects)-1]
@@ -245,11 +268,13 @@ func (runner *Runner) executeCandidate(
 	result.Candidates++
 	if !validCandidate(candidate) {
 		result.Invalid++
+		runner.logCandidate(ctx, candidate, "a stored index schedule is invalid and never runs", nil)
 		return nil
 	}
 	occurrence, due, err := DueOccurrence(candidate.Schedule, scanTime)
 	if err != nil {
 		result.Invalid++
+		runner.logCandidate(ctx, candidate, "a stored index schedule is invalid and never runs", err)
 		return nil
 	}
 	if !due {
@@ -272,10 +297,15 @@ func (runner *Runner) executeCandidate(
 			return err
 		}
 		result.DependencyErrors++
+		runner.logCandidate(ctx, candidate, "a due index schedule could not start; the next scan tries again", err)
 		return nil
 	}
 	switch outcome.Disposition {
-	case ExecutionSkippedActive, ExecutionSkippedUnavailable:
+	case ExecutionSkippedUnavailable:
+		result.Skipped++
+		runner.logCandidate(ctx, candidate, "a due index schedule was skipped: its toolkit or index cannot be indexed now", nil)
+		return nil
+	case ExecutionSkippedActive:
 		result.Skipped++
 		return nil
 	case ExecutionInitializationFailed:
@@ -297,6 +327,7 @@ func (runner *Runner) executeCandidate(
 				return err
 			}
 			result.DependencyErrors++
+			runner.logCandidate(ctx, candidate, "the failure of a due index schedule could not be recorded", err)
 			return nil
 		}
 		result.Failed++
@@ -323,6 +354,7 @@ func (runner *Runner) executeCandidate(
 			return err
 		}
 		result.DependencyErrors++
+		runner.logCandidate(ctx, candidate, "the last run of an index schedule could not be stored", err)
 		return nil
 	}
 	if updated {
@@ -331,6 +363,15 @@ func (runner *Runner) executeCandidate(
 		result.ChangedBeforeMark++
 	}
 	return nil
+}
+
+// logCandidate names a schedule by its ids only: an index name can be private.
+func (runner *Runner) logCandidate(ctx context.Context, candidate Candidate, message string, err error) {
+	attributes := []any{"project_id", candidate.ProjectID, "toolkit_id", candidate.ToolkitID}
+	if err != nil {
+		attributes = append(attributes, "err", err)
+	}
+	runner.logger.WarnContext(ctx, message, attributes...)
 }
 
 func StableIdempotencyKey(candidate Candidate, occurrence time.Time) string {

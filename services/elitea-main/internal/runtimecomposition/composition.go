@@ -2444,6 +2444,7 @@ func New(ctx context.Context, config Config, dependencies Dependencies) (*Runtim
 			if runnerErr != nil {
 				return nil, runnerErr
 			}
+			indexRunner.WithLogger(dependencies.Logger)
 			indexDueWork, dueWorkErr := newCurrentIndexScheduleDueWork(
 				indexRunner,
 			)

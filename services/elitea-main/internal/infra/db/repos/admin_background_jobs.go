@@ -148,7 +148,8 @@ SELECT job.execution_id AS task_id,
        job.resource_project_id::bigint AS project_id,
        job.actor_id AS principal,
        (job.state NOT IN ('SUCCEEDED', 'FAILED', 'CANCELLED')
-        AND job.desired_state <> 'CANCELLED') AS cancellable
+        AND job.desired_state <> 'CANCELLED') AS cancellable,
+       job.admitted_at AS queued_at
 FROM elitea_runtime.execution_jobs AS job
 ORDER BY job.admitted_at DESC
 LIMIT %d`
@@ -170,7 +171,8 @@ SELECT occurrence.invocation_id AS task_id,
        occurrence.completed_at AS finished_at,
        NULL::bigint AS project_id,
        '' AS principal,
-       FALSE AS cancellable
+       FALSE AS cancellable,
+       occurrence.created_at AS queued_at
 FROM elitea_runtime.scheduled_occurrences AS occurrence
 ORDER BY occurrence.created_at DESC
 LIMIT %d`
@@ -186,7 +188,8 @@ SELECT run.id::text AS task_id,
        run.finished_at AS finished_at,
        %d::bigint AS project_id,
        COALESCE(run.created_by::text, '') AS principal,
-       (run.status NOT IN ('finished', 'errored', 'cancelled')) AS cancellable
+       (run.status NOT IN ('finished', 'errored', 'cancelled')) AS cancellable,
+       run.created_at AS queued_at
 FROM %s.eval_runs AS run
 ORDER BY run.created_at DESC
 LIMIT %d`
@@ -258,6 +261,10 @@ func (r *AdminBackgroundJobsRepository) ListBackgroundJobs(
 		offset = 0
 	}
 
+	// The order is by queued_at when a row has no start: an occurrence that
+	// fails and is retried has none, nor has a finished local job. Sorted last,
+	// they were on no page an operator reads (#3940).
+	//
 	// The filters are BIND PARAMETERS, and each one is "no filter" when empty.
 	// Writing them as `($1 = '' OR kind = $1)` rather than as appended SQL is
 	// what keeps this one prepared statement instead of a per-request string.
@@ -272,7 +279,7 @@ FROM jobs
 WHERE ($1 = '' OR kind = $1)
   AND ($2 = '' OR status = $2)
   AND ($3::bigint IS NULL OR project_id = $3::bigint)
-ORDER BY started_at DESC NULLS LAST, task_id
+ORDER BY COALESCE(started_at, queued_at) DESC NULLS LAST, task_id
 LIMIT $4 OFFSET $5`, strings.Join(legs, "\nUNION ALL\n"))
 
 	rows, err := r.pool.Query(ctx, query,

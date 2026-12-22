@@ -58,10 +58,14 @@ func (work *currentIndexScheduleDueWork) Execute(
 	if err != nil {
 		return "", err
 	}
-	if result.SkippedOverlap || result.SkippedUnavailable ||
-		result.DependencyErrors > 0 {
+	if result.SkippedOverlap || result.SkippedUnavailable {
 		return "", indexscheduleapp.ErrScheduleDependency
 	}
+	// A project or a schedule that failed (DependencyErrors, logged by the
+	// runner) does not fail the scan. Its last run is unchanged, so the scan of
+	// the next minute finds it due again. To retry THIS occurrence instead kept
+	// every failed scan pending forever: the oldest are claimed first, so
+	// within minutes only stale scans ran, and no new schedule came due (#3940).
 	return schedulingapp.OutcomeDurablyAdmitted, nil
 }
 

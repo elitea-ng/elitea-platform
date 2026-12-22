@@ -3,6 +3,7 @@ import { useCallback, useMemo, useState } from 'react';
 
 import Box from '@mui/material/Box';
 
+import { serverErrorMessage } from '@/shared/api/serverErrorMessage';
 import { t } from '@/shared/i18n';
 
 import { useUpdateIndexScheduleMutation } from '../../api/indexesApi';
@@ -88,6 +89,8 @@ export interface IndexActionsProps {
   readonly configSave?: IndexConfigSaveActions | undefined;
   /** Issue 3474: `indexBuildBlockedReason` of the toolkit — disables Index, Reindex and turning a schedule on; `null` when the toolkit can build. */
   readonly buildBlockedReason: string | null;
+  /** The tab's Snackbar (`IndexesTab.tsx`): says why a schedule was not saved. */
+  readonly onError?: ((message: string) => void) | undefined;
 }
 
 /**
@@ -227,6 +230,7 @@ export function IndexActions(props: IndexActionsProps): ReactNode {
     renderCredentialsSelect,
     configSave,
     buildBlockedReason,
+    onError,
   } = props;
 
   const projectId = useSelectedProjectId();
@@ -285,16 +289,12 @@ export function IndexActions(props: IndexActionsProps): ReactNode {
       if (projectId === undefined) return;
       try {
         await updateIndexScheduleMutation.mutateAsync({ projectId, toolkitId, indexName, ...data, timezone });
-      } catch {
-        // The baseline surfaces this via `useToast` (`toastSuccess`/`toastError`).
-        // No toast/snackbar primitive exists yet in `shared/ui` (see `features/
-        // mcps/model/useMcpAuthModal.ts`'s own doc comment for the identical,
-        // already-disclosed platform gap) — the mutation's own error state
-        // (`updateIndexSchedule`'s returned tuple) is available to a caller
-        // that wants to surface it once a toast primitive lands.
+      } catch (error) {
+        // Silent until #3940: a refused save left the switch as it was, and nothing said why.
+        onError?.(serverErrorMessage(error, t('features.toolkits.indexActions.scheduleSaveFailed', 'The schedule could not be saved.')));
       }
     },
-    [updateIndexScheduleMutation, projectId, toolkitId, indexName],
+    [updateIndexScheduleMutation, projectId, toolkitId, indexName, onError],
   );
 
   const onScheduleModalSubmit = useCallback(

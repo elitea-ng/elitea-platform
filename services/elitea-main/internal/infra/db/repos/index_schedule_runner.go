@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"math"
 	"sort"
 	"strconv"
@@ -352,6 +353,17 @@ func currentToolkitScheduleCandidates(
 func decodeCurrentStoredSchedule(
 	value any,
 ) (indexscheduleapp.Schedule, error) {
+	// Until #3940 the fallback PATCH route stored created_by as a JSON string.
+	// Read strictly, such a schedule is invalid and never runs.
+	if object, ok := value.(map[string]any); ok {
+		if text, isText := object["created_by"].(string); isText {
+			if userID, err := strconv.ParseInt(text, 10, 64); err == nil {
+				object = maps.Clone(object)
+				object["created_by"] = userID
+				value = object
+			}
+		}
+	}
 	encoded, err := json.Marshal(value)
 	if err != nil || len(encoded) == 0 ||
 		len(encoded) > maxCurrentIndexScheduleMetadataBytes {

@@ -4925,11 +4925,15 @@ main:
     toolkitDiscovery:
       enabled: true
 
-    # The index schedule write and delete routes. NEEDS indexIngestDispatch.
+    # Runs index schedules, and with them the artifact retention, token expiry
+    # and agent media sweeps. NEEDS indexIngestDispatch. `null` follows
+    # indexIngestDispatch. With `false` a user cannot turn an index schedule on,
+    # and buckets keep expired files.
     indexScheduling:
-      enabled: false
-      # Lowercase letters, digits, dot, underscore and hyphen; it must start with
-      # a letter or a digit.
+      enabled: null
+      # Optional: the default is the pod name. Lowercase letters, digits, dot,
+      # underscore and hyphen; it must start with a letter or a digit. One value
+      # for several replicas makes them share one lease holder name.
       instanceId: ""
 
     # Must equal the key id inside command-signing-keyring.json. The composition

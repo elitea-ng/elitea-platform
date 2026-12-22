@@ -15,6 +15,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/libs/go/natsconn"
 
 	executionapi "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/executions"
+	schedulingapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/scheduling"
 	workeregressapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/workeregress"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/egress"
@@ -397,15 +398,16 @@ func ConfigFromEnv(lookup LookupEnv) (Config, error) {
 	if config.ToolkitDiscoveryEnabled && !config.IndexIngestDispatchEnabled && !config.AgentExecutionDispatchEnabled {
 		return Config{}, errors.New("toolkit discovery requires an active worker dispatch")
 	}
+	// Index scheduling follows index ingest unless the operator says "false".
+	// It used to be off unless asked for, while the toolkit page offered the
+	// Schedule switch and stored it, so a schedule that was on never ran
+	// (#3940).
+	schedulerInstanceID, _ := lookup("ELITEA_RUNTIME_SCHEDULER_INSTANCE_ID")
 	indexSchedulingEnabled, _ := lookup("ELITEA_RUNTIME_INDEX_SCHEDULING_ENABLED")
 	switch indexSchedulingEnabled {
-	case "", "false":
-		if value, ok := lookup("ELITEA_RUNTIME_SCHEDULER_INSTANCE_ID"); ok &&
-			value != "" {
-			return Config{}, errors.New(
-				"runtime scheduler instance ID requires explicit index scheduling",
-			)
-		}
+	case "":
+		config.IndexSchedulingEnabled = config.IndexIngestDispatchEnabled
+	case "false":
 	case "true":
 		if !config.IndexIngestDispatchEnabled {
 			return Config{}, errors.New(
@@ -413,16 +415,22 @@ func ConfigFromEnv(lookup LookupEnv) (Config, error) {
 			)
 		}
 		config.IndexSchedulingEnabled = true
-		if config.SchedulerInstanceID, err = required(
-			"ELITEA_RUNTIME_SCHEDULER_INSTANCE_ID",
-		); err != nil {
-			return Config{}, err
-		}
 	default:
 		return Config{}, errors.New(
 			"ELITEA_RUNTIME_INDEX_SCHEDULING_ENABLED must be true or false",
 		)
 	}
+	switch {
+	case !config.IndexSchedulingEnabled && schedulerInstanceID != "":
+		return Config{}, errors.New(
+			"runtime scheduler instance ID requires index scheduling",
+		)
+	case config.IndexSchedulingEnabled && schedulerInstanceID != "":
+		config.SchedulerInstanceID = schedulerInstanceID
+	case config.IndexSchedulingEnabled:
+		config.SchedulerInstanceID = schedulingapp.InstanceID("")
+	}
+
 	if config.NATSURL, err = required(runtimeNATSURLEnv); err != nil {
 		return Config{}, err
 	}
@@ -600,7 +608,7 @@ func (c Config) Validate() error {
 		}
 	} else if c.SchedulerInstanceID != "" {
 		return errors.New(
-			"runtime scheduler instance ID requires explicit index scheduling",
+			"runtime scheduler instance ID requires index scheduling",
 		)
 	}
 	if c.NATSURL == "" || len(c.NATSURL) > maxNATSURLBytes || strings.ContainsAny(c.NATSURL, " \r\n\t\x00") {

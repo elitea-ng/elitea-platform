@@ -530,6 +530,14 @@
       "owner": "elitea-main"
     },
     {
+      "code": "index.scheduling_disabled",
+      "sentence": "Scheduled indexing is switched off on this deployment, so the schedule cannot be turned on.",
+      "action": "Reindex by hand, or ask an operator to remove ELITEA_RUNTIME_INDEX_SCHEDULING_ENABLED=false.",
+      "audience": "both",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
       "code": "index.data_tool_not_selected",
       "sentence": "The toolkit's Index data tool is turned off, so the index cannot be built.",
       "action": "Select the Index data tool in the toolkit's configuration, save it, then start the index again.",
