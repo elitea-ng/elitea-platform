@@ -12,6 +12,8 @@ import (
 
 	agentexecutionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/agentexecution"
 	executionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/execution"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/workspacehandoff"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/workspacestore"
 	executiondomain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/execution"
 	domain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/executioninterrupt"
 )
@@ -383,4 +385,78 @@ func TestAQuestionSentTwiceAtOnceIsOneTurn(t *testing.T) {
 	}
 	f.turnsInOrder(ids)
 	assertPostgresCount(t, t.Context(), f.pool, 1, `SELECT count(*) FROM elitea_runtime.execution_jobs WHERE idempotency_key = $1`, ids.question)
+}
+
+// A card that is raised after the admission locked the earlier answers has an
+// answer the admission does not hold. The admission must not wait for it: its
+// holder can wait for the conversation.
+func TestANewTurnDoesNotWaitForACardRaisedAfterItsLocks(t *testing.T) {
+	f := newTurnFixture(t)
+	next := f.newResponse()
+	closeOpen(t, f.interruptHarness, f.response, domain.StateCancelled, domain.Closer{ActorUserID: interruptOwner})
+	var late string
+	admit := func(tx sqlExecutor) error {
+		if err := lockEarlierAnswers(t.Context(), tx, 1, f.conversation, ""); err != nil {
+			return err
+		}
+		late = f.raise(f.response, "fanout-interrupt-card-v1.json")
+		holder, err := f.pool.Begin(t.Context())
+		if err != nil {
+			return err
+		}
+		defer func() { _ = holder.Rollback(context.Background()) }()
+		if _, err := holder.Exec(t.Context(), `SELECT 1 FROM p_1.chat_message_group WHERE uuid = $1::uuid FOR UPDATE`, f.response); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(t.Context(), `SELECT 1 FROM chat_conversations WHERE uuid = $1::uuid FOR UPDATE`, f.conversation); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(t.Context(), `SET LOCAL lock_timeout = '5s'`); err != nil {
+			return err
+		}
+		_, err = supersedeEarlierTurnInterrupts(t.Context(), tx, 1, f.conversation, next, interruptAsker)
+		return err
+	}
+	if err := f.repo.projects.WithinProjectTx(t.Context(), 1, interruptWriteTx, admit); err != nil {
+		t.Fatal(err)
+	}
+	if state := f.cardState(f.response, late); state != "PENDING" {
+		t.Fatalf("late card = %s", state)
+	}
+	// The next turn closes it.
+	f.exec(`UPDATE p_1.chat_message_group SET is_streaming = FALSE WHERE uuid = $1::uuid`, next)
+	if _, err := f.askAgent(f.newTurnIDs()); err != nil {
+		t.Fatal(err)
+	}
+	if state := f.cardState(f.response, late); state != "SUPERSEDED" {
+		t.Fatalf("late card after the next turn = %s", state)
+	}
+}
+
+// A send to the cloud completes in the admission of its continue turn, and its
+// event message locks the conversation first.
+func TestAHandoffTurnAndAnApprovalTimeoutThatOverlapBothFinish(t *testing.T) {
+	f := newTurnFixture(t)
+	key, expire := f.expiredApproval()
+	f.answeredLater()
+	harness := newHandoffHarness(t, f.pool)
+	thread := workspacehandoff.Thread{ProjectID: 1, ConversationUUID: f.conversation}
+	f.exec(`UPDATE p_1.chat_conversations SET source = 'local_work' WHERE id = $1`, f.conversationID)
+	began, err := harness.service.Begin(t.Context(), beginRequest(thread, interruptOwner))
+	if err != nil {
+		t.Fatal(err)
+	}
+	continued := handoffContinueFixture{harness: harness, model: f.model, handoffID: began.Handoff.HandoffID,
+		epoch: began.Handoff.Epoch, snapshotSHA: harness.publishSnapshot(t, thread, interruptOwner, began.Handoff.Epoch, f.uuid())}
+	continued.thread.thread, continued.thread.conversationID = thread, f.conversationID
+	f.overlap("elitea_runtime.unattended_approval_actions", expire, func() error {
+		_, err := f.admissions.Submit(t.Context(), continued.submit(interruptOwner, continued.snapshotSHA, nil))
+		return err
+	})
+	if state := f.cardState(f.response, key); state != "CANCELLED" {
+		t.Fatalf("card = %s", state)
+	}
+	if view := continued.read(t); view.State != workspacestore.StateCloudRunning {
+		t.Fatalf("handoff = %s", view.State)
+	}
 }

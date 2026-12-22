@@ -563,6 +563,16 @@ func (r *AgentExecutionJobsRepository) materializeAgentAdmission(
 				return executionapp.AdmissionOutcome{}, nil, err
 			}
 		}
+		// The earlier answers the turn changes, before the conversation: a
+		// final frame holds an answer when it reaches the conversation. An
+		// idle compaction changes no answer, and a send's continue turn
+		// locked them before it wrote the send's message.
+		if admission.CurrentIdleCompactionTurn == nil && admission.HandoffCompletion == nil {
+			if err := lockEarlierAnswers(ctx, pgxExecutor{queryer: tx}, currentProjectID, conversationID,
+				existingAnswer(admission)); err != nil {
+				return executionapp.AdmissionOutcome{}, nil, err
+			}
+		}
 		if _, err := txQueries.LockCurrentAgentConversation(ctx, conversationUUID); err != nil {
 			if errors.Is(err, pgx.ErrNoRows) {
 				return executionapp.AdmissionOutcome{}, nil, agentexecutionapp.ErrUnsupportedCurrentAgentStart
