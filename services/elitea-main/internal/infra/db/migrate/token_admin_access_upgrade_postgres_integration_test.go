@@ -251,8 +251,8 @@ func createPreviousReleasePAT(t *testing.T, pool *pgxpool.Pool, userID int32, na
 }
 
 // createPreviousReleaseNativeSession is the device anchor and session insert of
-// the releases before 0402, as they were: the current store writes columns that
-// 0402 adds, so it cannot run before the upgrade. It returns the anchor id.
+// the releases before 0403, as they were: the current store writes columns that
+// 0403 adds, so it cannot run before the upgrade. It returns the anchor id.
 func createPreviousReleaseNativeSession(t *testing.T, pool *pgxpool.Pool, userID int32) int32 {
 	t.Helper()
 	var anchor int32

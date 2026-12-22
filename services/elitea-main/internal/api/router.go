@@ -2251,7 +2251,6 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 		if nativeDiscovery == nil {
 			nativeDiscovery = nativeHandler
 		}
-		mountAdminMCP(r, cfg, auditRecorder)
 	}
 	discoveryHandler := v2discovery.NewHandler(v2discovery.Config{
 		ServerVersion:  buildinfo.Version,
@@ -2538,6 +2537,10 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 	// reason check, in the same place and for the same reasons, and marked
 	// from the same finished router.
 	reauthRule := &criticalActionReauth{}
+	clientVersionGate := apimw.ClientVersion(apimw.ClientVersionConfig{
+		MinimumFor:           nativePolicy.MinimumFor,
+		NativeClientForToken: nativeClientForToken,
+	})
 	apiGates := []func(http.Handler) http.Handler{
 		apimw.Maintenance(apimw.MaintenanceConfig{
 			Pool:                cfg.Pool,
@@ -2545,10 +2548,7 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 			Resolver:            permissionResolver,
 			AdministrationRoute: administrationRoutes.decides,
 		}),
-		apimw.ClientVersion(apimw.ClientVersionConfig{
-			MinimumFor:           nativePolicy.MinimumFor,
-			NativeClientForToken: nativeClientForToken,
-		}),
+		clientVersionGate,
 	}
 	mountArtifactRoutes(r, ArtifactDeps{
 		Handler:      artifactHandler,
@@ -2559,6 +2559,9 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 		// run token, in the project the route names only (#1461).
 		RunTokenAuthenticate: apimw.Auth(withRunTokens(runTokenScope(cfg.RunTokens, runtoken.AudienceArtifacts, artifactRouteProject))),
 	})
+	if cfg.NativeClients != nil && cfg.NativeStore != nil {
+		mountAdminMCP(r, cfg, auditRecorder, clientVersionGate)
+	}
 	// Construct these collaborators before either route family is mounted.
 	// The REST toolkit surface, the internal MCP toolkit builder and the MCP
 	// admin/runtime paths must all read the same durable catalogue.

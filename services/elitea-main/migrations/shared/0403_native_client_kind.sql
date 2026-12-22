@@ -1,4 +1,4 @@
--- 0402_native_client_kind.sql — the `mcp` kind of a registered native client,
+-- 0403_native_client_kind.sql — the `mcp` kind of a registered native client,
 -- and the audience and scopes of its sign-in (ADR-0064 Amendment 1, M0.2,
 -- issue 3811).
 --

@@ -11,7 +11,7 @@ A registered native client has a kind: `app` or `mcp`. Every client that exists
 reads as `app`. The sign-in, the token lifetimes and the access of the desktop,
 mobile and Pi clients do not change.
 
-**The migration.** `shared/0402_native_client_kind.sql` adds columns to
+**The migration.** `shared/0403_native_client_kind.sql` adds columns to
 `elitea_auth.native_clients`, `elitea_auth.native_authorizations` and
 `elitea_auth.native_sessions`, and one revoke reason (`setting_off`).
 

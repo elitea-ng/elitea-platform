@@ -20,7 +20,6 @@ const (
 
 type (
 	rpcMessage  = mcpwire.Message
-	rpcError    = mcpwire.Error
 	rpcResponse = mcpwire.Response
 )
 

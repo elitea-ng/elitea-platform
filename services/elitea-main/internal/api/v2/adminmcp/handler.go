@@ -12,8 +12,10 @@
 //     enabled client of an active person: 401. No cookie and no X-API-Key is
 //     ever read, so a browser's ambient credential opens nothing;
 //  5. the person is not the reserved account and holds no elevation: 403;
-//  6. the message is one well-formed request of a supported version: 400;
-//  7. for a tool, the session holds its minimum scope: 403.
+//  6. a client that states its own version is not below its minimum: 426, the
+//     shared gate of the API;
+//  7. the message is one well-formed request of a supported version: 400;
+//  8. for a tool, the session holds its minimum scope: 403.
 //
 // It serves no tool yet.
 package adminmcp
@@ -81,10 +83,14 @@ type Config struct {
 	Enabled       func(ctx context.Context) bool
 	Authenticator Authenticator
 	// Admit decides on the authenticated person (AdmitResource).
-	Admit   func(ctx context.Context, person nativeauth.ResourcePerson) error
-	Clients Clients
-	Tools   *Tools
-	Audit   audit.Recorder
+	Admit func(ctx context.Context, person nativeauth.ResourcePerson) error
+	// ClientVersion is the shared minimum client version gate (426). It runs
+	// after the person is admitted. Nil has no minimum: the gate is a
+	// compatibility rule, not an access rule.
+	ClientVersion func(http.Handler) http.Handler
+	Clients       Clients
+	Tools         *Tools
+	Audit         audit.Recorder
 	// The paths of the native authorization server, for its metadata.
 	AuthorizePath, TokenPath, RevokePath string
 }
@@ -141,7 +147,13 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	r.Header = r.Header.Clone()
 	r.Header.Del("Authorization")
 	r.Header.Del("Cookie")
-	h.serveMessage(w, r, user)
+	var next http.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		h.serveMessage(w, r, user)
+	})
+	if h.cfg.ClientVersion != nil {
+		next = h.cfg.ClientVersion(next)
+	}
+	next.ServeHTTP(w, r)
 }
 
 func (h *Handler) unavailable(w http.ResponseWriter, r *http.Request, err error) {

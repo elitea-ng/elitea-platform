@@ -55,6 +55,7 @@ A request must pass each of these checks. The first one that fails gives the ans
 | The request has no `Origin`, or its `Origin` is this deployment or the web address of a hosted client that is registered and enabled. | 403 `admin_mcp.origin_refused` |
 | The request carries a bearer token that was issued for this endpoint. Cookies and the `X-API-Key` header are never read. | 401 `admin_mcp.credential_required`, `admin_mcp.token_not_accepted`, `admin_mcp.token_rejected` or `admin_mcp.session_ended` |
 | The person holds no active [break-glass](/admin/break-glass) elevation and is not the reserved break-glass account. | 403 `admin_mcp.elevation_active` or `admin_mcp.reserved_account` |
+| The client version is not below the minimum of the client. Only a client that sends `X-Client-Version` is checked. | 426, as on the rest of the API |
 | The message uses a supported protocol version and its headers match its body. | 400 `admin_mcp.protocol_version_unsupported`, `admin_mcp.header_mismatch` or `admin_mcp.invalid_request` |
 
 The endpoint is not part of the open cross-origin policy of the API. A web page of another site cannot call it.

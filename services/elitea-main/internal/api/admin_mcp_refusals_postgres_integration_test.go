@@ -26,6 +26,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/accesssignal"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agenticadmin"
+	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	v2skills "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/skills"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/audit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/authsvc"
@@ -642,5 +643,33 @@ func TestAdminMCPLogsNoToken(t *testing.T) {
 	if err := f.pool.QueryRow(context.Background(),
 		`SELECT count(*) FROM elitea_auth.native_access_tokens WHERE token_hash LIKE 'elnat_%'`).Scan(&plain); err != nil || plain != 0 {
 		t.Fatalf("%d tokens are stored in clear (%v)", plain, err)
+	}
+}
+
+// The endpoint runs the version gate of the API after its own authentication:
+// an outdated client gets the shared 426, and a request without a good token
+// learns nothing about the minimum.
+func TestAdminMCPIsSubjectToTheClientVersionGate(t *testing.T) {
+	f := newAdminMCPFixture(t)
+	f.exec(`UPDATE elitea_auth.native_clients SET min_client_version = '2.0.0' WHERE client_id = $1`, adminMCPClientID)
+	token := f.goodToken()
+	call := func(token, version string) *httptest.ResponseRecorder {
+		headers := map[string]string{}
+		if version != "" {
+			headers[apimw.ClientVersionHeader] = version
+		}
+		return f.do(adminMCPRequest{token: token, headers: headers})
+	}
+	if response := call(token, "1.9.9"); response.Code != http.StatusUpgradeRequired ||
+		response.Header().Get(apimw.MinClientVersionHeader) != "2.0.0" {
+		t.Fatalf("an outdated client = %d %s", response.Code, response.Body.String())
+	}
+	for _, version := range []string{"2.0.0", ""} {
+		if response := call(token, version); response.Code != http.StatusOK {
+			t.Errorf("version %q = %d %s", version, response.Code, response.Body.String())
+		}
+	}
+	if response := call("", "1.9.9"); response.Code != http.StatusUnauthorized {
+		t.Errorf("an outdated client without a token = %d, want 401", response.Code)
 	}
 }

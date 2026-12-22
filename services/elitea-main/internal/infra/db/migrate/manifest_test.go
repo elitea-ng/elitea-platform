@@ -1915,12 +1915,13 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// 401: shared/0401_scheduled_evaluations.sql, the scheduler's memory and
 	// claim for the evaluation of an agent's default version (issue 4162):
 	// elitea_lifecycle.scheduled_evaluations. No data, no permission.
-	// 402: shared/0402_native_client_kind.sql, the `mcp` kind of a registered
+	// 402: shared/0402_gateway_request_log_client_session.sql (pull request 4360).
+	// 403: shared/0403_native_client_kind.sql, the `mcp` kind of a registered
 	// native client (issue 3811, ADR-0064 M0.2): native_clients gains kind and
 	// metadata_document_url, native_authorizations and native_sessions gain
 	// resource and scopes, and revoke_reason admits setting_off. Every existing
 	// client reads as `app`. No permission.
-	require.EqualValues(t, 402, Head(shared))
+	require.EqualValues(t, 403, Head(shared))
 
 	tenant, err := LoadManifest(platformmigrations.Files, ScopeTenant)
 	require.NoError(t, err)

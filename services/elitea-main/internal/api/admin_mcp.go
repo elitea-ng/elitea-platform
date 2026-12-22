@@ -39,7 +39,13 @@ func exceptAdminMCP(middleware func(http.Handler) http.Handler) func(http.Handle
 //
 // Every method is routed to the handler, so a switched-off endpoint answers
 // 404 to all of them and never a 405 that says it exists.
-func mountAdminMCP(r chi.Router, cfg RouterConfig, recorder audit.Recorder) {
+//
+// clientVersion is the one gate instance of the API group and of the project
+// MCP server. The handler runs it after its own authentication, because the
+// gate judges the client of an authenticated principal.
+func mountAdminMCP(
+	r chi.Router, cfg RouterConfig, recorder audit.Recorder, clientVersion func(http.Handler) http.Handler,
+) {
 	resource, _ := nativeauth.NewResources(cfg.PublicOrigin).ByPath(nativeauth.AdminMCPPath)
 	tools, err := adminmcp.NewTools()
 	if err != nil {
@@ -52,6 +58,7 @@ func mountAdminMCP(r chi.Router, cfg RouterConfig, recorder audit.Recorder) {
 		Admit: func(ctx context.Context, person nativeauth.ResourcePerson) error {
 			return adminmcp.AdmitResource(ctx, cfg.Pool, resource, person)
 		},
+		ClientVersion: clientVersion,
 		Clients:       cfg.NativeClients,
 		Tools:         tools,
 		Audit:         recorder,
