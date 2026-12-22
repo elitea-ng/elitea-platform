@@ -272,6 +272,12 @@ func Audit(recorder audit.Recorder) func(http.Handler) http.Handler {
 				next.ServeHTTP(w, r)
 				return
 			}
+			// An in-process read of the administration MCP endpoint: its step
+			// runner writes the one row of the call, from the slot it made.
+			if _, inProcess := auth.InProcessPrincipal(r.Context()); inProcess {
+				next.ServeHTTP(w, r)
+				return
+			}
 
 			ctx, slot := audit.ContextWithAnnotationSlot(r.Context())
 			request := r.WithContext(ctx)

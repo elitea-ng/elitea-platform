@@ -32,8 +32,14 @@ const (
 	AdminMcpNoAdministrationAccess Code = "admin_mcp.no_administration_access"
 	// The request came from a web origin this endpoint does not accept, so it was refused.
 	AdminMcpOriginRefused Code = "admin_mcp.origin_refused"
+	// This view returns personal data, and this deployment does not allow personal data reads for external clients.
+	AdminMcpPersonalDataExternalOff Code = "admin_mcp.personal_data_external_off"
+	// This view returns personal data, and this client was not granted the personal data scope.
+	AdminMcpPersonalDataScopeMissing Code = "admin_mcp.personal_data_scope_missing"
 	// The client asked for an MCP protocol version this endpoint does not support.
 	AdminMcpProtocolVersionUnsupported Code = "admin_mcp.protocol_version_unsupported"
+	// The record this read names does not exist, or you may not see it.
+	AdminMcpReadNotFound Code = "admin_mcp.read_not_found"
 	// This client made too many administration reads in the last hour, so this read was refused.
 	AdminMcpReadRateLimited Code = "admin_mcp.read_rate_limited"
 	// No refused request of yours has that request id, so there is nothing to explain.

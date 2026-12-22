@@ -44,6 +44,12 @@ type Tool struct {
 	// make (whoami, capabilities, explain_refusal): each still runs the
 	// administration gates, and answers only what the person's own set opens.
 	AnyScope bool
+	// Opens, when set, decides whether granted scopes list and open the tool,
+	// in place of Scope. It is for a grouped read tool, whose views sit in
+	// different areas: it opens when any one view is open to the scopes. It
+	// needs AnyScope, so a tool never has two floors. Every view is still
+	// decided again, by the step runner, when it is called.
+	Opens func(granted []string) bool
 	// Run answers the structured content.
 	Run func(ctx context.Context, user auth.User, arguments json.RawMessage) (any, error)
 }
@@ -90,6 +96,8 @@ func (t Tool) validate() error {
 		return errors.New("an administration tool is never open world")
 	case t.Annotations.ReadOnly && t.Annotations.Destructive:
 		return errors.New("a read-only tool cannot be destructive")
+	case t.Opens != nil && !t.AnyScope:
+		return errors.New("a tool with its own opening rule is open to any scope")
 	case t.AnyScope && t.Scope != "":
 		return errors.New("a tool open to any scope names no minimum scope")
 	case !t.AnyScope && !adminaccess.KnownAgentScope(t.Scope):
@@ -131,6 +139,9 @@ func (t *Tools) visible(scopes []string) []map[string]any {
 
 // openTo reports whether granted scopes open the tool.
 func (t Tool) openTo(granted []string) bool {
+	if t.Opens != nil {
+		return t.Opens(granted)
+	}
 	if t.AnyScope {
 		return len(granted) > 0
 	}

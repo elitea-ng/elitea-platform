@@ -1330,6 +1330,30 @@
       "owner": "elitea-main"
     },
     {
+      "code": "admin_mcp.personal_data_scope_missing",
+      "sentence": "This view returns personal data, and this client was not granted the personal data scope.",
+      "action": "Connect the client again and allow personal data on the consent page.",
+      "audience": "both",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "admin_mcp.personal_data_external_off",
+      "sentence": "This view returns personal data, and this deployment does not allow personal data reads for external clients.",
+      "action": "Ask a global administrator to allow personal data reads for external clients in Configuration, or read a view without personal data.",
+      "audience": "both",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "admin_mcp.read_not_found",
+      "sentence": "The record this read names does not exist, or you may not see it.",
+      "action": "Check the identifier and read a list view to find the right one.",
+      "audience": "both",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
       "code": "native_auth.invalid_target",
       "sentence": "The sign-in names a resource that is missing, unknown or not the one that was approved.",
       "action": "Connect the client again with the address this deployment publishes.",
