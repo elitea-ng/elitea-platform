@@ -237,6 +237,11 @@ func (h *OIDCHandler) Login(w http.ResponseWriter, r *http.Request) {
 	}
 	requestedTarget := r.URL.Query().Get("target_to")
 	targetTo := safeRedirectTarget(requestedTarget)
+	if len(targetTo) > oidcMaxTargetBytes {
+		// The target rides in the state cookie and the completion mark; one
+		// longer than a cookie can carry would be dropped by the browser.
+		targetTo = "/"
+	}
 	if limited && requestedTarget != "" && targetTo != requestedTarget {
 		// The ordinary login falls back to "/" for a target it will not
 		// follow. A limited sign-in is started by the console to return to
@@ -368,6 +373,9 @@ const oidcDoneLifetime = 2 * time.Minute
 // Every check reads the signed value of the cookie it is given and never the
 // order, so no check is weakened.
 const oidcMaxOpenAttempts = 4
+
+// oidcMaxTargetBytes bounds the return target a sign-in carries.
+const oidcMaxTargetBytes = 512
 
 // oidcDoneKey derives the signing key of the completion marks.
 func oidcDoneKey(secret string) string {
@@ -642,16 +650,21 @@ func (h *OIDCHandler) Callback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Clear the state cookie
-	http.SetCookie(w, &http.Cookie{
-		Name:     stateCookieName,
-		Value:    "",
-		Path:     "/",
-		HttpOnly: true,
-		Secure:   h.secureCookies,
-		SameSite: http.SameSiteLaxMode,
-		MaxAge:   -1,
-	})
+	// Clear the cookies of THIS attempt at once, whatever happens next: a
+	// callback that ends in an error (a cancelled login, a refused code) must
+	// not leave its nonce and verifier behind, or abandoned attempts would
+	// outlive the cap on open ones.
+	for _, base := range []string{oidcStateCookie, oidcNonceCookie, oidcPKCECookie} {
+		http.SetCookie(w, &http.Cookie{
+			Name:     oidcAttemptCookie(base, queryState),
+			Value:    "",
+			Path:     "/",
+			HttpOnly: true,
+			Secure:   h.secureCookies,
+			SameSite: http.SameSiteLaxMode,
+			MaxAge:   -1,
+		})
+	}
 
 	// Exchange authorization code for tokens
 	code := r.URL.Query().Get("code")

@@ -395,14 +395,90 @@ func TestARepeatedCallbackWithoutALiveSessionIsRefused(t *testing.T) {
 // mark is validly signed by this server.
 func TestARepeatedCallbackNeverFollowsATargetThatIsNotASameOriginPath(t *testing.T) {
 	f := completedSignIn(t, "/projects/7")
-	for _, target := range []string{"https://evil.example/", "//evil.example/", "/\\evil.example", "javascript:alert(1)", "evil"} {
+	// "/" is the fallback the signed state is narrowed to; "" is a refusal
+	// (the browser's cookie syntax drops a backslash, so that mark cannot verify).
+	for target, want := range map[string]string{
+		"https://evil.example/": "/", "//evil.example/": "/", "/\\evil.example": "",
+		"javascript:alert(1)": "/", "evil": "/",
+	} {
 		t.Run(target, func(t *testing.T) {
 			state := "nonce-q|" + target
 			f.mark(state, f.session(), time.Now(), oidcDoneKey(f.handler.secretKey))
 			recorder := f.repeat(t, state)
-			if location := recorder.Header().Get("Location"); location != "/" && location != "" {
-				t.Fatalf("Location = %q, want the fallback / or a refusal", location)
+			if location := recorder.Header().Get("Location"); location != want {
+				t.Fatalf("Location = %q, want %q", location, want)
 			}
 		})
+	}
+}
+
+// A callback that fails sets no completion mark and leaves none of its own
+// cookies behind, even when it ends before the code exchange.
+func TestAFailedCallbackSetsNoMarkAndClearsItsCookies(t *testing.T) {
+	provider := newFakeIdentityProvider(t)
+	handler := provider.handler(t, nil)
+	handler.provision = provisionAnswer(errReservedAccount)
+	jar := newJar()
+	attempt := startSignIn(t, handler, jar, "/")
+	if recorder := finishSignIn(t, provider, handler, jar, attempt); recorder.Code != http.StatusForbidden {
+		t.Fatalf("callback = %d", recorder.Code)
+	}
+	other := startSignIn(t, handler, jar, "/")
+	cancelled := httptest.NewRequest(http.MethodGet, "/auth/oidc/callback?error=access_denied&state="+url.QueryEscape(other.state), nil)
+	jar.attach(cancelled)
+	recorder := httptest.NewRecorder()
+	handler.Callback(recorder, cancelled)
+	jar.absorb(recorder)
+	if jar.size() != 0 {
+		t.Fatalf("failed callbacks left cookies behind: %v", jar.names)
+	}
+}
+
+// A long target is not carried: it would outgrow a cookie.
+func TestALongSignInTargetFallsBackToTheRoot(t *testing.T) {
+	provider := newFakeIdentityProvider(t)
+	handler := provider.handler(t, nil)
+	long := "/" + strings.Repeat("a", oidcMaxTargetBytes)
+	jar := newJar()
+	attempt := startSignIn(t, handler, jar, long)
+	login, ok := handler.consumeState(jar.values[oidcAttemptCookie(oidcStateCookie, attempt.state)], attempt.state)
+	if !ok || login.targetTo != "/" {
+		t.Fatalf("target = %q (ok %v), want the fallback /", login.targetTo, ok)
+	}
+}
+
+// A mark signed under a previous secret still verifies; an unknown one does not.
+func TestARepeatedCallbackAcceptsAMarkOfAPreviousSecretOnly(t *testing.T) {
+	f := completedSignIn(t, "/projects/7")
+	f.handler.WithPreviousSecrets("older-secret")
+	f.mark(f.attempt.state, f.session(), time.Now(), oidcDoneKey("older-secret"))
+	if got := f.repeat(t, f.attempt.state).Header().Get("Location"); got != "/projects/7" {
+		t.Fatalf("a mark of a previous secret was refused: %q", got)
+	}
+	f.mark(f.attempt.state, f.session(), time.Now(), oidcDoneKey("unknown-secret"))
+	if got := f.repeat(t, f.attempt.state).Header().Get("Location"); got != "" {
+		t.Fatalf("a mark of an unknown secret was followed: %q", got)
+	}
+}
+
+// The mark carries the same protections as the other attempt cookies.
+func TestTheCompletionMarkKeepsItsProtections(t *testing.T) {
+	provider := newFakeIdentityProvider(t)
+	handler := provider.handler(t, nil)
+	handler.secureCookies = true
+	recorder := httptest.NewRecorder()
+	handler.markAttemptDone(recorder, "nonce|/", "session-cookie", time.Now())
+	cookies := recorder.Result().Cookies()
+	if len(cookies) != 1 {
+		t.Fatalf("set %d cookies, want 1", len(cookies))
+	}
+	c := cookies[0]
+	if !c.HttpOnly || !c.Secure || c.SameSite != http.SameSiteLaxMode || c.Path != "/" || c.MaxAge != 120 {
+		t.Fatalf("the mark lost a protection: %+v", c)
+	}
+	none := httptest.NewRecorder()
+	handler.markAttemptDone(none, "nonce|/", "", time.Now())
+	if len(none.Result().Cookies()) != 0 {
+		t.Fatal("a mark was written for a sign-in that issued no session")
 	}
 }
