@@ -103,11 +103,13 @@ export interface SkillVersionOption {
 
 /** The versions a skill has, for the attached card's version list. */
 export async function fetchSkillVersions(projectId: string, skillId: number): Promise<readonly SkillVersionOption[]> {
-  const envelope = await eliteaFetch<Envelope<{ readonly versions?: readonly SkillVersionOption[] }>>(
-    `/elitea_core/skill/prompt_lib/${projectId}/${String(skillId)}`,
-    { method: 'GET' },
-  );
-  return envelope.data.versions ?? [];
+  // The server writes a version's id as a string; the attached row's version id is a number.
+  const envelope = await eliteaFetch<
+    Envelope<{ readonly versions?: readonly { readonly id: number | string; readonly name: string }[] }>
+  >(`/elitea_core/skill/prompt_lib/${projectId}/${String(skillId)}`, { method: 'GET' });
+  return (envelope.data.versions ?? [])
+    .map((version) => ({ id: Number(version.id), name: version.name }))
+    .filter((version) => Number.isFinite(version.id));
 }
 
 /**
@@ -211,11 +213,13 @@ export async function switchSkillVersion(
   fromVersionId: number | undefined,
   toVersionId: number,
 ): Promise<void> {
+  // Without the version it is attached at, a failed attach could not be undone and the agent
+  // would lose the skill, so nothing is detached.
+  if (fromVersionId === undefined) throw new Error('The skill version is not known, so it cannot be switched safely.');
   await detachSkill(projectId, skillId, entityVersionId);
   try {
     await attachSkill(projectId, skillId, entityVersionId, toVersionId);
   } catch (error) {
-    if (fromVersionId === undefined) throw error;
     // Put the original attachment back. If that fails too the skill is off the
     // agent, and the user is told so instead of seeing the old version again.
     const restored = await attachSkill(projectId, skillId, entityVersionId, fromVersionId).then(
