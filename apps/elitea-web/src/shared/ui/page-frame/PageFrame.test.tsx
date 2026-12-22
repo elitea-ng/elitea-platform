@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { renderWithTheme } from '../lib/testTheme';
+import { renderWithTheme, spacingStep as step } from '../lib/testTheme';
 import { PageFrame, PageHeader } from '.';
 
 describe('PageFrame', () => {
@@ -14,7 +14,6 @@ describe('PageFrame', () => {
     // jsdom keeps the theme's calc(): the steps 2 and 3 of the scale (16 and
     // 24 px in comfortable density, 12 and 18 in compact). jsdom drops `gap`;
     // it travels in the same sx object as the padding.
-    const step = (n: number) => `calc(${n} * var(--el-spacing))`;
     expect([frame.paddingTop, frame.paddingRight, frame.paddingBottom, frame.paddingLeft]).toEqual([
       step(2),
       step(3),

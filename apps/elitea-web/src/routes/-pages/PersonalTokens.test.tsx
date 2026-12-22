@@ -28,6 +28,7 @@ import { AppProviders } from '@/app/providers/AppProviders';
 import { configureGeneratedClient, resetGeneratedClient } from '@/shared/api/generated/mutator';
 import { resetConfigForTests } from '@/shared/config/get-config';
 
+import { rulesOf } from '../../test/rulesOf';
 import { server } from '../../test/setup';
 import { PersonalTokensPage } from './PersonalTokens';
 
@@ -112,5 +113,15 @@ describe('Personal Tokens — a failed read is not an empty list', () => {
 
     expect(await screen.findByText('No tokens yet')).toBeInTheDocument();
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('paints the label of the create button in role.onPrimary, because its fill is the brand colour', async () => {
+    server.use(http.get(TOKEN_PATH, () => HttpResponse.json([])));
+
+    mountWith('p1');
+
+    const css = rulesOf(await screen.findByText('Create token'));
+    expect(css).toMatch(/background-color:\s*var\(--[\w-]*primary-main/);
+    expect(css).toMatch(/[^-]color:\s*var\(--[\w-]*role-onPrimary/);
   });
 });

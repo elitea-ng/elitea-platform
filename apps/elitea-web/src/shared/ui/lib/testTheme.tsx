@@ -69,3 +69,14 @@ export function remToPx(rem: string | number | undefined): string {
   if (value === undefined) throw new Error(`remToPx expects a rem length, received ${JSON.stringify(rem)}`);
   return `${Number(value) * 16}px`;
 }
+
+/**
+ * The computed value of `theme.spacing(value)` as jsdom reports it: the theme writes spacing as CSS variables and
+ * jsdom keeps them unresolved, so `2` reads back as `calc(2 * var(--el-spacing))`, `1` as the bare variable and `0` as
+ * `0px`. One copy, so the component tests cannot drift apart on how they spell a step.
+ */
+export function spacingStep(value: number): string {
+  if (value === 0) return '0px';
+  if (value === 1) return 'var(--el-spacing)';
+  return `calc(${value} * var(--el-spacing))`;
+}

@@ -5,26 +5,22 @@
  */
 import type { ReactNode } from 'react';
 
-import Box from '@mui/material/Box';
-import Typography from '@mui/material/Typography';
-
 import { t } from '@/shared/i18n';
+import { FormFields, FormSection } from '@/shared/ui/form-section';
 
 import { MetaNumberField, MetaSelectField, MetaSwitchField, useMetaBlock, type MetaSectionProps } from './metaControls';
-import { metaFieldsSx, metaSectionSx } from './metaSection.styles';
 
 export function MemorySettingsSection({ versionFields, disabled }: MetaSectionProps): ReactNode {
   const memory = useMetaBlock(versionFields, 'memory');
   return (
-    <Box component="section" sx={metaSectionSx} data-testid="agent-meta-memory" aria-labelledby="agent-meta-memory-title">
-      <Typography id="agent-meta-memory-title" component="h3" variant="headingSmall">
-        {t('pages.agents.editApplication.meta.memory.title', 'Memory settings')}
-      </Typography>
-      <Typography variant="bodySmall" color="text.secondary">
-        {t('pages.agents.editApplication.meta.memory.intro', 'Saved with the version. Without settings the agent has no memory.')}
-      </Typography>
+    <FormSection
+      title={t('pages.agents.editApplication.meta.memory.title', 'Memory settings')}
+      description={t('pages.agents.editApplication.meta.memory.intro', 'Saved with the version. Without settings the agent has no memory.')}
+      headingLevel={3}
+      data-testid="agent-meta-memory"
+    >
       <MetaSwitchField handle={memory} path={['enabled']} keepFalse label={t('pages.agents.editApplication.meta.memory.enabled', 'Remember across conversations')} disabled={disabled} testId="agent-meta-memory-enabled" />
-      <Box sx={metaFieldsSx}>
+      <FormFields>
         <MetaSelectField
           handle={memory}
           path={['write']}
@@ -42,7 +38,7 @@ export function MemorySettingsSection({ versionFields, disabled }: MetaSectionPr
         />
         <MetaNumberField handle={memory} path={['recall', 'max_entries']} label={t('pages.agents.editApplication.meta.memory.maxEntries', 'Memories recalled per turn')} helper={t('pages.agents.editApplication.meta.range', 'From {{min}} to {{max}}.', { min: 1, max: 50 })} disabled={disabled} testId="agent-meta-memory-max-entries" />
         <MetaNumberField handle={memory} path={['recall', 'max_tokens']} label={t('pages.agents.editApplication.meta.memory.maxTokens', 'Recall budget (tokens)')} helper={t('pages.agents.editApplication.meta.range', 'From {{min}} to {{max}}.', { min: 100, max: 8000 })} disabled={disabled} testId="agent-meta-memory-max-tokens" />
-      </Box>
-    </Box>
+      </FormFields>
+    </FormSection>
   );
 }
