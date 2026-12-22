@@ -3,8 +3,8 @@ import { RETENTION_MEASURES, type RetentionMeasure } from '@/shared/lib/date';
 
 /**
  * The API stores a bucket's retention in whole days. A month is 30 days and a
- * year is 365 days, so the files are deleted after a fixed number of days and
- * never after a calendar month.
+ * year is 365 days, so a period is a fixed number of days and never a calendar
+ * month.
  */
 const DAYS_PER_MEASURE: Readonly<Record<RetentionMeasure, number>> = { days: 1, weeks: 7, months: 30, years: 365 };
 

@@ -213,7 +213,7 @@ describe('CreateBucket in edit mode', () => {
     await waitFor(() => expect(retention).toHaveValue('1'));
     await user.clear(retention);
     await user.type(retention, '3');
-    expect(screen.getByText('Files are deleted after 90 days. A month is 30 days and a year is 365 days.')).toBeInTheDocument();
+    expect(screen.getByText('90 days. A month is 30 days and a year is 365 days. Older files are deleted only if file cleanup is on for this deployment.')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Save bucket' }));
     expect(mocks.editBucket).toHaveBeenCalledWith({ name: 'docs', retentionDays: 90 });
     expect(mocks.createBucket).not.toHaveBeenCalled();

@@ -16,7 +16,11 @@ Artifacts are project-scoped, bucket-organized file storage that agents, pipelin
 
 ### Retention
 
-Open a bucket's edit view to change its retention period: a whole number and a unit, **Days**, **Weeks**, **Months** or **Years**. Leave it empty to keep files indefinitely; set it and files older than that become eligible for automatic deletion, which cannot be undone.
+Open a bucket's edit view to change its retention period: a whole number and a unit, **Days**, **Weeks**, **Months** or **Years**. Leave it empty to keep files indefinitely; set it and files older than that become eligible for deletion, which cannot be undone.
+
+A change applies to files that are added after it. Files that are already in the bucket keep the expiry they had, also when you clear the retention.
+
+The files are deleted only if an administrator turned on file cleanup for the deployment; until then they stay. See [Schedules and tasks](/admin/schedules-and-tasks#index-schedules-and-the-maintenance-sweeps).
 
 The platform stores the period in days. A week is 7 days, a month is 30 days and a year is 365 days, and the form shows the number of days. A stored period is shown in the largest unit that fits exactly, so 7 days reads as 1 week and 20 days stays 20 days. **Bucket info** shows the unit and the days.
 
@@ -45,7 +49,7 @@ In team and public projects, open a bucket's **Manage permissions** action to se
 
 ## Retention notifications
 
-When a bucket's retention period is about to delete files, the bucket's owner gets a notification 24 hours ahead so there is time to back up anything still needed. See [Notifications](/menus/settings/notifications).
+If file cleanup is on for the deployment and a bucket's retention period is about to delete files, the bucket's owner gets a notification 24 hours ahead so there is time to back up anything still needed. See [Notifications](/menus/settings/notifications).
 
 ## Use a bucket from an agent or pipeline
 

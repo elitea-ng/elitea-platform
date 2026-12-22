@@ -192,14 +192,21 @@ function RetentionField(props: {
   );
 }
 
-/** Says what an empty box means, or how many days a longer unit stands for. */
+/**
+ * Says what an empty box means, or how many days a longer unit stands for. The
+ * API does not say if the cleanup job runs on this deployment, so the form does
+ * not promise that a file is deleted.
+ */
 function retentionHint(value: RetentionInput, isEditing: boolean): string {
   const days = parseRetentionDays(value);
-  if (days !== null && value.measure !== 'days') {
-    return t('artifacts.edit.retentionInDays', 'Files are deleted after {{days}} days. A month is 30 days and a year is 365 days.', { days });
+  if (days !== null && value.measure === 'days') {
+    return t('artifacts.edit.retentionCleanup', 'Older files are deleted only if file cleanup is on for this deployment.');
+  }
+  if (days !== null) {
+    return t('artifacts.edit.retentionInDays', '{{days}} days. A month is 30 days and a year is 365 days. Older files are deleted only if file cleanup is on for this deployment.', { days });
   }
   return isEditing
-    ? t('artifacts.edit.retentionHelp', 'Leave empty to keep files indefinitely.')
+    ? t('artifacts.edit.retentionHelp', 'Leave empty to keep files indefinitely. A change applies to files that are added after it.')
     : t('artifacts.create.retentionDefaultHelp', "Leave empty to use the project's default retention.");
 }
 
