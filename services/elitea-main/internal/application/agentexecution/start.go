@@ -1111,6 +1111,9 @@ type unsupportedCurrentAgentStart struct {
 	cause  error
 	// code marks a refusal the sender may be told (start_refusal.go).
 	code StartRefusal
+	// detail follows the code's sentence, for the sender only: it holds names
+	// from the conversation, so Error() and the log leave it out.
+	detail string
 }
 
 func (e *unsupportedCurrentAgentStart) Error() string {
@@ -1129,7 +1132,8 @@ func (e *unsupportedCurrentAgentStart) Unwrap() []error {
 }
 
 // UnsupportedReasons returns the fixed sentences of the refusals in err that
-// carry a registered StartRefusal code, outermost first. Free-form reasons
+// carry a registered StartRefusal code, outermost first, each with the detail
+// written for the sender when it has one. Free-form reasons
 // (stage names, join descriptions) and wrapped dependency errors are never
 // returned: they go to the log only. A bare sentinel yields none.
 func UnsupportedReasons(err error) []string {
@@ -1140,8 +1144,8 @@ func UnsupportedReasons(err error) []string {
 			return
 		}
 		if typed, ok := current.(*unsupportedCurrentAgentStart); ok {
-			if sentence := startRefusalSentences[typed.code]; sentence != "" && !slices.Contains(reasons, sentence) {
-				reasons = append(reasons, sentence)
+			if sentence := startRefusalSentences[typed.code]; sentence != "" && !slices.Contains(reasons, sentence+typed.detail) {
+				reasons = append(reasons, sentence+typed.detail)
 			}
 			walk(typed.cause)
 			return

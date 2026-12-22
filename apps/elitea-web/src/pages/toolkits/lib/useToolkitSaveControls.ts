@@ -30,6 +30,7 @@
 import { useCallback, useState } from 'react';
 
 import { ToolEvents } from '@/entities/toolkit';
+import { t } from '@/shared/i18n';
 import { eventEmitter } from '@/shared/lib/eventEmitter';
 
 import { useCredentialSaveGate } from './useCredentialSaveGate';
@@ -67,11 +68,14 @@ export function useToolkitSaveControls({ isDirty, onSaved, onDiscarded }: UseToo
   const [validation, setValidation] = useState<ToolkitValidationState>(CLEAN_VALIDATION);
   const [isSaving, setIsSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | undefined>(undefined);
+  const [wasBlocked, setWasBlocked] = useState(false);
   const gate = useCredentialSaveGate();
 
   const onSave = useCallback(() => {
     // The same order `SaveToolkitButton` uses: an invalid form REVEALS its
-    // errors rather than silently doing nothing.
+    // errors rather than silently doing nothing. The field can be far below
+    // the button, so the page says it too (#4236).
+    setWasBlocked(validation.hasErrors);
     if (validation.hasErrors) {
       validation.triggerValidation();
       return;
@@ -93,6 +97,7 @@ export function useToolkitSaveControls({ isDirty, onSaved, onDiscarded }: UseToo
 
   const onDiscard = useCallback(() => {
     setSaveError(undefined);
+    setWasBlocked(false);
     onDiscarded();
   }, [onDiscarded]);
 
@@ -114,6 +119,9 @@ export function useToolkitSaveControls({ isDirty, onSaved, onDiscarded }: UseToo
     onSaveSuccess,
     onSaveError,
     reportCredentialRefusal: gate.reportRefusal,
-    saveError,
+    saveError:
+      wasBlocked && validation.hasErrors
+        ? t('toolkits.editor.blocked', 'The toolkit was not saved: some fields are not valid. Fix the highlighted fields and try again.')
+        : saveError,
   };
 }

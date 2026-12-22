@@ -51,6 +51,19 @@ func TestWriteStartErrorNamesTheUnsupportedReason(t *testing.T) {
 			want: generic,
 		},
 		{
+			name: "the toolkits that stop the turn are named, on one line and bounded",
+			err: agentexecutionapp.UnsupportedStartRefusedForToolkits([]string{
+				"Product\ncatalogue", "", strings.Repeat("x", 80), "three", "four",
+			}),
+			want: "This agent turn cannot start: " + agentexecutionapp.StartRefusalSentence(agentexecutionapp.RefusalToolkitInvalid) +
+				` ("Product catalogue", "` + strings.Repeat("x", 64) + `...", "three"); remove it from the conversation, then send the message again.`,
+		},
+		{
+			name: "a toolkit refusal without a name keeps the fixed sentence",
+			err:  agentexecutionapp.UnsupportedStartRefusedForToolkits(nil),
+			want: "This agent turn cannot start: " + agentexecutionapp.StartRefusalSentence(agentexecutionapp.RefusalToolkitInvalid) + ".",
+		},
+		{
 			name: "unregistered code is not shown",
 			err:  agentexecutionapp.UnsupportedStartRefused(agentexecutionapp.StartRefusal("made_up")),
 			want: generic,
