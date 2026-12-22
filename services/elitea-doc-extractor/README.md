@@ -135,8 +135,8 @@ features only (socket binder, cgroup reader and span export over OTLP/HTTP or
 OTLP/gRPC with mutual TLS; not its engine server). The gRPC exporter is there
 because the chart sets `OTEL_EXPORTER_OTLP_PROTOCOL=grpc` on every container it
 gives the collector's client certificate, and the collector requires that
-certificate on its gRPC port alone (#3899); the chart mounts the pod's pair into
-this container. The exporter
+certificate on its gRPC port alone (#3899); the chart mounts a client certificate of this
+container's own (not the worker's) into it. The exporter
 exists only while `OTEL_EXPORTER_OTLP_ENDPOINT` (or
 `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT`) names a collector and
 `OTEL_SDK_DISABLED` is not `true`. Without an endpoint the process creates no
