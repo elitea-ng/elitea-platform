@@ -151,6 +151,15 @@ func (e *DelegationEdges) Run(ctx context.Context, projectID int64, options Dele
 		return result, err
 	}
 	governed := e.grants.governed != nil && e.grants.governed(ctx)
+	// A project that needs a second approver (the setting) attributes each
+	// edge to the person who last wrote the caller, as the governed profile
+	// does: a legacy grant the scan writes again after a revoke must not be
+	// approvable by that author alone. An edge nobody authored stays without
+	// a proposer and is not held back (the approval compares the last author).
+	secondRequired, err := e.grants.secondApproverRequiredNow(ctx, projectID)
+	if err != nil {
+		return result, err
+	}
 
 	type proposal struct {
 		pair     edgePair
@@ -172,6 +181,11 @@ func (e *DelegationEdges) Run(ctx context.Context, projectID int64, options Dele
 			continue
 		}
 		proposer := options.Actor
+		if secondRequired && !governed {
+			if author := e.lastAuthor(ctx, schema, pair.caller); author > 0 {
+				proposer = author
+			}
+		}
 		if governed {
 			// The maker is the person who last wrote the caller, not whoever
 			// armed the debounced sync: another person's later write may have
@@ -461,13 +475,7 @@ func (e *DelegationEdges) exceeding(ctx context.Context, projectID int64, pair e
 // lastAuthor is the person who last wrote a version of the caller, the proposer
 // of a governed legacy grant: the maker whose approval another person checks.
 func (e *DelegationEdges) lastAuthor(ctx context.Context, schema string, callerID int64) int64 {
-	var author *int64
-	if err := e.grants.pool.QueryRow(ctx, fmt.Sprintf(`
-SELECT author_id::bigint FROM %s.application_versions WHERE application_id = $1 AND author_id IS NOT NULL ORDER BY id DESC LIMIT 1`, schema),
-		callerID).Scan(&author); err != nil || author == nil {
-		return 0
-	}
-	return *author
+	return lastAuthorOf(ctx, e.grants.pool, schema, callerID)
 }
 
 // notifyCallers tells the editors of each calling agent, once, which of its

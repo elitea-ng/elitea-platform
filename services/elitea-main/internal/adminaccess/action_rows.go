@@ -391,6 +391,15 @@ func actionRows() []Action {
 
 		// Agents and governance: agent identities (mounted with the
 		// governance flag on).
+		// The runtime mode of credential governance: every change is
+		// session-only (`token: never`, elevation denied). Raising the mode
+		// and turning it off are dangerous; the confirm that lowers it is
+		// critical, which the classifier cannot see before the body is read,
+		// so the whole confirm entry is critical.
+		post(admin("/credential_governance/changes"), CredentialGovernanceModeManage).dangerous().elevation(deny).tokenNever(),
+		post(admin("/credential_governance/changes/{id}:cancel"), CredentialGovernanceModeManage).dangerous().elevation(deny).tokenNever(),
+		post(admin("/credential_governance/changes/{id}:confirm"), CredentialGovernanceModeApprove).critical(deny).tokenNever(),
+		post(admin("/credential_governance/changes/{id}:decline"), CredentialGovernanceModeApprove).dangerous().elevation(deny).tokenNever(),
 		post(admin("/agent_identities"), AgentIdentityBindingsManage),
 		post(admin("/agent_identities/{id}:approve"), AgentIdentityBindingsApprove),
 		post(admin("/agent_identities/{id}:repin"), AgentIdentityBindingsManage),

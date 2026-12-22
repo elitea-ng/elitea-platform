@@ -66,6 +66,17 @@ type Service struct {
 	// driftCheck runs the drift check of a caller's edges before they are read
 	// (WithDriftCheck); nil reads the grants as stored.
 	driftCheck func(ctx context.Context, projectID, callerID int64)
+	// secondApprover reports whether an approval in the project needs a second
+	// approver now (repos.SecondApproverRequired); nil reads the grant's stamp.
+	secondApprover func(ctx context.Context, projectID int64) bool
+}
+
+// WithSecondApprover composes the read of the require_second_approver rule,
+// so a read model says whether a pending grant needs a second approver. The
+// store enforces the rule on every approval; this only reports it.
+func (s *Service) WithSecondApprover(rule func(ctx context.Context, projectID int64) bool) *Service {
+	s.secondApprover = rule
+	return s
 }
 
 // WithDriftCheck composes the drift check run when a caller's grants are read,
@@ -101,10 +112,21 @@ type View struct {
 	// when the grant is not governed.
 	ChangeRequestID int64
 	ChangeState     agentlifecycle.ChangeState
+	// SecondApproverRequired is true when approving this grant needs a person
+	// other than its proposer: the grant was stamped so, or the rule applies
+	// now. Always false for a governed grant, whose change request has its own
+	// maker-checker.
+	SecondApproverRequired bool
 }
 
 func (s *Service) view(ctx context.Context, grant dg.Grant) (View, error) {
 	v := View{Grant: grant, Items: grant.GrantSet.Items(), RequestedItems: grant.RequestedSet.Items()}
+	if !grant.Governed && (grant.State == dg.StatePending || grant.State == dg.StateStale) {
+		v.SecondApproverRequired = grant.SecondApproverRequired
+		if !v.SecondApproverRequired && s.secondApprover != nil {
+			v.SecondApproverRequired = s.secondApprover(ctx, grant.ProjectID)
+		}
+	}
 	if grant.Governed {
 		change, found, err := s.changes.DelegationChangeForGrant(ctx, grant.ProjectID, grant.ID)
 		if err != nil {

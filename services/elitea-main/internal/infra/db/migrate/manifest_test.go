@@ -1929,7 +1929,11 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// and the two permissions models.credential_governance.mode.manage and
 	// .approve, granted to super_admin and admin in the administration mode.
 	// Empty with the flag off.
-	require.EqualValues(t, 404, Head(shared))
+	// 406: shared/0406_credential_would_deny_event_time.sql,
+	// credential_would_deny.last_event_at: when the audit event of a would-deny
+	// group was last written, so a group writes one event per 24 hours
+	// (ADR-0039 Amendment 2, A2.2; issue 4224). No permission.
+	require.EqualValues(t, 406, Head(shared))
 
 	tenant, err := LoadManifest(platformmigrations.Files, ScopeTenant)
 	require.NoError(t, err)
@@ -2327,7 +2331,12 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// conversation key the erase uses and no turn text (ADR-0040 Amendment 1,
 	// story 2; issue 4131). No permission; the monitoring permissions are
 	// story 1's shared migration.
-	require.EqualValues(t, 265, Head(tenant))
+	//
+	// 266: tenant/0266_delegation_grants_second_approver.sql,
+	// delegation_grants.second_approver_required and its CHECK that the approver
+	// of such a grant is not its proposer (ADR-0039 Amendment 2, A2.9; issue
+	// 4134). Every existing row reads false. No permission.
+	require.EqualValues(t, 266, Head(tenant))
 
 	// The agentstate scope is this branch's, and it is counted separately: the
 	// native runtime's ADK sessions and graph checkpoints live in their own

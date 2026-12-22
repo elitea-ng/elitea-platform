@@ -1015,6 +1015,11 @@ func New(ctx context.Context, config Config, dependencies Dependencies) (*Runtim
 				return nil, fmt.Errorf("construct run governance reader: %w", runGovernanceErr)
 			}
 			agentAdmissions.WithCredentialModes(dependencies.CredentialProfile, runGovernance)
+			auditOnly, auditOnlyErr := auditOnlyEvaluator(dependencies.CredentialProfile, dependencies.AdmissionPool)
+			if auditOnlyErr != nil {
+				return nil, fmt.Errorf("construct audit only credential evaluation: %w", auditOnlyErr)
+			}
+			agentAdmissions.WithAuditOnlyEvaluator(auditOnly)
 		}
 		// Each turn's input freezes the newest platform preamble (ADR-0043
 		// decision 3): a prompt is data-plane content, never a command field.

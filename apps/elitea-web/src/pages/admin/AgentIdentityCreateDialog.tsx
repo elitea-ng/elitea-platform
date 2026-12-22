@@ -3,15 +3,17 @@
  * version by number, the mode, the external identity and the digest of the
  * version's definition.
  *
- * The digest is typed: no route gives the digest of a version that has no
- * binding yet, and the contract has no agent or version names for the console
- * to choose from. The server takes a digest that is not the version's own and
- * then gives its runs no identity, so the form says where the value comes
- * from, and the list marks a mismatch.
+ * "Fill from the agent version" reads the digest of the stored definition
+ * (`GET /admin/agent_identities/definition_digest`), so a person does not have
+ * to compute it. The contract has no agent or version names for the console
+ * to choose from, so the three ids are still typed. The server takes a digest
+ * that is not the version's own and then gives its runs no identity, so the
+ * list marks a mismatch.
  */
 import { useState, type ReactNode } from 'react';
 
 import Alert from '@mui/material/Alert';
+import Button from '@mui/material/Button';
 import MenuItem from '@mui/material/MenuItem';
 import Stack from '@mui/material/Stack';
 import TextField from '@mui/material/TextField';
@@ -20,6 +22,7 @@ import { serverErrorMessage } from '@/shared/api/serverErrorMessage';
 import { t } from '@/shared/i18n';
 import { BaseModal } from '@/shared/ui/BaseModal/BaseModal';
 
+import { fetchDefinitionDigest } from './api/credentialGovernanceApi';
 import { choiceLimitNote } from './AgentGovernanceParts';
 import { IDENTITY_MODES, externalIdentityName, identityModeLabel } from './agentGovernanceCopy';
 import { definitionDigest, positiveId } from './agentGovernanceModel';
@@ -134,6 +137,43 @@ function ExternalIdentityField({ form, onChange }: { readonly form: IdentityForm
   );
 }
 
+/** The button that reads the digest of the typed version, and says when it cannot. */
+function FillDigest({ form, onFilled }: { readonly form: IdentityForm; readonly onFilled: (digest: string) => void }): ReactNode {
+  const [state, setState] = useState<'idle' | 'busy' | 'failed'>('idle');
+  const project = positiveId(form.project);
+  const agent = positiveId(form.agent);
+  const version = positiveId(form.version);
+  const ready = project !== undefined && agent !== undefined && version !== undefined;
+  return (
+    <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
+      <Button
+        size="small"
+        variant="secondary"
+        disabled={!ready || state === 'busy'}
+        data-testid="agent-identity-fill-digest"
+        onClick={() => {
+          if (!ready) return;
+          setState('busy');
+          fetchDefinitionDigest(project, agent, version).then(
+            (digest) => {
+              setState('idle');
+              onFilled(digest);
+            },
+            () => setState('failed'),
+          );
+        }}
+      >
+        {t('pages.admin.agentIdentities.field.fill', 'Fill from the agent version')}
+      </Button>
+      {state === 'failed' ? (
+        <Alert severity="warning" data-testid="agent-identity-fill-failed">
+          {t('pages.admin.agentIdentities.field.fillFailed', 'The version could not be read. Check the three ids.')}
+        </Alert>
+      ) : null}
+    </Stack>
+  );
+}
+
 export function AgentIdentityCreateDialog({ projectId, busy, error, onClose, onCreate }: AgentIdentityCreateDialogProps): ReactNode {
   const [form, setForm] = useState<IdentityForm>({
     project: projectId === undefined ? '' : String(projectId),
@@ -192,13 +232,14 @@ export function AgentIdentityCreateDialog({ projectId, busy, error, onClose, onC
               onChange={(workload) => set({ workload })}
             />
           ) : null}
+          <FillDigest form={form} onFilled={(digest) => set({ digest })} />
           <Field
             value={form.digest}
             testId="agent-identity-digest"
             label={t('pages.admin.agentIdentities.field.digest', 'Definition digest')}
             helper={t(
               'pages.admin.agentIdentities.field.digestHelp',
-              'The SHA-256 of the version’s definition, 64 hex characters. A run of the version records it as source_definition_sha256. If it does not match, the list marks the identity and you can re-pin it.',
+              'The SHA-256 of the version’s definition, 64 hex characters. Use Fill from the agent version, or paste it. If it does not match, the list marks the identity and you can re-pin it.',
             )}
             onChange={(digest) => set({ digest })}
           />

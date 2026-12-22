@@ -41,6 +41,7 @@ GET /api/v2/admin/access/roles/{user_id}/suggestion
 GET /api/v2/admin/access/sealed_credentials
 GET /api/v2/admin/access/tokens
 GET /api/v2/admin/agent_identities
+GET /api/v2/admin/agent_identities/definition_digest
 GET /api/v2/admin/agent_registry
 GET /api/v2/admin/audit/event_types
 GET /api/v2/admin/audit_export/chain_state
@@ -56,6 +57,10 @@ GET /api/v2/admin/connector_inventory
 GET /api/v2/admin/connector_requests
 GET /api/v2/admin/connector_requests/{requestID}
 GET /api/v2/admin/console
+GET /api/v2/admin/credential_governance
+GET /api/v2/admin/credential_governance/changes
+GET /api/v2/admin/credential_governance/preflight
+GET /api/v2/admin/credential_governance/would_deny
 GET /api/v2/admin/credential_inventory
 GET /api/v2/admin/credential_references
 GET /api/v2/admin/credential_references/{id}
@@ -164,6 +169,10 @@ POST /api/v2/admin/branding/test_email/administration
 POST /api/v2/admin/connector_inventory/requests
 POST /api/v2/admin/connector_requests/{requestID}/approve
 POST /api/v2/admin/connector_requests/{requestID}/reject
+POST /api/v2/admin/credential_governance/changes
+POST /api/v2/admin/credential_governance/changes/{id}:cancel
+POST /api/v2/admin/credential_governance/changes/{id}:confirm
+POST /api/v2/admin/credential_governance/changes/{id}:decline
 POST /api/v2/admin/credential_inventory/revoke
 POST /api/v2/admin/credential_references
 POST /api/v2/admin/credential_references/{id}:activate

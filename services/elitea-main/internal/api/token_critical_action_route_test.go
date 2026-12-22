@@ -26,6 +26,7 @@ import (
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
+	v2credentialgovernance "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/credentialgovernance"
 	v2retention "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/retention"
 	v2skills "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/skills"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
@@ -232,6 +233,8 @@ func TestTheClassifiedRoutesAreDecidedInTheirHandlers(t *testing.T) {
 		PrincipalValidator: testPrincipalValidator{},
 		PermissionResolver: tokenRuleResolver{access: adminaccess.TokenAccessScoped},
 		RetentionAdmin:     v2retention.NewHandler(nil),
+		// The mode actions are marked and critical: their gates are driven too.
+		CredentialGovernanceAdmin: &v2credentialgovernance.Handler{},
 	}))
 	for _, tc := range []struct {
 		method, path, pattern, critical string

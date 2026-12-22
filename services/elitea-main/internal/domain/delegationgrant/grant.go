@@ -90,13 +90,17 @@ type Grant struct {
 	State           State
 	Legacy          bool
 	Governed        bool
-	Origin          Origin
-	ProposedBy      *int64
-	ApprovedBy      *int64
-	ApprovedAt      *time.Time
-	RevokedBy       *int64
-	RevokedAt       *time.Time
-	SupersededBy    *int64
+	// SecondApproverRequired is stamped when the grant is proposed: a person
+	// other than its proposer must approve it (ADR-0039 Amendment 2, A2.9).
+	// A governed grant needs it too, through the governed rule.
+	SecondApproverRequired bool
+	Origin                 Origin
+	ProposedBy             *int64
+	ApprovedBy             *int64
+	ApprovedAt             *time.Time
+	RevokedBy              *int64
+	RevokedAt              *time.Time
+	SupersededBy           *int64
 	// Drift is what the callee holds now that the grant does not cover, on a
 	// stale grant; nil otherwise.
 	Drift     *Drift
@@ -173,6 +177,38 @@ func CheckApprover(governed bool, proposer *int64, approver int64) error {
 	}
 	return nil
 }
+
+// CheckSecondApprover is the rule of the delegation setting
+// require_second_approver (ADR-0039 Amendment 2, A2.9) for a grant that is
+// not governed: the approver must differ from the proposer. proposer is the
+// grant's proposer, or the last author of the calling agent where the grant
+// records none. A grant with no person on record at all is not blocked: no
+// second person could ever be named for it, and making it unapprovable would
+// hold the edge for good. The governed rule (CheckApprover) is unchanged.
+func CheckSecondApprover(proposer *int64, approver int64) error {
+	if proposer != nil && *proposer == approver {
+		return ErrSecondApproverRequired
+	}
+	return nil
+}
+
+// ErrSecondApproverRequired refuses the proposer's own approval of a grant
+// that needs a second approver. It is a kind of ErrSelfApproval, so a caller
+// that only knows the older refusal still refuses, and the API answers it with
+// its own registered code.
+var ErrSecondApproverRequired error = secondApproverError{}
+
+type secondApproverError struct{}
+
+func (secondApproverError) Error() string {
+	return "delegation grant: a second approver is required: the approver must differ from the proposer"
+}
+
+func (secondApproverError) Is(target error) bool { return target == ErrSelfApproval }
+
+// ApproveBlockedReasonSecondApprover is the reason a read model gives the
+// proposer of a grant that needs a second approver.
+const ApproveBlockedReasonSecondApprover = "second_approver_required"
 
 // Access is what the approver holds. An approver may approve only the items
 // they hold access to (A1.2 rule 2): each toolkit of the grant and each

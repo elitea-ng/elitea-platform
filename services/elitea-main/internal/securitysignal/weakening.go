@@ -99,6 +99,14 @@ const (
 	// it platform.control_disabled covers detection-weakening or
 	// access-widening changes.
 	ChangeAgenticAdminWidened = "agentic_admin_widened"
+	// ChangeDelegationSecondApproverOff: the platform setting that requires a
+	// second approver for a delegation grant outside the governed profile was
+	// turned off (ADR-0039 Amendment 2, A2.9; issue 4134).
+	ChangeDelegationSecondApproverOff = "delegation_second_approver_off"
+	// ChangeCredentialGovernanceWeakened: the credential governance mode was
+	// lowered (Enforce to Audit only or Off, Audit only to Off), by a console
+	// change or by a boot change (ADR-0039 Amendment 2, A2.6; issue 4133).
+	ChangeCredentialGovernanceWeakened = "credential_governance_weakened"
 )
 
 // WeakeningKind is one entry of the catalog.
@@ -157,6 +165,12 @@ var weakeningCatalog = []WeakeningKind{
 	// #3809), and by the registration of an `mcp`-kind native client (#3814)
 	// through signalconfig.MarkAgenticAdminWidened.
 	{Kind: ChangeAgenticAdminWidened, Owner: "ADR-0064 F.4 (#3807)"},
+	// Raised by a save of the delegation section that turns the second
+	// approver setting off (signalconfig.RecordDelegationSecondApproverChangeTx).
+	{Kind: ChangeDelegationSecondApproverOff, Owner: "ADR-0039 A2.9 (#4134)"},
+	// Raised by a lowering of the credential governance mode
+	// (repos.CredentialGovernanceChanges).
+	{Kind: ChangeCredentialGovernanceWeakened, Owner: "ADR-0039 A2.6 (#4133)"},
 }
 
 var weakeningMu sync.RWMutex

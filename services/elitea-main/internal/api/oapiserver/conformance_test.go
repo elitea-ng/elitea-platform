@@ -39,6 +39,7 @@ import (
 	v2convs "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/conversations"
 	v2conversationskills "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/conversationskills"
 	v2credentialconsent "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/credentialconsent"
+	v2credentialgovernance "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/credentialgovernance"
 	v2credentialgrants "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/credentialgrants"
 	v2credentialprobe "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/credentialprobe"
 	v2credentialreferences "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/credentialreferences"
@@ -284,7 +285,8 @@ func buildFullSurfaceConfig() api.RouterConfig {
 		// ADR-0039 (#1112): the agent identity binding and mandate admin
 		// operations, mounted only with credential governance on. The walk
 		// never serves a request, so the zero handler is enough.
-		AgentIdentityAdmin: &v2agentidentity.Handler{},
+		AgentIdentityAdmin:        &v2agentidentity.Handler{},
+		CredentialGovernanceAdmin: &v2credentialgovernance.Handler{},
 		// ADR-0039 (#1116): the credential use grant admin operations,
 		// mounted only with credential governance on. Same zero handler.
 		CredentialGrantsAdmin: &v2credentialgrants.Handler{},

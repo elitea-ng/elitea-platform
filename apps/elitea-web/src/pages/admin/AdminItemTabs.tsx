@@ -121,6 +121,7 @@ const ITEM_TAB_STRIPS: readonly ItemTabStrip[] = [
     label: () => t('pages.admin.nav.agentRegistry', 'Agent registry'),
     tabs: [
       { path: '/agent-registry', key: 'registry', label: () => t('pages.admin.nav.agentRegistry', 'Agent registry') },
+      { path: '/agent-governance', key: 'overview', label: () => t('pages.admin.nav.agentGovernanceOverview', 'Overview') },
       { path: '/agent-identities', key: 'identities', label: () => t('pages.admin.nav.agentIdentities', 'Agent identities') },
       { path: '/credential-grants', key: 'grants', label: () => t('pages.admin.nav.credentialGrants', 'Grants') },
       { path: '/agent-mandates', key: 'mandates', label: () => t('pages.admin.nav.agentMandates', 'Mandates') },
