@@ -65,6 +65,7 @@ import type {
   IconUploadForm,
   ImportSkill200,
   ImportSkillBody,
+  InvalidClientVersionResponse,
   ListAgentsWithSkill200,
   ListPublicSkills200,
   ListPublicSkillsParams,
@@ -158,6 +159,11 @@ export type getSkillTrustResponse404 = {
   status: 404;
 };
 
+export type getSkillTrustResponse426 = {
+  data: ClientUpgradeRequiredResponse;
+  status: 426;
+};
+
 export type getSkillTrustResponse500 = {
   data: N500Response;
   status: 500;
@@ -171,6 +177,7 @@ export type getSkillTrustResponseError = (
   | getSkillTrustResponse401
   | getSkillTrustResponse403
   | getSkillTrustResponse404
+  | getSkillTrustResponse426
   | getSkillTrustResponse500
 ) & {
   headers: Headers;
@@ -220,7 +227,12 @@ export const getGetSkillTrustQueryKey = (
 export const getGetSkillTrustQueryOptions = <
   TData = Awaited<ReturnType<typeof getSkillTrust>>,
   TError =
-    N400Response | N401Response | N403Response | N404Response | N500Response,
+    | N400Response
+    | N401Response
+    | N403Response
+    | N404Response
+    | ClientUpgradeRequiredResponse
+    | N500Response,
 >(
   projectId: string,
   skillId: number,
@@ -260,12 +272,22 @@ export type GetSkillTrustQueryResult = NonNullable<
   Awaited<ReturnType<typeof getSkillTrust>>
 >;
 export type GetSkillTrustQueryError =
-  N400Response | N401Response | N403Response | N404Response | N500Response;
+  | N400Response
+  | N401Response
+  | N403Response
+  | N404Response
+  | ClientUpgradeRequiredResponse
+  | N500Response;
 
 export function useGetSkillTrust<
   TData = Awaited<ReturnType<typeof getSkillTrust>>,
   TError =
-    N400Response | N401Response | N403Response | N404Response | N500Response,
+    | N400Response
+    | N401Response
+    | N403Response
+    | N404Response
+    | ClientUpgradeRequiredResponse
+    | N500Response,
 >(
   projectId: string,
   skillId: number,
@@ -290,7 +312,12 @@ export function useGetSkillTrust<
 export function useGetSkillTrust<
   TData = Awaited<ReturnType<typeof getSkillTrust>>,
   TError =
-    N400Response | N401Response | N403Response | N404Response | N500Response,
+    | N400Response
+    | N401Response
+    | N403Response
+    | N404Response
+    | ClientUpgradeRequiredResponse
+    | N500Response,
 >(
   projectId: string,
   skillId: number,
@@ -315,7 +342,12 @@ export function useGetSkillTrust<
 export function useGetSkillTrust<
   TData = Awaited<ReturnType<typeof getSkillTrust>>,
   TError =
-    N400Response | N401Response | N403Response | N404Response | N500Response,
+    | N400Response
+    | N401Response
+    | N403Response
+    | N404Response
+    | ClientUpgradeRequiredResponse
+    | N500Response,
 >(
   projectId: string,
   skillId: number,
@@ -336,7 +368,12 @@ export function useGetSkillTrust<
 export function useGetSkillTrust<
   TData = Awaited<ReturnType<typeof getSkillTrust>>,
   TError =
-    N400Response | N401Response | N403Response | N404Response | N500Response,
+    | N400Response
+    | N401Response
+    | N403Response
+    | N404Response
+    | ClientUpgradeRequiredResponse
+    | N500Response,
 >(
   projectId: string,
   skillId: number,
@@ -1536,6 +1573,11 @@ export type listSkillsResponse200 = {
   status: 200;
 };
 
+export type listSkillsResponse400 = {
+  data: InvalidClientVersionResponse;
+  status: 400;
+};
+
 export type listSkillsResponse401 = {
   data: N401Response;
   status: 401;
@@ -1546,11 +1588,19 @@ export type listSkillsResponse403 = {
   status: 403;
 };
 
+export type listSkillsResponse426 = {
+  data: ClientUpgradeRequiredResponse;
+  status: 426;
+};
+
 export type listSkillsResponseSuccess = listSkillsResponse200 & {
   headers: Headers;
 };
 export type listSkillsResponseError = (
-  listSkillsResponse401 | listSkillsResponse403
+  | listSkillsResponse400
+  | listSkillsResponse401
+  | listSkillsResponse403
+  | listSkillsResponse426
 ) & {
   headers: Headers;
 };
@@ -1606,7 +1656,11 @@ export const getListSkillsQueryKey = (
 
 export const getListSkillsQueryOptions = <
   TData = Awaited<ReturnType<typeof listSkills>>,
-  TError = N401Response | N403Response,
+  TError =
+    | InvalidClientVersionResponse
+    | N401Response
+    | N403Response
+    | ClientUpgradeRequiredResponse,
 >(
   projectId: string,
   params?: ListSkillsParams,
@@ -1641,11 +1695,19 @@ export const getListSkillsQueryOptions = <
 export type ListSkillsQueryResult = NonNullable<
   Awaited<ReturnType<typeof listSkills>>
 >;
-export type ListSkillsQueryError = N401Response | N403Response;
+export type ListSkillsQueryError =
+  | InvalidClientVersionResponse
+  | N401Response
+  | N403Response
+  | ClientUpgradeRequiredResponse;
 
 export function useListSkills<
   TData = Awaited<ReturnType<typeof listSkills>>,
-  TError = N401Response | N403Response,
+  TError =
+    | InvalidClientVersionResponse
+    | N401Response
+    | N403Response
+    | ClientUpgradeRequiredResponse,
 >(
   projectId: string,
   params: undefined | ListSkillsParams,
@@ -1669,7 +1731,11 @@ export function useListSkills<
 };
 export function useListSkills<
   TData = Awaited<ReturnType<typeof listSkills>>,
-  TError = N401Response | N403Response,
+  TError =
+    | InvalidClientVersionResponse
+    | N401Response
+    | N403Response
+    | ClientUpgradeRequiredResponse,
 >(
   projectId: string,
   params?: ListSkillsParams,
@@ -1693,7 +1759,11 @@ export function useListSkills<
 };
 export function useListSkills<
   TData = Awaited<ReturnType<typeof listSkills>>,
-  TError = N401Response | N403Response,
+  TError =
+    | InvalidClientVersionResponse
+    | N401Response
+    | N403Response
+    | ClientUpgradeRequiredResponse,
 >(
   projectId: string,
   params?: ListSkillsParams,
@@ -1713,7 +1783,11 @@ export function useListSkills<
 
 export function useListSkills<
   TData = Awaited<ReturnType<typeof listSkills>>,
-  TError = N401Response | N403Response,
+  TError =
+    | InvalidClientVersionResponse
+    | N401Response
+    | N403Response
+    | ClientUpgradeRequiredResponse,
 >(
   projectId: string,
   params?: ListSkillsParams,
@@ -3321,6 +3395,11 @@ export type publishSkillResponse409 = {
   status: 409;
 };
 
+export type publishSkillResponse426 = {
+  data: ClientUpgradeRequiredResponse;
+  status: 426;
+};
+
 export type publishSkillResponse500 = {
   data: N500Response;
   status: 500;
@@ -3335,6 +3414,7 @@ export type publishSkillResponseError = (
   | publishSkillResponse403
   | publishSkillResponse404
   | publishSkillResponse409
+  | publishSkillResponse426
   | publishSkillResponse500
 ) & {
   headers: Headers;
@@ -3423,6 +3503,7 @@ export const getPublishSkillQueryOptions = <
     | PublishSkill403
     | N404Response
     | N409Response
+    | ClientUpgradeRequiredResponse
     | N500Response,
 >(
   projectId: string,
@@ -3477,6 +3558,7 @@ export type PublishSkillQueryError =
   | PublishSkill403
   | N404Response
   | N409Response
+  | ClientUpgradeRequiredResponse
   | N500Response;
 
 export function usePublishSkill<
@@ -3487,6 +3569,7 @@ export function usePublishSkill<
     | PublishSkill403
     | N404Response
     | N409Response
+    | ClientUpgradeRequiredResponse
     | N500Response,
 >(
   projectId: string,
@@ -3519,6 +3602,7 @@ export function usePublishSkill<
     | PublishSkill403
     | N404Response
     | N409Response
+    | ClientUpgradeRequiredResponse
     | N500Response,
 >(
   projectId: string,
@@ -3551,6 +3635,7 @@ export function usePublishSkill<
     | PublishSkill403
     | N404Response
     | N409Response
+    | ClientUpgradeRequiredResponse
     | N500Response,
 >(
   projectId: string,
@@ -3579,6 +3664,7 @@ export function usePublishSkill<
     | PublishSkill403
     | N404Response
     | N409Response
+    | ClientUpgradeRequiredResponse
     | N500Response,
 >(
   projectId: string,
@@ -3963,6 +4049,11 @@ export type validateSkillForPublishResponse422 = {
   status: 422;
 };
 
+export type validateSkillForPublishResponse426 = {
+  data: ClientUpgradeRequiredResponse;
+  status: 426;
+};
+
 export type validateSkillForPublishResponseSuccess =
   validateSkillForPublishResponse200 & {
     headers: Headers;
@@ -3973,6 +4064,7 @@ export type validateSkillForPublishResponseError = (
   | validateSkillForPublishResponse403
   | validateSkillForPublishResponse404
   | validateSkillForPublishResponse422
+  | validateSkillForPublishResponse426
 ) & {
   headers: Headers;
 };
@@ -4057,7 +4149,8 @@ export const getValidateSkillForPublishQueryOptions = <
     | N401Response
     | N403Response
     | N404Response
-    | SkillValidationResult,
+    | SkillValidationResult
+    | ClientUpgradeRequiredResponse,
 >(
   projectId: string,
   skillId: number,
@@ -4122,7 +4215,8 @@ export type ValidateSkillForPublishQueryError =
   | N401Response
   | N403Response
   | N404Response
-  | SkillValidationResult;
+  | SkillValidationResult
+  | ClientUpgradeRequiredResponse;
 
 export function useValidateSkillForPublish<
   TData = Awaited<ReturnType<typeof validateSkillForPublish>>,
@@ -4131,7 +4225,8 @@ export function useValidateSkillForPublish<
     | N401Response
     | N403Response
     | N404Response
-    | SkillValidationResult,
+    | SkillValidationResult
+    | ClientUpgradeRequiredResponse,
 >(
   projectId: string,
   skillId: number,
@@ -4166,7 +4261,8 @@ export function useValidateSkillForPublish<
     | N401Response
     | N403Response
     | N404Response
-    | SkillValidationResult,
+    | SkillValidationResult
+    | ClientUpgradeRequiredResponse,
 >(
   projectId: string,
   skillId: number,
@@ -4201,7 +4297,8 @@ export function useValidateSkillForPublish<
     | N401Response
     | N403Response
     | N404Response
-    | SkillValidationResult,
+    | SkillValidationResult
+    | ClientUpgradeRequiredResponse,
 >(
   projectId: string,
   skillId: number,
@@ -4232,7 +4329,8 @@ export function useValidateSkillForPublish<
     | N401Response
     | N403Response
     | N404Response
-    | SkillValidationResult,
+    | SkillValidationResult
+    | ClientUpgradeRequiredResponse,
 >(
   projectId: string,
   skillId: number,
@@ -5793,6 +5891,11 @@ export type getSkillResponse200 = {
   status: 200;
 };
 
+export type getSkillResponse400 = {
+  data: InvalidClientVersionResponse;
+  status: 400;
+};
+
 export type getSkillResponse401 = {
   data: N401Response;
   status: 401;
@@ -5808,11 +5911,20 @@ export type getSkillResponse404 = {
   status: 404;
 };
 
+export type getSkillResponse426 = {
+  data: ClientUpgradeRequiredResponse;
+  status: 426;
+};
+
 export type getSkillResponseSuccess = getSkillResponse200 & {
   headers: Headers;
 };
 export type getSkillResponseError = (
-  getSkillResponse401 | getSkillResponse403 | getSkillResponse404
+  | getSkillResponse400
+  | getSkillResponse401
+  | getSkillResponse403
+  | getSkillResponse404
+  | getSkillResponse426
 ) & {
   headers: Headers;
 };
@@ -5846,7 +5958,12 @@ export const getGetSkillQueryKey = (projectId: string, skillId: number) => {
 
 export const getGetSkillQueryOptions = <
   TData = Awaited<ReturnType<typeof getSkill>>,
-  TError = N401Response | N403Response | N404Response,
+  TError =
+    | InvalidClientVersionResponse
+    | N401Response
+    | N403Response
+    | N404Response
+    | ClientUpgradeRequiredResponse,
 >(
   projectId: string,
   skillId: number,
@@ -5883,11 +6000,21 @@ export const getGetSkillQueryOptions = <
 export type GetSkillQueryResult = NonNullable<
   Awaited<ReturnType<typeof getSkill>>
 >;
-export type GetSkillQueryError = N401Response | N403Response | N404Response;
+export type GetSkillQueryError =
+  | InvalidClientVersionResponse
+  | N401Response
+  | N403Response
+  | N404Response
+  | ClientUpgradeRequiredResponse;
 
 export function useGetSkill<
   TData = Awaited<ReturnType<typeof getSkill>>,
-  TError = N401Response | N403Response | N404Response,
+  TError =
+    | InvalidClientVersionResponse
+    | N401Response
+    | N403Response
+    | N404Response
+    | ClientUpgradeRequiredResponse,
 >(
   projectId: string,
   skillId: number,
@@ -5911,7 +6038,12 @@ export function useGetSkill<
 };
 export function useGetSkill<
   TData = Awaited<ReturnType<typeof getSkill>>,
-  TError = N401Response | N403Response | N404Response,
+  TError =
+    | InvalidClientVersionResponse
+    | N401Response
+    | N403Response
+    | N404Response
+    | ClientUpgradeRequiredResponse,
 >(
   projectId: string,
   skillId: number,
@@ -5935,7 +6067,12 @@ export function useGetSkill<
 };
 export function useGetSkill<
   TData = Awaited<ReturnType<typeof getSkill>>,
-  TError = N401Response | N403Response | N404Response,
+  TError =
+    | InvalidClientVersionResponse
+    | N401Response
+    | N403Response
+    | N404Response
+    | ClientUpgradeRequiredResponse,
 >(
   projectId: string,
   skillId: number,
@@ -5955,7 +6092,12 @@ export function useGetSkill<
 
 export function useGetSkill<
   TData = Awaited<ReturnType<typeof getSkill>>,
-  TError = N401Response | N403Response | N404Response,
+  TError =
+    | InvalidClientVersionResponse
+    | N401Response
+    | N403Response
+    | N404Response
+    | ClientUpgradeRequiredResponse,
 >(
   projectId: string,
   skillId: number,
@@ -7027,6 +7169,11 @@ export type getSkillVersionResponse200 = {
   status: 200;
 };
 
+export type getSkillVersionResponse400 = {
+  data: InvalidClientVersionResponse;
+  status: 400;
+};
+
 export type getSkillVersionResponse401 = {
   data: N401Response;
   status: 401;
@@ -7042,13 +7189,20 @@ export type getSkillVersionResponse404 = {
   status: 404;
 };
 
+export type getSkillVersionResponse426 = {
+  data: ClientUpgradeRequiredResponse;
+  status: 426;
+};
+
 export type getSkillVersionResponseSuccess = getSkillVersionResponse200 & {
   headers: Headers;
 };
 export type getSkillVersionResponseError = (
+  | getSkillVersionResponse400
   | getSkillVersionResponse401
   | getSkillVersionResponse403
   | getSkillVersionResponse404
+  | getSkillVersionResponse426
 ) & {
   headers: Headers;
 };
@@ -7100,7 +7254,12 @@ export const getGetSkillVersionQueryKey = (
 
 export const getGetSkillVersionQueryOptions = <
   TData = Awaited<ReturnType<typeof getSkillVersion>>,
-  TError = N401Response | N403Response | N404Response,
+  TError =
+    | InvalidClientVersionResponse
+    | N401Response
+    | N403Response
+    | N404Response
+    | ClientUpgradeRequiredResponse,
 >(
   projectId: string,
   skillId: number,
@@ -7152,11 +7311,20 @@ export type GetSkillVersionQueryResult = NonNullable<
   Awaited<ReturnType<typeof getSkillVersion>>
 >;
 export type GetSkillVersionQueryError =
-  N401Response | N403Response | N404Response;
+  | InvalidClientVersionResponse
+  | N401Response
+  | N403Response
+  | N404Response
+  | ClientUpgradeRequiredResponse;
 
 export function useGetSkillVersion<
   TData = Awaited<ReturnType<typeof getSkillVersion>>,
-  TError = N401Response | N403Response | N404Response,
+  TError =
+    | InvalidClientVersionResponse
+    | N401Response
+    | N403Response
+    | N404Response
+    | ClientUpgradeRequiredResponse,
 >(
   projectId: string,
   skillId: number,
@@ -7185,7 +7353,12 @@ export function useGetSkillVersion<
 };
 export function useGetSkillVersion<
   TData = Awaited<ReturnType<typeof getSkillVersion>>,
-  TError = N401Response | N403Response | N404Response,
+  TError =
+    | InvalidClientVersionResponse
+    | N401Response
+    | N403Response
+    | N404Response
+    | ClientUpgradeRequiredResponse,
 >(
   projectId: string,
   skillId: number,
@@ -7214,7 +7387,12 @@ export function useGetSkillVersion<
 };
 export function useGetSkillVersion<
   TData = Awaited<ReturnType<typeof getSkillVersion>>,
-  TError = N401Response | N403Response | N404Response,
+  TError =
+    | InvalidClientVersionResponse
+    | N401Response
+    | N403Response
+    | N404Response
+    | ClientUpgradeRequiredResponse,
 >(
   projectId: string,
   skillId: number,
@@ -7239,7 +7417,12 @@ export function useGetSkillVersion<
 
 export function useGetSkillVersion<
   TData = Awaited<ReturnType<typeof getSkillVersion>>,
-  TError = N401Response | N403Response | N404Response,
+  TError =
+    | InvalidClientVersionResponse
+    | N401Response
+    | N403Response
+    | N404Response
+    | ClientUpgradeRequiredResponse,
 >(
   projectId: string,
   skillId: number,
@@ -8419,13 +8602,21 @@ export type importSkillResponse403 = {
   status: 403;
 };
 
+export type importSkillResponse426 = {
+  data: ClientUpgradeRequiredResponse;
+  status: 426;
+};
+
 export type importSkillResponseSuccess = (
   importSkillResponse200 | importSkillResponse201
 ) & {
   headers: Headers;
 };
 export type importSkillResponseError = (
-  importSkillResponse400 | importSkillResponse401 | importSkillResponse403
+  | importSkillResponse400
+  | importSkillResponse401
+  | importSkillResponse403
+  | importSkillResponse426
 ) & {
   headers: Headers;
 };
@@ -8480,7 +8671,8 @@ export const getImportSkillQueryKey = (
 
 export const getImportSkillQueryOptions = <
   TData = Awaited<ReturnType<typeof importSkill>>,
-  TError = N400Response | N401Response | N403Response,
+  TError =
+    N400Response | N401Response | N403Response | ClientUpgradeRequiredResponse,
 >(
   projectId: string,
   importSkillBody: ImportSkillBody,
@@ -8516,11 +8708,13 @@ export const getImportSkillQueryOptions = <
 export type ImportSkillQueryResult = NonNullable<
   Awaited<ReturnType<typeof importSkill>>
 >;
-export type ImportSkillQueryError = N400Response | N401Response | N403Response;
+export type ImportSkillQueryError =
+  N400Response | N401Response | N403Response | ClientUpgradeRequiredResponse;
 
 export function useImportSkill<
   TData = Awaited<ReturnType<typeof importSkill>>,
-  TError = N400Response | N401Response | N403Response,
+  TError =
+    N400Response | N401Response | N403Response | ClientUpgradeRequiredResponse,
 >(
   projectId: string,
   importSkillBody: ImportSkillBody,
@@ -8544,7 +8738,8 @@ export function useImportSkill<
 };
 export function useImportSkill<
   TData = Awaited<ReturnType<typeof importSkill>>,
-  TError = N400Response | N401Response | N403Response,
+  TError =
+    N400Response | N401Response | N403Response | ClientUpgradeRequiredResponse,
 >(
   projectId: string,
   importSkillBody: ImportSkillBody,
@@ -8568,7 +8763,8 @@ export function useImportSkill<
 };
 export function useImportSkill<
   TData = Awaited<ReturnType<typeof importSkill>>,
-  TError = N400Response | N401Response | N403Response,
+  TError =
+    N400Response | N401Response | N403Response | ClientUpgradeRequiredResponse,
 >(
   projectId: string,
   importSkillBody: ImportSkillBody,
@@ -8588,7 +8784,8 @@ export function useImportSkill<
 
 export function useImportSkill<
   TData = Awaited<ReturnType<typeof importSkill>>,
-  TError = N400Response | N401Response | N403Response,
+  TError =
+    N400Response | N401Response | N403Response | ClientUpgradeRequiredResponse,
 >(
   projectId: string,
   importSkillBody: ImportSkillBody,
@@ -8621,6 +8818,11 @@ export type exportSkillResponse200 = {
   status: 200;
 };
 
+export type exportSkillResponse400 = {
+  data: InvalidClientVersionResponse;
+  status: 400;
+};
+
 export type exportSkillResponse401 = {
   data: N401Response;
   status: 401;
@@ -8636,11 +8838,20 @@ export type exportSkillResponse404 = {
   status: 404;
 };
 
+export type exportSkillResponse426 = {
+  data: ClientUpgradeRequiredResponse;
+  status: 426;
+};
+
 export type exportSkillResponseSuccess = exportSkillResponse200 & {
   headers: Headers;
 };
 export type exportSkillResponseError = (
-  exportSkillResponse401 | exportSkillResponse403 | exportSkillResponse404
+  | exportSkillResponse400
+  | exportSkillResponse401
+  | exportSkillResponse403
+  | exportSkillResponse404
+  | exportSkillResponse426
 ) & {
   headers: Headers;
 };
@@ -8679,7 +8890,12 @@ export const getExportSkillQueryKey = (projectId: string, skillId: number) => {
 
 export const getExportSkillQueryOptions = <
   TData = Awaited<ReturnType<typeof exportSkill>>,
-  TError = N401Response | N403Response | N404Response,
+  TError =
+    | InvalidClientVersionResponse
+    | N401Response
+    | N403Response
+    | N404Response
+    | ClientUpgradeRequiredResponse,
 >(
   projectId: string,
   skillId: number,
@@ -8718,11 +8934,21 @@ export const getExportSkillQueryOptions = <
 export type ExportSkillQueryResult = NonNullable<
   Awaited<ReturnType<typeof exportSkill>>
 >;
-export type ExportSkillQueryError = N401Response | N403Response | N404Response;
+export type ExportSkillQueryError =
+  | InvalidClientVersionResponse
+  | N401Response
+  | N403Response
+  | N404Response
+  | ClientUpgradeRequiredResponse;
 
 export function useExportSkill<
   TData = Awaited<ReturnType<typeof exportSkill>>,
-  TError = N401Response | N403Response | N404Response,
+  TError =
+    | InvalidClientVersionResponse
+    | N401Response
+    | N403Response
+    | N404Response
+    | ClientUpgradeRequiredResponse,
 >(
   projectId: string,
   skillId: number,
@@ -8746,7 +8972,12 @@ export function useExportSkill<
 };
 export function useExportSkill<
   TData = Awaited<ReturnType<typeof exportSkill>>,
-  TError = N401Response | N403Response | N404Response,
+  TError =
+    | InvalidClientVersionResponse
+    | N401Response
+    | N403Response
+    | N404Response
+    | ClientUpgradeRequiredResponse,
 >(
   projectId: string,
   skillId: number,
@@ -8770,7 +9001,12 @@ export function useExportSkill<
 };
 export function useExportSkill<
   TData = Awaited<ReturnType<typeof exportSkill>>,
-  TError = N401Response | N403Response | N404Response,
+  TError =
+    | InvalidClientVersionResponse
+    | N401Response
+    | N403Response
+    | N404Response
+    | ClientUpgradeRequiredResponse,
 >(
   projectId: string,
   skillId: number,
@@ -8790,7 +9026,12 @@ export function useExportSkill<
 
 export function useExportSkill<
   TData = Awaited<ReturnType<typeof exportSkill>>,
-  TError = N401Response | N403Response | N404Response,
+  TError =
+    | InvalidClientVersionResponse
+    | N401Response
+    | N403Response
+    | N404Response
+    | ClientUpgradeRequiredResponse,
 >(
   projectId: string,
   skillId: number,
@@ -8819,6 +9060,11 @@ export type exportSkillVersionResponse200 = {
   status: 200;
 };
 
+export type exportSkillVersionResponse400 = {
+  data: InvalidClientVersionResponse;
+  status: 400;
+};
+
 export type exportSkillVersionResponse401 = {
   data: N401Response;
   status: 401;
@@ -8834,14 +9080,21 @@ export type exportSkillVersionResponse404 = {
   status: 404;
 };
 
+export type exportSkillVersionResponse426 = {
+  data: ClientUpgradeRequiredResponse;
+  status: 426;
+};
+
 export type exportSkillVersionResponseSuccess =
   exportSkillVersionResponse200 & {
     headers: Headers;
   };
 export type exportSkillVersionResponseError = (
+  | exportSkillVersionResponse400
   | exportSkillVersionResponse401
   | exportSkillVersionResponse403
   | exportSkillVersionResponse404
+  | exportSkillVersionResponse426
 ) & {
   headers: Headers;
 };
@@ -8891,7 +9144,12 @@ export const getExportSkillVersionQueryKey = (
 
 export const getExportSkillVersionQueryOptions = <
   TData = Awaited<ReturnType<typeof exportSkillVersion>>,
-  TError = N401Response | N403Response | N404Response,
+  TError =
+    | InvalidClientVersionResponse
+    | N401Response
+    | N403Response
+    | N404Response
+    | ClientUpgradeRequiredResponse,
 >(
   projectId: string,
   skillId: number,
@@ -8943,11 +9201,20 @@ export type ExportSkillVersionQueryResult = NonNullable<
   Awaited<ReturnType<typeof exportSkillVersion>>
 >;
 export type ExportSkillVersionQueryError =
-  N401Response | N403Response | N404Response;
+  | InvalidClientVersionResponse
+  | N401Response
+  | N403Response
+  | N404Response
+  | ClientUpgradeRequiredResponse;
 
 export function useExportSkillVersion<
   TData = Awaited<ReturnType<typeof exportSkillVersion>>,
-  TError = N401Response | N403Response | N404Response,
+  TError =
+    | InvalidClientVersionResponse
+    | N401Response
+    | N403Response
+    | N404Response
+    | ClientUpgradeRequiredResponse,
 >(
   projectId: string,
   skillId: number,
@@ -8976,7 +9243,12 @@ export function useExportSkillVersion<
 };
 export function useExportSkillVersion<
   TData = Awaited<ReturnType<typeof exportSkillVersion>>,
-  TError = N401Response | N403Response | N404Response,
+  TError =
+    | InvalidClientVersionResponse
+    | N401Response
+    | N403Response
+    | N404Response
+    | ClientUpgradeRequiredResponse,
 >(
   projectId: string,
   skillId: number,
@@ -9005,7 +9277,12 @@ export function useExportSkillVersion<
 };
 export function useExportSkillVersion<
   TData = Awaited<ReturnType<typeof exportSkillVersion>>,
-  TError = N401Response | N403Response | N404Response,
+  TError =
+    | InvalidClientVersionResponse
+    | N401Response
+    | N403Response
+    | N404Response
+    | ClientUpgradeRequiredResponse,
 >(
   projectId: string,
   skillId: number,
@@ -9030,7 +9307,12 @@ export function useExportSkillVersion<
 
 export function useExportSkillVersion<
   TData = Awaited<ReturnType<typeof exportSkillVersion>>,
-  TError = N401Response | N403Response | N404Response,
+  TError =
+    | InvalidClientVersionResponse
+    | N401Response
+    | N403Response
+    | N404Response
+    | ClientUpgradeRequiredResponse,
 >(
   projectId: string,
   skillId: number,
@@ -9089,6 +9371,11 @@ export type listSkillFilesResponse404 = {
   status: 404;
 };
 
+export type listSkillFilesResponse426 = {
+  data: ClientUpgradeRequiredResponse;
+  status: 426;
+};
+
 export type listSkillFilesResponse503 = {
   data: void;
   status: 503;
@@ -9102,6 +9389,7 @@ export type listSkillFilesResponseError = (
   | listSkillFilesResponse401
   | listSkillFilesResponse403
   | listSkillFilesResponse404
+  | listSkillFilesResponse426
   | listSkillFilesResponse503
 ) & {
   headers: Headers;
@@ -9149,7 +9437,13 @@ export const getListSkillFilesQueryKey = (
 
 export const getListSkillFilesQueryOptions = <
   TData = Awaited<ReturnType<typeof listSkillFiles>>,
-  TError = N400Response | N401Response | N403Response | N404Response | void,
+  TError =
+    | N400Response
+    | N401Response
+    | N403Response
+    | N404Response
+    | ClientUpgradeRequiredResponse
+    | void,
 >(
   projectId: string,
   skillId: number,
@@ -9197,11 +9491,22 @@ export type ListSkillFilesQueryResult = NonNullable<
   Awaited<ReturnType<typeof listSkillFiles>>
 >;
 export type ListSkillFilesQueryError =
-  N400Response | N401Response | N403Response | N404Response | void;
+  | N400Response
+  | N401Response
+  | N403Response
+  | N404Response
+  | ClientUpgradeRequiredResponse
+  | void;
 
 export function useListSkillFiles<
   TData = Awaited<ReturnType<typeof listSkillFiles>>,
-  TError = N400Response | N401Response | N403Response | N404Response | void,
+  TError =
+    | N400Response
+    | N401Response
+    | N403Response
+    | N404Response
+    | ClientUpgradeRequiredResponse
+    | void,
 >(
   projectId: string,
   skillId: number,
@@ -9226,7 +9531,13 @@ export function useListSkillFiles<
 };
 export function useListSkillFiles<
   TData = Awaited<ReturnType<typeof listSkillFiles>>,
-  TError = N400Response | N401Response | N403Response | N404Response | void,
+  TError =
+    | N400Response
+    | N401Response
+    | N403Response
+    | N404Response
+    | ClientUpgradeRequiredResponse
+    | void,
 >(
   projectId: string,
   skillId: number,
@@ -9251,7 +9562,13 @@ export function useListSkillFiles<
 };
 export function useListSkillFiles<
   TData = Awaited<ReturnType<typeof listSkillFiles>>,
-  TError = N400Response | N401Response | N403Response | N404Response | void,
+  TError =
+    | N400Response
+    | N401Response
+    | N403Response
+    | N404Response
+    | ClientUpgradeRequiredResponse
+    | void,
 >(
   projectId: string,
   skillId: number,
@@ -9272,7 +9589,13 @@ export function useListSkillFiles<
 
 export function useListSkillFiles<
   TData = Awaited<ReturnType<typeof listSkillFiles>>,
-  TError = N400Response | N401Response | N403Response | N404Response | void,
+  TError =
+    | N400Response
+    | N401Response
+    | N403Response
+    | N404Response
+    | ClientUpgradeRequiredResponse
+    | void,
 >(
   projectId: string,
   skillId: number,
@@ -9327,6 +9650,11 @@ export type getSkillFileResponse404 = {
   status: 404;
 };
 
+export type getSkillFileResponse426 = {
+  data: ClientUpgradeRequiredResponse;
+  status: 426;
+};
+
 export type getSkillFileResponse503 = {
   data: void;
   status: 503;
@@ -9340,6 +9668,7 @@ export type getSkillFileResponseError = (
   | getSkillFileResponse401
   | getSkillFileResponse403
   | getSkillFileResponse404
+  | getSkillFileResponse426
   | getSkillFileResponse503
 ) & {
   headers: Headers;
@@ -9390,7 +9719,13 @@ export const getGetSkillFileQueryKey = (
 
 export const getGetSkillFileQueryOptions = <
   TData = Awaited<ReturnType<typeof getSkillFile>>,
-  TError = N400Response | N401Response | N403Response | N404Response | void,
+  TError =
+    | N400Response
+    | N401Response
+    | N403Response
+    | N404Response
+    | ClientUpgradeRequiredResponse
+    | void,
 >(
   projectId: string,
   skillId: number,
@@ -9441,11 +9776,22 @@ export type GetSkillFileQueryResult = NonNullable<
   Awaited<ReturnType<typeof getSkillFile>>
 >;
 export type GetSkillFileQueryError =
-  N400Response | N401Response | N403Response | N404Response | void;
+  | N400Response
+  | N401Response
+  | N403Response
+  | N404Response
+  | ClientUpgradeRequiredResponse
+  | void;
 
 export function useGetSkillFile<
   TData = Awaited<ReturnType<typeof getSkillFile>>,
-  TError = N400Response | N401Response | N403Response | N404Response | void,
+  TError =
+    | N400Response
+    | N401Response
+    | N403Response
+    | N404Response
+    | ClientUpgradeRequiredResponse
+    | void,
 >(
   projectId: string,
   skillId: number,
@@ -9471,7 +9817,13 @@ export function useGetSkillFile<
 };
 export function useGetSkillFile<
   TData = Awaited<ReturnType<typeof getSkillFile>>,
-  TError = N400Response | N401Response | N403Response | N404Response | void,
+  TError =
+    | N400Response
+    | N401Response
+    | N403Response
+    | N404Response
+    | ClientUpgradeRequiredResponse
+    | void,
 >(
   projectId: string,
   skillId: number,
@@ -9497,7 +9849,13 @@ export function useGetSkillFile<
 };
 export function useGetSkillFile<
   TData = Awaited<ReturnType<typeof getSkillFile>>,
-  TError = N400Response | N401Response | N403Response | N404Response | void,
+  TError =
+    | N400Response
+    | N401Response
+    | N403Response
+    | N404Response
+    | ClientUpgradeRequiredResponse
+    | void,
 >(
   projectId: string,
   skillId: number,
@@ -9519,7 +9877,13 @@ export function useGetSkillFile<
 
 export function useGetSkillFile<
   TData = Awaited<ReturnType<typeof getSkillFile>>,
-  TError = N400Response | N401Response | N403Response | N404Response | void,
+  TError =
+    | N400Response
+    | N401Response
+    | N403Response
+    | N404Response
+    | ClientUpgradeRequiredResponse
+    | void,
 >(
   projectId: string,
   skillId: number,

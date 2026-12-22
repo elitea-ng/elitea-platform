@@ -27,8 +27,12 @@ const (
 // shapes. Pointer fields distinguish a present false/zero value from a field
 // that is absent for another section.
 type CurrentModelCatalogItem struct {
-	Name        string  `json:"name"`
-	DisplayName *string `json:"display_name,omitempty"`
+	Name string `json:"name"`
+	// GatewayModelID is the id GET /llm/v1/models lists for this model
+	// (GatewayListedModelID, issue 4291). Set on section=llm items only, and
+	// absent on a platform model whose id the project's own model takes.
+	GatewayModelID *string `json:"gateway_model_id,omitempty"`
+	DisplayName    *string `json:"display_name,omitempty"`
 	// Description is the llm_model's optional one-line description
 	// (model_description.go). It is display text for the pickers only.
 	Description     *string `json:"description,omitempty"`
@@ -183,6 +187,7 @@ func BuildCurrentModelCatalog(request CurrentModelCatalogRequest) CurrentModelCa
 		// its own catalogue through ProjectItems, so a `none` row stays visible
 		// to the operator who has to be able to re-grant it.
 		granted := grantedCurrentModelItems(request.PublicSharedItems, request.ProjectID)
+		granted = withoutShadowedGatewayModelIDs(granted, request.ProjectItems)
 		items = deduplicateCurrentModelItems(request.Section, granted, items, true)
 	}
 
@@ -203,6 +208,36 @@ func BuildCurrentModelCatalog(request CurrentModelCatalogRequest) CurrentModelCa
 		populateCurrentLLMTierDefaults(&response, items, request.Defaults)
 	}
 	return response
+}
+
+// GatewayListedModelID is the id the LLM gateway lists for a model row: its
+// elitea_title, or data.name when the title is empty. The gateway holds the
+// same rule (llmproxy modelNames); the two modules share no code, so both run
+// testdata/gateway_model_ids.json and fail when one of them changes alone.
+func GatewayListedModelID(eliteaTitle, name string) string {
+	if eliteaTitle != "" {
+		return eliteaTitle
+	}
+	return name
+}
+
+// withoutShadowedGatewayModelIDs drops the gateway id of a platform model when
+// a model of the project has the same id. The gateway then serves the project's
+// model for that id, and an id that names another model is worse than none.
+// granted is this read's own copy.
+func withoutShadowedGatewayModelIDs(granted, own []CurrentModelCatalogItem) []CurrentModelCatalogItem {
+	taken := make(map[string]bool, len(own))
+	for _, item := range own {
+		if item.GatewayModelID != nil {
+			taken[*item.GatewayModelID] = true
+		}
+	}
+	for index := range granted {
+		if id := granted[index].GatewayModelID; id != nil && taken[*id] {
+			granted[index].GatewayModelID = nil
+		}
+	}
+	return granted
 }
 
 // grantedCurrentModelItems keeps the catalogue candidates projectID holds a
@@ -271,6 +306,7 @@ func normalizeCurrentModelItem(section CurrentModelSection, item CurrentModelCat
 	}
 
 	item.Description = nil
+	item.GatewayModelID = nil
 	item.ContextWindow = nil
 	item.MaxOutputTokens = nil
 	item.MaxInputTokens = nil

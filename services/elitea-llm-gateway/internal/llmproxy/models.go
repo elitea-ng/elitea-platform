@@ -840,7 +840,9 @@ func lookupCredentialRef(creds []map[string]credentialRef, title string) (creden
 	return credentialRef{}, false
 }
 
-// modelNames resolves the names and the credential link of one model row:
+// modelNames resolves the names and the credential link of one model row. The
+// id rule is also elitea-main's (configurations.GatewayListedModelID, the
+// catalogue's gateway_model_id); both run its testdata/gateway_model_ids.json.
 //
 //   - id is the caller-visible model id: the elitea_title alias when present,
 //     else the underlying data.name. It is "" when neither is usable, and the

@@ -1,0 +1,24 @@
+{
+  "$comment": "The id the LLM gateway lists for a model row, and the gateway_model_id the model catalogue states for it (issue 4291). Read by elitea-main (repos/gateway_model_id_test.go) and by elitea-llm-gateway (llmproxy/gateway_model_id_test.go). `listed` is GET /llm/v1/models for project 7 with public project 1, in order. `catalogue` is each catalogue item as project, name and gateway_model_id, \"\" when absent.",
+  "own": [
+    { "title": "Claude Haiku 5.5", "name": "global.anthropic.claude-haiku-5-5" },
+    { "title": "", "name": "untitled-model" },
+    { "title": "CLAUDE haiku 5.5", "name": "other-case" },
+    { "title": " Spaced  title ", "name": "spaced" },
+    { "title": "Shared title", "name": "own-model" }
+  ],
+  "public": [
+    { "title": "Platform Haiku", "name": "global.anthropic.claude-haiku-5-5" },
+    { "title": "Shared title", "name": "platform-model" }
+  ],
+  "listed": ["Claude Haiku 5.5", "untitled-model", "CLAUDE haiku 5.5", " Spaced  title ", "Shared title", "Platform Haiku"],
+  "catalogue": [
+    { "project": 7, "name": "global.anthropic.claude-haiku-5-5", "gateway_model_id": "Claude Haiku 5.5" },
+    { "project": 7, "name": "untitled-model", "gateway_model_id": "untitled-model" },
+    { "project": 7, "name": "other-case", "gateway_model_id": "CLAUDE haiku 5.5" },
+    { "project": 7, "name": "spaced", "gateway_model_id": " Spaced  title " },
+    { "project": 7, "name": "own-model", "gateway_model_id": "Shared title" },
+    { "project": 1, "name": "global.anthropic.claude-haiku-5-5", "gateway_model_id": "Platform Haiku" },
+    { "project": 1, "name": "platform-model", "gateway_model_id": "" }
+  ]
+}

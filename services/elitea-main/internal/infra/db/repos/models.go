@@ -353,6 +353,10 @@ func mapCurrentModelCandidate(
 		return currentModelCandidate{id: row.ID, item: item}, nil
 	}
 
+	if id := configurationapp.GatewayListedModelID(row.EliteaTitle, name); id != "" {
+		item.GatewayModelID = &id
+	}
+
 	// The description is read tolerantly: it is display text, and a
 	// malformed value must not remove an otherwise valid model from the
 	// picker the way a malformed numeric field would.
