@@ -169,7 +169,18 @@ export function EditSkill(): ReactNode {
     if (!params.skillId) return;
     setVersionError(undefined);
     void mutations.createVersion
-      .mutateAsync({ skillId: params.skillId, input: { name, instructions: value.instructions, tags: value.tags } })
+      .mutateAsync({
+        skillId: params.skillId,
+        // The run settings and the spec fields are part of what a version holds,
+        // so the new one starts from the form's, not from the defaults (#4372).
+        input: {
+          name,
+          instructions: value.instructions,
+          tags: value.tags,
+          ...(value.frontmatter_json === undefined ? {} : { frontmatter_json: value.frontmatter_json }),
+          ...(value.run_settings === undefined ? {} : { run_settings: value.run_settings }),
+        },
+      })
       .then((created) => {
         setVersionOpen(false);
         const createdId = created.version_details?.id;
