@@ -2456,6 +2456,7 @@
   "shared.ui.secretField.passwordTab": "Password",
   "shared.ui.secretField.refreshTooltip": "Refresh secrets",
   "shared.ui.secretField.savedSecrets": "Saved secrets",
+  "shared.ui.secretField.savedValue": "A value is saved. Type a new value to replace it.",
   "shared.ui.secretField.secretTab": "Secret",
   "shared.ui.secretField.showValue": "Show value",
   "shared.ui.secretInputField.fieldRequired": "Field is required",

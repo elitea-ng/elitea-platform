@@ -96,15 +96,16 @@ func TestRestatingTheStoredMCPTypeIsNotJudged(t *testing.T) {
 	}
 }
 
-// flakyFirstReadRepo fails its first GetToolkit and answers the rest.
-type flakyFirstReadRepo struct {
+// flakyTypeReadRepo fails its second GetToolkit, the first read of the type
+// (the save reads the row once before it), and answers the rest.
+type flakyTypeReadRepo struct {
 	*defaultsRecordingRepo
 	reads int
 }
 
-func (r *flakyFirstReadRepo) GetToolkit(ctx context.Context, projectID, toolkitID string) (map[string]any, error) {
+func (r *flakyTypeReadRepo) GetToolkit(ctx context.Context, projectID, toolkitID string) (map[string]any, error) {
 	r.reads++
-	if r.reads == 1 {
+	if r.reads == 2 {
 		return nil, errors.New("connection reset")
 	}
 	return r.defaultsRecordingRepo.GetToolkit(ctx, projectID, toolkitID)
@@ -116,14 +117,14 @@ func (r *flakyFirstReadRepo) GetToolkit(ctx context.Context, projectID, toolkitI
 func TestAFailedTypeReadDoesNotLetAURLlessMCPThrough(t *testing.T) {
 	t.Parallel()
 
-	repo := &flakyFirstReadRepo{defaultsRecordingRepo: &defaultsRecordingRepo{storedType: "mcp"}}
+	repo := &flakyTypeReadRepo{defaultsRecordingRepo: &defaultsRecordingRepo{storedType: "mcp"}}
 	request := httptest.NewRequest(http.MethodPut, "/tool/prompt_lib/1/11", bytes.NewBufferString(`{"settings": {"url": ""}}`))
 	request.Header.Set("Content-Type", "application/json")
 	recorder := httptest.NewRecorder()
 	newDefaultsRouter(t, repo).ServeHTTP(recorder, request)
 	assertMissingMCPURL(t, recorder, "update after a failed type read")
-	if repo.reads < 2 || len(repo.updates) != 0 {
-		t.Fatalf("reads = %d, updates = %d; want the type resolved by a second read and nothing written", repo.reads, len(repo.updates))
+	if repo.reads < 3 || len(repo.updates) != 0 {
+		t.Fatalf("reads = %d, updates = %d; want the type resolved by a later read and nothing written", repo.reads, len(repo.updates))
 	}
 }
 

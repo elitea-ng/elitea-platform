@@ -55,8 +55,10 @@ type toolkitWriteFailure struct {
 	status  int
 	message string
 	field   string
-	// withheld marks a value an export left out, sent back as a setting.
-	withheld bool
+	// code and fieldMessage are what the form shows beside field; empty for
+	// a refused plaintext credential.
+	code         string
+	fieldMessage string
 }
 
 func (f *toolkitWriteFailure) write(w http.ResponseWriter) {
@@ -68,8 +70,8 @@ func (f *toolkitWriteFailure) write(w http.ResponseWriter) {
 		top, _, _ := strings.Cut(f.field, ".")
 		body["valid"] = false
 		code, message := plaintextCredentialCode, plaintextCredentialFieldMessage
-		if f.withheld {
-			code, message = withheldValueCode, withheldValueFieldMessage
+		if f.code != "" {
+			code, message = f.code, f.fieldMessage
 		}
 		body["settings_errors"] = []map[string]any{{
 			"loc":  []string{"settings", top},
@@ -396,10 +398,11 @@ func (h *Handler) sealToolkitSettings(
 	if len(withheld) > 0 {
 		field := slices.Min(slices.Collect(maps.Keys(withheld)))
 		return nil, nil, &toolkitWriteFailure{
-			status:   http.StatusBadRequest,
-			message:  "settings." + field + " holds no value: the export left it out; enter the value",
-			field:    field,
-			withheld: true,
+			status:       http.StatusBadRequest,
+			message:      "settings." + field + " holds no value: the export left it out; enter the value",
+			field:        field,
+			code:         withheldValueCode,
+			fieldMessage: withheldValueFieldMessage,
 		}
 	}
 	if len(settings) == 0 {

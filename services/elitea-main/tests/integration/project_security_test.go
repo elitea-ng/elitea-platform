@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"strings"
 	"testing"
 
 	"github.com/go-chi/chi/v5"
@@ -16,6 +17,7 @@ import (
 	v2toolkits "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/toolkits"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/savedvalue"
 )
 
 func integrationPool(t *testing.T) *pgxpool.Pool {
@@ -109,13 +111,16 @@ func TestProjectAuthorizationAndToolkitRedaction(t *testing.T) {
 			Settings map[string]any `json:"settings"`
 		} `json:"rows"`
 	}
+	if strings.Contains(result.Body.String(), "must-not-leak") {
+		t.Fatal("toolkit access token leaked in listing")
+	}
 	if err := json.NewDecoder(result.Body).Decode(&body); err != nil {
 		t.Fatalf("decode toolkit listing: %v", err)
 	}
 	if len(body.Rows) != 1 || body.Rows[0].Settings["repository"] != "EliteaAI/elitea-platform" {
 		t.Fatalf("unexpected toolkit listing: %#v", body)
 	}
-	if _, leaked := body.Rows[0].Settings["access_token"]; leaked {
-		t.Fatal("toolkit access token leaked in listing")
+	if token := body.Rows[0].Settings["access_token"]; token != savedvalue.Mark {
+		t.Fatalf("access_token = %v, want the mark of a saved value", token)
 	}
 }

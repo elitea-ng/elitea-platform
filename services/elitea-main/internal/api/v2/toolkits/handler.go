@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"unicode/utf8"
@@ -1328,6 +1329,8 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 	if items == nil {
 		items = []map[string]any{}
 	}
+	items = slices.Clone(items)
+	h.serveSettings(r.Context(), items)
 	writeJSON(w, http.StatusOK, map[string]any{"rows": items, "total": total})
 }
 
@@ -1388,6 +1391,10 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	if failure := refuseSealedReferences(createdSettings); failure != nil {
+		failure.write(w)
+		return
+	}
 	// Every create is judged, with or without settings: a row of a type
 	// this deployment does not describe is never stored (#2964).
 	createSettings, _ := body["settings"].(map[string]any)
@@ -1411,6 +1418,7 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 		writeToolkitInternalError(w, r, "create_toolkit", "failed to create the toolkit", err)
 		return
 	}
+	item = h.servedToolkit(r.Context(), item)
 	writeJSON(w, http.StatusCreated, item)
 }
 
@@ -1456,6 +1464,7 @@ func (h *Handler) Get(w http.ResponseWriter, r *http.Request) {
 		writeToolkitInternalError(w, r, "get_toolkit", "failed to read the toolkit", err)
 		return
 	}
+	item = h.servedToolkit(r.Context(), item)
 	writeJSON(w, http.StatusOK, item)
 }
 
@@ -1489,13 +1498,21 @@ func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 	if h.refuseBlockedToolkitType(w, r, "update_toolkit", updatedType) {
 		return
 	}
+	// A field the read served as a mark keeps the stored value, for this
+	// toolkit and this address only (form_settings.go). First, so every check
+	// below judges what is stored.
+	sent, _ := body["settings"].(map[string]any)
+	storedAddress := toolkitexport.IsWithheld(sent["url"])
+	if !h.keepStoredValues(w, r, projectID, toolkitID, updatedType, body) {
+		return
+	}
 	// The connector catalogue (ADR-0044 decision 1): an update that restates
 	// the type or replaces the settings configures the connector, so it is
 	// judged on what the toolkit becomes (the body's type and settings, the
 	// stored ones where the body omits them). A rename is not judged, so an
 	// unapproved toolkit can still be renamed and deleted.
 	if newSettings, hasSettings := body["settings"].(map[string]any); hasSettings || updatedType != "" {
-		if h.refuseUnapprovedUpdate(w, r, projectID, toolkitID, updatedType, newSettings, hasSettings) {
+		if h.refuseUnapprovedUpdate(w, r, projectID, toolkitID, updatedType, newSettings, hasSettings, storedAddress) {
 			return
 		}
 	}
@@ -1519,7 +1536,7 @@ func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 				writeToolkitInternalError(w, r, "update_toolkit", "failed to read the toolkit", err)
 				return
 			}
-			storedSettings, _ := stored["settings"].(map[string]any)
+			storedSettings := settingsOf(stored)
 			if storedSettings == nil {
 				storedSettings = map[string]any{}
 			}
@@ -1601,7 +1618,49 @@ func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 		writeToolkitInternalError(w, r, "update_toolkit", "failed to update the toolkit", err)
 		return
 	}
+	item = h.servedToolkit(r.Context(), item)
 	writeJSON(w, http.StatusOK, item)
+}
+
+// keepStoredValues applies keepStoredSettings to an update body. It answers
+// false when it wrote the refusal.
+func (h *Handler) keepStoredValues(w http.ResponseWriter, r *http.Request, projectID, toolkitID, bodyType string, body map[string]any) bool {
+	settings, hasSettings := body["settings"].(map[string]any)
+	if raw, present := body["settings"]; present && !hasSettings {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"error": fmt.Sprintf("settings must be an object, not %s", jsonKind(raw))})
+		return false
+	}
+	if !hasSettings && bodyType == "" {
+		return true
+	}
+	stored, err := h.repo.GetToolkit(r.Context(), projectID, toolkitID)
+	switch {
+	case errors.Is(err, pgx.ErrNoRows) || errors.Is(err, tenantschema.ErrInvalidProjectID):
+		httperr.Write(w, r, slog.Default(), http.StatusNotFound, faults.New(faults.ApiNotFound, err))
+		return false
+	case err != nil:
+		writeToolkitInternalError(w, r, "update_toolkit", "failed to read the toolkit", err)
+		return false
+	}
+	kept, failure := h.keepStoredSettings(r.Context(), stored, bodyType, settings)
+	if failure != nil {
+		failure.write(w)
+		return false
+	}
+	if hasSettings {
+		body["settings"] = kept
+	}
+	return true
+}
+
+func jsonKind(value any) string {
+	switch value.(type) {
+	case nil:
+		return "null"
+	case []any:
+		return "a list"
+	}
+	return "a single value"
 }
 
 func (h *Handler) updateToolRelation(w http.ResponseWriter, r *http.Request, projectID, toolID string, body map[string]any) {
@@ -2048,7 +2107,7 @@ func (r *pgRepo) ListToolkitInstances(ctx context.Context, projectID string, fil
 			"type":        typ,
 			"name":        name,
 			"description": desc,
-			"settings":    redactSettings(settings),
+			"settings":    storedSettings{settings},
 			"meta":        meta,
 			"created_at":  createdAt,
 			"author_id":   authorID,
@@ -2251,7 +2310,7 @@ func (r *pgRepo) createToolkit(
 		"type":        retType,
 		"name":        retName,
 		"description": retDesc,
-		"settings":    redactSettings(settings),
+		"settings":    storedSettings{settings},
 		"meta":        meta,
 		"created_at":  createdAt,
 		"author_id":   authorID,
@@ -2311,7 +2370,7 @@ func (r *pgRepo) GetToolkit(ctx context.Context, projectID, toolkitID string) (m
 		"name":         name,
 		"toolkit_name": sanitizedName,
 		"description":  desc,
-		"settings":     redactSettings(settings),
+		"settings":     storedSettings{settings},
 		"meta":         meta,
 		"created_at":   createdAt,
 		"author_id":    authorID,
@@ -2405,7 +2464,7 @@ func (r *pgRepo) updateToolkit(
 		"type":        typ,
 		"name":        name,
 		"description": desc,
-		"settings":    redactSettings(settings),
+		"settings":    storedSettings{settings},
 		"meta":        meta,
 		"created_at":  createdAt,
 		"author_id":   authorID,

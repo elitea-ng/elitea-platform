@@ -1279,6 +1279,10 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 	}
 	// The api_key the caller sends must never reach the row. It goes to the
 	// project vault, and the row keeps the {{secret.NAME}} reference.
+	if failure := refuseSavedValueOfAnotherRow(dataMap); failure != nil {
+		failure.write(w)
+		return
+	}
 	sealedData, secretMutations, failure := h.sealConfigurationSecrets(ctx, configType, dataMap)
 	if failure != nil {
 		failure.write(w)
@@ -1599,6 +1603,9 @@ func (h *Handler) applyConfigurationUpdate(
 		if failure := admitKeylessCredentialData(ctx, configType, keylessData); failure != nil {
 			return c, failure, nil
 		}
+	}
+	if failure, err := h.refuseMovedSavedValue(ctx, tx, body, schema, configID); failure != nil || err != nil {
+		return c, failure, err
 	}
 	secretMutations, failure := h.sealConfigurationBodyData(ctx, body, configType)
 	if failure != nil {

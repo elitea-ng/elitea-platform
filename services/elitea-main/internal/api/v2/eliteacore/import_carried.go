@@ -23,6 +23,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/credentialshape"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/ownership"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/savedvalue"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/toolkitexport"
 )
 
@@ -158,7 +159,8 @@ func stripCredentials(settings map[string]any, prefix string, dropped map[string
 			toolkits.IsSecretSettingKey(key),
 			settingsExcludeKeys[key],
 			isConfigurationReference(value),
-			toolkitexport.IsWithheld(value):
+			toolkitexport.IsWithheld(value),
+			savedvalue.IsSealed(value):
 			dropped[path] = true
 		default:
 			out[key] = stripCredentialValue(value, path, dropped)
@@ -176,7 +178,7 @@ func stripCredentialValue(value any, path string, dropped map[string]bool) any {
 	case []any:
 		kept := make([]any, 0, len(typed))
 		for _, item := range typed {
-			if toolkitexport.IsWithheld(item) || isConfigurationReference(item) {
+			if toolkitexport.IsWithheld(item) || isConfigurationReference(item) || savedvalue.IsSealed(item) {
 				dropped[path] = true
 				continue
 			}
@@ -189,9 +191,9 @@ func stripCredentialValue(value any, path string, dropped map[string]bool) any {
 }
 
 // forkedToolkitSettings is a forked toolkit's settings without the values the
-// fork document withheld and without a typed value under a secret name, and
-// the sorted names of what it left out. References are kept, as a fork has
-// always kept them.
+// fork document withheld, without a typed value under a secret name and
+// without a value sealed for the source toolkit, and the sorted names of what
+// it left out. References to named secrets are kept.
 func forkedToolkitSettings(settings map[string]any) (map[string]any, []string) {
 	dropped := map[string]bool{}
 	settings = withoutWithheldSchemas(settings)
@@ -226,7 +228,8 @@ func withoutTypedSecrets(value any, path string, dropped map[string]bool) any {
 				continue
 			}
 			text, isText := nested.(string)
-			if isText && text != "" && toolkits.IsSecretSettingKey(key) && !credentialshape.IsSecretReference(text) {
+			typedSecret := isText && text != "" && toolkits.IsSecretSettingKey(key) && !credentialshape.IsSecretReference(text)
+			if typedSecret || savedvalue.IsSealed(nested) {
 				dropped[child] = true
 				continue
 			}
@@ -236,6 +239,10 @@ func withoutTypedSecrets(value any, path string, dropped map[string]bool) any {
 	case []any:
 		out := make([]any, 0, len(typed))
 		for _, item := range typed {
+			if savedvalue.IsSealed(item) {
+				dropped[path] = true
+				continue
+			}
 			out = append(out, withoutTypedSecrets(item, path, dropped))
 		}
 		return out

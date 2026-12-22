@@ -47,7 +47,7 @@ import { providerDeleteRequest, providerSaveRequest } from './llmProviderDangero
 import { useAdminDangerousConfirm } from './useAdminDangerousConfirm';
 import { ADMIN_ITEM } from './adminItemIds';
 import { useAdminWritable } from './adminWriteAccess';
-import { configFailureReason } from './api/adminConfigurationApi';
+import { configFailureField, configFailureReason } from './api/adminConfigurationApi';
 import { SharedScopeWarning } from './LlmProviderScopeWarning';
 import {
   useAdminLlmProviders,
@@ -276,6 +276,7 @@ export function LlmProxyProvidersPanel(): ReactNode {
         editing={editor.row}
         isSaving={createProvider.isPending || updateProvider.isPending}
         serverError={saveError}
+        serverErrorField={configFailureField(saveFailure)}
         onClose={() => {
           setEditor({ open: false, row: undefined });
           // The previous refusal is DISCARDED on close. Both mutations keep
