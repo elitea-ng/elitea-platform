@@ -103,7 +103,7 @@ prerelease React Native and worklets versions; the file explains when to drop it
 because jest-expo 58 requires jest 30 while the SDK's version table still lists 29.
 
 `postinstall` applies `patches/` and then runs `scripts/mermaid-asset.mjs`, which copies
-Mermaid's single-file build (`node_modules/mermaid`, pinned to the web app's version) to
+Mermaid's single-file build (`node_modules/mermaid`, pinned in package.json on its own: Dependabot does not cover this app, and the web app moved to mermaid 13 first) to
 `assets/generated/mermaid.min.txt`: the wiki reader's diagram script, bundled by Metro as a
 file and not committed. `npm run check:mermaid-asset` fails when that copy is missing or
 differs from the installed Mermaid (an install with `--ignore-scripts`, or a version bump
