@@ -104,3 +104,9 @@ test("thinking: a fixed model says once why the level does not change; other mod
   assert.match(h.notes[0], /always thinks/);
   assert.match(h.notes[1], /does not think/);
 });
+
+test("models: names of the server reach the model list without control characters", () => {
+  const row = { name: "m", display_name: "Nice\u001b[2J model" } as unknown as CatalogueItem;
+  assert.equal(toPiModel("m", "m", "http://127.0.0.1", [row]).name, "Nice\\u{1b}[2J model");
+  assert.equal(toPiModel("m", "\u009bx", "http://127.0.0.1", []).name, "\\u{9b}x");
+});

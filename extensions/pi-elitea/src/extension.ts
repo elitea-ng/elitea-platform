@@ -19,6 +19,7 @@ import { resolveConfigValue } from "./config-value.ts";
 import { catalogueRow, readCatalogue, reasoningControl, registerThinkingNotice, toPiModel, type CatalogueItem, type ChatModelConfig, type ReasoningControl } from "./models.ts";
 import { generatePkce, generateState } from "./pkce.ts";
 import { startLoopbackCallback, type LoopbackCallback } from "./loopback.ts";
+import { isSafe } from "./safe-text.ts";
 
 /** The extension's own version, sent as X-Client-Version on every request. */
 export const CLIENT_VERSION = requestHeaders()["x-client-version"] ?? "0.0.0";
@@ -118,6 +119,13 @@ async function saveOrigin(agentDir: string, origin: string): Promise<void> {
   await chmod(file, 0o600);
 }
 
+/** Why no deployment is known, for the person. */
+export function noDeployment(): string {
+  return process.env.ELITEA_ORIGIN?.trim()
+    ? "ELITEA_ORIGIN is not an address. Set it to an address such as https://elitea.example.com."
+    : "No Elitea deployment is configured. Set ELITEA_ORIGIN or add the elitea provider to ~/.pi/agent/models.json.";
+}
+
 export async function readEliteaConfig(agentDir: string): Promise<EliteaConfig> {
   let entry: EliteaConfig["entry"];
   try {
@@ -132,7 +140,9 @@ export async function readEliteaConfig(agentDir: string): Promise<EliteaConfig> 
   } catch {
     entry = undefined;
   }
-  const origin = normalizeOrigin(process.env.ELITEA_ORIGIN) ?? originOf(entry?.baseUrl) ?? await savedOrigin(agentDir);
+  const named = process.env.ELITEA_ORIGIN?.trim();
+  // A variable that is set and wrong names no deployment. Another address would get this one's token.
+  const origin = named ? normalizeOrigin(named) : originOf(entry?.baseUrl) ?? await savedOrigin(agentDir);
   let apiKey = process.env.ELITEA_API_KEY || undefined;
   let apiKeyIsCommand = false;
   let apiKeyMissingEnv: string[] | undefined;
@@ -192,6 +202,7 @@ export function createExtension({ getAgentDir, loginTimeoutMs = LOGIN_TIMEOUT_MS
     config: EliteaConfig,
   ): Promise<string | undefined> {
     if (config.origin) return config.origin;
+    if (process.env.ELITEA_ORIGIN?.trim()) throw new Error(noDeployment());
     // No origin configured — ask the user once (only in the interactive flow).
     if (!callbacks) return undefined;
     const origin = await callbacks.onPrompt({
@@ -219,7 +230,7 @@ export function createExtension({ getAgentDir, loginTimeoutMs = LOGIN_TIMEOUT_MS
     const origin = await resolveOrigin(callbacks, config);
     if (!origin) {
       throw new Error(
-        "No Elitea deployment is configured. Set ELITEA_ORIGIN or add the elitea provider to ~/.pi/agent/models.json.",
+        noDeployment(),
       );
     }
 
@@ -385,7 +396,7 @@ export function createExtension({ getAgentDir, loginTimeoutMs = LOGIN_TIMEOUT_MS
     let discovery = state.discovery;
     if (!discovery) {
       const config = await readEliteaConfig(getAgentDir());
-      if (!config.origin) throw new Error("No Elitea deployment is configured. Set ELITEA_ORIGIN or add the elitea provider to ~/.pi/agent/models.json.");
+      if (!config.origin) throw new Error(noDeployment());
       try {
         discovery = await fetchDiscovery(config.origin, signal);
       } catch (error) {
@@ -467,7 +478,7 @@ export function createExtension({ getAgentDir, loginTimeoutMs = LOGIN_TIMEOUT_MS
     const items = await cataloguePromise;
     const models = list
       .filter((item): item is Record<string, unknown> => typeof item === "object" && item !== null)
-      .filter((item) => typeof item.id === "string" && item.id.length > 0)
+      .filter((item) => typeof item.id === "string" && item.id.length > 0 && item.id.length <= 300 && isSafe(item.id))
       // Never an address from the list: Pi would send the bearer there.
       .map((item) => toPiModel(item.id as string, typeof item.name === "string" ? item.name : item.id as string, baseUrl, items));
     if (models.length === 0) {

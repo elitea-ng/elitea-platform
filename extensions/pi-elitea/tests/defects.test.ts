@@ -159,3 +159,19 @@ test("tools: the tool call's own signal cancels its request", async () => {
     assert.ok(Date.now() - from < 3_000);
   });
 });
+
+test("origin: a wrong ELITEA_ORIGIN is an error, not another deployment (its token would go there)", async () => {
+  const elitea = await startElitea({ frames: [] });
+  try {
+    await withAgentDir(elitea.origin, async (dir) => {
+      process.env.ELITEA_ORIGIN = "elitea.example.com";
+      const h = makePi();
+      registerTools(h.pi, () => dir);
+      const result = await h.call("elitea_list_agents");
+      assert.match(result.content[0].text, /ELITEA_ORIGIN is not an address/);
+      assert.equal(elitea.requests.length, 0);
+    });
+  } finally {
+    await elitea.close();
+  }
+});

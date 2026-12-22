@@ -87,7 +87,11 @@ function foldNode(fold: TurnFold, frame: Record<string, unknown>, maxChars: numb
   const type = asString(frame.type);
   const metadata = asRecord(frame.response_metadata) ?? {};
   const content = typeof frame.content === "string" ? frame.content : "";
-  const setText = (text: string) => { fold.text = text.slice(0, maxChars); };
+  const setText = (text: string) => {
+    fold.text = text.slice(0, maxChars);
+    // The rest is in the transcript only.
+    if (text.length > maxChars) fold.incomplete = true;
+  };
   if (type === null) return;
 
   if (type === "agent_start") {

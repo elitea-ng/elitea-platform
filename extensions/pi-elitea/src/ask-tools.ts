@@ -5,7 +5,7 @@ import { Type } from "typebox";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { ApiError, errorText } from "./api.ts";
 import { MAX_ANSWER_CHARS, clampTimeout, describeOutcome } from "./ask.ts";
-import { startQuestion, type Question } from "./chats.ts";
+import { readConversation, startQuestion, type Question } from "./chats.ts";
 import { DialogQueue, makeDecide } from "./decide.ts";
 import type { EliteaSession } from "./tools.ts";
 import { readAnswer, type TurnRef } from "./transcript.ts";
@@ -48,7 +48,15 @@ export function registerAsk(pi: ExtensionAPI, session: EliteaSession, queue = ne
     const place = { projectId: project.id, conversationUuid: input.conversationUuid, messageId: input.messageId };
     const known = await readAnswer(deps.client, place, input.signal);
     if (known.state === "missing") throw new ApiError("not-found", `No such answer in the project ${project.name}. If the run was started in another project, switch to it first.`);
-    const ref: TurnRef = { ...place, executionId: known.state === "running" ? known.executionId ?? "" : "" };
+    // The ids can come from a model: say which agent and conversation they belong to before anybody decides.
+    const chat = known.state === "running" || known.state === "paused"
+      ? await readConversation(deps.client, project.id, input.conversationUuid, input.signal).catch(() => null)
+      : null;
+    const about = chat === null ? {} : {
+      conversationId: chat.id, about: chat.name,
+      ...(chat.agents.length > 0 ? { agent: chat.agents.map((a) => a.conversation.agent).join(" or ") } : {}),
+    };
+    const ref: TurnRef = { ...place, ...about, executionId: known.state === "running" ? known.executionId ?? "" : "" };
     if (known.state === "running" && ref.executionId === "") {
       const outcome: TurnOutcome = { state: "running", ref, text: "", ended: "timeout", reason: "The run is being finished." };
       return { outcome, origin: deps.origin };

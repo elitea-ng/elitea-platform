@@ -21,8 +21,11 @@ export interface Deps {
 export type Decision =
   /** The run continues as a new execution of the same answer. */
   | { type: "continued"; executionId: string; messageId: string }
-  /** A decision is recorded, or somebody answered elsewhere: look at the server's state. */
-  | { type: "recheck" }
+  /**
+   * Look at the server's state. `sent`: the decision is recorded. `not_sent`: the request changed or
+   * somebody answered it. `unknown`: the server did not answer. `look`: the person asked to look.
+   */
+  | { type: "recheck"; why: "sent" | "not_sent" | "unknown" | "look" }
   /** Nobody decided; the run keeps waiting. */
   | { type: "waiting"; reason: string };
 
@@ -40,6 +43,8 @@ export interface TurnOutcome {
   ref: TurnRef;
   text: string;
   outputLimit?: boolean;
+  /** The text is not the whole answer, and the stored one could not be read. */
+  incomplete?: boolean;
   failure?: TurnFailure;
   pause?: Pause;
   /** Why the wait ended (`parked` and `running`), one sentence for the person. */
@@ -199,7 +204,12 @@ export async function followTurn(deps: Deps, start: TurnRef, options: FollowOpti
       if (fold.end === "failed") return { state: "failed", ref, text: fold.text, failure: fold.failure };
       if (fold.end === "stopped") return { state: "stopped", ref, text: fold.text };
       let text = fold.text;
-      if (text === "" || fold.incomplete || stored) text = await wholeAnswer(deps, ref, text, stepMs, options.signal);
+      let incomplete = false;
+      if (text === "" || fold.incomplete || stored) {
+        const whole = await wholeAnswer(deps, ref, stepMs, options.signal);
+        incomplete = whole === null && fold.incomplete;
+        text = whole ?? text;
+      }
       if (fold.outputLimit && options.decide) {
         const decision = await options.decide({ kind: "output_limit" }, ref);
         if (decision.type === "continued") {
@@ -209,7 +219,7 @@ export async function followTurn(deps: Deps, start: TurnRef, options: FollowOpti
           continue;
         }
       }
-      return { state: "answered", ref, text, outputLimit: fold.outputLimit };
+      return { state: "answered", ref, text, outputLimit: fold.outputLimit, incomplete };
     }
 
     // The connection is lost: resume after the cursor, and ask the transcript when that does not help.
@@ -228,18 +238,18 @@ export async function followTurn(deps: Deps, start: TurnRef, options: FollowOpti
   }
 }
 
-/** The stored answer of a turn whose stream did not carry all of it. */
-async function wholeAnswer(deps: Deps, ref: TurnRef, partial: string, stepMs: number, signal?: AbortSignal): Promise<string> {
+/** The stored answer of a turn whose stream did not carry all of it, or null when it cannot be read. */
+async function wholeAnswer(deps: Deps, ref: TurnRef, stepMs: number, signal?: AbortSignal): Promise<string | null> {
   for (let attempt = 0; attempt < 4; attempt++) {
     try {
       const state = await readAnswer(deps.client, ref, signal);
       if (state.state === "answered") return state.text;
-      if (state.state !== "running") return partial;
+      if (state.state !== "running") return null;
     } catch {
-      return partial;
+      return null;
     }
     // The terminal frame can arrive a moment before the row is final.
     await sleepFor(stepMs * 0.5, signal);
   }
-  return partial;
+  return null;
 }

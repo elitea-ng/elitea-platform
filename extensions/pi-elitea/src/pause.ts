@@ -5,7 +5,7 @@
  */
 
 export interface Interrupt {
-  interruptId: string | null;
+  interruptId: string;
   toolCallId: string | null;
   message: string | null;
   /** The actions the server offers; nothing else may be sent. */
@@ -68,7 +68,8 @@ function parseInterrupt(raw: unknown, fallback: Record<string, unknown> = {}): I
   const get = (key: string) => record[key] ?? fallback[key];
   const interruptId = asString(get("interrupt_id"));
   const actions = strings(get("available_actions"));
-  if (interruptId === null && actions.length === 0) return null;
+  // Without an id the server cannot be told WHICH request is decided, and two requests look the same.
+  if (interruptId === null) return null;
   const args = get("tool_args");
   const inner = asRecord(record.metadata);
   return {
@@ -126,7 +127,12 @@ export function parsePause(metadata: Record<string, unknown>): Pause | null {
     : [parseInterrupt(metadata.hitl_interrupt, metadata)];
   if (parsed.some((i) => i === null)) return { kind: "unknown" };
   const unique = new Map<string, Interrupt>();
-  for (const interrupt of parsed as Interrupt[]) unique.set(interrupt.interruptId ?? "", interrupt);
+  for (const interrupt of parsed as Interrupt[]) {
+    const same = unique.get(interrupt.interruptId);
+    // Two different requests under one id: the person would see one and decide both.
+    if (same && JSON.stringify(same) !== JSON.stringify(interrupt)) return { kind: "unknown" };
+    unique.set(interrupt.interruptId, interrupt);
+  }
   const interrupts = [...unique.values()];
   if (interrupts.some((i) => i.guardrailType === "external_condition")) return { kind: "cards" };
   return { kind: "approval", interrupts, threadId };
@@ -134,7 +140,7 @@ export function parsePause(metadata: Record<string, unknown>): Pause | null {
 
 /** One stable name for a pause, so that the same pause is reported or asked once. */
 export function pauseKey(pause: Pause): string {
-  if (pause.kind === "approval") return `approval:${pause.interrupts.map((i) => i.interruptId ?? i.toolCallId ?? "?").join(",")}`;
+  if (pause.kind === "approval") return `approval:${pause.interrupts.map((i) => i.interruptId).join(",")}`;
   if (pause.kind === "sign_in") return `sign_in:${pause.requests.map((r) => r.requestId).join(",")}`;
   return pause.kind;
 }

@@ -14,12 +14,14 @@ import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { ApiError, errorText, sleepFor } from "./api.ts";
 import { repeatablePost, startedIds, webLink } from "./ask.ts";
 import { asRecord, asString, pauseKey, type AuthRequest, type Interrupt, type Pause } from "./pause.ts";
-import { quoted, safeLine, safeText } from "./safe-text.ts";
+import { quoted, rowsOf, safeJson, safeLine, safeText } from "./safe-text.ts";
 import { readAnswer, type TurnRef } from "./transcript.ts";
 import type { Decide, Decision, Deps } from "./turn.ts";
 
 /** Longer arguments or messages do not fit a dialog; they are answered in the web app. */
 export const MAX_SHOWN = 8_000;
+/** Rows of one text in a dialog; `quoted` cuts there too. */
+const MAX_ROWS = 60;
 /** The ledger's limit of a decision's value (ExecutionInterruptDecisionRequest.value). */
 const MAX_VALUE = 8_192;
 
@@ -64,13 +66,24 @@ async function choose(ctx: ExtensionContext, title: string, options: string[], s
   return signal?.aborted || picked === undefined || !options.includes(picked) ? undefined : picked;
 }
 
+/** Which run a dialog is about. */
+function runLines(ref: TurnRef, origin: string): string[] {
+  return [
+    ...(ref.about ? [`Asked:   ${safeLine(ref.about, 160)}`] : []),
+    `Run:     answer ${ref.messageId} in conversation ${ref.conversationId ? `#${ref.conversationId}` : ref.conversationUuid}`,
+    `Project: #${ref.projectId} on ${origin}`,
+  ];
+}
+
+const agentOf = (ref: TurnRef) => safeLine(ref.agent ?? "not known to Pi; see the run in the web app", 120);
+
 function describeInterrupt(interrupt: Interrupt, ref: TurnRef, origin: string, position: string): string {
   const lines: string[] = [`Elitea needs your decision${position}`, ""];
   if (interrupt.message) lines.push("Message from the run:", quoted(interrupt.message, MAX_SHOWN));
-  if (interrupt.policyMessage && interrupt.policyMessage !== interrupt.message) lines.push("Policy:", quoted(interrupt.policyMessage));
+  if (interrupt.policyMessage && interrupt.policyMessage !== interrupt.message) lines.push("Policy:", quoted(interrupt.policyMessage, MAX_SHOWN));
   if (interrupt.toolArgs !== null) lines.push("Arguments:", quoted(interrupt.toolArgs, MAX_SHOWN));
   lines.push("");
-  const agent = safeLine(ref.agent ?? "the agent you asked", 120);
+  const agent = agentOf(ref);
   lines.push(`Agent:   ${interrupt.parentAgentName ? `${agent} > ${safeLine(interrupt.parentAgentName, 120)}` : agent}`);
   if (interrupt.toolName) lines.push(`Tool:    ${safeLine(interrupt.toolName, 200)}`);
   else if (interrupt.nodeName) lines.push(`Step:    ${safeLine(interrupt.nodeName, 200)}`);
@@ -78,13 +91,15 @@ function describeInterrupt(interrupt: Interrupt, ref: TurnRef, origin: string, p
     lines.push(`Target:  ${[interrupt.toolkitName, interrupt.toolkitType && `(${interrupt.toolkitType})`].filter(Boolean).map((t) => safeLine(t, 120)).join(" ")}`);
   }
   if (interrupt.actionLabel) lines.push(`Action:  ${safeLine(interrupt.actionLabel, 200)}`);
-  lines.push(`Project: #${ref.projectId} on ${origin}`);
+  lines.push(...runLines(ref, origin));
   return lines.join("\n");
 }
 
 /** Why the person cannot see all of what an approval allows, or null when they can. */
 function notShown(interrupt: Interrupt): string | null {
-  if ((interrupt.toolArgs?.length ?? 0) > MAX_SHOWN || (interrupt.message?.length ?? 0) > MAX_SHOWN) {
+  const tooLong = (text: string | null) => text !== null && (text.length > MAX_SHOWN || rowsOf(text) > MAX_ROWS);
+  // `describeInterrupt` cuts the policy text sooner, so it has the same limit as `quoted`.
+  if (tooLong(interrupt.toolArgs) || tooLong(interrupt.message) || tooLong(interrupt.policyMessage)) {
     return "The request is too long to show here completely, so it cannot be approved from Pi.";
   }
   const isTool = interrupt.toolName !== null || interrupt.guardrailType === "sensitive_tool";
@@ -190,7 +205,7 @@ async function askInterrupt(
       continue; // nothing typed: back to the choices
     }
     if (choice === edit) {
-      const edited = await ctx.ui.editor(interrupt.toolArgs !== null ? "Edit the arguments (JSON)" : "Edit the value", interrupt.toolArgs ?? "");
+      const edited = await ctx.ui.editor(interrupt.toolArgs !== null ? "Edit the arguments (JSON)" : "Edit the value", safeJson(interrupt.toolArgs ?? ""));
       if (signal?.aborted) return undefined;
       if (edited === undefined || edited.trim() === "") continue;
       if (edited.length > MAX_VALUE) {
@@ -221,7 +236,7 @@ function cardInterrupt(card: Record<string, unknown>): Interrupt {
   } catch { /* show the text as it is */ }
   const path = (Array.isArray(card.parent_agent_path) ? card.parent_agent_path : []).map((tier) => asString(asRecord(tier)?.name)).filter(Boolean);
   return {
-    interruptId: asString(card.interrupt_id),
+    interruptId: asString(card.interrupt_id) ?? asString(card.interrupt_key) ?? "",
     toolCallId: asString(display.tool_call_id),
     message: asString(display.message),
     actions: Array.isArray(card.available_actions) ? card.available_actions.filter((a): a is string => typeof a === "string") : [],
@@ -260,7 +275,7 @@ export function makeDecide(deps: Deps, ctx: ExtensionContext, options: DecideOpt
         now = await readAnswer(deps.client, ref, signal).catch(() => null);
       }
       if (now === null) return waiting("Your decision was not sent, because the server could not be read.");
-      if (now.state !== "paused" || pauseKey(now.pause) !== pauseKey(pause)) return { type: "recheck" };
+      if (now.state !== "paused" || pauseKey(now.pause) !== pauseKey(pause)) return { type: "recheck", why: "not_sent" };
     }
     if (signal?.aborted) return waiting("Your decision was not sent.");
     try {
@@ -272,8 +287,8 @@ export function makeDecide(deps: Deps, ctx: ExtensionContext, options: DecideOpt
       return { type: "continued", ...startedIds(started) };
     } catch (error) {
       if (!(error instanceof ApiError)) throw error;
-      if (error.code?.endsWith("_already_resolved")) return { type: "recheck" };
-      if (error.kind === "transport" || error.kind === "server") return { type: "recheck" };
+      if (error.code?.endsWith("_already_resolved")) return { type: "recheck", why: "not_sent" };
+      if (error.kind === "transport" || error.kind === "server") return { type: "recheck", why: "unknown" };
       return waiting(`The server did not take the decision: ${errorText(error)}.`);
     }
   };
@@ -287,23 +302,17 @@ export function makeDecide(deps: Deps, ctx: ExtensionContext, options: DecideOpt
       if (!decision) return undecided;
       chosen.push({ interrupt, decision });
     }
-    const [first] = chosen;
-    const root = chosen.length === 1 && first.interrupt.toolCallId === null && first.interrupt.childThreadId === null;
-    if (!root && chosen.some((c) => c.interrupt.interruptId === null)) return waiting("The server did not name the request.");
-    const value = (decision: Chosen) => decision.value;
     return resume(pause, ref, "agent.continue.hitl.v1", {
       ...(pause.threadId ? { thread_id: pause.threadId } : {}),
       hitl_resume: true,
-      ...(root
-        ? { hitl_action: first.decision.action, ...(value(first.decision) === undefined ? {} : { hitl_value: value(first.decision) }) }
-        : {
-          hitl_decisions: chosen.map(({ interrupt, decision }) => ({
-            interrupt_id: interrupt.interruptId,
-            ...(interrupt.toolCallId ? { tool_call_id: interrupt.toolCallId } : {}),
-            action: decision.action,
-            ...(value(decision) === undefined ? {} : { value: value(decision) }),
-          })),
-        }),
+      // Always with the id of the request that was shown, also for a single one: Main refuses
+      // it when another request waits by then (continue.go decisionsMatchCurrentHITLInterrupts).
+      hitl_decisions: chosen.map(({ interrupt, decision }) => ({
+        interrupt_id: interrupt.interruptId,
+        ...(interrupt.toolCallId ? { tool_call_id: interrupt.toolCallId } : {}),
+        action: decision.action,
+        ...(decision.value === undefined ? {} : { value: decision.value }),
+      })),
     });
   };
 
@@ -317,6 +326,7 @@ export function makeDecide(deps: Deps, ctx: ExtensionContext, options: DecideOpt
     const title = [
       "The run needs a sign-in to an MCP server.", "",
       pause.requests.map(describe).join("\n\n"), "",
+      `Agent:   ${agentOf(ref)}`, ...runLines(ref, deps.origin), "",
       `Sign in on the run's card in the web app: ${link}`,
       "Pi does not see or store that sign-in.",
     ].join("\n");
@@ -324,7 +334,7 @@ export function makeDecide(deps: Deps, ctx: ExtensionContext, options: DecideOpt
     if (choice === SIGNED_IN) {
       const now = await readAnswer(deps.client, ref, signal).catch(() => null);
       if (now?.state === "paused" && pauseKey(now.pause) === pauseKey(pause)) return waiting("The server has no sign-in for this run yet.");
-      return { type: "recheck" };
+      return { type: "recheck", why: "look" };
     }
     if (choice !== SKIP) return undecided;
     const [first, ...more] = pause.requests;
@@ -347,6 +357,7 @@ export function makeDecide(deps: Deps, ctx: ExtensionContext, options: DecideOpt
     const base = taskPath(ref);
     const { open, forPerson } = await pendingCards(deps, ref, signal);
     if (open.length > 0 && forPerson.length === 0) return waiting(await describeWaits(deps, base, signal));
+    let sent = 0;
     for (const [i, row] of forPerson.entries()) {
       const card = asRecord(row.card) ?? {};
       const interrupt = cardInterrupt(card);
@@ -359,7 +370,7 @@ export function makeDecide(deps: Deps, ctx: ExtensionContext, options: DecideOpt
       } else {
         decision = await askInterrupt(ctx, interrupt, ref, deps.origin, position, signal);
       }
-      if (!decision) return i === 0 ? undecided : waiting(`${i} of ${forPerson.length} decisions are sent; the others still wait.`);
+      if (!decision) return sent === 0 ? undecided : waiting(`${sent} of ${forPerson.length} decisions are sent; the others still wait.`);
       if (typeof card.interrupt_key !== "string" || !/^[0-9a-f]{64}$/.test(card.interrupt_key)) return waiting("The server did not name the request.");
       const value = decision.value === undefined ? "" : typeof decision.value === "string" ? decision.value : JSON.stringify(decision.value);
       try {
@@ -367,6 +378,7 @@ export function makeDecide(deps: Deps, ctx: ExtensionContext, options: DecideOpt
         await repeatablePost(deps.client, `${base}/interrupts/${card.interrupt_key}/decision`, {
           request_id: randomBytes(32).toString("hex"), expected_revision: row.revision, action: decision.action, value,
         }, { signal, stepMs: 500 });
+        sent++;
       } catch (error) {
         if (!(error instanceof ApiError)) throw error;
         // Someone answered this card elsewhere; the next ones still need a person.
@@ -375,7 +387,7 @@ export function makeDecide(deps: Deps, ctx: ExtensionContext, options: DecideOpt
         return waiting(`The server did not take the decision: ${errorText(error)}.`);
       }
     }
-    return { type: "recheck" };
+    return { type: "recheck", why: sent > 0 ? "sent" : "not_sent" };
   };
 
   const decide = async (pause: Pause, ref: TurnRef): Promise<Decision> => {
@@ -391,7 +403,7 @@ export function makeDecide(deps: Deps, ctx: ExtensionContext, options: DecideOpt
     if (pause.kind === "approval") return approvals(pause, ref);
     if (pause.kind === "sign_in") return signIns(pause, ref);
     if (pause.kind === "cards") return cards(ref);
-    const choice = await choose(ctx, "The answer stopped at the model's output limit.", [KEEP_OUTPUT, CONTINUE_OUTPUT], signal);
+    const choice = await choose(ctx, ["The answer stopped at the model's output limit.", "", `Agent:   ${agentOf(ref)}`, ...runLines(ref, deps.origin)].join("\n"), [KEEP_OUTPUT, CONTINUE_OUTPUT], signal);
     if (choice !== CONTINUE_OUTPUT) return waiting("The answer stopped at the output limit.");
     // `thread_id` must be absent here, or the server refuses the request.
     return resume(pause, ref, "agent.continue.output-limit.v1", {});

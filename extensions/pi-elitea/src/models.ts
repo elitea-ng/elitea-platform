@@ -8,6 +8,7 @@
 import type { ExtensionAPI, ProviderModelConfig } from "@earendil-works/pi-coding-agent";
 import type { ApiClient } from "./api.ts";
 import { asRecord, asString } from "./pause.ts";
+import { safeLine } from "./safe-text.ts";
 
 /** Pi does not export its chat model type by name. */
 export type ChatModelConfig = Extract<ProviderModelConfig, { maxTokens: number }>;
@@ -93,7 +94,7 @@ export function toPiModel(id: string, name: string, baseUrl: string, items: Cata
   return {
     type: "chat",
     id,
-    name: asString(row?.display_name) ?? name,
+    name: safeLine(row?.display_name, 120) || safeLine(name, 120) || id,
     baseUrl,
     ...thinkingOf(row),
     input: row?.supports_vision === true ? ["text", "image"] : ["text"],

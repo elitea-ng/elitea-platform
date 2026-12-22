@@ -12,7 +12,7 @@ import { readStoredCredential } from "@earendil-works/pi-coding-agent";
 import { ApiClient, ApiError, errorText } from "./api.ts";
 import { revokeToken } from "./auth.ts";
 import { fetchDiscovery } from "./discovery.ts";
-import { readEliteaConfig } from "./extension.ts";
+import { readEliteaConfig, noDeployment } from "./extension.ts";
 import { safeLine } from "./safe-text.ts";
 
 interface DeviceRow {
@@ -43,7 +43,7 @@ export function formatDevices(devices: DeviceRow[]): string {
 export function registerAccount(pi: ExtensionAPI, getAgentDir: () => string): void {
   const clientFor = async (ctx: ExtensionContext): Promise<ApiClient> => {
     const config = await readEliteaConfig(getAgentDir());
-    if (!config.origin) throw new ApiError("unauthenticated", "No Elitea deployment is configured. Set ELITEA_ORIGIN or add the elitea provider to ~/.pi/agent/models.json.");
+    if (!config.origin) throw new ApiError("unauthenticated", noDeployment());
     return new ApiClient(config.origin, async () => (await ctx.modelRegistry.getApiKeyForProvider("elitea")) ?? null);
   };
 

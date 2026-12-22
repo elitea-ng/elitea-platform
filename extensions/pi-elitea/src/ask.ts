@@ -9,7 +9,7 @@
 import { randomUUID } from "node:crypto";
 import { ApiError, sleepFor, type ApiClient } from "./api.ts";
 import { asRecord, asString } from "./pause.ts";
-import { safeLine, safeText } from "./safe-text.ts";
+import { plainId, safeLine, safeText } from "./safe-text.ts";
 import type { TurnRef } from "./transcript.ts";
 import type { TurnOutcome } from "./turn.ts";
 
@@ -96,12 +96,14 @@ export async function createConversation(
     },
     { signal: input.signal, stepMs: input.stepMs ?? 1_000 },
   );
-  if (typeof created?.uuid !== "string" || created.uuid === "") throw new ApiError("server", "The new conversation has no uuid");
+  const uuid = plainId(created?.uuid);
+  const id = plainId(created?.id);
+  if (uuid === null) throw new ApiError("server", "The new conversation has no uuid");
   const participant = agentParticipant(created.participants, input.agentId);
   if (participant === null) {
     throw new ApiError("not-found", `Agent #${input.agentId} is not in the new conversation. Check the id with elitea_list_agents or elitea_list_pipelines.`);
   }
-  return { uuid: created.uuid, ...(typeof created.id === "string" ? { id: created.id } : {}), participantId: participant.id, agent: participant.agent };
+  return { uuid, ...(id ? { id } : {}), participantId: participant.id, agent: participant.agent };
 }
 
 /** Send the question; the same `questionId` and body always name the same run. */
@@ -126,15 +128,16 @@ export async function sendQuestion(
     conversationUuid: input.conversation.uuid,
     ...(input.conversation.id ? { conversationId: input.conversation.id } : {}),
     agent: input.conversation.agent,
+    about: safeLine(input.question, 160),
     ...startedIds(started),
   };
 }
 
 /** `execution_id` and `response_message_id` of a ChatExecutionStarted answer (send and continue). */
 export function startedIds(started: Record<string, unknown> | undefined): { messageId: string; executionId: string } {
-  const executionId = started?.execution_id;
-  const messageId = started?.response_message_id;
-  if (typeof executionId !== "string" || executionId === "" || typeof messageId !== "string" || messageId === "") {
+  const executionId = plainId(started?.execution_id);
+  const messageId = plainId(started?.response_message_id);
+  if (executionId === null || messageId === null) {
     throw new ApiError("server", "The server started no run");
   }
   return { executionId, messageId };
@@ -187,6 +190,7 @@ export function describeOutcome(outcome: TurnOutcome, origin: string): { text: s
   switch (outcome.state) {
     case "answered":
       lines.push(answer === "" ? "The agent finished without an answer text." : answer);
+      if (outcome.incomplete) lines.push(`\nThis is not the whole answer. Read it with: ${resumeHint}`);
       if (outcome.outputLimit) lines.push(`\nThe answer stopped at the model's output limit. Continue it in the web app: ${link}`);
       break;
     case "failed":

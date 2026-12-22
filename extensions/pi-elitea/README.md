@@ -86,8 +86,9 @@ An agent run can stop for a person: an approval, a question, a review step, an M
 - "Decide later" is selected first, and Esc means the same. The run keeps waiting; nothing is approved.
 - No dialog has a time limit. The wait time of `elitea_ask` stands still while a dialog is open.
 - A session without dialogs (print and JSON mode) decides nothing. The result links to the run in the web app.
-- A request that is too long to show, or that has no arguments, cannot be approved from Pi.
-- The extension reads the request again before it sends the decision, so a decision never goes to another request.
+- A request that does not fit the dialog (8,000 characters or 60 rows for each text), that has no arguments, or that has no id cannot be approved from Pi.
+- Each dialog names the question, the answer id, the conversation and the project, so you can see which run it is about.
+- The extension reads the request again before it sends the decision, and sends the id of the request that you saw. The server refuses the decision when another request waits by then.
 - You sign in to an MCP server on the run's card in the web app. Pi can skip the sign-in, but never sees a token of it.
 - A wait for CI needs nobody. Pi reports the pull request, the checks and the time limit.
 
@@ -102,7 +103,7 @@ An agent run can stop for a person: an approval, a question, a review step, an M
 
 The Pi session file is the store. `elitea_run` writes an entry before its first request, with the UUID that both start requests carry. After a restart the extension repeats the same requests, and the server answers with the same run. A message counts as delivered when the session has it, so it is not repeated.
 
-The messages never start or interrupt a turn. Pi follows at most 4 runs, each for at most 12 hours. A running run uses the event stream. A parked run holds no stream: one shared timer reads its answer after 5 s, then with growing steps up to 60 s. The same timer reads the count of unread notifications every 60 s. Nothing is read after a sign-out, or for a run of another project.
+The messages never start or interrupt a turn. Pi follows at most 4 runs, each for at most 12 hours. A running run uses the event stream. A parked run holds no stream: one shared timer reads its answer after 5 s, then with growing steps up to 60 s. The same timer reads the count of unread notifications every 60 s. Nothing is read after a sign-out, or for a run of another project. If Pi stops to follow a run for another reason, a message says so once, with the web link; `/elitea-runs check` tries again.
 
 ## Models
 

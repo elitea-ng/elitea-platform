@@ -11,7 +11,7 @@ import { Type } from "typebox";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { ApiClient, ApiError, boundedText, errorText } from "./api.ts";
 import { ProjectResolver, type ProjectInfo } from "./projects.ts";
-import { CLIENT_VERSION, readEliteaConfig } from "./extension.ts";
+import { CLIENT_VERSION, readEliteaConfig, noDeployment } from "./extension.ts";
 import { CLIENT_ID } from "./auth.ts";
 import { fetchDiscovery, versionProblem } from "./discovery.ts";
 import type { Deps } from "./turn.ts";
@@ -27,7 +27,7 @@ interface Context {
 async function build(pi: ExtensionAPI, getAgentDir: () => string, ctx?: ExtensionContext): Promise<Context> {
   const config = await readEliteaConfig(getAgentDir());
   if (!config.origin) {
-    throw new ApiError("unauthenticated", "No Elitea deployment is configured. Set ELITEA_ORIGIN or add the elitea provider to ~/.pi/agent/models.json.");
+    throw new ApiError("unauthenticated", noDeployment());
   }
   const origin = config.origin;
   const getToken = async (): Promise<string | null> => {
@@ -336,7 +336,7 @@ export function registerTools(pi: ExtensionAPI, getAgentDir: () => string): Elit
       try {
         const config = await readEliteaConfig(getAgentDir());
         if (!config.origin) {
-          ctx.ui.notify("No Elitea deployment is configured. Set ELITEA_ORIGIN or add the elitea provider to ~/.pi/agent/models.json.", "warning");
+          ctx.ui.notify(noDeployment(), "warning");
           return;
         }
         const { getToken } = await build(pi, getAgentDir, ctx as never);

@@ -6,7 +6,8 @@
  * stream and `metadata.is_error` is present.
  */
 import type { ApiClient } from "./api.ts";
-import { asRecord, asString, parsePause, type Pause } from "./pause.ts";
+import { asRecord, parsePause, type Pause } from "./pause.ts";
+import { plainId } from "./safe-text.ts";
 
 /** One running (or finished) answer of a conversation. */
 export interface TurnRef {
@@ -16,6 +17,8 @@ export interface TurnRef {
   conversationId?: string;
   /** What the person knows the asked agent by. */
   agent?: string;
+  /** What was asked, or the conversation's name: it tells the person which run a dialog is about. */
+  about?: string;
   /** The answer's id: `response_message_id`, the row's `uid` in the transcript. */
   messageId: string;
   /** The execution that writes the answer now; a continued run gets a new one. */
@@ -36,7 +39,7 @@ const MAX_PAGES = 4;
 export function answerStateOf(row: Record<string, unknown>): AnswerState {
   const metadata = asRecord(row.metadata) ?? {};
   const text = typeof row.content === "string" ? row.content : "";
-  if (row.is_streaming === true) return { state: "running", executionId: asString(row.task_id) };
+  if (row.is_streaming === true) return { state: "running", executionId: plainId(row.task_id) };
   const pause = parsePause(metadata);
   if (pause) return { state: "paused", pause, text };
   if (typeof metadata.is_error !== "boolean") return { state: "running", executionId: null };

@@ -26,16 +26,26 @@ export function registerRunTool(pi: ExtensionAPI, runs: Runs): void {
           signal: signal ?? ctx.signal,
         });
         const id = shortId(record.key);
-        const resumeHint = `elitea_ask_resume conversationId=${record.ref?.conversationUuid} answerId=${record.ref?.messageId}`;
+        if (!record.ref) {
+          // Not an error result: a model repeats a call that failed, and that would start a second run.
+          const next = ctx.hasUI === false
+            ? "Look for it in the web app."
+            : "Pi repeats the same request at the next turn, and the server runs it once.";
+          return {
+            content: [{ type: "text" as const, text: `The server did not answer, so it is not known if run ${id} started. Do not start it again. ${next}` }],
+            details: { state: "unknown", runId: id, projectId: record.projectId } as Record<string, unknown>,
+          };
+        }
+        const resumeHint = `elitea_ask_resume conversationId=${record.ref.conversationUuid} answerId=${record.ref.messageId}`;
         // A print or json session ends with this turn, before a longer run does.
         const later = ctx.hasUI === false
           ? `This Pi session can end before the run. The run goes on; read its answer with: ${resumeHint}`
           : `A message arrives here when it ends or needs you. See it with /elitea-runs, stop it with /elitea-runs stop ${id}.`;
         return {
-          content: [{ type: "text" as const, text: `Run ${id} started (execution ${record.ref?.executionId}). ${later}` }],
+          content: [{ type: "text" as const, text: `Run ${id} started (execution ${record.ref.executionId}). ${later}` }],
           details: {
-            state: "running", runId: id, executionId: record.ref?.executionId, conversationId: record.ref?.conversationUuid,
-            answerId: record.ref?.messageId, projectId: record.projectId, resumeHint,
+            state: "running", runId: id, executionId: record.ref.executionId, conversationId: record.ref.conversationUuid,
+            answerId: record.ref.messageId, projectId: record.projectId, resumeHint,
           } as Record<string, unknown>,
         };
       } catch (error) {

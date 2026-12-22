@@ -73,14 +73,14 @@ test("reject and comment: the decision is sent, with the comment the agent reads
   });
 });
 
-test("edit: a pipeline review sends the edited value in the root form", async () => {
+test("edit: a pipeline review sends the edited value under the id of the request that was shown", async () => {
   await scene({ frames: [captured("rust", "hitl_interrupt")] }, async (h, elitea) => {
     h.answers.push("Edit the value, then continue", "Better text");
     await ask(h);
     const { body } = elitea.continued[0];
-    assert.equal(body.hitl_action, "edit");
-    assert.equal(body.hitl_value, "Better text");
-    assert.equal(body.hitl_decisions, undefined);
+    // With the id Main refuses it when another request waits by then; `hitl_action` alone answers any request.
+    assert.deepEqual(body.hitl_decisions, [{ interrupt_id: "hitl_g1:Nlk3CWHTb-6EP_u82zbXYRxxMT0C8duRRCC4vS8l6PI", action: "edit", value: "Better text" }]);
+    assert.equal(body.hitl_action, undefined);
   });
 });
 
@@ -140,6 +140,72 @@ test("arguments that do not fit the dialog, or that are missing, cannot be appro
       assert.ok(h.dialogs[0].title.includes(`${elitea.origin}/app/7/chat/311`));
     });
   }
+});
+
+test("a text with too many rows cannot be approved from Pi, and the facts stay next to the choices", async () => {
+  const cases: Array<(i: Record<string, unknown>) => void> = [
+    (i) => { i.message = "a\n".repeat(3_900); },
+    (i) => { i.policy_message = "p\n".repeat(100); },
+    (i) => { i.tool_args = { list: Array.from({ length: 100 }, (_, n) => n) }; },
+    // Each of these characters takes eight on the screen.
+    (i) => { i.message = "\u200b".repeat(1_500); },
+  ];
+  for (const change of cases) {
+    await scene(toolPause(change), async (h) => {
+      h.answers.push(undefined);
+      await ask(h);
+      assert.deepEqual(h.dialogs[0].options, [LATER, "Reject", "Reject with a comment"]);
+      assert.ok(h.dialogs[0].title.split("\n").length < 100, "the dialog is bounded");
+      assert.match(h.dialogs[0].title, /^Tool: +delete_branch$/m);
+    });
+  }
+});
+
+test("requests that cannot be told apart are not shown as one: no dialog, nothing sent", async () => {
+  const withInterrupts = (change: (list: Array<Record<string, unknown>>) => void): Run => {
+    const frame = captured("rust", "sensitive_hitl_interrupt");
+    const metadata = frame.response_metadata as { hitl_interrupts: Array<Record<string, unknown>> };
+    change(metadata.hitl_interrupts);
+    return { frames: [frame] };
+  };
+  for (const run of [
+    withInterrupts((list) => { delete list[0].interrupt_id; }),
+    withInterrupts((list) => { list.push({ ...list[0], tool_args: { branch: "main" } }); }),
+  ]) {
+    await scene(run, async (h, elitea) => {
+      const result = await ask(h);
+      assert.equal(h.dialogs.length, 0);
+      assert.equal(elitea.continued.length, 0);
+      assert.equal(result.details.state, "parked");
+      assert.ok(result.content[0].text.includes(`${elitea.origin}/app/7/chat/311`));
+    });
+  }
+});
+
+test("every dialog names its run; a resume by id shows the agent and the conversation", async () => {
+  await scene(toolPause(), async (h) => {
+    h.answers.push(undefined, undefined);
+    await ask(h, { question: "Clean up the old branches" });
+    assert.match(h.dialogs[0].title, /^Asked: +Clean up the old branches$/m);
+    assert.match(h.dialogs[0].title, new RegExp(`^Run: +answer ${ANSWER} in conversation #311$`, "m"));
+    await h.call("elitea_ask_resume", { conversationId: CONVERSATION, answerId: ANSWER });
+    assert.match(h.dialogs[1].title, /^Agent: +Release helper \(#5\)$/m);
+    assert.match(h.dialogs[1].title, /^Asked: +\S/m);
+    assert.match(h.dialogs[1].title, /^Run: +answer /m);
+  });
+});
+
+test("the editor gets no raw control characters, and the arguments keep their value", async () => {
+  const branch = "a\u009b2Jb\u202ec\u{e0041}";
+  await scene(toolPause((i) => { i.available_actions = ["approve", "edit"]; i.tool_args = { branch }; }), async (h, elitea) => {
+    h.answers.push("Edit the arguments, then run", (dialog) => {
+      assert.doesNotMatch(dialog.prefill ?? "", /[\u009b\u202e]|\u{e0041}/u);
+      return dialog.prefill;
+    });
+    await ask(h);
+    const [decision] = elitea.continued[0].body.hitl_decisions as Array<{ value: string }>;
+    assert.deepEqual(JSON.parse(decision.value), { branch });
+  });
 });
 
 test("a choice that was not offered is no decision (an RPC client can send any text)", async () => {

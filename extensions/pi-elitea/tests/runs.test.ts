@@ -20,18 +20,22 @@ async function scene(run: Run, body: (s: Scene) => Promise<void>) {
   const opened: FakePi[] = [];
   try {
     await withAgentDir(elitea.origin, async (dir) => {
-      await body({
-        elitea,
-        async open(entries, options = {}) {
-          const h = makePi({ entries, ...options });
-          const session = registerTools(h.pi, () => dir);
-          registerRunTool(h.pi, registerRuns(h.pi, session, new DialogQueue(), { pollMs: 10, maxPollMs: 40, notifyMs: 20 }));
-          opened.push(h);
-          await h.emit("session_start");
-          return h;
-        },
-      });
-      for (const h of opened) await h.emit("session_shutdown");
+      try {
+        await body({
+          elitea,
+          async open(entries, options = {}) {
+            const h = makePi({ entries, ...options });
+            const session = registerTools(h.pi, () => dir);
+            registerRunTool(h.pi, registerRuns(h.pi, session, new DialogQueue(), { pollMs: 10, maxPollMs: 40, notifyMs: 20 }));
+            opened.push(h);
+            await h.emit("session_start");
+            return h;
+          },
+        });
+      } finally {
+        // Also after a failed assertion: a follower that is still open would keep the process alive.
+        for (const h of opened) await h.emit("session_shutdown");
+      }
     });
   } finally {
     await elitea.close();
@@ -123,7 +127,9 @@ test("restart during the start: the same request is repeated and the server runs
       return true;
     };
     const result = await start(first);
-    assert.equal(result.isError, true);
+    // A model repeats a call that failed; that would start a second run.
+    assert.equal(result.isError, undefined);
+    assert.equal(result.details.state, "unknown");
     assert.match(result.content[0].text, /Do not start it again/);
     await first.emit("session_shutdown");
     const second = await open(structuredClone(first.entries));
@@ -182,6 +188,85 @@ test("needs you: one message per request, no dialog by itself; the decision goes
     await until(() => finals(h).length === 1, "the final message");
     assert.match(finals(h)[0].message.content, /done/);
     assert.equal(elitea.continued.length, 1);
+  });
+});
+
+test("decide: a decision that was not sent, or whose answer is lost, is not reported as sent", async () => {
+  await scene(paused(), async ({ elitea, open }) => {
+    const h = await open([]);
+    const { details } = await start(h);
+    await until(() => h.sent.length === 1, "the needs-you message");
+    elitea.intercept = (req, res) => {
+      if (!req.url.includes("/continue_predict/")) return false;
+      json(res, 502, { error: "bad gateway" });
+      return true;
+    };
+    h.answers.push("Reject");
+    assert.match(await h.run("elitea-runs", `decide ${details.runId}`), /not known if it took your decision/);
+    elitea.intercept = undefined;
+    h.answers.push(() => {
+      const other = captured("rust", "sensitive_hitl_interrupt").response_metadata as { hitl_interrupts: Array<Record<string, unknown>> };
+      other.hitl_interrupts[0].interrupt_id = "hitl_e1:another";
+      elitea.rows.set(ANSWER, { metadata: other });
+      return "Approve once";
+    });
+    assert.match(await h.run("elitea-runs", `decide ${details.runId}`), /was NOT sent/);
+    assert.equal(elitea.continued.length, 0);
+  });
+});
+
+test("a run that Pi stops to follow is reported once, with the web link", async () => {
+  await scene(paused(), async ({ elitea, open }) => {
+    elitea.intercept = (req, res) => {
+      if (!req.url.includes("/messages/") || req.method !== "GET") return false;
+      json(res, 403, { error: "forbidden" });
+      return true;
+    };
+    const h = await open([]);
+    await start(h);
+    const gone = () => h.sent.filter((s) => s.message.details.phase === "not followed");
+    await until(() => gone().length === 1, "the message");
+    assert.match(gone()[0].message.content, /did not fail/);
+    assert.ok(gone()[0].message.content.includes("/app/7/chat/311"));
+    await h.emit("agent_start");
+    await h.run("elitea-runs", "check");
+    await quiet();
+    assert.equal(gone().length, 1);
+    // A later try still finds the result.
+    elitea.intercept = undefined;
+    elitea.rows.set(ANSWER, { content: "readable again", metadata: { is_error: false } });
+    await h.run("elitea-runs", "check");
+    await until(() => finals(h).length === 1, "the final message");
+  });
+});
+
+test("a run whose events Pi may not read is reported, not dropped", async () => {
+  await scene({ frames: [] }, async ({ elitea, open }) => {
+    elitea.intercept = (req, res) => {
+      if (!req.url.endsWith("/events")) return false;
+      json(res, 403, { error: "forbidden" });
+      return true;
+    };
+    const h = await open([]);
+    await start(h);
+    await until(() => h.sent.length === 1, "the message");
+    assert.equal(h.sent[0].message.details.phase, "not followed");
+  });
+});
+
+test("needs you: cards that Pi may not read still call the person", async () => {
+  await scene({ frames: [node("agent_hitl_interrupt", "Parallel branches paused.", { fanout_parked_v1: { pending: [] }, thread_id: "t" })] }, async ({ elitea, open }) => {
+    elitea.intercept = (req, res) => {
+      if (!req.url.endsWith("/interrupts")) return false;
+      json(res, 403, { error: "forbidden" });
+      return true;
+    };
+    const h = await open([]);
+    await start(h);
+    await until(() => h.sent.length === 1, "the needs-you message");
+    assert.match(h.sent[0].message.content, /needs you\. Pi cannot read what it waits for/);
+    await quiet();
+    assert.equal(h.sent.length, 1);
   });
 });
 

@@ -30,7 +30,42 @@ export function safeLine(value: unknown, maxChars = 200): string {
   return line;
 }
 
+/** Has no character that `safeText` would escape. */
+export function isSafe(value: string): boolean {
+  return !/[\n\t]/.test(value) && value.replace(UNSAFE, "") === value;
+}
+
+/** An id that a server gives and Pi prints or puts in an address; null for anything that is not a plain id. */
+export function plainId(value: unknown): string | null {
+  return typeof value === "string" && /^[\w.:-]{1,200}$/.test(value) ? value : null;
+}
+
+/** JSON text for an editor: unsafe characters become JSON escapes, so the value stays the same. */
+export function safeJson(json: string): string {
+  return json.replace(UNSAFE, (char) => [...Array(char.length).keys()].map((i) => `\\u${char.charCodeAt(i).toString(16).padStart(4, "0")}`).join(""));
+}
+
+/** Screen rows of a dialog's quoted text, on a terminal of 100 columns. */
+export function rowsOf(value: string): number {
+  return safeText(value, value.length).split("\n").reduce((rows, line) => rows + Math.max(Math.ceil(line.length / 96), 1), 0);
+}
+
+/** The first `maxRows` rows of `text`, and how many characters are missing. */
+function firstRows(text: string, maxRows: number): string {
+  const lines = text.split("\n");
+  let rows = 0;
+  for (const [i, line] of lines.entries()) {
+    const room = maxRows - rows;
+    rows += Math.max(Math.ceil(line.length / 96), 1);
+    if (rows > maxRows) {
+      const kept = [...lines.slice(0, i), ...(room > 0 ? [line.slice(0, room * 96)] : [])].join("\n");
+      return `${kept}\n… (${text.length - kept.length} more characters)`;
+    }
+  }
+  return text;
+}
+
 /** Untrusted prose, each line marked, so that it cannot imitate the extension's own lines in a dialog. */
-export function quoted(value: unknown, maxChars = 2_000): string {
-  return safeText(value, maxChars).split("\n").map((line) => `  | ${line}`).join("\n");
+export function quoted(value: unknown, maxChars = 2_000, maxRows = 60): string {
+  return firstRows(safeText(value, maxChars), maxRows).split("\n").map((line) => `  | ${line}`).join("\n");
 }

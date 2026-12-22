@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { ApiClient } from "../src/api.ts";
-import { createConversation, describeOutcome, newQuestionId, sendQuestion, webLink } from "../src/ask.ts";
+import { MAX_ANSWER_CHARS, createConversation, describeOutcome, newQuestionId, sendQuestion, startedIds, webLink } from "../src/ask.ts";
 import { followTurn, type FollowOptions } from "../src/turn.ts";
 import {
   AGENT, ANSWER, CONVERSATION, PARTICIPANT, PROJECT, TOKEN, capturedStream, captured, chunk, failed, finished, node, startElitea, type FakeElitea, type Run,
@@ -156,6 +156,30 @@ test("ask: a lost connection resumes after the last cursor and loses no text", a
     assert.equal(reads[1].headers["last-event-id"], "102");
     assert.equal(elitea.sent.length, 1);
   });
+});
+
+test("ask: a streamed answer over the limit is read whole from the transcript, or says that it is cut", async () => {
+  const long = "x".repeat(50_000);
+  await withElitea({ frames: finished(long) }, async (elitea) => {
+    // The row is final when the stream ends.
+    elitea.intercept = (req) => { if (req.url.endsWith("/events")) elitea.rows.set(ANSWER, { content: long, metadata: { is_error: false } }); return false; };
+    const outcome = await ask(elitea, { maxChars: MAX_ANSWER_CHARS });
+    assert.equal(outcome.text.length, long.length);
+    assert.match(describeOutcome(outcome, elitea.origin).text, /10000 more characters/);
+  });
+  await withElitea({ frames: finished(long) }, async (elitea) => {
+    elitea.intercept = (req, res) => {
+      if (req.method !== "GET" || !req.url.includes("/messages/")) return false;
+      res.writeHead(403).end();
+      return true;
+    };
+    assert.match(describeOutcome(await ask(elitea, { maxChars: MAX_ANSWER_CHARS }), elitea.origin).text, /This is not the whole answer/);
+  });
+});
+
+test("ask: ids that are not plain ids start no run and reach no terminal", () => {
+  assert.throws(() => startedIds({ execution_id: "exec-1", response_message_id: "x\u001b]0;t" }), /started no run/);
+  assert.deepEqual(startedIds({ execution_id: "exec-1", response_message_id: ANSWER }), { executionId: "exec-1", messageId: ANSWER });
 });
 
 test("ask: many short connections that each bring a frame are not a lost connection", async () => {

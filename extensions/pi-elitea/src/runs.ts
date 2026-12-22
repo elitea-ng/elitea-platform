@@ -129,6 +129,7 @@ export class Runs {
 
   // ---- Start -------------------------------------------------------------------
 
+  /** Start a run. A record without `ref`: the server did not answer, so it is not known if the run started. */
   async start(ctx: ExtensionContext, input: { agentId: number; question: string; conversationId?: string; signal?: AbortSignal }): Promise<RunRecord> {
     const deps = await this.session.deps(ctx);
     const project = await this.session.project(ctx, input.signal);
@@ -158,7 +159,7 @@ export class Runs {
       if (this.isUnknown(error)) {
         this.stopped.set(record.key, { why: "the server did not answer the start", retry: true });
         this.footer(ctx);
-        throw new ApiError("transport", `The server did not answer, so it is not known if run ${shortId(record.key)} started. Do not start it again: Pi repeats the same request at the next turn, and the server runs it once`);
+        return record;
       }
       this.save({ ...record, phase: "refused" });
       this.footer(ctx);
@@ -205,7 +206,7 @@ export class Runs {
       if (!fresh) known = await readAnswer(deps.client, ref, signal).catch((error: unknown) => this.orRetry(error)) ?? undefined;
       while (!signal.aborted) {
         if (Date.now() >= until) {
-          this.stopped.set(record.key, { why: TOO_OLD, retry: false });
+          this.giveUp(ctx, deps, { ...record, ref }, TOO_OLD);
           return;
         }
         const outcome = await followTurn(deps, ref, { timeoutMs: until - Date.now(), signal, maxChars: MAX_MESSAGE_CHARS * 2, known });
@@ -220,7 +221,9 @@ export class Runs {
         if (outcome.state === "running") {
           if (outcome.ended === "refused") {
             if (outcome.signedOut) this.refusedToken = await deps.getToken();
-            this.stopped.set(record.key, { why: outcome.reason ?? "the server refused the request", retry: outcome.signedOut === true });
+            const why = outcome.reason ?? "the server refused the request";
+            if (outcome.signedOut) this.stopped.set(record.key, { why, retry: true });
+            else this.giveUp(ctx, deps, { ...record, ref }, why);
             return;
           }
           // The connection does not come back: ask for the answer's row, with growing steps.
@@ -236,11 +239,20 @@ export class Runs {
       if (signal.aborted) return;
       const signedOut = error instanceof ApiError && error.kind === "unauthenticated";
       if (signedOut) this.refusedToken = await deps.getToken();
-      this.stopped.set(record.key, { why: errorText(error), retry: signedOut });
+      if (signedOut) this.stopped.set(record.key, { why: errorText(error), retry: true });
+      else this.giveUp(ctx, deps, { ...record, ref }, errorText(error));
     } finally {
       this.close(record.key, run);
       if (!this.closed) this.footer(ctx);
     }
+  }
+
+  /** Pi stops to follow a run that can still work or wait. The person is told once; `/elitea-runs check` tries again. */
+  private giveUp(ctx: ExtensionContext, deps: Deps, record: RunRecord, why: string): void {
+    this.stopped.set(record.key, { why, retry: false });
+    const ref = record.ref as TurnRef;
+    this.deliver(ctx, record, "not followed", `Pi does not follow Elitea run ${shortId(record.key)} (${ref.agent ?? `agent #${record.agentId}`}) any more: ${safeText(why, 500)}`,
+      `The run did not fail; it can still work or wait for you. See it in the web app: ${webLink(deps.origin, ref)}\nTry again with /elitea-runs check.`);
   }
 
   private steps() {
@@ -260,7 +272,13 @@ export class Runs {
     let pause = first;
     const look = async () => {
       if (pause.kind === "cards") {
-        const cards = await openCards(deps, ref, run.controller.signal);
+        const cards = await openCards(deps, ref, run.controller.signal).catch((error: unknown) => {
+          // Pi may not read the requests, but the run waits: the person must know.
+          if (error instanceof ApiError && (error.kind === "permission" || error.kind === "not-found")) {
+            return { person: true, key: "cards", facts: `Pi cannot read what it waits for: ${errorText(error)}.` };
+          }
+          throw error;
+        });
         if (!cards.person) {
           run.state = "waiting";
           run.note = cards.facts;
@@ -376,7 +394,7 @@ export class Runs {
     if (state && state.state !== "running" && state.state !== "paused") {
       this.finish(ctx, record, await followTurn(deps, ref, { timeoutMs: 1_000, known: state }), deps.origin);
     } else {
-      this.stopped.set(record.key, { why: TOO_OLD, retry: false });
+      this.giveUp(ctx, deps, record, TOO_OLD);
     }
   }
 
@@ -473,7 +491,13 @@ export class Runs {
     const next = decision.type === "continued" ? { ...record, ref: { ...ref, executionId: decision.executionId, messageId: decision.messageId } } : record;
     if (next !== record) this.save(next);
     if (this.active.size < MAX_ACTIVE_RUNS) void this.follow(ctx, deps, next, this.open(next), false);
-    return "The decision is sent. The run goes on.";
+    if (decision.type === "continued") return "The decision is sent. The run goes on.";
+    return {
+      sent: "The decision is sent. The run goes on.",
+      not_sent: "Your decision was NOT sent: the request changed, or somebody answered it. Pi looks at the run again.",
+      unknown: "The server did not answer, so it is not known if it took your decision. Look with /elitea-runs: if the run still needs you, decide again.",
+      look: "Pi looks at the run again.",
+    }[decision.why];
   }
 
   async stop(ctx: ExtensionContext, record: RunRecord): Promise<string> {

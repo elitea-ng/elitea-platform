@@ -14,7 +14,7 @@ import { ApiError, errorText, type ApiClient } from "./api.ts";
 import { agentParticipant, createConversation, newQuestionId, sendQuestion, webLink, type ConversationRef } from "./ask.ts";
 import { canAsk } from "./decide.ts";
 import { asRecord, asString } from "./pause.ts";
-import { safeLine, safeText } from "./safe-text.ts";
+import { plainId, safeLine, safeText } from "./safe-text.ts";
 import type { EliteaSession } from "./tools.ts";
 import type { TurnRef } from "./transcript.ts";
 import type { Deps } from "./turn.ts";
@@ -60,7 +60,7 @@ interface AgentRow {
   conversation: ConversationRef;
 }
 
-interface Conversation {
+export interface Conversation {
   uuid: string;
   id: string;
   name: string;
@@ -70,11 +70,12 @@ interface Conversation {
 /** One conversation of `projectId`, with its agents. The server refuses one of another project. */
 export async function readConversation(client: ApiClient, projectId: number, id: string, signal?: AbortSignal): Promise<Conversation> {
   const detail = await client.get<Record<string, unknown>>(`/elitea_core/conversation/prompt_lib/${projectId}/${encodeURIComponent(id)}`, { signal });
-  if (typeof detail?.uuid !== "string" || String(detail.project_id) !== String(projectId)) {
+  const uuid = plainId(detail?.uuid);
+  if (uuid === null || String(detail.project_id) !== String(projectId)) {
     throw new ApiError("not-found", `Conversation ${safeLine(id, 60)} is not in this project`);
   }
-  const { uuid } = detail;
-  const numeric = String(detail.id);
+  // The numeric id is for people; a server that sends something else gets the uuid.
+  const numeric = plainId(String(detail.id)) ?? uuid;
   const agents: AgentRow[] = [];
   for (const raw of Array.isArray(detail.participants) ? detail.participants : []) {
     const row = asRecord(raw);
