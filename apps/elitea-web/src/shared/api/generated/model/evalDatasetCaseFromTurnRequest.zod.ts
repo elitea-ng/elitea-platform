@@ -42,8 +42,16 @@
  */
 import * as zod from "zod";
 
+export const evalDatasetCaseFromTurnRequestConfirmPrivateCopyDefault = false;
+
 export const EvalDatasetCaseFromTurnRequest = zod.object({
   message_id: zod.uuid(),
+  confirm_private_copy: zod
+    .boolean()
+    .default(evalDatasetCaseFromTurnRequestConfirmPrivateCopyDefault)
+    .describe(
+      "Required as true when the chat is private. Without it the copy is refused with 400.",
+    ),
 });
 
 export type EvalDatasetCaseFromTurnRequest = zod.input<

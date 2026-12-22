@@ -2608,7 +2608,8 @@ export const getAddEvalDatasetCaseFromTurnUrl = (
  *
  * The case is a COPY that everyone who may read the project's datasets can
  * read, also when the chat is private. A client must say so before it
- * sends this request.
+ * sends this request. For a private chat the request must also carry
+ * `confirm_private_copy: true`.
  *
  * Requires `models.applications.evaluation.dataset.update` and
  * `models.chat.messages.list`.

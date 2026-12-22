@@ -166,8 +166,13 @@ func TestCaseTurnCopyFollowsTheChatAsItIsNow(t *testing.T) {
 	}
 	expectCases(2)
 
-	if _, err := pool.Exec(context.Background(), `DELETE FROM p_1.chat_message_group WHERE uuid = $1::uuid`, message); err != nil {
-		t.Fatal(err)
+	for _, statement := range []string{
+		`DELETE FROM p_1.chat_message_items WHERE message_group_id = (SELECT id FROM p_1.chat_message_group WHERE uuid = $1::uuid)`,
+		`DELETE FROM p_1.chat_message_group WHERE uuid = $1::uuid`,
+	} {
+		if _, err := pool.Exec(context.Background(), statement, message); err != nil {
+			t.Fatal(err)
+		}
 	}
 	if response := promote(t, router, "42", dataset.ID, message); response.Code != http.StatusNotFound {
 		t.Errorf("a deleted answer answered %d, want 404", response.Code)

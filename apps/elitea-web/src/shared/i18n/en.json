@@ -10094,5 +10094,6 @@
   "features.agentEvaluation.turns.search": "Search chats and answers",
   "features.agentEvaluation.turns.select": "Select one answer",
   "features.agentEvaluation.turns.title": "Add a case from chats & runs",
-  "features.agentEvaluation.turns.unnamed": "Unnamed chat"
+  "features.agentEvaluation.turns.unnamed": "Unnamed chat",
+  "features.agentEvaluation.turns.confirmPrivate": "This chat is private. Copy it for everyone who can read the datasets of this project."
 }
