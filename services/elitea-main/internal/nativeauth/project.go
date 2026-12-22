@@ -23,12 +23,16 @@ var ErrProjectAccessLost = fmt.Errorf("%w: the person has no access to the proje
 
 // projectRoles reads the person's roles in the project now, by name. An
 // empty answer is no access: not a member, or the project is suspended, not
-// created or gone.
+// created or gone. A role counts only when it belongs to the project of the
+// assignment, as in the platform's own membership read. A membership that an
+// active elevation gives is NOT counted: it is time-bound and a person under
+// elevation is not a person an MCP client may act for, so it fails closed.
 func projectRoles(ctx context.Context, q Querier, projectID, userID int64) ([]string, error) {
 	rows, err := q.Query(ctx, `
 		SELECT DISTINCT role.name
 		FROM public.auth_core__project_user_role AS assignment
-		JOIN public.auth_core__project_role AS role ON role.id = assignment.role_id
+		JOIN public.auth_core__project_role AS role
+		  ON role.id = assignment.role_id AND role.project_id = assignment.project_id
 		JOIN centry.project AS project ON project.id = assignment.project_id
 		WHERE assignment.project_id = $1 AND assignment.user_id = $2
 		  AND project.suspended IS FALSE AND project.create_success IS TRUE

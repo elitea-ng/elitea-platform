@@ -203,6 +203,28 @@ func TestAnAgentClientSignsInThroughTheConsentPage(t *testing.T) {
 	}
 }
 
+// The authorization endpoint stores the canonical form of the resource, so a
+// client that writes it with a trailing slash or another case of the host
+// signs in for the same resource and exchanges its code with either spelling.
+func TestTheAuthorizationEndpointStoresTheCanonicalResource(t *testing.T) {
+	f := newConsentFixture(t)
+	read := adminaccess.AgentScopeName(adminaccess.AreaPeopleAccess, adminaccess.ScopeRead)
+	for _, spelling := range []string{agentResource + "/", "HTTPS://ELITEA.example.test/mcp/admin", "https://elitea.example.test:443/mcp/admin/"} {
+		c := f.open(map[string]string{"resource": spelling})
+		if c.page.Code != http.StatusOK || !strings.Contains(c.page.Body.String(), agentResource) {
+			t.Fatalf("%q: the page = %d %s", spelling, c.page.Code, c.page.Body.String())
+		}
+		allowed := redirectValues(t, f.answer(c, "allow", "My laptop", read), agentRedirect)
+		status, grant := f.agentToken(map[string]string{"grant_type": "authorization_code", "code": allowed.Get("code"), "resource": spelling})
+		if status != http.StatusOK {
+			t.Fatalf("%q = %d %+v", spelling, status, grant)
+		}
+		if got := f.sessionRow(grant.DeviceID).resource; got != agentResource {
+			t.Errorf("%q: the session stores %q, want %q", spelling, got, agentResource)
+		}
+	}
+}
+
 func TestAnAgentAuthorizationRequestIsRefused(t *testing.T) {
 	f := newConsentFixture(t)
 	for name, c := range map[string]struct {

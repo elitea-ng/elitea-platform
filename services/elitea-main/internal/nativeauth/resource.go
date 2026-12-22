@@ -25,6 +25,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/url"
 	"strconv"
 	"strings"
@@ -139,9 +140,12 @@ type Resources struct {
 // or one that is not an origin, has none.
 func NewResources(publicOrigin string) Resources {
 	r := Resources{lifetimes: defaultLifetimes}
-	if origin, _, err := publicorigin.Normalize(publicOrigin); err == nil {
-		r.publicOrigin = origin
+	origin, _, err := publicorigin.Normalize(publicOrigin)
+	if err != nil {
+		slog.Warn("nativeauth: the public origin is not an origin, so no MCP resource is served", "err", err)
+		return r
 	}
+	r.publicOrigin = origin
 	return r
 }
 
@@ -168,11 +172,14 @@ func NewResourcesWithLifetimes(publicOrigin string, configured map[ResourceKind]
 		if set.Access != 0 {
 			base.Access = set.Access
 		}
-		if set.Idle != 0 {
-			base.Idle = set.Idle
-		}
 		if set.Session != 0 {
 			base.Session = set.Session
+			// A shorter cap alone also shortens the default idle time, which
+			// would otherwise exceed it through no choice of the operator.
+			base.Idle = min(base.Idle, set.Session)
+		}
+		if set.Idle != 0 {
+			base.Idle = set.Idle
 		}
 		if err := validateCodingLifetimes(kind, *base); err != nil {
 			return Resources{}, err
@@ -262,17 +269,6 @@ func projectOfPath(path string) (int64, bool) {
 		return 0, false
 	}
 	return id, true
-}
-
-// CanonicalResourceURI is the canonical form of a resource URI: the form two
-// URIs of one resource share and a session stores. It does not decide whether
-// the URI names a resource (Resources.Lookup does).
-func CanonicalResourceURI(uri string) (string, bool) {
-	origin, path, ok := splitResourceURI(uri)
-	if !ok {
-		return "", false
-	}
-	return origin + path, true
 }
 
 // maxResourceURILength bounds what is parsed.

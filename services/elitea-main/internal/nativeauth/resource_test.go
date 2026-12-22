@@ -186,7 +186,7 @@ func TestConfiguredLifetimesUpToTheCeilingAndNeverCut(t *testing.T) {
 	}{
 		"cap past the ceiling":     {map[ResourceKind]ResourceLifetimes{ResourceModel: {Session: 91 * 24 * time.Hour}}, "session cap of model"},
 		"idle past the ceiling":    {map[ResourceKind]ResourceLifetimes{ResourceProjectMCP: {Session: 90 * 24 * time.Hour, Idle: 91 * 24 * time.Hour}}, "idle timeout of project_mcp"},
-		"idle past the cap":        {map[ResourceKind]ResourceLifetimes{ResourceModel: {Session: 7 * 24 * time.Hour}}, "must not exceed its session cap"},
+		"idle past the cap":        {map[ResourceKind]ResourceLifetimes{ResourceModel: {Session: 7 * 24 * time.Hour, Idle: 8 * 24 * time.Hour}}, "must not exceed its session cap"},
 		"access past the ceiling":  {map[ResourceKind]ResourceLifetimes{ResourceModel: {Access: 2 * time.Hour}}, "access token of model"},
 		"access under the floor":   {map[ResourceKind]ResourceLifetimes{ResourceModel: {Access: time.Minute}}, "access token of model"},
 		"a negative cap":           {map[ResourceKind]ResourceLifetimes{ResourceModel: {Session: -time.Hour}}, "session cap of model"},
@@ -201,6 +201,19 @@ func TestConfiguredLifetimesUpToTheCeilingAndNeverCut(t *testing.T) {
 		if _, ok := resources.Lookup(tableOrigin + "/llm"); ok {
 			t.Errorf("%s: a refused setting still produced resources", name)
 		}
+	}
+}
+
+func TestAShorterCapAloneShortensTheDefaultIdleTime(t *testing.T) {
+	configured, err := NewResourcesWithLifetimes(tableOrigin, map[ResourceKind]ResourceLifetimes{
+		ResourceModel: {Session: 7 * 24 * time.Hour},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	model, _ := configured.Lookup(tableOrigin + "/llm")
+	if want := (ResourceLifetimes{Access: 15 * time.Minute, Idle: 7 * 24 * time.Hour, Session: 7 * 24 * time.Hour}); model.Lifetimes != want {
+		t.Errorf("model = %+v, want %+v", model.Lifetimes, want)
 	}
 }
 

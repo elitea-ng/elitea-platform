@@ -425,8 +425,6 @@ func TestTheEndpointsAcceptAnySpellingOfOneResourceAndNothingElse(t *testing.T) 
 
 	approved := projectOneResource
 	for _, spelling := range []string{approved, approved + "/", "HTTPS://Elitea.Example.Test/app/1001/mcp", testOrigin + ":443/app/%31001/mcp"} {
-		grant := s.signInFor(userID, approved)
-		_ = grant
 		code := s.approve(userID, agentClientID, agentRedirect, approved, agentScope)
 		status, body := s.agentToken(map[string]string{"grant_type": "authorization_code", "code": code, "resource": spelling})
 		if status != http.StatusOK || body.Scope != agentScope {
