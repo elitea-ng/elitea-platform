@@ -20,8 +20,11 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"math"
 	"net/http"
+	"strconv"
 	"strings"
+	"unicode"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/faults"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
@@ -101,16 +104,29 @@ var Guides = []Guide{
 }
 
 // link is the address of a page of the bundled documentation on the public
-// origin of the deployment.
+// origin of the deployment. The endpoint answers 404 while no public origin is
+// configured (Handler.enabled), so the origin is never empty here.
 func link(origin, page string) string {
 	return strings.TrimRight(origin, "/") + DocsPath + page
 }
 
-// productName is the name of the product of this deployment, from the brand.
+// maxProductNameRunes bounds the product name that reaches a model.
+const maxProductNameRunes = 64
+
+// productName is the name of the product of this deployment, from the brand. It
+// is text that an administrator typed and a model reads, so it is one line of
+// at most maxProductNameRunes characters: whitespace runs collapse, control
+// characters go.
 func (h *Handler) productName(ctx context.Context) string {
 	if h.cfg.ProductName != nil {
-		if name := strings.TrimSpace(h.cfg.ProductName(ctx)); name != "" {
-			return name
+		var name []rune
+		for _, character := range strings.Join(strings.Fields(h.cfg.ProductName(ctx)), " ") {
+			if !unicode.IsControl(character) && len(name) < maxProductNameRunes {
+				name = append(name, character)
+			}
+		}
+		if trimmed := strings.TrimSpace(string(name)); trimmed != "" {
+			return trimmed
 		}
 	}
 	return DefaultProductName
@@ -251,6 +267,12 @@ func (h *Handler) readResource(w http.ResponseWriter, r *http.Request, user auth
 		return
 	}
 	text, failed := h.resourceText(r.Context(), user, item)
+	var step *StepRequired
+	if errors.As(failed, &step) {
+		// A tool that waits for the person is answered as tools/call answers it.
+		mcpwire.Write(w, http.StatusOK, c.personStep(step.Step))
+		return
+	}
 	if failed != nil {
 		h.writeResourceFailure(w, r, c, failed)
 		return
@@ -290,6 +312,11 @@ func (h *Handler) writeResourceFailure(w http.ResponseWriter, r *http.Request, c
 		}
 		if refused.RequestID != "" {
 			rejected.data["request_id"] = refused.RequestID
+		}
+		if refused.RetryAfter > 0 {
+			seconds := int(math.Ceil(refused.RetryAfter.Seconds()))
+			rejected.data["retry_after_seconds"] = seconds
+			w.Header().Set("Retry-After", strconv.Itoa(seconds))
 		}
 		writeRejection(w, c.message.ID, rejected)
 		return

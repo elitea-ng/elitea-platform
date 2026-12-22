@@ -324,15 +324,16 @@ func (r *Runner) finish(
 	started time.Time, spanID string,
 ) (any, error) {
 	var refused *Refused
+	var own audit.Annotation
 	status := http.StatusOK
 	switch {
 	case errors.As(runErr, &refused):
 		status = refused.Status
 		refused.RequestID = run.requestID
-		audit.Annotate(ctx, audit.Annotation{
+		own = audit.Annotation{
 			Action:     "Administration MCP call refused: " + refused.Reason,
 			EntityType: EntityTypeRefusal, EntityName: refused.Code,
-		})
+		}
 		r.signal(ctx, run, refused)
 	case runErr != nil:
 		status = http.StatusInternalServerError
@@ -340,21 +341,23 @@ func (r *Runner) finish(
 		if errors.As(runErr, &coded) {
 			status = coded.HTTPStatus()
 		}
-		audit.Annotate(ctx, audit.Annotation{
+		own = audit.Annotation{
 			Action:     "Administration MCP read failed: " + run.step.Tool,
 			EntityType: EntityTypeRead,
 			EntityName: ReadDetail{View: run.step.View, ArgsHash: ArgsHash(run.step.Arguments)}.String(),
-		})
+		}
 	default:
-		audit.Annotate(ctx, audit.Annotation{
+		own = audit.Annotation{
 			Action:     "Administration MCP read: " + run.step.Tool,
 			EntityType: EntityTypeRead,
 			EntityName: ReadDetail{View: run.step.View, ArgsHash: ArgsHash(run.step.Arguments), Count: outcome.Count}.String(),
-		})
+		}
 	}
+	// What the row says it is, from the runner alone.
+	audit.Annotate(ctx, own)
 	// The row is built where it is recorded: the audit writers guard
 	// (internal/audit) holds every Event to a Record call.
-	if !r.record(ctx, r.event(ctx, slot, run, user, status, started, spanID)) {
+	if !r.record(ctx, r.event(ctx, slot, own, run, user, status, started, spanID)) {
 		// The row was not accepted: the call is answered as failed, whatever
 		// it did, and the refusal (if any) stays a refusal.
 		if refused != nil {
@@ -374,7 +377,7 @@ func (r *Runner) finish(
 // event builds the audit row of the step from its slot, as the audit
 // middleware builds the row of a REST request.
 func (r *Runner) event(
-	ctx context.Context, slot *audit.AnnotationSlot, run *stepRun, user auth.User, status int, started time.Time,
+	ctx context.Context, slot *audit.AnnotationSlot, own audit.Annotation, run *stepRun, user auth.User, status int, started time.Time,
 	spanID string,
 ) audit.Event {
 	code := int32(status)
@@ -396,14 +399,16 @@ func (r *Runner) event(
 		id := run.person.UserID
 		event.UserID = &id
 	}
-	if annotation, present := slot.Read(); present {
-		// A step's function (a route that a read tool runs in process
-		// annotates on the same slot) may add context to the row: the project
-		// it touched, a reason, a flag for the review. It cannot change what
-		// the row is: see rowContext.
-		annotation = rowContext(annotation)
-		apimw.ApplyAnnotation(&event, annotation, status, event.UserID != nil)
+	// A step's function (a route that a read tool runs in process annotates
+	// on the same slot) may add context to the row: the project it touched, a
+	// reason, a flag for the review. It cannot change what the row is: that is
+	// the runner's own annotation, applied last (see rowContext).
+	annotation := own
+	if function, present := slot.Read(); present {
+		annotation = rowContext(function)
+		annotation.Action, annotation.EntityType, annotation.EntityName = own.Action, own.EntityType, own.EntityName
 	}
+	apimw.ApplyAnnotation(&event, annotation, status, event.UserID != nil)
 	apimw.ApplyRoleUse(ctx, slot, user, true, &event)
 	// The credential kind is the step's, whether or not the resolver ran.
 	event.CredentialKind = apimw.CredentialKindColumn(run.person.Kind)
@@ -412,14 +417,12 @@ func (r *Runner) event(
 
 // rowContext is the part of an annotation that a step's function may put on the
 // row of its step: where it happened and why. What the row IS (the type of
-// event, the entity it names and its id, the non-user actor) is the runner's
-// alone. Action, EntityType and EntityName are set by finish after the function
-// ran, so the runner's value is the one that is read. The fields are copied
-// one by one: a field that the annotation gains later stays off the row until
-// it is named here.
+// event, the action, the entity it names and its id, the non-user actor) is the
+// runner's alone, and is applied from its own annotation, not read back from
+// the slot. The fields are copied one by one: a field that the annotation gains
+// later stays off the row until it is named here.
 func rowContext(from audit.Annotation) audit.Annotation {
 	return audit.Annotation{
-		Action: from.Action, EntityType: from.EntityType, EntityName: from.EntityName,
 		ProjectID: from.ProjectID, CentralOverride: from.CentralOverride,
 		ReasonCode: from.ReasonCode, Reason: from.Reason, ReasonMissing: from.ReasonMissing,
 		ElevationFlagged: from.ElevationFlagged,

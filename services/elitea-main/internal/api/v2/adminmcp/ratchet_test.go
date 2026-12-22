@@ -110,7 +110,7 @@ func TestANewAdminRouteFailsTheRatchetUntilItIsDecided(t *testing.T) {
 		listed[entry.route] = true
 	}
 	const route = "POST /api/v2/admin/a_new_admin_route"
-	surface := append(adminaccess.AdministrationSurface(), route)
+	surface := append(slices.Clone(adminaccess.AdministrationSurface()), route)
 	problems := undecided(surface, reached, listed)
 	if len(problems) != 1 || !strings.Contains(problems[0], route) {
 		t.Fatalf("problems = %v", problems)
@@ -248,8 +248,8 @@ func TestCategoriesAreCheckedAgainstTheSources(t *testing.T) {
 	}
 }
 
-// contractOperations reads the operations of the API contract. The file is
-// only read: this change does not touch it.
+// contractOperations reads the operations of the API contract. The contract is
+// only read here.
 func contractOperations(t *testing.T) map[string]bool {
 	t.Helper()
 	raw, err := os.ReadFile("../../../../api/openapi/v2.yaml")
