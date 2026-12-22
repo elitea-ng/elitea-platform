@@ -306,8 +306,16 @@ const (
 	NativeAuthMetadataDocumentRefused Code = "native_auth.metadata_document_refused"
 	// To approve an MCP client you must have signed in recently.
 	NativeAuthRecentSignInRequired Code = "native_auth.recent_sign_in_required"
+	// This deployment does not accept new client registrations, so the client was not registered.
+	NativeAuthRegistrationDisabled Code = "native_auth.registration_disabled"
+	// The registration asks for something this deployment never allows for a client, so it was refused.
+	NativeAuthRegistrationInvalid Code = "native_auth.registration_invalid"
+	// Too many clients registered from this address lately, so the client was not registered.
+	NativeAuthRegistrationRateLimited Code = "native_auth.registration_rate_limited"
 	// The endpoint this client signs in for is switched off, so no token was issued.
 	NativeAuthResourceDisabled Code = "native_auth.resource_disabled"
+	// This deployment does not allow a sign-in for that resource, so no token was issued.
+	NativeAuthResourceNotAllowed Code = "native_auth.resource_not_allowed"
 	// The sign-in asks for a permission that does not exist or that the person does not hold.
 	NativeAuthScopeRefused Code = "native_auth.scope_refused"
 	// Main refused a Worker output stream because its workload session could not be authorized.

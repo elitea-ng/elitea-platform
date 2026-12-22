@@ -390,6 +390,7 @@ func configSections() []map[string]any {
 		emailSection(),
 		microsoftAppsSection(),
 		agenticAdministrationSection(),
+		codingClientsSection(),
 	})
 }
 

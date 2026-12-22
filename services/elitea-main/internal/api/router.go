@@ -53,7 +53,6 @@ import (
 	v2branding "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/branding"
 	v2budgets "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/budgets"
 	v2canvaspresence "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/canvaspresence"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/codingmeta"
 	v2configs "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/configurations"
 	v2connectorrequests "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/connectorrequests"
 	v2contextmgr "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/contextmgr"
@@ -136,6 +135,7 @@ import (
 	platformauth "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth/runtoken"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/buildinfo"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/codingclients"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/credentialchange"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/agentlifecycle"
 	agentteamsdomain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/agentteams"
@@ -272,21 +272,6 @@ type RouterConfig struct {
 	// /api/v2/branding/pack.json make their URLs absolute against it. Empty
 	// derives the origin from each request and marks the response Vary.
 	PublicOrigin string
-	// ProjectMCPIssuer is whose tokens the project MCP route is meant for
-	// (ELITEA_CODING_CLIENTS_PROJECT_MCP_ISSUER, resolved at start). Empty is
-	// the default: the governed inbound issuer when it is configured, else
-	// native.
-	ProjectMCPIssuer codingmeta.Issuer
-	// CodingClientsEnabled opens the project MCP server and the model
-	// endpoint to the tokens of an `mcp` sign-in (ELITEA_CODING_CLIENTS_ENABLED,
-	// resolved at start). The default is closed: both routes refuse every such
-	// token, and no sign-in for them is issued. See CodingClients.
-	CodingClientsEnabled bool
-	// CodingConsentMaxAge is how old the browser sign-in can be that approves a
-	// client of the project MCP server or the model endpoint
-	// (ELITEA_CODING_CLIENTS_CONSENT_MAX_AGE, resolved at start). Zero is the
-	// default, 8 hours; the administration endpoint keeps its 15 minutes.
-	CodingConsentMaxAge time.Duration
 	// NativeAuth and ClientPolicy feed the discovery document (ADR-0025
 	// WP2/WP4). Nil means `native_auth: null` and the default public policy.
 	// Keep them nil INTERFACES: a typed nil pointer here would be called.
@@ -1766,7 +1751,7 @@ func mountMCPServerRoutes(
 	folderHandler *v2folders.Handler,
 	platformTools *desktopopsapi.PlatformToolBridge,
 	governed *v2mcp.GovernedInbound,
-	nativeProjectMCP bool,
+	nativeProjectMCP func(context.Context) bool,
 	remoteAgents *v2mcp.RemoteAgentInbound,
 	clientVersion func(http.Handler) http.Handler,
 ) {
@@ -1805,9 +1790,20 @@ func mountMCPServerRoutes(
 	// platform authentication; with it nil nothing changes.
 	// With the native issuer open for the project MCP route (the coding
 	// resources are on and the issuer is native) the route serves that one
-	// issuer: external tokens get the same refusal as an unknown token.
-	if governed != nil && !nativeProjectMCP {
-		authenticate = governed.Wrap(authenticate)
+	// issuer: external tokens get the same refusal as an unknown token. Which
+	// of the two is read at every request: the issuer is a setting.
+	if governed != nil {
+		native, external := authenticate, governed.Wrap(authenticate)
+		authenticate = func(next http.Handler) http.Handler {
+			nativeChain, externalChain := native(next), external(next)
+			return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if nativeProjectMCP != nil && nativeProjectMCP(r.Context()) {
+					nativeChain.ServeHTTP(w, r)
+					return
+				}
+				externalChain.ServeHTTP(w, r)
+			})
+		}
 	}
 	r.Group(func(r chi.Router) {
 		r.Use(authenticate)
@@ -1998,16 +1994,16 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 		return config
 	}
 	// The two coding resources read the tokens of an `mcp` sign-in, each on
-	// its own route group and nowhere else (coding_resources.go). Closed by
-	// default: the group's AuthConfig then carries none.
-	codingClients := CodingClients{Enabled: cfg.CodingClientsEnabled, Issuer: cfg.ProjectMCPIssuer}
+	// its own route group and nowhere else (coding_resources.go). Whether a
+	// resource is open is the coding_clients section, read at every request;
+	// closed by default.
 	withProjectMCPTokens := func(config apimw.AuthConfig) apimw.AuthConfig {
-		config.Resources = codingResourceTokens(nativeauth.ResourceProjectMCP, codingClients, cfg.Pool,
+		config.Resources = codingResourceTokens(nativeauth.ResourceProjectMCP, cfg.Pool,
 			cfg.NativeClients, cfg.PublicOrigin)
 		return config
 	}
 	withModelTokens := func(config apimw.AuthConfig) apimw.AuthConfig {
-		config.Resources = codingResourceTokens(nativeauth.ResourceModel, codingClients, cfg.Pool,
+		config.Resources = codingResourceTokens(nativeauth.ResourceModel, cfg.Pool,
 			cfg.NativeClients, cfg.PublicOrigin)
 		return config
 	}
@@ -2295,7 +2291,7 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 			MinimumClientVersion: nativePolicy.MinimumFor,
 			FormApprovalRefused:  nativeFormApprovalRefused(cfg.Pool),
 			Consent:              codingconsent.New(adminMCPConsent(permissionResolver), cfg.Pool),
-			CodingConsentMaxAge:  cfg.CodingConsentMaxAge,
+			CodingConsentMaxAge:  func(ctx context.Context) time.Duration { return codingclients.Settings(ctx).ConsentMaxAge },
 			MetadataDocuments:    clientMetadataDocuments(),
 		})
 		r.Group(func(r chi.Router) {
@@ -2817,7 +2813,7 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 		cfg.ToolkitArgumentSchemas, cfg.MCPToolkitRun, personalProjects,
 		cfg.InternalConfigurationTools, draftHandler, cfg.ToolkitDiscovery, convHandler, folderHandler,
 		cfg.PlatformMCPTools, cfg.GovernedMCPInbound,
-		CodingClients{Enabled: cfg.CodingClientsEnabled, Issuer: cfg.ProjectMCPIssuer}.Open(nativeauth.ResourceProjectMCP),
+		func(ctx context.Context) bool { return codingclients.Settings(ctx).Open(nativeauth.ResourceProjectMCP) },
 		cfg.RemoteAgentMCPInbound,
 		clientVersionGate,
 	)

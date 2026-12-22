@@ -47,6 +47,10 @@ const (
 // authenticated caller's refusal. 403.
 const reasonResourceScopeMissing = "resource_scope_missing"
 
+// reasonResourceDisabled is a live token of a resource that is switched off.
+// 403.
+const reasonResourceDisabled = "resource_disabled"
+
 // ResourceTokens makes a route group read the tokens of coding resources.
 type ResourceTokens struct {
 	// Prefix is the start of an access token this reads (`elnat_`). A bearer

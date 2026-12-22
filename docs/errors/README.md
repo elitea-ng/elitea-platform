@@ -294,7 +294,11 @@ Panics and unexpected errors also carry a bounded stack (Go `stack`, Rust `backt
 | `native_auth.mcp_sign_in_unavailable` | This server is not set up to sign in an MCP client. | Report it to the platform team with the time of the attempt. | both | no | elitea-main |
 | `native_auth.metadata_document_refused` | The metadata document of this client could not be read or does not match its registration. | Check the document address and the redirect addresses of the registered client. | both | no | elitea-main |
 | `native_auth.recent_sign_in_required` | To approve an MCP client you must have signed in recently. | Sign in again and return to the page. | both | no | elitea-main |
+| `native_auth.registration_disabled` | This deployment does not accept new client registrations, so the client was not registered. | Ask a global administrator to enable a preset for the client, or to allow registration. | both | no | elitea-main |
+| `native_auth.registration_invalid` | The registration asks for something this deployment never allows for a client, so it was refused. | Register a public client with a loopback or https redirect and only the coding scopes. | both | no | elitea-main |
+| `native_auth.registration_rate_limited` | Too many clients registered from this address lately, so the client was not registered. | Wait an hour and register the client again. | both | yes | elitea-main |
 | `native_auth.resource_disabled` | The endpoint this client signs in for is switched off, so no token was issued. | Ask a global administrator to enable it, then connect the client again. | both | no | elitea-main |
+| `native_auth.resource_not_allowed` | This deployment does not allow a sign-in for that resource, so no token was issued. | Connect the client to an endpoint this deployment publishes. | both | no | elitea-main |
 | `native_auth.scope_refused` | The sign-in asks for a permission that does not exist or that the person does not hold. | Start the sign-in again and choose from the permissions the page offers. | both | no | elitea-main |
 
 ### output
