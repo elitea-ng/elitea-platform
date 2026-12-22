@@ -87,26 +87,30 @@ elitea-browser-session
 #   minimal base. No retirement issue is filed yet; file it and name it here.
 elitea-browser-session-lite
 
-# findings — not measured yet; the first release scan records them here.
+# findings — measured on 2026-12-22 (nightly run 51072158385):
+#   0 CRITICAL and 65 HIGH, 12 of them with a fix in Debian, which the
+#   image now takes with `apt-get upgrade`.
 #   The image is python:3.12-slim-trixie plus the pinned Deno 2.5.4 binary and
 #   frozen sandbox adapters, the same Debian 13 base whose "no fix yet"
 #   findings keep elitea-workspace-runner exempt, so no branch here is
-#   expected to clear it: criterion 1. If the first scan reports zero HIGH or
+#   expected to clear it: criterion 1. If a scan reports zero HIGH or
 #   CRITICAL findings, the job fails as stale and this entry goes, with
 #   `blocking: true` in publish.yml.
 # retirement — the entry ends when Debian publishes fixes for the base
 #   findings, or when the Python/JS/TS code runner moves to a minimal base.
-#   No retirement issue is filed yet; file it and name it here.
+#   Retirement issue: #4395.
 elitea-code-runner
 
-# findings — not measured yet; the first release scan records them here.
-#   The image is rust:1.99.1-trixie plus vendored wrapper dependencies for
-#   offline Rust compilation, the same Debian 13 base whose "no fix yet"
+# findings — measured on 2026-12-22 (nightly run 51072158385):
+#   21 CRITICAL and 1251 HIGH, 908 of them with a fix, nearly all from
+#   packages of the full rust:trixie image; the runtime moved to Debian slim.
+#   The image is Debian 13 slim plus the Rust 1.99.1 toolchain and vendored
+#   wrapper dependencies for offline Rust compilation, the same Debian 13 base whose "no fix yet"
 #   findings keep elitea-workspace-runner exempt, so no branch here is
-#   expected to clear it: criterion 1. If the first scan reports zero HIGH or
+#   expected to clear it: criterion 1. If a scan reports zero HIGH or
 #   CRITICAL findings, the job fails as stale and this entry goes, with
 #   `blocking: true` in publish.yml.
 # retirement — the entry ends when Debian publishes fixes for the base
 #   findings, or when the Rust code runner moves to a minimal base.
-#   No retirement issue is filed yet; file it and name it here.
+#   Retirement issue: #4395.
 elitea-code-runner-rust
