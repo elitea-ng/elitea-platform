@@ -4,7 +4,10 @@ import { BRAND_TOKENS } from '@elitea/client-core/brand';
 
 import { buildEliteaTheme } from '../buildTheme';
 import { formatHex, hslaToRgba } from '../color';
+import { MuiButton } from '../mui-overrides/MuiButton';
+import { MuiIconButton } from '../mui-overrides/MuiIconButton';
 import type { BrandInput, SchemeRecord } from '../schema';
+import { WCAG_AA_NORMAL_TEXT, contrastRatio } from '../preview';
 import { DEFAULT_BRAND_PACK, LEGACY_ROLES, ROLE_GROUP } from '../tokens';
 import { resolveScheme } from '../toMuiPalette';
 
@@ -231,6 +234,41 @@ describe('a role follows the brand hue (decision 1.6)', () => {
   });
 });
 
+/** The `MuiButton` variants whose fill is the brand colour, and the alarm (red) ones. */
+const BRAND_FILLED_BUTTONS = [
+  { variant: 'contained' },
+  { variant: 'elitea', color: 'primary' },
+  { variant: 'neutral' },
+  { variant: 'positive' },
+  { variant: 'maxi' },
+];
+const ALARM_BUTTONS = [{ variant: 'alarm' }, { variant: 'elitea', color: 'alarm' }];
+
+/** The value at `path` in an object, or `undefined` where a step is missing. */
+function leaf(root: unknown, path: readonly string[]): unknown {
+  let node = root;
+  for (const key of path) {
+    if (node === null || typeof node !== 'object') return undefined;
+    node = (node as Record<string, unknown>)[key];
+  }
+  return node;
+}
+
+/**
+ * The resting label colour of the variant that matches `props` exactly: a CSS
+ * variable of `theme.vars.palette`. The scheme palette holds the colour it takes.
+ */
+function labelOf(
+  theme: unknown,
+  variants: readonly { props?: unknown; style?: unknown }[] | undefined,
+  props: object,
+): unknown {
+  const entry = (variants ?? []).find((candidate) => JSON.stringify(candidate.props) === JSON.stringify(props));
+  if (typeof entry?.style !== 'function') throw new Error(`no style function for ${JSON.stringify(props)}`);
+  const style: unknown = (entry.style as (arg: unknown) => unknown)({ theme, ownerState: {} });
+  return leaf(style, ['color']);
+}
+
 describe('brand.onBrand reaches the labels of brand-coloured roles', () => {
   /** A light yellow brand hue (50°), where the default white label fails the contrast of tokens.json. */
   const ON_BRAND = brandRoles('dark')['onSignal'] as string;
@@ -242,6 +280,62 @@ describe('brand.onBrand reaches the labels of brand-coloured roles', () => {
       expect(resolveScheme({}, LIGHT_HUE, scheme)['role.onPrimary'], scheme).toBe(ON_BRAND);
       const palette = theme.colorSchemes[scheme]?.palette as unknown as Record<string, Record<string, string>>;
       expect(palette[ROLE_GROUP]?.['onPrimary'], scheme).toBe(palette['primary']?.['contrastText']);
+    }
+  });
+
+  it('gives the label of each brand-coloured button the onBrand value, and keeps the alarm label', () => {
+    const theme = buildEliteaTheme({ ...DEFAULT_BRAND_PACK, brand: LIGHT_HUE, schemes: { light: {}, dark: {} } });
+    const hueOnly = buildEliteaTheme({
+      ...DEFAULT_BRAND_PACK,
+      brand: { hue: LIGHT_HUE.hue },
+      schemes: { light: {}, dark: {} },
+    });
+    const onPrimaryVar = leaf(theme, ['vars', 'palette', ROLE_GROUP, 'onPrimary']);
+    const buttonPrimaryVar = leaf(theme, ['vars', 'palette', 'text', 'button', 'primary']);
+    for (const props of BRAND_FILLED_BUTTONS)
+      expect(labelOf(theme, MuiButton?.variants, props), JSON.stringify(props)).toBe(onPrimaryVar);
+    expect(labelOf(theme, MuiIconButton?.variants, { color: 'primary' })).toBe(onPrimaryVar);
+    for (const props of ALARM_BUTTONS)
+      expect(labelOf(theme, MuiButton?.variants, props), JSON.stringify(props)).toBe(buttonPrimaryVar);
+    for (const scheme of SCHEMES) {
+      const palette = ['colorSchemes', scheme, 'palette'];
+      expect(leaf(theme, [...palette, ROLE_GROUP, 'onPrimary']), scheme).toBe(ON_BRAND);
+      const alarmLabel = leaf(theme, [...palette, 'text', 'button', 'primary']);
+      expect(alarmLabel, scheme).not.toBe(ON_BRAND);
+      expect(alarmLabel, scheme).toBe(leaf(hueOnly, [...palette, 'text', 'button', 'primary']));
+    }
+  });
+
+  it('gives the brand-coloured buttons of the default pack the same label as before', () => {
+    for (const scheme of SCHEMES) {
+      const record = DEFAULT_BRAND_PACK.schemes[scheme];
+      expect(record['role.onPrimary'], scheme).toBe(record['text.button.primary']);
+      expect(record['role.onPrimary'], scheme).toBe(record['icon.fill.button']);
+      expect(record['role.onPrimary'], scheme).toBe(record['text.button.maxiDefault']);
+      expect(record['role.onPrimary'], scheme).toBe(record['icon.fill.send']);
+    }
+  });
+
+  it('keeps the label readable on each brand fill: rest, hover and pressed, in both schemes', () => {
+    // HUE_ONLY has the hue of the foreign pack of brandPack.contract.test.ts.
+    const packs: Record<string, BrandInput> = {
+      default: brand,
+      foreign: { ...HUE_ONLY, onBrand: ON_BRAND },
+      lightHue: LIGHT_HUE,
+    };
+    for (const [name, input] of Object.entries(packs)) {
+      for (const scheme of SCHEMES) {
+        const resolved = resolveScheme({}, input, scheme);
+        const label = resolved['role.onPrimary'] as string;
+        for (const button of ['primary', 'neutral', 'positive', 'maxi']) {
+          for (const state of ['default', 'hover', 'pressed']) {
+            const id = `background.button.${button}.${state}`;
+            expect(contrastRatio(label, resolved[id] as string), `${name} ${scheme} ${id}`).toBeGreaterThanOrEqual(
+              WCAG_AA_NORMAL_TEXT,
+            );
+          }
+        }
+      }
     }
   });
 

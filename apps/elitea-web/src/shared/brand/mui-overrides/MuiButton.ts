@@ -14,9 +14,16 @@ import { MuiButtonDefaultProps, MuiButtonStyleOverrides } from './MuiButton.root
  * at the 16px root, MuiDialog.ts's mapping); `1.75rem`/`50%` — both a full
  * pill/circle once CSS clamps radius to the shorter box side — -> `radiusPill`.
  * `alarm`/`neutral`/`positive`/`elitea`-alarm's text was the baseline's
- * literal `'white'` (R-T1 bans named colours); `text.button.primary`
- * (off-white) is the closest token, the one `contained` already uses on a
- * solid background.
+ * literal `'white'` (R-T1 bans named colours). A variant whose fill is the
+ * brand colour (`contained`, `elitea` primary, `neutral`, `positive`, `maxi`) reads
+ * its label from `role.onPrimary`, and `neutral`/`positive` read their start
+ * icon from it too. `brand.onBrand` reaches that role when its fill is the
+ * brand colour (ADR-0062 decision 1.4), so a light brand hue gets a readable
+ * label. The default pack gives `role.onPrimary` the same white as
+ * `text.button.primary`. A disabled label and start icon keep their own
+ * ids, because the disabled fill is grey. The alarm variants keep
+ * `text.button.primary` and `icon.fill.button`, because `onBrand` is chosen
+ * for the brand hue, not for red.
  *
  * `elitea`'s four `color`-branched skins (`BaseBtn.jsx:520-618`) are FOUR
  * `props: { variant: 'elitea', color: … }` entries, not one entry branching
@@ -63,7 +70,7 @@ export const MuiButton: EliteaComponents['MuiButton'] = {
       props: { variant: 'contained' },
       style: ({ theme }) => ({
         backgroundColor: theme.vars.palette.background.button.primary.default,
-        color: theme.vars.palette.text.button.primary,
+        color: theme.vars.palette.role.onPrimary,
         '&:hover, &:focus-visible': {
           backgroundColor: theme.vars.palette.background.button.primary.hover,
         },
@@ -141,7 +148,7 @@ export const MuiButton: EliteaComponents['MuiButton'] = {
         alignItems: 'center',
         justifyContent: 'center',
         backgroundColor: theme.vars.palette.background.button.maxi.default,
-        color: theme.vars.palette.text.button.maxiDefault,
+        color: theme.vars.palette.role.onPrimary,
         '&:hover, &:focus-visible': {
           backgroundColor: theme.vars.palette.background.button.maxi.hover,
         },
@@ -235,7 +242,7 @@ export const MuiButton: EliteaComponents['MuiButton'] = {
       // BaseBtn.jsx:527-545
       props: { variant: 'elitea', color: 'primary' },
       style: ({ theme }) => ({
-        color: theme.vars.palette.text.button.primary,
+        color: theme.vars.palette.role.onPrimary,
         backgroundColor: theme.vars.palette.background.button.primary.default,
         '&:hover, &:focus-visible': {
           backgroundColor: theme.vars.palette.background.button.primary.hover,
@@ -353,11 +360,15 @@ export const MuiButton: EliteaComponents['MuiButton'] = {
         borderRadius: theme.vars.shape.radiusLg,
         gap: 0,
         backgroundColor: theme.vars.palette.background.button.neutral.default,
-        color: theme.vars.palette.text.button.primary,
-        '& .MuiButton-startIcon': { color: theme.vars.palette.icon.fill.button },
-        '&:hover, &:focus-visible': { backgroundColor: theme.vars.palette.background.button.neutral.hover, color: theme.vars.palette.text.button.primary },
-        '&:active': { backgroundColor: theme.vars.palette.background.button.neutral.pressed, color: theme.vars.palette.text.button.primary },
-        '&:disabled': { backgroundColor: theme.vars.palette.background.button.neutral.disabled, color: theme.vars.palette.text.button.primary },
+        color: theme.vars.palette.role.onPrimary,
+        '& .MuiButton-startIcon': { color: theme.vars.palette.role.onPrimary },
+        '&:hover, &:focus-visible': { backgroundColor: theme.vars.palette.background.button.neutral.hover, color: theme.vars.palette.role.onPrimary },
+        '&:active': { backgroundColor: theme.vars.palette.background.button.neutral.pressed, color: theme.vars.palette.role.onPrimary },
+        '&:disabled': {
+          backgroundColor: theme.vars.palette.background.button.neutral.disabled,
+          color: theme.vars.palette.text.button.primary,
+          '& .MuiButton-startIcon': { color: theme.vars.palette.icon.fill.button },
+        },
       }),
     },
     {
@@ -367,11 +378,15 @@ export const MuiButton: EliteaComponents['MuiButton'] = {
         borderRadius: theme.vars.shape.radiusLg,
         gap: 0,
         backgroundColor: theme.vars.palette.background.button.positive.default,
-        color: theme.vars.palette.text.button.primary,
-        '& .MuiButton-startIcon': { color: theme.vars.palette.icon.fill.button },
-        '&:hover, &:focus-visible': { backgroundColor: theme.vars.palette.background.button.positive.hover, color: theme.vars.palette.text.button.primary },
-        '&:active': { backgroundColor: theme.vars.palette.background.button.positive.pressed, color: theme.vars.palette.text.button.primary },
-        '&:disabled': { backgroundColor: theme.vars.palette.background.button.positive.disabled, color: theme.vars.palette.text.button.primary },
+        color: theme.vars.palette.role.onPrimary,
+        '& .MuiButton-startIcon': { color: theme.vars.palette.role.onPrimary },
+        '&:hover, &:focus-visible': { backgroundColor: theme.vars.palette.background.button.positive.hover, color: theme.vars.palette.role.onPrimary },
+        '&:active': { backgroundColor: theme.vars.palette.background.button.positive.pressed, color: theme.vars.palette.role.onPrimary },
+        '&:disabled': {
+          backgroundColor: theme.vars.palette.background.button.positive.disabled,
+          color: theme.vars.palette.text.button.primary,
+          '& .MuiButton-startIcon': { color: theme.vars.palette.icon.fill.button },
+        },
       }),
     },
   ],
