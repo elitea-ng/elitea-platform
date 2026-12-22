@@ -93,6 +93,10 @@ const leftSx: SxProps<Theme> = {
 const rightSx: SxProps<Theme> = {
   flex: 1,
   display: 'flex',
+  // The controls beside the agent or model do not shrink, so on one line a
+  // narrow composer cut the agent's version and "Switch to model" (issues
+  // 4108 and 4039). What does not fit goes to the next line.
+  flexWrap: 'wrap',
   alignItems: 'center',
   justifyContent: 'flex-end',
   gap: { xs: '.25rem', sm: '.5rem' },

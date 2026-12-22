@@ -213,6 +213,9 @@ describe('NewChatInput', () => {
     );
     await waitFor(() => expect(screen.getByText('My Agent')).toBeInTheDocument());
     expect(screen.queryByTestId('model-selector')).not.toBeInTheDocument();
+    // The agent's row wraps in a narrow composer instead of cutting it (issues 4108, 4039).
+    const group = screen.getByRole('group', { name: 'Model Selector Menu' });
+    expect(group.parentElement?.parentElement).toHaveStyle({ 'flex-wrap': 'wrap' });
   });
 
   it('silently no-ops a drop when no attachmentButtonRef is injected, matching baseline', async () => {
