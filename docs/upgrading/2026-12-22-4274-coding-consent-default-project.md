@@ -36,3 +36,5 @@ address; an answer that does not is refused and nothing is issued.
 - Nothing changes while `ELITEA_CODING_CLIENTS_ENABLED` is off (the default): no
   sign-in is issued for either endpoint.
 - The device lists do not show the endpoint and the project of a session yet.
+
+Project requests follow the name rule that creating and renaming a project follow: a name that starts with `project_user_` is refused with 400. A pending request with such a name cannot be approved (409); reject it and ask for another name.
