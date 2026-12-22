@@ -30825,7 +30825,7 @@ components:
           target_operator: { type: string, enum: ['>=', '>', '<=', '<', '=='], nullable: true }
         additionalProperties: false
       x-elitea-passthrough: >-
-        NOTE(W4): keyed by library dimension id, an open set of string keys
+        NOTE(W2): keyed by library dimension id, an open set of string keys
         (internal/api/v2/evaluation/suite_scoring.go, DimensionOverrides).
 
     EvalSuiteList:
