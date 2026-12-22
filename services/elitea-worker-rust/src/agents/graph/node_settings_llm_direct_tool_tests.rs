@@ -2388,3 +2388,42 @@ async fn a_prompt_over_the_limit_names_the_node_the_size_and_the_limit() {
         Some("node \"ask\": the prompt has 103944 bytes or more; the limit is 65536 bytes.")
     );
 }
+
+/// A node that continues over a failure also continues over a prompt that is
+/// too large: the run does not get the terminal of #4243.
+#[tokio::test]
+async fn on_error_continues_over_a_prompt_that_is_too_large() {
+    let pipeline = PipelineDefinition::from_yaml(
+        "state:\n  analysis: str\n  answer: str\nentry_point: ask\nnodes:\n  - id: ask\n    type: llm\n    input: [analysis]\n    input_mapping:\n      task: {type: fstring, value: '{analysis}'}\n    output: [answer]\n    transition: END\n",
+    )
+    .expect("llm pipeline");
+    let calls = Arc::new(AtomicUsize::new(0));
+    let (sender, receiver) = pipeline_node_event_channel();
+    let factory: Arc<dyn PipelineLlmAgentFactory> = Arc::new(ScriptedLlmFactory {
+        attempts: Arc::new(Mutex::new(VecDeque::new())),
+        calls: Arc::clone(&calls),
+        events: Some(sender),
+    });
+    let node = LlmNode::new(
+        pipeline.llm_definition_fixture("ask").expect("llm node"),
+        BTreeMap::from([("answer".to_owned(), "str".to_owned())]),
+        factory,
+    )
+    .with_settings(
+        admitted_settings(
+            "{on_error: continue}",
+            AdmittedNodeFamily::Llm,
+            &[("answer", "str")],
+        ),
+        Some(Arc::new("exec-prompt-continue".to_owned())),
+    );
+    let state = State::from([("analysis".to_owned(), json!("x".repeat(103_944)))]);
+    let ctx = NodeContext::new(state, ExecutionConfig::new("prompt-continue-thread"), 1);
+    node.execute(&ctx).await.expect("the pipeline continues");
+    assert_eq!(calls.load(Ordering::SeqCst), 0);
+    assert_eq!(receiver.try_failure_code().await, None);
+    assert_eq!(
+        crate::protocol::pipeline_detail::take("exec-prompt-continue"),
+        None
+    );
+}
