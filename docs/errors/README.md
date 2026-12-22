@@ -367,6 +367,7 @@ Panics and unexpected errors also carry a bounded stack (Go `stack`, Rust `backt
 
 | Code | What happened | What to do | Who sees it | Retry | Raised by |
 |---|---|---|---|---|---|
+| `run.abandoned` | The run stopped reporting and the platform ended it, so its answer may be incomplete. | Send the message again. An operator finds the run by its support reference; a worker log line agent_delivery.terminal_abandoned with the same reference shows why the worker gave up. | both | yes | elitea-main |
 | `run.external_wait.actor_not_allowed` | The person who started the run can no longer continue it, so the run did not continue after CI. | Ask a member of the project with access to the conversation to continue it. | user | no | elitea-main |
 | `run.external_wait.admission_refused` | The run could not continue after waiting for CI, so its wait was closed. | Start the run again; if it repeats, report the support reference to the platform team. | both | no | elitea-main |
 | `run.external_wait.chain_deadline` | The run's unattended deadline came before CI finished, so the wait ended and the run will not continue by itself. | Start the run again, with a longer deadline if CI needs more time. | user | no | elitea-main |

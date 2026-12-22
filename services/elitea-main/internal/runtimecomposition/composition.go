@@ -1701,6 +1701,21 @@ func New(ctx context.Context, config Config, dependencies Dependencies) (*Runtim
 	if err != nil {
 		return nil, err
 	}
+	if config.AgentExecutionDispatchEnabled && dependencies.AdmissionPool != nil {
+		// #4419: a run its worker abandoned still ends without a person.
+		abandonedRuns, abandonedErr := repos.NewAbandonedRunsRepository(dependencies.AdmissionPool)
+		if abandonedErr != nil {
+			return nil, fmt.Errorf("construct abandoned runs: %w", abandonedErr)
+		}
+		abandonedSettler, abandonedErr := newAbandonedRunSettler(abandonedRuns, settlements, dependencies.Logger)
+		if abandonedErr != nil {
+			return nil, fmt.Errorf("construct abandoned run settler: %w", abandonedErr)
+		}
+		publisherRoot, err = newPublisherSet(publisherRoot, named("abandoned run settler", abandonedSettler))
+		if err != nil {
+			return nil, fmt.Errorf("compose abandoned run settler: %w", err)
+		}
+	}
 	var sandboxGrants *control.SandboxGrantIssuer
 	if len(config.SandboxAudiences) != 0 {
 		sandboxGrants, err = control.NewSandboxGrantIssuer(config.SigningKeyID, privateKey, config.SandboxAudiences, time.Now)

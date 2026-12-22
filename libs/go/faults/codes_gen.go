@@ -422,6 +422,8 @@ const (
 	PipelineToolkitFailed Code = "pipeline.toolkit.failed"
 	// The Toolkit node exceeded its execution timeout.
 	PipelineToolkitTimeout Code = "pipeline.toolkit.timeout"
+	// The run stopped reporting and the platform ended it, so its answer may be incomplete.
+	RunAbandoned Code = "run.abandoned"
 	// The person who started the run can no longer continue it, so the run did not continue after CI.
 	RunExternalWaitActorNotAllowed Code = "run.external_wait.actor_not_allowed"
 	// The run could not continue after waiting for CI, so its wait was closed.
