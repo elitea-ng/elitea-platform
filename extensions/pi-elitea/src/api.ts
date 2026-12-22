@@ -29,6 +29,8 @@ export class ApiError extends Error {
     readonly code?: string,
     /** The server's Retry-After, in milliseconds. */
     readonly retryAfterMs?: number,
+    /** The refusal's own body (bounded), for a caller that reads a structured refusal such as a validation result. */
+    readonly body?: string,
   ) {
     super(message);
     this.name = "ApiError";
@@ -64,11 +66,13 @@ export function apiErrorFrom(status: number, text: string, retryAfter?: number):
     if (detail && code && !detail.includes(code)) description = safeText(`${detail} (${code})`, 500);
     else if (detail ?? code) description = safeText(detail ?? code, 500);
   } catch { /* keep the raw text */ }
-  return new ApiError(kindForStatus(status), `${status} ${description}`.trim(), status, code, retryAfter);
+  return new ApiError(kindForStatus(status), `${status} ${description}`.trim(), status, code, retryAfter, text.slice(0, 20_000));
 }
 
 /** Default per-attempt timeout for every HTTP call. */
 export const REQUEST_TIMEOUT_MS = 15_000;
+/** Time allowed for one file transfer (an upload, a download). */
+export const TRANSFER_TIMEOUT_MS = 10 * 60_000;
 /** Retries (after the first attempt) for idempotent GETs. */
 const DEFAULT_GET_RETRIES = 2;
 const DEFAULT_BACKOFF_MS = 400;
@@ -235,6 +239,41 @@ export class ApiClient {
         throw new ApiError("server", "Response is not valid JSON", response.status);
       }
     }
+  }
+
+  /**
+   * One request whose body or answer is not JSON (an upload, a file). It is
+   * never retried: a POST may have been applied before the answer was lost.
+   * A refusal is the same typed error as everywhere else; the caller reads the
+   * body of a successful answer. `path` is under /api/v2.
+   */
+  async raw(path: string, options: {
+    method?: "GET" | "POST" | "PUT";
+    headers?: Record<string, string>;
+    body?: BodyInit;
+    signal?: AbortSignal;
+    timeoutMs?: number;
+  } = {}): Promise<Response> {
+    const headers = await this.headers(true, options.headers ?? {});
+    let response: Response;
+    try {
+      response = await fetch(`${this.base()}${path}`, {
+        method: options.method ?? "GET",
+        headers,
+        ...(options.body !== undefined ? { body: options.body } : {}),
+        signal: withTimeout(options.signal, options.timeoutMs ?? TRANSFER_TIMEOUT_MS),
+        redirect: "error",
+      });
+    } catch (error) {
+      if (options.signal?.aborted) throw new ApiError("transport", "Request cancelled");
+      const reason = error instanceof Error && error.name === "TimeoutError" ? "timed out" : "the connection failed";
+      throw new ApiError("transport", `Request failed: ${reason}`);
+    }
+    if (!response.ok) {
+      const text = await response.text().catch(() => "");
+      throw apiErrorFrom(response.status, text, retryAfterMs(response));
+    }
+    return response;
   }
 
   /** Exponential backoff with jitter: base, 2x base, ... plus up to 25 %. */

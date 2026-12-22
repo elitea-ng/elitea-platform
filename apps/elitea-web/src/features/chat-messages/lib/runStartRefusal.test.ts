@@ -11,7 +11,7 @@ describe("codedStartRefusalText", () => {
 
   it("names the per-message skill limit when the server sends no message (#3711)", () => {
     expect(codedStartRefusalText("project_skills_limit")).toBe(
-      "A message can use at most five skills. Remove a ~skill mention or a picked skill, then send.",
+      "A message can use at most five skills. Remove a ~skill mention, a picked skill or a pinned skill, then send.",
     );
   });
 

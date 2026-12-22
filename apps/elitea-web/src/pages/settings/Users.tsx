@@ -22,6 +22,15 @@ const { useUsersActions, UsersPageContent } = usersFeature;
 
 const ROWS_PER_PAGE_DEFAULT = 20;
 
+/**
+ * The platform's internal `system` role. Every project defines it, but it is
+ * not something a project member is given: the project's own roles are admin,
+ * editor and viewer (plus any the project adds), so it is not offered here.
+ */
+function isInternalRole(name: string): boolean {
+  return name === 'system';
+}
+
 /* ── helpers ───────────────────────────────────────────────────────────── */
 
 
@@ -127,7 +136,7 @@ function useUsersPageData(projectId: string, canView: boolean): UseUsersPageData
   }, [roleListQuery.data]);
 
   const rolesOptions = useMemo(
-    () => rawRoles.map((r) => ({ label: r.name, value: r.name })),
+    () => rawRoles.filter((r) => !isInternalRole(r.name)).map((r) => ({ label: r.name, value: r.name })),
     [rawRoles],
   );
 
@@ -273,7 +282,6 @@ export function Users({ projectId }: UsersProps) {
           ? t('shared.ui.settings.users.multipleUsersDeleted', 'The users have been deleted')
           : t('shared.ui.settings.users.userDeleted', 'The user has been deleted'),
       );
-      userListQuery.refetch?.();
     },
     onDeleteError: (error: unknown) => {
       setToastType('error');
@@ -288,7 +296,6 @@ export function Users({ projectId }: UsersProps) {
       // deployment without outbound e-mail has ADDED the user (they sign in
       // on their own) and the toast must not claim otherwise (ADR-0024 WP7).
       setToastMessage(inviteSuccessMessage(outcome.summary));
-      userListQuery.refetch?.();
     },
     onInviteError: (error: unknown, outcome) => {
       // A 400 with rows is a PARTIAL result, not a rejected request: the `ok`
@@ -300,7 +307,6 @@ export function Users({ projectId }: UsersProps) {
         invite.showResults(outcome.rows);
         setToastType(outcome.summary.invited > 0 ? 'success' : 'error');
         setToastMessage(invitePartialMessage(outcome.summary));
-        userListQuery.refetch?.();
         return;
       }
       invite.clearResults();

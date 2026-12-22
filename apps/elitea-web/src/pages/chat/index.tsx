@@ -54,6 +54,7 @@ import { ChatCloudBrowserTab, useCloudBrowserSession } from './ChatCloudBrowserT
 import { ChatParticipantsPanel } from './ChatParticipantsPanel';
 import { asWireParticipant, restoredActiveParticipant } from './activeParticipantRestore';
 import { handoffExtensions } from './handoffExtensions';
+import { NOBODY_INVITED } from './invitedPeople';
 import { useAutoConversationName } from './useAutoConversationName';
 import { useChatPageData } from './useChatPageData';
 import { useChatModelSettings } from './useChatModelSettings';
@@ -196,6 +197,7 @@ const ChatPage = memo(({ editorCallbacks, entitySubmenus }: ChatPageProps) => {
   useMessageIdToView(messageId, conversationIdOf(activeConversation));
 
   const [activeParticipant, setActiveParticipant] = useState<unknown>(undefined);
+  const [invitedPeople, setInvitedPeople] = useState(NOBODY_INVITED); // issue 4094
   // The panel's add-participant picker — see `useAddParticipants` for what
   // was missing and why `open` can be `undefined`.
   const addParticipants = useAddParticipants({ projectId, conversationId });
@@ -234,15 +236,16 @@ const ChatPage = memo(({ editorCallbacks, entitySubmenus }: ChatPageProps) => {
   // participant list has loaded (baseline: `ChatWrapper.jsx`'s own
   // mount-time `getLocalActiveParticipant` read).
   useEffect(() => {
-    if (!conversationId || !activeConversation?.participants?.length) {
-      setActiveParticipant(undefined);
-      return;
-    }
     // `useLocalActiveParticipant` is `@ts-nocheck` (see that file) — its
     // exports are untyped (`any`) from this call site's perspective.
-    const local = getLocalActiveParticipant(conversationId) as { readonly participantId?: string; readonly isExplicitModel?: boolean };
+    const local = (conversationId ? getLocalActiveParticipant(conversationId) : {}) as { readonly participantId?: string; readonly isExplicitModel?: boolean };
+    // The plain model needs no participant row. Set before the rows load, the only agent does not show in between.
     if (local.isExplicitModel) {
       setActiveParticipant(null);
+      return;
+    }
+    if (!conversationId || !activeConversation?.participants?.length) {
+      setActiveParticipant(undefined);
       return;
     }
     const participants = activeConversation.participants;
@@ -327,6 +330,7 @@ const ChatPage = memo(({ editorCallbacks, entitySubmenus }: ChatPageProps) => {
             ...(editorCallbacks ? { editorCallbacks } : {}),
             ...(entitySubmenus ? { entitySubmenus } : {}),
             onForkFromMessage: fork.onForkFromMessage,
+            onInvitedPeople: setInvitedPeople,
             ...handoffExtensions({
               localWork,
               handoff,
@@ -353,6 +357,7 @@ const ChatPage = memo(({ editorCallbacks, entitySubmenus }: ChatPageProps) => {
         */}
       <ChatParticipantsPanel
         activeConversation={activeConversation}
+        invitedPeople={invitedPeople}
         activeParticipant={activeParticipant}
         projectId={projectId}
         isMcpVisible={isMcpVisible}

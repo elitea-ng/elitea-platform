@@ -13,7 +13,7 @@
  * from the send. When an administrator turned grants off, the control hides
  * and no grant goes out (`useGrantsTurnedOff`).
  */
-import { useCallback, useState } from 'react';
+import { useCallback } from 'react';
 
 import {
   defaultChoice,
@@ -25,6 +25,7 @@ import {
   type SensitiveToolRef,
 } from '@/features/unattended';
 
+import { useConversationChoice, type ConversationKey } from './useConversationChoice';
 import { useStableRef } from './useStableRef';
 
 export interface ChatBoxUnattended {
@@ -123,23 +124,10 @@ export function isPipelineParticipant(participant: unknown, versionDetails?: unk
   return readPipelineType(participant) || readPipelineType(versionDetails);
 }
 
-export function useChatBoxUnattended(conversationKey: string | undefined, sensitiveTools: readonly SensitiveToolRef[] | undefined, offered = true): ChatBoxUnattended {
+export function useChatBoxUnattended(conversation: ConversationKey, sensitiveTools: readonly SensitiveToolRef[] | undefined, offered = true): ChatBoxUnattended {
   const grantsOff = useGrantsTurnedOff();
-  const [choice, setChoiceState] = useState<RunChoice>(() => (conversationKey === undefined ? undefined : kept.get(conversationKey)) ?? defaultChoice());
-  const [shownKey, setShownKey] = useState(conversationKey);
-  if (conversationKey !== shownKey) {
-    setShownKey(conversationKey);
-    if (shownKey !== undefined) setChoiceState((conversationKey === undefined ? undefined : kept.get(conversationKey)) ?? defaultChoice());
-    else if (conversationKey !== undefined) kept.set(conversationKey, choice);
-  }
+  const [choice, setChoice] = useConversationChoice(kept, conversation, defaultChoice);
   const shown = offered && !grantsOff;
-  const setChoice = useCallback(
-    (next: RunChoice) => {
-      setChoiceState(next);
-      if (shownKey !== undefined) kept.set(shownKey, next);
-    },
-    [shownKey],
-  );
   const latest = useStableRef({ choice, shown, sensitiveTools });
   const wire = useCallback(() => {
     const current = latest.current;

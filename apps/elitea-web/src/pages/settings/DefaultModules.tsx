@@ -86,6 +86,9 @@ export const DefaultModules = memo(function DefaultModules({ canEdit }: DefaultM
           {t('settings.projectGeneral.defaultModules.saveFailed', 'The default was not saved. Try again.')}
         </Alert>
       ) : null}
+      <Typography variant="bodySmall" color="role.text" sx={noteSx}>
+        {t('settings.projectGeneral.defaultModules.orchestratorNote', 'The Orchestrator always has Ask User and Python sandbox. In chats, their switches count only when the model answers without the Orchestrator.')}
+      </Typography>
       <Box sx={headerRowSx}>
         <Typography variant="bodySmall" sx={headerLeftSx}>{t('settings.projectGeneral.defaultModules.module', 'Module')}</Typography>
         <Typography variant="bodySmall" sx={headerCellSx}>{t('settings.projectGeneral.defaultModules.chats', 'Chats')}</Typography>
@@ -149,6 +152,8 @@ const SURFACES: readonly DefaultModuleSurface[] = ['chat', 'agent'];
 const COLUMNS = 'minmax(0, 1fr) 7.5rem 7.5rem';
 
 const bodySx: SxProps<Theme> = { display: 'flex', flexDirection: 'column', gap: 2, width: '100%' };
+
+const noteSx: SxProps<Theme> = { px: 3 };
 
 const headerRowSx: SxProps<Theme> = (theme) => ({
   display: 'grid',

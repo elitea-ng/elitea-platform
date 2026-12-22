@@ -1923,7 +1923,13 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// metadata_document_url, native_authorizations and native_sessions gain
 	// resource and scopes, and revoke_reason admits setting_off. Every existing
 	// client reads as `app`. No permission.
-	require.EqualValues(t, 403, Head(shared))
+	// 404: shared/0404_credential_governance_mode.sql, the runtime mode of
+	// credential governance (ADR-0039 Amendment 2, issue 4224): the state and
+	// history tables with their constraint trigger, the would-deny aggregate,
+	// and the two permissions models.credential_governance.mode.manage and
+	// .approve, granted to super_admin and admin in the administration mode.
+	// Empty with the flag off.
+	require.EqualValues(t, 404, Head(shared))
 
 	tenant, err := LoadManifest(platformmigrations.Files, ScopeTenant)
 	require.NoError(t, err)
@@ -2309,7 +2315,19 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// pipeline_triggers.target_kind admits `external_condition_recheck`, the
 	// optional webhook that only moves a waiting target's next poll to now
 	// (ADR-0045 Amendment 1, A1.7; issue 4123). No permission.
-	require.EqualValues(t, 263, Head(tenant))
+	//
+	// 264: tenant/0264_chat_message_group_answering_version.sql,
+	// chat_message_group.answering_version_id and answering_release_id: the
+	// agent version (and release) that answered a chat turn, written at
+	// admission; NULL for every turn before it (ADR-0040 Amendment 1, story
+	// 0; issue 4131). No permission.
+	//
+	// 265: tenant/0265_monitoring_runs_and_turn_results.sql, monitoring_runs
+	// and monitoring_turn_results: runs that score stored chat turns, with the
+	// conversation key the erase uses and no turn text (ADR-0040 Amendment 1,
+	// story 2; issue 4131). No permission; the monitoring permissions are
+	// story 1's shared migration.
+	require.EqualValues(t, 265, Head(tenant))
 
 	// The agentstate scope is this branch's, and it is counted separately: the
 	// native runtime's ADK sessions and graph checkpoints live in their own

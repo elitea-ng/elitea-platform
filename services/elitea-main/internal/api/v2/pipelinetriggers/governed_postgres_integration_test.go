@@ -23,6 +23,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/runmandate"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/runmandate/runmandatetest"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/credentialgovernance/profile"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/mandate"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/runtime/securitycontext"
 	platformmigrations "github.com/elitea-ng/elitea-platform/services/elitea-main/migrations"
@@ -35,6 +36,9 @@ const subjectUserID = int64(57)
 type authorityStart struct {
 	*fakeStart
 	authorities []securitycontext.RunAuthority
+	// resolutions are the credential governance resolutions the admission
+	// context carried (ADR-0039 Amendment 2).
+	resolutions []profile.Resolution
 }
 
 func (s *authorityStart) StartCurrentApplication(
@@ -43,6 +47,11 @@ func (s *authorityStart) StartCurrentApplication(
 	if authority, ok := securitycontext.RunAuthorityFrom(ctx); ok {
 		s.mu.Lock()
 		s.authorities = append(s.authorities, authority)
+		s.mu.Unlock()
+	}
+	if resolution, ok := profile.ResolutionFrom(ctx); ok {
+		s.mu.Lock()
+		s.resolutions = append(s.resolutions, resolution)
 		s.mu.Unlock()
 	}
 	return s.fakeStart.StartCurrentApplication(ctx, request)
@@ -57,6 +66,13 @@ type governedHarness struct {
 // newGovernedHarness is newHarness with WithGovernedRuns, over the shipped
 // tenant 0158. The subject user holds the run permission in the home project.
 func newGovernedHarness(t *testing.T) *governedHarness {
+	t.Helper()
+	return newGovernedHarnessWith(t, nil, map[int64]bool{ownerUserID: true, subjectUserID: true})
+}
+
+// newGovernedHarnessWith is newGovernedHarness with a runtime mode (nil is
+// Enforce) and the users who hold the run permission.
+func newGovernedHarnessWith(t *testing.T, modes runmandate.Modes, users map[int64]bool) *governedHarness {
 	t.Helper()
 	h := newHarness(t)
 	migration, err := platformmigrations.Files.ReadFile("tenant/0158_unattended_run_mandates.sql")
@@ -73,9 +89,9 @@ func newGovernedHarness(t *testing.T) *governedHarness {
 	start := &authorityStart{fakeStart: h.start}
 	h.handler = pipelinetriggers.NewPlatformHandler(
 		h.pool, start, h.vault,
-		multiUserPermissions{users: map[int64]bool{ownerUserID: true, subjectUserID: true}},
+		multiUserPermissions{users: users},
 		h.recorder, nil, nil, nil,
-		pipelinetriggers.WithGovernedRuns(mandates.Service()),
+		pipelinetriggers.WithGovernedRuns(mandates.ServiceWithModes(modes)),
 	)
 	h.router = mountRoutes(h.handler)
 	return &governedHarness{harness: h, start: start, mandates: mandates}
@@ -314,5 +330,161 @@ func TestGovernedInboundTriggerNeedsAMandate(t *testing.T) {
 	if got.MandateID != "auto" || got.Caller.CallingApplicationID == "" ||
 		!strings.HasPrefix(got.Caller.AuthenticationSource, "pipeline_trigger.") {
 		t.Fatalf("authority = %+v", got)
+	}
+}
+
+type fixedMode profile.Mode
+
+func (m fixedMode) Resolve(context.Context) profile.Resolution {
+	return profile.Resolution{Mode: profile.Mode(m), RevisionID: "r1"}
+}
+
+// In Off and Audit only a schedule with NO mandate runs on the legacy path;
+// in Enforce it is skipped, as ever (ADR-0039 Amendment 2, P3).
+func TestScheduleWithoutAMandateFollowsTheMode(t *testing.T) {
+	for _, mode := range []profile.Mode{profile.ModeOff, profile.ModeAudit} {
+		t.Run(string(mode), func(t *testing.T) {
+			h := newGovernedHarnessWith(t, fixedMode(mode), map[int64]bool{ownerUserID: true})
+			versionID := seedPipeline(t, h.pool, homeSchema, "Nightly report", ownerUserID)
+			h.saveSchedule(t, versionID, "*/5 * * * *", true)
+
+			result, err := h.handler.RunDueSchedules(context.Background(), governedNow())
+			if err != nil {
+				t.Fatalf("tick: %v", err)
+			}
+			if result.Dispatched != 1 || h.start.count() != 1 {
+				t.Fatalf("a schedule with no mandate must run in %s: %+v", mode, result)
+			}
+			if len(h.start.authorities) != 0 {
+				t.Fatalf("a legacy run carried an authority: %+v", h.start.authorities)
+			}
+			if len(h.start.resolutions) != 1 || h.start.resolutions[0].Mode != mode {
+				t.Fatalf("the admission must carry the mode of the stop check: %+v", h.start.resolutions)
+			}
+			if request, _ := h.start.last(); request.ActorUserID != ownerUserID {
+				t.Fatalf("the run is the author's: %d", request.ActorUserID)
+			}
+			if len(h.mandates.Refusals()) != 0 {
+				t.Fatalf("nothing is refused: %+v", h.mandates.Refusals())
+			}
+		})
+	}
+	enforce := newGovernedHarnessWith(t, fixedMode(profile.ModeEnforce), map[int64]bool{ownerUserID: true})
+	versionID := seedPipeline(t, enforce.pool, homeSchema, "Nightly report", ownerUserID)
+	enforce.saveSchedule(t, versionID, "*/5 * * * *", true)
+	if result, err := enforce.handler.RunDueSchedules(context.Background(), governedNow()); err != nil || result.Skipped != 1 || enforce.start.count() != 0 {
+		t.Fatalf("Enforce keeps no mandate, no run: %+v %v", result, err)
+	}
+}
+
+// A valid mandate is a stop check only: its authority is discarded, so the
+// run is the author's and the normal permission check applies. An autonomous
+// mandate whose author lost project access therefore stops, like a legacy
+// schedule; in Enforce the mandate (which has no subject) carries it.
+func TestAutonomousMandateWhoseAuthorLostAccessStopsInOffAndAuditOnly(t *testing.T) {
+	setup := func(t *testing.T, modes runmandate.Modes) (*governedHarness, int64) {
+		t.Helper()
+		// The author (ownerUserID) no longer holds the run permission.
+		h := newGovernedHarnessWith(t, modes, map[int64]bool{subjectUserID: true})
+		versionID := seedPipeline(t, h.pool, homeSchema, "Nightly report", ownerUserID)
+		h.saveSchedule(t, versionID, "*/5 * * * *", true)
+		h.mandates.PutBinding("binding-1", 1, versionID)
+		h.mandates.PutMandate("auto", 1, mandate.KindAutonomous, "binding-1", 0)
+		h.attachSchedule(t, versionID, "auto")
+		return h, versionID
+	}
+	for _, mode := range []profile.Mode{profile.ModeOff, profile.ModeAudit} {
+		t.Run(string(mode), func(t *testing.T) {
+			h, versionID := setup(t, fixedMode(mode))
+			result, err := h.handler.RunDueSchedules(context.Background(), governedNow())
+			if err != nil {
+				t.Fatalf("tick: %v", err)
+			}
+			if result.Skipped != 1 || h.start.count() != 0 {
+				t.Fatalf("an autonomous mandate granted a run to an author with no access: %+v", result)
+			}
+			if after := h.readSchedule(t, versionID); after["last_result"] != "skipped_unauthorized" {
+				t.Fatalf("last_result = %v, want what a legacy schedule says", after["last_result"])
+			}
+		})
+	}
+	h, _ := setup(t, fixedMode(profile.ModeEnforce))
+	if result, err := h.handler.RunDueSchedules(context.Background(), governedNow()); err != nil || result.Dispatched != 1 || len(h.start.authorities) != 1 {
+		t.Fatalf("Enforce: the mandate is the authority: %+v %v", result, err)
+	}
+}
+
+// A valid delegated mandate runs as the schedule's author in Off, not as its
+// subject; the mandate's authority never reaches the admission.
+func TestDelegatedMandateGrantsNothingInOffAndAuditOnly(t *testing.T) {
+	for _, mode := range []profile.Mode{profile.ModeOff, profile.ModeAudit} {
+		t.Run(string(mode), func(t *testing.T) {
+			h := newGovernedHarnessWith(t, fixedMode(mode), map[int64]bool{ownerUserID: true, subjectUserID: true})
+			versionID := seedPipeline(t, h.pool, homeSchema, "Nightly report", ownerUserID)
+			h.saveSchedule(t, versionID, "*/5 * * * *", true)
+			h.mandates.PutBinding("binding-1", 1, versionID)
+			h.mandates.PutMandate("background", 1, mandate.KindDelegatedBackground, "binding-1", subjectUserID)
+			h.attachSchedule(t, versionID, "background")
+			if result, err := h.handler.RunDueSchedules(context.Background(), governedNow()); err != nil || result.Dispatched != 1 {
+				t.Fatalf("tick: %+v %v", result, err)
+			}
+			request, _ := h.start.last()
+			if request.ActorUserID != ownerUserID || len(h.start.authorities) != 0 {
+				t.Fatalf("actor=%d authorities=%+v: the mandate must grant nothing", request.ActorUserID, h.start.authorities)
+			}
+		})
+	}
+}
+
+// A revoked or expired mandate refuses in every mode.
+func TestStoppedMandateRefusesInEveryMode(t *testing.T) {
+	for _, mode := range []profile.Mode{profile.ModeOff, profile.ModeAudit, profile.ModeEnforce} {
+		t.Run(string(mode), func(t *testing.T) {
+			h := newGovernedHarnessWith(t, fixedMode(mode), map[int64]bool{ownerUserID: true})
+			versionID := seedPipeline(t, h.pool, homeSchema, "Nightly report", ownerUserID)
+			h.saveSchedule(t, versionID, "*/5 * * * *", true)
+			h.mandates.PutBinding("binding-1", 1, versionID)
+			h.mandates.PutMandate("auto", 1, mandate.KindAutonomous, "binding-1", 0)
+			h.mandates.Update("auto", func(m *mandate.Mandate) { m.State = mandate.StateRevoked; m.RevocationEpoch = 3 })
+			h.attachSchedule(t, versionID, "auto")
+			result, err := h.handler.RunDueSchedules(context.Background(), governedNow())
+			if err != nil || result.Skipped != 1 || h.start.count() != 0 {
+				t.Fatalf("a revoked mandate ran in %s: %+v %v", mode, result, err)
+			}
+			if after := h.readSchedule(t, versionID); after["last_result"] != "skipped_mandate_not_usable" {
+				t.Fatalf("last_result = %v", after["last_result"])
+			}
+		})
+	}
+}
+
+// An inbound trigger with no mandate runs on the legacy path in Off and Audit
+// only; a revoked mandate refuses with 403.
+func TestInboundTriggerFollowsTheMode(t *testing.T) {
+	for _, mode := range []profile.Mode{profile.ModeOff, profile.ModeAudit} {
+		t.Run(string(mode), func(t *testing.T) {
+			h := newGovernedHarnessWith(t, fixedMode(mode), map[int64]bool{ownerUserID: true})
+			versionID, tokenID, secret := h.mintTrigger(t, homeProject, homeSchema, "Nightly report", ownerUserID)
+			headers := map[string]string{"Authorization": "Bearer " + secret}
+			response := h.do(t, http.MethodPost, inboundTarget(homeProject, tokenID), `{"input":"run it"}`, headers)
+			if response.Code != http.StatusAccepted || len(h.start.authorities) != 0 {
+				t.Fatalf("no mandate: status = %d authorities=%+v body = %s", response.Code, h.start.authorities, response.Body.String())
+			}
+			if len(h.start.resolutions) != 1 || h.start.resolutions[0].Mode != mode {
+				t.Fatalf("resolutions = %+v", h.start.resolutions)
+			}
+
+			h.mandates.PutBinding("binding-1", 1, versionID)
+			h.mandates.PutMandate("auto", 1, mandate.KindAutonomous, "binding-1", 0)
+			h.mandates.Update("auto", func(m *mandate.Mandate) { m.State = mandate.StateRevoked; m.RevocationEpoch = 3 })
+			if _, err := h.pool.Exec(context.Background(),
+				`UPDATE p_1.pipeline_triggers SET mandate_id = 'auto' WHERE version_id = $1`, versionID); err != nil {
+				t.Fatal(err)
+			}
+			response = h.do(t, http.MethodPost, inboundTarget(homeProject, tokenID), `{"input":"run it again"}`, headers)
+			if response.Code != http.StatusForbidden || decode(t, response)["code"] != runmandate.CodeMandateNotUsable {
+				t.Fatalf("revoked mandate: status = %d body = %s", response.Code, response.Body.String())
+			}
+		})
 	}
 }

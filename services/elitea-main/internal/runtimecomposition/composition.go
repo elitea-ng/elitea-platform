@@ -1002,6 +1002,15 @@ func New(ctx context.Context, config Config, dependencies Dependencies) (*Runtim
 			return nil, fmt.Errorf("construct governed agent credentials: %w", governedErr)
 		}
 		agentAdmissions.WithGovernedCredentials(governedCredentials)
+		// The runtime mode (ADR-0039 Amendment 2): resolved once per
+		// admission. A governed continuation stays Enforce in every mode.
+		if governedCredentials != nil {
+			runGovernance, runGovernanceErr := repos.NewRunGovernance(dependencies.AdmissionPool)
+			if runGovernanceErr != nil {
+				return nil, fmt.Errorf("construct run governance reader: %w", runGovernanceErr)
+			}
+			agentAdmissions.WithCredentialModes(dependencies.CredentialProfile, runGovernance)
+		}
 		// Each turn's input freezes the newest platform preamble (ADR-0043
 		// decision 3): a prompt is data-plane content, never a command field.
 		preambleRevisions, preambleErr := repos.NewPlatformPreambleRevisions(dependencies.AdmissionPool)

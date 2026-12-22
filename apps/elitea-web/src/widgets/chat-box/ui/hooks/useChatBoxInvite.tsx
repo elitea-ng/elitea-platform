@@ -167,8 +167,10 @@ export function useChatBoxInvite(params: {
   readonly editorTest: unknown;
   /** The conversation's own participants: people already in it are not offered again. */
   readonly participants?: readonly unknown[] | undefined;
+  /** Told the people who wait for the conversation, on every change (issue 4094). */
+  readonly onWaiting?: ((people: readonly PickedUser[]) => void) | undefined;
 }): ChatBoxInvite {
-  const { projectId, conversationId, hasMessages, isAgentsPage, editorTest, participants } = params;
+  const { projectId, conversationId, hasMessages, isAgentsPage, editorTest, participants, onWaiting } = params;
   const enabled = !isAgentsPage && !editorTest;
   const { eligible, selfId } = useInviteEligibility(enabled ? projectId : undefined);
   const mayInvite = enabled && eligible;
@@ -188,6 +190,8 @@ export function useChatBoxInvite(params: {
   const mayInviteRef = useRef(mayInvite);
   mayInviteRef.current = mayInvite;
   const [error, setError] = useState<string | undefined>(undefined);
+
+  useEffect(() => { onWaiting?.(waiting); }, [onWaiting, waiting]);
 
   const setWaitingPeople = useCallback((people: readonly PickedUser[]) => {
     waitingRef.current = { projectId, people };

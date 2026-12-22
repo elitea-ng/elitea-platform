@@ -70,6 +70,11 @@ func TestWellFormed(t *testing.T) {
 	if !(SecurityEpoch{Kind: KindBinding, ID: idA, Value: Unpinned}).WellFormed() {
 		t.Fatal("an unpinned key is well formed")
 	}
+	// The governance mode state is one fixed row (ADR-0039 Amendment 2).
+	mode := SecurityEpoch{Kind: KindGovernanceMode, ID: GovernanceModeID, Value: 3}
+	if !mode.WellFormed() || !mode.Kind.Valid() {
+		t.Fatal("the governance mode key must be well formed")
+	}
 }
 
 func TestPostgresStoreRefusesMalformedKeysWithoutAStatement(t *testing.T) {

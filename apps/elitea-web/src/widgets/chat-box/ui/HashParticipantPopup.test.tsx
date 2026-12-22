@@ -39,6 +39,20 @@ describe('HashParticipantPopup (#6774)', () => {
     expect(participantsState.lastParams).toMatchObject({ projectId: '7', query: 'rev', types: ['application'] });
   });
 
+  it('stays open after a space while a name matches, and closes when none does (issue 4079)', () => {
+    const onClose = vi.fn();
+    participantsState.result = { ...participantsState.result, participants: [{ label: 'Case Converter', participantType: 'application', isPublic: false, data: { id: 11, name: 'Case Converter' } }] };
+    const { rerender } = render(wrap(<HashParticipantPopup query="#case " projectId="7" onSelect={vi.fn()} onClose={onClose} />));
+    expect(participantsState.lastParams).toMatchObject({ query: 'case ' });
+    expect(screen.getByText('Case Converter')).toBeInTheDocument();
+    participantsState.result = { ...participantsState.result, participants: [], isFetching: true };
+    rerender(wrap(<HashParticipantPopup query="#12 is" projectId="7" onSelect={vi.fn()} onClose={onClose} />));
+    expect(onClose).not.toHaveBeenCalled();
+    participantsState.result = { ...participantsState.result, isFetching: false };
+    rerender(wrap(<HashParticipantPopup query="#12 is " projectId="7" onSelect={vi.fn()} onClose={onClose} />));
+    expect(onClose).toHaveBeenCalledOnce();
+  });
+
   it('hands a picked pipeline to the attach handler as a pipeline', async () => {
     participantsState.result = {
       ...participantsState.result,

@@ -7703,14 +7703,18 @@ deepwiki:
   # elitea.scaling.subappSource):
   #   keda-prometheus  sum(elitea_subapp_invocations_in_flight{app="elitea-deepwiki"})
   #                    from the host's admin /metrics, threshold
-  #                    MAX_PARALLEL_WORKERS. Needs KEDA, scaling.prometheus.
+  #                    MAX_PARALLEL_WORKERS, with a floor: while any
+  #                    invocation runs, at least the replicas that admit work
+  #                    x MAX_PARALLEL_WORKERS, so a busy replica is never
+  #                    scaled in (#3906). Needs KEDA, scaling.prometheus.
   #                    serverAddress and a scrape (metrics below).
   #   keda-postgresql  count(*) FROM invocations WHERE finished_at IS NULL in
   #                    the host's own database (the rows every replica
   #                    shares), threshold MAX_PARALLEL_WORKERS; the KEDA
   #                    operator reads the DSN from the same Secret the host
   #                    does, through a TriggerAuthentication.
-  #   cpu              a CPU HPA (metrics-server).
+  #   cpu              a CPU HPA (metrics-server). It scales out only
+  #                    (autoscaling.cpuScaleIn: false): CPU cannot see a run.
   #   auto             the first of those that is available.
   # The floor stays at 1: KEDA does not scale these to zero, because the
   # facade's descriptor and health calls need a replica to answer.
@@ -7724,9 +7728,15 @@ deepwiki:
     # Long: an invocation runs for minutes, and a replica that is scaled in
     # holds its node for up to its drain.
     cooldownSeconds: 600
+    # source cpu only (#3906): CPU cannot see a run, so that HPA scales out
+    # and never in. true allows scale-in; set it only when the drain
+    # (ELITEA_DEEPWIKI_DRAIN_TIMEOUT_SECONDS) covers the longest run.
+    cpuScaleIn: false
     prometheus:
       # Empty: sum(elitea_subapp_invocations_in_flight{app="elitea-deepwiki",
-      # <scaling.prometheus.namespaceLabel>="<release namespace>"}).
+      # <scaling.prometheus.namespaceLabel>="<release namespace>"}), with the
+      # floor that holds a busy fleet (#3906). A query set here replaces all
+      # of it, floor included: a fleet scaled by it can delete a busy replica.
       query: ""
 
   # Rendered only while the floor (autoscaling.minReplicas, else
@@ -8093,11 +8103,15 @@ inventory:
   # (templates/_scaling.tpl, elitea.scaling.subappSource):
   #   keda-prometheus  sum(elitea_subapp_invocations_in_flight{app="elitea-inventory"})
   #                    from the host's admin /metrics, threshold
-  #                    MAX_PARALLEL_WORKERS. Needs KEDA, scaling.prometheus.
-  #                    serverAddress and a scrape (metrics below).
+  #                    MAX_PARALLEL_WORKERS, with a floor: while any
+  #                    invocation runs, at least the replicas that admit work
+  #                    x MAX_PARALLEL_WORKERS (#3906). Needs KEDA,
+  #                    scaling.prometheus.serverAddress and a scrape (metrics
+  #                    below).
   #   keda-postgresql  the unfinished rows of inventory_graph.invocations,
   #                    same threshold. Needs KEDA and the database secret.
-  #   cpu              a CPU HPA (metrics-server).
+  #   cpu              a CPU HPA (metrics-server). It scales out only
+  #                    (autoscaling.cpuScaleIn: false): CPU cannot see a run.
   #   auto             the first of those that is available.
   # Each KEDA source also carries a CPU trigger. The floor stays at 1: KEDA
   # does not scale these to zero, because the facade's descriptor and health
@@ -8112,9 +8126,15 @@ inventory:
     # Long: an invocation runs for minutes, and a replica that is scaled in
     # cancels what it could not finish within its drain.
     cooldownSeconds: 600
+    # source cpu only (#3906): CPU cannot see a run, so that HPA scales out
+    # and never in. true allows scale-in; set it only when the drain
+    # (ELITEA_INVENTORY_DRAIN_TIMEOUT_SECONDS) covers the longest run.
+    cpuScaleIn: false
     prometheus:
       # Empty: sum(elitea_subapp_invocations_in_flight{app="elitea-inventory",
-      # namespace="<release namespace>"}).
+      # namespace="<release namespace>"}), with the floor that holds a busy
+      # fleet (#3906). A query set here replaces all of it, floor included: a
+      # fleet scaled by it can delete a busy replica.
       query: ""
 
   # Rendered only while the floor (autoscaling.minReplicas, else
@@ -9969,6 +9989,20 @@ sandboxKubernetes:
   # elitea-sandbox-code-profiles ConfigMap (parity with workspaceRuns and
   # browserSessions). Works across GKE Autopilot (empty nodeSelector,
   # imagePullPolicy: IfNotPresent), GKE Standard, AKS, EKS, and k3s.
+  #
+  # Off by default. Before you turn it on:
+  # - Clear supervisor.profiles ([]). A profile there and a code profile share
+  #   one supervisor, file names, ports and owners, and the chart fails on any
+  #   collision; the supervisor takes one to eight profiles in all.
+  # - Every Secret named in imagePullSecrets must already exist in BOTH
+  #   sandbox namespaces (executionNamespace and preparation.namespace). The
+  #   chart does not create them; a missing Secret leaves the Pod in
+  #   ImagePullBackOff until startupTimeoutSeconds runs out.
+  # - Profiles written outside this block (supervisor.profiles, or an older
+  #   profile file) are unchanged: without image_pull_policy they still use
+  #   Never, without startup_timeout_seconds the original fixed waits, and an
+  #   empty node_selector is refused unless allow_empty_node_selector is true.
+  #   The profiles rendered here state all of this themselves.
   code:
     enabled: false
     cluster: sandbox-cluster
@@ -9979,15 +10013,43 @@ sandboxKubernetes:
     # Cold Pod scheduling/image-pull wait timeout (15 to 600 seconds), separate
     # from per-job execution timeoutSeconds.
     startupTimeoutSeconds: 180
-    # Empty is admitted (GKE Autopilot selects gVisor nodes via runtimeClass).
+    # Empty is admitted here (GKE Autopilot selects gVisor nodes via
+    # runtimeClass): the chart then sets allow_empty_node_selector in each
+    # profile. With a selector the worker keeps refusing an empty one.
     nodeSelector: {}
+    # Each entry: key, operator (Equal|Exists), value, effect
+    # (NoSchedule|PreferNoSchedule|NoExecute); all strings, so quote values
+    # like "true". The chart refuses other types and unknown fields.
     tolerations: []
-    # Receipt database TLS mode: verify-full (default) or verify-ca.
-    # databaseCa is required in both modes.
+    # Receipt database TLS mode: verify-full (default), verify-ca, or require
+    # (encrypts without verifying the server certificate, matching elitea-worker
+    # and values-gke.yaml when no database server CA is mounted). databaseCa is
+    # required for verify-full and verify-ca, and omitted for require.
+    # verify-ca checks that the server certificate was issued by databaseCa
+    # but NOT that its name matches the host you connect to, so a certificate
+    # for another host from that CA is accepted. Use it only when the
+    # database is reached by an address its certificate does not name (an IP
+    # address, a proxy or a managed-database endpoint) and databaseCa is a CA
+    # that signs for nothing but that database. Otherwise keep verify-full
+    # when a database CA is mounted.
     databaseSslMode: verify-full
+    # When true, project only command-signing-keyring.json and
+    # agent-checkpoint-connection (as database-url) from worker.materialSecretName
+    # instead of requiring a separate supervisor.materialSecret / ExternalSecret.
+    # Requires certManager.enabled=true and databaseSslMode=require. Worker mTLS
+    # keys and spool keys are never mounted into the supervisor Pod.
+    reuseWorkerMaterial: false
     # When true, cert-manager issues per-profile server (and content client)
     # Certificates from certManager.issuers.runtime (or issuerRef below) and
     # projects their CA into the supervisor's private material directory.
+    # The supervisor copies the material once, when it starts, so a renewed
+    # certificate is NOT picked up by the running Pod. renewBefore is the
+    # window for a restart (the default leaves 15 days before expiry; the
+    # rest of the Certificate's life is 90 days). Restart the supervisor
+    # inside it: kubectl -n <release namespace> rollout restart
+    # deployment/elitea-sandbox-supervisor. Any upgrade that changes the
+    # supervisor Pod restarts it too. The signalReport certificate behaves the
+    # same way.
     certManager:
       enabled: false
       duration: 2160h

@@ -7,7 +7,7 @@
  * component-props budget, matching the pattern established across this Wave.
  */
 import type { ReactNode } from 'react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 
 import Box from '@mui/material/Box';
 import Typography from '@mui/material/Typography';
@@ -58,6 +58,8 @@ interface ChatBoxPopupsAgents {
   /** The conversation's addressable agents (two or more), or none. */
   readonly agents: readonly AddressableAgent[];
   readonly hashOpen: boolean;
+  /** The names of all the agents "#" can address, not only the matching ones. */
+  readonly names: readonly string[];
   readonly hashQuery: string;
   readonly onSelectHash: (agent: AddressableAgent) => void;
   readonly onCloseHash: () => void;
@@ -95,6 +97,33 @@ export function matchingAgents(agents: readonly AddressableAgent[], query: strin
 }
 
 /**
+ * Whether the space in a query made it ordinary text (issue 4079): no name
+ * holds it, or a complete name comes before the space. Without the second
+ * rule, "@Ana " kept the list open on "Ana Lima", and Enter wrote that name
+ * instead of sending the message.
+ */
+function isMentionOver(query: string, names: readonly string[]): boolean {
+  const search = query.slice(1).toLowerCase();
+  if (!/\s/u.test(search)) return false;
+  const known = names.map((name) => name.toLowerCase());
+  return !known.some((name) => name.includes(search)) || known.some((name) => search.startsWith(`${name} `));
+}
+
+/** Ends the "@" query, or the "#" query on the chat's own agents, when its text is no longer a name. */
+function useCloseFinishedMentions(users: ChatBoxPopupsUserMentions, agents: ChatBoxPopupsAgents | undefined): void {
+  const isAtOver = users.isProcessingAtSymbol && isMentionOver(users.atQuery, users.hasOtherUsers ? users.users.map((user) => user.name) : []);
+  const isHashOver = agents?.hashOpen === true && isMentionOver(agents.hashQuery, agents.names);
+  const onCloseAt = users.onClose;
+  const onCloseHash = agents?.onCloseHash;
+  useEffect(() => {
+    if (isAtOver) onCloseAt();
+  }, [isAtOver, onCloseAt]);
+  useEffect(() => {
+    if (isHashOver) onCloseHash?.();
+  }, [isHashOver, onCloseHash]);
+}
+
+/**
  * Builds this component's four prop bundles from the one `ChatBoxState` they
  * all read, plus the three callbacks that are not part of it.
  *
@@ -123,6 +152,7 @@ export function buildChatBoxPopupsProps(input: {
     agents: {
       agents: hashAgents,
       hashOpen: hashAgents.length > 0,
+      names: agents.map((agent) => agent.name),
       hashQuery: state.keyDown.query,
       onSelectHash: (agent) => { input.mentions?.handleSelectHashAgent?.(agent); },
       onCloseHash: state.keyDown.stopProcessingSymbols,
@@ -163,6 +193,7 @@ export function buildChatBoxPopupsProps(input: {
 }
 
 export function ChatBoxPopups({ recommendations, hashPicker, agents, userMentions, slash, skill, onSelectSkills }: ChatBoxPopupsProps): ReactNode {
+  useCloseFinishedMentions(userMentions, agents);
   return (
     <>
       {agents?.hashOpen === true && (

@@ -3,11 +3,10 @@
 {{- if not $s.enabled }}{{ fail "Kubernetes supervisor requires sandboxKubernetes.enabled" }}{{ end }}
 {{- if not (regexMatch "^[^[:space:]@]+@sha256:[a-f0-9]{64}$" $s.supervisor.image) }}
 {{- fail "Kubernetes supervisor image must use a registry SHA-256 digest" }}{{ end }}
-{{- if not (regexMatch "^[a-z]([a-z0-9-]{0,61}[a-z0-9])?$" $s.supervisor.materialSecret) }}
-{{- fail "Kubernetes supervisor requires a named materialSecret" }}{{ end }}
 {{- $codeProfiles := include "elitea-sandbox.codeProfiles" . | fromJsonArray }}
 {{- $codeStart := len $s.supervisor.profiles }}
 {{- $codeCertManager := and $codeProfiles (eq (toString (default false (($s.code | default dict).certManager | default dict).enabled)) "true") }}
+{{- $codeReuseWorker := and $codeProfiles (eq (toString (default false (($s.code | default dict).reuseWorkerMaterial))) "true") }}
 {{- /* The cloud executor's workspace profile (workspace-profile.yaml) is
 rendered by the chart and counts toward the eight. */}}
 {{- $workspace := and $s.workspaceRuns.enabled $s.supervisor.enabled }}
@@ -18,6 +17,9 @@ rendered by the chart too, after the workspace profile. */}}
 {{- $browser := and $s.browserSessions.enabled $s.supervisor.enabled }}
 {{- $bp := $s.browserSessions.profile }}
 {{- $browserIndex := add $workspaceIndex (ternary 1 0 $workspace) }}
+{{- $needsMaterialSecret := or (gt $codeStart 0) $workspace $browser (not $codeReuseWorker) }}
+{{- if and (or $needsMaterialSecret $s.supervisor.materialSecret) (not (regexMatch "^[a-z]([a-z0-9-]{0,61}[a-z0-9])?$" $s.supervisor.materialSecret)) }}
+{{- fail "Kubernetes supervisor requires a named materialSecret" }}{{ end }}
 {{- $signals := include "elitea-sandbox-supervisor.signalReportEnabled" . }}
 {{- $profileCount := add $codeStart (len $codeProfiles) (ternary 1 0 $workspace) (ternary 1 0 $browser) }}
 {{- if or (lt $profileCount 1) (gt $profileCount 8) }}
@@ -268,8 +270,19 @@ spec:
           projected:
             defaultMode: 0440
             sources:
+              {{- if $s.supervisor.materialSecret }}
               - secret:
                   name: {{ $s.supervisor.materialSecret }}
+              {{- end }}
+              {{- if $codeReuseWorker }}
+              - secret:
+                  name: {{ .Values.worker.materialSecretName }}
+                  items:
+                    - key: command-signing-keyring.json
+                      path: code-command-signing-keyring.json
+                    - key: agent-checkpoint-connection
+                      path: code-database-url
+              {{- end }}
               {{- if $signals }}
               - secret:
                   name: {{ $s.supervisor.signalReport.clientSecretName }}

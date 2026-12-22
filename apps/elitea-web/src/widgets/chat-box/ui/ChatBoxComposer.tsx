@@ -22,7 +22,7 @@ import { buildChatBoxPopupsProps, ChatBoxPopups } from './ChatBoxPopups';
 import { ChatBoxSteeringNotice, ChatBoxSteeringOffer } from './ChatBoxQueuedMessages';
 import { ChatBoxStatusPill, chatStatusOf } from './ChatBoxStatusPill';
 import { useChatBoxAttachmentFeedback } from './ChatBoxAttachmentFeedback';
-import { useChatBoxSkillsMenu } from './hooks/useChatBoxSkillsMenu';
+import { useChatBoxSkillsMenu, type NewChatConversation } from './hooks/useChatBoxSkillsMenu';
 import type { ChatBoxVoiceFeedback } from './ChatBoxVoiceFeedback';
 import { ChatBoxVoicePlayer } from './ChatBoxVoicePlayer';
 import type { useAddEntityParticipant } from './hooks/useAddEntityParticipant';
@@ -32,8 +32,10 @@ import type { useChatBoxInternalTools } from './hooks/useChatBoxInternalTools';
 import type { useChatBoxModelSelection } from './hooks/useChatBoxModelSelection';
 import type { useChatBoxParticipant } from './hooks/useChatBoxParticipant';
 import type { useChatBoxState } from './hooks/useChatBoxState';
-import type { ChatBoxUnattended } from './hooks/useChatBoxUnattended';
+import { isPipelineParticipant, type ChatBoxUnattended } from './hooks/useChatBoxUnattended';
+import { agentDisplayName } from './hooks/useChatBoxAgentMentions';
 import { isApplicationParticipant } from './hooks/useChatBoxSend.helpers';
+import { offeredModules } from './orchestratorModules';
 import { useHeldEditorTestSend } from './hooks/useHeldEditorTestSend';
 import type { ResolvedTarget } from './hooks/useResolvedTarget';
 
@@ -95,6 +97,8 @@ interface ChatBoxComposerProps {
     readonly entitySubmenus: PlusChatButtonEntitySubmenus | undefined;
     /** "Invite Users" in the "+" menu (issue 3708); absent when the chat cannot take an invite. */
     readonly invite?: PlusChatButtonInvite | undefined;
+    /** Creates the conversation of a new chat for a "+" pick. */
+    readonly newChat?: NewChatConversation | undefined;
   };
 }
 
@@ -107,6 +111,17 @@ function holdsSendWhileStarting(editorTest: unknown): boolean {
 function statusEntity(isPipelineTarget: boolean | undefined, target: unknown): 'agent' | 'pipeline' | undefined {
   if (isPipelineTarget) return 'pipeline';
   return isApplicationParticipant(target) ? 'agent' : undefined;
+}
+
+/** Whether the first send or "+" pick still has to create the conversation: none is saved, and none is loading. */
+function isNewChat({ conversationId, conversationUuid, pendingConversationId, isAgentsPage, editorTest }: ChatBoxComposerProps['conversation']): boolean {
+  return [conversationId, conversationUuid, pendingConversationId].every((id) => id === undefined) && !isAgentsPage && !editorTest;
+}
+
+/** The empty field names the agent or pipeline that the next message goes to (issue 4063). */
+function composerPlaceholder(target: unknown): string {
+  const name = isApplicationParticipant(target) || isPipelineParticipant(target) ? agentDisplayName(target) : '';
+  return name === '' ? t('widgets.chatBox.inputPlaceholder', 'Type your message...') : t('widgets.chatBox.replyPlaceholder', 'Reply to {{name}}…', { name });
 }
 
 export function ChatBoxComposer(props: ChatBoxComposerProps): ReactNode {
@@ -125,8 +140,9 @@ export function ChatBoxComposer(props: ChatBoxComposerProps): ReactNode {
   const { projectId, conversationId, isAgentsPage } = conversation;
   const { participantForEditor, entityActions } = participant;
   const attachmentFeedback = useChatBoxAttachmentFeedback();
-  const skillsMenu = useChatBoxSkillsMenu(state.skill, attachmentFeedback.onError);
+  const skillsMenu = useChatBoxSkillsMenu(state.skill, attachmentFeedback.onError, { projectId: conversation.projectIdString, newChat: isNewChat(conversation) ? extensions.newChat : undefined });
   const { conversationUuid, editorTest } = conversation;
+  const orchestrator = isApplicationParticipant(participant.target.participant) ? undefined : tools.orchestrator;
   useEffect(() => {
     rememberConversationDraftIds({ projectId, conversationId, conversationUuid, scratch: [isAgentsPage, editorTest] });
   }, [projectId, conversationId, conversationUuid, isAgentsPage, editorTest]);
@@ -169,7 +185,7 @@ export function ChatBoxComposer(props: ChatBoxComposerProps): ReactNode {
         ref={chatInputRef}
         conversationId={conversationId !== undefined ? String(conversationId) : undefined}
         state={{ isLoading: inputState.isComposerLoading, disabledInput: inputState.isDraftInputBusy, isStreaming, isStopping, disabledSend: inputState.disabledSend, isCreatingConversation: data.lifecycle.isCreating, allowSendWhileStreaming: true }}
-        content={{ placeholder: t('widgets.chatBox.inputPlaceholder', 'Type your message...'), clearInputAfterSubmit: true, slashHighlights: mentions.highlightRanges, draftKey: chatDraftKey({ projectId, conversationId, pendingConversationId: conversation.pendingConversationId, scratch: [isAgentsPage, conversation.editorTest] }) }}
+        content={{ placeholder: composerPlaceholder(isAgentsPage ? undefined : participant.target.participant), clearInputAfterSubmit: true, slashHighlights: mentions.highlightRanges, draftKey: chatDraftKey({ projectId, conversationId, pendingConversationId: conversation.pendingConversationId, scratch: [isAgentsPage, conversation.editorTest] }) }}
         callbacks={{ onSend: steering.onSend, onStopGeneration: composer.stopTurn, onNormalKeyDown: heldSend.onNormalKeyDown, onInputChange: onEditInput }}
         agentEditor={buildAgentEditorProps({
           participantForEditor,
@@ -188,11 +204,9 @@ export function ChatBoxComposer(props: ChatBoxComposerProps): ReactNode {
         voice={{ isSpeakingMode: state.isSpeakingMode, onSpeakingModeToggle: () => state.setIsSpeakingMode(!state.isSpeakingMode), isTTSPlaying: readAloud.isPlaying, isRecording: voiceFeedback.isRecording, onError: voiceFeedback.onError }}
         slots={buildChatBoxInputSlots({
           attachments: { attachments: data.attachments.state.attachments, onAttachFiles: data.attachments.state.onAttachFiles, disabled: areAttachmentsDisabled, onError: attachmentFeedback.onError },
-          internalTools: { disabled: isInputLoading, tools: tools.internal.internalToolsButtonTools, onToolChange: tools.internal.handleInternalToolChange },
+          internalTools: { disabled: isInputLoading, tools: offeredModules(tools.internal.internalToolsButtonTools, orchestrator?.enabled === true), onToolChange: tools.internal.handleInternalToolChange },
           model: { llmSettings: tools.llmSettings, onSetLLMSettings: tools.onSetLLMSettings, onResetLLMSettings: tools.onResetLLMSettings, selectedModel: tools.model.selectedLlmModel, onSelectModel: tools.model.handleSelectModel, models: tools.model.modelsList, shown: !participantForEditor },
-          ...(tools.orchestrator !== undefined && !isApplicationParticipant(participant.target.participant)
-            ? { orchestrator: { ...tools.orchestrator, disabled: isInputLoading } }
-            : {}),
+          ...(orchestrator !== undefined ? { orchestrator: { ...orchestrator, disabled: isInputLoading } } : {}),
           clearChat: { disabled: shouldDisableClearChat(isStreaming, conversation.messageCount), onClear: composer.actions.handleClear },
           refs: { attachmentButtonRef: refs.attachmentButtonRef, voiceButtonRef: refs.voiceButtonRef, voiceInputRef: chatInputRef },
           voice: readAloud.voicePlayerProps,

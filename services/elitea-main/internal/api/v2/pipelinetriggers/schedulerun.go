@@ -46,6 +46,7 @@ import (
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/safety"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/audit"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/credentialgovernance/profile"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/runtime/securitycontext"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenantschema"
 )
@@ -253,8 +254,9 @@ func (h *Handler) fireSchedule(
 
 	// GOVERNED: the attached mandate, checked now, or no run (governed.go).
 	var authority *securitycontext.RunAuthority
+	var resolution *profile.Resolution
 	if h.governed != nil {
-		granted, skip, detail, err := h.scheduleAuthority(ctx, tenant, schedule)
+		admitted, skip, detail, err := h.scheduleAuthority(ctx, tenant, schedule)
 		switch {
 		case err != nil:
 			h.log().Error("pipelinetriggers: mandate check", "schedule_id", schedule.ID, "err", err)
@@ -266,7 +268,13 @@ func (h *Handler) fireSchedule(
 			record(skip, detail, "")
 			return
 		}
-		authority = &granted
+		// Under Off and Audit only the mandate was a stop check: the run has
+		// no authority and the author's own permission is checked as for a
+		// schedule with no mandate (ADR-0039 Amendment 2, A2.2).
+		resolution = &admitted.Resolution
+		if admitted.Enforced() {
+			authority = &admitted.Authority
+		}
 	}
 
 	request := runRequest{
@@ -277,6 +285,7 @@ func (h *Handler) fireSchedule(
 		Origin:      OriginSchedule,
 		ScheduleID:  schedule.ID,
 		Authority:   authority,
+		Resolution:  resolution,
 	}
 	if authority != nil {
 		request.MandateTarget = scheduleTarget(tenant.ProjectID, schedule)

@@ -793,6 +793,27 @@ ON CONFLICT (root_execution_id) DO NOTHING`,
 			return executionapp.AdmissionOutcome{}, nil, err
 		}
 	}
+	// A person's message wins over an automatic continuation (#4048): the
+	// continuation that streams is stopped, and the open chains end, in this
+	// transaction and before the gate of the insert below reads the answers.
+	// Its locks are those of lockEarlierAnswers.
+	if personsNewQuestion(admission) && currentProjectID > 0 {
+		actor := int64(0)
+		if admission.CurrentTurn != nil {
+			actor = admission.CurrentTurn.ActorUserID
+		} else {
+			actor = admission.CurrentAdhocTurn.ActorUserID
+		}
+		_, stopped, supersedeErr := supersedeAutomaticContinuations(ctx, tx, currentProjectID,
+			admission.Binding.ClientStreamID, actor)
+		if supersedeErr != nil {
+			return executionapp.AdmissionOutcome{}, nil, supersedeErr
+		}
+		notices = append(notices, stopped...)
+		if err := endOpenChainsOfConversation(ctx, tx, admission.Binding.ClientStreamID); err != nil {
+			return executionapp.AdmissionOutcome{}, nil, err
+		}
+	}
 	if admission.CurrentTurn != nil {
 		turn := admission.CurrentTurn
 		if err := insertCurrentApplicationTurn(
@@ -806,11 +827,12 @@ ON CONFLICT (root_execution_id) DO NOTHING`,
 		}
 		// A new user turn supersedes the open cards of the conversation's
 		// earlier responses (fanout-interrupt-decisions §5), atomically.
-		notices, err = supersedeEarlierTurnInterrupts(ctx, pgxExecutor{queryer: tx}, turn.ProjectID,
+		superseded, err := supersedeEarlierTurnInterrupts(ctx, pgxExecutor{queryer: tx}, turn.ProjectID,
 			turn.ConversationUUID, turn.ResponseMessageID, turn.ActorUserID)
 		if err != nil {
 			return executionapp.AdmissionOutcome{}, nil, err
 		}
+		notices = append(notices, superseded...)
 		// The turn-taking rows (ADR-0050 decision 7c, agent_floor.go): a
 		// new human message's exchange and its queued turns, or the start
 		// of a queued turn, in this transaction.
@@ -818,6 +840,12 @@ ON CONFLICT (root_execution_id) DO NOTHING`,
 			return executionapp.AdmissionOutcome{}, nil, err
 		}
 		if err := recordContextView(ctx, tx, turn.ResponseMessageID, turn.ContextView); err != nil {
+			return executionapp.AdmissionOutcome{}, nil, err
+		}
+		// The version that answers the turn (tenant/0264, ADR-0040
+		// Amendment 1): the monitoring of chat turns scores one version.
+		versionID, releaseID := answeringVersion(admission, turn.ApplicationVersionID)
+		if err := recordAnsweringVersion(ctx, tx, turn.ResponseMessageID, versionID, releaseID); err != nil {
 			return executionapp.AdmissionOutcome{}, nil, err
 		}
 	} else if admission.CurrentAdhocTurn != nil {
@@ -830,11 +858,12 @@ ON CONFLICT (root_execution_id) DO NOTHING`,
 		); err != nil {
 			return executionapp.AdmissionOutcome{}, nil, err
 		}
-		notices, err = supersedeEarlierTurnInterrupts(ctx, pgxExecutor{queryer: tx}, turn.ProjectID,
+		superseded, err := supersedeEarlierTurnInterrupts(ctx, pgxExecutor{queryer: tx}, turn.ProjectID,
 			turn.ConversationUUID, turn.ResponseMessageID, turn.ActorUserID)
 		if err != nil {
 			return executionapp.AdmissionOutcome{}, nil, err
 		}
+		notices = append(notices, superseded...)
 		if err := recordContextView(ctx, tx, turn.ResponseMessageID, turn.ContextView); err != nil {
 			return executionapp.AdmissionOutcome{}, nil, err
 		}
@@ -853,6 +882,12 @@ ON CONFLICT (root_execution_id) DO NOTHING`,
 		// (fanout-interrupt-decisions §5), so a late ACK meets a closed card.
 		regenerate := admission.CurrentRegenerateTurn
 		if err := recordContextView(ctx, tx, regenerate.ResponseMessageID, regenerate.ContextView); err != nil {
+			return executionapp.AdmissionOutcome{}, nil, err
+		}
+		// A regeneration may run another version than the answer it
+		// replaces: the group records the version that gives the new one.
+		versionID, releaseID := answeringVersion(admission, regenerate.ApplicationVersionID)
+		if err := recordAnsweringVersion(ctx, tx, regenerate.ResponseMessageID, versionID, releaseID); err != nil {
 			return executionapp.AdmissionOutcome{}, nil, err
 		}
 		_, notice, err := closeOpenExecutionInterrupts(ctx, pgxExecutor{queryer: tx}, regenerate.ResponseMessageID,
@@ -1895,29 +1930,10 @@ func agentApplicationVersionID(admission agentexecutionapp.Admission) int64 {
 // later turn of the same conversation writes a different response, so its
 // revision never leaks into the resume of an earlier one.
 func agentAdmissionPin(admission agentexecutionapp.Admission) admissionPin {
-	pin := admissionPin{executionID: admission.Record.Outbox.ExecutionID}
-	var conversationID, responseID string
-	switch {
-	case admission.CurrentTurn != nil:
-		conversationID, responseID = admission.CurrentTurn.ConversationUUID, admission.CurrentTurn.ResponseMessageID
-	case admission.CurrentAdhocTurn != nil:
-		conversationID, responseID = admission.CurrentAdhocTurn.ConversationUUID, admission.CurrentAdhocTurn.ResponseMessageID
-	case admission.CurrentRegenerateTurn != nil:
-		conversationID, responseID = admission.CurrentRegenerateTurn.ConversationUUID, admission.CurrentRegenerateTurn.ResponseMessageID
-	case admission.CurrentContinueTurn != nil:
-		conversationID, responseID = admission.CurrentContinueTurn.ConversationUUID, admission.CurrentContinueTurn.ResponseMessageID
-		pin.continuation = true
-	case admission.CurrentFanoutWakeTurn != nil:
-		// A parked fan-out resumes the same response under its run's pin.
-		conversationID, responseID = admission.CurrentFanoutWakeTurn.ConversationUUID, admission.CurrentFanoutWakeTurn.ResponseMessageID
-		pin.continuation = true
-	case admission.CurrentIdleCompactionTurn != nil:
-		// An idle compaction continues the source's session under its pin.
-		conversationID, responseID = admission.CurrentIdleCompactionTurn.ConversationUUID, admission.CurrentIdleCompactionTurn.ResponseMessageID
-		pin.continuation = true
-	}
-	if conversationID != "" && responseID != "" {
-		pin.continuationScope = agentexecutionapp.ContinuationScope(conversationID, responseID)
-	}
-	return pin
+	// The same rule Submit applies to look up a governed predecessor, so the
+	// mode resolution and the pin can never disagree on the scope.
+	scope, continuation := agentexecutionapp.ContinuationOf(admission.CurrentTurn, admission.CurrentAdhocTurn,
+		admission.CurrentRegenerateTurn, admission.CurrentContinueTurn, admission.CurrentFanoutWakeTurn,
+		admission.CurrentIdleCompactionTurn)
+	return admissionPin{executionID: admission.Record.Outbox.ExecutionID, continuationScope: scope, continuation: continuation}
 }

@@ -366,6 +366,15 @@ describe('useChatSkillMention', () => {
         act(() => result.current.onSkillInputChange('~'));
         await waitFor(() => expect(result.current.filteredItems.map((i) => i.name)).toEqual(['Triage']));
       });
+
+      it('lists the project skills for the "+" menu in a new chat too (issue 4059)', async () => {
+        mockSkills([]);
+        mockProjectSkills([{ id: 9, name: 'Triage' }]);
+        const chatInput = makeRef();
+        const { result } = renderHookWithProviders(() => useChatSkillMention({ chatInput, activeParticipant: null, projectId: 'proj-1' }));
+        await waitFor(() => expect(result.current.pinnableSkills?.map((i) => [i.name, i.pinned])).toEqual([['Triage', false]]));
+        expect(result.current.pinSkill).toBeUndefined();
+      });
     });
   });
 });

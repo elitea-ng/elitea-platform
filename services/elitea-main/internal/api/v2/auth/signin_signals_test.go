@@ -88,7 +88,7 @@ func withoutCookie(name string) func([]*http.Cookie) []*http.Cookie {
 	return func(cookies []*http.Cookie) []*http.Cookie {
 		kept := cookies[:0:0]
 		for _, cookie := range cookies {
-			if cookie.Name != name {
+			if !strings.HasPrefix(cookie.Name, name+"_") {
 				kept = append(kept, cookie)
 			}
 		}
@@ -100,8 +100,8 @@ func replacedCookie(name, value string) func([]*http.Cookie) []*http.Cookie {
 	return func(cookies []*http.Cookie) []*http.Cookie {
 		out := make([]*http.Cookie, 0, len(cookies))
 		for _, cookie := range cookies {
-			if cookie.Name == name {
-				cookie = &http.Cookie{Name: name, Value: value}
+			if strings.HasPrefix(cookie.Name, name+"_") {
+				cookie = &http.Cookie{Name: cookie.Name, Value: value}
 			}
 			out = append(out, cookie)
 		}

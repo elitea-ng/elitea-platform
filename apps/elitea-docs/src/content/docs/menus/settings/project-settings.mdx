@@ -17,6 +17,7 @@ Settings › General shows the project's icon, name, and teammate count (hidden 
 
 - **Chats:** a new chat starts with the modules switched on here. You can still turn a module on or off in the chat, from **+** → **Modules**.
 - **Agents:** a new agent starts with the modules switched on here, in **Tools** › **Modules**. You can change them before you save the agent.
+- The [Orchestrator](/menus/chat#modules) always has **Ask User** and **Python sandbox**. Their **Chats** switches count only when the model answers without the Orchestrator.
 - Chats and agents that already exist keep their own modules. Pipelines are not affected.
 - The defaults are yours: they are saved in your profile, and a teammate's switches do not change your chats or agents. You need edit access to project context to change them. If a change cannot be saved, the section says so and the switch stays as it was.
 - All modules are off until you switch them on, Agent & Pipeline Builder included: the setting of the old standalone Agent & Pipeline Builder switch is not carried over. Agent & Pipeline Builder is listed only when the platform's MCP is visible. A module this deployment cannot run (for example Image creation with no image model, or Swarm Mode) shows off and disabled, with the reason under its name.
@@ -69,7 +70,7 @@ A call that still sends a `value` argument is refused with `CREDENTIALS_VIA_FORM
 Settings › Users lists project members with their role and last login; it is hidden for a personal project. Only Admin can invite, edit roles for, or remove members.
 
 <Steps>
-  <Step title="Invite">Select **+ Invite users**, enter one or more email addresses (comma-separated), and pick one or more roles. Each person who becomes a member gets a notification that links to the project (see [Notifications](/menus/settings/notifications#what-triggers-a-notification)).</Step>
+  <Step title="Invite">Select **+ Invite users**, enter one or more email addresses (comma-separated), and pick one or more roles. Each person who becomes a member gets a notification that links to the project (see [Notifications](/menus/settings/notifications#what-triggers-a-notification)). The role list does not offer the internal `system` role. An address that is already a member is reported in the list under the form (**Already a member**) and in a message above the table. After an invite the member list is read once.</Step>
   <Step title="Adjust roles">Edit a single user's roles, or select several and batch-edit them together.</Step>
   <Step title="Remove">Delete a user individually or in a batch, with confirmation.</Step>
 </Steps>

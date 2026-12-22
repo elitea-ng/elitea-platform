@@ -21,6 +21,8 @@ function makePi() {
     on() { return () => {}; },
     registerCommand(name: string, def: CommandDef) { commands.set(name, def); },
     registerTool(def: ToolDef) { tools.set(def.name, def); },
+    registerFlag() {},
+    getFlag() { return undefined; },
     registerMcpServer() {},
     unregisterMcpServer() {},
     appendEntry() {},
@@ -31,6 +33,7 @@ function makePi() {
     ui: { notify: (text: string) => { notes.push(text); } },
     signal: new AbortController().signal,
     cwd: "/tmp",
+    isProjectTrusted: () => true,
   };
   return { pi, tools, commands, ctx, notes };
 }

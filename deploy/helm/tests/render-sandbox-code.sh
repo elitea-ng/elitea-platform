@@ -144,6 +144,9 @@ for name in expected_files:
     assert profile['backend']['image_pull_policy'] == 'IfNotPresent'
     assert profile['backend']['startup_timeout_seconds'] == 180
     assert 'node_selector' not in profile['backend']
+    # Autopilot opts in to an empty selector and the larger harvester limits.
+    assert profile['backend']['allow_empty_node_selector'] is True
+    assert profile['backend']['expanded_harvester_resources'] is True
     assert profile['ca_path'] == '/run/elitea-sandbox/code-runtime-ca.pem'
     assert 'dependency_content' in profile
     assert profile['dependency_content']['ca_path'] == '/run/elitea-sandbox/code-runtime-ca.pem'
@@ -264,6 +267,9 @@ assert deno['backend']['image_pull_secrets'] == ['acr-pull']
 assert deno['backend']['node_selector'] == {'elitea.ai/sandbox': 'true'}
 assert deno['backend']['tolerations'] == [{'key': 'elitea.ai/sandbox', 'operator': 'Equal', 'value': 'true', 'effect': 'NoSchedule'}]
 assert deno['backend']['startup_timeout_seconds'] == 90
+# A pool with a selector keeps the strict worker check (no opt-in emitted).
+assert 'allow_empty_node_selector' not in deno['backend']
+assert deno['backend']['expanded_harvester_resources'] is True
 assert not any(d['kind'] == 'Certificate' and d['metadata']['name'].startswith('elitea-sandbox-code-') for d in docs)
 prep_np = next(d for d in docs if d['kind'] == 'NetworkPolicy' and d['metadata']['name'] == 'elitea-python-preparation-network')
 assert prep_np['spec']['egress'][1]['to'] == [{'ipBlock': {'cidr': '10.42.0.10/32'}}]
@@ -282,12 +288,69 @@ a, b, c = map(checksum, sys.argv[1:])
 assert a and b and c and a != b and a != c and b != c, (a, b, c)
 PY
 
-# Test 4: Fail-closed refusals.
+# Test 4: Zero-new-secret Autopilot shape (reuseWorkerMaterial + databaseSslMode=require + externalSecrets).
+cat > "$work/autopilot-reuse.yaml" <<YAML
+externalSecrets:
+  enabled: true
+  secretStoreRef:
+    name: gcp-secret-store
+    kind: ClusterSecretStore
+  remoteKey: test-demo
+  sharedProperties: true
+sandboxKubernetes:
+  supervisor:
+    materialSecret: ""
+  code:
+    databaseSslMode: require
+    reuseWorkerMaterial: true
+YAML
+
+helm template --api-versions cert-manager.io/v1 code "$chart" "${base[@]}" -f "$work/autopilot.yaml" -f "$work/autopilot-reuse.yaml" > "$work/reuse-out.yaml"
+python3 - "$work/reuse-out.yaml" <<'PY'
+import json, sys, yaml
+docs = [d for d in yaml.safe_load_all(open(sys.argv[1])) if d]
+cm = next(d for d in docs if d['kind'] == 'ConfigMap' and d['metadata']['name'] == 'elitea-sandbox-code-profiles')
+for name, raw in cm['data'].items():
+    profile = json.loads(raw)
+    assert profile['database_ssl_mode'] == 'require', (name, profile)
+    assert 'database_ca_path' not in profile, (name, profile)
+    assert profile['backend']['allow_empty_node_selector'] is True, (name, profile)
+    assert profile['backend']['expanded_harvester_resources'] is True, (name, profile)
+    assert profile['verification_keyring_path'] == '/run/elitea-sandbox/code-command-signing-keyring.json', (name, profile)
+    assert profile['database_url_path'] == '/run/elitea-sandbox/code-database-url', (name, profile)
+
+sup = next(d for d in docs if d['kind'] == 'Deployment' and d['metadata']['name'] == 'elitea-sandbox-supervisor')
+vol = next(v for v in sup['spec']['template']['spec']['volumes'] if v['name'] == 'projected-material')
+secret_sources = [s['secret'] for s in vol['projected']['sources'] if 'secret' in s]
+worker_sources = [s for s in secret_sources if s['name'] == 'elitea-worker-material']
+assert len(worker_sources) == 1, secret_sources
+assert worker_sources[0]['items'] == [
+    {'key': 'command-signing-keyring.json', 'path': 'code-command-signing-keyring.json'},
+    {'key': 'agent-checkpoint-connection', 'path': 'code-database-url'},
+], worker_sources[0]
+assert not any(s['name'] == 'elitea-sandbox-material' for s in secret_sources), secret_sources
+assert not any(
+    d['kind'] == 'ExternalSecret' and d['metadata']['name'] == 'elitea-sandbox-material'
+    for d in docs
+)
+PY
+
+# Test 5: Fail-closed refusals.
 for bad in \
   '--set-json main.runtime.sandboxAudiences=[]' \
   '--set sandboxKubernetes.code.deno.image=registry.example/code:latest' \
   '--set sandboxKubernetes.code.imagePullPolicy=Always' \
-  '--set sandboxKubernetes.code.databaseSslMode=require' \
+  '--set sandboxKubernetes.code.databaseSslMode=disable' \
+  '--set sandboxKubernetes.code.databaseSslMode=prefer' \
+  '--set sandboxKubernetes.code.reuseWorkerMaterial=true' \
+  '--set sandboxKubernetes.code.reuseWorkerMaterial=true --set sandboxKubernetes.code.databaseSslMode=require --set sandboxKubernetes.code.certManager.enabled=false' \
+  '--set sandboxKubernetes.supervisor.materialSecret=' \
+  '--set-json sandboxKubernetes.code.tolerations=[{"key":"k","operator":"Equal","value":true}]' \
+  '--set-json sandboxKubernetes.code.tolerations=[{"key":"k","operator":"Maybe"}]' \
+  '--set-json sandboxKubernetes.code.tolerations=[{"key":"k","operator":"Exists","value":"v"}]' \
+  '--set-json sandboxKubernetes.code.tolerations=[{"operator":"Equal","value":"v"}]' \
+  '--set-json sandboxKubernetes.code.tolerations=[{"key":"k","effect":"Sometimes","value":"v"}]' \
+  '--set-json sandboxKubernetes.code.tolerations=[{"key":"k","value":"v","extra":"x"}]' \
   '--set sandboxKubernetes.preparation.enabled=false' \
   '--set sandboxKubernetes.code.denoNative.enabled=false' \
   '--set-json sandboxKubernetes.supervisor.profiles=[{"file":"deno.json","port":9446}]'; do

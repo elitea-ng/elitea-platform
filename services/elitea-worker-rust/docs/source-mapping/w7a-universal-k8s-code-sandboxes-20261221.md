@@ -48,13 +48,19 @@ as well as GKE Standard, AKS, EKS, and k3s (`nodeSelector`, `tolerations`,
   - Propagated `image_pull_policy` and `startup_timeout` (replacing hardcoded
     1–2 minute waits in `hydrate_skill_script` and runtime waiters).
 - `process.rs`:
-  - Added `DatabaseSslMode` (`verify-full` default | `verify-ca`);
-    `database_ca_path` remains required in both modes.
+  - Added `DatabaseSslMode` (`verify-full` default | `verify-ca` | `require`).
+    `database_ca_path` is now optional at deserialization time and strictly
+    coupled in both `Config::validate()` and `connect_receipts()`: required for
+    `verify-full` / `verify-ca`, and forbidden for `require` (`PgSslMode::Require`,
+    matching `elitea-worker` / `values-gke.yaml` when no database server CA is
+    mounted). `disable` and `prefer` remain rejected.
   - Extended `Backend::Kubernetes` with `#[serde(default)]` `node_selector`,
     `tolerations`, `image_pull_policy`, `image_pull_secrets`, and
     `startup_timeout_seconds`, forwarded through `kubernetes_policy()`.
-  - Added unit test
-    `kubernetes_profile_defaults_for_autopilot_and_validates_database_ssl_mode`.
+  - Expanded unit test
+    `kubernetes_profile_defaults_for_autopilot_and_validates_database_ssl_mode`
+    to verify `verify-full`/`verify-ca` CA enforcement, `require` without CA,
+    refusal of `require` with CA, and rejection of `disable`/`prefer`.
 
 ### 3. Helm chart auto-rollout & 7-profile declarative Code configuration (`deploy/helm/elitea/`)
 
@@ -63,10 +69,17 @@ as well as GKE Standard, AKS, EKS, and k3s (`nodeSelector`, `tolerations`,
   `main.runtime.*` changes automatically roll `elitea-main` Pods.
 - `values.yaml`: added `sandboxKubernetes.code` (`enabled: false` default)
   covering cluster policy (`imagePullPolicy`, `imagePullSecrets`,
-  `startupTimeoutSeconds`, `nodeSelector`, `tolerations`, `databaseSslMode`),
-  optional `certManager` issuance, `codeOwnerRequester`, `contentOrigin`,
-  `contentStagingSizeMiB`, `contentStagingInitImage`, `deno`, `denoNative`,
-  `rust`, and `preparation.{python,javascript,typescript,rust}`.
+  `startupTimeoutSeconds`, `nodeSelector`, `tolerations`, `databaseSslMode`,
+  `reuseWorkerMaterial`), optional `certManager` issuance, `codeOwnerRequester`,
+  `contentOrigin`, `contentStagingSizeMiB`, `contentStagingInitImage`, `deno`,
+  `denoNative`, `rust`, and `preparation.{python,javascript,typescript,rust}`.
+  - `reuseWorkerMaterial: true` projects only `command-signing-keyring.json`
+    and `agent-checkpoint-connection` (as `code-database-url`) from
+    `worker.materialSecretName` via Kubernetes `projected.sources[].secret.items`
+    (never mounting worker mTLS keys or spool keys), requiring
+    `certManager.enabled: true` and `databaseSslMode: require`, and omitting
+    `database_ca_path` from rendered profiles. No separate
+    `supervisor.materialSecret` or new `ExternalSecret` is needed.
   - `deno.languages` defaults to `[]`, deriving `[python]` when
     `denoNative.enabled=true` and `[python, javascript, typescript]` when
     `denoNative.enabled=false`.
@@ -131,8 +144,33 @@ as well as GKE Standard, AKS, EKS, and k3s (`nodeSelector`, `tolerations`,
   - `cargo test --locked --offline --lib --features sandbox-supervisor sandbox::material` -> 3 passed, 0 failed
   - `cargo clean` removed 25.5 GiB; zero `target/` directories remain.
 
+### Follow-up Verification (`feat/w7a-supervisor-worker-db-material`)
+
+- Helm (`helm v4.1.0`): `helm lint deploy/helm/elitea` plus 11 scripts passed
+  (`render-sandbox-code.sh`, `render-external-secrets.sh`,
+  `render-sandbox-kubernetes.sh`, `render-browser-sessions.sh`,
+  `render-cloud-executor.sh`, `render-worker-sandbox.sh`,
+  `render-sync-waves.sh`, `render-pod-security.sh`,
+  `render-security-context.sh`, `render-network-policies.sh`,
+  `render-default-on.sh`).
+- Rust (`services/elitea-worker-rust`): `cargo fmt --check`,
+  `cargo clippy --locked --offline --all-targets -- -D warnings`,
+  `cargo clippy --locked --offline --all-targets --features sandbox-supervisor -- -D warnings`,
+  `sandbox::process` (`17 passed; 0 failed`),
+  `sandbox::kubernetes` (`42 passed; 0 failed; 10 ignored`),
+  `sandbox::material` (`3 passed; 0 failed`), `cargo clean` removed 20.0 GiB,
+  zero `target/` directories remain.
+
 ## Out of Scope / Follow-Ups
 
+- **Platform-wide verified DB TLS (leftover):** `elitea-main`, `llm-gateway`,
+  `scheduler`, the `psql` Jobs, `elitea-worker`, and (under opt-in
+  `databaseSslMode: require` + `reuseWorkerMaterial: true`)
+  `elitea-sandbox-supervisor` all currently connect to PostgreSQL with
+  `sslmode=require` (TLS encryption without server CA verification) when no
+  database server CA is mounted. Migrating **every** component above to mounted
+  DB server CA / verified certificate DB authentication (`verify-ca` or
+  `verify-full`) is tracked as a future platform-wide hardening task.
 - Downstream cluster activation values live outside this repository and follow
   once this PR publishes an OCI Helm chart and release images.
 - Wave 7B: native CPython air-gapped execution for Pipeline `Code` nodes and

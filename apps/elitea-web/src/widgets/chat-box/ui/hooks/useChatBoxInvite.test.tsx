@@ -290,4 +290,15 @@ describe('useChatBoxInvite', () => {
     await waitFor(() => expect(result.current.picker.error).toMatch(/Could not add Ada, Bo/));
     expect(added).toEqual([]);
   });
+
+  it('tells the host who is waiting, so the Participants list can show them (issue 4094)', async () => {
+    serve();
+    const onWaiting = vi.fn();
+    const { result } = renderInvite({ onWaiting });
+    await waitFor(() => expect(result.current.menu).toBeDefined());
+    act(() => result.current.picker.onAddUsers([...PICKED]));
+    expect(onWaiting).toHaveBeenLastCalledWith(PICKED);
+    act(() => result.current.picker.onAddUsers([PICKED[1] as Record<string, unknown>]));
+    expect(onWaiting).toHaveBeenLastCalledWith([PICKED[1]]);
+  });
 });

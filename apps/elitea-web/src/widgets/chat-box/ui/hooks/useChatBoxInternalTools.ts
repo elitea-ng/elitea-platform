@@ -9,11 +9,12 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
-import { seedableDefaultModules, useDefaultModules } from '@/shared/api/defaultModules';
+import { useQueryClient } from '@tanstack/react-query';
+
+import { fetchDefaultModules, seedableDefaultModules, useDefaultModules } from '@/shared/api/defaultModules';
 import { normalizeInternalToolNames, useRuntimeCapabilities } from '@/shared/api/runtimeCapabilities';
 import { conversationApi } from '@/entities/conversation';
 import { agentEditorHooks } from '@/features/agents';
-
 
 export interface UseChatBoxInternalToolsParams {
   readonly conversationId: string | number | undefined;
@@ -48,14 +49,14 @@ function useNewChatSeed(
   conversationMeta: Readonly<Record<string, unknown>> | undefined,
   isAgentsPage: boolean | undefined,
   offered: readonly { readonly name: string; readonly available: boolean }[],
-): { readonly meta: Readonly<Record<string, unknown>>; readonly defaultsKey: string | undefined } {
+): { readonly meta: Readonly<Record<string, unknown>>; readonly defaultsKey: string | undefined; readonly isSeedPending: boolean } {
   const isNewChat = conversationId === undefined && !isAgentsPage && !Array.isArray(conversationMeta?.['internal_tools']);
   const defaults = useDefaultModules('chat', isNewChat);
   const meta = useMemo(() => {
     const seed = isNewChat && defaults !== undefined ? seedableDefaultModules(defaults, offered) : [];
     return seed.length > 0 ? { ...conversationMeta, internal_tools: seed } : (conversationMeta ?? EMPTY_META);
   }, [isNewChat, defaults, offered, conversationMeta]);
-  return { meta, defaultsKey: isNewChat && defaults !== undefined ? defaults.join(',') : undefined };
+  return { meta, defaultsKey: isNewChat && defaults !== undefined ? defaults.join(',') : undefined, isSeedPending: isNewChat && defaults === undefined };
 }
 
 const EMPTY_META: Readonly<Record<string, unknown>> = {};
@@ -69,7 +70,7 @@ export function useChatBoxInternalTools({
   const { mutateAsync: editConversation } = conversationApi.useEdit();
   const scope = `${String(projectId)}:${String(conversationId)}`;
   const availableInternalTools = agentEditorHooks.useAvailableInternalTools({ includeAgentOnly: !!isAgentsPage });
-  const { meta: initialMeta, defaultsKey } = useNewChatSeed(conversationId, conversationMeta, isAgentsPage, availableInternalTools);
+  const { meta: initialMeta, defaultsKey, isSeedPending } = useNewChatSeed(conversationId, conversationMeta, isAgentsPage, availableInternalTools);
   const state = useRef({ scope, meta: initialMeta, persistedMeta: initialMeta, pending: Promise.resolve(), revision: 0 });
   const [meta, setMeta] = useState(initialMeta);
   const [pendingCount, setPendingCount] = useState(0);
@@ -122,7 +123,19 @@ export function useChatBoxInternalTools({
     void current.pending.catch(() => undefined);
   }, [conversationId, projectId, editConversation]);
 
+  const queryClient = useQueryClient();
+  // A new chat whose profile is not read yet has no list to send: an empty one would lose the person's defaults (issue 3935).
+  const seedPending = useRef({ isPending: false, offered: availableInternalTools });
+  seedPending.current = { isPending: isSeedPending, offered: availableInternalTools };
+
   const getInternalToolsForSend = useCallback(async () => {
+    if (seedPending.current.isPending && state.current.revision === 0) {
+      const sentFrom = state.current.scope;
+      const defaults = await fetchDefaultModules(queryClient, 'chat');
+      if (state.current.scope !== sentFrom) throw new Error('Conversation changed before sending');
+      // A switch the person used while the profile was read stands.
+      if (state.current.revision === 0) return seedableDefaultModules(defaults, seedPending.current.offered).filter((tool) => !unavailable.current.has(tool));
+    }
     const current = state.current;
     let pending;
     do {
@@ -131,7 +144,7 @@ export function useChatBoxInternalTools({
     } while (pending !== current.pending);
     if (state.current !== current) throw new Error('Conversation changed before sending');
     return normalizeInternalToolNames(current.meta['internal_tools']).filter((tool) => !unavailable.current.has(tool));
-  }, []);
+  }, [queryClient]);
 
   const normalizedTools = useMemo(() => new Set(normalizeInternalToolNames(meta['internal_tools'])), [meta]);
   const internalToolsButtonTools = useMemo(
