@@ -207,7 +207,12 @@ export function EditPipelineScheduleCard(props: EditPipelineScheduleCardProps): 
 
       <TimeZoneField value={timezone} onChange={setTimezone} disabled={disabled} id="pipeline-schedule-timezone" />
 
-      <ApprovalRuleField value={approval ?? schedule?.on_approval_required} onChange={setApproval} disabled={disabled} />
+      <ApprovalRuleField
+        value={approval}
+        storedValue={schedule?.on_approval_required}
+        onChange={setApproval}
+        disabled={disabled}
+      />
 
       <FormControlLabel
         control={

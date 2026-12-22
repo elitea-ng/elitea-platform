@@ -22,14 +22,17 @@ function ruleLabel(rule: ApprovalRule): string {
 }
 
 export interface ApprovalRuleFieldProps {
-  /** The rule that applies; `undefined` before the schedule is saved, when the server names none. */
+  /** The choice made here, not saved yet. */
   readonly value: ApprovalRule | undefined;
+  /** The rule that applies now; `undefined` before the schedule is saved, when the server names none. */
+  readonly storedValue: ApprovalRule | undefined;
   readonly onChange: (rule: ApprovalRule) => void;
   readonly disabled: boolean;
 }
 
 /** What an unattended run does at a step that needs a person's approval (issue 4082). */
 export function ApprovalRuleField(props: ApprovalRuleFieldProps): ReactNode {
+  const shown = props.value ?? props.storedValue;
   return (
     <TextField
       select
@@ -41,7 +44,7 @@ export function ApprovalRuleField(props: ApprovalRuleFieldProps): ReactNode {
         'pages.pipelines.editPipeline.triggers.schedule.approval.help',
         'Nobody is there to approve a step of a scheduled run. A scheduled run never approves a step by itself.',
       )}
-      value={props.value ?? ''}
+      value={shown ?? ''}
       disabled={props.disabled}
       onChange={(event) => {
         const next = RULES.find((rule) => rule === event.target.value);
@@ -53,7 +56,7 @@ export function ApprovalRuleField(props: ApprovalRuleFieldProps): ReactNode {
         select: { displayEmpty: true },
       }}
     >
-      {props.value === undefined ? (
+      {shown === undefined ? (
         <MenuItem value="" disabled>
           {t('pages.pipelines.editPipeline.triggers.schedule.approval.default', 'Platform default')}
         </MenuItem>
