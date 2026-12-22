@@ -385,6 +385,16 @@ jobs:
             context: .
             dockerfile: ./libs/rust/browser-session/Containerfile
             target: lite
+          # Code sandbox runner (Python 3.12 + Deno 2.5.4 for Python/JS/TS).
+          - name: elitea-code-runner
+            context: ./services/elitea-code-runner
+            dockerfile: ./services/elitea-code-runner/Containerfile
+            target: default
+          # Code sandbox runner for Rust (toolchain + vendored wrappers).
+          - name: elitea-code-runner-rust
+            context: ./services/elitea-code-runner
+            dockerfile: ./services/elitea-code-runner/Containerfile
+            target: rust-runtime
         platform:
           - runner: ubuntu-latest
             arch: linux/amd64
@@ -634,6 +644,18 @@ jobs:
           - name: elitea-browser-session-lite
             expect_type: debian
             blocking: false
+          # elitea-code-runner: Python 3.12 slim (Debian 13) plus Deno 2.5.4,
+          # so a `debian` Result, exempt for the base's unfixed findings
+          # (.github/image-scan-exempt.txt).
+          - name: elitea-code-runner
+            expect_type: debian
+            blocking: false
+          # elitea-code-runner-rust: Rust 1.99.1 (Debian 13) with vendored
+          # wrappers, so a `debian` Result, exempt for the base's unfixed
+          # findings (.github/image-scan-exempt.txt).
+          - name: elitea-code-runner-rust
+            expect_type: debian
+            blocking: false
 
     steps:
       - name: Checkout
@@ -821,6 +843,18 @@ jobs:
           # Moli and fontconfig, so a `debian` Result, exempt on the same
           # grounds (.github/image-scan-exempt.txt).
           - name: elitea-browser-session-lite
+            expect_type: debian
+            blocking: false
+          # elitea-code-runner: Python 3.12 slim (Debian 13) plus Deno 2.5.4,
+          # so a `debian` Result, exempt for the base's unfixed findings
+          # (.github/image-scan-exempt.txt).
+          - name: elitea-code-runner
+            expect_type: debian
+            blocking: false
+          # elitea-code-runner-rust: Rust 1.99.1 (Debian 13) with vendored
+          # wrappers, so a `debian` Result, exempt for the base's unfixed
+          # findings (.github/image-scan-exempt.txt).
+          - name: elitea-code-runner-rust
             expect_type: debian
             blocking: false
 
@@ -1791,7 +1825,7 @@ jobs:
           #
           # scripts/ci/image-matrix.sh --verify is the real gate, and it holds
           # all six copies of the image list against docker-bake.hcl.
-          IMAGES=("elitea-main" "elitea-scheduler" "elitea-subapp-host" "elitea-egress-proxy" "elitea-web" "elitea-llm-gateway" "elitea-worker-rust" "elitea-sandbox-supervisor" "elitea-inventory-engine" "elitea-deepwiki-engine-native" "elitea-vector" "elitea-doc-extractor" "elitea-workspace-runner" "elitea-browser-session" "elitea-browser-session-lite")
+          IMAGES=("elitea-main" "elitea-scheduler" "elitea-subapp-host" "elitea-egress-proxy" "elitea-web" "elitea-llm-gateway" "elitea-worker-rust" "elitea-sandbox-supervisor" "elitea-inventory-engine" "elitea-deepwiki-engine-native" "elitea-vector" "elitea-doc-extractor" "elitea-workspace-runner" "elitea-browser-session" "elitea-browser-session-lite" "elitea-code-runner" "elitea-code-runner-rust")
           SUFFIXES=("linux-amd64" "linux-arm64")
           ORG="${{ github.repository_owner }}"
 

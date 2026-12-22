@@ -86,3 +86,27 @@ elitea-browser-session
 #   publishes fixes for the base findings, or the session images move to a
 #   minimal base. No retirement issue is filed yet; file it and name it here.
 elitea-browser-session-lite
+
+# findings — not measured yet; the first release scan records them here.
+#   The image is python:3.12-slim-trixie plus the pinned Deno 2.5.4 binary and
+#   frozen sandbox adapters, the same Debian 13 base whose "no fix yet"
+#   findings keep elitea-workspace-runner exempt, so no branch here is
+#   expected to clear it: criterion 1. If the first scan reports zero HIGH or
+#   CRITICAL findings, the job fails as stale and this entry goes, with
+#   `blocking: true` in publish.yml.
+# retirement — the entry ends when Debian publishes fixes for the base
+#   findings, or when the Python/JS/TS code runner moves to a minimal base.
+#   No retirement issue is filed yet; file it and name it here.
+elitea-code-runner
+
+# findings — not measured yet; the first release scan records them here.
+#   The image is rust:1.99.1-trixie plus vendored wrapper dependencies for
+#   offline Rust compilation, the same Debian 13 base whose "no fix yet"
+#   findings keep elitea-workspace-runner exempt, so no branch here is
+#   expected to clear it: criterion 1. If the first scan reports zero HIGH or
+#   CRITICAL findings, the job fails as stale and this entry goes, with
+#   `blocking: true` in publish.yml.
+# retirement — the entry ends when Debian publishes fixes for the base
+#   findings, or when the Rust code runner moves to a minimal base.
+#   No retirement issue is filed yet; file it and name it here.
+elitea-code-runner-rust

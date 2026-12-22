@@ -684,12 +684,18 @@ mod tests {
     #[cfg(feature = "sandbox-supervisor")]
     #[test]
     fn toolkit_code_jobs_keep_their_policy() {
-        use crate::sandbox::kubernetes::{PodIdentity, PodPolicy};
+        use crate::sandbox::kubernetes::{
+            DEFAULT_STARTUP_TIMEOUT_SECONDS, ImagePullPolicy, PodIdentity, PodPolicy,
+        };
         let policy = PodPolicy {
             namespace: "elitea-execution".into(),
             image: format!("registry.example/runtime@sha256:{}", "a".repeat(64)),
             runtime_class: "gvisor".into(),
             node_selector: selector(),
+            tolerations: Vec::new(),
+            image_pull_policy: ImagePullPolicy::default(),
+            image_pull_secrets: Vec::new(),
+            startup_timeout_seconds: DEFAULT_STARTUP_TIMEOUT_SECONDS,
             memory_bytes: 512 * 1024 * 1024,
             workspace_bytes: 256 * 1024 * 1024,
             cpu_millis: 1000,

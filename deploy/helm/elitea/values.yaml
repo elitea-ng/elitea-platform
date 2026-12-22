@@ -9965,6 +9965,209 @@ sandboxKubernetes:
     # resolverCidrs must then be empty. One to 64 explicit networks, TCP 443.
     registryMode: public
     mirrorCidrs: []
+  # Declarative Code execution and preparation profiles rendered into the
+  # elitea-sandbox-code-profiles ConfigMap (parity with workspaceRuns and
+  # browserSessions). Works across GKE Autopilot (empty nodeSelector,
+  # imagePullPolicy: IfNotPresent), GKE Standard, AKS, EKS, and k3s.
+  code:
+    enabled: false
+    cluster: sandbox-cluster
+    # Allowed: IfNotPresent (default, works on Autopilot/autoscaling pools and
+    # warm pools) or Never (requires sandboxImageWarmup pre-cached images).
+    imagePullPolicy: IfNotPresent
+    imagePullSecrets: []
+    # Cold Pod scheduling/image-pull wait timeout (15 to 600 seconds), separate
+    # from per-job execution timeoutSeconds.
+    startupTimeoutSeconds: 180
+    # Empty is admitted (GKE Autopilot selects gVisor nodes via runtimeClass).
+    nodeSelector: {}
+    tolerations: []
+    # Receipt database TLS mode: verify-full (default) or verify-ca.
+    # databaseCa is required in both modes.
+    databaseSslMode: verify-full
+    # When true, cert-manager issues per-profile server (and content client)
+    # Certificates from certManager.issuers.runtime (or issuerRef below) and
+    # projects their CA into the supervisor's private material directory.
+    certManager:
+      enabled: false
+      duration: 2160h
+      renewBefore: 360h
+      issuerRef:
+        name: ""
+        kind: ""
+    # Empty derives https://<elitea-main>:<content port>.
+    contentOrigin: ""
+    # Optional workload identity for owner-recovery RPCs on execution profiles;
+    # empty derives main.runtime.codeOwnerRecovery.mainWorkloadIdentity when
+    # main.runtime.codeOwnerRecovery.enabled=true.
+    codeOwnerRequester: ""
+    contentStagingSizeMiB: 256
+    # Required when any preparation profile is enabled (or set
+    # supervisor.contentStagingInitImage). Must be pinned by @sha256: digest.
+    contentStagingInitImage: ""
+    material:
+      ca: client-ca.pem
+      keyring: command-signing-keyring.json
+      databaseUrl: database-url
+      databaseCa: database-ca.pem
+      contentCa: client-ca.pem
+    deno:
+      enabled: true
+      owner: code-deno
+      port: 9446
+      serviceName: elitea-sandbox-deno
+      audience: dns:elitea-sandbox-deno
+      image: ""
+      policyRevision: python-js-v1
+      # Empty defaults to [python] when denoNative.enabled=true, or
+      # [python, javascript, typescript] when denoNative.enabled=false.
+      languages: []
+      concurrency: 4
+      memoryBytes: 1073741824
+      cpuLimit: 1.0
+      timeoutSeconds: 60
+      databaseConnections: 4
+      material:
+        certificate: deno-server.pem
+        privateKey: deno-server.key
+        contentCertificate: deno-content-client.pem
+        contentPrivateKey: deno-content-client.key
+    denoNative:
+      enabled: false
+      owner: code-deno-native
+      port: 9452
+      serviceName: elitea-sandbox-deno-native
+      audience: dns:elitea-sandbox-deno-native
+      # Empty falls back to sandboxKubernetes.code.deno.image.
+      image: ""
+      policyRevision: deno-native-v2
+      languages: [javascript, typescript]
+      nativePlatform:
+        os: linux
+        arch: amd64
+        abi: gnu
+      workspaceBytes: 536870912
+      concurrency: 4
+      memoryBytes: 1073741824
+      cpuLimit: 1.0
+      timeoutSeconds: 60
+      databaseConnections: 4
+      material:
+        certificate: deno-native-server.pem
+        privateKey: deno-native-server.key
+        contentCertificate: deno-native-content-client.pem
+        contentPrivateKey: deno-native-content-client.key
+    rust:
+      enabled: false
+      owner: code-rust
+      port: 9447
+      serviceName: elitea-sandbox-rust
+      audience: dns:elitea-sandbox-rust
+      image: ""
+      policyRevision: rust-v1
+      concurrency: 2
+      memoryBytes: 2147483648
+      workspaceBytes: 536870912
+      cpuLimit: 2.0
+      timeoutSeconds: 120
+      nativePlatform:
+        os: linux
+        arch: amd64
+        abi: gnu
+      databaseConnections: 4
+      material:
+        certificate: rust-server.pem
+        privateKey: rust-server.key
+        contentCertificate: rust-content-client.pem
+        contentPrivateKey: rust-content-client.key
+    preparation:
+      python:
+        enabled: false
+        owner: code-python-preparation
+        port: 9448
+        serviceName: elitea-sandbox-preparation
+        audience: dns:elitea-sandbox-preparation
+        image: ""
+        policyRevision: python-preparation-v1
+        concurrency: 2
+        memoryBytes: 1073741824
+        cpuLimit: 1.0
+        timeoutSeconds: 120
+        databaseConnections: 2
+        material:
+          certificate: python-preparation-server.pem
+          privateKey: python-preparation-server.key
+          contentCertificate: python-preparation-content-client.pem
+          contentPrivateKey: python-preparation-content-client.key
+      javascript:
+        enabled: false
+        owner: code-javascript-preparation
+        port: 9449
+        serviceName: elitea-sandbox-javascript-preparation
+        audience: dns:elitea-sandbox-javascript-preparation
+        image: ""
+        policyRevision: javascript-preparation-v1
+        nativePlatform:
+          os: linux
+          arch: amd64
+          abi: gnu
+        workspaceBytes: 536870912
+        concurrency: 1
+        memoryBytes: 1073741824
+        cpuLimit: 1.0
+        timeoutSeconds: 120
+        databaseConnections: 2
+        material:
+          certificate: javascript-preparation-server.pem
+          privateKey: javascript-preparation-server.key
+          contentCertificate: javascript-preparation-content-client.pem
+          contentPrivateKey: javascript-preparation-content-client.key
+      typescript:
+        enabled: false
+        owner: code-typescript-preparation
+        port: 9450
+        serviceName: elitea-sandbox-typescript-preparation
+        audience: dns:elitea-sandbox-typescript-preparation
+        image: ""
+        policyRevision: typescript-preparation-v1
+        nativePlatform:
+          os: linux
+          arch: amd64
+          abi: gnu
+        workspaceBytes: 536870912
+        concurrency: 1
+        memoryBytes: 1073741824
+        cpuLimit: 1.0
+        timeoutSeconds: 120
+        databaseConnections: 2
+        material:
+          certificate: typescript-preparation-server.pem
+          privateKey: typescript-preparation-server.key
+          contentCertificate: typescript-preparation-content-client.pem
+          contentPrivateKey: typescript-preparation-content-client.key
+      rust:
+        enabled: false
+        owner: code-rust-preparation
+        port: 9451
+        serviceName: elitea-sandbox-rust-preparation
+        audience: dns:elitea-sandbox-rust-preparation
+        image: ""
+        policyRevision: rust-preparation-v1
+        nativePlatform:
+          os: linux
+          arch: amd64
+          abi: gnu
+        workspaceBytes: 536870912
+        concurrency: 1
+        memoryBytes: 2147483648
+        cpuLimit: 1.0
+        timeoutSeconds: 300
+        databaseConnections: 2
+        material:
+          certificate: rust-preparation-server.pem
+          privateKey: rust-preparation-server.key
+          contentCertificate: rust-preparation-content-client.pem
+          contentPrivateKey: rust-preparation-content-client.key
   supervisor:
     enabled: false
     image: ""

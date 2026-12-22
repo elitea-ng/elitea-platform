@@ -48,7 +48,7 @@ impl PodPolicy {
                     .cloned(),
             );
         pod["spec"]["initContainers"] = json!([{
-         "name":HELPER,"image":self.image,"imagePullPolicy":"Never",
+         "name":HELPER,"image":self.image,"imagePullPolicy":self.image_pull_policy.as_str(),
          "command":["/bin/sh","-c","while [ ! -f /workspace/repository/.elitea-workspace-release ]; do sleep 0.1; done"],
          "resources":pod["spec"]["containers"][0]["resources"],"env":environment(identity,root),
          "securityContext":{"allowPrivilegeEscalation":false,"readOnlyRootFilesystem":true,"capabilities":{"drop":["ALL"]}},
@@ -95,7 +95,10 @@ pub(super) fn validate(
     let helper = &helpers[0];
     if helper["name"] != HELPER
         || helper["image"] != image
-        || helper["imagePullPolicy"] != "Never"
+        || !matches!(
+            helper["imagePullPolicy"].as_str(),
+            Some("Never" | "IfNotPresent")
+        )
         || helper["env"] != environment(identity, root)
         || helper["command"]
             != json!([
@@ -242,6 +245,10 @@ mod tests {
             image: format!("registry.example/runner@sha256:{}", "a".repeat(64)),
             runtime_class: "isolated".into(),
             node_selector: BTreeMap::from([("sandbox".into(), "true".into())]),
+            tolerations: Vec::new(),
+            image_pull_policy: crate::sandbox::kubernetes::ImagePullPolicy::default(),
+            image_pull_secrets: Vec::new(),
+            startup_timeout_seconds: crate::sandbox::kubernetes::DEFAULT_STARTUP_TIMEOUT_SECONDS,
             memory_bytes: 512 << 20,
             workspace_bytes: 256 << 20,
             cpu_millis: 1000,

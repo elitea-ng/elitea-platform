@@ -68,8 +68,9 @@ spec:
         {{- include "elitea-main.podLabels" . | nindent 8 }}
       {{- $auditExportSinks := include "elitea-main.auditExportSinks" . }}
       {{- $auditExportTargets := include "elitea-main.auditExportTargets" . }}
-      {{- if or $auditExportSinks $auditExportTargets }}
       annotations:
+        # Roll elitea-main whenever main.env or derived runtime config changes.
+        checksum/config: {{ include (print $.Template.BasePath "/main/configmap.yaml") . | sha256sum }}
         {{- with $auditExportSinks }}
         # elitea-main reads the operator sinks file at start: a changed
         # main.auditExport.sinks[] rolls the pods (ADR-0058 E4.1a).
@@ -80,7 +81,6 @@ spec:
         # main.auditExport.allowedTargets[] rolls the pods (ADR-0058 E4.2).
         checksum/audit-export-targets: {{ . | sha256sum }}
         {{- end }}
-      {{- end }}
     spec:
       {{- include "elitea.imagePullSecrets" (dict "local" .Values.main.imagePullSecrets "global" .Values.image.pullSecrets) | nindent 6 }}
       {{- with .Values.main.podSecurityContext }}
