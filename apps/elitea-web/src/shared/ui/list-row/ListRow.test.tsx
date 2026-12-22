@@ -1,7 +1,7 @@
 import { fireEvent, screen, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
-import { renderWithTheme } from '../lib/testTheme';
+import { renderWithTheme, spacingStep as step } from '../lib/testTheme';
 import { ListRow, ListRows } from '.';
 
 /** Emitted rules of an element's classes, with the media query they sit in (jsdom applies neither hover nor media). */
@@ -36,8 +36,6 @@ function lastValue(element: Element, match: (selector: string) => boolean, prope
 const exactly = (suffix: string) => (selector: string) =>
   selector.split(/,\s*/).some((part) => part.replace(/^\.[\w-]+/, '') === suffix);
 const base = exactly('');
-const step = (value: number) =>
-  value === 0 ? '0px' : value === 1 ? 'var(--el-spacing)' : `calc(${value} * var(--el-spacing))`;
 
 describe('ListRows', () => {
   it('renders a plain list with no menu surface', () => {
