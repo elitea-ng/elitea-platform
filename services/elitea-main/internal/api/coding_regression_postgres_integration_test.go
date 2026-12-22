@@ -11,8 +11,11 @@ package api
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"net/http"
+	"net/http/httptest"
 	"strconv"
+	"strings"
 	"sync"
 	"testing"
 
@@ -102,7 +105,6 @@ type codingRig struct {
 	pats    *patTokens
 	gateway *recordingGateway
 	signer  *runtoken.Signer
-	creds   map[string]func(*http.Request)
 }
 
 // pat writes a personal access token row of the person and answers its token.
@@ -191,6 +193,7 @@ func newRegressionRig(t *testing.T) *codingRig {
 		rig.pats.inner = cfg.AuthValidator
 		cfg.AuthValidator = rig.pats
 		cfg.GatewayProxy = proxy
+		cfg.GatewayProjectResolver = personalProject{id: codingProjectA}
 		cfg.RunTokens = runValidator
 	})
 	return rig
@@ -249,3 +252,8 @@ func TestPersonalAccessTokensAPIKeysAndRunTokensKeepWorkingOnBothRoutes(t *testi
 		}
 	}
 }
+
+// personalProject is the caller's own project, for a call that names none.
+type personalProject struct{ id int }
+
+func (p personalProject) PersonalProjectID(context.Context, string) (int, error) { return p.id, nil }

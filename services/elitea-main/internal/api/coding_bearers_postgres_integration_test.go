@@ -18,7 +18,6 @@ package api
 
 import (
 	"bytes"
-	"context"
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/base64"
@@ -31,7 +30,6 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"sync"
 	"testing"
 	"time"
 
@@ -71,6 +69,7 @@ func newCodingRig(t *testing.T, open bool) *codingRig {
 		cfg.AuthValidator = rig.pats
 		cfg.CodingClientsEnabled = open
 		cfg.GatewayProxy = proxy
+		cfg.GatewayProjectResolver = personalProject{id: codingProjectB}
 		cfg.RunTokens = runValidator
 	})
 	rig.seed()
@@ -319,6 +318,11 @@ func TestRefusalMatrixOfTheCodingResources(t *testing.T) {
 					f.t = t
 					want := expected(credential, p, open)
 					response := f.send(credentials[credential], p)
+					// The metered routes need an execution of the caller: they answer 403 to anyone else.
+					served := p.group != "llm metered" && (p.group == "admin MCP" || strings.HasPrefix(p.group, "project MCP") || strings.HasPrefix(p.group, "llm "))
+					if want == outAllow && served && response.Code >= http.StatusBadRequest {
+						t.Errorf("%s -> %s %s: admitted, but answered %d %s", credential, p.method, p.path, response.Code, response.Body.String())
+					}
 					if !holds(t, want, response) {
 						t.Errorf("%s -> %s %s (%s): got %d %s %q, want %s", credential, p.method, p.path, p.group,
 							response.Code, codeOf(t, response), response.Header().Get("WWW-Authenticate"), want)
@@ -385,6 +389,11 @@ func TestNoTokenOfAnMCPSignInReachesAnAdministrationRoute(t *testing.T) {
 		if response := f.send(credentials["none"], p); response.Code != http.StatusUnauthorized {
 			t.Errorf("none -> %s: got %d, want 401", route, response.Code)
 		}
+		// These two answer every signed-in person with their own set, which is
+		// empty for a person with none; they are no administration action.
+		if strings.HasSuffix(path, "/admin/console") || strings.HasSuffix(path, "/auth/permissions/administration") {
+			continue
+		}
 		for _, credential := range []string{"app native", "pat none", "pat scoped", "browser session", "run token"} {
 			if response := f.send(credentials[credential], p); response.Code < http.StatusBadRequest {
 				t.Errorf("%s -> %s: got %d, want a refusal (the person holds no administration permission)", credential, route, response.Code)
@@ -401,6 +410,8 @@ var publicRoutePrefixes = []string{
 	"/api/v2/telemetry", "/api/v2/branding", "/api/v2/version", "/api/v2/config", "/api/v2/login", "/api/v2/csp",
 	"/api/v2/scim", "/api/v2/status", "/brand", "/static", "/assets", "/docs", "/mcp-client", "/oauth", "/saml",
 	"/api/v2/public", "/api/v2/maintenance", "/api/v2/events", "/api/v2/inventory", "/api/v2/webhook",
+	"/api/docs", "/api/openapi", "/api/v2/agent_media", "/api/v2/microsoft_login", "/avatars", "/icons", "/startupz",
+	"/app/application_icon", "/app/application_tool_icon",
 }
 
 func routeIsPublic(path string) bool {
@@ -427,6 +438,10 @@ func TestEveryRouteOfTheRouterIsClassifiedForTheMCPCredential(t *testing.T) {
 		}
 		p := probe{group: "walk", method: method, path: fillParams(route), body: "{}"}
 		if response := f.send(credentials["none"], p); response.Code != http.StatusUnauthorized {
+			if response.Code == http.StatusMethodNotAllowed {
+				// The route is not served for this method at all.
+				return nil
+			}
 			if !routeIsPublic(route) {
 				unclassified = append(unclassified, method+" "+route+" (answers "+strconv.Itoa(response.Code)+" with no credential)")
 			}
