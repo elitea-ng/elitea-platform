@@ -613,18 +613,16 @@ func (h *Handler) usersUpdate(w http.ResponseWriter, r *http.Request, mode strin
 		return
 	}
 	roleIDs = slices.DeleteFunc(roleIDs, func(id int) bool { return slices.Contains(reserved, id) })
+	// A request that names only unassignable roles changes nothing a client may
+	// change; like an empty list it is refused, never answered with a no-op.
+	if len(roleIDs) == 0 {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "roles is required"})
+		return
+	}
 	finals, err := keepUnassignableRoles(ctx, tx, projectID, userIDs, roleIDs, reserved)
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "failed to update user roles"})
 		return
-	}
-	for _, userID := range userIDs {
-		// Only an unassignable role was named, and the member holds none:
-		// the write would empty the member's roles, which DELETE is for.
-		if len(finals[userID]) == 0 {
-			writeJSON(w, http.StatusBadRequest, map[string]any{"error": "roles is required"})
-			return
-		}
 	}
 	change := membershipChange{
 		projectID: projectID, asMember: mode != userWriteModeAdministration, assigned: roleIDs, targets: userIDs,

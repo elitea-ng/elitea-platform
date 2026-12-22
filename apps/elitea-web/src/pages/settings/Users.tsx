@@ -85,11 +85,9 @@ function useUsersPageData(projectId: string, canView: boolean): UseUsersPageData
   const [accumulatedUsers, setAccumulatedUsers] = useState<UserRecord[]>([]);
   const [serverTotal, setServerTotal] = useState(0);
 
-  // The server searches the project's whole member list (name and e-mail).
-  // `search` is read by the handler but not yet declared in the contract's
-  // userList parameters, so it rides in a wider type: the generated URL
-  // builder sends every key it is given. Once the contract declares it, this
-  // type is UserListParams alone.
+  // The server searches the whole member list. `search` is not yet declared in
+  // the contract's userList parameters, so it rides in a wider type; the
+  // generated URL builder sends every key. Then this is UserListParams alone.
   const listParams: UserListParams & { search?: string } = {
     limit: pageSize,
     offset: loadedPage * pageSize,
@@ -106,6 +104,13 @@ function useUsersPageData(projectId: string, canView: boolean): UseUsersPageData
     { limit: 1000, offset: 0 },
     { query: { enabled: !!projectId && canView } },
   ) as { isFetching: boolean; isError: boolean; refetch?: () => void; data?: unknown };
+
+  // A new term empties the rows until its answer arrives, so a row that does
+  // not match is never left to act on. Before the data effect: a cached answer wins.
+  const searchTerm = debouncedSearch.trim();
+  useEffect(() => {
+    setAccumulatedUsers([]);
+  }, [searchTerm]);
 
   useEffect(() => {
     const resp = userListQuery.data;
@@ -150,9 +155,7 @@ function useUsersPageData(projectId: string, canView: boolean): UseUsersPageData
     [rawRoles],
   );
 
-  // The server already filtered by the search term; the loaded rows are the
-  // matches, so there is no second client filter that could disagree with the
-  // server's total.
+  // The server already filtered: no second client filter to disagree with its total.
   const filteredUsers = rawUsers;
 
   const sortedUsers = useMemo(() => {
@@ -221,7 +224,7 @@ export function Users({ projectId }: UsersProps) {
   // ── extracted data ───────────────────────────────────────────────────
   const pageData = useUsersPageData(projectId, canView);
   const {
-    rawUsers, rolesOptions, filteredUsers, pagedUsers, debouncedSearch,
+    rawUsers, rolesOptions, filteredUsers, pagedUsers,
     page, setPage, setLoadedPage, pageSize, setPageSize, serverTotal,
     selectedUsers, setSelectedUsers, sortField, setSortField,
     sortDirection, setSortDirection, searchText, setSearchText,
@@ -358,9 +361,8 @@ export function Users({ projectId }: UsersProps) {
     <UsersPageContent
       data={{
         users: pagedUsers,
-        // Old-app parity (`Users.jsx`: `total={!search ? total : filteredUsers.length}`):
-        // show the real server total while unfiltered, the loaded+matched count while searching.
-        total: debouncedSearch ? filteredUsers.length : serverTotal,
+        // The server filters and counts, so its total is right with and without a search.
+        total: serverTotal,
         filteredUsers,
         selectedUsers,
       }}

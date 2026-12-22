@@ -92,11 +92,16 @@ func TestUsersUpdateKeepsTheRolesNoClientCanAssign(t *testing.T) {
 		}
 	})
 
-	t.Run("naming only system for a member without another role is refused and changes nothing", func(t *testing.T) {
+	t.Run("naming only system is refused and changes nothing", func(t *testing.T) {
 		before := readMembers(t, router)
 		id := memberUserID(t, before, "e2e-admin@autotest.local")
 		if code := putRoles(t, router, id, []string{"system"}); code != http.StatusBadRequest {
 			t.Fatalf("PUT status = %d, want 400", code)
+		}
+		// Also for a member who holds system and another role.
+		held := memberUserID(t, before, "e2e-member@autotest.local")
+		if code := putRoles(t, router, held, []string{"system"}); code != http.StatusBadRequest {
+			t.Fatalf("PUT status for a holder = %d, want 400", code)
 		}
 		roles, _ := memberRoles(readMembers(t, router), "e2e-admin@autotest.local")
 		if len(roles) != 1 || roles[0] != "editor" {
