@@ -532,16 +532,20 @@ function AuthCard(props: PauseCardProps & { pause: Extract<TurnPause, { kind: 'a
   const { busy, error, submit, disabled } = useSubmit(props);
   const names = [...new Set(pause.requests.map((r) => r.toolkitName ?? r.resourceName ?? 'A toolkit'))];
   const title = names.length === 1 ? `${names[0]} needs sign-in` : `${names.length} toolkits need sign-in`;
+  // A skip must name the server of every request, so one without an address stops it for all.
+  const nameless = pause.requests.find((r) => r.serverUrl === null);
   return (
     <Frame title={title} note={error ?? offlineNote(props)} icon="lock" host={props.host}>
       <Text maxFontSizeMultiplier={FONT_SCALE.body} style={[styles.body, { color: palette.textSecondary }]}>
-        The tool has not run. Skip it to let the agent continue without it, or sign in from the web app.
+        {nameless
+          ? `The tool has not run. The request of ${nameless.toolkitName ?? nameless.resourceName ?? 'a toolkit'} has no server address, so it can only be answered in the web app.`
+          : 'The tool has not run. Skip it to let the agent continue without it, or sign in from the web app.'}
       </Text>
       <View style={styles.buttons}>
         <Button
           label={busy ? 'Skipping…' : 'Skip'}
           primary
-          disabled={disabled}
+          disabled={disabled || nameless !== undefined}
           onPress={() => submit(AUTHORIZATION_CONTRACT, (target) => buildAuthSkipBody(target, pause.requests))}
         />
         {props.onOpenWeb ? <Button label="Open in web" onPress={props.onOpenWeb} /> : null}

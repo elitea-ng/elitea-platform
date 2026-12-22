@@ -1,0 +1,202 @@
+{
+  "tool_approve": {
+    "contract": "agent.continue.hitl.v1",
+    "body": {
+      "project_id": 7,
+      "conversation_uuid": "8bc66e50-46c4-4e2c-94ec-daec6c596ac0",
+      "message_id": "30e0913e-10d4-43db-b8d0-c7b79480935a",
+      "thread_id": "thread-1",
+      "hitl_resume": true,
+      "hitl_decisions": [
+        {
+          "interrupt_id": "interrupt-1",
+          "tool_call_id": "call-1",
+          "action": "approve",
+          "value": ""
+        }
+      ]
+    }
+  },
+  "tool_edit": {
+    "contract": "agent.continue.hitl.v1",
+    "body": {
+      "project_id": 7,
+      "conversation_uuid": "8bc66e50-46c4-4e2c-94ec-daec6c596ac0",
+      "message_id": "30e0913e-10d4-43db-b8d0-c7b79480935a",
+      "thread_id": "thread-1",
+      "hitl_resume": true,
+      "hitl_decisions": [
+        {
+          "interrupt_id": "interrupt-1",
+          "tool_call_id": "call-1",
+          "action": "edit",
+          "value": "{\"branch\":\"main\"}"
+        }
+      ]
+    }
+  },
+  "tool_block_with_comment": {
+    "contract": "agent.continue.hitl.v1",
+    "body": {
+      "project_id": 7,
+      "conversation_uuid": "8bc66e50-46c4-4e2c-94ec-daec6c596ac0",
+      "message_id": "30e0913e-10d4-43db-b8d0-c7b79480935a",
+      "thread_id": "thread-1",
+      "hitl_resume": true,
+      "hitl_decisions": [
+        {
+          "interrupt_id": "interrupt-1",
+          "tool_call_id": "call-1",
+          "action": "block_with_comment",
+          "value": "Not this branch."
+        }
+      ]
+    }
+  },
+  "parallel": {
+    "contract": "agent.continue.hitl.v1",
+    "body": {
+      "project_id": 7,
+      "conversation_uuid": "8bc66e50-46c4-4e2c-94ec-daec6c596ac0",
+      "message_id": "30e0913e-10d4-43db-b8d0-c7b79480935a",
+      "thread_id": "thread-1",
+      "hitl_resume": true,
+      "hitl_decisions": [
+        {
+          "interrupt_id": "interrupt-1",
+          "tool_call_id": "call-1",
+          "action": "approve",
+          "value": ""
+        },
+        {
+          "interrupt_id": "interrupt-2",
+          "tool_call_id": "call-2",
+          "action": "reject",
+          "value": ""
+        }
+      ]
+    }
+  },
+  "fanout_child": {
+    "contract": "agent.continue.hitl.v1",
+    "body": {
+      "project_id": 7,
+      "conversation_uuid": "8bc66e50-46c4-4e2c-94ec-daec6c596ac0",
+      "message_id": "30e0913e-10d4-43db-b8d0-c7b79480935a",
+      "thread_id": "thread-1",
+      "hitl_resume": true,
+      "hitl_decisions": [
+        {
+          "interrupt_id": "hitl_g1:Nlk3CWHTb-6EP_u82zbXYRxxMT0C8duRRCC4vS8l6PI",
+          "tool_call_id": "",
+          "action": "approve",
+          "value": ""
+        }
+      ]
+    }
+  },
+  "ask_user": {
+    "contract": "agent.continue.hitl.v1",
+    "body": {
+      "project_id": 7,
+      "conversation_uuid": "8bc66e50-46c4-4e2c-94ec-daec6c596ac0",
+      "message_id": "30e0913e-10d4-43db-b8d0-c7b79480935a",
+      "thread_id": "thread-1",
+      "hitl_resume": true,
+      "hitl_decisions": [
+        {
+          "interrupt_id": "interrupt-1",
+          "tool_call_id": "call-1",
+          "action": "answer",
+          "value": {
+            "environment": "Staging",
+            "regions": [
+              "EU",
+              "APAC"
+            ]
+          }
+        }
+      ]
+    }
+  },
+  "root_approve": {
+    "contract": "agent.continue.hitl.v1",
+    "body": {
+      "project_id": 7,
+      "conversation_uuid": "8bc66e50-46c4-4e2c-94ec-daec6c596ac0",
+      "message_id": "30e0913e-10d4-43db-b8d0-c7b79480935a",
+      "thread_id": "thread-1",
+      "hitl_resume": true,
+      "hitl_action": "approve"
+    }
+  },
+  "root_edit": {
+    "contract": "agent.continue.hitl.v1",
+    "body": {
+      "project_id": 7,
+      "conversation_uuid": "8bc66e50-46c4-4e2c-94ec-daec6c596ac0",
+      "message_id": "30e0913e-10d4-43db-b8d0-c7b79480935a",
+      "thread_id": "thread-1",
+      "hitl_resume": true,
+      "hitl_action": "edit",
+      "hitl_value": "A better answer."
+    }
+  },
+  "sign_in_skip": {
+    "contract": "agent.continue.authorization.v1",
+    "body": {
+      "project_id": 7,
+      "conversation_uuid": "8bc66e50-46c4-4e2c-94ec-daec6c596ac0",
+      "message_id": "30e0913e-10d4-43db-b8d0-c7b79480935a",
+      "thread_id": "thread-1",
+      "mcp_tokens": {},
+      "ignored_mcp_servers": [],
+      "user_declined_mcp_servers": [
+        "https://mcp.example.test/mcp"
+      ],
+      "hitl_resume": false,
+      "hitl_decisions": [],
+      "authorization_request_id": "auth-1",
+      "authorization_action": "skip"
+    }
+  },
+  "sign_in_skip_several": {
+    "contract": "agent.continue.authorization.v1",
+    "body": {
+      "project_id": 7,
+      "conversation_uuid": "8bc66e50-46c4-4e2c-94ec-daec6c596ac0",
+      "message_id": "30e0913e-10d4-43db-b8d0-c7b79480935a",
+      "thread_id": "thread-1",
+      "mcp_tokens": {},
+      "ignored_mcp_servers": [],
+      "user_declined_mcp_servers": [
+        "https://mcp.example.test/mcp",
+        "https://other.example.test/mcp"
+      ],
+      "hitl_resume": true,
+      "hitl_decisions": [
+        {
+          "interrupt_id": "auth-1",
+          "guardrail_type": "mcp_auth",
+          "action": "skip"
+        },
+        {
+          "interrupt_id": "auth-2",
+          "tool_call_id": "call-2",
+          "guardrail_type": "mcp_auth",
+          "action": "skip"
+        }
+      ],
+      "authorization_request_id": "",
+      "authorization_action": ""
+    }
+  },
+  "output_limit": {
+    "contract": "agent.continue.output-limit.v1",
+    "body": {
+      "project_id": 7,
+      "conversation_uuid": "8bc66e50-46c4-4e2c-94ec-daec6c596ac0",
+      "message_id": "30e0913e-10d4-43db-b8d0-c7b79480935a"
+    }
+  }
+}
