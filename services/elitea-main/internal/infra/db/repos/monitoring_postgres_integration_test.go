@@ -17,6 +17,7 @@ import (
 
 	"github.com/elitea-ng/elitea-platform/libs/go/faults"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agentmonitoring"
+	agentexecutionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/agentexecution"
 )
 
 // The seeded values of A1.4 (b). The pieces are joined at run time so that a
@@ -387,6 +388,54 @@ func TestAdmissionRecordsTheAnsweringVersion(t *testing.T) {
 	}
 	if version, release := answering(modelTurn.response); version != nil || release != nil {
 		t.Fatalf("an ad-hoc turn has no agent version, got %v %v", version, release)
+	}
+}
+
+// A turn answered by a published release records the version row the release
+// was published as and the release id; a regeneration after a new release
+// records the new pair.
+func TestAdmissionRecordsTheAnsweringRelease(t *testing.T) {
+	f := newTurnFixture(t)
+	for _, id := range []int{40, 42} {
+		f.exec(`INSERT INTO p_1.application_versions (id, application_id, name, status, author_id, uuid, llm_settings, agent_type, created_at)
+VALUES ($1, 1, 'published', 'published', 7, gen_random_uuid(), '{"model_name":"test"}'::jsonb, 'agent', now() AT TIME ZONE 'UTC')`, id)
+	}
+	pair := func(response string) (version, release *int64) {
+		f.t.Helper()
+		f.scan2(&version, &release, `SELECT answering_version_id, answering_release_id FROM p_1.chat_message_group WHERE uuid = $1::uuid`, response)
+		return version, release
+	}
+	f.answeredLater()
+	ids := f.newTurnIDs()
+	// The turn names the draft version 41; the release runs the version row 40.
+	if _, err := f.submit(agentexecutionapp.SubmitRequest{IdempotencyKey: ids.question,
+		Release: &agentexecutionapp.ReleaseRun{ID: 501, ApplicationVersionID: 40},
+		CurrentTurn: &agentexecutionapp.CurrentApplicationTurn{
+			ProjectID: 1, ActorUserID: interruptAsker, ConversationUUID: f.conversation,
+			TargetParticipantID: f.application, ApplicationID: 1, ApplicationVersionID: 41,
+			QuestionID: ids.question, QuestionItemID: ids.item, ResponseMessageID: ids.response,
+			QuestionMeta: []byte(`{}`), UserInput: "And now?",
+		}}, ids.response, ids.question, true); err != nil {
+		t.Fatal(err)
+	}
+	if version, release := pair(ids.response); version == nil || *version != 40 || release == nil || *release != 501 {
+		t.Fatalf("release turn: version %v, release %v", version, release)
+	}
+
+	f.exec(`UPDATE p_1.chat_message_group SET is_streaming = FALSE WHERE uuid = $1::uuid`, ids.response)
+	generation := f.uuid()
+	if _, err := f.submit(agentexecutionapp.SubmitRequest{IdempotencyKey: generation,
+		Release: &agentexecutionapp.ReleaseRun{ID: 502, ApplicationVersionID: 42},
+		CurrentRegenerateTurn: &agentexecutionapp.CurrentRegenerateTurn{
+			ProjectID: 1, ActorUserID: interruptAsker, ConversationUUID: f.conversation,
+			TargetParticipantID: f.application, Kind: agentexecutionapp.CurrentRegenerationApplication,
+			ApplicationID: 1, ApplicationVersionID: 41, QuestionID: ids.question,
+			ResponseMessageID: ids.response, ExecutionGeneration: generation,
+		}}, ids.response, generation, true); err != nil {
+		t.Fatal(err)
+	}
+	if version, release := pair(ids.response); version == nil || *version != 42 || release == nil || *release != 502 {
+		t.Fatalf("regenerated release turn: version %v, release %v", version, release)
 	}
 }
 
