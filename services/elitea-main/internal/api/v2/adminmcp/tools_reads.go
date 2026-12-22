@@ -137,13 +137,13 @@ func (d ReadDeps) read(ctx context.Context, facts steprunner.Facts, request read
 	if err != nil {
 		return steprunner.Outcome{}, err
 	}
-	switch {
-	case reply.Status == http.StatusOK:
-	case reply.Status == http.StatusUnauthorized || reply.Status == http.StatusForbidden:
+	switch reply.Status {
+	case http.StatusOK:
+	case http.StatusUnauthorized, http.StatusForbidden:
 		return steprunner.Outcome{}, routeRefusal(reply)
-	case reply.Status == http.StatusNotFound:
+	case http.StatusNotFound:
 		return steprunner.Outcome{}, &ReadNotFound{}
-	case reply.Status == http.StatusBadRequest || reply.Status == http.StatusUnprocessableEntity:
+	case http.StatusBadRequest, http.StatusUnprocessableEntity:
 		return steprunner.Outcome{}, &ArgumentError{}
 	default:
 		// Nothing of the body is kept: it can name what is inside.

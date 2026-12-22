@@ -291,7 +291,7 @@ const (
 // string. keep names the kind that stays: when keepOwn is true the kind
 // `own` is left as it is.
 func ScrubPersonal(s string, keepOwn bool, own string) string {
-	if !(keepOwn && own == IncludeEmail) && strings.Contains(s, "@") {
+	if (!keepOwn || own != IncludeEmail) && strings.Contains(s, "@") {
 		s = emailPattern.ReplaceAllString(s, RemovedEmail)
 	}
 	if keepOwn && own == IncludeIP {
