@@ -87,10 +87,10 @@ impl PostmanClientError {
 
     /// A read's own answer when the item it asks for is missing or ambiguous:
     /// an expected outcome the model can act on, not a failure of the tool.
-    pub(super) fn into_answer(self, answer: impl FnOnce(Box<str>) -> Value) -> Result<Value, Self> {
+    pub(super) fn into_answer(self, answer: impl FnOnce(&str) -> Value) -> Result<Value, Self> {
         match (self.code, self.detail) {
             (PostmanClientErrorCode::NotFound | PostmanClientErrorCode::Conflict, Some(detail)) => {
-                Ok(answer(detail))
+                Ok(answer(&detail))
             }
             (code, detail) => Err(Self {
                 code,
@@ -628,13 +628,10 @@ impl PostmanClient {
     async fn get_request_by_id(&self, request_id: &str) -> Result<Value, PostmanClientError> {
         let value = match self.get_raw_request_by_id(request_id).await {
             Err(error) if error.code() == PostmanClientErrorCode::NotFound => {
-                return Ok(unsuccessful(
-                    format!(
-                        "Request {} was not found in the collection. Check the request ID with get_collection or search_requests.",
-                        quoted(request_id)
-                    )
-                    .into_boxed_str(),
-                ));
+                return Ok(unsuccessful(&format!(
+                    "Request {} was not found in the collection. Check the request ID with get_collection or search_requests.",
+                    quoted(request_id)
+                )));
             }
             value => value?,
         };
@@ -805,7 +802,7 @@ fn collection_items_mut(
 
 /// A read's answer when what it asks for is missing or ambiguous, in the shape
 /// `get_request_script` already uses.
-fn unsuccessful(message: Box<str>) -> Value {
+fn unsuccessful(message: &str) -> Value {
     json!({"success": false, "message": message})
 }
 
