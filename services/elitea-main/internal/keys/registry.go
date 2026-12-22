@@ -39,13 +39,14 @@
 //
 // One purpose is moving off a shared key: sso_session signed with the raw
 // APPLICATION_SECRET_KEY, which is also the pat key. During a rolling update
-// a replica of the previous release verifies only that raw secret, so this
-// release still SIGNS sso_session values with it, and verifies both the raw
-// secret (kid "app-raw") and HMAC(APPLICATION_SECRET_KEY,
-// "elitea/keys/sso_session/v1") (kid "app"). Once every replica verifies the
-// derived key, a later release signs with it (SSOSessionSignsDerived), and
-// the raw secret verifies until SSOSessionRawSecretUntil. An sso_session
-// entry in the keys file separates the two at once.
+// a replica of the previous release verifies only that raw secret, so the
+// release that introduced the derived key still SIGNED sso_session values
+// with the raw secret. Now every replica verifies the derived key, so
+// sso_session signs with HMAC(APPLICATION_SECRET_KEY,
+// "elitea/keys/sso_session/v1") (kid "app") and the raw secret (kid
+// "app-raw") only verifies, until SSOSessionRawSecretUntil
+// (SSOSessionSignsDerived). An sso_session entry in the keys file separates
+// the two at once.
 //
 // THE KEYS FILE. ELITEA_KEYS_FILE names a JSON document, mounted read-only
 // from a Secret (the chart's main.keys.existingSecret):
@@ -149,11 +150,12 @@ var keyIDPattern = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,31}$`)
 // verification key of the sso_session purpose, once SSOSessionSignsDerived.
 var SSOSessionRawSecretUntil = time.Date(2027, time.March, 1, 0, 0, 0, 0, time.UTC)
 
-// SSOSessionSignsDerived is false in the release that introduces the
-// derived sso_session key: a replica of the previous release, still serving
-// during the rolling update, verifies only the raw secret. The next release
-// sets it (issue 2972 follow-up).
-const SSOSessionSignsDerived = false
+// SSOSessionSignsDerived is true: sso_session signs with the derived key and
+// the raw secret verifies until SSOSessionRawSecretUntil. The release that
+// introduced the derived key kept it false, because a replica of the previous
+// release, still serving during the rolling update, verifies only the raw
+// secret; this release is the next one (issue 3523).
+const SSOSessionSignsDerived = true
 
 const (
 	ssoSessionLabel = "elitea/keys/sso_session/v1"

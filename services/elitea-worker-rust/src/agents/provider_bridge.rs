@@ -62,3 +62,17 @@ pub(super) fn nested_artifact_authority(
         None => authority,
     }
 }
+
+/// The wait authority a nested agent of this claim gets: the root's.
+///
+/// A wait of a nested agent is the run's one wait (A1.1: one open wait per
+/// response), so the child shares the root's per-run wait state. Since C0
+/// (#4112, ADR-0045 Amendment 1, A1.6) a mixed parent may hold a guarded
+/// child: the child's `external_condition` pause is forwarded through its
+/// parent like its other pauses, parks the whole run, and the nested resume
+/// rejoins through the parent's dispatch journal.
+pub(super) fn nested_external_wait_authority(
+    root: Option<&elitea_agent_runtime::toolkits::ExternalWaitAuthority>,
+) -> Option<elitea_agent_runtime::toolkits::ExternalWaitAuthority> {
+    root.cloned()
+}

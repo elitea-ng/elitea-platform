@@ -37,3 +37,24 @@ func TestLLMProxySectionShape(t *testing.T) {
 		t.Errorf("section is not JSON-encodable: %v", err)
 	}
 }
+
+// TestPageSectionsDeclareTheirManagedSurface pins the two sections whose
+// editors are pages of the console. Without a managed_surface the Configuration
+// row reads "Not available here" while the page it stands for works.
+func TestPageSectionsDeclareTheirManagedSurface(t *testing.T) {
+	want := map[string]string{"governance": "llm_governance", "service_descriptors": "service_descriptors"}
+	for _, s := range configSections() {
+		id, _ := s["id"].(string)
+		surface, ok := want[id]
+		if !ok {
+			continue
+		}
+		if s["managed_surface"] != surface {
+			t.Errorf("section %s: managed_surface = %v, want %q (the SPA keys its moved-page map on it)", id, s["managed_surface"], surface)
+		}
+		delete(want, id)
+	}
+	for id := range want {
+		t.Errorf("no %s section", id)
+	}
+}

@@ -136,11 +136,11 @@ func TestEvaluationUsageAttributesTheCaseRunsExecution(t *testing.T) {
 
 	whole, err := repo.EvaluationUsage(ctx, "1", "1", "")
 	require.NoError(t, err)
-	require.EqualValues(t, 150+250+1000+35, whole.Tokens, "both executions and the judge, and not another run's execution")
+	require.EqualValues(t, 150+250+1000, whole.Tokens, "both executions, not the judge (issue 4156) and not another run's execution")
 
 	one, err := repo.EvaluationUsage(ctx, "1", "1", "21")
 	require.NoError(t, err)
-	require.EqualValues(t, 150+250+35, one.Tokens, "case 21 is its execution and its judge, not case 22's")
+	require.EqualValues(t, 150+250, one.Tokens, "case 21 is its execution, not its judge (issue 4156) and not case 22's")
 
 	other, err := repo.EvaluationUsage(ctx, "1", "2", "")
 	require.NoError(t, err)

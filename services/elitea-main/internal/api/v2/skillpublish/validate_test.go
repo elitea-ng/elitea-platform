@@ -8,6 +8,7 @@ package skillpublish
 import (
 	"crypto/hmac"
 	"crypto/sha256"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -112,28 +113,55 @@ func TestDeterministicChecksFailOnBlockingContent(t *testing.T) {
 	}
 }
 
-// A secret in the instructions warns but does not block — matching the
-// reference, which treats it as a quality signal rather than a gate.
-func TestSecretInInstructionsWarns(t *testing.T) {
+// A secret in the instructions blocks publishing, as it does for an agent
+// (issue 4240, owner decision; issue 3534 for the agent side).
+func TestSecretInInstructionsBlocks(t *testing.T) {
 	row := passingRow()
 	row.Instructions += " Use api_key: sk-abcdefghijklmnopqrstuvwxyz012345 when calling the service."
 	result := runDeterministicChecks(row, "v1.0-initial", "", defaultSkillCategories, false)
-	if result.Status != "WARN" {
-		t.Fatalf("status = %s, want WARN (critical %v)", result.Status, result.CriticalIssues)
+	if result.Status != "FAIL" {
+		t.Fatalf("status = %s, want FAIL (warnings %v)", result.Status, result.Warnings)
 	}
-	if len(result.Warnings) == 0 || result.Warnings[0].Field != "instructions" {
-		t.Errorf("warnings = %v, want one on instructions", result.Warnings)
+	if len(result.CriticalIssues) != 1 || result.CriticalIssues[0].Field != "instructions" {
+		t.Fatalf("critical = %v, want one on instructions", result.CriticalIssues)
+	}
+	if result.ValidationToken != "" {
+		t.Error("a FAIL result carries a validation token")
+	}
+	// The finding never repeats the secret.
+	if strings.Contains(fmt.Sprint(result), "sk-abcdefghijklmnopqrstuvwxyz012345") {
+		t.Errorf("the result repeats the secret: %v", result)
 	}
 }
 
 // A provider key with hyphens after the prefix (`sk-proj-...`) is a secret
 // too; the pattern shared with agent publish validation matches it (issue 3534).
-func TestHyphenatedKeyInInstructionsWarns(t *testing.T) {
+// The name and the description go to the same Catalog under the same content
+// hash, so a key there blocks too, and the finding names the field.
+func TestSecretInNameOrDescriptionBlocks(t *testing.T) {
+	for field, mutate := range map[string]func(*skillVersionRow){
+		"name":        func(r *skillVersionRow) { r.SkillName = "reviewer sk-abcdefghijklmnopqrstuvwxyz012345" },
+		"description": func(r *skillVersionRow) { r.SkillDescription += " Key is sk-abcdefghijklmnopqrstuvwxyz012345 ok." },
+	} {
+		row := passingRow()
+		mutate(&row)
+		result := runDeterministicChecks(row, "v1.0-initial", "", defaultSkillCategories, false)
+		found := false
+		for _, item := range result.CriticalIssues {
+			found = found || item.Field == field
+		}
+		if result.Status != "FAIL" || !found {
+			t.Errorf("%s: status %s, critical %v", field, result.Status, result.CriticalIssues)
+		}
+	}
+}
+
+func TestHyphenatedKeyInInstructionsBlocks(t *testing.T) {
 	row := passingRow()
 	row.Instructions += " The demo key is sk-proj-abcdefghij-0123456789abcdef."
 	result := runDeterministicChecks(row, "v1.0-initial", "", defaultSkillCategories, false)
-	if result.Status != "WARN" {
-		t.Fatalf("status = %s, want WARN (critical %v)", result.Status, result.CriticalIssues)
+	if result.Status != "FAIL" {
+		t.Fatalf("status = %s, want FAIL (warnings %v)", result.Status, result.Warnings)
 	}
 }
 

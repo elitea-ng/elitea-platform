@@ -380,6 +380,16 @@ WHERE (root_response_id, interrupt_key) IN (
     SELECT card.root_response_id, card.interrupt_key FROM elitea_runtime.execution_interrupts AS card
     WHERE card.project_id = $1 OR (card.execution_id, card.generation) IN (` + jobsOfProject + `))`,
 		},
+		// Waits for an external condition (shared 0395) before the cards and
+		// jobs they name; then the project's poll targets.
+		{
+			table:     "elitea_runtime.external_waits",
+			statement: `DELETE FROM elitea_runtime.external_waits WHERE project_id = $1`,
+		},
+		{
+			table:     "elitea_runtime.external_condition_targets",
+			statement: `DELETE FROM elitea_runtime.external_condition_targets WHERE project_id = $1`,
+		},
 		{
 			table: "elitea_runtime.execution_interrupts",
 			statement: `DELETE FROM elitea_runtime.execution_interrupts

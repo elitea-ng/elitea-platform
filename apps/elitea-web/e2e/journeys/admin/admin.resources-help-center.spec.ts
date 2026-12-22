@@ -1,5 +1,5 @@
 /**
- * Admin › Features › Help Center (`resources` section) — the card-count
+ * Admin › Configuration › Help Center (`resources` section) — the card-count
  * inventory, the Information card's manual version field, and a card's
  * enable/disable toggle reaching the public `/help-center` page.
  *
@@ -251,11 +251,12 @@ adminTest('ELITEA-0032: Help Center appears on Configuration, before Banner', as
   const helpCenterButton = page.getByRole('button', { name: /Help Center/ });
   await expect(helpCenterButton).toBeVisible();
 
-  // Not on Features — the section moved OFF that page, not aliased onto both.
+  // The old Features address redirects here (#4201): one page holds every
+  // section, so Help Center is offered exactly once, never aliased onto two.
   const featuresResponse = await page.goto(BASE_URL + '/admin/app/features', { waitUntil: 'domcontentloaded' });
   expect(featuresResponse?.status()).toBeLessThan(400);
-  await expect(page.getByRole('switch', { name: 'Enable MCP' })).toBeVisible({ timeout: 20_000 });
-  await expect(page.getByRole('button', { name: /Help Center/ })).toHaveCount(0);
+  await page.waitForURL((url) => url.pathname === '/admin/app/configuration', { timeout: 20_000 });
+  await expect(page.getByRole('button', { name: /Help Center/ })).toHaveCount(1);
 
   // Before Banner, in the Configuration SIDEBAR'S OWN rendered order — not
   // just both present, which page placement alone would not distinguish.

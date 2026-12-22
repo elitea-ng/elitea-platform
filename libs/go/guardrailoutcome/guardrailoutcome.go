@@ -117,6 +117,23 @@ func RefusalOutcomes() []string {
 	return []string{Blocked, ErrorClosed}
 }
 
+// The stages of a guardrail pipeline: what a verdict's stage and a refusal's
+// error.stage name.
+const (
+	StageInput  = "input"
+	StageOutput = "output"
+)
+
+// RefusalCount is the number of verdicts in counts (outcome to count) that
+// refused a request.
+func RefusalCount(counts map[string]int) int {
+	n := 0
+	for _, outcome := range RefusalOutcomes() {
+		n += counts[outcome]
+	}
+	return n
+}
+
 // WarningOutcomes are the outcomes that let the request go on and recorded
 // a finding: the evaluation figures count them as warned.
 func WarningOutcomes() []string {

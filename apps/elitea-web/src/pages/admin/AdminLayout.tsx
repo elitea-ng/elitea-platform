@@ -29,7 +29,7 @@
  * write refused for want of a recent sign-in goes through the sign-in and is
  * offered again on return (`./useCriticalActionSignIn`).
  */
-import type { ReactNode } from 'react';
+import { useCallback, useState, type ReactNode } from 'react';
 
 import { Outlet } from '@tanstack/react-router';
 
@@ -39,20 +39,28 @@ import { AdminConsoleOutlet } from './AdminConsoleOutlet';
 import { BreakGlassBanner } from './BreakGlassBanner';
 import { AdminConsoleStatus } from './AdminConsoleStatus';
 import { AdminNav } from './AdminNav';
+import { AdminPalette } from './AdminPalette';
 import { visibleConsoleNavAreas } from './adminConsoleAreas';
 import { useAdminConsole, useAdminConsoleRefresh } from './api/adminConsoleApi';
+import { useAdminPaletteShortcuts } from './useAdminPaletteShortcuts';
 import { useCriticalActionSignIn } from './useCriticalActionSignIn';
 
 export function AdminLayout(): ReactNode {
-  const { status, retry, itemLevel } = useAdminConsole();
+  const { status, retry, itemLevel, holdsAction } = useAdminConsole();
   useAdminConsoleRefresh();
   const criticalReplay = useCriticalActionSignIn();
   const areas = status === 'success' ? visibleConsoleNavAreas(itemLevel) : undefined;
+  // The command palette (issue 4202) exists once the document opens an area.
+  const [paletteOpen, setPaletteOpen] = useState(false);
+  const openPalette = useCallback(() => setPaletteOpen(true), []);
+  const closePalette = useCallback(() => setPaletteOpen(false), []);
+  const hasPalette = areas !== undefined && areas.length > 0;
+  useAdminPaletteShortcuts(openPalette, hasPalette);
   let navigation: ReactNode;
   if (status !== 'success') navigation = <AdminConsoleStatus status={status} onRetry={retry} />;
   // A document that opens no area: the no-access page, with nothing to navigate to (issue 2533).
   else if (areas === undefined || areas.length === 0) navigation = null;
-  else navigation = <AdminNav areas={areas} />;
+  else navigation = <AdminNav areas={areas} onOpenSearch={openPalette} />;
   return (
     <Box sx={{ display: 'flex', height: '100vh', width: '100%', overflow: 'hidden' }}>
       {navigation}
@@ -64,6 +72,9 @@ export function AdminLayout(): ReactNode {
           {areas === undefined ? <Outlet /> : <AdminConsoleOutlet itemLevel={itemLevel} areas={areas} />}
         </Box>
       </Box>
+      {hasPalette ? (
+        <AdminPalette open={paletteOpen} onClose={closePalette} areas={areas} itemLevel={itemLevel} holds={holdsAction} />
+      ) : null}
       {criticalReplay}
     </Box>
   );

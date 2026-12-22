@@ -512,6 +512,58 @@ pub trait PlatformWriter: Send + Sync {
 }
 
 // ---------------------------------------------------------------------------
+// ExternalWaitHost
+// ---------------------------------------------------------------------------
+
+/// The condition type of the one wait this runtime asks for today: the CI
+/// checks of a pull request or ref have all completed (ADR-0045 Amendment 1,
+/// A1.3).
+pub const CI_CHECKS_COMPLETED: &str = "ci_checks_completed";
+
+/// One request to wait for an external condition (ADR-0045 Amendment 1,
+/// A1.1): what the `wait_for_ci` tool sends to the platform before the run
+/// may pause.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct ExternalWaitRequest {
+    /// The configuration of the toolkit whose credential polls.
+    pub toolkit_id: u64,
+    /// The model's call this wait answers.
+    pub tool_call_id: String,
+    /// Always [`CI_CHECKS_COMPLETED`] today.
+    pub condition_type: &'static str,
+    /// The tool's arguments as one JSON object, at most 4 KiB. The platform
+    /// normalizes it.
+    pub spec_json: Vec<u8>,
+}
+
+/// What the platform decided about one wait request.
+#[derive(Clone, Debug, PartialEq)]
+pub enum ExternalWaitOutcome {
+    /// The condition already held: the tool's result, the run goes on.
+    Finished(Value),
+    /// The platform refused the wait: the tool's result names why, the run
+    /// goes on.
+    Refused(Value),
+    /// The wait is stored under `wait_id`: the run must end paused, with no
+    /// further model call.
+    Admitted { wait_id: String },
+}
+
+/// Where the runtime asks the platform to admit a wait for an external
+/// condition (ADR-0045 Amendment 1, A1.1).
+///
+/// Cloud worker: `AdmitExternalWait` on the content service, bound to the
+/// claim like every execution RPC. The desktop's direct toolkit runtime and
+/// pipeline nodes lend none, so the `wait_for_ci` tool is not offered there.
+/// A host failure is [`HostErrorCode::DependencyUnavailable`] (retryable) or
+/// [`HostErrorCode::AuthorizationFailed`]; the tool turns either into a
+/// model-visible error rather than failing the turn.
+#[async_trait]
+pub trait ExternalWaitHost: Send + Sync {
+    async fn admit(&self, request: &ExternalWaitRequest) -> Result<ExternalWaitOutcome, HostError>;
+}
+
+// ---------------------------------------------------------------------------
 // CodeSandbox
 // ---------------------------------------------------------------------------
 

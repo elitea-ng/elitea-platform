@@ -53,8 +53,9 @@
  *    listing whose default is `{platform: 0, system: 0}`-shaped, so the tabs
  *    render `Platform Users (0)` etc. DURING LOAD. A count regex `\(\d+\)`
  *    matches the loading state.
- *  - Their pagination footers render `0–0 / 0` during load, for the same reason.
- *  - Configuration and Features render "This deployment publishes no
+ *  - Their pagers are absent during load and also when every row fits on one
+ *    page (`AdminPager`), so a pager says nothing about loading.
+ *  - Configuration renders "This deployment publishes no
  *    configuration sections." while `sections` is still `[]` — the empty state
  *    and the loading state are the same string.
  *  - Every one of these pages renders its DataGrid (headers included) with the
@@ -165,15 +166,15 @@ const ADMIN_SCREENSHOT_STYLE = fileURLToPath(new URL('./admin-screenshot.css', i
  */
 async function adminShellSettled(page: Page, navLabel = 'Schedules and tasks'): Promise<void> {
   await expect(page.getByTestId('admin-nav')).toBeVisible({ timeout: 20_000 });
-  await expect(page.getByRole('navigation', { name: 'Admin navigation' }).getByText(navLabel)).toBeVisible({
-    timeout: 20_000,
-  });
+  // The link by its exact name, then its visible label: "Audit" is also a part of other labels.
+  const link = page.getByRole('navigation', { name: 'Admin navigation' }).getByRole('link', { name: navLabel, exact: true });
+  await expect(link.getByText(navLabel, { exact: true })).toBeVisible({ timeout: 20_000 });
 }
 
 /**
  * No indeterminate `LinearProgress` may be on screen when the shutter opens.
  *
- * Four of these pages show one (`AppRequests`, `Configuration`, `Features`,
+ * Four of these pages show one (`AppRequests`, `Configuration`, `AgentPolicies`,
  * `ServiceDescriptors` unconditionally; `Roles` and `SchedulesTasks` while
  * fetching). It is an ANIMATED bar, so a shot taken mid-animation diffs against
  * itself, and on `SchedulesTasks` it is not inside a fixed-height box — its
@@ -228,10 +229,10 @@ const ADMIN_ROUTES: readonly AdminVisualRoute[] = [
     name: 'admin-users',
     path: '/admin/app/users',
     // A seeded row's email, scoped to `<main>`. NOT the DataGrid, its column
-    // headers, the tab counts or the pagination text: measured, all four render
+    // headers or the tab counts: measured, all three render
     // under a sustained stall (`rows=[]` + `loading` still draws the header row
     // and the stock overlay; `counts` defaults to zeros so the tabs read
-    // `Platform Users (0)` / `System Users (0)`; the footer reads `0–0 / 0`).
+    // `Platform Users (0)` / `System Users (0)`).
     // The scope matters as well as the locator: the nav footer shows the
     // signed-in operator, who IS `e2e-admin@autotest.local`, so an unscoped
     // `getByText` matches the chrome and resolves during load too.
@@ -405,13 +406,22 @@ const ADMIN_ROUTES: readonly AdminVisualRoute[] = [
     // @covers /admin/app/features
     name: 'admin-features',
     path: '/admin/app/features',
-    // The `Enable MCP` switch, from the MCP Configuration section — the first
-    // AVAILABLE section, which is what the page selects by default. Reaching it
-    // requires BOTH queries to have resolved (the section list, then that
-    // section's values), which is exactly the point: the intermediate state
-    // renders the literal `Loading feature settings…`.
-    // Measured: loaded YES, stalled no.
-    landmark: (page) => page.getByRole('switch', { name: 'Enable MCP' }),
+    // Features is merged into Configuration (#4201): the address redirects, so
+    // this shot is Configuration reached through it, kept the way `/roles` keeps
+    // its shot. The Guardrails form's Save control renders only once the first
+    // section's values have loaded, as in `admin-configuration`.
+    landmark: (page) => page.getByRole('button', { name: 'Save' }),
+  },
+  {
+    // @covers /admin/app/agent-policies
+    name: 'admin-agent-policies',
+    path: '/admin/app/agent-policies',
+    // The Run Caps maximum-run-time field, first section of the first group.
+    // It mounts only once the section list AND that section's values have
+    // resolved (until then the block reads `Loading configuration…`), so the
+    // loading state cannot render it. NOT a group heading or a Save button:
+    // both render as soon as the section list resolves.
+    landmark: (page) => page.getByRole('spinbutton', { name: 'Maximum Run Time (seconds)' }),
   },
   {
     // @covers /admin/app/governance
@@ -497,6 +507,14 @@ const ADMIN_ROUTES: readonly AdminVisualRoute[] = [
     name: 'admin-llm-tool-prices',
     path: '/admin/app/models/tool-prices',
     landmark: (page) => page.getByTestId('metered-prices').or(page.getByTestId('metered-prices-empty')),
+    light: true,
+  },
+  {
+    // @covers /admin/app/models/web-providers
+    name: 'admin-web-providers',
+    path: '/admin/app/models/web-providers',
+    // The rows render once the providers read resolved; a fresh stack holds no key.
+    landmark: (page) => page.getByTestId('web-provider-row-tavily'),
     light: true,
   },
   {
@@ -759,6 +777,23 @@ test('@visual admin-account-menu', async ({ page }) => {
   await expect(menu.getByRole('menuitem', { name: 'Back to Elitea' })).toBeVisible();
   await expect(menu.getByTestId('account-menu-version')).toBeVisible();
   await shootAdmin(page, 'admin-account-menu');
+});
+
+/*
+ * The command palette (issue 4202), open over the Users page with a query that
+ * only the pages, tabs and settings answer: "audit" has no seeded user, project
+ * or model, so no entity group draws. The status line is empty once the lists
+ * have answered, which is what the shot waits for.
+ */
+test('@visual admin-command-palette', async ({ page }) => {
+  await openUsers(page);
+  await page.getByTestId('admin-nav-search').click();
+  const dialog = page.getByRole('dialog', { name: 'Search the console' });
+  await expect(dialog).toBeVisible({ timeout: 10_000 });
+  await dialog.getByTestId('admin-palette-input').fill('audit');
+  await expect(dialog.getByTestId('admin-palette-results').getByRole('button', { name: /Access history/ })).toBeVisible();
+  await expect(dialog.getByTestId('admin-palette-status')).toHaveText('', { timeout: 15_000 });
+  await shootAdmin(page, 'admin-command-palette');
 });
 
 /*
@@ -1310,8 +1345,8 @@ const PERSONA_HOMES = [
   { role: 'super_admin', shot: 'admin-home-global-admin', firstArea: 'people_access', navLabel: 'Schedules and tasks' },
   { role: 'admin', shot: 'admin-home-platform-admin', firstArea: 'people_access', navLabel: 'Schedules and tasks' },
   { role: 'llm_manager', shot: 'admin-home-llm-manager', firstArea: 'projects', navLabel: 'Tool prices' },
-  { role: 'project_administrator', shot: 'admin-home-project-administrator', firstArea: 'people_access', navLabel: 'App Requests' },
-  { role: 'security_auditor', shot: 'admin-home-security-auditor', firstArea: 'people_access', navLabel: 'Audit Trail' },
+  { role: 'project_administrator', shot: 'admin-home-project-administrator', firstArea: 'people_access', navLabel: 'Access requests' },
+  { role: 'security_auditor', shot: 'admin-home-security-auditor', firstArea: 'people_access', navLabel: 'Audit' },
 ] as const;
 
 for (const persona of PERSONA_HOMES) {

@@ -69,6 +69,8 @@ One log monitor query per main signal type: every type whose default severity is
 | `access.admin_local_signin` | high | `@schema:elitea.audit.v1 @signal.type:"access.admin_local_signin"` |
 | `access.admin_membership_granted` | high, critical | `@schema:elitea.audit.v1 @signal.type:"access.admin_membership_granted"` |
 | `access.admin_role_changed` | high, critical | `@schema:elitea.audit.v1 @signal.type:"access.admin_role_changed"` |
+| `access.agent_admin_client_authorized` | medium, high | `@schema:elitea.audit.v1 @signal.type:"access.agent_admin_client_authorized"` |
+| `access.agent_admin_critical_applied` | high (floor) | `@schema:elitea.audit.v1 @signal.type:"access.agent_admin_critical_applied"` |
 | `access.break_glass_activated` | critical (floor) | `@schema:elitea.audit.v1 @signal.type:"access.break_glass_activated"` |
 | `access.break_glass_refused` | high (floor) | `@schema:elitea.audit.v1 @signal.type:"access.break_glass_refused"` |
 | `access.break_glass_review_overdue` | high, critical (floor) | `@schema:elitea.audit.v1 @signal.type:"access.break_glass_review_overdue"` |

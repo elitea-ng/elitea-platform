@@ -39,7 +39,7 @@ stays a workflow change and never needs an image rebuild.
 | `unzip`, `xz-utils` | Archives that setup actions and scripts unpack. `unzip` is already in the base, so listing it only states the dependency. | Browser and toolchain downloads (`ci-browser-session`, `ci-web-e2e` helpers). |
 | `skopeo` | Registry copy and inspect without a daemon. | Steps that copy or inspect images, such as `mirror-buildkit.yml`. |
 | `gh` 2.105.0 | The GitHub CLI. It is preinstalled on hosted runners, so steps call it without installing it. | Any `run:` step that calls `gh`. |
-| `helm` v4.3.2 | Helm 4, the latest stable release. | A fallback only. Jobs that run `azure/setup-helm` get the pinned version from `check-helm-version.mjs` first on PATH. |
+| `helm` v4.3.3 | Helm 4, the latest stable release. | A fallback only. Jobs that run `azure/setup-helm` get the pinned version from `check-helm-version.mjs` first on PATH. |
 | `yq` v4.54.3 | YAML edits in shell steps. | `helm-lint`'s yq step: it uses a `yq` already on PATH and otherwise needs `sudo`, which the pool lacks. Also `publish` and `nightly-image-scan`. |
 | `ca-certificates` | TLS trust for every download above. | Everything that downloads. |
 | `locales` (`en_US.UTF-8` generated) | The locale the `postgres:18` service image initialises its cluster with (`LANG=en_US.utf8`). A job that runs its PostgreSQL as a process on the pool must pass `initdb --locale=en_US.UTF-8` to sort and compare text as on a hosted runner: `LANG` itself is not set (so other jobs see no change), and a plain `initdb` gets the C locale. The smoke test initialises its cluster that way and checks the collation. | Every job whose `services:` run as processes on the pool. |
@@ -134,7 +134,7 @@ reached over TCP.
 
 **Version skew with the workflows.** The image takes the latest stable `helm`
 and `yq`. The workflows pin their own: `HELM_VERSION` in
-`scripts/ci/check-helm-version.mjs` (v4.3.1 on 2026-11-20), and `YQ_VERSION`
+`scripts/ci/check-helm-version.mjs` (v4.3.3 on 2026-12-21), and `YQ_VERSION`
 in `helm-lint.yml`. That checker reads workflows only, not this file.
 
 - A job that installs its own version keeps it, because `setup-helm` puts the
@@ -257,12 +257,12 @@ CD applies them. The steps below edit those values. In a gitops setup,
      spec:
        containers:
          - name: runner
-           image: ghcr.io/elitea-ng/eng-runner:2.338.2-YYYYMMDD
+           image: ghcr.io/elitea-ng/eng-runner:2.339.1-YYYYMMDD
            command: ["/home/runner/run.sh"]
    ```
 
    Use the dated tag the publish run printed in its summary. It does not move
-   under you. `:2.338.2` moves with every weekly rebuild.
+   under you. `:2.339.1` moves with every weekly rebuild.
 
    **Check the service versions first.** A job's services must match the
    binaries in the image it runs on: `native-services` (`require_version`)
@@ -286,7 +286,7 @@ CD applies them. The steps below edit those values. In a gitops setup,
    and `cc --version`, or watch the next routed job.
 
 **Rollback.** Set the previous dated tag, or the stock
-`ghcr.io/actions/actions-runner:2.338.2`, in the same values, and sync again. Dated
+`ghcr.io/actions/actions-runner:2.339.1`, in the same values, and sync again. Dated
 tags are kept and never overwritten. A second build on the same UTC day is
 published as `<version>-<date>.<run number>`, and publish refuses a tag that
 already exists.
@@ -296,7 +296,7 @@ already exists.
 | Trigger | What it does |
 |---|---|
 | Pull request touching `deploy/ci-runners/image/**` or the workflow | Builds and smoke-tests. Nothing is pushed. |
-| Weekly, Mondays 05:17 UTC (`schedule`, main) | Builds fresh with no layer cache, so `apt-get upgrade` picks up security updates. Smoke-tests, then pushes `2.338.2-<date>`, checks that the pushed config digest is the smoke-tested image ID, and moves `2.338.2` to it. A separate `runner-pin` job fails if `actions/runner` has a newer release than the pin. So a red `publish` means the image did not ship, and a red `runner-pin` means only that the bump is due. GitHub stops accepting old runner versions some weeks after a release. |
+| Weekly, Mondays 05:17 UTC (`schedule`, main) | Builds fresh with no layer cache, so `apt-get upgrade` picks up security updates. Smoke-tests, then pushes `2.339.1-<date>`, checks that the pushed config digest is the smoke-tested image ID, and moves `2.339.1` to it. A separate `runner-pin` job fails if `actions/runner` has a newer release than the pin. So a red `publish` means the image did not ship, and a red `runner-pin` means only that the bump is due. GitHub stops accepting old runner versions some weeks after a release. |
 | `workflow_dispatch` from main | The same as the weekly run, on demand. Use it for the first publish. |
 
 The pool does not follow the moving tag by itself, because the values pin a

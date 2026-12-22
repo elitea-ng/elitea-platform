@@ -1,7 +1,7 @@
 package api
 
 // The platform routes of ADR-0059 R0.4a: e-mail, operations and the prebuilt
-// MCP catalogue each accept a narrow permission beside runtime.plugins.
+// MCP catalogue each accept a narrow permission.
 //
 // Every request goes through the production router (NewRouter), so the gate
 // under test is the one router.go composes, not a hand-mounted copy. The
@@ -11,20 +11,16 @@ package api
 //
 //   - The gate table (no database). For each touched route and each holder,
 //     the answer is the gate's 403 or whatever the handler answers behind it.
-//     The legacy holder's answers are pinned in
-//     testdata/admin_platform_legacy.golden, captured on main before the
-//     change: a holder of runtime.plugins sees no change.
+//     A holder of the retired runtime.plugins is refused everywhere.
 //   - The saves (a real database, ELITEA_TEST_DATABASE_URL). A narrow holder's
 //     write lands with 200, so "passes the gate" is not mistaken for "works".
 
 import (
 	"bytes"
 	"context"
-	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 
@@ -35,8 +31,6 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
 )
-
-const goldenAdminPlatformLegacy = "testdata/admin_platform_legacy.golden"
 
 // platformGateRoute is one route this story touches, with the narrow
 // permission it now accepts beside runtime.plugins.
@@ -102,37 +96,13 @@ func servePlatformGate(t *testing.T, router http.Handler, method, path, body str
 	return rec
 }
 
-// TestPlatformRoutesAnswerTheLegacyHolderAsBefore pins every touched route's
-// answer to a holder of runtime.plugins alone. The file was captured on main
-// before the gates were widened; regenerate it with UPDATE_GOLDEN=1 only for
-// a change that means to alter what a legacy holder sees.
-func TestPlatformRoutesAnswerTheLegacyHolderAsBefore(t *testing.T) {
-	router := newPlatformGateRouter(t, adminaccess.RuntimePlugins)
-	var b strings.Builder
+// TestPlatformRoutesRefuseTheRetiredName: a holder of runtime.plugins alone,
+// the name the sunset removal retired, is refused on every touched route.
+func TestPlatformRoutesRefuseTheRetiredName(t *testing.T) {
+	router := newPlatformGateRouter(t, "runtime.plugins")
 	for _, route := range platformGateRoutes {
-		rec := servePlatformGate(t, router, route.method, route.path, route.body)
-		fmt.Fprintf(&b, "%s\t%s\t%d\n", route.method, route.path, rec.Code)
-	}
-	got := b.String()
-
-	if os.Getenv("UPDATE_GOLDEN") == "1" {
-		if err := os.MkdirAll(filepath.Dir(goldenAdminPlatformLegacy), 0o755); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(goldenAdminPlatformLegacy, []byte(got), 0o644); err != nil {
-			t.Fatal(err)
-		}
-	}
-	want, err := os.ReadFile(goldenAdminPlatformLegacy)
-	if err != nil {
-		t.Fatalf("read %s: %v (regenerate with UPDATE_GOLDEN=1)", goldenAdminPlatformLegacy, err)
-	}
-	if got != string(want) {
-		t.Errorf("a holder of runtime.plugins gets different answers than before:\n got:\n%s\nwant:\n%s", got, want)
-	}
-	for _, line := range strings.Split(strings.TrimSpace(got), "\n") {
-		if strings.HasSuffix(line, "\t403") {
-			t.Errorf("%s: the legacy holder is refused", line)
+		if got := servePlatformGate(t, router, route.method, route.path, route.body).Code; got != http.StatusForbidden {
+			t.Errorf("a holder of the retired runtime.plugins: %s %s = %d, want 403", route.method, route.path, got)
 		}
 	}
 }
@@ -145,7 +115,7 @@ var platformNarrowNames = []string{
 	adminaccess.MCPCatalogueManage,
 }
 
-// platformNeighbourRoutes stay on runtime.plugins (or their own permission)
+// platformNeighbourRoutes stay on their own permission
 // in this story: identity (R0.4c) and maintenance (R0.4b). A narrow holder is
 // refused on every one. The Configuration page was a neighbour until R0.5
 // gave its sections their own narrow path: the e-mail and the MCP servers
@@ -161,7 +131,7 @@ var platformNeighbourRoutes = []platformGateRoute{
 // every other touched route and on the neighbours this story leaves alone. A
 // holder of nothing is refused everywhere.
 func TestPlatformRoutesAdmitTheirNarrowNameOnly(t *testing.T) {
-	legacy := newPlatformGateRouter(t, adminaccess.RuntimePlugins)
+	admitted := newPlatformGateRouter(t, platformNarrowNames...)
 	for _, holder := range append([]string{""}, platformNarrowNames...) {
 		router := newPlatformGateRouter(t, holder)
 		for _, route := range platformGateRoutes {
@@ -172,9 +142,9 @@ func TestPlatformRoutesAdmitTheirNarrowNameOnly(t *testing.T) {
 				}
 				continue
 			}
-			want := servePlatformGate(t, legacy, route.method, route.path, route.body).Code
+			want := servePlatformGate(t, admitted, route.method, route.path, route.body).Code
 			if got != want || got == http.StatusForbidden {
-				t.Errorf("holder %q: %s %s = %d, want the legacy holder's %d", holder, route.method, route.path, got, want)
+				t.Errorf("holder %q: %s %s = %d, want the answer %d of a holder of every name", holder, route.method, route.path, got, want)
 			}
 		}
 		for _, route := range platformNeighbourRoutes {

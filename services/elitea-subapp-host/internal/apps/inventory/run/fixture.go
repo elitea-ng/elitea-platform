@@ -330,6 +330,7 @@ func fixtureHandlers() map[string]fixtureFunc {
 		// ── status ─────────────────────────────────────────────────────────
 		"get_ingestion_status": fixtureIngestionStatus,
 		"get_sources_status":   fixtureSourcesStatus,
+		"get_index_status":     fixtureIndexStatus,
 
 		// ── maintenance ────────────────────────────────────────────────────
 		"normalize_types":       fixtureNormalizeTypes,
@@ -976,6 +977,20 @@ func fixtureSourcesStatus(_, _ string, params Params) map[string]any {
 		rows = append(rows, map[string]any{
 			"source": name, "status": "completed", "entity_count": entities})
 		fmt.Fprintf(&text, "- **%s**: completed, %d entities\n", name, entities)
+	}
+	return fixtureAnswer(params, map[string]any{"sources": rows}, text.String())
+}
+
+// fixtureIndexStatus is what `get_index_status` answers: the fixture graph
+// was built from no commit, so each source says so.
+func fixtureIndexStatus(_, _ string, params Params) map[string]any {
+	rows := make([]any, 0, len(fixtureSourceNames()))
+	var text strings.Builder
+	text.WriteString("# Index status\n\n")
+	for _, name := range fixtureSourceNames() {
+		rows = append(rows, map[string]any{
+			"source": name, "status": "completed", "commit_sha": nil, "indexed_at": nil, "indexed_branch": nil})
+		fmt.Fprintf(&text, "- **%s**: completed, no commit recorded\n", name)
 	}
 	return fixtureAnswer(params, map[string]any{"sources": rows}, text.String())
 }

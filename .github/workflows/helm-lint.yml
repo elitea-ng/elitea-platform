@@ -40,7 +40,7 @@ jobs:
         if: ${{ !cancelled() }}
         uses: azure/setup-helm@v5
         with:
-          version: v4.3.1
+          version: v4.3.3
 
       # The elitea chart's dependencies (the upstream nats and qdrant charts
       # and our elitea-sandbox-runtime) are not committed: build them from
@@ -366,6 +366,7 @@ jobs:
           python3 -c "import yaml" 2>/dev/null \
             || python3 -m pip install --quiet --disable-pip-version-check pyyaml
           bash deploy/helm/tests/render-default-on.sh
+          bash deploy/helm/tests/render-agentic-admin.sh
 
       # ADR-0034 decision 9: elitea-egress-proxy. Off by default; on, the
       # Deployment, its key Secret and its NetworkPolicy must agree, and the
@@ -1031,7 +1032,7 @@ jobs:
       - name: Set up Helm
         uses: azure/setup-helm@v5
         with:
-          version: v4.3.1
+          version: v4.3.3
       - name: Build the chart dependencies
         env:
           GH_TOKEN: ${{ github.token }}
@@ -1056,7 +1057,7 @@ jobs:
       - name: Set up Helm
         uses: azure/setup-helm@v5
         with:
-          version: v4.3.1
+          version: v4.3.3
       - name: Build the chart dependencies
         env:
           GH_TOKEN: ${{ github.token }}
@@ -1101,7 +1102,7 @@ jobs:
         if: ${{ !cancelled() }}
         uses: azure/setup-helm@v5
         with:
-          version: v4.3.1
+          version: v4.3.3
 
       # The Helm 4 binary, for the Helm 3 parity steps at the end of this job
       # (their setup-helm puts Helm 3 first on PATH).
@@ -1333,7 +1334,7 @@ jobs:
         id: helm3
         uses: azure/setup-helm@v5
         with:
-          version: v3.22.1
+          version: v3.22.2
 
       - name: Helm 3 lints, and renders what Helm 4 renders
         run: |

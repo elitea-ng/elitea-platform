@@ -53,30 +53,31 @@ const MaxNameLength = 64
 // The sunset date constants of ADR-0059 decision 2. The legacy items (the
 // names `runtime.plugins` and `configuration.governance`, `inherit` token
 // administration access, and serving a dangerous action without a reason)
-// end on a date, not at a version number.
+// ended on the sunset date, which is a date and not a version number. The
+// removal (stories R4.2, R4.7 and R4.8, one pull request typed `feat!`)
+// merged on that date and cut one major release.
 //
 //   - ReplacementShippedOn is the UTC day the last replacement merged: the
 //     sealed sign-in of R2.7 (its last story, R2.7c, #2601, merged in
 //     pull request 3179 on 2026-12-01) after the reason handling of R3.8
 //     (R3.8b, #2614, pull request 3083 on 2026-11-26).
-//   - SunsetAfter is the first day the removal may merge, at least 90 days
-//     after ReplacementShippedOn (here exactly 90).
+//   - SunsetAfter is the first day the removal could merge. Story R3.15
+//     (#2579) set it to 2027-03-01, 90 days after ReplacementShippedOn. The
+//     owner brought it forward to the day the removal merges (the amendment
+//     of ADR-0059 of 2026-12-20, "Amendment: the sunset is brought
+//     forward"), so the notice is 19 days and not 90.
+//   - NoticeWaivedBy names the amendment that waives the 90 days and the 30
+//     days per owner of an `inherit` token. scripts/ci/check-sunset.mjs
+//     accepts a notice shorter than 90 days only while it is set, and only
+//     in the form "ADR-0059 amendment YYYY-MM-DD".
 //
-// Story R3.15 (#2579) set both in one commit; scripts/ci/check-sunset.mjs
-// (story R0.14b) reads them and holds the removal to the date, and
-// .github/workflows/sunset-reminder.yml opens the removal issue 30 days
-// before it. A later edit moves the date only later: the notices already
-// sent name this one.
+// scripts/ci/check-sunset.mjs (story R0.14b) reads the constants and holds
+// the removal to the date. A later edit moves the date only later.
 const (
 	ReplacementShippedOn = "2026-12-01"
-	SunsetAfter          = "2027-03-01"
+	SunsetAfter          = "2026-12-20"
+	NoticeWaivedBy       = "ADR-0059 amendment 2026-12-20"
 )
-
-// InheritEndsOn is the date on which an `inherit` token ends (ADR-0059
-// decision 2 and decision 7, "`inherit`"): SunsetAfter, "" while it is not
-// set. The token responses and the central listing state it (R1.3a); the
-// later of this date and 30 days after the owner's notice is R4.2's.
-func InheritEndsOn() string { return SunsetAfter }
 
 // Area is one of the six console areas of ADR-0059 decision 6.
 type Area string
@@ -130,17 +131,10 @@ type Permission struct {
 	Area Area
 	// Class is read, write or approve.
 	Class Class
-	// Narrows lists the legacy permissions this one narrows, empty for a
-	// new capability. A gate that accepts this permission keeps accepting
+	// Narrows lists the permissions this one narrows, empty for a new
+	// capability. A gate that accepts this permission keeps accepting
 	// every name listed here (ADR-0059 decision 2).
 	Narrows []string
-	// Legacy marks a name that ends on the sunset date: runtime.plugins and
-	// configuration.governance (story R0.14a). Until then a legacy name keeps
-	// working where it is granted, but the Roles matrix adds it to no role
-	// that does not hold it (CheckDeprecated), the roles catalogue marks it
-	// deprecated, and the gates that name it may only shrink
-	// (internal/api/legacy_gate_ratchet_test.go).
-	Legacy bool
 	// Grantable is any or seeded_only.
 	Grantable Grantable
 	// Token says whether the permission can be a token scope.
@@ -285,23 +279,6 @@ func Lookup(name string) (Permission, bool) { return registry.Lookup(name) }
 
 // Names returns every registered permission name, sorted.
 func Names() []string { return registry.Names() }
-
-// LegacyNames returns the names the registry marks Legacy, sorted.
-func LegacyNames() []string {
-	var names []string
-	for _, row := range registry.rows {
-		if row.Legacy {
-			names = append(names, row.Name)
-		}
-	}
-	return names
-}
-
-// IsLegacy reports whether the registry marks name Legacy.
-func IsLegacy(name string) bool {
-	row, ok := registry.Lookup(name)
-	return ok && row.Legacy
-}
 
 // HoldsAdministrationPermission reports whether permissions hold at least one
 // registered administration permission. A string the registry does not know

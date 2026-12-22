@@ -17,7 +17,10 @@ package adminaccess
 // never hashed into the chain, so it stays erasable); the code also goes into
 // the chained security events (admin.access.changed).
 
-import "slices"
+import (
+	"net/http"
+	"slices"
+)
 
 // The headers of the reason.
 const (
@@ -27,10 +30,6 @@ const (
 	// Proxy and ingress access logs must not record it: the text can hold
 	// personal data.
 	ReasonHeader = "Elitea-Reason"
-	// ReasonMissingHeader answers `1` on a marked action served without a
-	// reason during the warning period. It is the replacement marker the
-	// sunset check reads (scripts/ci/check-sunset.mjs).
-	ReasonMissingHeader = "Elitea-Reason-Missing"
 )
 
 // The JSON body fields of the reason.
@@ -39,16 +38,7 @@ const (
 	ReasonField     = "reason"
 )
 
-// ReasonOptionalUntilSunset is the warning period of ADR-0059 decision 6: until
-// the sunset date of decision 2 (SunsetAfter) a marked action without a reason
-// is served, answers ReasonMissingHeader and is audited as reason_missing.
-// The reason check branches on it: false answers 400 CodeReasonRequired.
-// Story R4.8 removes it in the removal pull request. It is the legacy marker
-// the sunset check reads (scripts/ci/check-sunset.mjs).
-const ReasonOptionalUntilSunset = true
-
-// CodeReasonRequired is the refusal of a marked action without a reason code
-// once the warning period is over.
+// CodeReasonRequired is the refusal of a marked action without a reason code.
 const CodeReasonRequired = "reason_required"
 
 // MaxReasonHeaderBytes bounds a reason header after percent-decoding. A
@@ -126,4 +116,55 @@ func KnownActionReasonCode(code string) bool { return slices.Contains(actionReas
 // shorten or lengthen), any outcome that asks for a reason asks for one.
 func ReasonRequired(entries []Action) bool {
 	return slices.ContainsFunc(entries, func(a Action) bool { return a.Reason })
+}
+
+// ReasonInput is what a request says about why it is made, already read: the
+// middleware parses the body fields and the headers, a tool step passes the
+// fields of its plan.
+type ReasonInput struct {
+	// Code is one of ActionReasonCodes, "" for none.
+	Code string
+	// Text is the free text, "" for none.
+	Text string
+	// Problem is what made the reason unacceptable ("" when it is
+	// acceptable, which includes no reason at all): an unknown code, a
+	// header that does not decode, `other` with no text.
+	Problem string
+}
+
+// ReasonVerdict is the reason check's answer on the entries a request may be.
+type ReasonVerdict struct {
+	// Refusal is set when the request is refused (HTTP 400).
+	Refusal *Refusal
+}
+
+// ReasonGate applies the reason check to the entries a request may be. It is
+// the one statement of the middleware's decision, which Admit calls too.
+func ReasonGate(entries []Action, reason ReasonInput) ReasonVerdict {
+	if !ReasonRequired(entries) {
+		return ReasonVerdict{}
+	}
+	if reason.Problem != "" {
+		return ReasonVerdict{Refusal: &Refusal{Code: CodeReasonInvalid, Message: reason.Problem, Status: http.StatusBadRequest}}
+	}
+	if reason.Code == "" {
+		return ReasonVerdict{Refusal: &Refusal{
+			Code: CodeReasonRequired, Message: "this administration action needs a reason_code",
+			Status: http.StatusBadRequest,
+		}}
+	}
+	return ReasonVerdict{}
+}
+
+// ReasonInHandler lists the classifiers whose handler asks for the reason
+// itself, after it has read the stored row: the request alone cannot say
+// whether a save of the agentic_administration section widens anything (a
+// raised limit needs the stored value), and a reason on every save would ask
+// one of a person who only narrows. For these the middleware reads and
+// records a reason that is sent, and serves a request that sends none; the
+// handler answers 400 CodeReasonRequired when the save widens (dangerous or
+// critical outcome) and no reason code came with it. It asks from the first
+// release of the section: there is no warning period for a new action.
+var ReasonInHandler = map[Classifier]bool{
+	ClassifyAgenticAdministration: true,
 }

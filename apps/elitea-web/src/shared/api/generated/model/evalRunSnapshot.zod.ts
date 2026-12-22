@@ -69,6 +69,12 @@ export const EvalRunSnapshot = zod.object({
     .describe(
       "Why the run did not get the execution mode its saved limits asked for (a release gate run measures a frozen agent definition and ran as `predict_blocking`). Absent when the mode is as asked.\n",
     ),
+  headline_rule: zod
+    .string()
+    .optional()
+    .describe(
+      "The rule that computes the run's headline, frozen at start: `weighted_per_case` (the weighted mean per case, then the mean of the cases). Absent on a run started before the rule (issue 4146), whose headline is the plain mean it was stored with.\n",
+    ),
 });
 
 export type EvalRunSnapshot = zod.input<typeof EvalRunSnapshot>;

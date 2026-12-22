@@ -84,6 +84,7 @@ fn request(kind: AgentExecutionKind, tools: Vec<Value>) -> AgentExecutionRequest
             context_view_binding: None,
             recalled_memory: Vec::new(),
             recalled_memory_tag: None,
+            run_caps_carried: None,
         },
     }
 }

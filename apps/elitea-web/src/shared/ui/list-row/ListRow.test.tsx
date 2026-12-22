@@ -36,6 +36,7 @@ function lastValue(element: Element, match: (selector: string) => boolean, prope
 const exactly = (suffix: string) => (selector: string) =>
   selector.split(/,\s*/).some((part) => part.replace(/^\.[\w-]+/, '') === suffix);
 const base = exactly('');
+
 describe('ListRows', () => {
   it('renders a plain list with no menu surface', () => {
     renderWithTheme(

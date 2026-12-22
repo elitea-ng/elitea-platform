@@ -2,10 +2,11 @@
  * Enhance with AI (issue 2009): a stepped review of what the model proposes
  * after a run missed its targets.
  *
- * Opening the wizard makes ONE proposal request. The model reads the run's
- * pinned agent version and the cases that missed; the answer is three lists
- * (instructions, rubrics and targets, expected outputs), reviewed one step at
- * a time. Nothing is saved until the last step, and each accepted fix is saved
+ * Opening the wizard makes ONE proposal request. The first step, Analysis,
+ * shows the run's own figures and missed cases at once (issue 4158). The model
+ * reads the run's pinned agent version and the cases that missed; the answer
+ * is three lists (instructions, rubrics and targets, expected outputs),
+ * reviewed one step at a time. Nothing is saved until the last step, and each accepted fix is saved
  * by the route that owns it, so permissions and the agent's release path are
  * unchanged.
  */
@@ -19,24 +20,30 @@ import StepLabel from '@mui/material/StepLabel';
 import Stepper from '@mui/material/Stepper';
 import Typography from '@mui/material/Typography';
 
-import type { EvalEnhanceProposal } from '@/shared/api/generated/model';
+import type { EvalEnhanceProposal, EvalScorecard } from '@/shared/api/generated/model';
 import { t } from '@/shared/i18n';
 import { BaseBtn } from '@/shared/ui/BaseBtn';
 import { BaseModal } from '@/shared/ui/BaseModal';
 
 import type { AppliedFix } from '../api/evaluationInsightsApi';
 import { evaluationErrorSentence } from '../lib/evaluationError';
+import { analyseRun, type RunAnalysis } from '../lib/runAnalysis';
+import { scorecardResultAnchor } from '../lib/scorecardSummary';
 import { useRequestPublishSlot } from '../model/requestPublishSlot';
 import { useEvalDimensions } from '../model/useEvalDimensions';
 import { useApplyEnhancement, useEnhanceRun, useVersionInstructions } from '../model/useEnhance';
+import { useAcceptance } from '../model/useEnhanceAcceptance';
+import { EnhanceAnalysis } from './EnhanceAnalysis';
 import { EnhanceReview, type EnhanceReviewProps } from './EnhanceReview';
 import { CaseStep, DimensionStep, InstructionStep } from './EnhanceSteps';
 
-const STEP_KEYS = ['instructions', 'dimensions', 'cases', 'review'] as const;
+const STEP_KEYS = ['analysis', 'instructions', 'dimensions', 'cases', 'review'] as const;
 type StepKey = (typeof STEP_KEYS)[number];
 
 function stepLabel(step: StepKey): string {
   switch (step) {
+    case 'analysis':
+      return t('features.agentEvaluation.enhance.stepAnalysis', 'Analysis');
     case 'instructions':
       return t('features.agentEvaluation.enhance.stepInstructions', 'Instructions');
     case 'dimensions':
@@ -48,35 +55,10 @@ function stepLabel(step: StepKey): string {
   }
 }
 
-/** Everything is accepted by default: the reviewer unticks what they do not want. */
-function useAcceptance(proposal: EvalEnhanceProposal | undefined) {
-  const [instructions, setInstructions] = useState(true);
-  const [dimensionIds, setDimensionIds] = useState<ReadonlySet<string>>(new Set());
-  const [caseIds, setCaseIds] = useState<ReadonlySet<string>>(new Set());
-  useEffect(() => {
-    if (proposal === undefined) return;
-    setDimensionIds(new Set(proposal.dimension_changes.map((change) => change.dimension_id)));
-    setCaseIds(new Set(proposal.dataset_changes.map((change) => change.case_id)));
-  }, [proposal]);
-  const toggle = (set: ReadonlySet<string>, id: string, next: boolean): ReadonlySet<string> => {
-    const copy = new Set(set);
-    if (next) copy.add(id);
-    else copy.delete(id);
-    return copy;
-  };
-  return {
-    instructions,
-    dimensionIds,
-    caseIds,
-    setInstructions,
-    toggleDimension: (id: string, next: boolean) => setDimensionIds((current) => toggle(current, id, next)),
-    toggleCase: (id: string, next: boolean) => setCaseIds((current) => toggle(current, id, next)),
-  };
-}
-
 export interface EnhanceWithAiProps {
   readonly projectId: string | undefined;
-  readonly runId: string;
+  /** The finished run's scorecard: what the Analysis step reads. */
+  readonly scorecard: EvalScorecard;
 }
 
 /**
@@ -85,34 +67,65 @@ export interface EnhanceWithAiProps {
  * THE PAID CALL IS FIRED BY THE CLICK, not by an effect in the wizard. An
  * effect that asks on mount runs twice under StrictMode (and on any remount),
  * and each ask is a model call that is billed.
+ *
+ * OPENING A RESULT SETS THE WIZARD ASIDE, it does not close it: the proposal
+ * was paid for, so the wizard stays mounted with its review and the button
+ * brings it back.
  */
-export function EnhanceWithAi({ projectId, runId }: EnhanceWithAiProps): ReactNode {
+export function EnhanceWithAi({ projectId, scorecard }: EnhanceWithAiProps): ReactNode {
   const enhance = useEnhanceRun(projectId);
   // Counted per opening: the wizard is remounted each time, so a second run never starts from the first one's review.
   const [opening, setOpening] = useState(0);
-  const [open, setOpen] = useState(false);
+  const [view, setView] = useState<'closed' | 'open' | 'aside'>('closed');
+  // An object, so asking for the same result twice moves the focus twice.
+  const [shown, setShown] = useState<{ readonly resultId: string } | undefined>(undefined);
+  const analysis = useMemo(() => analyseRun(scorecard), [scorecard]);
   const { mutate, reset } = enhance;
   const start = (): void => {
     reset();
-    mutate(runId);
+    mutate(scorecard.run.id);
     setOpening((count) => count + 1);
-    setOpen(true);
+    setView('open');
   };
+  // After the wizard has let go of the focus: focusing the row also scrolls to it.
+  useEffect(() => {
+    if (shown !== undefined) document.getElementById(scorecardResultAnchor(shown.resultId))?.focus();
+  }, [shown]);
   return (
     <>
-      <BaseBtn variant="secondary" data-testid="run-enhance" onClick={start}>
-        {t('features.agentEvaluation.enhance.open', 'Enhance with AI')}
-      </BaseBtn>
-      {open && (
-        <EnhanceWizardBody key={opening} projectId={projectId} enhance={enhance} onClose={() => setOpen(false)} />
+      {view === 'aside' ? (
+        <BaseBtn variant="secondary" data-testid="run-enhance-resume" onClick={() => setView('open')}>
+          {t('features.agentEvaluation.enhance.resume', 'Back to Enhance with AI')}
+        </BaseBtn>
+      ) : (
+        <BaseBtn variant="secondary" data-testid="run-enhance" onClick={start}>
+          {t('features.agentEvaluation.enhance.open', 'Enhance with AI')}
+        </BaseBtn>
+      )}
+      {view !== 'closed' && (
+        <EnhanceWizardBody
+          key={opening}
+          open={view === 'open'}
+          projectId={projectId}
+          enhance={enhance}
+          analysis={analysis}
+          onOpenResult={(resultId) => {
+            setView('aside');
+            setShown({ resultId });
+          }}
+          onClose={() => setView('closed')}
+        />
       )}
     </>
   );
 }
 
 interface EnhanceWizardBodyProps {
+  readonly open: boolean;
   readonly projectId: string | undefined;
   readonly enhance: ReturnType<typeof useEnhanceRun>;
+  readonly analysis: RunAnalysis;
+  readonly onOpenResult: (resultId: string) => void;
   readonly onClose: () => void;
 }
 
@@ -120,9 +133,10 @@ function fixKey(fix: Pick<AppliedFix, 'kind' | 'id'>): string {
   return `${fix.kind}:${fix.id}`;
 }
 
-function EnhanceWizardBody({ projectId, enhance, onClose }: EnhanceWizardBodyProps): ReactNode {
+function EnhanceWizardBody(props: EnhanceWizardBodyProps): ReactNode {
+  const { open, projectId, enhance, analysis, onOpenResult, onClose } = props;
   const apply = useApplyEnhancement(projectId);
-  const [step, setStep] = useState<StepKey>('instructions');
+  const [step, setStep] = useState<StepKey>('analysis');
   // Every fix's latest outcome, by key. A retry replaces a failure with its new outcome.
   const [outcomes, setOutcomes] = useState<ReadonlyMap<string, AppliedFix>>(new Map());
   const [publishVersionId, setPublishVersionId] = useState<number | undefined>(undefined);
@@ -168,7 +182,7 @@ function EnhanceWizardBody({ projectId, enhance, onClose }: EnhanceWizardBodyPro
   return (
     <>
       <BaseModal
-        open
+        open={open}
         variant="complex"
         data-testid="enhance-wizard"
         title={t('features.agentEvaluation.enhance.title', 'Enhance with AI')}
@@ -179,7 +193,7 @@ function EnhanceWizardBody({ projectId, enhance, onClose }: EnhanceWizardBodyPro
               step={step}
               canSave={total > 0 && !apply.isPending}
               ready={proposal !== undefined}
-              onBack={() => setStep(STEP_KEYS[Math.max(0, stepIndex - 1)] ?? 'instructions')}
+              onBack={() => setStep(STEP_KEYS[Math.max(0, stepIndex - 1)] ?? 'analysis')}
               onNext={() => setStep(STEP_KEYS[Math.min(STEP_KEYS.length - 1, stepIndex + 1)] ?? 'review')}
               onSave={save}
               onClose={onClose}
@@ -191,6 +205,8 @@ function EnhanceWizardBody({ projectId, enhance, onClose }: EnhanceWizardBodyPro
             pending={enhance.isPending}
             error={enhance.isError ? enhance.error : undefined}
             proposal={proposal}
+            analysis={analysis}
+            onOpenResult={onOpenResult}
             step={step}
             accepted={accepted}
             currentInstructions={current.data}
@@ -230,7 +246,7 @@ function WizardActions({ step, canSave, ready, onBack, onNext, onSave, onClose }
       <BaseBtn variant="secondary" onClick={onClose} data-testid="enhance-close">
         {t('features.agentEvaluation.enhance.close', 'Close')}
       </BaseBtn>
-      {step !== 'instructions' && (
+      {step !== 'analysis' && (
         <BaseBtn variant="secondary" onClick={onBack} data-testid="enhance-back">
           {t('features.agentEvaluation.enhance.back', 'Back')}
         </BaseBtn>
@@ -254,6 +270,8 @@ interface WizardContentProps {
   readonly pending: boolean;
   readonly error: unknown;
   readonly proposal: EvalEnhanceProposal | undefined;
+  readonly analysis: RunAnalysis;
+  readonly onOpenResult: (resultId: string) => void;
   readonly step: StepKey;
   readonly accepted: Acceptance;
   readonly currentInstructions: string | undefined;
@@ -264,6 +282,8 @@ function WizardContent({
   pending,
   error,
   proposal,
+  analysis,
+  onOpenResult,
   step,
   accepted,
   currentInstructions,
@@ -288,45 +308,41 @@ function WizardContent({
         </Alert>
       )}
       {proposal !== undefined && (
-        <>
-          <Typography variant="bodyMedium" data-testid="enhance-summary">
-            {proposal.summary}
-          </Typography>
-          <Typography variant="bodySmall" color="text.secondary">
-            {t('features.agentEvaluation.enhance.evidence', 'Based on {{analysed}} of {{missed}} missed result(s).', {
-              analysed: proposal.analysed_rows,
-              missed: proposal.missed_rows,
-            })}
-          </Typography>
-          <Stepper activeStep={STEP_KEYS.indexOf(step)}>
-            {STEP_KEYS.map((key) => (
-              <Step key={key}>
-                <StepLabel>{stepLabel(key)}</StepLabel>
-              </Step>
-            ))}
-          </Stepper>
-          <StepBody
-            step={step}
-            proposal={proposal}
-            accepted={accepted}
-            currentInstructions={currentInstructions}
-            review={review}
-          />
-        </>
+        <Stepper activeStep={STEP_KEYS.indexOf(step)}>
+          {STEP_KEYS.map((key) => (
+            <Step key={key}>
+              <StepLabel>{stepLabel(key)}</StepLabel>
+            </Step>
+          ))}
+        </Stepper>
+      )}
+      {step === 'analysis' && (
+        <EnhanceAnalysis analysis={analysis} proposal={proposal} onOpenResult={onOpenResult} />
+      )}
+      {proposal !== undefined && step !== 'analysis' && (
+        <StepBody
+          step={step}
+          proposal={proposal}
+          analysis={analysis}
+          accepted={accepted}
+          currentInstructions={currentInstructions}
+          review={review}
+        />
       )}
     </Box>
   );
 }
 
 interface StepBodyProps {
-  readonly step: StepKey;
+  readonly step: Exclude<StepKey, 'analysis'>;
   readonly proposal: EvalEnhanceProposal;
+  readonly analysis: RunAnalysis;
   readonly accepted: Acceptance;
   readonly currentInstructions: string | undefined;
   readonly review: EnhanceReviewProps;
 }
 
-function StepBody({ step, proposal, accepted, currentInstructions, review }: StepBodyProps): ReactNode {
+function StepBody({ step, proposal, analysis, accepted, currentInstructions, review }: StepBodyProps): ReactNode {
   switch (step) {
     case 'instructions':
       return (
@@ -341,6 +357,7 @@ function StepBody({ step, proposal, accepted, currentInstructions, review }: Ste
       return (
         <DimensionStep
           changes={proposal.dimension_changes}
+          analysis={analysis}
           accepted={accepted.dimensionIds}
           onToggle={accepted.toggleDimension}
         />

@@ -4644,3 +4644,345 @@ async fn a_completed_run_ends_and_a_paused_run_keeps_its_browser_session() {
         "the pause keeps it"
     );
 }
+
+// ADR-0045 Amendment 1 (#4120): a run that waits for an external condition.
+
+/// A wait host that admits every wait.
+struct AdmittingWaitHost {
+    asked: Mutex<Vec<elitea_agent_runtime::host::ExternalWaitRequest>>,
+}
+
+#[async_trait]
+impl elitea_agent_runtime::host::ExternalWaitHost for AdmittingWaitHost {
+    async fn admit(
+        &self,
+        request: &elitea_agent_runtime::host::ExternalWaitRequest,
+    ) -> Result<
+        elitea_agent_runtime::host::ExternalWaitOutcome,
+        elitea_agent_runtime::host::HostError,
+    > {
+        self.asked.lock().expect("asked").push(request.clone());
+        Ok(elitea_agent_runtime::host::ExternalWaitOutcome::Admitted {
+            wait_id: WAIT_ID.to_owned(),
+        })
+    }
+}
+
+const WAIT_ID: &str = "0b6f0e0a-1d6e-4a55-9a59-5d5d4d2b6a10";
+
+/// One model turn that calls `double` and `wait_for_ci` together.
+fn double_and_wait_response() -> LlmResponse {
+    let call = |name: &str, args: Value, id: &str| Part::FunctionCall {
+        name: name.to_owned(),
+        args,
+        id: Some(id.to_owned()),
+        thought_signature: None,
+    };
+    LlmResponse {
+        content: Some(Content {
+            role: "model".to_owned(),
+            parts: vec![
+                call("double", json!({"value": 21}), "call-double"),
+                call("wait_for_ci", json!({"pr_number": 7}), "call-wait"),
+            ],
+        }),
+        finish_reason: Some(FinishReason::Stop),
+        turn_complete: true,
+        ..LlmResponse::default()
+    }
+}
+
+/// The run's toolsets: the real `wait_for_ci` of a GitHub toolkit, lent a wait
+/// authority over `host`, and a `double` tool that runs beside it.
+async fn wait_toolsets(
+    host: Arc<AdmittingWaitHost>,
+    double_calls: Arc<AtomicUsize>,
+) -> (
+    Vec<Arc<dyn Toolset>>,
+    elitea_agent_runtime::toolkits::ExternalWaitAuthority,
+) {
+    let waits = elitea_agent_runtime::toolkits::ExternalWaitAuthority::new(host);
+    let authority = elitea_agent_runtime::toolkits::ArtifactToolAuthority::new(Arc::new(
+        crate::transport::platform_writer::HostOnlyPlatformWriter,
+    ))
+    .with_external_waits(waits.clone());
+    let version = json!({"tools": [{
+        "id": 31, "type": "github", "toolkit_name": "team-github",
+        "settings": {
+            "github_configuration": {
+                "configuration_type": "github",
+                "base_url": "https://github.example.test/api/v3/",
+                "access_token": "fixture-token"
+            },
+            "repository": "EliteaAI/elitea-platform",
+            "active_branch": "feature/runtime",
+            "base_branch": "main",
+            "selected_tools": ["wait_for_ci"]
+        }
+    }]});
+    let policy = Arc::new(
+        ToolAdmissionPolicy::new(&[], &std::collections::BTreeMap::default()).expect("policy"),
+    );
+    let snapshot = crate::toolkits::FrozenToolSnapshot::from_version_details(
+        version.as_object().expect("version"),
+    )
+    .expect("snapshot")
+    .apply_policy(policy.as_ref());
+    let (mut toolsets, _) =
+        elitea_agent_runtime::toolkits::materialize_configured_toolsets_with_artifact_authority(
+            &snapshot,
+            &policy,
+            &serde_json::Map::new(),
+            Some(&authority),
+        )
+        .await
+        .expect("github toolkit");
+    toolsets.push(Arc::new(BasicToolset::new(
+        "fixture-double",
+        vec![Arc::new(CountingTool {
+            calls: double_calls,
+            read_only: true,
+        }) as Arc<dyn Tool>],
+    )));
+    (toolsets, waits)
+}
+
+/// What the paused run's frames must show: the other call finished, the wait's
+/// call has no result, and ONE `external_condition` card with the exact shape
+/// Main parses. Answers the card's interrupt id.
+fn assert_wait_card(frames: &[Value]) -> String {
+    let types: Vec<&str> = frames
+        .iter()
+        .map(|frame| frame["type"].as_str().unwrap_or_default())
+        .collect();
+    assert!(types.contains(&"agent_hitl_interrupt"), "{types:?}");
+    assert!(
+        !frames.iter().any(|frame| {
+            frame["type"] == "agent_tool_end"
+                && frame["response_metadata"]["tool_run_id"] == "call-wait"
+        }),
+        "the paused call has no result: {types:?}"
+    );
+    assert!(frames.iter().any(|frame| {
+        frame["type"] == "agent_tool_end"
+            && frame["response_metadata"]["tool_run_id"] == "call-double"
+    }));
+    let interrupt = frames
+        .iter()
+        .find(|frame| frame["type"] == "agent_hitl_interrupt")
+        .expect("interrupt");
+    assert_eq!(interrupt["content"], "Waiting for CI to finish.");
+    let metadata = &interrupt["response_metadata"];
+    let interrupts = metadata["hitl_interrupts"].as_array().expect("interrupts");
+    assert_eq!(interrupts.len(), 1);
+    assert_eq!(metadata["hitl_interrupt"], interrupts[0]);
+    assert!(metadata["thread_id"].is_string());
+    let pending = &interrupts[0];
+    let interrupt_id = pending["interrupt_id"].as_str().expect("interrupt id");
+    assert!(interrupt_id.starts_with("hitl_e1:"));
+    assert_eq!(
+        pending,
+        &json!({
+            "interrupt_id": interrupt_id,
+            "tool_call_id": "call-wait",
+            "guardrail_type": "external_condition",
+            "node_name": "external_condition_wait",
+            "tool_name": "wait_for_ci",
+            "toolkit_name": "team-github",
+            "toolkit_id": 31,
+            "available_actions": ["continue"],
+            "wait_id": WAIT_ID,
+            "resume_strategy": "root",
+            "message": "Waiting for CI",
+        })
+    );
+    interrupt_id.to_owned()
+}
+
+/// The whole contract of the pause and its resume, through the real agent
+/// loop: an admitted `wait_for_ci` finishes the turn's other calls, ends the
+/// run paused on ONE `external_condition` card with no further model call, and
+/// a `continue` decision answers the paused call with the decision's result
+/// and goes on in the same thread. Also: the run's counters ride the pause.
+#[tokio::test]
+async fn an_admitted_wait_pauses_after_the_other_calls_and_resumes_with_its_result() {
+    let request = ordinary_request(AgentExecutionKind::Adhoc);
+    let profile = OrdinaryNoToolProfile::validate(&request).expect("profile");
+    let plan = OrdinaryNativeAgentPlan::from_authorized(
+        &request,
+        &profile,
+        &AuthorizedNativeCommandBinding::fixture(),
+        &request.payload.input_attachments,
+    )
+    .expect("plan");
+    let host = Arc::new(AdmittingWaitHost {
+        asked: Mutex::default(),
+    });
+    let double_calls = Arc::new(AtomicUsize::new(0));
+    let (toolsets, waits) = wait_toolsets(Arc::clone(&host), Arc::clone(&double_calls)).await;
+    let model_calls = Arc::new(AtomicUsize::new(0));
+    let model = FixtureBoundModel {
+        model: Arc::new(SequencedLlm {
+            responses: Mutex::new(VecDeque::from([double_and_wait_response()])),
+            calls: Arc::clone(&model_calls),
+        }),
+        completed: "must pause before completion".to_owned(),
+    };
+    let sessions = Arc::new(InMemorySessionService::new());
+    let injected_sessions: Arc<dyn SessionService> = sessions.clone();
+    let runtime = OrdinaryRuntimeBindings::new(
+        toolsets,
+        SensitiveToolCatalog::default(),
+        DelegatedAuthorizationCatalog::default(),
+        ApplicationRuntimeProjection::default(),
+    )
+    .with_external_waits(Some(waits.state()));
+    let mut assembled = assemble_ordinary_native_with_sessions_and_runtime_catalogs(
+        model,
+        plan,
+        runtime,
+        NativeToolExecutionMode::Sequential,
+        injected_sessions,
+    )
+    .await
+    .expect("assembly");
+    assembled.project_start(Utc::now()).expect("start");
+    let (mut run, mut projector, _completion) = assembled.start().expect("start");
+    let mut frames = Vec::new();
+    while let Some(event) = run.next_event().await.expect("event") {
+        for projected in projector.project(&event).expect("projection") {
+            frames.push(
+                serde_json::from_slice::<Value>(
+                    &encode_current_node_event_json(&projected).expect("browser event"),
+                )
+                .expect("event JSON"),
+            );
+        }
+    }
+    assert_eq!(double_calls.load(Ordering::SeqCst), 1);
+    assert_eq!(model_calls.load(Ordering::SeqCst), 1);
+    let interrupt_id = assert_wait_card(&frames);
+    let asked = host.asked.lock().expect("asked").clone();
+    assert_eq!(asked.len(), 1);
+    assert_eq!(asked[0].toolkit_id, 31);
+    assert_eq!(asked[0].tool_call_id, "call-wait");
+    Box::pin(resume_wait(request, profile, sessions, &interrupt_id)).await;
+}
+
+/// Main decides the card with the wait's result: the paused call is answered
+/// with it, the finished call does not run again and the run goes on.
+async fn resume_wait(
+    request: super::request::AgentExecutionRequest,
+    profile: OrdinaryNoToolProfile,
+    sessions: Arc<InMemorySessionService>,
+    interrupt_id: &str,
+) {
+    let result = json!({"status": "finished", "conclusion": "success", "checks": 3});
+    let encoded = result.to_string();
+    let mut resume_payload = ordinary_request(AgentExecutionKind::Adhoc).payload;
+    resume_payload.should_continue = true;
+    resume_payload.hitl_resume = true;
+    resume_payload.hitl_action = Some("continue".to_owned());
+    resume_payload.hitl_value = Some(encoded.clone());
+    resume_payload.hitl_decisions = vec![json!({
+        "interrupt_id": interrupt_id,
+        "tool_call_id": "call-wait",
+        "action": "continue",
+        "value": encoded,
+    })];
+    let decision = DirectHitlDecision::from_payload(&resume_payload).expect("decision");
+    let resume_plan = OrdinaryNativeAgentPlan::from_authorized(
+        &request,
+        &profile,
+        &AuthorizedNativeCommandBinding::fixture(),
+        &request.payload.input_attachments,
+    )
+    .expect("resume plan");
+    let provider_calls = Arc::new(AtomicUsize::new(0));
+    let captured = Arc::new(Mutex::new(Vec::new()));
+    let resumed_model = FixtureBoundModel {
+        model: Arc::new(CapturingFinalLlm {
+            requests: Arc::clone(&captured),
+            calls: Arc::clone(&provider_calls),
+        }),
+        completed: "continued after the wait".to_owned(),
+    };
+    let resumed_double_calls = Arc::new(AtomicUsize::new(0));
+    let (resumed_toolsets, resumed_waits) = wait_toolsets(
+        Arc::new(AdmittingWaitHost {
+            asked: Mutex::default(),
+        }),
+        Arc::clone(&resumed_double_calls),
+    )
+    .await;
+    let resume_runtime = OrdinaryRuntimeBindings::new(
+        resumed_toolsets,
+        SensitiveToolCatalog::default(),
+        DelegatedAuthorizationCatalog::default(),
+        ApplicationRuntimeProjection::default(),
+    )
+    .with_external_waits(Some(resumed_waits.state()));
+    let resumed = assemble_direct_hitl_resume_with_sessions_and_applications(
+        resumed_model,
+        resume_plan,
+        resume_runtime,
+        DirectHitlDecisionSet::single(decision),
+        sessions,
+    )
+    .await
+    .expect("resume assembly");
+    let (mut resumed_run, _projector, completion) = resumed.start().expect("resume start");
+    let mut answered = false;
+    while let Some(event) = resumed_run.next_event().await.expect("resumed event") {
+        answered |= event.tool_results().iter().any(|tool_result| {
+            tool_result.call_id == Some("call-wait")
+                && tool_result.name == "wait_for_ci"
+                && tool_result.response == &result
+        });
+    }
+    assert!(answered, "the paused call is answered with the result");
+    assert_eq!(
+        resumed_double_calls.load(Ordering::SeqCst),
+        0,
+        "the call that finished before the pause does not run again"
+    );
+    assert_eq!(provider_calls.load(Ordering::SeqCst), 1);
+    completion.select().await.expect("completion");
+    let requests = captured.lock().expect("provider requests");
+    assert_eq!(requests.len(), 1);
+    assert_eq!(count_call_parts(&requests[0], "call-wait"), (1, 1));
+    assert_eq!(count_call_parts(&requests[0], "call-double"), (1, 1));
+    assert!(
+        requests[0]
+            .contents
+            .iter()
+            .flat_map(|content| &content.parts)
+            .any(|part| matches!(
+                part,
+                Part::FunctionResponse { function_response, id: Some(id), .. }
+                    if id == "call-wait"
+                        && function_response.name == "wait_for_ci"
+                        && function_response.response == result
+            )),
+        "the model reads the decision's result as the wait's answer"
+    );
+}
+
+/// A wait of a nested agent parks the ROOT run (C0 #4112, ADR-0045 Amendment
+/// 1, A1.6): the child is lent the root's wait authority, so its admitted wait
+/// is the run's one wait, which the root's and the child's pause agents both
+/// read.
+#[test]
+fn a_nested_childs_wait_parks_the_root_and_resumes_through_the_parent() {
+    let root =
+        elitea_agent_runtime::toolkits::ExternalWaitAuthority::new(Arc::new(AdmittingWaitHost {
+            asked: Mutex::default(),
+        }));
+    let child = super::provider_bridge::nested_external_wait_authority(Some(&root))
+        .expect("a nested agent must be lent the root's wait authority");
+    assert!(
+        Arc::ptr_eq(&child.state(), &root.state()),
+        "the child's wait is the run's one wait"
+    );
+    assert!(super::provider_bridge::nested_external_wait_authority(None).is_none());
+}

@@ -74,23 +74,17 @@ export const PersonalAccessToken = zod
     format: zod
       .string()
       .describe(
-        '`v2` for a token of the `elitea_pat_` form, `legacy` for one of the legacy signed form (issue 2961). A client shows a "legacy format" badge on a `legacy` token: ELITEA_PAT_LEGACY_FORMAT=reject refuses it, and a later release makes reject the default.\n',
+        '`v2` for a token of the `elitea_pat_` form, `legacy` for one of the legacy signed form (issue 2961). A client shows a "legacy format" badge on a `legacy` token: ELITEA_PAT_LEGACY_FORMAT=reject, the default since issue 4192, refuses it.\n',
       ),
     admin_access: zod
       .string()
       .describe(
-        "The token's administration access (ADR-0059 decision 7): `none` (no administration permission, the default of a new token), `scoped` (only `admin_scopes`, intersected with what the owner holds at each request) or `inherit` (the owner's whole set; a backfill value of the upgrade that ends on the sunset date and that no request sets).\n",
+        "The token's administration access (ADR-0059 decision 7): `none` (no administration permission, the default of a new token), or `scoped` (only `admin_scopes`, intersected with what the owner holds at each request). `inherit` (the owner's whole set) ended on 2026-12-20: a row that still reads it holds nothing.\n",
       ),
     admin_scopes: zod
       .array(zod.string())
       .describe(
-        "The administration permissions of a `scoped` token, sorted. Empty for `none` and `inherit`. A scope the owner no longer holds stays listed and opens nothing.\n",
-      ),
-    inherit_ends_on: zod.iso
-      .date()
-      .optional()
-      .describe(
-        "The date an `inherit` token ends: the later of the sunset date of ADR-0059 decision 2 and 30 days after its owner's notice was delivered; the sunset date until the notice is delivered. ABSENT while the sunset date is not set, and for every other access.\n",
+        "The administration permissions of a `scoped` token, sorted. Empty for `none`. A scope the owner no longer holds stays listed and opens nothing.\n",
       ),
   })
   .describe(

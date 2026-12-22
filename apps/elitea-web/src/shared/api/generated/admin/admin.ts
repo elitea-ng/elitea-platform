@@ -4964,8 +4964,8 @@ export const getListAdministrationAccessTokensUrl = (
 /**
  * Every personal access token whose `admin_access` is not `none`
  * (ADR-0059 R1.3a), with its owner and when it was last used: `scoped`
- * tokens with their scopes, and `inherit` tokens with the date they end
- * once the sunset date is set. The Access page reads it.
+ * tokens with their scopes. The Access page reads it. (`inherit` tokens ended
+ * on 2026-12-20.)
  *
  * NO SECRET: no token value, no masked hint, no digest and no uuid. A
  * row is named by its id.
@@ -9554,10 +9554,11 @@ export const getListLegacyPermissionRolesUrl = () => {
 
 /**
  * ADR-0059 decision 2, "Until then" (R4.5): every custom administration
- * role that still holds `runtime.plugins` or `configuration.governance`,
- * which end on the sunset date, with the full narrow set the registry
- * proposes in their place. A built-in role is not listed: the migration
- * of R4.7 replaces its grants, and its set is locked.
+ * role that still holds the retired `runtime.plugins` or
+ * `configuration.governance`, with the full narrow set that replaces
+ * them. The removal migration of R4.7 (2026-12-20) replaced every grant,
+ * so the list is empty unless a backup from before it was restored. A
+ * built-in role is not listed: its set is locked.
  *
  * For a holder of `access.roles.view` (or `admin.auth.users` or
  * `modes.users`, which it narrows), like the other Access reads.
@@ -11833,7 +11834,7 @@ export const getListAdminAgentRegistryUrl = (
 };
 
 /**
- * The cross-project agent registry (ADR-0040 decision 1), ordered by project and agent. JSON pages of at most 500 rows, or with format=csv a CSV export of at most 10000 rows (limit and offset do not apply). Gated on `configuration.governance` in the administration mode.
+ * The cross-project agent registry (ADR-0040 decision 1), ordered by project and agent. JSON pages of at most 500 rows, or with format=csv a CSV export of at most 10000 rows (limit and offset do not apply). Gated on `agents.governance.view` or `agents.governance.manage` in the administration mode.
  * @summary List the agent registry across projects
  */
 export const listAdminAgentRegistry = async (
@@ -12040,7 +12041,7 @@ export const getGetDelegationReviewUrl = () => {
 };
 
 /**
- * The delegation grants that await review across the projects (ADR-0044 Amendment 1, A1.3): grants pending a first approval, those of them the migration of existing compositions wrote (flagged legacy), and grants whose callee changed after approval (stale), counted per project with the calling agents to open. Also the delegation mode in force and the recommended length of the report window. Nothing the migration wrote is approved. Gated on `configuration.governance` in the administration mode.
+ * The delegation grants that await review across the projects (ADR-0044 Amendment 1, A1.3): grants pending a first approval, those of them the migration of existing compositions wrote (flagged legacy), and grants whose callee changed after approval (stale), counted per project with the calling agents to open. Also the delegation mode in force and the recommended length of the report window. Nothing the migration wrote is approved. Gated on `agents.governance.view` or `agents.governance.manage` in the administration mode.
  * @summary List the delegations that await review, per project
  */
 export const getDelegationReview = async (
@@ -12232,7 +12233,7 @@ export const getScanDelegationReviewUrl = () => {
 };
 
 /**
- * Runs the migration of existing compositions again for every project and writes a pending legacy grant for each edge whose callee holds more than its caller and that has none. An edge that already has a grant, or whose legacy grant was decided, is left alone, so the scan is safe to repeat. It approves nothing. Gated on `configuration.governance` in the administration mode.
+ * Runs the migration of existing compositions again for every project and writes a pending legacy grant for each edge whose callee holds more than its caller and that has none. An edge that already has a grant, or whose legacy grant was decided, is left alone, so the scan is safe to repeat. It approves nothing. Gated on `agents.governance.manage` in the administration mode.
  * @summary Scan the compositions again for delegations that need a grant
  */
 export const scanDelegationReview = async (
@@ -24202,7 +24203,7 @@ export const getListAdminConnectorRequestsUrl = (
 };
 
 /**
- * The admin Connector requests page (ADR-0044 decision 1). Every request of every project, newest first, at most 500, optionally of one state or one project. Gated on `connector.approve` in the administration mode.
+ * The admin Connector requests page (ADR-0044 decision 1). The requests of every project, newest first, optionally of one state or one project, one page at a time. Client contract 1.139: `limit` (default 200, the page this route always returned; at most 500, a larger value is clamped) and `offset`; `total` is now the size of the filtered set, not of the page. Gated on `connector.approve` in the administration mode.
  * @summary List the connector requests of every project
  */
 export const listAdminConnectorRequests = async (
@@ -27078,7 +27079,7 @@ export const getListWorkerEgressHostsUrl = (
 };
 
 /**
- * The worker egress hosts view (ADR-0044 decision 2): the hosts the runs of each project and agent reached and were refused in the last `days` days, from the stored egress summaries, so an operator can seed the platform's or a project's worker egress allowlist before switching the `worker_egress` mode to allowlist. `source` selects the worker's own HTTP clients (the default, what that allowlist governs), the egress proxy (sandbox and code runs) or both. Gated on `configuration.governance`.
+ * The worker egress hosts view (ADR-0044 decision 2): the hosts the runs of each project and agent reached and were refused in the last `days` days, from the stored egress summaries, so an operator can seed the platform's or a project's worker egress allowlist before switching the `worker_egress` mode to allowlist. `source` selects the worker's own HTTP clients (the default, what that allowlist governs), the egress proxy (sandbox and code runs) or both. Gated on `agents.governance.view` or `agents.governance.manage`.
  * @summary List the public hosts runs reached and were refused
  */
 export const listWorkerEgressHosts = async (
@@ -38956,10 +38957,10 @@ export const getUpdateUserProjectPermissionsUrl = (
  * neither written nor rejected: it appears in every body the GET produces,
  * so rejecting it would make that body unsavable.
  *
- * A save that adds `runtime.plugins` or `configuration.governance` to a
- * role that does not hold it in a target project is a 400 with the code
- * `permission_deprecated`, and nothing is written (ADR-0059 R0.14a). A
- * role that holds it already keeps it.
+ * A save that names the retired `runtime.plugins` or
+ * `configuration.governance` is a 400 and nothing is written: an
+ * unknown permission, or `permission_deprecated` when a restored backup
+ * made the name known (ADR-0059 R0.14a, removed in R4.7).
  * @summary Apply a permission matrix across every personal or team project
  */
 export const updateUserProjectPermissions = async (

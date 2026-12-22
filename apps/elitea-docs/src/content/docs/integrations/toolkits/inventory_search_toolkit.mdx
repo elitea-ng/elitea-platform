@@ -1,0 +1,42 @@
+---
+title: "Inventory search"
+description: "Let an agent, a pipeline or a chat search an Inventory knowledge graph and read the files of its sources."
+---
+
+The Inventory search toolkit (`inventory_search`) connects an agent, a pipeline node or a chat to an Inventory knowledge graph that already exists in the project. The agent searches the graph for symbols, files and the relations between them, and reads the files of the graph's sources. It never builds or changes the graph: ingestion stays on the [Inventory](/integrations/apps/inventory) page.
+
+## Prerequisites
+
+- An Inventory toolkit in the project with at least one source ingested.
+- The permission to run Inventory tools, the same one the Inventory Ask panel needs.
+
+## Add the toolkit
+
+1. Add an **Inventory search** toolkit to the agent, the pipeline node or the chat.
+2. In **Inventory Toolkit**, select the Inventory toolkit whose graph the agent searches.
+3. Select the tools the agent may call, and save.
+
+A call runs as the person whose conversation it is. The source credentials stay in the platform. See [Using DeepWiki and Inventory from agents, chats and pipelines](/menus/deepwiki-and-inventory#using-deepwiki-and-inventory-from-agents-chats-and-pipelines).
+
+## Available tools
+
+<Accordion title="Available tools (10)">
+
+The category of a tool decides when a run needs human approval to call it. See [Runtime safety](/admin/enterprise-controls/runtime-safety#tool-categories-and-approval-policy).
+
+| Tool | Category |
+|---|---|
+| Search knowledge graph | `read` |
+| Get entity details | `read` |
+| Get related entities | `read` |
+| Query graph | `read` |
+| List entity types | `read` |
+| Get index status | `read` |
+| Read file | `write` |
+| Search code | `write` |
+| Get entity content | `write` |
+| Investigate | `write` |
+
+</Accordion>
+
+**Investigate** runs a model loop of its own and charges its spend to the project. **Read file**, **Search code** and **Get entity content** read the repository with the source toolkit's credential. These four keep the default category for a tool the contract does not list, so an approval rule on `write` still asks about them. **Get index status** says which commit each source was last indexed at (see [See which commit a graph describes](/integrations/apps/inventory#see-which-commit-a-graph-describes)).

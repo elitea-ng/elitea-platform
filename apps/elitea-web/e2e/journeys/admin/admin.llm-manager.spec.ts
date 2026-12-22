@@ -34,7 +34,7 @@ import { randomBytes } from 'node:crypto';
 import { expect, request as playwrightRequest, test, type APIRequestContext, type Page } from '@playwright/test';
 
 import { API_BASE, AUTOTEST_PREFIX } from '../../fixtures/api';
-import { confirmDangerousAction } from '../../fixtures/dangerousAction';
+import { API_REASON_HEADERS, confirmDangerousAction } from '../../fixtures/dangerousAction';
 import { BASE_URL, STORAGE_STATE } from '../../../playwright.config';
 
 const PROVIDERS_URL = `${API_BASE}/admin/gateway/providers`;
@@ -65,14 +65,14 @@ async function sweep(request: APIRequestContext, provider: string, model: string
   if (models.status() === 200) {
     const items = ((await models.json()) as { items?: { id: number; elitea_title?: string }[] }).items ?? [];
     for (const row of items) {
-      if (row.elitea_title === model) await request.delete(`${PLATFORM_MODELS_URL}/${String(row.id)}`);
+      if (row.elitea_title === model) await request.delete(`${PLATFORM_MODELS_URL}/${String(row.id)}`, { headers: API_REASON_HEADERS });
     }
   }
   const providers = await request.get(PROVIDERS_URL);
   if (providers.status() !== 200) return;
   const items = ((await providers.json()) as { items?: { id: number; elitea_title?: string }[] }).items ?? [];
   for (const row of items) {
-    if (row.elitea_title === provider) await request.delete(`${PROVIDERS_URL}/${String(row.id)}`);
+    if (row.elitea_title === provider) await request.delete(`${PROVIDERS_URL}/${String(row.id)}`, { headers: API_REASON_HEADERS });
   }
 }
 
@@ -229,6 +229,8 @@ test('the LLM manager adds a provider, adopts a model, sets a budget and saves t
     await expect(page.getByTestId('governance-create')).toBeEnabled({ timeout: 20_000 });
     await expect(page.getByTestId('governance-guardrail-preset')).toBeDisabled();
     const refused = await request.post(GOVERNANCE_URL, {
+      // The reason check runs above the permission gate: without one this is a 400, not the 403 under test.
+      headers: API_REASON_HEADERS,
       data: { type: 'guardrail', name: `${AUTOTEST_PREFIX}llm_manager_guardrail_${tag}`, data: {} },
     });
     expect(refused.status(), 'a guardrail save needs llm.guardrails.manage').toBe(403);

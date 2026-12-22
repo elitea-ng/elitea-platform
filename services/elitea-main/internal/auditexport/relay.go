@@ -593,7 +593,8 @@ const auditColumns = `e.id, e.timestamp, e.user_id, e.user_email, e.project_id, 
        e.entity_type, e.entity_id, e.entity_name, e.trace_id, e.span_id, e.parent_span_id,
        c.partition_key, c.partition_seq, c.prev_hash, c.hash,
        e.acting_roles, e.elevation_id::text, e.credential_kind, e.central_override,
-       e.reason_code, e.reason_missing, e.elevation_flagged, e.actor_label`
+       e.reason_code, e.reason_missing, e.elevation_flagged, e.actor_label,
+       e.via, e.mcp_client, e.tool, e.plan_id, e.approval_id, e.critical_apply, e.conversation_id, e.turn_id`
 
 // selectLegacyRowsSQL reads rows inserted before 0196 (export_txid 0). That
 // set is closed: the migration's lock waited for every inserting transaction.
@@ -1191,23 +1192,26 @@ func scanAuditRows(rows pgx.Rows) ([]Event, []position, error) {
 	)
 	for rows.Next() {
 		var (
-			txid                                             int64
-			row                                              AuditRow
-			userID, projectID                                *int32
-			entityID                                         *int64
-			statusCode                                       *int16
-			userEmail, method, route, entityType, entityName *string
-			actorLabel                                       *string
-			traceID, spanID, parentSpanID                    *string
-			elevationID, credentialKind, reasonCode          *string
-			actingRoles                                      []string
+			txid                                              int64
+			row                                               AuditRow
+			userID, projectID                                 *int32
+			entityID                                          *int64
+			statusCode                                        *int16
+			userEmail, method, route, entityType, entityName  *string
+			actorLabel                                        *string
+			traceID, spanID, parentSpanID                     *string
+			elevationID, credentialKind, reasonCode           *string
+			actingRoles                                       []string
+			via, mcpClient, tool, planID                      *string
+			approvalID, criticalApply, conversationID, turnID *string
 		)
 		if err := rows.Scan(&txid, &row.ID, &row.Timestamp, &userID, &userEmail, &projectID, &row.EventType, &row.Action,
 			&method, &route, &statusCode, &row.DurationMS, &row.IsError,
 			&entityType, &entityID, &entityName, &traceID, &spanID, &parentSpanID,
 			&row.PartitionKey, &row.PartitionSeq, &row.PrevHash, &row.Hash,
 			&actingRoles, &elevationID, &credentialKind, &row.CentralOverride,
-			&reasonCode, &row.ReasonMissing, &row.ElevationFlagged, &actorLabel); err != nil {
+			&reasonCode, &row.ReasonMissing, &row.ElevationFlagged, &actorLabel,
+			&via, &mcpClient, &tool, &planID, &approvalID, &criticalApply, &conversationID, &turnID); err != nil {
 			return nil, nil, err
 		}
 		if actingRoles != nil {
@@ -1216,6 +1220,8 @@ func scanAuditRows(rows pgx.Rows) ([]Event, []position, error) {
 		row.ElevationID, row.CredentialKind, row.ReasonCode = deref(elevationID), deref(credentialKind), deref(reasonCode)
 		row.UserID, row.ProjectID, row.EntityID = widen(userID), widen(projectID), entityID
 		row.ActorLabel = deref(actorLabel)
+		row.Via, row.MCPClient, row.Tool, row.PlanID = deref(via), deref(mcpClient), deref(tool), deref(planID)
+		row.ApprovalID, row.CriticalApply, row.ConversationID, row.TurnID = deref(approvalID), deref(criticalApply), deref(conversationID), deref(turnID)
 		if statusCode != nil {
 			v := int32(*statusCode)
 			row.StatusCode = &v

@@ -41,6 +41,7 @@ The export envelope (the [audit event schema](/reference/audit-event-schema)) ma
 | `details.execution_id` | The run of a `security_audit` decision. | Not replaced in any mode. The `security_audit` retention class. |
 | `details.invocation_id` | The invocation of a `security_audit` decision inside a run. | Not replaced in any mode. The `security_audit` retention class. |
 | `details.elevation.user_id` | The person elevated, or who signed in, on an `admin.elevation` event. | Dropped on a pseudonymous sink. |
+| `details.conversation_id` | The assistant conversation of an administration step, on an `admin_audit` event. | Not replaced in any mode: it is a join key. The `admin_audit` retention class. |
 | `details.run_id` | The run of a `run_step` event. | Not replaced in any mode. The `step_record` retention class. |
 | `details.acknowledged_by` | The administrator who re-anchored a broken export chain, on a `chain.link` event. | Pseudonymized on a pseudonymous sink like any actor. Not covered by the link's signature. |
 | `details.retrieval.query` | The query text of a retrieval step, as the agent or the person wrote it. | Sent as written in every mode. The `step_record` retention class. Leave the `run_step` stream off a sink that must not receive it. |

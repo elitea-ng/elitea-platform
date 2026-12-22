@@ -274,7 +274,7 @@ func auditFixtureRouter(resolver *adminsurface.Resolver, recorder audit.Recorder
 				ctx = adminsurface.DetachedContext(ctx)
 			}
 			resolution, err := resolver.ResolvePermissions(ctx, user, auth.PermissionModeAdministration, "")
-			if err != nil || !slices.Contains(resolution.Permissions, adminaccess.RuntimePlugins) {
+			if err != nil || !slices.Contains(resolution.Permissions, adminaccess.PlatformConfigManage) {
 				w.WriteHeader(http.StatusForbidden)
 				return
 			}

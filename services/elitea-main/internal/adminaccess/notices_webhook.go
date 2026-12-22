@@ -58,7 +58,7 @@ import (
 const NoticeChannelWebhook = "webhook"
 
 // WebhookNoticeKinds are the kinds the webhook reports. A request goes to
-// the approvers only, and the `inherit` token notice to its owner.
+// the approvers only.
 var WebhookNoticeKinds = []NoticeKind{
 	NoticeActivation, NoticeCriticalChange, NoticeReviewOverdue,
 	NoticeUnreviewedNoReviewer, NoticeReviewUnauthorized,

@@ -30,6 +30,9 @@ var adrDecision8Kinds = []string{
 	// allows project export sinks turned off, which stops delivery to every
 	// project sink (sink_disabled names one sink).
 	"project_sinks_disabled",
+	// ADR-0058 Amendment 2, ADR-0064 F.4 (issue 3807): an access-widening
+	// change of agentic administration.
+	"agentic_admin_widened",
 }
 
 func TestWeakeningCatalogIsTheDecision8Table(t *testing.T) {

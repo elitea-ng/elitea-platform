@@ -25,6 +25,8 @@ import type {
 import { unwrapBody } from '@/shared/api/unwrap';
 import { t } from '@/shared/i18n';
 
+import { keepWhilePaging } from './keepWhilePaging';
+
 const KEY = ['admin', 'connector-requests'] as const;
 const INVENTORY_KEY = ['admin', 'connector-inventory'] as const;
 
@@ -35,6 +37,12 @@ function requestRows(response: unknown): ConnectorRequest[] {
     if (Array.isArray(rows)) return rows as ConnectorRequest[];
   }
   throw new Error('connector requests: the server answered with an unrecognised body');
+}
+
+/** One page of the queue; `total` counts every request of the state. */
+interface ConnectorRequestPage {
+  readonly rows: readonly ConnectorRequest[];
+  readonly total: number;
 }
 
 function requestTotal(response: unknown): number {
@@ -54,11 +62,19 @@ export function useAdminConnectorRequestCount(state: ConnectorRequestState) {
   });
 }
 
-/** The queue, of one state or every state (`''`). */
-export function useAdminConnectorRequests(state: ConnectorRequestState | '') {
+/** One page of the queue, of one state or every state (`''`). */
+export function useAdminConnectorRequests(
+  state: ConnectorRequestState | '',
+  page: { readonly limit: number; readonly offset: number },
+) {
+  const queryKey = [...KEY, state, page];
   return useQuery({
-    queryKey: [...KEY, state],
-    queryFn: async () => requestRows(await listAdminConnectorRequests(state === '' ? {} : { state })),
+    queryKey,
+    queryFn: async (): Promise<ConnectorRequestPage> => {
+      const response = await listAdminConnectorRequests({ ...(state === '' ? {} : { state }), ...page });
+      return { rows: requestRows(response), total: requestTotal(response) };
+    },
+    placeholderData: keepWhilePaging(queryKey),
   });
 }
 

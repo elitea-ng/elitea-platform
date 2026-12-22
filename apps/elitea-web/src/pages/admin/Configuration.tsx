@@ -85,14 +85,11 @@
  *
  * ## What is left unavailable here is accurate
  *
- * #217 built this page with one live section, `resources`, and recorded that it
- * had put it here only because that is where the server's schema had it and
- * because leaving it out would have kept #26 open for another unit. Unit A14's
- * **Features** page has now taken it, which is where the reference puts it
- * (`ConfigurationPage.jsx` subtracts it via `MOVED_TO_FEATURES`;
- * `FeaturesPage.jsx` renders it as "Help Center"), together with the
+ * #217 built this page with one live section, `resources` ("Help Center"). Unit
+ * A14's **Features** page took it for a while, together with the
  * `mcp_exposure.*` and `publishing_guardrail.*` fields that used to sit inside
- * Guardrails.
+ * Guardrails; A2 (ELITEA-0032) put it back here, ordered before Banner, so it is
+ * a Configuration section again.
  *
  * What is left refusing is every section this platform cannot serve — a true
  * statement about this deployment, and a far more useful one than a form over
@@ -139,12 +136,9 @@ import Typography from '@mui/material/Typography';
 import { t } from '@/shared/i18n';
 import { DrawerPage } from '@/shared/ui/settings/DrawerPage';
 
-import { AdminEmailEditor } from './AdminEmailEditor';
 import { AdminViewOnlyNotice, AdminWritable } from './AdminWritable';
 import { ADMIN_ITEM } from './adminItemIds';
 import { AdminMcpServersEditor } from './AdminMcpServersEditor';
-import { BrandingSectionCard } from './BrandingSectionCard';
-import { EMAIL_MANAGED_SURFACE } from './api/adminEmailApi';
 import { MCP_SERVERS_MANAGED_SURFACE } from './api/adminMcpServersApi';
 import {
   ConfigurationMovedSection,
@@ -154,9 +148,7 @@ import {
 } from './ConfigurationMovedSection';
 import { ConfigurationSectionActions } from './ConfigurationSectionActions';
 import { ConfigurationSectionNav } from './ConfigurationSectionNav';
-import { ConfigurationDelegationStatus } from './ConfigurationDelegationStatus';
-import { ConfigurationSectionForm } from './ConfigurationSectionForm';
-import { WorkerEgressHostsPanel } from './WorkerEgressHostsPanel';
+import { ConfigurationSectionPanel } from './ConfigurationSectionPanel';
 import { useAdminConfigurationPage, type AdminConfigurationPageState } from './useAdminConfigurationPage';
 
 /**
@@ -173,41 +165,15 @@ import { useAdminConfigurationPage, type AdminConfigurationPageState } from './u
  * `unavailable_reason`, so a surface this build does not know how to render
  * degrades to the honest explanation rather than to a blank pane.
  */
+/**
+ * E-mail and Branding are not here: their pages are the editors, and the rows
+ * link to them (`./ConfigurationMovedSection.tsx`, #4201).
+ */
 const MANAGED_SECTION_EDITORS: Readonly<Record<string, ComponentType>> = {
   [MCP_SERVERS_MANAGED_SURFACE]: AdminMcpServersEditor,
-  [EMAIL_MANAGED_SURFACE]: AdminEmailEditor,
 };
 
-/**
- * Sections whose dedicated page lives in THIS SPA, keyed on the section id.
- *
- * `MANAGED_SECTION_EDITORS` keys on the server's `managed_surface` word, and
- * that stays the rule for a section whose data lives on another surface. The
- * `branding` section is different: its rows ARE what the generic form would
- * edit, so the server declares no other surface for them — the reason not to
- * render the generic form here is that `/admin/app/branding` edits the same
- * rows as a brand pack (colour derivation, uploads, a preview) and two forms
- * over one row set would disagree the first time one of them cleaned a value
- * the other did not (ADR-0024 WP4). The id is the only handle there is.
- */
-const SECTION_ID_EDITORS: Readonly<Record<string, ComponentType>> = {
-  branding: BrandingSectionCard,
-};
-
-/**
- * A panel rendered UNDER a section's ordinary form, keyed on the section id:
- * data the form's fields are about but cannot show. Worker Egress shows the
- * hosts reached, so an operator can seed the allowlist before switching mode.
- */
-const SECTION_ID_EXTRAS: Readonly<Record<string, ComponentType>> = {
-  worker_egress: WorkerEgressHostsPanel,
-};
-
-function managedEditorFor(
-  section: { readonly id?: string; readonly managed_surface?: string } | undefined,
-): ComponentType | undefined {
-  const byId = section?.id === undefined ? undefined : SECTION_ID_EDITORS[section.id];
-  if (byId !== undefined) return byId;
+function managedEditorFor(section: { readonly managed_surface?: string } | undefined): ComponentType | undefined {
   const surface = section?.managed_surface;
   return surface === undefined ? undefined : MANAGED_SECTION_EDITORS[surface];
 }
@@ -260,17 +226,7 @@ function SectionBody({ state }: { readonly state: AdminConfigurationPageState })
     );
   }
 
-  return (
-    <>
-      <SectionForm state={state} />
-      <SectionExtra id={state.activeSection.id} />
-    </>
-  );
-}
-
-function SectionExtra({ id }: { readonly id: string | undefined }) {
-  const Extra = id === undefined ? undefined : SECTION_ID_EXTRAS[id];
-  return Extra === undefined ? null : <Extra />;
+  return <SectionForm state={state} section={state.activeSection} />;
 }
 
 /**
@@ -282,38 +238,32 @@ function SectionExtra({ id }: { readonly id: string | undefined }) {
  * as one function, and the gate was right: the branching was the part that had
  * grown, not the markup.
  */
-/** A section at `level: read` on a page the caller may write (R3.7). */
-function SectionViewOnly({ shown }: { readonly shown: boolean }) {
-  if (!shown) return null;
-  return (
-    <Alert severity="info" data-testid="admin-configuration-section-view-only">
-      {t('pages.admin.configuration.sectionViewOnly', 'View only. Your roles can see this section but not change it.')}
-    </Alert>
-  );
-}
-
-function SectionForm({ state }: { readonly state: AdminConfigurationPageState }) {
+/**
+ * The ordinary schema-driven form for an available section.
+ *
+ * Split out of `SectionBody` so that function stays a chain of early returns
+ * over the states a section can be in — unavailable, managed, failed, loading,
+ * ready — and the form itself is one thing. The layout is the shared
+ * `ConfigurationSectionPanel`, which the Agent policies page renders too.
+ */
+function SectionForm({
+  state,
+  section,
+}: {
+  readonly state: AdminConfigurationPageState;
+  readonly section: NonNullable<AdminConfigurationPageState['activeSection']>;
+}) {
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
       {/* The Configuration item's notice sits with its own form: a section
           with a dedicated editor is its own item and brings its own (R3.4b). */}
       <AdminViewOnlyNotice />
-      <SectionViewOnly shown={state.sectionReadOnly} />
-      {state.activeSection?.description !== undefined && state.activeSection.description !== '' ? (
-        <Typography variant="bodySmall" color="text.secondary">
-          {state.activeSection.description}
-        </Typography>
-      ) : null}
-      {state.activeSection?.notice !== undefined && state.activeSection.notice !== '' ? (
-        <Alert severity="info" data-testid="admin-configuration-notice">
-          {state.activeSection.notice}
-        </Alert>
-      ) : null}
-      {state.activeSection?.id === 'delegation' ? <ConfigurationDelegationStatus status={state.status} /> : null}
-      <ConfigurationSectionForm
-        fields={state.activeSection?.fields ?? []}
+      <ConfigurationSectionPanel
+        section={section}
         values={state.values}
+        status={state.status}
         disabled={state.readOnly || state.isSaving}
+        sectionReadOnly={state.sectionReadOnly}
         onChange={state.onFieldChange}
       />
       <ConfigurationSectionActions state={state} />

@@ -22,8 +22,11 @@ Generated rather than hand-edited, so the diff against legacy-v2 is exactly
 these three tools. The host's conformance test diffs the two revisions and
 fails on any other difference.
 
-    python tools/build_inventory_descriptor_v3.py            rewrite v3 and the served copy
-    python tools/build_inventory_descriptor_v3.py --check    verify both are current
+legacy-v3 is frozen now: the host serves legacy-v4 (build_inventory_descriptor_v4.py,
+derived from this one), so this tool writes and checks the v3 fixture only.
+
+    python tools/build_inventory_descriptor_v3.py            rewrite the v3 fixture
+    python tools/build_inventory_descriptor_v3.py --check    verify it is current
 """
 
 from __future__ import annotations
@@ -39,18 +42,6 @@ REPO_ROOT = Path(__file__).resolve().parents[3]
 FIXTURES = REPO_ROOT / "conformance" / "provider" / "fixtures" / "inventory" / "descriptor"
 V2 = FIXTURES / "legacy-v2" / "provider_descriptor.json"
 V3 = FIXTURES / "legacy-v3" / "provider_descriptor.json"
-
-#: The host serves this document: a byte copy, pinned by the host's
-#: conformance test (internal/spi/conformance_inventory_test.go).
-SERVED = (
-    REPO_ROOT
-    / "services"
-    / "elitea-subapp-host"
-    / "internal"
-    / "apps"
-    / "inventory"
-    / "descriptor.json"
-)
 
 #: The family that gains the tools, and the tool they follow.
 SEARCH_FAMILY = "inventory_search"
@@ -180,7 +171,7 @@ def main() -> int:
     built = build()
     if args.check:
         failed = False
-        for path in (V3, SERVED):
+        for path in (V3,):
             if not path.exists() or path.read_text(encoding="utf-8") != built:
                 print(f"{path} is not what this tool builds; re-run it", file=sys.stderr)
                 failed = True
@@ -188,7 +179,7 @@ def main() -> int:
             return 1
         print("ok")
         return 0
-    for path in (V3, SERVED):
+    for path in (V3,):
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(built, encoding="utf-8")
         print(f"wrote {path}")

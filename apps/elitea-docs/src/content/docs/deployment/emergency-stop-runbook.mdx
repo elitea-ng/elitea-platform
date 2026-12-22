@@ -61,7 +61,7 @@ The answer is the new suspension. `cancelled_runs` is the number of runs in flig
 Start a run that the suspension covers, for example a chat with the agent. It must be refused with HTTP 409 and the code `execution_suspended`. Every replica refuses within 10 seconds (the stop target): the change is sent on NATS at once, and each replica also reads the table again after 10 seconds at most, in case a message is lost.
 </Step>
 <Step title="Check that runs in flight stopped">
-Open **Admin › Tasks** and filter on the kind and the status `RUNNING`. The covered runs show `CANCELLING`, then `CANCELLED` when their worker renews its lease. A worker that does not renew its lease loses it, and the run does not continue. Skip this step for a toolkit type: its runs in flight are not cancelled.
+Open **Admin › Platform › Schedules and tasks** and filter on the kind and the status `RUNNING`. The covered runs show `CANCELLING`, then `CANCELLED` when their worker renews its lease. A worker that does not renew its lease loses it, and the run does not continue. Skip this step for a toolkit type: its runs in flight are not cancelled.
 </Step>
 <Step title="Record the evidence">
 Open **Admin › Audit Trail** and find the action `safety.suspension.created`. Keep the suspension id with the incident record.
@@ -96,7 +96,7 @@ If a replica cannot read the suspensions table and has no earlier copy (for exam
 
 ## Daily self-test
 
-The routine `main.kill_switch_selftest` checks the switch once a day by default. It suspends a synthetic agent (project 0, agent 0, which no real run uses), checks that admission refuses it within 10 seconds, resumes it, and checks that admission accepts it again. It does not run while maintenance mode is on. Change the schedule or turn it off in **Admin › Schedules & Tasks**.
+The routine `main.kill_switch_selftest` checks the switch once a day by default. It suspends a synthetic agent (project 0, agent 0, which no real run uses), checks that admission refuses it within 10 seconds, resumes it, and checks that admission accepts it again. It does not run while maintenance mode is on. Change the schedule or turn it off in **Admin › Platform › Schedules and tasks**.
 
 Each pass writes an audit event with the action `safety.kill_switch.selftest` and the event type `schedule`. For example:
 

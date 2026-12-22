@@ -48,7 +48,7 @@ export const LegacyPermissionRole = zod
     legacy: zod
       .array(zod.string())
       .describe(
-        "The legacy names the role holds (runtime.plugins, configuration.governance).",
+        "The retired legacy names the role holds (runtime.plugins, configuration.governance); none after the removal migration, except on a restored backup.",
       ),
     proposed: zod
       .array(zod.string())

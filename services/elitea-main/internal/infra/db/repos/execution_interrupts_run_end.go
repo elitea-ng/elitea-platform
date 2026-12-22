@@ -22,11 +22,15 @@ const strandedCardsBatch = 16
 
 // runEndedColumnsSQL reports, for the interrupt row aliased response joined
 // to latestExecutionSQL, whether the response's run ended without parking:
-// the latest execution bound to the response is terminal, the response is
+// the latest execution bound to the response is terminal, or its final frame
+// is accepted and only the settlement is left (the worker reads no decision
+// after that frame). A fan-out park and an armed external wait commit with the
+// frame, so they are never read as ended; the worker does not send a root pause
+// while cards are open. The response is
 // not parked, and no wake is queued. The second column is the latest claim
 // that ran for the response, the closer of record.
 const runEndedColumnsSQL = `
-       COALESCE(latest.state IN ('SUCCEEDED', 'FAILED', 'CANCELLED', 'QUARANTINED')
+       COALESCE((latest.state IN ('SUCCEEDED', 'FAILED', 'CANCELLED', 'QUARANTINED') OR latest.final_frame)
                 AND response.parked_execution_id IS NULL
                 AND NOT EXISTS (SELECT 1 FROM elitea_runtime.execution_interrupt_wakes wake
                                 WHERE wake.root_response_id = response.root_response_id AND wake.state = 'QUEUED'),
@@ -42,7 +46,9 @@ const runEndedColumnsSQL = `
 // latestExecutionSQL joins the latest execution bound to the response.
 const latestExecutionSQL = `
 LEFT JOIN LATERAL (
-  SELECT job.state
+  SELECT job.state,
+         EXISTS (SELECT 1 FROM elitea_runtime.output_inbox terminal
+                 WHERE terminal.execution_id = job.execution_id AND terminal.generation = job.generation) AS final_frame
   FROM elitea_runtime.agent_execution_jobs binding
   JOIN elitea_runtime.execution_jobs job USING (execution_id, generation)
   WHERE binding.client_message_id = response.root_response_id::text

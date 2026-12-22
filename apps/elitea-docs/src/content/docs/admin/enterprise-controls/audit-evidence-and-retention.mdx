@@ -131,6 +131,8 @@ Chaining serialises audit inserts: one transaction writes an audit row at a time
 
 **No email in the chain.** Rows chained since the upgrade that adds chain form `elitea.audit_events.v3` store no email: a person is named by account id, and the trail shows the account's current email. A caller that is not a person (a SCIM client) is named in `actor_label`, which the hash covers. The email stored on older rows is covered by their v1 or v2 hash; deleting the person's account erases it through a recorded exception (below). The same upgrade widens the row ids to 64-bit integers. It rewrites `centry.audit_events` once, under a table lock: audit inserts and the Audit Trail wait for it (about 100 MB per million rows, seconds on ordinary storage). The upgrade note in `docs/upgrading/` has the details.
 
+**The cut-over to form v4.** Rows chained since the upgrade that adds chain form `elitea.audit_events.v4` also hash eight fields that record that an agent made a step and through which client, plan and approval: `via`, `mcp_client`, `tool`, `plan_id`, `approval_id`, `critical_apply`, `conversation_id` and `turn_id`. The new form starts at exactly one chain position, the head's next, and every earlier row keeps its v1, v2 or v3 hash and verifies as before: a chain that spans the cut-over verifies end to end. The migration adds eight nullable columns, which does not rewrite the table. The fields are empty until the administration MCP endpoint and the assistant write them, and none is ever a secret. The upgrade note in `docs/upgrading/` has the details.
+
 ### Erasure of a deleted person's e-mail
 
 Deleting a user account (the admin **Users** page, or `POST /api/v2/admin/auth_users/administration` with `action: delete`) removes the person's e-mail address from the admin audit trail in the same transaction. Elitea reads the account's address before the account goes, deletes the account, then clears:
@@ -158,7 +160,7 @@ Each step of a break-glass elevation is a chained security audit event of type `
 
 ## Scheduled chain verification
 
-Elitea keeps three tamper-evident chains: the admin audit trail chain (above), the security audit chain (`elitea_identity.security_audit_events`, one chain per tenant) and the security signal ledger (below, one chain per partition and epoch). A chain proves its integrity only when someone checks it, so elitea-main checks all three on a schedule. The routine `main.security_chain_verifier` runs every 15 minutes by default (its schedule is on the admin [Schedules & Tasks](/admin/schedules-and-tasks#security-chain-verifier) page, at least one minute apart), one replica per pass, and it skips its pass while maintenance mode is on.
+Elitea keeps three tamper-evident chains: the admin audit trail chain (above), the security audit chain (`elitea_identity.security_audit_events`, one chain per tenant) and the security signal ledger (below, one chain per partition and epoch). A chain proves its integrity only when someone checks it, so elitea-main checks all three on a schedule. The routine `main.security_chain_verifier` runs every 15 minutes by default (its schedule is on the admin [Schedules and tasks](/admin/schedules-and-tasks#security-chain-verifier) page, at least one minute apart), one replica per pass, and it skips its pass while maintenance mode is on.
 
 What each pass verifies:
 
@@ -829,7 +831,7 @@ The signal is recorded in the same transaction as the change and its audit event
 
 ### Detection-weakening changes and floor types
 
-A **detection-weakening change** is any change after which the platform detects, records, exports or notifies less than before (ADR-0058 decision 8). Each one raises one [`platform.control_disabled`](/reference/security-signal-types) signal, in the same transaction as the change and its `config.changed` audit event, with the label `change:<kind>`. Every kind is `high`, except `break_glass_approval_off`, which is `critical`. A change that strengthens detection raises nothing. Two weakening changes in one save raise two signals.
+A **detection-weakening change** is any change after which the platform detects, records, exports or notifies less than before (ADR-0058 decision 8). The signal also covers an **access-widening** change of agentic administration (the kind `agentic_admin_widened`, ADR-0058 Amendment 2). Each one raises one [`platform.control_disabled`](/reference/security-signal-types) signal, in the same transaction as the change and its `config.changed` audit event, with the label `change:<kind>`. Every kind is `high`, except `break_glass_approval_off`, which is `critical`. A change that strengthens detection raises nothing. Two weakening changes in one save raise two signals.
 
 | `change` | Raised when | In this release |
 | --- | --- | --- |
@@ -844,6 +846,7 @@ A **detection-weakening change** is any change after which the platform detects,
 | `chain_reanchored` | An operator re-anchors an audit export chain after a break, so the events after the acknowledged position are no longer marked (see [Re-anchoring a chain](/admin/audit-trail#re-anchoring-a-broken-export-chain)) | Yes |
 | `markdown_images_widened` | The [markdown image host list](/admin/enterprise-controls/content-controls#markdown-image-hosts) is switched to `open`, or a host is added to it in `allowlist` mode | Yes |
 | `project_sinks_disabled` | The Security Signals key `project_sinks_enabled` is turned off, which stops delivery to every [project export sink](/admin/audit-trail#project-export-sinks) | Yes |
+| `agentic_admin_widened` | An access-widening change of agentic administration (ADR-0064): a setting of the [Agentic Administration section](/admin/agentic-administration) turned on, or a limit of it raised | Yes, from a save of that section (registering an MCP client will raise it too, in a later release) |
 | `store_disabled`, `hmac_key_rotated`, `helm_value_changed` | The signal store is switched off, the deployment key changes, or a chart value of the signal pipeline changes between two starts | Yes, at start-up (see [Changes between two starts](#changes-between-two-starts-and-the-security-contact)) |
 | `rule_disabled`, `rule_threshold_raised`, `rule_confidence_raised` | A detection rule is disabled, needs more signals (a higher threshold, a shorter window or a higher baseline multiple) or needs surer ones (a higher minimum confidence) | Yes (see [Detection rules](/admin/enterprise-controls/security-signals#detection-rules)) |
 | `route_removed`, `route_narrowed` | A notification route is deleted, emptied or narrowed | No: comes with notification routes |
@@ -851,7 +854,7 @@ A **detection-weakening change** is any change after which the platform detects,
 
 Each kind not raised yet is listed with the release that builds its surface, and a CI check fails when a kind is neither raised nor listed. A shortened retention also writes a `config.changed` audit event with the action `config.retention.platform.changed` and the reasons `class:<class>` and `max:<days>`.
 
-**Floor types.** Every `platform.*` type except `platform.sink_test`, and the break-glass types `access.break_glass_activated`, `access.break_glass_refused` and `access.break_glass_review_overdue`, are floor types. That is a property of the type in code, not a setting. For a floor type:
+**Floor types.** Every `platform.*` type except `platform.sink_test`, the break-glass types `access.break_glass_activated`, `access.break_glass_refused` and `access.break_glass_review_overdue`, and `access.agent_admin_critical_applied`, are floor types. That is a property of the type in code, not a setting. For a floor type:
 
 - no override, platform or project, can set its severity below the registry value;
 - switching its category off, or the whole store (`main.securitySignals.enabled: false`), does not stop it being recorded;
@@ -1120,7 +1123,7 @@ Each deletion writes a sync tombstone, so the web, desktop and mobile apps remov
     Turn on **Allow project override** for `conversation`, `step_content` or `step_record`. A project override must be at least the platform minimum and at most the platform maximum. A value outside the bounds is refused.
   </Step>
   <Step title="Watch the sweep">
-    Open **Schedules & Tasks** to see `main.conversation_retention` and the scheduler sweepers, their last run and outcome. You can pause a sweep there.
+    Open **Schedules and tasks** to see `main.conversation_retention` and the scheduler sweepers, their last run and outcome. You can pause a sweep there.
   </Step>
 </Steps>
 

@@ -24,25 +24,20 @@ package middleware
 //     header that does not decode or is too long, a text with a control
 //     character other than tab and line breaks (a NUL would fail the audit
 //     row's insert and lose the row), and a body field that is not a string
-//     answer 400 `reason_invalid`. A malformed reason is refused even in the
-//     warning period: it is a new field, so nothing sends one by accident;
-//   - a request with no code is served during the warning period
-//     (adminaccess.ReasonOptionalUntilSunset) and, when the route answers
-//     below 400, answers Elitea-Reason-Missing: 1 and is audited as
-//     reason_missing. A request the gate or the handler refuses is not an
-//     action without a reason, so it carries neither. A text without a code
-//     is recorded and still counts as missing: the code is what a review
-//     groups by. After the warning period it answers 400 `reason_required`.
+//     answer 400 `reason_invalid`;
+//   - a request with no code answers 400 `reason_required`: a text without a
+//     code is refused too, the code is what a review groups by.
 //
-// What it records: the admin audit row gets the code, the text and
-// reason_missing (audit.Annotate); the request context gets the code alone
-// (audit.ContextWithReasonCode), which the chained security events built from
+// What it records: the admin audit row gets the code and the text
+// (audit.Annotate; reason_missing is no longer set, old rows carry it); the
+// request context gets the code alone (audit.ContextWithReasonCode), which the chained security events built from
 // the request carry. A token caller is treated like any other credential.
 //
 // The check runs above the route gates, like the token and elevation rules,
-// so a malformed reason answers 400 before a caller without the permission
-// would get 403. That says nothing the docs do not: the marked routes and
-// their reason rules are published.
+// but a caller who lacks the permission of the action is not asked for a
+// reason: the request goes on to the route's gates, which answer 403 (the
+// permission gate comes before the reason in adminaccess.Admit too). An
+// unauthorized caller learns nothing about what the action wants.
 //
 // Classifier outcomes: an outcome the request body decides (a user suspend or
 // unsuspend, a platform or scoped suspension) is resolved here, so only the
@@ -72,10 +67,26 @@ import (
 // finished router before it serves; until then it passes every request.
 type ReasonCheck struct {
 	routes chi.Routes
+	// holds answers whether the caller holds the route permission of one of
+	// the entries. Nil: it is not asked.
+	holds ReasonCallerCheck
 }
 
-// NewReasonCheck returns an unmarked check.
-func NewReasonCheck() *ReasonCheck { return &ReasonCheck{} }
+// ReasonCallerCheck answers false only when the caller definitely lacks the
+// permission of every entry. An unreadable resolution answers true: the
+// reason is then asked for, the closed direction.
+type ReasonCallerCheck func(r *http.Request, entries []adminaccess.Action) bool
+
+// NewReasonCheck returns an unmarked check. holds, when set, lets a caller
+// who lacks the permission of the action reach the route's own gates, which
+// refuse it: a missing permission must never surface as reason_required.
+func NewReasonCheck(holds ...ReasonCallerCheck) *ReasonCheck {
+	c := &ReasonCheck{}
+	if len(holds) > 0 {
+		c.holds = holds[0]
+	}
+	return c
+}
 
 // Mark records the finished router; nothing writes it afterwards.
 func (c *ReasonCheck) Mark(routes chi.Routes) { c.routes = routes }
@@ -105,61 +116,35 @@ func (c *ReasonCheck) Middleware(next http.Handler) http.Handler {
 			return
 		}
 		reason, problem := readReason(r, fields)
-		if problem != "" {
-			writeReasonRefusal(w, adminaccess.CodeReasonInvalid, problem)
+		verdict := adminaccess.ReasonGate(entries, adminaccess.ReasonInput{Code: reason.Code, Text: reason.Text, Problem: problem})
+		if verdict.Refusal != nil && verdict.Refusal.Code == adminaccess.CodeReasonRequired &&
+			adminaccess.ReasonInHandler[entries[0].Classifier] {
+			// The handler classifies from the stored row and asks for the
+			// reason of a save that widens (adminaccess.ReasonInHandler); a
+			// caller without the permission is refused by the route's gates
+			// before the handler runs, so 403 still comes first.
+			r = withoutReasonFields(r, fields, bodyRule == adminaccess.ReasonBodyKeepText)
+			if reason.Text != "" {
+				audit.Annotate(r.Context(), audit.Annotation{Reason: reason.Text})
+			}
+			next.ServeHTTP(w, r)
+			return
+		}
+		if verdict.Refusal != nil {
+			if c.holds != nil && !c.holds(r, entries) {
+				// A caller who may not do the action is refused for that by
+				// the route's gates (403), not asked for a reason.
+				next.ServeHTTP(w, r)
+				return
+			}
+			writeReasonRefusal(w, verdict.Refusal.Code, verdict.Refusal.Message)
 			return
 		}
 		r = withoutReasonFields(r, fields, bodyRule == adminaccess.ReasonBodyKeepText)
-		missing := reason.Code == ""
-		if missing && !adminaccess.ReasonOptionalUntilSunset {
-			writeReasonRefusal(w, adminaccess.CodeReasonRequired, "this administration action needs a reason_code")
-			return
-		}
-		if reason.Code != "" || reason.Text != "" {
-			audit.Annotate(r.Context(), audit.Annotation{ReasonCode: reason.Code, Reason: reason.Text})
-		}
-		if !missing {
-			served := false
-			audit.Annotate(r.Context(), audit.Annotation{ReasonMissing: &served})
-			next.ServeHTTP(w, r.WithContext(audit.ContextWithReasonCode(r.Context(), reason.Code)))
-			return
-		}
-		// The warning period: flag the action once the route has served it.
-		flagged := &reasonMissingWriter{ResponseWriter: w}
-		next.ServeHTTP(flagged, r)
-		if flagged.flagged {
-			yes := true
-			audit.Annotate(r.Context(), audit.Annotation{ReasonMissing: &yes})
-		}
+		audit.Annotate(r.Context(), audit.Annotation{ReasonCode: reason.Code, Reason: reason.Text})
+		next.ServeHTTP(w, r.WithContext(audit.ContextWithReasonCode(r.Context(), reason.Code)))
 	})
 }
-
-// reasonMissingWriter sets Elitea-Reason-Missing on a response below 400.
-type reasonMissingWriter struct {
-	http.ResponseWriter
-	wrote, flagged bool
-}
-
-func (w *reasonMissingWriter) WriteHeader(status int) {
-	if !w.wrote {
-		w.wrote = true
-		if status < http.StatusBadRequest {
-			w.flagged = true
-			w.Header().Set(adminaccess.ReasonMissingHeader, "1")
-		}
-	}
-	w.ResponseWriter.WriteHeader(status)
-}
-
-func (w *reasonMissingWriter) Write(b []byte) (int, error) {
-	if !w.wrote {
-		w.WriteHeader(http.StatusOK)
-	}
-	return w.ResponseWriter.Write(b)
-}
-
-// Unwrap lets http.ResponseController reach the underlying writer.
-func (w *reasonMissingWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }
 
 // resolveBodyOutcome narrows entries to the classifier outcome the body
 // states, for the classifiers a body decides on its own. A body that does not

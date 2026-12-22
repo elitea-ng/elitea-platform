@@ -13,8 +13,22 @@ const HEADING_TAG = { 2: 'h2', 3: 'h3', 4: 'h4' } as const satisfies Record<Form
 /** The type requires a level; a JavaScript caller or a cast that gives none still gets a heading `aria-labelledby` can name. */
 const FALLBACK_HEADING_TAG = HEADING_TAG[2];
 
+/**
+ * The types cannot refuse an empty name or a cast level, so development and tests report each mistake once; a
+ * production build removes the branch (`import.meta.env.DEV` is false there).
+ */
+const reported = new Set<string>();
+function reportOnce(message: string): void {
+  if (!import.meta.env.DEV || reported.has(message)) return;
+  reported.add(message);
+  console.error(message);
+}
+
 export interface FormSectionProps {
-  /** The section's heading. It also names the section for assistive technology. */
+  /**
+   * The section's heading. It also names the section for assistive technology, so give it text: an empty title draws
+   * no heading and leaves the section without a name (reported in development).
+   */
   readonly title: ReactNode;
   /**
    * A short explanation under the heading, in a `<div>`, so a list or a second paragraph is valid HTML too. It also
@@ -46,11 +60,15 @@ export function FormSection({
 }: FormSectionProps): ReactNode {
   const headingId = useId();
   const descriptionId = useId();
+  const hasTitle = !isEmptyNode(title);
   const hasDescription = !isEmptyNode(description);
+  const headingTag = HEADING_TAG[headingLevel] as (typeof HEADING_TAG)[FormSectionHeadingLevel] | undefined;
+  if (!hasTitle) reportOnce('FormSection: give it a title; without one the section has no heading and no name.');
+  if (headingTag === undefined) reportOnce('FormSection: give it a headingLevel of 2, 3 or 4; without one it takes 2.');
   return (
     <Box
       component="section"
-      aria-labelledby={headingId}
+      aria-labelledby={hasTitle ? headingId : undefined}
       aria-describedby={hasDescription ? descriptionId : undefined}
       data-testid={testId}
       sx={{
@@ -60,13 +78,15 @@ export function FormSection({
         maxWidth: '48rem',
       }}
     >
-      <Typography
-        id={headingId}
-        component={HEADING_TAG[headingLevel] ?? FALLBACK_HEADING_TAG}
-        variant="headingSmall"
-      >
-        {title}
-      </Typography>
+      {hasTitle ? (
+        <Typography
+          id={headingId}
+          component={headingTag ?? FALLBACK_HEADING_TAG}
+          variant="headingSmall"
+        >
+          {title}
+        </Typography>
+      ) : null}
       {hasDescription ? (
         <Typography
           id={descriptionId}
@@ -108,7 +128,10 @@ export function FormFields({ children, 'data-testid': testId }: FormFieldsProps)
 }
 
 export interface FormFieldsetProps {
-  /** The group's name, as a `<legend>`: assistive technology reads it with each field of the group. */
+  /**
+   * The group's name, as a `<legend>`: assistive technology reads it with each field of the group. Give it text: an
+   * empty legend draws no element and leaves the group without a name (reported in development).
+   */
   readonly legend: ReactNode;
   readonly children: ReactNode;
   readonly 'data-testid'?: string | undefined;
@@ -116,6 +139,8 @@ export interface FormFieldsetProps {
 
 /** A group of fields under one name (a time range, a set of checkboxes), without the browser's fieldset frame. */
 export function FormFieldset({ legend, children, 'data-testid': testId }: FormFieldsetProps): ReactNode {
+  const hasLegend = !isEmptyNode(legend);
+  if (!hasLegend) reportOnce('FormFieldset: give it a legend; without one the group has no name.');
   return (
     <Box
       component="fieldset"
@@ -135,13 +160,15 @@ export function FormFieldset({ legend, children, 'data-testid': testId }: FormFi
         does not reach it: without its own margin the legend sits on the first field and the label an outlined field
         floats over its top edge. The browser's 2px inline padding would also move it off the heading's left edge.
       */}
-      <Typography
-        component="legend"
-        variant="labelMedium"
-        sx={{ padding: 0, marginBottom: 1 }}
-      >
-        {legend}
-      </Typography>
+      {hasLegend ? (
+        <Typography
+          component="legend"
+          variant="labelMedium"
+          sx={{ padding: 0, marginBottom: 1 }}
+        >
+          {legend}
+        </Typography>
+      ) : null}
       {children}
     </Box>
   );

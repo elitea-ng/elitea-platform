@@ -258,8 +258,10 @@ func (w *world) repinAgent(ctx context.Context, t *testing.T, bindingID string) 
 	if repinned["state"] != "proposed" || repinned["definition_digest"] != repinned["computed_definition_digest"] {
 		t.Fatalf("a re-pinned binding is not a proposal of the computed digest: %v", repinned)
 	}
-	// The re-pinner is the proposer: it may not approve its own re-pin.
-	w.admin.do(ctx, t, http.MethodPost, path+":approve", map[string]any{}, http.StatusForbidden)
+	// The re-pinner is the proposer: it holds the approve scope, so the refusal
+	// is the store's proposer-is-not-approver rule, not a missing permission.
+	w.admin.do(ctx, t, http.MethodPost, path+":approve", map[string]any{}, http.StatusForbidden).
+		refusedBy(t, "the approver must not be the proposer")
 	approved := w.approver.do(ctx, t, http.MethodPost, path+":approve", map[string]any{}, http.StatusOK).Object(t)
 	if approved["state"] != "active" {
 		t.Fatalf("an approved binding is not active: %v", approved)
@@ -362,7 +364,8 @@ const referencesPath = "/api/v2/admin/credential_references/"
 func (w *world) activateReference(ctx context.Context, t *testing.T, referenceID string) {
 	t.Helper()
 	// The stager may not activate its own reference.
-	w.admin.do(ctx, t, http.MethodPost, referencesPath+referenceID+":activate", map[string]any{}, http.StatusForbidden, http.StatusConflict, http.StatusUnprocessableEntity)
+	w.admin.do(ctx, t, http.MethodPost, referencesPath+referenceID+":activate", map[string]any{}, http.StatusForbidden).
+		refusedBy(t, "the activator must differ from the operator who staged it")
 	active := w.approver.do(ctx, t, http.MethodPost, referencesPath+referenceID+":activate", map[string]any{}, http.StatusOK).Object(t)
 	if active["state"] != "active" {
 		t.Fatalf("an activated reference is not active: %v", active)
@@ -394,7 +397,7 @@ func (w *world) grant(ctx context.Context, t *testing.T, bindingID string, toolk
 	id := textOf(t, proposed, "id")
 	// The proposer may not approve its own grant.
 	w.admin.do(ctx, t, http.MethodPost, "/api/v2/projects/"+w.p()+"/credential_grants/"+id+":approve", map[string]any{},
-		http.StatusForbidden, http.StatusConflict, http.StatusUnprocessableEntity)
+		http.StatusForbidden).refusedBy(t, "the approver must not be the proposer")
 	approved := w.approver.do(ctx, t, http.MethodPost, "/api/v2/projects/"+w.p()+"/credential_grants/"+id+":approve", map[string]any{}, http.StatusOK).Object(t)
 	if approved["state"] != "active" {
 		t.Fatalf("an approved grant is not active: %v", approved)

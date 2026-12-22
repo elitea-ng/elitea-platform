@@ -50,8 +50,8 @@ func newLegacyEnvironment(t *testing.T) escalationEnvironment {
 	env := newEscalationEnvironment(t)
 	ctx := context.Background()
 	operatorSet := []string{adminaccess.ConfigurationRolesPermissionsEdit, adminaccess.ConfigurationRolesPermissionsView,
-		adminaccess.RuntimePlugins}
-	for _, name := range adminaccess.LegacyReplacement(adminaccess.RuntimePlugins) {
+		"runtime.plugins"}
+	for _, name := range adminaccess.LegacyReplacement("runtime.plugins") {
 		if name != adminaccess.PlatformEmailManage {
 			operatorSet = append(operatorSet, name)
 		}
@@ -64,7 +64,7 @@ func newLegacyEnvironment(t *testing.T) escalationEnvironment {
 			[]any{legacyFixtureRole}},
 		{`INSERT INTO public.auth_core__role_permission (role_id, permission)
 			SELECT id, unnest($2::text[]) FROM public.auth_core__role WHERE mode = 'administration' AND name = $1`,
-			[]any{legacyFixtureRole, []string{adminaccess.RuntimePlugins, adminaccess.PlatformConfigView}}},
+			[]any{legacyFixtureRole, []string{"runtime.plugins", adminaccess.PlatformConfigView}}},
 		{`INSERT INTO public.auth_core__role_permission (role_id, permission)
 			SELECT id, unnest($1::text[]) FROM public.auth_core__role WHERE mode = 'administration' AND name = 'legacy_operator'`,
 			[]any{operatorSet}},
@@ -120,7 +120,7 @@ func readLegacyReport(t *testing.T, router chi.Router) legacyReport {
 func TestLegacyReplacementRemovesTheBroadNameAndAddsExactlyTheProposedSet(t *testing.T) {
 	env := newLegacyEnvironment(t)
 	router := legacyRouter(env, escalationSuper)
-	proposed := adminaccess.LegacyReplacement(adminaccess.RuntimePlugins)
+	proposed := adminaccess.LegacyReplacement("runtime.plugins")
 
 	// The report lists the fixture role with the proposed set; the posture
 	// list warns about it.
@@ -129,7 +129,7 @@ func TestLegacyReplacementRemovesTheBroadNameAndAddsExactlyTheProposedSet(t *tes
 		t.Fatalf("report roles = %+v", report.Roles)
 	}
 	fixture := report.Roles[1]
-	if !slices.Equal(fixture.Legacy, []string{adminaccess.RuntimePlugins}) || !slices.Equal(fixture.Proposed, proposed) ||
+	if !slices.Equal(fixture.Legacy, []string{"runtime.plugins"}) || !slices.Equal(fixture.Proposed, proposed) ||
 		slices.Contains(fixture.Add, adminaccess.PlatformConfigView) || len(fixture.Add) != len(proposed)-1 {
 		t.Fatalf("fixture report = %+v", fixture)
 	}
@@ -151,7 +151,7 @@ func TestLegacyReplacementRemovesTheBroadNameAndAddsExactlyTheProposedSet(t *tes
 	events := accessEvents(t, env.pool)
 	if len(events) != 1 || events[0].Subject != "role/administration:"+legacyFixtureRole ||
 		!slices.Equal(events[0].Access.After, proposed) ||
-		!slices.Contains(events[0].Access.Before, adminaccess.RuntimePlugins) {
+		!slices.Contains(events[0].Access.Before, "runtime.plugins") {
 		t.Fatalf("admin.access.changed events = %+v, want one with the sets before and after", events)
 	}
 	after := legacyPosture(t, env)

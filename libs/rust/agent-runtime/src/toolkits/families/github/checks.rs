@@ -12,6 +12,9 @@
 //! `resume` then names the `max_count` and `page` that continue right after
 //! the last entry returned. `next_page` says where the next provider page
 //! starts, when there may be one and nothing on this page was left out.
+//!
+//! `list_milestones` (the family's own, like them) is read the same way: it
+//! needs only the Issues read permission, and answers one bounded page.
 
 use serde_json::{Map, Value, json};
 
@@ -79,6 +82,9 @@ pub(in crate::toolkits) struct GitHubCheckRunsQuery {
     pub(in crate::toolkits) status: Option<String>,
     pub(in crate::toolkits) page: GitHubPage,
 }
+
+/// The milestone states GitHub filters on.
+pub(in crate::toolkits) const MILESTONE_STATES: [&str; 3] = ["open", "closed", "all"];
 
 /// The check-run states GitHub filters on.
 pub(in crate::toolkits) const CHECK_RUN_STATUSES: [&str; 3] =
@@ -188,6 +194,35 @@ impl GitHubClient {
             .pull_request_page(number, repository, "comments", page)
             .await?;
         project_review_comments(&response.0, number, &response.1, page)
+    }
+
+    /// `GET /repos/{o}/{r}/milestones`: one page, by due date.
+    pub(super) async fn milestones_page(
+        &self,
+        state: &str,
+        repository: Option<&str>,
+        page: GitHubPage,
+    ) -> Result<Value, GitHubClientError> {
+        let page = page.validate()?;
+        if !MILESTONE_STATES.contains(&state) {
+            return Err(invalid_input());
+        }
+        let repository = repository.unwrap_or_else(|| self.rest.config().repository());
+        let (owner, name) = validate_repository(repository)?;
+        let mut parameters: Vec<(&str, String)> = page.query().into();
+        parameters.push(("state", state.to_owned()));
+        parameters.push(("sort", "due_on".to_owned()));
+        parameters.push(("direction", "asc".to_owned()));
+        let response = self
+            .rest
+            .get_json(
+                GitHubRequestKind::Repository,
+                &["repos", owner, name, "milestones"],
+                &parameters,
+                MAX_REVIEWS_RESPONSE_BYTES,
+            )
+            .await?;
+        project_milestones(&format!("{owner}/{name}"), state, &response, page)
     }
 
     /// The repository's `owner/name` and one page of `pulls/{n}/{collection}`.
@@ -544,6 +579,38 @@ fn project_review_comment(value: &Value) -> Result<Value, GitHubClientError> {
         projected["diff_hunk_truncated"] = Value::Bool(true);
     }
     Ok(projected)
+}
+
+fn project_milestones(
+    repository: &str,
+    state: &str,
+    response: &Value,
+    page: GitHubPage,
+) -> Result<Value, GitHubClientError> {
+    let milestones = response.as_array().ok_or_else(invalid_response)?;
+    let mut envelope = Map::new();
+    envelope.insert("repository".to_owned(), json!(repository));
+    envelope.insert("state".to_owned(), json!(state));
+    envelope.insert("page".to_owned(), json!(page.page));
+    Ok(collect(milestones, project_milestone).into_answer(
+        envelope,
+        "milestones",
+        page,
+        list_next_page(milestones, page),
+    ))
+}
+
+fn project_milestone(value: &Value) -> Result<Value, GitHubClientError> {
+    let milestone = value.as_object().ok_or_else(invalid_response)?;
+    Ok(json!({
+        "number": positive_number(milestone, "number")?,
+        "title": lenient_text(milestone, "title", MAX_NAME_BYTES)?,
+        "state": lenient_text(milestone, "state", MAX_METADATA_BYTES)?,
+        "due_on": lenient_timestamp(milestone, "due_on")?,
+        "open_issues": optional_number(milestone, "open_issues")?,
+        "closed_issues": optional_number(milestone, "closed_issues")?,
+        "url": lenient_text(milestone, "html_url", MAX_URL_BYTES)?,
+    }))
 }
 
 /// A list endpoint without a total: a full page may have a next one.

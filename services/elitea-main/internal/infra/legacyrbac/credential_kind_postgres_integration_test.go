@@ -37,8 +37,8 @@ import (
 // names a native session keeps and one name it does not.
 var credentialFixtureAdminSet = []string{
 	adminaccess.AdminAuthUsers,
+	adminaccess.PlatformMaintenanceManage,
 	adminaccess.RuntimeAdminPublishedAgents,
-	adminaccess.RuntimePlugins,
 }
 
 const credentialFixtureDeveloperPermission = "credential.fixture.developer"
@@ -130,10 +130,9 @@ func TestAPersonalAccessTokenResolvesByItsAdminAccess(t *testing.T) {
 	wantSet(t, "a none token of an admin",
 		f.administration(t, credentialPrincipal(auth.CredentialKindToken, 1, none)).Permissions, nil)
 
-	inherit := f.token(t, 1, legacyrbac.TokenAdminAccessInherit)
-	wantSet(t, "an inherit token",
-		f.administration(t, credentialPrincipal(auth.CredentialKindToken, 1, inherit)).Permissions,
-		credentialFixtureAdminSet)
+	inherit := f.token(t, 1, "inherit")
+	wantSet(t, "a row that still says inherit (ended by shared 0396)",
+		f.administration(t, credentialPrincipal(auth.CredentialKindToken, 1, inherit)).Permissions, nil)
 
 	// A scope the owner does not hold is never resolved. No registry row is a
 	// token scope before R1.3a, so the test stands the eligibility in.
@@ -148,11 +147,11 @@ func TestAPersonalAccessTokenResolvesByItsAdminAccess(t *testing.T) {
 // needed for it to lose what its owner lost.
 func TestAScopedTokenLosesAScopeItsOwnerLoses(t *testing.T) {
 	f := newCredentialFixture(t)
-	legacyrbac.AllowTokenScopesForTest(t, adminaccess.AdminAuthUsers, adminaccess.RuntimePlugins)
-	scoped := f.token(t, 1, legacyrbac.TokenAdminAccessScoped, adminaccess.AdminAuthUsers, adminaccess.RuntimePlugins)
+	legacyrbac.AllowTokenScopesForTest(t, adminaccess.AdminAuthUsers, adminaccess.PlatformMaintenanceManage)
+	scoped := f.token(t, 1, legacyrbac.TokenAdminAccessScoped, adminaccess.AdminAuthUsers, adminaccess.PlatformMaintenanceManage)
 	principal := credentialPrincipal(auth.CredentialKindToken, 1, scoped)
 	wantSet(t, "the scoped token before", f.administration(t, principal).Permissions,
-		[]string{adminaccess.AdminAuthUsers, adminaccess.RuntimePlugins})
+		[]string{adminaccess.AdminAuthUsers, adminaccess.PlatformMaintenanceManage})
 
 	if _, err := f.pool.Exec(context.Background(),
 		`DELETE FROM public.auth_core__user_role WHERE user_id = 1 AND role_id = 5`); err != nil {
@@ -193,16 +192,16 @@ INSERT INTO public.auth_core__token (user_id, name) VALUES (1, 'device') RETURNI
 	principal := credentialPrincipal(auth.CredentialKindNative, 1, strconv.Itoa(anchor))
 	principal.NativeClientID = "desktop"
 	wantSet(t, "a native session of an admin", f.administration(t, principal).Permissions,
-		[]string{adminaccess.RuntimeAdminPublishedAgents, adminaccess.RuntimePlugins})
+		[]string{adminaccess.PlatformMaintenanceManage, adminaccess.RuntimeAdminPublishedAgents})
 }
 
 func TestARunTokenAndASystemTokenResolveNothing(t *testing.T) {
 	f := newCredentialFixture(t)
-	anchor := f.token(t, 1, legacyrbac.TokenAdminAccessInherit)
+	anchor := f.token(t, 1, "inherit")
 	wantSet(t, "a run token of an admin (its anchor is inherit)",
 		f.administration(t, credentialPrincipal(auth.CredentialKindRun, 1, anchor)).Permissions, nil)
 
-	system := f.token(t, 3, legacyrbac.TokenAdminAccessInherit)
+	system := f.token(t, 3, "inherit")
 	wantSet(t, "a project system token whose identity holds admin",
 		f.administration(t, credentialPrincipal(auth.CredentialKindSystem, 3, system)).Permissions, nil)
 }
@@ -245,7 +244,7 @@ func TestOnlyABrowserSessionWithARowCanHoldAnElevation(t *testing.T) {
 	if got := f.administration(t, legacy).ElevationSessionRef; got != 0 {
 		t.Fatalf("a session without a row exposes elevation ref %d, want 0", got)
 	}
-	inherit := credentialPrincipal(auth.CredentialKindToken, 1, f.token(t, 1, legacyrbac.TokenAdminAccessInherit))
+	inherit := credentialPrincipal(auth.CredentialKindToken, 1, f.token(t, 1, "inherit"))
 	inherit.BrowserSessionRef = 43
 	if got := f.administration(t, inherit).ElevationSessionRef; got != 0 {
 		t.Fatalf("a token exposes elevation ref %d, want 0", got)
@@ -275,7 +274,7 @@ func (passThroughPrincipals) ValidatePrincipal(_ context.Context, user auth.User
 // middleware marks the principal `run` after validation.
 func TestARunTokenInXAPIKeyResolvesNothing(t *testing.T) {
 	f := newCredentialFixture(t)
-	anchor := f.token(t, 1, legacyrbac.TokenAdminAccessInherit)
+	anchor := f.token(t, 1, "inherit")
 	var seen []auth.PermissionResolution
 	handler := apimw.Auth(apimw.AuthConfig{
 		PrincipalValidator: passThroughPrincipals{},

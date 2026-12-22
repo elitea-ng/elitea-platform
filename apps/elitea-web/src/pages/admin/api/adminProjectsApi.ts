@@ -46,6 +46,8 @@ import type { ListProjectUserActivityParams, ProjectUserActivityRow } from '@/sh
 import { eliteaFetch } from '@/shared/api/generated/mutator';
 import { unwrapBody, unwrapListPage } from '@/shared/api/unwrap';
 
+import { keepWhilePaging } from './keepWhilePaging';
+
 /** Only `administration` has a handler, server-side as in the legacy API. */
 export const ADMIN_MODE = 'administration';
 
@@ -182,10 +184,13 @@ export async function fetchAdminProjectsPage(
 /** `GET /admin/projects/administration` — one page of the project list. */
 export function useAdminProjects(
   params: AdminProjectsQueryParams,
+  options: { enabled?: boolean } = {},
 ): UseQueryResult<AdminProjectsPage, Error> {
   return useQuery({
     queryKey: adminProjectsKeys.list(params),
+    enabled: options.enabled ?? true,
     queryFn: () => fetchAdminProjectsPage(params),
+    placeholderData: keepWhilePaging(adminProjectsKeys.list(params)),
   });
 }
 

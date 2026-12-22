@@ -33,7 +33,7 @@
 import { test as adminTest, expect, type Page } from '@playwright/test';
 
 import { checkA11y } from '../../fixtures/axe';
-import { confirmDangerousAction } from '../../fixtures/dangerousAction';
+import { API_REASON_HEADERS, confirmDangerousAction } from '../../fixtures/dangerousAction';
 import { openMuiSelect } from '../../fixtures/muiSelect';
 import { BASE_URL, STORAGE_STATE } from '../../../playwright.config';
 
@@ -512,7 +512,7 @@ async function postBulkInvite(
 ): Promise<BulkReport> {
   const response = await page.request.post(
     `${BASE_URL}/api/v2/admin/invites_bulk/administration`,
-    { data: payload },
+    { headers: API_REASON_HEADERS, data: payload },
   );
   expect(response.status(), await response.text()).toBe(200);
   return (await response.json()) as BulkReport;

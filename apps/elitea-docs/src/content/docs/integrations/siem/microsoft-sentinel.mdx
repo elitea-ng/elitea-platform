@@ -229,6 +229,12 @@ EliteaAudit_CL | where tostring(signal.type) == "access.admin_membership_granted
 // access.admin_role_changed: high, critical
 EliteaAudit_CL | where tostring(signal.type) == "access.admin_role_changed"
 
+// access.agent_admin_client_authorized: medium, high
+EliteaAudit_CL | where tostring(signal.type) == "access.agent_admin_client_authorized"
+
+// access.agent_admin_critical_applied: high (floor)
+EliteaAudit_CL | where tostring(signal.type) == "access.agent_admin_critical_applied"
+
 // access.break_glass_activated: critical (floor)
 EliteaAudit_CL | where tostring(signal.type) == "access.break_glass_activated"
 
@@ -385,6 +391,12 @@ CommonSecurityLog | where DeviceVendor == "Elitea" and DeviceProduct == "Elitea 
 
 // access.admin_role_changed: high, critical
 CommonSecurityLog | where DeviceVendor == "Elitea" and DeviceProduct == "Elitea AI" and Activity == "access.admin_role_changed"
+
+// access.agent_admin_client_authorized: medium, high
+CommonSecurityLog | where DeviceVendor == "Elitea" and DeviceProduct == "Elitea AI" and Activity == "access.agent_admin_client_authorized"
+
+// access.agent_admin_critical_applied: high (floor)
+CommonSecurityLog | where DeviceVendor == "Elitea" and DeviceProduct == "Elitea AI" and Activity == "access.agent_admin_critical_applied"
 
 // access.break_glass_activated: critical (floor)
 CommonSecurityLog | where DeviceVendor == "Elitea" and DeviceProduct == "Elitea AI" and Activity == "access.break_glass_activated"

@@ -62,6 +62,8 @@ import (
 	"context"
 	"strings"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 )
 
 // Event is one `centry.audit_events` row.
@@ -148,7 +150,49 @@ type Event struct {
 	// ELITEA_PAT_LEGACY_FORMAT=warn (issue 2961, shared 0375), "" (NULL)
 	// otherwise. It is outside every canonical form of the chain.
 	CredentialFormat string
+
+	// The fields of a step an agent made (ADR-0064 section 5 "Audit", story
+	// F.3, shared 0399). Each is NULL when not recorded, and every one is in
+	// the row hash of a row chained in canonical form v4. No secret value is
+	// ever one of them: a tool name, a client name and opaque references.
+	//
+	// Via is ViaMCP (an external client) or ViaAssistant, also on a console
+	// apply of an agent plan, so the "made by an agent" filter finds it.
+	Via string
+	// MCPClient is the registered name of the client of the step.
+	MCPClient string
+	// Tool is the admin tool of the step.
+	Tool string
+	// PlanID and ApprovalID are the plan the step belongs to and the
+	// approval an apply consumed.
+	PlanID     string
+	ApprovalID string
+	// CriticalApply is CriticalApplyClient or CriticalApplyConsole: where a
+	// critical plan was applied.
+	CriticalApply string
+	// ConversationID and TurnID are the assistant conversation and turn of
+	// the step; null until the assistant writes them (ADR-0064 M2).
+	ConversationID string
+	TurnID         string
 }
+
+// agentic reports whether the event carries a field of shared 0399.
+func (e Event) agentic() bool {
+	return e.Via != "" || e.MCPClient != "" || e.Tool != "" || e.PlanID != "" || e.ApprovalID != "" ||
+		e.CriticalApply != "" || e.ConversationID != "" || e.TurnID != ""
+}
+
+// The values of Event.Via.
+const (
+	ViaMCP       = "mcp"
+	ViaAssistant = "assistant"
+)
+
+// The values of Event.CriticalApply.
+const (
+	CriticalApplyClient  = "client"
+	CriticalApplyConsole = "console"
+)
 
 // CredentialFormatLegacy is the one value of Event.CredentialFormat.
 const CredentialFormatLegacy = "legacy"
@@ -164,6 +208,9 @@ const (
 	CredentialKindRun     = "run"
 	CredentialKindSystem  = "system"
 	CredentialKindSCIM    = "scim"
+	// CredentialKindMCP is an admin MCP session (ADR-0064 decision 4): the
+	// value of auth.CredentialKindMCP, so the two cannot drift.
+	CredentialKindMCP = string(auth.CredentialKindMCP)
 )
 
 // KnownCredentialKind reports whether kind is one of the credential_kind
@@ -171,7 +218,7 @@ const (
 func KnownCredentialKind(kind string) bool {
 	switch kind {
 	case CredentialKindSession, CredentialKindForm, CredentialKindSealed, CredentialKindToken,
-		CredentialKindNative, CredentialKindRun, CredentialKindSystem, CredentialKindSCIM:
+		CredentialKindNative, CredentialKindRun, CredentialKindSystem, CredentialKindSCIM, CredentialKindMCP:
 		return true
 	}
 	return false

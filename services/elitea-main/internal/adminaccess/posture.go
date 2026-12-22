@@ -401,16 +401,17 @@ ORDER BY role.name`, string(MarkerDeclared), ModeAdministration)
 	return finding, nil
 }
 
-// Personal access tokens with `inherit` administration access act with their
-// owner's whole administration set and end on the sunset date (decision 7).
-// An expired token is not counted.
+// A personal access token row that still says `inherit` (a replica of an older
+// release wrote it after shared 0396 ended them). The resolver reads it as
+// holding nothing; this check tells the administrator to look. An expired
+// token is not counted.
 func checkInheritTokens(ctx context.Context, s PostureSources) (PostureFinding, error) {
 	var count int
 	if err := s.DB.QueryRow(ctx, `
 SELECT count(*) FROM public.auth_core__token
 WHERE uuid IS NOT NULL AND admin_access = $1
   AND (expires IS NULL OR expires > ($2::timestamptz AT TIME ZONE 'UTC'))`,
-		TokenAccessInherit, s.now().UTC()).Scan(&count); err != nil {
+		"inherit", s.now().UTC()).Scan(&count); err != nil {
 		return PostureFinding{}, fmt.Errorf("count the inherit tokens: %w", err)
 	}
 	finding := PostureFinding{Pass: count == 0, Facts: PostureFacts{Count: count}}
@@ -418,22 +419,17 @@ WHERE uuid IS NOT NULL AND admin_access = $1
 		finding.Text = "No personal access token has inherit administration access."
 	} else {
 		finding.Text = counted(count, "personal access token has", "personal access tokens have") +
-			" inherit administration access: each acts with its owner's whole administration set. Give " +
+			" inherit administration access, which has ended: each holds no administration permission. Give " +
 			"each the scopes it needs, or none."
 	}
 	return finding, nil
 }
 
-// A custom role that holds a legacy permission (runtime.plugins or
-// configuration.governance, the registry's `legacy` flag). It is about the
+// A custom role that holds a retired legacy permission (LegacyNames; the
+// removal migration leaves none, so a hit means a restored backup). It is about the
 // permissions the role holds, not about its name.
 func checkCustomRoleLegacyPermission(ctx context.Context, s PostureSources) (PostureFinding, error) {
-	var legacy []string
-	for _, row := range Registry().Rows() {
-		if row.Legacy {
-			legacy = append(legacy, row.Name)
-		}
-	}
+	legacy := LegacyNames()
 	present, err := seedRecordPresent(ctx, s)
 	if err != nil {
 		return PostureFinding{}, err
@@ -620,7 +616,7 @@ WHERE token.uuid IS NOT NULL AND token.secret_hash IS NULL
 	}
 	finding.Text = counted(count, "personal access token uses", "personal access tokens use") +
 		" the legacy signed format. A new token uses the elitea_pat_ format, which stores only a hash " +
-		"of its secret. Replace the old ones, then set ELITEA_PAT_LEGACY_FORMAT=reject."
+		"of its secret. Replace the old ones: reject is now the default."
 	if platform > 0 {
 		finding.Text += " " + counted(platform, "of them was", "of them were") +
 			" written by an earlier release for the platform's own use. The platform no longer uses them: delete them."
@@ -667,6 +663,6 @@ func checkPlaintextProviderCredentials(ctx context.Context, s PostureSources) (P
 	}
 	text += "). Elitea Main moves a declared secret field into the project vault when it starts " +
 		"(ELITEA_SEAL_PLAINTEXT_CREDENTIALS_ON_START); a row that stays needs its value moved by hand. " +
-		"Setting ELITEA_GATEWAY_LITERAL_CREDENTIALS=reject refuses these rows."
+		"The LLM gateway refuses these rows by default (ELITEA_GATEWAY_LITERAL_CREDENTIALS=accept uses them as they are)."
 	return PostureFinding{Text: text, Facts: PostureFacts{Count: total}}, nil
 }

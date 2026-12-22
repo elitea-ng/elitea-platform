@@ -2,8 +2,8 @@
  * The token value cell: the display form the server sends, and a "Legacy format" badge on a token in the older
  * signed format (issue 2961).
  *
- * A deployment can refuse that format (`ELITEA_PAT_LEGACY_FORMAT=reject`), and a later release refuses it by
- * default. The badge tells the owner which keys to replace before then. A token from an older backend, which sends
+ * A deployment refuses that format by default (`ELITEA_PAT_LEGACY_FORMAT=reject`, the default since issue 4192) and
+ * can allow it again. The badge tells the owner which keys to replace. A token from an older backend, which sends
  * no `format`, shows no badge: nothing says what it is.
  */
 import Box from '@mui/material/Box';

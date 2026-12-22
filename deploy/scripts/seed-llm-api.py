@@ -39,11 +39,10 @@ prefix in the model name.
 AUTHENTICATION
 --------------
 A bearer PAT, exactly as a real operator's API client would send. `--token`
-takes one verbatim — the shape an operator gets by minting a token in the UI.
-Absent that, `--pat-uuid` + `--signing-key` re-sign an EXISTING active PAT row
-with the deployment's own `auth-pat-signing-key`, which is what
-deploy/scripts/chat-smoke.py already does. The claims are exactly
-{uuid, expires}, mirroring authsvc.SignBaselinePAT.
+takes one verbatim, in the `elitea_pat_<id>_<secret>` form: the shape an
+operator gets by creating a token in the UI. `standalone-stack.sh seed-llm`
+rebuilds the bearer of the token row `seed-runtime` seeded
+(deploy/scripts/lib/seed-pat.sh, issue 3523).
 
 The caller must hold `configurations.configuration.create` (and `.update`, for a
 re-seed) in the target project. The project `admin` and `editor` roles do; a
@@ -56,9 +55,6 @@ Exit codes: 0 all rows written and admitted, 1 anything else.
 from __future__ import annotations
 
 import argparse
-import base64
-import hashlib
-import hmac
 import json
 import ssl
 import sys
@@ -77,23 +73,6 @@ PAGE = 100
 
 class SeedError(RuntimeError):
     """A step did not do what it was asked to do."""
-
-
-def mint_pat(uuid: str, signing_key: bytes) -> str:
-    """Rebuild the current-baseline HS512 bearer for an EXISTING active PAT.
-
-    It creates nothing. `auth_core__token` must already hold an active row with
-    this uuid — the issuer re-signs, it does not mint (see the PAT block in
-    standalone-stack.sh `seed`).
-    """
-
-    def segment(raw: bytes) -> str:
-        return base64.urlsafe_b64encode(raw).rstrip(b"=").decode()
-
-    header = segment(json.dumps({"alg": "HS512", "typ": "JWT"}, separators=(",", ":")).encode())
-    payload = segment(json.dumps({"uuid": uuid, "expires": None}, separators=(",", ":")).encode())
-    signature = segment(hmac.new(signing_key, f"{header}.{payload}".encode(), hashlib.sha512).digest())
-    return f"{header}.{payload}.{signature}"
 
 
 class Client:
@@ -264,9 +243,7 @@ def main() -> int:
     parser.add_argument("--base-url", required=True)
     parser.add_argument("--ca", default=None)
     parser.add_argument("--project", required=True)
-    parser.add_argument("--token", default=None, help="A PAT, verbatim.")
-    parser.add_argument("--pat-uuid", default=None)
-    parser.add_argument("--signing-key", default=None)
+    parser.add_argument("--token", required=True, help="A PAT, verbatim.")
     parser.add_argument("--timeout", type=int, default=60)
     parser.add_argument("--wait-seconds", type=int, default=90)
 
@@ -283,16 +260,7 @@ def main() -> int:
     parser.add_argument("--public-embedding-pair", action="store_true")
     arguments = parser.parse_args()
 
-    if arguments.token:
-        token = arguments.token
-    elif arguments.pat_uuid and arguments.signing_key:
-        with open(arguments.signing_key, "rb") as handle:
-            token = mint_pat(arguments.pat_uuid, handle.read())
-    else:
-        print("ERROR: pass --token, or --pat-uuid together with --signing-key.", file=sys.stderr)
-        return 1
-
-    client = Client(arguments.base_url, token, arguments.ca, arguments.timeout)
+    client = Client(arguments.base_url, arguments.token, arguments.ca, arguments.timeout)
     seeder = Seeder(client, arguments.project)
     link = credential_link(arguments.credential_title)
 

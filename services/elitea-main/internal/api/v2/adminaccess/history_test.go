@@ -151,8 +151,8 @@ func TestTheAccessHistoryRouteHasARegistryEntryAndAMatrixRow(t *testing.T) {
 		t.Fatal(err)
 	}
 	// super_admin admin llm_manager project_administrator security_auditor
-	// emergency_access, elevated admin, elevated super_admin, class.
-	want := "allowed allowed refused refused allowed refused allowed allowed read " + route + " -"
+	// emergency_access, elevated admin, elevated super_admin, mcp, class.
+	want := "allowed allowed refused refused allowed refused allowed allowed allowed read " + route + " -"
 	for _, line := range strings.Split(string(matrix), "\n") {
 		if strings.HasSuffix(line, route+" -") {
 			if got := strings.Join(strings.Fields(line), " "); got != want {

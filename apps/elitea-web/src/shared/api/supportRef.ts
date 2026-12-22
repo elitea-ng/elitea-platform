@@ -29,7 +29,15 @@ const TRACE_ID = /^(?!0{32})[0-9a-f]{32}$/;
  * http.ts imports this module, so this one depends on nothing of http.ts (no
  * import cycle). It is structurally the same type.
  */
-type HttpStatusFailure = { kind: 'http'; status: number; url: string; body: unknown; supportRef?: string; traceId?: string };
+type HttpStatusFailure = { kind: 'http'; status: number; url: string; body: unknown; supportRef?: string; traceId?: string; retryAfterSeconds?: number };
+
+/** `Retry-After` of a 429, in whole seconds (the delta form only; a date is not read), or `undefined`. */
+function retryAfterSecondsOf(response: Response): number | undefined {
+  if (response.status !== 429) return undefined;
+  const raw = response.headers.get('retry-after')?.trim() ?? '';
+  const seconds = /^\d{1,6}$/.test(raw) ? Number(raw) : Number.NaN;
+  return Number.isSafeInteger(seconds) ? seconds : undefined;
+}
 
 /** A value that can be shown and copied as a reference, or `undefined`. */
 function safeRef(value: unknown): string | undefined {
@@ -71,6 +79,7 @@ export function httpFailure(response: Response, body: unknown): HttpStatusFailur
   const supportRef = safeRef(response.headers.get(SUPPORT_REF_HEADER)) ?? bodyRef(body);
   // A trace id is kept only beside a reference: it is never the id a person quotes alone.
   const traceId = supportRef !== undefined ? bodyTraceId(body) : undefined;
+  const retryAfterSeconds = retryAfterSecondsOf(response);
   if (supportRef !== undefined) {
     const ids: FailureIds = { ref: supportRef, traceId };
     last = { ...ids, at: Date.now() };
@@ -84,6 +93,7 @@ export function httpFailure(response: Response, body: unknown): HttpStatusFailur
     body,
     ...(supportRef !== undefined ? { supportRef } : {}),
     ...(traceId !== undefined ? { traceId } : {}),
+    ...(retryAfterSeconds !== undefined ? { retryAfterSeconds } : {}),
   };
 }
 

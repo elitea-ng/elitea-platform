@@ -447,7 +447,7 @@ func TestWriteElevationNoticesRefusesBadInput(t *testing.T) {
 	elevation := startElevation(t, pool, seededStart(t, pool))
 	for name, notice := range map[string]adminaccess.ElevationNotice{
 		"unknown kind":          {Kind: "other", Elevation: elevation, At: elevation.StartedAt},
-		"inherit is not one":    {Kind: adminaccess.NoticeInheritToken, Elevation: elevation, At: elevation.StartedAt},
+		"inherit is not one":    {Kind: "inherit_token", Elevation: elevation, At: elevation.StartedAt},
 		"no elevation":          {Kind: adminaccess.NoticeActivation, At: elevation.StartedAt},
 		"no time":               {Kind: adminaccess.NoticeActivation, Elevation: elevation},
 		"critical with no name": {Kind: adminaccess.NoticeCriticalChange, Elevation: elevation, At: elevation.StartedAt},
@@ -506,100 +506,22 @@ func TestTwoSendersDeliverEachRowOnce(t *testing.T) {
 	}
 }
 
-// The `inherit` token notice (R3.15b): queued once per owner and date, its
-// delivery stamps inherit_notice_delivered_at on each listed token; a failed
-// send stamps nothing and the retry stamps it.
-func TestInheritTokenNoticeStampsTheDelivery(t *testing.T) {
-	pool := newNoticeDatabase(t)
-	owner, email := seedRecipient(t, pool)
-	var tokens []adminaccess.NoticeToken
-	for _, name := range []string{"ci", "backup"} {
-		var id int64
-		if err := pool.QueryRow(t.Context(), `
-INSERT INTO public.auth_core__token (uuid, user_id, name, admin_access) VALUES ($1, $2, $3, 'inherit') RETURNING id`,
-			uuid.NewString(), owner, name).Scan(&id); err != nil {
-			t.Fatalf("seed a token: %v", err)
-		}
-		tokens = append(tokens, adminaccess.NoticeToken{ID: id, Name: name})
-	}
-	// The sender states the live sunset date (#2579 set it): the notice is
-	// delivered 20 days before it, so the 30 days end after it.
-	sunset, err := time.Parse(time.DateOnly, adminaccess.InheritEndsOn())
-	if err != nil {
-		t.Fatalf("the sunset date %q: %v", adminaccess.InheritEndsOn(), err)
-	}
-	at := sunset.AddDate(0, 0, -20).Add(9 * time.Hour)
-	candidate := adminaccess.InheritTokenOwner{UserID: owner, Email: email, Tokens: tokens}
-	for i, want := range []bool{true, false} {
-		queued, err := adminaccess.QueueInheritTokenNotice(t.Context(), pool, candidate, adminaccess.InheritEndsOn(), at)
-		if err != nil || queued != want {
-			t.Fatalf("queue %d = %v, %v; want %v", i, queued, err, want)
-		}
-	}
-	delivered := func() []*time.Time {
-		t.Helper()
-		var out []*time.Time
-		for _, token := range tokens {
-			var at *time.Time
-			err := pool.QueryRow(t.Context(), `
-SELECT inherit_notice_delivered_at FROM elitea_identity.token_lifecycle WHERE token_id = $1`, token.ID).Scan(&at)
-			if err != nil && !errors.Is(err, pgx.ErrNoRows) {
-				t.Fatal(err)
-			}
-			out = append(out, at)
-		}
-		return out
-	}
-	clock := at
-	mailer := &noticeMailer{failing: true}
-	sender := newNoticeSender(t, pool, mailer, func() time.Time { return clock })
-	if result := sendPass(t, sender); result.Failed != 1 {
-		t.Fatalf("failing pass = %+v", result)
-	}
-	for _, stamp := range delivered() {
-		if stamp != nil {
-			t.Fatalf("a failed send stamped %v", stamp)
-		}
-	}
-	mailer.fail(false)
-	clock = at.Add(adminaccess.NoticeRetryDelay(1) + time.Second)
-	if result := sendPass(t, sender); result.Sent != 1 {
-		t.Fatalf("retry pass = %+v", result)
-	}
-	for _, stamp := range delivered() {
-		if stamp == nil || !stamp.Equal(clock) {
-			t.Fatalf("delivery stamp = %v, want %v", stamp, clock)
-		}
-	}
-	notice := mailer.sent[0]
-	// Delivered 20 days before the sunset date: 30 days later is after it.
-	wantEnds := clock.Add(adminaccess.InheritNoticePeriod).Format(time.DateOnly)
-	if wantEnds <= adminaccess.InheritEndsOn() {
-		t.Fatalf("the delivery %v ends %s, not after the sunset date", clock, wantEnds)
-	}
-	if notice.Kind != adminaccess.NoticeInheritToken || notice.EndsOn != wantEnds || len(notice.Tokens) != 2 ||
-		notice.RecipientEmail != email {
-		t.Fatalf("notice = %+v", notice)
-	}
-}
-
 // A mailer that is configured but refusing ends the pass after three failed
 // sends in a row: the rest are not claimed (no attempt counted), so one pass
 // never waits out a whole batch of SMTP timeouts.
 func TestUnreachableMailerEndsThePassEarly(t *testing.T) {
 	pool := newNoticeDatabase(t)
-	at := time.Date(2027, 1, 10, 9, 0, 0, 0, time.UTC)
 	for range 5 {
-		owner, email := seedRecipient(t, pool)
-		candidate := adminaccess.InheritTokenOwner{UserID: owner, Email: email,
-			Tokens: []adminaccess.NoticeToken{{ID: owner*100 + 1, Name: "ci"}}}
-		if queued, err := adminaccess.QueueInheritTokenNotice(t.Context(), pool, candidate, "2027-01-31", at); err != nil || !queued {
-			t.Fatalf("queue = %v, %v", queued, err)
-		}
+		seedRecipient(t, pool, adminaccess.RoleAdmin)
 	}
-	sender := newNoticeSender(t, pool, &noticeMailer{failing: true}, func() time.Time { return at })
-	if result := sendPass(t, sender); result.Failed != 3 || result.Sent != 0 || result.Pending != 5 {
-		t.Fatalf("pass against a refusing mailer = %+v, want 3 failed, 5 pending", result)
+	start := seededStart(t, pool)
+	_, written := startWithNotices(t, pool, start)
+	if written < 5 {
+		t.Fatalf("premise: %d notices written, want at least 5", written)
+	}
+	sender := newNoticeSender(t, pool, &noticeMailer{failing: true}, func() time.Time { return start.At })
+	if result := sendPass(t, sender); result.Failed != 3 || result.Sent != 0 || result.Pending != written {
+		t.Fatalf("pass against a refusing mailer = %+v, want 3 failed, %d pending", result, written)
 	}
 	untouched := 0
 	for _, row := range noticeRows(t, pool) {
@@ -607,7 +529,7 @@ func TestUnreachableMailerEndsThePassEarly(t *testing.T) {
 			untouched++
 		}
 	}
-	if untouched != 2 {
-		t.Fatalf("%d rows were left unclaimed, want 2", untouched)
+	if untouched != written-3 {
+		t.Fatalf("%d rows were left unclaimed, want %d", untouched, written-3)
 	}
 }

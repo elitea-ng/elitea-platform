@@ -1,8 +1,21 @@
 import { screen, within } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { remToPx, renderWithTheme, spacingStep as step } from '../lib/testTheme';
 import { FormFields, FormFieldset, FormSection } from '.';
+
+/** Runs a render with a fresh copy of the module (it reports each mistake once) and returns what it reported. */
+async function reportsOf(render: (fresh: typeof import('.')) => void): Promise<string[]> {
+  vi.resetModules();
+  const fresh = await import('.');
+  const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+  try {
+    render(fresh);
+    return error.mock.calls.map(([message]) => String(message)).filter((message) => message.startsWith('Form'));
+  } finally {
+    error.mockRestore();
+  }
+}
 
 describe('FormSection', () => {
   it('renders a section named by its heading', () => {
@@ -36,16 +49,43 @@ describe('FormSection', () => {
     expect(screen.getByRole('heading', { name: 'Run caps', level })).toBeInTheDocument();
   });
 
-  it('has no default heading level for typed callers, and still draws a heading for one that gives none', () => {
-    renderWithTheme(
-      // @ts-expect-error -- `headingLevel` is required, so a section under a tab cannot silently take the tab's level.
-      <FormSection title="Run caps">
-        <span />
-      </FormSection>,
-    );
+  it('has no default heading level for typed callers, and reports and still draws a heading for one that gives none', async () => {
+    const reports = await reportsOf(({ FormSection: Fresh }) => {
+      renderWithTheme(
+        <>
+          {/* @ts-expect-error -- `headingLevel` is required, so a section under a tab cannot silently take the tab's level. */}
+          <Fresh title="Run caps">
+            <span />
+          </Fresh>
+          {/* @ts-expect-error -- only 2, 3 and 4 are levels of a section. */}
+          <Fresh title="Memory" headingLevel={5}>
+            <span />
+          </Fresh>
+        </>,
+      );
+    });
+    expect(reports).toEqual(['FormSection: give it a headingLevel of 2, 3 or 4; without one it takes 2.']);
     // A JavaScript caller or a cast: the section keeps a heading for its name, not a bare text element.
     expect(screen.getByRole('region', { name: 'Run caps' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Run caps', level: 2 })).toBeInTheDocument();
+  });
+
+  it.each([null, undefined, false, ''])('draws no empty heading for the title %j, and reports it', async (title) => {
+    const reports = await reportsOf(({ FormSection: Fresh }) => {
+      renderWithTheme(
+        <Fresh
+          title={title}
+          headingLevel={3}
+          data-testid="section"
+        >
+          <span />
+        </Fresh>,
+      );
+    });
+    expect(reports).toEqual(['FormSection: give it a title; without one the section has no heading and no name.']);
+    expect(screen.queryByRole('heading')).toBeNull();
+    expect(screen.getByTestId('section').children).toHaveLength(1);
+    expect(screen.getByTestId('section')).not.toHaveAttribute('aria-labelledby');
   });
 
   it('gives each section its own heading id', () => {
@@ -138,8 +178,10 @@ describe('FormSection', () => {
       </FormSection>,
     );
     const style = getComputedStyle(screen.getByTestId('section'));
-    // jsdom 30 reports an unset margin as '0'; a margin the section wrote would read as a step or a length.
-    expect([style.marginTop, style.marginRight, style.marginBottom, style.marginLeft]).toEqual(['0', '0', '0', '0']);
+    // jsdom versions report an unset margin as '', '0' or '0px'; a margin the section wrote would read as a step or a length.
+    for (const margin of [style.marginTop, style.marginRight, style.marginBottom, style.marginLeft]) {
+      expect(margin).toMatch(/^(0|0px)?$/);
+    }
   });
 });
 
@@ -194,5 +236,20 @@ describe('FormFieldset', () => {
     expect(legend.marginBottom).toBe(step(1));
     expect(legend.paddingLeft).toBe('0px');
     expect(legend.paddingRight).toBe('0px');
+  });
+
+  it.each([null, undefined, false, ''])('draws no empty legend for %j, and reports it', async (legend) => {
+    const reports = await reportsOf(({ FormFieldset: Fresh }) => {
+      renderWithTheme(
+        <Fresh
+          legend={legend}
+          data-testid="group"
+        >
+          <input aria-label="From" />
+        </Fresh>,
+      );
+    });
+    expect(reports).toEqual(['FormFieldset: give it a legend; without one the group has no name.']);
+    expect(screen.getByTestId('group').querySelector('legend')).toBeNull();
   });
 });

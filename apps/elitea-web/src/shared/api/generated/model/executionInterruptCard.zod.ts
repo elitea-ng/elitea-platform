@@ -104,7 +104,13 @@ export const ExecutionInterruptCard = zod
       .min(1)
       .max(executionInterruptCardInterruptIdMax)
       .describe("Printable ASCII, 1 to 512 characters."),
-    kind: zod.enum(["tool_guard", "hitl_node", "ask_user", "delegated_auth"]),
+    kind: zod.enum([
+      "tool_guard",
+      "hitl_node",
+      "ask_user",
+      "delegated_auth",
+      "external_condition",
+    ]),
     available_actions: zod
       .array(
         zod.enum([
@@ -182,7 +188,7 @@ export const ExecutionInterruptCard = zod
       ),
   })
   .describe(
-    "One per-interrupt card, served exactly as stored. Mirrors elitea.pipeline.fanout-interrupt-card.v1 (libs/jsonschema/runtime/v1/fanout-interrupt-card.schema.json), which also owns the cross-field rules this schema cannot express: the hierarchy is null/null/[] or name/call_id/one or more tiers, a card with fanout_v1 has a tier whose sibling_ordinal equals its ordinal, and available_actions and display.guardrail_type match kind.",
+    "One per-interrupt card, served exactly as stored. Mirrors elitea.pipeline.fanout-interrupt-card.v1 (libs/jsonschema/runtime/v1/fanout-interrupt-card.schema.json), which also owns the cross-field rules this schema cannot express: the hierarchy is null/null/[] or name/call_id/one or more tiers, a card with fanout_v1 has a tier whose sibling_ordinal equals its ordinal, and available_actions and display.guardrail_type match kind. Kind external_condition (ADR-0045 Amendment 1) is a run waiting for CI: Main decides it when the condition holds or the wait times out, its only action is continue, and the decision route refuses it with 409 interrupt_action_not_allowed. A client that does not know a kind shows the card as a plain waiting card.",
   );
 
 export type ExecutionInterruptCard = zod.input<typeof ExecutionInterruptCard>;

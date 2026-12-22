@@ -10,12 +10,15 @@
 import { readGoalCheck, readRunBrief, type GoalCheckView, type RunBriefView } from '@/entities/run-brief';
 import { projectInstructionsOf, ranInFullAuto, ranOutsideSandbox, type ProjectInstructionsRecord } from '@/shared/lib/localWork';
 
+import { readExternalWaitResumes, type ExternalWaitResume } from './externalWaitResume';
 import type { ChatMessage } from './convertMessagesToChatHistory.types';
 
 export interface UnattendedMarks {
   readonly continuedAutomatically?: true;
   readonly continuationIndex?: number;
   readonly stepLimitReached?: true;
+  /** `meta.external_wait_resumes` (ADR-0045 Amendment 1): how each "wait for CI" of the response ended, in order. */
+  readonly externalWaitResumes?: readonly ExternalWaitResume[];
   readonly runBrief?: RunBriefView;
   readonly goalCheck?: GoalCheckView;
   /** `meta.local_work.ran_outside_sandbox` (ADR-0061 decision 5): a Local work turn ran a command outside the sandbox. */
@@ -35,10 +38,12 @@ export function unattendedMarksOf(meta: unknown): UnattendedMarks {
   const runBrief = readRunBrief(meta['run_brief']);
   const goalCheck = readGoalCheck(meta['goal_check']);
   const projectInstructions = projectInstructionsOf(meta);
+  const externalWaitResumes = readExternalWaitResumes(meta['external_wait_resumes']);
   return {
     ...(meta['continued_automatically'] === true ? { continuedAutomatically: true } : {}),
     ...(meta['continued_automatically'] === true && typeof index === 'number' && Number.isInteger(index) && index > 0 ? { continuationIndex: index } : {}),
     ...(meta['step_limit_reached'] === true ? { stepLimitReached: true } : {}),
+    ...(externalWaitResumes.length === 0 ? {} : { externalWaitResumes }),
     ...(runBrief === undefined ? {} : { runBrief }),
     ...(goalCheck === undefined ? {} : { goalCheck }),
     ...(ranOutsideSandbox(meta) ? { ranOutsideSandbox: true } : {}),

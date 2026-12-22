@@ -63,12 +63,19 @@ import (
 // it for.
 const usageReadTimeout = 20 * time.Second
 
-// maxUsageRows caps each breakdown. These are "who accounts for the spend"
-// tables, read top-down; the long tail is not what an operator came for, and an
-// unbounded GROUP BY over projects or members is unbounded by TRAFFIC. Each
-// section reports its own `truncated` so a capped list is never a silently short
-// one.
-const maxUsageRows = 25
+// Each breakdown is paged on its own: ?models_limit=&models_offset=,
+// ?projects_limit=&projects_offset= and ?members_limit=&members_offset=. These
+// are "who accounts for the spend" tables, read top-down, so a request that
+// names nothing gets the top defaultUsageRows exactly as before; an unbounded
+// GROUP BY over projects or members is unbounded by TRAFFIC, so no request may
+// ask for more than maxUsageRows at once. Each section reports its own total
+// (`models_total`, `projects_total`, `members_total`: the number of rows the
+// whole breakdown has) and its own `truncated`, so a capped list is never a
+// silently short one.
+const (
+	defaultUsageRows = 25
+	maxUsageRows     = 200
+)
 
 // UsageTotals is the window's whole.
 type UsageTotals struct {
@@ -184,8 +191,8 @@ const usageModelsSQL = `
 	  FROM gateway.llm_usage_events
 	 WHERE occurred_at >= now() - $1::interval
 	 GROUP BY provider, model, operation, unit
-	 ORDER BY 7 DESC, 3 DESC
-	 LIMIT $2`
+	 ORDER BY 7 DESC, 3 DESC, provider, model, operation, unit NULLS FIRST
+	 LIMIT $2 OFFSET $3`
 
 // usageProjectsSQL — spend by project, with the project's name.
 //
@@ -205,8 +212,8 @@ const usageProjectsSQL = `
 	  LEFT JOIN centry.project p ON p.id = e.project_id
 	 WHERE e.occurred_at >= now() - $1::interval
 	 GROUP BY e.project_id, p.name
-	 ORDER BY 7 DESC
-	 LIMIT $2`
+	 ORDER BY 7 DESC, e.project_id
+	 LIMIT $2 OFFSET $3`
 
 // usageMembersSQL — spend by member, with the member's name or email.
 //
@@ -229,8 +236,28 @@ const usageMembersSQL = `
 	 WHERE e.occurred_at >= now() - $1::interval
 	   AND e.user_id IS NOT NULL
 	 GROUP BY e.user_id, u.name, u.email
-	 ORDER BY 7 DESC
-	 LIMIT $2`
+	 ORDER BY 7 DESC, e.user_id
+	 LIMIT $2 OFFSET $3`
+
+// The row counts of the three breakdowns: how many rows each has IN TOTAL, so a
+// pager can say "26-50 of 311". They group exactly as the statements above do.
+const (
+	usageModelsCountSQL = `
+	SELECT count(*) FROM (
+	  SELECT 1 FROM gateway.llm_usage_events
+	   WHERE occurred_at >= now() - $1::interval
+	   GROUP BY provider, model, operation, unit) g`
+	usageProjectsCountSQL = `
+	SELECT count(*) FROM (
+	  SELECT 1 FROM gateway.llm_usage_events
+	   WHERE occurred_at >= now() - $1::interval
+	   GROUP BY project_id) g`
+	usageMembersCountSQL = `
+	SELECT count(*) FROM (
+	  SELECT 1 FROM gateway.llm_usage_events
+	   WHERE occurred_at >= now() - $1::interval AND user_id IS NOT NULL
+	   GROUP BY user_id) g`
+)
 
 // Usage serves GET /gateway/usage.
 func (h *LLMProxyHandler) Usage(w http.ResponseWriter, r *http.Request) {
@@ -266,20 +293,35 @@ func (h *LLMProxyHandler) Usage(w http.ResponseWriter, r *http.Request) {
 	body["daily"] = daily
 	attachUsageError(body, "daily_error", dailyErr)
 
+	query := r.URL.Query()
 	for _, section := range []struct {
 		key      string
 		errorKey string
 		query    string
+		count    string
 		scan     usageScanner
 	}{
-		{"models", "models_error", usageModelsSQL, scanUsageModel},
-		{"projects", "projects_error", usageProjectsSQL, scanUsageProject},
-		{"members", "members_error", usageMembersSQL, scanUsageMember},
+		{"models", "models_error", usageModelsSQL, usageModelsCountSQL, scanUsageModel},
+		{"projects", "projects_error", usageProjectsSQL, usageProjectsCountSQL, scanUsageProject},
+		{"members", "members_error", usageMembersSQL, usageMembersCountSQL, scanUsageMember},
 	} {
-		slices, sliceErr := h.queryUsageSlices(ctx, section.query, pgInterval, section.scan)
+		page := parsePage(query, section.key+"_limit", section.key+"_offset", defaultUsageRows, maxUsageRows)
+		slices, sliceErr := h.queryUsageSlices(ctx, section.query, pgInterval, page, section.scan)
 		body[section.key] = slices
-		body[section.key+"_truncated"] = len(slices) >= maxUsageRows
 		attachUsageError(body, section.errorKey, sliceErr)
+		var total int
+		if sliceErr == nil {
+			// A count that fails leaves the total out rather than guessing: a
+			// wrong total would draw a pager that walks off the end.
+			if countErr := h.db.QueryRow(ctx, section.count, pgInterval).Scan(&total); countErr != nil {
+				attachUsageError(body, section.errorKey, fmt.Errorf("count the usage breakdown: %w", countErr))
+				total = page.offset + len(slices)
+			}
+		}
+		body[section.key+"_total"] = total
+		body[section.key+"_limit"] = page.limit
+		body[section.key+"_offset"] = page.offset
+		body[section.key+"_truncated"] = page.truncated(len(slices), total)
 	}
 
 	writeJSON(w, http.StatusOK, body)
@@ -366,10 +408,10 @@ func (h *LLMProxyHandler) queryUsageDaily(ctx context.Context, pgInterval string
 // queryUsageSlices runs one breakdown. The three differ only in their statement
 // and how a row becomes a label, so they share everything else.
 func (h *LLMProxyHandler) queryUsageSlices(
-	ctx context.Context, query, pgInterval string, scan usageScanner,
+	ctx context.Context, query, pgInterval string, page pageRequest, scan usageScanner,
 ) ([]UsageSlice, error) {
 	slices := make([]UsageSlice, 0)
-	rows, err := h.db.Query(ctx, query, pgInterval, maxUsageRows)
+	rows, err := h.db.Query(ctx, query, pgInterval, page.limit, page.offset)
 	if err != nil {
 		return slices, fmt.Errorf("read the usage breakdown: %w", err)
 	}

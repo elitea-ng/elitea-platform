@@ -447,6 +447,10 @@ pub(crate) struct OrdinaryRuntimeBindings {
     /// Cloud sub-agent host + interactive pause receiver when sub-agents are bound.
     subagent_host: Option<Arc<super::subagents::WorkerSubAgents>>,
     subagent_pause_rx: Option<Arc<super::subagents::SubAgentPauseReceiver>>,
+    /// ADR-0045 Amendment 1: the run's wait state when its GitHub toolkits
+    /// offer `wait_for_ci`. Only a cloud chat root has one; an admitted wait
+    /// ends the run paused (`external_wait::ExternalWaitPauseAgent`).
+    external_waits: Option<Arc<elitea_agent_runtime::toolkits::ExternalWaitState>>,
 }
 
 impl OrdinaryRuntimeBindings {
@@ -476,7 +480,18 @@ impl OrdinaryRuntimeBindings {
             orchestrator_preamble: None,
             subagent_host: None,
             subagent_pause_rx: None,
+            external_waits: None,
         }
+    }
+
+    /// The run's wait state, when its toolkits offer `wait_for_ci`.
+    #[must_use]
+    pub(crate) fn with_external_waits(
+        mut self,
+        waits: Option<Arc<elitea_agent_runtime::toolkits::ExternalWaitState>>,
+    ) -> Self {
+        self.external_waits = waits;
+        self
     }
 
     /// Refresh the Runner's view from this durable session by ordinal (FU-287).
@@ -1461,6 +1476,12 @@ impl AuthorizedNativeCommandBinding {
         )
         .map_err(|_| invalid_input())?;
         Ok(Self::new(command, agent, approval, content)
+            // A `condition_resume` continues the parked run's counters
+            // (ADR-0045 Amendment 1, A1.2); every other run starts at zero.
+            .with_run_caps(crate::protocol::run_caps::meter_for_execution(
+                command,
+                request.payload.run_caps_carried,
+            ))
             .with_unattended_grant(verified.unattended_grant().cloned())
             .with_orchestrator_config(verified.orchestrator_config().cloned().map(Arc::new))
             .with_root_budget(
@@ -1498,6 +1519,15 @@ impl AuthorizedNativeCommandBinding {
             pipeline_trace_v1: false,
             pipeline_state_writers_v1: false,
         }
+    }
+
+    /// This binding with the run's meter replaced (see `from_verified`).
+    #[must_use]
+    fn with_run_caps(
+        self,
+        run_caps: std::sync::Arc<elitea_agent_runtime::run_caps::RunCapsMeter>,
+    ) -> Self {
+        Self { run_caps, ..self }
     }
 
     /// Record whether Main advertised `runtime.pipeline_trace.v1`.
@@ -5201,6 +5231,7 @@ fn build_runtime_agent(
         orchestrator_preamble,
         subagent_host: _,
         subagent_pause_rx,
+        external_waits,
     } = runtime;
     let mut delegated_authorization = delegated_authorization;
     let (model, toolsets) = crate::toolkits::bind_authorization_model_tools(
@@ -5249,6 +5280,9 @@ fn build_runtime_agent(
         Arc::new(PipelineNodeEventStreamingAgent::new(agent, events))
     });
     let agent = instruction_plan.wrap(agent);
+    // An admitted `wait_for_ci` ends the run paused, after the turn's other
+    // calls (ADR-0045 Amendment 1).
+    let agent = super::external_wait::external_wait_pause_agent(agent, external_waits);
     let agent = delegated_authorization_agent(agent, delegated_authorization.clone(), egress);
     let agent = orchestrator_pause_guard_agent(
         clarifying_question_agent(agent, internal_tools),
@@ -5403,6 +5437,7 @@ async fn prepare_direct_resume(
         orchestrator_preamble,
         subagent_host,
         subagent_pause_rx,
+        external_waits,
     } = runtime;
     let events = stored.events().all();
     let resolved = match start {
@@ -5449,6 +5484,10 @@ async fn prepare_direct_resume(
                 (*decision)
                     .into_clarifying_question_replay()
                     .map_err(|error| direct_hitl_error(&error))?
+            } else if decision.is_external_condition() {
+                (*decision)
+                    .into_external_condition_replay()
+                    .map_err(|error| direct_hitl_error(&error))?
             } else {
                 (*decision)
                     .into_direct_replay(&sensitive_tools)
@@ -5478,14 +5517,16 @@ async fn prepare_direct_resume(
                 &application_tools,
                 coordinator,
                 model,
+                journal,
+                ROOT_AGENT_NAME,
             )
             .await?;
-            let (replay_model, user_content, run_config) = prepared.into_parts();
+            let (replay_model, user_content, run_config, parallel) = prepared.into_parts();
             (
                 replay_model,
                 DirectHitlRunInput::from_parts(user_content, run_config),
                 toolsets,
-                true,
+                parallel,
             )
         }
         ResolvedDirectHitlStart::Nested(decisions) => {
@@ -5496,15 +5537,18 @@ async fn prepare_direct_resume(
                 &application_tools,
                 coordinator,
                 model,
-                journal.owner(),
+                journal,
+                ROOT_AGENT_NAME,
             )
             .await?;
-            let (replay_model, user_content, run_config) = prepared.into_parts();
+            // C0 (#4112): a mixed root resumes one call at a time, as its
+            // first turn ran, so its held calls run after the child.
+            let (replay_model, user_content, run_config, parallel) = prepared.into_parts();
             (
                 replay_model,
                 DirectHitlRunInput::from_parts(user_content, run_config),
                 toolsets,
-                true,
+                parallel,
             )
         }
         ResolvedDirectHitlStart::SubAgent(sub) => {
@@ -5623,7 +5667,8 @@ async fn prepare_direct_resume(
         .with_steering(steering)
         .with_egress(egress)
         .with_orchestrator_preamble(orchestrator_preamble)
-        .with_existing_subagent_runtime(subagent_host, subagent_pause_rx),
+        .with_existing_subagent_runtime(subagent_host, subagent_pause_rx)
+        .with_external_waits(external_waits),
         parallel_applications,
     })
 }
@@ -5686,13 +5731,15 @@ where
         })
         .await
         .map_err(session_store_failure("session_get"))?;
-    let prepared = prepare_direct_resume(
+    // Boxed (C0 #4112): the nested resume's held-call plan keeps the caller's
+    // future small.
+    let prepared = Box::pin(prepare_direct_resume(
         model.provider_model(),
         stored.as_ref(),
         runtime,
         start,
         &journal,
-    )
+    ))
     .await?;
     // Every model step and the root run stop after a failed dispatch record.
     let (agent, mut projector) = build_runtime_agent(
