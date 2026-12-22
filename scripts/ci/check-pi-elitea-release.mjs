@@ -10,7 +10,9 @@
 //   * CHANGELOG.md exists, is listed in `files` (it ships in the tarball), and
 //     its newest entry (the first `## <version> - <date>` heading) is for that version.
 // With `--base <ref>` (a pull request: the base branch) it also checks that
-//   * a change to the extension (any file but package-lock.json, or a
+//   * a change to the extension or to the shared client core it ships
+//     (libs/ts/elitea-client-core/src, copied into the package at pack time;
+//     any file but package-lock.json, or a
 //     package.json change outside `version` and `devDependencies`) raises the
 //     version above the base branch's;
 //   * a changed version has a whats-new.json entry dated like its changelog
@@ -26,6 +28,9 @@ import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
+
+/** The shared client core the package ships (its src is copied into the tarball by `prepack`). */
+export const CORE_DIR = "libs/ts/elitea-client-core/src";
 
 const SEMVER = /^(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?$/;
 
@@ -136,10 +141,11 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
     let base;
     if (baseRef) {
       const baseText = git("show", `${baseRef}:${dir}/package.json`);
-      const changedFiles = git("diff", "--name-only", baseRef, "HEAD", "--", dir)
-        .split("\n")
-        .filter(Boolean)
-        .map((f) => f.slice(dir.length + 1));
+      const changedFiles = [
+        ...git("diff", "--name-only", baseRef, "HEAD", "--", dir).split("\n").filter(Boolean).map((f) => f.slice(dir.length + 1)),
+        // What the core ships in is the extension's change: it needs the bump too.
+        ...git("diff", "--name-only", baseRef, "HEAD", "--", CORE_DIR).split("\n").filter(Boolean).map((f) => `core:${f.slice(CORE_DIR.length + 1)}`),
+      ];
       base = { pkg: parseJson(baseText, `${baseRef}:${dir}/package.json`), changedFiles };
     }
     const errors = checkRelease({

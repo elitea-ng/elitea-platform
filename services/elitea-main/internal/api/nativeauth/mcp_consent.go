@@ -187,6 +187,11 @@ func (h *Handler) resourceConsent(
 	case errors.Is(err, domain.ErrResourceDisabled):
 		h.faultPage(w, r, http.StatusForbidden, faults.NativeAuthResourceDisabled)
 		return client, stop, false
+	case errors.Is(err, domain.ErrInvalidTarget):
+		// A project the person does not belong to reads as one that does not
+		// exist (ADR-0064 A2.1).
+		h.faultPage(w, r, http.StatusBadRequest, faults.NativeAuthInvalidTarget)
+		return client, stop, false
 	case errors.Is(err, domain.ErrElevationActive):
 		h.refuseConsent(w, r, authorization, userID, ConsentReasonElevationActive, faults.AdminMcpElevationActive)
 		return client, stop, false

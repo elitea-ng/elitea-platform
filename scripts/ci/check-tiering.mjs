@@ -122,6 +122,7 @@ export const DESKTOP_PACKAGE_PATHS = [
   "brand/**",
   "scripts/brand/**",
   "scripts/ci/brand-output-scan.mjs",
+  "scripts/ci/apt-install.mjs",
 ];
 const PR_ONLY = "${{ github.event_name == 'pull_request' }}";
 // A heavy job's own if must not lean on the implicit success(): that is false when ANY
