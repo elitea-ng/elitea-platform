@@ -72,6 +72,12 @@ export const NativeTokenRequest = zod
       .describe(
         "The client's version, recorded on the device (refresh_token grant).",
       ),
+    resource: zod
+      .string()
+      .optional()
+      .describe(
+        "RFC 8707. Required from a client of the kind `mcp`, on both grants: the exact audience the person approved. A client of the kind `app` must not send it. Either mistake is invalid_target.",
+      ),
   })
   .describe(
     "The token request form. NOTE(W2): internal/api/nativeauth/token.go:40 (`tokenParameters`).",

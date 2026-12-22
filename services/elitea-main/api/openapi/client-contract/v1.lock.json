@@ -1,5 +1,5 @@
 {
-  "client_contract": "1.144",
+  "client_contract": "1.145",
   "operations": {
     "DELETE /auth/native/devices/{device_id}": {
       "operation_id": "revokeNativeDevice",
@@ -73,6 +73,9 @@
                 "error"
               ],
               "properties": {
+                "code": {
+                  "type": "string"
+                },
                 "error": {
                   "type": "string"
                 },
@@ -5422,13 +5425,11 @@
           }
         },
         "query:device_name": {
-          "required": true,
           "schema": {
             "type": "string"
           }
         },
         "query:platform": {
-          "required": true,
           "schema": {
             "type": "string"
           }
@@ -5439,8 +5440,18 @@
             "type": "string"
           }
         },
+        "query:resource": {
+          "schema": {
+            "type": "string"
+          }
+        },
         "query:response_type": {
           "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        "query:scope": {
           "schema": {
             "type": "string"
           }
@@ -5475,6 +5486,9 @@
                 "error"
               ],
               "properties": {
+                "code": {
+                  "type": "string"
+                },
                 "error": {
                   "type": "string"
                 },
@@ -5635,6 +5649,9 @@
                 "error"
               ],
               "properties": {
+                "code": {
+                  "type": "string"
+                },
                 "error": {
                   "type": "string"
                 },
@@ -5769,6 +5786,9 @@
                 "error"
               ],
               "properties": {
+                "code": {
+                  "type": "string"
+                },
                 "error": {
                   "type": "string"
                 },
@@ -5787,6 +5807,9 @@
                 "error"
               ],
               "properties": {
+                "code": {
+                  "type": "string"
+                },
                 "error": {
                   "type": "string"
                 },
@@ -30277,6 +30300,9 @@
                 "error"
               ],
               "properties": {
+                "code": {
+                  "type": "string"
+                },
                 "error": {
                   "type": "string"
                 },
@@ -30295,6 +30321,9 @@
                 "error"
               ],
               "properties": {
+                "code": {
+                  "type": "string"
+                },
                 "error": {
                   "type": "string"
                 },
@@ -30313,6 +30342,9 @@
                 "error"
               ],
               "properties": {
+                "code": {
+                  "type": "string"
+                },
                 "error": {
                   "type": "string"
                 },
@@ -30331,6 +30363,9 @@
                 "error"
               ],
               "properties": {
+                "code": {
+                  "type": "string"
+                },
                 "error": {
                   "type": "string"
                 },
@@ -30349,6 +30384,9 @@
                 "error"
               ],
               "properties": {
+                "code": {
+                  "type": "string"
+                },
                 "error": {
                   "type": "string"
                 },
@@ -30399,6 +30437,9 @@
                 "type": "string"
               },
               "refresh_token": {
+                "type": "string"
+              },
+              "resource": {
                 "type": "string"
               }
             }
@@ -30659,6 +30700,9 @@
                   "type": "integer",
                   "format": "int64"
                 },
+                "scope": {
+                  "type": "string"
+                },
                 "token_type": {
                   "type": "string"
                 }
@@ -30674,6 +30718,9 @@
                 "error"
               ],
               "properties": {
+                "code": {
+                  "type": "string"
+                },
                 "error": {
                   "type": "string"
                 },
@@ -30694,6 +30741,9 @@
                     "error"
                   ],
                   "properties": {
+                    "code": {
+                      "type": "string"
+                    },
                     "error": {
                       "type": "string"
                     },
@@ -30720,6 +30770,27 @@
             }
           }
         },
+        "403": {
+          "content": {
+            "application/json": {
+              "type": "object",
+              "required": [
+                "error"
+              ],
+              "properties": {
+                "code": {
+                  "type": "string"
+                },
+                "error": {
+                  "type": "string"
+                },
+                "error_description": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
         "404": {
           "content": {
             "application/json": {
@@ -30728,6 +30799,9 @@
                 "error"
               ],
               "properties": {
+                "code": {
+                  "type": "string"
+                },
                 "error": {
                   "type": "string"
                 },
@@ -30773,6 +30847,9 @@
                 "error"
               ],
               "properties": {
+                "code": {
+                  "type": "string"
+                },
                 "error": {
                   "type": "string"
                 },
@@ -30796,6 +30873,9 @@
                 "error"
               ],
               "properties": {
+                "code": {
+                  "type": "string"
+                },
                 "error": {
                   "type": "string"
                 },
@@ -52131,6 +52211,9 @@
                 "error"
               ],
               "properties": {
+                "code": {
+                  "type": "string"
+                },
                 "error": {
                   "type": "string"
                 },
@@ -52176,6 +52259,9 @@
                 "error"
               ],
               "properties": {
+                "code": {
+                  "type": "string"
+                },
                 "error": {
                   "type": "string"
                 },
@@ -52194,6 +52280,9 @@
                 "error"
               ],
               "properties": {
+                "code": {
+                  "type": "string"
+                },
                 "error": {
                   "type": "string"
                 },

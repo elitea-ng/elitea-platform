@@ -535,3 +535,44 @@ h1 {
   font-size: 0.875rem;
   text-align: center;
 }
+
+/* The permissions of an MCP client on the same page (ADR-0064 M0.3). */
+.consent-scopes {
+  margin: 0 0 12px;
+  padding: 8px 12px 12px;
+  border: 1px solid var(--control-border);
+  border-radius: var(--radius-md, 10px);
+}
+
+.consent-scopes legend {
+  padding: 0 4px;
+  color: var(--text);
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.consent-scope {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  margin-top: 6px;
+  color: var(--text);
+  font-size: 0.875rem;
+  line-height: 1.5;
+}
+
+.consent-scope input {
+  width: 16px;
+  height: 16px;
+  margin: 2px 0 0;
+  accent-color: var(--signal);
+}
+
+.consent-scope input:focus-visible {
+  outline: 2px solid var(--signal);
+  outline-offset: 2px;
+}
+
+.consent-name {
+  margin: 6px 0 12px;
+}

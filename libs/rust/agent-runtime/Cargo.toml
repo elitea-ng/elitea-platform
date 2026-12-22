@@ -169,6 +169,8 @@ allocation-counter = "0.8.1"
 elitea-connectors = { path = "../connectors", default-features = false, features = ["providers", "reqwest-012", "test-support"] }
 # The fake internal tool service the internal MCP toolset is tested against.
 elitea-platform-rpc = { path = "../platform-rpc", features = ["testing"] }
+# Statuses for the hop-failure wording test.
+tonic = { version = "0.14.6", default-features = false }
 # Throwaway CA and leaf certificates for the SQL guarded-dial TLS tests.
 rcgen = { version = "0.14.10", default-features = false, features = ["ring", "pem"] }
 tokio = { version = "1.54.1", features = ["macros", "rt", "rt-multi-thread", "test-util"] }

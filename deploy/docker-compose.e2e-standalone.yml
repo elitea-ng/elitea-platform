@@ -513,10 +513,16 @@ services:
       # Security signals journeys read real rows: auth.setup.ts seeds a few
       # through the request path (a member's refused administration reads).
       ELITEA_SECURITY_SIGNALS_HMAC_KEY_FILE: /run/elitea-platform/security-signals-hmac-key.json
+      # One MCP client from the file layer (ADR-0064 M0.3, issue 3812), for
+      # admin.agent-consent.spec.ts: the console cannot register one yet. Only
+      # an app client turns `native_auth` on in discovery, so the native client
+      # journeys still start from "no app is registered".
+      NATIVE_CLIENTS_PATH: /etc/elitea/native-clients/clients.json
     volumes:
       - ./certs:/certs:ro
       - e2e_platform_main:/run/elitea-platform:ro
       - ./e2e-audit-export/allowed-targets.json:/etc/elitea/audit-export/allowed-targets.json:ro
+      - ./e2e-native-clients/clients.json:/etc/elitea/native-clients/clients.json:ro
     depends_on:
       platform-material:
         condition: service_completed_successfully

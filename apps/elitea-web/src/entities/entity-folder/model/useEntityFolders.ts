@@ -1,3 +1,5 @@
+import { useCallback } from 'react';
+
 import {
   useMutation,
   useQuery,
@@ -88,7 +90,8 @@ interface PinInput {
 }
 
 interface EntityFolderMutations {
-  readonly create: UseMutationResult<unknown, Error, string>;
+  /** Resolves with the new folder's id (undefined when the server's answer carries none). */
+  readonly create: UseMutationResult<string | undefined, Error, string>;
   readonly rename: UseMutationResult<unknown, Error, { readonly folderId: string; readonly name: string }>;
   readonly remove: UseMutationResult<unknown, Error, string>;
   readonly reorder: UseMutationResult<unknown, Error, ReorderInput>;
@@ -125,18 +128,24 @@ function placed(data: EntityFolderData, { entityId, folderId, above, below }: Pl
 export function useEntityFolderMutations(projectId: string | undefined, kind: EntityFolderKind): EntityFolderMutations {
   const queryClient = useQueryClient();
   const project = projectId ?? '';
-  const refresh = (entitiesChanged: boolean): void => {
-    void queryClient.invalidateQueries({ queryKey: [...ROOT, projectId, kind] });
-    if (!entitiesChanged) return;
-    void queryClient.invalidateQueries({
-      predicate: (query) => {
-        const head = query.queryKey[0];
-        return typeof head === 'string' && head.startsWith(`/elitea_core/applications/prompt_lib/${project}`);
-      },
-    });
-  };
-  const create = useMutation<unknown, Error, string>({
-    mutationFn: (name) => createEntityFolder(project, kind, { name }),
+  const refresh = useCallback(
+    (entitiesChanged: boolean): void => {
+      void queryClient.invalidateQueries({ queryKey: [...ROOT, projectId, kind] });
+      if (!entitiesChanged) return;
+      void queryClient.invalidateQueries({
+        predicate: (query) => {
+          const head = query.queryKey[0];
+          return typeof head === 'string' && head.startsWith(`/elitea_core/applications/prompt_lib/${project}`);
+        },
+      });
+    },
+    [queryClient, projectId, kind, project],
+  );
+  const create = useMutation<string | undefined, Error, string>({
+    mutationFn: async (name) => {
+      const created = await createEntityFolder(project, kind, { name });
+      return created.status === 201 ? created.data.id : undefined;
+    },
     onSuccess: () => refresh(false),
   });
   const rename = useMutation<unknown, Error, { readonly folderId: string; readonly name: string }>({
@@ -176,11 +185,13 @@ export function useEntityFolderMutations(projectId: string | undefined, kind: En
     // The server may have rebalanced the positions: the folder list is refetched either way; the entity list is unchanged.
     onSettled: () => refresh(false),
   });
-  const moveQuiet = (entityId: number, folderId: string | null): Promise<unknown> =>
-    moveEntityToFolder(project, kind, entityId, { folder_id: folderId });
-  const refreshEntities = (): void => {
+  const moveQuiet = useCallback(
+    (entityId: number, folderId: string | null): Promise<unknown> => moveEntityToFolder(project, kind, entityId, { folder_id: folderId }),
+    [project, kind],
+  );
+  const refreshEntities = useCallback((): void => {
     refresh(true);
-  };
+  }, [refresh]);
   const moveMany = async (entityIds: readonly number[], folderId: string | null): Promise<{ readonly failed: readonly number[] }> => {
     const failed: number[] = [];
     for (const entityId of entityIds) {
