@@ -1,9 +1,11 @@
 package eliteacore
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -11,6 +13,8 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	"github.com/stretchr/testify/require"
+
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/toolkitexport"
 )
 
 // fakeHeaderSecrets is one project's vault, by name.
@@ -189,4 +193,66 @@ func TestMCPSyncToolsRefusesASecretWithALineBreak(t *testing.T) {
 	require.Empty(t, seen)
 	require.Contains(t, recorder.Body.String(), "line break")
 	require.NotContains(t, recorder.Body.String(), "X-Injected")
+}
+
+// savedConnection is the toolkit type catalogue with one saved MCP toolkit.
+type savedConnection struct{ address, value, stored string }
+
+func (savedConnection) SettingsExporter() toolkitexport.Exporter { return nil }
+
+func (s savedConnection) ResolveMCPConnection(_ context.Context, _ int64, _, address string, headers map[string]string) (string, map[string]string, bool, error) {
+	if address != s.address {
+		return "", nil, false, nil
+	}
+	resolved := maps.Clone(headers)
+	resolved["Authorization"] = s.value
+	return cmp.Or(s.stored, address), resolved, true, nil
+}
+
+// The mark a toolkit form shows is replaced with the value saved for the same
+// address. For any other address it is refused, and nothing is dialled.
+func TestMCPSyncToolsResolvesTheMarkOfASavedValue(t *testing.T) {
+	var seen []string
+	server := headerEchoServer(t, "Bearer saved", &seen)
+	defer server.Close()
+	sync := func(option Option) string {
+		recorder := httptest.NewRecorder()
+		NewHandler(nil, WithHTTPClient(server.Client()), option).MCPSyncTools(recorder, projectSyncRequest(t, map[string]any{
+			"url": server.URL, "toolkit_type": "mcp", "headers": map[string]string{"Authorization": toolkitexport.Withheld},
+		}))
+		return recorder.Body.String()
+	}
+	body := sync(WithToolkitSettingsExporter(savedConnection{address: server.URL, value: "Bearer saved"}))
+	require.Contains(t, body, "echo_marker")
+	require.Equal(t, "Bearer saved", seen[0])
+
+	seen = nil
+	for name, option := range map[string]Option{
+		"another address": WithToolkitSettingsExporter(savedConnection{address: "https://other.example.test", value: "Bearer saved"}),
+		"no catalogue":    WithToolkitSettingsExporter(nil),
+	} {
+		body := sync(option)
+		require.Contains(t, body, "Type the header values and the address again", name)
+		require.Empty(t, seen, name)
+	}
+}
+
+// The answers of Load Tools name the address as the form shows it.
+func TestMCPSyncToolsAnswersTheAddressItWasSent(t *testing.T) {
+	const saved = "zq81saved"
+	var seen []string
+	for name, value := range map[string]string{"loaded": "Bearer saved", "refused": "Bearer other"} {
+		server := headerEchoServer(t, "Bearer saved", &seen)
+		shown := server.URL + "/?api_key=" + toolkitexport.Withheld
+		recorder := httptest.NewRecorder()
+		NewHandler(nil, WithHTTPClient(server.Client()), WithToolkitSettingsExporter(savedConnection{
+			address: shown, stored: server.URL + "/?api_key=" + saved, value: value,
+		})).MCPSyncTools(recorder, projectSyncRequest(t, map[string]any{
+			"url": shown, "toolkit_type": "mcp", "headers": map[string]string{"Authorization": toolkitexport.Withheld},
+		}))
+		server.Close()
+		require.Equal(t, http.StatusOK, recorder.Code, name)
+		require.NotContains(t, recorder.Body.String(), saved, name)
+	}
+	require.NotEmpty(t, seen)
 }

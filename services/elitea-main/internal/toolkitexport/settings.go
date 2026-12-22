@@ -21,12 +21,13 @@ import (
 
 	configurationapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/configurations"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/credentialshape"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/savedvalue"
 )
 
 // Withheld stands in an export for a value that was left out. It has the
 // shape of a secret reference on purpose: an importer that does not know this
 // package drops it from a secret field, as it drops every reference.
-const Withheld = "{{secret.withheld_on_export}}"
+const Withheld = savedvalue.Mark
 
 // maxDepth bounds the walk; what is nested deeper is withheld unread.
 const maxDepth = 32
@@ -52,7 +53,9 @@ var configurationReferenceSettings = map[string]bool{
 
 // accountSettings identify the account a credential belongs to. The person
 // enters them with the credential.
-var accountSettings = map[string]bool{"client_id": true, "app_id": true, "api_key_type": true}
+var accountSettings = map[string]bool{
+	"client_id": true, "app_id": true, "api_key_type": true, "access_key_id": true,
+}
 
 // Exporter answers a toolkit's settings as they may leave the project
 // (Settings), judged against the schema of the toolkit's type. When the
@@ -180,7 +183,7 @@ func field(key string, value any, schema map[string]any, depth int) any {
 	if text, ok := value.(string); ok && credentialshape.IsSecretReference(text) {
 		return value
 	}
-	if nested, ok := value.(map[string]any); ok && namesConfiguration(key, nested) {
+	if nested, ok := value.(map[string]any); ok && savedvalue.NamesConfiguration(key, nested) {
 		return configurationReference(nested, depth)
 	}
 	if accountSettings[key] || isSecretName(key) || declaresSecret(schema) {
@@ -277,15 +280,6 @@ func configurationReference(reference map[string]any, depth int) map[string]any 
 		out[key] = field(key, value, nil, depth+1)
 	}
 	return out
-}
-
-func namesConfiguration(key string, value map[string]any) bool {
-	if strings.HasSuffix(key, "_configuration") {
-		return true
-	}
-	_, titled := value["elitea_title"]
-	_, identified := value["configuration_uuid"]
-	return titled || identified
 }
 
 // holdsNothing reports a value no secret fits in.

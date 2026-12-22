@@ -41,6 +41,7 @@ import (
 	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/accesssignal"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth/runtoken"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/toolkitexport"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/transport/grpcauth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/transport/platformcall"
 )
@@ -197,14 +198,16 @@ type providerToolkit struct {
 
 // settings are the stored settings: `settings`, or `toolkit_config` when
 // the row carries its settings there.
+//
+// The read marks a value it does not serve. A facade gets the setting absent:
+// the mark is no value.
 func (t providerToolkit) settings() map[string]any {
-	if len(t.Settings) > 0 {
-		return t.Settings
+	stored := t.Settings
+	if len(stored) == 0 {
+		stored = t.ToolkitConfig
 	}
-	if len(t.ToolkitConfig) > 0 {
-		return t.ToolkitConfig
-	}
-	return map[string]any{}
+	settings, _ := toolkitexport.DropWithheld(stored, "", map[string]bool{}).(map[string]any)
+	return settings
 }
 
 // selected reports whether the toolkit's stored selection admits tool; an

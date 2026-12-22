@@ -58,6 +58,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/platformconfig"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/publicproject"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/toolkitexport"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/apierr"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/entitylimits"
 )
@@ -5524,6 +5525,10 @@ func (h *Handler) MCPSyncTools(w http.ResponseWriter, r *http.Request) {
 	// The caller's own headers name project secrets as a saved toolkit does
 	// (`{{secret.NAME}}`, #4088): resolved here, before the pre-built
 	// catalogue fills what the caller left empty.
+	shownURL := body.URL
+	if !h.resolveMCPSyncMarks(w, r, body.ToolkitType, &body.URL, &body.Headers) {
+		return
+	}
 	headers, ok := h.resolveMCPSyncHeaders(w, r, chi.URLParam(r, "projectID"), body.URL, body.Headers)
 	if !ok {
 		return
@@ -5613,6 +5618,12 @@ func (h *Handler) MCPSyncTools(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// An answer names the address as the caller sent it, not a saved value
+	// that took the place of a mark in it.
+	if !toolkitexport.IsWithheld(shownURL) {
+		shownURL = endpoint.String()
+	}
+
 	timeout := time.Duration(body.Timeout) * time.Second
 	if timeout <= 0 || timeout > mcpSyncMaxTimeout {
 		timeout = mcpSyncDefaultTimeout
@@ -5624,6 +5635,10 @@ func (h *Handler) MCPSyncTools(w http.ResponseWriter, r *http.Request) {
 		Discover(ctx, endpoint.String(), mcpDiscoveryHeaders(body.Headers, body.MCPTokens, endpoint.String(), body.ToolkitType))
 	if err != nil {
 		if metadata, authErr := h.mcpDiscoveryAuthorization(ctx, endpoint, err); authErr == nil {
+			metadata["server_url"] = shownURL
+			if resource, ok := metadata["resource_metadata"].(map[string]any); ok {
+				resource["resource"] = shownURL
+			}
 			writeJSON(w, http.StatusOK, map[string]any{"success": false, "requires_authorization": true, "response_metadata": metadata})
 			return
 		}
@@ -5635,7 +5650,7 @@ func (h *Handler) MCPSyncTools(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]any{
 			"success":    false,
 			"error":      mcpDiscoveryFailureMessage(err, timeout),
-			"server_url": endpoint.String(),
+			"server_url": shownURL,
 		})
 		return
 	}
@@ -5658,14 +5673,18 @@ func (h *Handler) MCPSyncTools(w http.ResponseWriter, r *http.Request) {
 		tools, hiddenTools = connectorapproval.FilterTools(connector.pins, tools)
 	}
 	if connector.approvalRequired {
+		target := connector.target
+		if toolkitexport.IsWithheld(shownURL) {
+			target = toolkitexport.ShownAddress(target)
+		}
 		writeJSON(w, http.StatusOK, map[string]any{
 			"success":                     true,
 			"tools":                       tools,
 			"count":                       len(tools),
-			"server_url":                  endpoint.String(),
+			"server_url":                  shownURL,
 			"connector_approval_required": true,
 			"connector_target_kind":       string(connector.kind),
-			"connector_target":            connector.target,
+			"connector_target":            target,
 		})
 		return
 	}
@@ -5697,7 +5716,7 @@ func (h *Handler) MCPSyncTools(w http.ResponseWriter, r *http.Request) {
 		"success":    true,
 		"tools":      tools,
 		"count":      len(tools),
-		"server_url": endpoint.String(),
+		"server_url": shownURL,
 	}
 	if len(hiddenTools) > 0 {
 		answer["hidden_tools"] = hiddenTools
