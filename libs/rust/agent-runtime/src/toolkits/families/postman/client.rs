@@ -1037,6 +1037,24 @@ fn collect_search_matches(
     Ok(())
 }
 
+/// What a reader sees in place of a value that may hold a secret: that there
+/// is one. A value with nothing in it is shown as it is, so clearing it can be
+/// confirmed (#4250).
+fn redacted(value: &Value) -> Value {
+    let is_empty = match value {
+        Value::Null => true,
+        Value::String(text) => text.is_empty(),
+        Value::Array(values) => values.is_empty(),
+        Value::Object(values) => values.is_empty(),
+        Value::Bool(_) | Value::Number(_) => false,
+    };
+    if is_empty {
+        value.clone()
+    } else {
+        Value::String("<redacted>".to_owned())
+    }
+}
+
 fn redact_variables(value: Option<&Value>) -> Value {
     let Some(values) = value.and_then(Value::as_array) else {
         return Value::Null;
@@ -1048,11 +1066,11 @@ fn redact_variables(value: Option<&Value>) -> Value {
                 let Some(object) = value.as_object() else {
                     return Value::Null;
                 };
-                let mut redacted = object.clone();
-                if redacted.contains_key("value") {
-                    redacted.insert("value".to_owned(), Value::String("<redacted>".to_owned()));
+                let mut shown = object.clone();
+                if let Some(value) = shown.get_mut("value") {
+                    *value = redacted(value);
                 }
-                Value::Object(redacted)
+                Value::Object(shown)
             })
             .collect(),
     )
@@ -1069,11 +1087,11 @@ fn redact_headers(value: Option<&Value>) -> Value {
                 let Some(object) = value.as_object() else {
                     return Value::Null;
                 };
-                let mut redacted = object.clone();
-                if redacted.contains_key("value") {
-                    redacted.insert("value".to_owned(), Value::String("<redacted>".to_owned()));
+                let mut shown = object.clone();
+                if let Some(value) = shown.get_mut("value") {
+                    *value = redacted(value);
                 }
-                Value::Object(redacted)
+                Value::Object(shown)
             })
             .collect(),
     )
@@ -1108,7 +1126,7 @@ fn redact_request_node(value: &mut Value, context: RedactionContext) {
                         | "tests"
                         | "prerequestscript"
                 ) {
-                    *child = Value::String("<redacted>".to_owned());
+                    *child = redacted(child);
                     continue;
                 }
                 if lower == "url" || lower == "request_url" {
@@ -1133,7 +1151,7 @@ fn redact_request_node(value: &mut Value, context: RedactionContext) {
                         RedactionContext::Header | RedactionContext::Variable
                     )
                 {
-                    *child = Value::String("<redacted>".to_owned());
+                    *child = redacted(child);
                 } else {
                     redact_request_node(child, next);
                 }
@@ -2280,8 +2298,8 @@ fn redact_collection_confirmation(mut value: Value) -> Value {
     if let Some(variables) = value.get_mut("variable") {
         *variables = redact_variables(Some(variables));
     }
-    if value.get("auth").is_some() {
-        value["auth"] = Value::String("<redacted>".to_owned());
+    if let Some(auth) = value.get_mut("auth") {
+        *auth = redacted(auth);
     }
     value
 }

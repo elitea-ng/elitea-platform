@@ -1319,6 +1319,43 @@ async fn writes_reach_the_named_twin_only() {
     assert_eq!(created["id"], "created");
 }
 
+/// #4250: a value that is gone is shown as gone; one that is there is hidden.
+#[tokio::test]
+async fn an_auth_confirmation_hides_a_value_and_shows_an_empty_one() {
+    for (stored, shown) in [
+        (Value::Null, Value::Null),
+        (json!({}), json!({})),
+        (json!({"type":"noauth"}), json!("<redacted>")),
+        (
+            json!({"type":"bearer","bearer":[{"key":"token","value":"secret-token"}]}),
+            json!("<redacted>"),
+        ),
+    ] {
+        let mut confirmed = collection_response();
+        confirmed["collection"]["auth"] = stored;
+        let (client, _) = client_with_transport([
+            json_response(StatusCode::OK, collection_response()),
+            json_response(StatusCode::OK, json!({})),
+            json_response(StatusCode::OK, confirmed),
+        ]);
+        let answer = client
+            .execute(PostmanOperation::UpdateCollectionAuth { auth: None })
+            .await
+            .expect("confirmed");
+        assert_eq!(answer["auth"], shown);
+    }
+
+    let projected = test_redact_request(json!({
+        "auth": null,
+        "tests": "",
+        "header": [{"key":"A","value":""},{"key":"B","value":"secret"}]
+    }));
+    assert_eq!(projected["auth"], Value::Null);
+    assert_eq!(projected["tests"], "");
+    assert_eq!(projected["header"][0]["value"], "");
+    assert_eq!(projected["header"][1]["value"], "<redacted>");
+}
+
 /// #4249: a missing item is named, in an answer for a read and in the error
 /// for a write.
 #[tokio::test]
