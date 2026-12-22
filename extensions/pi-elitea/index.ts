@@ -20,6 +20,8 @@ import { registerRuns } from "./src/runs.ts";
 import { registerClientSession } from "./src/client-session.ts";
 import { registerGreeting } from "./src/greeting.ts";
 import { registerAccount } from "./src/account.ts";
+import { registerArtifacts } from "./src/artifact-tools.ts";
+import { registerSkills } from "./src/skill-tools.ts";
 
 export default function (pi: ExtensionAPI): void {
   registerElitea(pi, getAgentDir);
@@ -29,6 +31,8 @@ export default function (pi: ExtensionAPI): void {
   registerAsk(pi, session, dialogs);
   registerRunTool(pi, registerRuns(pi, session, dialogs));
   registerChats(pi, session);
+  registerArtifacts(pi, session);
+  registerSkills(pi, session, getAgentDir);
   registerAccount(pi, getAgentDir);
   registerGreeting(pi, getAgentDir);
 }

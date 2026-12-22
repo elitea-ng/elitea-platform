@@ -1,6 +1,6 @@
 ---
 title: "Pi extension"
-description: "Use Elitea from the Pi coding agent: browser sign-in, model discovery from the gateway, read access to toolkits, agents, pipelines, usage and budgets, and asking or running agents with approvals in Pi."
+description: "Use Elitea from the Pi coding agent: browser sign-in, model discovery from the gateway, read access to toolkits, agents, pipelines, usage and budgets, asking or running agents with approvals in Pi, file transfer with buckets, a project per repository, and skills synced both ways."
 ---
 
 The Pi extension (`pi-elitea-ng`) connects the [Pi](https://pi.dev) coding agent to an Elitea deployment. It signs you in with the browser (a personal access token also works), lists the gateway's models in Pi, gives the agent read tools over your project, and can ask your Elitea agents and pipelines questions or run them in the background.
@@ -48,6 +48,9 @@ To use a personal access token instead, set `ELITEA_API_KEY`, or set `apiKey` on
 - **Tools.** Read-only tools for the discovery document, toolkits, agents, pipelines, usage and the project budget.
 - **Questions.** `elitea_ask` asks an agent or pipeline and returns the answer. A second question to the same agent continues the same conversation.
 - **Background runs.** `elitea_run` starts an agent and returns at once. A message arrives in Pi when the run ends or needs you.
+- **Files.** `elitea_artifact_put` and `elitea_artifact_get` hand a file to a bucket of your project and fetch an object back.
+- **Project per repository.** A repository can name the project it uses.
+- **Skills.** `/elitea-skill` brings your project's skills into Pi and publishes a local `SKILL.md`.
 - **Footer.** Pi's footer shows the project the tools act on, the background runs and your unread notifications.
 
 ## Approve what an agent does
@@ -71,6 +74,39 @@ Ask Pi to run an agent in the background, for example "run pipeline 12 on this b
 
 Pi follows at most 4 runs at the same time, each for at most 12 hours. It follows the runs of the current project only; switch the project to see the others.
 
+## Hand files to agents and fetch what they write
+
+`elitea_artifact_put` uploads one file, or the files that a glob names under the working directory (for example `build/*.log`), to a bucket of the current project. `elitea_artifact_get` downloads one object into a file under the working directory. The bucket must exist; create it in the web app. Each file is at most 256 MiB.
+
+- The server stores an upload under a key that it chooses, not under the file name. The result of `elitea_artifact_put` names the key of each file; `elitea_artifact_get` needs it.
+- **Pi asks you before an upload** when a file is outside the working directory (a link that leads out counts as outside), when Pi does not trust the project, or when the project comes from the repository's binding file (once per session). The dialog lists the files, the bucket, the project and the deployment. In print and JSON mode Pi cannot ask, so such an upload is refused.
+- A download is written only under the working directory. A path that leaves it, a path through a symbolic link, and a file that already exists are refused; an existing file is replaced only when the call says `overwrite`.
+- The file is checked against a digest at the server, and the size limit holds for both directions. The address that the server gives for the upload is never shown and never receives your sign-in.
+
+## One project per repository
+
+A repository can fix the project that Pi uses in it. Create `.elitea/project.json` in the repository, or run `/elitea-project bind` and confirm:
+
+```json
+{ "version": 1, "project_id": 42 }
+```
+
+The project is chosen in this order: a project you switched to in this session, the flag `pi --elitea-project <id>`, the repository file, your saved choice for the deployment, your personal project, the first usable project. The same file is meant for the other coding clients.
+
+- The file is read only when Pi trusts the project. It names a project and nothing else: an address in it, for sign-in or for the deployment, is ignored, so a repository cannot send your sign-in elsewhere.
+- A file that is not valid, that is a link, or that names a project you cannot use or that is suspended stops the Elitea tools with a message. Pi does not fall back to another project, because the repository is meant to use one.
+- `/elitea-project switch <id>` in a bound repository applies to the session only and leaves your saved choice alone. The footer says `(repository)` or `(--elitea-project)` next to the project.
+
+## Skills
+
+`/elitea-skill sync` writes your project's skills to a cache directory that Pi loads as skills. Pi shows what it will write, including every script, and asks first; it writes nothing in print and JSON mode.
+
+- A skill that someone wrote in another project is third-party text. It is written only while your project trusts its current revision (trust it in the web app, on the skill). A skill that is not trusted is listed as left out, and neither its instructions nor its scripts reach Pi.
+- Every package file is checked against the digest that the server lists, and only `references/`, `scripts/` and `assets/` are accepted. Nothing is made executable, and a frontmatter key that pre-approves tools (`allowed-tools`) is dropped.
+- Each time Pi starts, the files are checked against the digests of the sync: an edited or added file takes its skill out. A skill of another project is also checked at the server, so a revoked trust, a new revision or an unreachable server leaves it out until you sync again. Skills are loaded only when the project can be resolved at start.
+- `/elitea-skill status` lists the synced skills and those that are left out, with the reason.
+- `/elitea-skill publish <path> [--version <name>] [--category <name>]` takes a `SKILL.md` or a directory that holds one (the path completes). Pi shows the file and asks; it imports the skill into your project, runs the checks of the platform, shows the result and asks a second time before it publishes to the public skill catalog. Only `SKILL.md` is sent, not the files next to it. If the project already has a skill of that name, the server keeps the existing one and ignores the file, so nothing is published; change the name in the file.
+
 ## What Pi sends about your session
 
 Each model call to Elitea carries a label for the Pi session in the header `X-Elitea-Client-Session`. The label is the random id that Pi gives to a session. It has no path, user name, project name or repository name. If you name a session with `pi --session-id`, the label is a random id and not your text. Pi itself also sends its session id in other fields of a model call, to every provider. Do not put personal data in a session name.
@@ -82,7 +118,8 @@ An administrator sees the label as **Client session** in **Models and spend › 
 | Command | What it does |
 | --- | --- |
 | `/elitea-status` | Deployment, sign-in state, client version check and current project |
-| `/elitea-project [switch <id>]` | List projects or switch the one the tools use |
+| `/elitea-project [switch <id> \| bind [id]]` | List projects (and where the current one comes from), switch the one the tools use, or write `.elitea/project.json` |
+| `/elitea-skill sync \| status \| publish <path>` | Sync the project's skills, list them, or publish a local `SKILL.md` |
 | `/elitea-ask <agent-id> <question>` | Ask an agent or pipeline |
 | `/elitea-chats` | Pick a conversation to resume, show or export (Markdown or JSON) |
 | `/elitea-chats new <agent-id>` | Start a new conversation with the next question to this agent |

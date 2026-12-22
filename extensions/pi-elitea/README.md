@@ -58,13 +58,17 @@ Every request carries `X-Client-Version`. The deployment registers the **`pi-ext
 - `elitea_ask` — ask an agent or pipeline and return its answer. A second question to the same agent continues the conversation of this Pi session; `conversationId` names another one, and `"new"` starts a new one.
 - `elitea_ask_resume` — read the answer of an earlier ask by its conversation and answer ids. It never starts a run.
 - `elitea_run` — start an agent or pipeline in the background and return its execution id at once.
+- `elitea_artifact_put` — upload a file or a glob (under the working directory) to a bucket. The server stores each file under a key it chooses; the result names it.
+- `elitea_artifact_get` — download an object of a bucket into a file under the working directory.
 
 The list and read tools do not change anything. An ask or a run starts an agent, which can act through its own toolkits. Output is bounded, errors are typed (401/403/409/426/429/400/5xx/transport), and text from the server is shown without control characters.
 
 ## Commands
 
 - `/elitea-project` · `/elitea-project show` — list projects with names, suspended flags and the personal default.
-- `/elitea-project switch <id>` — persist the selection (scoped by deployment and identity).
+- `/elitea-project switch <id>` — persist the selection (scoped by deployment and identity). With a binding file or `--elitea-project` in force, the switch is for the session only.
+- `/elitea-project bind [id]` — write `.elitea/project.json` for this repository, after you confirm.
+- `/elitea-skill sync | status | publish <path>` — sync the project's skills into a cache that Pi loads, list them, or publish a local SKILL.md.
 - `/elitea-status` — origin, sign-in state, native auth block and current project, with the same greeting section as session start.
 - `/elitea-ask <agent-id> <question...>` — the shortcut over the `elitea_ask` tool.
 - `/elitea-chats` — pick one of your conversations to resume, show or export. Also `list`, `resume <id> [agent-id]`, `show <id>`, `export <id> [md|json]` (a new file in the current directory) and `new <agent-id>`.
@@ -76,6 +80,8 @@ The list and read tools do not change anything. An ask or a run starts an agent,
 The footer shows `Elitea: <project>` for the project the tools act on (or `signed out` after a 401). The greeting appears once per extension version and only when a deployment is configured; the first run adds three setup steps. `/login` and `/elitea-status` compare the extension with the deployment's minimum client version and say when to update. A full guide is in the docs site under Integrations, Pi extension.
 
 ## Project binding
+
+The project is, first to last: the one you switched to in this session, `--elitea-project <id>`, the repository's `.elitea/project.json`, your saved choice, your personal project, the first usable one. `.elitea/project.json` is `{"version": 1, "project_id": 42}`, the same file the other coding clients read; it is read only when Pi trusts the project, it names a project and never an address, and a file that is wrong, or names a project you cannot use, stops the tools instead of using another project.
 
 Contract 1.2: read `GET /social/author` for the caller's `personal_project_id`, list the accessible projects via `GET /projects/project/default/{public_project_id}` (literal segment `1`), then resolve **selection → personal → first non-suspended**. The selection persists in an extension state file (mode 0600); the resolution is reused for 45 s and then revalidated (re-listed, suspended check) with a single `/social/author` call, a switch in this session applies at once (a switch made in another Pi session is seen after the 45 s), and a 401 or 403 is reported as such rather than as "no usable project". Tools never send a project-scoped request without one.
 

@@ -10,7 +10,8 @@
 import { Type } from "typebox";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { ApiClient, ApiError, boundedText, errorText } from "./api.ts";
-import { ProjectResolver, type ProjectInfo } from "./projects.ts";
+import { ProjectResolver, type ProjectInfo, type ProjectOverride, type Resolution } from "./projects.ts";
+import { BINDING_DIRECTORY, BINDING_FILE, readBinding, writeBinding } from "./binding.ts";
 import { CLIENT_VERSION, readEliteaConfig, noDeployment } from "./extension.ts";
 import { CLIENT_ID } from "./auth.ts";
 import { fetchDiscovery, versionProblem } from "./discovery.ts";
@@ -67,6 +68,10 @@ export interface EliteaSession {
   deps(ctx: ExtensionContext): Promise<Deps>;
   /** The project the tools act on; throws when there is none. */
   project(ctx: ExtensionContext, signal?: AbortSignal): Promise<ProjectInfo>;
+  /** The same, with where the choice came from (the flag, the repository's binding file, a saved choice or a default). */
+  resolution(ctx: ExtensionContext, signal?: AbortSignal): Promise<Resolution & { project: ProjectInfo }>;
+  /** The deployment origin the project belongs to. */
+  origin(ctx: ExtensionContext): Promise<string>;
   /** Called after the person switched to another project. */
   onProjectSwitch(listener: (project: ProjectInfo, ctx: ExtensionContext) => void): void;
 }
@@ -76,12 +81,43 @@ export function registerTools(pi: ExtensionAPI, getAgentDir: () => string): Elit
   const switchListeners: Array<(project: ProjectInfo, ctx: ExtensionContext) => void> = [];
   const resetResolver = () => { state.resolver = null; state.mcpUrl = null; };
 
+  pi.registerFlag("elitea-project", {
+    description: "Elitea project id for this run (wins over the repository binding and the saved choice)",
+    type: "string",
+  });
+
+  /** The newest context a handler gave: the flag and the binding are read against its working directory. */
+  let latestContext: ExtensionContext | undefined;
+
+  /**
+   * The project that the flag or the repository's binding file names. The
+   * binding is read only when Pi trusts the project, and it names a project,
+   * never an address: where to sign in does not come from a repository.
+   */
+  const overrideNow = async (): Promise<ProjectOverride | null> => {
+    const flag = pi.getFlag("elitea-project");
+    if (typeof flag === "string" && flag.trim() !== "") {
+      const id = Number(flag.trim());
+      if (!Number.isSafeInteger(id) || id <= 0) throw new ApiError("bad-input", "--elitea-project needs a project id: a positive whole number");
+      return { projectId: id, source: "flag", label: "--elitea-project" };
+    }
+    const ctx = latestContext;
+    if (!ctx || !ctx.isProjectTrusted()) return null;
+    const binding = await readBinding(ctx.cwd);
+    return binding ? { projectId: binding.projectId, source: "binding", label: `${BINDING_DIRECTORY}/${BINDING_FILE}` } : null;
+  };
+
   const resolverFor = async (ctx?: ExtensionContext): Promise<ProjectResolver> => {
+    if (ctx) latestContext = ctx;
     if (state.resolver) return state.resolver;
     const { origin, client } = await build(pi, getAgentDir, ctx);
-    state.resolver = new ProjectResolver(client, stateDir(getAgentDir), origin);
+    state.resolver = new ProjectResolver(client, stateDir(getAgentDir), origin, { override: overrideNow });
     return state.resolver;
   };
+
+  /** Footer text for where the project came from; a default says nothing. */
+  const sourceNote = (source: Resolution["source"]): string =>
+    source === "binding" ? " (repository)" : source === "flag" ? " (--elitea-project)" : "";
 
   /**
    * Register the project's Elitea MCP endpoint for the current session.
@@ -96,10 +132,10 @@ export function registerTools(pi: ExtensionAPI, getAgentDir: () => string): Elit
     const round = ++mcpRound;
     try {
       const resolver = await resolverFor(ctx);
-      const { project } = await resolver.current();
+      const { project, source } = await resolver.current();
       if (round !== mcpRound) return;
       // The footer shows which project the tools act on.
-      ctx?.ui.setStatus?.("elitea", project ? `Elitea: ${project.name}` : undefined);
+      ctx?.ui.setStatus?.("elitea", project ? `Elitea: ${project.name}${sourceNote(source)}` : undefined);
       if (!project) {
         // No project: the registered endpoint, if any, is stale.
         if (state.mcpUrl !== null) pi.unregisterMcpServer("elitea");
@@ -123,6 +159,10 @@ export function registerTools(pi: ExtensionAPI, getAgentDir: () => string): Elit
       // A transient failure leaves the footer as it was; only an auth failure changes it.
       if (error instanceof ApiError && (error.kind === "unauthenticated" || error.kind === "permission")) {
         ctx?.ui.setStatus?.("elitea", error.kind === "unauthenticated" ? "Elitea: signed out — /login elitea" : "Elitea: no access — check your project role");
+      } else if (error instanceof ApiError && (error.kind === "bad-input" || error.kind === "not-found")) {
+        // A flag or a binding file that cannot be used: the person must hear it, not find an empty footer.
+        ctx?.ui.notify(errorText(error), "warning");
+        ctx?.ui.setStatus?.("elitea", "Elitea: project not usable — see the message");
       }
     }
   };
@@ -142,7 +182,7 @@ export function registerTools(pi: ExtensionAPI, getAgentDir: () => string): Elit
   });
 
   pi.registerCommand("elitea-project", {
-    description: "List or switch Elitea projects: /elitea-project [show|switch <id>]",
+    description: "List or switch Elitea projects: /elitea-project [show|switch <id>|bind [id]]",
     handler: async (args, ctx) => {
       const trimmed = args.trim();
       const spaceIdx = trimmed.indexOf(" ");
@@ -167,9 +207,40 @@ export function registerTools(pi: ExtensionAPI, getAgentDir: () => string): Elit
             ctx.ui.notify(`Project ${id} is not one of your projects, or it is suspended`, "warning");
             return;
           }
-          ctx.ui.notify(`Switched to ${match.name} (#${match.id})`, "info");
+          const forced = await resolver.hasOverride().catch(() => false);
+          ctx.ui.notify(
+            forced
+              ? `Switched to ${match.name} (#${match.id}) for this session. The ${BINDING_DIRECTORY}/${BINDING_FILE} binding or --elitea-project still names another project; your saved choice is unchanged.`
+              : `Switched to ${match.name} (#${match.id})`,
+            "info",
+          );
           void registerMcp(ctx as never);
           for (const listener of switchListeners) listener(match, ctx);
+          return;
+        }
+        if (verb === "bind") {
+          const resolution = await resolver.current();
+          const id = rest === "" ? resolution.project?.id : Number(rest);
+          const target = resolution.projects.find((p) => p.id === id && !p.suspended);
+          if (!target) {
+            ctx.ui.notify("Usage: /elitea-project bind [project-id] — one of your projects that is not suspended", "warning");
+            return;
+          }
+          if (!ctx.hasUI) {
+            ctx.ui.notify("Binding a repository needs your confirmation, and this mode cannot ask. Run it in the interactive UI.", "warning");
+            return;
+          }
+          const file = `${BINDING_DIRECTORY}/${BINDING_FILE}`;
+          const agreed = await ctx.ui.confirm(
+            "Bind this repository to an Elitea project?",
+            `Write ${file} in ${ctx.cwd} with project ${target.id} (${target.name}).\nPeople who clone the repository, and other coding clients, will use this project here. The file holds a project id and no address or secret.`,
+          );
+          if (!agreed) {
+            ctx.ui.notify("Nothing was written.", "info");
+            return;
+          }
+          const written = await writeBinding(ctx.cwd, target.id);
+          ctx.ui.notify(`Wrote ${written}. Commit it to share the binding.`, "info");
           return;
         }
         const resolution = await resolver.current();
@@ -178,7 +249,12 @@ export function registerTools(pi: ExtensionAPI, getAgentDir: () => string): Elit
           const marker = p.id === personal ? " (default)" : "";
           return `${p.suspended ? "⏸" : "▶"} #${p.id} ${p.name}${marker}${p.suspended ? " (suspended)" : ""}`;
         });
-        ctx.ui.notify(`Projects (${lines.length}):\n${lines.join("\n")}\n\nUse /elitea-project switch <id>`, "info");
+        const why: Record<Resolution["source"], string> = {
+          session: "chosen in this session", flag: "--elitea-project", binding: `${BINDING_DIRECTORY}/${BINDING_FILE} of this repository`,
+          selection: "your saved choice for this deployment", personal: "your personal project (default)", first: "the first usable project (default)",
+        };
+        const current = resolution.project ? `Using #${resolution.project.id} ${resolution.project.name}: ${why[resolution.source]}\n\n` : "";
+        ctx.ui.notify(`${current}Projects (${lines.length}):\n${lines.join("\n")}\n\nUse /elitea-project switch <id>, or /elitea-project bind to fix this repository to one`, "info");
       } catch (error) {
         ctx.ui.notify(errorText(error), "warning");
       }
@@ -398,6 +474,14 @@ export function registerTools(pi: ExtensionAPI, getAgentDir: () => string): Elit
       const { project } = await (await resolverFor(ctx)).current(signal);
       if (!project) throw new ApiError("not-found", projectsAreUnavailable);
       return project;
+    },
+    async resolution(ctx, signal) {
+      const resolution = await (await resolverFor(ctx)).current(signal);
+      if (!resolution.project) throw new ApiError("not-found", projectsAreUnavailable);
+      return resolution as Resolution & { project: ProjectInfo };
+    },
+    async origin(ctx) {
+      return (await build(pi, getAgentDir, ctx)).origin;
     },
     onProjectSwitch(listener) {
       switchListeners.push(listener);

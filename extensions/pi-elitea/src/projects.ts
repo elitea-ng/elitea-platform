@@ -80,11 +80,28 @@ async function saveStateFile(stateDir: string, state: ProjectState): Promise<voi
   }
 }
 
+/**
+ * Where the project came from, first to last: a choice made in this session,
+ * the `--elitea-project` flag, the repository's binding file, the person's
+ * saved choice for the deployment, their personal project, the first usable one.
+ */
+export type ProjectSource = "session" | "flag" | "binding" | "selection" | "personal" | "first";
+
 export interface Resolution {
   project: ProjectInfo | null;
   projects: ProjectInfo[];
   personalProjectId: number | null;
+  /** The person (or the repository they bound) chose the project; it is not a default. */
   selected: boolean;
+  source: ProjectSource;
+}
+
+/** A project that the flag or the repository names. It is checked against the projects the person can use. */
+export interface ProjectOverride {
+  projectId: number;
+  source: "flag" | "binding";
+  /** What names it, for a refusal. */
+  label: string;
 }
 
 /** How long a resolution is reused before the project list is re-read. */
@@ -95,6 +112,8 @@ export interface ResolverOptions {
   now?: () => number;
   /** Delay between provisioning polls (tests shorten it). */
   retryDelayMs?: number;
+  /** The flag or binding that names a project, read at each resolution; it wins over the saved choice. */
+  override?: () => Promise<ProjectOverride | null>;
 }
 
 /** A 401/403 means "not signed in / not allowed", never "no usable project". */
@@ -104,12 +123,16 @@ function isAuthFailure(error: unknown): boolean {
 
 export class ProjectResolver {
   private cached: ProjectInfo | null = null;
+  private cachedSource: ProjectSource = "selection";
+  /** A project that the person switched to in this session while a flag or binding was active; it is not saved. */
+  private sessionPick: ProjectInfo | null = null;
   private fresh: { at: number; value: Resolution } | null = null;
   /** Bumped by every reset or switch; a resolution that started before it is stale and not remembered. */
   private generation = 0;
   private readonly ttlMs: number;
   private readonly now: () => number;
   private readonly retryDelayMs: number;
+  private readonly override: (() => Promise<ProjectOverride | null>) | undefined;
 
   constructor(
     private readonly clientFor: () => ApiClient,
@@ -120,6 +143,12 @@ export class ProjectResolver {
     this.ttlMs = options.ttlMs ?? RESOLUTION_TTL_MS;
     this.now = options.now ?? Date.now;
     this.retryDelayMs = options.retryDelayMs ?? FIRST_RETRY_DELAY_MS;
+    this.override = options.override;
+  }
+
+  /** Whether a flag or a binding is in force, so a switch must not rewrite the saved choice. */
+  async hasOverride(): Promise<boolean> {
+    return (await this.override?.()) != null;
   }
 
   /** Clear the in-process caches (session start, after a project switch). */
@@ -150,6 +179,24 @@ export class ProjectResolver {
     const userId = isNonEmptyString(profile?.id) ? profile.id : null;
     const persisted = await loadStateFile(this.stateDir);
 
+    const found = (project: ProjectInfo, source: ProjectSource, selected: boolean): Resolution => {
+      this.cached = project;
+      this.cachedSource = source;
+      return this.remember({ project, projects: list, personalProjectId, selected, source }, startedAt, profile !== null);
+    };
+
+    const picked = this.sessionPick ? list.find((p) => p.id === this.sessionPick?.id && !p.suspended) : undefined;
+    if (picked) return found(picked, "session", true);
+
+    const override = await this.override?.();
+    if (override) {
+      const named = list.find((p) => p.id === override.projectId && !p.suspended);
+      if (!named) {
+        throw new ApiError("not-found", `${override.label} names project ${override.projectId}, which is not one of your projects or is suspended. Fix it, or switch with /elitea-project switch <id> for this session.`);
+      }
+      return found(named, override.source, true);
+    }
+
     const canMatch = (entry: ProjectState | null): entry is ProjectState =>
       entry !== null &&
       entry.origin === this.origin &&
@@ -159,20 +206,17 @@ export class ProjectResolver {
     const selected = canMatch(persisted)
       ? list.find((p) => p.id === persisted.selectedProjectId) ?? null
       : null;
-    if (selected) {
-      this.cached = selected;
-      return this.remember({ project: selected, projects: list, personalProjectId, selected: true }, startedAt, profile !== null);
-    }
+    if (selected) return found(selected, "selection", true);
     const personal = list.find((p) => p.id === personalProjectId && !p.suspended) ?? null;
-    if (personal) {
-      // Not saved: only a choice of the person is. A saved default would hide the
-      // personal project from an account whose project was still being made.
-      this.cached = personal;
-      return this.remember({ project: personal, projects: list, personalProjectId, selected: false }, startedAt, profile !== null);
-    }
+    // Not saved: only a choice of the person is. A saved default would hide the
+    // personal project from an account whose project was still being made.
+    if (personal) return found(personal, "personal", false);
     const first = list.find((p) => !p.suspended) ?? null;
-    this.cached = first;
-    return this.remember({ project: first, projects: list, personalProjectId, selected: false }, startedAt, profile !== null);
+    if (first === null) {
+      this.cached = null;
+      return this.remember({ project: null, projects: list, personalProjectId, selected: false, source: "first" }, startedAt, profile !== null);
+    }
+    return found(first, "first", false);
   }
 
   async current(signal?: AbortSignal): Promise<Resolution> {
@@ -185,7 +229,7 @@ export class ProjectResolver {
       const list = await this.listProjects(client, signal);
       if (list.some((p) => p.id === this.cached?.id && !p.suspended)) {
         const profile = await this.fetchProfile(client, signal);
-        const value = { project: this.cached, projects: list, personalProjectId: personalIdOf(profile), selected: true };
+        const value: Resolution = { project: this.cached, projects: list, personalProjectId: personalIdOf(profile), selected: this.cachedSource !== "personal" && this.cachedSource !== "first", source: this.cachedSource };
         // A failed profile read says nothing: show the answer, do not keep it.
         return this.remember(value, startedAt, profile !== null);
       }
@@ -202,8 +246,11 @@ export class ProjectResolver {
     const profile = await this.fetchProfile(client, signal);
     const userId = isNonEmptyString(profile?.id) ? profile.id : null;
     // Without the account id the choice cannot be saved for the right person; it still applies to this session.
-    if (userId !== null) await saveStateFile(this.stateDir, { origin: this.origin, userId, selectedProjectId: match.id });
+    // A flag or a binding is in force: the switch is for this session, and the choice that other terminals share is left alone.
+    if (await this.hasOverride()) this.sessionPick = match;
+    else if (userId !== null) await saveStateFile(this.stateDir, { origin: this.origin, userId, selectedProjectId: match.id });
     this.cached = match;
+    this.cachedSource = this.sessionPick ? "session" : "selection";
     this.fresh = null;
     this.generation++;
     return match;

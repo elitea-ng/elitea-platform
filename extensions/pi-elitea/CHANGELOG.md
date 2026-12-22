@@ -4,6 +4,12 @@ Each release of `pi-elitea-ng` has one entry. The newest entry must be for the
 version in `package.json` (`scripts/ci/check-pi-elitea-release.mjs` fails the
 pull request otherwise). `whats-new.json` is the short, user-facing list and is kept by hand.
 
+## 0.4.0 - 2026-12-22
+
+- `elitea_artifact_put` uploads a file, or the files of a glob, to a bucket of the project, and `elitea_artifact_get` downloads an object into the working directory. Pi asks you first when a file is outside the working directory, when Pi does not trust the project, or when the project comes from the repository's binding file; in print and JSON mode such a call is refused. A download never leaves the working directory, never writes through a symbolic link, and does not replace a file unless asked. The server stores an upload under a key it chooses, not under the file name: the result names the key.
+- A repository can name its project in `.elitea/project.json` (`{"version": 1, "project_id": 42}`), and `pi --elitea-project <id>` names it for one run. The order is: a choice made in the session, the flag, the repository file, your saved choice, your personal project. The file is read only when Pi trusts the project, it holds a project id and never an address (a sign-in or deployment address in it is ignored), and a file that is wrong or names a project you cannot use stops the tools instead of falling back to another project. `/elitea-project bind` writes the file after you confirm; a switch in a bound repository applies to the session and leaves your saved choice alone.
+- `/elitea-skill sync` writes the project's skills to a cache that Pi loads as skills; `/elitea-skill status` lists them; `/elitea-skill publish <path>` imports a local SKILL.md, validates it and publishes it, with a confirmation before anything is sent and another before publishing. A skill that was written in another project is written only while this project trusts its current revision, so neither its instructions nor its scripts reach Pi before that. Files are checked against the server's digests, nothing is made executable, and before each start the files and the trust of the skills of other projects are checked again.
+
 ## 0.3.1 - 2026-12-22
 
 - Model calls carry a label for the Pi session (`X-Elitea-Client-Session`), so an administrator can see in the request log which session made a call. The label is Pi's random session id. If you named the session with `--session-id`, the label is another random id and not the name.

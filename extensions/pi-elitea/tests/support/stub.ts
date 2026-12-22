@@ -6,6 +6,8 @@ export interface StubRequest {
   url: string;
   headers: IncomingMessage["headers"];
   body: string;
+  /** The body as it came, for an upload that is not text. */
+  raw: Buffer;
 }
 
 export type StubHandler = (req: StubRequest, res: ServerResponse) => unknown;
@@ -29,6 +31,7 @@ export async function startStub(handler: StubHandler): Promise<{
         url: req.url ?? "/",
         headers: req.headers,
         body: Buffer.concat(chunks).toString("utf8"),
+        raw: Buffer.concat(chunks),
       };
       requests.push(record);
       void Promise.resolve(handler(record, res)).catch(() => res.destroy());

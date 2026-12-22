@@ -9,6 +9,8 @@ const fakeApi = {
   registerCommand: () => {},
   on: () => {},
   registerProvider: () => {},
+  registerFlag: () => {},
+  getFlag: () => undefined,
 } as never;
 
 test("scaffold: the extension is a default factory", () => {
