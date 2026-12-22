@@ -68,6 +68,19 @@ The category of a tool decides when a run needs human approval to call it. See [
 
 </Accordion>
 
+## Reading a large page tree
+
+**Get page tree** returns at most 1,000 pages. A larger tree is cut, and a notice after the list says so. To see the rest, get the tree of a page further down.
+
+## Calling another REST endpoint
+
+**Execute generic confluence** calls an endpoint that has no tool of its own. **params** is a JSON string:
+
+- For `GET`, it is an object. Each field is sent as a query parameter.
+- For `POST`, `PUT`, `PATCH` and `DELETE`, it is the request body. It can be any JSON value, for example the array of labels that `/rest/api/content/{id}/label` takes.
+
+The tool is a write tool for every method, so its approval rules apply to each call.
+
 ## Common issues
 
 <Note>
