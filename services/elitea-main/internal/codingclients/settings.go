@@ -162,6 +162,10 @@ func (b Boot) issuer() Issuer {
 	return IssuerNative
 }
 
+// ConsentMinutes is the default of the consent window on this deployment: the
+// boot value, or the code default when none was given.
+func (b Boot) ConsentMinutes() int { return b.consentMinutes() }
+
 func (b Boot) consentMinutes() int {
 	if b.ConsentMaxAge >= nativeauth.MinCodingConsentMaxAge && b.ConsentMaxAge <= nativeauth.MaxCodingConsentMaxAge {
 		return int(b.ConsentMaxAge / time.Minute)

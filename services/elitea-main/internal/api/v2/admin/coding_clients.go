@@ -64,7 +64,22 @@ func codingClientsSection() map[string]any {
 		codingclients.KeyModelIdleDays:         "Days without use after which a model endpoint sign-in ends.",
 		codingclients.KeyModelSessionDays:      "The longest a model endpoint sign-in lasts, whatever its use; after it the person signs in again.",
 	}
+	// The console shows what is in force when nothing is saved: the boot flag's
+	// default for the two switches, the boot value for the consent window. The
+	// form compares its edit with these to ask a reason of exactly the saves
+	// the server counts as widening.
+	boot := codingclients.BootState()
+	for _, field := range fields {
+		switch field["key"] {
+		case codingclients.KeyProjectMCPEnabled, codingclients.KeyModelEnabled:
+			field["default"] = boot.DefaultOn && !boot.ForceOff
+		}
+	}
 	for _, limit := range codingclients.Limits {
+		def := limit.Default
+		if limit.Key == codingclients.KeyConsentMaxAge {
+			def = boot.ConsentMinutes()
+		}
 		fields = append(fields, map[string]any{
 			"key":   limit.Key,
 			"type":  "integer",
@@ -72,9 +87,9 @@ func codingClientsSection() map[string]any {
 			"description": fmt.Sprintf("%s From %d to %d %s; the default is %d. A sign-in already made keeps the lifetimes "+
 				"it was made with. Lowering is always allowed; raising is a dangerous change; a value above %d is refused. "+
 				"A time without use may not be longer than the longest a sign-in lasts.",
-				descriptions[limit.Key], limit.Floor, limit.Ceiling, limit.Unit, limit.Default, limit.Ceiling),
+				descriptions[limit.Key], limit.Floor, limit.Ceiling, limit.Unit, def, limit.Ceiling),
 			"section": section,
-			"default": limit.Default,
+			"default": def,
 			"minimum": limit.Floor,
 			"maximum": limit.Ceiling,
 		})

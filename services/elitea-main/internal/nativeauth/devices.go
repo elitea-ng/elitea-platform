@@ -213,7 +213,7 @@ func validUUID(value string) bool {
 // belongs to, and no other: the name of a project is shown to a person who may
 // see the project, so a device row names the project of a sign-in only to a
 // viewer who belongs to it. A project the viewer does not belong to, or that
-// does not exist, is absent from the answer.
+// does not exist, or that is suspended or not yet created, is absent from the answer.
 func (s *Store) VisibleProjectNames(ctx context.Context, viewer int64, ids []int64) (map[int64]string, error) {
 	names := map[int64]string{}
 	if len(ids) == 0 || viewer <= 0 {
@@ -223,6 +223,7 @@ func (s *Store) VisibleProjectNames(ctx context.Context, viewer int64, ids []int
 		SELECT project.id, project.name
 		FROM centry.project AS project
 		WHERE project.id = ANY($1::bigint[])
+		  AND project.suspended IS FALSE AND project.create_success IS TRUE
 		  AND EXISTS (SELECT 1 FROM public.auth_core__project_user_role AS assignment
 		              WHERE assignment.project_id = project.id AND assignment.user_id = $2)`, ids, viewer)
 	if err != nil {

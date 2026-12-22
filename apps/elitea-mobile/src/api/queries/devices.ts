@@ -63,9 +63,10 @@ const Row = z.looseObject({
   last_seen_at: z.string().max(64).nullish(),
   revoked_at: z.string().max(64).nullish(),
   current: z.boolean().optional(),
-  resource: z.string().max(512).nullish(),
-  default_project_id: z.number().int().positive().nullish(),
-  default_project_name: line(80).nullish(),
+  // Display-only: a value that does not fit is dropped, never the row.
+  resource: z.string().max(512).nullish().catch(null),
+  default_project_id: z.number().int().positive().nullish().catch(null),
+  default_project_name: line(80).nullish().catch(null),
 });
 const Envelope = z.looseObject({ devices: z.array(z.unknown()).max(500) });
 

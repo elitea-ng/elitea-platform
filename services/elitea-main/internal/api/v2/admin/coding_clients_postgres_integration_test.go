@@ -19,6 +19,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5"
@@ -290,5 +291,32 @@ func TestCodingClientsUnreadableSectionIsClosed(t *testing.T) {
 	pool.Close()
 	if codingclients.Settings(t.Context()).Open(nativeauth.ResourceModel) {
 		t.Fatal("open with the store closed")
+	}
+}
+
+// What the console shows on an untouched install is what is in force: a boot
+// flag that gives the switches their default reads as on, and the consent
+// window reads as the boot value. The form compares its edit with these, so a
+// save is asked for a reason exactly when the server counts it as widening.
+func TestCodingClientsShowTheBootDefaults(t *testing.T) {
+	_, router := codingEnvironment(t, codingclients.Boot{DefaultOn: true, ConsentMaxAge: 90 * time.Minute})
+	recorder := configDo(t, router, http.MethodGet, codingPath, nil)
+	if recorder.Code != http.StatusOK {
+		t.Fatalf("GET status = %d (body %s)", recorder.Code, recorder.Body)
+	}
+	values := decodeConfigBody(t, recorder).Values
+	if values[codingclients.KeyProjectMCPEnabled] != true || values[codingclients.KeyModelEnabled] != true {
+		t.Errorf("the switches read %v and %v with the flag true, want on", values[codingclients.KeyProjectMCPEnabled], values[codingclients.KeyModelEnabled])
+	}
+	if values[codingclients.KeyConsentMaxAge] != float64(90) {
+		t.Errorf("the consent window reads %v, want the boot value 90", values[codingclients.KeyConsentMaxAge])
+	}
+	// Raising the window above the boot value widens, and without a reason is refused.
+	if rec := putCoding(t, router, map[string]any{codingclients.KeyConsentMaxAge: 120}, false); rec.Code != http.StatusBadRequest {
+		t.Errorf("raising the window with no reason: %d %s", rec.Code, rec.Body)
+	}
+	// Lowering it is a narrowing.
+	if rec := putCoding(t, router, map[string]any{codingclients.KeyConsentMaxAge: 60}, false); rec.Code != http.StatusOK {
+		t.Errorf("lowering the window: %d %s", rec.Code, rec.Body)
 	}
 }

@@ -2,9 +2,10 @@ package codingmeta
 
 import (
 	"fmt"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/codingclients"
 	"strings"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/codingclients"
 )
 
 // IssuerEnv is the boot choice of the authorization server the project MCP
