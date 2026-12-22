@@ -2,10 +2,12 @@ package api
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"time"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agenticadmin"
@@ -68,6 +70,10 @@ func mountAdminMCP(
 		Resolver: resolver,
 		Audit:    recorder,
 		Elevation: func(ctx context.Context, userID int64, at time.Time) (bool, error) {
+			if cfg.Pool == nil {
+				// No database to ask: the answer is unknown, and unknown refuses.
+				return false, errors.New("admin mcp: no database to read the elevation from")
+			}
 			return adminaccess.ActiveElevation(ctx, cfg.Pool, userID, at)
 		},
 		ReadsPerHour: func(ctx context.Context) int { return agenticadmin.Settings(ctx).RateLimits.ReadsPerHour },
@@ -77,7 +83,7 @@ func mountAdminMCP(
 		Document: func(ctx context.Context, user platformauth.User) (any, error) {
 			return console.Document(ctx, user)
 		},
-		Refusals: adminmcp.NewPostgresRefusals(cfg.Pool),
+		Refusals: refusalReader(cfg.Pool),
 		RoleNames: func(ctx context.Context, permissions []string) ([]string, error) {
 			if roles == nil {
 				return nil, nil
@@ -120,4 +126,14 @@ func mountAdminMCP(
 			r.MethodFunc(method, adminmcp.AuthorizationServerMetadataPath, handler.ServeAuthorizationServerMetadata)
 		}
 	})
+}
+
+// refusalReader is the audit reader of explain_refusal; a router composed
+// without a database gets none, and the tool then fails with a clean error
+// instead of dereferencing a nil pool.
+func refusalReader(pool *pgxpool.Pool) adminmcp.RefusalSource {
+	if pool == nil {
+		return nil
+	}
+	return adminmcp.NewPostgresRefusals(pool)
 }

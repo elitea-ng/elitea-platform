@@ -112,7 +112,7 @@ The audit middleware does not record a successful read, so each tool call writes
 
 ### The read limit
 
-A person can make 600 reads per hour through one client, the setting *Reads per hour*. Each client of a person has its own count. The count is kept in memory by each Main replica, so the real ceiling of a deployment is the limit times the number of replicas. A read over the limit answers a tool error with `admin_mcp.read_rate_limited` and the seconds to wait, and raises the security signal `resource.rate_limited`.
+A person can make 600 reads per hour through one client, the setting *Reads per hour*. Each client of a person has its own count. The count is kept in memory by each Main replica, so the real ceiling of a deployment is the limit times the number of replicas. A read over the limit answers a tool error with `admin_mcp.read_rate_limited` and the seconds to wait, and raises the security signal `resource.rate_limited`. A client that keeps calling over the limit raises its signals once a minute; every refused call still gets its own audit row. Only reads count against this limit.
 
 ### Refusals raise a signal
 

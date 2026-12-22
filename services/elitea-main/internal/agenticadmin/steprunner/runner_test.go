@@ -33,27 +33,31 @@ func (f *fakeResolver) ResolvePermissions(_ context.Context, user auth.User, mod
 }
 
 type fakeAudit struct {
-	mu      sync.Mutex
-	events  []audit.Event
-	dropped int64
-	// drop makes Record count a drop and keep nothing; explode makes it panic.
+	mu     sync.Mutex
+	events []audit.Event
+	// drop makes the recorder refuse the row; explode makes it panic.
 	drop, explode bool
 }
 
-func (a *fakeAudit) Record(_ context.Context, e audit.Event) {
+func (a *fakeAudit) Record(ctx context.Context, e audit.Event) { _ = a.RecordChecked(ctx, e) }
+
+func (a *fakeAudit) RecordChecked(_ context.Context, e audit.Event) error {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	switch {
 	case a.explode:
 		panic("the audit store is gone")
 	case a.drop:
-		a.dropped++
-	default:
-		a.events = append(a.events, e)
+		return audit.ErrNotRecorded
 	}
+	a.events = append(a.events, e)
+	return nil
 }
 
-func (a *fakeAudit) Dropped() int64 { return a.dropped }
+// plainAudit is a recorder that cannot say whether it took a row.
+type plainAudit struct{ events []audit.Event }
+
+func (a *plainAudit) Record(_ context.Context, e audit.Event) { a.events = append(a.events, e) }
 
 type fakeSink struct {
 	mu       sync.Mutex
@@ -507,6 +511,28 @@ func TestTheReadLimitTripsAtTheConfiguredValue(t *testing.T) {
 			t.Fatalf("signal = %+v", signal)
 		}
 	}
+	// A looping client raises its signals once a minute, not once a call; each
+	// refused call still answers and leaves its row.
+	rowsBefore := len(r.audit.events)
+	for range 3 {
+		if _, err := r.runner.Run(r.ctx(), mcpPerson(), readStep("read_users"), result(&ran)); refusal(t, err).Code != "admin_mcp.read_rate_limited" {
+			t.Fatalf("the looping call was not refused: %v", err)
+		}
+	}
+	if len(r.sink.refusals) != 2 || len(r.audit.events) != rowsBefore+3 {
+		t.Fatalf("signals = %d (want 2), new rows = %d (want 3)", len(r.sink.refusals), len(r.audit.events)-rowsBefore)
+	}
+	r.now = r.now.Add(2 * time.Minute)
+	if _, err := r.runner.Run(r.ctx(), mcpPerson(), readStep("read_users"), result(&ran)); refusal(t, err).Code != "admin_mcp.read_rate_limited" || len(r.sink.refusals) != 4 {
+		t.Fatalf("a minute later the signals were not raised again: %d", len(r.sink.refusals))
+	}
+	r.now = r.now.Add(-2 * time.Minute)
+	// A step that is only planned is not a read: it is not counted.
+	plan := readStep("plan_thing")
+	plan.Plan = true
+	if _, err := r.runner.Run(r.ctx(), mcpPerson(), plan, result(&ran)); err != nil {
+		t.Fatalf("a plan step was counted against the read limit: %v", err)
+	}
 	// Another client of the same person has a window of its own.
 	other := mcpPerson()
 	other.ClientID = "other.agent"
@@ -523,8 +549,8 @@ func TestTheReadLimitTripsAtTheConfiguredValue(t *testing.T) {
 	if _, err := r.runner.Run(r.ctx(), mcpPerson(), readStep("read_users"), result(&ran)); refusal(t, err).Code != "admin_mcp.read_rate_limited" {
 		t.Fatalf("a lowered limit does not apply: %v", err)
 	}
-	if len(r.audit.events) != 7 {
-		t.Fatalf("%d audit rows for 7 calls", len(r.audit.events))
+	if len(r.audit.events) != 12 {
+		t.Fatalf("%d audit rows for 12 calls", len(r.audit.events))
 	}
 }
 
@@ -549,8 +575,24 @@ func TestAnAuditRowThatCannotBeWrittenWithholdsTheResult(t *testing.T) {
 		})
 		var ran bool
 		_, err := runner.Run(r.ctx(), mcpPerson(), readStep("read_users"), result(&ran))
-		if refused := refusal(t, err); ran || refused.Code != "admin_mcp.audit_unavailable" {
+		if refused := refusal(t, err); ran || refused.Code != "admin_mcp.audit_unavailable" || refused.RequestID == "" {
 			t.Fatalf("ran=%v refused=%+v", ran, refused)
+		}
+		if len(r.sink.refusals) != 1 || r.sink.refusals[0].Reason != steprunner.ReasonAuditUnavailable {
+			t.Fatalf("signals = %+v", r.sink.refusals)
+		}
+	})
+	t.Run("a recorder that cannot say is trusted", func(t *testing.T) {
+		r := newRig()
+		plain := &plainAudit{}
+		runner := steprunner.New(steprunner.Config{
+			Resolver: r.resolver, Audit: plain,
+			Elevation:    func(context.Context, int64, time.Time) (bool, error) { return false, nil },
+			ReadsPerHour: func(context.Context) int { return 10 },
+		})
+		var ran bool
+		if _, err := runner.Run(r.ctx(), mcpPerson(), readStep("read_users"), result(&ran)); err != nil || !ran || len(plain.events) != 1 {
+			t.Fatalf("err=%v ran=%v rows=%d", err, ran, len(plain.events))
 		}
 	})
 	t.Run("a typed nil Postgres recorder", func(t *testing.T) {
@@ -577,6 +619,9 @@ func TestAnAuditRowThatCannotBeWrittenWithholdsTheResult(t *testing.T) {
 			value, err := r.runner.Run(r.ctx(), mcpPerson(), readStep("read_users"), result(&ran))
 			if value != nil || refusal(t, err).Code != "admin_mcp.audit_unavailable" {
 				t.Fatalf("value=%v err=%v: the result was returned without its audit row", value, err)
+			}
+			if len(r.sink.refusals) != 1 || r.sink.refusals[0].Reason != steprunner.ReasonAuditUnavailable {
+				t.Fatalf("signals = %+v", r.sink.refusals)
 			}
 		})
 	}

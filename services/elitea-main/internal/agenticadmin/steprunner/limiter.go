@@ -5,10 +5,16 @@ import (
 	"time"
 )
 
-// maxLimiterKeys bounds the memory of the limiter. A person and client pair
-// that finds the table full and nothing to expire is refused: the limiter
-// fails closed.
-const maxLimiterKeys = 50_000
+// The limiter's bounds. A key holds at most the limit's worth of call times
+// (an int64 each), so 10,000 keys at the ceiling of 2,400 reads are about
+// 190 MB, and at the default of 600 about 48 MB. A pair that finds the table
+// full collects the expired keys first, and is refused only when none expired:
+// the limiter fails closed.
+const (
+	maxLimiterKeys = 10_000
+	// noticeEvery is how often a client over its limit raises its signals.
+	noticeEvery = time.Minute
+)
 
 // ReadLimiter counts the read calls of each person and client in memory, in
 // one sliding window. It is per replica: the real ceiling of a deployment is
@@ -17,7 +23,8 @@ type ReadLimiter struct {
 	mu      sync.Mutex
 	window  time.Duration
 	now     func() time.Time
-	calls   map[limiterKey][]time.Time
+	calls   map[limiterKey][]int64
+	noticed map[limiterKey]time.Time
 	lastGC  time.Time
 	maxKeys int
 }
@@ -33,7 +40,10 @@ func NewReadLimiter(window time.Duration, now func() time.Time) *ReadLimiter {
 	if now == nil {
 		now = time.Now
 	}
-	return &ReadLimiter{window: window, now: now, calls: map[limiterKey][]time.Time{}, maxKeys: maxLimiterKeys}
+	return &ReadLimiter{
+		window: window, now: now, calls: map[limiterKey][]int64{}, noticed: map[limiterKey]time.Time{},
+		maxKeys: maxLimiterKeys,
+	}
 }
 
 // Allow counts one call of the person through the client, or says when the
@@ -45,25 +55,48 @@ func (l *ReadLimiter) Allow(person int64, client string, limit int) (retryAfter 
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	now := l.now()
-	l.collect(now)
+	l.collect(now, false)
 	key := limiterKey{person, client}
+	cutoff := now.Add(-l.window).UnixNano()
 	recent := l.calls[key]
 	// Drop what left the window; the slice is in time order.
 	start := 0
-	for start < len(recent) && !recent[start].After(now.Add(-l.window)) {
+	for start < len(recent) && recent[start] <= cutoff {
 		start++
 	}
 	recent = recent[start:]
 	if len(recent) >= limit {
 		l.calls[key] = recent
-		// The call that is limit calls back leaves the window first.
-		return max(recent[len(recent)-limit].Add(l.window).Sub(now), time.Second), false
+		// The call that is `limit` calls back leaves the window first.
+		leaves := time.Unix(0, recent[len(recent)-limit]).Add(l.window)
+		return max(leaves.Sub(now), time.Second), false
 	}
 	if _, known := l.calls[key]; !known && len(l.calls) >= l.maxKeys {
-		return l.window, false
+		if l.collect(now, true); len(l.calls) >= l.maxKeys {
+			return l.window, false
+		}
 	}
-	l.calls[key] = append(recent, now)
+	l.calls[key] = append(recent, now.UnixNano())
 	return 0, true
+}
+
+// NoticeDue reports whether a client over its limit may raise its security
+// signals now: once per minute per person and client, so a looping agent
+// cannot flood the signal ledger. Every refused call still answers, and still
+// leaves its audit row.
+func (l *ReadLimiter) NoticeDue(person int64, client string) bool {
+	if l == nil {
+		return true
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	now := l.now()
+	key := limiterKey{person, client}
+	if last, ok := l.noticed[key]; ok && now.Sub(last) < noticeEvery {
+		return false
+	}
+	l.noticed[key] = now
+	return true
 }
 
 func (l *ReadLimiter) windowOrZero() time.Duration {
@@ -74,15 +107,21 @@ func (l *ReadLimiter) windowOrZero() time.Duration {
 }
 
 // collect forgets the keys whose calls all left the window, at most once per
-// tenth of a window.
-func (l *ReadLimiter) collect(now time.Time) {
-	if now.Sub(l.lastGC) < l.window/10 {
+// tenth of a window unless forced.
+func (l *ReadLimiter) collect(now time.Time, force bool) {
+	if !force && now.Sub(l.lastGC) < l.window/10 {
 		return
 	}
 	l.lastGC = now
+	cutoff := now.Add(-l.window).UnixNano()
 	for key, times := range l.calls {
-		if len(times) == 0 || !times[len(times)-1].After(now.Add(-l.window)) {
+		if len(times) == 0 || times[len(times)-1] <= cutoff {
 			delete(l.calls, key)
+		}
+	}
+	for key, at := range l.noticed {
+		if now.Sub(at) >= noticeEvery {
+			delete(l.noticed, key)
 		}
 	}
 }

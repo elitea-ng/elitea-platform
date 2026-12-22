@@ -32,6 +32,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"slices"
 	"strings"
@@ -194,15 +195,18 @@ func (r *Runner) Run(ctx context.Context, person Person, step Step, do Do) (any,
 	if step.Tool == "" || step.Route == "" {
 		return nil, errors.New("steprunner: a step names its tool and its route")
 	}
-	if !recorderComposed(r.cfg.Audit) {
-		// No row can be written, so nothing may run: the trail has no hole
-		// by construction.
-		return nil, refusedCode(faults.AdminMcpAuditUnavailable, ReasonAuditUnavailable, http.StatusServiceUnavailable)
-	}
 	ctx, slot := audit.ContextWithAnnotationSlot(ctx)
 	requestID, spanID := audit.TraceIdentity(ctx)
 	started := r.now()
 	run := &stepRun{runner: r, person: person, step: step, requestID: requestID}
+	if !recorderComposed(r.cfg.Audit) {
+		// No row can be written, so nothing may run: the trail has no hole
+		// by construction. The refusal is still a signal.
+		refused := refusedCode(faults.AdminMcpAuditUnavailable, ReasonAuditUnavailable, http.StatusServiceUnavailable)
+		refused.RequestID = requestID
+		r.signal(ctx, run, refused)
+		return nil, refused
+	}
 	user, outcome, err := run.execute(ctx, do)
 	return r.finish(ctx, slot, run, user, outcome, err, started, spanID)
 }
@@ -229,7 +233,8 @@ func (s *stepRun) execute(ctx context.Context, do Do) (user auth.User, outcome O
 	r := s.runner
 	// The read limit: before any database read, so a client over it costs the
 	// platform nothing.
-	if retry, ok := r.cfg.Limiter.Allow(s.person.UserID, s.person.ClientID, r.cfg.ReadsPerHour(ctx)); !ok {
+	// Plans and applies have limits of their own (M1); only a read counts here.
+	if retry, ok := s.allowRead(ctx); !ok {
 		refusal := refusedCode(faults.AdminMcpReadRateLimited, ReasonRateLimited, http.StatusTooManyRequests)
 		refusal.RetryAfter = retry
 		return user, Outcome{}, refusal
@@ -294,6 +299,15 @@ func (s *stepRun) elevationExempt() bool {
 	return s.step.Tool == ToolWhoami && !mutating(s.method())
 }
 
+// allowRead counts a read step against the read limit. A step that is not a
+// read is not counted and is admitted here.
+func (s *stepRun) allowRead(ctx context.Context) (time.Duration, bool) {
+	if mutating(s.method()) || s.step.Plan {
+		return 0, true
+	}
+	return s.runner.cfg.Limiter.Allow(s.person.UserID, s.person.ClientID, s.runner.cfg.ReadsPerHour(ctx))
+}
+
 func (s *stepRun) method() string {
 	if s.step.Method == "" {
 		return http.MethodGet
@@ -346,7 +360,10 @@ func (r *Runner) finish(
 		if refused != nil {
 			return nil, refused
 		}
-		return nil, refusedCode(faults.AdminMcpAuditUnavailable, ReasonAuditUnavailable, http.StatusServiceUnavailable)
+		lost := refusedCode(faults.AdminMcpAuditUnavailable, ReasonAuditUnavailable, http.StatusServiceUnavailable)
+		lost.RequestID = run.requestID
+		r.signal(ctx, run, lost)
+		return nil, lost
 	}
 	if runErr != nil {
 		return nil, runErr
@@ -388,29 +405,37 @@ func (r *Runner) event(
 	return event
 }
 
+// checkedRecorder is a recorder that says whether it accepted this row
+// (audit.PostgresRecorder).
+type checkedRecorder interface {
+	RecordChecked(ctx context.Context, event audit.Event) error
+}
+
 // record hands the row to the recorder and reports whether it was accepted.
-// The recorder cannot fail a call by its contract, so acceptance is read from
-// what it offers: a recorder that panics, or that counts a drop while taking
-// the row (the Postgres recorder does, when its queue is full or it is
-// closed), did not accept it.
+// Record cannot fail a call by its contract, so a recorder that can say
+// whether it took this row is asked that (RecordChecked), and one that cannot
+// is trusted to have taken it. A recorder that panics did not take it.
 func (r *Runner) record(ctx context.Context, event audit.Event) (accepted bool) {
-	counter, counts := r.cfg.Audit.(interface{ Dropped() int64 })
-	var before int64
-	if counts {
-		before = counter.Dropped()
-	}
 	defer func() {
-		if recover() != nil {
+		if recovered := recover(); recovered != nil {
+			slog.ErrorContext(ctx, "the audit recorder panicked on the row of an administration step", "panic", recovered)
 			accepted = false
 		}
 	}()
+	if checked, ok := r.cfg.Audit.(checkedRecorder); ok {
+		return checked.RecordChecked(ctx, event) == nil
+	}
 	r.cfg.Audit.Record(ctx, event)
-	return !counts || counter.Dropped() == before
+	return true
 }
 
 // signal raises the security signals of a refusal: access.agent_admin_refused
 // with its reason, and resource.rate_limited for the read limit.
 func (r *Runner) signal(ctx context.Context, run *stepRun, refused *Refused) {
+	if refused.Reason == ReasonRateLimited && !r.cfg.Limiter.NoticeDue(run.person.UserID, run.person.ClientID) {
+		// A client over its limit raises its signals once a minute.
+		return
+	}
 	refusal := accesssignal.Refusal{
 		Kind: accesssignal.KindAgentAdminRefused, Reason: refused.Reason, UserID: run.person.UserID,
 		EntityKind: accesssignal.EntityMCPClient, EntityID: run.person.ClientID,

@@ -514,6 +514,18 @@ func TestAnEntryWithNoPermissionIsOpenToAnMCPSessionThatHoldsAScope(t *testing.T
 	if refusal := refusalCode(adminaccess.Admit(ctx, request(unscoped))); refusal != adminaccess.CodeScopeMissing {
 		t.Fatalf("a session with no scope: %q, want %s", refusal, adminaccess.CodeScopeMissing)
 	}
+	// A scope that is not one of the endpoint's opens nothing, and a read
+	// scope does not open an apply.
+	foreign := scoped
+	foreign.CredentialScopes = []string{"openid"}
+	if refusal := refusalCode(adminaccess.Admit(ctx, request(foreign))); refusal != adminaccess.CodeScopeMissing {
+		t.Fatalf("a foreign scope: %q", refusal)
+	}
+	apply := request(scoped)
+	apply.Entries = []adminaccess.Action{{Method: http.MethodPost, Pattern: "/mcp/admin"}}
+	if refusal := refusalCode(adminaccess.Admit(ctx, apply)); refusal != adminaccess.CodeScopeMissing {
+		t.Fatalf("an apply with a read scope: %q", refusal)
+	}
 	noResolution := request(scoped)
 	noResolution.Resolution = nil
 	if refusal := refusalCode(adminaccess.Admit(ctx, noResolution)); refusal != adminaccess.CodeRoutePermissionNotHeld {

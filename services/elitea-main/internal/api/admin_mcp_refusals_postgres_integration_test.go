@@ -53,27 +53,24 @@ type adminMCPAudit struct {
 	// row and count it, as the Postgres recorder does with a full queue.
 	forward audit.Recorder
 	drop    bool
-	dropped int64
 }
 
 func (a *adminMCPAudit) Record(ctx context.Context, event audit.Event) {
+	_ = a.RecordChecked(ctx, event)
+}
+
+// RecordChecked is what the step runner asks: whether this row was accepted.
+func (a *adminMCPAudit) RecordChecked(ctx context.Context, event audit.Event) error {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	if a.drop {
-		a.dropped++
-		return
+		return audit.ErrNotRecorded
 	}
 	a.events = append(a.events, event)
 	if a.forward != nil {
 		a.forward.Record(ctx, event)
 	}
-}
-
-// Dropped is what the step runner reads to tell that a row was lost.
-func (a *adminMCPAudit) Dropped() int64 {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	return a.dropped
+	return nil
 }
 
 func (a *adminMCPAudit) take() []audit.Event {
