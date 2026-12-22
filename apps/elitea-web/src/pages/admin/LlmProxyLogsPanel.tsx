@@ -99,7 +99,7 @@ function LogSummaryRow({ summary }: { readonly summary: LlmLogSummary }): ReactN
 function ClientSession({ label }: { readonly label: string | undefined }): ReactNode {
   if (label === undefined || label === '') return null;
   return (
-    <Typography variant="bodySmall" color="text.secondary" sx={{ wordBreak: 'break-all' }}>
+    <Typography variant="bodySmall" color="role.text" sx={{ wordBreak: 'break-all' }}>
       {t('pages.admin.llmLogs.clientSession', 'Client session: {{label}}', { label })}
     </Typography>
   );
