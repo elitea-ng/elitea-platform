@@ -31,7 +31,7 @@ pub(super) struct ClosedModelTurn<'a> {
 /// token is part of the turn. An event without that name made no request (a
 /// replayed answer, a pipeline's result): it starts at its own time. So does
 /// one whose clock was set back meanwhile.
-pub(super) fn model_turn_started_at(event: &Event) -> String {
+pub(super) fn turn_sent_at(event: &Event) -> String {
     event
         .id
         .rsplit_once("_llm_")

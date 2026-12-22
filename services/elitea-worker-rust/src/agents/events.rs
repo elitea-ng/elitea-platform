@@ -3378,7 +3378,7 @@ impl AgentEventProjector {
         }
         let (event_id, timestamp_start, previous_content, previous_thinking) = match &self.state {
             ProjectionState::Started | ProjectionState::Complete(_) => {
-                (event.id.as_str(), run_steps::model_turn_started_at(event), "", "")
+                (event.id.as_str(), run_steps::turn_sent_at(event), "", "")
             }
             ProjectionState::Active(turn) => {
                 if turn.event_id != event.id {
