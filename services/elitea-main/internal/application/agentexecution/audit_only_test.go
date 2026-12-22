@@ -2,9 +2,11 @@ package agentexecution
 
 import (
 	"context"
+
 	"reflect"
 	"slices"
 	"testing"
+	"time"
 
 	executiondomain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/execution"
 	"google.golang.org/protobuf/proto"
@@ -117,5 +119,38 @@ func TestAuditOnlyReadsNoSecretAndIgnoresAdhocRuns(t *testing.T) {
 func TestNewAuditOnlyRequiresEveryDependency(t *testing.T) {
 	if _, err := NewAuditOnly(nil, nil, nil, nil, nil, nil); err == nil {
 		t.Fatal("an evaluator with no dependency was built")
+	}
+}
+
+type slowWouldDeny struct{ block bool }
+
+func (r slowWouldDeny) RecordWouldDeny(ctx context.Context, _ WouldDenyRecord) error {
+	if r.block {
+		<-ctx.Done() // a recorder stuck on a busy audit chain, or an exhausted pool
+		return ctx.Err()
+	}
+	panic("recorder exploded")
+}
+
+// A slow recorder cannot hold an admission: the evaluation is cut off, and a
+// panicking one is caught. The admission goes on either way.
+func TestAuditOnlyNeverHoldsOrBreaksAnAdmission(t *testing.T) {
+	for name, recorder := range map[string]slowWouldDeny{"slow": {block: true}, "panic": {}} {
+		t.Run(name, func(t *testing.T) {
+			audit, _, bindings, _, _ := auditOnlyWorld(t, 21)
+			audit.recorder = recorder
+			audit.timeout = 50 * time.Millisecond
+			bindings.id = "" // an unbound version: every credentialed toolkit would be recorded
+			done := make(chan struct{})
+			go func() {
+				defer close(done)
+				audit.EvaluateAuditOnly(context.Background(), governedSubmit(t, 21))
+			}()
+			select {
+			case <-done:
+			case <-time.After(5 * time.Second):
+				t.Fatal("the evaluation held the admission")
+			}
+		})
 	}
 }

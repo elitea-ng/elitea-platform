@@ -14,7 +14,6 @@ import (
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/agentlifecycle"
 	dg "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/delegationgrant"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/marketplace"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/platformconfig"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
 )
@@ -191,7 +190,7 @@ func (s *DelegationGrants) ProposeTx(ctx context.Context, tx pgx.Tx, in ProposeI
 		return dg.Grant{}, err
 	}
 	if !in.Governed && !in.SecondApproverRequired {
-		required, err := s.secondApproverRequiredNow(ctx, in.ProjectID)
+		required, err := s.secondApproverRequiredTx(ctx, tx, in.ProjectID)
 		if err != nil {
 			return dg.Grant{}, err
 		}
@@ -1029,34 +1028,95 @@ func grantEvent(grant dg.Grant, action string, actorID int64, reasons ...string)
 // is on, or the delegation setting require_second_approver is on and the
 // project is not a personal one (a personal project has one member, so a
 // second approver cannot exist; the governed profile still applies there).
-// It reads the setting through the pool on every call, never from a cache, so
-// a grant is judged by the value saved when it is approved. A read that fails
-// is an error: the approval is refused, not allowed (fail closed).
+// It reads the setting on every call, never from a cache, so a grant is judged
+// by the value saved when it is approved. A read that fails is an error: the
+// approval is refused, not allowed (fail closed). This form reads through the
+// pool, for callers that hold no transaction; a caller inside a transaction
+// uses secondApproverRequiredTx, so that it never waits for a second pool
+// connection while it holds the first.
 func (s *DelegationGrants) secondApproverRequiredNow(ctx context.Context, projectID int64) (bool, error) {
-	flagOn := s.governed != nil && s.governed(ctx)
-	if flagOn {
+	if s.governed != nil && s.governed(ctx) {
 		return true, nil
 	}
-	settings, err := platformconfig.LoadDelegationSettings(ctx, s.pool)
+	return secondApproverSettingApplies(ctx, s.pool, projectID)
+}
+
+// secondApproverRequiredTx is secondApproverRequiredNow on the caller's
+// transaction. The two reads run in a savepoint: a database that has no
+// platform configuration or project table yet (a read that fails with an
+// undefined table) must not abort the approval's own transaction.
+func (s *DelegationGrants) secondApproverRequiredTx(ctx context.Context, tx pgx.Tx, projectID int64) (bool, error) {
+	if s.governed != nil && s.governed(ctx) {
+		return true, nil
+	}
+	savepoint, err := tx.Begin(ctx)
 	if err != nil {
 		return false, fmt.Errorf("delegation grants: read the second approver setting: %w", err)
 	}
-	if !settings.RequireSecondApprover {
+	// The reads write nothing, so the savepoint is always rolled back: a read
+	// that met an undefined table (answered as "no rule" below) leaves it
+	// aborted, and releasing an aborted savepoint fails.
+	required, err := secondApproverSettingApplies(ctx, savepoint, projectID)
+	_ = savepoint.Rollback(ctx)
+	return required, err
+}
+
+// settingReader is what the two reads need: a pool, a transaction or a savepoint.
+type settingReader interface {
+	Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error)
+	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
+}
+
+// secondApproverSettingApplies is the setting half of the rule, read on q.
+func secondApproverSettingApplies(ctx context.Context, q settingReader, projectID int64) (bool, error) {
+	values, err := platformconfig.LoadVia(ctx, func(ctx context.Context, sql string, args ...any) (platformconfig.Rows, error) {
+		return q.Query(ctx, sql, args...)
+	}, platformconfig.SectionDelegation)
+	switch {
+	case platformconfig.UndefinedTable(err):
+		return false, nil
+	case err != nil:
+		return false, fmt.Errorf("delegation grants: read the second approver setting: %w", err)
+	}
+	if !platformconfig.DelegationSettingsFromValues(values).RequireSecondApprover {
 		return false, nil
 	}
-	personal, err := marketplace.IsPersonalProject(ctx, s.pool, projectID)
+	personal, err := isPersonalProject(ctx, q, projectID)
 	if err != nil {
 		return false, fmt.Errorf("delegation grants: read the project kind: %w", err)
 	}
 	return !personal, nil
 }
 
+// isPersonalProject reports whether a project is its owner's own personal
+// project: it is named project_user_<owner id> EXACTLY. A name that only starts
+// with the prefix is not enough: an administrator can create a project with any
+// name, and such a project has many members and no right to the exemption. A
+// database without the project table answers false (the rule then applies).
+func isPersonalProject(ctx context.Context, q settingReader, projectID int64) (bool, error) {
+	var personal bool
+	err := q.QueryRow(ctx, `
+SELECT EXISTS (SELECT 1 FROM centry.project WHERE id = $1 AND name = 'project_user_' || owner_id::text)`, projectID).Scan(&personal)
+	if err != nil {
+		var pgErr *pgconn.PgError
+		if errors.As(err, &pgErr) && (pgErr.Code == "42P01" || pgErr.Code == "3F000") {
+			return false, nil
+		}
+		return false, err
+	}
+	return personal, nil
+}
+
 // checkSecondApprover applies the second approver rule to one approval and
 // answers whether the approved grant is stamped as requiring one. A governed
-// grant is covered by the governed rule and answers false. A grant whose
-// proposer is not recorded is compared with the last author of its calling
-// agent (the person a legacy edge belongs to); with nobody on record it is not
-// blocked.
+// grant is covered by the governed rule and answers false. The approver must
+// differ from the proposer; a grant that was not stamped when it was proposed
+// (the setting was raised later, or a scan wrote it before) is compared with
+// the last author of its calling agent too, and a grant whose proposer is not
+// recorded is compared with that author alone (ADR-0039 Amendment 2, A2.9).
+// With nobody on record at all the grant is not blocked: no second person
+// could ever be named for it. A read that FAILS refuses the approval: it never
+// reads as "nobody on record".
 func (s *DelegationGrants) checkSecondApprover(ctx context.Context, tx pgx.Tx, schema string, governed, stamped bool, projectID, callerID int64, proposer *int64, approver int64) (bool, error) {
 	if governed {
 		return false, nil
@@ -1064,49 +1124,59 @@ func (s *DelegationGrants) checkSecondApprover(ctx context.Context, tx pgx.Tx, s
 	required := stamped
 	if !required {
 		var err error
-		if required, err = s.secondApproverRequiredNow(ctx, projectID); err != nil {
+		if required, err = s.secondApproverRequiredTx(ctx, tx, projectID); err != nil {
 			return false, err
 		}
 	}
 	if !required {
 		return false, nil
 	}
-	if proposer == nil {
-		if author := lastAuthorInTx(ctx, tx, schema, callerID); author > 0 {
-			proposer = &author
+	if err := dg.CheckSecondApprover(proposer, approver); err != nil {
+		return true, err
+	}
+	if proposer == nil || !stamped {
+		author, err := lastAuthorInTx(ctx, tx, schema, callerID)
+		if err != nil {
+			return false, err
+		}
+		if author > 0 {
+			return true, dg.CheckSecondApprover(&author, approver)
 		}
 	}
-	return true, dg.CheckSecondApprover(proposer, approver)
+	return true, nil
 }
 
-// lastAuthorOf is the person who last wrote a version of the calling agent, 0
-// when none is on record or the read fails.
-func lastAuthorOf(ctx context.Context, q grantQuerier, schema string, callerID int64) int64 {
+// lastAuthorOf is the person who last wrote a version of the calling agent: 0
+// when nobody is on record (no version, or none with an author), an error when
+// the read itself fails. The two are different answers: "nobody on record" lets
+// an approval go on, a failed read must not.
+func lastAuthorOf(ctx context.Context, q grantQuerier, schema string, callerID int64) (int64, error) {
 	var author *int64
-	if err := q.QueryRow(ctx, fmt.Sprintf(`
+	err := q.QueryRow(ctx, fmt.Sprintf(`
 SELECT author_id::bigint FROM %s.application_versions WHERE application_id = $1 AND author_id IS NOT NULL ORDER BY id DESC LIMIT 1`, schema),
-		callerID).Scan(&author); err != nil || author == nil {
-		return 0
+		callerID).Scan(&author)
+	switch {
+	case errors.Is(err, pgx.ErrNoRows):
+		return 0, nil
+	case err != nil:
+		return 0, fmt.Errorf("delegation grants: read the last author of agent %d: %w", callerID, err)
+	case author == nil:
+		return 0, nil
 	}
-	return *author
+	return *author, nil
 }
 
 // lastAuthorInTx reads the same inside the approval's transaction, in a
-// savepoint, so a failed read never aborts the approval itself.
-func lastAuthorInTx(ctx context.Context, tx pgx.Tx, schema string, callerID int64) int64 {
+// savepoint, so that a failed read leaves the transaction usable for the
+// refusal.
+func lastAuthorInTx(ctx context.Context, tx pgx.Tx, schema string, callerID int64) (int64, error) {
 	savepoint, err := tx.Begin(ctx)
 	if err != nil {
-		return 0
+		return 0, fmt.Errorf("delegation grants: read the last author of agent %d: %w", callerID, err)
 	}
-	author := lastAuthorOf(ctx, savepoint, schema, callerID)
-	if author == 0 {
-		_ = savepoint.Rollback(ctx)
-		return 0
-	}
-	if err := savepoint.Commit(ctx); err != nil {
-		return 0
-	}
-	return author
+	author, err := lastAuthorOf(ctx, savepoint, schema, callerID)
+	_ = savepoint.Rollback(ctx) // a read: nothing to keep, and a failed one leaves it aborted
+	return author, err
 }
 
 // SecondApproverRequired reports whether a grant proposed in the project now

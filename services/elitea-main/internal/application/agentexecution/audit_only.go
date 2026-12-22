@@ -21,6 +21,7 @@ import (
 	"context"
 	"encoding/json"
 	"log/slog"
+	"time"
 
 	configurationapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/configurations"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/credentialgrant"
@@ -64,6 +65,8 @@ type AuditOnly struct {
 	definitions DefinitionDigests
 	recorder    WouldDenyRecorder
 	logger      *slog.Logger
+	// timeout replaces EvaluationBudget; tests only.
+	timeout time.Duration
 }
 
 var _ AuditOnlyEvaluator = (*AuditOnly)(nil)
@@ -83,10 +86,33 @@ func NewAuditOnly(resolver configurationapp.GovernedResolver, bindings GovernedA
 // EvaluateAuditOnly records what Enforce would refuse for this admission. It
 // never refuses and never changes the request: it works on the copy it is
 // given and ignores its own errors after logging them.
+//
+// The admission waits for it, so it is bounded: a slow read or insert (a busy
+// audit chain, an exhausted pool) is cut off after EvaluationBudget, and a
+// panic is caught and logged. Either way the admission goes on as if the
+// evaluation had found nothing.
 func (a *AuditOnly) EvaluateAuditOnly(ctx context.Context, request SubmitRequest) {
+	ctx, cancel := context.WithTimeout(ctx, a.budget())
+	defer cancel()
+	defer func() {
+		if recovered := recover(); recovered != nil {
+			a.logger.ErrorContext(ctx, "credential governance audit only evaluation panicked", "panic", recovered)
+		}
+	}()
 	if err := a.evaluate(ctx, request); err != nil {
 		a.logger.WarnContext(ctx, "credential governance audit only evaluation failed", "err", err)
 	}
+}
+
+// EvaluationBudget is the longest an admission waits for the Audit only
+// evaluation.
+const EvaluationBudget = 750 * time.Millisecond
+
+func (a *AuditOnly) budget() time.Duration {
+	if a.timeout > 0 {
+		return a.timeout
+	}
+	return EvaluationBudget
 }
 
 func (a *AuditOnly) evaluate(ctx context.Context, request SubmitRequest) error {

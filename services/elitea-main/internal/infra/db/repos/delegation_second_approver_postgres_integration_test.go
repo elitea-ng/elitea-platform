@@ -23,6 +23,9 @@ func secondApproverSetting(t *testing.T, pool *pgxpool.Pool, on bool) {
 	}
 	if _, err := pool.Exec(t.Context(), `
 ALTER TABLE centry.project ADD COLUMN IF NOT EXISTS name text;
+ALTER TABLE centry.project ADD COLUMN IF NOT EXISTS owner_id integer;
+ALTER TABLE p_1.application_versions ADD COLUMN IF NOT EXISTS application_id bigint;
+ALTER TABLE p_1.application_versions ADD COLUMN IF NOT EXISTS author_id integer;
 CREATE TABLE IF NOT EXISTS centry.platform_config (
     section VARCHAR(64) NOT NULL, key VARCHAR(128) NOT NULL, value JSONB NOT NULL,
     updated_at TIMESTAMP NOT NULL DEFAULT now(), updated_by VARCHAR(255), PRIMARY KEY (section, key));
@@ -151,7 +154,8 @@ func TestDelegationSecondApproverPersonalProjectIsExempt(t *testing.T) {
 	defer cancel()
 	if _, err := pool.Exec(ctx, `
 ALTER TABLE centry.project ADD COLUMN IF NOT EXISTS name text;
-UPDATE centry.project SET name = 'project_user_7' WHERE id = 1`); err != nil {
+ALTER TABLE centry.project ADD COLUMN IF NOT EXISTS owner_id integer;
+UPDATE centry.project SET name = 'project_user_7', owner_id = 7 WHERE id = 1`); err != nil {
 		t.Fatal(err)
 	}
 	secondApproverSetting(t, pool, true)
@@ -165,5 +169,110 @@ UPDATE centry.project SET name = 'project_user_7' WHERE id = 1`); err != nil {
 	required, err := store.SecondApproverRequired(ctx, 1)
 	if err != nil || required {
 		t.Fatalf("the read of the rule for a personal project: %v %v", required, err)
+	}
+}
+
+// A project that is only NAMED like a personal one is not exempt: an
+// administrator can create a project with any name, and it has many members.
+func TestDelegationSecondApproverNameAloneDoesNotMakeAProjectPersonal(t *testing.T) {
+	pool := newMigratedPostgresIntegrationPool(t)
+	store := newDelegationGrantStore(t, pool)
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+	if _, err := pool.Exec(ctx, `
+ALTER TABLE centry.project ADD COLUMN IF NOT EXISTS name text;
+ALTER TABLE centry.project ADD COLUMN IF NOT EXISTS owner_id integer;
+UPDATE centry.project SET name = 'project_user_7_team', owner_id = 7 WHERE id = 1`); err != nil {
+		t.Fatal(err)
+	}
+	secondApproverSetting(t, pool, true)
+	grant := proposeFor(t, ctx, store, 2)
+	if !grant.SecondApproverRequired {
+		t.Fatalf("a project that only starts with the personal prefix needs a second approver: %+v", grant)
+	}
+	// The exact name of ANOTHER user's personal project is not this owner's either.
+	if _, err := pool.Exec(ctx, `UPDATE centry.project SET name = 'project_user_8' WHERE id = 1`); err != nil {
+		t.Fatal(err)
+	}
+	if required, err := store.SecondApproverRequired(ctx, 1); err != nil || !required {
+		t.Fatalf("a project named for a user it is not owned by: %v %v", required, err)
+	}
+}
+
+// A read of the last author that FAILS refuses the approval: it is not "nobody
+// on record". Without the fix the proposer-less grant was approved by anyone.
+func TestDelegationSecondApproverFailedAuthorReadRefuses(t *testing.T) {
+	pool := newMigratedPostgresIntegrationPool(t)
+	store := newDelegationGrantStore(t, pool)
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+	secondApproverSetting(t, pool, true)
+	grant, err := store.Propose(ctx, ProposeInput{
+		ProjectID: 1, Edge: dg.Edge{CallerEntityID: 5, CalleeEntityID: 1, Kind: dg.EdgeSubAgent}, CalleeVersionID: 5,
+		Requested: gitSet(), Origin: dg.OriginMigration,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `ALTER TABLE p_1.application_versions RENAME TO application_versions_gone`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.Approve(ctx, 1, grant.ID, 9, nil, secondApproverAccess()); err == nil {
+		t.Fatal("an approval whose last author could not be read must be refused")
+	}
+	if got, _ := store.Get(ctx, 1, grant.ID); got.State != dg.StatePending {
+		t.Fatalf("a refused approval must not approve: %+v", got)
+	}
+	// Nobody on record (the table reads fine and holds no author) still approves.
+	if _, err := pool.Exec(ctx, `ALTER TABLE p_1.application_versions_gone RENAME TO application_versions`); err != nil {
+		t.Fatal(err)
+	}
+	if approved, err := store.Approve(ctx, 1, grant.ID, 9, nil, secondApproverAccess()); err != nil || approved.State != dg.StateApproved {
+		t.Fatalf("nobody on record: %+v %v", approved, err)
+	}
+}
+
+// The reads of the rule run on the approval's own transaction: a pool of ONE
+// connection must not wait for a second one while the approval holds the first.
+func TestDelegationSecondApproverReadsOnTheApprovalsTransaction(t *testing.T) {
+	pool := newMigratedPostgresIntegrationPool(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	secondApproverSetting(t, pool, true)
+	config := pool.Config().Copy()
+	config.MaxConns, config.MinConns = 1, 0
+	single, err := pgxpool.NewWithConfig(ctx, config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer single.Close()
+	store := newDelegationGrantStore(t, single)
+	grant, err := store.Propose(ctx, ProposeInput{
+		ProjectID: 1, Edge: dg.Edge{CallerEntityID: 6, CalleeEntityID: 1, Kind: dg.EdgeSubAgent}, CalleeVersionID: 5,
+		Requested: gitSet(), Origin: dg.OriginAttach, ProposedBy: grantUser(7),
+	})
+	if err != nil {
+		t.Fatalf("propose on a one-connection pool: %v", err)
+	}
+	if _, err := store.Approve(ctx, 1, grant.ID, 8, nil, secondApproverAccess()); err != nil {
+		t.Fatalf("approve on a one-connection pool: %v", err)
+	}
+}
+
+// A grant that was not stamped when it was proposed (the setting went on
+// later) is also compared with the last author of its calling agent.
+func TestDelegationSecondApproverUnstampedGrantComparesTheLastAuthor(t *testing.T) {
+	pool := newMigratedPostgresIntegrationPool(t)
+	store := newDelegationGrantStore(t, pool)
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+	secondApproverSetting(t, pool, false)
+	if _, err := pool.Exec(ctx, `INSERT INTO p_1.application_versions (application_id, author_id) VALUES (2, 12)`); err != nil {
+		t.Fatal(err)
+	}
+	grant := proposeFor(t, ctx, store, 2)
+	secondApproverSetting(t, pool, true)
+	if _, err := store.Approve(ctx, 1, grant.ID, 12, nil, secondApproverAccess()); !errors.Is(err, dg.ErrSecondApproverRequired) {
+		t.Fatalf("the last author of the caller approving a grant that needs a second approver: %v", err)
 	}
 }

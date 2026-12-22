@@ -325,3 +325,48 @@ func TestPostgresWouldDenyAggregateWritesOneEventPerGroupPerDay(t *testing.T) {
 		t.Fatalf("count since: %d %v", since, err)
 	}
 }
+
+// The mode a request was judged against is checked again under the lock. A
+// one-person Off to Audit only that was judged while the mode was Off must not
+// apply once the mode is Enforce: it would lower Enforce with one person.
+func TestPostgresModeChangeRefusesARequestJudgedAgainstAnOlderMode(t *testing.T) {
+	pool := newMigratedPostgresIntegrationPool(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+	seedMode(t, ctx, pool, profile.ModeEnforce)
+	store := newChangesForTest(t, pool, nil)
+	_, err := store.Create(ctx, modechange.NewChange{
+		FromMode: profile.ModeOff, ToMode: profile.ModeAudit, FromRevisionID: "chg-r1", ToRevisionID: "chg-r1",
+		Note: goodNote, Proposer: "7", ExpiresAt: time.Now().Add(time.Hour), ApplyNow: true,
+	})
+	if !errors.Is(err, modechange.ErrPreflightChanged) {
+		t.Fatalf("a request judged against Off while the mode is Enforce = %v", err)
+	}
+	if state, _ := store.ModeState(ctx); state.Mode != profile.ModeEnforce {
+		t.Fatalf("the mode moved to %q", state.Mode)
+	}
+
+	// A waiting request is refused at its confirmation when the mode moved
+	// under it (a boot change applied while it waited).
+	service, err := modechange.NewService(store, okProbes(), false, "chg-r1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	proposed, _, err := service.Propose(ctx, "7", modechange.ProposeRequest{Target: profile.ModeAudit, Note: goodNote})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `
+WITH moved AS (
+  INSERT INTO elitea_runtime.credential_governance_changes
+    (id, from_mode, to_mode, from_revision_id, to_revision_id, change_note, proposed_by, source, state, decided_at)
+  VALUES ('00000000-0000-4000-8000-000000000a01', 'enforce', 'off', 'chg-r1', 'chg-r1', 'boot configuration', 'boot', 'boot', 'applied', now())
+  RETURNING id)
+UPDATE elitea_runtime.credential_governance_state
+SET mode = 'off', last_change_id = (SELECT id FROM moved), version = version + 1`); err != nil {
+		t.Fatalf("move the mode out of band: %v", err)
+	}
+	if _, err := store.Decide(ctx, modechange.Decision{ID: proposed.ID, Outcome: modechange.OutcomeApplied, Actor: "8"}); !errors.Is(err, modechange.ErrPreflightChanged) {
+		t.Fatalf("a confirmation after the mode moved = %v", err)
+	}
+}

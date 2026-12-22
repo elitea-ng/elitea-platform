@@ -182,7 +182,11 @@ func (e *DelegationEdges) Run(ctx context.Context, projectID int64, options Dele
 		}
 		proposer := options.Actor
 		if secondRequired && !governed {
-			if author := e.lastAuthor(ctx, schema, pair.caller); author > 0 {
+			author, err := e.lastAuthor(ctx, schema, pair.caller)
+			if err != nil {
+				return result, err
+			}
+			if author > 0 {
 				proposer = author
 			}
 		}
@@ -190,7 +194,9 @@ func (e *DelegationEdges) Run(ctx context.Context, projectID int64, options Dele
 			// The maker is the person who last wrote the caller, not whoever
 			// armed the debounced sync: another person's later write may have
 			// made the edge, and maker-checker keys on the proposer.
-			if author := e.lastAuthor(ctx, schema, pair.caller); author > 0 {
+			// A failed read leaves the edge unattributed, which skips it: no
+			// grant is written, so none can be approved by the wrong person.
+			if author, err := e.lastAuthor(ctx, schema, pair.caller); err == nil && author > 0 {
 				proposer = author
 			}
 			if proposer <= 0 {
@@ -474,7 +480,7 @@ func (e *DelegationEdges) exceeding(ctx context.Context, projectID int64, pair e
 
 // lastAuthor is the person who last wrote a version of the caller, the proposer
 // of a governed legacy grant: the maker whose approval another person checks.
-func (e *DelegationEdges) lastAuthor(ctx context.Context, schema string, callerID int64) int64 {
+func (e *DelegationEdges) lastAuthor(ctx context.Context, schema string, callerID int64) (int64, error) {
 	return lastAuthorOf(ctx, e.grants.pool, schema, callerID)
 }
 

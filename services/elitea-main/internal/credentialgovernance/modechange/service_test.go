@@ -301,3 +301,24 @@ func TestADigestIgnoresCountsAndWarnings(t *testing.T) {
 		t.Fatal("a blocking failure did not move the digest")
 	}
 }
+
+// A lowering is confirmed even when a blocking check changed since it was
+// proposed: the way back from Enforce must stay open, and a secret store that
+// went down is the moment an operator steps back.
+func TestALoweringIsConfirmedAfterABlockingCheckChanged(t *testing.T) {
+	probes := healthy()
+	store := newFakeStore(profile.ModeEnforce)
+	s := service(t, store, probes, false)
+	change, _, err := s.Propose(context.Background(), "alice", ProposeRequest{Target: profile.ModeAudit, Note: note})
+	if err != nil {
+		t.Fatal(err)
+	}
+	probes.SecretStore = func(context.Context) error { return errors.New("down") }
+	s.probes = probes
+	if _, err := s.Confirm(context.Background(), "bob", change.ID, nil); err != nil {
+		t.Fatalf("a lowering after a blocking check changed = %v, want it applied", err)
+	}
+	if store.state.Mode != profile.ModeAudit {
+		t.Fatalf("mode = %q, want audit", store.state.Mode)
+	}
+}

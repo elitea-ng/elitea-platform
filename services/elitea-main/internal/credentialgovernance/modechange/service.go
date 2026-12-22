@@ -298,9 +298,18 @@ func (s *Service) Confirm(ctx context.Context, actor, id string, acknowledged *i
 		return Change{}, err
 	}
 	digest := preflight.Digest()
-	if effectiveMode(state) != change.FromMode || (len(change.PreflightDigest) == len(digest) && string(change.PreflightDigest) != string(digest[:])) {
-		// The mode moved (a boot change) or a blocking check changed since the
-		// proposal: it is not the change the proposer asked for.
+	if effectiveMode(state) != change.FromMode {
+		// The mode moved (a boot change): it is not the change the proposer
+		// asked for.
+		return Change{}, ErrPreflightChanged
+	}
+	// A rise is refused when a blocking check changed since the proposal. A
+	// lowering is not: the way back must stay open, and the checks of a
+	// lowering never block (A2.5). A secret store that went down after the
+	// proposal is the very moment an operator steps back from Enforce; its
+	// failure is recorded with the confirmation instead.
+	rise := change.FromMode != change.ToMode && !change.FromMode.Weaker(change.ToMode)
+	if rise && len(change.PreflightDigest) == len(digest) && string(change.PreflightDigest) != string(digest[:]) {
 		return Change{}, ErrPreflightChanged
 	}
 	return s.store.Decide(ctx, Decision{

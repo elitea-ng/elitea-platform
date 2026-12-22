@@ -206,6 +206,13 @@ func (s *CredentialGovernanceChanges) Create(ctx context.Context, in modechange.
 	default:
 		generation = current.BootGeneration
 	}
+	// The mode this request was judged against must still be the mode: it was
+	// read before this transaction took the lock, and a change applied since
+	// (a boot change, a request that applied just before) would make a
+	// one-person Off to Audit only a lowering of Enforce.
+	if in.FromMode != storedEffectiveMode(current, err) {
+		return modechange.Change{}, modechange.ErrPreflightChanged
+	}
 	_, err = tx.Exec(ctx, `
 INSERT INTO elitea_runtime.credential_governance_changes (
     id, from_mode, to_mode, from_revision_id, to_revision_id, change_note, proposed_by, source, state,
@@ -244,6 +251,15 @@ VALUES ($1::uuid, $2, $3, $4, $5, $6, $7, 'console', 'pending', $8, $9, $10, $11
 	return change, nil
 }
 
+// storedEffectiveMode is the mode the state row names, or Enforce when none
+// is readable (A2.3): the rule the service applies to the same row.
+func storedEffectiveMode(state profile.ModeState, err error) profile.Mode {
+	if err != nil || !state.Mode.Valid() {
+		return profile.ModeEnforce
+	}
+	return state.Mode
+}
+
 // Decide ends a waiting request.
 func (s *CredentialGovernanceChanges) Decide(ctx context.Context, decision modechange.Decision) (modechange.Change, error) {
 	tx, err := s.begin(ctx)
@@ -276,6 +292,14 @@ FROM elitea_runtime.credential_governance_changes WHERE id = $1::uuid FOR UPDATE
 		}
 	default:
 		return modechange.Change{}, fmt.Errorf("unknown credential governance outcome %q", decision.Outcome)
+	}
+	if decision.Outcome == modechange.OutcomeApplied && change.FromMode != "" {
+		// The mode must still be the one the request moves from: the service
+		// read it before this transaction took the lock.
+		current, err := readModeState(ctx, tx.QueryRow)
+		if change.FromMode != storedEffectiveMode(current, err) {
+			return modechange.Change{}, modechange.ErrPreflightChanged
+		}
 	}
 	switch decision.Outcome {
 	case modechange.OutcomeApplied:
