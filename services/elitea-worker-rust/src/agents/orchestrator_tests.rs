@@ -72,7 +72,6 @@ async fn stage1_overflow_renders_search_only_and_searches_over_rpc() {
         search_only_mode: true,
         total_capabilities: 72,
         max_delegation_depth: 3,
-        core_tools_off: Vec::new(),
     };
     let cfg = OrchestratorConfig::from_proto(&proto).expect("valid config");
     assert!(cfg.search_only_mode);

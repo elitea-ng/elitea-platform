@@ -546,7 +546,7 @@ impl OrdinaryNativeAgentAssembler {
                 browser_host.as_ref(),
                 &recalled,
                 plan.execution_deadline().ok(),
-                orchestrator.as_deref(),
+                orchestrator_enabled,
                 skill_executor,
                 Some(Arc::clone(&steering_lease)),
             )
@@ -853,7 +853,7 @@ impl OrdinaryNativeAgentAssembler {
         browser_host: Option<&elitea_agent_runtime::toolkits::BrowserToolHost>,
         recalled: &Arc<super::agent_memory_tools::RecalledEntries>,
         execution_deadline: Option<tokio::time::Instant>,
-        orchestrator: Option<&super::orchestrator::OrchestratorConfig>,
+        orchestrator_enabled: bool,
         skill_executor: Option<Arc<dyn super::skills_runtime::SkillScriptExecutor>>,
         steering_lease: Option<Arc<dyn crate::state::StateWriterLease>>,
     ) -> Result<
@@ -864,7 +864,6 @@ impl OrdinaryNativeAgentAssembler {
         ),
         NativeAgentAssemblyError,
     > {
-        let orchestrator_enabled = orchestrator.is_some_and(|config| config.enabled);
         // propose_agent binds beside the sub-agents (the same rule as their
         // binding in the runner), when the version grants the capability.
         let proposals_bound = profile.can_propose_agents()
@@ -1063,11 +1062,7 @@ impl OrdinaryNativeAgentAssembler {
                 .floor()
                 .is_some_and(|floor| floor.unattended_tools_only);
         let mut internal_tools = profile.internal_tools();
-        // The Orchestrator's core tools, unless the conversation switched the
-        // module off (#4109).
-        let binds_core_tool =
-            |name: &str| orchestrator.is_some_and(|config| config.binds_core_tool(name));
-        if binds_core_tool(super::internal_tools::ASK_USER_TOOL_NAME) && !unattended {
+        if orchestrator_enabled && !unattended {
             internal_tools = internal_tools.with_ask_user();
         }
         // Bound only when the run has the host and the tool policy consents; a
@@ -1091,9 +1086,7 @@ impl OrdinaryNativeAgentAssembler {
                 None => authority,
             }
         });
-        if binds_core_tool(super::internal_tools::CODE_SANDBOX_TOOL_NAME)
-            && code_authority.is_some()
-        {
+        if orchestrator_enabled && code_authority.is_some() {
             internal_tools = internal_tools.with_code_sandbox();
         }
         let code_toolset =

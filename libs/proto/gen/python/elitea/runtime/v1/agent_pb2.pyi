@@ -224,20 +224,18 @@ class SkillExecutionItemV1(_message.Message):
     def __init__(self, skill_id: _Optional[int] = ..., skill_version_id: _Optional[int] = ..., publisher_project_id: _Optional[int] = ..., name: _Optional[str] = ..., description: _Optional[str] = ..., instructions: _Optional[str] = ..., source_scope: _Optional[str] = ..., trust_state: _Optional[str] = ..., manifest_sha256: _Optional[str] = ..., disable_model_invocation: _Optional[bool] = ..., argument_hint: _Optional[str] = ..., files_manifest: _Optional[_Iterable[_Union[SkillFileManifestEntryV1, _Mapping]]] = ..., allowed_tools: _Optional[_Iterable[str]] = ..., run_settings: _Optional[_Union[SkillRunSettingsV1, _Mapping]] = ...) -> None: ...
 
 class OrchestratorConfigV1(_message.Message):
-    __slots__ = ("enabled", "capability_index_json", "search_only_mode", "total_capabilities", "max_delegation_depth", "core_tools_off")
+    __slots__ = ("enabled", "capability_index_json", "search_only_mode", "total_capabilities", "max_delegation_depth")
     ENABLED_FIELD_NUMBER: _ClassVar[int]
     CAPABILITY_INDEX_JSON_FIELD_NUMBER: _ClassVar[int]
     SEARCH_ONLY_MODE_FIELD_NUMBER: _ClassVar[int]
     TOTAL_CAPABILITIES_FIELD_NUMBER: _ClassVar[int]
     MAX_DELEGATION_DEPTH_FIELD_NUMBER: _ClassVar[int]
-    CORE_TOOLS_OFF_FIELD_NUMBER: _ClassVar[int]
     enabled: bool
     capability_index_json: bytes
     search_only_mode: bool
     total_capabilities: int
     max_delegation_depth: int
-    core_tools_off: _containers.RepeatedScalarFieldContainer[str]
-    def __init__(self, enabled: _Optional[bool] = ..., capability_index_json: _Optional[bytes] = ..., search_only_mode: _Optional[bool] = ..., total_capabilities: _Optional[int] = ..., max_delegation_depth: _Optional[int] = ..., core_tools_off: _Optional[_Iterable[str]] = ...) -> None: ...
+    def __init__(self, enabled: _Optional[bool] = ..., capability_index_json: _Optional[bytes] = ..., search_only_mode: _Optional[bool] = ..., total_capabilities: _Optional[int] = ..., max_delegation_depth: _Optional[int] = ...) -> None: ...
 
 class SubAgentPolicyV1(_message.Message):
     __slots__ = ("max_depth", "models")

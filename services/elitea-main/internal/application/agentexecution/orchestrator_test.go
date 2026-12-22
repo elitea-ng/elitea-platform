@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -229,10 +228,7 @@ func TestUnpinnedAdhocStartOrchestratorRouting(t *testing.T) {
 		VersionDetails: json.RawMessage(`{"id":41,"application_id":31,"agent_type":"agent","instructions":"lead","llm_settings":{"model_name":"lead-model"},"meta":{},"tools":[]}`),
 		ChatHistory:    json.RawMessage(`[]`),
 	}}
-	dummy := &dummyAdhocResolverStub{
-		currentApplicationResolverStub: resolver,
-		conversationMeta:               json.RawMessage(`{"internal_tools":["pyodide"]}`),
-	}
+	dummy := &dummyAdhocResolverStub{currentApplicationResolverStub: resolver}
 	admittedAt := time.Date(2026, 12, 2, 12, 0, 0, 0, time.UTC)
 	admissions := &currentApplicationAdmissionStub{outcome: executionapp.AdmissionOutcome{
 		ExecutionID: "exec-orch-1", CommandID: "cmd-orch-1", Created: true,
@@ -260,9 +256,6 @@ func TestUnpinnedAdhocStartOrchestratorRouting(t *testing.T) {
 	sub := admissions.requests[0]
 	if sub.Input.GetOrchestratorConfig() == nil || !sub.Input.GetOrchestratorConfig().GetEnabled() {
 		t.Fatalf("expected orchestrator_config enabled=true, got %+v", sub.Input.GetOrchestratorConfig())
-	}
-	if off := sub.Input.GetOrchestratorConfig().GetCoreToolsOff(); !slices.Equal(off, []string{"ask_user"}) {
-		t.Fatalf("core tools off = %v, want the switched-off ask_user (#4109)", off)
 	}
 	if sub.CurrentAdhocTurn == nil || sub.CurrentAdhocTurn.TargetParticipantID != 99 {
 		t.Fatalf("expected dummy participant 99, got %+v", sub.CurrentAdhocTurn)
@@ -496,25 +489,5 @@ func TestOrchestratorIndexOffersSkillsOnlyForTheMandateHolder(t *testing.T) {
 	}
 	if !orchestratorSkillsAllowed(context.Background(), req.ActorUserID) {
 		t.Fatal("an interactive turn must keep its skills")
-	}
-}
-
-// The conversation's module list is the one source of its switches (#4109).
-func TestOrchestratorCoreToolsOff(t *testing.T) {
-	for name, test := range map[string]struct {
-		meta string
-		want []string
-	}{
-		"no list keeps the core tools": {`{}`, nil},
-		"null list is no list":         {`{"internal_tools":null}`, nil},
-		"every switch off":             {`{"internal_tools":[]}`, []string{"ask_user", "pyodide"}},
-		"Ask User on":                  {`{"internal_tools":["planner","ask_user"]}`, []string{"pyodide"}},
-		"both on":                      {`{"internal_tools":["pyodide","ask_user"]}`, []string{}},
-	} {
-		t.Run(name, func(t *testing.T) {
-			if got := orchestratorCoreToolsOff(json.RawMessage(test.meta)); !slices.Equal(got, test.want) {
-				t.Fatalf("off = %v, want %v", got, test.want)
-			}
-		})
 	}
 }

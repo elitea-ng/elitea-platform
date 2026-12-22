@@ -250,10 +250,8 @@ func (service *CurrentApplicationStartService) startCurrentAdhoc(
 	if err = service.captureAdhocSource(ctx, request.ProjectID, request.ActorUserID, &target, snapshot); err != nil {
 		return CurrentApplicationStartOutcome{}, err
 	}
-	// The Orchestrator's skills package and ephemeral subagents are bound
-	// directly without requiring `+ -> Modules`. Its core tools `ask_user` and
-	// `run_code` follow the conversation's own module list (#4109,
-	// orchestratorCoreToolsOff) and are on when it has none;
+	// Orchestrator core tools (`ask_user`, `run_code`, skills package)
+	// and ephemeral subagents are bound directly without requiring `+ -> Modules`;
 	// `planner`, `image_generation`, `swarm`, `elitea_core`/`elitea_builder`, and external
 	// MCPs/toolkits remain opt-in under Modules (`conversation.meta.internal_tools`).
 	frozen, contextSettings, err := service.freezeVersionWithContext(
@@ -312,7 +310,6 @@ func (service *CurrentApplicationStartService) startCurrentAdhoc(
 		if orchErr != nil {
 			return CurrentApplicationStartOutcome{}, fmt.Errorf("build orchestrator config: %w", orchErr)
 		}
-		orchConfig.CoreToolsOff = orchestratorCoreToolsOff(target.ConversationMeta)
 		input.OrchestratorConfig = orchConfig
 	}
 	input.AttachedSkills = skills.attached
