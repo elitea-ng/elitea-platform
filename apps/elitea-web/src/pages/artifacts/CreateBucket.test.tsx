@@ -13,26 +13,27 @@ const mocks = vi.hoisted(() => ({
 
 import { PageChromeProvider, useShellCrumbs } from '@/shared/ui/page-chrome';
 
-import { CreateBucket, parseRetentionDays, validateBucketName, validateRetentionDays } from './CreateBucket';
+import { CreateBucket, parseRetentionDays, validateBucketName, validateRetention } from './CreateBucket';
 import { renderArtifactsRoute } from './__tests__/testRouter';
 
 function CrumbProbe(): ReactNode {
   return <div data-testid="crumbs">{useShellCrumbs().map((crumb) => crumb.label).join(' / ')}</div>;
 }
 
-describe('validateRetentionDays / parseRetentionDays', () => {
+describe('validateRetention / parseRetentionDays', () => {
   it('treats an empty box as "keep indefinitely" rather than an error', () => {
-    expect(validateRetentionDays('')).toBe('');
-    expect(validateRetentionDays('   ')).toBe('');
-    expect(parseRetentionDays('')).toBeNull();
+    expect(validateRetention('')).toBe('');
+    expect(validateRetention('   ')).toBe('');
+    expect(parseRetentionDays({ text: '', measure: 'years' })).toBeNull();
   });
 
-  it('rejects non-integers and values below one day', () => {
-    expect(validateRetentionDays('abc')).toContain('whole number');
-    expect(validateRetentionDays('1.5')).toContain('whole number');
-    expect(validateRetentionDays('0')).toContain('greater than 0');
-    expect(validateRetentionDays('30')).toBe('');
-    expect(parseRetentionDays(' 30 ')).toBe(30);
+  it('rejects non-integers and values below one', () => {
+    expect(validateRetention('abc')).toContain('whole number');
+    expect(validateRetention('1.5')).toContain('whole number');
+    expect(validateRetention('0')).toContain('greater than 0');
+    expect(validateRetention('30')).toBe('');
+    expect(parseRetentionDays({ text: ' 30 ', measure: 'days' })).toBe(30);
+    expect(parseRetentionDays({ text: '2', measure: 'years' })).toBe(730);
   });
 });
 
@@ -102,7 +103,7 @@ describe('CreateBucket', () => {
     await user.clear(input);
     await user.type(input, 'TestBucket');
     expect(input).toHaveValue('testbucket');
-    await user.type(screen.getByLabelText('Retention (days)'), '14');
+    await user.type(screen.getByLabelText('Retention'), '14');
     await user.click(screen.getByRole('button', { name: 'Create bucket' }));
     expect(mocks.createBucket).toHaveBeenCalledWith({ name: 'testbucket', retentionDays: 14 });
   });
@@ -115,7 +116,7 @@ describe('CreateBucket', () => {
     mocks.createBucket.mockRejectedValueOnce(
       Object.assign(new Error("retention_days exceeds the project's policy ceiling"), { name: 'ServerRefusal' }),
     );
-    await user.type(screen.getByLabelText('Retention (days)'), '999');
+    await user.type(screen.getByLabelText('Retention'), '999');
     await user.click(screen.getByRole('button', { name: 'Create bucket' }));
     expect(await screen.findByRole('alert')).toHaveTextContent("retention_days exceeds the project's policy ceiling");
   });
@@ -132,6 +133,30 @@ describe('CreateBucket', () => {
     expect(mocks.createBucket).not.toHaveBeenCalled();
     await user.click(screen.getByRole('button', { name: 'Cancel' }));
     await waitFor(() => expect(router.state.location.pathname).toBe('/artifacts'));
+  });
+
+  /* #4052: the rule is on screen before and after a wrong name, and the field turns to an error while the name is typed. */
+  it.each(['1bad', 'qa5_bad'])('says why the name %s is refused without leaving the field', async (name) => {
+    const user = userEvent.setup();
+    renderArtifactsRoute(<CreateBucket />, '/artifacts/create-bucket');
+    const input = await screen.findByLabelText('Name');
+    expect(input).not.toBeInvalid();
+    await user.clear(input);
+    await user.type(input, name);
+    expect(input).toBeInvalid();
+    expect(input).toHaveAccessibleDescription('Start with a letter and use only lowercase letters, numbers, and hyphens.');
+  });
+
+  /* #4076 */
+  it('sends a period in years as days', async () => {
+    const user = userEvent.setup();
+    renderArtifactsRoute(<CreateBucket />, '/artifacts/create-bucket');
+    await user.click(await screen.findByRole('combobox', { name: 'Retention unit' }));
+    expect(screen.getAllByRole('option').map((option) => option.textContent)).toEqual(['Days', 'Weeks', 'Months', 'Years']);
+    await user.click(screen.getByRole('option', { name: 'Years' }));
+    await user.type(screen.getByLabelText('Retention'), '2');
+    await user.click(screen.getByRole('button', { name: 'Create bucket' }));
+    expect(mocks.createBucket).toHaveBeenCalledWith({ name: 'new-bucket', retentionDays: 730 });
   });
 
   it('shows a safe message when creation fails', async () => {
@@ -184,10 +209,11 @@ describe('CreateBucket in edit mode', () => {
     );
     expect(await screen.findByTestId('crumbs')).toHaveTextContent('Edit bucket');
     expect(screen.queryByRole('heading', { level: 1 })).toBeNull();
-    const retention = await screen.findByLabelText('Retention (days)');
-    await waitFor(() => expect(retention).toHaveValue('30'));
+    const retention = await screen.findByLabelText('Retention');
+    await waitFor(() => expect(retention).toHaveValue('1'));
     await user.clear(retention);
-    await user.type(retention, '90');
+    await user.type(retention, '3');
+    expect(screen.getByText('Files are deleted after 90 days. A month is 30 days and a year is 365 days.')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Save bucket' }));
     expect(mocks.editBucket).toHaveBeenCalledWith({ name: 'docs', retentionDays: 90 });
     expect(mocks.createBucket).not.toHaveBeenCalled();
@@ -197,8 +223,8 @@ describe('CreateBucket in edit mode', () => {
   it('clears the retention window to null when the box is emptied', async () => {
     const user = userEvent.setup();
     renderArtifactsRoute(<CreateBucket />, '/artifacts/create-bucket?bucket=docs');
-    const retention = await screen.findByLabelText('Retention (days)');
-    await waitFor(() => expect(retention).toHaveValue('30'));
+    const retention = await screen.findByLabelText('Retention');
+    await waitFor(() => expect(retention).toHaveValue('1'));
     await user.clear(retention);
     await user.click(screen.getByRole('button', { name: 'Save bucket' }));
     expect(mocks.editBucket).toHaveBeenCalledWith({ name: 'docs', retentionDays: null });
@@ -219,8 +245,8 @@ describe('CreateBucket in edit mode', () => {
   it('refuses to save an invalid retention value', async () => {
     const user = userEvent.setup();
     renderArtifactsRoute(<CreateBucket />, '/artifacts/create-bucket?bucket=docs');
-    const retention = await screen.findByLabelText('Retention (days)');
-    await waitFor(() => expect(retention).toHaveValue('30'));
+    const retention = await screen.findByLabelText('Retention');
+    await waitFor(() => expect(retention).toHaveValue('1'));
     await user.clear(retention);
     await user.type(retention, '0');
     expect(screen.getByText('Retention must be greater than 0.')).toBeInTheDocument();
@@ -232,7 +258,7 @@ describe('CreateBucket in edit mode', () => {
     const user = userEvent.setup();
     mocks.editBucket.mockRejectedValueOnce(new Error('internal failure'));
     renderArtifactsRoute(<CreateBucket />, '/artifacts/create-bucket?bucket=docs');
-    await screen.findByLabelText('Retention (days)');
+    await screen.findByLabelText('Retention');
     await user.click(screen.getByRole('button', { name: 'Save bucket' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('Failed to update the bucket.');
   });

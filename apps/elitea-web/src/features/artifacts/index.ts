@@ -8,6 +8,7 @@ export {
   expandFoldersToArtifactKeys,
   getExpandedPathsFromFileKey as getExpandedArtifactPaths,
 } from './lib/fileTree';
+export { daysToRetention, retentionMeasureLabel, retentionToDays } from './lib/retention';
 export {
   artifactQueryKeys,
   useArtifactBuckets,

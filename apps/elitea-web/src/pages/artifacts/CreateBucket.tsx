@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
+import MenuItem from '@mui/material/MenuItem';
 import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
 import type { SxProps, Theme } from '@mui/material/styles';
@@ -10,8 +11,15 @@ import type { SxProps, Theme } from '@mui/material/styles';
 import { useNavigate, useSearch } from '@tanstack/react-router';
 
 import type { Bucket } from '@/entities/bucket';
-import { useArtifactBuckets, useArtifactMutations } from '@/features/artifacts';
+import {
+  daysToRetention,
+  retentionMeasureLabel,
+  retentionToDays,
+  useArtifactBuckets,
+  useArtifactMutations,
+} from '@/features/artifacts';
 import { t } from '@/shared/i18n';
+import { RETENTION_MEASURES, type RetentionMeasure } from '@/shared/lib/date';
 import { usePageCrumbs } from '@/shared/ui/page-chrome';
 
 import { useSelectedProjectId } from './lib/useSelectedProjectId';
@@ -24,17 +32,24 @@ import { useSelectedProjectId } from './lib/useSelectedProjectId';
  * field is read-only and a bucket cannot be renamed), so this applies to
  * create only and never rewrites an existing bucket's name.
  */
-const BUCKET_NAME_PATTERN = /^[a-z][a-z0-9-]{1,62}$/;
+const BUCKET_NAME_PATTERN = /^[a-z][a-z0-9-]*$/;
 const BUCKET_NAME_MIN_LENGTH = 2;
 const BUCKET_NAME_MAX_LENGTH = 63;
 
+function bucketNameRule(): string {
+  return t('artifacts.create.nameHelp', 'Start with a letter and use only lowercase letters, numbers, and hyphens.');
+}
+
+/** The typed text can never become a valid name, so the form says so at once (#4052). */
+function breaksNameRule(name: string): boolean {
+  return name !== '' && !BUCKET_NAME_PATTERN.test(name);
+}
+
 export function validateBucketName(name: string): string {
   if (name.trim() === '') return 'Name is required.';
+  if (breaksNameRule(name)) return bucketNameRule();
   if (name.length < BUCKET_NAME_MIN_LENGTH) return `Name must be at least ${BUCKET_NAME_MIN_LENGTH} characters.`;
   if (name.length > BUCKET_NAME_MAX_LENGTH) return `Name must not exceed ${BUCKET_NAME_MAX_LENGTH} characters.`;
-  if (!BUCKET_NAME_PATTERN.test(name)) {
-    return 'Start with a letter and use only lowercase letters, numbers, and hyphens.';
-  }
   return '';
 }
 
@@ -42,22 +57,32 @@ export function validateBucketName(name: string): string {
  * Retention is optional. On create an empty box sends nothing, so the server
  * applies the project's default retention (`resolveCreateRetention`; no
  * default means no expiry). On edit an empty box sends an explicit `null`,
- * which clears the expiry. Only a NON-empty value is validated, and it must be a whole number of days above zero (the legacy
- * form's own `min(1, 'Retention value should be greater than 0')`).
+ * which clears the expiry. Only a NON-empty value is validated, and it must be a
+ * whole number above zero, in the unit the form shows.
  */
-export function validateRetentionDays(raw: string): string {
+export function validateRetention(raw: string): string {
   const trimmed = raw.trim();
   if (trimmed === '') return '';
   const parsed = Number(trimmed);
-  if (!Number.isInteger(parsed)) return 'Retention must be a whole number of days.';
+  if (!Number.isInteger(parsed)) return 'Retention must be a whole number.';
   if (parsed < 1) return 'Retention must be greater than 0.';
   return '';
 }
 
-/** `''` -> `null` (no lifecycle); otherwise the parsed day count. */
-export function parseRetentionDays(raw: string): number | null {
-  const trimmed = raw.trim();
-  return trimmed === '' ? null : Number(trimmed);
+interface RetentionInput {
+  readonly text: string;
+  readonly measure: RetentionMeasure;
+}
+
+/** An empty box -> `null` (no lifecycle); otherwise the period in days, the unit the server stores. */
+export function parseRetentionDays({ text, measure }: RetentionInput): number | null {
+  const trimmed = text.trim();
+  return trimmed === '' ? null : retentionToDays(Number(trimmed), measure);
+}
+
+/** Only the server's own 4xx explanation is shown as written; anything else stays generic. */
+function refusalText(cause: unknown, generic: string): string {
+  return cause instanceof Error && cause.name === 'ServerRefusal' ? cause.message : generic;
 }
 
 /** `?bucket=` -> the bucket being edited, or `undefined` for create mode. */
@@ -71,10 +96,9 @@ function formTitle(isEditing: boolean): string {
 }
 
 /** The Name field's helper line. Never empty — see the #138 note at the call site. */
-function nameHelperText(isEditing: boolean, touched: boolean, validationError: string): string {
+function nameHelperText(isEditing: boolean, showError: boolean, validationError: string): string {
   if (isEditing) return t('artifacts.edit.nameHelp', 'A bucket cannot be renamed after it is created.');
-  if (touched && validationError !== '') return validationError;
-  return t('artifacts.create.nameHelp', 'Bucket names can contain letters, numbers, and hyphens.');
+  return showError ? validationError : bucketNameRule();
 }
 
 /** The submit button's label across both modes and their pending states. */
@@ -112,13 +136,16 @@ function submitLabel(isEditing: boolean, pending: boolean): string {
 function useSeededRetention(
   isEditing: boolean,
   bucket: Bucket | undefined,
-): [string, (value: string) => void] {
-  const [retention, setRetention] = useState('');
+): [RetentionInput, (value: RetentionInput) => void] {
+  const [retention, setRetention] = useState<RetentionInput>({ text: '', measure: 'days' });
   const [seeded, setSeeded] = useState(false);
 
   useEffect(() => {
     if (!isEditing || seeded || bucket === undefined) return;
-    setRetention(bucket.retentionDays === null ? '' : String(bucket.retentionDays));
+    if (bucket.retentionDays !== null) {
+      const { value, measure } = daysToRetention(bucket.retentionDays);
+      setRetention({ text: String(value), measure });
+    }
     setSeeded(true);
   }, [bucket, isEditing, seeded]);
 
@@ -131,25 +158,49 @@ function useSeededRetention(
  * branch, which the page does not otherwise need.
  */
 function RetentionField(props: {
-  value: string;
+  value: RetentionInput;
   error: string;
   isEditing: boolean;
-  onChange: (value: string) => void;
+  onChange: (value: RetentionInput) => void;
 }): ReactNode {
   const { value, error, isEditing, onChange } = props;
-  const hint = isEditing
+  return (
+    <Box sx={retentionSx}>
+      <TextField
+        select
+        label={t('artifacts.edit.retentionUnit', 'Retention unit')}
+        value={value.measure}
+        onChange={(event) => onChange({ ...value, measure: event.target.value as RetentionMeasure })}
+      >
+        {RETENTION_MEASURES.map((measure) => (
+          <MenuItem
+            key={measure}
+            value={measure}
+          >
+            {retentionMeasureLabel(measure)}
+          </MenuItem>
+        ))}
+      </TextField>
+      <TextField
+        label={t('artifacts.edit.retention', 'Retention')}
+        value={value.text}
+        error={error !== ''}
+        helperText={error === '' ? retentionHint(value, isEditing) : error}
+        onChange={(event) => onChange({ ...value, text: event.target.value })}
+      />
+    </Box>
+  );
+}
+
+/** Says what an empty box means, or how many days a longer unit stands for. */
+function retentionHint(value: RetentionInput, isEditing: boolean): string {
+  const days = parseRetentionDays(value);
+  if (days !== null && value.measure !== 'days') {
+    return t('artifacts.edit.retentionInDays', 'Files are deleted after {{days}} days. A month is 30 days and a year is 365 days.', { days });
+  }
+  return isEditing
     ? t('artifacts.edit.retentionHelp', 'Leave empty to keep files indefinitely.')
     : t('artifacts.create.retentionDefaultHelp', "Leave empty to use the project's default retention.");
-  return (
-    <TextField
-      fullWidth
-      label={t('artifacts.edit.retention', 'Retention (days)')}
-      value={value}
-      error={error !== ''}
-      helperText={error === '' ? hint : error}
-      onChange={(event) => onChange(event.target.value)}
-    />
-  );
 }
 
 export function CreateBucket(): ReactNode {
@@ -174,7 +225,8 @@ export function CreateBucket(): ReactNode {
   const [touched, setTouched] = useState(false);
   const [error, setError] = useState<string>();
   const validationError = isEditing ? '' : validateBucketName(name);
-  const retentionError = validateRetentionDays(retention);
+  const showNameError = validationError !== '' && (touched || breaksNameRule(name));
+  const retentionError = validateRetention(retention.text);
   usePageCrumbs([{ label: formTitle(isEditing) }]);
 
   const pending = isEditing ? mutations.editBucketRetention.isPending : mutations.createBucket.isPending;
@@ -191,16 +243,13 @@ export function CreateBucket(): ReactNode {
       void mutations.editBucketRetention
         .mutateAsync({ name: editingName, retentionDays: parseRetentionDays(retention) })
         .then(() => goToBucket(editingName))
-        .catch(() => setError('Failed to update the bucket.'));
+        .catch((cause: unknown) => setError(refusalText(cause, 'Failed to update the bucket.')));
       return;
     }
     void mutations.createBucket
       .mutateAsync({ name: name.trim(), retentionDays: parseRetentionDays(retention) })
       .then(() => goToBucket(name.trim()))
-      .catch((cause: unknown) => {
-        // Only the server's own 4xx explanation is shown as written; anything else stays generic.
-        setError(cause instanceof Error && cause.name === 'ServerRefusal' ? cause.message : 'Failed to create the bucket.');
-      });
+      .catch((cause: unknown) => setError(refusalText(cause, 'Failed to create the bucket.')));
   };
 
   return (
@@ -219,7 +268,7 @@ export function CreateBucket(): ReactNode {
           label={t('common.name', 'Name')}
           value={name}
           slotProps={{ htmlInput: { maxLength: BUCKET_NAME_MAX_LENGTH, readOnly: isEditing } }}
-          error={touched && validationError !== ''}
+          error={showNameError}
           // The helper line must never collapse. It used to hold the long
           // hint until the field blurred and '' afterwards, so FormHelperText
           // vanished and the button row jumped up 22.9px — and the FIRST
@@ -227,7 +276,7 @@ export function CreateBucket(): ReactNode {
           // button while mouseup landed 23px below it and no click event was
           // ever generated (#138). Falling back to the hint instead of ''
           // both reserves the line and keeps the naming rule on screen.
-          helperText={nameHelperText(isEditing, touched, validationError)}
+          helperText={nameHelperText(isEditing, showNameError, validationError)}
           onBlur={() => setTouched(true)}
           // The server only accepts lowercase names (`^[a-z][a-z0-9-]{1,62}$`); typing
           // `TestBucket` yields `testbucket` instead of a silent 400 (#2002).
@@ -266,4 +315,10 @@ const formSx: SxProps<Theme> = (theme) => ({
   display: 'flex',
   flexDirection: 'column',
   gap: theme.spacing(2),
+});
+const retentionSx: SxProps<Theme> = (theme) => ({
+  display: 'grid',
+  gridTemplateColumns: '1fr 2fr',
+  gap: theme.spacing(2),
+  alignItems: 'start',
 });

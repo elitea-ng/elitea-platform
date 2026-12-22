@@ -10,12 +10,15 @@ Artifacts are project-scoped, bucket-organized file storage that agents, pipelin
 ## Create a bucket
 
 1. Select **+ Create Bucket**.
-2. Enter a **Name** (starts with a letter; letters, numbers, and hyphens only; 56 characters max).
-3. Select **Save**. Creating a bucket does not set a retention period — that is configured separately, after the bucket exists.
+2. Enter a **Name**. It starts with a letter, uses only lowercase letters, numbers and hyphens, and has 2 to 63 characters. The form shows this rule, and the field turns to an error as soon as the name breaks it.
+3. Optionally set a **Retention**: a number and a unit. Leave it empty to use the project's default retention.
+4. Select **Create bucket**.
 
 ### Retention
 
-Open a bucket's edit view to set a retention period in whole days. Leave it empty to keep files indefinitely; set it and files older than that many days become eligible for automatic deletion, which cannot be undone.
+Open a bucket's edit view to change its retention period: a whole number and a unit, **Days**, **Weeks**, **Months** or **Years**. Leave it empty to keep files indefinitely; set it and files older than that become eligible for automatic deletion, which cannot be undone.
+
+The platform stores the period in days. A week is 7 days, a month is 30 days and a year is 365 days, and the form shows the number of days. A stored period is shown in the largest unit that fits exactly, so 7 days reads as 1 week and 20 days stays 20 days. **Bucket info** shows the unit and the days.
 
 ## Upload, preview, and manage files
 

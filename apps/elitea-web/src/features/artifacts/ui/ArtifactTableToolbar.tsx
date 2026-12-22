@@ -16,6 +16,7 @@ import { BaseBtn } from '@/shared/ui/BaseBtn';
 import { FileUploadIcon } from '@/shared/ui/icons/file-upload-icon';
 import { SimpleSearchBar } from '@/shared/ui/SimpleSearchBar';
 
+import { retentionText } from '../lib/retention';
 import type { ArtifactBreadcrumb } from '../model/types';
 
 interface ArtifactTableToolbarProps {
@@ -35,12 +36,6 @@ interface ArtifactTableToolbarProps {
   readonly canRenameSelected: boolean;
   /** Absent when the caller may not rename; the button is then not rendered. */
   readonly onRenameSelected?: (() => void) | undefined;
-}
-
-function retentionText(days: number | null): string {
-  return days === null
-    ? t('artifacts.table.retentionNone', 'No expiration')
-    : `${days} ${t('artifacts.table.retentionDays', 'days')}`;
 }
 
 /**

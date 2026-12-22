@@ -120,6 +120,14 @@ function serverRefusal(message: string): Error {
   return error;
 }
 
+/** A refusal the server explains (a retention above the project's ceiling, a storage quota, a name that is taken) is shown as the server wrote it. */
+function throwServerRefusal(cause: unknown): void {
+  if (cause instanceof EliteaApiError && cause.failure.kind === 'http' && cause.failure.status < 500) {
+    const message = envelopeMessage(cause.failure.body);
+    if (message !== undefined) throw serverRefusal(message);
+  }
+}
+
 export async function createArtifactBucket(
   projectId: string,
   name: string,
@@ -135,12 +143,7 @@ export async function createArtifactBucket(
       ...(retentionDays === undefined || retentionDays === null ? {} : { retention_days: retentionDays }),
     });
   } catch (cause) {
-    // A refusal the server explains (a retention above the project's ceiling, a
-    // storage quota, a name that is taken) is shown as the server wrote it.
-    if (cause instanceof EliteaApiError && cause.failure.kind === 'http' && cause.failure.status < 500) {
-      const message = envelopeMessage(cause.failure.body);
-      if (message !== undefined) throw serverRefusal(message);
-    }
+    throwServerRefusal(cause);
     throw new Error('Failed to create the bucket.');
   }
 }
@@ -157,7 +160,13 @@ export async function setArtifactBucketRetention(
   name: string,
   retentionDays: number | null,
 ): Promise<void> {
-  await updateBucket(toProjectID(projectId), name, { retention_days: retentionDays });
+  const id = toProjectID(projectId);
+  try {
+    await updateBucket(id, name, { retention_days: retentionDays });
+  } catch (cause) {
+    throwServerRefusal(cause);
+    throw new Error('Failed to update the bucket.');
+  }
 }
 
 export async function setArtifactBucketPinned(projectId: string, name: string, isPinned: boolean): Promise<void> {
