@@ -114,6 +114,34 @@ func TestTheAdminPortPublishesTheInFlightGauge(t *testing.T) {
 	}
 }
 
+// A replica says whether it admits work: 1 until it drains, 0 after. The
+// scaler that holds the fleet while a run is unfinished counts the replicas at
+// 1 (#3906).
+func TestTheAdminPortPublishesWhetherTheReplicaAdmits(t *testing.T) {
+	s, err := spi.SettingsFromEnv("ELITEA_ECHO_", env(map[string]string{}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	server, err := spi.NewServer(s, echo.App(0), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(server.Stop)
+	admin := spi.AdminHandler(server)
+	line := spi.MetricReplicaAdmitting + `{app="` + echo.App(0).Name + `"} `
+	if body := adminScrape(t, admin); !strings.Contains(body, line+"1\n") {
+		t.Fatalf("a replica that admits publishes 1:\n%s", body)
+	}
+	server.Manager().SetAdmitting(false)
+	if body := adminScrape(t, admin); !strings.Contains(body, line+"0\n") {
+		t.Fatalf("a draining replica publishes 0:\n%s", body)
+	}
+	server.Manager().SetAdmitting(true)
+	if body := adminScrape(t, admin); !strings.Contains(body, line+"1\n") {
+		t.Fatalf("a replica that admits again publishes 1:\n%s", body)
+	}
+}
+
 // WaitIdle is the drain of a terminating replica: it returns when the last
 // invocation ends, and at its deadline it gives up without cancelling.
 func TestWaitIdleWaitsForTheRunsAndCancelsNothing(t *testing.T) {
@@ -167,6 +195,7 @@ var hostHandWrittenFamilies = map[string]string{
 	spi.MetricInvocationsInFlight: "gauge",
 	spi.MetricInvocationSlots:     "gauge",
 	spi.MetricSlotRefusals:        "counter",
+	spi.MetricReplicaAdmitting:    "gauge",
 }
 
 // The server series of package servermetrics, on both of the host's servers.
