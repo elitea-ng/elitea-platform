@@ -581,6 +581,10 @@ func parseInternalToolLinks(raw any) ([]internalToolLink, *internalApplicationEx
 			link.selected, _ = json.Marshal(names)
 		}
 		if at, seen := position[toolkitID]; seen {
+			// A later entry that gives no selection keeps the earlier one.
+			if link.selected == nil {
+				link.selected = links[at].selected
+			}
 			links[at] = link
 			continue
 		}
@@ -600,7 +604,7 @@ func refuseUnknownToolkits(ctx context.Context, tx pgx.Tx, schema string, links 
 	for _, link := range links {
 		ids = append(ids, link.toolkitID)
 	}
-	rows, err := tx.Query(ctx, fmt.Sprintf(`SELECT id FROM %s.elitea_tools WHERE id = ANY($1)`, schema), ids)
+	rows, err := tx.Query(ctx, fmt.Sprintf(`SELECT id FROM %s.elitea_tools WHERE id = ANY($1) FOR SHARE`, schema), ids)
 	if err != nil {
 		return nil, fmt.Errorf("check toolkits: %w", err)
 	}

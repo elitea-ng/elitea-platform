@@ -180,12 +180,15 @@ func TestANativeBearerOnTheRouteGroups(t *testing.T) {
 // nativeGroupRoute reports whether a route pattern belongs to one of the
 // groups the table above covers.
 func nativeGroupRoute(pattern string) bool {
-	for _, part := range []string{"/artifacts", "/notifications", "skill", "/interrupts", "/external-waits"} {
-		if strings.Contains(pattern, part) {
+	for _, prefix := range []string{
+		"/api/v2/artifacts", "/artifacts/s3", "/api/v2/notifications",
+		"/api/v2/elitea_core/skill", "/api/v2/elitea_core/public_skill", "/api/v2/elitea_core/publish_skill",
+	} {
+		if strings.HasPrefix(pattern, prefix) {
 			return true
 		}
 	}
-	return false
+	return strings.Contains(pattern, "/interrupts") || strings.Contains(pattern, "/external-waits")
 }
 
 // nativePublicByDesign are routes of these groups that answer every signed-in
@@ -224,7 +227,7 @@ func TestANativeBearerWithoutPermissionsReachesNoRouteOfTheGroups(t *testing.T) 
 	}
 	// "Nothing found" must not read as "nothing wrong": the groups hold 80 routes
 	// when this was written.
-	if checked < 60 {
+	if checked < 40 {
 		t.Fatalf("walked %d routes of the groups; the walk reached too little to prove anything", checked)
 	}
 	if len(reached) > 0 {

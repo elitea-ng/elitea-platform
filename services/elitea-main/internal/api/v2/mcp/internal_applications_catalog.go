@@ -176,7 +176,7 @@ func internalApplicationBuilderTools() []Tool {
 		{
 			Name: "get_elitea_core_builder_reference",
 			Description: "Pipeline authoring reference: node types, required fields, wiring and patterns. " +
-				"Load it before writing pipeline YAML. topic is overview (default), state_and_mappings, node:<type> or example:etl.",
+				"Load it before writing pipeline YAML. It serves the pipeline topics only: overview (default), state_and_mappings, node:<type> and example:etl. For agent, skill or toolkit notes use builder_ref of the builder category.",
 			permission:               "models.applications.applications.list",
 			internalBuilderOperation: internalBuilderReferenceAlias,
 			InputSchema: objectSchema(map[string]any{

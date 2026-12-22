@@ -95,8 +95,13 @@ func TestVersionUpdateWithToolsNeedsTheToolkitLinkPermissionToo(t *testing.T) {
 		t.Fatalf("update without tools: calls=%d result=%v", executor.calls, result)
 	}
 
+	// An empty list links nothing and needs nothing more.
+	if result := callApplicationsTool(t, update, "put_elitea_core_version", `{"application_id":3,"version_id":4,"notes":"x","tools":[]}`); result["isError"] == true || executor.calls != 2 {
+		t.Fatalf("update with an empty tools list: calls=%d result=%v", executor.calls, result)
+	}
+
 	both := applicationsToolRouter(t, []string{"models.applications.version.update", "models.applications.tool.patch"}, executor)
-	if result := callApplicationsTool(t, both, "put_elitea_core_version", arguments); result["isError"] == true || executor.calls != 2 {
+	if result := callApplicationsTool(t, both, "put_elitea_core_version", arguments); result["isError"] == true || executor.calls != 3 {
 		t.Fatalf("update with both permissions: calls=%d result=%v", executor.calls, result)
 	}
 }
@@ -109,6 +114,13 @@ func TestParseInternalToolLinks(t *testing.T) {
 	})
 	if problem != nil || len(links) != 2 || links[0].toolkitID != 5 || string(links[0].selected) != `["b"]` || links[1].selected != nil {
 		t.Fatalf("links = %+v problem = %v", links, problem)
+	}
+	kept, _ := parseInternalToolLinks([]any{
+		map[string]any{"toolkit_id": float64(5), "selected_tools": []any{"a"}},
+		map[string]any{"toolkit_id": float64(5)},
+	})
+	if len(kept) != 1 || string(kept[0].selected) != `["a"]` {
+		t.Fatalf("a later entry without selected_tools dropped the earlier selection: %+v", kept)
 	}
 	for name, bad := range map[string]any{
 		"not a list":      "5",
