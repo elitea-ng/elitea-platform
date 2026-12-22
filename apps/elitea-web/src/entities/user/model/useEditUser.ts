@@ -74,7 +74,7 @@ async function readMembers(project: string, wanted: readonly string[]): Promise<
 }
 
 /** A batch role edit that changed some members and not others; the message names both. */
-export class BatchRoleEditError extends Error {
+class BatchRoleEditError extends Error {
   readonly changed: readonly string[];
   readonly failed: readonly string[];
 
