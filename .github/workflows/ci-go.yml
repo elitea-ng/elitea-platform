@@ -551,7 +551,19 @@ jobs:
       - name: Fetch the base branch for the client-contract lock comparison
         env:
           BASE_REF: ${{ github.base_ref || 'main' }}
-        run: git fetch --no-tags --depth=1 origin "+refs/heads/${BASE_REF}:refs/remotes/origin/${BASE_REF}"
+        # A pull request is tested as a merge commit, and its first parent is the
+        # base that the tested tree holds. The tip of the base branch can be
+        # newer: a contract change merged during the run then read as a promise
+        # that this change removed. The raw commit names its parents in a
+        # shallow checkout too.
+        run: |
+          set -euo pipefail
+          base="refs/heads/${BASE_REF}"
+          if [ "${GITHUB_EVENT_NAME}" = pull_request ]; then
+            base="$(git cat-file commit HEAD | sed -n '/^$/q;s/^parent //p' | sed -n 1p)"
+            [ -n "${base}" ] || { echo "::error::the tested merge commit names no parent"; exit 1; }
+          fi
+          git fetch --no-tags --depth=1 origin "+${base}:refs/remotes/origin/${BASE_REF}"
 
       # Emulator stack for internal/infra/storage/conformance (S4) and the
       # other packages that read S3_ENDPOINT_URL. Only a shard with
