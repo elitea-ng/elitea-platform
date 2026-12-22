@@ -134,9 +134,16 @@ pub(crate) struct OrchestratorConfig {
     pub(crate) search_only_mode: bool,
     pub(crate) total_capabilities: u32,
     pub(crate) max_delegation_depth: u32,
+    /// The core tools the conversation's module switches turned off (#4109).
+    pub(crate) core_tools_off: Vec<String>,
 }
 
 impl OrchestratorConfig {
+    /// Whether the run binds the core tool of the module `name`.
+    pub(crate) fn binds_core_tool(&self, name: &str) -> bool {
+        self.enabled && !self.core_tools_off.iter().any(|off| off == name)
+    }
+
     pub(crate) fn from_proto(proto: &OrchestratorConfigV1) -> Result<Self, &'static str> {
         if !proto.enabled {
             return Ok(Self {
@@ -145,6 +152,7 @@ impl OrchestratorConfig {
                 search_only_mode: false,
                 total_capabilities: 0,
                 max_delegation_depth: 1,
+                core_tools_off: Vec::new(),
             });
         }
         if proto.capability_index_json.len() > MAX_STAGE1_INDEX_BYTES {
@@ -172,6 +180,7 @@ impl OrchestratorConfig {
             search_only_mode: proto.search_only_mode,
             total_capabilities: proto.total_capabilities,
             max_delegation_depth: max_depth,
+            core_tools_off: proto.core_tools_off.clone(),
         })
     }
 }

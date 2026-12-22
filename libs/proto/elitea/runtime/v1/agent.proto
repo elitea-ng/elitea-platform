@@ -304,6 +304,11 @@ message OrchestratorConfigV1 {
   uint32 total_capabilities = 4;
   uint32 max_delegation_depth = 5;
   reserved 6 to 15;
+  // The core tools the conversation's module switches turned off (#4109):
+  // "ask_user" and "pyodide". Empty for a conversation with no module list,
+  // and from a Main that does not send it: the Orchestrator's core tools stay
+  // on. A Worker ignores a name it does not know.
+  repeated string core_tools_off = 16;
 }
 
 // The run's sub-agent policy (ADR-0050 decision 4).

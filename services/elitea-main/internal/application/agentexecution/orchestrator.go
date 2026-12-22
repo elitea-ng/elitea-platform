@@ -176,6 +176,30 @@ func BuildCapabilityIndex(raw []CapabilityEntry) (CapabilityIndex, error) {
 	}, nil
 }
 
+// orchestratorCoreTools are the module switches that name a core tool of the
+// Orchestrator: Ask User (`ask_user`) and Python sandbox (`run_code`).
+var orchestratorCoreTools = []string{"ask_user", "pyodide"}
+
+// orchestratorCoreToolsOff names the core tools the conversation switched off
+// (#4109). The conversation's `meta.internal_tools` is the one source of its
+// module switches: a list without the tool means off, for the run as in
+// `+ -> Modules`. No list at all (a conversation made through the API) made no
+// choice, and the Orchestrator keeps its core tools.
+func orchestratorCoreToolsOff(meta json.RawMessage) []string {
+	var configured []string
+	raw := currentAdhocConversationInternalTools(meta)
+	if len(raw) == 0 || json.Unmarshal(raw, &configured) != nil || configured == nil {
+		return nil
+	}
+	off := make([]string, 0, len(orchestratorCoreTools))
+	for _, tool := range orchestratorCoreTools {
+		if !slices.Contains(configured, tool) {
+			off = append(off, tool)
+		}
+	}
+	return off
+}
+
 // catalogueAllowed is the conversation's "Let the model use project skills"
 // (ADR-0050 amendment 3, decision 6): off, the index names no skill, so the
 // Orchestrator gets pins and picks only. A skill the project has not trusted

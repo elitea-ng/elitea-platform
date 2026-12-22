@@ -1189,8 +1189,13 @@ type OrchestratorConfigV1 struct {
 	SearchOnlyMode     bool   `protobuf:"varint,3,opt,name=search_only_mode,json=searchOnlyMode,proto3" json:"search_only_mode,omitempty"`
 	TotalCapabilities  uint32 `protobuf:"varint,4,opt,name=total_capabilities,json=totalCapabilities,proto3" json:"total_capabilities,omitempty"`
 	MaxDelegationDepth uint32 `protobuf:"varint,5,opt,name=max_delegation_depth,json=maxDelegationDepth,proto3" json:"max_delegation_depth,omitempty"`
-	unknownFields      protoimpl.UnknownFields
-	sizeCache          protoimpl.SizeCache
+	// The core tools the conversation's module switches turned off (#4109):
+	// "ask_user" and "pyodide". Empty for a conversation with no module list,
+	// and from a Main that does not send it: the Orchestrator's core tools stay
+	// on. A Worker ignores a name it does not know.
+	CoreToolsOff  []string `protobuf:"bytes,16,rep,name=core_tools_off,json=coreToolsOff,proto3" json:"core_tools_off,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *OrchestratorConfigV1) Reset() {
@@ -1256,6 +1261,13 @@ func (x *OrchestratorConfigV1) GetMaxDelegationDepth() uint32 {
 		return x.MaxDelegationDepth
 	}
 	return 0
+}
+
+func (x *OrchestratorConfigV1) GetCoreToolsOff() []string {
+	if x != nil {
+		return x.CoreToolsOff
+	}
+	return nil
 }
 
 // The run's sub-agent policy (ADR-0050 decision 4).
@@ -3104,13 +3116,14 @@ const file_elitea_runtime_v1_agent_proto_rawDesc = "" +
 	"\rargument_hint\x18\v \x01(\tR\fargumentHint\x12R\n" +
 	"\x0efiles_manifest\x18\f \x03(\v2+.elitea.runtime.v1.SkillFileManifestEntryV1R\rfilesManifest\x12#\n" +
 	"\rallowed_tools\x18\x15 \x03(\tR\fallowedTools\x12H\n" +
-	"\frun_settings\x18\x16 \x01(\v2%.elitea.runtime.v1.SkillRunSettingsV1R\vrunSettingsJ\x04\b\r\x10\x15\"\xf5\x01\n" +
+	"\frun_settings\x18\x16 \x01(\v2%.elitea.runtime.v1.SkillRunSettingsV1R\vrunSettingsJ\x04\b\r\x10\x15\"\x9b\x02\n" +
 	"\x14OrchestratorConfigV1\x12\x18\n" +
 	"\aenabled\x18\x01 \x01(\bR\aenabled\x122\n" +
 	"\x15capability_index_json\x18\x02 \x01(\fR\x13capabilityIndexJson\x12(\n" +
 	"\x10search_only_mode\x18\x03 \x01(\bR\x0esearchOnlyMode\x12-\n" +
 	"\x12total_capabilities\x18\x04 \x01(\rR\x11totalCapabilities\x120\n" +
-	"\x14max_delegation_depth\x18\x05 \x01(\rR\x12maxDelegationDepthJ\x04\b\x06\x10\x10\"q\n" +
+	"\x14max_delegation_depth\x18\x05 \x01(\rR\x12maxDelegationDepth\x12$\n" +
+	"\x0ecore_tools_off\x18\x10 \x03(\tR\fcoreToolsOffJ\x04\b\x06\x10\x10\"q\n" +
 	"\x10SubAgentPolicyV1\x12\x1b\n" +
 	"\tmax_depth\x18\x01 \x01(\rR\bmaxDepth\x12:\n" +
 	"\x06models\x18\x02 \x03(\v2\".elitea.runtime.v1.SubAgentModelV1R\x06modelsJ\x04\b\x03\x10\x10\"\xe3\x01\n" +

@@ -6736,6 +6736,7 @@ mod internal_tools_graph {
                 search_only_mode: false,
                 total_capabilities: 0,
                 max_delegation_depth: 2,
+                core_tools_off: Vec::new(),
             },
         )
         .expect("orchestrator config");
@@ -6805,6 +6806,48 @@ mod internal_tools_graph {
             total_tool_bytes <= INTERNAL_TOOL_BUDGET_BYTES,
             "orchestrator default tool surface {total_tool_bytes} bytes exceeded {INTERNAL_TOOL_BUDGET_BYTES}"
         );
+    }
+
+    /// The conversation's module switches decide (#4109): off is off for the
+    /// run, and the other core tools stay.
+    #[tokio::test(flavor = "current_thread")]
+    async fn an_orchestrator_turn_binds_no_core_tool_the_conversation_switched_off() {
+        let orch_cfg = super::super::orchestrator::OrchestratorConfig::from_proto(
+            &crate::protocol::elitea::runtime::v1::OrchestratorConfigV1 {
+                enabled: true,
+                capability_index_json: Vec::new(),
+                search_only_mode: false,
+                total_capabilities: 0,
+                max_delegation_depth: 2,
+                core_tools_off: vec!["ask_user".to_owned(), "a_later_tool".to_owned()],
+            },
+        )
+        .expect("orchestrator config");
+        assert!(!orch_cfg.binds_core_tool("ask_user"));
+        assert!(orch_cfg.binds_core_tool("pyodide"));
+        let (runtime_context, _) = runtime_context_client();
+        let (assembler, captured) = assembler_with(
+            vec![TestModelGatewayOutcome::Response(text_response("ok"))],
+            runtime_context,
+            Arc::new(InMemorySessionService::new()),
+        );
+        let request = with_toggles(AgentExecutionKind::Adhoc, &[]);
+        let mut invocation = assembler
+            .assemble(AuthorizedNativeAssembly::new(
+                &request,
+                test_runtime_context_authority(),
+                AuthorizedNativeCommandBinding::fixture()
+                    .with_orchestrator_config(Some(Arc::new(orch_cfg))),
+            ))
+            .await
+            .expect("orchestrator assembly");
+        invocation.project_start(chrono::Utc::now()).expect("start");
+        let (mut native, _projector, _completion) = invocation.start().expect("native start");
+        while native.next_event().await.expect("event").is_some() {}
+
+        let names = tool_names(&requests(&captured)[0]);
+        assert!(!names.iter().any(|name| name == "ask_user"), "{names:?}");
+        assert!(names.iter().any(|name| name == "load_skill"), "{names:?}");
     }
 
     #[tokio::test(flavor = "current_thread")]
@@ -6955,6 +6998,7 @@ mod internal_tools_graph {
                         search_only_mode: false,
                         total_capabilities: 0,
                         max_delegation_depth: 2,
+                        core_tools_off: Vec::new(),
                     },
                 )
                 .expect("orchestrator config"),
@@ -7173,6 +7217,7 @@ mod internal_tools_graph {
                     search_only_mode: false,
                     total_capabilities: 0,
                     max_delegation_depth: 2,
+                    core_tools_off: Vec::new(),
                 },
             )
             .expect("orchestrator config"),
