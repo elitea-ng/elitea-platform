@@ -45,6 +45,8 @@ Opening an index from its card gives you a **Run / Configuration / History** swi
 
 The index's history view lists every past run — the initial index, manual reindexes, and scheduled reindexes — in order, with status and file counts for each. A new index has one entry, **Indexed**, with the result of its first run; each later run adds one entry, **Reindexed**. Use it to confirm a scheduled reindex actually ran, or to see when an index last failed. Select a run to see its outcome: the index's first finished run reads "Successfully indexed", every later one "Successfully reindexed" (or "Partially indexed"), each with that run's counts as `{ "indexed": …, "total": … }` — the documents the run wrote and the documents in scope. The entry does not record who started a run, so it doesn't say whether a person or the schedule did; a schedule that could not start its run is the one entry that names the schedule.
 
+A run's summary groups the documents it left out by reason: not indexed, skipped, or failed. Each group names the documents, up to five, and then says "… and N more", for example "Could not be read (1): report.png". A name is the document's path or file name as the source reports it, without a query string, cut to 160 characters, so a long path may end early. The count in the group is always the full count. A run of an older worker, or a document the source does not name, gives a count without names. Names appear for runs made after the upgrade; earlier runs keep their counts only.
+
 <Screenshot id="index-history-list" alt="Index history list showing past indexing runs" />
 
 ## Notifications
