@@ -14,7 +14,8 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/apierr"
 )
 
-// DatasetHandler serves the eight dataset and dataset-case routes.
+// DatasetHandler serves the dataset and dataset-case routes: the eight in this
+// file, and the import and the chat-turn routes in case_sources_handler.go.
 //
 // It is a SEPARATE handler from the dimension one rather than more methods on
 // it, because the two take different repositories and the router composes them
