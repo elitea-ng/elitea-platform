@@ -9,12 +9,15 @@ export interface Captured {
   err: string;
 }
 
+/** One line the person types at the prompt; it sees what the command has printed so far. After the last one the input ends. */
+export type Typed = (printed: () => string, signal: AbortSignal) => Promise<string | null>;
+
 export interface Setup {
   env: Record<string, string>;
   cwd?: string;
   stdin?: string[];
-  /** What the person types at the prompt; it sees what the command has printed so far. */
-  typed?: (printed: () => string, signal: AbortSignal) => Promise<string | null>;
+  /** What the person types at the prompt, one entry per line. */
+  typed?: Typed | Typed[];
   stdinIsTTY?: boolean;
   openBrowser?: (url: string) => Promise<boolean>;
   signal?: AbortSignal;
@@ -25,12 +28,13 @@ export async function run(setup: Setup, ...argv: string[]): Promise<Captured> {
   const out: string[] = [];
   const err: string[] = [];
   const lines = [...(setup.stdin ?? [])];
+  const typing = setup.typed === undefined ? undefined : [...(Array.isArray(setup.typed) ? setup.typed : [setup.typed])];
   const io: Io = {
     out: (text) => out.push(text),
     err: (text) => err.push(text),
     stdinIsTTY: setup.stdinIsTTY ?? false,
     readAll: async () => lines.splice(0).join("\n"),
-    readLine: (signal) => setup.typed ? setup.typed(() => err.join(""), signal) : new Promise((resolve) => {
+    readLine: (signal) => typing ? (typing.shift()?.(() => err.join(""), signal) ?? Promise.resolve(null)) : new Promise((resolve) => {
       const next = lines.shift();
       if (next !== undefined) return resolve(next);
       // Nothing was typed: wait, as a terminal does, until the sign-in no longer needs it.

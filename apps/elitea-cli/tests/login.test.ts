@@ -91,6 +91,32 @@ test("login --no-browser: a pasted address from another sign-in, another deploym
   }
 });
 
+test("login --no-browser: a mistyped paste is said and asked again, and the next good paste finishes the sign-in", async () => {
+  await inWorld({}, async (w) => {
+    const bare = async () => "abc123";
+    const result = await run(w.setup({ typed: [bare, pastes(w)] }), "login", "--no-browser");
+    assert.equal(result.code, 0, result.err);
+    assert.match(result.err, /whole address/);
+    assert.match(result.err, /Paste the address again/);
+    assert.match((await w.session()).credentials.access, /^elnat_/);
+  });
+});
+
+test("login and logout: a sign-in endpoint at another address is refused, and nothing is sent there", async () => {
+  await inWorld({}, async (w) => {
+    await w.signIn();
+    w.deployment.foreignEndpoints = true;
+    const login = await run(w.setup({ typed: [] }), "login", "--no-browser");
+    assert.equal(login.code, 4);
+    assert.match(login.err, /another address \(https:\/\/elsewhere\.example\.test\)/);
+    assert.ok(!login.err.includes("code_challenge"), "no authorize address was printed");
+    const logout = await run(w.setup(), "logout");
+    assert.equal(logout.code, 4);
+    assert.deepEqual(w.deployment.revoked, [], "no refresh token was sent anywhere");
+    assert.ok(await w.session(), "the sign-in is kept");
+  });
+});
+
 test("login: a deployment with no native client explains what an administrator must register", async () => {
   await inWorld({ nativeAuth: false }, async (w) => {
     const result = await run(w.setup(), "login");

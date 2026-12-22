@@ -28,10 +28,10 @@ A sign-in of the command line has the project permissions of the person, and no 
 
 <Steps>
 <Step title="Install">
-Install the package with npm. It needs Node.js 22 or newer and has no other dependency.
+The package is not on npm yet. Until it is, build it from the repository: in `apps/elitea-cli` run `npm ci` and `npm run build`, then `npm link` to get the `elitea` command. It needs Node.js 22 or newer and has no other dependency.
 </Step>
 <Step title="Sign in">
-Run `elitea login --url https://your.deployment.example`. The browser opens, you approve, and the command says who you are. The address is remembered: later commands need no `--url`.
+Run `elitea login --url https://your.deployment.example`. The browser opens, you approve, and the command says who you are. The address is remembered: later commands need no `--url`. The command keeps one sign-in; signing in to another deployment replaces it here, and the earlier device stays signed in on the server until you run `elitea logout` for it first or revoke it in the web app.
 </Step>
 <Step title="Check">
 `elitea whoami` shows the deployment, you and the project that is used.
@@ -51,7 +51,9 @@ If the browser is on another machine, or none can be opened, use `elitea login -
 | `elitea ask <agent-id> <question...> [--timeout S] [--json]` | Ask an agent or pipeline by its numeric id and print the answer. The question can come from standard input (`-`). The wait is 60 seconds by default |
 | `elitea resume <conversation> <answer>` | Read the answer of an `ask` that was still running, waiting for a decision, or cut off |
 
-`--url` (or `ELITEA_URL`) names the deployment. Without it the command uses the one you signed in to. `--json` prints one JSON document on standard output where a script wants it (`login`, `logout`, `whoami`, `ask`, `resume`); it never prints a token.
+If the server does not confirm a revoke, `elitea logout` keeps the sign-in and exits 5; run it again, or use `--local`.
+
+`--url` (or `ELITEA_URL`) names the deployment. It must be an `https://` address (`ELITEA_ALLOW_HTTP=1` allows plain `http://` for a test deployment on a trusted network; a loopback address is always allowed). Without it the command uses the one you signed in to. `--json` prints one JSON document on standard output where a script wants it (`login`, `logout`, `whoami`, `ask`, `resume`); it never prints a token.
 
 When a question is not answered in time, `elitea ask` exits 6 and prints the command that reads the answer later. The run goes on at the server: pressing Ctrl-C stops the waiting (exit 130), not the run. A run that waits for an approval is parked; open it in the web app to decide.
 

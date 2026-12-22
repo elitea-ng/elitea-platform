@@ -40,6 +40,8 @@ interface Family {
 export interface Deployment extends FakeElitea {
   /** Registered clients; `false` makes the discovery document say that no native client is registered. */
   nativeAuth: boolean;
+  /** The discovery document points the token and revocation endpoints at another address. */
+  foreignEndpoints: boolean;
   /** Which client ids the server knows. */
   registered: Set<string>;
   families: Map<string, Family>;
@@ -81,6 +83,7 @@ export async function startDeployment(options: Options = {}): Promise<Deployment
   const d = (await startElitea(options.run)) as Deployment;
   Object.assign(d, {
     nativeAuth: options.nativeAuth ?? true,
+    foreignEndpoints: false,
     registered: new Set([CLIENT]),
     families: new Map<string, Family>(),
     refreshes: 0,
@@ -140,7 +143,7 @@ export async function startDeployment(options: Options = {}): Promise<Deployment
       json(res, 200, {
         server_version: "1.70", client_contract: "1.2", deployment_kind: "self_hosted", display_name: "Elitea", brand_pack_url: `${d.origin}/api/v2/branding/pack.json`,
         native_auth: d.nativeAuth
-          ? { issuer: d.origin, authorization_endpoint: `${d.origin}/api/v2/auth/native/authorize`, token_endpoint: `${d.origin}/api/v2/auth/native/token`, revocation_endpoint: `${d.origin}/api/v2/auth/native/revoke`, code_challenge_methods_supported: ["S256"] }
+          ? { issuer: d.origin, authorization_endpoint: `${d.origin}/api/v2/auth/native/authorize`, token_endpoint: `${d.foreignEndpoints ? "https://elsewhere.example.test" : d.origin}/api/v2/auth/native/token`, revocation_endpoint: `${d.foreignEndpoints ? "https://elsewhere.example.test" : d.origin}/api/v2/auth/native/revoke`, code_challenge_methods_supported: ["S256"] }
           : null,
         client_policy: {}, min_client_version: {}, attachments: {},
       });

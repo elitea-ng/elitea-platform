@@ -9,7 +9,7 @@ import { requestHeaders } from "./core/headers.ts";
 import { safeLine } from "./core/safe-text.ts";
 import { FileTokenStore, normalizeOrigin } from "./core/token-store.ts";
 import { TokenSession } from "./core/session.ts";
-import { EXIT, NO_BROWSER_SIGN_IN, SignInError, Unsupported } from "./failure.ts";
+import { EXIT, NO_BROWSER_SIGN_IN, SignInError, Unsupported, failureOf } from "./failure.ts";
 import { storeOf } from "./connection.ts";
 import type { Runtime } from "./io.ts";
 import { UsageError, namedOrigin } from "./paths.ts";
@@ -36,7 +36,7 @@ export function deviceName(host = hostname()): string {
 
 type Winner =
   | { kind: "callback"; value: unknown }
-  | { kind: "manual"; input: string }
+  | { kind: "manual"; code: string }
   | { kind: "error"; error: unknown };
 
 export async function login(rt: Runtime, options: { url?: string; noBrowser: boolean; json: boolean }): Promise<number> {
@@ -53,6 +53,7 @@ export async function login(rt: Runtime, options: { url?: string; noBrowser: boo
   if (outdated) throw new Unsupported(outdated);
 
   const na = discovery.nativeAuth;
+  for (const endpoint of [na.authorizationEndpoint, na.tokenEndpoint, na.revocationEndpoint]) sameDeployment(target, endpoint);
   const state = generateState();
   const { verifier, challenge } = generatePkce();
   const timeoutMs = rt.loginTimeoutMs ?? LOGIN_TIMEOUT_MS;
@@ -107,9 +108,26 @@ export async function login(rt: Runtime, options: { url?: string; noBrowser: boo
     ];
     if (options.noBrowser) {
       racers.push(new Promise<Winner>((resolve) => {
-        void rt.io.readLine(paste.signal).then((line) => {
-          if (line !== null && line.trim() !== "") resolve({ kind: "manual", input: line });
-        });
+        // A mistyped paste is said and asked for again; the loopback and the deadline stay open.
+        void (async () => {
+          let last: unknown;
+          for (;;) {
+            const line = await rt.io.readLine(paste.signal);
+            if (line === null) {
+              if (!paste.signal.aborted) resolve({ kind: "error", error: last ?? new SignInError("The input ended before the sign-in was completed.") });
+              return;
+            }
+            if (line.trim() === "") continue;
+            try {
+              resolve({ kind: "manual", code: codeFromPasted(line, { state, issuer: na.issuer }) });
+              return;
+            } catch (error) {
+              if (!(error instanceof SignInError)) { resolve({ kind: "error", error }); return; }
+              last = error;
+              rt.io.err(`${failureOf(error).message}\nPaste the address again, or press Ctrl-C to stop:\n> `);
+            }
+          }
+        })();
       }));
     }
     winner = await Promise.race(racers);
@@ -125,8 +143,7 @@ export async function login(rt: Runtime, options: { url?: string; noBrowser: boo
     if (winner.value === undefined) throw new Error("Login cancelled");
     credentials = winner.value as Credentials;
   } else {
-    const code = codeFromPasted(winner.input, { state, issuer: na.issuer });
-    credentials = await exchangeCode(na.tokenEndpoint, { code, verifier, redirectUri: loopback.redirectUri }, rt.signal);
+    credentials = await exchangeCode(na.tokenEndpoint, { code: winner.code, verifier, redirectUri: loopback.redirectUri }, rt.signal);
   }
   await new TokenSession({ store, origin: target }).signedIn(credentials);
 
@@ -137,6 +154,13 @@ export async function login(rt: Runtime, options: { url?: string; noBrowser: boo
     rt.io.err(`Signed in to ${target}${who?.name ? ` as ${who.name}` : ""}.\n`);
   }
   return EXIT.ok;
+}
+
+/** The sign-in endpoints must be the address the person named: codes and refresh tokens go there, and a discovery document must not send them elsewhere. */
+function sameDeployment(origin: string, endpoint: string): void {
+  if (new URL(endpoint).origin !== new URL(origin).origin) {
+    throw new Unsupported(`${origin}: the deployment's sign-in endpoint is at another address (${safeLine(new URL(endpoint).origin, 120)}). Nothing was sent there.`);
+  }
 }
 
 /** The name on the account, for the greeting; the sign-in does not depend on it. */
@@ -174,6 +198,7 @@ export async function logout(rt: Runtime, options: { url?: string; local: boolea
     return finish(true, false, `Removed the sign-in for ${origin} from this machine. The deployment no longer offers browser sign-in, so there was nothing to revoke on the server.`);
   }
   const endpoint = discovery.nativeAuth.revocationEndpoint;
+  sameDeployment(origin, endpoint);
   // Under the lock: another terminal that is refreshing must finish first, so the token revoked is the current one.
   const outcome = await store.withLock(async () => {
     const current = await store.read();
