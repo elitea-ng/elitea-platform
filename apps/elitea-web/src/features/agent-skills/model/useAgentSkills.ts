@@ -38,7 +38,7 @@ interface AttachVariables {
   readonly skillVersionId: number;
 }
 
-export interface SwitchVariables {
+interface SwitchVariables {
   readonly skillId: number;
   readonly fromVersionId: number | undefined;
   readonly toVersionId: number;
@@ -61,6 +61,8 @@ export interface AgentSkillsState {
   readonly detach: UseMutationResult<void, Error, number>;
   /** Pin an attached skill to another of its versions. */
   readonly switchVersion: UseMutationResult<void, Error, SwitchVariables>;
+  /** A detach or a version switch is in flight: the cards' controls wait. */
+  readonly isChanging: boolean;
 }
 
 export function useAgentSkills(projectId: string | undefined, appVersionId: number | undefined): AgentSkillsState {
@@ -109,6 +111,7 @@ export function useAgentSkills(projectId: string | undefined, appVersionId: numb
     attach,
     detach,
     switchVersion,
+    isChanging: detach.isPending || switchVersion.isPending,
   };
 }
 

@@ -172,7 +172,7 @@ export function AgentSkillsPanel({
                   <AttachedSkillList
                     skills={skills.attached}
                     readOnly={disabled}
-                    isDetaching={skills.detach.isPending || skills.switchVersion.isPending}
+                    isDetaching={skills.isChanging}
                     onDetach={(skillId) => skills.detach.mutate(skillId)}
                     onOpenSkill={onOpenSkill}
                     projectId={projectId}

@@ -10245,5 +10245,8 @@
   "features.agentEvaluation.caseUsage.title": "Usage per case",
   "features.agentEvaluation.caseUsage.truncated": "The run has too many cases to list them all: these rows do not add up to the run.",
   "features.agentEvaluation.caseUsage.unnamedCalls": "Calls that no step names",
-  "pages.admin.llmLogs.clientSession": "Client session: {{label}}"
+  "pages.admin.llmLogs.clientSession": "Client session: {{label}}",
+  "features.agentSkills.versionAria": "Skill version: {{name}}",
+  "features.agentSkills.versions": "Versions",
+  "features.agentSkills.versionsLoading": "Loading versions..."
 }

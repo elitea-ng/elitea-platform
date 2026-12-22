@@ -254,11 +254,13 @@ describe('Users (settings)', () => {
 
     const grid = screen.getByRole('grid');
     const boxes = () => within(grid).getAllByRole('checkbox').filter((box) => box.closest('[data-id]'));
-    await user.click(boxes()[0]);
-    await user.click(boxes()[1]);
+    const [first, second] = boxes();
+    if (first === undefined || second === undefined) throw new Error('expected two member rows');
+    await user.click(first);
+    await user.click(second);
     expect(boxes().map((box) => (box as HTMLInputElement).checked)).toEqual([true, true]);
 
-    await user.click(boxes()[0]);
+    await user.click(first);
     expect(boxes().map((box) => (box as HTMLInputElement).checked)).toEqual([false, true]);
   });
 
@@ -280,7 +282,10 @@ describe('Users (settings)', () => {
     await user.click(await screen.findByTestId('select-option-admin'));
     await user.click(within(dialog).getByRole('button', { name: /^invite$/i }));
 
-    const toast = await screen.findByText('No user was added. See the list below.');
-    expect(toast.closest('.MuiAlert-root')).not.toBeNull();
+    // The invite dialog is still open, so the page behind it is aria-hidden.
+    const alert = await screen.findByRole('alert', { hidden: true });
+    expect(alert).toHaveTextContent('No user was added. See the list below.');
+    // An MUI Alert carries its severity icon; the tinted box it replaces had none.
+    expect(within(alert).getByTestId('ErrorOutlineIcon')).toBeInTheDocument();
   });
 });

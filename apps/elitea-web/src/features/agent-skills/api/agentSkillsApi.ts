@@ -76,7 +76,8 @@ export function selectAttachedSkills(envelope: unknown): readonly AgentSkill[] {
   // `items` describe the skills; the version each one is attached at is only in
   // the `skills` half of the same body (#4374).
   const attachedAt = new Map<number, AttachedVersionRow>();
-  for (const row of Array.isArray(data?.skills) ? data.skills : []) {
+  const attachments: readonly AttachedVersionRow[] = data?.skills ?? [];
+  for (const row of attachments) {
     if (typeof row.skill_id === 'number') attachedAt.set(row.skill_id, row);
   }
   return (items as readonly AgentSkill[]).map((item) => {
