@@ -109,6 +109,11 @@ func TestEnhanceAnswersAValidatedProposalFromTheMissedCases(t *testing.T) {
 	if strings.Contains(prompt, "the agent said 12") {
 		t.Error("a case that met its target was sent as a miss")
 	}
+	// The reviewer has to see which cases a fix is for (issue 4158), and the
+	// response has no field for it: the model is asked to name them.
+	if system := request.Messages[0].Content; !strings.Contains(system, `as "case <case_id>"`) {
+		t.Errorf("the system prompt does not ask the model to name the cases:\n%s", system)
+	}
 	if request.Model != "qwen" || request.AttributionID != "" {
 		t.Errorf("model %q attribution %q: want the version's model and no run attribution", request.Model, request.AttributionID)
 	}
