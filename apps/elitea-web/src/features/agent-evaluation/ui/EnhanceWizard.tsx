@@ -25,7 +25,7 @@ import { t } from '@/shared/i18n';
 import { BaseBtn } from '@/shared/ui/BaseBtn';
 import { BaseModal } from '@/shared/ui/BaseModal';
 
-import type { AppliedFix } from '../api/evaluationInsightsApi';
+import type { AppliedFix, VersionBase } from '../api/evaluationInsightsApi';
 import { evaluationErrorSentence } from '../lib/evaluationError';
 import { analyseRun, type RunAnalysis } from '../lib/runAnalysis';
 import { scorecardResultAnchor } from '../lib/scorecardSummary';
@@ -33,7 +33,6 @@ import { useRequestPublishSlot } from '../model/requestPublishSlot';
 import { useEvalDimensions } from '../model/useEvalDimensions';
 import { useApplyEnhancement, useEnhanceRun, useVersionBase } from '../model/useEnhance';
 import { useAcceptance } from '../model/useEnhanceAcceptance';
-import type { VersionBase } from '../api/evaluationInsightsApi';
 import { EnhanceAnalysis } from './EnhanceAnalysis';
 import { EnhanceReview, type EnhanceReviewProps } from './EnhanceReview';
 import { CaseStep, DimensionStep, InstructionStep } from './EnhanceSteps';
