@@ -116,6 +116,8 @@ export interface SkillPublishingState {
   /** …and the platform is not refusing publishes from this project. */
   readonly canPublish: boolean;
   readonly blockedByPolicy: boolean;
+  /** The caller may bind an icon to the skill, which the publish check requires. */
+  readonly canSetIcon: boolean;
   readonly canUnpublish: boolean;
   readonly isOpen: boolean;
   readonly step: PublishStep;
@@ -313,6 +315,7 @@ export function useSkillPublishing(
     canShowPublish,
     canPublish: canShowPublish && !policy.blocked,
     blockedByPolicy: policy.blocked,
+    canSetIcon: permissions.has(PERMISSIONS.skills.updateIcon),
     canUnpublish,
     isOpen,
     step,

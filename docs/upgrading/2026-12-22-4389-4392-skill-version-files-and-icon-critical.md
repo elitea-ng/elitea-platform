@@ -21,3 +21,5 @@ skills without an icon must bind one first
 (`PUT /elitea_core/upload_skill_icon/prompt_lib/{project_id}/{version_id}`).
 
 Versions that are already published stay published: only a new validation or publish is checked. A version whose icon was removed on purpose is not given the icon back by a new version made from it.
+
+**Custom roles (administrators).** Publishing a skill now needs an icon, and setting an icon needs the four permissions `models.applications.skills.upload_icon.get`, `.post`, `.update` and `.delete`. The built-in `admin` and `editor` roles already hold them (shared migrations 0068 and 0102). A custom role that holds `models.applications.skills.publish` but not `models.applications.skills.upload_icon.update` can no longer publish a skill that has no icon: grant the icon permissions together with `skills.publish`. The publish dialog tells such a person that their role cannot set an icon and to ask a project administrator.
