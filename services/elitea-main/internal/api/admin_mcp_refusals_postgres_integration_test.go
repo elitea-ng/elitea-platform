@@ -138,6 +138,9 @@ type adminMCPSession struct {
 	person        int64
 	accessExpires time.Duration
 	sessionEnds   time.Duration
+	// defaultProject is the project a model endpoint sign-in bills. Consent
+	// never records such a sign-in without one, so zero means codingProjectA.
+	defaultProject int64
 }
 
 func (f *adminMCPFixture) session(s adminMCPSession) (token, sessionID string) {
@@ -157,6 +160,9 @@ func (f *adminMCPFixture) session(s adminMCPSession) (token, sessionID string) {
 	if s.scopes == nil {
 		s.scopes = []string{}
 	}
+	if s.defaultProject == 0 && s.resource == adminMCPOrigin+"/llm" {
+		s.defaultProject = codingProjectA
+	}
 	opaque, err := nativeauth.NewOpaque()
 	if err != nil {
 		f.t.Fatal(err)
@@ -171,9 +177,9 @@ func (f *adminMCPFixture) session(s adminMCPSession) (token, sessionID string) {
 	}
 	if err := f.pool.QueryRow(context.Background(), `
 		INSERT INTO elitea_auth.native_sessions
-		    (user_id, token_id, client_id, device_name, platform, idle_timeout_seconds, expires_at, resource, scopes)
-		VALUES ($1, $2, $3, 'Agent on macOS', 'macos', 28800, $4, $5, $6) RETURNING id::text`,
-		s.person, anchor, s.client, now.Add(s.sessionEnds), s.resource, s.scopes).Scan(&sessionID); err != nil {
+		    (user_id, token_id, client_id, device_name, platform, idle_timeout_seconds, expires_at, resource, scopes, default_project_id)
+		VALUES ($1, $2, $3, 'Agent on macOS', 'macos', 28800, $4, $5, $6, NULLIF($7::bigint, 0)) RETURNING id::text`,
+		s.person, anchor, s.client, now.Add(s.sessionEnds), s.resource, s.scopes, s.defaultProject).Scan(&sessionID); err != nil {
 		f.t.Fatalf("seed the session: %v", err)
 	}
 	f.exec(`INSERT INTO elitea_auth.native_access_tokens (token_hash, session_id, expires_at) VALUES ($1, $2, $3)`,

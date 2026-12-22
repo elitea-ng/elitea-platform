@@ -68,10 +68,13 @@ func TestEveryKillSwitchEndsTheNextCall(t *testing.T) {
 				f.gateway.take()
 				response := f.send(bearer(token), r.probe)
 				if r.credential == "mcp model" && !s.models {
-					// The project of the call is the person's own again, never
-					// the one the person left.
-					if calls, project, _ := f.gateway.take(); calls > 0 && project == strconv.Itoa(codingProjectA) {
-						t.Fatalf("the gateway was told project %s after the person left it", project)
+					// The project the sign-in bills is no longer usable: the
+					// call is refused, never billed to another project.
+					if code := codeOf(t, response); response.Code != http.StatusForbidden || code != "native_auth.default_project_unavailable" {
+						t.Fatalf("after: %d %q, want 403 native_auth.default_project_unavailable", response.Code, code)
+					}
+					if calls, project, _ := f.gateway.take(); calls != 0 {
+						t.Fatalf("the gateway was reached %d times, for project %s", calls, project)
 					}
 					return
 				}
@@ -107,8 +110,8 @@ func TestTheModelEndpointNamesThePersonAndTheProjectToTheGateway(t *testing.T) {
 	f.exec(`INSERT INTO centry.project (id, name, owner_id, keycloak_groups, create_success) VALUES (9, 'project_9', 1, '{}', true)`)
 	other := probe{method: http.MethodPost, path: "/llm/v1/chat/completions", headers: map[string]string{"X-Project-Id": "9"}, body: `{"model":"m"}`}
 	f.send(bearer(token), other)
-	if _, project, _ := f.gateway.take(); project == "9" {
-		t.Fatal("the gateway was told a project the person does not belong to")
+	if _, project, _ := f.gateway.take(); project != strconv.Itoa(codingProjectA) {
+		t.Fatalf("the gateway was told project %q, want the project of the sign-in", project)
 	}
 
 	// The same call with a personal access token reaches the same project as
