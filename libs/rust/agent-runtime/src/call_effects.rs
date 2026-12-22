@@ -5,10 +5,10 @@
 //! The two places every toolkit family sends from
 //! ([`crate::egress::HttpClient`] and [`crate::egress::EgressTransport`])
 //! record each request here, and the tool wrapper marks an error the provider
-//! answered with a definite refusal ([`mark_unchanged`]).
+//! answered with a definite refusal (`mark_unchanged`).
 //!
 //! The proof is one-sided. A write counts as refused only when the provider
-//! answered it with a status of a closed list ([`is_definite_refusal`]), or
+//! answered it with a status of a closed list (`is_definite_refusal`), or
 //! when it never left the worker. Everything else keeps the outcome unknown: an accepted write,
 //! a lost answer, a redirect, a conflict, a 5xx, a write dropped in flight, a platform file written on
 //! the way, and a tool that sent no write through these clients.
