@@ -103,7 +103,8 @@ const ChatBoxInner = memo(function ChatBox({
   const onCreatedWithDraft = withDraftCarry(onCreated, { projectId, scratch: [isAgentsPage, editorTest], text: () => chatInputRef.current?.getInputContent() ?? '' });
   const { userId, userName, userAvatar, onDeleteAnswer, onDeleteAllMessages } = flattenChatBoxProps({ user, llm, onDelete });
   const { conversationId, conversationParticipants, conversationUuid, conversationMeta, isConversationSending, projectIdString } = deriveChatBoxIds(activeConversation, projectId);
-  const { key: screenKey, onCreated: onConversationCreated } = useScreenConversationKey(conversationUuid, pendingConversationId, onCreatedWithDraft); // issue 3556
+  const screenConversation = useScreenConversationKey(conversationUuid, pendingConversationId, onCreatedWithDraft); // issue 3556
+  const { key: screenKey, onCreated: onConversationCreated } = screenConversation;
   const { activeParticipant, onChangeParticipant } = useActiveParticipantSelection(participant, conversationParticipants, conversationId, pendingConversationId);
 
   const data = useChatBoxData(buildChatBoxDataParams({ activeConversation, activeParticipant, projectId, userId, userName, userAvatar, isAgentsPage, screenKey }));
@@ -118,7 +119,7 @@ const ChatBoxInner = memo(function ChatBox({
   // #1988: the bound agent's own starters, unless the caller supplied a list (the editor's test pane passes its live form).
   const effectiveStarters = conversationStarters ?? participantStarters;
   // ADR-0045: "Run to completion", on by default for agents (never in editorTest, pipelines, or unresolved application targets).
-  const unattended = useChatBoxUnattended(conversationUuid, grantableTools, !editorTest && canOfferUnattended);
+  const unattended = useChatBoxUnattended(screenConversation, grantableTools, !editorTest && canOfferUnattended);
 
   // Local state (mentions, slash/skill phases, participant guards, etc.) —
   // called after participant normalisation so its version-missing guard can
@@ -186,7 +187,7 @@ const ChatBoxInner = memo(function ChatBox({
     setSelectedModel: data.setSelectedModel,
   });
   const { configuredModelProjectId, effectiveLlmSettings } = modelSelection;
-  const orchestrator = useOrchestratorModeState(conversationUuid, isAgentsPage);
+  const orchestrator = useOrchestratorModeState(screenConversation, isAgentsPage);
   const sendTransport = useChatBoxSend({
     deps: { createConversation: lifecycle.createConversation, uploadAttachments: data.attachments.upload.uploadAttachments },
     setChatHistory: data.setChatHistory,
