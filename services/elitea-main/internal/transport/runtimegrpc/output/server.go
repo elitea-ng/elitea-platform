@@ -1112,6 +1112,10 @@ func indexIngestSummaryDomain(summary *runtimev1.IndexIngestSummaryV1) (outputap
 	if err != nil {
 		return outputapp.IndexIngestSummary{}, err
 	}
+	skippedNames := make(map[string][]string, len(summary.GetSkippedNames()))
+	for reason, sampled := range summary.GetSkippedNames() {
+		skippedNames[reason] = sampled.GetNames()
+	}
 	// The totals are optional fields set together or not at all; their
 	// presence is what the registry acts on, so half a pair is malformed.
 	if (summary.TotalDocuments == nil) != (summary.TotalChunks == nil) {
@@ -1129,6 +1133,7 @@ func indexIngestSummaryDomain(summary *runtimev1.IndexIngestSummaryV1) (outputap
 		IndexedChunks:      summary.GetIndexedChunks(),
 		FailedChunks:       summary.GetFailedChunks(),
 		SkippedJSON:        skippedJSON,
+		SkippedNamesJSON:   outputapp.NewIndexSkippedNames(skippedNames, skipped),
 		EmbeddingModel:     summary.GetEmbeddingModel(),
 		EmbeddingDimension: summary.GetEmbeddingDimension(),
 		TotalsPresent:      summary.TotalDocuments != nil,

@@ -10,6 +10,7 @@ import (
 	"regexp"
 	"strings"
 	"time"
+	"unicode"
 	"unicode/utf8"
 
 	executionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/execution"
@@ -168,7 +169,11 @@ type IndexIngestSummary struct {
 	// reason to count, keys sorted), or "" when nothing was skipped. A string
 	// and not a map keeps the summary comparable: the projection tells "no
 	// summary" from "a summary" with ==.
-	SkippedJSON        string
+	SkippedJSON string
+	// SkippedNamesJSON is the sampled document names of some skip reasons as
+	// canonical JSON (an object of reason to a list of names), or "" when the
+	// worker named none. See NewIndexSkippedNames for what a name may be.
+	SkippedNamesJSON   string
 	EmbeddingModel     string
 	EmbeddingDimension uint32
 	// TotalDocuments and TotalChunks are the WHOLE index as the vector store
@@ -203,6 +208,12 @@ const (
 	// A reason is a closed lower snake_case token, never free text.
 	MaxIndexSkipReasons     = 32
 	MaxIndexSkipReasonBytes = 64
+	// MaxIndexSkippedNamesPerReason and MaxIndexSkippedNameBytes bound the names
+	// a summary says for one skip reason: the report lists five and then "and
+	// N more", so more are never kept. A name is cut at the last character that
+	// fits.
+	MaxIndexSkippedNamesPerReason = 5
+	MaxIndexSkippedNameBytes      = 160
 	// MaxIndexEmbeddingModelBytes and MaxIndexEmbeddingDimension bound the
 	// embedding stamp. 65535 is far above any model in use (768-3072).
 	MaxIndexEmbeddingModelBytes = 256
@@ -265,6 +276,83 @@ func NewIndexSkipped(skipped map[string]uint64) (string, error) {
 	return string(encoded), nil
 }
 
+// CleanIndexSkippedName is a document name as the report may carry it: for a
+// link (it has a scheme, "://") the part before any query string or fragment (a
+// link's token is not a name; a file called "C# notes.pdf" keeps its "#"),
+// control and formatting characters turned into spaces, runs of spaces folded,
+// cut to MaxIndexSkippedNameBytes on a character boundary. "" when nothing is
+// left. A name is user data: it is never logged.
+func CleanIndexSkippedName(name string) string {
+	if strings.Contains(name, "://") {
+		if cut := strings.IndexAny(name, "?#"); cut >= 0 {
+			name = name[:cut]
+		}
+	}
+	name = strings.ToValidUTF8(name, "")
+	name = strings.Join(strings.Fields(strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) || unicode.Is(unicode.Cf, r) || r == '\u2028' || r == '\u2029' {
+			return ' '
+		}
+		return r
+	}, name)), " ")
+	if len(name) <= MaxIndexSkippedNameBytes {
+		return name
+	}
+	end := MaxIndexSkippedNameBytes
+	for end > 0 && !utf8.RuneStart(name[end]) {
+		end--
+	}
+	return strings.TrimRight(name[:end], " ")
+}
+
+// NewIndexSkippedNames encodes the sampled names of the skip reasons in
+// `counted` (the summary's own breakdown: a name for a reason the run did not
+// count is dropped) as canonical JSON. Every name is cleaned, duplicates and
+// empty names are dropped and each reason keeps at most
+// MaxIndexSkippedNamesPerReason. Names only describe the counts, so a name
+// that does not fit is dropped and never fails the run. "" when none remain.
+func NewIndexSkippedNames(names map[string][]string, counted map[string]uint64) string {
+	kept := map[string][]string{}
+	for reason, list := range names {
+		if counted[reason] == 0 {
+			continue
+		}
+		seen := map[string]bool{}
+		for _, raw := range list {
+			name := CleanIndexSkippedName(raw)
+			if name == "" || seen[name] {
+				continue
+			}
+			seen[name] = true
+			kept[reason] = append(kept[reason], name)
+			if len(kept[reason]) == MaxIndexSkippedNamesPerReason {
+				break
+			}
+		}
+	}
+	if len(kept) == 0 {
+		return ""
+	}
+	encoded, err := json.Marshal(kept)
+	if err != nil {
+		return ""
+	}
+	return string(encoded)
+}
+
+// SkippedNames decodes the sampled names. A summary that passed Validate always
+// decodes.
+func (s IndexIngestSummary) SkippedNames() map[string][]string {
+	if s.SkippedNamesJSON == "" {
+		return map[string][]string{}
+	}
+	names := map[string][]string{}
+	if err := json.Unmarshal([]byte(s.SkippedNamesJSON), &names); err != nil {
+		return map[string][]string{}
+	}
+	return names
+}
+
 // Skipped decodes the breakdown. A summary that passed Validate always decodes.
 func (s IndexIngestSummary) Skipped() map[string]uint64 {
 	if s.SkippedJSON == "" {
@@ -302,6 +390,16 @@ func (s IndexIngestSummary) validateTyped() error {
 		}
 		canonical, err := NewIndexSkipped(decoded)
 		if err != nil || canonical != s.SkippedJSON {
+			return ErrInvalidIndexIngestOutput
+		}
+	}
+	if s.SkippedNamesJSON != "" {
+		// Names describe the counts: without a breakdown there is nothing for
+		// them to describe, and a list that is not the canonical form is a
+		// producer other than NewIndexSkippedNames.
+		var decoded map[string][]string
+		if s.SkippedJSON == "" || json.Unmarshal([]byte(s.SkippedNamesJSON), &decoded) != nil ||
+			NewIndexSkippedNames(decoded, s.Skipped()) != s.SkippedNamesJSON {
 			return ErrInvalidIndexIngestOutput
 		}
 	}
