@@ -147,13 +147,13 @@ func appSentResource(form url.Values, client domain.Client) bool {
 // about a guessed credential, and an agent that retries through a switched-off
 // endpoint must not lock the apps behind the same address out.
 func (h *Handler) resourceRefusal(
-	w http.ResponseWriter, r *http.Request, err error, clientID, deviceName string, userID int64,
+	w http.ResponseWriter, r *http.Request, err error, clientID, deviceName, resourceURI string, userID int64,
 	refuse func(string, func()),
 ) bool {
 	person := func(reason string, code faults.Code) {
 		signalAgentAdminRefused(r, reason, clientID, userID)
 		h.record(r.Context(), audit.Event{
-			UserID: int64Ptr(userID), Action: "Administration MCP sign-in refused: " + reason,
+			UserID: int64Ptr(userID), Action: h.refusedAction(resourceURI, reason),
 			HTTPRoute: TokenPath, StatusCode: int32Ptr(http.StatusForbidden), IsError: true,
 			EntityName: deviceName, CredentialKind: audit.CredentialKindMCP,
 			Via: audit.ViaMCP, MCPClient: clientID,
@@ -246,7 +246,7 @@ func (h *Handler) exchangeCode(
 		return
 	}
 	if appSentResource(form, client) {
-		h.resourceRefusal(w, r, domain.ErrInvalidTarget, clientID, "", 0, refuse)
+		h.resourceRefusal(w, r, domain.ErrInvalidTarget, clientID, "", form.Get("resource"), 0, refuse)
 		return
 	}
 	fileClient, _ := h.cfg.Registry.FileClient(clientID)
@@ -259,7 +259,7 @@ func (h *Handler) exchangeCode(
 	if replay != nil {
 		person = *replay
 	}
-	if h.resourceRefusal(w, r, err, clientID, person.DeviceName, person.UserID, refuse) {
+	if h.resourceRefusal(w, r, err, clientID, person.DeviceName, form.Get("resource"), person.UserID, refuse) {
 		return
 	}
 	switch {
@@ -312,14 +312,14 @@ func (h *Handler) refresh(
 		return
 	}
 	if active && appSentResource(form, client) {
-		h.resourceRefusal(w, r, domain.ErrInvalidTarget, clientID, "", 0, refuse)
+		h.resourceRefusal(w, r, domain.ErrInvalidTarget, clientID, "", form.Get("resource"), 0, refuse)
 		return
 	}
 	grant, outcome, err := h.cfg.Store.Refresh(r.Context(), domain.RefreshRequest{
 		RefreshToken: refreshToken, ClientID: clientID, ClientVersion: clientVersion, ClientActive: active,
 		ClientKind: client.Kind, Resource: form.Get("resource"),
 	})
-	if h.resourceRefusal(w, r, err, clientID, outcome.DeviceName, outcome.UserID, refuse) {
+	if h.resourceRefusal(w, r, err, clientID, outcome.DeviceName, form.Get("resource"), outcome.UserID, refuse) {
 		return
 	}
 	switch {

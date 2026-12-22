@@ -14,6 +14,7 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/personalproject"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/projectprovisioning"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/apierr"
@@ -135,6 +136,19 @@ func (h *Handler) CreateProject(w http.ResponseWriter, r *http.Request) {
 		// ProjectCreatePD declares `name: constr(min_length=1)`, so an empty
 		// name is a validation failure there too.
 		apierr.WriteStatus(w, http.StatusBadRequest, "name is required")
+		return
+	}
+
+	if personalproject.ReservedName(body.Name) {
+		// The rule that renaming a project applies (eliteacore): a name that
+		// starts with the personal-project prefix is not for a created project.
+		// The platform's own personal projects are provisioned by the
+		// personal-project ensurer, not through this route.
+		writeJSON(w, http.StatusBadRequest, map[string]any{
+			"error": "names that start with " + strconv.Quote(personalproject.NamePrefix) +
+				" are reserved for personal projects",
+			"code": "reserved_project_name",
+		})
 		return
 	}
 
