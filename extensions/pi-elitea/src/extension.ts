@@ -451,11 +451,17 @@ export function createExtension({ getAgentDir, loginTimeoutMs = LOGIN_TIMEOUT_MS
     return reasoningControl(catalogueRow(state.catalogue?.items ?? [], modelId));
   }
 
+  /** The list Pi saved, but only when it is of the configured deployment: Pi sends the bearer to a model's address. */
+  async function cachedModels(context: RefreshModelsContext): Promise<ProviderModelConfig[]> {
+    const origin = originOf((await readEliteaConfig(getAgentDir())).origin);
+    if (!origin) return [];
+    return (context.stored?.models ?? []).filter((model) => originOf(model.baseUrl) === origin) as ProviderModelConfig[];
+  }
+
   async function refreshModels(context: RefreshModelsContext): Promise<ProviderModelConfig[]> {
-    if (!context.allowNetwork) {
-      if (state.lastModels && state.lastModels.length > 0) return state.lastModels;
-      throw new Error("No Elitea model list is available offline");
-    }
+    // Pi runs this step after every login and before every network refresh. An error here fails the
+    // login message and stops the refresh, so "nothing cached yet" is an empty list.
+    if (!context.allowNetwork) return state.lastModels ?? await cachedModels(context);
     const baseUrl = await resolveBaseUrl(context.signal);
     if (!baseUrl) {
       // Nothing configured — keep the in-process list or fail closed.
@@ -489,6 +495,8 @@ export function createExtension({ getAgentDir, loginTimeoutMs = LOGIN_TIMEOUT_MS
       throw new Error("Model discovery returned no models");
     }
     state.lastModels = models;
+    // For the next start of Pi. The models work without it.
+    await context.publish({ persist: { models: models.map((model) => ({ ...model, provider: "elitea" })) as never, checkedAt: Date.now() } }).catch(() => false);
     return models;
   }
 

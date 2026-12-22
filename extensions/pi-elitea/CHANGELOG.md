@@ -6,6 +6,7 @@ pull request otherwise). `whats-new.json` is the short, user-facing list and is 
 
 ## 0.4.1 - 2026-12-22
 
+- `/login elitea` no longer ends with "local model state could not be synchronized", and the models load after it. Pi asks for the saved model list first; without one the extension answered with an error, which also stopped every later refresh. The list is now saved, so the next start of Pi has the models at once.
 - When a skill cannot be published because it has no icon of its own, Pi says so, gives the web address of the skill, where an icon can be added, and lists what else has to be fixed. Pi cannot set an icon.
 
 ## 0.4.0 - 2026-12-22
