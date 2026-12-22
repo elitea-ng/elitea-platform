@@ -4,7 +4,7 @@ import type { Participant } from '@/entities/participant';
 import { useAddParticipantMutation, useDeleteParticipantMutation } from '@/entities/participant';
 import { useFetchParticipantDetails } from '@/features/chat-participants';
 import { t } from '@/shared/i18n';
-import type { CreatedParticipantChannel } from '@/shared/lib/createdParticipantChannel';
+import type { CreatedParticipantChannel, NewChatTemplateRequest } from '@/shared/lib/createdParticipantChannel';
 
 import type { CreatedConversation, ParticipantSelectionRuntime, ShareHistoryFrom } from './useAddEntityParticipant.helpers';
 import {
@@ -15,6 +15,7 @@ import {
   selectedParticipantInput,
   selectionKey,
 } from './useAddEntityParticipant.helpers';
+import { useApplyChatTemplate } from './useApplyChatTemplate';
 import { useStableRef } from './useStableRef';
 
 export { findSelectedConversationParticipant, selectedParticipantInput };
@@ -54,6 +55,8 @@ export function useAddEntityParticipant(params: {
   readonly hasMessages?: boolean | undefined;
   /** An agent or pipeline created from this chat arrives here and is picked like a "+"-menu row (issues 3361, 3395). */
   readonly createdParticipants?: CreatedParticipantChannel | undefined;
+  /** A "New chat" click's ask to start from the project's default chat template (issue 4237). */
+  readonly newChatTemplate?: NewChatTemplateRequest | undefined;
 }): EntityParticipantActions {
   const participants = params.participants ?? EMPTY_PARTICIPANTS;
   const { mutateAsync: addParticipant } = useAddParticipantMutation();
@@ -148,6 +151,13 @@ export function useAddEntityParticipant(params: {
 
   // A created entity takes the picker's path: attached (creating the conversation when the chat is a draft) and made
   // the active participant.
+  useApplyChatTemplate({
+    request: params.newChatTemplate,
+    projectId: params.projectId,
+    conversationId: params.conversationId,
+    createConversation: params.createConversation ?? (() => Promise.resolve(undefined)),
+    onConversationCreated: params.onConversationCreated ?? (() => undefined),
+  });
   const { createdParticipants } = params;
   useEffect(() => createdParticipants?.register(onSelectParticipant), [createdParticipants, onSelectParticipant]);
 

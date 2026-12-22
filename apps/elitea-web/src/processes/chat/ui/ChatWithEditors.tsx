@@ -23,6 +23,8 @@ import { useCanvasCreation } from './useCanvasCreation';
 import { useChatAgentConfig } from './useChatAgentConfig';
 import { useChatPipelineConfig } from './useChatPipelineConfig';
 import { useCreateChatReset } from './useCreateChatReset';
+import { NewChatTemplateNotice } from './NewChatTemplateNotice';
+import { useNewChatTemplate } from './useNewChatTemplate';
 import { FileCanvasDrawer } from './FileCanvasDrawer';
 import { useFileCanvas } from './useFileCanvas';
 
@@ -175,11 +177,14 @@ export function ChatWithEditors(): ReactNode {
   // subtree, so each click remounts it; see `useCreateChatReset` for the full
   // disclosure. The editors close first, as the reference app did on the same
   // trigger.
+  const newChatTemplate = useNewChatTemplate();
+  const armTemplate = newChatTemplate.arm;
   const closeEditors = useCallback(() => {
     editAgent.onCloseAgentEditor();
     editPipeline.onClosePipelineEditor();
     editToolkit.onCloseToolkitEditor();
-  }, [editAgent, editPipeline, editToolkit]);
+    armTemplate(); // the project's default chat template, for this new chat only (issue 4237)
+  }, [editAgent, editPipeline, editToolkit, armTemplate]);
   const resetToken = useCreateChatReset(closeEditors);
 
   // The composer "+" menu's agent/pipeline/toolkit/MCP lists. This is the
@@ -300,6 +305,7 @@ export function ChatWithEditors(): ReactNode {
               onOpenFileInCanvas: fileCanvas.onOpenFileInCanvas,
               /* A created agent or pipeline is attached and made active by the chat box (issues 3361, 3395). */
               createdParticipants,
+              ...(newChatTemplate.request ? { newChatTemplate: newChatTemplate.request } : {}),
             }}
           />
           )}
@@ -332,6 +338,7 @@ export function ChatWithEditors(): ReactNode {
       {/* The FILE canvas (issue #878) — a message attachment opened for editing. See `FileCanvasDrawer`'s own doc for why it is a second, independent drawer. */}
       <FileCanvasDrawer fileCanvas={fileCanvas} projectId={projectId} viewerId={viewerId} />
 
+      <NewChatTemplateNotice skipped={newChatTemplate.skipped} onClose={newChatTemplate.dismiss} />
       {/* A refused canvas create, in the server's words — a local Snackbar, as this app has no global toast host. */}
       <Snackbar
         open={canvasCreation.createError !== undefined}

@@ -43,3 +43,17 @@ export function createCreatedParticipantChannel(): CreatedParticipantChannel {
     },
   };
 }
+
+/**
+ * The ask a "New chat" click makes of the chat it opens: start from the project's default chat template (issue 4237).
+ *
+ * The click is read in `processes/chat` (`useCreateChatReset`) and the participants are added in `widgets/chat-box`,
+ * which add them through the same path a hand pick takes. The layers only meet through props, so the process hands the
+ * chat box this request and the chat box answers through it. In `shared/lib` because both ends import the type.
+ */
+export interface NewChatTemplateRequest {
+  /** The chat box has looked at the project's templates for this click; the process forgets the ask. */
+  readonly consume: () => void;
+  /** Participants the opener may not use (or that could not be added): the chat still opened without them. */
+  readonly onSkipped: (names: readonly string[]) => void;
+}

@@ -39,7 +39,7 @@ export function tierDefaultValueOf(name: string | undefined, tierProjectId: stri
  * `include_shared: projectId != PUBLIC_PROJECT_ID`. Extracted to a
  * top-level function (rather than an inline `useMemo` callback) to keep
  * `ConfigurationsPanel` itself under the complexity budget. */
-export function computeProjectGating(projectId: string): { includeShared: boolean; canCreateConfiguration: boolean } {
+export function computeProjectGating(projectId: string, serverAllowsProjectLlms?: boolean): { includeShared: boolean; canCreateConfiguration: boolean } {
   const result = getConfig();
   if (result.status !== 'ok') {
     // Defensive fallback only — `app/App.tsx` renders `MissingEnvPage`
@@ -50,7 +50,9 @@ export function computeProjectGating(projectId: string): { includeShared: boolea
   const isPublic = isPublicProject(projectId, result.config.vite_public_project_id);
   return {
     includeShared: !isPublic,
-    canCreateConfiguration: result.config.allow_project_own_llms !== false || isPublic,
+    // The page's setting and the server's answer (`RuntimeCapabilities.allow_project_own_llms`, #4234) each can
+    // switch it off; an answer that is absent leaves it on. The public project is exempt from both.
+    canCreateConfiguration: (result.config.allow_project_own_llms !== false && serverAllowsProjectLlms !== false) || isPublic,
   };
 }
 

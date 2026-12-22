@@ -18,6 +18,9 @@
  *                               (#3716, #3717; `./DefaultModules`). As in v1,
  *                               Agent & Pipeline Builder is one of its rows,
  *                               not a section of its own
+ *   CHAT TEMPLATES            — up to five saved sets of participants; the
+ *                               default one is what a new chat starts with
+ *                               (#4237, `@/features/chat-templates`)
  *   SEND TO CLOUD             — the project's cloud executor on/off (ADR-0034
  *                               decision 11); not in the reference, which had
  *                               no cloud executor
@@ -41,6 +44,7 @@ import Box from '@mui/material/Box';
 import type { SxProps, Theme } from '@mui/material/styles';
 
 import { isPersonalProjectName, useUpdateProjectInfoMutation } from '@/entities/project';
+import { ChatTemplatesSection } from '@/features/chat-templates';
 import { ProjectCloudExecutorSection } from '@/features/cloud-executor-switch';
 import { ProjectExcerptSection } from '@/features/excerpt-switch';
 import { projectContextFeature, projectGeneralFeature, type SelectedProjectIcon } from '@/features/settings';
@@ -162,6 +166,18 @@ export const ProjectGeneral = memo(function ProjectGeneral({
             {
               title: t('settings.projectGeneral.defaultModules.section', 'Default Modules'),
               content: <DefaultModules canEdit={canEditModules} projectId={projectId} />,
+            },
+          ]}
+        />
+        <BasicAccordion
+          data-testid="chat-templates-section"
+          showMode={AccordionConstants.AccordionShowMode.LeftMode}
+          defaultExpanded
+          slotSx={{ details: detailsSx }}
+          items={[
+            {
+              title: t('chatTemplates.section', 'Chat templates'),
+              content: <ChatTemplatesSection projectId={projectId} canEdit={canEditCloudExecutor} />,
             },
           ]}
         />

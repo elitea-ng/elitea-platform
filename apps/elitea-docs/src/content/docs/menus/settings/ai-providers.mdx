@@ -27,6 +27,8 @@ Each category shows its configured models as cards with a provider icon, name, a
   <Step title="Set as default">Use the category's dropdowns to make the new configuration the project default, or the high-tier / low-tier choice.</Step>
 </Steps>
 
+When the deployment keeps models at the platform level, the **+** button is dimmed in every project except the Public project, and its tooltip says so: ask your administrator to add the model there. The deployment's setting is `ELITEA_ALLOW_PROJECT_OWN_LLMS`.
+
 A card shows **OK** when the configuration can be used and **Not usable** when it cannot. A configuration that is not usable is not offered in the default lists. **Revalidate** checks it again and says why it is not usable, for example because the deployment does not let a project use its own models. The light on the card is a different check: it says whether the provider answered.
 
 <Warning title="Model name must match the provider exactly">

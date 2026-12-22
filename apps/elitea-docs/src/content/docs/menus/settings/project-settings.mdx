@@ -22,6 +22,20 @@ Settings › General shows the project's icon, name, and teammate count (hidden 
 - The defaults are yours: they are saved in your profile, and a teammate's switches do not change your chats or agents. You need edit access to project context to change them. If a change cannot be saved, the section says so and the switch stays as it was.
 - All modules are off until you switch them on, Agent & Pipeline Builder included: the setting of the old standalone Agent & Pipeline Builder switch is not carried over. Agent & Pipeline Builder is listed only when the platform's MCP is visible. A module this project cannot run (for example Image creation when neither the deployment nor the project has an image model, or Swarm Mode) shows off and disabled, with the reason under its name. An image model added to the project turns Image creation on here.
 
+{/* source: apps/elitea-web/src/features/chat-templates, apps/elitea-web/src/widgets/chat-box/ui/hooks/applyChatTemplate.ts */}
+
+### Chat templates
+
+**Chat templates** are saved starting points for a new chat. A project keeps up to five. A template has a name and a list of participants: agents, pipelines, toolkits, MCPs and skills. One template can be the **default**. A new chat that you open with **New chat** starts with the default template's participants.
+
+- **Who changes them:** members who can edit project settings (the project administrator). Everyone else sees the list and still gets the default template in a new chat. The server checks the permission on every change.
+- **Add a template:** select **+ Template**, give it a name, choose the participants from the tabs (Agents, Pipelines, Toolkits, MCPs, Skills), and switch on **Start every new chat with this template** to make it the default. A project holds at most 5 templates and at most 20 participants in one; a name is used once in a project, whatever its capitals.
+- **What a new chat gets:** the participants are added the same way you would add them by hand, with your own permissions. A participant you may not use, one that is archived or unavailable, or one that would go over a limit is left out. The chat opens with the others and a message names the ones that were left out.
+- **One participant:** a template with exactly one agent or pipeline makes it the active participant of the new chat. A template with several participants adds all of them and makes none active. Skills are pinned to the conversation and never become the active participant.
+- **Names and deletions:** a template remembers participants by their ids, not their names. Rename an agent and the template shows the new name. Delete a participant and it drops out of the template.
+- **Where it applies:** only to a new chat you open in the web or the desktop app by selecting **New chat**. Opening Chat from the menu, a chat made through the API, a scheduled run, the support assistant and a shared link do not use a template. The mobile app does not use templates yet: a new chat there starts empty, as before.
+- A new chat that starts from a template with participants is created at once, so it exists (empty) before you type the first message.
+
 <Screenshot id="settings-general" alt="Project General settings with project details and default modules" />
 
 ## Project Context

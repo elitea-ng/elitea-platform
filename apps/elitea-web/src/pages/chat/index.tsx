@@ -45,7 +45,7 @@ import {
 } from '@/features/chat-participants';
 import type { ChatBoxProps } from '@/widgets/chat-box';
 import { ChatBox, toParticipant } from '@/widgets/chat-box';
-import type { CreatedParticipantChannel } from '@/shared/lib/createdParticipantChannel';
+import type { CreatedParticipantChannel, NewChatTemplateRequest } from '@/shared/lib/createdParticipantChannel';
 import { ErrorToast } from '@/shared/ui/ErrorToast';
 
 import { ForkErrorSnackbar, ForkedFromLink, useChatFork } from './ChatFork';
@@ -157,6 +157,8 @@ export interface ChatEditorCallbacks {
   readonly onOpenFileInCanvas?: (source: { readonly bucket: string; readonly name: string }) => void;
   /** Where an agent or pipeline created from this chat is delivered, to be attached and made active (issues 3361, 3395). */
   readonly createdParticipants?: CreatedParticipantChannel;
+  /** A "New chat" click's ask to start from the project's default chat template (issue 4237). Forwarded to `ChatBox` untouched. */
+  readonly newChatTemplate?: NewChatTemplateRequest;
 }
 
 /** @public */
