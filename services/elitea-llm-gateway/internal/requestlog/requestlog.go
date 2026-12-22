@@ -102,6 +102,15 @@ type Record struct {
 	// agent id here would import execution_jobs' two disagreeing project columns
 	// into a table whose whole point is having exactly one.
 	ExecutionID string
+	// ClientSession is the label the CLIENT gave its session in the
+	// X-Elitea-Client-Session header (#4298, the client_session column of
+	// shared 0402), empty when it sent none or a malformed one.
+	//
+	// It is the one field a caller chooses freely, so it is bounded to an
+	// identifier: at most 128 characters, no space and no control character
+	// (validClientSession). It is a label for grouping, never evidence of who
+	// called: ProjectID and UserID are.
+	ClientSession string
 	// CredentialOwner classifies who owns the provider credential that served
 	// the request: CredentialOwnerProject (a client-owned credential of the
 	// calling project), CredentialOwnerPlatform (a shared credential of the
