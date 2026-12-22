@@ -434,6 +434,23 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
+      # What Debian has published, for the images whose Containerfile declares
+      # DEBIAN_SECURITY_STAMP (#4397): they run `apt-get upgrade`, and without
+      # this the registry layer cache serves that layer for ever, so a release
+      # built after a Debian security fix could ship the layer without it. The
+      # value is the same while Debian publishes nothing (the layer is reused)
+      # and differs after it does (the layer is rebuilt). Empty for an image
+      # whose Containerfile does not declare it.
+      - name: Debian archive stamp
+        id: debian
+        env:
+          CONTAINERFILE: ${{ matrix.image.dockerfile }}
+        run: |
+          set -euo pipefail
+          stamp="$(node scripts/ci/debian-archive-stamp.mjs --if-declared "$CONTAINERFILE")"
+          if [ -n "$stamp" ]; then echo "arg=DEBIAN_SECURITY_STAMP=${stamp}" >> "$GITHUB_OUTPUT"; else echo "arg=" >> "$GITHUB_OUTPUT"; fi
+          echo "Debian archive stamp for ${CONTAINERFILE}: ${stamp:-none (not declared)}"
+
       - name: Build and push platform-specific image
         uses: docker/build-push-action@v7
         with:
@@ -448,6 +465,7 @@ jobs:
           # to its entry and a line here.
           build-args: |
             VERSION=${{ needs.release.outputs.new_release_version }}
+            ${{ steps.debian.outputs.arg }}
           labels: |
             org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
             org.opencontainers.image.revision=${{ github.sha }}

@@ -381,15 +381,15 @@ A change to `ci.yml`, to `tier-paths.json` or to the gate scripts runs every job
   debug binary that `cargo test` built.
 - **Actions cache.** The cache has a 10 GB cap. `ci-image-cleanup.yml` runs
   `scripts/ci/prune-actions-caches.mjs` every night: it keeps one entry per key family, removes pull-request
-  copies, and removes the least recently used entries above 9 GiB. It then prints what main's entries hold by
+  copies, and removes the least recently used entries above 9.5 GiB. It then prints what main's entries hold by
   key family, warns when that differs from the plan by more than 1 GiB (update the measured sizes), and fails
-  when main's entries hold more than the 8 GiB budget. That failure is a real overrun: the next new entry makes
+  when main's entries hold more than the 9.25 GiB budget. That failure is a real overrun: the next new entry makes
   GitHub evict the least recently used ones, which are the ones pull requests restore. On 2026-11-23 main held
   8.33 GiB against a plan of 7.71, and a measured plan would have failed the check below.
 - **The cache plan.** `scripts/ci/check-cache-budget.mjs` derives every cache entry from the workflows, sizes it
   from `scripts/ci/cache-budget.json` (measured with `gh api repos/{owner}/{repo}/actions/caches`), and fails
   when:
-  - the plan is over 8 GiB;
+  - the plan is over 9.25 GiB;
   - a cache key has more than one writer (rust-cache and go-cache; every other job restores with
     `save: "false"` or `save-if: false`);
   - a reader's key has no writer on a schedule;
@@ -401,6 +401,44 @@ A change to `ci.yml`, to `tier-paths.json` or to the gate scripts runs every job
   Each size is looked up as `projected` (an entry a change resized that no nightly has measured yet, with the
   reason in `projectedWhy`), then `measured`, then the estimate. When the janitor prints the new sizes, move
   them to `measured`.
+
+  Re-measured 2026-12-22 (the janitor failed on main at 8.97 GiB against 8, and 10.16 GiB a few minutes later):
+  - CodeQL's "overlay-base" database was the new entry. The action saves it on a default-branch run and reads it
+    only on a pull request's analysis, and `codeql.yml` has no pull request arm: 1.18 GiB nothing reads, past
+    GitHub's 10 GiB cap. `codeql.yml` now sets `CODEQL_ACTION_OVERLAY_ANALYSIS=false` (and the JavaScript
+    variants), and the janitor deletes an entry of that family at once (`NEVER_KEPT` in
+    `scripts/ci/prune-actions-caches.mjs`).
+  - The rest was growth of entries every job reads: the workspace Go key 1.33 to 2.14 GiB (the `-race` build cache
+    of every module grows with the code), the gateway's 0.56 to 1.06, BuildKit's mounts 1.05 to 1.36. The plan,
+    re-measured, is 9.19 GiB, so the budget is 9.25 and the janitor trims at 9.5 (the cap is 10). The next levers if
+    it fills again: one Go key for the workspace and the gateway (they share the standard library's build cache),
+    and dropping the module zips of the Go cache (a miss then downloads them again).
+
+  `apt-get upgrade` layers and Debian's fixes (#4397). `libs/rust/workspace-runner`, `libs/rust/browser-session`
+  and the runner stages of `services/elitea-code-runner` run `apt-get update && apt-get upgrade -y` to take
+  Debian's security fixes. The text of that command never changes, so the registry layer cache (`cache-from`) served
+  the layer for ever. Each declares `ARG DEBIAN_SECURITY_STAMP=unpinned` right before it and prints it in the RUN.
+  `scripts/ci/debian-archive-stamp.mjs` returns a hash of the `Date:` of the trixie, trixie-updates and
+  trixie-security Release files (with the newest date in front): the same while Debian has published nothing, so the
+  layer is reused; different after it has, so the layer and those after it are rebuilt. `publish.yml` passes it
+  to every image whose Containerfile declares it (`--if-declared`), `docker-bake.hcl` takes it as a variable
+  (default `unpinned`: the same layer as before), and `.github/actions/code-runner-images` passes it and puts it in
+  the content address (`scripts/ci/stack-image-hash.mjs`: a build argument is an input). A consumer job takes the
+  producer's value from the digests file, so a Debian publication between the two jobs cannot make their addresses
+  differ. An image whose Containerfile does not declare it is given none, and its address does not move. When Debian
+  cannot be reached the stamp is `unreachable-<date>`: the layer is refreshed daily, the build does not fail.
+
+  A slow Ubuntu mirror (2026-12-22, job 157638699241). `ci-desktop.yml` downloaded 64.7 MB at 22.7 kB/s from
+  `azure.archive.ubuntu.com`: 47 minutes, then the job's 60-minute limit. The steps that install packages after
+  `.github/actions/ubuntu-apt-sources` (`ci-desktop.yml`, `ci-web-e2e.yml`, `desktop-package.yml`,
+  `ci-browser-session.yml`) now run `scripts/ci/apt-install.mjs`. Each attempt uses one mirror and is bounded:
+  `apt-get update` 3 minutes, the download alone (`--download-only`) 4 minutes. A stage that exceeds its bound is
+  killed (nothing is unpacked yet) and the next mirror (`archive.ubuntu.com`, `mirrors.edge.kernel.org`, then
+  `azure.archive.ubuntu.com`) is written into the Ubuntu archive URIs of the sources, where the job's later apt steps
+  read it. Only when everything is downloaded does the install run, unbounded by that timeout, because killing
+  dpkg half way breaks the system. A failed install is not retried on another mirror. The Debian pool image and a
+  non-amd64 host have no peer mirror: they get the same bounded attempts on their own sources. `mirror-buildkit.yml`
+  (sparse checkout, no `scripts/`) and `eng-runner-image.yml` (one `skopeo` install, guarded) keep plain apt.
 
   Three Rust jobs keep a target cache:
   - the worker tests (`ci-rust.yml` `test`);

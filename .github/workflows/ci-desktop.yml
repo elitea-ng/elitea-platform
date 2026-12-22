@@ -290,8 +290,8 @@ jobs:
       - name: Host build dependencies (Tauri on Linux, and a virtual display)
         if: runner.os == 'Linux'
         run: |
-          sudo apt-get update -q
-          sudo apt-get install -y -q --no-install-recommends \
+          # Bounded per mirror: a slow one hands over to the next (scripts/ci/apt-install.mjs).
+          sudo -E env "PATH=$PATH" node "$GITHUB_WORKSPACE/scripts/ci/apt-install.mjs" \
             libwebkit2gtk-4.1-dev libgtk-3-dev libsoup-3.0-dev libayatana-appindicator3-dev \
             librsvg2-dev libssl-dev libxdo-dev pkg-config xvfb
 
