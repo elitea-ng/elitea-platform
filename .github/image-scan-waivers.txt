@@ -1,0 +1,29 @@
+# Single findings that the image scan prints but does not block on, because no
+# fixed package exists. The release scan (publish.yml) and the nightly scan
+# (nightly-image-scan.yml) both read this file through
+# scripts/ci/image-scan-gate.sh.
+#
+# Use a line here, not an entry in image-scan-exempt.txt, when ONE finding of a
+# base image blocks images that are otherwise clean. An exempt image passes with
+# every finding; a line here covers one CVE in one package.
+#
+# A line applies only while ALL of these hold. If one stops, the scan blocks
+# again and nothing has to be edited:
+#
+#   - the CVE and the package name are exactly the ones on the line;
+#   - the severity is HIGH, not CRITICAL;
+#   - the report names no fixed version.
+#
+# A line needs the repository owner's approval. Write above it: the issue that
+# ends it, why no version bump can clear it, and why it does not reach us.
+#
+# Format: <CVE id> <package name>. Lines that start with # are comments.
+
+# issue    - #4377: delete the line when Debian publishes a fixed libc6 and the
+#   base image pins have moved to it.
+# no fix   - Debian 13 has no fixed libc6 and marks the CVE `no-dsa` (minor
+#   issue). The distroless base pins are the newest images (2026-12-22).
+# reach    - the defect is in the conversion to the character set CP1255, which
+#   only the yi_US locale uses. The platform does not use it.
+# approved - by the repository owner, 2026-12-22.
+CVE-2026-146838 libc6

@@ -32,7 +32,8 @@ name: Nightly — Image scan (latest)
 #   2. Same scanner, same policy as the release: trivy-action v0.36.0, vuln
 #      scanner, HIGH,CRITICAL, no ignore file, no --ignore-unfixed, the same
 #      expect_type per image (the dormancy guard), and the same exemption
-#      register (.github/image-scan-exempt.txt).
+#      register (.github/image-scan-exempt.txt) and the same waivers
+#      (.github/image-scan-waivers.txt).
 #   3. A report that does not prove the scan ran never closes an issue
 #      (image-scan-issue.mjs returns 2 and the step fails), and the gate step
 #      fails the job for it.

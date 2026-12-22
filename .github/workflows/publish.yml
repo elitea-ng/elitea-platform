@@ -508,7 +508,9 @@ jobs:
   # report blocks, and nightly-image-scan.yml runs that same file. It has three
   # failures: no report, a report that never reached the application content,
   # and any HIGH or CRITICAL finding. The first two block for EVERY image, the
-  # exempt ones included — a dead scan must not look like a clean scan.
+  # exempt ones included — a dead scan must not look like a clean scan. A single
+  # finding with no fixed version can be named in .github/image-scan-waivers.txt;
+  # it blocks again when a fix exists.
   # scripts/ci/image-scan-gate-test.sh drives every one of those arms with
   # synthetic reports, so this gate is proved red rather than asserted.
   #
