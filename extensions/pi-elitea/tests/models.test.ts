@@ -86,7 +86,7 @@ test("models: refresh reads the personal project's catalogue; a failed read keep
   };
   try {
     await withAgentDir(elitea.origin, async (dir) => {
-      const context = { allowNetwork: true, credential: { type: "api_key", key: TOKEN } } as never;
+      const context = { allowNetwork: true, publish: async () => true, credential: { type: "api_key", key: TOKEN } } as never;
       const extension = createExtension({ getAgentDir: () => dir });
       const read = async () => (await extension.refreshModels(context))[0] as { contextWindow: number };
       assert.equal((await read()).contextWindow, 400_000);
