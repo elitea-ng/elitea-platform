@@ -14,7 +14,7 @@ eval = ["elitea-local-embed/candle"]
 [dependencies]
 # Tilde, like agent-runtime and local-tools: adk breaks its API between
 # minors. The index tools are adk `Tool`s in one `Toolset`.
-adk-core = { version = "~2.3.0", default-features = false }
+adk-core = { version = "~3.0.0", default-features = false }
 async-trait = "0.1.92"
 elitea-agent-runtime = { path = "../agent-runtime" }
 # The parsers' thread cap (`set_parser_threads`).
@@ -43,7 +43,7 @@ log = "0.4.29"
 # The background embedder lowers its thread's priority.
 thread-priority = "3.1.1"
 # The folder watch (FSEvents on macOS, inotify on Linux).
-notify = "8.2.0"
+notify = "9.0.0"
 # The same line as the desktop host (`bundled`: the SQLite the app ships
 # with) and as sqlx here: one libsqlite3-sys in every lockfile.
 rusqlite = { version = "0.32.1", features = ["bundled"] }
