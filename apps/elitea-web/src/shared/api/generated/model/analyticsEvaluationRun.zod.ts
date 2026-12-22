@@ -43,8 +43,12 @@
 import * as zod from "zod";
 import { AnalyticsErrorCodeCount } from "./analyticsErrorCodeCount.zod";
 import { AnalyticsEvaluationCase } from "./analyticsEvaluationCase.zod";
+import { AnalyticsEvaluationEvent } from "./analyticsEvaluationEvent.zod";
 import { AnalyticsEvaluationSettlement } from "./analyticsEvaluationSettlement.zod";
+import { AnalyticsEvaluationStepCoverage } from "./analyticsEvaluationStepCoverage.zod";
+import { AnalyticsEvaluationTool } from "./analyticsEvaluationTool.zod";
 import { AnalyticsRunModel } from "./analyticsRunModel.zod";
+import { AnalyticsRunUser } from "./analyticsRunUser.zod";
 import { AnalyticsUsageFigures } from "./analyticsUsageFigures.zod";
 
 export const AnalyticsEvaluationRun = zod
@@ -83,8 +87,30 @@ export const AnalyticsEvaluationRun = zod
       .describe(
         "True when by_case was cut to its cap. `totals`, `agent` and `judge` still cover every case. Absent when nothing was cut.\n",
       ),
-    by_model: zod.array(AnalyticsRunModel).optional(),
+    by_model: zod
+      .array(AnalyticsRunModel)
+      .optional()
+      .describe(
+        "Every call of the run by model, the calls that resolved no model included, so the rows add up to `totals` and their `settlement` to the run's.\n",
+      ),
+    by_user: zod
+      .array(AnalyticsRunUser)
+      .optional()
+      .describe(
+        "Every call of the run by the person it was made for, so the rows add up to `totals`. `user_id` is empty on the row of the calls that name no person. Client contract 1.144.\n",
+      ),
     by_error_code: zod.array(AnalyticsErrorCodeCount).optional(),
+    step_coverage: AnalyticsEvaluationStepCoverage.optional(),
+    tools: zod
+      .array(AnalyticsEvaluationTool)
+      .optional()
+      .describe(
+        "The tool calls of the case runs, from their recorded steps. Absent when there was none: read `step_coverage` first. It does not come from the request log, so it can be present when `available` is false. Client contract 1.144.\n",
+      ),
+    health: zod
+      .array(AnalyticsEvaluationEvent)
+      .optional()
+      .describe("One row per kind of work the run did. Client contract 1.144."),
   })
   .describe(
     "One evaluation run's analytics. `agent` and `judge` read the same row set as `totals` (inference routes, inside the run's lifetime), so they add up to it. Source internal/domain/analytics/runs.go.\n",

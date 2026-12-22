@@ -11,3 +11,4 @@
 export { Applications } from './Applications';
 export { CreateApplication } from './CreateApplication';
 export { EditApplication } from './EditApplication';
+export { EvaluationRunAnalytics } from './EvaluationRunAnalytics';

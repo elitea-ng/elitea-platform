@@ -107,6 +107,7 @@ import { Route as ShellPipelinesTabAgentIdVersionRouteImport } from './routes/_s
 import { Route as ShellSkillsTabSkillIdVersionRouteImport } from './routes/_shell/skills/$tab.$skillId.$version'
 import { Route as ShellUserPublicAgentsAgentIdVersionRouteImport } from './routes/_shell/user-public/agents.$agentId.$version'
 import { Route as ShellUserPublicPipelinesAgentIdVersionRouteImport } from './routes/_shell/user-public/pipelines.$agentId.$version'
+import { Route as ShellAgentsTabAgentIdEvaluationRunsRunIdRouteImport } from './routes/_shell/agents/$tab.$agentId_.evaluation-runs.$runId'
 
 const ShellRouteRoute = ShellRouteRouteImport.update({
   id: '/_shell',
@@ -631,6 +632,12 @@ const ShellUserPublicPipelinesAgentIdVersionRoute =
     path: '/$version',
     getParentRoute: () => ShellUserPublicPipelinesAgentIdRoute,
   } as any)
+const ShellAgentsTabAgentIdEvaluationRunsRunIdRoute =
+  ShellAgentsTabAgentIdEvaluationRunsRunIdRouteImport.update({
+    id: '/$agentId_/evaluation-runs/$runId',
+    path: '/$agentId/evaluation-runs/$runId',
+    getParentRoute: () => ShellAgentsTabRoute,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof ShellIndexRoute
@@ -730,6 +737,7 @@ export interface FileRoutesByFullPath {
   '/skills/$tab/$skillId/$version': typeof ShellSkillsTabSkillIdVersionRoute
   '/user-public/agents/$agentId/$version': typeof ShellUserPublicAgentsAgentIdVersionRoute
   '/user-public/pipelines/$agentId/$version': typeof ShellUserPublicPipelinesAgentIdVersionRoute
+  '/agents/$tab/$agentId/evaluation-runs/$runId': typeof ShellAgentsTabAgentIdEvaluationRunsRunIdRoute
 }
 export interface FileRoutesByTo {
   '/auth-callback': typeof AuthCallbackRoute
@@ -828,6 +836,7 @@ export interface FileRoutesByTo {
   '/skills/$tab/$skillId/$version': typeof ShellSkillsTabSkillIdVersionRoute
   '/user-public/agents/$agentId/$version': typeof ShellUserPublicAgentsAgentIdVersionRoute
   '/user-public/pipelines/$agentId/$version': typeof ShellUserPublicPipelinesAgentIdVersionRoute
+  '/agents/$tab/$agentId/evaluation-runs/$runId': typeof ShellAgentsTabAgentIdEvaluationRunsRunIdRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -929,6 +938,7 @@ export interface FileRoutesById {
   '/_shell/skills/$tab/$skillId/$version': typeof ShellSkillsTabSkillIdVersionRoute
   '/_shell/user-public/agents/$agentId/$version': typeof ShellUserPublicAgentsAgentIdVersionRoute
   '/_shell/user-public/pipelines/$agentId/$version': typeof ShellUserPublicPipelinesAgentIdVersionRoute
+  '/_shell/agents/$tab/$agentId_/evaluation-runs/$runId': typeof ShellAgentsTabAgentIdEvaluationRunsRunIdRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -1030,6 +1040,7 @@ export interface FileRouteTypes {
     | '/skills/$tab/$skillId/$version'
     | '/user-public/agents/$agentId/$version'
     | '/user-public/pipelines/$agentId/$version'
+    | '/agents/$tab/$agentId/evaluation-runs/$runId'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/auth-callback'
@@ -1128,6 +1139,7 @@ export interface FileRouteTypes {
     | '/skills/$tab/$skillId/$version'
     | '/user-public/agents/$agentId/$version'
     | '/user-public/pipelines/$agentId/$version'
+    | '/agents/$tab/$agentId/evaluation-runs/$runId'
   id:
     | '__root__'
     | '/_shell'
@@ -1228,6 +1240,7 @@ export interface FileRouteTypes {
     | '/_shell/skills/$tab/$skillId/$version'
     | '/_shell/user-public/agents/$agentId/$version'
     | '/_shell/user-public/pipelines/$agentId/$version'
+    | '/_shell/agents/$tab/$agentId_/evaluation-runs/$runId'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -1925,6 +1938,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ShellUserPublicPipelinesAgentIdVersionRouteImport
       parentRoute: typeof ShellUserPublicPipelinesAgentIdRoute
     }
+    '/_shell/agents/$tab/$agentId_/evaluation-runs/$runId': {
+      id: '/_shell/agents/$tab/$agentId_/evaluation-runs/$runId'
+      path: '/$agentId/evaluation-runs/$runId'
+      fullPath: '/agents/$tab/$agentId/evaluation-runs/$runId'
+      preLoaderRoute: typeof ShellAgentsTabAgentIdEvaluationRunsRunIdRouteImport
+      parentRoute: typeof ShellAgentsTabRoute
+    }
   }
 }
 
@@ -2037,10 +2057,13 @@ const ShellAgentsTabAgentIdRouteWithChildren =
 
 interface ShellAgentsTabRouteChildren {
   ShellAgentsTabAgentIdRoute: typeof ShellAgentsTabAgentIdRouteWithChildren
+  ShellAgentsTabAgentIdEvaluationRunsRunIdRoute: typeof ShellAgentsTabAgentIdEvaluationRunsRunIdRoute
 }
 
 const ShellAgentsTabRouteChildren: ShellAgentsTabRouteChildren = {
   ShellAgentsTabAgentIdRoute: ShellAgentsTabAgentIdRouteWithChildren,
+  ShellAgentsTabAgentIdEvaluationRunsRunIdRoute:
+    ShellAgentsTabAgentIdEvaluationRunsRunIdRoute,
 }
 
 const ShellAgentsTabRouteWithChildren = ShellAgentsTabRoute._addFileChildren(

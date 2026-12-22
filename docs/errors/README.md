@@ -165,6 +165,20 @@ Panics and unexpected errors also carry a bounded stack (Go `stack`, Rust `backt
 | `evaluation.schedule.not_runnable` | The scheduled evaluation did not start because no scheduled suite of the agent can run. | Check that the suite's dataset has an active case and that its dimensions can be scored. | operator | yes | elitea-main |
 | `evaluation.schedule.stale` | The scheduler evaluated the agent because its last score was older than the period of its suite. | No action is needed. | operator | n/a | elitea-main |
 | `evaluation.schedule.start_failed` | The scheduled evaluation did not start because of an unexpected error. | Read the log of the main service; the scheduler tries again after one day. | operator | yes | elitea-main |
+| `evaluation.verdict_failed` | The evaluation run's overall score is below 50. | Read the results with a low score, then change the agent and run the evaluation again. | user | n/a | elitea-main |
+| `evaluation.verdict_none` | The evaluation run has no verdict: it has not finished, or nothing was scored. | Wait for the run to finish, or read the results to see why there is no score. | user | n/a | elitea-main |
+| `evaluation.verdict_passed` | The evaluation run is complete, its score is 50 or more, and no result missed its target. | Nothing to do. | user | n/a | elitea-main |
+| `evaluation.verdict_reason_cases_errored` | At least one case has a result with an error, so it was not fully scored. | Read the reason on the results that were not scored. | user | n/a | elitea-main |
+| `evaluation.verdict_reason_cases_unscored` | At least one case has a result that is missing, skipped or waiting for a person. | Record the human scores that are waiting, or run the evaluation again. | user | n/a | elitea-main |
+| `evaluation.verdict_reason_limit_reached` | The run reached its token or cost limit before every case was scored. | Raise the run limit, or use fewer cases. | user | n/a | elitea-main |
+| `evaluation.verdict_reason_no_score` | Nothing in the run was scored. | Read the results to see why there is no score. | user | n/a | elitea-main |
+| `evaluation.verdict_reason_no_targets` | No dimension of the run has a target, so the verdict is based on the score alone. | Set a target on the dimensions to check them. | user | n/a | elitea-main |
+| `evaluation.verdict_reason_not_finished` | The run has not finished. | Wait for the run to finish. | user | n/a | elitea-main |
+| `evaluation.verdict_reason_run_failed` | The run ended with an error. | Read the error on the run, correct the cause and run the evaluation again. | user | n/a | elitea-main |
+| `evaluation.verdict_reason_run_stopped` | The run was stopped before it finished. | Run the evaluation again to get a full verdict. | user | n/a | elitea-main |
+| `evaluation.verdict_reason_score_low` | The overall score is below 50. | Read the results with a low score. | user | n/a | elitea-main |
+| `evaluation.verdict_reason_targets_missed` | At least one dimension missed its target. | Read the results that say Missed. | user | n/a | elitea-main |
+| `evaluation.verdict_warning` | The evaluation run's score is not below 50, but a target was missed or some of the evidence is missing. | Read the reasons next to it, then the results that missed a target or have no score. | user | n/a | elitea-main |
 
 ### events
 
