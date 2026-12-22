@@ -23,7 +23,7 @@ import type { StorybookConfig } from '@storybook/react-vite';
  * never applies.
  */
 const config: StorybookConfig = {
-  stories: ['../src/shared/ui/**/*.stories.@(ts|tsx)'],
+  stories: ['../src/shared/ui/**/*.stories.@(ts|tsx)', '../src/widgets/**/*.stories.@(ts|tsx)'],
   addons: ['@storybook/addon-vitest', '@storybook/addon-a11y'],
   framework: {
     name: '@storybook/react-vite',

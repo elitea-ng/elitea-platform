@@ -98,7 +98,7 @@ export default defineConfig(withClientCoreAccess({
       // arrives with the CI job that selects it.
       // [S1] Storybook project (§6.3/§6.4): activated now that `.storybook/`
       // (main.ts + preview.tsx) has landed. Runs every
-      // `shared/ui/**/*.stories.tsx` as a Vitest test, executing each story's
+      // `shared/ui` and `widgets` `*.stories.tsx` as a Vitest test, executing each story's
       // `play` function and the a11y addon's check (parameters.a11y.test is
       // 'error' in preview.tsx). Browser mode uses the
       // `@vitest/browser-playwright` factory

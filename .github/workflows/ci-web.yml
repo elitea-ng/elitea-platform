@@ -183,7 +183,7 @@ jobs:
         # The directory is not the subject. The STORIES are: addon-vitest turns
         # each story into a test, so a `stories` glob in .storybook/main.ts that
         # stops matching leaves the directory in place and the suite empty. The
-        # count comes from that glob's own root, and it is printed. `vitest run`
+        # count comes from each root of that glob, and it is printed. `vitest run`
         # leaves `passWithNoTests` at false, which is a second line of defence
         # rather than the measurement.
         #
@@ -199,12 +199,14 @@ jobs:
             echo "::error::apps/elitea-web/.storybook is missing, so the Storybook suite cannot run. Restore the directory under its old name, or point this job at the new one. Do not let the job pass."
             exit 1
           }
-          stories=$(find src/shared/ui -name '*.stories.ts' -o -name '*.stories.tsx' | grep -c '' || true)
-          echo "${stories} story file(s) under src/shared/ui — the .storybook/main.ts glob root"
-          if [ "${stories}" -eq 0 ]; then
-            echo "::error::no *.stories.ts(x) file under apps/elitea-web/src/shared/ui, so the Storybook suite would run nothing. Move the glob in .storybook/main.ts with the stories. Do not let the job pass."
-            exit 1
-          fi
+          for root in src/shared/ui src/widgets; do
+            stories=$(find "${root}" -name '*.stories.ts' -o -name '*.stories.tsx' | grep -c '' || true)
+            echo "${stories} story file(s) under ${root} — a .storybook/main.ts glob root"
+            if [ "${stories}" -eq 0 ]; then
+              echo "::error::no *.stories.ts(x) file under apps/elitea-web/${root}, so the Storybook suite would run none of them. Move the glob in .storybook/main.ts with the stories. Do not let the job pass."
+              exit 1
+            fi
+          done
           npm run test:storybook
 
   desktop-journeys:

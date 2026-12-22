@@ -20,7 +20,7 @@ npm run dev -- --mode brand-preview
 
 ```bash
 npm run test:unit        # vitest, node project
-npm run test:storybook   # component stories, through the Storybook Vitest addon
+npm run test:storybook   # component and page template stories, through the Storybook Vitest addon
 npm run typecheck        # tsc --noEmit
 npm run lint             # oxlint -c .oxlintrc.json
 npm run format -- <file> # prettier --write, with .prettierrc.json
@@ -29,6 +29,8 @@ npm run format -- <file> # prettier --write, with .prettierrc.json
 `.prettierrc.json` is the app's code style: single quotes, lines up to 120 characters, and the generated API client (`src/shared/api/generated/`) in orval's own double-quote, 80-column style. Editors and `npx prettier` pick it up, so a formatted file keeps the house style. Format the files you change; older files are not all formatted yet, and CI does not check formatting.
 
 There is no separate `npm run storybook` dev-server script in this repository yet — stories run through `test:storybook`'s Vitest project rather than a standalone Storybook UI.
+
+Stories are read from `src/shared/ui` and `src/widgets`. The page templates in `src/widgets/page-templates` have a story per state in five variants: dark, light, a foreign brand, right to left, and compact density. A story picks its variant with `globals: { ...STORY_VARIANTS.light }` from `src/test/storyVariants.ts`; a story without globals renders in the default brand, dark, left to right.
 
 ## End-to-end tests
 
