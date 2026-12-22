@@ -82,11 +82,13 @@ export function selectAttachedSkills(envelope: unknown): readonly AgentSkill[] {
   }
   return (items as readonly AgentSkill[]).map((item) => {
     // The server writes the id as a string; the picker and the cards compare it as a number.
-    const row = attachedAt.get(Number(item.id));
-    if (row === undefined) return { ...item, id: Number(item.id) };
+    const id = Number(item.id);
+    if (!Number.isFinite(id)) return item;
+    const row = attachedAt.get(id);
+    if (row === undefined) return { ...item, id };
     return {
       ...item,
-      id: Number(item.id),
+      id,
       ...(typeof row.version_id === 'number' ? { version_id: row.version_id } : {}),
       ...(typeof row.version_name === 'string' ? { version_name: row.version_name } : {}),
     };
@@ -187,6 +189,13 @@ export async function detachSkill(projectId: string, skillId: number, entityVers
   );
 }
 
+/** A version switch detached the skill and could not attach it again, nor restore it. */
+export class SkillDetachedError extends Error {
+  constructor() {
+    super('The skill was detached and could not be attached again. Add it from + Skill.');
+  }
+}
+
 /**
  * Moves an attached skill to another of its versions.
  *
@@ -206,9 +215,14 @@ export async function switchSkillVersion(
   try {
     await attachSkill(projectId, skillId, entityVersionId, toVersionId);
   } catch (error) {
-    if (fromVersionId !== undefined) {
-      await attachSkill(projectId, skillId, entityVersionId, fromVersionId).catch(() => undefined);
-    }
+    if (fromVersionId === undefined) throw error;
+    // Put the original attachment back. If that fails too the skill is off the
+    // agent, and the user is told so instead of seeing the old version again.
+    const restored = await attachSkill(projectId, skillId, entityVersionId, fromVersionId).then(
+      () => true,
+      () => false,
+    );
+    if (!restored) throw new SkillDetachedError();
     throw error;
   }
 }

@@ -10248,5 +10248,6 @@
   "pages.admin.llmLogs.clientSession": "Client session: {{label}}",
   "features.agentSkills.versionAria": "Skill version: {{name}}",
   "features.agentSkills.versions": "Versions",
-  "features.agentSkills.versionsLoading": "Loading versions..."
+  "features.agentSkills.versionsLoading": "Loading versions...",
+  "features.agentSkills.switchFailed": "The skill version could not be changed. Try again."
 }

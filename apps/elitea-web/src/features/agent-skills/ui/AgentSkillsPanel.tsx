@@ -11,6 +11,7 @@ import { t } from '@/shared/i18n';
 import { BaseBtn } from '@/shared/ui/BaseBtn';
 import { BasicAccordion } from '@/shared/ui/BasicAccordion';
 
+import { SkillDetachedError } from '../api/agentSkillsApi';
 import { useAgentSkills, useSkillPicker } from '../model/useAgentSkills';
 import { useReturnedSkill, type ReturnedSkillProblem } from '../model/useReturnedSkill';
 import { AttachedSkillList } from './AttachedSkillList';
@@ -73,6 +74,22 @@ function ReturnedSkillNotice({ problem }: { readonly problem: ReturnedSkillProbl
       {problem === 'full'
         ? t('features.agentSkills.returnedFull', 'The new skill was created but not attached: this agent already has the most skills it can take.')
         : t('features.agentSkills.returnedFailed', 'The new skill was created but could not be attached. Add it from + Skill.')}
+    </Typography>
+  );
+}
+
+/** Why a version switch did not happen: it must not look like nothing was tried (#4374). */
+function SwitchFailedNotice({ error }: { readonly error: Error | null }): ReactNode {
+  if (error === null) return null;
+  return (
+    <Typography
+      role="alert"
+      variant="bodySmall"
+      data-testid="agent-skill-switch-failed"
+    >
+      {error instanceof SkillDetachedError
+        ? error.message
+        : t('features.agentSkills.switchFailed', 'The skill version could not be changed. Try again.')}
     </Typography>
   );
 }
@@ -194,6 +211,7 @@ export function AgentSkillsPanel({
                     })}
                   </Typography>
                   <ReturnedSkillNotice problem={returnedProblem} />
+                  <SwitchFailedNotice error={skills.switchVersion.error} />
                   {skills.isError && (
                     <Typography
                       role="alert"

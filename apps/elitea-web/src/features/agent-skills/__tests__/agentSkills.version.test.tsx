@@ -78,4 +78,24 @@ describe('attached skill version', () => {
     expect(label).toHaveTextContent('base');
     expect(label.tagName).not.toBe('BUTTON');
   });
+  it('says so when the switch is refused and the original version is back', async () => {
+    const user = userEvent.setup();
+    server.use(
+      http.patch(`${BASE}/elitea_core/skill/prompt_lib/:projectId/:skillId`, async ({ request }) => {
+        const body = (await request.json()) as Record<string, unknown>;
+        patches.push(body);
+        if (body['has_relation'] === true && body['skill_version_id'] === 31) {
+          return HttpResponse.json({ error: 'refused' }, { status: 409 });
+        }
+        return HttpResponse.json({ ok: true }, { status: body['has_relation'] === true ? 201 : 200 });
+      }),
+    );
+    renderWithProviders(<AgentSkillsPanel projectId="2" appVersionId="11" />);
+    await user.click(await screen.findByTestId('agent-skill-version-3'));
+    await user.click(await screen.findByTestId('agent-skill-version-option-3-31'));
+
+    expect(await screen.findByTestId('agent-skill-switch-failed')).toHaveTextContent('could not be changed');
+    // detach, the refused attach, then the restore of version 30.
+    expect(patches.map((body) => body['skill_version_id'])).toEqual([undefined, 31, 30]);
+  });
 });

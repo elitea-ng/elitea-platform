@@ -307,7 +307,7 @@ export function Users({ projectId }: UsersProps) {
         invite.showResults(outcome.rows);
         setToastType(outcome.summary.invited > 0 ? 'success' : 'error');
         setToastMessage(invitePartialMessage(outcome.summary));
-          return;
+        return;
       }
       invite.clearResults();
       setToastType('error');

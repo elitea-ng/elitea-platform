@@ -33,6 +33,8 @@ export function SkillVersionSwitch({ projectId, skill, onSwitch, disabled }: Ski
     queryKey: ['agent-skill-versions', projectId, skill.id],
     queryFn: () => fetchSkillVersions(projectId, Number(skill.id)),
     enabled: anchorEl !== null,
+    // A version made or removed elsewhere must show the next time the menu opens.
+    staleTime: 0,
   });
   if (skill.version_name === undefined || skill.version_name === '') return null;
   if (onSwitch === undefined) {
