@@ -23,12 +23,12 @@ adk-anthropic = "=2.3.0"
 adk-sandbox = { version = "=2.3.0", optional = true, default-features = false, features = ["workspace-docker"] }
 adk-runner = { version = "=2.3.0", default-features = false, features = ["context-compaction"] }
 adk-rust = { version = "=2.3.0", default-features = false, features = ["agents", "runner", "sessions", "models", "anthropic", "graph", "tools", "mcp-http"] }
-async-nats = { version = "=0.51.0", default-features = false, features = ["jetstream", "kv", "ring", "server_2_10", "server_2_11", "server_2_12"] }
+async-nats = { version = "=0.53.0", default-features = false, features = ["jetstream", "kv", "ring", "server_2_10", "server_2_11", "server_2_12"] }
 async-stream = "=0.3.6"
 async-trait = "=0.1.92"
 base64 = "=0.23.1"
-bytes = "=1.12.1"
-chrono = { version = "=0.4.45", default-features = false, features = ["clock", "serde"] }
+bytes = "=1.12.2"
+chrono = { version = "=0.4.46", default-features = false, features = ["clock", "serde"] }
 # ADR-0049: the browser tool names the supervisor's `browser` profile
 # admits (libs/rust/browser-tools; no engine, no transport). Supervisor only.
 elitea-browser-tools = { path = "../../libs/rust/browser-tools", optional = true }
@@ -104,29 +104,29 @@ elitea-vector-index = { path = "../../libs/rust/vector-index" }
 elitea-workspace-store = { path = "../../libs/rust/workspace-store" }
 # The turn's commit is written as loose objects into the quarantine the
 # store crate verified the segment into (src/workspace_run/gix_codec.rs).
-gix-hash = { version = "=0.28.1", features = ["sha1"] }
-gix-object = { version = "=0.66.1", features = ["sha1"] }
-gix-odb = { version = "=0.87.0", features = ["sha1"] }
+gix-hash = { version = "=0.29.0", features = ["sha1"] }
+gix-object = { version = "=0.67.0", features = ["sha1"] }
+gix-odb = { version = "=0.88.0", features = ["sha1"] }
 # The segment is verified from a file on disk: the pack is indexed from a
 # buffered stream (never one 200 MB buffer), and the turn's segment is written
 # to a file object by object (src/workspace_run/gix_codec.rs). Same versions
 # and features as the store crate's, already in the lock.
-gix-pack = { version = "=0.77.0", default-features = false, features = ["streaming-input", "sha1"] }
+gix-pack = { version = "=0.78.0", default-features = false, features = ["streaming-input", "sha1"] }
 gix-features = { version = "=0.50.0", default-features = false, features = ["progress"] }
 flate2 = "=1.1.11"
 # The end-of-turn scan for harvested env values in files (already locked).
-memchr = "=2.8.3"
+memchr = "=2.8.4"
 # ADR-0034 workspace runs on Docker (src/sandbox/workspace_run_docker.rs);
 # the version adk-sandbox already locks.
 bollard = { version = "=0.18.1", optional = true }
-tar = { version = "=0.4.46", default-features = false }
+tar = { version = "=0.4.47", default-features = false }
 futures-util = { version = "=0.3.34", optional = true, default-features = false, features = ["io"] }
-http = "=1.5.0"
+http = "=1.6.0"
 http-body-util = "=0.1.5"
 hmac = "=0.13.0"
-hyper = { version = "=1.12.0", default-features = false, features = ["client", "http1", "http2"] }
-hyper-util = { version = "=0.1.21", default-features = false, features = ["client-legacy", "http1", "http2", "tokio"] }
-kube = { version = "=5.2.0", optional = true, default-features = false, features = ["client", "rustls-tls", "ring", "ws"] }
+hyper = { version = "=1.13.1", default-features = false, features = ["client", "http1", "http2"] }
+hyper-util = { version = "=0.1.22", default-features = false, features = ["client-legacy", "http1", "http2", "tokio"] }
+kube = { version = "=5.3.0", optional = true, default-features = false, features = ["client", "rustls-tls", "ring", "ws"] }
 k8s-openapi = { version = "=0.29.0", optional = true, features = ["v1_33"] }
 opentelemetry = { version = "=0.33.1", default-features = false, features = ["trace"] }
 # `grpc-tonic` with `tls-ring` and `tls-roots` (ADR-0058 E8.6b3): OTLP/gRPC
@@ -136,42 +136,42 @@ opentelemetry = { version = "=0.33.1", default-features = false, features = ["tr
 opentelemetry-otlp = { version = "=0.33.1", default-features = false, features = ["grpc-tonic", "http-proto", "reqwest-client", "reqwest-rustls", "tls-ring", "tls-roots", "trace"] }
 opentelemetry_sdk = { version = "=0.33.1", default-features = false, features = ["trace", "rt-tokio", "experimental_trace_batch_span_processor_with_async_runtime"] }
 percent-encoding = "=2.3.2"
-prost = "=0.14.4"
+prost = "=0.14.6"
 # Pattern matching in the worker's own code (the state modifier's trace and
 # others). The operator stream's redaction pass is elitea-faults' `redact`.
-regex = "=1.13.1"
+regex = "=1.13.2"
 reqwest = { version = "=0.12.28", default-features = false, features = ["http2", "json", "multipart", "rustls-tls-native-roots", "stream"] }
 reqwest-mcp = { package = "reqwest", version = "=0.13.4", default-features = false, features = ["json", "rustls", "stream"] }
 ring = "=0.17.14"
-rmcp = { version = "=3.8.0", default-features = false, features = ["auth"] }
+rmcp = { version = "=3.16.0", default-features = false, features = ["auth"] }
 rustls = { version = "=0.23.46", default-features = false, features = ["ring", "std"] }
 rustix = { version = "=1.1.6", features = ["fs", "process"] }
 serde = { version = "1.0.228", features = ["derive"] }
-sha2 = "=0.11.1"
+sha2 = "=0.11.3"
 serde_json = { version = "=1.0.157", features = ["arbitrary_precision", "raw_value"] }
 serde_yaml_ng = "=0.10.0"
 sqlx = { version = "=0.9.0", default-features = false, features = ["runtime-tokio", "tls-rustls-ring-native-roots", "postgres", "mysql", "chrono", "bigdecimal", "json", "uuid"] }
 subtle = "=2.6.1"
 tempfile = "=3.27.0"
 thiserror = "=2.0.21"
-tokio = { version = "=1.54.1", features = ["fs", "io-util", "macros", "net", "rt", "rt-multi-thread", "signal", "sync", "time"] }
+tokio = { version = "=1.54.2", features = ["fs", "io-util", "macros", "net", "rt", "rt-multi-thread", "signal", "sync", "time"] }
 tokio-stream = { version = "=0.1.19", features = ["net"] }
-tonic = { version = "=0.14.9", features = ["tls-ring"] }
-tonic-prost = "=0.14.9"
+tonic = { version = "=0.14.11", features = ["tls-ring"] }
+tonic-prost = "=0.14.11"
 tower = { version = "=0.5.3", features = ["util"] }
-tracing = "=0.1.44"
+tracing = "=0.1.45"
 tracing-opentelemetry = { version = "=0.34.0", default-features = false }
-tracing-subscriber = { version = "=0.3.23", default-features = false, features = ["env-filter", "fmt", "registry", "smallvec", "std", "tracing-log"] }
+tracing-subscriber = { version = "=0.3.24", default-features = false, features = ["env-filter", "fmt", "registry", "smallvec", "std", "tracing-log"] }
 # Already locked through adk-runner, which names root invocations `inv-<uuid v4>`; nested
 # agent children use the same scheme so an invocation id never repeats across processes.
-uuid = { version = "=1.29.0", default-features = false, features = ["v4", "v5"] }
+uuid = { version = "=1.29.3", default-features = false, features = ["v4", "v5"] }
 x509-parser = { version = "=0.18.1", optional = true, default-features = false }
-zeroize = "=1.9.1"
-toml = { version = "=1.1.8", default-features = false, features = ["parse", "serde", "std"] }
+zeroize = "=1.9.2"
+toml = { version = "=1.2.3", default-features = false, features = ["parse", "serde", "std"] }
 
 [build-dependencies]
 protoc-bin-vendored = "=3.3.0"
-tonic-prost-build = "=0.14.9"
+tonic-prost-build = "=0.14.11"
 
 [[bench]]
 name = "graph_shaping"
@@ -198,8 +198,8 @@ elitea-model-rpc = { path = "../../libs/rust/model-rpc", features = ["testing"] 
 elitea-platform-rpc = { path = "../../libs/rust/platform-rpc", features = ["testing"] }
 # A throwaway runtime CA and workload certificates for the content-listener
 # and sandbox code-owner TLS tests (#1359 U4).
-rcgen = { version = "=0.14.10", default-features = false, features = ["ring", "pem"] }
-tokio = { version = "=1.54.1", features = ["test-util"] }
+rcgen = { version = "=0.14.12", default-features = false, features = ["ring", "pem"] }
+tokio = { version = "=1.54.2", features = ["test-util"] }
 # The OTLP trace collector the gRPC exporter's mutual TLS test stands up
 # (src/diagnostics/otlp_tests.rs, ADR-0058 E8.6b3). Already locked through
 # opentelemetry-otlp.
