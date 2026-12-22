@@ -66,11 +66,13 @@ func (p codingProject) label() string {
 
 // projectsOf lists the projects the person belongs to and may bill: provisioned
 // and not suspended, as the edge reads them at every call. The personal
-// project comes first, then the others by name. Capped, so a person who belongs
+// project comes first, then the others by name. A project is the personal one
+// only when it has the personal name AND the person owns it: a project that
+// somebody else made with that name is shown under its own name. Capped, so a person who belongs
 // to very many projects still gets a page.
 func projectsOf(ctx context.Context, db nativeauth.Querier, userID int64) ([]codingProject, error) {
 	rows, err := db.Query(ctx, `
-		SELECT DISTINCT project.id, project.name, project.name = $2
+		SELECT DISTINCT project.id, project.name, (project.name = $2 AND project.owner_id = $1)
 		FROM public.auth_core__project_user_role AS assignment
 		JOIN centry.project AS project ON project.id = assignment.project_id
 		WHERE assignment.user_id = $1 AND project.suspended IS FALSE AND project.create_success IS TRUE

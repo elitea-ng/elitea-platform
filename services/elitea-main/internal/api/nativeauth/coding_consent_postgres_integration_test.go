@@ -208,6 +208,22 @@ func TestTheConsentPageSaysWhatEachResourceReaches(t *testing.T) {
 	}
 }
 
+// A project that somebody else made with the name of the person's personal
+// project, and added them to, is not shown as their personal project.
+func TestAProjectWithThePersonalNameThatTheyDoNotOwnIsNotPersonal(t *testing.T) {
+	f := newCodingFixture(t, 0)
+	if _, err := f.pool.Exec(t.Context(), `
+		INSERT INTO centry.project (id, name, owner_id, keycloak_groups, create_success)
+		VALUES (3501, 'project_user_' || $1::text, 1, '{}', true)`, f.person.UserID); err != nil {
+		t.Fatal(err)
+	}
+	f.role(3501, f.userID(), "editor")
+	body := f.open(modelResource, nil).page.Body.String()
+	if strings.Contains(body, "Your personal project") || !strings.Contains(body, `project_user_`+f.person.UserID+`</option>`) {
+		t.Errorf("the page = %s", body)
+	}
+}
+
 // A person who belongs to no project that can be billed cannot approve the
 // model endpoint, and the page says why in its own words.
 func TestTheModelEndpointNeedsAProjectToBill(t *testing.T) {
