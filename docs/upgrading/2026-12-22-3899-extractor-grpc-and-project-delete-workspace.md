@@ -1,0 +1,11 @@
+# Document extractor exports spans over mTLS, and project delete purges the workspace store (#3899, #3853)
+
+What changed, for the document extractor (#3899): the `doc-extractor` container in the worker pod is now built with the OTLP/gRPC exporter and, with `otelCollector.mtls.enabled` on (the default), mounts the pod's collector client certificate pair (`otel-client-tls`, read-only). Before, the chart gave it `OTEL_EXPORTER_OTLP_PROTOCOL=grpc` and no exporter or certificate, so it logged `this build has no OTLP/gRPC exporter` at start and exported nothing. Its one span per `Extract` call now reaches the collector.
+
+Why not plain HTTP: the collector's HTTP port 4318 is plaintext and its NetworkPolicy admits elitea-main alone. Pointing the extractor there would have meant a plaintext hop and a wider policy. The certificate authorises sending telemetry and nothing else, and the worker container of the same pod holds the same pair.
+
+What changed, for project deletion (#3853): deleting a project now also removes its rows in the workspace tables (`elitea_runtime.workspace_segments`, `workspace_refs`, `workspace_handoffs`, `workspace_turn_changes`, `workspace_change_diffs`) and purges the objects of its workspace segments, from the default store or from the dedicated workspace bucket (`storage.workspace.bucket`), whichever holds them. It is a new cleanup-journal step, `workspace_store`, that runs first, so a delete that crashes or fails part-way finishes on the journal's retry. The segment rows stay until their objects are gone, because in a dedicated bucket they are the only record of the keys. Another project's rows and objects are never touched. There is no migration.
+
+Who is affected: operators who run the Helm chart with the collector's mTLS on (the extractor's spans); operators who delete projects that used a cloud workspace (the leftover rows and, with a dedicated workspace bucket, objects).
+
+What to do: nothing. The extractor image and the chart roll together. After the upgrade, a project delete that reports `workspace_store` pending means the workspace store could not delete an object; the journal retries it, and the message names the segment. Rows left by projects deleted before this release are not removed by this change.

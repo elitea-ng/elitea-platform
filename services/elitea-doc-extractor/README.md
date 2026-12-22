@@ -130,8 +130,13 @@ chart the directory is an `emptyDir` and the peer check is what holds.
 ## Network
 
 The binary's one network client is the OTLP span exporter (ADR-0058 E8.5):
-`elitea-engine-sidecar` is taken with its `telemetry` feature only (socket
-binder, cgroup reader and span export; not its engine server). The exporter
+`elitea-engine-sidecar` is taken with its `telemetry` and `telemetry-grpc`
+features only (socket binder, cgroup reader and span export over OTLP/HTTP or
+OTLP/gRPC with mutual TLS; not its engine server). The gRPC exporter is there
+because the chart sets `OTEL_EXPORTER_OTLP_PROTOCOL=grpc` on every container it
+gives the collector's client certificate, and the collector requires that
+certificate on its gRPC port alone (#3899); the chart mounts the pod's pair into
+this container. The exporter
 exists only while `OTEL_EXPORTER_OTLP_ENDPOINT` (or
 `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT`) names a collector and
 `OTEL_SDK_DISABLED` is not `true`. Without an endpoint the process creates no
@@ -165,9 +170,9 @@ listens on nothing, and gets the same collector endpoint as the worker
 collector.
 
 The binary also installs its rustls provider explicitly, first thing in
-`main` (`telemetry::install_crypto_provider`, #3365): aws-lc-rs, the one
-reqwest links and the one this build always used, so a future build that
-links ring as well still has a process default.
+`main` (`telemetry::install_crypto_provider`, #3365). With `telemetry-grpc` the
+build links ring (the gRPC exporter's) next to aws-lc-rs (reqwest's), so there
+is no implicit process default, and the install is what picks one.
 
 ## Logs
 

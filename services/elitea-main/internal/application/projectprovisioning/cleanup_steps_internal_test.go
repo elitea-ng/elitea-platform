@@ -43,6 +43,7 @@ func TestActiveWorkCountsEveryCapabilityBothSidesAndTheSharedStates(t *testing.T
 func TestEveryCleanupStepNamesItsSentinel(t *testing.T) {
 	cause := errors.New("boom")
 	want := map[string]error{
+		StepWorkspaceStore:  ErrWorkspaceNotRemoved,
 		StepArtifactBuckets: ErrArtifactsNotRemoved,
 		StepProjectSchema:   ErrTenantSchemaNotRemoved,
 	}
@@ -69,7 +70,7 @@ func TestCleanupStepOrder(t *testing.T) {
 	for _, step := range cleanupSteps() {
 		names = append(names, step.name)
 	}
-	want := []string{StepArtifactBuckets, StepProjectSchema}
+	want := []string{StepWorkspaceStore, StepArtifactBuckets, StepProjectSchema}
 	if !slices.Equal(names, want) {
 		t.Fatalf("cleanup steps = %v, want %v", names, want)
 	}
@@ -144,7 +145,7 @@ func TestTheLegacyDropIsOwedOnEvidenceOrWhereItCanRun(t *testing.T) {
 	}
 	wired := New(nil, nil, nil, WithLegacyVectorDatabases(&fakeLegacyDatabases{}))
 	names := stepNames(wired.cleanupSteps(&deletionCleanup{Apps: []string{"deepwiki"}}))
-	want := []string{StepArtifactBuckets, StepProjectSchema, StepProjectPgvectorDrop, "deepwiki_data"}
+	want := []string{StepWorkspaceStore, StepArtifactBuckets, StepProjectSchema, StepProjectPgvectorDrop, "deepwiki_data"}
 	if !slices.Equal(names, want) {
 		t.Fatalf("steps = %v, want %v (the legacy drop after the base steps, before the engines)", names, want)
 	}

@@ -688,6 +688,11 @@ type RouterConfig struct {
 	// namespace (v2/toolkits/toolkit_data.go), so elitea-vector needs no
 	// per-toolkit remover here.
 	ProjectVectorData projectprovisioning.ApplicationDataRemover
+	// WorkspaceStore purges a deleted project's workspace segments from the
+	// store the workspace writer uses, default or dedicated (#3853): the
+	// `workspace_store` cleanup-journal step. Unassigned, a delete leaves that
+	// step pending for a project that holds segment objects.
+	WorkspaceStore projectprovisioning.WorkspaceStorePurger
 	// MemoryData pays a memory toolkit's cleanup (the toolkit's namespace in
 	// elitea-vector) and a user's personal-memory cleanup; MemoryDataRecorded
 	// says whether a toolkit delete decided here owes the vector store a
@@ -1338,6 +1343,9 @@ func newProjectProvisioner(cfg RouterConfig, auditRecorder audit.Recorder) (*pro
 	}
 	if cfg.LegacyVectorDatabasesRetired {
 		options = append(options, projectprovisioning.WithLegacyVectorDatabasesRetired())
+	}
+	if cfg.WorkspaceStore != nil {
+		options = append(options, projectprovisioning.WithWorkspaceStore(cfg.WorkspaceStore))
 	}
 	if cfg.ObjectStore != nil {
 		bucketsRepo, bucketsErr := dbrepos.NewArtifactBucketsRepository(cfg.Pool)

@@ -2103,6 +2103,12 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 	if err != nil {
 		return fmt.Errorf("compose workspace handoff routes: %w", err)
 	}
+	// Assigned only from a composed store, never a typed nil: the delete's
+	// workspace step purges through the store the writer uses (#3853).
+	var workspaceStorePurger projectprovisioning.WorkspaceStorePurger
+	if workspaceHandoff.Store != nil {
+		workspaceStorePurger = workspaceHandoff.Store
+	}
 	workspaceExecutor, err := composeWorkspaceExecutor(pool, workspaceHandoff, workspaceInputs.Resources, logger)
 	if err != nil {
 		return fmt.Errorf("compose the cloud executor adapters: %w", err)
@@ -3714,6 +3720,7 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		ProjectDeleteBudget:           projectDeleteBudget,
 		ApplicationData:               applicationData,
 		ProjectVectorData:             projectVectorData,
+		WorkspaceStore:                workspaceStorePurger,
 		MemoryData:                    memoryData,
 		MemoryDataRecorded:            runtimeConfig.RustIndexing(),
 		ProjectVectorDataRecorded:     vectorStepRecorded,

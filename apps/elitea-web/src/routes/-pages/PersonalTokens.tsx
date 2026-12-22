@@ -59,7 +59,7 @@ import { TokenListStatus } from '@/routes/-ui/TokenListStatus';
 import { useSelectedProjectStore } from '@/widgets/app-shell';
 import { useProjectOptions } from '@/widgets/sidebar';
 import { getConfig } from '@/shared/config';
-import { isPublicProject } from '@/entities/project';
+import { useIsPublicProject } from '@/shared/lib/hooks/usePublicProjectId';
 
 /**
  * `personal_project_id` from the TanStack Router root context's
@@ -107,13 +107,6 @@ function selectDefaultModel(
   );
 }
 
-/** old-app: `selectedProjectId !== PUBLIC_PROJECT_ID` (Warning #5), extracted for the same complexity reason as `selectDefaultModel` above. */
-function selectIsPublicProject(projectId: string): boolean {
-  const config = getConfig();
-  if (config.status !== 'ok') return false;
-  return isPublicProject(projectId, config.config.vite_public_project_id);
-}
-
 /** The configured public project id, or `''` when config has not resolved. */
 function selectPublicProjectId(): string {
   const config = getConfig();
@@ -137,7 +130,7 @@ export function PersonalTokensPage() {
     [modelsData?.items],
   );
 
-  const isPublicProjectSelected = useMemo(() => selectIsPublicProject(projectId), [projectId]);
+  const isPublicProjectSelected = useIsPublicProject(projectId);
 
   /*
    * Names for the token table's binding column. The app's EXISTING projects

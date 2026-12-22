@@ -669,6 +669,14 @@ services:
       # 99 is an id no fixture creates, so project 1 behaves as an ordinary
       # private project and the public surface stays addressable for a journey
       # that wants to test it.
+      #
+      # This is the BUILD-TIME copy, and only the fallback (#3962). The server
+      # says project 1 is public (ELITEA_AI_PROJECT_ID above, published as
+      # `public_project_id` on platform_settings), and the Settings menu, its
+      # redirect, Personal Tokens, Service Prompts and Environment follow the
+      # server: in project 1 they show Environment and Service Prompts and hide
+      # Project Context. The agents, pipelines, toolkits and sidebar pages still
+      # compare against this value, which is why it stays 99.
       VITE_PUBLIC_PROJECT_ID: "99"
     depends_on:
       elitea-main:

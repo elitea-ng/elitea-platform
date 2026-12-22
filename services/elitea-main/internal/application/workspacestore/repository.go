@@ -164,6 +164,19 @@ type Repository interface {
 	// RetireThreadSegments marks every segment of the thread superseded and
 	// object-deleted and removes its refs (the thread erasure's row half).
 	RetireThreadSegments(ctx context.Context, thread Thread) error
+	// ProjectSegmentsToPurge answers the project's segment rows whose object is
+	// not yet deleted (live or superseded), id above `after`, oldest first, at
+	// most limit. Shared is true when a row of ANOTHER project still needs the
+	// same physical object, so only this project's row is retired. It reads
+	// only the project's rows; a project delete's purge walks it.
+	ProjectSegmentsToPurge(ctx context.Context, projectID, after int64, limit int) ([]ObjectSweep, error)
+	// MarkSegmentsPurged records that the objects of these segment rows of the
+	// project are gone (object_deleted_at, and superseded_at when unset), so a
+	// repeated purge does not list them again.
+	MarkSegmentsPurged(ctx context.Context, projectID int64, ids []int64) error
+	// KeyReferencedByOtherProject reports whether a segment row of a project
+	// other than projectID still needs the object at (physicalBucket, key).
+	KeyReferencedByOtherProject(ctx context.Context, projectID int64, physicalBucket, key string) (bool, error)
 	// WorkspaceProjects answers projects that own a workspace bucket, after
 	// `after`, at most limit.
 	WorkspaceProjects(ctx context.Context, after int64, limit int) ([]int64, error)

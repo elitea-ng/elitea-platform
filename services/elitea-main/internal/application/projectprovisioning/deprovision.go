@@ -114,6 +114,13 @@ var ErrProjectNotRemoved = errors.New("projectprovisioning: project was not remo
 // retries it.
 var ErrTenantSchemaNotRemoved = errors.New("projectprovisioning: tenant schema was not removed")
 
+// ErrWorkspaceNotRemoved reports a delete that removed the project and left its
+// workspace segments' objects or the rows of the workspace tables behind: the
+// store that holds them failed or is not configured. The segment rows are kept
+// on purpose, as the artifact bucket rows are: they are the only handle on the
+// bytes in a dedicated workspace bucket. The cleanup journal retries.
+var ErrWorkspaceNotRemoved = errors.New("projectprovisioning: workspace store was not purged")
+
 // ErrArtifactsNotRemoved reports a delete that removed the project and left live
 // artifact buckets behind: their object purge failed, or no object store is
 // configured to run it.
@@ -295,6 +302,9 @@ type cleanupStep struct {
 // one step per wired application (application_data.go).
 func cleanupSteps() []cleanupStep {
 	return []cleanupStep{
+		// Before the buckets: the workspace purge names its objects by the
+		// project's hidden workspace bucket, which the next step soft-deletes.
+		{name: StepWorkspaceStore, notDone: ErrWorkspaceNotRemoved, run: cleanupWorkspaceStore},
 		{name: StepArtifactBuckets, notDone: ErrArtifactsNotRemoved, run: cleanupArtifactBuckets},
 		{name: StepProjectSchema, notDone: ErrTenantSchemaNotRemoved, run: withState(removeProjectSchema)},
 	}
@@ -358,6 +368,60 @@ func cleanupArtifactBuckets(ctx context.Context, p *Provisioner, projectID int64
 	}
 	if live > 0 {
 		return "", fmt.Errorf("%d live bucket(s) left to purge", live)
+	}
+	return "", nil
+}
+
+// workspaceTables are the project's workspace rows, children before nothing:
+// none has a foreign key, and each statement takes the project id as $1. The
+// segments come last, after the purge has marked every object gone.
+var workspaceTables = []string{
+	"elitea_runtime.workspace_change_diffs",
+	"elitea_runtime.workspace_turn_changes",
+	"elitea_runtime.workspace_refs",
+	"elitea_runtime.workspace_handoffs",
+	"elitea_runtime.workspace_segments",
+}
+
+// cleanupWorkspaceStore purges the project's workspace segments' objects
+// through the store the workspace writer uses, then deletes the project's rows
+// in every workspace table (#3853). The bytes go first, the rows after: a
+// segment row is the only handle on an object in a dedicated bucket, so a crash
+// between the two leaves rows a repeat finds, never objects nothing names. Each
+// statement is scoped to the project, and a repeat of any part is a no-op.
+func cleanupWorkspaceStore(ctx context.Context, p *Provisioner, projectID int64, _ *deletionCleanup) (string, error) {
+	present := map[string]bool{}
+	for _, table := range workspaceTables {
+		var exists bool
+		if err := p.pool.QueryRow(ctx, `SELECT to_regclass($1) IS NOT NULL`, table).Scan(&exists); err != nil {
+			return "", fmt.Errorf("resolve %s: %w", table, err)
+		}
+		present[table] = exists
+	}
+	if present["elitea_runtime.workspace_segments"] {
+		if p.workspace != nil {
+			if err := p.workspace.PurgeProject(ctx, projectID); err != nil {
+				return "", fmt.Errorf("purge workspace segments: %w", err)
+			}
+		} else {
+			var live int64
+			if err := p.pool.QueryRow(ctx,
+				`SELECT count(*) FROM elitea_runtime.workspace_segments WHERE project_id = $1 AND object_deleted_at IS NULL`,
+				projectID).Scan(&live); err != nil {
+				return "", fmt.Errorf("count workspace segments: %w", err)
+			}
+			if live > 0 {
+				return "", fmt.Errorf("%d workspace segment(s) hold objects and no workspace store is configured to purge them", live)
+			}
+		}
+	}
+	for _, table := range workspaceTables {
+		if !present[table] {
+			continue
+		}
+		if _, err := p.pool.Exec(ctx, `DELETE FROM `+table+` WHERE project_id = $1`, projectID); err != nil {
+			return "", fmt.Errorf("delete rows in %s: %w", table, err)
+		}
 	}
 	return "", nil
 }

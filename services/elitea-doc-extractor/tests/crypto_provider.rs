@@ -1,8 +1,8 @@
-//! The process rustls provider (#3365). The extractor links aws-lc-rs alone
-//! (reqwest's, for the OTLP/HTTP exporter), and `main` installs it
-//! explicitly first, so production keeps the provider it had and a future
-//! build that links ring too still has a process default. The
-//! feature set with both providers linked is the sidecar's own test
+//! The process rustls provider (#3365). The extractor links aws-lc-rs
+//! (reqwest's, for the OTLP/HTTP exporter) and, with `telemetry-grpc`, ring
+//! (the OTLP/gRPC exporter's, #3899), and `main` installs one explicitly
+//! first, so the process has a default whichever it links. The feature set
+//! with both providers linked is also the sidecar's own test
 //! (`libs/rust/engine-sidecar/tests/crypto_provider.rs`); this one starts
 //! the exporter with the extractor's dependency graph.
 

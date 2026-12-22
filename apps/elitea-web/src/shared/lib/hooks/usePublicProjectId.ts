@@ -66,17 +66,32 @@ function configuredPublicProjectId(): string {
   return config.status === 'ok' ? config.config.vite_public_project_id : '';
 }
 
-/**
- * NOT exported. The only thing any caller has needed so far is the comparison
- * below, and an export with no importer is what the dead-code gate is for.
- * Export it the first time a caller needs the id itself.
- */
-function usePublicProjectId(): string {
+/** What the hook knows: the id to compare with, and whether the server has answered yet. */
+interface PublicProjectIdState {
+  readonly publicProjectId: string;
+  /**
+   * `false` only while the first `platform_settings` answer is in flight. A
+   * failed read counts as settled: the build-time copy is then the only
+   * answer there will be, and a person must not be held on a blank screen
+   * for a request that is not coming back.
+   */
+  readonly settled: boolean;
+}
+
+function usePublicProjectIdState(): PublicProjectIdState {
   const query = useGetPlatformSettings();
   // `.data.data` — the enveloped shape every generated read resolves to;
   // `eliteaFetch` throws rather than resolving with the error variant (§3.6).
   const raw = (query.data?.data ?? undefined) as RawPublicProject | undefined;
-  return normalisePublicProjectId(raw?.public_project_id) || configuredPublicProjectId();
+  return {
+    publicProjectId: normalisePublicProjectId(raw?.public_project_id) || configuredPublicProjectId(),
+    settled: !query.isPending,
+  };
+}
+
+function matchesPublicProject(projectId: string | null | undefined, publicProjectId: string): boolean {
+  if (!projectId || !publicProjectId) return false;
+  return String(projectId) === publicProjectId;
 }
 
 /**
@@ -86,7 +101,21 @@ function usePublicProjectId(): string {
  * rather than letting `'' === ''` report the two unknowns as a match.
  */
 export function useIsPublicProject(projectId: string | null | undefined): boolean {
-  const publicProjectId = usePublicProjectId();
-  if (!projectId || !publicProjectId) return false;
-  return String(projectId) === publicProjectId;
+  return matchesPublicProject(projectId, usePublicProjectIdState().publicProjectId);
+}
+
+/**
+ * The same answer plus whether it is final. Callers that HIDE or REDIRECT on
+ * the answer (the settings menu and its redirect) must wait for `settled`:
+ * until then the id is the build-time copy, which can name another project,
+ * and acting on it would bounce a person off a page the server allows (or
+ * draw one it does not). Only what is shown depends on this; the server's
+ * permission checks stay the real protection.
+ */
+export function usePublicProjectStatus(projectId: string | null | undefined): {
+  readonly isPublic: boolean;
+  readonly settled: boolean;
+} {
+  const { publicProjectId, settled } = usePublicProjectIdState();
+  return { isPublic: matchesPublicProject(projectId, publicProjectId), settled };
 }
