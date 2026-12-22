@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/faults"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/accesssignal"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/publicproject"
@@ -276,6 +277,9 @@ func resolveEdgeProject(
 	cfg ProjectConfig,
 	user auth.User,
 ) (int, bool) {
+	if user.CredentialKind == auth.CredentialKindMCP {
+		return resolveSessionProject(ctx, w, r, cfg, user)
+	}
 	if boundID, bound := boundProjectID(user); bound {
 		if user.BoundProjectRefused() {
 			emitProjectInactive(r, user, boundID)
@@ -301,6 +305,45 @@ func resolveEdgeProject(
 		return 0, false
 	}
 	return admitProjectSelector(ctx, r, cfg.Membership, user, projectID), true
+}
+
+// resolveSessionProject is the project of a call made with the session of an
+// `mcp` sign-in for the model endpoint (ADR-0064 A2.8). The session carries the
+// project its person chose at consent, and it is the project to bill when the
+// call names none.
+//
+// Two rules make it safe to bill without asking:
+//
+//   - It is read again on EVERY call. The person must still belong to the
+//     project and the project must be usable now (provisioned, not
+//     suspended), by the one predicate every other project the edge admits
+//     passes (isEntitledToProject). A session whose project is not usable is
+//     refused with native_auth.default_project_unavailable. It NEVER falls back
+//     to the personal project: that would move the spend the person's choice,
+//     or a suspension, was meant to place or stop, and nobody would be told.
+//     A session that carries none is refused the same way, because the sign-in
+//     for this endpoint cannot be made without one.
+//   - A selector header still wins, by the rule of every other caller: it is
+//     admitted when the person belongs to that project and ignored in silence
+//     otherwise, and the answer then is the default project, never the personal
+//     one (admitProjectSelector).
+//
+// A personal access token and a browser session do not come here: they are not
+// `mcp` credentials, and their resolution is unchanged.
+func resolveSessionProject(
+	ctx context.Context,
+	w http.ResponseWriter,
+	r *http.Request,
+	cfg ProjectConfig,
+	user auth.User,
+) (int, bool) {
+	id := user.DefaultProjectID
+	if id <= 0 || id > math.MaxInt32 || !isEntitledToProject(ctx, cfg.Membership, user, int(id)) {
+		writeJSONError(w, http.StatusForbidden, errTypePermission, string(faults.NativeAuthDefaultProjectUnavailable),
+			faults.NativeAuthDefaultProjectUnavailable.Sentence())
+		return 0, false
+	}
+	return admitProjectSelector(ctx, r, cfg.Membership, user, int(id)), true
 }
 
 // boundProjectID returns the project the caller's access token is bound to.

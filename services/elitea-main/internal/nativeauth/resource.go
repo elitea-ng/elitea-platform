@@ -57,6 +57,16 @@ const (
 	ResourceModel      ResourceKind = "model"
 )
 
+// The window of the recent sign-in that approves a client of the project MCP
+// server or the model endpoint (ADR-0064 A2.4): 8 hours unless the deployment
+// lowers it, never below the administration endpoint's 15 minutes and never
+// above 24 hours.
+const (
+	DefaultCodingConsentMaxAge = 8 * time.Hour
+	MinCodingConsentMaxAge     = 15 * time.Minute
+	MaxCodingConsentMaxAge     = 24 * time.Hour
+)
+
 // ResourceLifetimes are the lifetimes of a session of one resource, stamped
 // on the session when it is made.
 type ResourceLifetimes struct {

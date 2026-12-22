@@ -98,7 +98,7 @@ The lifetimes in this table are fixed in this release; they are not settings yet
 
 A token is accepted only at the address it names. A token for the administration endpoint is refused at the project MCP server and at the model endpoint, and the other way round; none of them is accepted on the application API. The address is compared in one form: the case of the scheme and the host, a default port and a trailing slash do not matter. An address with `.` or `..` in the path, an escaped `/`, a query, a fragment or a user name names nothing and is refused as `invalid_target`. A sign-in for a project is bound to that project. It is refused when the person is not a member of the project, and the answer is the same for a project that does not exist. The person's role in the project is read at every call. A refresh keeps the resource, the project and the end of the session, and cannot change them.
 
-**The project MCP server and the model endpoint are off by default.** Until you turn them on, only the administration endpoint can be signed in to. They still accept the tokens they accepted before and no MCP client token, a sign-in for either of them is refused as `native_auth.resource_disabled`, and the two discovery documents answer `404`. One start-up setting turns both on together: `ELITEA_CODING_CLIENTS_ENABLED=true`. It is off when it is empty or `false`, and a value that is not a boolean stops elitea-main at start. The project MCP server also needs `ELITEA_CODING_CLIENTS_PROJECT_MCP_ISSUER` to be `native` (see [governed inbound MCP](/deployment/credential-governance)); a deployment that names `governed_inbound` keeps that route for its own issuer. A later release moves the switch into the Configuration section for coding clients, with a switch for each endpoint.
+**The project MCP server and the model endpoint are off by default.** Until you turn them on, only the administration endpoint can be signed in to. They still accept the tokens they accepted before and no MCP client token, a sign-in for either of them is refused as `native_auth.resource_disabled`, and the two discovery documents answer `404`. One start-up setting turns both on together: `ELITEA_CODING_CLIENTS_ENABLED=true`. It is off when it is empty or `false`, and a value that is not a boolean stops elitea-main at start. The project MCP server also needs `ELITEA_CODING_CLIENTS_PROJECT_MCP_ISSUER` to be `native` (see [governed inbound MCP](/deployment/credential-governance)); a deployment that names `governed_inbound` keeps that route for its own issuer. A later release moves the switch into the Configuration section for coding clients, with a switch for each endpoint. A second start-up setting, `ELITEA_CODING_CLIENTS_CONSENT_MAX_AGE`, is how recently you must have signed in to approve a client of either endpoint. It is a duration such as `8h` or `90m`; empty is 8 hours, and a value below 15 minutes or above 24 hours stops elitea-main at start. The administration endpoint keeps its 15 minutes whatever this is set to.
 
 With the setting on, a sign-in for either endpoint is a token of kind `mcp` that the endpoint reads as follows.
 
@@ -110,7 +110,9 @@ With the setting on, a sign-in for either endpoint is a token of kind `mcp` that
 
 A scope only cuts. The person's role in the project, their model access and their budget are read at every call, and a scope never adds to them. A token with no scope opens nothing. A token that lacks the scope a request needs is answered `403` with `error="insufficient_scope"` and the scope in `WWW-Authenticate`, as RFC 6750 asks; the project MCP server lists only the tools the scopes cover. The model endpoint serves an MCP client token only on the routes above: the provider checks, images, audio, realtime and metered routes are refused to it whatever its scope. No scope reaches billing, provider keys or any administration route, and an `mcp` token is refused on `/api/v2`, the artifact routes and every other route before any handler runs.
 
-The model endpoint applies the project's budget, model access, guardrails, request log and rate limits as it does for a personal access token. The call is made as the person, in the project named by the `X-Project-Id` header (or the person's own project): Main checks the token, the scope and the person's membership of that project, then signs the person and project into the gRPC call to the gateway, which checks that signature and applies its limits. The token itself never reaches the gateway.
+The model endpoint applies the project's budget, model access, guardrails, request log and rate limits as it does for a personal access token. The call is made as the person, in a project: Main checks the token, the scope and the person's membership of that project, then signs the person and project into the gRPC call to the gateway, which checks that signature and applies its limits. The token itself never reaches the gateway.
+
+**The project of a sign-in for the model endpoint.** A client that cannot send a project header would bill the person's own project on every call. So the consent page for the model endpoint asks you to choose the project the calls are billed to. Your personal project is offered first, then the other projects you belong to. The choice is stored on the session as its default project and is used when a call names no project. A call that names a project you belong to, in `X-Project-Id` or `OpenAI-Organization`, is billed to that project instead; a header that names a project you do not belong to is ignored and the default project is used. The default project is checked again at every call: you must still belong to it and the project must be active. If not, the call is refused with `403 native_auth.default_project_unavailable` and is never billed to your personal project instead, so spend does not move without anyone being told. Sign in again from the client to choose another project.
 
 A personal access token, the `X-API-Key` header and the run token of a governed run keep working on both endpoints exactly as before, for clients that cannot sign in with a browser (the GitHub Copilot cloud agent, CI jobs, `claude -p`). Prefer a sign-in where the client supports it. The administration endpoint still accepts no personal access token.
 
@@ -147,7 +149,7 @@ These steps are the same for each MCP client that supports sign-in with OAuth an
 
 ### The page you approve on
 
-The page names the client, the endpoint and your account. It offers the areas of the console that your own roles hold.
+The page names the client, the endpoint and your account, says in a paragraph what the client asks to use, and states how long the session lasts. Each endpoint has its own text and its own permissions. This is the page of the administration endpoint; the pages of the project MCP server and the model endpoint are described [below](#the-pages-of-the-project-mcp-server-and-the-model-endpoint).
 
 | Permission | Selected when the page opens |
 | --- | --- |
@@ -160,13 +162,26 @@ The page names the client, the endpoint and your account. It offers the areas of
 - The session name is for your device list. You can change it before you continue.
 - You do not see or copy a token.
 
+### The pages of the project MCP server and the model endpoint
+
+| Endpoint | Permission | Selected when the page opens |
+| --- | --- | --- |
+| Project MCP server | List and call the tools your role in the project allows (`project.mcp.tools`) | Yes |
+| Project MCP server | Run agents and pipelines tagged for MCP (`project.mcp.agents`) | No, because running an agent can spend money and call external systems |
+| Model endpoint | Use the models your project may use, within its budget (`llm.invoke`) | Yes |
+
+- The project MCP server page names the project of the address the client connects to. The model endpoint page has a list of your projects, with your personal project first.
+- The page states the lifetime of the session: it stays signed in for up to 30 days of use and ends after 14 days without use, and you can end it at any time in Settings, under Devices.
+- The answer must come from the page: the server refuses an answer that does not carry the page's own token, or that is not sent from this server's own address, and issues nothing. It also refuses a project you do not belong to and a permission the page did not offer.
+- If you belong to no project that can be billed, the model endpoint page offers nothing to approve.
+
 ### Who can approve
 
 The server checks these rules when it shows the page and again when you answer.
 
 | Rule | Answer when it fails |
 | --- | --- |
-| You signed in to the browser within the last 15 minutes. | `native_auth.recent_sign_in_required`, with a link to sign in again |
+| You signed in to the browser within the last 15 minutes. For the project MCP server and the model endpoint the window is 8 hours instead. | `native_auth.recent_sign_in_required`, with a link to sign in again |
 | You signed in with single sign-on, or with a login and password. A sealed emergency session cannot approve. | `native_auth.browser_session_refused` |
 | A login and password is accepted only while [administrators may use it](/admin/break-glass). | `native_auth.form_session_refused` |
 | You hold no active break-glass elevation, and you are not the reserved break-glass account. | `admin_mcp.elevation_active` or `admin_mcp.reserved_account` |

@@ -6,6 +6,10 @@ package nativeauth
 // this file, except to be refused when it asks for an audience or a scope.
 
 import (
+	"crypto/hmac"
+	"crypto/sha256"
+	"crypto/subtle"
+	"encoding/hex"
 	"errors"
 	"log/slog"
 	"net/http"
@@ -27,8 +31,33 @@ import (
 )
 
 // consentSignInMaxAge is how old the browser sign-in that approves an MCP
-// client can be. It is a rule of the consent, not the deployment's setting.
+// client of the administration endpoint can be. It is a rule of the consent,
+// not the deployment's setting. The two coding resources have their own, longer
+// window (consentMaxAgeFor).
 const consentSignInMaxAge = 15 * time.Minute
+
+// consentMaxAgeFor is how old the browser sign-in that approves a client of
+// this resource can be (ADR-0064 A2.4): 15 minutes for the administration
+// endpoint, the deployment's consent_max_age for the project MCP server and
+// the model endpoint. The deployment's value is held to the range the
+// amendment allows, whatever was composed.
+func (h *Handler) consentMaxAgeFor(kind domain.ResourceKind) time.Duration {
+	if kind == domain.ResourceAdminMCP {
+		return consentSignInMaxAge
+	}
+	maxAge := h.cfg.CodingConsentMaxAge
+	if maxAge <= 0 {
+		return domain.DefaultCodingConsentMaxAge
+	}
+	return min(max(maxAge, domain.MinCodingConsentMaxAge), domain.MaxCodingConsentMaxAge)
+}
+
+// codingKind says whether an authorization asks for one of the two coding
+// resources, which hold the consent POST to the stricter rules of A2.4.
+func (h *Handler) codingKind(authorization domain.Authorization) bool {
+	resource, known := h.cfg.Store.Config().Resources.Lookup(authorization.Resource)
+	return known && resource.Kind != domain.ResourceAdminMCP
+}
 
 // maxRequestedScopes bounds the scopes of a request and of an answer
 // (native_authorizations_audience_check).
@@ -43,6 +72,7 @@ const (
 	ConsentReasonSessionKind     = "browser_session_refused"
 	ConsentReasonFormRefused     = "form_session_refused"
 	ConsentReasonScopeNotHeld    = "scope_not_held"
+	ConsentReasonProjectNotHeld  = "project_not_held"
 )
 
 // requestedTarget reads `resource` and `scope` of an authorization request.
@@ -219,10 +249,11 @@ func (h *Handler) resourceConsent(
 		h.refuseConsent(w, r, authorization, userID, ConsentReasonSessionKind, faults.NativeAuthBrowserSessionRefused)
 		return client, stop, false
 	}
-	recent := apimw.RecentAuthentication{MaxAge: consentSignInMaxAge, Now: h.now}
+	maxAge := h.consentMaxAgeFor(resource.Kind)
+	recent := apimw.RecentAuthentication{MaxAge: maxAge, Now: h.now}
 	if _, ok := recent.Check(r); !ok {
 		// Not a refusal of the person: they sign in again and come back.
-		h.recentSignInPage(w, r, handle)
+		h.recentSignInPage(w, r, handle, maxAge)
 		return client, stop, false
 	}
 
@@ -235,10 +266,10 @@ func (h *Handler) resourceConsent(
 
 // recentSignInPage asks for a new sign-in on the plane of the session, with
 // the way back to this request.
-func (h *Handler) recentSignInPage(w http.ResponseWriter, r *http.Request, handle string) {
+func (h *Handler) recentSignInPage(w http.ResponseWriter, r *http.Request, handle string, maxAge time.Duration) {
 	code := faults.NativeAuthRecentSignInRequired
 	back := url.Values{"target_to": {ContinuePath + "?" + url.Values{"request": {handle}}.Encode()}}
-	limited := url.Values{"max_age": {strconv.Itoa(int(consentSignInMaxAge.Seconds()))}, "target_to": back["target_to"]}
+	limited := url.Values{"max_age": {strconv.Itoa(int(maxAge.Seconds()))}, "target_to": back["target_to"]}
 	again := ""
 	switch apimw.ReauthenticationMethodOf(r) {
 	case browsersession.ProviderOIDC:
@@ -264,6 +295,9 @@ type consentChoice struct {
 	scopes     []string
 	deviceName string
 	notice     string
+	// project is the project the page shows as chosen after an answer that was
+	// not accepted, 0 for the default.
+	project int64
 }
 
 func (h *Handler) renderResourceConsent(
@@ -272,6 +306,23 @@ func (h *Handler) renderResourceConsent(
 ) {
 	resource := &browserauth.NativeResourceConsent{
 		Title: offer.Title, URI: authorization.Resource, Notes: offer.Notes, Notice: choice.notice,
+		Paragraph: offer.Paragraph, Lifetime: offer.Lifetime, Nothing: offer.Nothing,
+	}
+	if h.codingKind(authorization) {
+		user, _ := auth.UserFromContext(r.Context())
+		resource.CSRF = h.consentCSRF(r, authorization.Resource, page.Request, user)
+	}
+	if projects := offer.Projects; projects != nil {
+		selected := projects.Default()
+		if choice.answered && projects.Has(choice.project) {
+			selected = choice.project
+		}
+		resource.ProjectLabel = projects.Label
+		for _, option := range projects.Options {
+			resource.Projects = append(resource.Projects, browserauth.NativeProject{
+				ID: strconv.FormatInt(option.ID, 10), Name: option.Name, Selected: option.ID == selected,
+			})
+		}
 	}
 	for _, scope := range offer.Scopes {
 		checked := scope.Preselected
@@ -304,6 +355,22 @@ func (h *Handler) approveResource(
 		return domain.Decision{}, "", false
 	}
 	form := r.PostForm
+	var defaultProject int64
+	if offer.Projects != nil {
+		// The page offered a choice, so an answer names exactly one project of
+		// it. What was posted is held to what the person belongs to NOW: a
+		// project of another person, a deleted one or a made-up one is refused,
+		// and nothing is issued.
+		posted, valid := strconv.ParseInt(form.Get("project_id"), 10, 64)
+		if len(form["project_id"]) != 1 || valid != nil || !offer.Projects.Has(posted) {
+			h.refuseConsent(w, r, authorization, userID, ConsentReasonProjectNotHeld, faults.NativeAuthInvalidTarget)
+			return domain.Decision{}, "", false
+		}
+		defaultProject = posted
+	} else if form.Has("project_id") {
+		h.refuseConsent(w, r, authorization, userID, ConsentReasonProjectNotHeld, faults.NativeAuthInvalidTarget)
+		return domain.Decision{}, "", false
+	}
 	var scopes []string
 	for _, scope := range form["scope"] {
 		if !offer.Holds(scope) {
@@ -325,11 +392,11 @@ func (h *Handler) approveResource(
 	}
 	if notice != "" {
 		h.renderResourceConsent(w, r, h.consentPage(client, authorization, handle, user, userID), authorization, offer,
-			consentChoice{answered: true, scopes: scopes, deviceName: name, notice: notice})
+			consentChoice{answered: true, scopes: scopes, deviceName: name, notice: notice, project: defaultProject})
 		return domain.Decision{}, "", false
 	}
 	decision, err := h.cfg.Store.DecideResource(r.Context(), authorization.ID, domain.Consent{
-		UserID: userID, Allow: true, Scopes: scopes, DeviceName: name,
+		UserID: userID, Allow: true, Scopes: scopes, DeviceName: name, DefaultProjectID: defaultProject,
 	})
 	if err != nil {
 		h.decisionFailed(w, r, err)
@@ -340,4 +407,45 @@ func (h *Handler) approveResource(
 		UserID: userID, EntityKind: accesssignal.EntityMCPClient, EntityID: authorization.ClientID,
 	}))
 	return decision, name, true
+}
+
+/* ── the answer is the page's ───────────────────────────────────────────── */
+
+// consentCSRF is the token a coding resource's consent page carries and its
+// answer must return (ADR-0064 A2.4). It is bound to what the answer is for: the
+// request, the resource, the person and the browser session that was shown the
+// page, and keyed with the binder cookie of this browser, which a page of
+// another site can neither read nor set. A token of another page, person,
+// session or browser does not verify.
+func (h *Handler) consentCSRF(r *http.Request, resource, handle string, user auth.User) string {
+	mac := hmac.New(sha256.New, []byte(h.binder(r)))
+	for _, part := range []string{"elitea native consent v1", resource, handle, user.UserID, strconv.FormatInt(user.BrowserSessionRef, 10)} {
+		mac.Write([]byte(part))
+		mac.Write([]byte{0})
+	}
+	return hex.EncodeToString(mac.Sum(nil))
+}
+
+// consentAnswerIsThePages holds the answer to a coding resource to the page it
+// was shown on: the Origin must be present and this server's, and the token must
+// be the one the page carried. It writes the refusal and reports false
+// otherwise. The administration endpoint is held to the rules it always had.
+func (h *Handler) consentAnswerIsThePages(w http.ResponseWriter, r *http.Request, authorization domain.Authorization, handle string, user auth.User) bool {
+	if !h.codingKind(authorization) {
+		return true
+	}
+	origin, present := r.Header["Origin"]
+	if !present || len(origin) != 1 || origin[0] != h.cfg.PublicOrigin {
+		h.errorPage(w, r, http.StatusForbidden, "The answer did not come from this server's page. No sign-in was approved.")
+		return false
+	}
+	posted := r.PostForm["csrf"]
+	expected := h.consentCSRF(r, authorization.Resource, handle, user)
+	if len(posted) != 1 || subtle.ConstantTimeCompare([]byte(posted[0]), []byte(expected)) != 1 {
+		slog.WarnContext(r.Context(), "native authorization refused: the consent answer carries no valid token",
+			"client_id", authorization.ClientID, "token_posted", len(posted) == 1)
+		h.errorPage(w, r, http.StatusForbidden, "The answer did not come from this server's page. Start the sign-in again from the client. No sign-in was approved.")
+		return false
+	}
+	return true
 }

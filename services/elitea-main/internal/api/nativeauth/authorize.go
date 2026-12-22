@@ -402,6 +402,9 @@ func (h *Handler) decision(w http.ResponseWriter, r *http.Request) {
 				"The signed-in account changed after this page was shown. No sign-in was approved.")
 			return
 		}
+		if !h.consentAnswerIsThePages(w, r, authorization, handle, user) {
+			return
+		}
 		deviceName := authorization.DeviceName
 		var decision domain.Decision
 		if choice == "allow" && authorization.Resource != "" {

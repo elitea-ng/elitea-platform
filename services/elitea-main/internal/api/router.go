@@ -27,6 +27,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agentidentity/eliteanative"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/adminui"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/browserauth"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/codingconsent"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/gateway"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/health"
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
@@ -281,6 +282,11 @@ type RouterConfig struct {
 	// resolved at start). The default is closed: both routes refuse every such
 	// token, and no sign-in for them is issued. See CodingClients.
 	CodingClientsEnabled bool
+	// CodingConsentMaxAge is how old the browser sign-in can be that approves a
+	// client of the project MCP server or the model endpoint
+	// (ELITEA_CODING_CLIENTS_CONSENT_MAX_AGE, resolved at start). Zero is the
+	// default, 8 hours; the administration endpoint keeps its 15 minutes.
+	CodingConsentMaxAge time.Duration
 	// NativeAuth and ClientPolicy feed the discovery document (ADR-0025
 	// WP2/WP4). Nil means `native_auth: null` and the default public policy.
 	// Keep them nil INTERFACES: a typed nil pointer here would be called.
@@ -2280,7 +2286,8 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 			// The same rule the API group's ClientVersion gate applies.
 			MinimumClientVersion: nativePolicy.MinimumFor,
 			FormApprovalRefused:  nativeFormApprovalRefused(cfg.Pool),
-			Consent:              codingConsent{admin: adminMCPConsent(permissionResolver)},
+			Consent:              codingconsent.New(adminMCPConsent(permissionResolver), cfg.Pool),
+			CodingConsentMaxAge:  cfg.CodingConsentMaxAge,
 			MetadataDocuments:    clientMetadataDocuments(),
 		})
 		r.Group(func(r chi.Router) {

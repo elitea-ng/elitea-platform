@@ -61,6 +61,8 @@ type accessRow struct {
 	email              string
 	projectID          *int32
 	boundProjectActive *bool
+	// defaultProjectID is the default project of a model endpoint session.
+	defaultProjectID *int32
 	// resource is the audience, "" for an `app` session.
 	resource string
 	scopes   []string
@@ -88,7 +90,7 @@ func readAccess(ctx context.Context, pool *pgxpool.Pool, token string) (accessRo
 		       COALESCE(owner.email, ''),
 		       binding.project_id,
 		       (bound_project.suspended IS FALSE AND bound_project.create_success IS TRUE),
-		       COALESCE(s.resource, ''), s.scopes, client.kind, client.enabled
+		       COALESCE(s.resource, ''), s.scopes, client.kind, client.enabled, s.default_project_id
 		FROM elitea_auth.native_access_tokens AS a
 		JOIN elitea_auth.native_sessions AS s ON s.id = a.session_id
 		LEFT JOIN public.auth_core__user AS owner ON owner.id = s.user_id
@@ -98,7 +100,7 @@ func readAccess(ctx context.Context, pool *pgxpool.Pool, token string) (accessRo
 		WHERE a.token_hash = $1`, HashSecret(token)).Scan(
 		&row.sessionID, &row.clientID, &row.platform, &row.userID, &row.tokenID, &row.revokedAt, &row.expiresAt,
 		&row.lastSeenAt, &row.accessExpiresAt, &row.ownerActive, &row.email, &row.projectID, &row.boundProjectActive,
-		&row.resource, &row.scopes, &row.clientKind, &row.clientEnabled)
+		&row.resource, &row.scopes, &row.clientKind, &row.clientEnabled, &row.defaultProjectID)
 	if err == nil {
 		return row, nil
 	}
@@ -258,6 +260,11 @@ func (v *ResourceValidator) Authenticate(ctx context.Context, token string) (aut
 		NativePlatform:   row.platform,
 		CredentialKind:   auth.CredentialKindMCP,
 		CredentialScopes: row.scopes,
+	}
+	if v.resource.Kind == ResourceModel && row.defaultProjectID != nil {
+		// What the person chose at consent. The edge decides, on this call,
+		// whether it may still be billed (apimw.Project).
+		user.DefaultProjectID = int64(*row.defaultProjectID)
 	}
 	if v.resource.Kind == ResourceProjectMCP {
 		// The project is the one in the audience, and the roles are read now,

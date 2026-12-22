@@ -14,7 +14,6 @@ import (
 	"context"
 	"errors"
 	"net/http"
-	"slices"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -142,55 +141,4 @@ func codingResourceTokens(
 			return route, true
 		},
 	}
-}
-
-// codingConsent adds the two coding resources to what a person can grant on
-// the consent page: the scopes of A2.3, `project.mcp.tools` and `llm.invoke`
-// preselected and `project.mcp.agents` not, because running an agent can spend
-// money and call external systems. The text and the project chooser of the
-// page are the consent story's (#4274); this offers the scopes and nothing
-// more. Every other resource is the administration endpoint's.
-type codingConsent struct{ admin nativeauth.ResourceConsent }
-
-func codingScopeOffer(kind nativeauth.ResourceKind) nativeauth.ResourceOffer {
-	switch kind {
-	case nativeauth.ResourceProjectMCP:
-		return nativeauth.ResourceOffer{Title: "this project's tools and agents", Scopes: []nativeauth.ScopeOffer{
-			{Name: nativeauth.ScopeProjectMCPTools, Group: "Project", Label: "List and call the tools your role allows", Preselected: true},
-			{Name: nativeauth.ScopeProjectMCPAgents, Group: "Project", Label: "Run agents and pipelines tagged for MCP"},
-		}}
-	case nativeauth.ResourceModel:
-		return nativeauth.ResourceOffer{Title: "the model endpoint", Scopes: []nativeauth.ScopeOffer{
-			{Name: nativeauth.ScopeModelInvoke, Group: "Models", Label: "Use the models your project may use, within its budget", Preselected: true},
-		}}
-	}
-	return nativeauth.ResourceOffer{}
-}
-
-func isCodingScope(scope string) bool {
-	return scope == nativeauth.ScopeProjectMCPTools || scope == nativeauth.ScopeProjectMCPAgents ||
-		scope == nativeauth.ScopeModelInvoke
-}
-
-// KnownScope implements nativeauth.ResourceConsent.
-func (c codingConsent) KnownScope(scope string) bool {
-	return isCodingScope(scope) || c.admin.KnownScope(scope)
-}
-
-// Class implements nativeauth.ResourceConsent. A coding scope acts for the
-// person and spends, so it is the wider class.
-func (c codingConsent) Class(scopes []string) string {
-	if slices.ContainsFunc(scopes, isCodingScope) {
-		return adminmcp.ScopeClassWrite
-	}
-	return c.admin.Class(scopes)
-}
-
-// Offer implements nativeauth.ResourceConsent.
-func (c codingConsent) Offer(ctx context.Context, resource nativeauth.Resource, person auth.User) (nativeauth.ResourceOffer, error) {
-	switch resource.Kind {
-	case nativeauth.ResourceProjectMCP, nativeauth.ResourceModel:
-		return codingScopeOffer(resource.Kind), nil
-	}
-	return c.admin.Offer(ctx, resource, person)
 }
