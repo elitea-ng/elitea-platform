@@ -85,7 +85,8 @@ function usePublicProjectIdState(): PublicProjectIdState {
   const raw = (query.data?.data ?? undefined) as RawPublicProject | undefined;
   return {
     publicProjectId: normalisePublicProjectId(raw?.public_project_id) || configuredPublicProjectId(),
-    settled: !query.isPending,
+    // A failing read stays `pending` through the retry window, so a first failure also settles.
+    settled: !query.isPending || query.failureCount > 0,
   };
 }
 
