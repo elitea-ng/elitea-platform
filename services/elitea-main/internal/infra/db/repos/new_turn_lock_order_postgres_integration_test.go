@@ -460,3 +460,23 @@ func TestAHandoffTurnAndAnApprovalTimeoutThatOverlapBothFinish(t *testing.T) {
 		t.Fatalf("handoff = %s", view.State)
 	}
 }
+
+// A regenerate of an answer that a final frame is writing waits for the frame,
+// and then resets the finished answer. The settlement of the first run leaves
+// the new one alone.
+func TestARegenerateAfterAnOverlappingFinalFrameIsAdmitted(t *testing.T) {
+	for _, frame := range finalFrames {
+		t.Run(frame.name, func(t *testing.T) {
+			f := newTurnFixture(t)
+			project, settlement := frame.prepare(f.terminalHarness, f.key)
+			f.overlap("p_1.chat_message_group", project, f.regenerate)
+			f.inbox(1)
+			f.settle(settlement, frame.settlement)
+			assertPostgresCount(t, t.Context(), f.pool, 1, `SELECT count(*) FROM p_1.chat_message_group
+WHERE uuid = $1::uuid AND is_streaming AND task_id <> $2 AND NOT meta ? 'fanout_parked_v1'`, f.response, f.execution)
+			if state := f.cardState(f.response, f.key); state != "SUPERSEDED" && (frame.parked || state != "CANCELLED") {
+				t.Fatalf("card = %s", state)
+			}
+		})
+	}
+}
