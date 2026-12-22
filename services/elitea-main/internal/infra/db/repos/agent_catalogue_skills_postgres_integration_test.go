@@ -15,12 +15,6 @@ import (
 // read may and may not reach. The catalogue project is p_2 and the publisher
 // is p_3 (the fixture's "stranger", which already holds a published version).
 
-const (
-	cataloguePublisherProject = 3
-	// The publisher's clone the twin 141 was made from.
-	cataloguePublishedClone = 241
-)
-
 // seedCataloguePublisherSkills gives the publisher: a published agent version
 // (241) with one frozen skill, a draft version of the same agent (242) with a
 // skill of its own, another agent's published version (243) with another
