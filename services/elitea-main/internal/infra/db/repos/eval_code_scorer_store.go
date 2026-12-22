@@ -25,8 +25,9 @@ const EvalCodeScorerAppName = "Evaluation code scorer (system)"
 // who finds it in the project's list reads it.
 const evalCodeScorerDescription = "Created and used by agent evaluation to score dimensions with the Code engine. Do not edit or delete it: an evaluation run that uses a code dimension recreates it."
 
-// evalCodeScorerMarker is the version meta value that says a pipeline is the
-// scorer, so that an application with the same name made by a person is not.
+// evalCodeScorerMarker is the value of the application's meta `system` key
+// that says it is the scorer, so that an application with the same name made
+// by a person is not.
 const evalCodeScorerMarker = "evaluation_code_scorer"
 
 // EvalCodeScorerStore provisions the scorer pipeline versions.
@@ -76,21 +77,18 @@ func (s *EvalCodeScorerStore) EnsureScorer(
 		AgentType:        pipelineAgentType,
 		Instructions:     instructions,
 		LLMSettings:      map[string]any{},
-		Meta:             map[string]any{"step_limit": 5, "internal_tools": []any{}, "system": evalCodeScorerMarker},
+		Meta:             map[string]any{"step_limit": 5, "internal_tools": []any{}},
 		PipelineSettings: map[string]any{"nodes": []any{}, "edges": []any{}},
 	}
 
-	// The application is found by its name AND its kind: a pipeline whose
-	// version carries the system marker. An application a person made with the
-	// same name is not the scorer and is never used or written to.
+	// The application is the one carrying the platform's `system` marker in
+	// its meta. A name is not enough: a person may name an application the
+	// same, and that one is never used or written to. Only this store writes
+	// the marker, and the application routes refuse a marked application.
 	var appID int64
-	err = tx.QueryRow(ctx, fmt.Sprintf(`
-SELECT a.id FROM %[1]s.applications a
- WHERE a.name = $1
-   AND EXISTS (SELECT 1 FROM %[1]s.application_versions v
-                WHERE v.application_id = a.id AND v.agent_type = 'pipeline'
-                  AND v.meta ->> 'system' = $2)
- ORDER BY a.id LIMIT 1`, schema), EvalCodeScorerAppName, evalCodeScorerMarker).Scan(&appID)
+	err = tx.QueryRow(ctx, fmt.Sprintf(
+		`SELECT a.id FROM %s.applications a WHERE a.meta ->> 'system' = $1 ORDER BY a.id LIMIT 1`, schema),
+		evalCodeScorerMarker).Scan(&appID)
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):
 		created, createErr := createApplicationTx(ctx, tx, applications.CreateRequest{
@@ -108,6 +106,13 @@ SELECT a.id FROM %[1]s.applications a
 			return 0, 0, errors.New("evaluation: the scorer was created without its version")
 		}
 		createdApp, parseErr := strconv.ParseInt(created.ID, 10, 64)
+		if parseErr == nil {
+			if _, markErr := tx.Exec(ctx, fmt.Sprintf(
+				`UPDATE %s.applications SET meta = COALESCE(meta, '{}'::jsonb) || jsonb_build_object('system', $1::text) WHERE id = $2`, schema),
+				evalCodeScorerMarker, createdApp); markErr != nil {
+				return 0, 0, fmt.Errorf("evaluation: mark the scorer: %w", markErr)
+			}
+		}
 		createdVersion, versionErr := strconv.ParseInt(created.Versions[0].ID, 10, 64)
 		if parseErr != nil || versionErr != nil {
 			return 0, 0, errors.New("evaluation: the scorer's ids could not be read")

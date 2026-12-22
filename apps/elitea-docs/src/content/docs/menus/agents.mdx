@@ -166,7 +166,9 @@ result = 100.0 if "Ref: EVL4-1" in str(output) else 0.0
 
 A case whose code raises or runs out of time shows the error, the traceback and what the code printed (each cut at 4 KB) on its result. The other dimensions of the same case, and the other cases, still score. **Stop** on the run stops the validations that are waiting or running. At most two validations run at the same time in each server process, so an evaluation does not take the sandbox slots that chats need. A case whose input, answer and expected answer together are over 192 KB is not sent to the code, and that dimension shows an error for it.
 
-A deployment with no code sandbox refuses a run that has a Code dimension, with the reason. Each case of a Code dimension is a run of a pipeline named **Evaluation code scorer (system)** that the platform creates in the project on first use, one version for each version of your code. Do not edit or delete it; a run recreates what it needs and puts back a version that was edited. The scorecard, the targets, the run comparison and the Excel export treat these scores like any other.
+A deployment with no code sandbox refuses a run that has a Code dimension, with the reason, and the run form says why the dimension is not offered. The scorecard, the targets, the run comparison and the Excel export treat these scores like any other.
+
+Each case of a Code dimension is one run of a small pipeline that the platform keeps for this purpose, one version for each version of your code. It is not an agent of yours: it does not appear in the agent or pipeline lists, pickers, counts, exports or the Marketplace, and nobody can open, edit, run or delete it. It is created for the first run that needs it by the platform itself, so a person who may run evaluations but may not create agents can still score a Code dimension; it runs only your dimension's code. The conversation of each validation is hidden from every chat list and is deleted as soon as the result is stored, so a large run leaves no conversations behind.
 
 ### Build dimensions with AI
 

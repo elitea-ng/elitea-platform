@@ -180,10 +180,7 @@ export function DimensionEditorFields(props: DimensionEditorFieldsProps): ReactN
         label={
           isCode
             ? t('features.agentEvaluation.field.description', 'Description')
-            : t(
-                'features.agentEvaluation.field.rubric',
-                'Rubric / description (used as the AI grading prompt)',
-              )
+            : t('features.agentEvaluation.field.rubric', 'Rubric / description (used as the AI grading prompt)')
         }
         value={form.description}
         onChange={(event) => onFieldChange('description', event.target.value)}
@@ -204,7 +201,9 @@ export function DimensionEditorFields(props: DimensionEditorFieldsProps): ReactN
       />
 
       <Box sx={fieldSx}>
-        <Typography variant="bodyMedium" component="p">{t('features.agentEvaluation.field.engines', 'Engines')}</Typography>
+        <Typography variant="bodyMedium" component="p">
+          {t('features.agentEvaluation.field.engines', 'Engines')}
+        </Typography>
         <Box sx={engineRowSx}>
           {engineOptions().map((option) => (
             <FormControlLabel
@@ -233,6 +232,10 @@ export function DimensionEditorFields(props: DimensionEditorFieldsProps): ReactN
               'features.agentEvaluation.field.codeHelp',
               'The code runs once per case in the code sandbox, with no network, and can import only the Python standard library. It sees input, output and expected_output (None when the case has none). Set result to a number on the scale, or to True or False.',
             )}
+            placeholder={t(
+              'features.agentEvaluation.field.codePlaceholder',
+              '# Variables: input, output, expected_output\nresult = 100.0 if "Ref: EVL4-1" in str(output) else 0.0',
+            )}
             value={form.code}
             onChange={(event) => onFieldChange('code', event.target.value)}
           />
@@ -240,9 +243,7 @@ export function DimensionEditorFields(props: DimensionEditorFieldsProps): ReactN
             label={t('features.agentEvaluation.field.returnContract', 'Return contract')}
             value={form.return_contract}
             options={returnContractOptions()}
-            onChange={(value) =>
-              onFieldChange('return_contract', value as EvalDimensionForm['return_contract'])
-            }
+            onChange={(value) => onFieldChange('return_contract', value as EvalDimensionForm['return_contract'])}
             id="dimension-return-contract-select"
           />
         </>

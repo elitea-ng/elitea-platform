@@ -61,11 +61,13 @@ function dimensionRow(overrides: Record<string, unknown> = {}) {
   };
 }
 
-function mockSupportingReads(options: {
-  readonly runs?: readonly unknown[];
-  readonly datasets?: readonly unknown[];
-  readonly dimensions?: readonly unknown[];
-} = {}): void {
+function mockSupportingReads(
+  options: {
+    readonly runs?: readonly unknown[];
+    readonly datasets?: readonly unknown[];
+    readonly dimensions?: readonly unknown[];
+  } = {},
+): void {
   server.use(
     http.get(`${BASE}/elitea_core/eval_runs/prompt_lib/:projectId`, () =>
       HttpResponse.json({ rows: options.runs ?? [], total: (options.runs ?? []).length }),
@@ -98,9 +100,7 @@ describe('EvaluationRunsView', () => {
     mockPermissions(ALL_RUN_PERMISSIONS);
     mockSupportingReads({ runs: [runRow({ status: 'errored', headline_score: null, error: 'no LLM plane' })] });
 
-    renderWithEvaluationProviders(
-      <EvaluationRunsView projectId="1" applicationId={42} applicationVersionId={9} />,
-    );
+    renderWithEvaluationProviders(<EvaluationRunsView projectId="1" applicationId={42} applicationVersionId={9} />);
 
     expect(await screen.findByTestId('evaluation-run-row-9')).toHaveTextContent('No score');
     expect(screen.getByTestId('evaluation-run-row-9')).not.toHaveTextContent('Score 0');
@@ -114,9 +114,7 @@ describe('EvaluationRunsView', () => {
     mockPermissions(ALL_RUN_PERMISSIONS);
     mockSupportingReads({ runs: [runRow({ status: 'finished', progress: { done: 2, total: 10 } })] });
 
-    renderWithEvaluationProviders(
-      <EvaluationRunsView projectId="1" applicationId={42} applicationVersionId={9} />,
-    );
+    renderWithEvaluationProviders(<EvaluationRunsView projectId="1" applicationId={42} applicationVersionId={9} />);
 
     // A run that FINISHED having scored two of ten cases is a different fact
     // from one that scored all ten, and the headline alone cannot say which.
@@ -133,9 +131,7 @@ describe('EvaluationRunsView', () => {
       }),
     );
 
-    renderWithEvaluationProviders(
-      <EvaluationRunsView projectId="1" applicationId={42} applicationVersionId={9} />,
-    );
+    renderWithEvaluationProviders(<EvaluationRunsView projectId="1" applicationId={42} applicationVersionId={9} />);
 
     expect(await screen.findByRole('status')).toHaveTextContent('do not have permission');
     expect(asked).toBe(false);
@@ -154,7 +150,17 @@ describe('EvaluationRunsView', () => {
     );
     mockPermissions(ALL_RUN_PERMISSIONS);
     mockSupportingReads({
-      datasets: [{ id: '5', name: 'Support', description: '', application_id: null, is_shared: false, case_count: 2, active_case_count: 2 }],
+      datasets: [
+        {
+          id: '5',
+          name: 'Support',
+          description: '',
+          application_id: null,
+          is_shared: false,
+          case_count: 2,
+          active_case_count: 2,
+        },
+      ],
       dimensions: [
         dimensionRow(),
         dimensionRow({ id: '4', name: 'JSON shape', allowed_engines: ['code'] }),
@@ -162,9 +168,7 @@ describe('EvaluationRunsView', () => {
       ],
     });
 
-    renderWithEvaluationProviders(
-      <EvaluationRunsView projectId="1" applicationId={42} applicationVersionId={9} />,
-    );
+    renderWithEvaluationProviders(<EvaluationRunsView projectId="1" applicationId={42} applicationVersionId={9} />);
 
     expect(await screen.findByTestId('run-dimension-3')).toBeInTheDocument();
     expect(screen.queryByTestId('run-dimension-4')).not.toBeInTheDocument();
@@ -180,7 +184,17 @@ describe('EvaluationRunsView', () => {
   it('names the reason a run cannot be started yet', async () => {
     mockPermissions(ALL_RUN_PERMISSIONS);
     mockSupportingReads({
-      datasets: [{ id: '5', name: 'Empty set', description: '', application_id: null, is_shared: false, case_count: 0, active_case_count: 0 }],
+      datasets: [
+        {
+          id: '5',
+          name: 'Empty set',
+          description: '',
+          application_id: null,
+          is_shared: false,
+          case_count: 0,
+          active_case_count: 0,
+        },
+      ],
       dimensions: [dimensionRow()],
     });
 
@@ -196,7 +210,17 @@ describe('EvaluationRunsView', () => {
     mockPermissions(ALL_RUN_PERMISSIONS);
     let sent: unknown;
     mockSupportingReads({
-      datasets: [{ id: '5', name: 'Support', description: '', application_id: null, is_shared: false, case_count: 2, active_case_count: 2 }],
+      datasets: [
+        {
+          id: '5',
+          name: 'Support',
+          description: '',
+          application_id: null,
+          is_shared: false,
+          case_count: 2,
+          active_case_count: 2,
+        },
+      ],
       dimensions: [dimensionRow()],
     });
     server.use(
@@ -206,9 +230,7 @@ describe('EvaluationRunsView', () => {
       }),
     );
 
-    renderWithEvaluationProviders(
-      <EvaluationRunsView projectId="1" applicationId={42} applicationVersionId={9} />,
-    );
+    renderWithEvaluationProviders(<EvaluationRunsView projectId="1" applicationId={42} applicationVersionId={9} />);
 
     await userEvent.click(await screen.findByTestId('run-dimension-3'));
     // The MUI select is a listbox, not a native <select>.
@@ -234,7 +256,17 @@ describe('EvaluationRunsView', () => {
   it('shows the server’s 501 refusal text when a dimension cannot be scored', async () => {
     mockPermissions(ALL_RUN_PERMISSIONS);
     mockSupportingReads({
-      datasets: [{ id: '5', name: 'Support', description: '', application_id: null, is_shared: false, case_count: 2, active_case_count: 2 }],
+      datasets: [
+        {
+          id: '5',
+          name: 'Support',
+          description: '',
+          application_id: null,
+          is_shared: false,
+          case_count: 2,
+          active_case_count: 2,
+        },
+      ],
       dimensions: [dimensionRow()],
     });
     server.use(
@@ -246,9 +278,7 @@ describe('EvaluationRunsView', () => {
       ),
     );
 
-    renderWithEvaluationProviders(
-      <EvaluationRunsView projectId="1" applicationId={42} applicationVersionId={9} />,
-    );
+    renderWithEvaluationProviders(<EvaluationRunsView projectId="1" applicationId={42} applicationVersionId={9} />);
 
     await userEvent.click(await screen.findByTestId('run-dimension-3'));
     await userEvent.click(screen.getByRole('combobox', { name: 'Dataset' }));
@@ -264,9 +294,7 @@ describe('EvaluationRunsView', () => {
       runs: [runRow({ id: '9', status: 'running' }), runRow({ id: '10', status: 'finished' })],
     });
 
-    renderWithEvaluationProviders(
-      <EvaluationRunsView projectId="1" applicationId={42} applicationVersionId={9} />,
-    );
+    renderWithEvaluationProviders(<EvaluationRunsView projectId="1" applicationId={42} applicationVersionId={9} />);
 
     expect(await screen.findByTestId('evaluation-run-cancel-9')).toBeInTheDocument();
     expect(screen.queryByTestId('evaluation-run-cancel-10')).not.toBeInTheDocument();
@@ -312,16 +340,12 @@ describe('EvaluationRunsView', () => {
           headline_score: 100,
           total: 2,
           offset: 0,
-          unavailable: [
-            { key: 'human_scores', reason: 'this release has no human-score surface' },
-          ],
+          unavailable: [{ key: 'human_scores', reason: 'this release has no human-score surface' }],
         }),
       ),
     );
 
-    renderWithEvaluationProviders(
-      <EvaluationRunsView projectId="1" applicationId={42} applicationVersionId={9} />,
-    );
+    renderWithEvaluationProviders(<EvaluationRunsView projectId="1" applicationId={42} applicationVersionId={9} />);
 
     await userEvent.click(await screen.findByTestId('evaluation-run-open-9'));
 
@@ -360,9 +384,7 @@ describe('EvaluationRunsView', () => {
       }),
     );
 
-    renderWithEvaluationProviders(
-      <EvaluationRunsView projectId="1" applicationId={42} applicationVersionId={9} />,
-    );
+    renderWithEvaluationProviders(<EvaluationRunsView projectId="1" applicationId={42} applicationVersionId={9} />);
 
     await userEvent.click(await screen.findByTestId('evaluation-run-cancel-9'));
 
@@ -375,9 +397,7 @@ describe('EvaluationRunsView', () => {
     mockPermissions(ALL_RUN_PERMISSIONS);
     mockSupportingReads({ runs: [] });
 
-    renderWithEvaluationProviders(
-      <EvaluationRunsView projectId="1" applicationId={42} applicationVersionId={9} />,
-    );
+    renderWithEvaluationProviders(<EvaluationRunsView projectId="1" applicationId={42} applicationVersionId={9} />);
 
     expect(await screen.findByText('No runs yet.')).toBeInTheDocument();
   });
@@ -396,9 +416,7 @@ describe('EvaluationRunsView', () => {
       ),
     );
 
-    renderWithEvaluationProviders(
-      <EvaluationRunsView projectId="1" applicationId={42} applicationVersionId={9} />,
-    );
+    renderWithEvaluationProviders(<EvaluationRunsView projectId="1" applicationId={42} applicationVersionId={9} />);
 
     expect(await screen.findByText('Failed to load the evaluation runs.')).toBeInTheDocument();
   });
@@ -429,9 +447,7 @@ describe('EvaluationRunsView', () => {
       ),
     );
 
-    renderWithEvaluationProviders(
-      <EvaluationRunsView projectId="1" applicationId={42} applicationVersionId={9} />,
-    );
+    renderWithEvaluationProviders(<EvaluationRunsView projectId="1" applicationId={42} applicationVersionId={9} />);
     await userEvent.click(await screen.findByTestId('evaluation-run-open-9'));
 
     // 3 of 4 comes from the run POLL. The results page's own snapshot says 1.
@@ -444,17 +460,13 @@ describe('EvaluationRunsView', () => {
     mockPermissions(ALL_RUN_PERMISSIONS);
     mockSupportingReads({ runs: [runRow()] });
     server.use(
-      http.get(`${BASE}/elitea_core/eval_run/prompt_lib/:projectId/:runId`, () =>
-        HttpResponse.json(runRow()),
-      ),
+      http.get(`${BASE}/elitea_core/eval_run/prompt_lib/:projectId/:runId`, () => HttpResponse.json(runRow())),
       http.get(`${BASE}/elitea_core/eval_results/prompt_lib/:projectId/:runId`, () =>
         HttpResponse.json({ error: 'gone' }, { status: 500 }),
       ),
     );
 
-    renderWithEvaluationProviders(
-      <EvaluationRunsView projectId="1" applicationId={42} applicationVersionId={9} />,
-    );
+    renderWithEvaluationProviders(<EvaluationRunsView projectId="1" applicationId={42} applicationVersionId={9} />);
     await userEvent.click(await screen.findByTestId('evaluation-run-open-9'));
 
     expect(await screen.findByText(/Failed to load this run/)).toBeInTheDocument();
@@ -463,54 +475,80 @@ describe('EvaluationRunsView', () => {
    * EACH BLOCKING REASON IS ITS OWN MESSAGE. "Disabled" is one state with four
    * causes, and a person who is told the wrong one looks in the wrong place.
    */
-  it('names each reason a run is blocked, one at a time', async () => {
-    mockPermissions(ALL_RUN_PERMISSIONS);
-    mockSupportingReads({
-      datasets: [
-        { id: '5', name: 'Empty set', description: '', application_id: null, is_shared: false, case_count: 0, active_case_count: 0 },
-        { id: '6', name: 'Full set', description: '', application_id: null, is_shared: false, case_count: 2, active_case_count: 2 },
-        { id: '7', name: 'Excluded set', description: '', application_id: null, is_shared: false, case_count: 3, active_case_count: 0 },
-      ],
-      dimensions: [
-        dimensionRow(),
-        dimensionRow({ id: '31', name: 'B' }),
-        dimensionRow({ id: '32', name: 'C' }),
-        dimensionRow({ id: '33', name: 'D' }),
-        dimensionRow({ id: '34', name: 'E' }),
-        dimensionRow({ id: '35', name: 'F' }),
-      ],
-    });
+  it(
+    'names each reason a run is blocked, one at a time',
+    async () => {
+      mockPermissions(ALL_RUN_PERMISSIONS);
+      mockSupportingReads({
+        datasets: [
+          {
+            id: '5',
+            name: 'Empty set',
+            description: '',
+            application_id: null,
+            is_shared: false,
+            case_count: 0,
+            active_case_count: 0,
+          },
+          {
+            id: '6',
+            name: 'Full set',
+            description: '',
+            application_id: null,
+            is_shared: false,
+            case_count: 2,
+            active_case_count: 2,
+          },
+          {
+            id: '7',
+            name: 'Excluded set',
+            description: '',
+            application_id: null,
+            is_shared: false,
+            case_count: 3,
+            active_case_count: 0,
+          },
+        ],
+        dimensions: [
+          dimensionRow(),
+          dimensionRow({ id: '31', name: 'B' }),
+          dimensionRow({ id: '32', name: 'C' }),
+          dimensionRow({ id: '33', name: 'D' }),
+          dimensionRow({ id: '34', name: 'E' }),
+          dimensionRow({ id: '35', name: 'F' }),
+        ],
+      });
 
-    renderWithEvaluationProviders(
-      <EvaluationRunsView projectId="1" applicationId={42} applicationVersionId={9} />,
-    );
+      renderWithEvaluationProviders(<EvaluationRunsView projectId="1" applicationId={42} applicationVersionId={9} />);
 
-    // 1. No dataset chosen yet.
-    expect(await screen.findByTestId('run-start-error')).toHaveTextContent('Choose a dataset.');
+      // 1. No dataset chosen yet.
+      expect(await screen.findByTestId('run-start-error')).toHaveTextContent('Choose a dataset.');
 
-    // 2. A dataset with no cases: a run over nothing finishes instantly with no
-    //    headline, which reads as a broken agent.
-    await userEvent.click(screen.getByRole('combobox', { name: 'Dataset' }));
-    await userEvent.click(await screen.findByRole('option', { name: 'Empty set' }));
-    expect(screen.getByTestId('run-start-error')).toHaveTextContent('has no cases');
+      // 2. A dataset with no cases: a run over nothing finishes instantly with no
+      //    headline, which reads as a broken agent.
+      await userEvent.click(screen.getByRole('combobox', { name: 'Dataset' }));
+      await userEvent.click(await screen.findByRole('option', { name: 'Empty set' }));
+      expect(screen.getByTestId('run-start-error')).toHaveTextContent('has no cases');
 
-    // 2b. Cases, every one excluded. The server refuses this start with a 422;
-    //     the form says so first instead of offering a button that always fails.
-    await userEvent.click(screen.getByRole('combobox', { name: 'Dataset' }));
-    await userEvent.click(await screen.findByRole('option', { name: 'Excluded set' }));
-    expect(screen.getByTestId('run-start-error')).toHaveTextContent('Every case in this dataset is excluded');
+      // 2b. Cases, every one excluded. The server refuses this start with a 422;
+      //     the form says so first instead of offering a button that always fails.
+      await userEvent.click(screen.getByRole('combobox', { name: 'Dataset' }));
+      await userEvent.click(await screen.findByRole('option', { name: 'Excluded set' }));
+      expect(screen.getByTestId('run-start-error')).toHaveTextContent('Every case in this dataset is excluded');
 
-    // 3. A usable dataset, but nothing to score against.
-    await userEvent.click(screen.getByRole('combobox', { name: 'Dataset' }));
-    await userEvent.click(await screen.findByRole('option', { name: 'Full set' }));
-    expect(screen.getByTestId('run-start-error')).toHaveTextContent('at least one dimension');
+      // 3. A usable dataset, but nothing to score against.
+      await userEvent.click(screen.getByRole('combobox', { name: 'Dataset' }));
+      await userEvent.click(await screen.findByRole('option', { name: 'Full set' }));
+      expect(screen.getByTestId('run-start-error')).toHaveTextContent('at least one dimension');
 
-    // 4. Past the server's own fan-out bound. A run is cases x (1 + dimensions)
-    //    model calls, so the cap is a cost decision and not a UI whim.
-    for (const id of ['3', '31', '32', '33', '34', '35']) {
-      await userEvent.click(screen.getByTestId(`run-dimension-${id}`));
-    }
-    expect(screen.getByTestId('run-start-error')).toHaveTextContent('at most 5 dimensions');
-    expect(screen.getByTestId('run-start')).toBeDisabled();
-  }, testTimeout(20_000));
+      // 4. Past the server's own fan-out bound. A run is cases x (1 + dimensions)
+      //    model calls, so the cap is a cost decision and not a UI whim.
+      for (const id of ['3', '31', '32', '33', '34', '35']) {
+        await userEvent.click(screen.getByTestId(`run-dimension-${id}`));
+      }
+      expect(screen.getByTestId('run-start-error')).toHaveTextContent('at most 5 dimensions');
+      expect(screen.getByTestId('run-start')).toBeDisabled();
+    },
+    testTimeout(20_000),
+  );
 });

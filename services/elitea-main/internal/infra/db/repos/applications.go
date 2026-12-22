@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net/http"
 	"strconv"
 	"strings"
 	"sync"
@@ -281,7 +282,8 @@ func (r *ApplicationsRepo) List(ctx context.Context, req applications.ListReques
 	join := fmt.Sprintf(` JOIN LATERAL (SELECT v.meta, v.agent_type, v.author_id FROM %s.application_versions v
  WHERE v.application_id=a.id ORDER BY v.id ASC LIMIT 1) av ON TRUE`, s)
 	args := []any{}
-	conditions := []string{}
+	// A system application (the evaluation code scorer) is nobody's to list.
+	conditions := []string{"NOT " + systemApplicationSQL("a")}
 	bind := func(value any) string { args = append(args, value); return fmt.Sprintf("$%d", len(args)) }
 	if req.AgentsType == "pipeline" || req.AgentsType == "classic" {
 		operator := "EXISTS"
@@ -683,6 +685,9 @@ func getApplication(ctx context.Context, q querier, projectID, applicationID str
 	if !isNumericRowID(applicationID) {
 		return applications.Application{}, apierr.NotFound("application not found")
 	}
+	if err := refuseSystemApplication(ctx, q, s, applicationID); err != nil {
+		return applications.Application{}, err
+	}
 	query := fmt.Sprintf(`SELECT `+applicationColumns+` FROM %s.applications WHERE id = $1`, s)
 	app, err := scanApplication(q.QueryRow(ctx, query, applicationID), projectID)
 	if err != nil {
@@ -793,6 +798,9 @@ func (r *ApplicationsRepo) updateApplication(ctx context.Context, q querier, req
 		return applications.Application{}, apierr.NotFound("application not found")
 	}
 
+	if err := refuseSystemApplication(ctx, q, s, req.ApplicationID); err != nil {
+		return applications.Application{}, err
+	}
 	setClauses := []string{}
 	args := []any{}
 	appendSet := func(column string, value any) {
@@ -838,6 +846,9 @@ func (r *ApplicationsRepo) Delete(ctx context.Context, projectID, applicationID 
 	}
 	if !isNumericRowID(applicationID) {
 		return apierr.NotFound("application not found")
+	}
+	if err := refuseSystemApplication(ctx, r.pool, s, applicationID); err != nil {
+		return err
 	}
 
 	tx, err := r.pool.Begin(ctx)
@@ -1062,6 +1073,9 @@ func (r *ApplicationsRepo) GetVersion(ctx context.Context, projectID, applicatio
 	if !isNumericRowID(applicationID) || !isNumericRowID(versionID) {
 		return applications.Version{}, apierr.NotFound("version not found")
 	}
+	if err := refuseSystemApplication(ctx, r.pool, s, applicationID); err != nil {
+		return applications.Version{}, versionRefusal(err)
+	}
 	query := fmt.Sprintf(`SELECT `+versionColumns+`
 		FROM %s.application_versions v
 		JOIN %s.applications a ON a.id = v.application_id
@@ -1083,6 +1097,12 @@ func (r *ApplicationsRepo) ListVersions(ctx context.Context, projectID, applicat
 	}
 	if !isNumericRowID(applicationID) {
 		return []applications.Version{}, nil
+	}
+	if err := refuseSystemApplication(ctx, r.pool, s, applicationID); err != nil {
+		if apiErr := (*apierr.APIError)(nil); errors.As(err, &apiErr) && apiErr.Status == http.StatusNotFound {
+			return []applications.Version{}, nil
+		}
+		return nil, err
 	}
 	query := fmt.Sprintf(`SELECT `+versionColumns+`
 		FROM %s.application_versions v
@@ -1117,6 +1137,9 @@ func (r *ApplicationsRepo) CreateVersion(ctx context.Context, projectID, applica
 	}
 	if !isNumericRowID(applicationID) {
 		return applications.Version{}, apierr.NotFound("application not found")
+	}
+	if err := refuseSystemApplication(ctx, r.pool, s, applicationID); err != nil {
+		return applications.Version{}, err
 	}
 	if err := rejectDerivedConfig(v.Config); err != nil {
 		return applications.Version{}, err
@@ -1367,6 +1390,9 @@ func (r *ApplicationsRepo) updateVersion(ctx context.Context, q relationReader, 
 	}
 	if !isNumericRowID(applicationID) || !isNumericRowID(versionID) {
 		return applications.Version{}, apierr.NotFound("version not found")
+	}
+	if err := refuseSystemApplication(ctx, q, s, applicationID); err != nil {
+		return applications.Version{}, versionRefusal(err)
 	}
 	if err := rejectDerivedConfig(v.Config); err != nil {
 		return applications.Version{}, err
@@ -2060,4 +2086,38 @@ func surfaceCardPersona(meta map[string]any, personaRole, avatarPack string) {
 	if err := json.Unmarshal([]byte(avatarPack), &pack); err == nil && len(pack) > 0 {
 		meta["avatar_pack"] = pack
 	}
+}
+
+// systemApplicationSQL is true for an application the platform owns: one whose
+// meta carries a `system` key. Only the platform writes that key (the
+// evaluation code scorer, issue 4128); the update routes write name,
+// description and icon alone.
+func systemApplicationSQL(alias string) string {
+	return "COALESCE(" + alias + ".meta ->> 'system', '') <> ''"
+}
+
+// refuseSystemApplication answers "not found" for a system application, so
+// that no route reads, edits, versions or deletes it: it is the platform's, not
+// the project's. An id that is not an application is left to the caller.
+func refuseSystemApplication(ctx context.Context, q querier, schema, applicationID string) error {
+	var system bool
+	err := q.QueryRow(ctx, fmt.Sprintf(
+		`SELECT EXISTS (SELECT 1 FROM %[1]s.applications a WHERE a.id = $1 AND %[2]s)`,
+		schema, systemApplicationSQL("a")), applicationID).Scan(&system)
+	if err != nil {
+		return fmt.Errorf("applications: system check: %w", err)
+	}
+	if system {
+		return apierr.NotFound("application not found")
+	}
+	return nil
+}
+
+// versionRefusal words the system-application refusal of a version route as
+// the version's own 404, and leaves any other error as it is.
+func versionRefusal(err error) error {
+	if apiErr := (*apierr.APIError)(nil); errors.As(err, &apiErr) && apiErr.Status == http.StatusNotFound {
+		return apierr.NotFound("version not found")
+	}
+	return err
 }

@@ -116,6 +116,10 @@ func (c *CodeRunner) ExecuteCode(ctx context.Context, request evaluation.CodeReq
 		TimeLimit:     request.TimeLimit,
 	})
 	execution := evaluation.CodeExecution{ExecutionID: result.ExecutionID}
+	// The validation's transcript is not kept: its outcome is on the result
+	// the orchestrator stores, and a run of many cases must not leave a
+	// conversation for each. Done whatever the outcome (a cancel included).
+	c.runner.forget(ctx, project, result.ConversationUUID)
 	if err != nil {
 		return execution, err
 	}

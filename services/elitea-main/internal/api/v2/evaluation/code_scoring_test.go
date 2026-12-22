@@ -515,15 +515,21 @@ func TestCodeValidationsAreBoundedInFlight(t *testing.T) {
 	orchestrator := NewOrchestrator(newFakeRunRepo(), nil, nil, quietLogger()).WithCodeExecutor(code, 2, time.Minute)
 	dimension := scale100()
 	var group sync.WaitGroup
+	var failures atomic.Int32
 	for i := 0; i < 12; i++ {
 		group.Add(1)
 		go func() {
 			defer group.Done()
-			orchestrator.runCode(context.Background(), RunRef{ProjectID: "1", RunID: "1"}, "7",
-				DatasetCase{ID: "11", Input: "q"}, SnapshotBinding{DimensionID: "8", Engine: EngineCode}, dimension, "answer")
+			if _, _, err := orchestrator.runCode(context.Background(), RunRef{ProjectID: "1", RunID: "1"}, "7",
+				DatasetCase{ID: "11", Input: "q"}, SnapshotBinding{DimensionID: "8", Engine: EngineCode}, dimension, "answer"); err != nil {
+				failures.Add(1)
+			}
 		}()
 	}
 	group.Wait()
+	if failures.Load() != 0 {
+		t.Fatalf("%d validations returned an error, want none", failures.Load())
+	}
 	if peak.Load() > 2 {
 		t.Fatalf("%d validations were in the sandbox at once, want at most 2", peak.Load())
 	}

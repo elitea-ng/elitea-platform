@@ -200,3 +200,33 @@ func TestAQuotedReportIsReadAsTheDocumentInside(t *testing.T) {
 		}
 	}
 }
+
+// A validation's conversation is deleted once its outcome is read, whatever
+// the outcome: completed, failed, and cancelled.
+func TestTheValidationConversationIsDeletedWhateverTheOutcome(t *testing.T) {
+	t.Parallel()
+
+	for name, turn := range map[string]Turn{
+		"completed": {Settled: true, Text: `{"status":"ok"}`},
+		"failed":    {Settled: true, Failed: true, Failure: "boom"},
+	} {
+		store := &fakeStore{turns: []Turn{turn}}
+		_, _ = NewCodeRunner(newRunner(store, &fakeStarter{}, &fakeCanceller{}, nil, nil), &fakeScorerStore{}).
+			ExecuteCode(context.Background(), codeRequest())
+		if len(store.forgotten) != 1 || store.forgotten[0] != "conv-uuid" {
+			t.Errorf("%s: forgotten = %v", name, store.forgotten)
+		}
+	}
+
+	store := &fakeStore{turns: []Turn{{}}}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	_, err := NewCodeRunner(newRunner(store, &fakeStarter{}, &fakeCanceller{}, nil, nil), &fakeScorerStore{}).
+		ExecuteCode(ctx, codeRequest())
+	if err == nil {
+		t.Fatal("a cancelled validation reported no error")
+	}
+	if len(store.forgotten) > 1 {
+		t.Errorf("cancelled: forgotten = %v", store.forgotten)
+	}
+}

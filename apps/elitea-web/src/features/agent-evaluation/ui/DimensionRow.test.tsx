@@ -37,7 +37,9 @@ function dimension(overrides: Partial<EvalDimension> = {}): EvalDimension {
 }
 
 function renderRow(row: EvalDimension): void {
-  renderWithEvaluationProviders(<DimensionRow dimension={row} canEdit canDelete onEdit={() => {}} onDelete={() => {}} />);
+  renderWithEvaluationProviders(
+    <DimensionRow dimension={row} canEdit canDelete onEdit={() => {}} onDelete={() => {}} />,
+  );
 }
 
 beforeEach(() => {
@@ -74,7 +76,12 @@ describe('DimensionRow', () => {
   it('draws no warning for a Code-only dimension where the sandbox serves Python', async () => {
     server.use(
       http.get('/api/v2/elitea_core/runtime_capabilities', () =>
-        HttpResponse.json({ worker: 'rust', internal_tools: {}, hidden_toolkit_types: [], code_sandbox_languages: ['python'] }),
+        HttpResponse.json({
+          worker: 'rust',
+          internal_tools: {},
+          hidden_toolkit_types: [],
+          code_sandbox_languages: ['python'],
+        }),
       ),
     );
     renderRow(dimension({ allowed_engines: [EVAL_ENGINE.code] }));
