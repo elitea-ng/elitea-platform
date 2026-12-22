@@ -72,7 +72,7 @@ import { reduceDelegationFrame } from './chatStreamDelegationFrames';
 import { reduceSubAgentFrame, settleSubAgents } from './chatStreamSubAgentFrames';
 import { isRootAnswerFrame, reduceFinalResultFrame } from './chatStreamFinalResult';
 
-import { participantApplicationId } from './answerAuthor';
+import { participantAuthorFields, type ParticipantAuthorFields } from './answerAuthor';
 import type { ChatMessage } from './convertMessagesToChatHistory';
 import { SocketMessageType, type ChatStreamFrame } from './chatStreamFrame';
 
@@ -145,7 +145,7 @@ export function applyChatStreamFrame(
 /**
  * Client contract 1.38: the stream names the participant that answers (the
  * run's, on every frame of its tree), so a live answer knows whose avatar it
- * shows before the reload does.
+ * and name it shows before the reload does.
  */
 function withAnswerParticipant(history: readonly ChatMessage[], frame: ChatStreamFrame, context: ChatStreamContext): readonly ChatMessage[] {
   const id = frame.participant_id;
@@ -153,13 +153,22 @@ function withAnswerParticipant(history: readonly ChatMessage[], frame: ChatStrea
   const target = findTarget(history, frame);
   const message = history[target];
   if (!message || message.role === 'user') return history;
-  // The agent behind the participant keys its memory (ADR-0050 1b): a live
-  // "remembered" chip needs it before the reload brings it. Looked up on
-  // every frame, so a participants list that arrives after the first frame
-  // still stamps it.
-  const applicationId = participantApplicationId(context.participants ?? [], id);
-  if (message.authorParticipantId === id && (applicationId === undefined || message.authorApplicationId === applicationId)) return history;
-  return replaceAt(history, target, { authorParticipantId: id, ...(applicationId !== undefined ? { authorApplicationId: applicationId } : {}) });
+  // The author's name, avatar and memory key (ADR-0050 1b), before the reload
+  // brings them. Looked up on every frame, so a participants list that arrives
+  // after the first frame still stamps them.
+  const fields = participantAuthorFields(context.participants ?? [], id);
+  if (fields === undefined) return history;
+  if (message.authorParticipantId === id
+    && (fields.authorName === undefined || message.authorName === fields.authorName)
+    && (fields.authorApplicationId === undefined || message.authorApplicationId === fields.authorApplicationId)) return history;
+  return replaceAuthor(history, target, message, fields);
+}
+
+/** `message` with the author fields of `fields`; another participant's fields do not stay behind. */
+function replaceAuthor(history: readonly ChatMessage[], target: number, message: ChatMessage, fields: ParticipantAuthorFields): readonly ChatMessage[] {
+  if (message.authorParticipantId === undefined || message.authorParticipantId === fields.authorParticipantId) return replaceAt(history, target, fields);
+  const { authorName: _name, authorRole: _role, authorIconUrl: _icon, authorAvatarPack: _pack, authorApplicationId: _application, ...rest } = message;
+  return history.map((entry, position) => (position === target ? { ...rest, ...fields } : entry));
 }
 
 function settleTerminal(next: readonly ChatMessage[], frame: ChatStreamFrame): readonly ChatMessage[] {

@@ -83,6 +83,51 @@ export function participantApplicationId(participants: readonly MessageParticipa
   return row?.entity_name === 'application' ? participantIdOf(row.entity_meta?.id) : undefined;
 }
 
+/** The author fields of an answer, read from the roster row of the participant that answers. */
+export interface ParticipantAuthorFields {
+  readonly authorParticipantId: number;
+  readonly authorName?: string;
+  readonly authorRole?: string;
+  readonly authorIconUrl?: string;
+  readonly authorAvatarPack?: AvatarPack;
+  readonly authorApplicationId?: number;
+}
+
+/**
+ * The author fields of a LIVE answer, before the reload brings the stored
+ * ones (issue 3931). Without them the caption falls back to the agent picked
+ * in the composer, so an answer of a mentioned agent carried another agent's
+ * name. Only an agent or a pipeline is named here: a model answer keeps the
+ * conversation's own caption. `undefined` for an id that names nobody.
+ */
+export function participantAuthorFields(participants: readonly MessageParticipantWire[], participantId: unknown): ParticipantAuthorFields | undefined {
+  const authorParticipantId = participantIdOf(participantId);
+  if (authorParticipantId === undefined) return undefined;
+  const row = participants.find((candidate) => participantIdOf(candidate.id) === authorParticipantId);
+  if (row?.entity_name !== 'application' && row?.entity_name !== 'pipeline') return { authorParticipantId };
+  const authorName = trimmed(participantDisplayName(row));
+  const applicationId = participantApplicationId(participants, authorParticipantId);
+  return {
+    authorParticipantId,
+    ...(authorName !== undefined ? { authorName } : {}),
+    ...personaFields(row),
+    ...(applicationId !== undefined ? { authorApplicationId: applicationId } : {}),
+  };
+}
+
+/** The persona role, icon and avatar pack of a participant. */
+function personaFields(author: MessageParticipantWire | undefined): Pick<ParticipantAuthorFields, 'authorRole' | 'authorIconUrl' | 'authorAvatarPack'> {
+  const authorRole = trimmed(author?.persona?.role);
+  const authorIconUrl = participantIconUrl(author);
+  // Contract 1.49 serves the pack as `avatar_pack_v1`; a 1.46 to 1.48 server sent it as `avatar_pack`.
+  const authorAvatarPack = avatarPackOf(author?.persona?.avatar_pack_v1 ?? author?.persona?.avatar_pack);
+  return {
+    ...(authorRole !== undefined ? { authorRole } : {}),
+    ...(authorIconUrl !== undefined ? { authorIconUrl } : {}),
+    ...(authorAvatarPack !== undefined ? { authorAvatarPack } : {}),
+  };
+}
+
 /** The author view of one answer row. */
 export function answerAuthor(group: MessageGroupWire, participants: readonly MessageParticipantWire[]): AnswerAuthor {
   const authorParticipantId = participantIdOf(group.author_participant_id);
@@ -101,19 +146,13 @@ export function answerAuthor(group: MessageGroupWire, participants: readonly Mes
     kindOfParticipant: (id) => participantKindOf(kinds.get(id)),
   });
   const personaName = trimmed(author?.persona?.display_name);
-  const authorRole = trimmed(author?.persona?.role);
-  const authorIconUrl = participantIconUrl(author);
-  // Contract 1.49 serves the pack as `avatar_pack_v1`; a 1.46 to 1.48 server sent it as `avatar_pack`.
-  const authorAvatarPack = avatarPackOf(author?.persona?.avatar_pack_v1 ?? author?.persona?.avatar_pack);
   const authorApplicationId = participantApplicationId(participants, authorParticipantId);
   const addresseeNames = addresseeNamesOf(group.addressed_to, participants);
   return {
     messageClass,
     ...(authorParticipantId !== undefined ? { authorParticipantId } : {}),
     ...(personaName !== undefined ? { personaName } : {}),
-    ...(authorRole !== undefined ? { authorRole } : {}),
-    ...(authorIconUrl !== undefined ? { authorIconUrl } : {}),
-    ...(authorAvatarPack !== undefined ? { authorAvatarPack } : {}),
+    ...personaFields(author),
     ...(authorApplicationId !== undefined ? { authorApplicationId } : {}),
     ...(addresseeNames.length > 0 ? { addresseeNames } : {}),
   };

@@ -5,6 +5,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { applyChatStreamFrame, type ChatStreamContext } from './chatStreamReducer';
+import { recordStreamFailure } from './chatStreamSettle';
 import type { ChatMessage } from './convertMessagesToChatHistory';
 
 const MESSAGE_ID = '63c6d989-2860-5d68-9e3e-3587c63350d3';
@@ -41,5 +42,36 @@ describe('the answer participant', () => {
     const late = applyChatStreamFrame(early, frame, { ...CONTEXT, participants });
     expect(late[0]).toEqual({ ...pending, authorParticipantId: 4, authorApplicationId: 41 });
     expect(applyChatStreamFrame(late, frame, { ...CONTEXT, participants })).toBe(late);
+  });
+
+  const TEAM = [
+    { id: 4, entity_name: 'application', entity_meta: { id: 41, name: 'Scout' } },
+    { id: 5, entity_name: 'application', entity_meta: { id: 42, name: 'Scribe' }, persona: { display_name: 'The Scribe', role: 'Writer' } },
+    { id: 6, entity_name: 'dummy', entity_meta: {} },
+  ] as unknown as ChatStreamContext['participants'];
+
+  it('names the agent that answers, not the one the composer has selected (issue 3931)', () => {
+    const next = applyChatStreamFrame([pending], { type: 'agent_llm_chunk', message_id: MESSAGE_ID, content: 'Hi', participant_id: 5 }, { ...CONTEXT, participantId: '4', participants: TEAM });
+    expect(next[0]).toMatchObject({ authorParticipantId: 5, authorName: 'The Scribe', authorRole: 'Writer', authorApplicationId: 42 });
+  });
+
+  it('names a new answer from the participant the turn went to, and the frame corrects it (issue 3931)', () => {
+    const context = { ...CONTEXT, participantId: '5', participants: TEAM };
+    const created = applyChatStreamFrame([], { type: 'agent_start', message_id: MESSAGE_ID }, context);
+    expect(created[0]).toMatchObject({ authorName: 'The Scribe' });
+    const corrected = applyChatStreamFrame(created, { type: 'agent_llm_chunk', message_id: MESSAGE_ID, content: 'Hi', participant_id: 4 }, context);
+    expect(corrected[0]).toMatchObject({ authorParticipantId: 4, authorName: 'Scout', authorApplicationId: 41 });
+    expect(corrected[0]).not.toHaveProperty('authorRole');
+  });
+
+  it('names a refused turn after the participant it went to (issue 3931)', () => {
+    const [refused] = recordStreamFailure([], 'refused', { ...CONTEXT, participantId: '5', participants: TEAM });
+    expect(refused?.authorName).toBe('The Scribe');
+  });
+
+  it('leaves a model answer to the caption of the conversation', () => {
+    const next = applyChatStreamFrame([pending], { type: 'agent_llm_chunk', message_id: MESSAGE_ID, content: 'Hi', participant_id: 6 }, { ...CONTEXT, participants: TEAM });
+    expect(next[0]?.authorParticipantId).toBe(6);
+    expect(next[0]).not.toHaveProperty('authorName');
   });
 });
