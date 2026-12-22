@@ -948,7 +948,7 @@ fn flatten_request(item: &Map<String, Value>, path: &str) -> Result<Value, Postm
                 .map(|value| {
                     json!({
                         "key": value.get("key").cloned().unwrap_or(Value::String(String::new())),
-                        "value": "<redacted>",
+                        "value": redacted(value.get("value").unwrap_or(&Value::Null)),
                         "disabled": value.get("disabled").cloned().unwrap_or(Value::Bool(false))
                     })
                 })
@@ -1050,113 +1050,120 @@ fn redacted(value: &Value) -> Value {
 }
 
 fn redact_variables(value: Option<&Value>) -> Value {
-    let Some(values) = value.and_then(Value::as_array) else {
-        return Value::Null;
-    };
-    Value::Array(
-        values
-            .iter()
-            .map(|value| {
-                let Some(object) = value.as_object() else {
-                    return Value::Null;
-                };
-                let mut shown = object.clone();
-                if let Some(value) = shown.get_mut("value") {
-                    *value = redacted(value);
-                }
-                Value::Object(shown)
-            })
-            .collect(),
-    )
+    redact_parameter_list(value).unwrap_or(Value::Null)
 }
 
 fn redact_headers(value: Option<&Value>) -> Value {
-    let Some(values) = value.and_then(Value::as_array) else {
-        return Value::Array(Vec::new());
-    };
-    Value::Array(
-        values
-            .iter()
-            .map(|value| {
-                let Some(object) = value.as_object() else {
-                    return Value::Null;
-                };
-                let mut shown = object.clone();
-                if let Some(value) = shown.get_mut("value") {
-                    *value = redacted(value);
+    redact_parameter_list(value).unwrap_or_else(|| Value::Array(Vec::new()))
+}
+
+fn redact_parameter_list(value: Option<&Value>) -> Option<Value> {
+    let mut shown = value.filter(|value| value.is_array())?.clone();
+    redact_parameters(&mut shown);
+    Some(shown)
+}
+
+/// Headers, variables, query parameters and the like, in each form Postman
+/// stores them: a list of parameters, one parameter, a map from name to value,
+/// or one text. The names stay, the values do not.
+fn redact_parameters(value: &mut Value) {
+    match value {
+        Value::Array(values) => {
+            for child in values {
+                match child {
+                    Value::Object(parameter) => redact_parameter(parameter),
+                    other => *other = redacted(other),
                 }
-                Value::Object(shown)
-            })
-            .collect(),
-    )
+            }
+        }
+        Value::Object(parameter) if parameter.contains_key("key") => redact_parameter(parameter),
+        Value::Object(map) => {
+            for child in map.values_mut() {
+                *child = redacted(child);
+            }
+        }
+        other => *other = redacted(other),
+    }
+}
+
+/// Only fields known to describe the parameter stay readable.
+fn redact_parameter(parameter: &mut Map<String, Value>) {
+    for (field, child) in parameter.iter_mut() {
+        if !matches!(
+            field.as_str(),
+            "key"
+                | "name"
+                | "id"
+                | "uid"
+                | "type"
+                | "description"
+                | "enabled"
+                | "disabled"
+                | "system"
+        ) {
+            *child = redacted(child);
+        }
+    }
 }
 
 fn redact_sensitive_fields(mut value: Value) -> Value {
-    redact_request_node(&mut value, RedactionContext::Ordinary);
+    // The answer's own envelope; `data` further down is a request body.
+    match value.get_mut("data") {
+        Some(data @ Value::Object(_)) => {
+            let mut inner = data.take();
+            redact_request_node(&mut inner);
+            redact_request_node(&mut value);
+            value["data"] = inner;
+        }
+        _ => redact_request_node(&mut value),
+    }
     value
 }
 
-#[derive(Clone, Copy)]
-enum RedactionContext {
-    Ordinary,
-    Header,
-    Variable,
-}
-
-fn redact_request_node(value: &mut Value, context: RedactionContext) {
+/// Redacts a request, its saved responses and everything below them. Postman
+/// answers with the field names of the collection format or with those of its
+/// older request format, and both follow the same rule.
+fn redact_request_node(value: &mut Value) {
     match value {
         Value::Object(object) => {
-            for (key, child) in object.iter_mut() {
-                let lower = key.to_ascii_lowercase();
-                if matches!(
-                    lower.as_str(),
-                    "auth"
-                        | "authorization"
-                        | "body"
-                        | "raw"
-                        | "script"
-                        | "event"
-                        | "events"
-                        | "tests"
-                        | "prerequestscript"
-                ) {
-                    *child = redacted(child);
-                    continue;
-                }
-                if lower == "url" || lower == "request_url" {
-                    if let Some(raw) = child
-                        .as_str()
-                        .or_else(|| child.get("raw").and_then(Value::as_str))
-                    {
-                        *child = Value::String(
-                            sanitize_url(raw).unwrap_or_else(|_| "<invalid-url>".to_owned()),
-                        );
-                    }
-                    continue;
-                }
-                let next = match lower.as_str() {
-                    "header" | "headers" => RedactionContext::Header,
-                    "variable" | "variables" | "query" => RedactionContext::Variable,
-                    _ => context,
-                };
-                if lower == "value"
-                    && matches!(
-                        context,
-                        RedactionContext::Header | RedactionContext::Variable
-                    )
-                {
-                    *child = redacted(child);
-                } else {
-                    redact_request_node(child, next);
-                }
+            for (field, child) in object.iter_mut() {
+                redact_request_field(&field.to_ascii_lowercase(), child);
             }
         }
         Value::Array(values) => {
             for child in values {
-                redact_request_node(child, context);
+                redact_request_node(child);
             }
         }
         Value::Null | Value::Bool(_) | Value::Number(_) | Value::String(_) => {}
+    }
+}
+
+fn redact_request_field(field: &str, child: &mut Value) {
+    match field {
+        "auth" | "authorization" | "currenthelper" | "helperattributes" | "body" | "data"
+        | "raw" | "rawmodedata" | "graphqlmodedata" | "text" | "stream" | "requestobject"
+        | "script" | "event" | "events" | "tests" | "prerequestscript" => {
+            *child = redacted(child);
+        }
+        "header" | "headers" | "headerdata" | "variable" | "variables" | "pathvariables"
+        | "pathvariabledata" | "query" | "queryparams" | "values" | "urlencoded" | "formdata"
+        | "cookie" | "cookies" => redact_parameters(child),
+        "url" | "request_url" => {
+            let raw = child
+                .as_str()
+                .or_else(|| child.get("raw").and_then(Value::as_str))
+                .filter(|raw| !raw.is_empty());
+            *child = match raw {
+                Some(raw) => {
+                    Value::String(sanitize_url(raw).unwrap_or_else(|_| "<invalid-url>".to_owned()))
+                }
+                None => redacted(child),
+            };
+        }
+        // Saved responses: objects are read like a request.
+        "response" | "responses" if child.is_string() => *child = redacted(child),
+        _ => redact_request_node(child),
     }
 }
 

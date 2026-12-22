@@ -682,6 +682,71 @@ fn direct_request_redaction_is_context_aware_and_url_safe() {
     assert!(rendered.contains("token=<redacted>"));
 }
 
+/// Every form in which Postman answers with a request follows one rule: the
+/// names stay, the values are hidden, and an empty value stays empty.
+#[test]
+fn postman_reads_redact_every_request_form_in_the_same_way() {
+    let projected = test_redact_request(json!({
+        "meta": {"model": "request", "action": "find"},
+        "data": {
+            "id": "request-1",
+            "name": "Get user",
+            "method": "POST",
+            "url": "https://service.example.test/users?view=hidden-1",
+            "headers": "X-Key: hidden-2\n",
+            "headerData": [{"key": "X-Key", "value": "hidden-3", "description": "A key", "enabled": true}],
+            "queryParams": [{"key": "view", "value": "hidden-4"}, {"key": "page", "value": ""}],
+            "pathVariables": {"user": "hidden-5"},
+            "pathVariableData": [{"key": "user", "value": "hidden-6"}],
+            "currentHelper": "hidden-7",
+            "helperAttributes": {"token": "hidden-8"},
+            "auth": {"type": "bearer", "bearer": [{"key": "token", "value": "hidden-9"}]},
+            "dataMode": "raw",
+            "data": [{"key": "password", "value": "hidden-10"}],
+            "rawModeData": "hidden-11",
+            "graphqlModeData": {"query": "hidden-12"},
+            "variables": [{"key": "a", "value": "hidden-13", "currentValue": "hidden-14"}],
+            "values": [{"key": "b", "value": "hidden-15", "type": "secret"}],
+            "events": [{"listen": "test", "script": {"exec": ["hidden-16"]}}],
+            "preRequestScript": null,
+            "responses": [{
+                "name": "Found",
+                "text": "hidden-17",
+                "headers": [{"key": "Set-Cookie", "value": "hidden-18"}],
+                "cookies": [{"name": "session", "value": "hidden-19"}],
+                "requestObject": "{\"rawModeData\":\"hidden-20\"}"
+            }],
+            "response": [{
+                "name": "Example",
+                "code": 200,
+                "originalRequest": {
+                    "header": "X-Key: hidden-21",
+                    "url": {"host": ["service"], "query": [{"key": "q", "value": "hidden-22"}]},
+                    "body": {"mode": "raw", "raw": "hidden-23"}
+                },
+                "cookie": [{"name": "session", "value": "hidden-24"}],
+                "body": "hidden-25"
+            }]
+        }
+    }));
+    let rendered = projected.to_string();
+    assert!(!rendered.contains("hidden"), "{rendered}");
+    let request = &projected["data"];
+    assert_eq!(request["name"], "Get user");
+    assert_eq!(request["method"], "POST");
+    assert_eq!(request["dataMode"], "raw");
+    assert_eq!(request["headers"], "<redacted>");
+    assert_eq!(
+        request["headerData"][0],
+        json!({"key": "X-Key", "value": "<redacted>", "description": "A key", "enabled": true})
+    );
+    assert_eq!(request["queryParams"][1]["value"], "");
+    assert_eq!(request["pathVariables"], json!({"user": "<redacted>"}));
+    assert_eq!(request["preRequestScript"], Value::Null);
+    assert_eq!(request["responses"][0]["cookies"][0]["name"], "session");
+    assert_eq!(request["response"][0]["code"], 200);
+}
+
 #[test]
 fn management_requests_use_encoded_components_fixed_authority_and_api_key() {
     let cases = [
