@@ -5,8 +5,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/url"
 	"os"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -47,10 +49,37 @@ type Client struct {
 	// native_client_policy section, never lower it: the effective minimum is
 	// the higher of the two (internal/application/nativepolicy).
 	MinClientVersion string `json:"min_client_version"`
+	// Kind is KindApp or KindMCP, "" read as KindApp (EffectiveKind). It is
+	// fixed when the client is created. The administration API does not
+	// answer it yet: the field joins the contract with the registry editor
+	// (ADR-0064 M0.4).
+	Kind string `json:"-"`
+	// MetadataDocumentURL is the client ID metadata document of an `mcp`
+	// client, "" for none.
+	MetadataDocumentURL string `json:"-"`
 	// Source is SourceFile or SourceDB.
 	Source string `json:"source"`
 	// OverriddenFile is true on a DB row that shadows a file entry.
 	OverriddenFile bool `json:"overridden_file"`
+}
+
+// The kinds of a registered client (ADR-0064 Amendment 1).
+const (
+	// KindApp is a native application (desktop, mobile, Pi). Its sessions
+	// open the application API and carry no audience.
+	KindApp = "app"
+	// KindMCP is an agent client of an MCP endpoint of this deployment. Its
+	// sessions name one audience and open nothing else.
+	KindMCP = "mcp"
+)
+
+// EffectiveKind is the client's kind: KindApp for a definition that names
+// none, which is every definition older than the field.
+func (c Client) EffectiveKind() string {
+	if c.Kind == "" {
+		return KindApp
+	}
+	return c.Kind
 }
 
 // ClientValidationError lists every reason a client definition was refused,
@@ -79,6 +108,17 @@ func ValidateClient(client Client) error {
 		reasons["client_id"] = "3 to 64 characters: lower-case letters, digits, '.', '_' or '-', " +
 			"starting with a letter or digit"
 	}
+	kind := client.EffectiveKind()
+	if kind != KindApp && kind != KindMCP {
+		reasons["kind"] = "app or mcp"
+	}
+	if client.MetadataDocumentURL != "" {
+		if kind != KindMCP {
+			reasons["metadata_document_url"] = "only an mcp client has a metadata document"
+		} else if reason := metadataDocumentURLReason(client.MetadataDocumentURL); reason != "" {
+			reasons["metadata_document_url"] = reason
+		}
+	}
 	name := strings.TrimSpace(client.DisplayName)
 	if name == "" || utf8.RuneCountInString(name) > 64 || len(name) > 256 ||
 		strings.ContainsFunc(name, func(r rune) bool { return r < 0x20 || r == 0x7f }) {
@@ -93,7 +133,7 @@ func ValidateClient(client Client) error {
 		seen := map[string]bool{}
 		for index, uri := range client.RedirectURIs {
 			key := fmt.Sprintf("redirect_uris[%d]", index)
-			if _, err := ValidateRedirectURI(uri); err != nil {
+			if _, err := ValidateRedirectURIFor(kind, uri); err != nil {
 				reasons[key] = RedirectReason(err)
 				continue
 			}
@@ -112,6 +152,27 @@ func ValidateClient(client Client) error {
 	return nil
 }
 
+// maxMetadataDocumentURLBytes bounds a metadata document URL.
+const maxMetadataDocumentURLBytes = 512
+
+// metadataDocumentURLReason says why a URL cannot name a client ID metadata
+// document, or "". The URL is matched byte for byte, so only one spelling is
+// admitted: https, a lower-case host, a path, and no user, query or fragment.
+func metadataDocumentURLReason(raw string) string {
+	const want = "an https URL with a host and a path, at most 512 bytes, without a user, a query or a fragment"
+	if len(raw) > maxMetadataDocumentURLBytes || strings.ContainsAny(raw, "?#\\") ||
+		strings.ContainsFunc(raw, func(r rune) bool { return r <= 0x20 || r >= 0x7f }) {
+		return want
+	}
+	parsed, err := url.Parse(raw)
+	if err != nil || parsed.Scheme != "https" || !strings.HasPrefix(raw, "https://") || parsed.User != nil ||
+		parsed.Hostname() == "" || parsed.Host != strings.ToLower(parsed.Host) || !strings.HasPrefix(parsed.Path, "/") ||
+		slices.Contains(strings.Split(parsed.Path, "/"), "..") {
+		return want
+	}
+	return ""
+}
+
 type fileClient struct {
 	ClientID     string   `yaml:"client_id"`
 	DisplayName  string   `yaml:"display_name"`
@@ -119,6 +180,10 @@ type fileClient struct {
 	Enabled      *bool    `yaml:"enabled"`
 	// MinClientVersion is optional (ADR-0025 WP4).
 	MinClientVersion string `yaml:"min_client_version"`
+	// Kind is optional: app (the default) or mcp.
+	Kind string `yaml:"kind"`
+	// MetadataDocumentURL is optional, for an mcp client only.
+	MetadataDocumentURL string `yaml:"metadata_document_url"`
 }
 
 // ParseClientsFile parses the file layer. JSON is valid YAML, so one decoder
@@ -135,7 +200,7 @@ func ParseClientsFile(content []byte) ([]Client, error) {
 		return nil, fmt.Errorf("parse native clients file: %w", err)
 	}
 	clients := make([]Client, 0, len(entries))
-	seen := map[string]bool{}
+	seen, documents := map[string]bool{}, map[string]bool{}
 	for index, entry := range entries {
 		client := Client{
 			ClientID:         entry.ClientID,
@@ -143,8 +208,12 @@ func ParseClientsFile(content []byte) ([]Client, error) {
 			RedirectURIs:     entry.RedirectURIs,
 			Enabled:          entry.Enabled == nil || *entry.Enabled,
 			MinClientVersion: strings.TrimSpace(entry.MinClientVersion),
-			Source:           SourceFile,
+			Kind:             entry.Kind,
+
+			MetadataDocumentURL: entry.MetadataDocumentURL,
+			Source:              SourceFile,
 		}
+		client.Kind = client.EffectiveKind()
 		if err := ValidateClient(client); err != nil {
 			return nil, fmt.Errorf("native clients file entry %d: %w", index, err)
 		}
@@ -152,6 +221,12 @@ func ParseClientsFile(content []byte) ([]Client, error) {
 			return nil, fmt.Errorf("native clients file: client_id %q appears twice", client.ClientID)
 		}
 		seen[client.ClientID] = true
+		if url := client.MetadataDocumentURL; url != "" {
+			if documents[url] {
+				return nil, fmt.Errorf("native clients file: metadata_document_url of %q appears twice", client.ClientID)
+			}
+			documents[url] = true
+		}
 		clients = append(clients, client)
 	}
 	return clients, nil
@@ -228,7 +303,8 @@ func (r *Registry) load(ctx context.Context) ([]Client, error) {
 	}
 	if r.pool != nil {
 		rows, err := r.pool.Query(ctx, `
-			SELECT client_id, display_name, redirect_uris, enabled, min_client_version
+			SELECT client_id, display_name, redirect_uris, enabled, min_client_version,
+			       kind, COALESCE(metadata_document_url, '')
 			FROM elitea_auth.native_clients`)
 		if err != nil {
 			return nil, fmt.Errorf("nativeauth: read native clients: %w", err)
@@ -237,7 +313,7 @@ func (r *Registry) load(ctx context.Context) ([]Client, error) {
 		for rows.Next() {
 			var client Client
 			if err := rows.Scan(&client.ClientID, &client.DisplayName, &client.RedirectURIs, &client.Enabled,
-				&client.MinClientVersion); err != nil {
+				&client.MinClientVersion, &client.Kind, &client.MetadataDocumentURL); err != nil {
 				return nil, fmt.Errorf("nativeauth: scan native client: %w", err)
 			}
 			client.Source = SourceDB
@@ -274,15 +350,21 @@ func (r *Registry) Lookup(ctx context.Context, clientID string) (Client, bool, e
 // The file layer is fixed for the process; the code exchange uses it inside
 // its transaction when the DB layer has no row for the client.
 func (r *Registry) FileActive(clientID string) bool {
+	client, ok := r.FileClient(clientID)
+	return ok && client.Enabled
+}
+
+// FileClient is the FILE layer's entry of clientID.
+func (r *Registry) FileClient(clientID string) (Client, bool) {
 	if r == nil {
-		return false
+		return Client{}, false
 	}
 	for _, client := range r.file {
 		if client.ClientID == clientID {
-			return client.Enabled
+			return cloneClients([]Client{client})[0], true
 		}
 	}
-	return false
+	return Client{}, false
 }
 
 // Active reports whether clientID is registered and enabled.
@@ -302,15 +384,17 @@ func (r *Registry) Registered(ctx context.Context) (bool, error) {
 	return len(clients) > 0, err
 }
 
-// AnyEnabled reports whether at least one client is enabled: what discovery's
-// `native_auth` (null or the endpoints) turns on.
+// AnyEnabled reports whether at least one APP client is enabled: what
+// discovery's `native_auth` (null or the endpoints) turns on. An `mcp` client
+// is not counted: registering one must not tell the apps that native sign-in
+// exists (ADR-0064 decision 4).
 func (r *Registry) AnyEnabled(ctx context.Context) (bool, error) {
 	clients, err := r.Clients(ctx)
 	if err != nil {
 		return false, err
 	}
 	for _, client := range clients {
-		if client.Enabled {
+		if client.Enabled && client.EffectiveKind() == KindApp {
 			return true, nil
 		}
 	}

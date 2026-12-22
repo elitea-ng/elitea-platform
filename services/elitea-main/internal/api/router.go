@@ -2069,14 +2069,14 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 		permissionResolver = override
 	}
 
-	r.Use(cors.Handler(cors.Options{
+	r.Use(exceptAdminMCP(cors.Handler(cors.Options{
 		AllowedOrigins:   []string{"*"},
 		AllowedMethods:   []string{"GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"},
 		AllowedHeaders:   []string{"*"},
 		ExposedHeaders:   []string{"Content-Length", "X-Elitea-Support-Ref"},
 		AllowCredentials: false,
 		MaxAge:           300,
-	}))
+	})))
 	r.Use(apimw.RequestID)
 	// The support reference a person quotes (FU-299): generated here, never
 	// taken from the client's X-Request-Id.
@@ -2567,6 +2567,9 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 		// run token, in the project the route names only (#1461).
 		RunTokenAuthenticate: apimw.Auth(withRunTokens(runTokenScope(cfg.RunTokens, runtoken.AudienceArtifacts, artifactRouteProject))),
 	})
+	if cfg.NativeClients != nil && cfg.NativeStore != nil {
+		mountAdminMCP(r, cfg, auditRecorder, clientVersionGate)
+	}
 	// Construct these collaborators before either route family is mounted.
 	// The REST toolkit surface, the internal MCP toolkit builder and the MCP
 	// admin/runtime paths must all read the same durable catalogue.

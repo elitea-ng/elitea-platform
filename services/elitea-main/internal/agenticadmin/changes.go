@@ -13,6 +13,8 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/jackc/pgx/v5"
+
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/platformconfig"
 )
 
@@ -170,10 +172,47 @@ func NarrowingOfSave(prior platformconfig.Values, saved map[string]any) Narrowin
 // whether or not a hook ran.
 type Hook func(ctx context.Context, n Narrowing) error
 
+// EnableHook runs inside the transaction of a save that turns the surface on,
+// before anything is stored. Its error refuses the save, so the surface stays
+// off.
+type EnableHook func(ctx context.Context, tx pgx.Tx) error
+
 var (
-	hooksMu sync.Mutex
-	hooks   []Hook
+	hooksMu     sync.Mutex
+	hooks       []Hook
+	enableHooks []EnableHook
 )
+
+// TurnsOn reports whether a save of saved over prior turns the surface on,
+// without the boot flag.
+func TurnsOn(prior platformconfig.Values, saved map[string]any) bool {
+	return !Stored(prior).Effective(false).Enabled && Stored(Merge(prior, saved)).Effective(false).Enabled
+}
+
+// BeforeEnabled subscribes fn to the switch-on. A Hook is a cleanup that can
+// fail after the switch-off has committed; this is where what it left behind
+// is removed, before it could work again.
+func BeforeEnabled(fn EnableHook) {
+	if fn == nil {
+		return
+	}
+	hooksMu.Lock()
+	defer hooksMu.Unlock()
+	enableHooks = append(enableHooks, fn)
+}
+
+// RunBeforeEnabled runs the EnableHooks. The first error stops it.
+func RunBeforeEnabled(ctx context.Context, tx pgx.Tx) error {
+	hooksMu.Lock()
+	list := append([]EnableHook(nil), enableHooks...)
+	hooksMu.Unlock()
+	for _, hook := range list {
+		if err := hook(ctx, tx); err != nil {
+			return fmt.Errorf("prepare the switch-on: %w", err)
+		}
+	}
+	return nil
+}
 
 // OnNarrowed subscribes fn. It runs after the save commits.
 func OnNarrowed(fn Hook) {
@@ -189,7 +228,7 @@ func OnNarrowed(fn Hook) {
 func ResetHooks() {
 	hooksMu.Lock()
 	defer hooksMu.Unlock()
-	hooks = nil
+	hooks, enableHooks = nil, nil
 }
 
 // NotifyNarrowed runs every subscriber for a save that switched a kill switch

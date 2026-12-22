@@ -6,10 +6,12 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"slices"
 	"strings"
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/faults"
 	v2discovery "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/discovery"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/audit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
@@ -89,8 +91,29 @@ func (h *Handler) AdminSave(w http.ResponseWriter, r *http.Request) {
 	if body.MinClientVersion != nil {
 		client.MinClientVersion = strings.TrimSpace(*body.MinClientVersion)
 	}
+	current, registered, err := h.cfg.Registry.Lookup(r.Context(), clientID)
+	if err != nil {
+		h.adminUnavailable(w, r, err)
+		return
+	}
+	if registered && current.EffectiveKind() != domain.KindApp {
+		// This editor knows the apps only. It can switch an MCP client off,
+		// and nothing else: enabling or widening one takes the global
+		// administrator's permission, which this route does not require
+		// (ADR-0064 M0.4).
+		if !disablesOnly(body, current) {
+			writeAdminFault(w, r, http.StatusConflict, "client_kind_not_editable", faults.NativeAuthClientKindNotEditable)
+			return
+		}
+		client = current
+		client.Enabled = false
+	}
 	actor := callerID(r)
 	revoked, err := h.cfg.Store.UpsertClient(r.Context(), client, actor)
+	if errors.Is(err, domain.ErrClientKindFixed) {
+		writeAdminFault(w, r, http.StatusConflict, "client_kind_fixed", faults.NativeAuthClientKindFixed)
+		return
+	}
 	var invalid *domain.ClientValidationError
 	if errors.As(err, &invalid) {
 		writeJSON(w, http.StatusUnprocessableEntity, map[string]any{
@@ -111,6 +134,20 @@ func (h *Handler) AdminSave(w http.ResponseWriter, r *http.Request) {
 		Action: action, EntityType: "native_client", EntityName: clientID,
 	})
 	writeJSON(w, http.StatusOK, map[string]any{"client_id": clientID, "revoked_devices": revoked})
+}
+
+// disablesOnly reports a save that switches the client off and changes no other
+// field it names.
+func disablesOnly(body adminClientBody, current domain.Client) bool {
+	return body.Enabled != nil && !*body.Enabled &&
+		(body.DisplayName == nil || *body.DisplayName == current.DisplayName) &&
+		(body.RedirectURIs == nil || slices.Equal(body.RedirectURIs, current.RedirectURIs)) &&
+		(body.MinClientVersion == nil || strings.TrimSpace(*body.MinClientVersion) == current.MinClientVersion)
+}
+
+func writeAdminFault(w http.ResponseWriter, r *http.Request, status int, reason string, code faults.Code) {
+	slog.WarnContext(r.Context(), "native clients admin: the save was refused", "code", string(code))
+	writeJSON(w, status, map[string]string{"error": reason, "message": code.Sentence(), "code": string(code)})
 }
 
 // AdminDelete removes a DB-layer client and revokes its devices. A file entry

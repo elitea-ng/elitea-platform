@@ -25,6 +25,9 @@ const (
 	ReasonClientDisabled  = "client_disabled"
 	ReasonClientRemoved   = "client_removed"
 	ReasonExpired         = "expired"
+	// ReasonSettingOff: the server of the session's audience was switched
+	// off (`mcp` sessions only).
+	ReasonSettingOff = "setting_off"
 )
 
 // The platforms a client may claim.
@@ -58,6 +61,9 @@ var (
 	// database says INSIDE the exchange transaction (the registry cache may
 	// be stale on this replica).
 	ErrClientInactive = errors.New("nativeauth: client not registered or disabled")
+	// ErrClientKindFixed: a save would change the kind of a registered
+	// client.
+	ErrClientKindFixed = errors.New("nativeauth: the kind of a client cannot change")
 	// ErrUnavailable: the store did not answer.
 	ErrUnavailable = errors.New("nativeauth: store unavailable")
 )
@@ -107,6 +113,11 @@ type AuthorizationRequest struct {
 	DeviceName    string
 	Platform      string
 	ClientVersion string
+	// Resource and Scopes are the audience and the requested scopes of an
+	// `mcp` client's request, "" and nil for an `app`. The caller has checked
+	// both against the client's kind.
+	Resource string
+	Scopes   []string
 }
 
 // Authorization is one stored authorization request.
@@ -122,6 +133,9 @@ type Authorization struct {
 	Status         string
 	LoginRedirects int
 	ExpiresAt      time.Time
+	// Resource is the audience of an `mcp` request, "" for an `app`.
+	Resource string
+	Scopes   []string
 }
 
 // Expired reports whether the request outlived AuthorizationTTL.
@@ -152,15 +166,16 @@ func (s *Store) CreateAuthorizationBounded(ctx context.Context, request Authoriz
 	tag, err := s.pool.Exec(ctx, `
 		INSERT INTO elitea_auth.native_authorizations
 		    (handle_hash, binder_hash, client_id, redirect_uri, code_challenge, state,
-		     device_name, platform, client_version, created_at, expires_at)
+		     device_name, platform, client_version, created_at, expires_at, resource, scopes)
 		SELECT $1::text, $2::text, $3::text, $4::text, $5::text, $6::text,
-		       $7::text, $8::text, $9::text, $10::timestamptz, $11::timestamptz
+		       $7::text, $8::text, $9::text, $10::timestamptz, $11::timestamptz,
+		       NULLIF($13::text, ''), $14::text[]
 		WHERE $12::bigint <= 0
 		   OR (SELECT count(*) FROM elitea_auth.native_authorizations
 		        WHERE expires_at > $10::timestamptz AND status = 'pending') < $12::bigint`,
 		HashSecret(handle), HashSecret(binder), request.ClientID, request.RedirectURI,
 		request.CodeChallenge, request.State, request.DeviceName, request.Platform,
-		request.ClientVersion, now, now.Add(AuthorizationTTL), ceiling)
+		request.ClientVersion, now, now.Add(AuthorizationTTL), ceiling, request.Resource, scopesColumn(request.Scopes))
 	if err != nil {
 		return "", "", unavailable("insert authorization", err)
 	}
@@ -191,11 +206,11 @@ func (s *Store) AuthorizationByHandle(ctx context.Context, handle string) (Autho
 	var a Authorization
 	err := s.pool.QueryRow(ctx, `
 		SELECT id, binder_hash, client_id, redirect_uri, state, device_name, platform,
-		       client_version, status, login_redirects, expires_at
+		       client_version, status, login_redirects, expires_at, COALESCE(resource, ''), scopes
 		FROM elitea_auth.native_authorizations
 		WHERE handle_hash = $1`, HashSecret(handle)).Scan(
 		&a.ID, &a.BinderHash, &a.ClientID, &a.RedirectURI, &a.State, &a.DeviceName, &a.Platform,
-		&a.ClientVersion, &a.Status, &a.LoginRedirects, &a.ExpiresAt)
+		&a.ClientVersion, &a.Status, &a.LoginRedirects, &a.ExpiresAt, &a.Resource, &a.Scopes)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Authorization{}, ErrNotFound
 	}
@@ -292,6 +307,10 @@ type Grant struct {
 	// windows, linux, other): the token response's client telemetry entry
 	// follows it.
 	Platform string
+	// Resource and Scopes are the audience and the granted scopes of an
+	// `mcp` session, "" and nil for an `app`.
+	Resource string
+	Scopes   []string
 	// Redelivered is true when the grace window returned an existing pair.
 	Redelivered bool
 }
@@ -306,9 +325,14 @@ type ExchangeRequest struct {
 	// (Registry.FileActive). The file layer is fixed for the process, so it
 	// cannot be stale; it decides only when the DB layer has no row.
 	FileClientEnabled bool
+	// FileClientKind is the kind of that file entry, "" read as `app`.
+	FileClientKind string
+	// Resource is the `resource` the client sent, "" for none.
+	Resource string
 }
 
-// ReplayInfo describes the family a replayed code revoked, for the audit row.
+// ReplayInfo describes the family a replayed code revoked, or the sign-in the
+// admission to a resource refused, for the audit row.
 type ReplayInfo struct {
 	UserID     int64
 	ClientID   string
@@ -327,6 +351,11 @@ func (s *Store) ExchangeCode(ctx context.Context, request ExchangeRequest) (Gran
 		return Grant{}, nil, unavailable("begin exchange", err)
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
+	if request.Resource != "" {
+		if err := lockAudience(ctx, tx, false); err != nil {
+			return Grant{}, nil, unavailable("lock audience", err)
+		}
+	}
 
 	var (
 		id                                       int64
@@ -335,15 +364,18 @@ func (s *Store) ExchangeCode(ctx context.Context, request ExchangeRequest) (Gran
 		userID                                   *int64
 		codeExpires                              *time.Time
 		sessionID                                *string
+		resource                                 string
+		scopes                                   []string
 	)
 	err = tx.QueryRow(ctx, `
 		SELECT id, client_id, redirect_uri, code_challenge, status, device_name, platform,
-		       client_version, user_id, code_expires_at, session_id::text
+		       client_version, user_id, code_expires_at, session_id::text,
+		       COALESCE(resource, ''), scopes
 		FROM elitea_auth.native_authorizations
 		WHERE code_hash = $1
 		FOR UPDATE`, HashSecret(request.Code)).Scan(
 		&id, &clientID, &redirectURI, &challenge, &status, &deviceName, &platform,
-		&clientVersion, &userID, &codeExpires, &sessionID)
+		&clientVersion, &userID, &codeExpires, &sessionID, &resource, &scopes)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Grant{}, nil, ErrInvalidGrant
 	}
@@ -383,7 +415,7 @@ func (s *Store) ExchangeCode(ctx context.Context, request ExchangeRequest) (Gran
 	// when it committed. Re-check the client here, serialised against
 	// UpsertClient/DeleteClient by the client's advisory lock, so a family is
 	// either visible to the disable's revocation or never created.
-	active, err := clientActiveTx(ctx, tx, clientID, request.FileClientEnabled)
+	active, kind, err := clientStateTx(ctx, tx, clientID, request.FileClientEnabled, request.FileClientKind)
 	if err != nil {
 		return Grant{}, nil, unavailable("re-check native client", err)
 	}
@@ -391,9 +423,25 @@ func (s *Store) ExchangeCode(ctx context.Context, request ExchangeRequest) (Gran
 		return Grant{}, nil, ErrClientInactive
 	}
 
-	grant, err := s.createFamily(ctx, tx, *userID, clientID, deviceName, platform, clientVersion, now)
+	// The code is not consumed by a refusal below: the transaction rolls
+	// back, and the client can repeat the request until the code expires.
+	audience, err := s.audience(kind, resource, request.Resource, scopes)
 	if err != nil {
 		return Grant{}, nil, err
+	}
+
+	grant, err := s.createFamily(ctx, tx, newFamily{
+		userID: *userID, clientID: clientID, deviceName: deviceName, platform: platform,
+		clientVersion: clientVersion, audience: audience, scopes: scopes,
+	}, now)
+	if err != nil {
+		return Grant{}, nil, err
+	}
+	if audience != nil {
+		person := ResourcePerson{UserID: grant.UserID, Email: grant.UserEmail, At: now}
+		if err := s.cfg.admitResource(ctx, tx, *audience, person); err != nil {
+			return Grant{}, &ReplayInfo{UserID: grant.UserID, ClientID: clientID, DeviceName: deviceName}, err
+		}
 	}
 	if _, err := tx.Exec(ctx, `
 		UPDATE elitea_auth.native_authorizations
@@ -413,9 +461,60 @@ func pkceMatches(verifier, challenge string) bool {
 	return subtle.ConstantTimeCompare([]byte(computed), []byte(challenge)) == 1
 }
 
-func (s *Store) createFamily(
-	ctx context.Context, tx pgx.Tx, userID int64, clientID, deviceName, platform, clientVersion string, now time.Time,
-) (Grant, error) {
+// audience holds a grant to one audience rule: an `app` client names none and
+// approved none; an `mcp` client names exactly the one the person approved,
+// and this deployment serves it. nil is an `app` grant. An unknown kind has
+// no rule, so it is refused.
+func (s *Store) audience(kind, approved, presented string, scopes []string) (*Resource, error) {
+	switch kind {
+	case KindApp:
+		if approved != "" || presented != "" || len(scopes) > 0 {
+			return nil, ErrInvalidTarget
+		}
+		return nil, nil
+	case KindMCP:
+		resource, served := s.cfg.Resources.Lookup(presented)
+		if !served || approved != presented {
+			return nil, ErrInvalidTarget
+		}
+		return &resource, nil
+	}
+	return nil, ErrInvalidTarget
+}
+
+// scopesColumn is the NOT NULL form of a scope list.
+func scopesColumn(scopes []string) []string {
+	if scopes == nil {
+		return []string{}
+	}
+	return scopes
+}
+
+// newFamily is one device session to create.
+type newFamily struct {
+	userID                                        int64
+	clientID, deviceName, platform, clientVersion string
+	// audience is nil for an `app` session.
+	audience *Resource
+	scopes   []string
+}
+
+// lifetimes are the lifetimes of a session: the resource's own for an
+// audience, the deployment's configured ones for an `app`.
+func (s *Store) lifetimes(audience *Resource) ResourceLifetimes {
+	if audience != nil {
+		return audience.Lifetimes
+	}
+	return ResourceLifetimes{Access: s.cfg.AccessTokenTTL, Idle: s.cfg.RefreshIdleTTL, Session: s.cfg.SessionMaxLifetime}
+}
+
+func (s *Store) createFamily(ctx context.Context, tx pgx.Tx, family newFamily, now time.Time) (Grant, error) {
+	userID, clientID := family.userID, family.clientID
+	lifetimes := s.lifetimes(family.audience)
+	resource := ""
+	if family.audience != nil {
+		resource = family.audience.URI
+	}
 	var anchorID int64
 	var email string
 	err := tx.QueryRow(ctx, `
@@ -432,37 +531,40 @@ func (s *Store) createFamily(
 		return Grant{}, unavailable("insert device anchor", err)
 	}
 	var expiresAt *time.Time
-	if s.cfg.SessionMaxLifetime > 0 {
-		cap := now.Add(s.cfg.SessionMaxLifetime)
+	if lifetimes.Session > 0 {
+		cap := now.Add(lifetimes.Session)
 		expiresAt = &cap
 	}
 	var sessionID string
 	err = tx.QueryRow(ctx, `
 		INSERT INTO elitea_auth.native_sessions
 		    (user_id, token_id, client_id, device_name, platform, client_version,
-		     created_at, last_seen_at, last_refreshed_at, idle_timeout_seconds, expires_at)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $7, $7, $8, $9)
+		     created_at, last_seen_at, last_refreshed_at, idle_timeout_seconds, expires_at,
+		     resource, scopes)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $7, $7, $8, $9, NULLIF($10::text, ''), $11::text[])
 		RETURNING id::text`,
-		userID, anchorID, clientID, deviceName, platform, clientVersion, now,
-		int64(s.cfg.RefreshIdleTTL/time.Second), expiresAt).Scan(&sessionID)
+		userID, anchorID, clientID, family.deviceName, family.platform, family.clientVersion, now,
+		int64(lifetimes.Idle/time.Second), expiresAt, resource, scopesColumn(family.scopes)).Scan(&sessionID)
 	if err != nil {
 		return Grant{}, unavailable("insert device session", err)
 	}
-	pair, err := s.issuePair(ctx, tx, sessionID, 1, now)
+	pair, err := s.issuePair(ctx, tx, sessionID, 1, now, lifetimes.Access)
 	if err != nil {
 		return Grant{}, err
 	}
 	return Grant{
 		AccessToken:      pair.AccessToken,
 		RefreshToken:     pair.RefreshToken,
-		AccessExpiresIn:  s.cfg.AccessTokenTTL,
-		RefreshExpiresIn: s.refreshExpiresIn(s.cfg.RefreshIdleTTL, expiresAt, now),
+		AccessExpiresIn:  lifetimes.Access,
+		RefreshExpiresIn: s.refreshExpiresIn(lifetimes.Idle, expiresAt, now),
 		DeviceID:         sessionID,
 		UserID:           userID,
 		UserEmail:        email,
 		ClientID:         clientID,
-		DeviceName:       deviceName,
-		Platform:         platform,
+		DeviceName:       family.deviceName,
+		Platform:         family.platform,
+		Resource:         resource,
+		Scopes:           family.scopes,
 	}, nil
 }
 
@@ -477,7 +579,7 @@ func (s *Store) refreshExpiresIn(idle time.Duration, cap *time.Time, now time.Ti
 	return idle
 }
 
-func (s *Store) issuePair(ctx context.Context, tx pgx.Tx, sessionID string, generation int, now time.Time) (sealedPair, error) {
+func (s *Store) issuePair(ctx context.Context, tx pgx.Tx, sessionID string, generation int, now time.Time, accessTTL time.Duration) (sealedPair, error) {
 	access, err := newSecret(PrefixAccessToken)
 	if err != nil {
 		return sealedPair{}, err
@@ -486,7 +588,7 @@ func (s *Store) issuePair(ctx context.Context, tx pgx.Tx, sessionID string, gene
 	if err != nil {
 		return sealedPair{}, err
 	}
-	accessExpires := now.Add(s.cfg.AccessTokenTTL)
+	accessExpires := now.Add(accessTTL)
 	if _, err := tx.Exec(ctx, `
 		INSERT INTO elitea_auth.native_refresh_tokens (token_hash, session_id, generation, issued_at)
 		VALUES ($1, $2, $3, $4)`, HashSecret(refresh), sessionID, generation, now); err != nil {
@@ -509,6 +611,12 @@ type RefreshRequest struct {
 	// effective registry. A family whose client disappeared from the file
 	// layer is revoked at its next refresh (client_removed).
 	ClientActive bool
+	// ClientKind is the kind of that effective client, "" read as `app`. A
+	// family of the other kind is revoked like one whose client is gone: a
+	// client_id that changed layers does not carry its sessions over.
+	ClientKind string
+	// Resource is the `resource` the client sent, "" for none.
+	Resource string
 }
 
 // RefreshOutcome carries what the handler audits on a refusal.
@@ -534,6 +642,18 @@ type familyRow struct {
 	revokedAt       *time.Time
 	ownerActive     bool
 	ownerEmail      string
+	// resource is the audience, "" for an `app` family.
+	resource string
+	scopes   []string
+}
+
+// kind is the kind of the family, read from what it carries: a file-layer
+// client has no row to join.
+func (f familyRow) kind() string {
+	if f.resource != "" {
+		return KindMCP
+	}
+	return KindApp
 }
 
 // Refresh rotates a refresh token. Every branch that revokes COMMITS before it
@@ -557,6 +677,11 @@ func (s *Store) Refresh(ctx context.Context, request RefreshRequest) (Grant, Ref
 		return Grant{}, RefreshOutcome{}, unavailable("begin refresh", err)
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
+	if request.Resource != "" {
+		if err := lockAudience(ctx, tx, false); err != nil {
+			return Grant{}, RefreshOutcome{}, unavailable("lock audience", err)
+		}
+	}
 
 	var sessionID string
 	err = tx.QueryRow(ctx, `
@@ -594,8 +719,18 @@ func (s *Store) Refresh(ctx context.Context, request RefreshRequest) (Grant, Ref
 	if !family.ownerActive {
 		return revokeAndCommit(ReasonUserDeactivated, ErrFamilyRevoked)
 	}
-	if !request.ClientActive {
+	clientKind := Client{Kind: request.ClientKind}.EffectiveKind()
+	if !request.ClientActive || clientKind != family.kind() {
 		return revokeAndCommit(ReasonClientRemoved, ErrFamilyRevoked)
+	}
+	// A refusal of the audience neither consumes the token nor revokes the
+	// family: a wrong `resource` is a wrong request, and an elevation ends.
+	// It is held until the reuse and the expiry are decided, so a reused
+	// token revokes its family whatever else the request says.
+	audience, refusal := s.audience(clientKind, family.resource, request.Resource, family.scopes)
+	if audience != nil {
+		person := ResourcePerson{UserID: family.userID, Email: family.ownerEmail, At: now}
+		refusal = s.cfg.admitResource(ctx, tx, *audience, person)
 	}
 
 	var (
@@ -611,6 +746,9 @@ func (s *Store) Refresh(ctx context.Context, request RefreshRequest) (Grant, Ref
 	}
 	if consumedAt != nil {
 		if pair, ok := s.redeliverable(request.RefreshToken, sessionID, generation, *consumedAt, sealed, now); ok {
+			if refusal != nil {
+				return Grant{}, outcome, refusal
+			}
 			// The SAME successor pair, minted by the request whose response
 			// was lost. Nothing is written: no new pair, no revocation.
 			if err := tx.Commit(ctx); err != nil {
@@ -631,6 +769,8 @@ func (s *Store) Refresh(ctx context.Context, request RefreshRequest) (Grant, Ref
 				ClientID:         family.clientID,
 				DeviceName:       family.deviceName,
 				Platform:         family.platform,
+				Resource:         family.resource,
+				Scopes:           family.scopes,
 				Redelivered:      true,
 			}, outcome, nil
 		}
@@ -641,7 +781,15 @@ func (s *Store) Refresh(ctx context.Context, request RefreshRequest) (Grant, Ref
 		return revokeAndCommit(ReasonExpired, ErrFamilyRevoked)
 	}
 
-	pair, err := s.issuePair(ctx, tx, sessionID, generation+1, now)
+	if refusal != nil {
+		return Grant{}, outcome, refusal
+	}
+	accessTTL := s.lifetimes(audience).Access
+	if audience != nil && family.expiresAt != nil {
+		// The answer never promises an access token that outlives the cap.
+		accessTTL = min(accessTTL, family.expiresAt.Sub(now))
+	}
+	pair, err := s.issuePair(ctx, tx, sessionID, generation+1, now, accessTTL)
 	if err != nil {
 		return Grant{}, RefreshOutcome{}, err
 	}
@@ -682,7 +830,7 @@ func (s *Store) Refresh(ctx context.Context, request RefreshRequest) (Grant, Ref
 	return Grant{
 		AccessToken:      pair.AccessToken,
 		RefreshToken:     pair.RefreshToken,
-		AccessExpiresIn:  s.cfg.AccessTokenTTL,
+		AccessExpiresIn:  accessTTL,
 		RefreshExpiresIn: s.refreshExpiresIn(idle, family.expiresAt, now),
 		DeviceID:         sessionID,
 		UserID:           family.userID,
@@ -690,6 +838,8 @@ func (s *Store) Refresh(ctx context.Context, request RefreshRequest) (Grant, Ref
 		ClientID:         family.clientID,
 		DeviceName:       family.deviceName,
 		Platform:         family.platform,
+		Resource:         family.resource,
+		Scopes:           family.scopes,
 	}, outcome, nil
 }
 
@@ -715,14 +865,14 @@ func lockFamily(ctx context.Context, tx pgx.Tx, sessionID string) (familyRow, er
 		SELECT s.id::text, s.user_id, s.token_id, s.client_id, s.device_name, s.platform, s.last_refreshed_at,
 		       s.idle_timeout_seconds, s.expires_at, s.revoked_at,
 		       (owner.id IS NOT NULL AND owner.suspended = false) AS owner_active,
-		       COALESCE(owner.email, '')
+		       COALESCE(owner.email, ''), COALESCE(s.resource, ''), s.scopes
 		FROM elitea_auth.native_sessions AS s
 		LEFT JOIN public.auth_core__user AS owner ON owner.id = s.user_id
 		WHERE s.id = $1
 		FOR UPDATE OF s`, sessionID).Scan(
 		&family.id, &family.userID, &family.tokenID, &family.clientID, &family.deviceName, &family.platform,
 		&family.lastRefreshedAt, &family.idleSeconds, &family.expiresAt, &family.revokedAt,
-		&family.ownerActive, &family.ownerEmail)
+		&family.ownerActive, &family.ownerEmail, &family.resource, &family.scopes)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return familyRow{}, ErrInvalidGrant
 	}
@@ -854,7 +1004,8 @@ func (s *Store) RevokeByToken(ctx context.Context, token, clientID string) (*Rev
 
 // UpsertClient writes a DB-layer client. Disabling it revokes every live
 // family of that client IN THE SAME TRANSACTION; turning it back on resurrects
-// nothing. It returns how many families were revoked.
+// nothing. It returns how many families were revoked. The kind of an existing
+// row never changes (ErrClientKindFixed).
 func (s *Store) UpsertClient(ctx context.Context, client Client, actor int64) (int64, error) {
 	if err := ValidateClient(client); err != nil {
 		return 0, err
@@ -867,16 +1018,27 @@ func (s *Store) UpsertClient(ctx context.Context, client Client, actor int64) (i
 	if err := lockClient(ctx, tx, client.ClientID, true); err != nil {
 		return 0, unavailable("lock native client", err)
 	}
+	var existingKind string
+	err = tx.QueryRow(ctx,
+		`SELECT kind FROM elitea_auth.native_clients WHERE client_id = $1`, client.ClientID).Scan(&existingKind)
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return 0, unavailable("read native client", err)
+	}
+	if err == nil && existingKind != client.EffectiveKind() {
+		return 0, ErrClientKindFixed
+	}
 	if _, err := tx.Exec(ctx, `
 		INSERT INTO elitea_auth.native_clients
-		    (client_id, display_name, redirect_uris, enabled, min_client_version, created_by, updated_by)
-		VALUES ($1, $2, $3, $4, $6, $5, $5)
+		    (client_id, display_name, redirect_uris, enabled, min_client_version, created_by, updated_by,
+		     kind, metadata_document_url)
+		VALUES ($1, $2, $3, $4, $6, $5, $5, $7, NULLIF($8::text, ''))
 		ON CONFLICT (client_id) DO UPDATE
 		SET display_name = EXCLUDED.display_name, redirect_uris = EXCLUDED.redirect_uris,
 		    enabled = EXCLUDED.enabled, min_client_version = EXCLUDED.min_client_version,
+		    metadata_document_url = EXCLUDED.metadata_document_url,
 		    updated_by = EXCLUDED.updated_by, updated_at = now()`,
 		client.ClientID, client.DisplayName, client.RedirectURIs, client.Enabled, actor,
-		client.MinClientVersion); err != nil {
+		client.MinClientVersion, client.EffectiveKind(), client.MetadataDocumentURL); err != nil {
 		return 0, unavailable("save native client", err)
 	}
 	var revoked int64
@@ -934,23 +1096,24 @@ func lockClient(ctx context.Context, tx pgx.Tx, clientID string, exclusive bool)
 	return err
 }
 
-// clientActiveTx reports, inside tx and under the client's shared lock,
-// whether clientID is registered and enabled: the DB row when there is one
-// (it overrides the file entry), the file layer's verdict otherwise.
-func clientActiveTx(ctx context.Context, tx pgx.Tx, clientID string, fileEnabled bool) (bool, error) {
+// clientStateTx reports, inside tx and under the client's shared lock,
+// whether clientID is registered and enabled, and its kind: the DB row when
+// there is one (it overrides the file entry), the file layer's otherwise.
+func clientStateTx(ctx context.Context, tx pgx.Tx, clientID string, fileEnabled bool, fileKind string) (bool, string, error) {
 	if err := lockClient(ctx, tx, clientID, false); err != nil {
-		return false, err
+		return false, "", err
 	}
 	var enabled bool
+	var kind string
 	err := tx.QueryRow(ctx,
-		`SELECT enabled FROM elitea_auth.native_clients WHERE client_id = $1`, clientID).Scan(&enabled)
+		`SELECT enabled, kind FROM elitea_auth.native_clients WHERE client_id = $1`, clientID).Scan(&enabled, &kind)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return fileEnabled, nil
+		return fileEnabled, Client{Kind: fileKind}.EffectiveKind(), nil
 	}
 	if err != nil {
-		return false, err
+		return false, "", err
 	}
-	return enabled, nil
+	return enabled, kind, nil
 }
 
 func revokeClientFamilies(ctx context.Context, tx pgx.Tx, clientID, reason string, actor int64) (int64, error) {
