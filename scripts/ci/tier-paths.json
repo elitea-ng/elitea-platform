@@ -113,6 +113,7 @@
         "services/elitea-scheduler/**",
         "apps/elitea-web/src/entities/notification/model/types.ts",
         "apps/elitea-mobile/src/features/notifications/notificationModel.ts",
+        "apps/elitea-mobile/src/features/chat/__fixtures__/client-bodies/**",
         "services/elitea-subapp-host/**",
         "services/elitea-egress-proxy/**",
         "libs/go/**",

@@ -1,6 +1,9 @@
 import { goldenData, nodeOf } from '@/features/chat/__fixtures__/clientFrames';
 import {
+  AUTHORIZATION_CONTRACT,
   ContinueBodyError,
+  HITL_CONTRACT,
+  OUTPUT_LIMIT_CONTRACT,
   askUserQuestions,
   buildAnswerValue,
   buildAuthSkipBody,
@@ -162,6 +165,9 @@ describe('authorization and output limit', () => {
       thread_id: 'thread-1',
       hitl_resume: false,
       hitl_decisions: [],
+      mcp_tokens: {},
+      ignored_mcp_servers: [],
+      user_declined_mcp_servers: ['https://mcp.example.test/mcp'],
       authorization_request_id: 'auth-1',
       authorization_action: 'skip',
     });
@@ -179,11 +185,55 @@ describe('authorization and output limit', () => {
         { interrupt_id: 'auth-2', tool_call_id: 'call-2', guardrail_type: 'mcp_auth', action: 'skip' },
       ],
     });
-    expect(body).not.toHaveProperty('mcp_tokens');
+    expect(body.mcp_tokens).toEqual({});
+  });
+
+  it('a sign-in without a server address is answered in the web app', () => {
+    if (auth?.kind !== 'auth') throw new Error('expected an auth pause');
+    expect(reason(() => buildAuthSkipBody(target, [{ ...auth.requests[0], serverUrl: null }]))).toBe('interrupt');
   });
 
   it('Continue after the output limit names the paused answer', () => {
-    expect(buildOutputLimitBody(target)).toEqual({ project_id: 7, conversation_uuid: CONV, message_id: 'resp-1', thread_id: 'thread-1' });
+    expect(buildOutputLimitBody(target)).toEqual({ project_id: 7, conversation_uuid: CONV, message_id: 'resp-1' });
+  });
+});
+
+/** Main's TestMobileContinueBodiesAreAccepted sends the same file through the real route. */
+describe('the bodies that Main accepts', () => {
+  const fixture = require('@/features/chat/__fixtures__/client-bodies/continue.json') as Record<string, { contract: string; body: unknown }>;
+  const real: PauseTarget = {
+    projectId: 7,
+    conversationUuid: '8bc66e50-46c4-4e2c-94ec-daec6c596ac0',
+    messageId: '30e0913e-10d4-43db-b8d0-c7b79480935a',
+    threadId: 'thread-1',
+  };
+  const tool = { ...pythonPause().interrupts[0], availableActions: ['approve', 'reject', 'edit', 'block_with_comment', 'answer'] };
+  const [root] = rustPause().interrupts;
+  const auth = pauseOf(nodeOf(goldenData('python', 'mcp_authorization_terminal')));
+  if (auth?.kind !== 'auth') throw new Error('expected an auth pause');
+  const [signIn] = auth.requests;
+  const decide = (...decisions: Parameters<typeof buildHitlContinueBody>[1]) => ({ contract: HITL_CONTRACT, body: buildHitlContinueBody(real, decisions) });
+
+  const built: Record<string, { contract: string; body: unknown }> = {
+    tool_approve: decide({ interrupt: tool, action: 'approve' }),
+    tool_edit: decide({ interrupt: tool, action: 'edit', value: '{"branch":"main"}' }),
+    tool_block_with_comment: decide({ interrupt: tool, action: 'block_with_comment', value: 'Not this branch.' }),
+    parallel: decide({ interrupt: tool, action: 'approve' }, { interrupt: { ...tool, interruptId: 'interrupt-2', toolCallId: 'call-2' }, action: 'reject' }),
+    fanout_child: decide({ interrupt: { ...root, childThreadId: 'child-1' }, action: 'approve' }),
+    ask_user: decide({ interrupt: tool, action: 'answer', value: { environment: 'Staging', regions: ['EU', 'APAC'] } }),
+    root_approve: decide({ interrupt: root, action: 'approve' }),
+    root_edit: decide({ interrupt: root, action: 'edit', value: 'A better answer.' }),
+    sign_in_skip: { contract: AUTHORIZATION_CONTRACT, body: buildAuthSkipBody(real, [signIn]) },
+    sign_in_skip_several: { contract: AUTHORIZATION_CONTRACT, body: buildAuthSkipBody(real, [signIn, { ...signIn, requestId: 'auth-2', toolCallId: 'call-2' }]) },
+    output_limit: { contract: OUTPUT_LIMIT_CONTRACT, body: buildOutputLimitBody(real) },
+  };
+
+  it('has one entry for each kind of body', () => {
+    expect(Object.keys(built).sort()).toEqual(Object.keys(fixture).sort());
+  });
+
+  it.each(Object.keys(fixture))('%s', (name) => {
+    expect(built[name]).toEqual(fixture[name]);
   });
 });
 
