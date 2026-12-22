@@ -167,6 +167,39 @@ function DatasetCaseRow(props: DatasetCaseRowProps): ReactNode {
   );
 }
 
+interface CasesHeaderProps {
+  readonly caseCount: number;
+  readonly activeCount: number;
+  readonly canDelete: boolean;
+  readonly onDeleteDataset: () => void;
+}
+
+function CasesHeader({ caseCount, activeCount, canDelete, onDeleteDataset }: CasesHeaderProps): ReactNode {
+  return (
+    <Box sx={headerSx}>
+      <Box sx={titleSx}>
+        <Typography variant="labelMedium">
+          {t('features.agentEvaluation.cases.title', 'Cases')}
+        </Typography>
+        {caseCount > 0 && (
+          <Chip
+            size="small"
+            data-testid="dataset-cases-active-count"
+            label={t('features.agentEvaluation.cases.activeCount', '{{count}} active', {
+              count: activeCount,
+            })}
+          />
+        )}
+      </Box>
+      {canDelete && (
+        <BaseBtn variant="text" color="error" data-testid="dataset-delete" onClick={onDeleteDataset}>
+          {t('features.agentEvaluation.datasets.delete', 'Delete dataset')}
+        </BaseBtn>
+      )}
+    </Box>
+  );
+}
+
 export interface DatasetCasesPanelProps {
   readonly projectId: string | undefined;
   readonly datasetId: string;
@@ -254,32 +287,7 @@ export function DatasetCasesPanel(props: DatasetCasesPanelProps): ReactNode {
 
   return (
     <Box sx={panelSx} data-testid="dataset-cases-panel">
-      <Box sx={headerSx}>
-        <Box sx={titleSx}>
-          <Typography variant="labelMedium">
-            {t('features.agentEvaluation.cases.title', 'Cases')}
-          </Typography>
-          {cases.length > 0 && (
-            <Chip
-              size="small"
-              data-testid="dataset-cases-active-count"
-              label={t('features.agentEvaluation.cases.activeCount', '{{count}} active', {
-                count: activeCount,
-              })}
-            />
-          )}
-        </Box>
-        {canDelete && (
-          <BaseBtn
-            variant="text"
-            color="error"
-            data-testid="dataset-delete"
-            onClick={onDeleteDataset}
-          >
-            {t('features.agentEvaluation.datasets.delete', 'Delete dataset')}
-          </BaseBtn>
-        )}
-      </Box>
+      <CasesHeader caseCount={cases.length} activeCount={activeCount} canDelete={canDelete} onDeleteDataset={onDeleteDataset} />
 
       {detailQuery.isPending ? (
         <CircularProgress aria-label={t('features.agentEvaluation.cases.loading', 'Loading cases')} />
