@@ -4,26 +4,57 @@ package nativeauth
 //
 // An `mcp`-kind client signs in for ONE protected resource of this deployment
 // (RFC 8707). The session records the resource's URI, and only the server of
-// that resource accepts its token. The table below is the only place that says
-// which resources exist and how long a session of each lives. Today it holds
-// the administration endpoint. Amendment 2 adds the project MCP endpoints and
-// the model gateway here, with their own lifetimes, and with no new column.
+// that resource accepts its token. This file is the only place that says which
+// resources exist and how long a session of each lives, with no new column:
 //
-// A URI that the table does not name is refused at the token endpoint and at
-// every resource server. A deployment with no public origin has no resource:
-// an audience must never follow the Host header of a request.
+//	{origin}/mcp/admin          the administration MCP endpoint
+//	{origin}/app/{project}/mcp  the project MCP server of one project
+//	{origin}/llm                the model endpoint
+//
+// A URI that the table does not name is refused at the authorize and token
+// endpoints and at every resource server. A deployment with no public origin
+// has no resource: an audience must never follow the Host header of a request.
+//
+// Listing a resource here does not open a route. A token is issued only when
+// the composed ResourceAdmission admits the resource (the composition root
+// admits the administration endpoint and nothing else today), and only a
+// resource server that builds a ResourceValidator for its own resource
+// accepts the token.
 
 import (
 	"context"
 	"errors"
+	"fmt"
+	"net/url"
+	"strconv"
 	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
+
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/publicorigin"
 )
 
 // AdminMCPPath is the path of the administration MCP endpoint.
 const AdminMCPPath = "/mcp/admin"
+
+// ModelPath is the path of the model endpoint.
+const ModelPath = "/llm"
+
+// ProjectMCPPath is the path of the project MCP server of a project.
+func ProjectMCPPath(projectID int64) string {
+	return "/app/" + strconv.FormatInt(projectID, 10) + "/mcp"
+}
+
+// ResourceKind says which of the three protected resources a Resource is.
+type ResourceKind string
+
+// The kinds of resource.
+const (
+	ResourceAdminMCP   ResourceKind = "admin_mcp"
+	ResourceProjectMCP ResourceKind = "project_mcp"
+	ResourceModel      ResourceKind = "model"
+)
 
 // ResourceLifetimes are the lifetimes of a session of one resource, stamped
 // on the session when it is made.
@@ -36,50 +67,287 @@ type ResourceLifetimes struct {
 	Session time.Duration
 }
 
+// The lifetimes of each resource and the ceilings of the ones that can be set.
+// They are constants of this binary: a setting can lower them or raise them
+// up to the ceiling, never past it.
+const (
+	AdminAccessTTL  = 10 * time.Minute
+	AdminSessionTTL = 8 * time.Hour
+
+	CodingAccessTTL  = 15 * time.Minute
+	CodingIdleTTL    = 14 * 24 * time.Hour
+	CodingSessionTTL = 30 * 24 * time.Hour
+
+	// MaxCodingIdleTTL and MaxCodingSessionTTL are the ceilings of the idle
+	// time and of the absolute cap (ADR-0064 A2.5).
+	MaxCodingIdleTTL    = 90 * 24 * time.Hour
+	MaxCodingSessionTTL = 90 * 24 * time.Hour
+	// The ceiling and the floor of an access token are those of an `app`
+	// session (MaxAccessTokenTTL, MinAccessTokenTTL).
+)
+
+// lifetimeTable is the lifetimes of each resource. It is a struct, not a map,
+// so that a Config holding it stays comparable.
+type lifetimeTable struct{ admin, project, model ResourceLifetimes }
+
+// defaultLifetimes is the table of lifetimes of each resource.
+var defaultLifetimes = lifetimeTable{
+	admin:   ResourceLifetimes{Access: AdminAccessTTL, Idle: AdminSessionTTL, Session: AdminSessionTTL},
+	project: ResourceLifetimes{Access: CodingAccessTTL, Idle: CodingIdleTTL, Session: CodingSessionTTL},
+	model:   ResourceLifetimes{Access: CodingAccessTTL, Idle: CodingIdleTTL, Session: CodingSessionTTL},
+}
+
+// of is the lifetimes of a kind; a kind that is none has none, so a session of
+// it would end at once.
+func (t lifetimeTable) of(kind ResourceKind) ResourceLifetimes {
+	switch kind {
+	case ResourceAdminMCP:
+		return t.admin
+	case ResourceProjectMCP:
+		return t.project
+	case ResourceModel:
+		return t.model
+	}
+	return ResourceLifetimes{}
+}
+
 // Resource is one protected resource of this deployment.
 type Resource struct {
-	// URI is the audience: the exact `resource` a client sends.
+	Kind ResourceKind
+	// URI is the audience in its canonical form: what a session stores.
 	URI string
 	// Path is the URI below the public origin.
-	Path      string
+	Path string
+	// ProjectID is the project of a project MCP resource, 0 for the others.
+	ProjectID int64
 	Lifetimes ResourceLifetimes
 }
 
-// resourceTable is every protected resource. An 8-hour cap with an idle time
-// of 8 hours is a cap alone.
-var resourceTable = []Resource{
-	{Path: AdminMCPPath, Lifetimes: ResourceLifetimes{Access: 10 * time.Minute, Idle: 8 * time.Hour, Session: 8 * time.Hour}},
-}
+// ErrLifetime is a lifetime that cannot be set. Its message names the
+// resource, the value and the limit.
+var ErrLifetime = errors.New("nativeauth: lifetime not allowed")
 
 // Resources are the protected resources under one public origin. The zero
 // value holds none, so it refuses every audience.
-type Resources struct{ publicOrigin string }
+type Resources struct {
+	publicOrigin string
+	lifetimes    lifetimeTable
+}
 
 // NewResources builds the resources of a public origin
-// (publicorigin.Normalize). An empty origin has none.
-func NewResources(publicOrigin string) Resources { return Resources{publicOrigin: publicOrigin} }
+// (publicorigin.Normalize), with the lifetimes of the table. An empty origin,
+// or one that is not an origin, has none.
+func NewResources(publicOrigin string) Resources {
+	r := Resources{lifetimes: defaultLifetimes}
+	if origin, _, err := publicorigin.Normalize(publicOrigin); err == nil {
+		r.publicOrigin = origin
+	}
+	return r
+}
 
-// Lookup finds the resource of a URI, by exact match.
+// NewResourcesWithLifetimes is NewResources with configured lifetimes for the
+// project MCP server and the model endpoint. A zero field keeps the default.
+// A value past its ceiling, or an idle time longer than the cap, is an error
+// and nothing is cut to fit. The administration endpoint has no setting: a
+// value for it is an error too.
+func NewResourcesWithLifetimes(publicOrigin string, configured map[ResourceKind]ResourceLifetimes) (Resources, error) {
+	merged := defaultLifetimes
+	for kind, set := range configured {
+		var base *ResourceLifetimes
+		switch kind {
+		case ResourceAdminMCP:
+			return Resources{}, fmt.Errorf("%w: the sessions of the administration endpoint last %s and %s, and have no setting",
+				ErrLifetime, AdminAccessTTL, AdminSessionTTL)
+		case ResourceProjectMCP:
+			base = &merged.project
+		case ResourceModel:
+			base = &merged.model
+		default:
+			return Resources{}, fmt.Errorf("%w: %q is not a resource", ErrLifetime, kind)
+		}
+		if set.Access != 0 {
+			base.Access = set.Access
+		}
+		if set.Idle != 0 {
+			base.Idle = set.Idle
+		}
+		if set.Session != 0 {
+			base.Session = set.Session
+		}
+		if err := validateCodingLifetimes(kind, *base); err != nil {
+			return Resources{}, err
+		}
+	}
+	r := NewResources(publicOrigin)
+	r.lifetimes = merged
+	return r, nil
+}
+
+func validateCodingLifetimes(kind ResourceKind, l ResourceLifetimes) error {
+	switch {
+	case l.Access < MinAccessTokenTTL || l.Access > MaxAccessTokenTTL:
+		return fmt.Errorf("%w: the access token of %s must last between %s and %s, not %s",
+			ErrLifetime, kind, MinAccessTokenTTL, MaxAccessTokenTTL, l.Access)
+	case l.Session <= 0 || l.Session > MaxCodingSessionTTL:
+		return fmt.Errorf("%w: the session cap of %s must be above 0 and at most %s, not %s",
+			ErrLifetime, kind, MaxCodingSessionTTL, l.Session)
+	case l.Idle <= 0 || l.Idle > MaxCodingIdleTTL:
+		return fmt.Errorf("%w: the idle timeout of %s must be above 0 and at most %s, not %s",
+			ErrLifetime, kind, MaxCodingIdleTTL, l.Idle)
+	case l.Idle > l.Session:
+		return fmt.Errorf("%w: the idle timeout of %s (%s) must not exceed its session cap (%s)",
+			ErrLifetime, kind, l.Idle, l.Session)
+	}
+	return nil
+}
+
+// Lookup finds the resource of a URI. The URI is compared in its canonical
+// form (CanonicalResourceURI): scheme and host in lower case, no default port,
+// no trailing slash, unreserved characters unescaped. A URI with a dot
+// segment, an escaped separator, a query, a fragment or userinfo names no
+// resource.
 func (r Resources) Lookup(uri string) (Resource, bool) {
-	path, ok := strings.CutPrefix(uri, r.publicOrigin)
-	if !ok {
+	if r.publicOrigin == "" {
+		return Resource{}, false
+	}
+	origin, path, ok := splitResourceURI(uri)
+	if !ok || origin != r.publicOrigin {
 		return Resource{}, false
 	}
 	return r.ByPath(path)
 }
 
-// ByPath finds the resource of a path.
+// ByPath finds the resource of a path. The path must be in canonical form:
+// `/llm/` is not a path of a resource, though `{origin}/llm/` is a URI of one.
 func (r Resources) ByPath(path string) (Resource, bool) {
 	if r.publicOrigin == "" {
 		return Resource{}, false
 	}
-	for _, resource := range resourceTable {
-		if resource.Path == path {
-			resource.URI = r.publicOrigin + resource.Path
-			return resource, true
+	resource := Resource{Path: path}
+	switch {
+	case path == AdminMCPPath:
+		resource.Kind = ResourceAdminMCP
+	case path == ModelPath:
+		resource.Kind = ResourceModel
+	default:
+		project, ok := projectOfPath(path)
+		if !ok {
+			return Resource{}, false
+		}
+		resource.Kind, resource.ProjectID = ResourceProjectMCP, project
+	}
+	resource.URI = r.publicOrigin + path
+	resource.Lifetimes = r.lifetimes.of(resource.Kind)
+	return resource, true
+}
+
+// projectOfPath reads `/app/{project}/mcp`. The project is a positive number
+// in decimal with no sign and no leading zero, so one project has one path.
+func projectOfPath(path string) (int64, bool) {
+	rest, ok := strings.CutPrefix(path, "/app/")
+	if !ok {
+		return 0, false
+	}
+	digits, ok := strings.CutSuffix(rest, "/mcp")
+	if !ok || digits == "" || digits[0] == '0' || len(digits) > 10 {
+		return 0, false
+	}
+	for _, c := range digits {
+		if c < '0' || c > '9' {
+			return 0, false
 		}
 	}
-	return Resource{}, false
+	id, err := strconv.ParseInt(digits, 10, 32)
+	if err != nil || id <= 0 {
+		return 0, false
+	}
+	return id, true
+}
+
+// CanonicalResourceURI is the canonical form of a resource URI: the form two
+// URIs of one resource share and a session stores. It does not decide whether
+// the URI names a resource (Resources.Lookup does).
+func CanonicalResourceURI(uri string) (string, bool) {
+	origin, path, ok := splitResourceURI(uri)
+	if !ok {
+		return "", false
+	}
+	return origin + path, true
+}
+
+// maxResourceURILength bounds what is parsed.
+const maxResourceURILength = 2048
+
+// splitResourceURI reads a URI into its canonical origin and path. It refuses
+// what has no single canonical form instead of guessing: anything outside
+// printable ASCII, a query, a fragment, userinfo, an empty or a dot segment, a
+// percent-escape of anything but an unreserved character (so `%2F` and `%2e`
+// never become a separator or a dot), and an origin alone.
+func splitResourceURI(raw string) (origin, path string, ok bool) {
+	if raw == "" || len(raw) > maxResourceURILength {
+		return "", "", false
+	}
+	for i := 0; i < len(raw); i++ {
+		if c := raw[i]; c <= ' ' || c >= 0x7f || c == '\\' || c == '?' || c == '#' {
+			return "", "", false
+		}
+	}
+	u, err := url.Parse(raw)
+	if err != nil || u.Opaque != "" || u.User != nil || u.Host == "" || u.RawQuery != "" || u.ForceQuery || u.Fragment != "" {
+		return "", "", false
+	}
+	// Normalize lower-cases the scheme and the host, drops a default port and
+	// refuses any scheme but http and https.
+	origin, _, err = publicorigin.Normalize(u.Scheme + "://" + u.Host)
+	if err != nil || origin == "" {
+		return "", "", false
+	}
+	path, ok = canonicalPath(u.EscapedPath())
+	if !ok {
+		return "", "", false
+	}
+	return origin, path, true
+}
+
+// canonicalPath unescapes the unreserved characters, refuses every other
+// escape, and drops one trailing slash.
+func canonicalPath(escaped string) (string, bool) {
+	if !strings.HasPrefix(escaped, "/") {
+		return "", false
+	}
+	escaped = strings.TrimSuffix(escaped, "/")
+	var out strings.Builder
+	for _, segment := range strings.Split(escaped, "/")[1:] {
+		var decoded strings.Builder
+		for i := 0; i < len(segment); i++ {
+			c := segment[i]
+			if c == '%' {
+				if i+2 >= len(segment) {
+					return "", false
+				}
+				value, err := strconv.ParseUint(segment[i+1:i+3], 16, 8)
+				if err != nil || !unreserved(byte(value)) {
+					return "", false
+				}
+				c = byte(value)
+				i += 2
+			}
+			decoded.WriteByte(c)
+		}
+		if decoded.Len() == 0 || decoded.String() == "." || decoded.String() == ".." {
+			return "", false
+		}
+		out.WriteByte('/')
+		out.WriteString(decoded.String())
+	}
+	if out.Len() == 0 {
+		return "", false
+	}
+	return out.String(), true
+}
+
+func unreserved(c byte) bool {
+	return c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '-' || c == '.' || c == '_' || c == '~'
 }
 
 // Querier is what an admission reads from: the pool or the transaction that
@@ -126,17 +394,27 @@ var (
 	ErrReservedAccount = errors.New("nativeauth: the reserved break-glass account")
 )
 
-// admitResource applies the composed admission. No admission is a refusal.
+// admitResource applies the composed admission, then, for a project MCP
+// resource, the person's membership of its project. No admission is a
+// refusal, and so is a resource the admission does not know: the table alone
+// never admits anyone.
 func (c Config) admitResource(ctx context.Context, q Querier, resource Resource, person ResourcePerson) error {
 	if c.Admission == nil {
 		return ErrResourceDisabled
 	}
 	err := c.Admission.AdmitResource(ctx, q, resource, person)
 	switch {
-	case err == nil, errors.Is(err, ErrResourceDisabled), errors.Is(err, ErrElevationActive), errors.Is(err, ErrReservedAccount):
+	case err == nil:
+	case errors.Is(err, ErrResourceDisabled), errors.Is(err, ErrElevationActive), errors.Is(err, ErrReservedAccount),
+		errors.Is(err, ErrInvalidTarget):
 		return err
+	default:
+		return unavailable("admit the person to the resource", err)
 	}
-	return unavailable("admit the person to the resource", err)
+	if resource.Kind == ResourceProjectMCP {
+		return admitProjectMember(ctx, q, resource, person)
+	}
+	return nil
 }
 
 // AdmitResource asks the composed admission about a person at the consent page.
