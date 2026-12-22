@@ -127,8 +127,8 @@ func maintenanceHoldsSettlement(ctx context.Context, tx pgx.Tx, grace time.Durat
 	err := tx.QueryRow(ctx, `
 SELECT EXISTS (
     SELECT 1 FROM centry.platform_config
-    WHERE section = $1
-      AND ((key = $2 AND value = 'true'::jsonb)
+    WHERE section = $1 AND key = $2
+      AND (value = 'true'::jsonb
         OR updated_at > (clock_timestamp() AT TIME ZONE 'UTC') - make_interval(secs => $3::double precision)))`,
 		platformconfig.SectionMaintenance, platformconfig.KeyMaintenanceEnabled, grace.Seconds()).Scan(&held)
 	if err != nil {
@@ -236,20 +236,35 @@ func (r *AbandonedRunsRepository) settleOne(ctx context.Context, executionID str
 	if held, err := maintenanceHoldsSettlement(ctx, tx, grace); err != nil || held {
 		return SettledAbandonedRun{}, false, err
 	}
+	// Lock the job row alone, then judge it: a claim committed while the
+	// lock was awaited is seen by the second statement's own snapshot, which a
+	// subquery of the locking statement would not be (READ COMMITTED rechecks
+	// only the locked row's own columns).
 	var run abandonedRun
 	err = tx.QueryRow(ctx, `
 SELECT j.projection_project_id, j.desired_state, j.command_id
 FROM elitea_runtime.execution_jobs AS j
-JOIN elitea_runtime.agent_execution_jobs AS a
-  ON a.execution_id = j.execution_id AND a.generation = j.generation AND a.capability_id = j.capability_id
-WHERE j.execution_id = $2 AND j.generation = $3 AND `+abandonedRunPredicate+`
-FOR UPDATE OF j SKIP LOCKED`, grace.Seconds(), executionID, generation).Scan(&run.projectID, &run.desired, &run.commandID)
+WHERE j.execution_id = $1 AND j.generation = $2 AND j.state IN ('CLAIMED', 'RUNNING')
+FOR UPDATE OF j SKIP LOCKED`, executionID, generation).Scan(&run.projectID, &run.desired, &run.commandID)
 	if errors.Is(err, pgx.ErrNoRows) {
-		// Settled, progressed, locked by another replica or a person's Stop.
+		// Settled, or locked by another replica, a worker or a person's Stop.
 		return SettledAbandonedRun{}, false, nil
 	}
 	if err != nil {
 		return SettledAbandonedRun{}, false, fmt.Errorf("lock the run: %w", err)
+	}
+	var abandoned bool
+	if err := tx.QueryRow(ctx, `
+SELECT EXISTS (
+    SELECT 1 FROM elitea_runtime.execution_jobs AS j
+    JOIN elitea_runtime.agent_execution_jobs AS a
+      ON a.execution_id = j.execution_id AND a.generation = j.generation AND a.capability_id = j.capability_id
+    WHERE j.execution_id = $2 AND j.generation = $3 AND `+abandonedRunPredicate+`)`,
+		grace.Seconds(), executionID, generation).Scan(&abandoned); err != nil {
+		return SettledAbandonedRun{}, false, fmt.Errorf("judge the run: %w", err)
+	}
+	if !abandoned {
+		return SettledAbandonedRun{}, false, nil
 	}
 
 	var claim abandonedClaim
@@ -308,12 +323,15 @@ WHERE execution_id = $1 AND generation = $2 AND logical_output_id = $3 AND proje
 	switch {
 	case err == nil:
 		projected.outcome = executionapp.SettlementOutcome(outcome)
-		if projected.outcome != executionapp.SettlementSucceeded && projected.outcome != executionapp.SettlementFailed &&
-			projected.outcome != executionapp.SettlementCancelled {
-			// OUTCOME_UNKNOWN leaves the run open for ever: a terminal state is the point.
-			projected.outcome = executionapp.SettlementFailed
+		if projected.outcome == executionapp.SettlementSucceeded || projected.outcome == executionapp.SettlementFailed ||
+			projected.outcome == executionapp.SettlementCancelled {
+			return projected, AbandonedTerminalProjected, nil
 		}
-		return projected, AbandonedTerminalProjected, nil
+		// An unknown outcome would leave the run open for ever: a terminal
+		// state is the point. Main records its own failed settlement, and the
+		// answer, which already shows the terminal output, is left alone.
+		settlement, err := synthesizedAbandonedSettlement(run, logical, executionapp.SettlementFailed)
+		return settlement, AbandonedTerminalProjected, err
 	case !errors.Is(err, pgx.ErrNoRows):
 		return abandonedSettlement{}, "", fmt.Errorf("read the projected terminal output: %w", err)
 	}
@@ -323,9 +341,16 @@ WHERE execution_id = $1 AND generation = $2 AND logical_output_id = $3 AND proje
 	if run.desired == string(runtimedomain.DesiredCancelled) {
 		cause, final = AbandonedCancelled, executionapp.SettlementCancelled
 	}
+	settlement, err := synthesizedAbandonedSettlement(run, logical, final)
+	return settlement, cause, err
+}
+
+// synthesizedAbandonedSettlement is the settlement Main records for a run no
+// worker settled, under the names a worker gives its own settlement.
+func synthesizedAbandonedSettlement(run abandonedRun, logical string, final executionapp.SettlementOutcome) (abandonedSettlement, error) {
 	wire, err := settlementOutcomeProto(final)
 	if err != nil {
-		return abandonedSettlement{}, "", err
+		return abandonedSettlement{}, err
 	}
 	payload := runtimedomain.SHA256([]byte(abandonedRunSource + ":" + string(final)))
 	// The names a worker gives its own settlement of this command.
@@ -343,14 +368,14 @@ WHERE execution_id = $1 AND generation = $2 AND logical_output_id = $3 AND proje
 	}
 	encoded, err := proto.MarshalOptions{Deterministic: true}.Marshal(proposal)
 	if err != nil {
-		return abandonedSettlement{}, "", fmt.Errorf("encode the settlement proposal: %w", err)
+		return abandonedSettlement{}, fmt.Errorf("encode the settlement proposal: %w", err)
 	}
 	digest := runtimedomain.SHA256(encoded)
 	return abandonedSettlement{
 		outcome: final, proposalID: proposal.ProposalId, proposalBytes: encoded, proposalHash: digest[:],
 		idempotency: proposal.PrepareIdempotencyKey, logicalOutput: logical, eventID: proposal.TerminalEventId,
 		sequence: 1, payloadDigest: payload[:],
-	}, cause, nil
+	}, nil
 }
 
 // writeAbandonedSettlement records the settlement, ends the job and ends the
