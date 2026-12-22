@@ -1,7 +1,7 @@
 import { screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
-import { remToPx, renderWithTheme } from '../lib/testTheme';
+import { remToPx, renderWithTheme, spacingStep as step } from '../lib/testTheme';
 import { Card, type CardProps, type CardSize } from '.';
 
 /** Read emitted rules because jsdom does not apply hover or reduced-motion media queries. */
@@ -22,9 +22,6 @@ function rulesFor(element: Element) {
   for (const sheet of Array.from(document.styleSheets)) visit(sheet.cssRules);
   return rules;
 }
-
-const step = (value: number) =>
-  value === 0 ? '0px' : value === 1 ? 'var(--el-spacing)' : `calc(${value} * var(--el-spacing))`;
 
 describe('Card', () => {
   it('renders the static surface without hover, a ring, a role, or a name', () => {

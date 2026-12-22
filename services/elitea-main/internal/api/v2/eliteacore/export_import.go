@@ -70,26 +70,29 @@ func (h *Handler) exportedToolkits(ctx context.Context, schema, applicationID st
 		if stored == nil {
 			stored = map[string]any{}
 		}
-		// Strip sensitive settings for export.
-		settings := map[string]any{}
-		for key, value := range stored {
-			settings[key] = value
-		}
-		for _, secret := range []string{"api_key", "access_token", "token", "api_key_type",
-			"client_secret", "gitlab_personal_access_token", "private_token",
-			"sonar_token", "qtest_api_token", "client_id",
-			"password", "secret", "app_id"} {
-			delete(settings, secret)
-		}
 		importUUID := fmt.Sprintf("tool-%d", toolID)
 		toolkitMap[toolID] = importUUID
 		toolkits = append(toolkits, map[string]any{
 			"id": toolID, "name": name, "type": toolType,
-			"import_uuid": importUUID, "settings": settings,
+			"import_uuid": importUUID, "settings": stored,
 		})
 	}
 	if err := rows.Err(); err != nil {
 		return nil, nil, fmt.Errorf("read the toolkits of application %q in %q: %w", applicationID, schema, err)
+	}
+	// After the rows are closed: the schema lookup reads the database too, and
+	// a pool of one has no second connection to give it.
+	rows.Close()
+	export := h.toolkitSettingsExporter()
+	for _, toolkit := range toolkits {
+		toolkitType, _ := toolkit["type"].(string)
+		settings, _ := toolkit["settings"].(map[string]any)
+		exported, err := export(ctx, toolkitType, settings)
+		if err != nil {
+			// A document without the settings would look complete.
+			return nil, nil, fmt.Errorf("export toolkit %v of application %q in %q: %w", toolkit["id"], applicationID, schema, err)
+		}
+		toolkit["settings"] = exported
 	}
 	return toolkits, toolkitMap, nil
 }
