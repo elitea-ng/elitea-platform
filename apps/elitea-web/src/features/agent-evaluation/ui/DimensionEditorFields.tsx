@@ -231,7 +231,7 @@ export function DimensionEditorFields(props: DimensionEditorFieldsProps): ReactN
             label={t('features.agentEvaluation.field.code', 'Validation code (Python)')}
             helperText={t(
               'features.agentEvaluation.field.codeHelp',
-              'The code runs once per case in the code sandbox, with no network. It sees input, output and expected_output (None when the case has none). Set result to a number on the scale, or to True or False.',
+              'The code runs once per case in the code sandbox, with no network, and can import only the Python standard library. It sees input, output and expected_output (None when the case has none). Set result to a number on the scale, or to True or False.',
             )}
             value={form.code}
             onChange={(event) => onFieldChange('code', event.target.value)}

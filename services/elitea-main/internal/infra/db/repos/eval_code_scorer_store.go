@@ -25,6 +25,10 @@ const EvalCodeScorerAppName = "Evaluation code scorer (system)"
 // who finds it in the project's list reads it.
 const evalCodeScorerDescription = "Created and used by agent evaluation to score dimensions with the Code engine. Do not edit or delete it: an evaluation run that uses a code dimension recreates it."
 
+// evalCodeScorerMarker is the version meta value that says a pipeline is the
+// scorer, so that an application with the same name made by a person is not.
+const evalCodeScorerMarker = "evaluation_code_scorer"
+
 // EvalCodeScorerStore provisions the scorer pipeline versions.
 type EvalCodeScorerStore struct {
 	pool *pgxpool.Pool
@@ -72,13 +76,21 @@ func (s *EvalCodeScorerStore) EnsureScorer(
 		AgentType:        pipelineAgentType,
 		Instructions:     instructions,
 		LLMSettings:      map[string]any{},
-		Meta:             map[string]any{"step_limit": 5, "internal_tools": []any{}, "system": "evaluation_code_scorer"},
+		Meta:             map[string]any{"step_limit": 5, "internal_tools": []any{}, "system": evalCodeScorerMarker},
 		PipelineSettings: map[string]any{"nodes": []any{}, "edges": []any{}},
 	}
 
+	// The application is found by its name AND its kind: a pipeline whose
+	// version carries the system marker. An application a person made with the
+	// same name is not the scorer and is never used or written to.
 	var appID int64
-	err = tx.QueryRow(ctx, fmt.Sprintf(
-		`SELECT id FROM %s.applications WHERE name = $1 ORDER BY id LIMIT 1`, schema), EvalCodeScorerAppName).Scan(&appID)
+	err = tx.QueryRow(ctx, fmt.Sprintf(`
+SELECT a.id FROM %[1]s.applications a
+ WHERE a.name = $1
+   AND EXISTS (SELECT 1 FROM %[1]s.application_versions v
+                WHERE v.application_id = a.id AND v.agent_type = 'pipeline'
+                  AND v.meta ->> 'system' = $2)
+ ORDER BY a.id LIMIT 1`, schema), EvalCodeScorerAppName, evalCodeScorerMarker).Scan(&appID)
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):
 		created, createErr := createApplicationTx(ctx, tx, applications.CreateRequest{
@@ -108,10 +120,15 @@ func (s *EvalCodeScorerStore) EnsureScorer(
 		return 0, 0, fmt.Errorf("evaluation: find the scorer: %w", err)
 	}
 
+	// A version that exists is used only with the program it is named for. A
+	// person who can edit the application could have changed it, and a score
+	// must be the score of the dimension's code, so the stored program is put
+	// back before every use.
 	var versionID int64
+	var stored *string
 	err = tx.QueryRow(ctx, fmt.Sprintf(
-		`SELECT id FROM %s.application_versions WHERE application_id = $1 AND name = $2`, schema),
-		appID, versionName).Scan(&versionID)
+		`SELECT id, instructions FROM %s.application_versions WHERE application_id = $1 AND name = $2`, schema),
+		appID, versionName).Scan(&versionID, &stored)
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):
 		inserted, insertErr := insertVersion(ctx, tx, schema, strconv.FormatInt(appID, 10), version)
@@ -125,6 +142,12 @@ func (s *EvalCodeScorerStore) EnsureScorer(
 		versionID = parsed
 	case err != nil:
 		return 0, 0, fmt.Errorf("evaluation: find the scorer version: %w", err)
+	case stored == nil || *stored != instructions:
+		if _, err := tx.Exec(ctx, fmt.Sprintf(
+			`UPDATE %s.application_versions SET instructions = $1, agent_type = 'pipeline' WHERE id = $2`, schema),
+			instructions, versionID); err != nil {
+			return 0, 0, fmt.Errorf("evaluation: restore the scorer version: %w", err)
+		}
 	}
 	if err := tx.Commit(ctx); err != nil {
 		return 0, 0, fmt.Errorf("evaluation: commit: %w", err)

@@ -163,7 +163,10 @@ func (o *Orchestrator) runCode(
 		return CodeOutcome{}, execution, errCodeAbandoned
 	}
 	switch {
-	case errors.Is(err, context.DeadlineExceeded) || execution.TimedOut:
+	case errors.Is(err, context.DeadlineExceeded) || execution.TimedOut || execCtx.Err() != nil:
+		// The limit is read from the execution's own context as well: the
+		// sandbox's timer and this one run about together, and either one
+		// firing first is the same fact.
 		return codeFault(faults.EvaluationCodeTimeout,
 			"the validation code did not finish within "+limit.String(), "", ""), execution, nil
 	case errors.Is(err, ErrCodeSandboxUnavailable):

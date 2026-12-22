@@ -91,9 +91,6 @@ type CodeRequest struct {
 	// Data is the case. It is sent as JSON.
 	Data      CodeCaseData
 	TimeLimit time.Duration
-	// Admitted is called once the execution is admitted, so the case records
-	// which sandbox execution scored it even if the process dies.
-	Admitted func(ctx context.Context, executionID string)
 }
 
 // CodeExecution is what the sandbox answered.

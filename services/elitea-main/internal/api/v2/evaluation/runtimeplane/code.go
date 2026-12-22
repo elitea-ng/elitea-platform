@@ -114,11 +114,6 @@ func (c *CodeRunner) ExecuteCode(ctx context.Context, request evaluation.CodeReq
 		VersionID:     int(versionID),
 		Input:         data,
 		TimeLimit:     request.TimeLimit,
-		Admitted: func(ctx context.Context, executionID, _ string) {
-			if request.Admitted != nil {
-				request.Admitted(ctx, executionID)
-			}
-		},
 	})
 	execution := evaluation.CodeExecution{ExecutionID: result.ExecutionID}
 	if err != nil {
@@ -126,7 +121,7 @@ func (c *CodeRunner) ExecuteCode(ctx context.Context, request evaluation.CodeReq
 	}
 	switch result.Outcome {
 	case evaluation.AgentOutcomeCompleted:
-		execution.Report = strings.TrimSpace(result.Output)
+		execution.Report = unquoteReport(strings.TrimSpace(result.Output))
 	case evaluation.AgentOutcomeTimedOut:
 		execution.TimedOut = true
 	default:
@@ -136,4 +131,18 @@ func (c *CodeRunner) ExecuteCode(ctx context.Context, request evaluation.CodeReq
 		}
 	}
 	return execution, nil
+}
+
+// unquoteReport undoes one layer of JSON string quoting. The node's value is a
+// string, which reaches the run's text as it is; should a transport quote it,
+// the report is still the document inside.
+func unquoteReport(text string) string {
+	if len(text) < 2 || text[0] != '"' {
+		return text
+	}
+	var inner string
+	if err := json.Unmarshal([]byte(text), &inner); err != nil {
+		return text
+	}
+	return strings.TrimSpace(inner)
 }

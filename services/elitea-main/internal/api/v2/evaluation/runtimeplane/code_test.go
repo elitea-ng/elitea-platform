@@ -46,17 +46,15 @@ func TestExecuteCodeRunsAOneNodePipelineWithTheCaseAsJSONInput(t *testing.T) {
 	store := &fakeStore{turns: []Turn{{Settled: true, Text: ` {"status":"ok","kind":"int","value":100} `}}}
 	starter := &fakeStarter{}
 	scorer := &fakeScorerStore{}
-	var admitted string
 	request := codeRequest()
-	request.Admitted = func(_ context.Context, executionID string) { admitted = executionID }
 
 	execution, err := NewCodeRunner(newRunner(store, starter, &fakeCanceller{}, nil, nil), scorer).
 		ExecuteCode(context.Background(), request)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if execution.Report != `{"status":"ok","kind":"int","value":100}` || execution.ExecutionID != "exec-1" || admitted != "exec-1" {
-		t.Fatalf("execution = %+v admitted %q", execution, admitted)
+	if execution.Report != `{"status":"ok","kind":"int","value":100}` || execution.ExecutionID != "exec-1" {
+		t.Fatalf("execution = %+v", execution)
 	}
 
 	var sent evaluation.CodeCaseData
@@ -183,5 +181,22 @@ func TestTheScorerPipelinePassesThePipelineLimits(t *testing.T) {
 	}
 	if err := pipelinelimits.Check(instructions); err != nil {
 		t.Fatalf("a dimension's largest code is refused by the pipeline limits: %v", err)
+	}
+}
+
+func TestAQuotedReportIsReadAsTheDocumentInside(t *testing.T) {
+	t.Parallel()
+
+	for _, text := range []string{
+		`{"status":"ok"}`,
+		`"{\"status\":\"ok\"}"`,
+		` "{\"status\":\"ok\"}" `,
+	} {
+		store := &fakeStore{turns: []Turn{{Settled: true, Text: text}}}
+		execution, err := NewCodeRunner(newRunner(store, &fakeStarter{}, &fakeCanceller{}, nil, nil), &fakeScorerStore{}).
+			ExecuteCode(context.Background(), codeRequest())
+		if err != nil || execution.Report != `{"status":"ok"}` {
+			t.Errorf("text %q gave report %q, %v", text, execution.Report, err)
+		}
 	}
 }

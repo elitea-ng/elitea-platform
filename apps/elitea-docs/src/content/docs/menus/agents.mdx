@@ -152,7 +152,7 @@ A saved agent's editor includes an **Evaluation** tab to define what "good" look
 
 ### Code dimensions
 
-A dimension that allows only the **Code** engine is scored by Python validation code that you write in the dimension's form. The code runs once for every case, in the platform's code sandbox: the same sandbox the **Code sandbox** switch of an agent (the `run_code` tool) and the pipeline Code node use, so it has no network, no credentials and no project files, and it is bound by the sandbox's time, memory and output limits. Starting a run that has a Code dimension needs the permission to start evaluation runs, and the code runs as the person who started the run.
+A dimension that allows only the **Code** engine is scored by Python validation code that you write in the dimension's form. The code runs once for every case, in the platform's code sandbox: the same sandbox the **Code sandbox** switch of an agent (the `run_code` tool) and the pipeline Code node use, so it has no network, no credentials and no project files, it can import only the Python standard library, and it is bound by the sandbox's time, memory and output limits. Starting a run that has a Code dimension needs the permission to start evaluation runs, and the code runs as the person who started the run.
 
 The code sees three variables: `input` (the case input, with its variables filled in), `output` (the agent's answer) and `expected_output` (the case's expected answer, or `None` when the case has none). It sets the variable `result`:
 
@@ -166,7 +166,7 @@ result = 100.0 if "Ref: EVL4-1" in str(output) else 0.0
 
 A case whose code raises or runs out of time shows the error, the traceback and what the code printed (each cut at 4 KB) on its result. The other dimensions of the same case, and the other cases, still score. **Stop** on the run stops the validations that are waiting or running. At most two validations run at the same time in each server process, so an evaluation does not take the sandbox slots that chats need. A case whose input, answer and expected answer together are over 192 KB is not sent to the code, and that dimension shows an error for it.
 
-A deployment with no code sandbox refuses a run that has a Code dimension, with the reason. Each case of a Code dimension is a run of a pipeline named **Evaluation code scorer (system)** that the platform creates in the project on first use, one version for each version of your code. Do not edit or delete it; a run recreates what it needs. The scorecard, the targets, the run comparison and the Excel export treat these scores like any other.
+A deployment with no code sandbox refuses a run that has a Code dimension, with the reason. Each case of a Code dimension is a run of a pipeline named **Evaluation code scorer (system)** that the platform creates in the project on first use, one version for each version of your code. Do not edit or delete it; a run recreates what it needs and puts back a version that was edited. The scorecard, the targets, the run comparison and the Excel export treat these scores like any other.
 
 ### Build dimensions with AI
 

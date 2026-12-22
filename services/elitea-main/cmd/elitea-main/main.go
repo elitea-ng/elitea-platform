@@ -3338,6 +3338,8 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 			if scorerStore, storeErr := dbrepos.NewEvalCodeScorerStore(pool); storeErr == nil {
 				orchestrator.WithCodeExecutor(runtimeplane.NewCodeRunner(runner, scorerStore),
 					v2evaluation.DefaultCodeConcurrency, v2evaluation.DefaultCodeTimeLimit)
+			} else {
+				logger.Warn("evaluation: the code scorer store is not composed; Code dimensions are refused", "error", storeErr)
 			}
 		}
 		// Started with the PROCESS context, so the workers and the recovery
