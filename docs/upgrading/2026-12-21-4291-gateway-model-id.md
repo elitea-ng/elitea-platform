@@ -4,8 +4,8 @@
 
 - `GET /api/v2/configurations/models/{project_id}` with `section=llm` returns the
   optional field `gateway_model_id`: the `id` that `GET /llm/v1/models` lists for
-  the model. It is absent on a platform model when a model of the project has the
-  same id.
+  the model. It is absent when the gateway serves another model, or none, for that
+  id, for example when a model of the project has the id of a platform model.
 - 27 existing operations join the `client` subset of the contract: interrupts,
   external waits, the MCP authorization challenge, the runs of a conversation,
   artifacts and transfer grants, and skills. They keep their routes and their

@@ -57,7 +57,7 @@ export const ConfigurationModelItem = zod
       .string()
       .optional()
       .describe(
-        "`reviewed` only, and section=llm only (client contract 1.142, issue 4291). The `id` that `GET /llm/v1/models` lists for this model: the configuration's `elitea_title`, or `name` when the title is empty. It is exact text: letter case and spaces are kept. Absent when the gateway does not list this item, because the project's own model with the same id takes its place. Join the two lists on this field, not on `name`: two models can have the same `name`.\n",
+        "`reviewed` only, and section=llm only (client contract 1.142, issue 4291). The `id` that `GET /llm/v1/models` lists for this model: the configuration's `elitea_title`, or `name` when the title is empty. It is exact text: letter case and spaces are kept. Absent when the gateway serves another model, or none, for that id, for example when the project's own model has the same id. Join the two lists on this field, not on `name`: two models can have the same `name`.\n",
       ),
     display_name: zod.string().nullish().describe("`reviewed` only."),
     description: zod

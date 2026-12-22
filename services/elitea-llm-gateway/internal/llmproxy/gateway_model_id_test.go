@@ -8,14 +8,18 @@ import (
 )
 
 // TestTheListedIDsAreTheOnesTheCatalogueStates reads the rows elitea-main's
-// catalogue test reads (repos/gateway_model_id_test.go): GET /llm/v1/models
+// catalogue test reads (repos/gateway_model_id_postgres_integration_test.go): GET /llm/v1/models
 // lists exactly the ids the catalogue states as gateway_model_id (issue 4291).
 func TestTheListedIDsAreTheOnesTheCatalogueStates(t *testing.T) {
 	raw, err := os.ReadFile("../../../elitea-main/internal/application/configurations/testdata/gateway_model_ids.json")
 	if err != nil {
 		t.Fatal(err)
 	}
-	type modelRow struct{ Title, Name string }
+	type modelRow struct {
+		Title, Name, Section, Type string
+		Disabled                   bool
+		ShareScope                 string `json:"share_scope"`
+	}
 	var corpus struct {
 		Own, Public []modelRow
 		Listed      []string
@@ -26,8 +30,15 @@ func TestTheListedIDsAreTheOnesTheCatalogueStates(t *testing.T) {
 	stored := func(rows []modelRow, shared bool) []fakeModelRow {
 		var out []fakeModelRow
 		for _, row := range rows {
-			data, _ := json.Marshal(map[string]string{"name": row.Name})
-			out = append(out, fakeModelRow{title: row.Title, data: data, shared: shared})
+			if row.Disabled {
+				continue // modelsSQL reads enabled rows only
+			}
+			fields := map[string]string{"name": row.Name}
+			if row.ShareScope != "" {
+				fields["share_scope"] = row.ShareScope
+			}
+			data, _ := json.Marshal(fields)
+			out = append(out, fakeModelRow{title: row.Title, data: data, shared: shared, section: row.Section, typ: row.Type})
 		}
 		return out
 	}

@@ -45,6 +45,7 @@ type currentModelQueries interface {
 	GetCurrentModelCatalogBounds(context.Context, sqlcgen.GetCurrentModelCatalogBoundsParams) (sqlcgen.GetCurrentModelCatalogBoundsRow, error)
 	ListCurrentModelConfigurations(context.Context, sqlcgen.ListCurrentModelConfigurationsParams) ([]sqlcgen.ListCurrentModelConfigurationsRow, error)
 	ListCurrentModelCredentialTypes(ctx context.Context, projectID int32, sharedOnly bool) ([]currentModelCredentialType, error)
+	ListGatewayModelRows(ctx context.Context, projectID int32, sharedOnly bool) ([]configurationapp.GatewayModelRow, error)
 }
 
 // currentModelCredentialType is one ai_credentials row's title and type. No
@@ -87,6 +88,44 @@ func (q currentModelSQL) ListCurrentModelCredentialTypes(
 			return nil, err
 		}
 		result = append(result, row)
+	}
+	return result, rows.Err()
+}
+
+// gatewayModelRowsSQL is the gateway's modelsSQL (llmproxy/models.go): the same
+// sections and types, and the same order. The row that comes first keeps an id.
+// project_id is not in the gateway's statement; it only repeats the schema.
+const gatewayModelRowsSQL = `
+SELECT c.id, COALESCE(c.elitea_title, ''), c.data
+FROM configuration AS c
+JOIN unnest(
+    ARRAY['llm', 'embedding', 'image_generation', 'asr', 'tts'],
+    ARRAY['llm_model', 'embedding_model', 'image_generation_model', 'asr_model', 'tts_model']
+) WITH ORDINALITY AS s(section, type, ord)
+  ON c.section = s.section AND c.type = s.type
+WHERE c.project_id = $1
+  AND c.status_ok = true
+  AND (NOT $2::boolean OR c.shared = true)
+ORDER BY s.ord, c.id
+LIMIT $3`
+
+func (q currentModelSQL) ListGatewayModelRows(
+	ctx context.Context, projectID int32, sharedOnly bool,
+) ([]configurationapp.GatewayModelRow, error) {
+	rows, err := q.queryer.Query(ctx, gatewayModelRowsSQL, projectID, sharedOnly, currentModelCatalogQueryRows)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	result := make([]configurationapp.GatewayModelRow, 0)
+	for rows.Next() {
+		var id int32
+		var title string
+		var data []byte
+		if err := rows.Scan(&id, &title, &data); err != nil {
+			return nil, err
+		}
+		result = append(result, configurationapp.NewGatewayModelRow(id, title, data))
 	}
 	return result, rows.Err()
 }
@@ -169,6 +208,38 @@ func (r *CurrentModelsRepository) CredentialTypes(
 		}
 	}
 	return types, nil
+}
+
+// GatewayModelRows reads the model rows of projectID that the LLM gateway
+// lists, in its order (configurations.GatewayModelRowReader, issue 4291).
+func (r *CurrentModelsRepository) GatewayModelRows(
+	ctx context.Context, projectID int32, sharedOnly bool,
+) ([]configurationapp.GatewayModelRow, error) {
+	if ctx == nil || projectID <= 0 {
+		return nil, configurationapp.ErrInvalidCurrentModelCatalogRequest
+	}
+	var rows []configurationapp.GatewayModelRow
+	err := r.projects.WithinProjectTx(ctx, int64(projectID), pgx.TxOptions{
+		IsoLevel:   pgx.RepeatableRead,
+		AccessMode: pgx.ReadOnly,
+	}, func(tx sqlExecutor) error {
+		queries, err := r.queries(tx)
+		if err != nil {
+			return err
+		}
+		rows, err = queries.ListGatewayModelRows(ctx, projectID, sharedOnly)
+		if err != nil {
+			return fmt.Errorf("list the models the gateway lists: %w", err)
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	if len(rows) > maxCurrentModelCatalogRows {
+		return nil, errCurrentModelCatalogTooLarge
+	}
+	return rows, nil
 }
 
 // List returns the ordered candidates consumed by BuildCurrentModelCatalog.
@@ -310,6 +381,7 @@ func mapCurrentModelCandidate(
 	}
 
 	item := configurationapp.CurrentModelCatalogItem{
+		RowID:     row.ID,
 		ProjectID: row.ProjectID,
 		Shared:    row.Shared,
 	}
@@ -351,10 +423,6 @@ func mapCurrentModelCandidate(
 	item.DisplayName = &displayName
 	if section != configurationapp.CurrentModelSectionLLM {
 		return currentModelCandidate{id: row.ID, item: item}, nil
-	}
-
-	if id := configurationapp.GatewayListedModelID(row.EliteaTitle, name); id != "" {
-		item.GatewayModelID = &id
 	}
 
 	// The description is read tolerantly: it is display text, and a
