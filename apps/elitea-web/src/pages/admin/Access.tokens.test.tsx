@@ -76,13 +76,13 @@ describe('Access › Tokens', () => {
       }),
     );
     await mountAdmin('/access?tab=tokens');
-    expect(await screen.findByTestId('admin-access-tokens-range')).toHaveTextContent('1–50 of 60');
+    expect(await screen.findByTestId('admin-access-tokens-pager')).toHaveTextContent('1–50 of 60');
 
     // Twenty tokens are revoked before the reader asks for the second page.
     total = 40;
     await user.click(screen.getByRole('button', { name: 'Next' }));
     expect(await screen.findByTestId('admin-access-token-tok-39')).toBeInTheDocument();
-    expect(screen.queryByTestId('admin-access-tokens-range')).toBeNull();
+    expect(screen.queryByTestId('admin-access-tokens-pager')).toBeNull();
     expect(offsets.slice(offsets.indexOf(50))).toEqual([50, 0]);
   }, T);
 });

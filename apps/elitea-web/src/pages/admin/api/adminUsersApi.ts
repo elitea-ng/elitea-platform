@@ -40,6 +40,8 @@ import { unwrapBody, unwrapListPage } from '@/shared/api/unwrap';
 
 import { reasonFields, type AdminReason } from '../adminDangerousAction';
 
+import { keepWhilePaging } from './keepWhilePaging';
+
 /** Only `administration` has a handler, server-side as in the legacy API. */
 const ADMIN_MODE = 'administration';
 
@@ -151,6 +153,7 @@ export function useAdminUsers(
     queryKey: adminUsersKeys.list(params),
     enabled: options.enabled ?? true,
     queryFn: () => fetchAdminUsersPage(params),
+    placeholderData: keepWhilePaging(adminUsersKeys.list(params)),
   });
 }
 

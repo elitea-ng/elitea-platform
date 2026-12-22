@@ -24,7 +24,7 @@ export interface AdminDeepLink {
  * The router writes a search value that reads as JSON (`2024`, `true`) wrapped
  * in double quotes, so a project named 2024 must not prefill as `"2024"`.
  */
-function unquoted(value: string): string {
+export function unquoted(value: string): string {
   if (value.length < 2 || !value.startsWith('"') || !value.endsWith('"')) return value;
   try {
     const parsed: unknown = JSON.parse(value);
@@ -50,17 +50,24 @@ export function announceAdminDeepLink(link: AdminDeepLink): void {
  * Applies the deep link of the address when the page mounts, and each one the
  * palette announces while it is open. `apply` is called only for a link that
  * carries something.
+ *
+ * `onMount: false` is for a page that reads its own state from the address
+ * (`./useAdminListUrlState`): applying the address again on mount would undo
+ * part of it, such as the page number beside the search.
  */
-export function useAdminDeepLink(apply: (link: AdminDeepLink) => void): void {
+export function useAdminDeepLink(
+  apply: (link: AdminDeepLink) => void,
+  { onMount = true }: { readonly onMount?: boolean } = {},
+): void {
   const latest = useRef(apply);
   latest.current = apply;
   useEffect(() => {
     const run = (link: AdminDeepLink): void => {
       if (link.q !== '' || link.hash !== '') latest.current(link);
     };
-    run(readAdminDeepLink());
+    if (onMount) run(readAdminDeepLink());
     const onLink = (event: Event): void => run((event as CustomEvent<AdminDeepLink>).detail);
     window.addEventListener(DEEP_LINK_EVENT, onLink);
     return () => window.removeEventListener(DEEP_LINK_EVENT, onLink);
-  }, []);
+  }, [onMount]);
 }

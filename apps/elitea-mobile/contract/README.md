@@ -185,6 +185,12 @@ Reduced motion shows the still only and downloads nothing else.
 |---|---|
 | Agent Evaluation authoring (issues 4137, 4138 and 4139) | Web and the evaluation API only; the client subset and its lock are unchanged, so the app is untouched. New operations `importEvalDatasetCases` (CSV or JSON file, all or nothing), `listEvalCaseSources` and `addEvalDatasetCaseFromTurn` (a case from a chat turn or a run the caller may read), and `generateEvalDimensions` (dimension drafts, stored nowhere). |
 
+## Client contract 1.139
+
+| Area | What |
+|---|---|
+| Paged admin lists (issue 4198) | Admin surface only; the client subset and its lock are unchanged, so the app is untouched. `listAdminConnectorRequests` gains `limit` (default 200, at most 500) and `offset`, and its `total` is now the size of the filtered set; `ConnectorRequestList` gains `limit` and `offset`. The admin LLM gateway lists (models, usage, logs) are not in the contract and page by the same words. |
+
 ## Client contract 1.138
 
 | Area | What |

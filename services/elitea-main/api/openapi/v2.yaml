@@ -16400,7 +16400,17 @@ components:
         rows:
           type: array
           items: { $ref: '#/components/schemas/ConnectorRequest' }
-        total: { type: integer }
+        total:
+          type: integer
+          description: >
+            How many requests the filter selects in all (the admin list, client
+            contract 1.139; the project list answers the size of its page).
+        limit:
+          type: integer
+          description: The page size applied (the admin list only).
+        offset:
+          type: integer
+          description: Rows skipped (the admin list only).
 
     ConnectorInventoryConnector:
       type: object
@@ -37766,10 +37776,13 @@ paths:
       operationId: listAdminConnectorRequests
       summary: List the connector requests of every project
       description: >
-        The admin Connector requests page (ADR-0044 decision 1). Every
-        request of every project, newest first, at most 500, optionally of
-        one state or one project. Gated on `connector.approve` in the
-        administration mode.
+        The admin Connector requests page (ADR-0044 decision 1). The requests
+        of every project, newest first, optionally of one state or one
+        project, one page at a time. Client contract 1.139: `limit` (default
+        200, the page this route always returned; at most 500, a larger value
+        is clamped) and `offset`; `total` is now the size of the filtered set,
+        not of the page. Gated on `connector.approve` in the administration
+        mode.
       tags: [admin]
       parameters:
         - name: state
@@ -37781,6 +37794,16 @@ paths:
           required: false
           description: Only the requests made in this project.
           schema: { type: integer, format: int64, minimum: 1 }
+        - name: limit
+          in: query
+          required: false
+          description: Page size; a value above 500 is clamped to 500.
+          schema: { type: integer, minimum: 1, maximum: 500, default: 200 }
+        - name: offset
+          in: query
+          required: false
+          description: Rows to skip, newest first.
+          schema: { type: integer, minimum: 0, default: 0 }
       responses:
         '200':
           description: The requests

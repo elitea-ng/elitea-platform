@@ -18,11 +18,10 @@
  * once, plainly, instead of leaving a row that expands into nothing.
  */
 import type { ReactNode } from 'react';
-import { useDeferredValue, useMemo, useState } from 'react';
+import { useDeferredValue } from 'react';
 
 import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
-import Button from '@mui/material/Button';
 import Chip from '@mui/material/Chip';
 import FormControlLabel from '@mui/material/FormControlLabel';
 import LinearProgress from '@mui/material/LinearProgress';
@@ -39,6 +38,7 @@ import Typography from '@mui/material/Typography';
 
 import { t } from '@/shared/i18n';
 
+import { AdminPager } from './AdminPager';
 import { UsageWindowSelect } from './LlmProxyModelsPanel';
 import {
   useAdminLlmLogs,
@@ -46,7 +46,8 @@ import {
   type LlmLogSummary,
   type LlmRequestLogRow,
 } from './api/adminLlmLogsApi';
-import type { UsageWindow } from './api/adminLlmProxyApi';
+import { USAGE_WINDOWS, type UsageWindow } from './api/usageWindow';
+import { useAdminListUrlState, useClampOffset } from './useAdminListUrlState';
 
 /** Milliseconds, at a precision that stays readable across three orders of magnitude. */
 function durationLabel(ms: number): string {
@@ -227,34 +228,48 @@ function LogResults({
   );
 }
 
+/** The filters; the keys are the address parameters. */
+type LogListFilters = {
+  readonly window: UsageWindow;
+  readonly project: string;
+  readonly model: string;
+  readonly failed: boolean;
+};
+
+const LIST_DEFAULTS: LogListFilters = { window: '24h', project: '', model: '', failed: false };
+const FILTER_VALUES = { window: USAGE_WINDOWS } as const;
+/** Rows per page when the address names no size. */
+const DEFAULT_PAGE_SIZE = 100;
+
 export function LlmProxyLogsPanel(): ReactNode {
-  // `usageWindow`, not `window`: the latter shadows the DOM global for the
-  // whole of this function — the naming rule `ModelsTab` states.
-  const [usageWindow, setUsageWindow] = useState<UsageWindow>('24h');
-  const [projectID, setProjectID] = useState('');
-  const [model, setModel] = useState('');
-  const [failedOnly, setFailedOnly] = useState(false);
-
-  // The filters reach the SERVER, because the page is capped there: narrowing
-  // only what was already returned would silently exclude every row past the
-  // cap — the failure the cap itself has to avoid.
-  const deferredProject = useDeferredValue(projectID);
-  const deferredModel = useDeferredValue(model);
-
-  const query = useAdminLlmLogs({
-    window: usageWindow,
-    projectID: deferredProject.trim(),
-    model: deferredModel.trim(),
-    failedOnly,
-  });
-
-  // Derived from `query.data?.pages`, which is stable between refetches,
-  // rather than from a `?? []` fallback that is a fresh array every render.
-  const rows = useMemo(
-    () => (query.data?.pages ?? []).flatMap((page) => page.items),
-    [query.data?.pages],
+  const { filters, setFilter, offset, setOffset, pageSize, setPageSize } = useAdminListUrlState(
+    LIST_DEFAULTS,
+    DEFAULT_PAGE_SIZE,
+    FILTER_VALUES,
   );
-  const first = query.data?.pages[0];
+
+  // The filters reach the SERVER, because it returns one page: narrowing only
+  // what was already returned would silently exclude every row of the others.
+  const deferredProject = useDeferredValue(filters.project);
+  const deferredModel = useDeferredValue(filters.model);
+
+  const query = useAdminLlmLogs(
+    {
+      window: filters.window,
+      projectID: deferredProject.trim(),
+      model: deferredModel.trim(),
+      failedOnly: filters.failed,
+    },
+    { limit: pageSize, offset },
+  );
+  const page = query.data;
+  const rows = page?.items ?? [];
+  // A page that failed has no rows either: that is not a page past the end.
+  useClampOffset(
+    page !== undefined && page.error === undefined,
+    { offset, pageSize, shown: rows.length, total: page?.total ?? 0 },
+    setOffset,
+  );
 
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
@@ -275,28 +290,29 @@ export function LlmProxyLogsPanel(): ReactNode {
       </Typography>
 
       <Box sx={{ display: 'flex', gap: '1rem', alignItems: 'center', flexWrap: 'wrap' }}>
-        <UsageWindowSelect usageWindow={usageWindow} onChange={setUsageWindow} />
+        <UsageWindowSelect usageWindow={filters.window} onChange={(next) => setFilter('window', next)} />
         <TextField
           size="small"
           label={t('pages.admin.llmLogs.filter.project', 'Project ID')}
-          value={projectID}
-          onChange={(event) => setProjectID(event.target.value)}
+          value={filters.project}
+          onChange={(event) => setFilter('project', event.target.value)}
           sx={{ width: '10rem' }}
           slotProps={{ htmlInput: { 'data-testid': 'llm-logs-project' } }}
         />
         <TextField
           size="small"
           label={t('pages.admin.llmLogs.filter.model', 'Model')}
-          value={model}
-          onChange={(event) => setModel(event.target.value)}
+          value={filters.model}
+          onChange={(event) => setFilter('model', event.target.value)}
           sx={{ minWidth: '12rem' }}
           slotProps={{ htmlInput: { 'data-testid': 'llm-logs-model' } }}
         />
         <FormControlLabel
+          data-admin-filter="true"
           control={
             <Switch
-              checked={failedOnly}
-              onChange={(event) => setFailedOnly(event.target.checked)}
+              checked={filters.failed}
+              onChange={(event) => setFilter('failed', event.target.checked)}
               slotProps={{ input: { 'aria-label': t('pages.admin.llmLogs.filter.failed', 'Failures only') } }}
             />
           }
@@ -307,39 +323,35 @@ export function LlmProxyLogsPanel(): ReactNode {
       {/* The transport failure and the server's own refusal are separate
           statements: a 403 on the route and "the log query timed out" call for
           different actions. */}
-      <LogAlerts loadError={query.error} page={first} />
+      <LogAlerts loadError={query.error} page={page} />
 
-      {first !== undefined ? <LogSummaryRow summary={first.summary} /> : null}
+      {page !== undefined ? <LogSummaryRow summary={page.summary} /> : null}
 
       <LogResults
         isPending={query.isPending}
-        failed={query.error != null || first?.error !== undefined}
-        failedOnly={failedOnly}
+        failed={query.error != null || page?.error !== undefined}
+        failedOnly={filters.failed}
         rows={rows}
       />
 
-      {query.hasNextPage ? (
-        <Box>
-          <Button
-            size="small"
-            variant="secondary"
-            data-testid="llm-logs-more"
-            disabled={query.isFetchingNextPage}
-            onClick={() => void query.fetchNextPage()}
-          >
-            {query.isFetchingNextPage
-              ? t('pages.admin.llmLogs.loadingMore', 'Loading…')
-              : t('pages.admin.llmLogs.more', 'Load older requests')}
-          </Button>
-        </Box>
-      ) : null}
+      {page === undefined ? null : (
+        <AdminPager
+          offset={offset}
+          pageSize={pageSize}
+          shown={rows.length}
+          total={page.total}
+          onOffset={setOffset}
+          onPageSize={setPageSize}
+          testId="llm-logs-pager"
+        />
+      )}
 
       {/* How far back the log goes. Without it, an absent request reads as "it
           never happened" rather than "it is older than the log". */}
-      {first !== undefined && first.retention_days > 0 ? (
+      {page !== undefined && page.retention_days > 0 ? (
         <Typography variant="bodySmall" color="text.secondary">
           {t('pages.admin.llmLogs.retention', 'Requests are kept for {{days}} days.', {
-            days: first.retention_days,
+            days: page.retention_days,
           })}
         </Typography>
       ) : null}
