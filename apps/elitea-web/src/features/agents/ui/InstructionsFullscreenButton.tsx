@@ -1,4 +1,4 @@
-import { useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 
 import OpenInFullOutlinedIcon from '@mui/icons-material/OpenInFullOutlined';
 import Box from '@mui/material/Box';
@@ -50,6 +50,16 @@ export function InstructionsFullscreenButton({ value, onChange, disabled }: Inst
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState(value);
   const editorRef = useRef<CodeMirrorEditorHandle>(null);
+  // What an unmount while the dialog is open still has to hand over (a route change, Back, an agent switch).
+  const pending = useRef({ open, draft, value, onChange });
+  pending.current = { open, draft, value, onChange };
+  useEffect(
+    () => () => {
+      const { open: wasOpen, draft: last, value: shown, onChange: commit } = pending.current;
+      if (wasOpen && last !== shown) commit(last);
+    },
+    [],
+  );
 
   const openDialog = (): void => {
     setDraft(value);
@@ -60,6 +70,7 @@ export function InstructionsFullscreenButton({ value, onChange, disabled }: Inst
     // before Escape has not reached `onChange` yet.
     const latest = editorRef.current?.getCode() ?? draft;
     if (latest !== value) onChange(latest);
+    pending.current.open = false;
     setOpen(false);
   };
 

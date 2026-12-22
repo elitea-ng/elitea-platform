@@ -19,11 +19,8 @@
  * (`ProjectType` — no `public` value exists there; the public project is an
  * ordinary team-typed row at a well-known id). This control adds that third
  * bucket client-side: `isPublicProject(row.id, publicProjectId)` checked
- * BEFORE `row.is_personal`, using the same `VITE_PUBLIC_PROJECT_ID` config
- * value `AgentEditorPanel.derive.ts`'s `resolvePublicProjectId` reads
- * (reproduced locally here rather than imported — that function lives in
- * `features/chat-input`, not a shared/entities home, and duplicating a
- * two-line config read is cheaper than promoting it for one more caller).
+ * BEFORE `row.is_personal`, using the shared `usePublicProjectId` answer (the
+ * server's public project, the build-time copy as the fallback).
  */
 import type { ReactNode } from 'react';
 import { useCallback, useMemo, useState } from 'react';

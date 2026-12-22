@@ -79,6 +79,23 @@ describe('InstructionsFullscreenButton', () => {
     expect(onChange).toHaveBeenCalledWith('Answer only in haiku.');
   });
 
+  it('hands over what was typed when the page leaves while the dialog is still open', async () => {
+    const onChange = vi.fn();
+    const user = userEvent.setup();
+    const { unmount } = renderWithProviders(<InstructionsFullscreenButton value="Original text." onChange={onChange} />);
+
+    await user.click(screen.getByTestId('agent-instructions-fullscreen-button'));
+    await waitFor(() => expect(screen.getByTestId('agent-instructions-fullscreen-dialog')).toBeInTheDocument());
+    const editor = screen.getByTestId('agent-instructions-fullscreen-dialog').querySelector<HTMLElement>('.cm-editor');
+    const view = editor === null ? null : EditorView.findFromDOM(editor);
+    view?.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: 'Typed, then left.' } });
+    await new Promise((resolve) => setTimeout(resolve, 120));
+    expect(onChange).not.toHaveBeenCalled();
+
+    unmount();
+    expect(onChange).toHaveBeenCalledWith('Typed, then left.');
+  });
+
   it('names the control for a screen reader', () => {
     renderWithProviders(
       <InstructionsFullscreenButton
