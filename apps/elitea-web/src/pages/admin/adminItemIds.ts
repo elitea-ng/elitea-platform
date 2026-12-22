@@ -65,6 +65,8 @@ export const ADMIN_ITEM = {
   toolPrices: 'tool-prices',
   llmGovernance: 'llm-governance',
   budgetsAlerts: 'budgets-alerts',
+  /** The registry, and its tabs: agent identities, grants and mandates (issue 4133). */
+  agentRegistry: 'agent-registry',
   connectorRequests: 'connector-requests',
   delegationReview: 'delegation-review',
   toolkits: 'toolkits',

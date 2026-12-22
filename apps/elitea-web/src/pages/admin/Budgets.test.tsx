@@ -26,6 +26,7 @@ import userEvent from '@testing-library/user-event';
 import { HttpResponse, http } from 'msw';
 
 import { configureGeneratedClient, resetGeneratedClient } from '@/shared/api/generated/mutator';
+import { formatSmallUsd } from '@/shared/lib/money';
 import { server } from '@/test/setup';
 
 import { AdminBudgetDialog } from './AdminBudgetDialog';
@@ -265,6 +266,109 @@ describe('the edit dialog validation', () => {
 
     await waitFor(() => expect(submitted).toHaveLength(1));
     expect(submitted[0]?.softAlertPct).toBeNull();
+  });
+});
+
+/* Issue 4159: the dialog compares the limit with the spend BEFORE Save. */
+describe('the spend note in the edit dialog', () => {
+  // The host's locale may write US$12.50.
+  const SPENT = formatSmallUsd(12.5);
+
+  beforeEach(() => useBudgetHandlers());
+
+  const typeLimit = async (value: string): Promise<void> => {
+    await userEvent.clear(screen.getByTestId('admin-budget-limit'));
+    if (value !== '') await userEvent.type(screen.getByTestId('admin-budget-limit'), value);
+  };
+
+  function renderNote(spend: number | undefined): BudgetFormValues[] {
+    const submitted: BudgetFormValues[] = [];
+    // One object, as the page's stored values are: a new one would reseed the form.
+    const initial = { monthlyLimit: 100, enabled: true, softAlertPct: 80, spend };
+    renderAdminRoute(
+      <AdminBudgetDialog
+        open
+        scope="project"
+        subjectName="alpha-team"
+        initial={initial}
+        isLoading={false}
+        isSaving={false}
+        serverError={undefined}
+        onClose={() => {}}
+        onSubmit={(values) => submitted.push(values)}
+      />,
+    );
+    return submitted;
+  }
+
+  it('warns for a limit below the spend and still saves it', async () => {
+    const submitted = renderNote(12.5);
+    expect(screen.getByTestId('admin-budget-spend')).toHaveTextContent(`Spent this month: ${SPENT}`);
+    expect(screen.queryByTestId('admin-budget-below-spend')).toBeNull();
+
+    await typeLimit('5');
+    expect(screen.getByTestId('admin-budget-below-spend')).toHaveTextContent(
+      `This limit is below the ${SPENT} already spent, so shared-model calls will be blocked immediately.`,
+    );
+    await userEvent.click(screen.getByTestId('admin-budget-save'));
+    await waitFor(() => expect(submitted[0]?.monthlyLimit).toBe(5));
+  });
+
+  // The gateway refuses at spend >= limit.
+  it('warns for a limit equal to the spend', async () => {
+    renderNote(12.5);
+    await typeLimit('12.5');
+    expect(screen.getByTestId('admin-budget-below-spend')).toHaveTextContent(`equals the ${SPENT}`);
+  });
+
+  it('does not warn for no limit, for a limit above the spend or for text that is no limit', async () => {
+    renderNote(12.5);
+    for (const value of ['', '12.51', '-5', 'ten']) {
+      await typeLimit(value);
+      expect(screen.queryByTestId('admin-budget-below-spend')).toBeNull();
+    }
+  });
+
+  it('says an unrecorded spend is unknown, and warns only for a limit of 0', async () => {
+    renderNote(undefined);
+    expect(screen.getByTestId('admin-budget-spend')).toHaveTextContent('Unknown');
+    await typeLimit('1');
+    expect(screen.queryByTestId('admin-budget-below-spend')).toBeNull();
+    await typeLimit('0');
+    expect(screen.getByTestId('admin-budget-below-spend')).toHaveTextContent('A limit of 0 blocks');
+  });
+
+  it('does not say calls will be blocked when the budget is not enforced', async () => {
+    renderNote(12.5);
+    await typeLimit('5');
+    await userEvent.click(screen.getByRole('switch', { name: 'Enforce this budget' }));
+    expect(screen.queryByTestId('admin-budget-below-spend')).toBeNull();
+    expect(screen.getByTestId('admin-budget-below-spend-unenforced')).toHaveTextContent('blocks no calls');
+  });
+
+  it('does not say calls will be blocked when the gateway reports it cannot enforce', async () => {
+    useBudgetHandlers({ rateLimitsEnforceable: false });
+    renderNote(12.5);
+    await typeLimit('5');
+    expect(await screen.findByTestId('admin-budget-below-spend-unenforced')).toBeInTheDocument();
+    expect(screen.queryByTestId('admin-budget-below-spend')).toBeNull();
+  });
+
+  it('shows the spend of the row in the page dialog', async () => {
+    renderAdminRoute(<AdminBudgets />);
+    await openProjectDialog();
+    expect(screen.getByTestId('admin-budget-spend')).toHaveTextContent(SPENT);
+  });
+
+  it('does not show an unrecorded spend as zero in the page dialog', async () => {
+    server.use(
+      http.get('*/elitea_core/project_budget/administration/*', () =>
+        HttpResponse.json({ ...PROJECT_BUDGET, spend: 0, spend_available: false }),
+      ),
+    );
+    renderAdminRoute(<AdminBudgets />);
+    await openProjectDialog();
+    expect(screen.getByTestId('admin-budget-spend')).toHaveTextContent('Unknown');
   });
 });
 

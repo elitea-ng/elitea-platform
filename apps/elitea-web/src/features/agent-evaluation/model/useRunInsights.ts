@@ -6,7 +6,7 @@
  * read runs and not spend. It is returned as a state, not retried and not
  * thrown into an error banner.
  */
-import { useQuery, type UseQueryResult } from '@tanstack/react-query';
+import { queryOptions, useQuery, type UseQueryResult } from '@tanstack/react-query';
 
 import type { AnalyticsEvaluationRun, EvalRun, EvalScorecard } from '@/shared/api/generated/model';
 
@@ -26,18 +26,23 @@ function present(...values: readonly (string | undefined)[]): boolean {
 /** How often a run whose billed cost is settling is read again. The server ends that state after 15 minutes. */
 const SETTLING_POLL_MS = 10_000;
 
-export function useRunAnalytics(
-  projectId: string | undefined,
-  runId: string | undefined,
-  enabled: boolean,
-): UseQueryResult<AnalyticsEvaluationRun> {
-  return useQuery<AnalyticsEvaluationRun>({
+/** One run's analytics read: the same cache entry for the insights and for the run form's estimate. */
+export function runAnalyticsOptions(projectId: string | undefined, runId: string | undefined, enabled: boolean) {
+  return queryOptions<AnalyticsEvaluationRun>({
     queryKey: ['evalRuns', projectId ?? '', 'analytics', runId ?? ''],
     queryFn: () => fetchRunAnalytics(projectId ?? '', runId ?? ''),
     enabled: enabled && present(projectId, runId),
     retry: false,
     refetchInterval: (query) => (isSettling(query.state.data?.settlement) ? SETTLING_POLL_MS : false),
   });
+}
+
+export function useRunAnalytics(
+  projectId: string | undefined,
+  runId: string | undefined,
+  enabled: boolean,
+): UseQueryResult<AnalyticsEvaluationRun> {
+  return useQuery(runAnalyticsOptions(projectId, runId, enabled));
 }
 
 function usePreviousScoredRun(projectId: string | undefined, run: EvalRun | undefined, enabled: boolean) {

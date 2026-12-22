@@ -41,6 +41,11 @@ export function endedAtLimit(result: EvalRunResult): string | undefined {
   return typeof limit === 'string' && limit !== '' && limit !== 'case' ? limit : undefined;
 }
 
+/** The element id of a result's row, so another view can move the focus to it. */
+export function scorecardResultAnchor(resultId: string): string {
+  return `scorecard-result-${resultId}`;
+}
+
 export interface DimensionSummary {
   readonly id: string;
   readonly name: string;

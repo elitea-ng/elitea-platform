@@ -214,9 +214,13 @@ adminTest('J37b: every one of the admin pages is reachable by CLICKING the nav',
   await expect(nav.getByTestId('admin-nav-item-schedules-tasks')).toHaveAttribute('aria-current', 'page');
 
   // Credentials and Audit are each one item over two pages (issue 4200): the
-  // second tab reaches the old URL, and the same item stays marked.
+  // second tab reaches the old URL, and the same item stays marked. Agent
+  // registry holds the governed agent records as tabs (issue 4133).
   for (const [item, tab, path, heading] of [
     ['credential-inventory', 'admin-credentials-tab-trimming', '/admin/app/permission-trimming', 'Permission trimming'],
+    ['agent-registry', 'admin-agents-tab-identities', '/admin/app/agent-identities', 'Agent identities'],
+    ['agent-registry', 'admin-agents-tab-grants', '/admin/app/credential-grants', 'Grants'],
+    ['agent-registry', 'admin-agents-tab-mandates', '/admin/app/agent-mandates', 'Mandates'],
     ['audit-trail', 'admin-audit-tab-history', '/admin/app/security/access-history', 'Access history'],
   ] as const) {
     await nav.getByTestId(`admin-nav-item-${item}`).click();

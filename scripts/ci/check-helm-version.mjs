@@ -31,8 +31,8 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { parse } from "yaml";
 
-export const HELM_VERSION = "v4.3.1";
-export const HELM3_VERSION = "v3.22.1";
+export const HELM_VERSION = "v4.3.3";
+export const HELM3_VERSION = "v3.22.2";
 export const MIN_STEPS = 8;
 const HELM3_FILE = ".github/workflows/helm-lint.yml";
 const HELM3_STEP_ID = "helm3";

@@ -98,6 +98,11 @@ function hasAuthoredCeiling(rows: readonly ProjectBudgetRow[]): boolean {
   return rows.some((row) => row.monthly_limit !== null && row.monthly_limit !== undefined);
 }
 
+/** The period's spend, or `undefined` when no spend is recorded: the table shows a dash for it, not zero. */
+function recordedSpend(state: ProjectBudget | MemberBudgetRow): number | undefined {
+  return state.spend_available === false ? undefined : (state.spend ?? undefined);
+}
+
 /**
  * The dialog's seed values.
  *
@@ -117,6 +122,7 @@ function budgetDialogSeed(
       monthlyLimit: target.row.monthly_limit ?? null,
       enabled: target.row.enabled ?? true,
       softAlertPct: target.row.warning_pct ?? null,
+      spend: recordedSpend(target.row),
     };
   }
   if (stored === undefined) return undefined;
@@ -126,6 +132,7 @@ function budgetDialogSeed(
     softAlertPct: stored.warning_pct ?? null,
     budgetPeriod: stored.budget_period,
     natsFailMode: stored.nats_fail_mode,
+    spend: recordedSpend(stored),
   };
 }
 

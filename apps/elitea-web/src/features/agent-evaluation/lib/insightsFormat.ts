@@ -1,7 +1,8 @@
 /** Display formatting for the insights cards. `undefined` is "not recorded", never zero. */
 import { t } from '@/shared/i18n';
+import { formatSmallUsd } from '@/shared/lib/money';
 
-import type { CostFigure } from './settledCost';
+import { UNPRICED, type CostFigure } from './settledCost';
 
 function notRecorded(): string {
   return t('features.agentEvaluation.insights.notRecorded', 'not recorded');
@@ -19,9 +20,12 @@ export function formatCount(value: number | undefined): string {
   return value === undefined ? notRecorded() : new Intl.NumberFormat().format(value);
 }
 
-/** Estimated money, in the catalogue's own unit (USD). A missing price is not "free". */
+const CENT = 0.01;
+
+/** Money of a run in USD. A missing price is not "free", and a non-zero amount is never shown as zero. */
 export function formatCost(value: number | undefined): string {
   if (value === undefined) return t('features.agentEvaluation.insights.unpriced', 'not priced');
+  if (value < CENT) return formatSmallUsd(value);
   return new Intl.NumberFormat(undefined, {
     style: 'currency',
     currency: 'USD',
@@ -46,7 +50,7 @@ export function formatPercent(value: number | undefined): string {
 /** Why a billed cost is unknown, in words. A code this build does not know gets the plain sentence. */
 function unknownCostText(reason: string | undefined): string {
   switch (reason) {
-    case 'evaluation.cost_unpriced':
+    case UNPRICED:
       return t('features.agentEvaluation.insights.costUnpriced', 'Unknown: a model call has no price or no token count');
     case 'evaluation.cost_rows_missing':
       return t('features.agentEvaluation.insights.costRowsMissing', 'Unknown: the usage ledger does not have every model call');

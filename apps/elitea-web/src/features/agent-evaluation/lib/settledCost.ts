@@ -14,6 +14,8 @@ import type { AnalyticsEvaluationSettlement, AnalyticsUsageFigures } from '@/sha
 
 const SETTLED = 'evaluation.cost_settled';
 const SETTLING = 'evaluation.cost_settling';
+/** The reason of a cost that a call without a price or a token count makes unknown. */
+export const UNPRICED = 'evaluation.cost_unpriced';
 const NANO_PER_USD = 1_000_000_000;
 
 export interface CostFigure {
