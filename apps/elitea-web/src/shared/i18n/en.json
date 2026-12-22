@@ -6324,6 +6324,7 @@
   "pipelines.nodeSettings.onErrorContinue": "Continue",
   "pipelines.nodeSettings.onErrorErrorOutput": "Continue (using error output)",
   "pipelines.nodeSettings.onErrorStop": "Stop pipeline",
+  "pipelines.nodeSettings.onErrorWriteNote": "When a tool that changes data fails and it is not known if the change was made, the pipeline always stops.",
   "pipelines.nodeSettings.retryOnFail": "Retry on fail",
   "pipelines.nodeSettings.timeoutMs": "Timeout (ms)",
   "pipelines.nodeSettings.timeoutMsHelp": "1000 to 900000 ms (clamped to sandbox profile limit)",

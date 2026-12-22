@@ -973,6 +973,7 @@ impl ExtraTool {
                 "Could not create the bucket: this runtime has no access to the platform's bucket API (a desktop or pipeline run without it). Nothing was created; ask the user to create the bucket in the product.",
             );
         };
+        crate::call_effects::note_possible_change();
         match host.create_bucket(&name, Some(days)).await {
             Ok(created) => {
                 let renamed = if created.name == requested {

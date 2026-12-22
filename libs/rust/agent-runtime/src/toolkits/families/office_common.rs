@@ -563,6 +563,7 @@ impl OfficeIo {
         let key = object_key(&self.bucket, name).map_err(|_| {
             OfficeHostError::new(OfficeFailure::InvalidRequest, "office_host.invalid_name")
         })?;
+        crate::call_effects::note_possible_change();
         let written = self
             .host
             .write_object(&self.bucket, &key, media_type, bytes, overwrite)

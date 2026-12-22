@@ -786,6 +786,59 @@ async fn effectful_toolkit_timeout_reconciles_with_zero_repeats_even_with_retry_
     );
 }
 
+/// #4242: `on_error` applies to a failed write only when the toolkit proved
+/// that the call changed nothing. The same error without the proof stops.
+#[tokio::test]
+async fn a_failed_write_continues_only_when_it_is_known_to_have_changed_nothing() {
+    use elitea_agent_runtime::call_effects::unchanged_for_test;
+    for (settings, proven, continues) in [
+        ("{on_error: continue}", true, true),
+        ("{on_error: continue}", false, false),
+        ("{timeout_ms: 1000}", true, false),
+    ] {
+        let refused = adk_rust::AdkError::new(
+            adk_rust::ErrorComponent::Tool,
+            adk_rust::ErrorCategory::InvalidInput,
+            "tool.execution.invalid_input",
+            "the provider refused the request",
+        );
+        let refused = if proven {
+            unchanged_for_test(refused)
+        } else {
+            refused
+        };
+        let calls = Arc::new(AtomicUsize::new(0));
+        let tool: Arc<dyn Tool> = Arc::new(ScriptedDirectTool {
+            name: "search_records",
+            read_only: false,
+            calls: Arc::clone(&calls),
+            outcomes: Arc::new(Mutex::new(VecDeque::from([Err(refused)]))),
+            delay: None,
+        });
+        let node = DirectToolNode::new(
+            direct_tool_def("toolkit"),
+            BTreeMap::from([("report".to_owned(), "dict".to_owned())]),
+            Arc::new(DirectResolver {
+                tool,
+                sensitive: None,
+            }),
+        )
+        .with_node_recovery(scoped())
+        .with_settings(
+            admitted_settings(settings, AdmittedNodeFamily::Toolkit, &[("report", "dict")]),
+            Some(Arc::new("exec-refused-write".to_owned())),
+        );
+        let context = NodeContext::new(State::new(), ExecutionConfig::new("refused-write"), 1);
+        let outcome = node.execute(&context).await;
+        assert_eq!(
+            outcome.is_ok_and(|output| output.interrupt.is_none()),
+            continues,
+            "{settings} proven={proven}"
+        );
+        assert_eq!(calls.load(Ordering::SeqCst), 1, "a write is never repeated");
+    }
+}
+
 #[tokio::test]
 async fn sensitive_tool_rejection_and_mcp_auth_skip_never_retry() {
     // 1) Sensitive-tool reject/block: 0 retries, 0 tool calls.

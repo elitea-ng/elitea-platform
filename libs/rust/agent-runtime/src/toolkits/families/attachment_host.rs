@@ -294,6 +294,7 @@ impl AttachmentHost {
         media_type: &str,
         bytes: Vec<u8>,
     ) -> Result<ArtifactStored, AttachmentError> {
+        crate::call_effects::note_possible_change();
         let stored = self
             .host
             .write_object(bucket, key, media_type, bytes, false)
@@ -382,6 +383,7 @@ impl AttachmentHost {
     /// success). A host that cannot create buckets, or a refusal, is reported
     /// as the write's failure: nothing was stored.
     pub(crate) async fn ensure_bucket(&self, bucket: &str) -> Result<(), AttachmentError> {
+        crate::call_effects::note_possible_change();
         match self.host.create_bucket(bucket, None).await {
             Ok(_) => Ok(()),
             Err(error) if error.kind() == OfficeFailure::AlreadyExists => Ok(()),

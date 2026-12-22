@@ -1454,39 +1454,16 @@ impl NodeAttemptBody for DirectToolAttempt {
             }
             Err(failure) => {
                 let is_timeout = matches!(failure.cause, DirectNodeFailureCause::Timeout);
-                let is_pre_dispatch_deadline = matches!(
-                    failure.cause,
-                    DirectNodeFailureCause::DeadlineExceededBeforeDispatch
-                );
                 let is_in_flight_deadline = matches!(
                     failure.cause,
                     DirectNodeFailureCause::DeadlineExceededInFlight
                 );
                 let class = failure.failure_class();
-                let recorded = if is_pre_dispatch_deadline {
-                    NodeFailure::new(
-                        NodeFailureClass::DeadlineInsufficient,
-                        ReplaySafety::NoExternalEffect,
-                    )
-                } else if is_in_flight_deadline {
-                    // SEC-5B2-01: tool.execute() already started; keep the
-                    // effect uncertain so node recovery Reconciles with 0 repeats.
-                    NodeFailure::new(NodeFailureClass::DeadlineInsufficient, unknown)
-                } else {
-                    match failure.stage {
-                        "argument_digest" => NodeFailure::new(
-                            NodeFailureClass::InvalidInput,
-                            ReplaySafety::NoExternalEffect,
-                        ),
-                        "state_projection" => NodeFailure::new(
-                            NodeFailureClass::InvalidResult,
-                            ReplaySafety::CompletedExternalEffect {
-                                receipt_id: effect_id,
-                            },
-                        ),
-                        _ => NodeFailure::new(class, unknown),
-                    }
-                };
+                let recorded = failure.recorded(effect_id);
+                let retry_after_ms = failure
+                    .changed_nothing
+                    .then_some(failure.retry_after_ms)
+                    .flatten();
                 // On a timeout, in-flight deadline expiry, or retryable failure
                 // of an effectful tool under `settings:`, surface the Reconcile
                 // recovery card (0 repeats) instead of swallowing it behind `control`.
@@ -1511,7 +1488,7 @@ impl NodeAttemptBody for DirectToolAttempt {
                     failure: recorded,
                     terminal_code: Some("pipeline.tool_failed"),
                     failure_detail: None,
-                    retry_after_ms: None,
+                    retry_after_ms,
                 })
             }
         }
@@ -2314,20 +2291,6 @@ impl ToolContext for PipelineToolContext {
     }
 
     async fn search_memory(&self, query: &str) -> adk_rust::Result<Vec<MemoryEntry>> {
-/// The one argument a node without `input_mapping` maps.
-const DEFAULT_ARGUMENT: &str = "messages";
-
-/// Whether the tool's own schema names `parameter`; a tool without a schema
-/// cannot tell, so it counts as declared.
-fn declares_parameter(tool: &dyn Tool, parameter: &str) -> bool {
-    tool.parameters_schema().is_none_or(|schema| {
-        schema
-            .get("properties")
-            .and_then(Value::as_object)
-            .is_some_and(|properties| properties.contains_key(parameter))
-    })
-}
-
         match self.parent.memory() {
             Some(memory) => memory.search(query).await,
             None => Ok(Vec::new()),
@@ -2349,6 +2312,20 @@ fn declares_parameter(tool: &dyn Tool, parameter: &str) -> bool {
     ) -> adk_rust::Result<Option<String>> {
         self.request_secret(name, Some(purpose)).await
     }
+}
+
+/// The one argument a node without `input_mapping` maps.
+const DEFAULT_ARGUMENT: &str = "messages";
+
+/// Whether the tool's own schema names `parameter`; a tool without a schema
+/// cannot tell, so it counts as declared.
+fn declares_parameter(tool: &dyn Tool, parameter: &str) -> bool {
+    tool.parameters_schema().is_none_or(|schema| {
+        schema
+            .get("properties")
+            .and_then(Value::as_object)
+            .is_some_and(|properties| properties.contains_key(parameter))
+    })
 }
 
 // Omitted mappings retain legacy message input. Explicit empty maps send no arguments.
@@ -2586,6 +2563,9 @@ struct DirectNodeFailure {
     upstream_code: Option<&'static str>,
     category: Option<ErrorCategory>,
     retry_after_ms: Option<u64>,
+    /// The toolkit proved that the failed call changed nothing
+    /// (`elitea_agent_runtime::call_effects`, #4242).
+    changed_nothing: bool,
 }
 
 #[derive(Debug, Error)]
@@ -2613,6 +2593,47 @@ enum DirectNodeFailureCause {
 }
 
 impl DirectNodeFailure {
+    /// What the attempt journal records: the class, and what is known about the
+    /// external effect of the call named `effect_id`.
+    fn recorded(&self, effect_id: [u8; 32]) -> NodeFailure {
+        let class = self.failure_class();
+        let replay = match (&self.cause, self.stage) {
+            (DirectNodeFailureCause::DeadlineExceededBeforeDispatch, _) => {
+                return NodeFailure::new(
+                    NodeFailureClass::DeadlineInsufficient,
+                    ReplaySafety::NoExternalEffect,
+                );
+            }
+            // SEC-5B2-01: tool.execute() already started; keep the effect
+            // uncertain so node recovery Reconciles with 0 repeats.
+            (DirectNodeFailureCause::DeadlineExceededInFlight, _) => {
+                return NodeFailure::new(
+                    NodeFailureClass::DeadlineInsufficient,
+                    ReplaySafety::UnknownExternalEffect { effect_id },
+                );
+            }
+            (_, "argument_digest") => {
+                return NodeFailure::new(
+                    NodeFailureClass::InvalidInput,
+                    ReplaySafety::NoExternalEffect,
+                );
+            }
+            (_, "state_projection") => {
+                return NodeFailure::new(
+                    NodeFailureClass::InvalidResult,
+                    ReplaySafety::CompletedExternalEffect {
+                        receipt_id: effect_id,
+                    },
+                );
+            }
+            // The provider refused the write: a known failure, so `on_error`
+            // applies (#4242).
+            _ if self.changed_nothing => ReplaySafety::NoExternalEffect,
+            _ => ReplaySafety::UnknownExternalEffect { effect_id },
+        };
+        NodeFailure::new(class, replay)
+    }
+
     fn public_code(&self) -> &'static str {
         match (&self.cause, self.stage) {
             (
@@ -2694,6 +2715,7 @@ impl DirectNodeFailure {
             upstream_code: None,
             category: None,
             retry_after_ms: None,
+            changed_nothing: false,
         }
     }
 
@@ -2704,6 +2726,7 @@ impl DirectNodeFailure {
             upstream_code: None,
             category: None,
             retry_after_ms: None,
+            changed_nothing: false,
         }
     }
 
@@ -2714,6 +2737,7 @@ impl DirectNodeFailure {
             upstream_code: None,
             category: None,
             retry_after_ms: None,
+            changed_nothing: false,
         }
     }
 
@@ -2724,6 +2748,7 @@ impl DirectNodeFailure {
             upstream_code: Some("tool.timeout"),
             category: Some(ErrorCategory::Timeout),
             retry_after_ms: None,
+            changed_nothing: false,
         }
     }
 
@@ -2734,6 +2759,7 @@ impl DirectNodeFailure {
             upstream_code: Some("tool.deadline_exceeded"),
             category: Some(ErrorCategory::Timeout),
             retry_after_ms: None,
+            changed_nothing: false,
         }
     }
 
@@ -2744,6 +2770,7 @@ impl DirectNodeFailure {
             upstream_code: Some("tool.deadline_exceeded"),
             category: Some(ErrorCategory::Timeout),
             retry_after_ms: None,
+            changed_nothing: false,
         }
     }
 
@@ -2754,6 +2781,7 @@ impl DirectNodeFailure {
             upstream_code: None,
             category: None,
             retry_after_ms: None,
+            changed_nothing: false,
         }
     }
 
@@ -2764,6 +2792,7 @@ impl DirectNodeFailure {
             upstream_code: Some(error.code),
             category: Some(error.category),
             retry_after_ms: error.retry.retry_after_ms,
+            changed_nothing: elitea_agent_runtime::call_effects::changed_nothing(error),
         }
     }
 }

@@ -93,6 +93,18 @@ describe('NodeSettings shows the stored values (browser W1)', () => {
     expect(getByRole('combobox')).toHaveTextContent(label);
   });
 
+  // Issue 4242 — a failed write with an unknown result stops whatever is chosen here.
+  it.each([
+    ['toolkit', 'continue', 1],
+    ['mcp', 'error_output', 1],
+    ['toolkit', 'stop', 0],
+    ['llm', 'continue', 0],
+  ])('says for a %s node with %s that an unknown write stops the pipeline: %i', async (nodeType, onError, count) => {
+    const { getByRole, queryAllByText } = renderSettings({ on_error: onError }, nodeType);
+    await userEvent.click(getByRole('button', { name: 'Settings' }));
+    expect(queryAllByText(/not known if the change was made/)).toHaveLength(count);
+  });
+
   it('shows the stored toggles even while the block is incomplete', async () => {
     const { getByRole } = renderSettings({ on_error: 'error_output', execute_once: true, always_output_data: true });
     await userEvent.click(getByRole('button', { name: 'Settings' }));
