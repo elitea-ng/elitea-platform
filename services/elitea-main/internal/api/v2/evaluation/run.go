@@ -245,6 +245,10 @@ type RunStartInput struct {
 	// run. Empty keeps the suite's, and a run with no suite is
 	// predict_blocking, so nothing changes silently.
 	ExecutionMode string `json:"execution_mode,omitempty"`
+	// UUID, when set, is the run's uuid. The scheduled evaluation derives it
+	// from its attempt, so a run is found again after a restart and is never
+	// created twice. It is not part of the request body.
+	UUID string `json:"-"`
 }
 
 // MaxDimensionsPerRun bounds the fan-out. A run performs one agent call per

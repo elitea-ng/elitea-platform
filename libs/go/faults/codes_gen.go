@@ -98,6 +98,22 @@ const (
 	DependencyDatabaseUnavailable Code = "dependency.database_unavailable"
 	// Main lost NATS; admitted runs wait in the outbox and claimed runs continue.
 	DependencyNatsUnavailable Code = "dependency.nats_unavailable"
+	// The scheduled evaluation did not start because the user who saved the schedule may not start evaluation runs in the project.
+	EvaluationScheduleActorRefused Code = "evaluation.schedule.actor_refused"
+	// The scheduled evaluation did not start because the project's budget is used up.
+	EvaluationScheduleBudgetExhausted Code = "evaluation.schedule.budget_exhausted"
+	// The scheduler evaluated the agent because its default version changed after its last score.
+	EvaluationScheduleChanged Code = "evaluation.schedule.changed"
+	// The scheduled evaluation did not start because the process stopped while it started the runs.
+	EvaluationScheduleInterrupted Code = "evaluation.schedule.interrupted"
+	// The scheduler evaluated the agent because its default version had no scheduled score.
+	EvaluationScheduleNew Code = "evaluation.schedule.new"
+	// The scheduled evaluation did not start because no scheduled suite of the agent can run.
+	EvaluationScheduleNotRunnable Code = "evaluation.schedule.not_runnable"
+	// The scheduler evaluated the agent because its last score was older than the period of its suite.
+	EvaluationScheduleStale Code = "evaluation.schedule.stale"
+	// The scheduled evaluation did not start because of an unexpected error.
+	EvaluationScheduleStartFailed Code = "evaluation.schedule.start_failed"
 	// The project event source is temporarily unavailable.
 	EventsSourceUnavailable Code = "events.source_unavailable"
 	// The response writer does not support server-sent event streaming.

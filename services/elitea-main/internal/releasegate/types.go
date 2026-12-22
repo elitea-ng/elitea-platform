@@ -126,7 +126,9 @@ var (
 	ErrTooManySuites     = errors.New("release gate: the agent already has the most gate suites")
 	ErrInvalidActor      = errors.New("release gate: an override needs the acting user")
 	ErrInvalidConfig     = errors.New("release gate: invalid suite config")
-	ErrNoStore           = errors.New("release gate: no database")
+	// ErrScheduledTaken: another pass already started this scheduled gate.
+	ErrScheduledTaken = errors.New("release gate: the scheduled gate was started by another pass")
+	ErrNoStore        = errors.New("release gate: no database")
 )
 
 // Criterion is the pass criterion of one dimension of a suite.
