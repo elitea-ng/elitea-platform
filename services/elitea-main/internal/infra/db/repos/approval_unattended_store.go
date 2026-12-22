@@ -232,7 +232,7 @@ func (r *UnattendedApprovalsRepository) ExpireUnattendedWaits(ctx context.Contex
 	var failures []error
 	for _, item := range waits {
 		err := r.projects.WithinProjectTx(ctx, item.projectID, interruptWriteTx, func(tx sqlExecutor) error {
-			return expireUnattendedWait(ctx, tx, item.responseID, item.executionID, item.path)
+			return expireUnattendedWait(ctx, tx, item.projectID, item.responseID, item.executionID, item.path)
 		})
 		if err == nil {
 			expired++
@@ -274,7 +274,7 @@ WHERE execution_id = $1 AND state = 'WAITING' AND expires_at <= clock_timestamp(
 // EXPIRED first (so the closes below find nothing to finish), then each
 // still-open pause gets its timed_out row, and the run ends with
 // approval_timed_out.
-func expireUnattendedWait(ctx context.Context, tx sqlExecutor, responseMessageID, executionID, path string) error {
+func expireUnattendedWait(ctx context.Context, tx sqlExecutor, projectID int64, responseMessageID, executionID, path string) error {
 	// Lock order: the job, then the response row. A fan-out run may still be
 	// live and is stopped below; Stop, a delete and a terminal frame of the
 	// run take the job first too. FOR NO KEY UPDATE lets a decision, which
@@ -301,6 +301,11 @@ WHERE execution_id = $1 AND state = 'WAITING' AND expires_at <= clock_timestamp(
 	}
 	if path == approvalPathRoot {
 		return endRootPauseForApproval(ctx, tx, pause, responseMessageID, ApprovalOutcomeTimedOut, ApprovalTimedOutCode)
+	}
+	// A run that ended before its wait did keeps its answer and its outcome.
+	// Only its cards close, as they do for every run that ends.
+	if ended, _, err := closeCardsIfRunEnded(ctx, tx, projectID, responseMessageID); err != nil || ended {
+		return err
 	}
 	// A fan-out run: the cards' pauses end timed_out before the cards
 	// close, so the close changes nothing in the ledger.

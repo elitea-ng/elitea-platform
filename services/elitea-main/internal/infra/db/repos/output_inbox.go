@@ -494,6 +494,16 @@ SELECT COALESCE((SELECT claim_id FROM inserted LIMIT 1), ''),
 	return outputInsertResult{CancellationRejected: cancellationRejected, DeadlineRejected: deadlineRejected}, nil
 }
 
+// lockOutputInboxAuthority locks the run of a frame under its live claim, and
+// is the first lock of the lock order: the job, then the answer, the ledger
+// rows and the conversation.
+//
+// The job lock is NO KEY UPDATE on purpose. A decision on a card, a new turn
+// and an external wait lock the answer, and then insert rows that reference
+// the job (a replay event, a wake). That reference takes KEY SHARE on the job.
+// FOR UPDATE would block it while this transaction waits for the answer: a
+// deadlock. Every writer of the job still waits, because NO KEY UPDATE
+// conflicts with itself, with UPDATE and with FOR SHARE.
 func lockOutputInboxAuthority(ctx context.Context, tx sqlExecutor, record outputRecord) (bool, error) {
 	var claimID string
 	err := tx.QueryRow(ctx, `
@@ -520,7 +530,7 @@ WHERE c.execution_id = $1
   AND c.lease_expires_at > clock_timestamp()
   AND o.retired_at IS NULL
   AND o.authority_granted_at IS NOT NULL
-FOR UPDATE OF j, o, c`,
+FOR NO KEY UPDATE OF j FOR UPDATE OF o, c`,
 		record.ExecutionID,
 		int64(record.Generation),
 		record.TenantID,
