@@ -8,4 +8,10 @@ What changed, for project deletion (#3853): deleting a project now also removes 
 
 Who is affected: operators who run the Helm chart with the collector's mTLS on (a new Certificate and Secret appear; the extractor's spans); operators who delete projects that used a cloud workspace (the leftover rows and, with a dedicated workspace bucket, objects).
 
-What to do: nothing. The extractor image and the chart roll together. After the upgrade, a project delete that reports `workspace_store` pending means the workspace store could not delete an object; the journal retries it, and the message names the segment. Rows left by projects deleted before this release are not removed by this change.
+What to do: nothing. The extractor image and the chart roll together. After the upgrade, a project delete that reports `workspace_store` pending means the workspace store could not delete an object; the journal retries it, and the message names the segment. The rows of projects deleted before this release are not removed, but their unpurged workspace objects are, by the reconciler pass described below.
+
+During a rolling upgrade, a replica from the previous release can finish a project
+deletion from its shorter step list. The deletion reconciler of the new release
+therefore also looks for projects that have no project row and no open deletion
+row but still have workspace objects that were never purged, and removes those
+objects (their rows stay, marked purged). It only ever touches such projects.

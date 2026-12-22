@@ -79,6 +79,7 @@ type silentAudit struct{}
 func (silentAudit) StoreEvent(context.Context, workspacestore.AuditEvent) {}
 
 type workspaceRig struct {
+	names     map[int64]string // the logical workspace bucket name per seeded project
 	pool      *pgxpool.Pool
 	def       *workspacestoretest.Store
 	dedicated *flakyStore
@@ -91,7 +92,7 @@ func newWorkspaceRig(t *testing.T, pool *pgxpool.Pool) *workspaceRig {
 	if err != nil {
 		t.Fatal(err)
 	}
-	rig := &workspaceRig{pool: pool, def: workspacestoretest.New(false)}
+	rig := &workspaceRig{pool: pool, def: workspacestoretest.New(false), names: map[int64]string{}}
 	rig.dedicated = &flakyStore{Store: workspacestoretest.New(false)}
 	rig.service, err = workspacestore.NewService(repo, workspacestore.Buckets{
 		Default:   workspacestore.PhysicalStore{Name: defaultPhysical, Store: rig.def},
@@ -154,6 +155,7 @@ func (r *workspaceRig) seed(ctx context.Context, t *testing.T, projectID int64, 
 	if err != nil {
 		t.Fatal(err)
 	}
+	r.names[projectID] = bucket.Name
 	for seq, physical := range []string{dedicatedPhysical, dedicatedPhysical, defaultPhysical} {
 		key := fmt.Sprintf("t/%s/seg-%d-%d", conversation, projectID, seq+1)
 		keys = append(keys, key)
@@ -212,7 +214,11 @@ func (r *workspaceRig) objects(projectID int64) int {
 	// Count through the stores' own listing of the project's workspace bucket.
 	total := 0
 	for _, store := range []storage.ObjectStore{r.def, r.dedicated.Store} {
-		bucket, err := storage.NewBucketRef(fmt.Sprint(projectID), storage.WorkspaceBucketName)
+		name := r.names[projectID]
+		if name == "" {
+			name = storage.WorkspaceBucketName
+		}
+		bucket, err := storage.NewBucketRef(fmt.Sprint(projectID), name)
 		if err != nil {
 			return -1
 		}
@@ -352,5 +358,160 @@ func TestDeprovisionWithoutAWorkspaceStoreKeepsSegmentRows(t *testing.T) {
 	}
 	if got := rig.rows(ctx, t, doomed)["workspace_segments"]; got != 3 {
 		t.Fatalf("segment rows = %d, want the 3 handles kept", got)
+	}
+}
+
+func segmentRows(ctx context.Context, t *testing.T, pool *pgxpool.Pool, projectID int64) int {
+	t.Helper()
+	return countRows(ctx, t, pool, `SELECT count(*) FROM elitea_runtime.workspace_segments WHERE project_id = $1`, projectID)
+}
+
+// A journal row an older build FINISHED (completed_at set, no workspace_store
+// key) stays finished: the claim skips it (completed_at IS NULL in
+// ClaimNextDeletion), ResumeDeletion answers completed without reading its
+// steps, and a second delete of the id is not found. The new step does not run
+// and nothing about the row starts to look failed.
+func TestAFinishedDeletionFromAnOlderBuildStaysFinished(t *testing.T) {
+	pool := newProvisioningPool(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 180*time.Second)
+	defer cancel()
+
+	rig := newWorkspaceRig(t, pool)
+	provisioner := rig.provisioner(t, true)
+	id := rig.provision(ctx, t, provisioner, "Finished By An Older Build")
+	if _, err := provisioner.Deprovision(ctx, id); err != nil {
+		t.Fatalf("deprovision: %v", err)
+	}
+	// What the older build left: finished, and no workspace_store anywhere.
+	if _, err := pool.Exec(ctx, `UPDATE centry.project_deletions SET cleanup = cleanup #- '{done,workspace_store}', attempts = 0, last_error = NULL WHERE project_id = $1`, id); err != nil {
+		t.Fatal(err)
+	}
+	// A leftover the new step WOULD remove, were it to run.
+	rig.seed(ctx, t, id, conversationA)
+	before := readJournal(ctx, t, pool, id)
+	if !before.Completed || before.done(projectprovisioning.StepWorkspaceStore) {
+		t.Fatalf("premise: journal = %+v", before)
+	}
+
+	if _, ok, err := provisioner.ClaimNextDeletion(ctx, 0); err != nil || ok {
+		t.Fatalf("claim = %v, %v; want the finished row left alone", ok, err)
+	}
+	if completed, err := provisioner.ResumeDeletion(ctx, id); err != nil || !completed {
+		t.Fatalf("resume = %v, %v; want completed, no error", completed, err)
+	}
+	if _, err := provisioner.Deprovision(ctx, id); !errors.Is(err, projectprovisioning.ErrProjectNotFound) {
+		t.Fatalf("second delete = %v, want ErrProjectNotFound", err)
+	}
+	after := readJournal(ctx, t, pool, id)
+	if !after.Completed || after.Attempts != 0 || after.LastError != nil || after.done(projectprovisioning.StepWorkspaceStore) {
+		t.Fatalf("journal = %+v, want it untouched and still finished", after)
+	}
+	if segmentRows(ctx, t, pool, id) == 0 {
+		t.Fatal("the workspace step ran on a finished row")
+	}
+}
+
+// A deletion half done at the upgrade: the artifact step already soft-deleted
+// the hidden workspace bucket (here under a SUFFIXED name, because a user
+// bucket held the default one), and the workspace step is not in the row. The
+// purge still finds the objects under that name and deletes them; the bucket
+// row is kept until they are gone, then removed.
+func TestAHalfDoneDeletionStillPurgesUnderTheSoftDeletedBucketName(t *testing.T) {
+	pool := newProvisioningPool(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 180*time.Second)
+	defer cancel()
+
+	rig := newWorkspaceRig(t, pool)
+	provisioner := rig.provisioner(t, true)
+	id := rig.provision(ctx, t, provisioner, "Half Done")
+	if _, err := pool.Exec(ctx, `INSERT INTO elitea_storage.buckets (project_id, name, bucket_type) VALUES ($1, $2, 'local')`, id, storage.WorkspaceBucketName); err != nil {
+		t.Fatal(err)
+	}
+	keys := rig.seed(ctx, t, id, conversationA)
+	if rig.names[id] == storage.WorkspaceBucketName {
+		t.Fatalf("premise: the workspace bucket took the default name %q", rig.names[id])
+	}
+	rig.dedicated.failKey = keys[0]
+	rig.dedicated.setFailing(true)
+	if _, err := provisioner.Deprovision(ctx, id); !errors.Is(err, projectprovisioning.ErrWorkspaceNotRemoved) {
+		t.Fatalf("first run = %v, want ErrWorkspaceNotRemoved", err)
+	}
+	// The artifact step has run; the workspace bucket row is soft-deleted and kept.
+	if got := countRows(ctx, t, pool, `SELECT count(*) FROM elitea_storage.buckets WHERE project_id = $1 AND bucket_type = 'workspace' AND deleted_at IS NOT NULL`, id); got != 1 {
+		t.Fatalf("soft-deleted workspace bucket rows = %d, want the 1 kept as the name of the objects", got)
+	}
+	rig.dedicated.setFailing(false)
+	if completed, err := provisioner.ResumeDeletion(ctx, id); err != nil || !completed {
+		t.Fatalf("resume = %v, %v", completed, err)
+	}
+	if got := rig.objects(id); got != 0 {
+		t.Errorf("%d object(s) survived under the soft-deleted bucket name", got)
+	}
+	if got := countRows(ctx, t, pool, `SELECT count(*) FROM elitea_storage.buckets WHERE project_id = $1 AND bucket_type = 'workspace'`, id); got != 0 {
+		t.Errorf("%d workspace bucket row(s) left after the purge", got)
+	}
+}
+
+// A rolling upgrade: an older replica finishes a row from its own, shorter
+// step list, without the workspace step. The new replica's reconciler pass
+// finds the projects that have segment objects, no project row and no open
+// journal row, and finishes them; it leaves an existing project and a project
+// whose journal row is still open alone, and a second pass finds nothing.
+func TestARowAnOlderReplicaCompletedIsFinishedByTheReconcilerPass(t *testing.T) {
+	pool := newProvisioningPool(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 180*time.Second)
+	defer cancel()
+
+	rig := newWorkspaceRig(t, pool)
+	provisioner := rig.provisioner(t, true)
+	orphan := rig.provision(ctx, t, provisioner, "Older Replica Finished It")
+	open := rig.provision(ctx, t, provisioner, "Still Open")
+	alive := rig.provision(ctx, t, provisioner, "Alive")
+	for _, id := range []int64{orphan, open, alive} {
+		rig.seed(ctx, t, id, conversationA)
+	}
+	rig.dedicated.failKey = ""
+	// Both deletes fail their workspace step (every dedicated delete fails),
+	// so both journal rows are open with rows and objects behind.
+	rig.dedicated.failing = true
+	rig.dedicated.failKey = fmt.Sprintf("t/%s/seg-%d-1", conversationA, orphan)
+	if _, err := provisioner.Deprovision(ctx, orphan); !errors.Is(err, projectprovisioning.ErrWorkspaceNotRemoved) {
+		t.Fatalf("delete of the first = %v", err)
+	}
+	rig.dedicated.failKey = fmt.Sprintf("t/%s/seg-%d-1", conversationA, open)
+	if _, err := provisioner.Deprovision(ctx, open); !errors.Is(err, projectprovisioning.ErrWorkspaceNotRemoved) {
+		t.Fatalf("delete of the second = %v", err)
+	}
+	// The older replica's pass: every step it knows is done, so it completes the row.
+	if _, err := pool.Exec(ctx, `UPDATE centry.project_deletions SET completed_at = clock_timestamp() WHERE project_id = $1`, orphan); err != nil {
+		t.Fatal(err)
+	}
+	rig.dedicated.setFailing(false)
+
+	wantAlive := rig.rows(ctx, t, alive)
+	finished, err := provisioner.ReconcileWorkspaceOrphans(ctx, 10)
+	if err != nil || finished != 1 {
+		t.Fatalf("pass = %d, %v; want exactly the project the older replica completed", finished, err)
+	}
+	if rig.objects(orphan) != 0 || segmentRows(ctx, t, pool, orphan) != 0 {
+		t.Errorf("the orphan kept %d object(s) and %d segment row(s)", rig.objects(orphan), segmentRows(ctx, t, pool, orphan))
+	}
+	if segmentRows(ctx, t, pool, open) == 0 {
+		t.Error("the pass touched a project whose journal row is still open")
+	}
+	for table, rows := range rig.rows(ctx, t, alive) {
+		if rows != wantAlive[table] {
+			t.Errorf("%s of an existing project changed: %d, want %d", table, rows, wantAlive[table])
+		}
+	}
+	if again, err := provisioner.ReconcileWorkspaceOrphans(ctx, 10); err != nil || again != 0 {
+		t.Fatalf("second pass = %d, %v; want nothing left", again, err)
+	}
+	// The open row finishes through its own run: no lost step, no endless retry.
+	if completed, err := provisioner.ResumeDeletion(ctx, open); err != nil || !completed {
+		t.Fatalf("resume of the open row = %v, %v", completed, err)
+	}
+	if segmentRows(ctx, t, pool, open) != 0 {
+		t.Error("the open row's own run left segment rows")
 	}
 }
