@@ -20,7 +20,7 @@ export interface Deps {
 
 export type Decision =
   /** The run continues as a new execution of the same answer. */
-  | { type: "continued"; executionId: string }
+  | { type: "continued"; executionId: string; messageId: string }
   /** A decision is recorded, or somebody answered elsewhere: look at the server's state. */
   | { type: "recheck" }
   /** Nobody decided; the run keeps waiting. */
@@ -78,6 +78,7 @@ export async function followTurn(deps: Deps, start: TurnRef, options: FollowOpti
   let cursor: string | null = null;
   let losses = 0;
   let pauses = 0;
+  let stored = false;
   let known = options.known;
 
   /** Run a step on the wait budget. */
@@ -97,8 +98,8 @@ export async function followTurn(deps: Deps, start: TurnRef, options: FollowOpti
     if (state.state === "missing") return { state: "stopped", ref, text: fold.text };
     return null;
   };
-  const adopt = (executionId: string) => {
-    ref = { ...ref, executionId };
+  const adopt = (executionId: string, messageId = ref.messageId) => {
+    ref = { ...ref, executionId, messageId };
     fold = newFold();
     cursor = null;
     losses = 0;
@@ -113,7 +114,7 @@ export async function followTurn(deps: Deps, start: TurnRef, options: FollowOpti
       const decision = await options.decide(pause, ref);
       if (decision.type === "waiting") return parked(decision.reason);
       if (decision.type === "continued") {
-        adopt(decision.executionId);
+        adopt(decision.executionId, decision.messageId);
         return null;
       }
       // Look for the run that continues; a parked run is woken by the server itself.
@@ -123,18 +124,20 @@ export async function followTurn(deps: Deps, start: TurnRef, options: FollowOpti
       for (let waited = 0, polls = 1; next === null; polls++) {
         if (options.signal?.aborted) return over("cancelled", "You stopped waiting.");
         const from = Date.now();
-        const state = await timed(() => readAnswer(deps.client, ref, options.signal));
-        if (state.state === "running" && state.executionId) {
+        // One failed read says nothing about the run: ask again.
+        const state = await timed(() => readAnswer(deps.client, ref, options.signal)).catch(() => null);
+        // The same execution is the paused one: its row can lag behind its stream.
+        if (state?.state === "running" && state.executionId && state.executionId !== ref.executionId) {
           adopt(state.executionId);
           return null;
         }
-        const outcome = settled(state);
+        const outcome = state ? settled(state) : null;
         if (outcome) return outcome;
-        if (state.state === "paused" && (pauseKey(state.pause) !== answered || (state.pause.kind === "cards" && polls % 5 === 0))) {
+        if (state?.state === "paused" && (pauseKey(state.pause) !== answered || (state.pause.kind === "cards" && polls % 5 === 0))) {
           next = state.pause;
           break;
         }
-        if (waited >= until) return parked("The decision is recorded, but the run has not continued yet.");
+        if (waited >= until) return parked("The run has not continued yet.");
         await timed(() => sleepFor(Math.min(stepMs * polls, 5_000), options.signal));
         waited += Date.now() - from;
       }
@@ -194,11 +197,13 @@ export async function followTurn(deps: Deps, start: TurnRef, options: FollowOpti
       if (fold.end === "failed") return { state: "failed", ref, text: fold.text, failure: fold.failure };
       if (fold.end === "stopped") return { state: "stopped", ref, text: fold.text };
       let text = fold.text;
-      if (text === "" || fold.incomplete) text = await wholeAnswer(deps, ref, text, stepMs, options.signal);
+      if (text === "" || fold.incomplete || stored) text = await wholeAnswer(deps, ref, text, stepMs, options.signal);
       if (fold.outputLimit && options.decide) {
         const decision = await options.decide({ kind: "output_limit" }, ref);
         if (decision.type === "continued") {
-          adopt(decision.executionId);
+          adopt(decision.executionId, decision.messageId);
+          // The new stream carries the rest only; the stored answer has all of it.
+          stored = true;
           continue;
         }
       }

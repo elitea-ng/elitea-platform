@@ -14,6 +14,8 @@ export interface TurnRef {
   conversationUuid: string;
   /** The conversation's numeric id, when known (web links). */
   conversationId?: string;
+  /** What the person knows the asked agent by. */
+  agent?: string;
   /** The answer's id: `response_message_id`, the row's `uid` in the transcript. */
   messageId: string;
   /** The execution that writes the answer now; a continued run gets a new one. */

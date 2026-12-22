@@ -5,6 +5,7 @@ import { Type } from "typebox";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { ApiError, errorText } from "./api.ts";
 import { MAX_ANSWER_CHARS, clampTimeout, createConversation, describeOutcome, newQuestionId, sendQuestion } from "./ask.ts";
+import { DialogQueue, makeDecide } from "./decide.ts";
 import type { EliteaSession } from "./tools.ts";
 import { readAnswer, type TurnRef } from "./transcript.ts";
 import { followTurn, type TurnOutcome } from "./turn.ts";
@@ -27,6 +28,7 @@ export function requireQuestion(value: unknown): string {
 }
 
 export function registerAsk(pi: ExtensionAPI, session: EliteaSession): void {
+  const queue = new DialogQueue();
   const askAgent = async (ctx: ExtensionContext, input: { agentId: number; question: string; timeoutMs?: number; signal?: AbortSignal }) => {
     const deps = await session.deps(ctx);
     const project = await session.project(ctx, input.signal);
@@ -34,7 +36,7 @@ export function registerAsk(pi: ExtensionAPI, session: EliteaSession): void {
     const base = { projectId: project.id, question: input.question, questionId, signal: input.signal };
     const conversation = await createConversation(deps.client, { ...base, agentId: input.agentId });
     const ref = await sendQuestion(deps.client, { ...base, conversation });
-    const outcome = await followTurn(deps, ref, { timeoutMs: clampTimeout(input.timeoutMs), signal: input.signal, maxChars: MAX_ANSWER_CHARS });
+    const outcome = await followTurn(deps, ref, { timeoutMs: clampTimeout(input.timeoutMs), signal: input.signal, maxChars: MAX_ANSWER_CHARS, decide: makeDecide(deps, ctx, { signal: input.signal, queue }) });
     return { outcome, origin: deps.origin };
   };
 
@@ -49,7 +51,7 @@ export function registerAsk(pi: ExtensionAPI, session: EliteaSession): void {
       const outcome: TurnOutcome = { state: "running", ref, text: "", ended: "timeout", reason: "The run is being finished." };
       return { outcome, origin: deps.origin };
     }
-    const outcome = await followTurn(deps, ref, { timeoutMs: clampTimeout(input.timeoutMs), signal: input.signal, maxChars: MAX_ANSWER_CHARS, known });
+    const outcome = await followTurn(deps, ref, { timeoutMs: clampTimeout(input.timeoutMs), signal: input.signal, maxChars: MAX_ANSWER_CHARS, decide: makeDecide(deps, ctx, { signal: input.signal, queue }), known });
     return { outcome, origin: deps.origin };
   };
 

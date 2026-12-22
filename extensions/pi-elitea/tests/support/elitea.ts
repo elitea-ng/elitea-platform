@@ -79,6 +79,14 @@ export interface FakeElitea {
   /** Handles a request before the defaults; return true when it answered. */
   intercept?: (req: StubRequest, res: ServerResponse) => boolean | Promise<boolean>;
   sent: Array<Record<string, unknown>>;
+  /** Accepted continuations: the contract and the body. */
+  continued: Array<{ contract: string; body: Record<string, unknown> }>;
+  /** What a continued run streams. */
+  next: Run;
+  /** The interrupt ledger of the answer (ExecutionInterruptList.interrupts). */
+  cards: Array<{ card: Record<string, unknown>; state: string; revision: number }>;
+  decisions: Array<{ key: string; body: Record<string, unknown> }>;
+  waits: Array<Record<string, unknown>>;
   bodies(part: string): Array<Record<string, unknown>>;
   close(): Promise<void>;
 }
@@ -89,7 +97,7 @@ export async function startElitea(first: Run = { frames: finished("ok") }): Prom
   const broken = new Set<string>();
   const admissions = new Map<string, { body: string; executionId: string; messageId: string }>();
   let admitted = 0;
-  const fake: Partial<FakeElitea> = { runs: new Map([["exec-1", first]]), rows: new Map(), sent: [] };
+  const fake: Partial<FakeElitea> = { runs: new Map([["exec-1", first]]), rows: new Map(), sent: [], continued: [], next: { frames: finished("done") }, cards: [], decisions: [], waits: [] };
   const self = fake as FakeElitea;
 
   const stub = await startStub(async (req, res) => {
@@ -139,6 +147,55 @@ export async function startElitea(first: Run = { frames: finished("ok") }): Prom
       const offset = Number(url.searchParams.get("offset") ?? 0);
       return json(res, 200, { items: items.slice(offset, offset + Number(url.searchParams.get("limit") ?? 10)), total: items.length, page: 1, page_size: 50, total_pages: 1 });
     }
+    const resume = /^\/api\/v2\/elitea_core\/continue_predict\/prompt_lib\/(\d+)\/([^/]+)$/.exec(path);
+    if (resume && req.method === "POST") {
+      const body = JSON.parse(req.body) as Record<string, unknown>;
+      const contract = url.searchParams.get("execution_contract") ?? "";
+      if (body.project_id !== Number(resume[1]) || body.conversation_uuid !== resume[2] || !body.message_id || !validContinuation(contract, body)) {
+        return json(res, 422, { error: "unsupported_agent_execution", message: "This agent execution is not supported." });
+      }
+      const row = self.rows.get(String(body.message_id));
+      const pending = row?.metadata ?? {};
+      const waits = contract === "agent.continue.hitl.v1" ? pending.hitl_interrupt ?? pending.hitl_interrupts
+        : contract === "agent.continue.authorization.v1" ? pending.authorization_requests : pending.output_limit_reached;
+      if (!row || row.is_streaming || !waits) return json(res, 409, { error: "agent_hitl_already_resolved", message: "This request was already answered.", retryable: false });
+      self.continued.push({ contract, body });
+      const executionId = `exec-continued-${self.continued.length}`;
+      self.runs.set(executionId, self.next);
+      self.rows.set(String(body.message_id), { is_streaming: true, task_id: executionId });
+      return json(res, 200, started(executionId, String(body.message_id), true));
+    }
+    const task = /^\/api\/v2\/elitea_core\/task\/prompt_lib\/(\d+)\/([^/]+)(?:\/(.*))?$/.exec(path);
+    if (task?.[3] === "interrupts") {
+      return json(res, 200, { schema: "elitea.pipeline.fanout-interrupt-list.v1", response_message_id: task[2], decision_revision: self.decisions.length, interrupts: self.cards });
+    }
+    if (task?.[3] === "external-waits") return json(res, 200, { waits: self.waits });
+    const decide = /^interrupts\/([0-9a-f]{64})\/decision$/.exec(task?.[3] ?? "");
+    if (decide && req.method === "POST") {
+      const body = JSON.parse(req.body) as Record<string, unknown>;
+      const card = self.cards.find((c) => c.card.interrupt_key === decide[1]);
+      // interrupts.go writeInterruptError.
+      const refuse = (status: number, error: string, message: string) => json(res, status, { error, message, retryable: false });
+      if (!card) return refuse(404, "agent_interrupt_not_found", "This interrupt does not exist.");
+      const replay = self.decisions.find((d) => d.key === decide[1]);
+      if (replay && JSON.stringify(replay.body) !== JSON.stringify(body)) return refuse(409, "agent_interrupt_already_resolved", "This request was already answered.");
+      if (card.card.kind === "external_condition") return refuse(409, "interrupt_action_not_allowed", "This card continues by itself when its condition is met; it cannot be answered.");
+      const valued = ["edit", "block_with_comment", "answer"].includes(String(body.action));
+      const valid = /^[0-9a-f]{64}$/.test(String(body.request_id)) && (body.expected_revision === card.revision || replay) && typeof body.value === "string" &&
+        (body.value !== "") === valued && (card.card.available_actions as string[]).includes(String(body.action)) && Object.keys(body).length === 4;
+      if (!valid) return refuse(400, "agent_interrupt_invalid_decision", "This decision is not valid for the interrupt.");
+      if (!replay) {
+        self.decisions.push({ key: decide[1], body });
+        card.state = "DECIDED";
+        card.revision++;
+        if (self.cards.every((c) => c.state === "DECIDED")) {
+          // Main wakes the parked run itself.
+          self.runs.set("exec-woken", self.next);
+          self.rows.set(task?.[2] ?? "", { is_streaming: true, task_id: "exec-woken" });
+        }
+      }
+      return json(res, 200, { schema: "elitea.pipeline.fanout-interrupt-decision-result.v1", interrupt_key: decide[1], state: "DECIDED", revision: card.revision, request_id: body.request_id, replay: replay !== undefined });
+    }
     const events = /^\/api\/v2\/executions\/(\d+)\/([^/]+)\/events$/.exec(path);
     if (events) {
       const run = self.runs.get(events[2]);
@@ -156,6 +213,7 @@ export async function startElitea(first: Run = { frames: finished("ok") }): Prom
         }
         if (id <= after) continue;
         const { sse, ...data } = frame as { sse?: string };
+        keepPause(self, events[2], data);
         res.write(`id: ${id}\nevent: ${sse ?? "execution.node_event"}\ndata: ${JSON.stringify(data)}\n\n`);
       }
       return;
@@ -167,6 +225,41 @@ export async function startElitea(first: Run = { frames: finished("ok") }): Prom
   self.close = stub.close;
   self.bodies = (part) => stub.requests.filter((r) => r.method === "POST" && r.url.includes(part)).map((r) => JSON.parse(r.body) as Record<string, unknown>);
   return self;
+}
+
+/** route.go `Continue`: what each contract accepts. */
+function validContinuation(contract: string, body: Record<string, unknown>): boolean {
+  const has = (key: string) => body[key] !== undefined && body[key] !== "";
+  const decisions = body.hitl_decisions as Array<Record<string, unknown>> | undefined;
+  const keys = (allowed: string[]) => (decisions ?? []).every((d) => Object.keys(d).every((k) => allowed.includes(k)) && typeof d.interrupt_id === "string");
+  const isObject = (v: unknown) => v !== null && typeof v === "object" && !Array.isArray(v);
+  switch (contract) {
+    case "agent.continue.hitl.v1": {
+      const valueFits = (action: unknown, value: unknown) =>
+        action === "answer" ? typeof value === "string" || isObject(value) : ["edit", "block_with_comment"].includes(String(action)) ? typeof value === "string" && value !== "" : value === undefined;
+      if (body.hitl_resume !== true || has("authorization_request_id") || has("authorization_action")) return false;
+      return decisions?.length
+        ? !has("hitl_action") && !has("hitl_value") && decisions.length <= 16 && keys(["interrupt_id", "tool_call_id", "action", "value"]) && decisions.every((d) => valueFits(d.action, d.value))
+        : ["approve", "reject", "edit", "block_with_comment", "answer"].includes(String(body.hitl_action)) && valueFits(body.hitl_action, body.hitl_value);
+    }
+    case "agent.continue.authorization.v1":
+      if (has("hitl_action") || !isObject(body.mcp_tokens) || !Array.isArray(body.ignored_mcp_servers) || !Array.isArray(body.user_declined_mcp_servers)) return false;
+      return decisions?.length
+        ? body.hitl_resume === true && !has("authorization_request_id") && !has("authorization_action") && keys(["interrupt_id", "tool_call_id", "guardrail_type", "action"])
+        : body.hitl_resume === false && has("authorization_request_id") && ["authorize", "skip"].includes(String(body.authorization_action));
+    case "agent.continue.output-limit.v1":
+      return Object.keys(body).every((k) => ["project_id", "conversation_uuid", "message_id"].includes(k));
+    default:
+      return false;
+  }
+}
+
+/** A pause frame ends its execution: the answer's row then holds the pause (domain/responsepause/responsepause.go). */
+function keepPause(self: FakeElitea, executionId: string, frame: Record<string, unknown>): void {
+  if (frame.type !== "agent_hitl_interrupt" && frame.type !== "mcp_authorization_required") return;
+  const metadata = frame.response_metadata as Record<string, unknown>;
+  if (metadata.pause_progress === true || (metadata.metadata as Record<string, unknown> | undefined)?.child_thread_id) return;
+  for (const [uid, row] of self.rows) if (row.task_id === executionId) self.rows.set(uid, { metadata });
 }
 
 /** agentexecution/route.go: one answer shape for send, regenerate and continue. */

@@ -111,6 +111,7 @@ function foldNode(fold: TurnFold, frame: Record<string, unknown>, maxChars: numb
       if (isChildFrame(metadata)) return;
       if (asString(metadata.finish_reason) !== null) {
         if (content !== "") setText(content);
+        if (metadata.finish_reason === "length") fold.outputLimit = true;
         fold.end = "answered";
       } else if (content !== "" && !fold.text.endsWith(content)) {
         setText(fold.text === "" ? content : `${fold.text}\n\n${content}`);

@@ -8,7 +8,7 @@
  */
 import { randomUUID } from "node:crypto";
 import { ApiError, sleepFor, type ApiClient } from "./api.ts";
-import { asRecord } from "./pause.ts";
+import { asRecord, asString } from "./pause.ts";
 import { safeLine, safeText } from "./safe-text.ts";
 import type { TurnRef } from "./transcript.ts";
 import type { TurnOutcome } from "./turn.ts";
@@ -35,6 +35,8 @@ export interface ConversationRef {
   id?: string;
   /** The conversation's row id of the agent: what a send names, never the agent's own id. */
   participantId: number;
+  /** What the person knows the agent by. */
+  agent: string;
 }
 
 /** The id of one question; the server refuses an upper-case UUID. */
@@ -50,7 +52,7 @@ function conversationName(agentId: number, question: string): string {
 }
 
 /** POST a body that the server recognises when it is sent again. */
-async function repeatablePost<T>(client: ApiClient, path: string, body: unknown, options: {
+export async function repeatablePost<T>(client: ApiClient, path: string, body: unknown, options: {
   params?: Record<string, string>;
   signal?: AbortSignal;
   stepMs: number;
@@ -67,12 +69,14 @@ async function repeatablePost<T>(client: ApiClient, path: string, body: unknown,
 }
 
 /** The participant row of `agentId` in a conversation the server returned. */
-export function agentParticipant(participants: unknown, agentId: number): number | null {
+export function agentParticipant(participants: unknown, agentId: number): { id: number; agent: string } | null {
   for (const raw of Array.isArray(participants) ? participants : []) {
     const row = asRecord(raw);
     if (row?.entity_name !== "application" || Number(asRecord(row.entity_meta)?.id) !== agentId) continue;
     const id = Number(row.id);
-    if (Number.isSafeInteger(id) && id > 0) return id;
+    if (!Number.isSafeInteger(id) || id <= 0) continue;
+    const name = asString(asRecord(row.meta)?.name);
+    return { id, agent: name ? `${safeLine(name, 120)} (#${agentId})` : `agent #${agentId}` };
   }
   return null;
 }
@@ -93,11 +97,11 @@ export async function createConversation(
     { signal: input.signal, stepMs: input.stepMs ?? 1_000 },
   );
   if (typeof created?.uuid !== "string" || created.uuid === "") throw new ApiError("server", "The new conversation has no uuid");
-  const participantId = agentParticipant(created.participants, input.agentId);
-  if (participantId === null) {
+  const participant = agentParticipant(created.participants, input.agentId);
+  if (participant === null) {
     throw new ApiError("not-found", `Agent #${input.agentId} is not in the new conversation. Check the id with elitea_list_agents or elitea_list_pipelines.`);
   }
-  return { uuid: created.uuid, ...(typeof created.id === "string" ? { id: created.id } : {}), participantId };
+  return { uuid: created.uuid, ...(typeof created.id === "string" ? { id: created.id } : {}), participantId: participant.id, agent: participant.agent };
 }
 
 /** Send the question; the same `questionId` and body always name the same run. */
@@ -121,6 +125,7 @@ export async function sendQuestion(
     projectId: input.projectId,
     conversationUuid: input.conversation.uuid,
     ...(input.conversation.id ? { conversationId: input.conversation.id } : {}),
+    agent: input.conversation.agent,
     ...startedIds(started),
   };
 }
