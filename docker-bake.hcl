@@ -285,6 +285,41 @@ target "elitea-browser-session-lite" {
   platforms  = ["linux/amd64", "linux/arm64"]
 }
 
+# Code sandbox runner (Python 3.12 + Deno 2.5.4 for Python/JS/TS, plus
+# prepare_skill_python.py): the `default` stage of
+# services/elitea-code-runner/Containerfile. Debian 13 (python:3.12-slim-trixie),
+# so its scan is exempt (.github/image-scan-exempt.txt).
+#
+# Not in `group "default"`: it compiles from source.
+target "elitea-code-runner" {
+  context    = "services/elitea-code-runner"
+  dockerfile = "Containerfile"
+  target     = "default"
+  tags       = ["${REGISTRY}/elitea-code-runner:${TAG}"]
+  cache-from = [
+    "type=registry,ref=ghcr.io/elitea-ng/ci-cache-elitea-code-runner:release-linux-amd64",
+    "type=registry,ref=ghcr.io/elitea-ng/ci-cache-elitea-code-runner:linux-amd64",
+  ]
+  platforms  = ["linux/amd64", "linux/arm64"]
+}
+
+# Code sandbox runner for Rust (toolchain + vendored wrappers): the
+# `rust-runtime` stage of services/elitea-code-runner/Containerfile. Debian 13
+# (rust:1.99.1-trixie), so its scan is exempt (.github/image-scan-exempt.txt).
+#
+# Not in `group "default"`: it compiles from source.
+target "elitea-code-runner-rust" {
+  context    = "services/elitea-code-runner"
+  dockerfile = "Containerfile"
+  target     = "rust-runtime"
+  tags       = ["${REGISTRY}/elitea-code-runner-rust:${TAG}"]
+  cache-from = [
+    "type=registry,ref=ghcr.io/elitea-ng/ci-cache-elitea-code-runner-rust:release-linux-amd64",
+    "type=registry,ref=ghcr.io/elitea-ng/ci-cache-elitea-code-runner-rust:linux-amd64",
+  ]
+  platforms  = ["linux/amd64", "linux/arm64"]
+}
+
 target "elitea-llm-gateway" {
   context    = "."
   dockerfile = "services/elitea-llm-gateway/Containerfile"

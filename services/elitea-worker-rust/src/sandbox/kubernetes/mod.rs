@@ -9,10 +9,131 @@ pub mod runtime_class;
 mod workspace;
 pub mod workspace_run;
 
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 
 const FINALIZER: &str = "sandbox.elitea.ai/receipt";
+pub const DEFAULT_STARTUP_TIMEOUT_SECONDS: u32 = 180;
+pub const MIN_STARTUP_TIMEOUT_SECONDS: u32 = 15;
+pub const MAX_STARTUP_TIMEOUT_SECONDS: u32 = 600;
+const MAX_TOLERATIONS: usize = 16;
+const MAX_IMAGE_PULL_SECRETS: usize = 8;
+
+/// Allowed pull policies for immutable `@sha256:`-pinned sandbox Pods.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize, Serialize)]
+pub enum ImagePullPolicy {
+    /// Pull only when absent on the node (works on Autopilot, Karpenter, and warm pools).
+    #[default]
+    IfNotPresent,
+    /// Require the image to be pre-cached on the node (`sandboxImageWarmup`).
+    Never,
+}
+
+impl ImagePullPolicy {
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::IfNotPresent => "IfNotPresent",
+            Self::Never => "Never",
+        }
+    }
+}
+
+/// Kubernetes toleration operator.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize, Serialize)]
+pub enum TolerationOperator {
+    #[default]
+    Equal,
+    Exists,
+}
+
+impl TolerationOperator {
+    const fn as_str(self) -> &'static str {
+        match self {
+            Self::Equal => "Equal",
+            Self::Exists => "Exists",
+        }
+    }
+}
+
+/// Kubernetes toleration effect.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum TolerationEffect {
+    NoSchedule,
+    PreferNoSchedule,
+    NoExecute,
+}
+
+impl TolerationEffect {
+    const fn as_str(self) -> &'static str {
+        match self {
+            Self::NoSchedule => "NoSchedule",
+            Self::PreferNoSchedule => "PreferNoSchedule",
+            Self::NoExecute => "NoExecute",
+        }
+    }
+}
+
+/// Strict operator-supplied Pod toleration for tainted sandbox node pools.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct PodToleration {
+    #[serde(default)]
+    pub key: Option<String>,
+    #[serde(default)]
+    pub operator: TolerationOperator,
+    #[serde(default)]
+    pub value: Option<String>,
+    #[serde(default)]
+    pub effect: Option<TolerationEffect>,
+}
+
+impl PodToleration {
+    #[must_use]
+    pub fn validate(&self) -> bool {
+        let valid_token = |text: &str, max_len: usize| {
+            text.len() <= max_len && !text.chars().any(|c| c.is_whitespace() || c.is_control())
+        };
+        if self
+            .key
+            .as_deref()
+            .is_some_and(|key| key.is_empty() || !valid_token(key, 253))
+        {
+            return false;
+        }
+        if self
+            .value
+            .as_deref()
+            .is_some_and(|value| !valid_token(value, 63))
+        {
+            return false;
+        }
+        match self.operator {
+            TolerationOperator::Exists => self.value.is_none(),
+            TolerationOperator::Equal => self.key.is_some(),
+        }
+    }
+
+    #[must_use]
+    pub fn to_json(&self) -> Value {
+        let mut obj = serde_json::Map::new();
+        if let Some(key) = &self.key {
+            obj.insert("key".into(), Value::String(key.clone()));
+        }
+        obj.insert(
+            "operator".into(),
+            Value::String(self.operator.as_str().into()),
+        );
+        if let Some(value) = &self.value {
+            obj.insert("value".into(), Value::String(value.clone()));
+        }
+        if let Some(effect) = self.effect {
+            obj.insert("effect".into(), Value::String(effect.as_str().into()));
+        }
+        Value::Object(obj)
+    }
+}
 
 /// Deployment policy, never populated from model-generated Code arguments.
 pub struct PodPolicy {
@@ -20,6 +141,10 @@ pub struct PodPolicy {
     pub image: String,
     pub runtime_class: String,
     pub node_selector: BTreeMap<String, String>,
+    pub tolerations: Vec<PodToleration>,
+    pub image_pull_policy: ImagePullPolicy,
+    pub image_pull_secrets: Vec<String>,
+    pub startup_timeout_seconds: u32,
     pub memory_bytes: u64,
     pub workspace_bytes: u64,
     pub cpu_millis: u32,
@@ -75,6 +200,34 @@ fn dns_label(value: &str) -> bool {
 }
 
 impl PodPolicy {
+    fn insert_scheduling(&self, spec: &mut serde_json::Map<String, Value>) {
+        if !self.node_selector.is_empty() {
+            spec.insert("nodeSelector".into(), json!(self.node_selector));
+        }
+        if !self.tolerations.is_empty() {
+            spec.insert(
+                "tolerations".into(),
+                Value::Array(
+                    self.tolerations
+                        .iter()
+                        .map(PodToleration::to_json)
+                        .collect(),
+                ),
+            );
+        }
+        if !self.image_pull_secrets.is_empty() {
+            spec.insert(
+                "imagePullSecrets".into(),
+                Value::Array(
+                    self.image_pull_secrets
+                        .iter()
+                        .map(|name| json!({"name": name}))
+                        .collect(),
+                ),
+            );
+        }
+    }
+
     /// Build an inert Pod. Code and input travel through authenticated exec stdin,
     /// never Pod metadata, environment variables, command arguments, or `ConfigMaps`.
     /// # Errors
@@ -94,12 +247,17 @@ impl PodPolicy {
         if !pinned
             || !dns_label(&self.namespace)
             || !dns_label(&self.runtime_class)
-            || self.node_selector.is_empty()
             || self.node_selector.len() > 16
             || self
                 .node_selector
                 .iter()
                 .any(|(k, v)| k.is_empty() || k.len() > 253 || v.is_empty() || v.len() > 63)
+            || self.tolerations.len() > MAX_TOLERATIONS
+            || self.tolerations.iter().any(|t| !t.validate())
+            || self.image_pull_secrets.len() > MAX_IMAGE_PULL_SECRETS
+            || self.image_pull_secrets.iter().any(|s| !dns_label(s))
+            || !(MIN_STARTUP_TIMEOUT_SECONDS..=MAX_STARTUP_TIMEOUT_SECONDS)
+                .contains(&self.startup_timeout_seconds)
             || self.memory_bytes < 64 * 1024 * 1024
             || self.memory_bytes > 64 * 1024 * 1024 * 1024
             || !(256 * 1024 * 1024..=4 * 1024 * 1024 * 1024).contains(&self.workspace_bytes)
@@ -112,6 +270,45 @@ impl PodPolicy {
             return Err(InvalidWorkload);
         }
         let resources = json!({"cpu": format!("{}m", self.cpu_millis), "memory": self.memory_bytes.to_string()});
+        let active_deadline = u64::from(self.timeout_seconds)
+            .saturating_add(u64::from(self.startup_timeout_seconds))
+            .saturating_add(60);
+        let mut spec = serde_json::Map::new();
+        spec.insert("restartPolicy".into(), json!("Never"));
+        spec.insert("automountServiceAccountToken".into(), json!(false));
+        spec.insert("serviceAccountName".into(), json!("elitea-code"));
+        spec.insert("enableServiceLinks".into(), json!(false));
+        spec.insert("hostNetwork".into(), json!(false));
+        spec.insert("hostPID".into(), json!(false));
+        spec.insert("hostIPC".into(), json!(false));
+        spec.insert("runtimeClassName".into(), json!(self.runtime_class));
+        self.insert_scheduling(&mut spec);
+        spec.insert("terminationGracePeriodSeconds".into(), json!(5));
+        spec.insert("activeDeadlineSeconds".into(), json!(active_deadline));
+        spec.insert(
+            "securityContext".into(),
+            json!({"runAsNonRoot":true,"runAsUser":10001,"runAsGroup":10001,
+                "fsGroup":10001,"seccompProfile":{"type":"RuntimeDefault"}}),
+        );
+        spec.insert(
+            "containers".into(),
+            json!([{
+                "name":"code", "image":self.image, "imagePullPolicy":self.image_pull_policy.as_str(),
+                "command":["/bin/sh","-c","while [ ! -f /workspace/.elitea-dispatch ]; do sleep 0.1; done; exec /usr/local/bin/elitea-code-runner"],
+                "resources":{"requests":resources,"limits":resources},
+                "env":[
+                    {"name":"ELITEA_SANDBOX_POD_UID","valueFrom":{"fieldRef":{"fieldPath":"metadata.uid"}}},
+                    {"name":"ELITEA_SANDBOX_REQUEST","valueFrom":{"fieldRef":{"fieldPath":"metadata.annotations['sandbox.elitea.ai/request']"}}}
+                ],
+                "securityContext":{"allowPrivilegeEscalation":false,"readOnlyRootFilesystem":true,"capabilities":{"drop":["ALL"]}},
+                "volumeMounts":[{"name":"workspace","mountPath":"/workspace"},{"name":"tmp","mountPath":"/tmp"}]
+            }]),
+        );
+        spec.insert(
+            "volumes".into(),
+            json!([{"name":"workspace","emptyDir":{"medium":"Memory","sizeLimit":if self.workspace_bytes==256*1024*1024{"256Mi".into()}else{self.workspace_bytes.to_string()}}},
+                {"name":"tmp","emptyDir":{"medium":"Memory","sizeLimit":"64Mi"}}]),
+        );
         Ok(json!({
             "apiVersion":"v1", "kind":"Pod",
             "metadata": {
@@ -120,29 +317,7 @@ impl PodPolicy {
                 "annotations":{"sandbox.elitea.ai/job":identity.job,"sandbox.elitea.ai/request":identity.request},
                 "finalizers":[FINALIZER]
             },
-            "spec": {
-                "restartPolicy":"Never", "automountServiceAccountToken":false,
-                "serviceAccountName":"elitea-code",
-                "enableServiceLinks":false, "hostNetwork":false, "hostPID":false, "hostIPC":false,
-                "runtimeClassName":self.runtime_class, "nodeSelector":self.node_selector,
-                "terminationGracePeriodSeconds":5,
-                "activeDeadlineSeconds":self.timeout_seconds + 60,
-                "securityContext":{"runAsNonRoot":true,"runAsUser":10001,"runAsGroup":10001,
-                    "fsGroup":10001,"seccompProfile":{"type":"RuntimeDefault"}},
-                "containers":[{
-                    "name":"code", "image":self.image, "imagePullPolicy":"Never",
-                    "command":["/bin/sh","-c","while [ ! -f /workspace/.elitea-dispatch ]; do sleep 0.1; done; exec /usr/local/bin/elitea-code-runner"],
-                    "resources":{"requests":resources,"limits":resources},
-                    "env":[
-                        {"name":"ELITEA_SANDBOX_POD_UID","valueFrom":{"fieldRef":{"fieldPath":"metadata.uid"}}},
-                        {"name":"ELITEA_SANDBOX_REQUEST","valueFrom":{"fieldRef":{"fieldPath":"metadata.annotations['sandbox.elitea.ai/request']"}}}
-                    ],
-                    "securityContext":{"allowPrivilegeEscalation":false,"readOnlyRootFilesystem":true,"capabilities":{"drop":["ALL"]}},
-                    "volumeMounts":[{"name":"workspace","mountPath":"/workspace"},{"name":"tmp","mountPath":"/tmp"}]
-                }],
-                "volumes":[{"name":"workspace","emptyDir":{"medium":"Memory","sizeLimit":if self.workspace_bytes==256*1024*1024{"256Mi".into()}else{self.workspace_bytes.to_string()}}},
-                    {"name":"tmp","emptyDir":{"medium":"Memory","sizeLimit":"64Mi"}}]
-            }
+            "spec": Value::Object(spec)
         }))
     }
 
@@ -169,8 +344,11 @@ impl PodPolicy {
             Value::String(spec_digest);
         base["metadata"]["annotations"]["sandbox.elitea.ai/manifest-sha256"] =
             Value::String(spec.manifest_sha256.clone());
-        base["spec"]["activeDeadlineSeconds"] =
-            Value::from(u64::from(spec.timeout_seconds).saturating_add(15));
+        base["spec"]["activeDeadlineSeconds"] = Value::from(
+            u64::from(spec.timeout_seconds)
+                .saturating_add(u64::from(self.startup_timeout_seconds))
+                .saturating_add(15),
+        );
         base["spec"]["securityContext"] = json!({
             "runAsNonRoot": true,
             "runAsUser": crate::sandbox::skill_script::SKILL_SCRIPT_UID,
@@ -187,10 +365,14 @@ impl PodPolicy {
         let (code_mounts, hydrator_mounts, volumes) =
             skill_script_volumes(spec.dependency_bundle_sha256.is_some());
         base["spec"]["containers"][0]["volumeMounts"] = Value::Array(code_mounts);
-        base["spec"]["initContainers"] =
-            json!([skill_hydrator_container(&self.image, &hydrator_mounts)]);
+        let pull_policy = self.image_pull_policy.as_str();
+        base["spec"]["initContainers"] = json!([skill_hydrator_container(
+            &self.image,
+            pull_policy,
+            &hydrator_mounts
+        )]);
         if let Some(containers) = base["spec"]["containers"].as_array_mut() {
-            containers.push(skill_harvester_container(&self.image));
+            containers.push(skill_harvester_container(&self.image, pull_policy));
         }
         base["spec"]["volumes"] = Value::Array(volumes);
         Ok(base)
@@ -311,11 +493,15 @@ fn skill_script_volumes(with_wheels: bool) -> (Vec<Value>, Vec<Value>, Vec<Value
     (code_mounts, hydrator_mounts, volumes)
 }
 
-fn skill_hydrator_container(image: &str, volume_mounts: &[Value]) -> Value {
+fn skill_hydrator_container(
+    image: &str,
+    image_pull_policy: &str,
+    volume_mounts: &[Value],
+) -> Value {
     json!({
         "name": "skill-hydrator",
         "image": image,
-        "imagePullPolicy": "Never",
+        "imagePullPolicy": image_pull_policy,
         "env": [],
         "workingDir": "/workspace",
         "command": [
@@ -336,11 +522,11 @@ fn skill_hydrator_container(image: &str, volume_mounts: &[Value]) -> Value {
     })
 }
 
-fn skill_harvester_container(image: &str) -> Value {
+fn skill_harvester_container(image: &str, image_pull_policy: &str) -> Value {
     json!({
         "name": "output-harvester",
         "image": image,
-        "imagePullPolicy": "Never",
+        "imagePullPolicy": image_pull_policy,
         "env": [],
         "workingDir": "/workspace",
         "command": ["sh", "-c", "while true; do sleep 1; done"],
@@ -350,8 +536,8 @@ fn skill_harvester_container(image: &str) -> Value {
             "capabilities": {"drop": ["ALL"]},
         },
         "resources": {
-            "requests": {"cpu": "10m", "memory": "16Mi"},
-            "limits": {"cpu": "50m", "memory": "64Mi"},
+            "requests": {"cpu": "50m", "memory": "64Mi"},
+            "limits": {"cpu": "250m", "memory": "128Mi"},
         },
         "volumeMounts": [
             {"name": "out", "mountPath": "/workspace/out", "readOnly": true},
@@ -368,6 +554,10 @@ mod tests {
             image: format!("registry.example/runtime@sha256:{}", "a".repeat(64)),
             runtime_class: "sandbox".into(),
             node_selector: BTreeMap::from([("sandbox".into(), "true".into())]),
+            tolerations: Vec::new(),
+            image_pull_policy: ImagePullPolicy::default(),
+            image_pull_secrets: Vec::new(),
+            startup_timeout_seconds: DEFAULT_STARTUP_TIMEOUT_SECONDS,
             memory_bytes: 512 * 1024 * 1024,
             workspace_bytes: 256 * 1024 * 1024,
             cpu_millis: 1000,
@@ -375,7 +565,7 @@ mod tests {
         }
     }
     #[test]
-    fn pod_has_no_retry_controller_or_credential_mount_and_requires_warm_image() {
+    fn pod_has_no_retry_controller_or_credential_mount_and_defaults_to_if_not_present() {
         let pod = policy()
             .workload(&PodIdentity::new(&[1; 32], &[2; 32]))
             .unwrap();
@@ -383,22 +573,89 @@ mod tests {
         assert_eq!(pod["spec"]["restartPolicy"], "Never");
         assert_eq!(pod["spec"]["automountServiceAccountToken"], false);
         assert_eq!(pod["spec"]["serviceAccountName"], "elitea-code");
-        assert_eq!(pod["spec"]["containers"][0]["imagePullPolicy"], "Never");
+        assert_eq!(
+            pod["spec"]["containers"][0]["imagePullPolicy"],
+            "IfNotPresent"
+        );
+        assert_eq!(pod["spec"]["activeDeadlineSeconds"], 120 + 180 + 60);
         assert_eq!(
             pod["spec"]["containers"][0]["resources"]["limits"]["cpu"],
             "1000m"
         );
         assert!(pod["metadata"]["ownerReferences"].is_null());
         assert_eq!(pod["metadata"]["finalizers"][0], FINALIZER);
+        assert!(pod["spec"]["tolerations"].is_null());
+        assert!(pod["spec"]["imagePullSecrets"].is_null());
+
+        let mut warm = policy();
+        warm.image_pull_policy = ImagePullPolicy::Never;
+        let warm_pod = warm
+            .workload(&PodIdentity::new(&[1; 32], &[2; 32]))
+            .unwrap();
+        assert_eq!(
+            warm_pod["spec"]["containers"][0]["imagePullPolicy"],
+            "Never"
+        );
     }
     #[test]
-    fn rejects_missing_placement_mutable_image_and_unbounded_resources() {
+    fn autopilot_allows_empty_node_selector_and_emits_tolerations_and_pull_secrets() {
+        let id = PodIdentity::new(&[1; 32], &[2; 32]);
+        let mut p = policy();
+        p.node_selector.clear();
+        p.tolerations.push(PodToleration {
+            key: Some("sandbox.gke.io/runtime".into()),
+            operator: TolerationOperator::Equal,
+            value: Some("gvisor".into()),
+            effect: Some(TolerationEffect::NoSchedule),
+        });
+        p.image_pull_secrets.push("registry-creds".into());
+        p.startup_timeout_seconds = 240;
+        let pod = p.workload(&id).unwrap();
+        assert!(pod["spec"].get("nodeSelector").is_none());
+        assert_eq!(
+            pod["spec"]["tolerations"],
+            json!([{"key":"sandbox.gke.io/runtime","operator":"Equal","value":"gvisor","effect":"NoSchedule"}])
+        );
+        assert_eq!(
+            pod["spec"]["imagePullSecrets"],
+            json!([{"name":"registry-creds"}])
+        );
+        assert_eq!(pod["spec"]["activeDeadlineSeconds"], 120 + 240 + 60);
+    }
+    #[test]
+    fn rejects_invalid_pull_policy_placement_mutable_image_and_unbounded_resources() {
+        assert!(serde_json::from_str::<ImagePullPolicy>("\"Always\"").is_err());
         let id = PodIdentity::new(&[1; 32], &[2; 32]);
         let mut p = policy();
         p.image = "runtime:latest".into();
         assert!(p.workload(&id).is_err());
         let mut p = policy();
-        p.node_selector.clear();
+        p.node_selector = (0..17).map(|i| (format!("k{i}"), "v".into())).collect();
+        assert!(p.workload(&id).is_err());
+        let mut p = policy();
+        p.tolerations.push(PodToleration {
+            key: Some("t".into()),
+            operator: TolerationOperator::Exists,
+            value: Some("unexpected".into()),
+            effect: None,
+        });
+        assert!(p.workload(&id).is_err());
+        let mut p = policy();
+        p.tolerations.push(PodToleration {
+            key: None,
+            operator: TolerationOperator::Equal,
+            value: Some("v".into()),
+            effect: None,
+        });
+        assert!(p.workload(&id).is_err());
+        let mut p = policy();
+        p.image_pull_secrets.push("BAD_SECRET".into());
+        assert!(p.workload(&id).is_err());
+        let mut p = policy();
+        p.startup_timeout_seconds = 14;
+        assert!(p.workload(&id).is_err());
+        let mut p = policy();
+        p.startup_timeout_seconds = 601;
         assert!(p.workload(&id).is_err());
         let mut p = policy();
         p.cpu_millis = 0;
@@ -448,6 +705,19 @@ mod tests {
         assert_eq!(pod["spec"]["securityContext"]["runAsNonRoot"], true);
         assert_eq!(pod["spec"]["securityContext"]["runAsUser"], 65534);
         assert_eq!(pod["spec"]["securityContext"]["runAsGroup"], 65534);
+        assert_eq!(pod["spec"]["activeDeadlineSeconds"], 30 + 180 + 15);
+        assert_eq!(
+            pod["spec"]["initContainers"][0]["imagePullPolicy"],
+            "IfNotPresent"
+        );
+        assert_eq!(
+            pod["spec"]["containers"][1]["imagePullPolicy"],
+            "IfNotPresent"
+        );
+        assert_eq!(
+            pod["spec"]["containers"][1]["resources"],
+            json!({"requests":{"cpu":"50m","memory":"64Mi"},"limits":{"cpu":"250m","memory":"128Mi"}})
+        );
         assert_eq!(pod["spec"]["securityContext"]["fsGroup"], 65534);
         let container = &pod["spec"]["containers"][0];
         assert_eq!(container["env"], json!([]));

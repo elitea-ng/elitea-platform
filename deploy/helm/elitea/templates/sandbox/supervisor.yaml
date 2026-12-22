@@ -5,21 +5,24 @@
 {{- fail "Kubernetes supervisor image must use a registry SHA-256 digest" }}{{ end }}
 {{- if not (regexMatch "^[a-z]([a-z0-9-]{0,61}[a-z0-9])?$" $s.supervisor.materialSecret) }}
 {{- fail "Kubernetes supervisor requires a named materialSecret" }}{{ end }}
+{{- $codeProfiles := include "elitea-sandbox.codeProfiles" . | fromJsonArray }}
+{{- $codeStart := len $s.supervisor.profiles }}
+{{- $codeCertManager := and $codeProfiles (eq (toString (default false (($s.code | default dict).certManager | default dict).enabled)) "true") }}
 {{- /* The cloud executor's workspace profile (workspace-profile.yaml) is
 rendered by the chart and counts toward the eight. */}}
 {{- $workspace := and $s.workspaceRuns.enabled $s.supervisor.enabled }}
 {{- $wp := $s.workspaceRuns.profile }}
-{{- $workspaceIndex := len $s.supervisor.profiles }}
+{{- $workspaceIndex := add $codeStart (len $codeProfiles) }}
 {{- /* The cloud browser's profile (browser-profile.yaml, ADR-0049) is
 rendered by the chart too, after the workspace profile. */}}
 {{- $browser := and $s.browserSessions.enabled $s.supervisor.enabled }}
 {{- $bp := $s.browserSessions.profile }}
 {{- $browserIndex := add $workspaceIndex (ternary 1 0 $workspace) }}
 {{- $signals := include "elitea-sandbox-supervisor.signalReportEnabled" . }}
-{{- $profileCount := add (len $s.supervisor.profiles) (ternary 1 0 $workspace) (ternary 1 0 $browser) }}
+{{- $profileCount := add $codeStart (len $codeProfiles) (ternary 1 0 $workspace) (ternary 1 0 $browser) }}
 {{- if or (lt $profileCount 1) (gt $profileCount 8) }}
 {{- fail "Kubernetes supervisor requires one to eight profiles" }}{{ end }}
-{{- $ports := dict }}{{- $files := dict }}{{- $services := dict }}
+{{- $ports := dict }}{{- $files := dict }}{{- $services := dict }}{{- $owners := dict }}
 {{- range $s.supervisor.profiles }}
 {{- if not (regexMatch "^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}$" (default "" .file)) }}{{ fail "Kubernetes profile file must be a flat filename" }}{{ end }}
 {{- if or (not (regexMatch "^[0-9]+$" (toString .port))) (lt (int .port) 1024) (gt (int .port) 65535) }}{{ fail "Kubernetes profile port must be between 1024 and 65535" }}{{ end }}
@@ -30,9 +33,33 @@ rendered by the chart too, after the workspace profile. */}}
 {{- $_ := set $services . true }}
 {{- end }}
 {{- end }}
-{{- $staging := $s.supervisor.contentStaging | default list }}
+{{- range $codeProfiles }}
+{{- if or (hasKey $ports (toString .port)) (hasKey $files .file) }}{{ fail (printf "Kubernetes code profile %s collides on file or port (clear sandboxKubernetes.supervisor.profiles when using sandboxKubernetes.code)" .key) }}{{ end }}
+{{- if hasKey $services .serviceName }}{{ fail (printf "Kubernetes code profile %s serviceName %q is already in use" .key .serviceName) }}{{ end }}
+{{- if hasKey $owners .owner }}{{ fail (printf "Kubernetes code profile %s owner %q is already in use" .key .owner) }}{{ end }}
+{{- $_ := set $ports (toString .port) true }}{{- $_ := set $files .file true }}{{- $_ := set $services .serviceName true }}{{- $_ := set $owners .owner true }}
+{{- end }}
+{{- if $workspace }}
+{{- if or (hasKey $ports (toString $wp.port)) (hasKey $files "workspace.json") (hasKey $services $wp.serviceName) (hasKey $owners $wp.owner) }}{{ fail "Kubernetes workspace profile collides with another supervisor profile" }}{{ end }}
+{{- $_ := set $ports (toString $wp.port) true }}{{- $_ := set $files "workspace.json" true }}{{- $_ := set $services $wp.serviceName true }}{{- $_ := set $owners $wp.owner true }}
+{{- end }}
+{{- if $browser }}
+{{- if and $workspace (eq (toString $wp.port) (toString $bp.port)) }}{{ fail "sandboxKubernetes.browserSessions.profile.port is taken by the workspace profile" }}{{ end }}
+{{- if and $workspace (eq $wp.owner $bp.owner) }}{{ fail "sandboxKubernetes.browserSessions.profile.owner is taken by the workspace profile" }}{{ end }}
+{{- if or (hasKey $ports (toString $bp.port)) (hasKey $files "browser.json") (hasKey $services $bp.serviceName) (hasKey $owners $bp.owner) }}{{ fail "Kubernetes browser profile collides with another supervisor profile" }}{{ end }}
+{{- end }}
+{{- $staging := list }}
+{{- range ($s.supervisor.contentStaging | default list) }}
+{{- $staging = append $staging . }}
+{{- end }}
+{{- range $codeProfiles }}
+{{- if .hasContent }}
+{{- $staging = append $staging (dict "name" .stagingName "sizeMiB" .stagingSizeMiB) }}
+{{- end }}
+{{- end }}
+{{- $stagingInitImage := default $s.supervisor.contentStagingInitImage ($s.code | default dict).contentStagingInitImage }}
 {{- if gt (len $staging) 8 }}{{ fail "Kubernetes content staging supports at most eight clients" }}{{ end }}
-{{- if and $staging (not (regexMatch "^[^[:space:]@]+@sha256:[a-f0-9]{64}$" (default "" $s.supervisor.contentStagingInitImage))) }}{{ fail "Kubernetes content staging init image must use a registry SHA-256 digest" }}{{ end }}
+{{- if and $staging (not (regexMatch "^[^[:space:]@]+@sha256:[a-f0-9]{64}$" (default "" $stagingInitImage))) }}{{ fail "Kubernetes content staging init image must use a registry SHA-256 digest" }}{{ end }}
 {{- $stagingNames := dict }}
 {{- range $staging }}
 {{- if not (regexMatch "^[a-z]([a-z0-9-]{0,46}[a-z0-9])?$" (default "" .name)) }}{{ fail "Kubernetes content staging name must be a DNS label of at most 48 characters" }}{{ end }}
@@ -56,10 +83,13 @@ spec:
     metadata:
       labels:
         {{- include "elitea-sandbox-supervisor.selectorLabels" . | nindent 8 }}
-      {{- if or $workspace $browser }}
+      {{- if or $workspace $browser $codeProfiles }}
       annotations:
         # A profile is copied into private material at start: a change
         # must restart the supervisor.
+        {{- if $codeProfiles }}
+        checksum/code-profiles: {{ include "elitea-sandbox.codeProfilesConfigMapData" . | sha256sum }}
+        {{- end }}
         {{- if $workspace }}
         checksum/workspace-profile: {{ include "elitea-sandbox.workspaceProfile" . | sha256sum }}
         {{- end }}
@@ -108,7 +138,7 @@ spec:
               mountPath: /run/elitea-sandbox
         {{- if $staging }}
         - name: prepare-content-staging
-          image: {{ $s.supervisor.contentStagingInitImage | quote }}
+          image: {{ $stagingInitImage | quote }}
           imagePullPolicy: IfNotPresent
           command: ["/bin/sh", "-c"]
           args:
@@ -140,6 +170,10 @@ spec:
             - --config
             - {{ printf "/run/elitea-sandbox/%s" .file | quote }}
             {{- end }}
+            {{- range $codeProfiles }}
+            - --config
+            - {{ printf "/run/elitea-sandbox/%s" .file | quote }}
+            {{- end }}
             {{- if $workspace }}
             - --config
             - "/run/elitea-sandbox/workspace.json"
@@ -151,6 +185,10 @@ spec:
           ports:
             {{- range $index, $profile := $s.supervisor.profiles }}
             - name: profile-{{ $index }}
+              containerPort: {{ $profile.port }}
+            {{- end }}
+            {{- range $index, $profile := $codeProfiles }}
+            - name: profile-{{ add $codeStart $index }}
               containerPort: {{ $profile.port }}
             {{- end }}
             {{- if $workspace }}
@@ -222,12 +260,11 @@ spec:
             {{- end }}
       volumes:
         - name: projected-material
-          {{- if or $workspace $browser $signals }}
+          {{- if or $workspace $browser $signals $codeProfiles }}
           # One projected revision: the material Secret, the rendered
-          # workspace and browser profiles (they hold no secret) and the
-          # signal report client certificate (ADR-0058 E3.8). A renewed
-          # certificate takes effect at the next supervisor restart, like the
-          # rest of the material.
+          # code, workspace and browser profiles (they hold no secret) and any
+          # cert-manager Certificates. A renewed certificate takes effect at
+          # the next supervisor restart, like the rest of the material.
           projected:
             defaultMode: 0440
             sources:
@@ -243,6 +280,34 @@ spec:
                       path: signal-report-client.key
                     - key: ca.crt
                       path: signal-report-ca.crt
+              {{- end }}
+              {{- if $codeProfiles }}
+              - configMap:
+                  name: elitea-sandbox-code-profiles
+              {{- end }}
+              {{- if $codeCertManager }}
+              {{- range $index, $profile := $codeProfiles }}
+              - secret:
+                  name: {{ $profile.serverSecretName }}
+                  items:
+                    - key: tls.crt
+                      path: {{ printf "code-%s-server.crt" $profile.key | quote }}
+                    - key: tls.key
+                      path: {{ printf "code-%s-server.key" $profile.key | quote }}
+                    {{- if eq $index 0 }}
+                    - key: ca.crt
+                      path: code-runtime-ca.pem
+                    {{- end }}
+              {{- if $profile.hasContent }}
+              - secret:
+                  name: {{ $profile.contentSecretName }}
+                  items:
+                    - key: tls.crt
+                      path: {{ printf "code-%s-content-client.crt" $profile.key | quote }}
+                    - key: tls.key
+                      path: {{ printf "code-%s-content-client.key" $profile.key | quote }}
+              {{- end }}
+              {{- end }}
               {{- end }}
               {{- if $workspace }}
               - configMap:
@@ -288,6 +353,11 @@ spec:
       port: {{ $profile.port }}
       targetPort: profile-{{ $index }}
     {{- end }}
+    {{- range $index, $profile := $codeProfiles }}
+    - name: profile-{{ add $codeStart $index }}
+      port: {{ $profile.port }}
+      targetPort: profile-{{ add $codeStart $index }}
+    {{- end }}
     {{- if $workspace }}
     - name: profile-{{ $workspaceIndex }}
       port: {{ $wp.port }}
@@ -331,6 +401,23 @@ spec:
     - name: profile-{{ $workspaceIndex }}
       port: {{ $wp.port }}
       targetPort: profile-{{ $workspaceIndex }}
+{{- end }}
+{{- range $index, $profile := $codeProfiles }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $profile.serviceName }}
+  namespace: {{ $.Release.Namespace }}
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/component: sandbox-supervisor
+    app.kubernetes.io/instance: {{ $.Release.Name }}
+  ports:
+    - name: profile-{{ add $codeStart $index }}
+      port: {{ $profile.port }}
+      targetPort: profile-{{ add $codeStart $index }}
 {{- end }}
 {{- range $index, $profile := $s.supervisor.profiles }}
 {{- if $profile.serviceName }}

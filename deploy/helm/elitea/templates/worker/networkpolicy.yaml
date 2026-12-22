@@ -89,6 +89,10 @@ spec:
         - protocol: TCP
           port: {{ .port }}
         {{- end }}
+        {{- range (include "elitea-sandbox.codeProfiles" . | fromJsonArray) }}
+        - protocol: TCP
+          port: {{ .port }}
+        {{- end }}
         {{- if $sk.workspaceRuns.enabled }}
         - protocol: TCP
           port: {{ $sk.workspaceRuns.profile.port }}

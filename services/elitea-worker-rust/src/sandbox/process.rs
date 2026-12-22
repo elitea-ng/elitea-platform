@@ -64,6 +64,8 @@ struct Config {
     verification_keyring_path: PathBuf,
     database_url_path: PathBuf,
     database_ca_path: PathBuf,
+    #[serde(default)]
+    database_ssl_mode: DatabaseSslMode,
     database_connections: u32,
     image_digest: String,
     policy_revision: String,
@@ -94,6 +96,19 @@ struct ContentConfig {
     timeout_seconds: u32,
 }
 
+#[derive(Clone, Copy, Default, Deserialize, PartialEq, Eq)]
+enum DatabaseSslMode {
+    #[default]
+    #[serde(rename = "verify-full")]
+    VerifyFull,
+    #[serde(rename = "verify-ca")]
+    VerifyCa,
+}
+
+fn default_kubernetes_startup_timeout_seconds() -> u32 {
+    super::kubernetes::DEFAULT_STARTUP_TIMEOUT_SECONDS
+}
+
 #[derive(Default, Deserialize)]
 #[serde(tag = "kind", rename_all = "lowercase", deny_unknown_fields)]
 enum Backend {
@@ -104,7 +119,16 @@ enum Backend {
         namespace: String,
         image: String,
         runtime_class: String,
+        #[serde(default)]
         node_selector: std::collections::BTreeMap<String, String>,
+        #[serde(default)]
+        tolerations: Vec<super::kubernetes::PodToleration>,
+        #[serde(default)]
+        image_pull_policy: super::kubernetes::ImagePullPolicy,
+        #[serde(default)]
+        image_pull_secrets: Vec<String>,
+        #[serde(default = "default_kubernetes_startup_timeout_seconds")]
+        startup_timeout_seconds: u32,
     },
 }
 
@@ -282,6 +306,10 @@ impl Config {
             image,
             runtime_class,
             node_selector,
+            tolerations,
+            image_pull_policy,
+            image_pull_secrets,
+            startup_timeout_seconds,
             ..
         } = &self.backend
         else {
@@ -295,6 +323,10 @@ impl Config {
             image: image.clone(),
             runtime_class: runtime_class.clone(),
             node_selector: node_selector.clone(),
+            tolerations: tolerations.clone(),
+            image_pull_policy: *image_pull_policy,
+            image_pull_secrets: image_pull_secrets.clone(),
+            startup_timeout_seconds: *startup_timeout_seconds,
             memory_bytes: self.memory_bytes,
             workspace_bytes: self.native_workspace_bytes.unwrap_or(256 * 1024 * 1024),
             cpu_millis,
@@ -660,8 +692,12 @@ async fn connect_receipts(config: &Config) -> Result<sqlx::PgPool, StartupError>
         .trim()
         .parse()
         .map_err(|_| StartupError("parse database configuration"))?;
+    let ssl_mode = match config.database_ssl_mode {
+        DatabaseSslMode::VerifyFull => PgSslMode::VerifyFull,
+        DatabaseSslMode::VerifyCa => PgSslMode::VerifyCa,
+    };
     let options = options
-        .ssl_mode(PgSslMode::VerifyFull)
+        .ssl_mode(ssl_mode)
         .ssl_root_cert_from_pem(read(
             &config.database_ca_path,
             1024 * 1024,
@@ -749,6 +785,45 @@ mod tests {
         input["backend"]["image"] = serde_json::json!("registry.example/code:latest");
         let config: Config = serde_json::from_value(input).unwrap();
         assert!(config.validate().is_err());
+    }
+
+    #[test]
+    fn kubernetes_profile_defaults_for_autopilot_and_validates_database_ssl_mode() {
+        let mut input: serde_json::Value = serde_json::from_str(EXAMPLE).unwrap();
+        let digest = input["image_digest"].as_str().unwrap().to_owned();
+        input["backend"] = serde_json::json!({
+            "kind": "kubernetes",
+            "cluster": "demo-gke",
+            "namespace": "elitea-code-execution",
+            "image": format!("registry.example/code@{digest}"),
+            "runtime_class": "gvisor"
+        });
+        let config: Config = serde_json::from_value(input.clone()).unwrap();
+        config.validate().unwrap();
+        let policy = config.kubernetes_policy().unwrap();
+        assert!(policy.node_selector.is_empty());
+        assert_eq!(
+            policy.image_pull_policy,
+            super::super::kubernetes::ImagePullPolicy::IfNotPresent
+        );
+        assert_eq!(policy.startup_timeout_seconds, 180);
+        assert!(matches!(
+            config.database_ssl_mode,
+            DatabaseSslMode::VerifyFull
+        ));
+
+        input["database_ssl_mode"] = serde_json::json!("verify-ca");
+        let verify_ca: Config = serde_json::from_value(input.clone()).unwrap();
+        verify_ca.validate().unwrap();
+        assert!(matches!(
+            verify_ca.database_ssl_mode,
+            DatabaseSslMode::VerifyCa
+        ));
+
+        for rejected in ["require", "disable", "prefer"] {
+            input["database_ssl_mode"] = serde_json::json!(rejected);
+            assert!(serde_json::from_value::<Config>(input.clone()).is_err());
+        }
     }
 
     #[test]
