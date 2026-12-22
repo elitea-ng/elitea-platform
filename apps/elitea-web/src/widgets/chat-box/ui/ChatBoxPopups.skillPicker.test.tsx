@@ -87,4 +87,24 @@ describe('an "@" query with a space (issue 4079)', () => {
     rerender(<ChatBoxPopups {...mention('@ana please', onClose)} />);
     expect(onClose).toHaveBeenCalledOnce();
   });
+
+  it('ends after a complete name, so Enter sends "@Ana " and does not pick "Ana Lima"', () => {
+    const onClose = vi.fn();
+    const both = (atQuery: string): ChatBoxPopupsProps => {
+      const base = mention(atQuery, onClose);
+      return { ...base, userMentions: { ...base.userMentions, users: [{ id: '1', name: 'Ana Lima' }, { id: '2', name: 'Ana' }] } };
+    };
+    const { rerender } = renderWithTheme(<ChatBoxPopups {...both('@ana')} />);
+    expect(onClose).not.toHaveBeenCalled();
+    rerender(<ChatBoxPopups {...both('@ana ')} />);
+    expect(onClose).toHaveBeenCalledOnce();
+  });
+
+  it('ends a "#" query on the chat\'s agents after a complete name too', () => {
+    const onCloseHash = vi.fn();
+    const base = mention('', vi.fn());
+    const agents = { agents: [{ participantId: 2, name: 'Ana Lima' }], names: ['Ana', 'Ana Lima'], hashOpen: true, hashQuery: '#ana ', onSelectHash: vi.fn(), onCloseHash };
+    renderWithTheme(<ChatBoxPopups {...base} userMentions={{ ...base.userMentions, isProcessingAtSymbol: false }} agents={agents} />);
+    expect(onCloseHash).toHaveBeenCalledOnce();
+  });
 });
