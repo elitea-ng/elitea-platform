@@ -95,9 +95,11 @@ interface RowLook {
   readonly dropActive: boolean;
   readonly swaps: boolean;
   readonly trailingRoom: string;
+  /** A control sits after the row's button: it, not the button, gives way to the hover actions. */
+  readonly hasAction: boolean;
 }
 
-function rowSx(theme: Theme, { selected, dropActive, swaps, trailingRoom }: RowLook) {
+function rowSx(theme: Theme, { selected, dropActive, swaps, trailingRoom, hasAction }: RowLook) {
   return {
     position: 'relative',
     display: 'flex',
@@ -118,7 +120,10 @@ function rowSx(theme: Theme, { selected, dropActive, swaps, trailingRoom }: RowL
       ? {
           '&:hover .shell-row-meta, &:focus-within .shell-row-meta': { display: 'none' },
           // Room for the actions, so the label truncates before them.
-          '&:hover .shell-row-main, &:focus-within .shell-row-main': { paddingRight: trailingRoom },
+          // A control after the button (a folder's "N needs you") stays on screen: it moves left of the actions, and the label shrinks.
+          ...(hasAction
+            ? { '&:hover .shell-row-action, &:focus-within .shell-row-action': { marginRight: trailingRoom } }
+            : { '&:hover .shell-row-main, &:focus-within .shell-row-main': { paddingRight: trailingRoom } }),
         }
       : {}),
   } as const;
@@ -232,6 +237,20 @@ function RowCreateButton({ create }: { readonly create: RowCreate }): React.JSX.
   );
 }
 
+function isPresent(node: ReactNode): boolean {
+  return node !== undefined && node !== null;
+}
+
+/** A control after the row's button, always shown. On hover the hover actions take the right edge: it moves left of them (`rowSx`). */
+function RowAction({ action }: { readonly action: ReactNode }): React.JSX.Element | null {
+  if (!isPresent(action)) return null;
+  return (
+    <Box className="shell-row-action" sx={{ display: 'flex', flexShrink: 0 }}>
+      {action}
+    </Box>
+  );
+}
+
 function RowTrailing({ trailing }: { readonly trailing: ReactNode }): React.JSX.Element | null {
   if (trailing === undefined) return null;
   return (
@@ -245,12 +264,13 @@ export function ShellRow(props: ShellRowProps): React.JSX.Element {
   const { label, icon, selected = false, indent = 0, to, onClick, create, trailing, trailingOnHover = false, trailingRoom = '3.75rem', meta, muted = false, title, testId, ariaExpanded, onContextMenu } = props;
   const { disclosure, reserveIcon = false, dropActive = false, labelClassName, metaTestId, bold, status, statusAction } = props;
   const swaps = trailing !== undefined && trailingOnHover;
+  const hasAction = isPresent(statusAction);
   const link = to === undefined ? {} : { component: Link, to };
   return (
     <Box
       data-testid={testId}
       onContextMenu={onContextMenu}
-      sx={(theme: Theme) => rowSx(theme, { selected: selected || dropActive, dropActive, swaps, trailingRoom })}
+      sx={(theme: Theme) => rowSx(theme, { selected: selected || dropActive, dropActive, swaps, trailingRoom, hasAction })}
     >
       <ButtonBase
         {...link}
@@ -279,7 +299,7 @@ export function ShellRow(props: ShellRowProps): React.JSX.Element {
         <RowMeta meta={meta} testId={metaTestId} />
         <RowStatus status={status} />
       </ButtonBase>
-      {statusAction}
+      <RowAction action={statusAction} />
       <RowTrailing trailing={trailing} />
       {create !== undefined && <RowCreateButton create={create} />}
     </Box>

@@ -459,3 +459,73 @@ describe('ChatsSection — "N needs you" finds the chats (issue 3915)', () => {
     expect(screen.getByRole('button', { name: '2 needs you' })).toHaveAttribute('aria-pressed', 'false');
   });
 });
+
+/**
+ * Issue 3965: a folder's "N needs you" is a control that finds its chats, as a
+ * date group's does. It sits beside the folder's button, outside the part of
+ * the row that gives way to the hover menu.
+ */
+describe('ChatsSection — a folder\'s "N needs you" (issue 3965)', () => {
+  const now = new Date().toISOString();
+  const waiting = { activity: { state: 'needs_you', since: now }, last_activity_at: now, unread: true };
+  const idle = { activity: { state: 'idle', since: now }, last_activity_at: now, unread: false };
+  const folderListing = (conversations: readonly ReturnType<typeof row>[]) =>
+    http.get('*/elitea_core/folder/prompt_lib/:projectId', () =>
+      HttpResponse.json({
+        pinned: { conversations: [], needs_you: 0 },
+        folders: [{ id: 'f1', name: 'Alpha', owner_id: 3, conversations, total: conversations.length, offset: conversations.length }],
+        date_groups: [],
+        total_folders: 1,
+      }),
+    );
+
+  it('is a button of its own, outside the folder button and outside the part the hover menu replaces', async () => {
+    server.use(folderListing([row('90', 'first wait', waiting), row('91', 'just chatting', idle), row('92', 'second wait', waiting)]));
+    mount('/chat');
+    const control = await screen.findByRole('button', { name: '2 needs you' });
+    const folder = screen.getByTestId('shell-chats-folder');
+    expect(folder).toContainElement(control);
+    // Not a button inside a button, and not in the meta part that the hover menu hides.
+    expect(control.parentElement?.closest('button')).toBeNull();
+    expect(control.closest('.shell-row-meta')).toBeNull();
+    expect(control.closest('.shell-row-action')).not.toBeNull();
+    // The folder's own menu is still there.
+    expect(within(folder).getByTestId('shell-chats-folder-more')).toBeInTheDocument();
+  });
+
+  it('opens the closed folder and shows only the chats that need the person, then all of them again, from the keyboard', async () => {
+    server.use(folderListing([row('90', 'first wait', waiting), row('91', 'just chatting', idle), row('92', 'second wait', waiting)]));
+    const user = userEvent.setup();
+    const router = mount('/chat');
+    const control = await screen.findByRole('button', { name: '2 needs you' });
+    expect(screen.queryByText('just chatting')).toBeNull();
+
+    control.focus();
+    await user.keyboard('{Enter}');
+    expect(control).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByText('first wait')).toBeInTheDocument();
+    expect(screen.getByText('second wait')).toBeInTheDocument();
+    expect(screen.queryByText('just chatting')).toBeNull();
+    // Nothing navigates: the folder's own button is untouched.
+    expect(router.state.location.pathname).toBe('/chat');
+
+    await user.click(within(screen.getByTestId('shell-chats-show-all')).getByRole('button'));
+    expect(await screen.findByText('just chatting')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '2 needs you' })).toHaveAttribute('aria-pressed', 'false');
+  });
+
+  it('opens the one chat that needs the person', async () => {
+    server.use(folderListing([row('90', 'first wait', waiting), row('91', 'just chatting', idle)]));
+    const user = userEvent.setup();
+    const router = mount('/chat');
+    await user.click(await screen.findByRole('button', { name: '1 needs you' }));
+    await waitFor(() => expect(router.state.location.pathname).toBe('/chat/90'));
+  });
+
+  it('draws no control for a folder with nothing waiting', async () => {
+    server.use(folderListing([row('91', 'just chatting', idle)]));
+    mount('/chat');
+    await screen.findByTestId('shell-chats-folder');
+    expect(screen.queryByRole('button', { name: /needs you/ })).toBeNull();
+  });
+});

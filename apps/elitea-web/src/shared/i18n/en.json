@@ -10361,5 +10361,10 @@
   "features.agentEvaluation.verdict.scoreLow": "The score is below 50",
   "features.agentEvaluation.verdict.targetsMissed": "{{missed}} of {{targets}} target(s) missed",
   "features.agentEvaluation.verdict.warning": "Warning",
-  "pages.admin.llmLogs.clientSession": "Client session: {{label}}"
+  "pages.admin.llmLogs.clientSession": "Client session: {{label}}",
+  "widgets.entityFolders.createAndMove": "Create folder",
+  "widgets.entityFolders.createAndMoveConfirm": "Create and move",
+  "widgets.entityFolders.createAndMoveTitle": "New folder for {{name}}",
+  "widgets.entityFolders.createdMovedNotice": "Folder \"{{folder}}\" has been created and \"{{name}}\" has been moved to it.",
+  "widgets.entityFolders.createdNotMovedNotice": "Folder \"{{folder}}\" has been created, but \"{{name}}\" has not been moved to it. It is still where it was."
 }

@@ -3,6 +3,7 @@ import { useState, type MouseEvent, type ReactNode } from 'react';
 import ArrowDownwardIcon from '@mui/icons-material/ArrowDownward';
 import ArrowUpwardIcon from '@mui/icons-material/ArrowUpward';
 import CheckIcon from '@mui/icons-material/Check';
+import CreateNewFolderOutlinedIcon from '@mui/icons-material/CreateNewFolderOutlined';
 import FolderOpenOutlinedIcon from '@mui/icons-material/FolderOpenOutlined';
 import Divider from '@mui/material/Divider';
 import IconButton from '@mui/material/IconButton';
@@ -14,6 +15,8 @@ import Tooltip from '@mui/material/Tooltip';
 import type { EntityFolder } from '@/entities/entity-folder';
 import { t } from '@/shared/i18n';
 
+import { FolderNameDialog } from './FolderNameDialog';
+
 interface MoveToFolderControlProps {
   /** The row's entity name, for the control's accessible name. */
   readonly entityName: string;
@@ -22,6 +25,11 @@ interface MoveToFolderControlProps {
   readonly current: EntityFolder | undefined;
   /** The chosen folder id, or null for the root. */
   readonly onMove: (folderId: string | null) => void;
+  /**
+   * "Create folder" in the menu: asks for a name, then creates the folder and moves the entity into it. Resolves with the server's
+   * refusal (shown in the dialog, which stays open) or undefined when the dialog may close. Absent: no entry (no create permission).
+   */
+  readonly onCreate?: ((name: string) => Promise<string | undefined>) | undefined;
   /** Inside the open folder in its own order: Move up / Move down, the keyboard-free twin of a drag. */
   readonly step?: StepControl | undefined;
 }
@@ -37,8 +45,27 @@ export interface StepControl {
  * this list, the current one ticked, plus a way back to the root. It sits
  * inside a clickable card or row, so its clicks never reach the card.
  */
-export function MoveToFolderControl({ entityName, folders, current, onMove, step }: MoveToFolderControlProps): ReactNode {
+export function MoveToFolderControl({ entityName, folders, current, onMove, onCreate, step }: MoveToFolderControlProps): ReactNode {
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
+  const [naming, setNaming] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [refusal, setRefusal] = useState<string | undefined>(undefined);
+  const closeNaming = (): void => {
+    setNaming(false);
+    setRefusal(undefined);
+  };
+  const submitName = (name: string): void => {
+    if (onCreate === undefined) return;
+    setBusy(true);
+    void onCreate(name)
+      .then((message) => {
+        if (message === undefined) closeNaming();
+        else setRefusal(message);
+      })
+      .finally(() => {
+        setBusy(false);
+      });
+  };
   const label = t('widgets.entityFolders.moveTo', 'Move {{name}} to a folder', { name: entityName });
   const close = (): void => {
     setAnchor(null);
@@ -106,7 +133,45 @@ export function MoveToFolderControl({ entityName, folders, current, onMove, step
             {t('widgets.entityFolders.removeFromFolder', 'Remove from folder')}
           </MenuItem>
         )}
+        {onCreate !== undefined && <Divider />}
+        {onCreate !== undefined && (
+          <MenuItem
+            data-testid="move-to-create-option"
+            onClick={() => {
+              close();
+              setNaming(true);
+            }}
+          >
+            <ListItemIcon>
+              <CreateNewFolderOutlinedIcon fontSize="small" />
+            </ListItemIcon>
+            {t('widgets.entityFolders.createAndMove', 'Create folder')}
+          </MenuItem>
+        )}
       </Menu>
+      {naming && (
+        // The dialog is a portal, but its clicks and keys still bubble through React to the card behind it.
+        <span
+          role="presentation"
+          onClick={(event) => {
+            event.stopPropagation();
+          }}
+          onKeyDown={(event) => {
+            event.stopPropagation();
+          }}
+        >
+          <FolderNameDialog
+            open
+            initialName=""
+            title={t('widgets.entityFolders.createAndMoveTitle', 'New folder for {{name}}', { name: entityName })}
+            confirmText={t('widgets.entityFolders.createAndMoveConfirm', 'Create and move')}
+            errorMessage={refusal}
+            busy={busy}
+            onClose={closeNaming}
+            onSubmit={submitName}
+          />
+        </span>
+      )}
     </>
   );
 }
