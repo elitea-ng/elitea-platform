@@ -22,6 +22,8 @@ import type { Permission } from '@/shared/api/generated/model';
 import { PERMISSIONS } from '@/shared/lib/permissions';
 
 const VERSIONS_GET = 'models.applications.versions.get';
+const CHATS_LIST = 'models.chat.conversations.list';
+const CHAT_MESSAGES_LIST = 'models.chat.messages.list';
 
 export interface EvaluationPermissions {
   readonly canRead: boolean;
@@ -38,6 +40,8 @@ export interface EvaluationPermissions {
   readonly canScoreHuman: boolean;
   /** Enhance with AI quotes the pinned version's instructions, which the version read grants. */
   readonly canReadVersions: boolean;
+  /** A case from a chat turn reads chats and their messages. */
+  readonly canReadChats: boolean;
 }
 
 export function useEvaluationPermissions(projectId: string | undefined): EvaluationPermissions {
@@ -62,6 +66,7 @@ export function useEvaluationPermissions(projectId: string | undefined): Evaluat
       canReadHumanScores: granted.has(PERMISSIONS.evaluation.humanScoreRead),
       canScoreHuman: granted.has(PERMISSIONS.evaluation.humanScoreCreate),
       canReadVersions: granted.has(VERSIONS_GET),
+      canReadChats: granted.has(CHATS_LIST) && granted.has(CHAT_MESSAGES_LIST),
     };
   }, [permissionQuery.data]);
 }

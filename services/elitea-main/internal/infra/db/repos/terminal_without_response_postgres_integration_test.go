@@ -91,7 +91,9 @@ func terminalEventID(fence runtimedomain.Fence, sequence uint64) string {
 }
 
 // failure is the run's terminal error frame.
-func (h *terminalHarness) failure() outputapp.RuntimeFailureProjection {
+func (h *terminalHarness) failure() outputapp.RuntimeFailureProjection { return h.failureAt(1) }
+
+func (h *terminalHarness) failureAt(sequence uint64) outputapp.RuntimeFailureProjection {
 	h.t.Helper()
 	const message = "The runtime operation failed."
 	payload, err := proto.MarshalOptions{Deterministic: true}.Marshal(&runtimev1.RuntimeErrorV1{
@@ -101,7 +103,7 @@ func (h *terminalHarness) failure() outputapp.RuntimeFailureProjection {
 		h.t.Fatal(err)
 	}
 	digest := runtimedomain.SHA256(payload)
-	settlement, encoded := h.settlement(1, executionapp.SettlementFailed,
+	settlement, encoded := h.settlement(sequence, executionapp.SettlementFailed,
 		runtimev1.ExecutionOutcomeV1_EXECUTION_OUTCOME_V1_FAILED, digest)
 	return outputapp.RuntimeFailureProjection{
 		CapabilityID: executiondomain.AgentApplicationCapability,
@@ -109,7 +111,7 @@ func (h *terminalHarness) failure() outputapp.RuntimeFailureProjection {
 		Frame: outputapp.RuntimeFailureFrame{
 			StreamID: h.execution + ":1", TenantID: "1", ResourceProjectID: "1", ProjectionProjectID: "1",
 			WorkloadSessionID: h.fence.WorkloadSessionID, ProducerID: h.fence.ProducerID,
-			EventID: terminalEventID(h.fence, 1), LogicalOutputID: "agent-execution:" + h.execution, Sequence: 1,
+			EventID: terminalEventID(h.fence, sequence), LogicalOutputID: "agent-execution:" + h.execution, Sequence: sequence,
 			OccurredAt: time.Now().UTC().Truncate(time.Millisecond), Fence: h.fence, PayloadDigest: digest,
 			EncodedFailure: payload, Settlement: settlement, EncodedSettlement: encoded,
 			Failure: outputapp.RuntimeFailure{Code: "INTERNAL", SafeMessage: message},
