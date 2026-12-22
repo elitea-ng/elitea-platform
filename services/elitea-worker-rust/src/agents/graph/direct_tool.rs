@@ -68,8 +68,8 @@ struct RawDirectToolNodeDefinition {
     node_type: String,
     toolkit_name: String,
     tool: String,
-    #[serde(default = "default_input_mapping")]
-    input_mapping: BTreeMap<String, RawInputMapping>,
+    #[serde(default)]
+    input_mapping: Option<BTreeMap<String, RawInputMapping>>,
     #[serde(default)]
     input: Vec<String>,
     #[serde(default)]
@@ -140,6 +140,9 @@ pub(crate) struct DirectToolNodeDefinition {
     id: String,
     selection: DirectToolSelection,
     input_mapping: BTreeMap<String, DirectToolInputMapping>,
+    /// The stored node has no `input_mapping`: [`default_input_mapping`]
+    /// stands in, and its argument goes only to a tool that declares it.
+    default_mapping: bool,
     input: Vec<String>,
     output: Vec<String>,
     structured_output: bool,
@@ -187,7 +190,12 @@ impl DirectToolNodeDefinition {
                 "the direct-tool node tool identity is malformed",
             ));
         }
-        if raw.input_mapping.len() > MAX_MAPPING_ENTRIES
+        let default_mapping = raw.input_mapping.is_none();
+        let raw_mapping = raw
+            .input_mapping
+            .take()
+            .unwrap_or_else(default_input_mapping);
+        if raw_mapping.len() > MAX_MAPPING_ENTRIES
             || raw.input.len() > MAX_NODE_VARIABLES
             || raw.output.len() > MAX_NODE_VARIABLES
         {
@@ -219,7 +227,7 @@ impl DirectToolNodeDefinition {
                 "the direct-tool node transition is malformed",
             ));
         }
-        let input_mapping = validate_input_mapping(raw.input_mapping)?;
+        let input_mapping = validate_input_mapping(raw_mapping)?;
         Ok(Self {
             id: raw.id,
             selection: DirectToolSelection {
@@ -228,6 +236,7 @@ impl DirectToolNodeDefinition {
                 tool: raw.tool,
             },
             input_mapping,
+            default_mapping,
             input: raw.input,
             output: raw.output,
             structured_output: raw.structured_output,
@@ -340,6 +349,29 @@ impl DirectToolNodeDefinition {
         }
         ensure_bounded_value(&Value::Object(arguments.clone()))?;
         Ok(Value::Object(arguments))
+    }
+
+    /// A node without `input_mapping` sends the conversation only to a tool
+    /// that declares `messages` (#4244); any other tool gets no arguments, as
+    /// with `input_mapping: {}`.
+    fn drop_undeclared_default(&self, arguments: &mut Value, tool: &dyn Tool) {
+        if !self.default_mapping || declares_parameter(tool, DEFAULT_ARGUMENT) {
+            return;
+        }
+        if let Value::Object(arguments) = arguments {
+            arguments.remove(DEFAULT_ARGUMENT);
+        }
+    }
+
+    /// Whether `digest` names a call this node makes with the mapped
+    /// `arguments`. A receipt check has no tool to ask whether the default
+    /// argument was sent, so both forms of the default mapping count.
+    pub(super) fn sent_arguments(&self, call_id: &str, arguments: &Value, digest: &str) -> bool {
+        let names = |arguments: &Value| {
+            argument_digest(call_id, self.selection.tool(), arguments)
+                .is_ok_and(|expected| expected == digest)
+        };
+        names(arguments) || (self.default_mapping && names(&Value::Object(Map::new())))
     }
 
     fn project_result(
@@ -564,7 +596,7 @@ impl DirectToolNode {
             return Ok(NodeOutput::new());
         }
         tracing::Span::current().record("stage", "input_mapping");
-        let arguments = self
+        let mut arguments = self
             .definition
             .map_arguments(&context.state)
             .map_err(|cause| DirectNodeFailure::new("input_mapping", cause))?;
@@ -573,6 +605,8 @@ impl DirectToolNode {
             .resolver
             .resolve(self.definition.selection())
             .map_err(|cause| DirectNodeFailure::new("tool_binding", cause))?;
+        self.definition
+            .drop_undeclared_default(&mut arguments, tool.as_ref());
         if self.requires_effect_journal(tool.as_ref()) && self.recovery.is_none() {
             return Err(DirectNodeFailure::policy(
                 "tool_binding",
@@ -1650,9 +1684,9 @@ impl DirectToolCommittedProjector {
             .map_arguments(&context.state)
             .map_err(|_| reject())?;
         let call_id = format!("pipeline:{}:{}", self.definition.id(), context.step);
-        let expected_arguments =
-            argument_digest(&call_id, self.definition.selection().tool(), &arguments)
-                .map_err(|_| reject())?;
+        let arguments_match =
+            self.definition
+                .sent_arguments(&call_id, &arguments, &binding.argument_digest);
         if binding.execution_id != self.execution_id
             || binding.original_generation != self.generation
             || binding.dispatch_activation != hex(&authority.dispatch_activation())
@@ -1660,7 +1694,7 @@ impl DirectToolCommittedProjector {
             || binding.node_digest != hex(&self.definition.config_digest())
             || binding.toolkit_alias != self.definition.selection().alias()
             || binding.tool_name != self.definition.selection().tool()
-            || binding.argument_digest != expected_arguments
+            || !arguments_match
             || visit.activation_id != proof.activation_id
             || visit.attempt != proof.attempt
             || visit.expected_revision != proof.expected_revision
@@ -1957,7 +1991,7 @@ impl DirectToolNodeDefinition {
     }
 }
 
-fn argument_digest(
+pub(super) fn argument_digest(
     call_id: &str,
     tool_name: &str,
     arguments: &Value,
@@ -2280,6 +2314,20 @@ impl ToolContext for PipelineToolContext {
     }
 
     async fn search_memory(&self, query: &str) -> adk_rust::Result<Vec<MemoryEntry>> {
+/// The one argument a node without `input_mapping` maps.
+const DEFAULT_ARGUMENT: &str = "messages";
+
+/// Whether the tool's own schema names `parameter`; a tool without a schema
+/// cannot tell, so it counts as declared.
+fn declares_parameter(tool: &dyn Tool, parameter: &str) -> bool {
+    tool.parameters_schema().is_none_or(|schema| {
+        schema
+            .get("properties")
+            .and_then(Value::as_object)
+            .is_some_and(|properties| properties.contains_key(parameter))
+    })
+}
+
         match self.parent.memory() {
             Some(memory) => memory.search(query).await,
             None => Ok(Vec::new()),
@@ -2306,7 +2354,7 @@ impl ToolContext for PipelineToolContext {
 // Omitted mappings retain legacy message input. Explicit empty maps send no arguments.
 fn default_input_mapping() -> BTreeMap<String, RawInputMapping> {
     BTreeMap::from([(
-        "messages".to_owned(),
+        DEFAULT_ARGUMENT.to_owned(),
         RawInputMapping {
             kind: "variable".to_owned(),
             value: Value::String("messages".to_owned()),
