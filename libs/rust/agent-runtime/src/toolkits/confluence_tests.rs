@@ -1028,6 +1028,47 @@ async fn delete_tree_title_lookup_and_generic_requests() {
     assert!(!error.retryable());
 }
 
+/// #4247: a write takes any JSON value as its body, an array included; a
+/// read needs named query parameters. The tool counts as a write whatever it
+/// is given, so its approval and risk rules do not depend on the body.
+#[tokio::test]
+async fn a_generic_write_sends_an_array_body_and_a_generic_read_refuses_one() {
+    let (client, transport) =
+        fixture_client(&cloud_settings(), vec![ok(json!({"results": []}))]);
+    assert!(test_catalog().contains(&("execute_generic_confluence", false)));
+    let labels = r#"[{"prefix": "global", "name": "reviewed"}]"#;
+    let output = run(
+        &client,
+        ConfluenceOperation::ExecuteGenericConfluence {
+            method: "POST",
+            relative_url: "/rest/api/content/1/label",
+            params: Some(labels),
+        },
+    )
+    .await;
+    assert!(output.starts_with("HTTP: POST/rest/api/content/1/label -> 200OK"));
+    assert_eq!(
+        transport.requests()[0].body,
+        Some(serde_json::from_str::<Value>(labels).expect("labels"))
+    );
+
+    let (client, transport) = fixture_client(&cloud_settings(), Vec::new());
+    let output = run(
+        &client,
+        ConfluenceOperation::ExecuteGenericConfluence {
+            method: "GET",
+            relative_url: "/rest/api/search",
+            params: Some(labels),
+        },
+    )
+    .await;
+    assert!(
+        output.contains("For GET, params must be a JSON object of query parameters"),
+        "{output}"
+    );
+    assert!(transport.requests().is_empty());
+}
+
 /// #1207 review round 2: the refusal reaches the run as a sentence naming
 /// the setting, not as a toolkit that is listed enabled and does nothing.
 #[tokio::test]

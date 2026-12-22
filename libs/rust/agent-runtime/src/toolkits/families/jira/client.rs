@@ -1371,11 +1371,22 @@ impl JiraClient {
                 );
             }
         };
-        let body = if effect {
-            Some(Value::Object(payload.clone()))
+        // A write sends any JSON value as its body: some endpoints take an
+        // array or a string, such as the one that adds a watcher (#4247).
+        // Query parameters have names, so a read needs an object.
+        let (body, query) = if effect {
+            (Some(payload), Map::new())
         } else {
-            append_query(&mut url, &payload);
-            None
+            let Value::Object(query) = payload else {
+                return text(
+                    format!(
+                        "JIRA tool exception. For {method_name}, params must be a JSON object of query parameters, for example {{\"maxResults\": 5}}."
+                    ),
+                    false,
+                );
+            };
+            append_query(&mut url, &query);
+            (None, query)
         };
         let request = self.request(http_method, url, body.as_ref())?;
         let response = self.transport.execute(request, effect).await?;
@@ -1399,7 +1410,7 @@ impl JiraClient {
             _ => {}
         }
         let response_text = if method_name == "GET" && is_search_path(relative_url) {
-            process_search_response(self, &response, &payload)
+            process_search_response(self, &response, &query)
         } else {
             String::from_utf8_lossy(&response.body).into_owned()
         };
@@ -1813,20 +1824,22 @@ fn is_search_path(relative_url: &str) -> bool {
         .is_some_and(|rest| rest.starts_with("/search"))
 }
 
-/// `parse_payload_params`: the outermost `{...}` of the text (the SDK's
-/// `clean_json_string`), parsed as a JSON object; empty means none.
-fn parse_payload_params(params: Option<&str>) -> Result<Map<String, Value>, String> {
+/// `parse_payload_params`: the whole text as JSON, or else the outermost
+/// `{...}` in it (the SDK's `clean_json_string`); empty means no parameters.
+/// The whole text goes first: an array of objects also holds a `{...}`.
+fn parse_payload_params(params: Option<&str>) -> Result<Value, String> {
     let Some(params) = params.filter(|params| !params.trim().is_empty()) else {
-        return Ok(Map::new());
+        return Ok(Value::Object(Map::new()));
     };
-    let candidate = match (params.find('{'), params.rfind('}')) {
-        (Some(start), Some(end)) if start < end => &params[start..=end],
-        _ => params,
+    let error = match serde_json::from_str::<Value>(params) {
+        Ok(payload) => return Ok(payload),
+        Err(error) => error,
     };
-    match serde_json::from_str::<Value>(candidate) {
-        Ok(Value::Object(object)) => Ok(object),
-        Ok(_) => Err("params must be a JSON object".to_owned()),
-        Err(error) => Err(error.to_string()),
+    match (params.find('{'), params.rfind('}')) {
+        (Some(start), Some(end)) if start < end => {
+            serde_json::from_str(&params[start..=end]).map_err(|error| error.to_string())
+        }
+        _ => Err(error.to_string()),
     }
 }
 

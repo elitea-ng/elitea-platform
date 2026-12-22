@@ -1143,6 +1143,43 @@ async fn comments_links_fields_projects_and_remote_links_render_sdk_text() {
     );
 }
 
+/// #4247: a write takes any JSON value as its body and sends it unchanged.
+#[tokio::test]
+async fn a_generic_write_sends_the_whole_body_and_a_generic_read_needs_an_object() {
+    for (params, expected) in [
+        (r#"[{"add": "a"}]"#, json!([{"add": "a"}])),
+        (r#""account-1""#, json!("account-1")),
+        (r#"Body: {"name": "x"}"#, json!({"name": "x"})),
+    ] {
+        let (client, transport) = client_after_probe(&server_settings(), vec![ok(json!({}))]);
+        run(
+            &client,
+            JiraOperation::ExecuteGenericRq {
+                method: "POST",
+                relative_url: "/rest/api/2/issue/OPS-1/watchers",
+                params: Some(params),
+            },
+        )
+        .await;
+        assert_eq!(transport.requests()[1].body, Some(expected), "{params}");
+    }
+    let (client, transport) = client_after_probe(&server_settings(), Vec::new());
+    let output = run(
+        &client,
+        JiraOperation::ExecuteGenericRq {
+            method: "GET",
+            relative_url: "/rest/api/2/search",
+            params: Some(r#"[{"jql": "a"}]"#),
+        },
+    )
+    .await;
+    assert!(
+        output.contains("For GET, params must be a JSON object of query parameters"),
+        "{output}"
+    );
+    assert!(transport.requests().iter().all(|request| !request.url.contains("search")));
+}
+
 #[tokio::test]
 #[allow(clippy::too_many_lines)] // Read, effect, refusal and path-escape cases together.
 async fn generic_requests_stay_on_the_instance_and_keep_the_sdk_shapes() {

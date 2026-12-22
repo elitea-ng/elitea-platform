@@ -1719,16 +1719,9 @@ impl ConfluenceClient {
             ));
         };
         let payload = match params.filter(|params| !params.trim().is_empty()) {
-            None => Map::new(),
+            None => Value::Object(Map::new()),
             Some(params) => match serde_json::from_str::<Value>(params) {
-                Ok(Value::Object(payload)) => payload,
-                Ok(_) => {
-                    return Ok((
-                        "Confluence tool exception. Passed params must be a JSON object."
-                            .to_owned(),
-                        false,
-                    ));
-                }
+                Ok(payload) => payload,
                 Err(error) => {
                     return Ok((
                         format!(
@@ -1739,11 +1732,26 @@ impl ConfluenceClient {
                 }
             },
         };
-        let body = if method_name == "GET" {
-            append_query(&mut url, &payload);
-            None
+        // A write sends any JSON value as its body: some endpoints take an
+        // array, such as the one that adds labels (#4247). Query parameters
+        // have names, so a read needs an object.
+        let body = if effect {
+            Some(payload)
         } else {
-            Some(Value::Object(payload))
+            let Value::Object(payload) = payload else {
+                return Ok((
+                    format!(
+                        "Confluence tool exception. For {method_name}, params must be a JSON object of query parameters, for example {{\"limit\": 5}}."
+                    ),
+                    false,
+                ));
+            };
+            if method_name == "GET" {
+                append_query(&mut url, &payload);
+                None
+            } else {
+                Some(Value::Object(payload))
+            }
         };
         let request = self.request(http_method, url, body.as_ref())?;
         let response = self.transport.execute(request, effect).await?;

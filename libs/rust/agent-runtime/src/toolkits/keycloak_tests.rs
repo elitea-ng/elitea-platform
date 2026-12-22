@@ -165,7 +165,7 @@ impl KeycloakApi for FixtureApi {
         &self,
         method: &str,
         relative_url: &str,
-        params: &Map<String, Value>,
+        params: &Value,
     ) -> Result<Value, KeycloakClientError> {
         self.calls
             .lock()
@@ -361,8 +361,12 @@ async fn strict_parameter_and_path_admission_fails_before_the_api() {
     assert_eq!(api.calls(), [] as [serde_json::Value; 0]);
     assert_eq!(
         test_parse_params(Some(&Value::Null)).expect("null params"),
-        Map::new()
+        json!({})
     );
+    // #4247: the role mappings endpoints take an array.
+    let roles = json!({"method":"POST","relative_url":"/users/u-1/role-mappings/realm","params":"[{\"id\":\"r-1\"}]"});
+    tool.execute(context(), roles).await.expect("an array body");
+    assert_eq!(api.calls()[0]["params"], json!([{"id": "r-1"}]));
 }
 
 #[tokio::test]
@@ -376,7 +380,7 @@ async fn token_and_read_request_wire_are_exact_and_one_attempt_each() {
     ]));
     let client = client_with(transport.clone());
     let result = client
-        .execute("get", "/users?first=0&max=20", &Map::new())
+        .execute("get", "/users?first=0&max=20", &json!({}))
         .await
         .expect("Keycloak read fixture");
     assert_eq!(result, Value::String(r#"[{"id":"user-1"}]"#.to_owned()));
@@ -424,10 +428,7 @@ async fn custom_effect_method_has_bearer_only_body_and_empty_success_text() {
         )),
     ]));
     let client = client_with(transport.clone());
-    let params = json!({"action":"rotate"})
-        .as_object()
-        .cloned()
-        .expect("effect params object");
+    let params = json!({"action":"rotate"});
     assert_eq!(
         client
             .execute("PROPPATCH", "/users/user%2D1/action", &params)
@@ -454,7 +455,7 @@ async fn authentication_and_admin_failures_are_typed_redacted_and_not_retried() 
     ))]));
     let client = client_with(transport.clone());
     let error = client
-        .execute("GET", "/users", &Map::new())
+        .execute("GET", "/users", &json!({}))
         .await
         .expect_err("token authentication rejection");
     assert_eq!(error.code(), KeycloakClientErrorCode::Authentication);
@@ -474,7 +475,7 @@ async fn authentication_and_admin_failures_are_typed_redacted_and_not_retried() 
     ]));
     let client = client_with(transport.clone());
     let error = client
-        .execute("DELETE", "/users/user-1", &Map::new())
+        .execute("DELETE", "/users/user-1", &json!({}))
         .await
         .expect_err("effect 500 is ambiguous");
     assert_eq!(error.code(), KeycloakClientErrorCode::UnknownOutcome);
@@ -506,7 +507,7 @@ async fn token_shape_and_access_token_bounds_fail_before_admin_dispatch() {
         ))]));
         let client = client_with(transport.clone());
         let error = client
-            .execute("GET", "/users", &Map::new())
+            .execute("GET", "/users", &json!({}))
             .await
             .expect_err("invalid token response must fail");
         assert_eq!(error.code(), expected);
@@ -559,7 +560,7 @@ async fn post_accept_invalid_text_is_effect_aware() {
         ]));
         let client = client_with(transport);
         let error = client
-            .execute(method, "/users", &Map::new())
+            .execute(method, "/users", &json!({}))
             .await
             .expect_err("invalid accepted response text");
         assert_eq!(error.code(), expected);
@@ -583,7 +584,7 @@ async fn post_accept_serialized_output_bound_is_effect_aware() {
         ]));
         let client = client_with(transport);
         let error = client
-            .execute(method, "/users", &Map::new())
+            .execute(method, "/users", &json!({}))
             .await
             .expect_err("serialized output above 512 KiB");
         assert_eq!(error.code(), expected);
