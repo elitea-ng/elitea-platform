@@ -683,9 +683,10 @@ func (s *Server) serve(ctx context.Context, writer http.ResponseWriter, request 
 			return err
 		}
 		// The handler itself broke (a panic): the action failed, the service
-		// is there. Unavailable is for an outage, and the worker tells the
-		// model a retry may help for Internal but "unavailable" for this
-		// (#4391). The panic text stays in the log.
+		// is there. Unavailable is for an outage, and the worker words an
+		// outage and a failed action differently (#4391); either way the model
+		// is told to check a change before repeating it. The panic text stays
+		// in the log.
 		return status.Error(codes.Internal, "the tool call failed")
 	}
 	return platformcall.ContextStatus(ctx)
