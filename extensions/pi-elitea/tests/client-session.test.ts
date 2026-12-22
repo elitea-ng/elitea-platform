@@ -46,7 +46,8 @@ test("client session: a call to another provider does not get the label", async 
   use(randomUUID());
   // The elitea model stays selected: a summary or another extension can call another provider meanwhile.
   (h.ctx as { model?: unknown }).model = { id: "large", provider: "elitea" };
-  assert.deepEqual(await send(h, { "x-api-key": "k" }), { "x-api-key": "k" });
+  const other = { "x-api-key": "k", "X-Client-Version": "1" };
+  assert.deepEqual(await send(h, { ...other }), other);
 });
 
 test("client session: a session id that a person typed is never sent", async () => {
@@ -61,6 +62,13 @@ test("client session: a session id that a person typed is never sent", async () 
   }
   const labelOf = sessionLabels();
   assert.notEqual(labelOf("one"), labelOf("two"));
+});
+
+test("client session: without a session id the server drops what is left", async () => {
+  const { h } = scene();
+  const headers = providerHeaders();
+  await assert.rejects(send(h, headers), /getSessionId/);
+  assert.doesNotMatch(headers[CLIENT_SESSION_HEADER] ?? "", SERVER_RULE);
 });
 
 test("client session: the label is sent once, also when the headers have one already", async () => {

@@ -40,7 +40,8 @@ export function catalogueRow(items: CatalogueItem[], id: string): CatalogueItem 
   const exact = items.filter((item) => item.gateway_model_id === id);
   if (exact.length > 0) return exact.length === 1 ? exact[0] : null;
   // A server that states the ids leaves one out when the gateway does not serve that row (contract
-  // 1.142). An equal name is then another model. Only an older server states no id at all.
+  // 1.142). An equal name is then another model. A server that states none is an older one,
+  // or its gateway serves no row of this catalogue; nothing in the answer tells these apart.
   if (items.some((item) => asString(item.gateway_model_id) !== null)) return null;
   const named = items.filter((item) => item.name === id);
   return named.length === 1 ? named[0] : null;

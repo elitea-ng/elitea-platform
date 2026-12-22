@@ -53,9 +53,9 @@ test("models: the join gives each gateway model its own row, on the ids that Mai
   const ids = JSON.parse(readFileSync(new URL(file, import.meta.url), "utf8")) as { listed: string[]; catalogue: Array<{ scope: string; name: string; gateway_model_id: string }> };
   const rows = ids.catalogue.map(({ scope, name, gateway_model_id }) => row({ name, scope, ...(gateway_model_id ? { gateway_model_id } : {}) }));
   const joined = ids.listed.map((id) => [id, catalogueRow(rows, id)?.gateway_model_id ?? null]);
-  const stated = new Set(rows.map((item) => item.gateway_model_id));
+  const stated = new Set(ids.catalogue.map((item) => item.gateway_model_id).filter((id) => id !== ""));
   assert.deepEqual(joined, ids.listed.map((id) => [id, stated.has(id) ? id : null]));
-  assert.equal(joined.filter(([, id]) => id !== null).length, stated.size - 1, "every stated id is used");
+  assert.equal(joined.filter(([, id]) => id !== null).length, stated.size, "every stated id is used");
 });
 
 test("models: /thinking offers what the model accepts", () => {

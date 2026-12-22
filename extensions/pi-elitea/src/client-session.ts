@@ -10,6 +10,13 @@ import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 
 export const CLIENT_SESSION_HEADER = "X-Elitea-Client-Session";
 
+/**
+ * The header event does not name the provider, and the selected model can differ from the one of the
+ * request. So the elitea provider is registered with this header: only its requests have it. The
+ * value breaks the server's rule, so the server drops it if it is ever sent as it is.
+ */
+export const NO_SESSION = "-";
+
 /** Pi makes a UUID. `pi --session-id <text>` takes any text, which can name a person, a project or a directory. */
 const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
@@ -27,12 +34,9 @@ export function sessionLabels(): (sessionId: string) => string {
 export function registerClientSession(pi: ExtensionAPI): void {
   const labelOf = sessionLabels();
   pi.on("before_provider_headers", (event, ctx) => {
-    const names = Object.keys(event.headers);
-    // The event does not name the provider, and the selected model can differ from the one of this
-    // request. X-Client-Version is on the calls of the elitea provider only (registerElitea).
-    if (!names.some((name) => name.toLowerCase() === "x-client-version")) return;
+    if (event.headers[CLIENT_SESSION_HEADER] !== NO_SESSION) return;
     // Two values make the server drop both.
-    for (const name of names) if (name.toLowerCase() === CLIENT_SESSION_HEADER.toLowerCase()) delete event.headers[name];
+    for (const name of Object.keys(event.headers)) if (name.toLowerCase() === CLIENT_SESSION_HEADER.toLowerCase()) delete event.headers[name];
     event.headers[CLIENT_SESSION_HEADER] = labelOf(ctx.sessionManager.getSessionId());
   });
 }
