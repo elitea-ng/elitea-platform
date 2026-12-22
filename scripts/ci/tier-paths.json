@@ -338,7 +338,9 @@
         "libs/rust/workspace-runner/Containerfile",
         "apps/elitea-web/Containerfile",
         "services/elitea-code-runner/Containerfile",
-        ".github/workflows/image-matrix.yml"
+        ".github/workflows/image-matrix.yml",
+        "scripts/ci/debian-archive-stamp.mjs",
+        "scripts/ci/debian-archive-stamp.test.mjs"
       ]
     },
     "ci-rust-lint": {
@@ -476,7 +478,9 @@
         ".github/workflows/ci-build-once.yml",
         "scripts/ci/stack-image-hash.mjs",
         "blueprints/**",
-        "scripts/blueprints/**"
+        "scripts/blueprints/**",
+        "scripts/ci/apt-install.mjs",
+        "scripts/ci/debian-archive-stamp.mjs"
       ]
     },
     "ci-web-e2e-native": {
@@ -531,7 +535,9 @@
         "scripts/ci/check-native-stack-parity.mjs",
         "scripts/ci/check-runner-routing.mjs",
         "scripts/ci/cgroup-cpu-report.mjs",
-        ".github/workflows/ci-web-e2e-native.yml"
+        ".github/workflows/ci-web-e2e-native.yml",
+        "scripts/ci/apt-install.mjs",
+        "scripts/ci/debian-archive-stamp.mjs"
       ]
     },
     "ci-web-coverage": {
@@ -598,7 +604,8 @@
         "scripts/ci/check-e2e-paths.mjs",
         ".github/workflows/ci-build-once.yml",
         "scripts/acceptance/etl/pipelines/**",
-        ".github/workflows/ci-rust.yml"
+        ".github/workflows/ci-rust.yml",
+        "scripts/ci/debian-archive-stamp.mjs"
       ]
     },
     "ci-rust-shared": {
@@ -719,7 +726,8 @@
         "libs/rust/rust-toolchain.toml",
         "libs/proto/elitea/runtime/v1/browser_session_agent_v1.md",
         ".github/workflows/ci-browser-session.yml",
-        ".github/actions/ubuntu-apt-sources/**"
+        ".github/actions/ubuntu-apt-sources/**",
+        "scripts/ci/apt-install.mjs"
       ]
     },
     "ci-desktop": {
@@ -763,7 +771,8 @@
         ".github/workflows/ci-desktop.yml",
         ".github/actions/desktop-host-checks/**",
         ".github/actions/ubuntu-apt-sources/**",
-        "scripts/ci/runner-acquired.mjs"
+        "scripts/ci/runner-acquired.mjs",
+        "scripts/ci/apt-install.mjs"
       ]
     },
     "ci-desktop-control": {
@@ -836,7 +845,8 @@
         ".github/actions/ubuntu-apt-sources/**",
         "brand/**",
         "scripts/brand/**",
-        "scripts/ci/brand-output-scan.mjs"
+        "scripts/ci/brand-output-scan.mjs",
+        "scripts/ci/apt-install.mjs"
       ]
     },
     "helm-install-smoke": {

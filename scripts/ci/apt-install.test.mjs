@@ -94,3 +94,26 @@ test("a call with no package is refused", () => {
   assert.equal(installWithFailover(h.io, []), 2);
   assert.equal(h.calls.length, 0);
 });
+
+test("a mirror switch changes only the Ubuntu archive URIs: signatures, other sources and options stay", () => {
+  const text = `Types: deb
+URIs: http://azure.archive.ubuntu.com/ubuntu/
+Suites: resolute
+Components: main
+Signed-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg
+
+Types: deb
+URIs: https://packages.microsoft.com/ubuntu/26.04/prod
+Suites: resolute
+Components: main
+Signed-By: /usr/share/keyrings/microsoft-prod.gpg
+
+deb [signed-by=/etc/apt/keyrings/x.gpg] https://deb.debian.org/debian trixie main
+deb [arch=amd64 signed-by=/usr/share/keyrings/ubuntu-archive-keyring.gpg] http://security.ubuntu.com/ubuntu resolute-security main
+`;
+  const out = rewriteMirror(text, "http://archive.ubuntu.com/ubuntu");
+  const changed = out.split("\n").filter((l, i) => l !== text.split("\n")[i]);
+  assert.deepEqual(changed, ["URIs: http://archive.ubuntu.com/ubuntu/"], "one line changes");
+  assert.equal(out.match(/Signed-By|signed-by/g).length, 4, "no Signed-By is dropped, and none is added or [trusted=yes]");
+  assert.doesNotMatch(out, /trusted|allow-insecure|AllowUnauthenticated/i);
+});

@@ -1,7 +1,7 @@
 // A stamp of what Debian has published, for the image layers that take its fixes.
 //
 //     node scripts/ci/debian-archive-stamp.mjs                       # prints e.g. 20261222-1a2b3c4d5e6f
-//     node scripts/ci/debian-archive-stamp.mjs --if-declared <Containerfile>
+//     node scripts/ci/debian-archive-stamp.mjs --if-declared <Containerfile> [--value <stamp>]
 //
 // WHY (#4397). Images run `apt-get update && apt-get upgrade -y` to take the
 // Debian security fixes newer than their pinned base (#1330). The command text
@@ -21,6 +21,11 @@
 // changes. A fetch that fails after its retries does not fail the build and does
 // not freeze the stamp: it gives `unreachable-<UTC date>`, so the layer is
 // refreshed at least daily until Debian answers.
+//
+// `--value <stamp>` uses a stamp computed earlier instead of asking Debian: publish.yml computes it ONCE per
+// release (the `release` job) and every image and platform build (amd64 and arm64 of one image run in
+// separate jobs, minutes apart) takes that value, so a Debian publication or an unreachable archive in the
+// middle of a release cannot give the two platforms different layers.
 //
 // `--if-declared <Containerfile>` prints the stamp only when that file declares
 // the argument, else an empty line. The content address of a CI image
@@ -96,6 +101,8 @@ async function defaultFetch(url) {
 }
 
 export async function main(argv, { out = (s) => process.stdout.write(s), readFile = (p) => fs.readFileSync(p, "utf8"), ...io } = {}) {
+  const v = argv.indexOf("--value");
+  const given = v >= 0 ? (argv[v + 1] ?? "") : null;
   const i = argv.indexOf("--if-declared");
   if (i >= 0) {
     const file = argv[i + 1];
@@ -105,7 +112,7 @@ export async function main(argv, { out = (s) => process.stdout.write(s), readFil
       return 0;
     }
   }
-  out(`${await stamp(io)}\n`);
+  out(`${given ? given : await stamp(io)}\n`);
   return 0;
 }
 

@@ -62,3 +62,12 @@ test("--if-declared prints the stamp only for a Containerfile that declares the 
   assert.equal(await main(["--if-declared", "without"], { ...io, readFile: () => "FROM x\n" }), 0);
   assert.equal(outputs.pop(), "\n");
 });
+
+test("--value hands a stamp computed once to every build, with no fetch", async () => {
+  const outputs = [];
+  const io = { out: (s) => outputs.push(s), fetchText: async () => { throw new Error("must not fetch"); }, ...quiet, readFile: () => "ARG DEBIAN_SECURITY_STAMP=unpinned\n" };
+  assert.equal(await main(["--if-declared", "f", "--value", "20261222-abc"], io), 0);
+  assert.equal(outputs.pop(), "20261222-abc\n");
+  assert.equal(await main(["--if-declared", "f", "--value", "20261222-abc"], { ...io, readFile: () => "FROM x\n" }), 0);
+  assert.equal(outputs.pop(), "\n");
+});

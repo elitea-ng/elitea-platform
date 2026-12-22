@@ -75,6 +75,8 @@ jobs:
       new_release_version: ${{ steps.stable.outputs.new_release_version || steps.pre.outputs.version }}
       new_release_git_tag: ${{ steps.stable.outputs.new_release_git_tag || steps.pre.outputs.git_tag }}
       channel: ${{ steps.channel.outputs.channel }}
+      # What Debian had published when this release started (#4397); see the step.
+      debian_stamp: ${{ steps.debian.outputs.stamp }}
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -131,6 +133,24 @@ jobs:
           node-version: "26"
           # semantic-release runs from npx; nothing here wants a cache.
           package-manager-cache: false
+
+      # What Debian has published, ONCE for the whole release: every image build
+      # (and the amd64 and arm64 builds of one image, in separate jobs) takes
+      # this value, so none can get a different apt layer from a Debian
+      # publication that happens mid-release. This step cannot fail the release:
+      # the script falls back to `unreachable-<date>` itself, a crash falls back
+      # here, and the step is continue-on-error besides (an image then builds
+      # with its Containerfile's default and the build step says so).
+      - name: Debian archive stamp
+        id: debian
+        continue-on-error: true
+        run: |
+          stamp="$(node scripts/ci/debian-archive-stamp.mjs 2>/dev/null || true)"
+          case "$stamp" in
+            "" | *[!A-Za-z0-9-]*) stamp="unreachable-$(date -u +%Y%m%d)" ;;
+          esac
+          echo "stamp=${stamp}" >> "$GITHUB_OUTPUT"
+          echo "Debian archive stamp for this release: ${stamp}"
 
       - name: Semantic Release (release channel)
         id: stable
@@ -441,13 +461,16 @@ jobs:
       # value is the same while Debian publishes nothing (the layer is reused)
       # and differs after it does (the layer is rebuilt). Empty for an image
       # whose Containerfile does not declare it.
-      - name: Debian archive stamp
+      - name: Debian archive stamp for this image
         id: debian
+        continue-on-error: true
         env:
           CONTAINERFILE: ${{ matrix.image.dockerfile }}
+          RELEASE_STAMP: ${{ needs.release.outputs.debian_stamp }}
         run: |
-          set -euo pipefail
-          stamp="$(node scripts/ci/debian-archive-stamp.mjs --if-declared "$CONTAINERFILE")"
+          # The release job's value, the same for every image and platform;
+          # empty only if that step crashed (then each build asks Debian itself).
+          stamp="$(node scripts/ci/debian-archive-stamp.mjs --if-declared "$CONTAINERFILE" --value "$RELEASE_STAMP" || true)"
           if [ -n "$stamp" ]; then echo "arg=DEBIAN_SECURITY_STAMP=${stamp}" >> "$GITHUB_OUTPUT"; else echo "arg=" >> "$GITHUB_OUTPUT"; fi
           echo "Debian archive stamp for ${CONTAINERFILE}: ${stamp:-none (not declared)}"
 

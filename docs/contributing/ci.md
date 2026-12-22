@@ -407,7 +407,12 @@ A change to `ci.yml`, to `tier-paths.json` or to the gate scripts runs every job
     only on a pull request's analysis, and `codeql.yml` has no pull request arm: 1.18 GiB nothing reads, past
     GitHub's 10 GiB cap. `codeql.yml` now sets `CODEQL_ACTION_OVERLAY_ANALYSIS=false` (and the JavaScript
     variants), and the janitor deletes an entry of that family at once (`NEVER_KEPT` in
-    `scripts/ci/prune-actions-caches.mjs`).
+    `scripts/ci/prune-actions-caches.mjs`; only keys that start `codeql-overlay-base-database-`). The variable
+    names come from the codeql-action source (`feature-flags.ts`), not from its documentation. If a later action
+    version ignores them, the nightly writes the entry again (1.18 GiB, between the CodeQL run at 03:37 UTC and
+    the janitor) and the janitor deletes it: the budget check after the prune stays green, but for those hours
+    the cache is over 10 GiB and GitHub may evict a hot entry. The sign is a `codeql-overlay-base-database-*`
+    line in the janitor's deletions.
   - The rest was growth of entries every job reads: the workspace Go key 1.33 to 2.14 GiB (the `-race` build cache
     of every module grows with the code), the gateway's 0.56 to 1.06, BuildKit's mounts 1.05 to 1.36. The plan,
     re-measured, is 9.19 GiB, so the budget is 9.25 and the janitor trims at 9.5 (the cap is 10). The next levers if
@@ -420,7 +425,9 @@ A change to `ci.yml`, to `tier-paths.json` or to the gate scripts runs every job
   the layer for ever. Each declares `ARG DEBIAN_SECURITY_STAMP=unpinned` right before it and prints it in the RUN.
   `scripts/ci/debian-archive-stamp.mjs` returns a hash of the `Date:` of the trixie, trixie-updates and
   trixie-security Release files (with the newest date in front): the same while Debian has published nothing, so the
-  layer is reused; different after it has, so the layer and those after it are rebuilt. `publish.yml` passes it
+  layer is reused; different after it has, so the layer and those after it are rebuilt. The `release` job of `publish.yml` asks once per release, and every image and platform build
+  takes that value (amd64 and arm64 of one image run in separate jobs, so a Debian publication or an unreachable
+  archive mid-release cannot give them different layers); the step cannot fail the release. It passes it
   to every image whose Containerfile declares it (`--if-declared`), `docker-bake.hcl` takes it as a variable
   (default `unpinned`: the same layer as before), and `.github/actions/code-runner-images` passes it and puts it in
   the content address (`scripts/ci/stack-image-hash.mjs`: a build argument is an input). A consumer job takes the
