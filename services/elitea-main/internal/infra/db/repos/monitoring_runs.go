@@ -122,6 +122,7 @@ type MonitoringRunEnd struct {
 	Judged        int
 	GuardrailHeld int
 	Headline      *float64
+	Outcome       string // passed, warning or failed; empty for a run with no score
 	Fallback      string // live or empty
 	Reason        string
 	ErrorCode     string
@@ -144,11 +145,11 @@ UPDATE %s.monitoring_runs
 SET status = $2, eligible_count = $3, after_conversation_cap = $4, after_user_cap = $5,
     sampled_count = $6, unmaskable_count = $7, guardrail_blocked_count = $8, judged_count = $9,
     headline_score = $10, fallback = NULLIF($11, ''), reason = NULLIF($12, ''),
-    error_code = NULLIF($13, ''), finished_at = now()
+    error_code = NULLIF($13, ''), outcome = NULLIF($14, ''), finished_at = now()
 WHERE id = $1 AND status = 'running'`, schema),
 		runID, end.Status, end.Counts.Eligible, end.Counts.AfterConversationCap, end.Counts.AfterUserCap,
 		end.Counts.Sampled, end.Counts.Unmaskable, end.GuardrailHeld, end.Judged,
-		end.Headline, end.Fallback, end.Reason, end.ErrorCode)
+		end.Headline, end.Fallback, end.Reason, end.ErrorCode, end.Outcome)
 	if err != nil {
 		return fmt.Errorf("monitoring runs: finish the run: %w", err)
 	}

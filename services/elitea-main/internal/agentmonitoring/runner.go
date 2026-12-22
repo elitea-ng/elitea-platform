@@ -1,0 +1,432 @@
+package agentmonitoring
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"math"
+	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/faults"
+)
+
+// Trigger values of a monitoring run (tenant/0265).
+const (
+	TriggerOnDemand  = "on_demand"
+	TriggerScheduled = "scheduled"
+)
+
+// Run status values (tenant/0265).
+const (
+	RunRunning   = "running"
+	RunFinished  = "finished"
+	RunErrored   = "errored"
+	RunCancelled = "cancelled"
+)
+
+// Run error codes: fixed codes, never a message (tenant/0265 error_code).
+const (
+	// ErrorConsentRevoked ends a running History run at its next batch (A1.2).
+	ErrorConsentRevoked = "consent_revoked"
+	// ErrorBudgetExhausted ends a run when the gateway refuses the judge call
+	// for the project's budget.
+	ErrorBudgetExhausted = "budget_exhausted"
+	// ErrorJudgeFailed ends a run when the judge call failed for another reason.
+	ErrorJudgeFailed = "judge_failed"
+)
+
+// ErrBudgetExhausted is what a Judge returns when the project's budget refused
+// the call. The run stops with ErrorBudgetExhausted and keeps what it judged.
+var ErrBudgetExhausted = errors.New("agent monitoring: the project's budget is exhausted")
+
+// BatchSize is how many turns are judged between two reads of the consent. A
+// revoked consent stops a running run at the next batch (A1.2).
+const BatchSize = 5
+
+// WarningDrop is the fall of the headline score, against the previous run of
+// the same mode, that makes a run a Warning (A1.6).
+const WarningDrop = 10.0
+
+// Outcome values of a finished run (tenant/0268).
+const (
+	OutcomePassed  = "passed"
+	OutcomeWarning = "warning"
+	OutcomeFailed  = "failed"
+)
+
+// RunDimension is a dimension a run scores with the target its aggregate must
+// meet.
+type RunDimension struct {
+	Dimension
+	// Target is the aggregate (mean) score from 0 to 100 the dimension must
+	// reach. Zero means any score meets it.
+	Target float64
+}
+
+// RunRequest names one monitoring run. Every path that starts one (the
+// schedule, a person's start, a retry) builds this and calls Runner.Run: there
+// is no other way to read a turn for scoring.
+type RunRequest struct {
+	ProjectID     int64
+	ApplicationID int64
+	VersionID     int64
+	// Mode is history or hybrid. A live agent reads no real turn and has no
+	// monitoring run.
+	Mode    string
+	Trigger string
+	// Actor is the user whose access the run uses and to whom the model calls
+	// are charged (the last person to save the watch row, A1.8).
+	Actor      int64
+	Dimensions []RunDimension
+}
+
+// ReaderSession is a tenant-bound reader for one read.
+type ReaderSession interface {
+	Read(ctx context.Context, consent Consent, req Request) (Sample, error)
+	// Close releases the connection.
+	Close(ctx context.Context) error
+}
+
+// RunStore is where a run, its counts and its masked results are kept.
+type RunStore interface {
+	// OpenReader returns a reader bound to the project's tenant schema.
+	OpenReader(ctx context.Context, projectID int64) (ReaderSession, error)
+	// JudgedSince is the number of turns the project's monitoring runs judged
+	// since the time, across every agent.
+	JudgedSince(ctx context.Context, projectID int64, since time.Time) (int, error)
+	// PreviousHeadline is the headline score of the newest finished run of the
+	// agent in the same mode, or nil.
+	PreviousHeadline(ctx context.Context, projectID, applicationID int64, mode string) (*float64, error)
+	// StartRun records a running run and returns its id.
+	StartRun(ctx context.Context, run NewRun) (int64, error)
+	// AddResults records the masked results of a batch.
+	AddResults(ctx context.Context, projectID, runID int64, results []TurnResult) error
+	// FinishRun records the end of the run.
+	FinishRun(ctx context.Context, projectID, runID int64, end RunEnd) error
+	// SetReason records why an agent was not evaluated, or clears the reason
+	// when it is "".
+	SetReason(ctx context.Context, projectID, applicationID int64, reason string) error
+}
+
+// NewRun is the row a run starts with.
+type NewRun struct {
+	ProjectID, ApplicationID, VersionID int64
+	Mode, Trigger                       string
+	ConsentID                           int64
+	Actor                               int64
+}
+
+// RunEnd is how a run ended: counts and codes, never text.
+type RunEnd struct {
+	Status    string
+	Outcome   string
+	ErrorCode string
+	Headline  *float64
+	Judged    int
+	Guardrail int
+	// Counts are the numbers of the read, before and after each cap.
+	Counts Counts
+}
+
+// Result is what Run reports to its caller: a code and figures.
+type Result struct {
+	// NotEvaluated is the closed-list reason when no run was made or the
+	// sample was too thin, else "".
+	NotEvaluated string
+	// Fallback is "live" when a Hybrid agent could not use history and has a
+	// Live source: the caller starts that evaluation, and FallbackReason says
+	// why (A1.6).
+	Fallback       string
+	FallbackReason string
+	RunID          int64
+	Status         string
+	Outcome        string
+	Judged         int
+}
+
+// Runner makes monitoring runs.
+type Runner struct {
+	// LiveSource says whether the agent has a Live source (a dataset or the
+	// health check). Nil means none: a Hybrid agent that cannot use history is
+	// Not Evaluated with no_live_source.
+	LiveSource func(ctx context.Context, req RunRequest) bool
+	gate       *Gate
+	store      RunStore
+	judge      Judge
+	scorer     *Scorer
+	now        func() time.Time
+}
+
+// NewRunner returns a runner. The judge is the project's configured model
+// through the model gateway, called as the run's actor.
+func NewRunner(gate *Gate, store RunStore, judge Judge) (*Runner, error) {
+	if gate == nil || store == nil || judge == nil {
+		return nil, errors.New("agent monitoring: a runner needs a gate, a store and a judge")
+	}
+	return &Runner{gate: gate, store: store, judge: judge, scorer: NewScorer(judge), now: time.Now}, nil
+}
+
+func notEvaluated(reason string) Result { return Result{NotEvaluated: reason} }
+
+// reasonOf maps a refusal to the closed list of Not Evaluated reasons. A refusal
+// that is neither a missing consent nor a platform that is off (invalid caps,
+// say) reads as the platform being off: nothing is read.
+func reasonOf(err error) string {
+	if code, ok := RefusalCode(err); ok {
+		switch code {
+		case faults.MonitoringConsentMissing:
+			return ReasonConsentMissing
+		case faults.MonitoringHistoryTooThin:
+			return ReasonHistoryTooThin
+		}
+	}
+	return ReasonPlatformOff
+}
+
+// Run makes one monitoring run. It opens the gate itself, before anything is
+// read, whatever started it: the schedule, a person's start and a retry take
+// the same path. It opens the gate again before each batch of turns, so a
+// withdrawn consent stops the run at the next batch.
+func (r *Runner) Run(ctx context.Context, req RunRequest) (Result, error) {
+	if req.Mode != ModeHistory && req.Mode != ModeHybrid {
+		return Result{}, fmt.Errorf("agent monitoring: mode %q has no monitoring run", req.Mode)
+	}
+	if req.Trigger != TriggerOnDemand && req.Trigger != TriggerScheduled {
+		return Result{}, fmt.Errorf("agent monitoring: trigger %q is unknown", req.Trigger)
+	}
+	if len(req.Dimensions) == 0 {
+		return Result{}, errors.New("agent monitoring: a run needs at least one dimension")
+	}
+	consent, platform, err := r.gate.Open(ctx, req.ProjectID)
+	if err != nil {
+		return r.notEvaluated(ctx, req, ReasonConsentMissing)
+	}
+	if refusal := consent.Allows(); refusal != nil {
+		return r.notEvaluated(ctx, req, reasonOf(refusal))
+	}
+	day := r.now().UTC().Truncate(24 * time.Hour)
+	judgedToday, err := r.store.JudgedSince(ctx, req.ProjectID, day)
+	if err != nil {
+		return Result{}, err
+	}
+	room := platform.Caps.MaxJudgedTurnsPerProjectPerDay - judgedToday
+	if room <= 0 {
+		return r.notEvaluated(ctx, req, ReasonDailyCap)
+	}
+
+	session, err := r.store.OpenReader(ctx, req.ProjectID)
+	if err != nil {
+		return Result{}, err
+	}
+	defer func() { _ = session.Close(ctx) }()
+	start := r.now()
+	sample, err := session.Read(ctx, consent, Request{
+		ApplicationID: req.ApplicationID, VersionID: req.VersionID,
+		RunID: start.UnixNano(), Now: start, Caps: platform.Caps,
+	})
+	if err != nil {
+		if code, ok := RefusalCode(err); ok {
+			return r.notEvaluated(ctx, req, reasonOf(&Refusal{Code: code}))
+		}
+		return Result{}, err
+	}
+	if sample.Counts.Sampled < platform.Caps.MinTurns {
+		return r.notEvaluated(ctx, req, ReasonHistoryTooThin)
+	}
+	turns := sample.Turns
+	if len(turns) > room {
+		turns = turns[:room]
+	}
+
+	runID, err := r.store.StartRun(ctx, NewRun{
+		ProjectID: req.ProjectID, ApplicationID: req.ApplicationID, VersionID: req.VersionID,
+		Mode: req.Mode, Trigger: req.Trigger, ConsentID: consent.ID, Actor: req.Actor,
+	})
+	if err != nil {
+		return Result{}, err
+	}
+	return r.scoreTurns(ctx, req, runID, turns, sample.Counts)
+}
+
+// scoreTurns judges the turns in batches and ends the run.
+func (r *Runner) scoreTurns(ctx context.Context, req RunRequest, runID int64, turns []Turn, counts Counts) (Result, error) {
+	sums := make([]float64, len(req.Dimensions))
+	n := make([]int, len(req.Dimensions))
+	judged, guardrail := 0, 0
+	// The judge call is made as the run's actor, for the watched project.
+	billed := ContextWithBilling(ctx, Billing{ProjectID: req.ProjectID, Actor: req.Actor})
+	end := func(status, code string) (Result, error) {
+		out := RunEnd{Status: status, ErrorCode: code, Judged: judged, Guardrail: guardrail, Counts: counts}
+		if status == RunFinished {
+			headline, outcome := r.outcome(ctx, req, sums, n)
+			out.Headline, out.Outcome = headline, outcome
+		}
+		if err := r.store.FinishRun(ctx, req.ProjectID, runID, out); err != nil {
+			return Result{}, err
+		}
+		return Result{RunID: runID, Status: status, Outcome: out.Outcome, Judged: judged}, nil
+	}
+	for from := 0; from < len(turns); from += BatchSize {
+		// A consent withdrawn since the last batch stops the run here; nothing
+		// of the next batch is judged.
+		if _, _, err := r.recheck(ctx, req.ProjectID); err != nil {
+			return end(RunCancelled, ErrorConsentRevoked)
+		}
+		to := min(from+BatchSize, len(turns))
+		var results []TurnResult
+		for _, turn := range turns[from:to] {
+			perDimension := make([]TurnResult, 0, len(req.Dimensions))
+			for i, dim := range req.Dimensions {
+				result, err := r.scorer.Score(billed, dim.Dimension, turn)
+				if err != nil {
+					code := ErrorJudgeFailed
+					if errors.Is(err, ErrBudgetExhausted) {
+						code = ErrorBudgetExhausted
+					}
+					if len(perDimension) > 0 {
+						results = append(results, mergeTurn(perDimension))
+					}
+					if err := r.store.AddResults(ctx, req.ProjectID, runID, results); err != nil {
+						return Result{}, err
+					}
+					return end(RunErrored, code)
+				}
+				perDimension = append(perDimension, result)
+				if result.Reason == "guardrail_blocked" {
+					guardrail++
+				}
+				if result.Status == StatusOK && result.Score != nil {
+					sums[i] += *result.Score
+					n[i]++
+				}
+			}
+			merged := mergeTurn(perDimension)
+			if merged.Status == StatusOK {
+				judged++
+			}
+			results = append(results, merged)
+		}
+		if err := r.store.AddResults(ctx, req.ProjectID, runID, results); err != nil {
+			return Result{}, err
+		}
+	}
+	return end(RunFinished, "")
+}
+
+func (r *Runner) recheck(ctx context.Context, projectID int64) (Consent, PlatformSettings, error) {
+	consent, platform, err := r.gate.Open(ctx, projectID)
+	if err != nil {
+		return Consent{}, platform, err
+	}
+	if refusal := consent.Allows(); refusal != nil {
+		return Consent{}, platform, refusal
+	}
+	return consent, platform, nil
+}
+
+// outcome folds the per-dimension means into the headline and the status of
+// A1.6: Failed when an aggregate dimension misses its target, Warning when
+// every target is met and the headline fell by WarningDrop or more against the
+// previous run of the same mode, Passed otherwise. No score gives no outcome.
+func (r *Runner) outcome(ctx context.Context, req RunRequest, sums []float64, n []int) (*float64, string) {
+	total, count := 0.0, 0
+	failed := false
+	for i, dim := range req.Dimensions {
+		if n[i] == 0 {
+			continue
+		}
+		mean := sums[i] / float64(n[i])
+		total += mean
+		count++
+		if mean < dim.Target {
+			failed = true
+		}
+	}
+	if count == 0 {
+		return nil, ""
+	}
+	headline := math.Round(total/float64(count)*100) / 100
+	switch {
+	case failed:
+		return &headline, OutcomeFailed
+	}
+	previous, err := r.store.PreviousHeadline(ctx, req.ProjectID, req.ApplicationID, req.Mode)
+	if err == nil && previous != nil && *previous-headline >= WarningDrop {
+		return &headline, OutcomeWarning
+	}
+	return &headline, OutcomePassed
+}
+
+func (r *Runner) notEvaluated(ctx context.Context, req RunRequest, reason string) (Result, error) {
+	if req.Mode == ModeHybrid {
+		if r.LiveSource != nil && r.LiveSource(ctx, req) {
+			if err := r.store.SetReason(ctx, req.ProjectID, req.ApplicationID, ""); err != nil {
+				return Result{}, err
+			}
+			return Result{Fallback: "live", FallbackReason: reason}, nil
+		}
+		reason = ReasonNoLiveSource
+	}
+	if err := r.store.SetReason(ctx, req.ProjectID, req.ApplicationID, reason); err != nil {
+		return Result{}, err
+	}
+	return notEvaluated(reason), nil
+}
+
+// Billing names who a judge call is charged to: the watched project, called as
+// the actor of the run (A1.8). The gateway adapter of the Judge reads it from
+// the context, so the call counts against that project's budget and shows in
+// its request log.
+type Billing struct {
+	ProjectID int64
+	Actor     int64
+}
+
+type billingKey struct{}
+
+// ContextWithBilling returns a context that carries the billing target.
+func ContextWithBilling(ctx context.Context, b Billing) context.Context {
+	return context.WithValue(ctx, billingKey{}, b)
+}
+
+// BillingFrom returns the billing target of a judge call. A call without one
+// is refused by the adapter: nothing is judged on no one's account.
+func BillingFrom(ctx context.Context) (Billing, bool) {
+	b, ok := ctx.Value(billingKey{}).(Billing)
+	return b, ok && b.ProjectID > 0 && b.Actor > 0
+}
+
+// mergeTurn folds the results of one turn on every dimension into one result:
+// status ok when any dimension scored, the score the mean of the scored ones,
+// the rationale of the first scored dimension.
+func mergeTurn(results []TurnResult) TurnResult {
+	merged := results[0]
+	merged.DimensionScores = map[string]float64{}
+	merged.Rationale = ""
+	sum, count := 0.0, 0
+	for _, result := range results {
+		if result.Status != StatusOK || result.Score == nil {
+			continue
+		}
+		for k, v := range result.DimensionScores {
+			merged.DimensionScores[k] = v
+		}
+		if count == 0 {
+			merged.Rationale = result.Rationale
+		}
+		sum += *result.Score
+		count++
+	}
+	if count == 0 {
+		merged.Status, merged.Reason, merged.Score = results[0].Status, results[0].Reason, nil
+		for _, result := range results {
+			if result.Status == StatusError {
+				merged.Status, merged.Reason = result.Status, result.Reason
+			}
+		}
+		return merged
+	}
+	mean := sum / float64(count)
+	merged.Status, merged.Reason, merged.Score = StatusOK, "", &mean
+	return merged
+}

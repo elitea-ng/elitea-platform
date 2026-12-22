@@ -1,0 +1,357 @@
+package agentmonitoring
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"strings"
+	"testing"
+	"time"
+)
+
+// fakeSession is a reader over a fixed sample. It counts reads; a refused path
+// must leave the count at zero.
+type fakeSession struct {
+	store *fakeStore
+}
+
+func (s fakeSession) Read(_ context.Context, consent Consent, _ Request) (Sample, error) {
+	s.store.reads++
+	if err := consent.Allows(); err != nil {
+		return Sample{}, err
+	}
+	return Sample{Turns: s.store.turns, Counts: Counts{Eligible: len(s.store.turns), AfterConversationCap: len(s.store.turns), AfterUserCap: len(s.store.turns), Sampled: len(s.store.turns)}}, nil
+}
+
+func (fakeSession) Close(context.Context) error { return nil }
+
+type fakeStore struct {
+	turns     []Turn
+	judged    int
+	previous  *float64
+	opened    int
+	reads     int
+	started   []NewRun
+	results   []TurnResult
+	ends      []RunEnd
+	reasons   []string
+	onResults func() // runs after a batch is stored
+}
+
+func (s *fakeStore) OpenReader(context.Context, int64) (ReaderSession, error) {
+	s.opened++
+	return fakeSession{store: s}, nil
+}
+func (s *fakeStore) JudgedSince(context.Context, int64, time.Time) (int, error) { return s.judged, nil }
+func (s *fakeStore) PreviousHeadline(context.Context, int64, int64, string) (*float64, error) {
+	return s.previous, nil
+}
+func (s *fakeStore) StartRun(_ context.Context, run NewRun) (int64, error) {
+	s.started = append(s.started, run)
+	return int64(len(s.started)), nil
+}
+func (s *fakeStore) AddResults(_ context.Context, _, _ int64, results []TurnResult) error {
+	s.results = append(s.results, results...)
+	if s.onResults != nil {
+		s.onResults()
+	}
+	return nil
+}
+func (s *fakeStore) FinishRun(_ context.Context, _, _ int64, end RunEnd) error {
+	s.ends = append(s.ends, end)
+	return nil
+}
+func (s *fakeStore) SetReason(_ context.Context, _, _ int64, reason string) error {
+	s.reasons = append(s.reasons, reason)
+	return nil
+}
+
+type recordingJudge struct {
+	prompts  []string
+	billing  []Billing
+	score    float64
+	failFrom int // 1-based call number from which the judge returns budget exhausted; 0 never
+}
+
+func (j *recordingJudge) Complete(ctx context.Context, prompt string) (string, error) {
+	j.prompts = append(j.prompts, prompt)
+	billing, _ := BillingFrom(ctx)
+	j.billing = append(j.billing, billing)
+	if j.failFrom > 0 && len(j.prompts) >= j.failFrom {
+		return "", ErrBudgetExhausted
+	}
+	return fmt.Sprintf(`{"score": %v, "reason": "fine"}`, j.score), nil
+}
+
+func makeTurns(n int) []Turn {
+	turns := make([]Turn, n)
+	for i := range turns {
+		turns[i] = Turn{
+			ConversationID: int64(i + 1), ConversationUUID: fmt.Sprintf("00000000-0000-0000-0000-%012d", i+1),
+			QuestionGroupUUID: fmt.Sprintf("00000000-0000-0000-0001-%012d", i+1), ResponseGroupUUID: fmt.Sprintf("00000000-0000-0000-0002-%012d", i+1),
+			Label: "User 1", Question: fmt.Sprintf("Q%d", i), Answer: fmt.Sprintf("A%d", i), AnsweringVersionID: 9,
+		}
+	}
+	return turns
+}
+
+// runnerFixture wires a runner over a switch and a consent that the test can
+// change between batches.
+type runnerFixture struct {
+	settings *stubSettings
+	consents *stubConsents
+	store    *fakeStore
+	judge    *recordingJudge
+	runner   *Runner
+}
+
+func newRunnerFixture(t *testing.T, turns int) *runnerFixture {
+	t.Helper()
+	settings := onSettings()
+	settings.settings.Caps.MinTurns = 3
+	settings.settings.Caps.MaxJudgedTurnsPerProjectPerDay = 500
+	consents := &stubConsents{found: true, record: ConsentRecord{ID: 3, State: "granted", DecidedBy: 7, DecidedAt: testNow.Add(-time.Hour)}}
+	gate, err := NewGate(settings, consents)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f := &runnerFixture{settings: settings, consents: consents, store: &fakeStore{turns: makeTurns(turns)}, judge: &recordingJudge{score: 90}}
+	f.runner, err = NewRunner(gate, f.store, f.judge)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return f
+}
+
+func runRequest(mode, trigger string) RunRequest {
+	return RunRequest{
+		ProjectID: 1, ApplicationID: 3, VersionID: 9, Mode: mode, Trigger: trigger, Actor: 7,
+		Dimensions: []RunDimension{{Dimension: Dimension{ID: 1, Name: "Helpful", Rubric: "r"}, Target: 70}},
+	}
+}
+
+// The same rule holds on every path that starts a run: the schedule, a person's
+// start and a retry. Without the project's consent nothing is read and no judge
+// call is made.
+func TestNoConsentNoReadOnEveryPath(t *testing.T) {
+	for _, withdrawn := range []string{"never decided", "revoked", "granted before the switch was last turned on", "switch off"} {
+		for _, trigger := range []string{TriggerScheduled, TriggerOnDemand, "retry"} {
+			t.Run(withdrawn+"/"+trigger, func(t *testing.T) {
+				f := newRunnerFixture(t, 12)
+				switch withdrawn {
+				case "never decided":
+					f.consents.found = false
+				case "revoked":
+					f.consents.record.State = "revoked"
+				case "granted before the switch was last turned on":
+					f.consents.record.DecidedAt = testNow.Add(-72 * time.Hour)
+				case "switch off":
+					f.settings.settings.Enabled = false
+				}
+				path := trigger
+				if path == "retry" {
+					// A retry is the same call again, as the on demand start of the
+					// same agent; it has no path of its own.
+					path = TriggerOnDemand
+				}
+				for range 2 {
+					result, err := f.runner.Run(t.Context(), runRequest(ModeHistory, path))
+					if err != nil || result.NotEvaluated == "" || result.RunID != 0 {
+						t.Fatalf("result = %+v err = %v", result, err)
+					}
+				}
+				if f.store.opened != 0 || f.store.reads != 0 || len(f.judge.prompts) != 0 || len(f.store.started) != 0 {
+					t.Fatalf("opened %d reads %d judge calls %d runs %d: a refused run reads and judges nothing",
+						f.store.opened, f.store.reads, len(f.judge.prompts), len(f.store.started))
+				}
+			})
+		}
+	}
+}
+
+func TestAGateThatCannotBeReadIsClosed(t *testing.T) {
+	f := newRunnerFixture(t, 12)
+	f.consents.err = errors.New("the consent table is unreachable")
+	result, err := f.runner.Run(t.Context(), runRequest(ModeHistory, TriggerScheduled))
+	if err != nil || result.NotEvaluated != ReasonConsentMissing || f.store.reads != 0 || len(f.judge.prompts) != 0 {
+		t.Fatalf("result = %+v err = %v reads = %d", result, err, f.store.reads)
+	}
+}
+
+// A consent withdrawn while a run is judging stops it at the next batch: nothing
+// of that batch is judged.
+func TestWithdrawingTheConsentStopsARunningRunAtTheNextBatch(t *testing.T) {
+	f := newRunnerFixture(t, 4*BatchSize)
+	f.store.onResults = func() {
+		if len(f.store.results) == BatchSize {
+			f.consents.record.State = "revoked"
+		}
+	}
+	result, err := f.runner.Run(t.Context(), runRequest(ModeHistory, TriggerScheduled))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.Status != RunCancelled || len(f.store.ends) != 1 || f.store.ends[0].ErrorCode != ErrorConsentRevoked {
+		t.Fatalf("result = %+v ends = %+v", result, f.store.ends)
+	}
+	if len(f.judge.prompts) != BatchSize {
+		t.Fatalf("the judge was called %d times; only the first batch of %d was allowed", len(f.judge.prompts), BatchSize)
+	}
+	if f.store.ends[0].Outcome != "" || f.store.ends[0].Headline != nil {
+		t.Fatalf("a stopped run has no outcome: %+v", f.store.ends[0])
+	}
+}
+
+func TestTheDailyCapStopsTheRunAndTrimsTheSample(t *testing.T) {
+	f := newRunnerFixture(t, 12)
+	f.settings.settings.Caps.MaxJudgedTurnsPerProjectPerDay = 50
+	f.store.judged = 50
+	result, err := f.runner.Run(t.Context(), runRequest(ModeHistory, TriggerScheduled))
+	if err != nil || result.NotEvaluated != ReasonDailyCap || f.store.reads != 0 || len(f.judge.prompts) != 0 {
+		t.Fatalf("at the cap: %+v err = %v reads = %d", result, err, f.store.reads)
+	}
+	f.store.judged = 47
+	result, err = f.runner.Run(t.Context(), runRequest(ModeHistory, TriggerScheduled))
+	if err != nil || result.Status != RunFinished || result.Judged != 3 || len(f.judge.prompts) != 3 {
+		t.Fatalf("three turns of room: %+v err = %v judge calls = %d", result, err, len(f.judge.prompts))
+	}
+}
+
+func TestHybridFallsBackOnlyWhereALiveSourceExists(t *testing.T) {
+	f := newRunnerFixture(t, 12)
+	f.consents.found = false
+	result, err := f.runner.Run(t.Context(), runRequest(ModeHybrid, TriggerScheduled))
+	if err != nil || result.NotEvaluated != ReasonNoLiveSource || result.Fallback != "" {
+		t.Fatalf("no live source: %+v err = %v", result, err)
+	}
+	f.runner.LiveSource = func(context.Context, RunRequest) bool { return true }
+	result, err = f.runner.Run(t.Context(), runRequest(ModeHybrid, TriggerScheduled))
+	if err != nil || result.Fallback != "live" || result.FallbackReason != ReasonConsentMissing || f.store.reads != 0 {
+		t.Fatalf("live source: %+v err = %v reads = %d", result, err, f.store.reads)
+	}
+	// History has no fallback: it is Not Evaluated with the reason itself.
+	result, err = f.runner.Run(t.Context(), runRequest(ModeHistory, TriggerScheduled))
+	if err != nil || result.NotEvaluated != ReasonConsentMissing {
+		t.Fatalf("history: %+v err = %v", result, err)
+	}
+}
+
+func TestAThinSampleIsNotEvaluatedAndMakesNoRun(t *testing.T) {
+	f := newRunnerFixture(t, 2)
+	result, err := f.runner.Run(t.Context(), runRequest(ModeHistory, TriggerScheduled))
+	if err != nil || result.NotEvaluated != ReasonHistoryTooThin || len(f.store.started) != 0 || len(f.judge.prompts) != 0 {
+		t.Fatalf("result = %+v err = %v", result, err)
+	}
+}
+
+// Every judge call is made for the watched project as the run's actor, and a
+// refusal for the project's budget ends the run at once and keeps what was
+// judged.
+func TestJudgeCallsAreBilledToTheProjectAndStopAtItsBudget(t *testing.T) {
+	f := newRunnerFixture(t, 12)
+	f.judge.failFrom = 7
+	result, err := f.runner.Run(t.Context(), runRequest(ModeHistory, TriggerScheduled))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.Status != RunErrored || f.store.ends[0].ErrorCode != ErrorBudgetExhausted {
+		t.Fatalf("result = %+v ends = %+v", result, f.store.ends)
+	}
+	if len(f.judge.prompts) != 7 {
+		t.Fatalf("the judge was called %d times after a refusal at call 7", len(f.judge.prompts))
+	}
+	for i, billing := range f.judge.billing {
+		if billing != (Billing{ProjectID: 1, Actor: 7}) {
+			t.Fatalf("call %d billed %+v", i+1, billing)
+		}
+	}
+	if len(f.store.results) != 6 || f.store.ends[0].Judged != 6 {
+		t.Fatalf("the six judged turns are kept: results %d judged %d", len(f.store.results), f.store.ends[0].Judged)
+	}
+	if f.store.ends[0].Outcome != "" {
+		t.Fatalf("an errored run has no outcome: %+v", f.store.ends[0])
+	}
+}
+
+func TestTheJudgeRefusesACallWithNoOneToBill(t *testing.T) {
+	if _, ok := BillingFrom(context.Background()); ok {
+		t.Fatal("a bare context names a billing target")
+	}
+	if _, ok := BillingFrom(ContextWithBilling(context.Background(), Billing{ProjectID: 1})); ok {
+		t.Fatal("a target with no actor is billable")
+	}
+}
+
+func TestOutcomeFollowsTheTargetsAndTheDrop(t *testing.T) {
+	cases := []struct {
+		name     string
+		score    float64
+		target   float64
+		previous *float64
+		want     string
+	}{
+		{"meets the target", 90, 70, nil, OutcomePassed},
+		{"misses the target", 60, 70, nil, OutcomeFailed},
+		{"fell ten points, meets the target", 80, 70, ptr(91), OutcomeWarning},
+		{"fell nine points", 82, 70, ptr(91), OutcomePassed},
+		{"misses the target and fell", 60, 70, ptr(91), OutcomeFailed},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			f := newRunnerFixture(t, 12)
+			f.judge.score = c.score
+			f.store.previous = c.previous
+			req := runRequest(ModeHistory, TriggerScheduled)
+			req.Dimensions[0].Target = c.target
+			result, err := f.runner.Run(t.Context(), req)
+			if err != nil || result.Outcome != c.want || result.Status != RunFinished {
+				t.Fatalf("result = %+v err = %v", result, err)
+			}
+			if got := f.store.ends[0].Headline; got == nil || *got != c.score {
+				t.Fatalf("headline = %v", got)
+			}
+		})
+	}
+}
+
+// The prompt holds the masked text of the turn and the stored result has no
+// field for any text but the capped rationale: a value the judge repeats is
+// masked again before it is stored.
+func TestARationaleThatRepeatsAValueIsMaskedBeforeItIsStored(t *testing.T) {
+	f := newRunnerFixture(t, 4)
+	f.judge = &recordingJudge{}
+	gate := f.runner.gate
+	var err error
+	f.runner, err = NewRunner(gate, f.store, judgeFunc(func(ctx context.Context, prompt string) (string, error) {
+		return `{"score": 88, "reason": "The user (ana.k@acme-corp.io) asked about 4111 1111 1111 1111."}`, nil
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.runner.Run(t.Context(), runRequest(ModeHistory, TriggerScheduled)); err != nil {
+		t.Fatal(err)
+	}
+	for _, result := range f.store.results {
+		if strings.Contains(result.Rationale, "ana.k@acme-corp.io") || strings.Contains(result.Rationale, "4111") {
+			t.Fatalf("a stored rationale holds a value: %q", result.Rationale)
+		}
+	}
+}
+
+type judgeFunc func(context.Context, string) (string, error)
+
+func (f judgeFunc) Complete(ctx context.Context, prompt string) (string, error) {
+	return f(ctx, prompt)
+}
+
+func ptr(v float64) *float64 { return &v }
+
+func TestALiveAgentHasNoMonitoringRun(t *testing.T) {
+	f := newRunnerFixture(t, 12)
+	if _, err := f.runner.Run(t.Context(), runRequest(ModeLive, TriggerScheduled)); err == nil {
+		t.Fatal("a live agent started a monitoring run")
+	}
+	if f.store.opened != 0 {
+		t.Fatal("a live agent read a chat")
+	}
+}
