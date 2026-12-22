@@ -3,6 +3,11 @@
  * every physical style (`paddingLeft` → `paddingRight`, …), and the prefixer
  * keeps the vendor prefixes emotion's default cache adds. `app/applyStartLocale.ts` loads
  * this module only for an RTL language (`app/providers/BrandThemeProvider.tsx`).
+ *
+ * `stylis` in `package.json` is pinned to the version `@emotion/cache` runs:
+ * a prefixer from another stylis version makes `::placeholder` rules
+ * throw `Cannot read properties of undefined (reading 'push')`.
+ * `.github/dependabot.yml` keeps the nightly bump off it.
  */
 import createCache, { type EmotionCache } from '@emotion/cache';
 import rtlPlugin from '@mui/stylis-plugin-rtl';
