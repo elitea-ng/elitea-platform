@@ -18,7 +18,7 @@ import { t } from '@/shared/i18n';
 import { formatMs } from '../lib/insightsFormat';
 import { groupSteps, type CaseTrajectory, type StepNode, type TrajectoryItem } from '../lib/trajectory';
 
-const listSx: SxProps<Theme> = { margin: 0, paddingLeft: 2.5 };
+const listSx: SxProps<Theme> = { margin: 0, paddingLeft: 3 };
 const blockSx: SxProps<Theme> = { margin: 0, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' };
 
 function itemLabel(item: TrajectoryItem): string {

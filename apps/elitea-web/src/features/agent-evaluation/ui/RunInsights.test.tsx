@@ -7,6 +7,7 @@ import { configureGeneratedClient, resetGeneratedClient } from '@/shared/api/gen
 import { server } from '@/test/setup';
 
 import { renderWithEvaluationProviders } from '../__tests__/testUtils';
+import { formatCost } from '../lib/insightsFormat';
 import { RunInsights } from './RunInsights';
 
 const BASE = '/api/v2';
@@ -95,7 +96,7 @@ describe('RunInsights', () => {
     // 1.0 s against a reference p50 of 2.0 s is a 1 s drop: inside the 2 s noise band.
     expect(screen.getByTestId('run-comparison-verdict-p50')).toHaveTextContent('Within noise');
     expect(screen.getByTestId('run-comparison-cases')).toHaveTextContent('Compared on 2 of 2 cases');
-    expect(screen.getByTestId('run-comparison-rule')).toHaveTextContent('Latency changes within ±15% or 2 s count as noise');
+    expect(screen.getByTestId('run-comparison-rule')).toHaveTextContent('Latency and final-answer changes within ±15% or 2 s count as noise');
     expect(screen.queryByTestId('run-comparison-slower')).toBeNull();
     expect(previousQueries[0]?.get('before_run_id')).toBe('2');
     expect(previousQueries[0]?.get('scored_only')).toBe('true');
@@ -207,18 +208,18 @@ describe('RunInsights', () => {
     mockHistory({ previous: false });
     renderWithEvaluationProviders(<RunInsights projectId="1" dimensionNames={names} scorecard={scorecard(run('2'), [row('2', 'b', 70, 5000, true)])} />);
 
-    expect(await screen.findByTestId('run-consumption-total-billed')).toHaveTextContent('Settled: $0.30 billed');
-    expect(screen.getByTestId('run-consumption-total')).toHaveTextContent('$0.50 estimated');
-    expect(screen.getByTestId('run-efficiency-cost')).toHaveTextContent('$0.30');
+    expect(await screen.findByTestId('run-consumption-total-billed')).toHaveTextContent(`Settled: ${formatCost(0.3)} billed`);
+    expect(screen.getByTestId('run-consumption-total')).toHaveTextContent(`${formatCost(0.5)} estimated`);
+    expect(screen.getByTestId('run-efficiency-cost')).toHaveTextContent(formatCost(0.3));
     // The timed-out case has its own usage, split by agent.
     expect(screen.getByTestId('case-usage-b')).toHaveTextContent('ended at the time limit');
     expect(screen.getByTestId('case-usage-total-b')).toHaveTextContent('1,000 tokens');
     expect(screen.getByTestId('case-usage-agent-b')).toHaveTextContent('400 input, 400 output tokens');
-    expect(screen.getByTestId('case-usage-judge-b')).toHaveTextContent('Settled: $0.10 billed');
+    expect(screen.getByTestId('case-usage-judge-b')).toHaveTextContent(`Settled: ${formatCost(0.1)} billed`);
     const agents = screen.getByTestId('case-usage-agents-b');
     expect(agents).toHaveTextContent('The agent itself');
     expect(agents).toHaveTextContent('Sub-agent researcher');
-    expect(agents).toHaveTextContent('$0.05');
+    expect(agents).toHaveTextContent(formatCost(0.05));
   });
 
   it('says Settling, with no amount, while calls are not billed yet', async () => {

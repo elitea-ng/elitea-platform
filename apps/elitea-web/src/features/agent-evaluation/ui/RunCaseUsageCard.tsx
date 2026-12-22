@@ -41,13 +41,13 @@ function splitText(usage: { readonly prompt_tokens: number; readonly completion_
   });
 }
 
-function RoleUsage({ usage, role }: { readonly usage: AnalyticsEvaluationCase; readonly role: 'agent' | 'judge' }): ReactNode {
-  const figures = usage[role];
-  const cost = costOf(role === 'agent' ? usage.agent_settlement : usage.judge_settlement, figures);
+function RoleUsage({ usage, part }: { readonly usage: AnalyticsEvaluationCase; readonly part: 'agent' | 'judge' }): ReactNode {
+  const figures = usage[part];
+  const cost = costOf(part === 'agent' ? usage.agent_settlement : usage.judge_settlement, figures);
   return (
-    <Box sx={rowSx} data-testid={`case-usage-${role}-${usage.case_id}`}>
+    <Box sx={rowSx} data-testid={`case-usage-${part}-${usage.case_id}`}>
       <Typography variant="bodySmall">
-        {role === 'agent' ? t('features.agentEvaluation.insights.agent', 'Agent') : t('features.agentEvaluation.insights.judge', 'Judge')}
+        {part === 'agent' ? t('features.agentEvaluation.insights.agent', 'Agent') : t('features.agentEvaluation.insights.judge', 'Judge')}
       </Typography>
       <Typography variant="bodySmall">{tokensText(figures.total_tokens)}</Typography>
       <Typography variant="bodySmall" color="role.text">
@@ -114,15 +114,15 @@ function CaseRow({ row }: { readonly row: CaseUsageRow }): ReactNode {
       </Box>
       {usage !== undefined && (
         <>
-          <RoleUsage usage={usage} role="agent" />
+          <RoleUsage usage={usage} part="agent" />
           {agents.length > 0 && (
-            <Box component="ul" sx={{ margin: 0, paddingLeft: 2.5 }} data-testid={`case-usage-agents-${caseId}`}>
+            <Box component="ul" sx={{ margin: 0, paddingLeft: 3 }} data-testid={`case-usage-agents-${caseId}`}>
               {agents.map((agent) => (
                 <AgentRow key={`${agent.agent_depth ?? ''}/${agent.agent_name ?? ''}`} agent={agent} />
               ))}
             </Box>
           )}
-          <RoleUsage usage={usage} role="judge" />
+          <RoleUsage usage={usage} part="judge" />
         </>
       )}
     </Box>

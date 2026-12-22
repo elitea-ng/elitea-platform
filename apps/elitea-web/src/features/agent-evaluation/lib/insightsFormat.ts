@@ -58,6 +58,7 @@ function unknownCostText(reason: string | undefined): string {
       return t('features.agentEvaluation.insights.costCallsMissing', 'Unknown: the request log does not have every model call');
     case 'evaluation.cost_ledger_unavailable':
       return t('features.agentEvaluation.insights.costLedgerUnavailable', 'Unknown: the usage ledger could not be read');
+    case undefined:
     default:
       return t('features.agentEvaluation.insights.costUnknown', 'Unknown');
   }

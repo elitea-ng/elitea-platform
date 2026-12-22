@@ -191,7 +191,7 @@ describe('the run estimate', () => {
     renderForm([run('9'), run('8'), run('7')]);
     await fillForm();
     // Two cases cost 0.04 USD; the form would run three.
-    await waitFor(() => expect(screen.getByTestId('run-estimate-cost')).toHaveTextContent('Estimated $0.06'));
+    await waitFor(() => expect(screen.getByTestId('run-estimate-cost')).toHaveTextContent(`Estimated ${usd(0.06)}`));
     expect(screen.getByTestId('run-estimate-cost')).toHaveTextContent('over 2 runs');
   });
 
