@@ -1,4 +1,4 @@
-import { useState, type MouseEvent, type ReactNode } from 'react';
+import { useRef, useState, type MouseEvent, type ReactNode } from 'react';
 
 import ArrowDownwardIcon from '@mui/icons-material/ArrowDownward';
 import ArrowUpwardIcon from '@mui/icons-material/ArrowUpward';
@@ -49,13 +49,16 @@ export function MoveToFolderControl({ entityName, folders, current, onMove, onCr
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
   const [naming, setNaming] = useState(false);
   const [busy, setBusy] = useState(false);
+  // A second Enter in the same tick must not create the folder twice: `busy` updates only on the next render.
+  const submitting = useRef(false);
   const [refusal, setRefusal] = useState<string | undefined>(undefined);
   const closeNaming = (): void => {
     setNaming(false);
     setRefusal(undefined);
   };
   const submitName = (name: string): void => {
-    if (onCreate === undefined) return;
+    if (onCreate === undefined || submitting.current) return;
+    submitting.current = true;
     setBusy(true);
     void onCreate(name)
       .then((message) => {
@@ -63,6 +66,7 @@ export function MoveToFolderControl({ entityName, folders, current, onMove, onCr
         else setRefusal(message);
       })
       .finally(() => {
+        submitting.current = false;
         setBusy(false);
       });
   };

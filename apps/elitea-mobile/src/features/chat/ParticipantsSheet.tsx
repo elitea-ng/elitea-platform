@@ -233,7 +233,10 @@ function SheetBody({
     (async () => {
       const found = await fetchTeamCandidates(projectId, conversationId);
       if (found === null) throw new ParticipantError('not_available');
-      if (found.people.length === 0) return { found, outcome: null as string | null };
+      if (found.people.length === 0) {
+        const none = { added: 0, failed: 0, firstError: undefined };
+        return { found, outcome: found.complete ? null : wholeTeamOutcomeText(none, 0, false) };
+      }
       const result = await addPeopleInBatches(projectId, conversationId, found.people, (done, total) =>
         setProgress(`Adding people… ${done} of ${total}`),
       );
