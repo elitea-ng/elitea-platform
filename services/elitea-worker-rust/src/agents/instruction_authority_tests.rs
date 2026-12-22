@@ -602,3 +602,39 @@ async fn instructions_that_do_not_exist_are_answered_without_an_error() {
         );
     }
 }
+
+/// #4091: a skill that Main sends as invoked (pinned, or called as `~first`)
+/// is an active instruction of the first model request. The model does not
+/// have to load it, so no step shows it.
+#[tokio::test]
+async fn an_invoked_skill_is_in_the_first_model_request() {
+    let text = "Start each answer with FIRST-SKILL.";
+    let mut request = crate::agents::assembly_tests::ordinary_request(
+        crate::agents::request::AgentExecutionKind::Adhoc,
+    );
+    let mut first = skill(text);
+    first["name"] = json!("first");
+    request.payload.invoked_skills = vec![first];
+    let plan = InstructionPlan::admit(&request).unwrap();
+    let sessions = Arc::new(InMemorySessionService::new());
+    sessions
+        .create(CreateRequest {
+            app_name: "test".to_owned(),
+            user_id: "user".to_owned(),
+            session_id: Some("session".to_owned()),
+            state: std::collections::HashMap::default(),
+        })
+        .await
+        .unwrap();
+    let model = Arc::new(RecordingModel {
+        requests: Mutex::new(Vec::new()),
+        load: false,
+        load_context: false,
+        pause: false,
+    });
+    run(&plan, sessions, model.clone()).await;
+    let requests = model.requests.lock().unwrap();
+    let seen = serde_json::to_string(&requests[0].contents).unwrap();
+    assert!(seen.contains("<active_instruction id="), "{seen}");
+    assert_eq!(seen.matches(text).count(), 1, "{seen}");
+}
