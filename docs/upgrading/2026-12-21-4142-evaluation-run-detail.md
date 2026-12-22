@@ -32,5 +32,25 @@ outputs: there is one setting for both. Runs that ended before the upgrade do no
 get inputs. The permission to read the run evidence is needed to see them, as for
 the outputs.
 
+**Model step times read longer: do not compare them across the upgrade.** The
+worker now starts a model step when it sends the request. Until now it started
+at the first part of the answer, so the wait for the first token was missing,
+and an answer that arrived in one piece read 0 ms. The models are not slower.
+Update a query, dashboard or alert that uses these times:
+
+- `started_at` of `model_call` steps in the run evidence API and in the audit
+  export to your SIEM, and `duration_ms` of these steps in an evaluation
+  trajectory;
+- the start of a model step in the chat trace: "Thought for ..." in the web app
+  and the step times in the web and mobile apps and in the run history.
+
+The time of a run, a tool call and an evaluation case, the time limits, the
+Analytics page and the metrics and request log of the LLM gateway do not change.
+Neither do the steps of local desktop turns, which already started at the request.
+Stored steps keep their old times. `evidence.final_answer_ms` is new in this
+release, so an evaluation run from before it has none and is not compared on it.
+The change comes with the worker: during a rolling upgrade, old workers still
+write the old times.
+
 The billed cost reads the request log and the usage ledger of the LLM gateway. A
 run whose request log rows are gone has no figures, as before.

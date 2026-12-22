@@ -4545,6 +4545,42 @@ fn a_sub_agents_steps_name_the_delegation_step_that_started_it() {
     assert_eq!(child.2["parent_tool_call_id"], delegation.2["tool_call_id"]);
 }
 
+/// The id ADK gives the events of a model request sent at `sent`.
+fn request_sent_id(sent: chrono::DateTime<Utc>) -> String {
+    let nanos = sent.timestamp_nanos_opt().expect("fixture nanoseconds");
+    format!("invocation-1_llm_{nanos}")
+}
+
+#[test]
+fn a_model_turn_starts_when_its_request_is_sent() {
+    let started = |id: &str| {
+        let recorder = crate::protocol::run_steps::RunStepRecorder::new("execution-1");
+        let mut projector =
+            AgentEventProjector::new(AgentEventProjectionContext::fixture(json!({})))
+                .expect("projector");
+        projector.attach_run_steps(std::sync::Arc::clone(&recorder));
+        projector.start(timestamp(0)).expect("start");
+        let answer = vec![Part::Text {
+            text: "Olivia".to_owned(),
+        }];
+        projector
+            .project(&event(id, 9, false, true, answer))
+            .expect("projected answer");
+        recorder.next_batch()[0].started_at_unix_ms
+    };
+    let millis = |second| timestamp(second).timestamp_millis();
+    assert_eq!(started(&request_sent_id(timestamp(7))), millis(7));
+    // No request, not a time, or a clock that was set back.
+    for id in [
+        "replayed-answer".to_owned(),
+        "invocation-1_llm_soon".to_owned(),
+        "invocation-1_llm_0".to_owned(),
+        request_sent_id(timestamp(11)),
+    ] {
+        assert_eq!(started(&id), millis(9), "{id}");
+    }
+}
+
 /// The events of a run whose agent calls a sub-agent that calls another one.
 fn nested_run_events() -> Vec<Event> {
     let answer = |text: &str| {
@@ -4609,8 +4645,14 @@ fn nested_run_events() -> Vec<Event> {
             "elitea_agent_17_v_9",
             "root-call-1",
         ),
-        event("root-answer", 7, true, false, answer("Olivia ")),
-        event("root-answer", 9, false, true, answer("Olivia Lovelace")),
+        // Sent at second 7, and answered in one piece at second 9.
+        event(
+            &request_sent_id(timestamp(7)),
+            9,
+            false,
+            true,
+            answer("Olivia Lovelace"),
+        ),
     ]
 }
 

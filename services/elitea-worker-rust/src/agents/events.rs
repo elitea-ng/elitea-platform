@@ -3376,9 +3376,11 @@ impl AgentEventProjector {
         if starts_turn && !self.active_tools.is_empty() && !member_start {
             return Err(AgentEventProjectionError::invalid_state());
         }
+        let turn_started_at = run_steps::model_turn_started_at(event)
+            .to_rfc3339_opts(SecondsFormat::AutoSi, false);
         let (event_id, timestamp_start, previous_content, previous_thinking) = match &self.state {
             ProjectionState::Started | ProjectionState::Complete(_) => {
-                (event.id.as_str(), timestamp.as_str(), "", "")
+                (event.id.as_str(), turn_started_at.as_str(), "", "")
             }
             ProjectionState::Active(turn) => {
                 if turn.event_id != event.id {
@@ -3427,7 +3429,7 @@ impl AgentEventProjector {
 
         let mut batch = ProjectedAgentEventBatch::new();
         if starts_turn {
-            batch.push(self.model_start_event(event, &timestamp)?)?;
+            batch.push(self.model_start_event(event, &next_timestamp_start)?)?;
         }
 
         self.push_model_chunks(&mut batch, event, content_delta, thinking_delta)?;
