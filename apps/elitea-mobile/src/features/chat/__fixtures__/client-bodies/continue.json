@@ -170,7 +170,8 @@
       "mcp_tokens": {},
       "ignored_mcp_servers": [],
       "user_declined_mcp_servers": [
-        "https://mcp.example.test/mcp"
+        "https://mcp.example.test/mcp",
+        "https://other.example.test/mcp"
       ],
       "hitl_resume": true,
       "hitl_decisions": [

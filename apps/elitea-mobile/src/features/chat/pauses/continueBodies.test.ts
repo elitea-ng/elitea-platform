@@ -190,7 +190,18 @@ describe('authorization and output limit', () => {
 
   it('a sign-in without a server address is answered in the web app', () => {
     if (auth?.kind !== 'auth') throw new Error('expected an auth pause');
-    expect(reason(() => buildAuthSkipBody(target, [{ ...auth.requests[0], serverUrl: null }]))).toBe('interrupt');
+    const [known] = auth.requests;
+    const nameless = { ...known, requestId: 'auth-2', serverUrl: null };
+    expect(reason(() => buildAuthSkipBody(target, [nameless]))).toBe('interrupt');
+    // The worker takes all of the requests or none, so one without an address stops the skip.
+    expect(reason(() => buildAuthSkipBody(target, [known, nameless]))).toBe('interrupt');
+  });
+
+  it('names a server once when two toolkits use it', () => {
+    if (auth?.kind !== 'auth') throw new Error('expected an auth pause');
+    const [known] = auth.requests;
+    const body = buildAuthSkipBody(target, [known, { ...known, requestId: 'auth-2' }]);
+    expect(body.user_declined_mcp_servers).toEqual(['https://mcp.example.test/mcp']);
   });
 
   it('Continue after the output limit names the paused answer', () => {
@@ -224,7 +235,7 @@ describe('the bodies that Main accepts', () => {
     root_approve: decide({ interrupt: root, action: 'approve' }),
     root_edit: decide({ interrupt: root, action: 'edit', value: 'A better answer.' }),
     sign_in_skip: { contract: AUTHORIZATION_CONTRACT, body: buildAuthSkipBody(real, [signIn]) },
-    sign_in_skip_several: { contract: AUTHORIZATION_CONTRACT, body: buildAuthSkipBody(real, [signIn, { ...signIn, requestId: 'auth-2', toolCallId: 'call-2' }]) },
+    sign_in_skip_several: { contract: AUTHORIZATION_CONTRACT, body: buildAuthSkipBody(real, [signIn, { ...signIn, requestId: 'auth-2', toolCallId: 'call-2', serverUrl: 'https://other.example.test/mcp' }]) },
     output_limit: { contract: OUTPUT_LIMIT_CONTRACT, body: buildOutputLimitBody(real) },
   };
 
