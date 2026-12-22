@@ -175,6 +175,7 @@ export type { PlaybackChatBoxHandle, PlaybackChatBoxProps, PlaybackChatMessage }
 // ---------------------------------------------------------------------------
 export { Canvas, extraCodeFromBlock } from './ui/canvas/Canvas';
 export type { CanvasProps, CodeBlockInfo, CanvasEditPayload } from './ui/canvas/Canvas';
+export type { BuilderEntity, BuilderEntityOpener } from './lib/builderResult';
 export { CanvasEditor } from './ui/canvas/CanvasEditor';
 export type { CanvasEditorHandle, CanvasEditorProps } from './ui/canvas/CanvasEditor';
 export { CanvasEditHeader } from './ui/canvas/CanvasEditHeader';

@@ -5365,5 +5365,10 @@
   "entities.runHistory.table.status": "الحالة",
   "entities.runHistory.table.version": "الإصدار",
   "features.agentLifecycle.menu.runHistory": "سجل التشغيل",
-  "pages.pipelines.runHistory.title": "سجل التشغيل"
+  "pages.pipelines.runHistory.title": "سجل التشغيل",
+  "credentials.list.loadMoreFailed": "تعذر تحميل بيانات الاعتماد التالية. اختر «تحميل المزيد» للمحاولة مرة أخرى.",
+  "skills.form.exportNameSame": "اسم التصدير: {{exportName}}",
+  "skills.form.exportNameDiffers": "اسم التصدير: {{exportName}}. يُحفظ الاسم الذي كتبته مع التصدير.",
+  "skills.form.nameNoExport": "يحتاج اسم التصدير إلى حرف واحد على الأقل من A-Z أو رقم، ولا تُحتسب الكلمتان «claude» و«anthropic». أضف واحدًا إلى الاسم.",
+  "features.chatMessages.stepCategory.skillApplied": "تم تطبيق المهارة:"
 }

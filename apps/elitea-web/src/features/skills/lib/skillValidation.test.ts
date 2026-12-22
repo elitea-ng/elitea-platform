@@ -57,4 +57,12 @@ describe('skill validation', () => {
     expect(publishShortfall('😀'.repeat(50), 50)).toBeUndefined();
     expect(validateSkill({ name: 'Reviewer', description: 'Reviews code.', instructions: 'Be careful.', tags: [] })).toEqual({});
   });
+
+  // #4373: a free display name saves, and only one no export name can be made from is refused.
+  it('accepts a display name that is not a spec name and refuses one without an export name', () => {
+    const base = { description: 'Description', instructions: 'Do it', tags: [] };
+    expect(validateSkill({ ...base, name: 'QA5 Bad_Name!' })).toEqual({});
+    expect(validateSkill({ ...base, name: 'Мій скіл' }).name).toMatch(/export name needs at least one letter A-Z or digit/);
+    expect(isSkillValid({ ...base, name: 'Мій скіл' }, 'Мій скіл')).toBe(true);
+  });
 });

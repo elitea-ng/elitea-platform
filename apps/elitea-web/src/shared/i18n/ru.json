@@ -5365,5 +5365,10 @@
   "entities.runHistory.table.status": "Статус",
   "entities.runHistory.table.version": "Версия",
   "features.agentLifecycle.menu.runHistory": "История запусков",
-  "pages.pipelines.runHistory.title": "История запусков"
+  "pages.pipelines.runHistory.title": "История запусков",
+  "credentials.list.loadMoreFailed": "Не удалось загрузить следующие учётные данные. Выберите «Загрузить ещё», чтобы повторить попытку.",
+  "skills.form.exportNameSame": "Имя экспорта: {{exportName}}",
+  "skills.form.exportNameDiffers": "Имя экспорта: {{exportName}}. Введённое имя сохраняется вместе с экспортом.",
+  "skills.form.nameNoExport": "Для имени экспорта нужна хотя бы одна буква A-Z или цифра; слова «claude» и «anthropic» не учитываются. Добавьте букву или цифру в название.",
+  "features.chatMessages.stepCategory.skillApplied": "Применён навык:"
 }

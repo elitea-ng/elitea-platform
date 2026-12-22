@@ -5365,5 +5365,10 @@
   "entities.runHistory.table.status": "Status",
   "entities.runHistory.table.version": "Wersja",
   "features.agentLifecycle.menu.runHistory": "Historia uruchomień",
-  "pages.pipelines.runHistory.title": "Historia uruchomień"
+  "pages.pipelines.runHistory.title": "Historia uruchomień",
+  "credentials.list.loadMoreFailed": "Nie udało się wczytać kolejnych poświadczeń. Wybierz „Wczytaj więcej”, aby spróbować ponownie.",
+  "skills.form.exportNameSame": "Nazwa eksportu: {{exportName}}",
+  "skills.form.exportNameDiffers": "Nazwa eksportu: {{exportName}}. Wpisana nazwa jest zachowywana w eksporcie.",
+  "skills.form.nameNoExport": "Nazwa eksportu wymaga co najmniej jednej litery A-Z lub cyfry; słowa „claude” i „anthropic” się nie liczą. Dodaj ją do nazwy.",
+  "features.chatMessages.stepCategory.skillApplied": "Zastosowana umiejętność:"
 }

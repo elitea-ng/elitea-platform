@@ -5365,5 +5365,10 @@
   "entities.runHistory.table.status": "Statut",
   "entities.runHistory.table.version": "Version",
   "features.agentLifecycle.menu.runHistory": "Historique des exécutions",
-  "pages.pipelines.runHistory.title": "Historique des exécutions"
+  "pages.pipelines.runHistory.title": "Historique des exécutions",
+  "credentials.list.loadMoreFailed": "Les identifiants suivants n’ont pas pu être chargés. Sélectionnez « Charger plus » pour réessayer.",
+  "skills.form.exportNameSame": "Nom d’exportation : {{exportName}}",
+  "skills.form.exportNameDiffers": "Nom d’exportation : {{exportName}}. Le nom saisi est conservé avec l’export.",
+  "skills.form.nameNoExport": "Un nom d’exportation exige au moins une lettre A-Z ou un chiffre ; les mots « claude » et « anthropic » ne comptent pas. Ajoutez-en un au nom.",
+  "features.chatMessages.stepCategory.skillApplied": "Skill appliqué :"
 }

@@ -5365,5 +5365,10 @@
   "entities.runHistory.table.status": "Status",
   "entities.runHistory.table.version": "Versão",
   "features.agentLifecycle.menu.runHistory": "Histórico de execuções",
-  "pages.pipelines.runHistory.title": "Histórico de execuções"
+  "pages.pipelines.runHistory.title": "Histórico de execuções",
+  "credentials.list.loadMoreFailed": "Não foi possível carregar as próximas credenciais. Selecione “Carregar mais” para tentar de novo.",
+  "skills.form.exportNameSame": "Nome da exportação: {{exportName}}",
+  "skills.form.exportNameDiffers": "Nome da exportação: {{exportName}}. O nome que você digitou é mantido na exportação.",
+  "skills.form.nameNoExport": "Um nome de exportação precisa de pelo menos uma letra A-Z ou um dígito; as palavras “claude” e “anthropic” não contam. Adicione um ao nome.",
+  "features.chatMessages.stepCategory.skillApplied": "Skill aplicada:"
 }

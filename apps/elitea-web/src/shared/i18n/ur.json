@@ -5365,5 +5365,10 @@
   "entities.runHistory.table.status": "اسٹیٹس",
   "entities.runHistory.table.version": "ورژن",
   "features.agentLifecycle.menu.runHistory": "رن ہسٹری",
-  "pages.pipelines.runHistory.title": "رن ہسٹری"
+  "pages.pipelines.runHistory.title": "رن ہسٹری",
+  "credentials.list.loadMoreFailed": "اگلی اسناد لوڈ نہیں ہو سکیں۔ دوبارہ کوشش کے لیے «مزید لوڈ کریں» منتخب کریں۔",
+  "skills.form.exportNameSame": "ایکسپورٹ کا نام: {{exportName}}",
+  "skills.form.exportNameDiffers": "ایکسپورٹ کا نام: {{exportName}}。 آپ کا لکھا ہوا نام ایکسپورٹ کے ساتھ محفوظ رہتا ہے۔",
+  "skills.form.nameNoExport": "ایکسپورٹ کے نام میں کم از کم ایک حرف A-Z یا ایک ہندسہ ہونا ضروری ہے؛ الفاظ «claude» اور «anthropic» شمار نہیں ہوتے۔ نام میں ایک شامل کریں۔",
+  "features.chatMessages.stepCategory.skillApplied": "مہارت لاگو ہوئی:"
 }

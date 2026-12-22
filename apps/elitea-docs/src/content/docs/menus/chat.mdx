@@ -191,7 +191,7 @@ Under each reply is one row of actions: **Copy** (a **Copied** notice confirms i
 
 An agent with **Require citations** shows a line under its reply: **N of M sources cited** and, when some statements have no citation, **K statements without a citation**. Click the second part to see those statements. There is no line when the agent saw no tool result. The line is not a confidence score: a cited source does not prove the statement. See [Grounding indicators](/admin/enterprise-controls/content-controls#grounding-indicators).
 
-The steps of a reply fold into one **Worked for …** line above it; click it to see them. Its time stops when the model finishes, so it no longer runs on while the answer is already on screen. If the model thought before answering, each **Thought for …** step names the model, by the name the model catalogue gives it (or its ID when the catalogue has no name for it).
+The steps of a reply fold into one **Worked for …** line above it; click it to see them. A skill that was pinned to the chat or written as `~name` in the message, and that the run applied, shows as a **Skill applied:** step with its name at the top of the steps, once per skill, after the run ends and again after a reload. A skill the model loaded itself has its own **Skill used by the model** step and is not listed twice. Its time stops when the model finishes, so it no longer runs on while the answer is already on screen. If the model thought before answering, each **Thought for …** step names the model, by the name the model catalogue gives it (or its ID when the catalogue has no name for it).
 
 Error messages show at the top centre of the page, clear of the message box and its buttons.
 

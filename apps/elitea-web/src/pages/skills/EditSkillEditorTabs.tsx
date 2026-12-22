@@ -80,6 +80,7 @@ export function EditSkillEditorTabs({
                 disabled={saving}
                 showErrors={showErrors}
                 icon={iconControl}
+                savedName={skill.name}
                 aiEditSlot={
                   <SkillAiEditButton projectId={projectId} value={value} onChange={onChange} disabled={versionReadOnly} />
                 }

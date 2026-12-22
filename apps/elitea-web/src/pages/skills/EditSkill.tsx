@@ -155,7 +155,7 @@ export function EditSkill(): ReactNode {
 
   const save = (): void => {
     setShowErrors(true);
-    if (!isSkillValid(value) || !params.skillId) return;
+    if (!isSkillValid(value, initialValue.name) || !params.skillId) return;
     void mutations.update
       .mutateAsync({
         skillId: params.skillId,

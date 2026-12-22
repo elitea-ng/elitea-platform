@@ -5365,5 +5365,10 @@
   "entities.runHistory.table.status": "Status",
   "entities.runHistory.table.version": "Versie",
   "features.agentLifecycle.menu.runHistory": "Uitvoeringsgeschiedenis",
-  "pages.pipelines.runHistory.title": "Uitvoeringsgeschiedenis"
+  "pages.pipelines.runHistory.title": "Uitvoeringsgeschiedenis",
+  "credentials.list.loadMoreFailed": "De volgende credentials konden niet worden geladen. Selecteer ‘Meer laden’ om het opnieuw te proberen.",
+  "skills.form.exportNameSame": "Exportnaam: {{exportName}}",
+  "skills.form.exportNameDiffers": "Exportnaam: {{exportName}}. De naam die u hebt getypt wordt bij de export bewaard.",
+  "skills.form.nameNoExport": "Een exportnaam heeft minstens één letter A-Z of cijfer nodig; de woorden ‘claude’ en ‘anthropic’ tellen niet mee. Voeg er een toe aan de naam.",
+  "features.chatMessages.stepCategory.skillApplied": "Skill toegepast:"
 }

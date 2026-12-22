@@ -5365,5 +5365,10 @@
   "entities.runHistory.table.status": "סטטוס",
   "entities.runHistory.table.version": "גרסה",
   "features.agentLifecycle.menu.runHistory": "היסטוריית הרצות",
-  "pages.pipelines.runHistory.title": "היסטוריית הרצות"
+  "pages.pipelines.runHistory.title": "היסטוריית הרצות",
+  "credentials.list.loadMoreFailed": "לא ניתן היה לטעון את פרטי הגישה הבאים. בחרו ב״טעינת עוד״ כדי לנסות שוב.",
+  "skills.form.exportNameSame": "שם הייצוא: {{exportName}}",
+  "skills.form.exportNameDiffers": "שם הייצוא: {{exportName}}. השם שהקלדתם נשמר יחד עם הייצוא.",
+  "skills.form.nameNoExport": "שם ייצוא דורש לפחות אות אחת A-Z או ספרה אחת; המילים «claude» ו«anthropic» אינן נספרות. הוסיפו אחת לשם.",
+  "features.chatMessages.stepCategory.skillApplied": "מיומנות הופעלה:"
 }

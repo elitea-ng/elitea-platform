@@ -5365,5 +5365,10 @@
   "entities.runHistory.table.status": "Status",
   "entities.runHistory.table.version": "Version",
   "features.agentLifecycle.menu.runHistory": "Ausführungsverlauf",
-  "pages.pipelines.runHistory.title": "Ausführungsverlauf"
+  "pages.pipelines.runHistory.title": "Ausführungsverlauf",
+  "credentials.list.loadMoreFailed": "Die nächsten Zugangsdaten konnten nicht geladen werden. Wählen Sie „Mehr laden“, um es erneut zu versuchen.",
+  "skills.form.exportNameSame": "Exportname: {{exportName}}",
+  "skills.form.exportNameDiffers": "Exportname: {{exportName}}. Der eingegebene Name wird mit dem Export gespeichert.",
+  "skills.form.nameNoExport": "Ein Exportname braucht mindestens einen Buchstaben A-Z oder eine Ziffer; die Wörter „claude“ und „anthropic“ zählen nicht. Ergänzen Sie den Namen entsprechend.",
+  "features.chatMessages.stepCategory.skillApplied": "Skill angewendet:"
 }

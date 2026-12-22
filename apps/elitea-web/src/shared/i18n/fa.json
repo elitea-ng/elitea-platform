@@ -5365,5 +5365,10 @@
   "entities.runHistory.table.status": "وضعیت",
   "entities.runHistory.table.version": "نسخه",
   "features.agentLifecycle.menu.runHistory": "تاریخچه اجرا",
-  "pages.pipelines.runHistory.title": "تاریخچه اجرا"
+  "pages.pipelines.runHistory.title": "تاریخچه اجرا",
+  "credentials.list.loadMoreFailed": "اعتبارنامه‌های بعدی بارگذاری نشدند. برای تلاش دوباره «بارگذاری بیشتر» را انتخاب کنید.",
+  "skills.form.exportNameSame": "نام برون‌بری: {{exportName}}",
+  "skills.form.exportNameDiffers": "نام برون‌بری: {{exportName}}. نامی که نوشتید همراه برون‌بری نگه داشته می‌شود.",
+  "skills.form.nameNoExport": "نام برون‌بری دست‌کم به یک حرف A-Z یا یک رقم نیاز دارد و واژه‌های «claude» و «anthropic» به حساب نمی‌آیند. یکی را به نام اضافه کنید.",
+  "features.chatMessages.stepCategory.skillApplied": "مهارت اعمال شد:"
 }

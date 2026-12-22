@@ -200,6 +200,58 @@ describe('CredentialsList', () => {
     await waitFor(() => expect(offsets).toContain('20'));
   });
 
+  // #3778: "Load more" used to swap the shown page for the next one.
+  it('"Load more" adds the next page under the cards already shown, own and shared', async () => {
+    configureGeneratedClient({ baseUrl: BASE });
+    const shared: string[] = [];
+    server.use(
+      http.get(`${BASE}/configurations/configurations/7`, ({ request }) => {
+        const params = new URL(request.url).searchParams;
+        const offset = Number(params.get('offset'));
+        shared.push(params.get('shared_offset') ?? '');
+        return HttpResponse.json({
+          items: [{ uid: `own-${offset}`, type: 'openai', elitea_title: `Own ${offset}` }],
+          total: 40,
+          limit: 20,
+          offset,
+          shared: { items: [{ uid: `sh-${offset}`, type: 'azure', elitea_title: `Shared ${offset}`, shared: true }], total: 40 },
+        });
+      }),
+    );
+    server.use(http.post(`${BASE}/configurations/check_connections/7`, () => HttpResponse.json([])));
+    renderList(<CredentialsList projectId="7" onSelectCredential={vi.fn()} onCreateNew={vi.fn()} />);
+    expect(await screen.findByText('Own 0')).toBeInTheDocument();
+    fireEvent.click(await screen.findByRole('button', { name: 'Load more' }));
+    expect(await screen.findByText('Own 20')).toBeInTheDocument();
+    expect(screen.getByText('Own 0')).toBeInTheDocument();
+    expect(screen.getByText('Shared 0')).toBeInTheDocument();
+    expect(screen.getByText('Shared 20')).toBeInTheDocument();
+    expect(shared).toEqual(['0', '20']);
+    expect(screen.queryByRole('button', { name: 'Load more' })).toBeNull();
+  });
+
+  it('keeps the loaded cards when a later page fails, and retries that page', async () => {
+    configureGeneratedClient({ baseUrl: BASE });
+    let failNext = true;
+    server.use(
+      http.get(`${BASE}/configurations/configurations/7`, ({ request }) => {
+        const offset = Number(new URL(request.url).searchParams.get('offset'));
+        if (offset === 20 && failNext) return HttpResponse.json({ error: 'boom' }, { status: 500 });
+        return HttpResponse.json({ items: [{ uid: `own-${offset}`, type: 'openai', elitea_title: `Own ${offset}` }], total: 40, limit: 20, offset });
+      }),
+    );
+    server.use(http.post(`${BASE}/configurations/check_connections/7`, () => HttpResponse.json([])));
+    renderList(<CredentialsList projectId="7" onSelectCredential={vi.fn()} onCreateNew={vi.fn()} />);
+    await screen.findByText('Own 0');
+    fireEvent.click(await screen.findByRole('button', { name: 'Load more' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('could not be loaded');
+    expect(screen.getByText('Own 0')).toBeInTheDocument();
+    failNext = false;
+    fireEvent.click(screen.getByRole('button', { name: 'Load more' }));
+    expect(await screen.findByText('Own 20')).toBeInTheDocument();
+    expect(screen.getByText('Own 0')).toBeInTheDocument();
+  });
+
   it('toggling a type filter re-fetches with the type param and resets to page 0', async () => {
     configureGeneratedClient({ baseUrl: BASE });
     const urls: string[] = [];

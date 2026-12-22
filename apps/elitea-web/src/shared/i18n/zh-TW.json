@@ -5365,5 +5365,10 @@
   "entities.runHistory.table.status": "狀態",
   "entities.runHistory.table.version": "版本",
   "features.agentLifecycle.menu.runHistory": "執行歷程",
-  "pages.pipelines.runHistory.title": "執行歷程"
+  "pages.pipelines.runHistory.title": "執行歷程",
+  "credentials.list.loadMoreFailed": "無法載入後續憑證。選擇「載入更多」重試。",
+  "skills.form.exportNameSame": "匯出名稱：{{exportName}}",
+  "skills.form.exportNameDiffers": "匯出名稱：{{exportName}}。你輸入的名稱會隨匯出一併保留。",
+  "skills.form.nameNoExport": "匯出名稱至少需要一個字母 A-Z 或數字，「claude」和「anthropic」這兩個詞不計入。請在名稱中加入。",
+  "features.chatMessages.stepCategory.skillApplied": "已套用技能："
 }
