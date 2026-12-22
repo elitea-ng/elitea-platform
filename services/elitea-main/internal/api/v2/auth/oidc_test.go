@@ -459,7 +459,7 @@ func TestTheNonceMustMatchTheLoginInThisBrowser(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			request := httptest.NewRequest(http.MethodGet, "/auth/oidc/callback", nil)
 			if testCase.cookie != "" {
-				request.AddCookie(&http.Cookie{Name: oidcNonceCookie, Value: testCase.cookie})
+				request.AddCookie(&http.Cookie{Name: oidcAttemptCookie(oidcNonceCookie, ""), Value: testCase.cookie})
 			}
 			if got := handler.consumeNonce(httptest.NewRecorder(), request, testCase.tokenNonce); got != testCase.want {
 				t.Fatalf("consumeNonce = %v, want %v", got, testCase.want)
@@ -473,13 +473,13 @@ func TestTheNonceMustMatchTheLoginInThisBrowser(t *testing.T) {
 func TestTheNonceCookieIsClearedOnEveryCallback(t *testing.T) {
 	handler := &OIDCHandler{}
 	request := httptest.NewRequest(http.MethodGet, "/auth/oidc/callback", nil)
-	request.AddCookie(&http.Cookie{Name: oidcNonceCookie, Value: "n-1"})
+	request.AddCookie(&http.Cookie{Name: oidcAttemptCookie(oidcNonceCookie, ""), Value: "n-1"})
 	recorder := httptest.NewRecorder()
 
 	handler.consumeNonce(recorder, request, "n-1")
 
 	for _, cookie := range recorder.Result().Cookies() {
-		if cookie.Name == oidcNonceCookie {
+		if cookie.Name == oidcAttemptCookie(oidcNonceCookie, "") {
 			if cookie.MaxAge >= 0 {
 				t.Fatalf("the nonce cookie survives the callback: MaxAge = %d", cookie.MaxAge)
 			}
@@ -545,7 +545,7 @@ func TestAnOIDCSignInStartedWithALimitSendsMaxAge(t *testing.T) {
 	// The limit is bound to the SIGNED state, which the callback reads back.
 	var stateCookie string
 	for _, cookie := range login.Result().Cookies() {
-		if cookie.Name == oidcStateCookie {
+		if strings.HasPrefix(cookie.Name, oidcStateCookie+"_") {
 			stateCookie = cookie.Value
 		}
 	}
@@ -589,6 +589,14 @@ func TestAnOIDCCallbackWithAnOldOrAbsentAuthTimeIsRefused(t *testing.T) {
 					recorder.Header().Get("Location"), SignInErrorURL("/admin"), recorder.Body.String())
 			}
 			cleared := map[string]bool{}
+			clearedBase := func(base string) bool {
+				for name := range cleared {
+					if strings.HasPrefix(name, base+"_") {
+						return true
+					}
+				}
+				return false
+			}
 			for _, cookie := range recorder.Result().Cookies() {
 				if cookie.Name == browsersession.CookieName && cookie.MaxAge >= 0 {
 					t.Fatalf("a refused callback set a session cookie: %+v", cookie)
@@ -598,7 +606,7 @@ func TestAnOIDCCallbackWithAnOldOrAbsentAuthTimeIsRefused(t *testing.T) {
 				}
 			}
 			for _, name := range []string{oidcStateCookie, oidcNonceCookie, oidcPKCECookie} {
-				if !cleared[name] {
+				if !clearedBase(name) {
 					t.Fatalf("the refused callback left the %s cookie set", name)
 				}
 			}

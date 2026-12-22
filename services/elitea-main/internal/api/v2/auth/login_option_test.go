@@ -197,7 +197,7 @@ func TestAnIdentityProviderErrorReturnsToTheSignInPage(t *testing.T) {
 	state := "nonce-1|/app/chat"
 	request := httptest.NewRequest(http.MethodGet,
 		"/auth/oidc/callback?error=access_denied&state="+url.QueryEscape(state), nil)
-	request.AddCookie(&http.Cookie{Name: oidcStateCookie, Value: signBrowserValue(handler.secretKey, state)})
+	request.AddCookie(&http.Cookie{Name: oidcAttemptCookie(oidcStateCookie, state), Value: signBrowserValue(handler.secretKey, state)})
 	recorder := httptest.NewRecorder()
 
 	handler.Callback(recorder, request)

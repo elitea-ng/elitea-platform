@@ -150,6 +150,17 @@ Configure identity providers under **People and access › Identity providers** 
 - **An OIDC-only install now gets the configuration plane.** Before, only a Form authentication document (`ELITEA_AUTH_CONFIG_FILE`) composed the principal validator the configuration write path needs; now `env.OIDC_ISSUER_URL` alone composes it too, as long as `ELITEA_AI_PROJECT_ID` is set. A deployment with no authentication at all is still refused, in both the chart and the binary.
 - **SCIM** provisions accounts and groups at `/api/v2/scim/v2`. It authenticates with a dedicated SCIM client credential (a bearer secret, or OAuth2 client credentials at `/api/v2/scim/oauth/token`), not with a personal access token. Create the client and bind groups to project roles in the console (see [Authentication](/admin/authentication#connect-an-identity-provider-with-scim)). `ELITEA_SCIM_ACCESS_TOKEN_TTL` sets the access token lifetime (default `1h`).
 
+### "Sign-in could not continue" at the callback
+
+The page means the browser sent no sign-in cookie to `/auth/oidc/callback`. Each sign-in attempt keeps three short-lived cookies (state, nonce and PKCE verifier) for five minutes. They are `HttpOnly`, `SameSite=Lax`, `Path=/`, `Secure` unless `COOKIE_SECURE` is `false`, and bound to the host that started the sign-in. The attempt's cookie names end in a digest of its state, so sign-ins started in parallel (two tabs, a retry, the sign-in popup) do not replace each other. If a deployment still shows the page, check, in this order:
+
+1. **The address people open equals the address in `OIDC_REDIRECT_URI`.** The cookie belongs to the host that started the sign-in. `global.publicUrl` fills the redirect address; a deployment whose users reach it through another host name (an alias, a second ingress host, `www.`, a different port) loses the cookie at the callback. Fix `global.publicUrl`, or register one canonical host and redirect the others to it at the edge. The redirect address must also be registered, character for character, at the identity provider.
+2. **The edge forwards the original scheme.** The cookie is `Secure`. A proxy that terminates TLS and talks plain HTTP to elitea-main must still send `X-Forwarded-Proto: https`, and must not be asked to strip or rewrite `Set-Cookie` headers. Do not set `COOKIE_SECURE=false` on a public HTTPS deployment.
+3. **No layer in front caches or rewrites `/auth/oidc/login`.** A CDN or edge cache that serves a stored answer for the login address drops the `Set-Cookie` of the attempt. These responses carry no cache headers that allow storage; the edge must not add any.
+4. **The cookie size.** A proxy that limits the request header size below what the browser sends (many cookies of other applications on the same parent domain) drops the request. Raise the limit.
+
+The server logs `OIDC: the callback carried no state cookie` with the host the callback arrived on. Compare it with the host in `OIDC_REDIRECT_URI`.
+
 ## The first global administrator
 
 A fresh database seeds only `dev@elitea.ai`. On a single-sign-on deployment, this account has no password. Set `identity.initial_global_admins` or the equivalent environment variable before you rely on the admin console.
