@@ -3376,11 +3376,9 @@ impl AgentEventProjector {
         if starts_turn && !self.active_tools.is_empty() && !member_start {
             return Err(AgentEventProjectionError::invalid_state());
         }
-        let turn_started_at = run_steps::model_turn_started_at(event)
-            .to_rfc3339_opts(SecondsFormat::AutoSi, false);
         let (event_id, timestamp_start, previous_content, previous_thinking) = match &self.state {
             ProjectionState::Started | ProjectionState::Complete(_) => {
-                (event.id.as_str(), turn_started_at.as_str(), "", "")
+                (event.id.as_str(), run_steps::model_turn_started_at(event), "", "")
             }
             ProjectionState::Active(turn) => {
                 if turn.event_id != event.id {
@@ -3388,7 +3386,7 @@ impl AgentEventProjector {
                 }
                 (
                     turn.event_id.as_str(),
-                    turn.timestamp_start.as_str(),
+                    turn.timestamp_start.clone(),
                     turn.content.as_str(),
                     turn.thinking.as_str(),
                 )
@@ -3425,11 +3423,10 @@ impl AgentEventProjector {
             merge_stream_value(previous_content, model_content, aggregate)?;
         let (next_thinking, thinking_delta) =
             merge_stream_value(previous_thinking, model_thinking, aggregate)?;
-        let next_timestamp_start = timestamp_start.to_owned();
 
         let mut batch = ProjectedAgentEventBatch::new();
         if starts_turn {
-            batch.push(self.model_start_event(event, &next_timestamp_start)?)?;
+            batch.push(self.model_start_event(event, &timestamp_start)?)?;
         }
 
         self.push_model_chunks(&mut batch, event, content_delta, thinking_delta)?;
@@ -3441,7 +3438,7 @@ impl AgentEventProjector {
                 "type": "ChatGeneration",
                 "text": next_content,
                 "thinking": next_thinking,
-                "timestamp_start": next_timestamp_start,
+                "timestamp_start": timestamp_start,
                 "timestamp_finish": timestamp,
                 "message": {"response_metadata": {
                     "model_name": self.context.model_name,
@@ -3452,7 +3449,7 @@ impl AgentEventProjector {
             self.project_model_steps(&mut batch, event, &step)?;
             self.record_model_step(&run_steps::ClosedModelTurn {
                 event,
-                timestamp_start: &next_timestamp_start,
+                timestamp_start: &timestamp_start,
                 timestamp_finish: &timestamp,
                 content: &next_content,
                 output_limited,
@@ -3472,7 +3469,7 @@ impl AgentEventProjector {
         } else {
             self.state = ProjectionState::Active(ActiveModelTurn {
                 event_id: event.id.clone(),
-                timestamp_start: next_timestamp_start,
+                timestamp_start,
                 content: next_content,
                 thinking: next_thinking,
                 streamed_parts,

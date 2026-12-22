@@ -9,7 +9,7 @@
 //! caps and errors.
 
 use adk_rust::Event;
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, SecondsFormat, Utc};
 use serde_json::{Value, json};
 
 use super::{ActiveToolCall, AgentEventProjector, pipeline_node_name};
@@ -31,7 +31,7 @@ pub(super) struct ClosedModelTurn<'a> {
 /// token is part of the turn. An event without that name made no request (a
 /// replayed answer, a pipeline's result): it starts at its own time. So does
 /// one whose clock was set back meanwhile.
-pub(super) fn model_turn_started_at(event: &Event) -> DateTime<Utc> {
+pub(super) fn model_turn_started_at(event: &Event) -> String {
     event
         .id
         .rsplit_once("_llm_")
@@ -39,6 +39,7 @@ pub(super) fn model_turn_started_at(event: &Event) -> DateTime<Utc> {
         .map(DateTime::from_timestamp_nanos)
         .filter(|sent| *sent > DateTime::UNIX_EPOCH && *sent <= event.timestamp)
         .unwrap_or(event.timestamp)
+        .to_rfc3339_opts(SecondsFormat::AutoSi, false)
 }
 
 /// `step` with the agent it belongs to (#4154, `RunStepV1.summary_json`):
