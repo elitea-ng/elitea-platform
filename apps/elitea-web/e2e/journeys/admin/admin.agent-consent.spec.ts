@@ -62,9 +62,13 @@ test('MCP client: the consent page grants only what the administrator ticks', as
   await checkA11y(page);
 
   /* ── the administrator keeps one permission and names the session ───── */
-  for (const box of await page.locator('input[name="scope"]:checked').all()) {
-    if ((await box.getAttribute('value')) !== READ_SCOPE) await box.setChecked(false);
-  }
+  // The names are read first: a `:checked` locator loses its matches while the
+  // boxes are cleared.
+  const ticked = await page
+    .locator('input[name="scope"]:checked')
+    .evaluateAll((boxes) => boxes.map((box) => (box as HTMLInputElement).value));
+  for (const value of ticked.filter((value) => value !== READ_SCOPE)) await scope(value).setChecked(false);
+  await expect(page.locator('input[name="scope"]:checked')).toHaveCount(1);
   const sessionName = `E2E agent ${state.slice(0, 8)}`;
   await name.fill(sessionName);
   await page.getByTestId('native-consent-allow').click();
