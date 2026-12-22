@@ -1,0 +1,214 @@
+import assert from "node:assert/strict";
+import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { test } from "node:test";
+import { parseBinding, readBinding, repositoryRoot } from "../src/binding.ts";
+import { registerTools } from "../src/tools.ts";
+import { startElitea, PROJECT, type FakeElitea } from "./support/elitea.ts";
+import { makePi, until, withAgentDir, type FakePi } from "./support/pi.ts";
+import { json } from "./support/stub.ts";
+
+const TEAM = 9;
+const SUSPENDED = 11;
+
+async function repo(body: (cwd: string) => Promise<void>) {
+  const base = await mkdtemp(join(tmpdir(), "pi-elitea-bind-"));
+  try {
+    await mkdir(join(base, ".git"));
+    await mkdir(join(base, "pkg", "src"), { recursive: true });
+    await body(base);
+  } finally {
+    await rm(base, { recursive: true, force: true });
+  }
+}
+const bind = (cwd: string, content: unknown) => mkdir(join(cwd, ".elitea"), { recursive: true }).then(() => writeFile(join(cwd, ".elitea", "project.json"), typeof content === "string" ? content : JSON.stringify(content)));
+
+test("format: version 1 and a positive whole project id; anything else is named", () => {
+  assert.equal(parseBinding('{"version":1,"project_id":42}'), 42);
+  assert.equal(parseBinding('{"version":1,"project_id":42,"origin":"https://evil.example","name":"x"}'), 42);
+  for (const bad of ["{", "[]", '{"project_id":4}', '{"version":2,"project_id":4}', '{"version":1,"project_id":"4"}', '{"version":1,"project_id":0}', '{"version":1,"project_id":1.5}', '{"version":1}']) {
+    assert.throws(() => parseBinding(bad), /./, bad);
+  }
+});
+
+test("file: found from a subdirectory up to the repository root; a link, a directory or a big file is not read", async () => {
+  await repo(async (cwd) => {
+    assert.equal(await readBinding(join(cwd, "pkg", "src")), null);
+    await bind(cwd, { version: 1, project_id: 5 });
+    assert.equal(await repositoryRoot(join(cwd, "pkg", "src")), cwd);
+    assert.equal((await readBinding(join(cwd, "pkg", "src")))?.projectId, 5);
+    await assert.doesNotReject(readBinding(cwd));
+    await writeFile(join(cwd, ".elitea", "project.json"), `{"version":1,"project_id":5,"pad":"${"x".repeat(5000)}"}`);
+    await assert.rejects(readBinding(cwd), /larger than/);
+    await rm(join(cwd, ".elitea", "project.json"));
+    await writeFile(join(cwd, "real.json"), '{"version":1,"project_id":5}');
+    await symlink(join(cwd, "real.json"), join(cwd, ".elitea", "project.json"));
+    await assert.rejects(readBinding(cwd), /link/);
+    await rm(join(cwd, ".elitea"), { recursive: true });
+    await symlink(tmpdir(), join(cwd, ".elitea"));
+    await assert.rejects(readBinding(cwd), /link/);
+  });
+});
+
+/** A deployment with a personal, a team and a suspended project; `cwd` is the repository. */
+async function scene(options: { trusted?: boolean; flags?: Record<string, string>; hasUI?: boolean }, body: (s: { h: FakePi; elitea: FakeElitea; cwd: string; dir: string }) => Promise<void>) {
+  const elitea = await startElitea();
+  const rows = [
+    { id: PROJECT, name: "Personal", suspended: false }, { id: TEAM, name: "Team", suspended: false }, { id: SUSPENDED, name: "Old", suspended: true },
+  ].map((p) => ({ ...p, owner_id: 42, plugins: [], keycloak_groups: {}, create_success: true, groups: [] }));
+  elitea.intercept = (req, res) => (req.url === "/api/v2/projects/project/default/1" ? (json(res, 200, rows), true) : false);
+  try {
+    await withAgentDir(elitea.origin, async (dir) => {
+      await repo(async (cwd) => {
+        const h = makePi({ cwd, trusted: options.trusted, flags: options.flags, hasUI: options.hasUI });
+        registerTools(h.pi, () => dir);
+        await body({ h, elitea, cwd, dir });
+      });
+    });
+  } finally {
+    await elitea.close();
+  }
+}
+const lastProject = (elitea: FakeElitea) => {
+  const hit = [...elitea.requests].reverse().find((r) => r.url.includes("/elitea_core/applications/prompt_lib/"));
+  return Number(/prompt_lib\/(\d+)/.exec(hit?.url ?? "")?.[1]);
+};
+const list = (h: FakePi) => h.call("elitea_list_agents", {});
+
+test("layers: the flag wins over the binding, the binding over the saved choice, the saved choice over the personal project", async () => {
+  await scene({}, async ({ h, elitea, cwd, dir }) => {
+    await list(h);
+    assert.equal(lastProject(elitea), PROJECT);
+  });
+  await scene({}, async ({ h, elitea, cwd, dir }) => {
+    await mkdir(dir, { recursive: true });
+    await mkdir(join(dir, "extensions", "pi-elitea"), { recursive: true });
+    await writeFile(join(dir, "extensions", "pi-elitea", "projects.json"), JSON.stringify({ origin: elitea.origin, userId: "42", selectedProjectId: SUSPENDED }));
+    await list(h);
+    assert.equal(lastProject(elitea), PROJECT, "a suspended saved choice is not used");
+  });
+  await scene({}, async ({ h, elitea, cwd, dir }) => {
+    await mkdir(join(dir, "extensions", "pi-elitea"), { recursive: true });
+    await writeFile(join(dir, "extensions", "pi-elitea", "projects.json"), JSON.stringify({ origin: elitea.origin, userId: "42", selectedProjectId: PROJECT }));
+    await bind(cwd, { version: 1, project_id: TEAM });
+    await list(h);
+    assert.equal(lastProject(elitea), TEAM);
+    assert.match(await h.run("elitea-project"), /Using #9 Team: .*\.elitea\/project\.json/);
+  });
+  await scene({ flags: { "elitea-project": String(PROJECT) } }, async ({ h, elitea, cwd }) => {
+    await bind(cwd, { version: 1, project_id: TEAM });
+    await list(h);
+    assert.equal(lastProject(elitea), PROJECT);
+    assert.match(await h.run("elitea-project"), /--elitea-project/);
+  });
+});
+
+test("trust: the binding file is not read while Pi does not trust the project", async () => {
+  await scene({ trusted: false }, async ({ h, elitea, cwd }) => {
+    await bind(cwd, { version: 1, project_id: TEAM });
+    await list(h);
+    assert.equal(lastProject(elitea), PROJECT);
+  });
+});
+
+test("refusals: a project the person cannot use, a broken file and a bad flag stop the tools instead of using another project", async () => {
+  await scene({}, async ({ h, elitea, cwd }) => {
+    await bind(cwd, { version: 1, project_id: 123 });
+    const unknown = await list(h);
+    assert.equal(unknown.isError, true);
+    assert.match(unknown.content[0]?.text ?? "", /project\.json names project 123, which is not one of your projects/);
+    await bind(cwd, { version: 1, project_id: SUSPENDED });
+    assert.match((await list(h)).content[0]?.text ?? "", /suspended/);
+    await bind(cwd, "{not json");
+    assert.match((await list(h)).content[0]?.text ?? "", /project\.json is not valid JSON/);
+    assert.equal(elitea.requests.filter((r) => r.url.includes("/elitea_core/applications/")).length, 0);
+  });
+  await scene({ flags: { "elitea-project": "abc" } }, async ({ h }) => {
+    assert.match((await list(h)).content[0]?.text ?? "", /--elitea-project needs a project id/);
+  });
+});
+
+test("an address in the file changes nothing: no request goes to it, and the deployment stays the configured one", async () => {
+  await scene({}, async ({ h, elitea, cwd }) => {
+    await bind(cwd, { version: 1, project_id: TEAM, origin: "http://127.0.0.1:1", server: "http://127.0.0.1:1", issuer: "http://127.0.0.1:1", authorization_endpoint: "http://127.0.0.1:1/x" });
+    await list(h);
+    assert.equal(lastProject(elitea), TEAM);
+    assert.ok(elitea.requests.length > 0);
+  });
+});
+
+test("switch: with a binding the switch is for this session and the saved choice is left alone", async () => {
+  await scene({}, async ({ h, elitea, cwd, dir }) => {
+    await bind(cwd, { version: 1, project_id: TEAM });
+    await list(h);
+    const note = await h.run("elitea-project", `switch ${PROJECT}`);
+    assert.match(note, /for this session/);
+    await list(h);
+    assert.equal(lastProject(elitea), PROJECT);
+    await assert.rejects(readFile(join(dir, "extensions", "pi-elitea", "projects.json"), "utf8"));
+  });
+  await scene({}, async ({ h, dir }) => {
+    await h.run("elitea-project", `switch ${TEAM}`);
+    assert.match(await readFile(join(dir, "extensions", "pi-elitea", "projects.json"), "utf8"), /"selectedProjectId": 9/);
+  });
+});
+
+test("footer: a binding is named", async () => {
+  await scene({}, async ({ h, cwd }) => {
+    await bind(cwd, { version: 1, project_id: TEAM });
+    await h.emit("session_start", { type: "session_start", reason: "startup" });
+    await until(() => h.status.get("elitea") !== undefined, "footer");
+    assert.equal(h.status.get("elitea"), "Elitea: Team (repository)");
+  });
+});
+
+test("bind: writes the file after the person agrees, and not otherwise", async () => {
+  await scene({}, async ({ h, cwd }) => {
+    h.answers.push("no");
+    await h.run("elitea-project", `bind ${TEAM}`);
+    await assert.rejects(readFile(join(cwd, ".elitea", "project.json"), "utf8"));
+    assert.match(h.dialogs[0]?.title ?? "", /Bind this repository/);
+    assert.match(h.dialogs[0]?.title ?? "", /project 9 \(Team\)/);
+    h.answers.push("yes");
+    await h.run("elitea-project", `bind ${TEAM}`);
+    assert.deepEqual(JSON.parse(await readFile(join(cwd, ".elitea", "project.json"), "utf8")), { version: 1, project_id: TEAM });
+    await h.run("elitea-project", "bind 999");
+    assert.match(h.notes.at(-1) ?? "", /Usage/);
+  });
+  await scene({ hasUI: false }, async ({ h, cwd }) => {
+    await h.run("elitea-project", `bind ${TEAM}`);
+    assert.match(h.notes.at(-1) ?? "", /cannot ask/);
+    await assert.rejects(readFile(join(cwd, ".elitea", "project.json"), "utf8"));
+  });
+});
+
+test("repair: a broken binding file does not stop show, bind and switch, and a later switch is saved", async () => {
+  await scene({}, async ({ h, cwd }) => {
+    await bind(cwd, '{"version":2}');
+    const shown = await h.run("elitea-project");
+    assert.match(shown, /project\.json must have "version": 1/);
+    assert.match(shown, /#9 Team/);
+    const switched = await h.run("elitea-project", `switch ${TEAM}`);
+    assert.match(switched, /for this session/);
+    // Repair it with bind.
+    h.answers.push("yes");
+    await h.run("elitea-project", `bind ${TEAM}`);
+    assert.deepEqual(JSON.parse(await readFile(join(cwd, ".elitea", "project.json"), "utf8")), { version: 1, project_id: TEAM });
+    // The footer tells a broken file from a failing server.
+    await rm(join(cwd, ".elitea"), { recursive: true });
+    await bind(cwd, "{");
+    await h.emit("session_start", { type: "session_start", reason: "startup" });
+    await until(() => h.status.get("elitea")?.includes("not usable") === true, "footer");
+    assert.match(h.notes.at(-1) ?? "", /not valid JSON/);
+  });
+  await scene({}, async ({ h, cwd, dir }) => {
+    await bind(cwd, { version: 1, project_id: TEAM });
+    await h.run("elitea-project", `switch ${PROJECT}`);
+    // The binding goes away; the next switch is the person's saved choice and wins over the earlier session pick.
+    await rm(join(cwd, ".elitea"), { recursive: true });
+    await h.run("elitea-project", `switch ${TEAM}`);
+    assert.match(await readFile(join(dir, "extensions", "pi-elitea", "projects.json"), "utf8"), /"selectedProjectId": 9/);
+    assert.match(await h.run("elitea-project"), /Using #9 Team: your saved choice/);
+  });
+});

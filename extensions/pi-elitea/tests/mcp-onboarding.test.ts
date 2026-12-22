@@ -16,6 +16,7 @@ function makePi() {
     },
     registerCommand() {},
     registerTool() {},
+    registerFlag() {},
     registerMcpServer(name: string, config: Record<string, unknown>) { servers.push({ name, config }); },
     unregisterMcpServer() {},
     appendEntry() {},
@@ -117,6 +118,7 @@ test("the switch command re-registers the MCP server with the new project URL", 
       commands.push({ name, handler: opts.handler });
     },
     registerTool() {},
+    registerFlag() {},
     registerMcpServer(name: string, config: Record<string, unknown>) { servers.push({ name, config }); },
     unregisterMcpServer() {},
     appendEntry() {},
@@ -141,7 +143,7 @@ test("the switch command re-registers the MCP server with the new project URL", 
     throw new Error(`unexpected url: ${u}`);
   };
   try {
-    const ctx = { modelRegistry: { getApiKeyForProvider: async () => "tok-test" }, ui: { notify() {} } } as never;
+    const ctx = { modelRegistry: { getApiKeyForProvider: async () => "tok-test" }, ui: { notify() {} }, cwd: "/tmp", isProjectTrusted: () => true } as never;
     const { registerTools } = await import("../src/tools.ts");
     registerTools(pi, () => dir);
     const { commands: commandList } = { commands };

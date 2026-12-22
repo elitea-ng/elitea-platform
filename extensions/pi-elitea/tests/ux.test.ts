@@ -21,6 +21,8 @@ function makePi() {
     registerCommand(name: string, def: Cmd) { commands.set(name, def); },
     on(event: string, h: (event: unknown, ctx: unknown) => unknown) { handlers.set(event, h); return () => {}; },
     registerTool() {},
+    registerFlag() {},
+    getFlag() { return undefined; },
     registerMcpServer() {},
   } as never;
   const notes: string[] = [];
@@ -33,6 +35,8 @@ function makePi() {
       setStatus: (_k: string, t: string | undefined) => { status.push(t); },
     },
     signal: new AbortController().signal,
+    cwd: "/tmp",
+    isProjectTrusted: () => true,
   };
   return { pi, commands, handlers, notes, status, ctx };
 }
