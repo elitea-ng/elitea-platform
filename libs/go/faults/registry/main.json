@@ -130,6 +130,14 @@
       "owner": "elitea-main"
     },
     {
+      "code": "output.response_missing",
+      "sentence": "A run ended after its chat answer was deleted, so Main settled the run and wrote no message.",
+      "action": "No action: a user or the retention sweep deleted the answer while the run was live. Many of these with no deletes point to lost chat rows; find the run by support_ref.",
+      "audience": "operator",
+      "retryable": "n/a",
+      "owner": "elitea-main"
+    },
+    {
       "code": "output.runtime_failure_recorded",
       "sentence": "A Worker reported a terminal runtime failure for an execution, and Main recorded it.",
       "action": "Read runtime_code and search Worker logs by support_ref to inspect the execution failure.",
