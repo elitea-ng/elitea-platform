@@ -62,6 +62,17 @@ export function useEditUser({ projectId, onSuccess, onError }: UseEditUserOption
   return { saveUser, isLoading: mutation.isPending };
 }
 
+/** Page through the member list until every wanted id is found or the list ends (1000 is the most a page holds). */
+async function readMembers(project: string, wanted: readonly string[]): Promise<Map<string, UserRecord>> {
+  const byId = new Map<string, UserRecord>();
+  for (let offset = 0; wanted.some((id) => !byId.has(id)); offset += 1000) {
+    const page = unwrapListPage<UserRecord>(await userList(project, { limit: 1000, offset }), 'userList');
+    for (const member of page.rows) byId.set(String(member.id), member);
+    if (page.rows.length === 0 || offset + page.rows.length >= page.total) break;
+  }
+  return byId;
+}
+
 /** A batch role edit that changed some members and not others; the message names both. */
 export class BatchRoleEditError extends Error {
   readonly changed: readonly string[];
@@ -101,15 +112,14 @@ export function useBatchEditUsers({
     // go in one request. If some requests fail, the admin is told who was changed and who was not.
     mutationFn: async ({ roles, offered }: { roles: string[]; offered: readonly string[] }) => {
       const project = projectId ?? '';
-      const fresh = unwrapListPage<UserRecord>(await userList(project, { limit: 1000, offset: 0 }), 'userList').rows;
-      const byId = new Map(fresh.map((member) => [String(member.id), member] as const));
+      const byId = await readMembers(project, userIds);
       const label = (id: string): string => byId.get(id)?.name || byId.get(id)?.email || id;
       const gone = userIds.filter((id) => !byId.has(id));
       const groups = new Map<string, { ids: string[]; extra: string[] }>();
       for (const id of userIds) {
         const member = byId.get(id);
         if (member === undefined) continue;
-        const extra = (member.roles ?? []).filter((role) => !offered.includes(role) && !roles.includes(role)).sort();
+        const extra = [...new Set(member.roles ?? [])].filter((role) => !offered.includes(role) && !roles.includes(role)).sort();
         const key = extra.join('\u0000');
         const group = groups.get(key) ?? { ids: [], extra };
         group.ids.push(id);

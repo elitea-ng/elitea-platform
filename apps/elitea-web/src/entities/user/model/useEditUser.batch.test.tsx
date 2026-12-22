@@ -28,7 +28,10 @@ beforeEach(() => {
   ];
   configureGeneratedClient({ baseUrl: '/api/v2' });
   server.use(
-    http.get('/api/v2/admin/users/default/:projectId', () => HttpResponse.json({ rows: members, total: members.length })),
+    http.get('/api/v2/admin/users/default/:projectId', ({ request }) => {
+      const offset = Number(new URL(request.url).searchParams.get('offset') ?? 0);
+      return HttpResponse.json({ rows: members.slice(offset, offset + 1000), total: members.length });
+    }),
     http.put('/api/v2/admin/users/default/:projectId', async ({ request }) => {
       const body = (await request.json()) as Record<string, unknown>;
       puts.push(body);
@@ -84,5 +87,21 @@ describe('batch role edit', () => {
     const message = (caught as Error).message;
     expect(message).toContain('Roles were changed for: Ann, Bob.');
     expect(message).toContain('Roles were NOT changed for: Cy.');
+  });
+
+  it('finds a selected member on a later page of the member list', async () => {
+    members = Array.from({ length: 1100 }, (_, index) => ({
+      id: String(index + 1), name: `M${String(index + 1)}`, email: `m${String(index + 1)}@x.io`,
+      roles: index + 1 === 1050 ? ['editor', 'system'] : ['editor'],
+    }));
+    const { result } = renderHook(
+      () => useBatchEditUsers({ userIds: ['5', '1050'], projectId: '2', onSuccess: () => undefined, onError: () => undefined }),
+      { wrapper },
+    );
+    act(() => result.current.saveUsers(['viewer'], OFFERED));
+    await waitFor(() => expect(puts).toHaveLength(2));
+    const byUsers = Object.fromEntries(puts.map((body) => [String(body['userId']), body['roles']]));
+    expect(byUsers['1050']).toEqual(['viewer', 'system']);
+    expect(byUsers['5']).toEqual(['viewer']);
   });
 });

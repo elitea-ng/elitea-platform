@@ -96,14 +96,18 @@ export function useAgentSkills(projectId: string | undefined, appVersionId: numb
   const attach = useMutation<unknown, Error, AttachVariables>({
     mutationFn: (variables) =>
       attachSkill(projectId ?? '', variables.skillId, appVersionId ?? 0, variables.skillVersionId),
-    // A new change clears the notice of an earlier refused switch.
-    onMutate: () => switchVersion.reset(),
+    // A new change clears the notice of an earlier refused switch, but never a switch still running.
+    onMutate: () => {
+      if (!switchVersion.isPending) switchVersion.reset();
+    },
     onSuccess: invalidate,
   });
 
   const detach = useMutation<void, Error, number>({
     mutationFn: (skillId) => detachSkill(projectId ?? '', skillId, appVersionId ?? 0),
-    onMutate: () => switchVersion.reset(),
+    onMutate: () => {
+      if (!switchVersion.isPending) switchVersion.reset();
+    },
     onSuccess: invalidate,
   });
 
