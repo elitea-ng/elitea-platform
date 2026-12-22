@@ -314,7 +314,7 @@ func (h *Handler) approveResource(
 	notice := ""
 	switch {
 	case len(form["device_name"]) != 1 || !validDeviceName(name):
-		notice = "Enter a session name of 1 to 64 characters."
+		notice = "Enter a session name of at most 64 characters. Letters outside the Latin alphabet count as two or more."
 	case len(scopes) == 0:
 		notice = "Choose at least one permission, or cancel."
 	}

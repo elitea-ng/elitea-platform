@@ -109,7 +109,7 @@ These steps are the same for each MCP client that supports sign-in with OAuth an
        - http://127.0.0.1/callback
    ```
 
-   A client on your computer uses a loopback address; any port is accepted. `localhost` is not accepted, so set the client to use `127.0.0.1`. A hosted client uses its exact `https` address.
+   A client on your computer uses a loopback address; any port is accepted. `localhost` is not accepted, so set the client to use `127.0.0.1`. A hosted client uses its exact `https` address. A client that runs only in a web page, without a server of its own, is not supported: it cannot read the token answer.
 3. In the client, add an MCP server with the address `https://<your deployment>/mcp/admin` and the client id `claude-code`. The client opens your browser.
 4. Sign in, choose the permissions, and select **Continue**.
 
@@ -142,7 +142,7 @@ The server checks these rules when it shows the page and again when you answer.
 
 ### A client that identifies itself with an address
 
-Some clients send an `https` address as their client id. The address is a public document that describes the client. Main accepts it only when it is the `metadata_document_url` of a registered client. It then reads the document from a public `https` address, without redirects. The return address of the sign-in must be in the document and in your registration. If not, the answer is `native_auth.metadata_document_refused`.
+Some clients send an `https` address as their client id. The address is a public document that describes the client. Main accepts it only when it is the `metadata_document_url` of a registered client. It then reads the document from a public `https` address, without redirects. The return address of the sign-in must be in the document and in your registration. If not, the answer is `native_auth.metadata_document_refused`. Do not give the same document address to two registered clients: Main then accepts it for neither.
 
 ## What is recorded
 
