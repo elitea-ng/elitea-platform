@@ -28,6 +28,7 @@ func TestJudgeKeepsAValueWithItsAddress(t *testing.T) {
 		"proxy":                 {change: map[string]any{"proxy": "two"}, field: "token"},
 		"new type":              {typeChanged: true, field: "token"},
 		"value of another row":  {change: map[string]any{"token": other}, field: "token"},
+		"unclosed reference":    {change: map[string]any{"token": other[:len(other)-2]}, field: "token"},
 		"mark":                  {change: map[string]any{"token": Mark}, field: "token"},
 	} {
 		after := maps.Clone(before)

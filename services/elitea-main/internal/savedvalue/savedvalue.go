@@ -29,8 +29,9 @@ const (
 
 // sealed is a reference to a value that a save moved into the project vault.
 // It belongs to the row it was typed into, unlike a project secret that a
-// person named.
-var sealed = regexp.MustCompile(`\{\{secret\.([0-9a-f]{32})\}\}`)
+// person named. The closing braces are not required: the rule accepts every
+// form that a reader of the vault accepts.
+var sealed = regexp.MustCompile(`\{\{secret\.([0-9a-f]{32})(?:[^0-9A-Za-z_]|$)`)
 
 // IsSealed reports a text that holds a sealed reference.
 func IsSealed(value any) bool {
