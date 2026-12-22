@@ -416,7 +416,7 @@ async fn a_file_list_over_the_limit_is_cut_and_says_so() {
             .is_some_and(|message| message.contains("one folder at a time")),
         "{listed}"
     );
-    assert_eq!(transport.requests().len(), 10);
+    assert_eq!(transport.requests.lock().expect("requests").len(), 10);
 }
 
 #[tokio::test]

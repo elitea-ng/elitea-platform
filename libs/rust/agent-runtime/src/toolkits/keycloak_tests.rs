@@ -258,7 +258,7 @@ async fn metadata_schema_descriptions_selection_and_policy_are_truthful() {
     for cue in [
         "configured realm",
         "/users?first=0&max=20",
-        "strict JSON object",
+        "strict JSON string of an object, or of an array for a write",
         "512 KiB",
         "create, update, delete",
         "independently require approval",
