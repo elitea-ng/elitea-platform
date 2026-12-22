@@ -47,6 +47,12 @@ When the module creates or updates an agent, a pipeline or a skill, a chip under
 
 {/* source: services/elitea-main/internal/api/v2/mcp/builder_apply_link.go (builder_apply result); apps/elitea-web/src/features/chat-messages/ui/chat-box/BuilderResultChips.tsx; apps/elitea-web/src/features/chat-messages/lib/builderResultInvalidation.ts */}
 
+## When the request is vague
+
+With the module on, the chat model is told to check that a request says what the agent, pipeline or skill is for and what it must contain. When it does not ("Create a skill for onboarding."), the model asks you first, with a question card if **Ask User** is on (the Orchestrator always has it) and in its reply otherwise, and it creates nothing until you answer. A specific request is created without questions. This guides the model; it is not a check. A new skill is named in the reply as a link that opens its editor, and the chip shows it.
+
+{/* source: services/elitea-main/internal/application/agentexecution/builder_notice.go (builderAskNotice); services/elitea-main/internal/api/v2/mcp/builder_apply_link.go (skill id is a string) */}
+
 ## When the module is off
 
 With **Agent & Pipeline Builder** off, the chat has no tool to create or change agents, pipelines or skills. The chat model is told so. It is asked to name the module, to ask you to turn it on, and not to write the full definition unless you ask for the text. When the module is on but a policy blocks it, the model tells you to ask a project administrator. That instruction guides the model; it is not a check, so a reply that says something was created is still worth confirming in **Agents**, and the chip above is the sign that it was. Turn the module on under **+** → **Modules** to have the chat create it.
