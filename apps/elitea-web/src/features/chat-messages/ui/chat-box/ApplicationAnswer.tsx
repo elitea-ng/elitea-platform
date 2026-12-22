@@ -115,7 +115,7 @@ export function ApplicationAnswer({
   isLastMessage = false,
   author: { participantName, isSwarmChild = false, swarmAgentName = '', motion } = {},
   status: { isLoading = false, isStreaming = false, isRegenerating = false } = {},
-  actions: { onCopy, onDelete, onRegenerate, onFork, shouldDisableRegenerate = false, onEditCanvas, selectedCodeBlockInfo, onCreateCanvasFromSelection, onOpenFileInCanvas } = {},
+  actions: { onCopy, onCopyText, onDelete, onRegenerate, onFork, shouldDisableRegenerate = false, onEditCanvas, selectedCodeBlockInfo, onCreateCanvasFromSelection, onOpenFileInCanvas } = {},
   tts: { onAutoSpeak, speakingMessageId, spokenRange } = {},
   continuation: { onContinueMcpExecution, onContinueTokenLimitExecution, renderAuthModal, renderLedgerSignIn, hideContinueButton = false } = {},
   hitl: { hitlInterrupt, hitlInterrupts, onHitlResume, staticPause, onStopRun, isStopping: isStoppingRun } = {},
@@ -372,6 +372,7 @@ export function ApplicationAnswer({
           handlers={{
             onAutoSpeak: onAutoSpeak ? handleAutoSpeak : undefined,
             onCopy,
+            onCopyText,
             onRegenerate,
             onFork,
             onDelete,

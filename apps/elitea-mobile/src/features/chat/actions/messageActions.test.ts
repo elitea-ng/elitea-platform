@@ -41,7 +41,7 @@ describe('codeBlocks', () => {
 describe('planActions', () => {
   it('offers everything on an answer when the workspace allows it', () => {
     const plan = planActions(answer, all);
-    expect(plan.actions).toEqual(['copy', 'copy_code', 'share', 'read_aloud', 'like', 'dislike', 'regenerate']);
+    expect(plan.actions).toEqual(['copy', 'copy_text', 'copy_code', 'share', 'read_aloud', 'like', 'dislike', 'regenerate']);
     expect(plan.codeBlocks).toHaveLength(1);
     expect(plan.shareOutNote).toBeNull();
   });

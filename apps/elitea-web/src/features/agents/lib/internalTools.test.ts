@@ -33,6 +33,8 @@ describe('INTERNAL_TOOLS_LIST / INTERNAL_TOOL_ICONS', () => {
 
     expect(internalMcp).toBeDefined();
     expect(internalMcp?.infoTooltip.text).toContain('skills, and project context');
+    // Issue 4335: there is no switch of its own, so the module's text says where the Project Context builder is.
+    expect(internalMcp?.infoTooltip.text).toContain('Project Context builder');
     expect(internalMcp?.agentOnly).toBeUndefined();
     expect(skills).toBeUndefined();
     expect(projectContext).toBeUndefined();
