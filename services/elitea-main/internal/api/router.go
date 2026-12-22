@@ -2096,12 +2096,6 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 	r.Use(apimw.Recover)
 	// The sink of the access refusal signals, before any gate runs.
 	r.Use(accesssignal.Middleware(cfg.AccessRefusals, cfg.AccessRefusalClientKey))
-	// A system application (the evaluation code scorer, issue 4128) is nobody's
-	// to reach by id: every route that names an application or one of its
-	// versions answers 404 for it, as for an id that does not exist.
-	if cfg.Pool != nil {
-		r.Use(apimw.RefuseSystemApplications(r, dbrepos.NewSystemApplications(cfg.Pool)))
-	}
 
 	r.Mount("/", health.RoutesWithDeps(cfg.HealthDeps))
 
@@ -2565,6 +2559,21 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 			AdministrationRoute: administrationRoutes.decides,
 		}),
 		clientVersionGate,
+	}
+	// A system application (the evaluation code scorer, issue 4128) is nobody's
+	// to reach by id: every route that names an application or one of its
+	// versions answers 404 for it, as for an id that does not exist. After
+	// authentication and the project membership gate, so a non-member is
+	// refused as before and reads nothing of the tenant.
+	if cfg.Pool != nil {
+		// Read through a local, as the project gate below does: this decides
+		// the answer, never which routes are registered.
+		systemAccessQuerier := cfg.ProjectAccessQuerier
+		systemAccess := apimw.RequireProjectAccess(cfg.Pool)
+		if systemAccessQuerier != nil {
+			systemAccess = apimw.RequireProjectAccessWith(systemAccessQuerier)
+		}
+		apiGates = append(apiGates, apimw.RefuseSystemApplications(r, dbrepos.NewSystemApplications(cfg.Pool), systemAccess))
 	}
 	mountArtifactRoutes(r, ArtifactDeps{
 		Handler:      artifactHandler,

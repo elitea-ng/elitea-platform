@@ -27,9 +27,19 @@ func (c *systemChecker) IsSystemVersion(_ context.Context, project, id string) (
 	return c.versions[project+"/"+id], c.err
 }
 
+func admit(next http.Handler) http.Handler { return next }
+
+func deny(http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusForbidden) })
+}
+
 func guardedRouter(checker middleware.SystemApplicationChecker) chi.Router {
+	return guardedRouterWith(checker, admit)
+}
+
+func guardedRouterWith(checker middleware.SystemApplicationChecker, access func(http.Handler) http.Handler) chi.Router {
 	r := chi.NewRouter()
-	r.Use(middleware.RefuseSystemApplications(r, checker))
+	r.Use(middleware.RefuseSystemApplications(r, checker, access))
 	ok := func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) }
 	r.Get("/api/v2/elitea_core/application/prompt_lib/{projectID}/{applicationID}", ok)
 	r.Put("/api/v2/elitea_core/publish/prompt_lib/{projectID}/{versionID}", ok)
@@ -63,7 +73,6 @@ func TestTheGuardAnswersNotFoundForASystemApplicationAndItsVersions(t *testing.T
 		{"the same id in another project", "GET", "/api/v2/elitea_core/application/prompt_lib/8/42", true, http.StatusNoContent},
 		{"a skill version with the same number", "GET", "/api/v2/elitea_core/skill/prompt_lib/7/5/99", true, http.StatusNoContent},
 		{"a route with no application id", "GET", "/api/v2/elitea_core/conversations/prompt_lib/7", true, http.StatusNoContent},
-		{"an anonymous caller is not asked", "GET", "/api/v2/elitea_core/application/prompt_lib/7/42", false, http.StatusNoContent},
 	} {
 		if got := call(router, test.method, test.path, test.credential); got != test.want {
 			t.Errorf("%s: status = %d, want %d", test.name, got, test.want)
@@ -75,5 +84,16 @@ func TestTheGuardLeavesTheRouteToAnswerWhenTheCheckFails(t *testing.T) {
 	router := guardedRouter(&systemChecker{err: context.DeadlineExceeded})
 	if got := call(router, "GET", "/api/v2/elitea_core/application/prompt_lib/7/42", true); got != http.StatusNoContent {
 		t.Fatalf("status = %d: a failed check must not turn the route into an error", got)
+	}
+}
+
+func TestANonMemberIsRefusedByTheMembershipGateAndNothingIsRead(t *testing.T) {
+	checker := &systemChecker{apps: map[string]bool{"7/42": true}}
+	router := guardedRouterWith(checker, deny)
+	if got := call(router, "GET", "/api/v2/elitea_core/application/prompt_lib/7/42", true); got != http.StatusForbidden {
+		t.Fatalf("status = %d, want the membership gate's 403", got)
+	}
+	if checker.asked != 0 {
+		t.Fatalf("the tenant was read %d time(s) for a caller the project refuses", checker.asked)
 	}
 }

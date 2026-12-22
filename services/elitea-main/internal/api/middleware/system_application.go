@@ -84,15 +84,17 @@ func SystemIDKind(pattern, key string, params map[string]string) IDKind {
 	return IDNone
 }
 
-// RefuseSystemApplications is the guard. root is the router the middleware is
-// mounted on; it is asked to match the path, which is how the route's
-// parameters are known before routing.
-func RefuseSystemApplications(root chi.Routes, checker SystemApplicationChecker) func(http.Handler) http.Handler {
+// RefuseSystemApplications is the guard. It is a gate AFTER authentication (an
+// apiGates member): root is the router it is asked to match the path against,
+// which is how the route's parameters are known before the sub-routers route;
+// access is the project membership gate (RequireProjectAccess), run first for
+// a route that names an application, so a caller who is not a member of the
+// project is refused exactly as before and the tenant's tables are read for
+// members only.
+func RefuseSystemApplications(root chi.Routes, checker SystemApplicationChecker, access func(http.Handler) http.Handler) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			// Only a request that carries a credential is asked about: an
-			// anonymous caller gets the route's own 401, and learns nothing.
-			if checker == nil || (r.Header.Get("Authorization") == "" && len(r.Cookies()) == 0 && r.Header.Get("X-API-Key") == "") {
+			if checker == nil || access == nil {
 				next.ServeHTTP(w, r)
 				return
 			}
@@ -117,32 +119,51 @@ func RefuseSystemApplications(root chi.Routes, checker SystemApplicationChecker)
 				return
 			}
 			pattern := rctx.RoutePattern()
+			type named struct {
+				kind  IDKind
+				value string
+			}
+			var ids []named
 			for key, value := range params {
-				var (
-					system bool
-					err    error
-				)
-				switch SystemIDKind(pattern, key, params) {
-				case IDApplication:
-					system, err = checker.IsSystemApplication(r.Context(), project, value)
-				case IDVersion:
-					system, err = checker.IsSystemVersion(r.Context(), project, value)
-				default:
-					continue
-				}
-				if err != nil {
-					// The route's own repository answers for itself (and
-					// refuses a system application on its own); a failed
-					// check must not turn every application route into a 500.
-					slog.WarnContext(r.Context(), "system application check failed", "error", err)
-					continue
-				}
-				if system {
-					apierr.Write(w, apierr.NotFound("application not found"))
-					return
+				if kind := SystemIDKind(pattern, key, params); kind != IDNone {
+					ids = append(ids, named{kind, value})
 				}
 			}
-			next.ServeHTTP(w, r)
+			if len(ids) == 0 {
+				next.ServeHTTP(w, r)
+				return
+			}
+			// The membership gate reads {projectID} from the request's route
+			// context, which this gate runs ahead of: hand it a request that
+			// carries it, and continue with the untouched one.
+			probe := chi.NewRouteContext()
+			probe.URLParams.Add("projectID", project)
+			probeRequest := r.WithContext(context.WithValue(r.Context(), chi.RouteCtxKey, probe))
+			access(http.HandlerFunc(func(w http.ResponseWriter, probed *http.Request) {
+				for _, id := range ids {
+					var (
+						system bool
+						err    error
+					)
+					if id.kind == IDApplication {
+						system, err = checker.IsSystemApplication(probed.Context(), project, id.value)
+					} else {
+						system, err = checker.IsSystemVersion(probed.Context(), project, id.value)
+					}
+					if err != nil {
+						// The route's own repository answers for itself (and
+						// refuses a system application on its own); a failed
+						// check must not turn every application route into a 500.
+						slog.WarnContext(probed.Context(), "system application check failed", "error", err)
+						continue
+					}
+					if system {
+						apierr.Write(w, apierr.NotFound("application not found"))
+						return
+					}
+				}
+				next.ServeHTTP(w, r.WithContext(carryProjectVerified(r.Context(), probed.Context())))
+			})).ServeHTTP(w, probeRequest)
 		})
 	}
 }
