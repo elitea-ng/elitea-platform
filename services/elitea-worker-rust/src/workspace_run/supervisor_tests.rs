@@ -234,6 +234,37 @@ async fn a_serve_that_starts_after_the_unpack_still_serves_the_run() {
     full_run(harness).await;
 }
 
+/// A runner that cannot open its session at the first request exits with its
+/// stable code; the worker reads that exit as the typed runner failure, not a
+/// hang and not the generic "unavailable".
+#[tokio::test(flavor = "multi_thread")]
+async fn a_runner_that_cannot_open_its_session_is_a_typed_failure() {
+    let harness = harness(4).await;
+    *harness.backend.serve_open_fails_with.lock().expect("flag") =
+        Some("runner.workspace_unavailable".to_owned());
+    let grants = TestGrants::new("execution-1");
+    let sandbox = harness
+        .launcher
+        .launch(
+            &spec("0123456789abcdef01234567"),
+            &SecretEnv::default(),
+            Arc::clone(&grants) as Arc<dyn WorkspaceRunGrants>,
+        )
+        .await
+        .expect("launched");
+    let tree = tempfile::tempdir().expect("tree");
+    std::fs::write(tree.path().join("a.txt"), "a").expect("w");
+    sandbox.push_tree(tree.path()).await.expect("unpacked");
+    let failed = tokio::time::timeout(
+        Duration::from_secs(10),
+        sandbox.call_tool("read_file", "call-1", json!({"path": "a.txt"})),
+    )
+    .await
+    .expect("the failure arrives; the call does not hang");
+    assert_eq!(failed, Err(SandboxRunError::RunnerFailed));
+    sandbox.destroy().await.expect("destroyed");
+}
+
 async fn full_run(harness: Harness) {
     let grants = TestGrants::new("execution-1");
     let spec = spec("0123456789abcdef01234567");

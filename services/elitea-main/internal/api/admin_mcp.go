@@ -17,19 +17,36 @@ import (
 	v2adminconsole "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/adminmcp"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/audit"
-	platformauth "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/egress"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/nativeauth"
 )
 
-// exceptAdminMCP keeps a middleware off the administration MCP endpoint. It
-// wraps the wildcard CORS policy: that endpoint has an Origin rule of its own,
-// and an `Access-Control-Allow-Origin: *` beside it would contradict it
-// (ADR-0064 decision 1).
-func exceptAdminMCP(middleware func(http.Handler) http.Handler) func(http.Handler) http.Handler {
+// adminMCPConsent is what a person can grant an MCP client on the consent page.
+func adminMCPConsent(permissions auth.PermissionResolver) nativeauth.ResourceConsent {
+	return adminmcp.Consent{Permissions: permissions}
+}
+
+// clientMetadataDocuments reads the client ID metadata documents of registered
+// MCP clients through the egress guard: https and public addresses only. There
+// is no allowlist, so no setting can open a private address to it.
+func clientMetadataDocuments() *nativeauth.MetadataDocuments {
+	return nativeauth.NewMetadataDocuments(
+		egress.NewForSurface(egress.SurfaceClientMetadata, nil, egress.RequireHTTPS()).RoundTripper())
+}
+
+// exceptAgentSignIn keeps a middleware off the administration MCP endpoint and
+// off the authorization endpoints that issue its tokens. It wraps the wildcard
+// CORS policy: the MCP endpoint has an Origin rule of its own, and no page of
+// another site has a reason to read an answer of the others (ADR-0064 decisions
+// 1 and 11). The apps call them from native code, where CORS does not apply.
+func exceptAgentSignIn(middleware func(http.Handler) http.Handler) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		wrapped := middleware(next)
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if r.URL.Path == nativeauth.AdminMCPPath {
+			switch r.URL.Path {
+			case nativeauth.AdminMCPPath, nativeapi.AuthorizePath, nativeapi.ContinuePath, nativeapi.DecisionPath,
+				nativeapi.TokenPath, nativeapi.RevokePath:
 				next.ServeHTTP(w, r)
 				return
 			}
@@ -52,7 +69,7 @@ func exceptAdminMCP(middleware func(http.Handler) http.Handler) func(http.Handle
 // gate judges the client of an authenticated principal.
 func mountAdminMCP(
 	r chi.Router, cfg RouterConfig, recorder audit.Recorder, clientVersion func(http.Handler) http.Handler,
-	resolver platformauth.PermissionResolver,
+	resolver auth.PermissionResolver,
 ) {
 	resource, _ := nativeauth.NewResources(cfg.PublicOrigin).ByPath(nativeauth.AdminMCPPath)
 	roles := cfg.ConsoleRoles
@@ -80,7 +97,7 @@ func mountAdminMCP(
 	})
 	tools, err := adminmcp.NewTools(adminmcp.HandTools(adminmcp.HandDeps{
 		Runner: runner,
-		Document: func(ctx context.Context, user platformauth.User) (any, error) {
+		Document: func(ctx context.Context, user auth.User) (any, error) {
 			return console.Document(ctx, user)
 		},
 		Refusals: refusalReader(cfg.Pool),
@@ -110,8 +127,8 @@ func mountAdminMCP(
 		Clients:       cfg.NativeClients,
 		Tools:         tools,
 		Audit:         recorder,
-		ToolAccess: func(ctx context.Context, user platformauth.User) bool {
-			resolution, err := resolver.ResolvePermissions(ctx, user, platformauth.PermissionModeAdministration, "")
+		ToolAccess: func(ctx context.Context, user auth.User) bool {
+			resolution, err := resolver.ResolvePermissions(ctx, user, auth.PermissionModeAdministration, "")
 			return err == nil && len(resolution.Permissions) > 0
 		},
 		AuthorizePath: nativeapi.AuthorizePath,

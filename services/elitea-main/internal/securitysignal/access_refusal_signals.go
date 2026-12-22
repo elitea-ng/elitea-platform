@@ -151,6 +151,15 @@ func DeriveAccessRefusalSignal(r accesssignal.Refusal) (Input, bool) {
 		if r.EntityKind == accesssignal.EntityMCPClient && r.EntityID != "" {
 			in.Target = &Target{Type: TargetTypeMCPClient, ID: r.EntityID}
 		}
+	case accesssignal.KindAgentAdminClientAuthorized:
+		if r.Reason == "" || r.EntityKind != accesssignal.EntityMCPClient || r.EntityID == "" {
+			return Input{}, false
+		}
+		in = Input{Type: TypeAgentAdminClientAuthorized, AttributeValue: r.Reason,
+			Target: &Target{Type: TargetTypeMCPClient, ID: r.EntityID}}
+		for _, scope := range r.Scopes {
+			in.Labels = append(in.Labels, LabelScope+scope)
+		}
 	case accesssignal.KindCrossTenant:
 		var ok bool
 		if in, ok = crossTenantInput(r); !ok {
@@ -185,8 +194,11 @@ func DeriveAccessRefusalSignal(r accesssignal.Refusal) (Input, bool) {
 		// The registry admits only throttled for the limiter's refusal.
 		in.Disposition = DispositionThrottled
 	}
-	if r.Kind == accesssignal.KindAgentAdminRefused {
+	switch r.Kind {
+	case accesssignal.KindAgentAdminRefused:
 		in.Disposition = DispositionBlocked
+	case accesssignal.KindAgentAdminClientAuthorized:
+		in.Disposition = DispositionObserved
 	}
 	// The matched route template; ingest keeps it only when the router's
 	// table holds it (Ingester.SetRoutes).

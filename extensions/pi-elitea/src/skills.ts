@@ -380,6 +380,8 @@ export interface Validation {
   status: string;
   critical: string[];
   warnings: string[];
+  /** The skill has no custom icon of its own, which blocks publishing; Pi cannot set one. */
+  iconMissing: boolean;
   token?: string;
 }
 
@@ -396,6 +398,7 @@ function validation(body: Record<string, unknown>): Validation {
     status: typeof body.status === "string" ? body.status : "UNKNOWN",
     critical: issues(body.critical_issues),
     warnings: issues(body.warnings),
+    iconMissing: (Array.isArray(body.critical_issues) ? body.critical_issues : []).some((item) => asRecord(item).field === "icon"),
     ...(typeof body.validation_token === "string" ? { token: body.validation_token } : {}),
   };
 }

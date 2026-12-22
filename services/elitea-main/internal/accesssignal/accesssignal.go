@@ -64,6 +64,12 @@ const (
 	// reached (ADR-0064 decision 5, "Rate limits"). EntityKind
 	// EntityMCPClient and EntityID name the client, and Reason the limit.
 	KindResourceRateLimited Kind = "resource.rate_limited"
+	// KindAgentAdminClientAuthorized is access.agent_admin_client_authorized:
+	// a person approved an administration MCP client. It is the one kind that
+	// is not a refusal; it takes the same path, because the same request
+	// raises it. Reason is the scope class, the severity attribute; Scopes are
+	// the granted scopes; EntityID names the client.
+	KindAgentAdminClientAuthorized Kind = "access.agent_admin_client_authorized"
 )
 
 // Check is what the signal's consumer must establish, off the request path,
@@ -137,6 +143,9 @@ type Refusal struct {
 	// in the signal.
 	EntityKind string
 	EntityID   string
+	// Scopes are the granted scopes of a KindAgentAdminClientAuthorized
+	// (registered names only).
+	Scopes []string
 	// Plane names where an authentication refusal was decided
 	// (KindAuthnFailed, KindAuthnThrottled): a sign-in plane (form, oidc,
 	// saml) or the credential source of the middleware (session_cookie,

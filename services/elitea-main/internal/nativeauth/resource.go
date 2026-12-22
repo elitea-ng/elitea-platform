@@ -139,6 +139,13 @@ func (c Config) admitResource(ctx context.Context, q Querier, resource Resource,
 	return unavailable("admit the person to the resource", err)
 }
 
+// AdmitResource asks the composed admission about a person at the consent page.
+// The token endpoint asks it again inside the transaction that issues.
+func (s *Store) AdmitResource(ctx context.Context, resource Resource, person ResourcePerson) error {
+	person.At = s.clock()
+	return s.cfg.admitResource(ctx, s.pool, resource, person)
+}
+
 // audienceLockClass is the first key of the advisory lock between the grants
 // that name an audience (shared) and the revocation of an audience (exclusive).
 // Without it, a grant that read the setting just before it went off could

@@ -301,7 +301,9 @@ INSERT INTO centry.project (id, create_success, suspended) VALUES (%[1]d, TRUE, 
 CREATE SCHEMA p_%[1]d;
 CREATE TABLE p_%[1]d.applications (
     id SERIAL PRIMARY KEY,
-    name VARCHAR(128) NOT NULL
+    name VARCHAR(128) NOT NULL,
+    shared_owner_id INTEGER,
+    shared_id INTEGER
 );
 CREATE TABLE p_%[1]d.application_versions (
     id SERIAL PRIMARY KEY,
@@ -318,7 +320,10 @@ CREATE TABLE p_%[1]d.application_versions (
     agent_type VARCHAR NOT NULL,
     meta JSONB NOT NULL DEFAULT '{}'::jsonb,
     pipeline_settings JSONB NOT NULL DEFAULT '{}'::jsonb,
-    soul JSONB
+    soul JSONB,
+    -- The origin the publish writes on a catalogue twin (001_initial.sql).
+    shared_owner_id INTEGER,
+    shared_id INTEGER
 );
 CREATE TABLE p_%[1]d.application_variables (
     id SERIAL PRIMARY KEY,

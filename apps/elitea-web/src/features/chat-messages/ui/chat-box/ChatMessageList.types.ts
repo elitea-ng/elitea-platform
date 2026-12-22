@@ -23,7 +23,7 @@ import type { ChatMessage } from '../../lib/convertMessagesToChatHistory';
 /** Per-message action callbacks, grouped to stay under the component-props budget. */
 export interface ChatMessageListActions {
   /** Called when a message is copied to clipboard. */
-  readonly onCopyToClipboard?: ((message: ChatMessage) => void) | undefined;
+  readonly onCopyToClipboard?: ((message: ChatMessage, format?: 'markdown' | 'text') => void) | undefined;
   /** Called when an AI answer is deleted. */
   readonly onDeleteAnswer?: ((messageId: string) => void) | undefined;
   /** Called when an AI answer is regenerated. */

@@ -1291,8 +1291,8 @@
     },
     {
       "code": "native_auth.mcp_sign_in_unavailable",
-      "sentence": "This server cannot sign in an MCP client yet.",
-      "action": "Wait for the release that adds the consent page of MCP clients.",
+      "sentence": "This server is not set up to sign in an MCP client.",
+      "action": "Report it to the platform team with the time of the attempt.",
       "audience": "both",
       "retryable": "no",
       "owner": "elitea-main"
@@ -1309,6 +1309,46 @@
       "code": "native_auth.client_kind_not_editable",
       "sentence": "An MCP client can only be disabled or deleted here.",
       "action": "Send the client unchanged with enabled off, or delete it.",
+      "audience": "both",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "native_auth.scope_refused",
+      "sentence": "The sign-in asks for a permission that does not exist or that the person does not hold.",
+      "action": "Start the sign-in again and choose from the permissions the page offers.",
+      "audience": "both",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "native_auth.metadata_document_refused",
+      "sentence": "The metadata document of this client could not be read or does not match its registration.",
+      "action": "Check the document address and the redirect addresses of the registered client.",
+      "audience": "both",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "native_auth.browser_session_refused",
+      "sentence": "This browser session cannot approve an MCP client.",
+      "action": "Sign in with single sign-on or with a login and password, then connect the client again.",
+      "audience": "both",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "native_auth.form_session_refused",
+      "sentence": "A sign-in with a login and password cannot approve an MCP client on this deployment.",
+      "action": "Sign in with single sign-on, then connect the client again.",
+      "audience": "both",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "native_auth.recent_sign_in_required",
+      "sentence": "To approve an MCP client you must have signed in within the last 15 minutes.",
+      "action": "Sign in again and return to the page.",
       "audience": "both",
       "retryable": "no",
       "owner": "elitea-main"

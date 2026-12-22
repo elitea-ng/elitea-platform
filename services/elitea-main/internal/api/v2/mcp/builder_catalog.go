@@ -49,7 +49,7 @@ func internalBuilderTools() []Tool {
 	tools := []Tool{
 		{
 			Name:                     "builder_find",
-			Description:              "Find compact candidates in the current project across agents, pipelines, skills, project context, toolkits, models, configurations, or advanced builder operations (limit <= 10). Includes a one-time session playbook.",
+			Description:              "Find compact candidates in the current project across agents, pipelines, skills, project context (the Project Context builder: entity_type project_context, read and change it with builder_read and builder_propose), toolkits, models, configurations, or advanced builder operations (limit <= 10). Includes a one-time session playbook.",
 			permission:               "models.applications.applications.list",
 			internalBuilderOperation: internalBuilderFind,
 			InputSchema: objectSchema(map[string]any{

@@ -29,31 +29,32 @@ func passingRow() skillVersionRow {
 	}
 }
 
-// A skill without a custom icon publishes: the missing icon is a warning in the
-// validation results, never a critical issue (#3359). The reference blocked on
-// it; a token is still minted because the status is WARN, not FAIL.
-func TestMissingIconWarnsWithoutBlocking(t *testing.T) {
+// A skill without a custom icon is refused: the missing icon is a critical issue
+// in the validation results (#4392), so no validation token is minted and the
+// web Publish button stays disabled.
+func TestMissingIconIsCritical(t *testing.T) {
 	for name, meta := range map[string]map[string]any{
 		"no meta":          nil,
 		"no icon_meta":     {"other": true},
 		"empty icon_meta":  {"icon_meta": map[string]any{}},
 		"icon_meta string": {"icon_meta": "reviewer.png"},
+		"reset to default": {"icon_meta": map[string]any{"name": "", "url": ""}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			row := passingRow()
 			row.Meta = meta
 			result := runDeterministicChecks(row, "v1.0-initial", "Development", defaultSkillCategories, false)
-			if result.Status != "WARN" {
-				t.Fatalf("status = %s, want WARN (critical %v)", result.Status, result.CriticalIssues)
+			if result.Status != "FAIL" {
+				t.Fatalf("status = %s, want FAIL (warnings %v)", result.Status, result.Warnings)
 			}
-			if len(result.CriticalIssues) != 0 {
-				t.Errorf("critical issues = %v, want none: a missing icon must not block a publish", result.CriticalIssues)
+			if len(result.CriticalIssues) != 1 || result.CriticalIssues[0].Field != "icon" {
+				t.Errorf("critical issues = %v, want one on icon", result.CriticalIssues)
 			}
-			if len(result.Warnings) != 1 || result.Warnings[0].Field != "icon" {
-				t.Errorf("warnings = %v, want one on icon", result.Warnings)
+			if result.CriticalIssues[0].Fix != "Add a custom icon before publishing" {
+				t.Errorf("fix = %q", result.CriticalIssues[0].Fix)
 			}
-			if result.Counts["warnings"] != 1 {
-				t.Errorf("counts.warnings = %d, want 1", result.Counts["warnings"])
+			if len(result.Warnings) != 0 {
+				t.Errorf("warnings = %v, want none", result.Warnings)
 			}
 		})
 	}

@@ -286,16 +286,26 @@ const (
 	MonitoringPlatformDisabled Code = "monitoring.platform_disabled"
 	// The platform could not mask a chat turn with certainty, so it left the turn out of the sample.
 	MonitoringTurnUnmaskable Code = "monitoring.turn_unmaskable"
+	// This browser session cannot approve an MCP client.
+	NativeAuthBrowserSessionRefused Code = "native_auth.browser_session_refused"
 	// The kind of a registered client cannot change.
 	NativeAuthClientKindFixed Code = "native_auth.client_kind_fixed"
 	// An MCP client can only be disabled or deleted here.
 	NativeAuthClientKindNotEditable Code = "native_auth.client_kind_not_editable"
+	// A sign-in with a login and password cannot approve an MCP client on this deployment.
+	NativeAuthFormSessionRefused Code = "native_auth.form_session_refused"
 	// The sign-in names a resource that is missing, unknown or not the one that was approved.
 	NativeAuthInvalidTarget Code = "native_auth.invalid_target"
-	// This server cannot sign in an MCP client yet.
+	// This server is not set up to sign in an MCP client.
 	NativeAuthMcpSignInUnavailable Code = "native_auth.mcp_sign_in_unavailable"
+	// The metadata document of this client could not be read or does not match its registration.
+	NativeAuthMetadataDocumentRefused Code = "native_auth.metadata_document_refused"
+	// To approve an MCP client you must have signed in within the last 15 minutes.
+	NativeAuthRecentSignInRequired Code = "native_auth.recent_sign_in_required"
 	// The endpoint this client signs in for is switched off, so no token was issued.
 	NativeAuthResourceDisabled Code = "native_auth.resource_disabled"
+	// The sign-in asks for a permission that does not exist or that the person does not hold.
+	NativeAuthScopeRefused Code = "native_auth.scope_refused"
 	// Main refused a Worker output stream because its workload session could not be authorized.
 	OutputAuthorizationFailed Code = "output.authorization_failed"
 	// Main rejected an execution output frame from a Worker.

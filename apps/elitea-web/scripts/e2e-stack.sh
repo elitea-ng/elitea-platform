@@ -755,6 +755,13 @@ WHERE section = 'resources'
 DELETE FROM centry.platform_config
 WHERE section IN ('mcp_configuration', 'agent_publishing', 'voice_features');
 
+-- Agentic administration is on in this stack (ADR-0064 M0.3): the consent
+-- journey (admin.agent-consent.spec.ts) needs the endpoint, and turning it off
+-- ends every agent session, so two browser projects cannot toggle it.
+INSERT INTO centry.platform_config (section, key, value, updated_at)
+VALUES ('agentic_administration', 'enabled', 'true'::jsonb, now() AT TIME ZONE 'UTC')
+ON CONFLICT (section, key) DO UPDATE SET value = EXCLUDED.value, updated_at = EXCLUDED.updated_at;
+
 -- A permission that exists ONLY in the database, granted to the administration
 -- `viewer` role. The Roles matrix derives its rows from the recorded grants
 -- rather than from any compiled-in list, so this string appearing on the page
@@ -985,6 +992,10 @@ CROSS JOIN (VALUES
     ('models.applications.skills.list'),
     ('models.applications.skills.publish'),
     ('models.applications.skills.update'),
+    ('models.applications.skills.upload_icon.delete'),
+    ('models.applications.skills.upload_icon.get'),
+    ('models.applications.skills.upload_icon.post'),
+    ('models.applications.skills.upload_icon.update'),
     ('models.applications.task.delete'),
     ('models.applications.toolkit_validator.check'),
     ('models.applications.toolkits.details'),
@@ -1427,6 +1438,10 @@ CROSS JOIN (VALUES
     ('models.applications.skills.list'),
     ('models.applications.skills.publish'),
     ('models.applications.skills.update'),
+    ('models.applications.skills.upload_icon.delete'),
+    ('models.applications.skills.upload_icon.get'),
+    ('models.applications.skills.upload_icon.post'),
+    ('models.applications.skills.upload_icon.update'),
     ('models.applications.task.delete'),
     ('models.applications.tool.delete'),
     ('models.applications.toolkit_validator.check'),

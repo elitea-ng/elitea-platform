@@ -82,6 +82,8 @@ export const PERMISSIONS = {
    */
   skills: {
     publish: 'models.applications.skills.publish',
+    /** Binding an icon to a skill version (PUT upload_skill_icon); the publish check needs an icon. */
+    updateIcon: 'models.applications.skills.upload_icon.update',
   },
   users: {
     view: 'configuration.users.users.view',

@@ -208,14 +208,14 @@ func adminReadScope() string {
 	return adminaccess.AgentScopeName(adminaccess.Areas()[0], adminaccess.ScopeRead)
 }
 
-func newAdminMCPFixture(t *testing.T) *adminMCPFixture {
+func newAdminMCPFixture(t *testing.T, configure ...func(*RouterConfig)) *adminMCPFixture {
 	t.Helper()
 	pool := newCredentialJourneyPool(t)
 	agenticadmin.WirePool(pool, func(string) (string, bool) { return "", false }, nil)
 	t.Cleanup(func() { agenticadmin.Wire(nil, false, nil) })
 	f := &adminMCPFixture{t: t, pool: pool, audit: &adminMCPAudit{}, signals: &adminMCPSignals{}}
 	access := nativeauth.NewAccessValidator(pool)
-	f.router = NewRouter(RouterConfig{
+	cfg := RouterConfig{
 		Pool:               pool,
 		SkillsRepo:         struct{ v2skills.Repository }{},
 		AuthValidator:      authsvc.NewNativeAwareValidator(nil, access),
@@ -227,7 +227,11 @@ func newAdminMCPFixture(t *testing.T) *adminMCPFixture {
 		NativeAccess:       access,
 		AuditRecorder:      f.audit,
 		AccessRefusals:     f.signals,
-	})
+	}
+	for _, change := range configure {
+		change(&cfg)
+	}
+	f.router = NewRouter(cfg)
 	f.person = f.user("agent-admin@autotest.local")
 	f.client(adminMCPClientID, "mcp", true, "http://127.0.0.1/callback", adminMCPHostedOrigin+"/oauth/callback")
 	f.client(adminMCPAppClientID, "app", true, "dev.elitea.app:/oauth/callback")
@@ -596,6 +600,13 @@ func TestAdminMCPIsOutsideTheWildcardCORSPolicy(t *testing.T) {
 		}
 		if response.Code < 400 {
 			t.Errorf("a preflight from %s = %d", origin, response.Code)
+		}
+	}
+	// The endpoints that issue its tokens are outside it too.
+	for _, path := range []string{"/api/v2/auth/native/authorize", "/api/v2/auth/native/authorize/continue",
+		"/api/v2/auth/native/authorize/decision", "/api/v2/auth/native/token", "/api/v2/auth/native/revoke"} {
+		if got := preflight(path, "https://evil.example.test").Header().Get("Access-Control-Allow-Origin"); got != "" {
+			t.Errorf("a preflight of %s got %q", path, got)
 		}
 	}
 	// The control: every other route keeps the policy it had.
