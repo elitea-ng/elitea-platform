@@ -425,11 +425,13 @@ fn the_input_bound_counts_content_not_envelope_overhead() {
     assert!(view.value("page").is_ok());
     assert!(matches!(
         view.template("{page}{page}"),
-        Err(LlmExecutionError::ResourceExhausted)
+        Err(LlmExecutionError::PromptTooLarge { bytes, limit: MAX_RENDERED_INPUT_BYTES })
+            if bytes == 2 * (MAX_RENDERED_INPUT_BYTES - 10)
     ));
     assert!(matches!(
         view.value("big"),
-        Err(LlmExecutionError::ResourceExhausted)
+        Err(LlmExecutionError::PromptTooLarge { bytes, limit: MAX_RENDERED_INPUT_BYTES })
+            if bytes == MAX_RENDERED_INPUT_BYTES + 1
     ));
 }
 

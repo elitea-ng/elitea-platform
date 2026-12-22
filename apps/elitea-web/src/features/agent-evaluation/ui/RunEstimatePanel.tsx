@@ -14,15 +14,15 @@ import type { SxProps, Theme } from '@mui/material/styles';
 import type { EvalRun } from '@/shared/api/generated/model';
 import { t } from '@/shared/i18n';
 
-import { formatCount } from '../lib/insightsFormat';
+import { formatCost, formatCount } from '../lib/insightsFormat';
 import type { BudgetRoom } from '../lib/projectBudget';
 import {
-  formatRunMoney,
   type EstimateRange,
   type EstimateRequest,
   type EstimateState,
   type RunEstimate,
 } from '../lib/runEstimate';
+import { UNPRICED } from '../lib/settledCost';
 import { useBudgetRoom, useRunEstimate } from '../model/useRunEstimate';
 
 const panelSx: SxProps<Theme> = { display: 'flex', flexDirection: 'column', gap: 0.5 };
@@ -39,6 +39,21 @@ function withRange(text: string, range: EstimateRange | undefined, format: (valu
 
 function costText(estimate: RunEstimate): string {
   if (estimate.cost === undefined) {
+    const { state, reason } = estimate.basisCost;
+    if (state === 'settling') {
+      return t(
+        'features.agentEvaluation.estimate.costSettling',
+        'Estimated cost: Unknown until the billed cost of run {{run}} is settled.',
+        { run: estimate.basisRunId },
+      );
+    }
+    if (state === 'unknown' && reason !== UNPRICED) {
+      return t(
+        'features.agentEvaluation.estimate.costNotBilled',
+        'Estimated cost: Unknown. The billed cost of run {{run}} is unknown.',
+        { run: estimate.basisRunId },
+      );
+    }
     return t(
       'features.agentEvaluation.estimate.costUnknown',
       'Estimated cost: Unknown. Run {{run}} made a model call that has no price.',
@@ -46,9 +61,9 @@ function costText(estimate: RunEstimate): string {
     );
   }
   return withRange(
-    t('features.agentEvaluation.estimate.cost', 'Estimated {{cost}}', { cost: formatRunMoney(estimate.cost) }),
+    t('features.agentEvaluation.estimate.cost', 'Estimated {{cost}}', { cost: formatCost(estimate.cost) }),
     estimate.costRange,
-    formatRunMoney,
+    formatCost,
   );
 }
 
@@ -140,7 +155,7 @@ function budgetText(room: BudgetRoom): string | undefined {
       );
     case 'known':
       return t('features.agentEvaluation.estimate.budgetRemaining', 'Remaining project budget: {{amount}}', {
-        amount: formatRunMoney(room.remaining),
+        amount: formatCost(room.remaining),
       });
   }
 }

@@ -1,0 +1,148 @@
+package adminmcp
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"regexp"
+	"slices"
+
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
+)
+
+// Annotations are the hints of a tool. Every one is stated, so a client never
+// falls back to a default of its own.
+type Annotations struct {
+	ReadOnly    bool `json:"readOnlyHint"`
+	Destructive bool `json:"destructiveHint"`
+	Idempotent  bool `json:"idempotentHint"`
+	// OpenWorld is always false: an administration tool acts on this
+	// deployment only. NewTools refuses true.
+	OpenWorld bool `json:"openWorldHint"`
+}
+
+// Tool is one administration tool.
+type Tool struct {
+	Name        string
+	Title       string
+	Description string
+	// InputSchema and OutputSchema are JSON Schema objects. Both are
+	// mandatory.
+	InputSchema  json.RawMessage
+	OutputSchema json.RawMessage
+	Annotations  *Annotations
+	// Scope is the minimum scope: without it the tool is not listed and a
+	// call is refused. It is a floor, not the authorization: the tool runs
+	// the administration gates of each step (adminaccess.Admit).
+	Scope string
+	// Run answers the structured content.
+	Run func(ctx context.Context, user auth.User, arguments json.RawMessage) (any, error)
+}
+
+// Tools is the catalogue. The zero value is empty.
+type Tools struct {
+	byName map[string]Tool
+	names  []string
+}
+
+var toolNamePattern = regexp.MustCompile(`^[a-z][a-z0-9_]{0,63}$`)
+
+// NewTools builds the catalogue. It refuses a tool that leaves out what a
+// client or the scope check relies on.
+func NewTools(tools ...Tool) (*Tools, error) {
+	catalogue := &Tools{byName: map[string]Tool{}}
+	for _, tool := range tools {
+		if err := tool.validate(); err != nil {
+			return nil, fmt.Errorf("admin MCP tool %q: %w", tool.Name, err)
+		}
+		if _, duplicate := catalogue.byName[tool.Name]; duplicate {
+			return nil, fmt.Errorf("admin MCP tool %q is registered twice", tool.Name)
+		}
+		catalogue.byName[tool.Name] = tool
+		catalogue.names = append(catalogue.names, tool.Name)
+	}
+	slices.Sort(catalogue.names)
+	return catalogue, nil
+}
+
+func (t Tool) validate() error {
+	switch {
+	case !toolNamePattern.MatchString(t.Name):
+		return errors.New("the name must be lower snake case")
+	case t.Description == "":
+		return errors.New("no description")
+	case !objectSchema(t.InputSchema):
+		return errors.New("the input schema is not an object schema")
+	case !objectSchema(t.OutputSchema):
+		return errors.New("the output schema is not an object schema")
+	case t.Annotations == nil:
+		return errors.New("no annotations")
+	case t.Annotations.OpenWorld:
+		return errors.New("an administration tool is never open world")
+	case t.Annotations.ReadOnly && t.Annotations.Destructive:
+		return errors.New("a read-only tool cannot be destructive")
+	case !adminaccess.KnownAgentScope(t.Scope):
+		return errors.New("no known minimum scope")
+	case t.Run == nil:
+		return errors.New("no handler")
+	}
+	return nil
+}
+
+func objectSchema(raw json.RawMessage) bool {
+	var schema struct {
+		Type string `json:"type"`
+	}
+	return json.Unmarshal(raw, &schema) == nil && schema.Type == "object"
+}
+
+func (t *Tools) lookup(name string) (Tool, bool) {
+	if t == nil {
+		return Tool{}, false
+	}
+	tool, ok := t.byName[name]
+	return tool, ok
+}
+
+// visible lists the definitions the granted scopes open.
+func (t *Tools) visible(scopes []string) []map[string]any {
+	listed := []map[string]any{}
+	if t == nil {
+		return listed
+	}
+	for _, name := range t.names {
+		if tool := t.byName[name]; slices.Contains(scopes, tool.Scope) {
+			listed = append(listed, tool.definition())
+		}
+	}
+	return listed
+}
+
+func (t Tool) definition() map[string]any {
+	definition := map[string]any{
+		"name": t.Name, "description": t.Description, "inputSchema": t.InputSchema,
+		"outputSchema": t.OutputSchema, "annotations": t.Annotations,
+	}
+	if t.Title != "" {
+		definition["title"] = t.Title
+	}
+	return definition
+}
+
+// Version identifies the catalogue: it changes when a definition or a minimum
+// scope does. It covers every tool, not the caller's list, and names none.
+func (t *Tools) Version() string {
+	hash := sha256.New()
+	if t != nil {
+		for _, name := range t.names {
+			tool := t.byName[name]
+			encoded, _ := json.Marshal([]any{tool.definition(), tool.Scope})
+			hash.Write(append(encoded, '\n'))
+		}
+	}
+	return "catalogue-" + hex.EncodeToString(hash.Sum(nil))[:12]
+}

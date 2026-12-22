@@ -14,20 +14,15 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
-	"io"
 	"net/http"
 	"strconv"
 	"strings"
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/mcpwire"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 )
-
-// maxRequestBytes bounds one JSON-RPC message. MCP messages are tool names and
-// arguments; a megabyte is far above any real `tools/call` payload and far
-// below anything that would matter to the process.
-const maxRequestBytes = 1 << 20
 
 // supportedProtocolVersions are the MCP revisions this server will name in an
 // initialize result, newest first.
@@ -78,20 +73,20 @@ func (h *Handler) Endpoint(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	body, err := io.ReadAll(io.LimitReader(r.Body, maxRequestBytes+1))
+	body, err := mcpwire.ReadBody(r)
+	if errors.Is(err, mcpwire.ErrBodyTooLarge) {
+		writeRPC(w, http.StatusOK, newError(nil, codeInvalidRequest, "request body too large"))
+		return
+	}
 	if err != nil {
 		writeRPC(w, http.StatusOK, newError(nil, codeParseError, "could not read request body"))
 		return
 	}
-	if len(body) > maxRequestBytes {
-		writeRPC(w, http.StatusOK, newError(nil, codeInvalidRequest, "request body too large"))
-		return
-	}
 
-	message, err := decodeMessage(body)
+	message, err := mcpwire.DecodeMessage(body)
 	if err != nil {
 		code, text := codeParseError, "invalid JSON"
-		if errors.Is(err, errBatchUnsupported) {
+		if errors.Is(err, mcpwire.ErrBatchUnsupported) {
 			code, text = codeInvalidRequest,
 				"JSON-RPC batches are not supported; send one message per request"
 		}
@@ -109,7 +104,7 @@ func (h *Handler) Endpoint(w http.ResponseWriter, r *http.Request) {
 	// sends this server is `notifications/initialized`, which is an
 	// acknowledgement, and a stateless server has no handshake state to
 	// advance with it.
-	if message.isNotification() {
+	if message.IsNotification() {
 		w.WriteHeader(http.StatusAccepted)
 		return
 	}
@@ -640,7 +635,5 @@ func runProjectID(r *http.Request) (int64, bool) {
 }
 
 func writeRPC(w http.ResponseWriter, status int, response rpcResponse) {
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(status)
-	_ = json.NewEncoder(w).Encode(response)
+	mcpwire.Write(w, status, response)
 }

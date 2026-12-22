@@ -766,6 +766,7 @@ impl DataToolImpl {
         if let (Some(encoded), Some(out)) = (encoded, out) {
             // Nothing is written once the clock has run out.
             deadline.check().map_err(|e| e.to_string())?;
+            crate::call_effects::note_possible_change();
             let stored = self
                 .host
                 .write_object(

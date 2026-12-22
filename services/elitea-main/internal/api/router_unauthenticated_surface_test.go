@@ -87,6 +87,14 @@ var publicByDesign = map[string]string{
 	"/.well-known/oauth-protected-resource/app/{projectID}/mcp/*": "the same metadata for an MCP endpoint sub-scope.",
 	"/.well-known/elitea-mcp-client.json":                         "Main's OAuth Client ID Metadata Document: public client metadata, no tenant data.",
 
+	// The administration MCP endpoint's discovery (ADR-0064, issue 3811). An
+	// agent client reads both before it holds a token. They carry URLs and
+	// scope names only, and answer 404 while agentic administration is off,
+	// which is the default. The endpoint itself, /mcp/admin, is NOT listed: it
+	// authenticates on its own.
+	"/.well-known/oauth-protected-resource/mcp/admin": "the administration MCP endpoint's RFC 9728 metadata: URLs and scope names only.",
+	"/.well-known/oauth-authorization-server":         "the RFC 8414 metadata of the native authorization server: URLs and scope names only.",
+
 	// The served API documentation (S251). These three are the static v2.yaml
 	// spec and the page that renders it — the same bytes for every caller,
 	// describing the shape of the API and carrying no tenant data. They are

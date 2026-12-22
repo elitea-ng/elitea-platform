@@ -101,6 +101,12 @@ pub enum RuntimeFailureKind {
     /// FU-244: the versions a saved composition loads exceed the Worker's byte budget.
     ApplicationCompositionTooLarge,
     PipelineInputLimit,
+    /// #4243: the prompt a model node renders is larger than its limit; the
+    /// failure names the node, the size and the limit.
+    PipelinePromptLimit,
+    /// #4245: the worker refuses the saved definition; the failure names the
+    /// node or state variable and the reason.
+    PipelineDefinitionInvalid,
     PipelineToolUnavailable,
     PipelineToolFailed,
     /// FU-288: a fan-out (Map item or Parallel branch) failed under On Error
@@ -737,6 +743,13 @@ pub fn build_agent_terminal_output_frame(
             {
                 error.safe_message = super::model_detail::with_model(&error.safe_message, &model);
             }
+            // #4243, #4245: what the pipeline's author has to correct.
+            if is_pipeline_authoring_failure(kind)
+                && let Some(detail) = super::pipeline_detail::take(&verified.command().execution_id)
+            {
+                error.safe_message =
+                    super::pipeline_detail::with_detail(&error.safe_message, &detail);
+            }
             let bytes = error.encode_to_vec();
             (
                 ExecutionOutputEventTypeV1::RuntimeError,
@@ -945,6 +958,7 @@ pub(crate) fn model_failure(upstream_code: Option<&str>) -> RuntimeFailureKind {
         }
         Some("pipeline.input_invalid") => RuntimeFailureKind::PipelineInputInvalid,
         Some("pipeline.input_limit") => RuntimeFailureKind::PipelineInputLimit,
+        Some(PIPELINE_PROMPT_LIMIT_UPSTREAM_CODE) => RuntimeFailureKind::PipelinePromptLimit,
         Some("pipeline.tool_unavailable" | "pipeline.db.marker_table_missing") => {
             RuntimeFailureKind::PipelineToolUnavailable
         }
@@ -1116,6 +1130,8 @@ impl RuntimeFailureKind {
             Self::FanoutAgentToolPipelineUnsupported => Some(Self::FanoutAgentCallsPipeline),
             Self::RecoveryFrontierAgentStep => Some(Self::RecoveryFrontierUnsupported),
             Self::ModelResponseUnreadable => Some(Self::ModelResponseInvalid),
+            Self::PipelinePromptLimit => Some(Self::PipelineInputLimit),
+            Self::PipelineDefinitionInvalid => Some(Self::InvalidInput),
             // A new wire code: a Main before it refuses the frame, and the
             // refusal is read as the provider's rejection it was before.
             Self::ModelGuardrailBlocked => Some(Self::ModelRequestRejected),
@@ -1266,6 +1282,19 @@ pub(crate) const fn cap_reached_message(cap: RunCap) -> &'static str {
 /// admits the model's name after it (`model_detail::SEPARATOR`).
 pub(crate) const MODEL_RESPONSE_UNREADABLE_MESSAGE: &str = "The model's provider answered in a format the platform could not read; select another model, or ask an administrator to check which provider serves this model.";
 
+/// Upstream code of [`RuntimeFailureKind::PipelinePromptLimit`].
+pub(crate) const PIPELINE_PROMPT_LIMIT_UPSTREAM_CODE: &str = "pipeline.prompt_limit";
+
+/// Registered text of [`RuntimeFailureKind::PipelinePromptLimit`] (#4243).
+/// Main holds the same text (`outputapp.PipelinePromptLimitSentence`) and
+/// admits one line after it (`pipeline_detail::SEPARATOR`).
+pub(crate) const PIPELINE_PROMPT_LIMIT_MESSAGE: &str = "The pipeline stopped because the prompt of a node is larger than its limit, so make the mapped input smaller or process it in parts with a Map node.";
+
+/// Registered text of [`RuntimeFailureKind::PipelineDefinitionInvalid`]
+/// (#4245). Main holds the same text
+/// (`outputapp.PipelineDefinitionInvalidSentence`) and admits one line after it.
+pub(crate) const PIPELINE_DEFINITION_INVALID_MESSAGE: &str = "The pipeline cannot start because its saved definition has an error, so open the pipeline, correct the error and run it again.";
+
 /// Registered text of [`RuntimeFailureKind::OutputContractViolation`]. Main
 /// holds the same text (`internal/domain/outputcontract`
 /// `ViolationSafeMessage`) and maps it to `OUTPUT_CONTRACT_VIOLATION`.
@@ -1338,6 +1367,16 @@ pub(crate) fn runtime_error_policy(
         RuntimeFailureKind::PipelineInputLimit => (
             RuntimeErrorCodeV1::PipelineInputLimit,
             "The pipeline stopped because a tool node input exceeds its size limit. Reduce the mapped input or use smaller batches. This is not a model context limit.",
+            false,
+        ),
+        RuntimeFailureKind::PipelinePromptLimit => (
+            RuntimeErrorCodeV1::PipelineInputLimit,
+            PIPELINE_PROMPT_LIMIT_MESSAGE,
+            false,
+        ),
+        RuntimeFailureKind::PipelineDefinitionInvalid => (
+            RuntimeErrorCodeV1::InvalidInput,
+            PIPELINE_DEFINITION_INVALID_MESSAGE,
             false,
         ),
         RuntimeFailureKind::PipelineToolUnavailable => (
@@ -1595,6 +1634,8 @@ const REGISTERED_RUNTIME_FAILURES: &[RuntimeFailureKind] = &[
     RuntimeFailureKind::ApplicationCompositionInvalid,
     RuntimeFailureKind::ApplicationCompositionTooLarge,
     RuntimeFailureKind::PipelineInputLimit,
+    RuntimeFailureKind::PipelinePromptLimit,
+    RuntimeFailureKind::PipelineDefinitionInvalid,
     RuntimeFailureKind::PipelineToolUnavailable,
     RuntimeFailureKind::PipelineToolFailed,
     RuntimeFailureKind::FanoutMemberFailed,
@@ -1671,6 +1712,31 @@ fn is_unreadable_with_model(error: &RuntimeErrorV1) -> bool {
         && super::model_detail::model_of(&error.safe_message, &registered.safe_message).is_some()
 }
 
+/// The failures that may carry one line for the pipeline's author.
+const fn is_pipeline_authoring_failure(kind: RuntimeFailureKind) -> bool {
+    matches!(
+        kind,
+        RuntimeFailureKind::PipelinePromptLimit | RuntimeFailureKind::PipelineDefinitionInvalid
+    )
+}
+
+/// The authoring failure `error` is, when it is that registered failure
+/// followed by its line (#4243, #4245), as Main admits it.
+fn pipeline_failure_with_detail(error: &RuntimeErrorV1) -> Option<RuntimeFailureKind> {
+    [
+        RuntimeFailureKind::PipelinePromptLimit,
+        RuntimeFailureKind::PipelineDefinitionInvalid,
+    ]
+    .into_iter()
+    .find(|kind| {
+        let registered = runtime_error(*kind);
+        error.code == registered.code
+            && error.retryable == registered.retryable
+            && super::pipeline_detail::detail_of(&error.safe_message, &registered.safe_message)
+                .is_some()
+    })
+}
+
 fn canonical_runtime_failure(error: &RuntimeErrorV1) -> Option<RuntimeFailureKind> {
     // #2227: the Code failure with its program's output is that kind's own
     // frame, so it validates, restores and replays exactly like a registered one.
@@ -1679,6 +1745,9 @@ fn canonical_runtime_failure(error: &RuntimeErrorV1) -> Option<RuntimeFailureKin
     }
     if is_unreadable_with_model(error) {
         return Some(RuntimeFailureKind::ModelResponseUnreadable);
+    }
+    if let Some(kind) = pipeline_failure_with_detail(error) {
+        return Some(kind);
     }
     REGISTERED_RUNTIME_FAILURES
         .iter()
@@ -3031,6 +3100,14 @@ mod deadline_admission_failure_tests {
                 RuntimeFailureKind::ModelGuardrailBlocked,
                 RuntimeFailureKind::ModelRequestRejected,
             ),
+            (
+                RuntimeFailureKind::PipelinePromptLimit,
+                RuntimeFailureKind::PipelineInputLimit,
+            ),
+            (
+                RuntimeFailureKind::PipelineDefinitionInvalid,
+                RuntimeFailureKind::InvalidInput,
+            ),
         ] {
             assert_eq!(refused_terminal_replacement(&terminal(kind)), Some(older));
             if !WIRE_CODE_CHANGING_FALLBACKS.contains(&(kind, older)) {
@@ -3053,6 +3130,8 @@ mod deadline_admission_failure_tests {
                     | RuntimeFailureKind::CodePackageLockMismatch
                     | RuntimeFailureKind::ModelResponseUnreadable
                     | RuntimeFailureKind::ModelGuardrailBlocked
+                    | RuntimeFailureKind::PipelinePromptLimit
+                    | RuntimeFailureKind::PipelineDefinitionInvalid
             ) {
                 assert_eq!(
                     refused_terminal_replacement(&terminal(*kind)),
@@ -3220,6 +3299,47 @@ mod model_response_unreadable_tests {
             ))
         };
         assert_eq!(canonical_runtime_failure(&retryable), None);
+    }
+
+    /// #4243, #4245: each sentence alone or followed by one clean line is
+    /// that kind's own frame, and Main holds the same texts and bound.
+    #[test]
+    fn a_pipeline_authoring_failure_carries_one_clean_line() {
+        let main =
+            include_str!("../../../elitea-main/internal/application/output/runtime_failure.go");
+        for (kind, older) in [
+            (
+                RuntimeFailureKind::PipelinePromptLimit,
+                RuntimeFailureKind::PipelineInputLimit,
+            ),
+            (
+                RuntimeFailureKind::PipelineDefinitionInvalid,
+                RuntimeFailureKind::InvalidInput,
+            ),
+        ] {
+            let registered = runtime_error(kind);
+            assert!(registered.safe_message.len() <= MAX_RUNTIME_FAILURE_SAFE_MESSAGE_BYTES);
+            assert!(main.contains(&format!("= \"{}\"\n", registered.safe_message)));
+            let with = |detail: &str| RuntimeErrorV1 {
+                safe_message: crate::protocol::pipeline_detail::with_detail(
+                    &registered.safe_message,
+                    detail,
+                ),
+                ..registered.clone()
+            };
+            assert_eq!(canonical_runtime_failure(&registered), Some(kind));
+            assert_eq!(
+                canonical_runtime_failure(&with("node \"echo\": input `x` is not declared")),
+                Some(kind)
+            );
+            assert_eq!(canonical_runtime_failure(&with("a\nb")), None);
+            assert_eq!(kind.older_main_fallback(), Some(older));
+        }
+        assert!(main.contains("PipelineDetailSeparator           = \"\\n\\nDetails: \"\n"));
+        assert!(main.contains(&format!(
+            "MaxPipelineDetailRunes            = {}\n",
+            crate::protocol::pipeline_detail::MAX_DETAIL_CHARS
+        )));
     }
 
     /// Main admits the same sentence, separator and name bound.

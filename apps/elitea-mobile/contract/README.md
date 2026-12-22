@@ -179,6 +179,12 @@ does not animate WebP: Android builds with `expo.webp.animated=false`, iOS anima
 video state its poster, each with the default motion. An SVG is not drawn (the still, then the old icon).
 Reduced motion shows the still only and downloads nothing else.
 
+## Client contract 1.143
+
+| Area | What |
+|---|---|
+| Agent Evaluation run detail (issues 4142, 4147, 4149, 4154 and 4163) | Web and the evaluation API only: the app has no Agent Evaluation screen, and the client subset and its lock are unchanged, so only the generated header moves. The evaluation run analytics gain `settlement`, `agent_settlement` and `judge_settlement` (the billed cost and its state) on the run and on each case, and `by_agent` on each case. The result evidence gains `final_answer_ms`, and `evidence.trajectory.items[]` gains `agent_depth`, `agent`, `parent_seq` and `input`. |
+
 ## Client contract 1.142
 
 | Area | What |

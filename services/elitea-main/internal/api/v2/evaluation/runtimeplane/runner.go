@@ -464,10 +464,32 @@ func (r *Runner) step(ctx context.Context, project int64, request evaluation.Age
 	if len(record.Inputs.Digest) > 0 {
 		step.InputsDigest = hex.EncodeToString(record.Inputs.Digest)
 	}
+	markAgent(&step, record.Summary)
 	if mayRead && step.IsToolStep() && int(record.Seq) <= maxKeptOutputs {
+		step.Input = r.toolArguments(ctx, project, request, record)
 		step.Output = r.toolOutput(ctx, project, request, record)
 	}
 	return step
+}
+
+// markAgent reads which agent of the run a step belongs to from its summary
+// (RunStepV1.summary_json). A worker from before the markers sends no
+// agent_depth: the step then names no agent, no parent and no call, because
+// nothing says that it is the run's own agent's.
+func markAgent(step *evaluation.AgentStep, summary []byte) {
+	var fields struct {
+		Depth        *int   `json:"agent_depth"`
+		Name         string `json:"agent_name"`
+		ParentCallID string `json:"parent_tool_call_id"`
+		CallID       string `json:"tool_call_id"`
+		ToolCalls    int    `json:"tool_calls"`
+	}
+	if json.Unmarshal(summary, &fields) != nil || fields.Depth == nil || *fields.Depth < 0 {
+		return
+	}
+	step.AgentDepth = fields.Depth
+	step.AgentName, step.ParentCallID, step.CallID = fields.Name, fields.ParentCallID, fields.CallID
+	step.RequestedCalls = fields.ToolCalls
 }
 
 // maxVerifiedOutputBytes is the largest stored output the runner reads. The
@@ -481,7 +503,7 @@ const (
 )
 
 // toolOutput reads a tool step's stored output for the result's evidence,
-// under the rules of the run evidence itself:
+// under the rules of the run evidence itself (storedContent):
 //
 //   - the read is audited FIRST, as the run's author, and refused when the audit
 //     write fails;
@@ -492,26 +514,49 @@ const (
 // The audit rows are written one per step, sequentially: the evidence store has
 // no batch insert for them.
 func (r *Runner) toolOutput(ctx context.Context, project int64, request evaluation.AgentRunRequest, record runevidence.Record) string {
-	if r.evidence == nil || record.Outputs.ObjectKey == "" || record.ContentExpiredAt != nil ||
-		len(record.Outputs.Digest) == 0 || record.Outputs.Size > maxVerifiedOutputBytes {
-		return ""
-	}
-	if err := r.evidence.RecordContentRead(context.WithoutCancel(ctx), int64(request.ActorUserID), project,
-		record.RunID, record.StepID, runevidence.SideOutputs, "evaluation"); err != nil {
-		r.logger.Warn("evaluation: the tool output read could not be audited, so it was not copied",
-			"run_id", record.RunID, "step_id", record.StepID, "error", err)
-		return ""
-	}
-	body, err := r.content.Get(context.WithoutCancel(ctx), record.Outputs.ObjectKey)
-	if err != nil {
-		return ""
-	}
-	if sum := sha256.Sum256(body); !bytes.Equal(sum[:], record.Outputs.Digest) {
-		r.logger.Warn("evaluation: a stored tool output does not match its digest, so it was not copied",
-			"run_id", record.RunID, "step_id", record.StepID)
+	body := r.storedContent(ctx, project, request, record, runevidence.SideOutputs, record.Outputs)
+	if body == nil {
 		return ""
 	}
 	return outputExcerpt(body)
+}
+
+// toolArguments reads a tool step's stored arguments under the same rules as
+// its output, and masks them (maskArguments) before they leave this package.
+// Arguments the worker cut are no longer JSON, so they cannot be masked by key
+// and are not copied.
+func (r *Runner) toolArguments(ctx context.Context, project int64, request evaluation.AgentRunRequest, record runevidence.Record) string {
+	if record.Inputs.Truncated {
+		return ""
+	}
+	return maskArguments(r.storedContent(ctx, project, request, record, runevidence.SideInputs, record.Inputs))
+}
+
+// storedContent is one verified, audited side of a step, or nil.
+func (r *Runner) storedContent(
+	ctx context.Context, project int64, request evaluation.AgentRunRequest, record runevidence.Record,
+	side runevidence.Side, content runevidence.ContentMeta,
+) []byte {
+	if r.evidence == nil || content.ObjectKey == "" || record.ContentExpiredAt != nil ||
+		len(content.Digest) == 0 || content.Size > maxVerifiedOutputBytes {
+		return nil
+	}
+	if err := r.evidence.RecordContentRead(context.WithoutCancel(ctx), int64(request.ActorUserID), project,
+		record.RunID, record.StepID, side, "evaluation"); err != nil {
+		r.logger.Warn("evaluation: the tool content read could not be audited, so it was not copied",
+			"run_id", record.RunID, "step_id", record.StepID, "side", side, "error", err)
+		return nil
+	}
+	body, err := r.content.Get(context.WithoutCancel(ctx), content.ObjectKey)
+	if err != nil {
+		return nil
+	}
+	if sum := sha256.Sum256(body); !bytes.Equal(sum[:], content.Digest) {
+		r.logger.Warn("evaluation: stored tool content does not match its digest, so it was not copied",
+			"run_id", record.RunID, "step_id", record.StepID, "side", side)
+		return nil
+	}
+	return body
 }
 
 // outputExcerpt makes a verified output storable in a jsonb value: at most

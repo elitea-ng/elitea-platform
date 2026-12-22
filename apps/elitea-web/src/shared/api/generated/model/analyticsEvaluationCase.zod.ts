@@ -41,6 +41,8 @@
  * OpenAPI spec version: 2.0.0
  */
 import * as zod from "zod";
+import { AnalyticsEvaluationAgent } from "./analyticsEvaluationAgent.zod";
+import { AnalyticsEvaluationSettlement } from "./analyticsEvaluationSettlement.zod";
 import { AnalyticsUsageFigures } from "./analyticsUsageFigures.zod";
 
 export const AnalyticsEvaluationCase = zod
@@ -48,6 +50,14 @@ export const AnalyticsEvaluationCase = zod
     case_id: zod.string(),
     agent: AnalyticsUsageFigures,
     judge: AnalyticsUsageFigures,
+    agent_settlement: AnalyticsEvaluationSettlement.optional(),
+    judge_settlement: AnalyticsEvaluationSettlement.optional(),
+    by_agent: zod
+      .array(AnalyticsEvaluationAgent)
+      .optional()
+      .describe(
+        "`agent` split by the agent that made each call; the rows add up to it. Absent when the run's steps do not name their agent (a worker from before client contract 1.143, or a run of one model call per case).\n",
+      ),
   })
   .describe(
     "One case of an evaluation run, the agent turn and the judge calls apart.",

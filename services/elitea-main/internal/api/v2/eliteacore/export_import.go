@@ -163,6 +163,7 @@ func (h *Handler) exportedVersions(
 
 		// Ensure llm_settings.model_project_id is a string.
 		if llmMap, ok := llm.(map[string]any); ok {
+			dropAutoMaxTokens(llmMap)
 			if projectID, exists := llmMap["model_project_id"]; exists {
 				if numeric, ok := projectID.(float64); ok {
 					llmMap["model_project_id"] = fmt.Sprintf("%d", int(numeric))

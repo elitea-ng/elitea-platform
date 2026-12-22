@@ -43,6 +43,7 @@
 import * as zod from "zod";
 import { AnalyticsErrorCodeCount } from "./analyticsErrorCodeCount.zod";
 import { AnalyticsEvaluationCase } from "./analyticsEvaluationCase.zod";
+import { AnalyticsEvaluationSettlement } from "./analyticsEvaluationSettlement.zod";
 import { AnalyticsRunModel } from "./analyticsRunModel.zod";
 import { AnalyticsUsageFigures } from "./analyticsUsageFigures.zod";
 
@@ -69,6 +70,9 @@ export const AnalyticsEvaluationRun = zod
     totals: AnalyticsUsageFigures.optional(),
     agent: AnalyticsUsageFigures.optional(),
     judge: AnalyticsUsageFigures.optional(),
+    settlement: AnalyticsEvaluationSettlement.optional(),
+    agent_settlement: AnalyticsEvaluationSettlement.optional(),
+    judge_settlement: AnalyticsEvaluationSettlement.optional(),
     by_case: zod
       .array(AnalyticsEvaluationCase)
       .optional()

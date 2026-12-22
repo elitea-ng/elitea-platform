@@ -1,9 +1,9 @@
 ---
 title: "Agentic administration"
-description: "The Agentic Administration section of Configuration: the switchboard that is off on every install, what each setting does, the limits and their ceilings, who can change it, and the environment flag that forces it off."
+description: "The Agentic Administration section of Configuration: the switchboard that is off on every install, what each setting does, the administration MCP endpoint and its rules, how long a client stays signed in, and the environment flag that forces everything off."
 ---
 
-Agentic administration lets an AI client, or the assistant in the console, administer this deployment on behalf of a person, within that person's own permissions. It is not available yet: this page covers the **switchboard** that every part of it reads, which ships first so that nothing can be turned on by accident. The endpoint, the assistant panel and the plan tools arrive in later releases and are described here as they land.
+Agentic administration lets an AI client, or the assistant in the console, administer this deployment on behalf of a person, within that person's own permissions. No client can use it yet. This release has the **switchboard** that every part reads, and the **administration MCP endpoint** with its access rules. The endpoint has no tools, and the sign-in page for its clients is not available. The sign-in page, the read tools, the assistant panel and the plan tools arrive in later releases and are described here as they land.
 
 <Note>
 Everything is **off on a new install and on an upgrade**. Nothing in this section does anything until a global administrator turns it on, and no client list exists to fill in: which MCP clients may sign in is decided by the native clients that are registered and enabled.
@@ -41,6 +41,62 @@ You can lower a limit at any time. You can raise one up to its ceiling, which is
 ## Every widening is recorded
 
 Turning a setting on, or raising a limit, is a **dangerous** change and needs a reason code; turning on *Allow plans* or *Apply critical plans from a client* is **critical**. The console asks for the reason in a dialog on exactly those saves, and the server refuses such a save without a reason code (400 `reason_required`); it decides from the stored section, so a save that only turns settings off, lowers a limit or changes the model name is never asked for one. Each save is one `config.changed` audit event (action `config.agentic_administration.changed`) that names the changed keys, never a value. A save that widens anything also raises the [security signal](/admin/enterprise-controls/security-signals) `platform.control_disabled` with the change `agentic_admin_widened`, in the same transaction.
+
+## The administration MCP endpoint
+
+The endpoint is `POST /mcp/admin` at the public address of the deployment (`DEPLOYMENT_URL`). It is separate from the MCP endpoint of a project: a token of one is refused at the other. While *Enable agentic administration* is off, or `DEPLOYMENT_URL` is not set, the endpoint and its two discovery documents answer 404.
+
+A request must pass each of these checks. The first one that fails gives the answer.
+
+| Check | Answer when it fails |
+| --- | --- |
+| The endpoint is on. | 404 `admin_mcp.disabled` |
+| The method is `POST`. The endpoint opens no stream and keeps no session. | 405 `admin_mcp.method_not_allowed` |
+| The request has no `Origin`, or its `Origin` is this deployment or the web address of a hosted client that is registered and enabled. | 403 `admin_mcp.origin_refused` |
+| The request carries a bearer token that was issued for this endpoint. Cookies and the `X-API-Key` header are never read. | 401 `admin_mcp.credential_required`, `admin_mcp.token_not_accepted`, `admin_mcp.token_rejected` or `admin_mcp.session_ended` |
+| The person holds no active [break-glass](/admin/break-glass) elevation and is not the reserved break-glass account. | 403 `admin_mcp.elevation_active` or `admin_mcp.reserved_account` |
+| The client version is not below the minimum of the client. Only a client that sends `X-Client-Version` is checked. | 426, as on the rest of the API |
+| The message uses a supported protocol version and its headers match its body. | 400 `admin_mcp.protocol_version_unsupported`, `admin_mcp.header_mismatch` or `admin_mcp.invalid_request` |
+
+The endpoint is not part of the open cross-origin policy of the API. A web page of another site cannot call it.
+
+### Protocol versions
+
+| Version | How the client connects |
+| --- | --- |
+| `2026-07-28` | Each request carries its version and capabilities. `Mcp-Method` is required on every request, and `Mcp-Name` on a tool call. |
+| `2025-11-25`, `2025-06-18` | `initialize` first. The answer has no session id. The `MCP-Protocol-Version` header is required on each request after that. |
+
+An older version is refused, and the answer names the three supported versions.
+
+### Discovery documents
+
+A client finds the sign-in service in `/.well-known/oauth-protected-resource/mcp/admin` and `/.well-known/oauth-authorization-server`. Both are public. They hold addresses and scope names only. There is no dynamic registration: an administrator registers each client.
+
+## MCP clients and how long they stay signed in
+
+An MCP client is a [native client](/admin/brand-apps#register-the-clients) of the kind `mcp`. Every client that was registered before is of the kind `app`. The kind of a client cannot change: delete the client and register it again.
+
+| | Apps (kind `app`) | MCP clients (kind `mcp`) |
+| --- | --- | --- |
+| Redirect addresses | A private-use scheme, or loopback | An exact `https` address, or loopback |
+| What a token opens | The application API | The administration MCP endpoint only |
+| Access token | 15 minutes by default | 10 minutes |
+| Longest sign-in | As configured for the deployment | 8 hours, then the person signs in again |
+
+In this release you can register an MCP client in the [clients file](/admin/brand-apps#register-the-clients) only, with `kind: mcp` and, if the client has one, `metadata_document_url`. The console can disable or delete such a client, and nothing else.
+
+A sign-in of an MCP client appears in the device lists of the person and of the administrator, and you can revoke it there. It also ends when:
+
+- the client is disabled or deleted;
+- the person is suspended or deleted;
+- *Enable agentic administration* is turned off. Turning it on again does not bring the sign-in back, and the setting stays off if the old sign-ins cannot be ended.
+
+The environment flag below refuses every request while it is set, but it does not end the sign-ins. To end them, turn the setting off.
+
+## What is recorded
+
+A refused credential, and a refused `Origin`, raises the [security signal](/admin/enterprise-controls/security-signals) `access.authn_failed` with the plane `mcp_admin`. A request without a credential raises none, because every client starts with one. A call that is refused after the person is known writes one audit event with the client, and raises `access.agent_admin_refused`. No token is ever logged.
 
 ## Force it off for a whole deployment
 
