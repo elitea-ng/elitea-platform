@@ -70,12 +70,14 @@ pub enum ToolCallError {
 }
 
 impl ToolCallError {
-    /// Whether the hop failed because the service could not be reached: an
+    /// Whether the hop failed because the service did not answer: an
     /// `Unavailable`, `DeadlineExceeded` or `Cancelled` status, or a failure
     /// of the connection itself. Every other status (`Internal`, `Unknown`,
-    /// `Aborted`...) is the platform answering that the ACTION failed; a
-    /// retry may help, and the service is not down (#4391). Main codes a
-    /// handler that broke `Internal` (`internaltoolgrpc`).
+    /// `Aborted`...) is the platform answering that the ACTION failed (#4391).
+    /// Neither proves that nothing changed (a deadline can come after a
+    /// write), so a caller must not retry a change on the strength of this
+    /// alone. Main codes a handler that broke `Internal` (`handlerBroke` in
+    /// `internaltoolgrpc`).
     #[must_use]
     pub fn is_outage(&self) -> bool {
         match self {

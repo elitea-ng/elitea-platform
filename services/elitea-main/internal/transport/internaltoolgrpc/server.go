@@ -228,8 +228,10 @@ func (s *Server) CallTool(request *runtimev1.InternalToolCallRequestV1, stream g
 	if raw == nil {
 		if writer.streamed {
 			// The stream ended without its answer: the run's observation was
-			// cut short (the endpoint writes nothing then).
-			return status.Error(codes.Unavailable, "the tool call ended without a result")
+			// cut short (the endpoint writes nothing then). The service
+			// answered and the call may have run, so this is a call whose
+			// result is unknown, not an outage: Internal, not Unavailable.
+			return status.Error(codes.Internal, "the tool call ended without a result")
 		}
 		raw = writer.body
 	}
@@ -332,10 +334,7 @@ func (s *Server) serveOrchestratorJSON(ctx context.Context, target http.Handler,
 	}
 	writer := platformcall.NewBuffer(maxAnswerBytes)
 	if aborted := platformcall.Serve(target, writer, httpRequest, s.logger); aborted {
-		if err := platformcall.ContextStatus(ctx); err != nil {
-			return err
-		}
-		return status.Error(codes.Unavailable, "the tool call broke")
+		return handlerBroke(ctx)
 	}
 	if err := platformcall.ContextStatus(ctx); err != nil {
 		return err
@@ -539,10 +538,7 @@ func (s *Server) ReadSkillFile(
 	httpRequest.Header.Set("Accept", "application/json")
 	writer := platformcall.NewBuffer(maxAnswerBytes)
 	if aborted := platformcall.Serve(s.skillFileHandler, writer, httpRequest, s.logger); aborted {
-		if ctxErr := platformcall.ContextStatus(ctx); ctxErr != nil {
-			return nil, ctxErr
-		}
-		return nil, status.Error(codes.Unavailable, "the skill file read broke")
+		return nil, handlerBroke(ctx)
 	}
 	if ctxErr := platformcall.ContextStatus(ctx); ctxErr != nil {
 		return nil, ctxErr
@@ -677,17 +673,23 @@ func (s *Server) authorizeOBOMetadata(ctx context.Context, projectID int64, requ
 	return token, nil
 }
 
+// handlerBroke is the status of a call whose in-process handler aborted (a
+// panic): the call's own context status when the caller went away, else
+// Internal. A handler that broke is an action that failed with an unknown
+// result, never an outage: Unavailable is for the service not answering
+// (#4391), and the worker words the two differently. Every RPC that serves a
+// handler in process answers an abort through this one function. The panic
+// text stays in the log.
+func handlerBroke(ctx context.Context) error {
+	if err := platformcall.ContextStatus(ctx); err != nil {
+		return err
+	}
+	return status.Error(codes.Internal, "the tool call failed")
+}
+
 func (s *Server) serve(ctx context.Context, writer http.ResponseWriter, request *http.Request) error {
 	if aborted := platformcall.Serve(s.handler, writer, request, s.logger); aborted {
-		if err := platformcall.ContextStatus(ctx); err != nil {
-			return err
-		}
-		// The handler itself broke (a panic): the action failed, the service
-		// is there. Unavailable is for an outage, and the worker words an
-		// outage and a failed action differently (#4391); either way the model
-		// is told to check a change before repeating it. The panic text stays
-		// in the log.
-		return status.Error(codes.Internal, "the tool call failed")
+		return handlerBroke(ctx)
 	}
 	return platformcall.ContextStatus(ctx)
 }
