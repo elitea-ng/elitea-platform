@@ -191,6 +191,40 @@ RETURNING id`, seed.agentID, importLinkPrincipal)
 	}
 }
 
+// #4334: a fork copies one version, and its document names the sub-agent of that
+// version only. The client forks every sub-agent the document names, so the
+// sub-agent of the other version arrived as a second copy.
+func TestForkDocumentNamesTheSubAgentOfTheForkedVersionOnly(t *testing.T) {
+	pool := newImportLinkPool(t)
+	handler := eliteacore.NewHandler(pool)
+	seed := seedAgentWithPipeline(t, pool)
+	published := nestedQueryInt(t, pool, `
+INSERT INTO p_1.application_versions
+	(application_id, name, status, agent_type, instructions, welcome_message,
+	 llm_settings, conversation_starters, author_id, meta, pipeline_settings)
+VALUES ($1, 'v1', 'published', 'openai', 'second', '', '{}'::jsonb, '[]'::jsonb, $2, '{}'::jsonb, '{}'::jsonb)
+RETURNING id`, seed.agentID, importLinkPrincipal)
+	copyID, copyVersionID := nestedSeedApplication(t, pool, "QA porter pipe", "pipeline", "entry_point: start\nnodes: []\n")
+	nestedAttach(t, pool, published, copyID, copyVersionID, "QA porter pipe")
+
+	for version, wantChild := range map[int]int{published: copyID, seed.agentVersionID: seed.pipelineID} {
+		recorder := exportWithQuery(t, handler, seed.agentID, fmt.Sprintf("?fork=true&follow_version_ids=%d", version))
+		var document struct {
+			Toolkits []struct {
+				Settings struct {
+					ApplicationID int `json:"application_id"`
+				} `json:"settings"`
+			} `json:"toolkits"`
+		}
+		if err := json.Unmarshal(recorder.Body.Bytes(), &document); err != nil {
+			t.Fatalf("decode %s: %v", recorder.Body.String(), err)
+		}
+		if len(document.Toolkits) != 1 || document.Toolkits[0].Settings.ApplicationID != wantChild {
+			t.Fatalf("fork document of version %d names %+v, want the sub-agent %d once", version, document.Toolkits, wantChild)
+		}
+	}
+}
+
 // A child application whose ROW is written but none of whose versions is (a
 // version entry that is not an object: the row survives, see
 // TestImportReportsAnEntryItCannotRead) resolves to version 0. The link is

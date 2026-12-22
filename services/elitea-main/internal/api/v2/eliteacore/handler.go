@@ -4998,6 +4998,10 @@ func (h *Handler) ExportImportGet(w http.ResponseWriter, r *http.Request) {
 		}
 		versions = kept
 	}
+	// The document carries the toolkits of the versions it carries. They were
+	// read for EVERY version, so a fork of one version also got the toolkits and
+	// a second copy of the sub-agents of the others (#4334).
+	toolkits = toolkitsOfVersions(toolkits, versions)
 
 	appExport := map[string]any{
 		"id":          entityID,
