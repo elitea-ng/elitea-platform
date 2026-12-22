@@ -27,6 +27,7 @@
 
 #![allow(dead_code)] // Production toolkit assembly remains capability-gated.
 
+mod binary_read;
 pub mod config;
 mod extra_tools;
 pub mod tools;
@@ -65,6 +66,12 @@ pub struct ArtifactToolAuthority {
     /// configured bucket and refuses cross-bucket `bucket_name`/`filepath`
     /// overrides or new bucket creation.
     pin_configured_bucket: bool,
+    /// Whether the run's model can see images (the catalogue's
+    /// `supports_vision`, frozen into the start by Main). `read_file` returns
+    /// an image only when it is true (#4229); the default is false, so a
+    /// host that does not say never sends an image to a model that cannot
+    /// take one.
+    image_input: bool,
 }
 
 impl ArtifactToolAuthority {
@@ -78,7 +85,21 @@ impl ArtifactToolAuthority {
             provider: None,
             external_waits: None,
             pin_configured_bucket: false,
+            image_input: false,
         }
+    }
+
+    /// This authority told whether the run's model can see images (#4229).
+    #[must_use]
+    pub const fn with_image_input(mut self, image_input: bool) -> Self {
+        self.image_input = image_input;
+        self
+    }
+
+    /// Whether the run's model can see images.
+    #[must_use]
+    pub const fn accepts_images(&self) -> bool {
+        self.image_input
     }
 
     /// Restrict this authority so every artifact tool may access only the

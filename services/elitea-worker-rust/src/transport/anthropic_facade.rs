@@ -482,6 +482,9 @@ fn encode_anthropic_body(
     stream: bool,
     invocation: &ModelFacadeInvocation,
 ) -> Result<Vec<u8>, AdkError> {
+    // #4229: a tool's image is sent as a picture after the tool results.
+    let rendered = super::tool_images::rendered(request);
+    let request: &LlmRequest = &rendered;
     let contents = validate_llm_request(request, stream, invocation)?;
     let generation = native_generation(invocation, invocation.step_thinking(request))?;
     // Thinking from an earlier turn is never replayed; within this turn's
