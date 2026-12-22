@@ -64,6 +64,7 @@ Panics and unexpected errors also carry a bounded stack (Go `stack`, Rust `backt
 | Code | What happened | What to do | Who sees it | Retry | Raised by |
 |---|---|---|---|---|---|
 | `agent_delivery.retained_no_ack` | The Worker left this run's command unacknowledged, so the command bus delivers it again after a delay and the run continues from its last checkpoint. | Nothing while it settles; if the same run repeats this line, read result_code and the lines before it. | operator | yes | elitea-worker-rust |
+| `agent_delivery.terminal_abandoned` | The Worker stopped redelivering an agent command because Main kept refusing its terminal output with an answer that cannot succeed. | Find the run by support_ref and read the Main lines for it: the run's chat answer may belong to another run or be gone. The command is dead-lettered and counted in elitea_worker_terminal_recoveries_abandoned_total. | operator | no | elitea-worker-rust |
 
 ### agent_output
 

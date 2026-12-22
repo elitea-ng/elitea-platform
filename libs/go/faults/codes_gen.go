@@ -46,6 +46,8 @@ const (
 	AgentSwarmToolRefused Code = "agent.swarm_tool_refused"
 	// The Worker left this run's command unacknowledged, so the command bus delivers it again after a delay and the run continues from its last checkpoint.
 	AgentDeliveryRetainedNoAck Code = "agent_delivery.retained_no_ack"
+	// The Worker stopped redelivering an agent command because Main kept refusing its terminal output with an answer that cannot succeed.
+	AgentDeliveryTerminalAbandoned Code = "agent_delivery.terminal_abandoned"
 	// The Worker's output delivery settings are invalid, so this run's output could not be prepared.
 	AgentOutputInvalidConfiguration Code = "agent_output.invalid_configuration"
 	// This run's saved output failed the Worker's validation, so it was not sent.

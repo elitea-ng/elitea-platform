@@ -5645,11 +5645,12 @@ impl LazyNestedAgent {
         for tool_name in authorization.tool_names() {
             builder = builder.require_tool_confirmation(tool_name);
         }
-        if self.internal_tools.ask_user_enabled() {
-            builder = builder.require_tool_confirmation(ASK_USER_TOOL_NAME);
-        }
-        if let Some(gate) = &self.untrusted_act_gate {
-            builder = builder.tool_call_confirmation(Arc::clone(gate));
+        // `ask_user` pauses only when its arguments decode (#3944).
+        if let Some(gate) = super::internal_tools::ask_user_gate(
+            self.internal_tools.ask_user_enabled(),
+            self.untrusted_act_gate.clone(),
+        ) {
+            builder = builder.tool_call_confirmation(gate);
         }
         if let Some(steering) = current_child_turn_steering() {
             let source: Arc<dyn adk_rust::agent::SteeringSource> = steering;

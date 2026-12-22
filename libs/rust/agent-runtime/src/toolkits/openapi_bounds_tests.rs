@@ -11,8 +11,10 @@ use super::families::openapi::client::{
 };
 use super::families::openapi::config::OpenApiToolkitConfig;
 use super::families::openapi::spec::{
-    MAX_SCHEMA_EXPANSION_NODES, MAX_SPEC_EXPANSION_NODES, OpenApiSpecErrorCode, parse_operations,
+    MAX_SCHEMA_EXPANSION_NODES, MAX_SPEC_EXPANSION_NODES, OpenApiSpecErrorCode, SPEC_YAML_BUDGET,
+    parse_operations,
 };
+use crate::bounded_yaml::refusal_work;
 
 fn spec_error(spec: &Value) -> OpenApiSpecErrorCode {
     parse_operations(spec, None, &[])
@@ -83,18 +85,27 @@ fn yaml_specification_expansion_beyond_budget_is_resource_exhausted() {
 }
 
 #[test]
-fn yaml_specification_expansion_refusal_is_fast_and_identical_on_replay() {
+fn yaml_specification_expansion_refusal_is_bounded_and_identical_on_replay() {
+    // The document would expand to billions of nodes. The refusal must stop at the
+    // budget, which the node count proves without reading a clock.
     let spec = yaml_spec_with_shared_list(50_000, 60_000);
-    let started = Instant::now();
-    let first = spec_error(&spec);
-    let second = spec_error(&spec);
-    let elapsed = started.elapsed();
-    assert_eq!(first, OpenApiSpecErrorCode::ResourceExhausted);
-    assert_eq!(first, second);
+    let Value::String(yaml) = &spec else {
+        unreachable!("the helper builds YAML text");
+    };
+    let first = refusal_work(yaml, SPEC_YAML_BUDGET).expect("the expansion must be refused");
+    let second = refusal_work(yaml, SPEC_YAML_BUDGET).expect("the expansion must be refused");
     assert!(
-        elapsed < Duration::from_secs(3),
-        "two refusals took {elapsed:?}"
+        first.1 <= SPEC_YAML_BUDGET.nodes,
+        "the refusal counted {} nodes, over the budget of {}",
+        first.1,
+        SPEC_YAML_BUDGET.nodes
     );
+    assert_eq!(
+        first, second,
+        "the same refusal on replay, at the same work"
+    );
+    assert_eq!(spec_error(&spec), OpenApiSpecErrorCode::ResourceExhausted);
+    assert_eq!(spec_error(&spec), OpenApiSpecErrorCode::ResourceExhausted);
 }
 
 #[test]

@@ -503,15 +503,16 @@ impl SubAgentHost for WorkerSubAgents {
         builder =
             Self::apply_child_steering(self.steering_lease.as_ref(), &child.agent_id, builder);
         if self.interactive {
-            builder = builder.require_tool_confirmation(ASK_USER_TOOL_NAME);
             for tool_name in self.sensitive_tools.tool_names() {
                 builder = builder.require_tool_confirmation(tool_name);
             }
         }
-        if let Some(gate) = self
-            .sensitive_tools
-            .untrusted_act_gate(self.tool_call_confirmation.clone())
-        {
+        // `ask_user` pauses only when its arguments decode (#3944).
+        if let Some(gate) = super::internal_tools::ask_user_gate(
+            self.interactive,
+            self.sensitive_tools
+                .untrusted_act_gate(self.tool_call_confirmation.clone()),
+        ) {
             builder = builder.tool_call_confirmation(gate);
         }
         builder

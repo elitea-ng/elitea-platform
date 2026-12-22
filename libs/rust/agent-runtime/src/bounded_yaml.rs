@@ -66,6 +66,15 @@ pub fn from_str<T: DeserializeOwned>(
     yaml: &str,
     budget: YamlBudget,
 ) -> Result<T, BoundedYamlError> {
+    if let Err((error, _)) = count_expansion(yaml, budget) {
+        return Err(error);
+    }
+    T::deserialize(serde_yaml_ng::Deserializer::from_str(yaml)).map_err(BoundedYamlError::Malformed)
+}
+
+/// The first pass: replay `yaml` through the counting visitor. On refusal it
+/// also returns the nodes the meter had counted, which never exceed the budget.
+fn count_expansion(yaml: &str, budget: YamlBudget) -> Result<(), (BoundedYamlError, usize)> {
     let meter = Meter {
         budget,
         nodes: Cell::new(0),
@@ -76,17 +85,28 @@ pub fn from_str<T: DeserializeOwned>(
         meter: &meter,
         depth: 0,
     };
-    if let Err(source) = seed.deserialize(serde_yaml_ng::Deserializer::from_str(yaml)) {
-        let limit = meter
-            .exceeded
-            .get()
-            .or_else(|| parser_expansion_guard(&source));
-        return Err(limit.map_or(
-            BoundedYamlError::Malformed(source),
-            BoundedYamlError::BudgetExceeded,
-        ));
+    seed.deserialize(serde_yaml_ng::Deserializer::from_str(yaml))
+        .map_err(|source| {
+            let limit = meter
+                .exceeded
+                .get()
+                .or_else(|| parser_expansion_guard(&source));
+            let error = limit.map_or(
+                BoundedYamlError::Malformed(source),
+                BoundedYamlError::BudgetExceeded,
+            );
+            (error, meter.nodes.get())
+        })
+}
+
+/// Test view of a refusal: the limit crossed and the nodes counted before it.
+/// Counted nodes are the work done, so a test can bound the work without a clock.
+#[cfg(test)]
+pub(crate) fn refusal_work(yaml: &str, budget: YamlBudget) -> Option<(YamlBudgetLimit, usize)> {
+    match count_expansion(yaml, budget) {
+        Err((BoundedYamlError::BudgetExceeded(limit), nodes)) => Some((limit, nodes)),
+        _ => None,
     }
-    T::deserialize(serde_yaml_ng::Deserializer::from_str(yaml)).map_err(BoundedYamlError::Malformed)
 }
 
 /// The text `serde_yaml_ng` (0.10) gives its own alias-repetition guard.
