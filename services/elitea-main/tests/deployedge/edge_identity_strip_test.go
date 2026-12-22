@@ -108,10 +108,21 @@ var verifiedClientInputHeaders = []string{
 	"X-Elitea-Execution-Id",
 }
 
+// clientLabelHeaders are X-Elitea-* names a client chooses freely, which every
+// edge must FORWARD and which nobody may believe (#4298).
+//
+// X-Elitea-Client-Session names the client's session on the LLM request log.
+// It claims no identity, so there is nothing to check it against: elitea-main
+// bounds its form, and the gateway writes it to one column. A name belongs
+// here only if no authorization, budget or routing code reads it.
+var clientLabelHeaders = []string{
+	"X-Elitea-Client-Session",
+}
+
 // TestForwardListsAreDisjointFromTheFloor: no name is both required to be
-// stripped and required to be forwarded, on either forward list.
+// stripped and required to be forwarded, on any forward list.
 func TestForwardListsAreDisjointFromTheFloor(t *testing.T) {
-	for _, list := range [][]string{mustForwardHeaders, verifiedClientInputHeaders} {
+	for _, list := range [][]string{mustForwardHeaders, verifiedClientInputHeaders, clientLabelHeaders} {
 		if len(list) == 0 {
 			t.Fatal("a forward list is empty, so this gate checked nothing")
 		}
@@ -338,6 +349,25 @@ func TestBrowserEdgesForwardTheRunID(t *testing.T) {
 	for _, name := range verifiedClientInputHeaders {
 		if got := seen.Get(name); got != "0123456789abcdef0123456789abcdef" {
 			t.Errorf("%s reached elitea-main as %q through the compose edge: the desktop's run id is lost, and with it attestation and run cost attribution", name, got)
+		}
+	}
+}
+
+// TestBrowserEdgesForwardTheClientSession: the label a client gives its session
+// passes the edge, or the request log can never show it (#4298).
+func TestBrowserEdgesForwardTheClientSession(t *testing.T) {
+	edge, seen := startIdentityProbeEdge(t)
+	header := http.Header{}
+	for _, name := range clientLabelHeaders {
+		header.Set(name, "pi-session-1")
+	}
+	answer := edge.do(t, http.MethodPost, identityProbePath, header)
+	if answer.status != http.StatusAccepted || *seen == nil {
+		t.Fatalf("status = %d: the probe route was not reached, so this gate proved nothing", answer.status)
+	}
+	for _, name := range clientLabelHeaders {
+		if got := seen.Get(name); got != "pi-session-1" {
+			t.Errorf("%s reached elitea-main as %q through the compose edge, want it untouched", name, got)
 		}
 	}
 }

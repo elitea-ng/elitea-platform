@@ -10202,5 +10202,6 @@
   "artifacts.table.retentionOneWeek": "1 week ({{days}} days)",
   "artifacts.table.retentionOneYear": "1 year ({{days}} days)",
   "artifacts.table.retentionWeeks": "{{value}} weeks ({{days}} days)",
-  "artifacts.table.retentionYears": "{{value}} years ({{days}} days)"
+  "artifacts.table.retentionYears": "{{value}} years ({{days}} days)",
+  "pages.admin.llmLogs.clientSession": "Client session: {{label}}"
 }
