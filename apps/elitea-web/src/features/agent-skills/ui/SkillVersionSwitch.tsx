@@ -41,7 +41,7 @@ export function SkillVersionSwitch({ projectId, skill, onSwitch, disabled }: Ski
     return (
       <Typography
         variant="bodySmall"
-        color="text.secondary"
+        color="role.text"
         data-testid={`agent-skill-version-${String(skill.id)}`}
       >
         {skill.version_name}
