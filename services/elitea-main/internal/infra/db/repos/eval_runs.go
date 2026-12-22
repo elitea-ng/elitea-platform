@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/evaluation"
@@ -261,7 +262,9 @@ func (r *EvalRunsRepo) CreateRun(
 	// a release gate, a schedule) answers as for an application that is not
 	// there.
 	if run.ApplicationID != nil {
-		if err := refuseSystemApplication(ctx, r.pool, schema, strconv.Itoa(*run.ApplicationID)); err != nil {
+		// A tenant with no applications table (or no marker column) has no
+		// system application to refuse.
+		if err := refuseSystemApplication(ctx, r.pool, schema, strconv.Itoa(*run.ApplicationID)); err != nil && !systemMarkerAbsent(err) {
 			return evaluation.Run{}, err
 		}
 	}
@@ -919,4 +922,11 @@ func (r *EvalRunsRepo) DatasetCases(
 		return nil, fmt.Errorf("eval runs: dataset cases: %w", err)
 	}
 	return cases, nil
+}
+
+// systemMarkerAbsent reports that the system check failed only because the
+// tenant has no applications table or no meta column to carry the marker.
+func systemMarkerAbsent(err error) bool {
+	var pgErr *pgconn.PgError
+	return errors.As(err, &pgErr) && (pgErr.Code == "42P01" || pgErr.Code == "42703")
 }

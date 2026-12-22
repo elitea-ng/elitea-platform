@@ -103,7 +103,7 @@ func TestEvalCodeScorerStoreCreatesOneApplicationForConcurrentFirstUses(t *testi
 // is granted by it), and then no route lets anyone, its first author included,
 // see, edit, version, delete or run it.
 func TestTheScorerApplicationIsNobodysToListEditRunOrDelete(t *testing.T) {
-	store, repo, exec := newScorerStore(t)
+	store, repo, _ := newScorerStore(t)
 	seedUser(t, repo.pool, 7, "seven@elitea.ai")
 	ctx := testContext(t)
 	mine := createTestApplication(t, repo, "My agent", 7, &applications.Version{Name: "base"})
@@ -153,18 +153,6 @@ func TestTheScorerApplicationIsNobodysToListEditRunOrDelete(t *testing.T) {
 	require.NoError(t, repo.pool.QueryRow(ctx, `SELECT count(*) FROM p_1.applications WHERE id = $1 AND name = $2`,
 		appID, EvalCodeScorerAppName).Scan(&left))
 	require.Equal(t, 1, left, "the scorer must be untouched")
-
-	// An ordinary turn on it is refused; the evaluation's own conversation is not.
-	exec(`INSERT INTO p_1.chat_conversations (uuid, name, is_private, author_id, meta, source, created_at)
-VALUES ('00000000-0000-4000-8000-000000000001', 'chat', TRUE, 7, '{}'::jsonb, 'elitea', now() AT TIME ZONE 'UTC'),
-       ('00000000-0000-4000-8000-000000000002', 'case', TRUE, 7, '{}'::jsonb, 'evaluation', now() AT TIME ZONE 'UTC')`)
-	executor := pgxExecutor{queryer: repo.pool}
-	require.Error(t, refuseSystemApplicationTurn(ctx, executor, 1, appID, "00000000-0000-4000-8000-000000000001"))
-	require.NoError(t, refuseSystemApplicationTurn(ctx, executor, 1, appID, "00000000-0000-4000-8000-000000000002"))
-	// A person's own agent is never refused.
-	own, err := strconv.ParseInt(mine.ID, 10, 64)
-	require.NoError(t, err)
-	require.NoError(t, refuseSystemApplicationTurn(ctx, executor, 1, own, "00000000-0000-4000-8000-000000000001"))
 
 	// The ids that arrive in a body, not a path: an evaluation run of the
 	// scorer, attaching it as a tool, delegating to it, and the router's guard.

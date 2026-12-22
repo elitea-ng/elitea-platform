@@ -2105,7 +2105,8 @@ func createCurrentAgentContinuationTables(t *testing.T, pool *pgxpool.Pool) {
 	if _, err := pool.Exec(t.Context(), `
 CREATE TABLE p_1.applications (
     id SERIAL PRIMARY KEY, name VARCHAR(128) NOT NULL,
-    description VARCHAR(2304), owner_id INTEGER NOT NULL
+    description VARCHAR(2304), owner_id INTEGER NOT NULL,
+    meta JSONB NOT NULL DEFAULT '{}'::jsonb
 );
 ALTER TABLE p_1.application_versions
     ADD COLUMN application_id INTEGER NOT NULL,

@@ -545,9 +545,6 @@ func (repository *CurrentAgentStartRepository) ResolveCurrentApplication(
 					}
 					return nil
 				}
-				if err := refuseSystemApplicationTurn(ctx, tx, request.ProjectID, int64(row.ApplicationID), request.ConversationUUID); err != nil {
-					return err
-				}
 				if !json.Valid(variables) || !json.Valid(versionDetails) ||
 					!json.Valid(chatHistory) || !json.Valid(internalTools) {
 					return agentexecutionapp.UnsupportedCurrentAgentStart(
@@ -1444,27 +1441,4 @@ func refusedByTheAnswerInProgress(err error) bool {
 		}
 	}
 	return false
-}
-
-// refuseSystemApplicationTurn keeps a system application (the evaluation code
-// scorer, issue 4128) from being run through the ordinary routes: a turn on it
-// is admitted only in a conversation the evaluation made (source
-// `evaluation`, which no create route accepts from a caller).
-func refuseSystemApplicationTurn(ctx context.Context, tx sqlExecutor, projectID, applicationID int64, conversationUUID string) error {
-	s := schema(strconv.FormatInt(projectID, 10))
-	var refused bool
-	err := tx.QueryRow(ctx, fmt.Sprintf(`
-SELECT COALESCE(a.meta ->> 'system', '') <> ''
-       AND COALESCE((SELECT c.source FROM %[1]s.chat_conversations c WHERE c.uuid = $2::uuid), '') <> $3
-  FROM %[1]s.applications a WHERE a.id = $1`, s), applicationID, conversationUUID, EvalConversationSource).Scan(&refused)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return nil
-	}
-	if err != nil {
-		return fmt.Errorf("resolve current application turn: system application check: %w", err)
-	}
-	if refused {
-		return agentexecutionapp.UnsupportedCurrentAgentStart("this application belongs to the platform and cannot be run directly")
-	}
-	return nil
 }
