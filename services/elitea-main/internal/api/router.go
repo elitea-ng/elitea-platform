@@ -2061,14 +2061,14 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 		permissionResolver = override
 	}
 
-	r.Use(cors.Handler(cors.Options{
+	r.Use(exceptAdminMCP(cors.Handler(cors.Options{
 		AllowedOrigins:   []string{"*"},
 		AllowedMethods:   []string{"GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"},
 		AllowedHeaders:   []string{"*"},
 		ExposedHeaders:   []string{"Content-Length", "X-Elitea-Support-Ref"},
 		AllowCredentials: false,
 		MaxAge:           300,
-	}))
+	})))
 	r.Use(apimw.RequestID)
 	// The support reference a person quotes (FU-299): generated here, never
 	// taken from the client's X-Request-Id.
@@ -2251,6 +2251,7 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 		if nativeDiscovery == nil {
 			nativeDiscovery = nativeHandler
 		}
+		mountAdminMCP(r, cfg, auditRecorder)
 	}
 	discoveryHandler := v2discovery.NewHandler(v2discovery.Config{
 		ServerVersion:  buildinfo.Version,

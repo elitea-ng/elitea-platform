@@ -943,6 +943,7 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 	if err != nil {
 		return fmt.Errorf("load native authorization: %w", err)
 	}
+	agenticadmin.OnNarrowed(revokeAdminMCPOnSwitchOff(native.store, logger))
 
 	// Outbound e-mail (ADR-0024 WP7, gap G7). The environment is the BOOTSTRAP
 	// DEFAULT; the admin E-mail page's rows lay over it, and the resolver
