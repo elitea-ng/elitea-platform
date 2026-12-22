@@ -2051,7 +2051,7 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 	if err := validateRuntimeComposition(currentConfigurationsConfig, runtimeConfig); err != nil {
 		return err
 	}
-	retentionBuckets, err := repos.NewArtifactBucketsRepository(pool)
+	retentionBuckets, err := dbrepos.NewArtifactBucketsRepository(pool)
 	if err != nil {
 		return fmt.Errorf("construct artifact buckets repository: %w", err)
 	}

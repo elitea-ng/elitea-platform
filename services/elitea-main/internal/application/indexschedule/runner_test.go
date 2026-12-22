@@ -506,3 +506,32 @@ func TestRunnerStartsNothingWhenTheSchedulingStartCannotBeRead(t *testing.T) {
 		t.Fatal("projects were scanned without a scheduling start")
 	}
 }
+
+// A schedule that cannot start stays due, so each scan tries it again. The log
+// must name it once, not once a minute for as long as that lasts.
+func TestRunnerLogsAScheduleThatCannotStartOnce(t *testing.T) {
+	now := time.Date(2026, 7, 28, 4, 0, 0, 0, time.UTC)
+	candidate := dueCandidate(1, 1, "docs")
+	catalog := &scheduleCatalogStub{
+		projects: []int64{1},
+		toolkits: map[int64][]ToolkitSchedules{1: {{ProjectID: 1, ToolkitID: 1, Candidates: []Candidate{candidate}}}},
+	}
+	executor := &scheduleExecutorStub{outcomes: map[string]ExecutionOutcome{
+		candidate.IndexMetaID: {Disposition: ExecutionSkippedUnavailable},
+	}}
+	var logged bytes.Buffer
+	runner, err := newRunner(catalog, scheduleAvailabilityStub{available: true}, executor,
+		&scheduleFailureStub{}, func() time.Time { return now })
+	if err != nil {
+		t.Fatal(err)
+	}
+	runner.WithLogger(slog.New(slog.NewTextHandler(&logged, nil)))
+	for i := range 3 {
+		if _, err := runner.RunDue(context.Background(), now.Add(time.Duration(i)*time.Minute)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if len(executor.keys) != 3 || strings.Count(logged.String(), "\n") != 1 {
+		t.Fatalf("tries=%d log=%q", len(executor.keys), logged.String())
+	}
+}

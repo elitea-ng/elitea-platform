@@ -540,7 +540,7 @@
     {
       "code": "index.scheduling_disabled",
       "sentence": "Scheduled indexing is switched off on this deployment, so the schedule cannot be turned on.",
-      "action": "Reindex by hand, or ask an operator to remove ELITEA_RUNTIME_INDEX_SCHEDULING_ENABLED=false.",
+      "action": "Reindex by hand, or ask an operator to turn index scheduling on (it needs index ingest dispatch, and ELITEA_RUNTIME_INDEX_SCHEDULING_ENABLED must not be false).",
       "audience": "both",
       "retryable": "no",
       "owner": "elitea-main"

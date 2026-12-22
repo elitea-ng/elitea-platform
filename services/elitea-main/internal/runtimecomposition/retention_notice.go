@@ -24,6 +24,6 @@ func WarnRetentionNotEnforced(ctx context.Context, config Config, buckets retent
 	if count == 0 {
 		return
 	}
-	logger.WarnContext(ctx, "buckets have a retention that is not enforced: expired files are kept until ELITEA_RUNTIME_MAINTENANCE_SWEEPS_ENABLED is true",
+	logger.WarnContext(ctx, "buckets have a retention that is not enforced: expired files are kept until the maintenance sweeps run (ELITEA_RUNTIME_MAINTENANCE_SWEEPS_ENABLED=true, which needs index scheduling)",
 		"buckets", count)
 }
