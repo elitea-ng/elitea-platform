@@ -1,4 +1,4 @@
-import { useMemo, type ReactNode } from 'react';
+import { useEffect, useMemo, type ReactNode } from 'react';
 
 import type { Decorator, Preview } from '@storybook/react-vite';
 
@@ -49,7 +49,8 @@ let rtlCache: EmotionCache | undefined;
  * What the app has on the document before its first render: the direction
  * (`app/applyStartLocale.ts`) and the served brand pack, where a page reads the
  * product name (`resolveBrandPack()`). It is document-wide, so it holds because
- * one story renders per document: there is no docs addon (`main.ts`).
+ * one story renders per document: there is no docs addon (`main.ts`). A story
+ * that unmounts puts the defaults back.
  */
 function serveDocument({ brand, dir }: StoryVariant): void {
   document.documentElement.dir = dir;
@@ -68,6 +69,7 @@ function ThemeFrame({
   const { scheme, brand, dir } = variant;
   const theme = useMemo(() => buildEliteaTheme(BRAND_PACKS[brand], undefined, dir), [brand, dir]);
   serveDocument(variant);
+  useEffect(() => () => serveDocument(DEFAULT_STORY_VARIANT), []);
   const themed = (
     <ThemeProvider key={`${scheme}-${brand}-${dir}`} theme={theme} defaultMode={scheme} storageManager={null}>
       <CssBaseline enableColorScheme />

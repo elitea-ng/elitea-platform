@@ -136,10 +136,14 @@ const SHOWN: Record<StateName, (canvasElement: HTMLElement) => Promise<void>> = 
     await expect(canvas.getByRole('table')).toBeInTheDocument();
     await expect(canvas.getByText('mei.lin@example.com')).toBeInTheDocument();
     await expect(canvas.getByText('1–3 of 12')).toBeInTheDocument();
-    // One row of actions: a search without a width limit pushes the button to a row of its own.
+    // As on the Users page: the search keeps its width limit, and the actions stay on the row of the title.
+    const title = canvas.getByRole('heading', { level: 1 }).getBoundingClientRect();
     const search = canvas.getByRole('textbox', { name: 'Search users' }).getBoundingClientRect();
     const invite = canvas.getByRole('button', { name: 'Bulk invite' }).getBoundingClientRect();
-    await expect(invite.top).toBeLessThan(search.bottom);
+    const rem = Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
+    await expect(search.width).toBeLessThanOrEqual(20 * rem);
+    await expect(search.top).toBeLessThan(title.bottom);
+    await expect(invite.top).toBeLessThan(title.bottom);
   },
   loading: async (canvasElement) => {
     const canvas = within(canvasElement);

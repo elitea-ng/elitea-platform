@@ -1,5 +1,8 @@
 import { expect } from 'storybook/test';
 
+// Relative, as in `.storybook/preview.tsx`, which imports this file.
+import { DEFAULT_COLOR_SCHEME } from '../shared/brand';
+
 /**
  * The variants a page template is shown in (ADR-0062 stage 3): each one is a
  * set of Storybook globals that `.storybook/preview.tsx` turns into a theme.
@@ -13,10 +16,10 @@ export interface StoryVariant {
   readonly dir: 'ltr' | 'rtl';
 }
 
-export const DEFAULT_STORY_VARIANT: StoryVariant = { scheme: 'dark', brand: 'default', dir: 'ltr' };
+export const DEFAULT_STORY_VARIANT: StoryVariant = { scheme: DEFAULT_COLOR_SCHEME, brand: 'default', dir: 'ltr' };
 
 export const STORY_VARIANTS = {
-  dark: DEFAULT_STORY_VARIANT,
+  dark: { scheme: 'dark', brand: 'default', dir: 'ltr' },
   light: { scheme: 'light', brand: 'default', dir: 'ltr' },
   // Dark: in light, a light brand hue gives the derived muted text and the
   // selected tab a contrast under 4.5:1. That comes from how the product
@@ -29,7 +32,7 @@ export const STORY_VARIANTS = {
 /** The story's globals, with the defaults for any the story does not set. */
 export function storyVariant(globals: Readonly<Record<string, unknown>>): StoryVariant {
   return {
-    scheme: globals['scheme'] === 'light' ? 'light' : 'dark',
+    scheme: globals['scheme'] === 'light' || globals['scheme'] === 'dark' ? globals['scheme'] : DEFAULT_COLOR_SCHEME,
     brand: globals['brand'] === 'compact' || globals['brand'] === 'foreign' ? globals['brand'] : 'default',
     dir: globals['dir'] === 'rtl' ? 'rtl' : 'ltr',
   };
