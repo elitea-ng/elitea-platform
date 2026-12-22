@@ -175,15 +175,15 @@ describe('BrandThemeProvider', () => {
   });
 
   it('renders a themed text field with a placeholder in a right-to-left document', () => {
-    // The theme gives every TextField a `::placeholder` rule. That rule threw
-    // in the RTL cache when `stylis` was not the version emotion runs, and the
-    // screen showed the error screen.
+    // The theme gives a `standard` TextField a `::placeholder` rule. That rule
+    // threw in the RTL cache when `stylis` was not the version emotion runs,
+    // and the screen showed the error screen.
     installRtlStyleCache(createRtlStyleCache());
     document.documentElement.dir = 'rtl';
     try {
       const { getByPlaceholderText } = render(
         <BrandThemeProvider>
-          <TextField placeholder="probe" />
+          <TextField variant="standard" placeholder="probe" />
         </BrandThemeProvider>,
       );
       // The class prefix is the RTL cache's key: the field used that cache.
