@@ -5365,5 +5365,22 @@
   "entities.runHistory.table.status": "Stato",
   "entities.runHistory.table.version": "Versione",
   "features.agentLifecycle.menu.runHistory": "Cronologia esecuzioni",
-  "pages.pipelines.runHistory.title": "Cronologia esecuzioni"
+  "pages.pipelines.runHistory.title": "Cronologia esecuzioni",
+  "features.agentEvaluation.analysis.caseIds": "Casi {{ids}}",
+  "features.agentEvaluation.engine.path": "Percorso atteso",
+  "features.agentEvaluation.enhance.inPlace": "Aggiorna «{{name}}» sul posto",
+  "features.agentEvaluation.enhance.inPlaceNotDraft": "{{name}} non è una bozza non pubblicata (stato: {{status}}). Una correzione viene salvata come nuova versione bozza, che segue il percorso di rilascio.",
+  "features.agentEvaluation.enhance.inPlaceNote": "Riscrive questa versione. Una valutazione successiva non avrà il testo precedente con cui confrontarsi, e le esecuzioni già fatte conservano solo i loro risultati.",
+  "features.agentEvaluation.enhance.inPlaceUnread": "La versione fissata non ha potuto essere letta, quindi non può essere aggiornata sul posto.",
+  "features.agentEvaluation.enhance.versionName": "Nome della nuova versione (facoltativo)",
+  "features.agentEvaluation.path.badMax": "Il massimo di chiamate a strumenti è un numero intero da 0 a {{max}}, oppure vuoto.",
+  "features.agentEvaluation.path.badRequired": "Scrivi ogni chiamata richiesta su una riga a sé: il nome dello strumento e, facoltativamente, i suoi argomenti come oggetto JSON.",
+  "features.agentEvaluation.path.bothRequiredAndForbidden": "{{tool}} non può essere sia richiesto sia vietato.",
+  "features.agentEvaluation.path.forbiddenLabel": "Strumenti vietati, separati da virgole",
+  "features.agentEvaluation.path.help": "Giudicato dalla piattaforma a ogni passo di un'esecuzione dell'agente (modalità runtime_plane), mai da un modello. Una regola violata fa fallire il caso sulla dimensione Percorso atteso e viene indicata nel risultato.",
+  "features.agentEvaluation.path.maxLabel": "Massimo di chiamate a strumenti",
+  "features.agentEvaluation.path.requiredLabel": "Chiamate richieste, una per riga (strumento, poi argomenti facoltativi in JSON)",
+  "features.agentEvaluation.path.save": "Salva il percorso atteso",
+  "features.agentEvaluation.path.title": "Percorso degli strumenti atteso (facoltativo)",
+  "features.agentEvaluation.tags.enginePathTooltip": "Questa dimensione è giudicata dal codice della piattaforma sui passi dell'esecuzione dell'agente, non da un modello."
 }

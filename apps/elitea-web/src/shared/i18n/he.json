@@ -5365,5 +5365,22 @@
   "entities.runHistory.table.status": "סטטוס",
   "entities.runHistory.table.version": "גרסה",
   "features.agentLifecycle.menu.runHistory": "היסטוריית הרצות",
-  "pages.pipelines.runHistory.title": "היסטוריית הרצות"
+  "pages.pipelines.runHistory.title": "היסטוריית הרצות",
+  "features.agentEvaluation.analysis.caseIds": "מקרים {{ids}}",
+  "features.agentEvaluation.engine.path": "מסלול צפוי",
+  "features.agentEvaluation.enhance.inPlace": "עדכון של “{{name}}” במקום",
+  "features.agentEvaluation.enhance.inPlaceNotDraft": "{{name}} אינה טיוטה שלא פורסמה (מצב: {{status}}). תיקון נשמר כגרסת טיוטה חדשה שעוברת את מסלול השחרור.",
+  "features.agentEvaluation.enhance.inPlaceNote": "כותב מחדש את הגרסה הזו. להערכה מאוחרת יותר לא יהיה טקסט קודם להשוואה, וריצות שכבר בוצעו שומרות רק את התוצאות שלהן.",
+  "features.agentEvaluation.enhance.inPlaceUnread": "לא ניתן היה לקרוא את הגרסה המוצמדת, ולכן אי אפשר לעדכן אותה במקום.",
+  "features.agentEvaluation.enhance.versionName": "שם הגרסה החדשה (אופציונלי)",
+  "features.agentEvaluation.path.badMax": "מספר קריאות הכלים המרבי הוא מספר שלם מ-0 עד {{max}}, או ריק.",
+  "features.agentEvaluation.path.badRequired": "כתבו כל קריאה נדרשת בשורה נפרדת: שם הכלי, ואחריו אופציונלית הארגומנטים כאובייקט JSON.",
+  "features.agentEvaluation.path.bothRequiredAndForbidden": "{{tool}} לא יכול להיות גם נדרש וגם אסור.",
+  "features.agentEvaluation.path.forbiddenLabel": "כלים אסורים, מופרדים בפסיקים",
+  "features.agentEvaluation.path.help": "הפלטפורמה שופטת בכל צעד של ריצת סוכן (מצב runtime_plane), לעולם לא מודל. כלל שהופר גורם למקרה להיכשל בממד המסלול הצפוי, והוא נקרא בשמו בתוצאה.",
+  "features.agentEvaluation.path.maxLabel": "מספר קריאות כלים מרבי",
+  "features.agentEvaluation.path.requiredLabel": "קריאות נדרשות, אחת בכל שורה (כלי, ואחריו אופציונלית ארגומנטים ב-JSON)",
+  "features.agentEvaluation.path.save": "שמירת המסלול הצפוי",
+  "features.agentEvaluation.path.title": "מסלול כלים צפוי (אופציונלי)",
+  "features.agentEvaluation.tags.enginePathTooltip": "ממד זה נשפט על ידי הקוד של הפלטפורמה עצמה על צעדי ריצת הסוכן, לא על ידי מודל."
 }

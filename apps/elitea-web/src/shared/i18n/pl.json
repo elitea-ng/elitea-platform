@@ -5365,5 +5365,22 @@
   "entities.runHistory.table.status": "Status",
   "entities.runHistory.table.version": "Wersja",
   "features.agentLifecycle.menu.runHistory": "Historia uruchomień",
-  "pages.pipelines.runHistory.title": "Historia uruchomień"
+  "pages.pipelines.runHistory.title": "Historia uruchomień",
+  "features.agentEvaluation.analysis.caseIds": "Przypadki {{ids}}",
+  "features.agentEvaluation.engine.path": "Oczekiwana ścieżka",
+  "features.agentEvaluation.enhance.inPlace": "Zaktualizuj „{{name}}” w miejscu",
+  "features.agentEvaluation.enhance.inPlaceNotDraft": "{{name}} nie jest nieopublikowanym szkicem (stan: {{status}}). Poprawka jest zapisywana jako nowa wersja robocza, która przechodzi zwykłą ścieżkę wydania.",
+  "features.agentEvaluation.enhance.inPlaceNote": "Nadpisuje tę wersję. Późniejsza ocena nie będzie miała wcześniejszego tekstu do porównania, a wykonane już przebiegi zachowują tylko swoje wyniki.",
+  "features.agentEvaluation.enhance.inPlaceUnread": "Nie udało się odczytać przypiętej wersji, więc nie można jej zaktualizować w miejscu.",
+  "features.agentEvaluation.enhance.versionName": "Nazwa nowej wersji (opcjonalnie)",
+  "features.agentEvaluation.path.badMax": "Maksymalna liczba wywołań narzędzi to liczba całkowita od 0 do {{max}} albo puste pole.",
+  "features.agentEvaluation.path.badRequired": "Zapisz każde wymagane wywołanie w osobnym wierszu: nazwa narzędzia, opcjonalnie z argumentami jako obiektem JSON.",
+  "features.agentEvaluation.path.bothRequiredAndForbidden": "{{tool}} nie może być jednocześnie wymagane i zabronione.",
+  "features.agentEvaluation.path.forbiddenLabel": "Zabronione narzędzia, rozdzielone przecinkami",
+  "features.agentEvaluation.path.help": "Oceniane przez platformę na każdym kroku przebiegu agenta (tryb runtime_plane), nigdy przez model. Naruszona reguła oblewa przypadek w wymiarze Oczekiwana ścieżka i jest wskazana w wyniku.",
+  "features.agentEvaluation.path.maxLabel": "Maksymalna liczba wywołań narzędzi",
+  "features.agentEvaluation.path.requiredLabel": "Wymagane wywołania, jedno w wierszu (narzędzie, potem opcjonalnie argumenty w JSON)",
+  "features.agentEvaluation.path.save": "Zapisz oczekiwaną ścieżkę",
+  "features.agentEvaluation.path.title": "Oczekiwana ścieżka narzędzi (opcjonalnie)",
+  "features.agentEvaluation.tags.enginePathTooltip": "Ten wymiar jest oceniany przez własny kod platformy na krokach przebiegu agenta, nie przez model."
 }

@@ -5365,5 +5365,22 @@
   "entities.runHistory.table.status": "Status",
   "entities.runHistory.table.version": "Version",
   "features.agentLifecycle.menu.runHistory": "Ausführungsverlauf",
-  "pages.pipelines.runHistory.title": "Ausführungsverlauf"
+  "pages.pipelines.runHistory.title": "Ausführungsverlauf",
+  "features.agentEvaluation.analysis.caseIds": "Fälle {{ids}}",
+  "features.agentEvaluation.engine.path": "Erwarteter Pfad",
+  "features.agentEvaluation.enhance.inPlace": "„{{name}}“ direkt aktualisieren",
+  "features.agentEvaluation.enhance.inPlaceNotDraft": "{{name}} ist kein unveröffentlichter Entwurf (Status: {{status}}). Eine Korrektur wird als neue Entwurfsversion gespeichert, die dem Freigabeweg folgt.",
+  "features.agentEvaluation.enhance.inPlaceNote": "Überschreibt diese Version. Eine spätere Auswertung hat keinen früheren Text zum Vergleich, und bereits gelaufene Läufe behalten nur ihre Ergebnisse.",
+  "features.agentEvaluation.enhance.inPlaceUnread": "Die angeheftete Version konnte nicht gelesen werden und kann daher nicht direkt aktualisiert werden.",
+  "features.agentEvaluation.enhance.versionName": "Name der neuen Version (optional)",
+  "features.agentEvaluation.path.badMax": "Die maximale Anzahl an Tool-Aufrufen ist eine ganze Zahl von 0 bis {{max}} oder leer.",
+  "features.agentEvaluation.path.badRequired": "Schreiben Sie jeden erforderlichen Aufruf in eine eigene Zeile: den Tool-Namen, optional gefolgt von den Argumenten als JSON-Objekt.",
+  "features.agentEvaluation.path.bothRequiredAndForbidden": "{{tool}} kann nicht zugleich erforderlich und verboten sein.",
+  "features.agentEvaluation.path.forbiddenLabel": "Verbotene Tools, durch Kommas getrennt",
+  "features.agentEvaluation.path.help": "Wird von der Plattform bei jedem Schritt eines Agentenlaufs (Modus runtime_plane) geprüft, nie von einem Modell. Eine verletzte Regel lässt den Fall in der Dimension „Erwarteter Pfad“ durchfallen und wird im Ergebnis genannt.",
+  "features.agentEvaluation.path.maxLabel": "Höchstzahl an Tool-Aufrufen",
+  "features.agentEvaluation.path.requiredLabel": "Erforderliche Aufrufe, einer pro Zeile (Tool, dann optional Argumente als JSON)",
+  "features.agentEvaluation.path.save": "Erwarteten Pfad speichern",
+  "features.agentEvaluation.path.title": "Erwarteter Tool-Pfad (optional)",
+  "features.agentEvaluation.tags.enginePathTooltip": "Diese Dimension wird vom eigenen Code der Plattform anhand der Schritte des Agentenlaufs beurteilt, nicht von einem Modell."
 }

@@ -5365,5 +5365,22 @@
   "entities.runHistory.table.status": "状态",
   "entities.runHistory.table.version": "版本",
   "features.agentLifecycle.menu.runHistory": "运行历史",
-  "pages.pipelines.runHistory.title": "运行历史"
+  "pages.pipelines.runHistory.title": "运行历史",
+  "features.agentEvaluation.analysis.caseIds": "用例 {{ids}}",
+  "features.agentEvaluation.engine.path": "预期路径",
+  "features.agentEvaluation.enhance.inPlace": "就地更新“{{name}}”",
+  "features.agentEvaluation.enhance.inPlaceNotDraft": "{{name}} 不是未发布的草稿（状态：{{status}}）。修复会保存为新的草稿版本，并遵循发布流程。",
+  "features.agentEvaluation.enhance.inPlaceNote": "会改写此版本。之后的评估没有更早的文本可供比较，已经完成的运行只保留其结果。",
+  "features.agentEvaluation.enhance.inPlaceUnread": "无法读取固定的版本，因此不能就地更新。",
+  "features.agentEvaluation.enhance.versionName": "新版本名称（可选）",
+  "features.agentEvaluation.path.badMax": "工具调用上限是 0 到 {{max}} 的整数，或留空。",
+  "features.agentEvaluation.path.badRequired": "每个必需调用单独一行：工具名称，后面可选地跟 JSON 对象形式的参数。",
+  "features.agentEvaluation.path.bothRequiredAndForbidden": "{{tool}} 不能同时是必需和禁止的。",
+  "features.agentEvaluation.path.forbiddenLabel": "禁止的工具，用逗号分隔",
+  "features.agentEvaluation.path.help": "由平台在智能体运行的每一步判定（runtime_plane 模式），从不由模型判定。违反规则会使该用例在“预期路径”维度上失败，结果中会指明被违反的规则。",
+  "features.agentEvaluation.path.maxLabel": "工具调用上限",
+  "features.agentEvaluation.path.requiredLabel": "必需调用，每行一个（工具名，后面可选 JSON 参数）",
+  "features.agentEvaluation.path.save": "保存预期路径",
+  "features.agentEvaluation.path.title": "预期工具路径（可选）",
+  "features.agentEvaluation.tags.enginePathTooltip": "此维度由平台自身代码依据智能体运行的步骤判定，而不是由模型判定。"
 }

@@ -5365,5 +5365,22 @@
   "entities.runHistory.table.status": "Statut",
   "entities.runHistory.table.version": "Version",
   "features.agentLifecycle.menu.runHistory": "Historique des exécutions",
-  "pages.pipelines.runHistory.title": "Historique des exécutions"
+  "pages.pipelines.runHistory.title": "Historique des exécutions",
+  "features.agentEvaluation.analysis.caseIds": "Cas {{ids}}",
+  "features.agentEvaluation.engine.path": "Chemin attendu",
+  "features.agentEvaluation.enhance.inPlace": "Mettre à jour « {{name}} » sur place",
+  "features.agentEvaluation.enhance.inPlaceNotDraft": "{{name}} n’est pas un brouillon non publié (état : {{status}}). Un correctif est enregistré comme nouvelle version brouillon, qui suit le circuit de publication.",
+  "features.agentEvaluation.enhance.inPlaceNote": "Réécrit cette version. Une évaluation ultérieure n’aura pas de texte antérieur à comparer, et les exécutions déjà faites ne conservent que leurs résultats.",
+  "features.agentEvaluation.enhance.inPlaceUnread": "La version épinglée n’a pas pu être lue, elle ne peut donc pas être mise à jour sur place.",
+  "features.agentEvaluation.enhance.versionName": "Nom de la nouvelle version (facultatif)",
+  "features.agentEvaluation.path.badMax": "Le nombre maximal d’appels d’outils est un entier de 0 à {{max}}, ou vide.",
+  "features.agentEvaluation.path.badRequired": "Écrivez chaque appel requis sur sa propre ligne : le nom de l’outil, puis éventuellement ses arguments sous forme d’objet JSON.",
+  "features.agentEvaluation.path.bothRequiredAndForbidden": "{{tool}} ne peut pas être à la fois requis et interdit.",
+  "features.agentEvaluation.path.forbiddenLabel": "Outils interdits, séparés par des virgules",
+  "features.agentEvaluation.path.help": "Jugé par la plateforme à chaque étape d’une exécution de l’agent (mode runtime_plane), jamais par un modèle. Une règle enfreinte fait échouer le cas sur la dimension Chemin attendu et est nommée dans le résultat.",
+  "features.agentEvaluation.path.maxLabel": "Nombre maximal d’appels d’outils",
+  "features.agentEvaluation.path.requiredLabel": "Appels requis, un par ligne (outil, puis arguments facultatifs en JSON)",
+  "features.agentEvaluation.path.save": "Enregistrer le chemin attendu",
+  "features.agentEvaluation.path.title": "Chemin d’outils attendu (facultatif)",
+  "features.agentEvaluation.tags.enginePathTooltip": "Cette dimension est jugée par le code même de la plateforme sur les étapes de l’exécution de l’agent, pas par un modèle."
 }

@@ -10386,5 +10386,22 @@
   "entities.runHistory.startedByTest": "Test in the editor",
   "entities.runHistory.startedByWebhook": "Webhook",
   "entities.runHistory.versionFilter": "Version",
-  "entities.runHistory.triggerRuns": "Runs"
+  "entities.runHistory.triggerRuns": "Runs",
+  "features.agentEvaluation.analysis.caseIds": "Cases {{ids}}",
+  "features.agentEvaluation.engine.path": "Expected path",
+  "features.agentEvaluation.enhance.inPlace": "Update “{{name}}” in place",
+  "features.agentEvaluation.enhance.inPlaceNotDraft": "{{name}} is not an unreleased draft (it is {{status}}). A fix to it is saved as a new draft version, which follows the release path.",
+  "features.agentEvaluation.enhance.inPlaceNote": "Rewrites this version. A later evaluation has no earlier text to compare with, and the runs already made of it keep their results only.",
+  "features.agentEvaluation.enhance.inPlaceUnread": "The pinned version could not be read, so it cannot be updated in place.",
+  "features.agentEvaluation.enhance.versionName": "Name of the new version (optional)",
+  "features.agentEvaluation.path.badMax": "The most tool calls is a whole number from 0 to {{max}}, or empty.",
+  "features.agentEvaluation.path.badRequired": "Write each required call on its own line: the tool name, then optionally its arguments as a JSON object.",
+  "features.agentEvaluation.path.bothRequiredAndForbidden": "{{tool}} cannot be both required and forbidden.",
+  "features.agentEvaluation.path.forbiddenLabel": "Forbidden tools, separated by commas",
+  "features.agentEvaluation.path.help": "Judged by the platform on every step of an agent run (the runtime_plane mode), never by a model. A broken rule fails the case on the Expected path dimension and is named in the result.",
+  "features.agentEvaluation.path.maxLabel": "Most tool calls",
+  "features.agentEvaluation.path.requiredLabel": "Required calls, one per line (tool, then optional arguments as JSON)",
+  "features.agentEvaluation.path.save": "Save expected path",
+  "features.agentEvaluation.path.title": "Expected tool path (optional)",
+  "features.agentEvaluation.tags.enginePathTooltip": "This dimension is judged by the platform’s own code on the steps of the agent run, not by a model."
 }

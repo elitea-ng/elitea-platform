@@ -5365,5 +5365,22 @@
   "entities.runHistory.table.status": "وضعیت",
   "entities.runHistory.table.version": "نسخه",
   "features.agentLifecycle.menu.runHistory": "تاریخچه اجرا",
-  "pages.pipelines.runHistory.title": "تاریخچه اجرا"
+  "pages.pipelines.runHistory.title": "تاریخچه اجرا",
+  "features.agentEvaluation.analysis.caseIds": "موردها {{ids}}",
+  "features.agentEvaluation.engine.path": "مسیر مورد انتظار",
+  "features.agentEvaluation.enhance.inPlace": "به‌روزرسانی «{{name}}» در جا",
+  "features.agentEvaluation.enhance.inPlaceNotDraft": "{{name}} پیش‌نویس منتشرنشده نیست (وضعیت: {{status}}). اصلاح به‌صورت نسخهٔ پیش‌نویس تازه ذخیره می‌شود که مسیر انتشار را دنبال می‌کند.",
+  "features.agentEvaluation.enhance.inPlaceNote": "این نسخه بازنویسی می‌شود. ارزیابی بعدی متن پیشین را برای مقایسه نخواهد داشت و اجراهای انجام‌شده فقط نتایج خود را نگه می‌دارند.",
+  "features.agentEvaluation.enhance.inPlaceUnread": "نسخهٔ سنجاق‌شده خوانده نشد، بنابراین در جا به‌روزرسانی نمی‌شود.",
+  "features.agentEvaluation.enhance.versionName": "نام نسخهٔ جدید (اختیاری)",
+  "features.agentEvaluation.path.badMax": "حداکثر فراخوانی ابزار عددی صحیح از 0 تا {{max}} است، یا خالی.",
+  "features.agentEvaluation.path.badRequired": "هر فراخوانی لازم را در یک خط جدا بنویسید: نام ابزار و سپس به‌دلخواه آرگومان‌ها به‌صورت شیء JSON.",
+  "features.agentEvaluation.path.bothRequiredAndForbidden": "{{tool}} نمی‌تواند هم لازم و هم ممنوع باشد.",
+  "features.agentEvaluation.path.forbiddenLabel": "ابزارهای ممنوع، جداشده با ویرگول",
+  "features.agentEvaluation.path.help": "پلتفرم در هر گام اجرای عامل (حالت runtime_plane) داوری می‌کند و هرگز مدل داوری نمی‌کند. قاعدهٔ نقض‌شده مورد را در بُعد مسیر مورد انتظار رد می‌کند و در نتیجه نام برده می‌شود.",
+  "features.agentEvaluation.path.maxLabel": "حداکثر فراخوانی ابزار",
+  "features.agentEvaluation.path.requiredLabel": "فراخوانی‌های لازم، هر کدام در یک خط (ابزار و سپس آرگومان‌های اختیاری JSON)",
+  "features.agentEvaluation.path.save": "ذخیرهٔ مسیر مورد انتظار",
+  "features.agentEvaluation.path.title": "مسیر ابزار مورد انتظار (اختیاری)",
+  "features.agentEvaluation.tags.enginePathTooltip": "این بُعد را کد خود پلتفرم بر پایهٔ گام‌های اجرای عامل داوری می‌کند، نه مدل."
 }

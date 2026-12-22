@@ -5365,5 +5365,22 @@
   "entities.runHistory.table.status": "Статус",
   "entities.runHistory.table.version": "Версія",
   "features.agentLifecycle.menu.runHistory": "Історія запусків",
-  "pages.pipelines.runHistory.title": "Історія запусків"
+  "pages.pipelines.runHistory.title": "Історія запусків",
+  "features.agentEvaluation.analysis.caseIds": "Випадки {{ids}}",
+  "features.agentEvaluation.engine.path": "Очікуваний шлях",
+  "features.agentEvaluation.enhance.inPlace": "Оновити «{{name}}» на місці",
+  "features.agentEvaluation.enhance.inPlaceNotDraft": "{{name}} не є неопублікованою чернеткою (стан: {{status}}). Виправлення зберігається як нова версія-чернетка, що проходить звичайний шлях випуску.",
+  "features.agentEvaluation.enhance.inPlaceNote": "Перезаписує цю версію. Подальша оцінка не матиме попереднього тексту для порівняння, а вже виконані прогони збережуть лише свої результати.",
+  "features.agentEvaluation.enhance.inPlaceUnread": "Закріплену версію не вдалося прочитати, тому оновити її на місці не можна.",
+  "features.agentEvaluation.enhance.versionName": "Назва нової версії (необов’язково)",
+  "features.agentEvaluation.path.badMax": "Максимум викликів інструментів — ціле число від 0 до {{max}} або порожньо.",
+  "features.agentEvaluation.path.badRequired": "Запишіть кожен обов’язковий виклик в окремому рядку: назва інструмента, далі за потреби його аргументи як об’єкт JSON.",
+  "features.agentEvaluation.path.bothRequiredAndForbidden": "{{tool}} не може бути одночасно обов’язковим і забороненим.",
+  "features.agentEvaluation.path.forbiddenLabel": "Заборонені інструменти через кому",
+  "features.agentEvaluation.path.help": "Платформа перевіряє на кожному кроці прогону агента (режим runtime_plane), модель не бере участі. Порушене правило провалює випадок за виміром «Очікуваний шлях» і назване в результаті.",
+  "features.agentEvaluation.path.maxLabel": "Максимум викликів інструментів",
+  "features.agentEvaluation.path.requiredLabel": "Обов’язкові виклики, по одному в рядку (інструмент, далі за потреби аргументи в JSON)",
+  "features.agentEvaluation.path.save": "Зберегти очікуваний шлях",
+  "features.agentEvaluation.path.title": "Очікуваний шлях інструментів (необов’язково)",
+  "features.agentEvaluation.tags.enginePathTooltip": "Цей вимір оцінює власний код платформи за кроками прогону агента, а не модель."
 }

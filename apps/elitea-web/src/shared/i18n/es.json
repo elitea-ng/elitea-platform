@@ -5365,5 +5365,22 @@
   "entities.runHistory.table.status": "Estado",
   "entities.runHistory.table.version": "Versión",
   "features.agentLifecycle.menu.runHistory": "Historial de ejecuciones",
-  "pages.pipelines.runHistory.title": "Historial de ejecuciones"
+  "pages.pipelines.runHistory.title": "Historial de ejecuciones",
+  "features.agentEvaluation.analysis.caseIds": "Casos {{ids}}",
+  "features.agentEvaluation.engine.path": "Ruta esperada",
+  "features.agentEvaluation.enhance.inPlace": "Actualizar «{{name}}» en el mismo lugar",
+  "features.agentEvaluation.enhance.inPlaceNotDraft": "{{name}} no es un borrador sin publicar (está en estado {{status}}). Una corrección se guarda como una versión borrador nueva, que sigue el camino de publicación.",
+  "features.agentEvaluation.enhance.inPlaceNote": "Reescribe esta versión. Una evaluación posterior no tendrá el texto anterior con el que comparar, y las ejecuciones ya hechas conservan solo sus resultados.",
+  "features.agentEvaluation.enhance.inPlaceUnread": "No se pudo leer la versión fijada, así que no se puede actualizar en el mismo lugar.",
+  "features.agentEvaluation.enhance.versionName": "Nombre de la versión nueva (opcional)",
+  "features.agentEvaluation.path.badMax": "El máximo de llamadas a herramientas es un número entero de 0 a {{max}}, o vacío.",
+  "features.agentEvaluation.path.badRequired": "Escriba cada llamada requerida en su propia línea: el nombre de la herramienta y, opcionalmente, sus argumentos como objeto JSON.",
+  "features.agentEvaluation.path.bothRequiredAndForbidden": "{{tool}} no puede ser a la vez obligatoria y prohibida.",
+  "features.agentEvaluation.path.forbiddenLabel": "Herramientas prohibidas, separadas por comas",
+  "features.agentEvaluation.path.help": "La plataforma lo juzga en cada paso de una ejecución del agente (modo runtime_plane), nunca un modelo. Una regla incumplida suspende el caso en la dimensión Ruta esperada y se nombra en el resultado.",
+  "features.agentEvaluation.path.maxLabel": "Máximo de llamadas a herramientas",
+  "features.agentEvaluation.path.requiredLabel": "Llamadas requeridas, una por línea (herramienta y, opcionalmente, argumentos en JSON)",
+  "features.agentEvaluation.path.save": "Guardar la ruta esperada",
+  "features.agentEvaluation.path.title": "Ruta de herramientas esperada (opcional)",
+  "features.agentEvaluation.tags.enginePathTooltip": "Esta dimensión la juzga el propio código de la plataforma sobre los pasos de la ejecución del agente, no un modelo."
 }

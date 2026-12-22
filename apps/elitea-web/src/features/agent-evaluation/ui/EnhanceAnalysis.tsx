@@ -42,7 +42,7 @@ function Figure({
   readonly value: string;
   readonly testId: string;
   /** What is behind the figure: the case ids or the dimension names. */
-  readonly detail?: string;
+  readonly detail?: string | undefined;
 }): ReactNode {
   return (
     <Box data-testid={testId}>

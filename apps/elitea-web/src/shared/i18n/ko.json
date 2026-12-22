@@ -5365,5 +5365,22 @@
   "entities.runHistory.table.status": "상태",
   "entities.runHistory.table.version": "버전",
   "features.agentLifecycle.menu.runHistory": "실행 기록",
-  "pages.pipelines.runHistory.title": "실행 기록"
+  "pages.pipelines.runHistory.title": "실행 기록",
+  "features.agentEvaluation.analysis.caseIds": "케이스 {{ids}}",
+  "features.agentEvaluation.engine.path": "기대 경로",
+  "features.agentEvaluation.enhance.inPlace": "“{{name}}” 제자리에서 업데이트",
+  "features.agentEvaluation.enhance.inPlaceNotDraft": "{{name}}은(는) 게시되지 않은 초안이 아닙니다(상태: {{status}}). 수정은 릴리스 경로를 따르는 새 초안 버전으로 저장됩니다.",
+  "features.agentEvaluation.enhance.inPlaceNote": "이 버전을 덮어씁니다. 이후 평가에는 비교할 이전 텍스트가 없고, 이미 실행된 런은 결과만 유지합니다.",
+  "features.agentEvaluation.enhance.inPlaceUnread": "고정된 버전을 읽을 수 없어 제자리에서 업데이트할 수 없습니다.",
+  "features.agentEvaluation.enhance.versionName": "새 버전 이름(선택)",
+  "features.agentEvaluation.path.badMax": "도구 호출 최대 횟수는 0에서 {{max}}까지의 정수이거나 비워 둡니다.",
+  "features.agentEvaluation.path.badRequired": "필수 호출은 한 줄에 하나씩 적습니다. 도구 이름 뒤에 선택적으로 인수를 JSON 객체로 적습니다.",
+  "features.agentEvaluation.path.bothRequiredAndForbidden": "{{tool}}은(는) 필수이면서 금지일 수 없습니다.",
+  "features.agentEvaluation.path.forbiddenLabel": "금지 도구(쉼표로 구분)",
+  "features.agentEvaluation.path.help": "에이전트 실행(runtime_plane 모드)의 모든 단계를 플랫폼이 판정하며 모델은 쓰지 않습니다. 규칙을 어기면 해당 케이스는 기대 경로 차원에서 실패하고 결과에 규칙이 표시됩니다.",
+  "features.agentEvaluation.path.maxLabel": "도구 호출 최대 횟수",
+  "features.agentEvaluation.path.requiredLabel": "필수 호출, 한 줄에 하나(도구, 선택적으로 JSON 인수)",
+  "features.agentEvaluation.path.save": "기대 경로 저장",
+  "features.agentEvaluation.path.title": "기대 도구 경로(선택)",
+  "features.agentEvaluation.tags.enginePathTooltip": "이 차원은 모델이 아니라 플랫폼 자체 코드가 에이전트 실행 단계를 보고 판정합니다."
 }

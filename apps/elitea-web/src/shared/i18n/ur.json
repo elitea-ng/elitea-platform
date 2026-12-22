@@ -5365,5 +5365,22 @@
   "entities.runHistory.table.status": "اسٹیٹس",
   "entities.runHistory.table.version": "ورژن",
   "features.agentLifecycle.menu.runHistory": "رن ہسٹری",
-  "pages.pipelines.runHistory.title": "رن ہسٹری"
+  "pages.pipelines.runHistory.title": "رن ہسٹری",
+  "features.agentEvaluation.analysis.caseIds": "کیسز {{ids}}",
+  "features.agentEvaluation.engine.path": "متوقع راستہ",
+  "features.agentEvaluation.enhance.inPlace": "«{{name}}» کو اسی جگہ اپ ڈیٹ کریں",
+  "features.agentEvaluation.enhance.inPlaceNotDraft": "{{name}} غیر شائع شدہ ڈرافٹ نہیں ہے (حالت: {{status}})۔ درستی نئے ڈرافٹ ورژن کے طور پر محفوظ ہوتی ہے جو ریلیز کے راستے پر چلتا ہے۔",
+  "features.agentEvaluation.enhance.inPlaceNote": "یہ ورژن دوبارہ لکھا جاتا ہے۔ بعد کی جانچ کے پاس موازنے کے لیے پچھلا متن نہیں ہوگا، اور پہلے سے چلے رنز صرف اپنے نتائج رکھتے ہیں۔",
+  "features.agentEvaluation.enhance.inPlaceUnread": "پن کیا ہوا ورژن پڑھا نہ جا سکا، اس لیے اسے اسی جگہ اپ ڈیٹ نہیں کیا جا سکتا۔",
+  "features.agentEvaluation.enhance.versionName": "نئے ورژن کا نام (اختیاری)",
+  "features.agentEvaluation.path.badMax": "ٹول کالز کی زیادہ سے زیادہ تعداد 0 سے {{max}} تک کا پورا عدد ہے، یا خالی۔",
+  "features.agentEvaluation.path.badRequired": "ہر مطلوبہ کال الگ سطر میں لکھیں: ٹول کا نام، پھر چاہیں تو آرگیومنٹس JSON آبجیکٹ کی شکل میں۔",
+  "features.agentEvaluation.path.bothRequiredAndForbidden": "{{tool}} بیک وقت لازمی اور ممنوع نہیں ہو سکتا۔",
+  "features.agentEvaluation.path.forbiddenLabel": "ممنوع ٹولز، کاما سے الگ",
+  "features.agentEvaluation.path.help": "پلیٹ فارم ایجنٹ رن کے ہر مرحلے (runtime_plane موڈ) پر خود جانچتا ہے، ماڈل کبھی نہیں۔ ٹوٹا ہوا اصول کیس کو متوقع راستہ ڈائمینشن پر فیل کرتا ہے اور نتیجے میں اس کا نام آتا ہے۔",
+  "features.agentEvaluation.path.maxLabel": "ٹول کالز کی زیادہ سے زیادہ تعداد",
+  "features.agentEvaluation.path.requiredLabel": "مطلوبہ کالز، ایک سطر میں ایک (ٹول، پھر اختیاری آرگیومنٹس JSON میں)",
+  "features.agentEvaluation.path.save": "متوقع راستہ محفوظ کریں",
+  "features.agentEvaluation.path.title": "متوقع ٹول راستہ (اختیاری)",
+  "features.agentEvaluation.tags.enginePathTooltip": "اس ڈائمینشن کو ماڈل نہیں بلکہ پلیٹ فارم کا اپنا کوڈ ایجنٹ رن کے مراحل پر جانچتا ہے۔"
 }

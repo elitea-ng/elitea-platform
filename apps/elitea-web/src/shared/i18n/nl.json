@@ -5365,5 +5365,22 @@
   "entities.runHistory.table.status": "Status",
   "entities.runHistory.table.version": "Versie",
   "features.agentLifecycle.menu.runHistory": "Uitvoeringsgeschiedenis",
-  "pages.pipelines.runHistory.title": "Uitvoeringsgeschiedenis"
+  "pages.pipelines.runHistory.title": "Uitvoeringsgeschiedenis",
+  "features.agentEvaluation.analysis.caseIds": "Gevallen {{ids}}",
+  "features.agentEvaluation.engine.path": "Verwacht pad",
+  "features.agentEvaluation.enhance.inPlace": "“{{name}}” ter plaatse bijwerken",
+  "features.agentEvaluation.enhance.inPlaceNotDraft": "{{name}} is geen ongepubliceerd concept (status: {{status}}). Een correctie wordt opgeslagen als nieuwe conceptversie, die het releasepad volgt.",
+  "features.agentEvaluation.enhance.inPlaceNote": "Herschrijft deze versie. Een latere evaluatie heeft geen eerdere tekst om mee te vergelijken, en eerdere runs behouden alleen hun resultaten.",
+  "features.agentEvaluation.enhance.inPlaceUnread": "De vastgezette versie kon niet worden gelezen en kan dus niet ter plaatse worden bijgewerkt.",
+  "features.agentEvaluation.enhance.versionName": "Naam van de nieuwe versie (optioneel)",
+  "features.agentEvaluation.path.badMax": "Het maximum aantal toolaanroepen is een geheel getal van 0 tot {{max}}, of leeg.",
+  "features.agentEvaluation.path.badRequired": "Schrijf elke vereiste aanroep op een eigen regel: de toolnaam, optioneel gevolgd door de argumenten als JSON-object.",
+  "features.agentEvaluation.path.bothRequiredAndForbidden": "{{tool}} kan niet tegelijk vereist en verboden zijn.",
+  "features.agentEvaluation.path.forbiddenLabel": "Verboden tools, gescheiden door komma’s",
+  "features.agentEvaluation.path.help": "Door het platform beoordeeld bij elke stap van een agentrun (modus runtime_plane), nooit door een model. Een overtreden regel laat het geval zakken op de dimensie Verwacht pad en wordt in het resultaat genoemd.",
+  "features.agentEvaluation.path.maxLabel": "Maximum aantal toolaanroepen",
+  "features.agentEvaluation.path.requiredLabel": "Vereiste aanroepen, één per regel (tool, dan optioneel argumenten als JSON)",
+  "features.agentEvaluation.path.save": "Verwacht pad opslaan",
+  "features.agentEvaluation.path.title": "Verwacht toolpad (optioneel)",
+  "features.agentEvaluation.tags.enginePathTooltip": "Deze dimensie wordt beoordeeld door de eigen code van het platform op de stappen van de agentrun, niet door een model."
 }

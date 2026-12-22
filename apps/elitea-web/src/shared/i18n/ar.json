@@ -5365,5 +5365,22 @@
   "entities.runHistory.table.status": "الحالة",
   "entities.runHistory.table.version": "الإصدار",
   "features.agentLifecycle.menu.runHistory": "سجل التشغيل",
-  "pages.pipelines.runHistory.title": "سجل التشغيل"
+  "pages.pipelines.runHistory.title": "سجل التشغيل",
+  "features.agentEvaluation.analysis.caseIds": "الحالات {{ids}}",
+  "features.agentEvaluation.engine.path": "المسار المتوقع",
+  "features.agentEvaluation.enhance.inPlace": "تحديث «{{name}}» في مكانه",
+  "features.agentEvaluation.enhance.inPlaceNotDraft": "{{name}} ليس مسودة غير منشورة (حالته: {{status}}). يُحفظ الإصلاح كإصدار مسودة جديد يتبع مسار الإصدار.",
+  "features.agentEvaluation.enhance.inPlaceNote": "يعيد كتابة هذا الإصدار. لن يجد أي تقييم لاحق نصًا سابقًا يقارن به، وتحتفظ التشغيلات التي تمت بنتائجها فقط.",
+  "features.agentEvaluation.enhance.inPlaceUnread": "تعذرت قراءة الإصدار المثبّت، لذا لا يمكن تحديثه في مكانه.",
+  "features.agentEvaluation.enhance.versionName": "اسم الإصدار الجديد (اختياري)",
+  "features.agentEvaluation.path.badMax": "الحد الأقصى لاستدعاءات الأدوات عدد صحيح من 0 إلى {{max}} أو فارغ.",
+  "features.agentEvaluation.path.badRequired": "اكتب كل استدعاء مطلوب في سطر مستقل: اسم الأداة ثم وسائطها اختياريًا ككائن JSON.",
+  "features.agentEvaluation.path.bothRequiredAndForbidden": "لا يمكن أن تكون {{tool}} مطلوبة ومحظورة معًا.",
+  "features.agentEvaluation.path.forbiddenLabel": "الأدوات المحظورة، مفصولة بفواصل",
+  "features.agentEvaluation.path.help": "تحكم عليه المنصة في كل خطوة من تشغيل الوكيل (وضع runtime_plane) ولا يحكم عليه نموذج أبدًا. تؤدي القاعدة المخالفة إلى رسوب الحالة في بُعد المسار المتوقع ويُذكر اسمها في النتيجة.",
+  "features.agentEvaluation.path.maxLabel": "الحد الأقصى لاستدعاءات الأدوات",
+  "features.agentEvaluation.path.requiredLabel": "الاستدعاءات المطلوبة، واحد في كل سطر (الأداة ثم وسائط JSON اختيارية)",
+  "features.agentEvaluation.path.save": "حفظ المسار المتوقع",
+  "features.agentEvaluation.path.title": "مسار الأدوات المتوقع (اختياري)",
+  "features.agentEvaluation.tags.enginePathTooltip": "يحكم على هذا البُعد كود المنصة نفسه استنادًا إلى خطوات تشغيل الوكيل، لا نموذج."
 }

@@ -5365,5 +5365,22 @@
   "entities.runHistory.table.status": "ステータス",
   "entities.runHistory.table.version": "バージョン",
   "features.agentLifecycle.menu.runHistory": "実行履歴",
-  "pages.pipelines.runHistory.title": "実行履歴"
+  "pages.pipelines.runHistory.title": "実行履歴",
+  "features.agentEvaluation.analysis.caseIds": "ケース {{ids}}",
+  "features.agentEvaluation.engine.path": "期待されるパス",
+  "features.agentEvaluation.enhance.inPlace": "「{{name}}」をその場で更新",
+  "features.agentEvaluation.enhance.inPlaceNotDraft": "{{name}} は未公開の下書きではありません（状態: {{status}}）。修正は新しい下書きバージョンとして保存され、リリース手順に従います。",
+  "features.agentEvaluation.enhance.inPlaceNote": "このバージョンを書き換えます。後の評価には比較できる以前のテキストがなく、すでに実行したランは結果だけを保持します。",
+  "features.agentEvaluation.enhance.inPlaceUnread": "固定されたバージョンを読み取れなかったため、その場で更新できません。",
+  "features.agentEvaluation.enhance.versionName": "新しいバージョンの名前（任意）",
+  "features.agentEvaluation.path.badMax": "ツール呼び出しの最大数は 0 から {{max}} までの整数、または空欄です。",
+  "features.agentEvaluation.path.badRequired": "必須の呼び出しは 1 行に 1 つ書きます。ツール名の後に、任意で引数を JSON オブジェクトで続けます。",
+  "features.agentEvaluation.path.bothRequiredAndForbidden": "{{tool}} を必須と禁止の両方にはできません。",
+  "features.agentEvaluation.path.forbiddenLabel": "禁止ツール（カンマ区切り）",
+  "features.agentEvaluation.path.help": "エージェント実行（runtime_plane モード）の全ステップをプラットフォームが判定します。モデルは使いません。ルール違反があるとそのケースは「期待されるパス」ディメンションで不合格となり、結果に違反したルールが示されます。",
+  "features.agentEvaluation.path.maxLabel": "ツール呼び出しの最大数",
+  "features.agentEvaluation.path.requiredLabel": "必須の呼び出し（1 行に 1 つ。ツール名、続けて任意で引数を JSON で）",
+  "features.agentEvaluation.path.save": "期待されるパスを保存",
+  "features.agentEvaluation.path.title": "期待されるツールパス（任意）",
+  "features.agentEvaluation.tags.enginePathTooltip": "このディメンションは、モデルではなくプラットフォーム自身のコードがエージェント実行のステップを基に判定します。"
 }

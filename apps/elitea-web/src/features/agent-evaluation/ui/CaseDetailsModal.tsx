@@ -24,7 +24,7 @@ interface CaseDetailsModalProps {
   readonly canEdit?: boolean;
   readonly isSaving?: boolean;
   /** The server's reason, when the last save of the rules was refused. */
-  readonly saveError?: string;
+  readonly saveError?: string | undefined;
   readonly onSavePath?: (path: EvalExpectedPath | null) => void;
   readonly onClose: () => void;
 }
