@@ -64,7 +64,7 @@ Panics and unexpected errors also carry a bounded stack (Go `stack`, Rust `backt
 | Code | What happened | What to do | Who sees it | Retry | Raised by |
 |---|---|---|---|---|---|
 | `agent_delivery.retained_no_ack` | The Worker left this run's command unacknowledged, so the command bus delivers it again after a delay and the run continues from its last checkpoint. | Nothing while it settles; if the same run repeats this line, read result_code and the lines before it. | operator | yes | elitea-worker-rust |
-| `agent_delivery.terminal_abandoned` | The Worker stopped redelivering an agent command because Main kept refusing its terminal output with an answer that cannot succeed. | Find the run by support_ref and read the Main lines for it: the run's chat answer may belong to another run or be gone. The command is dead-lettered and counted in elitea_worker_terminal_recoveries_abandoned_total. | operator | no | elitea-worker-rust |
+| `agent_delivery.terminal_abandoned` | The Worker stopped redelivering an agent command because Main kept refusing its terminal output with an answer that cannot succeed. | Find the run by support_ref and read the Main lines for it: the run is not settled by the Worker, so stop or retry it. The command is dead-lettered and counted in elitea_worker_terminal_recoveries_abandoned_total. | operator | no | elitea-worker-rust |
 
 ### agent_output
 
@@ -291,7 +291,7 @@ Panics and unexpected errors also carry a bounded stack (Go `stack`, Rust `backt
 |---|---|---|---|---|---|
 | `output.authorization_failed` | Main refused a Worker output stream because its workload session could not be authorized. | Check the Worker workload identity and session state, then inspect Main logs around the run. | operator | no | elitea-main |
 | `output.frame_rejected` | Main rejected an execution output frame from a Worker. | Read error_code and cause; retryable rejections heal within the Worker lease, while protocol or binding mismatches require checking Main and Worker versions. | operator | n/a | elitea-main |
-| `output.response_missing` | A run ended after its chat answer was deleted, so Main settled the run and wrote no message. | No action: a user or the retention sweep deleted the answer while the run was live. Many of these with no deletes point to lost chat rows; find the run by support_ref. | operator | n/a | elitea-main |
+| `output.response_missing` | A run ended after its chat answer was deleted or taken by a newer run, so Main settled the run and wrote no message. | No action: a user or the retention sweep deleted the answer, or a newer run took it (answer=superseded), while the run was live. Many with no deletes or retries point to lost chat rows; find the run by support_ref. | operator | n/a | elitea-main |
 | `output.runtime_failure_recorded` | A Worker reported a terminal runtime failure for an execution, and Main recorded it. | Read runtime_code and search Worker logs by support_ref to inspect the execution failure. | operator | n/a | elitea-main |
 
 ### pipeline

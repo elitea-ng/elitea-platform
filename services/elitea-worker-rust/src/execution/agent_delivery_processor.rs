@@ -1102,14 +1102,14 @@ impl AgentDeliveryProcessError {
         let refused = match self {
             Self::TerminalRecovery(AgentTerminalRecoveryError::Output(error))
             | Self::FailureTerminal(AgentFailureTerminalError::Output(error)) => {
-                // Only an answer that is permanent by nature: a draining or
-                // overloaded Main, a cancellation or a deadline can pass.
+                // Only an answer that is permanent by nature. A draining or
+                // overloaded Main, a cancellation, a deadline and an
+                // authorization failure can pass: a restart, a key or
+                // certificate rotation or a rollover all end in one.
                 matches!(
                     error,
                     OutputGrpcError::Protocol(
-                        OutputProtocolError::ResultRefused
-                            | OutputProtocolError::AuthorizationFailed(_)
-                            | OutputProtocolError::InvalidInput(_)
+                        OutputProtocolError::ResultRefused | OutputProtocolError::InvalidInput(_)
                     )
                 ) && !reconnectable_output(error)
             }
@@ -1378,6 +1378,9 @@ mod terminal_abandon_tests {
             OutputGrpcError::Protocol(OutputProtocolError::DependencyUnavailable),
             OutputGrpcError::Protocol(OutputProtocolError::Draining),
             OutputGrpcError::Protocol(OutputProtocolError::DeadlineWon),
+            OutputGrpcError::Protocol(OutputProtocolError::AuthorizationFailed(
+                "the output stream was rejected",
+            )),
         ] {
             assert!(
                 !recovery(error)

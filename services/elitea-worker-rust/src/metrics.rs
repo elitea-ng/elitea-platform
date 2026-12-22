@@ -248,6 +248,24 @@ pub struct WorkerMetrics {
     agentstate_pool: Arc<OnceLock<sqlx::PgPool>>,
 }
 
+/// The two counters of deliveries that went wrong: a failed claim and an
+/// abandoned terminal recovery (#3945).
+fn delivery_failure_counters(registry: &mut Registry) -> (Counter, Counter) {
+    let claim_failures = registry.counter(
+        "elitea_worker_command_claim_failures_total",
+        "Claims of a verified agent command that failed (the delivery is retried).",
+        &[],
+        &[],
+    );
+    let terminal_recoveries_abandoned = registry.counter(
+            "elitea_worker_terminal_recoveries_abandoned_total",
+            "Agent commands the worker abandoned because elitea-main refused their terminal output on every delivery up to the bound, in an answer that is not retryable.",
+            &[],
+            &[],
+        );
+    (claim_failures, terminal_recoveries_abandoned)
+}
+
 impl Default for WorkerMetrics {
     fn default() -> Self {
         Self::new()
@@ -264,18 +282,8 @@ impl WorkerMetrics {
             &[],
             &[],
         );
-        let claim_failures = registry.counter(
-            "elitea_worker_command_claim_failures_total",
-            "Claims of a verified agent command that failed (the delivery is retried).",
-            &[],
-            &[],
-        );
-        let terminal_recoveries_abandoned = registry.counter(
-            "elitea_worker_terminal_recoveries_abandoned_total",
-            "Agent commands the worker abandoned because elitea-main refused their terminal output on every delivery up to the bound, in an answer that is not retryable.",
-            &[],
-            &[],
-        );
+        let (claim_failures, terminal_recoveries_abandoned) =
+            delivery_failure_counters(&mut registry);
         let queue_wait = CommandRoute::ALL
             .iter()
             .map(|route| {

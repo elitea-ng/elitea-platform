@@ -2373,8 +2373,9 @@ mod tests {
         assert!(!gate.requires_confirmation("other", &valid).await);
         let wrapped = ask_user_gate(true, Some(Arc::new(AlwaysAsk))).expect("a wrapped gate");
         assert!(wrapped.requires_confirmation("other", &valid).await);
+        // A malformed call is not shown, but the wrapped gate still has its say.
         assert!(
-            !wrapped
+            wrapped
                 .requires_confirmation(ASK_USER_TOOL_NAME, &invalid)
                 .await
         );

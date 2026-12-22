@@ -58,23 +58,24 @@ pub enum BoundedYamlError {
 ///
 /// [`BoundedYamlError::BudgetExceeded`] names the first bound the expansion crossed;
 /// [`BoundedYamlError::Malformed`] carries the parser error.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "the only parser entry point; both passes run under the budget"
-)]
 pub fn from_str<T: DeserializeOwned>(
     yaml: &str,
     budget: YamlBudget,
 ) -> Result<T, BoundedYamlError> {
-    if let Err((error, _)) = count_expansion(yaml, budget) {
-        return Err(error);
-    }
-    T::deserialize(serde_yaml_ng::Deserializer::from_str(yaml)).map_err(BoundedYamlError::Malformed)
+    parse(yaml, budget).map_err(|(error, _)| error)
 }
 
-/// The first pass: replay `yaml` through the counting visitor. On refusal it
-/// also returns the nodes the meter had counted, which never exceed the budget.
-fn count_expansion(yaml: &str, budget: YamlBudget) -> Result<(), (BoundedYamlError, usize)> {
+/// [`from_str`], and on a refusal also the nodes the meter had counted, which
+/// never exceed the budget. The one place that reaches the parser: both
+/// passes run under the budget.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the only parser entry point; both passes run under the budget"
+)]
+fn parse<T: DeserializeOwned>(
+    yaml: &str,
+    budget: YamlBudget,
+) -> Result<T, (BoundedYamlError, usize)> {
     let meter = Meter {
         budget,
         nodes: Cell::new(0),
@@ -85,25 +86,28 @@ fn count_expansion(yaml: &str, budget: YamlBudget) -> Result<(), (BoundedYamlErr
         meter: &meter,
         depth: 0,
     };
-    seed.deserialize(serde_yaml_ng::Deserializer::from_str(yaml))
-        .map_err(|source| {
-            let limit = meter
-                .exceeded
-                .get()
-                .or_else(|| parser_expansion_guard(&source));
-            let error = limit.map_or(
+    if let Err(source) = seed.deserialize(serde_yaml_ng::Deserializer::from_str(yaml)) {
+        let limit = meter
+            .exceeded
+            .get()
+            .or_else(|| parser_expansion_guard(&source));
+        return Err((
+            limit.map_or(
                 BoundedYamlError::Malformed(source),
                 BoundedYamlError::BudgetExceeded,
-            );
-            (error, meter.nodes.get())
-        })
+            ),
+            meter.nodes.get(),
+        ));
+    }
+    T::deserialize(serde_yaml_ng::Deserializer::from_str(yaml))
+        .map_err(|source| (BoundedYamlError::Malformed(source), meter.nodes.get()))
 }
 
 /// Test view of a refusal: the limit crossed and the nodes counted before it.
 /// Counted nodes are the work done, so a test can bound the work without a clock.
 #[cfg(test)]
 pub(crate) fn refusal_work(yaml: &str, budget: YamlBudget) -> Option<(YamlBudgetLimit, usize)> {
-    match count_expansion(yaml, budget) {
+    match parse::<de::IgnoredAny>(yaml, budget) {
         Err((BoundedYamlError::BudgetExceeded(limit), nodes)) => Some((limit, nodes)),
         _ => None,
     }

@@ -12,7 +12,7 @@
     {
       "code": "agent_delivery.terminal_abandoned",
       "sentence": "The Worker stopped redelivering an agent command because Main kept refusing its terminal output with an answer that cannot succeed.",
-      "action": "Find the run by support_ref and read the Main lines for it: the run's chat answer may belong to another run or be gone. The command is dead-lettered and counted in elitea_worker_terminal_recoveries_abandoned_total.",
+      "action": "Find the run by support_ref and read the Main lines for it: the run is not settled by the Worker, so stop or retry it. The command is dead-lettered and counted in elitea_worker_terminal_recoveries_abandoned_total.",
       "audience": "operator",
       "retryable": "no",
       "owner": "elitea-worker-rust"
