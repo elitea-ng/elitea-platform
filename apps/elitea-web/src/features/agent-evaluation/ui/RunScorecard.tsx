@@ -26,6 +26,7 @@ import { summarizeDimensions, targetVerdict } from '../lib/scorecardSummary';
 import { EnhanceWithAi } from './EnhanceWizard';
 import { RunInsights } from './RunInsights';
 import { HeadlineRuleNote, RunLimitNotes, RunTriggerBadge } from './RunProvenance';
+import { RunVerdict } from './RunVerdict';
 import { ScorecardDimensionTable } from './ScorecardDimensionTable';
 import { ScorecardResultRow } from './ScorecardResultRow';
 
@@ -95,6 +96,8 @@ function ScorecardBody({ projectId, scorecard, liveRun }: ScorecardBodyProps): R
       </Typography>
 
       <ScorecardHeadline scorecard={scorecard} />
+      {/* The live run: a human score or the end of the run moves the verdict. */}
+      <RunVerdict run={liveRun ?? scorecard.run} testId="scorecard-verdict" />
 
       {/*
         WHAT ACTUALLY RAN. `predict_blocking` is one blocking LLM turn per case
