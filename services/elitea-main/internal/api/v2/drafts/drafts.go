@@ -1,10 +1,14 @@
-// Package drafts serves the three AI-draft routes of #254's P1 batch:
+// Package drafts serves the AI-draft routes. The three of #254's P1 batch:
 //
 //	POST /api/v2/elitea_core/generate_application_draft/prompt_lib/{projectID}
 //	POST /api/v2/elitea_core/generate_project_context_draft/prompt_lib/{projectID}
 //	POST /api/v2/elitea_core/generate_skill_draft/prompt_lib/{projectID}
 //
-// Each one turns a plain-text description into a STRUCTURED draft the review
+// and the evaluation dimension drafts of #4137 (eval_dimensions.go):
+//
+//	POST /api/v2/elitea_core/generate_eval_dimensions/prompt_lib/{projectID}
+//
+// Each of the three turns a plain-text description into a STRUCTURED draft the review
 // form in the SPA edits and submits. They are the last three routes named by
 // router.go's NOTE(#126) tombstone: they stood behind a nil
 // RouterConfig.Predictor gate nothing ever assigned, answered 404 in every
@@ -152,7 +156,7 @@ type ToolkitsReader interface {
 	ListToolkits(ctx context.Context, projectID string, page, pageSize int) ([]map[string]any, int, error)
 }
 
-// Handler serves the three draft routes.
+// Handler serves the draft routes.
 type Handler struct {
 	completer     v2predict.Completer
 	skillVersions SkillVersionReader
@@ -164,6 +168,8 @@ type Handler struct {
 	apps     AppsReader
 	skills   SkillsReader
 	toolkits ToolkitsReader
+	// agentVersions backs GenerateEvalDimensions; nil answers 503.
+	agentVersions AgentVersionReader
 }
 
 // Option configures a Handler at construction — same pattern
@@ -559,7 +565,7 @@ func (h *Handler) GenerateProjectContextDraft(w http.ResponseWriter, r *http.Req
 	writeJSON(w, http.StatusOK, ProjectContextDraft{ProjectBackground: background})
 }
 
-// complete runs the one blocking LLM turn shared by all three routes. It
+// complete runs the one blocking LLM turn shared by the one-shot routes. It
 // writes the response and returns ok=false when the turn could not be made, so
 // the callers read as a straight line.
 func (h *Handler) complete(

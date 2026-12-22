@@ -58,6 +58,8 @@ type FloorSettleView struct {
 	TriggerOrigin string
 	Paused        bool
 	IsError       bool
+	// Cancelled: a new message stopped the run.
+	Cancelled bool
 	// StepLimitReached and OutputLimitReached: the run stopped at a limit
 	// before its answer was done.
 	StepLimitReached   bool
@@ -128,10 +130,10 @@ func (h *FloorSettleHook) Settle(ctx context.Context, executionID string, outcom
 		return err
 	}
 	switch {
+	case outcome == executionapp.SettlementCancelled || (view.Cancelled && outcome != executionapp.SettlementFailed):
+		return h.store.SkipFloorTurns(ctx, view.Exchange, FloorSkipCancelled)
 	case outcome == executionapp.SettlementFailed || view.IsError:
 		return h.store.SkipFloorTurns(ctx, view.Exchange, FloorSkipFailed)
-	case outcome == executionapp.SettlementCancelled:
-		return h.store.SkipFloorTurns(ctx, view.Exchange, FloorSkipCancelled)
 	case view.Paused:
 		return h.store.SkipFloorTurns(ctx, view.Exchange, FloorSkipPaused)
 	case view.StepLimitReached || view.OutputLimitReached:

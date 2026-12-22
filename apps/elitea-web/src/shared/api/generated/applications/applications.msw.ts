@@ -97,10 +97,13 @@ import type {
   DocumentLoadersResponse,
   EntityFolder,
   EntityFolderList,
+  EvalCaseSourceList,
   EvalDataset,
   EvalDatasetCase,
   EvalDatasetDetail,
+  EvalDatasetImportResult,
   EvalDatasetList,
+  EvalDimensionDrafts,
   EvalEnhanceProposal,
   EvalHumanScoreList,
   EvalHumanScoreRecorded,
@@ -294,6 +297,90 @@ export const getUpdateEvalDatasetResponseMock = (
 });
 
 export const getAddEvalDatasetCaseResponseMock = (
+  overrideResponse: Partial<Extract<EvalDatasetCase, object>> = {},
+): EvalDatasetCase => ({
+  id: faker.string.alpha({ length: { min: 10, max: 20 } }),
+  dataset_id: faker.string.alpha({ length: { min: 10, max: 20 } }),
+  input: faker.string.alpha({ length: { min: 10, max: 20 } }),
+  variables: {},
+  expected_output: faker.helpers.arrayElement([
+    faker.string.alpha({ length: { min: 10, max: 20 } }),
+    null,
+  ]),
+  source_type: faker.helpers.arrayElement([
+    "manual",
+    "import",
+    "conversation",
+  ] as const),
+  order_index: faker.number.int(),
+  excluded: faker.datatype.boolean(),
+  created_at: faker.helpers.arrayElement([
+    faker.string.alpha({ length: { min: 10, max: 20 } }),
+    undefined,
+  ]),
+  updated_at: faker.helpers.arrayElement([
+    faker.string.alpha({ length: { min: 10, max: 20 } }),
+    undefined,
+  ]),
+  ...overrideResponse,
+});
+
+export const getImportEvalDatasetCasesResponseMock = (
+  overrideResponse: Partial<Extract<EvalDatasetImportResult, object>> = {},
+): EvalDatasetImportResult => ({
+  imported: faker.number.int(),
+  cases: Array.from(
+    { length: faker.number.int({ min: 1, max: 10 }) },
+    (_, i) => i + 1,
+  ).map(() => ({
+    id: faker.string.alpha({ length: { min: 10, max: 20 } }),
+    dataset_id: faker.string.alpha({ length: { min: 10, max: 20 } }),
+    input: faker.string.alpha({ length: { min: 10, max: 20 } }),
+    variables: {},
+    expected_output: faker.helpers.arrayElement([
+      faker.string.alpha({ length: { min: 10, max: 20 } }),
+      null,
+    ]),
+    source_type: faker.helpers.arrayElement([
+      "manual",
+      "import",
+      "conversation",
+    ] as const),
+    order_index: faker.number.int(),
+    excluded: faker.datatype.boolean(),
+    created_at: faker.helpers.arrayElement([
+      faker.string.alpha({ length: { min: 10, max: 20 } }),
+      undefined,
+    ]),
+    updated_at: faker.helpers.arrayElement([
+      faker.string.alpha({ length: { min: 10, max: 20 } }),
+      undefined,
+    ]),
+  })),
+  ...overrideResponse,
+});
+
+export const getListEvalCaseSourcesResponseMock = (
+  overrideResponse: Partial<Extract<EvalCaseSourceList, object>> = {},
+): EvalCaseSourceList => ({
+  rows: Array.from(
+    { length: faker.number.int({ min: 1, max: 10 }) },
+    (_, i) => i + 1,
+  ).map(() => ({
+    message_id: faker.string.uuid(),
+    conversation_id: faker.string.alpha({ length: { min: 10, max: 20 } }),
+    conversation_name: faker.string.alpha({ length: { min: 10, max: 20 } }),
+    is_private: faker.datatype.boolean(),
+    input: faker.string.alpha({ length: { min: 10, max: 20 } }),
+    expected_output: faker.string.alpha({ length: { min: 10, max: 20 } }),
+    truncated: faker.datatype.boolean(),
+    created_at: faker.date.past().toISOString().slice(0, 19) + "Z",
+  })),
+  has_more: faker.datatype.boolean(),
+  ...overrideResponse,
+});
+
+export const getAddEvalDatasetCaseFromTurnResponseMock = (
   overrideResponse: Partial<Extract<EvalDatasetCase, object>> = {},
 ): EvalDatasetCase => ({
   id: faker.string.alpha({ length: { min: 10, max: 20 } }),
@@ -6022,6 +6109,41 @@ export const getPredictLLMResponseMock = (
     })),
     undefined,
   ]),
+  ...overrideResponse,
+});
+
+export const getGenerateEvalDimensionsResponseMock = (
+  overrideResponse: Partial<Extract<EvalDimensionDrafts, object>> = {},
+): EvalDimensionDrafts => ({
+  dimensions: Array.from(
+    { length: faker.number.int({ min: 1, max: 8 }) },
+    (_, i) => i + 1,
+  ).map(() => ({
+    name: faker.string.alpha({ length: { min: 10, max: 128 } }),
+    description: faker.string.alpha({ length: { min: 10, max: 20 } }),
+    allowed_engines: faker.helpers.arrayElements(["ai", "human"] as const),
+    scale_type: faker.helpers.arrayElement([
+      "binary",
+      "ordinal",
+      "continuous",
+    ] as const),
+    scale_min: faker.number.float({ fractionDigits: 2 }),
+    scale_max: faker.number.float({ fractionDigits: 2 }),
+    polarity: faker.helpers.arrayElement([
+      "higher_better",
+      "lower_better",
+    ] as const),
+    default_weight: faker.number.float({ fractionDigits: 2 }),
+    default_target: faker.helpers.arrayElement([
+      faker.number.float({ fractionDigits: 2 }),
+      null,
+    ]),
+    default_target_operator: faker.string.alpha({
+      length: { min: 10, max: 20 },
+    }),
+  })),
+  dropped: faker.number.int(),
+  instructions_truncated: faker.datatype.boolean(),
   ...overrideResponse,
 });
 
@@ -16840,6 +16962,84 @@ export const getAddEvalDatasetCaseMockHandler = (
   );
 };
 
+export const getImportEvalDatasetCasesMockHandler = (
+  overrideResponse?:
+    | EvalDatasetImportResult
+    | ((
+        info: Parameters<Parameters<typeof http.post>[1]>[0],
+      ) => Promise<EvalDatasetImportResult> | EvalDatasetImportResult),
+  options?: RequestHandlerOptions,
+) => {
+  return http.post(
+    "*/elitea_core/eval_dataset_import/prompt_lib/:projectId/:datasetId",
+    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+      await delay(0);
+
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === "function"
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getImportEvalDatasetCasesResponseMock(),
+        { status: 201 },
+      );
+    },
+    options,
+  );
+};
+
+export const getListEvalCaseSourcesMockHandler = (
+  overrideResponse?:
+    | EvalCaseSourceList
+    | ((
+        info: Parameters<Parameters<typeof http.get>[1]>[0],
+      ) => Promise<EvalCaseSourceList> | EvalCaseSourceList),
+  options?: RequestHandlerOptions,
+) => {
+  return http.get(
+    "*/elitea_core/eval_case_sources/prompt_lib/:projectId/:applicationId",
+    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+      await delay(0);
+
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === "function"
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getListEvalCaseSourcesResponseMock(),
+        { status: 200 },
+      );
+    },
+    options,
+  );
+};
+
+export const getAddEvalDatasetCaseFromTurnMockHandler = (
+  overrideResponse?:
+    | EvalDatasetCase
+    | ((
+        info: Parameters<Parameters<typeof http.post>[1]>[0],
+      ) => Promise<EvalDatasetCase> | EvalDatasetCase),
+  options?: RequestHandlerOptions,
+) => {
+  return http.post(
+    "*/elitea_core/eval_dataset_promote/prompt_lib/:projectId/:datasetId",
+    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+      await delay(0);
+
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === "function"
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getAddEvalDatasetCaseFromTurnResponseMock(),
+        { status: 201 },
+      );
+    },
+    options,
+  );
+};
+
 export const getUpdateEvalDatasetCaseMockHandler = (
   overrideResponse?:
     | EvalDatasetCase
@@ -19293,6 +19493,32 @@ export const getPredictLLMMockHandler = (
   );
 };
 
+export const getGenerateEvalDimensionsMockHandler = (
+  overrideResponse?:
+    | EvalDimensionDrafts
+    | ((
+        info: Parameters<Parameters<typeof http.post>[1]>[0],
+      ) => Promise<EvalDimensionDrafts> | EvalDimensionDrafts),
+  options?: RequestHandlerOptions,
+) => {
+  return http.post(
+    "*/elitea_core/generate_eval_dimensions/prompt_lib/:projectId",
+    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+      await delay(0);
+
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === "function"
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getGenerateEvalDimensionsResponseMock(),
+        { status: 200 },
+      );
+    },
+    options,
+  );
+};
+
 export const getGenerateApplicationDraftMockHandler = (
   overrideResponse?:
     | ApplicationDraft
@@ -21019,6 +21245,9 @@ export const getApplicationsMock = () => [
   getUpdateEvalDatasetMockHandler(),
   getDeleteEvalDatasetMockHandler(),
   getAddEvalDatasetCaseMockHandler(),
+  getImportEvalDatasetCasesMockHandler(),
+  getListEvalCaseSourcesMockHandler(),
+  getAddEvalDatasetCaseFromTurnMockHandler(),
   getUpdateEvalDatasetCaseMockHandler(),
   getDeleteEvalDatasetCaseMockHandler(),
   getListEvalRunsMockHandler(),
@@ -21114,6 +21343,7 @@ export const getApplicationsMock = () => [
   getGetReleaseGateMockHandler(),
   getResolveApplicationVersionMockHandler(),
   getPredictLLMMockHandler(),
+  getGenerateEvalDimensionsMockHandler(),
   getGenerateApplicationDraftMockHandler(),
   getGenerateApplicationDraftStreamMockHandler(),
   getGetAgentSchemaMockHandler(),

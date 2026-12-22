@@ -5,6 +5,7 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 
 import { renderWithTheme } from '@/shared/ui/lib/testTheme';
+import { rulesOf } from '@/test/rulesOf';
 
 import { AIPromptInput } from './AIPromptInput';
 import type { PromptInputHandle } from './AIPromptInput';
@@ -80,5 +81,17 @@ describe('AIPromptInput', () => {
     const ui = renderWithTheme(<AIPromptInput disabled />);
     expect(ui.getByPlaceholderText('Describe your idea to generate or rewrite the value.')).toBeDisabled();
     expect(ui.getByRole('button', { name: 'Send' })).toBeDisabled();
+  });
+
+  it('paints the send icon in role.onPrimary, and in icon.fill.send when disabled', () => {
+    // The icon sits on `primary.main`: it follows the brand's label colour
+    // (`role.onPrimary`, which `brand.onBrand` reaches). On the grey disabled
+    // fill the button's own rule gives it `icon.fill.send`.
+    const ui = renderWithTheme(<AIPromptInput disabled />);
+    const button = ui.getByRole('button', { name: 'Send' });
+    const icon = button.querySelector('svg');
+    expect(icon).not.toBeNull();
+    expect(rulesOf(icon as Element)).toMatch(/fill:\s*var\(--[\w-]*role-onPrimary/);
+    expect(rulesOf(button)).toMatch(/Mui-disabled svg\s*\{[^}]*fill:\s*var\(--[\w-]*icon-fill-send/);
   });
 });

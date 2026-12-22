@@ -32,6 +32,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { configureGeneratedClient, resetGeneratedClient } from '@/shared/api/generated/mutator';
 import { DEFAULT_BRAND_PACK, DEFAULT_COLOR_SCHEME, buildEliteaTheme } from '@/shared/brand';
+import { rulesOf } from '@/test/rulesOf';
 import { server } from '@/test/setup';
 
 import { SendButton } from './SendButton';
@@ -223,5 +224,24 @@ describe('SendButton — the desktop look (native)', () => {
     render(<Harness><SendButton native isSpeakingMode onExitSpeakingMode={onExitSpeakingMode} /></Harness>);
     fireEvent.click(await screen.findByRole('button', { name: 'Stop speaking' }));
     expect(onExitSpeakingMode).toHaveBeenCalledOnce();
+  });
+});
+
+describe('SendButton icon colour on the brand fill', () => {
+  // The send arrow sits on `primary.main`. Its colour must follow the brand's
+  // label colour (`role.onPrimary`, which `brand.onBrand` reaches), or a light
+  // brand hue leaves a white arrow on a light fill. Disabled keeps its own id.
+  it('reads role.onPrimary at rest and icon.fill.send when disabled', async () => {
+    serveFlags(false, false);
+    render(
+      <Harness>
+        <SendButton question="Hello" />
+      </Harness>,
+    );
+
+    const send = await screen.findByTestId('chat-send-button');
+    const css = rulesOf(send);
+    expect(css).toMatch(/[^-]color:\s*var\(--[\w-]*role-onPrimary/);
+    expect(css).toMatch(/Mui-disabled[^{]*\{[^}]*color:\s*var\(--[\w-]*icon-fill-send/);
   });
 });
