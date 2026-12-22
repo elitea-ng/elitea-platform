@@ -1755,6 +1755,7 @@ func mountMCPServerRoutes(
 	folderHandler *v2folders.Handler,
 	platformTools *desktopopsapi.PlatformToolBridge,
 	governed *v2mcp.GovernedInbound,
+	nativeProjectMCP bool,
 	remoteAgents *v2mcp.RemoteAgentInbound,
 	clientVersion func(http.Handler) http.Handler,
 ) {
@@ -1791,7 +1792,10 @@ func mountMCPServerRoutes(
 	platformTools.Bind(platformToolAdapter{handler: handler})
 	// Governed (issue 1123): the resource server runs in front of the
 	// platform authentication; with it nil nothing changes.
-	if governed != nil {
+	// With the native issuer open for the project MCP route (the coding
+	// resources are on and the issuer is native) the route serves that one
+	// issuer: external tokens get the same refusal as an unknown token.
+	if governed != nil && !nativeProjectMCP {
 		authenticate = governed.Wrap(authenticate)
 	}
 	r.Group(func(r chi.Router) {
@@ -2797,7 +2801,9 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 		toolkitHandler, configurationsHandler, coreHandler, prebuiltMCPVault, cfg.CurrentNotificationStore,
 		cfg.ToolkitArgumentSchemas, cfg.MCPToolkitRun, personalProjects,
 		cfg.InternalConfigurationTools, draftHandler, cfg.ToolkitDiscovery, convHandler, folderHandler,
-		cfg.PlatformMCPTools, cfg.GovernedMCPInbound, cfg.RemoteAgentMCPInbound,
+		cfg.PlatformMCPTools, cfg.GovernedMCPInbound,
+		CodingClients{Enabled: cfg.CodingClientsEnabled, Issuer: cfg.ProjectMCPIssuer}.Open(nativeauth.ResourceProjectMCP),
+		cfg.RemoteAgentMCPInbound,
 		clientVersionGate,
 	)
 

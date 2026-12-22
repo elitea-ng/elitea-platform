@@ -118,3 +118,19 @@ func TestTheRightScopeLeavesTheCallToTheToolsOwnChecks(t *testing.T) {
 		t.Fatalf("the scope the tool needs was refused: %s", recorder.Body.String())
 	}
 }
+
+// The two fixed tools that start a run need the agents scope, as an agent does.
+func TestToolsThatStartARunNeedTheAgentsScope(t *testing.T) {
+	for name, tool := range map[string]Tool{
+		"run a pipeline": {internalBuilderOperation: internalBuilderRunPipeline},
+		"send a message": {internalChatOperation: internalChatSend},
+		"an agent":       {applicationID: 1, applicationVersionID: 1},
+	} {
+		if got := neededScope(tool); got != nativeauth.ScopeProjectMCPAgents {
+			t.Errorf("%s needs %q", name, got)
+		}
+	}
+	if got := neededScope(Tool{}); got != nativeauth.ScopeProjectMCPTools {
+		t.Errorf("a plain tool needs %q", got)
+	}
+}

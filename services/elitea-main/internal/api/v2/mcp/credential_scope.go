@@ -38,10 +38,17 @@ func scopedCredential(r *http.Request) (auth.User, bool) {
 
 // neededScope is the scope a tool needs.
 func neededScope(tool Tool) string {
-	if tool.runnableAgent() {
+	if tool.runnableAgent() || tool.startsRun() {
 		return nativeauth.ScopeProjectMCPAgents
 	}
 	return nativeauth.ScopeProjectMCPTools
+}
+
+// startsRun reports whether a fixed internal tool starts an agent or a
+// pipeline run: running a pipeline, and sending a message to a conversation
+// (which runs the application or the model behind it).
+func (t Tool) startsRun() bool {
+	return t.internalBuilderOperation == internalBuilderRunPipeline || t.internalChatOperation == internalChatSend
 }
 
 // missingScope is the scope the request's credential lacks for tool, "" when
