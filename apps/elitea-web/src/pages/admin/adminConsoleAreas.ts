@@ -159,6 +159,8 @@ export function adminConsoleNavItems(): readonly AdminConsoleNavItem[] {
       '/models/providers',
       t('pages.admin.console.item.providers-models', 'Providers and models'),
       CloudOutlinedIcon,
+      // The second tab is the web search provider keys (issue 4199).
+      { alsoOn: ['/models/web-providers'] },
     ),
     item(
       'models-pricing',

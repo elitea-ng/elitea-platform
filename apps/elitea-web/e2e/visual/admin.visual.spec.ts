@@ -510,6 +510,14 @@ const ADMIN_ROUTES: readonly AdminVisualRoute[] = [
     light: true,
   },
   {
+    // @covers /admin/app/models/web-providers
+    name: 'admin-web-providers',
+    path: '/admin/app/models/web-providers',
+    // The rows render once the providers read resolved; a fresh stack holds no key.
+    landmark: (page) => page.getByTestId('web-provider-row-tavily'),
+    light: true,
+  },
+  {
     // @covers /admin/app/models/usage
     name: 'admin-llm-usage',
     path: '/admin/app/models/usage',
