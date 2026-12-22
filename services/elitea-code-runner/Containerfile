@@ -83,13 +83,8 @@ COPY adapters/rust/src/platform.rs adapters/rust/src/platform_client.rs adapters
 RUN mkdir -p /opt/elitea-rust-platform-v1/.cargo && \
     cargo vendor --locked --manifest-path /opt/elitea-rust-platform-v1/Cargo.toml /opt/rust-platform-vendor > /opt/elitea-rust-platform-v1/.cargo/config.toml
 
+# Only the toolchain is taken from this image (rust-runtime below).
 FROM rust:1.99.1-trixie@sha256:767c71592f7d1f3f242292000f8efd4e67b6732363da176772f4d220332e264f AS rust-toolchain
-# The upstream Rust image leaves its toolchain world-writable, and
-# /usr/local/cargo/bin is on PATH (#2954). Nobody but root may write any of it
-# in the runtime: nothing on PATH can be replaced or edited, and no file can be
-# added to the toolchain. Each run gets its own CARGO_HOME (rust_execute.rs)
-# and only reads RUSTUP_HOME.
-RUN chmod -R go-w /usr/local/cargo /usr/local/rustup
 
 # Debian slim plus the toolchain, not the full Rust image: that one is built on
 # buildpack-deps, whose database, image and kernel header packages no run
@@ -117,6 +112,17 @@ COPY --from=rust-dependencies /opt/elitea-rust /opt/elitea-rust
 COPY --from=rust-dependencies /opt/rust-vendor /opt/rust-vendor
 COPY --from=rust-platform-dependencies /opt/elitea-rust-platform-v1 /opt/elitea-rust-platform-v1
 COPY --from=rust-platform-dependencies /opt/rust-platform-vendor /opt/rust-platform-vendor
+# The upstream Rust image leaves its toolchain world-writable, and
+# /usr/local/cargo/bin is on PATH (#2954). /usr/local/cargo, a few rustup proxy
+# links, loses group and world write entirely, so nothing on PATH can be
+# replaced or edited. Under /usr/local/rustup only the directories do: no file
+# can be added, renamed or removed there. Changing the mode of every toolchain
+# file would copy the whole toolchain into this layer. Rewriting one in place
+# would also need a writable root filesystem, which both sandbox modes refuse.
+# Each run gets its own CARGO_HOME (rust_execute.rs) and only reads
+# RUSTUP_HOME.
+RUN chmod -R go-w /usr/local/cargo && \
+    find /usr/local/rustup -type d -perm /022 -exec chmod go-w {} +
 RUN mkdir -p /workspace/repository && chown -R 10001:10001 /workspace
 WORKDIR /workspace
 USER 10001:10001
