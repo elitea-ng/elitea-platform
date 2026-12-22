@@ -103,6 +103,7 @@
         "testdata/client-frames/**",
         "libs/jsonschema/runtime/v1/fixtures/fanout-*.json",
         "apps/elitea-mobile/src/features/chat/__fixtures__/**",
+        "services/elitea-main/internal/application/configurations/testdata/gateway_model_ids.json",
         "scripts/ci/check-pi-elitea-release.mjs",
         "scripts/ci/check-pi-elitea-release.test.mjs",
         ".github/workflows/ci-pi-elitea.yml",
