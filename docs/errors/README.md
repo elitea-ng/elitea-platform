@@ -282,6 +282,7 @@ Panics and unexpected errors also carry a bounded stack (Go `stack`, Rust `backt
 | `native_auth.client_kind_fixed` | The kind of a registered client cannot change. | Delete the client and register it again with the other kind. | both | no | elitea-main |
 | `native_auth.client_kind_not_editable` | An MCP client can only be disabled or deleted here. | Send the client unchanged with enabled off, or delete it. | both | no | elitea-main |
 | `native_auth.form_session_refused` | A sign-in with a login and password cannot approve an MCP client on this deployment. | Sign in with single sign-on, then connect the client again. | both | no | elitea-main |
+| `native_auth.insufficient_scope` | This sign-in does not hold the scope that this request needs. | Connect the client again and allow the scope named in the WWW-Authenticate header. | both | no | elitea-main |
 | `native_auth.invalid_target` | The sign-in names a resource that is missing, unknown or not the one that was approved. | Connect the client again with the address this deployment publishes. | both | no | elitea-main |
 | `native_auth.mcp_sign_in_unavailable` | This server is not set up to sign in an MCP client. | Report it to the platform team with the time of the attempt. | both | no | elitea-main |
 | `native_auth.metadata_document_refused` | The metadata document of this client could not be read or does not match its registration. | Check the document address and the redirect addresses of the registered client. | both | no | elitea-main |

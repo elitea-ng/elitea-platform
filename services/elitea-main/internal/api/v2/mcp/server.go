@@ -114,6 +114,9 @@ func (h *Handler) Endpoint(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if message.Method == "tools/call" && !h.credentialMayCall(w, r, schema, requestScope, message) {
+		return
+	}
 	if message.Method == "tools/call" && h.resumeCodec != nil && strings.Contains(r.Header.Get("Accept"), "text/event-stream") {
 		h.streamToolCall(w, r, schema, requestScope, message)
 		return
@@ -191,6 +194,7 @@ func (h *Handler) listTools(r *http.Request, schema string, s scope, message rpc
 		// gets a typed message and never `err.Error()`.
 		return newError(message.ID, codeInternalError, "tool listing is temporarily unavailable")
 	}
+	tools = visibleToCredential(r, tools)
 	for index := range tools {
 		tools[index] = withEndpointProjectSchema(tools[index])
 	}
@@ -279,6 +283,11 @@ func (h *Handler) callToolWithObservers(r *http.Request, schema string, s scope,
 		return newError(message.ID, codeInvalidParams, "unknown tool: "+params.Name)
 	}
 
+	if missingScope(r, target) != "" {
+		// Unreachable through Endpoint, which refuses with 403 before this; it
+		// holds for every other way in.
+		return newError(message.ID, codeInvalidParams, "unknown tool: "+params.Name)
+	}
 	projectID, ok := runProjectID(r)
 	if !ok {
 		// Unreachable in practice: Endpoint already refused a project id that
@@ -636,4 +645,31 @@ func runProjectID(r *http.Request) (int64, bool) {
 
 func writeRPC(w http.ResponseWriter, status int, response rpcResponse) {
 	mcpwire.Write(w, status, response)
+}
+
+// credentialMayCall refuses, with 403 and the scope named in WWW-Authenticate,
+// a tools/call that names a tool the credential's scopes do not cover. It
+// answers false when it wrote the refusal. A name that is no tool, and a body
+// that is no call, are left to dispatch. Every credential but an `mcp` session
+// passes without a lookup.
+func (h *Handler) credentialMayCall(w http.ResponseWriter, r *http.Request, schema string, s scope, message rpcMessage) bool {
+	if _, scoped := scopedCredential(r); !scoped {
+		return true
+	}
+	var params struct {
+		Name string `json:"name"`
+	}
+	if json.Unmarshal(message.Params, &params) != nil || params.Name == "" {
+		return true
+	}
+	tools, err := h.source.tools(r.Context(), schema, s)
+	if err != nil {
+		return true
+	}
+	for _, tool := range tools {
+		if tool.Name == params.Name {
+			return !refuseScope(w, r, tool)
+		}
+	}
+	return true
 }

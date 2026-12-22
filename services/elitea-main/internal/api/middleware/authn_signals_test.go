@@ -173,7 +173,26 @@ func authnCases() map[string]authnCase {
 		return cfg
 	}
 	oboBearer := bearer("Bearer " + internalOBOPrefix + sigTokenSuffix)
+	resourceBearer := bearer("Bearer elnat_" + sigTokenSuffix)
 	return map[string]authnCase{
+		"resource token without its scope": {cfg: func() AuthConfig {
+			c := base()
+			c.Resources = resourceTokens(auth.User{ID: "31", UserID: "31", NativeClientID: "c", CredentialKind: auth.CredentialKindMCP,
+				CredentialScopes: []string{"project.mcp.agents"}}, nil, []string{"project.mcp.tools"})
+			return c
+		}, request: resourceBearer, want: reasonResourceScopeMissing, wantUser: 31, wantAuthenticated: true, status: 403},
+		"resource token on a route that is not the resource's": {cfg: func() AuthConfig {
+			c := base()
+			c.Resources = resourceTokens(auth.User{ID: "31", UserID: "31", NativeClientID: "c", CredentialKind: auth.CredentialKindMCP,
+				CredentialScopes: []string{"llm.invoke"}}, nil, nil)
+			return c
+		}, request: resourceBearer, want: reasonMCPTokenNotAccepted, status: 403},
+		"resource token of another resource": {cfg: func() AuthConfig {
+			c := base()
+			c.Validator = errValidator{err: auth.ErrMCPTokenNotAccepted}
+			c.Resources = resourceTokens(auth.User{}, auth.ErrMCPTokenNotAccepted, []string{"llm.invoke"})
+			return c
+		}, request: resourceBearer, want: reasonMCPTokenNotAccepted, status: 403},
 		"no credential":          {cfg: base, status: 401},
 		"session secret absent":  {cfg: func() AuthConfig { return AuthConfig{PrincipalValidator: acceptPrincipal} }, request: cookie(func(*testing.T) string { return "a.b" }), want: reasonSessionSecretAbsent, status: 401},
 		"malformed cookie":       {cfg: base, request: cookie(func(*testing.T) string { return "no-dot" }), want: reasonSessionMalformed, status: 401},

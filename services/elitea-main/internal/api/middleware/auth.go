@@ -107,6 +107,11 @@ type AuthConfig struct {
 	// InternalOBO admits eio1. internal OBO run tokens exclusively on the
 	// MCP runtime route group. Nil rejects eio1. with 403 everywhere else.
 	InternalOBO *InternalOBOScope
+	// Resources admits the access tokens of the coding resources (the project
+	// MCP server and the model endpoint) on this route group, each only at its
+	// own resource (auth_resource.go). Nil refuses them with 403 before any
+	// handler runs, as everywhere else.
+	Resources *ResourceTokens
 }
 
 // Auth authenticates every request against exactly five credential sources:
@@ -325,6 +330,11 @@ func Auth(cfg AuthConfig) func(http.Handler) http.Handler {
 			var token string
 			if strings.HasPrefix(authHeader, "Bearer ") {
 				token = strings.TrimPrefix(authHeader, "Bearer ")
+				// Only the Bearer scheme carries a resource token: neither
+				// X-API-Key nor Basic can.
+				if serveResourceToken(next, w, r, cfg, token) {
+					return
+				}
 			} else if strings.HasPrefix(authHeader, "Basic ") {
 				decoded, err := base64.StdEncoding.DecodeString(strings.TrimPrefix(authHeader, "Basic "))
 				if err != nil {
@@ -382,10 +392,11 @@ func refuseMCPToken(w http.ResponseWriter, r *http.Request, user auth.User) bool
 	return true
 }
 
-// writeMCPTokenRefusal answers a token of an MCP client on a general route:
-// 403, because the credential is what it says and a refresh changes nothing.
+// writeMCPTokenRefusal answers a token of an MCP client on a route it was not
+// issued for: 403, because the credential is what it says and a refresh
+// changes nothing.
 func writeMCPTokenRefusal(w http.ResponseWriter, r *http.Request) {
-	slog.WarnContext(r.Context(), "an admin MCP token was sent to a general API route",
+	slog.WarnContext(r.Context(), "an MCP client token was sent to a route it was not issued for",
 		"code", string(faults.AuthMcpTokenNotAccepted), "method", r.Method, "path", r.URL.Path)
 	writeJSONError(w, http.StatusForbidden, "forbidden", string(faults.AuthMcpTokenNotAccepted),
 		faults.AuthMcpTokenNotAccepted.Sentence())

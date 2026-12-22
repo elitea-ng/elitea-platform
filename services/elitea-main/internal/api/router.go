@@ -276,6 +276,11 @@ type RouterConfig struct {
 	// the default: the governed inbound issuer when it is configured, else
 	// native.
 	ProjectMCPIssuer codingmeta.Issuer
+	// CodingClientsEnabled opens the project MCP server and the model
+	// endpoint to the tokens of an `mcp` sign-in (ELITEA_CODING_CLIENTS_ENABLED,
+	// resolved at start). The default is closed: both routes refuse every such
+	// token, and no sign-in for them is issued. See CodingClients.
+	CodingClientsEnabled bool
 	// NativeAuth and ClientPolicy feed the discovery document (ADR-0025
 	// WP2/WP4). Nil means `native_auth: null` and the default public policy.
 	// Keep them nil INTERFACES: a typed nil pointer here would be called.
@@ -1974,6 +1979,20 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 		config.RunTokens = scope
 		return config
 	}
+	// The two coding resources read the tokens of an `mcp` sign-in, each on
+	// its own route group and nowhere else (coding_resources.go). Closed by
+	// default: the group's AuthConfig then carries none.
+	codingClients := CodingClients{Enabled: cfg.CodingClientsEnabled, Issuer: cfg.ProjectMCPIssuer}
+	withProjectMCPTokens := func(config apimw.AuthConfig) apimw.AuthConfig {
+		config.Resources = codingResourceTokens(nativeauth.ResourceProjectMCP, codingClients, cfg.Pool,
+			cfg.NativeClients, cfg.PublicOrigin)
+		return config
+	}
+	withModelTokens := func(config apimw.AuthConfig) apimw.AuthConfig {
+		config.Resources = codingResourceTokens(nativeauth.ResourceModel, codingClients, cfg.Pool,
+			cfg.NativeClients, cfg.PublicOrigin)
+		return config
+	}
 	withInternalOBO := func(validator apimw.InternalOBOValidator) apimw.AuthConfig {
 		config := baseAuth
 		if validator != nil {
@@ -2257,7 +2276,7 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 			// The same rule the API group's ClientVersion gate applies.
 			MinimumClientVersion: nativePolicy.MinimumFor,
 			FormApprovalRefused:  nativeFormApprovalRefused(cfg.Pool),
-			Consent:              adminMCPConsent(permissionResolver),
+			Consent:              codingConsent{admin: adminMCPConsent(permissionResolver)},
 			MetadataDocuments:    clientMetadataDocuments(),
 		})
 		r.Group(func(r chi.Router) {
@@ -2774,7 +2793,7 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 		}
 	}
 	mountMCPServerRoutes(
-		r, cfg.Pool, permissionResolver, challengeAround(codingDiscovery.Challenge(nativeauth.ResourceProjectMCP), apimw.Auth(withInternalOBO(cfg.MCPInternalOBO))), cfg.MCPAgentStart, cfg.MCPToolkitExecute,
+		r, cfg.Pool, permissionResolver, challengeAround(codingDiscovery.Challenge(nativeauth.ResourceProjectMCP), apimw.Auth(withProjectMCPTokens(withInternalOBO(cfg.MCPInternalOBO)))), cfg.MCPAgentStart, cfg.MCPToolkitExecute,
 		toolkitHandler, configurationsHandler, coreHandler, prebuiltMCPVault, cfg.CurrentNotificationStore,
 		cfg.ToolkitArgumentSchemas, cfg.MCPToolkitRun, personalProjects,
 		cfg.InternalConfigurationTools, draftHandler, cfg.ToolkitDiscovery, convHandler, folderHandler,
@@ -7192,7 +7211,7 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 			// The sign-in challenge of a 401, once the endpoint is open to it.
 			r.Use(codingDiscovery.Challenge(nativeauth.ResourceModel))
 			// A governed run's run token reaches the model gateway here.
-			r.Use(apimw.Auth(withRunTokens(runTokenScope(cfg.RunTokens, runtoken.AudienceModelGateway, nil))))
+			r.Use(apimw.Auth(withModelTokens(withRunTokens(runTokenScope(cfg.RunTokens, runtoken.AudienceModelGateway, nil)))))
 			// The session cookie authenticates /llm, and the browser voice
 			// client POSTs audio here with it. A cookie-authenticated write
 			// must prove it came from this origin (CSRF from a same-site

@@ -1,6 +1,9 @@
 package codingmeta
 
-import "fmt"
+import (
+	"fmt"
+	"strings"
+)
 
 // IssuerEnv is the boot choice of the authorization server the project MCP
 // metadata names (ADR-0064 Amendment 2, A2.2: coding_clients.project_mcp_issuer).
@@ -43,4 +46,26 @@ func ResolveIssuer(raw string, governedConfigured bool) (Issuer, error) {
 	}
 	return "", fmt.Errorf("%s: %.40q is not a choice; use %s or %s (empty picks %s when the governed inbound issuer is configured, otherwise %s)",
 		IssuerEnv, raw, IssuerNative, IssuerGovernedInbound, IssuerGovernedInbound, IssuerNative)
+}
+
+// EnabledEnv is the boot switch of the coding resources (ADR-0064 Amendment 2,
+// A2.11): the project MCP server and the model endpoint accept the tokens of
+// an `mcp` sign-in only while it is on. It is one switch for both, and it is
+// OFF unless it is set to a true value. The Configuration section that will
+// hold the two settings comes with the settings story (#4275); until then this
+// variable is the one place that opens them, and when that section exists this
+// variable stays as the boot flag that can only keep them closed.
+const EnabledEnv = "ELITEA_CODING_CLIENTS_ENABLED"
+
+// ResolveEnabled reads the switch. Empty is off. A value that is not a boolean
+// is an error the process reports at start, so a typo never reads as "off" or
+// "on" by chance.
+func ResolveEnabled(raw string) (bool, error) {
+	switch strings.ToLower(raw) {
+	case "", "0", "false", "no", "off":
+		return false, nil
+	case "1", "true", "yes", "on":
+		return true, nil
+	}
+	return false, fmt.Errorf("%s: %.40q is not a boolean; use true or false (empty is false)", EnabledEnv, raw)
 }

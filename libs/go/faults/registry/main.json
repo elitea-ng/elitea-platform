@@ -1242,6 +1242,14 @@
       "owner": "elitea-main"
     },
     {
+      "code": "native_auth.insufficient_scope",
+      "sentence": "This sign-in does not hold the scope that this request needs.",
+      "action": "Connect the client again and allow the scope named in the WWW-Authenticate header.",
+      "audience": "both",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
       "code": "native_auth.mcp_sign_in_unavailable",
       "sentence": "This server is not set up to sign in an MCP client.",
       "action": "Report it to the platform team with the time of the attempt.",

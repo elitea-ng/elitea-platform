@@ -282,6 +282,8 @@ const (
 	NativeAuthClientKindNotEditable Code = "native_auth.client_kind_not_editable"
 	// A sign-in with a login and password cannot approve an MCP client on this deployment.
 	NativeAuthFormSessionRefused Code = "native_auth.form_session_refused"
+	// This sign-in does not hold the scope that this request needs.
+	NativeAuthInsufficientScope Code = "native_auth.insufficient_scope"
 	// The sign-in names a resource that is missing, unknown or not the one that was approved.
 	NativeAuthInvalidTarget Code = "native_auth.invalid_target"
 	// This server is not set up to sign in an MCP client.

@@ -217,9 +217,10 @@ func (h *Handler) ServeAuthorizationServer(w http.ResponseWriter, r *http.Reques
 	})
 }
 
-// challenge is the WWW-Authenticate value of a 401 at a resource, built from
-// the canonical path of the resource and not from the request.
-func (h *Handler) challenge(kind nativeauth.ResourceKind, requestPath string) (string, bool) {
+// metadataURL is the URL of the protected resource metadata of the resource of
+// a request, built from the canonical path of the resource and not from the
+// request.
+func (h *Handler) metadataURL(kind nativeauth.ResourceKind, requestPath string) (string, bool) {
 	path := nativeauth.ModelPath
 	if kind == nativeauth.ResourceProjectMCP {
 		const marker = "/mcp"
@@ -233,8 +234,12 @@ func (h *Handler) challenge(kind nativeauth.ResourceKind, requestPath string) (s
 	if !ok || resource.Kind != kind {
 		return "", false
 	}
-	return `Bearer resource_metadata="` + h.origin + v2mcp.ProtectedResourceMetadataPrefix + resource.Path +
-		`", scope="` + strings.Join(nativeauth.CodingScopes(kind), " ") + `"`, true
+	return h.origin + v2mcp.ProtectedResourceMetadataPrefix + resource.Path, true
+}
+
+// challenge is the WWW-Authenticate value of a 401 at a resource.
+func (h *Handler) challenge(kind nativeauth.ResourceKind, metadata string) string {
+	return `Bearer resource_metadata="` + metadata + `", scope="` + strings.Join(nativeauth.CodingScopes(kind), " ") + `"`
 }
 
 // Challenge puts the resource_metadata challenge on a 401 of a resource that is
@@ -247,25 +252,33 @@ func (h *Handler) Challenge(kind nativeauth.ResourceKind) func(http.Handler) htt
 				next.ServeHTTP(w, r)
 				return
 			}
-			value, ok := h.challenge(kind, r.URL.Path)
+			metadata, ok := h.metadataURL(kind, r.URL.Path)
 			if !ok {
 				next.ServeHTTP(w, r)
 				return
 			}
-			next.ServeHTTP(&challengeWriter{ResponseWriter: w, value: value}, r)
+			next.ServeHTTP(&challengeWriter{ResponseWriter: w, metadata: metadata, value: h.challenge(kind, metadata)}, r)
 		})
 	}
 }
 
-// challengeWriter adds the challenge to a 401. Streaming passes through.
+// challengeWriter adds the challenge to a 401, and the metadata URL to the
+// challenge of a 403 for a missing scope (RFC 6750 section 3.1; the MCP
+// authorization specification asks for the metadata there too). Streaming
+// passes through.
 type challengeWriter struct {
 	http.ResponseWriter
-	value string
+	metadata, value string
 }
 
 func (c *challengeWriter) WriteHeader(status int) {
-	if status == http.StatusUnauthorized && c.Header().Get("WWW-Authenticate") == "" {
-		c.Header().Set("WWW-Authenticate", c.value)
+	header := c.Header()
+	switch current := header.Get("WWW-Authenticate"); {
+	case status == http.StatusUnauthorized && current == "":
+		header.Set("WWW-Authenticate", c.value)
+	case status == http.StatusForbidden && strings.HasPrefix(current, `Bearer error="insufficient_scope"`) &&
+		!strings.Contains(current, "resource_metadata="):
+		header.Set("WWW-Authenticate", current+`, resource_metadata="`+c.metadata+`"`)
 	}
 	c.ResponseWriter.WriteHeader(status)
 }
