@@ -14,7 +14,7 @@ and projected into /run/elitea-sandbox alongside the material Secret.
 {{- $pullPolicy := default "IfNotPresent" $c.imagePullPolicy -}}
 {{- if not (has $pullPolicy (list "IfNotPresent" "Never")) }}{{ fail (printf "sandboxKubernetes.code.imagePullPolicy must be IfNotPresent or Never, not %q" $pullPolicy) }}{{ end -}}
 {{- $sslMode := default "verify-full" $c.databaseSslMode -}}
-{{- if not (has $sslMode (list "verify-full" "verify-ca")) }}{{ fail (printf "sandboxKubernetes.code.databaseSslMode must be verify-full or verify-ca, not %q" $sslMode) }}{{ end -}}
+{{- if not (has $sslMode (list "verify-full" "verify-ca" "require")) }}{{ fail (printf "sandboxKubernetes.code.databaseSslMode must be verify-full, verify-ca, or require, not %q" $sslMode) }}{{ end -}}
 {{- $startup := int (default 180 $c.startupTimeoutSeconds) -}}
 {{- if or (lt $startup 15) (gt $startup 600) }}{{ fail "sandboxKubernetes.code.startupTimeoutSeconds must be between 15 and 600" }}{{ end -}}
 {{- $cluster := default "sandbox-cluster" $c.cluster -}}
@@ -41,12 +41,24 @@ and projected into /run/elitea-sandbox alongside the material Secret.
 {{- end -}}
 {{- $cm := $c.certManager | default dict -}}
 {{- $cmEnabled := eq (toString (default false $cm.enabled)) "true" -}}
+{{- $reuseWorker := eq (toString (default false $c.reuseWorkerMaterial)) "true" -}}
+{{- if $reuseWorker -}}
+{{- if not $cmEnabled }}{{ fail "sandboxKubernetes.code.reuseWorkerMaterial requires sandboxKubernetes.code.certManager.enabled=true" }}{{ end -}}
+{{- if ne $sslMode "require" }}{{ fail "sandboxKubernetes.code.reuseWorkerMaterial requires sandboxKubernetes.code.databaseSslMode=require" }}{{ end -}}
+{{- if not .Values.worker.materialSecretName }}{{ fail "sandboxKubernetes.code.reuseWorkerMaterial requires worker.materialSecretName" }}{{ end -}}
+{{- end -}}
 {{- $dir := "/run/elitea-sandbox" -}}
 {{- $caPath := printf "%s/%s" $dir $c.material.ca -}}
 {{- $contentCaPath := printf "%s/%s" $dir $c.material.contentCa -}}
 {{- if $cmEnabled -}}
 {{- $caPath = printf "%s/code-runtime-ca.pem" $dir -}}
 {{- $contentCaPath = printf "%s/code-runtime-ca.pem" $dir -}}
+{{- end -}}
+{{- $keyringPath := printf "%s/%s" $dir $c.material.keyring -}}
+{{- $databaseUrlPath := printf "%s/%s" $dir $c.material.databaseUrl -}}
+{{- if $reuseWorker -}}
+{{- $keyringPath = printf "%s/code-command-signing-keyring.json" $dir -}}
+{{- $databaseUrlPath = printf "%s/code-database-url" $dir -}}
 {{- end -}}
 {{- $prep := $c.preparation | default dict -}}
 {{- $pyPrepEnabled := ($prep.python | default dict).enabled -}}
@@ -147,9 +159,8 @@ keeps the strict check. */ -}}
   "ca_path" $caPath
   "certificate_path" $certPath
   "private_key_path" $keyPath
-  "verification_keyring_path" (printf "%s/%s" $dir $c.material.keyring)
-  "database_url_path" (printf "%s/%s" $dir $c.material.databaseUrl)
-  "database_ca_path" (printf "%s/%s" $dir $c.material.databaseCa)
+  "verification_keyring_path" $keyringPath
+  "database_url_path" $databaseUrlPath
   "database_ssl_mode" $sslMode
   "database_connections" (int64 $cfg.databaseConnections)
   "image_digest" $digest
@@ -160,6 +171,9 @@ keeps the strict check. */ -}}
   "cpu_limit" (float64 $cfg.cpuLimit)
   "timeout_seconds" (int64 $cfg.timeoutSeconds)
   "backend" $backend -}}
+{{- if ne $sslMode "require" -}}
+{{- $_ := set $body "database_ca_path" (printf "%s/%s" $dir $c.material.databaseCa) -}}
+{{- end -}}
 {{- if and $codeOwnerReq (eq $purpose "execution") -}}
 {{- $_ := set $body "code_owner_requester" $codeOwnerReq -}}
 {{- end -}}
