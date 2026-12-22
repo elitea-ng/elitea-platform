@@ -161,14 +161,31 @@ func lockAudience(ctx context.Context, tx pgx.Tx, exclusive bool) error {
 // change of the public origin is revoked too. It answers the number of
 // sessions revoked. `app` sessions have no audience and are never touched.
 func (s *Store) RevokeAudience(ctx context.Context, path string) (int64, error) {
-	if !strings.HasPrefix(path, "/") {
-		return 0, ErrInvalidTarget
-	}
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
 		return 0, unavailable("begin audience revocation", err)
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
+	count, err := s.RevokeAudienceTx(ctx, tx, path)
+	if err != nil {
+		return 0, err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return 0, unavailable("commit audience revocation", err)
+	}
+	return count, nil
+}
+
+// audienceAtPath holds a `resource` column to a path under any origin. The
+// whole path is compared: `/app/1/mcp/admin` is not `/mcp/admin`.
+const audienceAtPath = `resource IS NOT NULL AND regexp_replace(resource, '^https?://[^/]+', '') = $1`
+
+// RevokeAudienceTx is RevokeAudience inside the caller's transaction. No grant
+// of an audience commits until that transaction ends.
+func (s *Store) RevokeAudienceTx(ctx context.Context, tx pgx.Tx, path string) (int64, error) {
+	if !strings.HasPrefix(path, "/") {
+		return 0, ErrInvalidTarget
+	}
 	if err := lockAudience(ctx, tx, true); err != nil {
 		return 0, unavailable("lock audience", err)
 	}
@@ -176,13 +193,12 @@ func (s *Store) RevokeAudience(ctx context.Context, path string) (int64, error) 
 	if _, err := tx.Exec(ctx, `
 		UPDATE elitea_auth.native_authorizations
 		SET expires_at = LEAST(expires_at, $2), code_expires_at = LEAST(code_expires_at, $2)
-		WHERE resource IS NOT NULL AND right(resource, length($1)) = $1 AND status IN ('pending', 'approved')`,
-		path, now); err != nil {
+		WHERE status IN ('pending', 'approved') AND `+audienceAtPath, path, now); err != nil {
 		return 0, unavailable("end sign-in requests of an audience", err)
 	}
 	ids, err := collectIDs(ctx, tx, `
 		SELECT id::text FROM elitea_auth.native_sessions
-		WHERE revoked_at IS NULL AND resource IS NOT NULL AND right(resource, length($1)) = $1
+		WHERE revoked_at IS NULL AND `+audienceAtPath+`
 		ORDER BY id
 		FOR UPDATE`, path)
 	if err != nil {
@@ -197,9 +213,6 @@ func (s *Store) RevokeAudience(ctx context.Context, path string) (int64, error) 
 		if revoked {
 			count++
 		}
-	}
-	if err := tx.Commit(ctx); err != nil {
-		return 0, unavailable("commit audience revocation", err)
 	}
 	return count, nil
 }

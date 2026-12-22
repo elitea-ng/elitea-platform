@@ -340,6 +340,12 @@ func TestSwitchingTheEndpointOffRevokesItsSessionsOnly(t *testing.T) {
 	pending := s.approve(userID, agentClientID, agentRedirect, agentResource, agentScope)
 	app := s.exchange(s.signIn(userID, "agent-off@autotest.local"))
 
+	// A session of another resource whose path ends the same.
+	_, other := s.agentExchange(s.approve(userID, agentClientID, agentRedirect, agentResource, agentScope))
+	if _, err := s.pool.Exec(t.Context(), `UPDATE elitea_auth.native_sessions SET resource = $2 WHERE id = $1`,
+		other.DeviceID, testOrigin+"/app/1/mcp/admin"); err != nil {
+		t.Fatal(err)
+	}
 	if count, err := s.store.RevokeAudience(t.Context(), domain.AdminMCPPath); err != nil || count != 1 {
 		t.Fatalf("revoked %d, %v; want 1", count, err)
 	}
@@ -358,6 +364,9 @@ func TestSwitchingTheEndpointOffRevokesItsSessionsOnly(t *testing.T) {
 	}
 	if response := s.whoami(app.AccessToken); response.Code != http.StatusOK {
 		t.Fatalf("the app session was touched: %d", response.Code)
+	}
+	if state := s.family(other.DeviceID); state.revokedAt != nil {
+		t.Fatalf("the session of another resource was revoked (%s)", reason(state))
 	}
 }
 

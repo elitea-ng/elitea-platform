@@ -675,6 +675,11 @@ func (h *Handler) storeSectionValues(
 	if err := requireAgenticReason(ctx, section, agenticPrior, values); err != nil {
 		return err
 	}
+	if section == agenticadmin.Section && agenticadmin.TurnsOn(agenticPrior, values) {
+		if err := agenticadmin.RunBeforeEnabled(ctx, tx); err != nil {
+			return err
+		}
+	}
 
 	// Sorted so the statement order is deterministic — two admins saving the
 	// same section concurrently take row locks in the same order and cannot

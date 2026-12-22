@@ -27,6 +27,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agenticadmin"
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/adminmcp"
 	v2skills "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/skills"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/audit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/authsvc"
@@ -119,6 +120,9 @@ func (f *adminMCPFixture) enable(on bool) {
 		VALUES ($1, $2, $3::jsonb, now() AT TIME ZONE 'UTC')`,
 		agenticadmin.Section, agenticadmin.KeyEnabled, value)
 }
+
+// settle waits until anonymous callers see a change of the setting.
+func (f *adminMCPFixture) settle() { time.Sleep(adminmcp.SwitchTTL + 50*time.Millisecond) }
 
 func (f *adminMCPFixture) client(id, kind string, enabled bool, redirects ...string) {
 	f.t.Helper()
@@ -494,6 +498,7 @@ func TestAdminMCPAnswers404WhileItIsOff(t *testing.T) {
 	expect := func(t *testing.T, state string) {
 		t.Helper()
 		f.t = t
+		f.settle()
 		for _, request := range requests {
 			if response := f.do(request); response.Code != http.StatusNotFound {
 				t.Errorf("%s: %s %s = %d %s, want 404", state, request.method, request.path, response.Code, response.Body.String())
@@ -514,8 +519,14 @@ func TestAdminMCPAnswers404WhileItIsOff(t *testing.T) {
 	t.Run("the control: on", func(t *testing.T) {
 		f.t = t
 		f.enable(true)
+		f.settle()
 		if response := f.do(adminMCPRequest{token: token}); response.Code != http.StatusOK {
 			t.Fatalf("on = %d %s", response.Code, response.Body.String())
+		}
+		// A person's call is held to the stored setting at once.
+		f.enable(false)
+		if response := f.do(adminMCPRequest{token: token}); response.Code != http.StatusNotFound {
+			t.Fatalf("the call right after the switch-off = %d %s", response.Code, response.Body.String())
 		}
 	})
 }

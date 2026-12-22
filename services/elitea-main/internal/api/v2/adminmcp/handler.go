@@ -79,7 +79,9 @@ type Clients interface {
 type Config struct {
 	// PublicOrigin is this deployment's origin. Empty keeps the endpoint off:
 	// its audience and its Origin rule must not follow the Host header.
-	PublicOrigin  string
+	PublicOrigin string
+	// Enabled is the first check. It may be a second old (CachedSwitch);
+	// Admit reads the setting again for every person.
 	Enabled       func(ctx context.Context) bool
 	Authenticator Authenticator
 	// Admit decides on the authenticated person (AdmitResource).

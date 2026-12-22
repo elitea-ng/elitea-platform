@@ -17,7 +17,8 @@ mobile and Pi clients do not change.
 
 - **Locks.** Each table is locked (`ACCESS EXCLUSIVE`) until the migration
   commits. Native sign-in, token refresh and requests with an app token wait for
-  that time.
+  that time. The migration waits at most 10 seconds for a table. If it cannot get
+  one, the new Main stops at the start and tries again when it is started again.
 - **Back-fill.** None. The new columns have constant defaults, so no row is
   rewritten. The new checks read each table once, and two small indexes are
   built. The tables hold one row per client, sign-in and device, so this takes
@@ -31,7 +32,9 @@ parameter before. The clients of this repository do not send it.
 
 - If your edge forwards a fixed list of paths to Main, add the three paths above
   before you turn the setting on. The Helm chart needs no change.
-- Older Main replicas do not know the kind. Do not register an `mcp` client until
+- **Older Main replicas do not know the kind.** An older replica does not start
+  with a `kind` key in the clients file, and it treats an `mcp` client as an app.
+  Do not add such an entry to a clients file that older replicas also read, until
   every replica runs this release.
 - **Before a downgrade**, turn the setting off, delete every client of the kind
   `mcp` in the console, and remove such entries from the clients file. An older

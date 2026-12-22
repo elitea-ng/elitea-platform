@@ -53,7 +53,7 @@ func mountAdminMCP(
 	}
 	handler := adminmcp.New(adminmcp.Config{
 		PublicOrigin:  cfg.PublicOrigin,
-		Enabled:       func(ctx context.Context) bool { return agenticadmin.Settings(ctx).Enabled },
+		Enabled:       adminmcp.CachedSwitch(func(ctx context.Context) bool { return agenticadmin.Settings(ctx).Enabled }),
 		Authenticator: nativeauth.NewResourceValidator(cfg.Pool, cfg.NativeClients, resource),
 		Admit: func(ctx context.Context, person nativeauth.ResourcePerson) error {
 			return adminmcp.AdmitResource(ctx, cfg.Pool, resource, person)

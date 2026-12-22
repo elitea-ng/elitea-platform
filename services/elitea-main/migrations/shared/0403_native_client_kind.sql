@@ -32,25 +32,16 @@
 -- LOCKS. Each ALTER TABLE takes ACCESS EXCLUSIVE on its table until this file
 -- commits. The added columns have constant defaults, so no row is rewritten
 -- and there is no back-fill. Each new CHECK reads its table once.
+-- The order is authorizations, sessions, clients. A code exchange locks its
+-- authorization first and a refresh locks its session before it reads the
+-- client, so this file waits for them while it holds nothing they need. A save
+-- or a delete of a client can still cross it; the runner repeats a run that lost
+-- a deadlock. lock_timeout (10s, as shared 0340) bounds the wait for the others.
 --
 -- No permission. IDEMPOTENT. No BEGIN/COMMIT: the ledgered runner wraps each
 -- file in one transaction.
 
-ALTER TABLE elitea_auth.native_clients
-    ADD COLUMN IF NOT EXISTS kind text NOT NULL DEFAULT 'app',
-    ADD COLUMN IF NOT EXISTS metadata_document_url text;
-
-ALTER TABLE elitea_auth.native_clients
-    DROP CONSTRAINT IF EXISTS native_clients_kind_check,
-    DROP CONSTRAINT IF EXISTS native_clients_metadata_document_url_check,
-    ADD CONSTRAINT native_clients_kind_check CHECK (kind IN ('app', 'mcp')),
-    ADD CONSTRAINT native_clients_metadata_document_url_check CHECK (
-        metadata_document_url IS NULL
-        OR (kind = 'mcp' AND metadata_document_url LIKE 'https://%'
-            AND octet_length(metadata_document_url) <= 512));
-
-CREATE UNIQUE INDEX IF NOT EXISTS native_clients_metadata_document_url_key
-    ON elitea_auth.native_clients (metadata_document_url);
+SELECT set_config('lock_timeout', '10s', true);
 
 ALTER TABLE elitea_auth.native_authorizations
     ADD COLUMN IF NOT EXISTS resource text,
@@ -79,3 +70,19 @@ ALTER TABLE elitea_auth.native_sessions
 -- The revocation of every live session of one audience (`setting_off`).
 CREATE INDEX IF NOT EXISTS native_sessions_audience_idx
     ON elitea_auth.native_sessions (id) WHERE revoked_at IS NULL AND resource IS NOT NULL;
+
+ALTER TABLE elitea_auth.native_clients
+    ADD COLUMN IF NOT EXISTS kind text NOT NULL DEFAULT 'app',
+    ADD COLUMN IF NOT EXISTS metadata_document_url text;
+
+ALTER TABLE elitea_auth.native_clients
+    DROP CONSTRAINT IF EXISTS native_clients_kind_check,
+    DROP CONSTRAINT IF EXISTS native_clients_metadata_document_url_check,
+    ADD CONSTRAINT native_clients_kind_check CHECK (kind IN ('app', 'mcp')),
+    ADD CONSTRAINT native_clients_metadata_document_url_check CHECK (
+        metadata_document_url IS NULL
+        OR (kind = 'mcp' AND metadata_document_url LIKE 'https://%'
+            AND octet_length(metadata_document_url) <= 512));
+
+CREATE UNIQUE INDEX IF NOT EXISTS native_clients_metadata_document_url_key
+    ON elitea_auth.native_clients (metadata_document_url);

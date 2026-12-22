@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agenticadmin"
@@ -49,8 +50,8 @@ func (n nativeAuthComposition) policy(pool *pgxpool.Pool) *nativepolicy.Service 
 // revokeAdminMCPOnSwitchOff revokes every session of the administration MCP
 // endpoint when agentic administration is switched off (ADR-0064 section 9).
 // The endpoint and the token endpoint read the setting on every request, so
-// they are closed whether or not this ran; the revocation is what keeps an old
-// session from working again when the setting is turned back on. The boot flag
+// they are closed whether or not this ran. It can fail after the save has
+// committed; revokeAdminMCPBeforeSwitchOn then removes what is left. The boot flag
 // runs no hook: the sessions stay refused while it is set.
 func revokeAdminMCPOnSwitchOff(store *nativeauth.Store, logger *slog.Logger) agenticadmin.Hook {
 	return func(ctx context.Context, narrowing agenticadmin.Narrowing) error {
@@ -63,6 +64,19 @@ func revokeAdminMCPOnSwitchOff(store *nativeauth.Store, logger *slog.Logger) age
 		}
 		logger.InfoContext(ctx, "agentic administration was switched off; its sessions are revoked", "sessions", revoked)
 		return nil
+	}
+}
+
+// revokeAdminMCPBeforeSwitchOn revokes every session that a failed switch-off
+// left, inside the save that turns the setting on: no session from before a
+// switch-off ever works again. An error keeps the setting off.
+func revokeAdminMCPBeforeSwitchOn(store *nativeauth.Store) agenticadmin.EnableHook {
+	return func(ctx context.Context, tx pgx.Tx) error {
+		if store == nil {
+			return nil
+		}
+		_, err := store.RevokeAudienceTx(ctx, tx, nativeauth.AdminMCPPath)
+		return err
 	}
 }
 
