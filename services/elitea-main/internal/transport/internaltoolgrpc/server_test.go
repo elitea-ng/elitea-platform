@@ -457,3 +457,24 @@ func TestAdmitDelegatedLaunchNormalizesNullJSONPayloads(t *testing.T) {
 		t.Fatalf("unexpected FrozenApplicationJson: %q", string(resp.GetFrozenApplicationJson()))
 	}
 }
+
+// #4391: a handler that breaks (a panic) is an action that failed, not an
+// outage. The code is Internal so the worker does not report the service as
+// unavailable, and the panic text does not travel.
+func TestAHandlerThatBreaksIsInternalNotUnavailable(t *testing.T) {
+	pki := grpcauthtest.NewPKI(t)
+	address := start(t, pki, http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
+		panic("secret internal detail")
+	}))
+	tools := client(t, address, pki.ClientTLS(t, workerName))
+	stream, err := tools.CallTool(bearer(context.Background(), token7), &runtimev1.InternalToolCallRequestV1{Scope: scope, Name: "builder_apply"})
+	if err == nil {
+		_, _, err = frames(stream)
+	}
+	if status.Code(err) != codes.Internal {
+		t.Fatalf("a panicking handler: %v", err)
+	}
+	if strings.Contains(err.Error(), "secret internal detail") {
+		t.Fatalf("the panic text travelled: %v", err)
+	}
+}

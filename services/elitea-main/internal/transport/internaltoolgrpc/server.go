@@ -682,7 +682,11 @@ func (s *Server) serve(ctx context.Context, writer http.ResponseWriter, request 
 		if err := platformcall.ContextStatus(ctx); err != nil {
 			return err
 		}
-		return status.Error(codes.Unavailable, "the tool call broke")
+		// The handler itself broke (a panic): the action failed, the service
+		// is there. Unavailable is for an outage, and the worker tells the
+		// model a retry may help for Internal but "unavailable" for this
+		// (#4391). The panic text stays in the log.
+		return status.Error(codes.Internal, "the tool call failed")
 	}
 	return platformcall.ContextStatus(ctx)
 }

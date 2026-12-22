@@ -70,7 +70,29 @@ pub enum ToolCallError {
 }
 
 impl ToolCallError {
-    pub(crate) fn from_status(status: tonic::Status) -> Self {
+    /// Whether the hop failed because the service could not be reached: an
+    /// `Unavailable`, `DeadlineExceeded` or `Cancelled` status, or a failure
+    /// of the connection itself. Every other status (`Internal`, `Unknown`,
+    /// `Aborted`...) is the platform answering that the ACTION failed; a
+    /// retry may help, and the service is not down (#4391). Main codes a
+    /// handler that broke `Internal` (`internaltoolgrpc`).
+    #[must_use]
+    pub fn is_outage(&self) -> bool {
+        match self {
+            Self::Hop(status) => {
+                matches!(
+                    status.code(),
+                    tonic::Code::Unavailable
+                        | tonic::Code::DeadlineExceeded
+                        | tonic::Code::Cancelled
+                ) || std::error::Error::source(status)
+                    .is_some_and(|source| source.is::<tonic::transport::Error>())
+            }
+            Self::Refused(_) | Self::Protocol(_) => false,
+        }
+    }
+
+    pub fn from_status(status: tonic::Status) -> Self {
         match refusal(&status) {
             Some(refusal) => Self::Refused(refusal),
             None => Self::Hop(status),
@@ -638,5 +660,34 @@ mod obo_tests {
             .expect("header");
         assert!(md.is_sensitive());
         assert_eq!(md.to_str().ok(), Some("eio1.eyJ2IjoxfQ.sig"));
+    }
+}
+
+#[cfg(test)]
+mod outage_tests {
+    use super::*;
+
+    fn hop(code: tonic::Code) -> ToolCallError {
+        ToolCallError::from_status(tonic::Status::new(code, "internal detail"))
+    }
+
+    #[test]
+    fn only_an_unreachable_service_is_an_outage() {
+        for code in [
+            tonic::Code::Unavailable,
+            tonic::Code::DeadlineExceeded,
+            tonic::Code::Cancelled,
+        ] {
+            assert!(hop(code).is_outage(), "{code:?}");
+        }
+        for code in [
+            tonic::Code::Internal,
+            tonic::Code::Unknown,
+            tonic::Code::Aborted,
+            tonic::Code::DataLoss,
+        ] {
+            assert!(!hop(code).is_outage(), "{code:?}");
+        }
+        assert!(!ToolCallError::Protocol("x").is_outage());
     }
 }

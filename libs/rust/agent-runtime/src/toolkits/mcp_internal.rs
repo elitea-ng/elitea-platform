@@ -118,7 +118,13 @@ fn hop_failure(error: &ToolCallError) -> String {
             "the platform refused the request (HTTP {})",
             refusal.http_status
         ),
-        ToolCallError::Hop(_) => "the platform's internal tool service is unavailable".to_owned(),
+        // An outage and an action that failed are told apart (#4391): the model
+        // says "unavailable" for the first and may retry the second. The
+        // status text never reaches it.
+        ToolCallError::Hop(_) if error.is_outage() => {
+            "the platform's internal tool service is unavailable".to_owned()
+        }
+        ToolCallError::Hop(_) => "the action failed on the platform; it may be retried".to_owned(),
         ToolCallError::Protocol(reason) => (*reason).to_owned(),
     }
 }
@@ -391,7 +397,23 @@ mod tests {
     use adk_tool::mcp::rmcp::model::CallToolResult;
     use serde_json::json;
 
-    use super::call_result_value;
+    use super::{ToolCallError, call_result_value, hop_failure};
+
+    #[test]
+    fn a_failed_action_is_not_reported_as_an_outage() {
+        let failed = ToolCallError::from_status(tonic::Status::internal("db pool secret-detail"));
+        let text = hop_failure(&failed);
+        assert!(
+            text.contains("action failed") && text.contains("retried"),
+            "{text}"
+        );
+        assert!(
+            !text.contains("unavailable") && !text.contains("secret-detail"),
+            "{text}"
+        );
+        let down = ToolCallError::from_status(tonic::Status::unavailable("connect refused"));
+        assert!(hop_failure(&down).contains("unavailable"));
+    }
 
     #[test]
     fn scrubs_eio1_tokens_across_resources_and_structured_content() {
