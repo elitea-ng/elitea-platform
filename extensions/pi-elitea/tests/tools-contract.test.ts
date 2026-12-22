@@ -4,11 +4,13 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { registerTools } from "../src/tools.ts";
-import { json, startStub, type StubRequest } from "./support/stub.ts";
+import { registerAsk } from "../src/ask-tools.ts";
+import { ANSWER, CONVERSATION, PARTICIPANT, captured, chunk, finished, startElitea } from "./support/elitea.ts";
+import { json, startStub } from "./support/stub.ts";
 
 type ToolDef = {
   name: string;
-  execute: (id: string, params: Record<string, unknown>, signal: AbortSignal | undefined, onUpdate: unknown, ctx: unknown) => Promise<{ content: { type: string; text: string }[]; details: Record<string, unknown> }>;
+  execute: (id: string, params: Record<string, unknown>, signal: AbortSignal | undefined, onUpdate: unknown, ctx: unknown) => Promise<{ content: { type: string; text: string }[]; details: Record<string, unknown>; isError?: boolean }>;
 };
 type CommandDef = { handler: (args: string, ctx: unknown) => Promise<void> };
 
@@ -21,6 +23,7 @@ function makePi() {
     registerTool(def: ToolDef) { tools.set(def.name, def); },
     registerMcpServer() {},
     unregisterMcpServer() {},
+    appendEntry() {},
   } as never;
   const notes: string[] = [];
   const ctx = {
@@ -32,45 +35,26 @@ function makePi() {
   return { pi, tools, commands, ctx, notes };
 }
 
-/** A stubbed deployment answering the client-tagged subset the tools use. */
-function deployment(origin: () => string) {
-  return (req: StubRequest, res: import("node:http").ServerResponse) => {
-    const url = req.url.split("?")[0];
-    if (req.headers.authorization !== "Bearer tok-contract" && url !== "/.well-known/elitea-client" && !url.endsWith("/.well-known/elitea-client")) {
-      return json(res, 401, { error: "unauthenticated" });
-    }
-    if (url.endsWith("/social/author")) return json(res, 200, { id: "42", personal_project_id: "7" });
-    if (url.endsWith("/projects/project/default/1")) return json(res, 200, [{ id: 7, name: "Personal", suspended: false }]);
-    if (url.endsWith("/.well-known/elitea-client")) return json(res, 200, { native_auth: null, client_contract: "1.2" });
-    if (url.endsWith("/tools/prompt_lib/7")) return json(res, 200, { rows: [{ id: 1, name: "toolkit-a" }] });
-    if (url.endsWith("/applications/prompt_lib/7")) return json(res, 200, { rows: [{ id: 2, name: "agent-a" }] });
-    if (url.endsWith("/application/prompt_lib/7/2")) return json(res, 200, { id: 2, name: "agent-a" });
-    if (url.endsWith("/application/prompt_lib/7/3")) return json(res, 200, { id: 3, name: "pipe-a" });
-    if (url.endsWith("/usage/prompt_lib/7/usage")) return json(res, 200, { total: 12 });
-    if (url.endsWith("/project_budget/prompt_lib/7/budget")) return json(res, 200, { limit: 100 });
-    if (url.endsWith("/conversations/prompt_lib/7")) return json(res, 200, { uuid: "conv" });
-    if (url.includes("/messages/prompt_lib/7/conv")) return json(res, 200, { execution_id: "e1", task_id: "t", command_id: "c", response_message_id: "m", events_url: "/api/v2/elitea_core/events/e1", created: true });
-    if (url.endsWith("/events/e1")) {
-      res.writeHead(200, { "content-type": "text/event-stream" });
-      res.end('id: 1\nevent: execution.node_event\ndata: {"type":"text_delta","content":"ok"}\n\nid: 2\nevent: execution.node_event\ndata: {"type":"turn_ended"}\n\n');
-      return;
-    }
-    void origin;
-    res.writeHead(404).end();
-  };
-}
-
 async function setup() {
   const saved = [process.env.ELITEA_ORIGIN, process.env.ELITEA_API_KEY];
   delete process.env.ELITEA_ORIGIN;
   delete process.env.ELITEA_API_KEY;
-  let stubOrigin = "";
-  const stub = await startStub((req, res) => deployment(() => stubOrigin)(req, res));
-  stubOrigin = stub.origin;
+  const stub = await startElitea();
+  stub.intercept = (req, res) => {
+    const url = req.url.split("?")[0];
+    if (req.headers.authorization !== "Bearer tok-contract") return false;
+    if (url.endsWith("/tools/prompt_lib/7")) return json(res, 200, { rows: [{ id: 1, name: "toolkit-a" }], total: 1 }), true;
+    if (url.endsWith("/applications/prompt_lib/7")) return json(res, 200, { rows: [{ id: 2, name: "agent-a" }], total: 1 }), true;
+    if (url.endsWith("/application/prompt_lib/7/2")) return json(res, 200, { id: 2, name: "agent-a" }), true;
+    if (url.endsWith("/application/prompt_lib/7/3")) return json(res, 200, { id: 3, name: "pipe-a" }), true;
+    if (url.endsWith("/usage/prompt_lib/7/usage")) return json(res, 200, { total: 12 }), true;
+    if (url.endsWith("/project_budget/prompt_lib/7/budget")) return json(res, 200, { limit: 100 }), true;
+    return false;
+  };
   const dir = await mkdtemp(join(tmpdir(), "pi-tools-test-"));
   await writeFile(join(dir, "models.json"), JSON.stringify({ providers: { elitea: { baseUrl: `${stub.origin}/llm/v1` } } }));
   const harness = makePi();
-  registerTools(harness.pi, () => dir);
+  registerAsk(harness.pi, registerTools(harness.pi, () => dir));
   return {
     ...harness,
     stub,
@@ -134,6 +118,7 @@ test("contract: a tool reports a 403 as a permission error, not a stack", async 
     const result = await h.tools.get("elitea_get_usage")!.execute("c", {}, undefined, undefined, h.ctx);
     assert.match(result.content[0].text, /Permission denied/);
     assert.equal(result.details.error, true);
+    assert.equal(result.isError, true, "Pi must show a failed call as failed");
   } finally {
     if (saved !== undefined) process.env.ELITEA_ORIGIN = saved;
     await stub.close();
@@ -144,13 +129,24 @@ test("contract: a tool reports a 403 as a permission error, not a stack", async 
 test("contract: elitea_ask runs the two POSTs and returns the settled answer", async () => {
   const h = await setup();
   try {
-    const result = await call(h, "elitea_ask", { agentId: 2, question: "hello" });
-    assert.equal(result.details.error, undefined, result.content[0].text);
-    assert.match(result.content[0].text, /ok/);
-    assert.match(result.content[0].text, /execution e1/);
-    const post = h.stub.requests.find((r) => r.method === "POST" && r.url.includes("/messages/"));
-    assert.ok(post);
-    assert.match(post.url, /execution_contract=agent\.execute\.application\.v1/);
+    const result = await call(h, "elitea_ask", { agentId: 5, question: "hello" });
+    assert.equal(result.isError, undefined, result.content[0].text);
+    assert.match(result.content[0].text, /^ok/);
+    assert.equal(result.details.state, "answered");
+    assert.equal(result.details.conversationId, CONVERSATION);
+    assert.equal(h.stub.sent[0].participant_id, PARTICIPANT);
+  } finally {
+    await h.teardown();
+  }
+});
+
+test("contract: a long answer reaches the model whole (was: cut at 6000 characters together with its ids)", async () => {
+  const h = await setup();
+  try {
+    h.stub.runs.set("exec-1", { frames: finished("x".repeat(20_000)) });
+    const { text } = (await call(h, "elitea_ask", { agentId: 5, question: "hello" })).content[0];
+    assert.ok(text.includes("x".repeat(20_000)));
+    assert.ok(text.includes(ANSWER));
   } finally {
     await h.teardown();
   }
@@ -166,24 +162,44 @@ test("contract: elitea_ask rejects a bad agent id and an empty question", async 
   }
 });
 
-test("contract: elitea_ask_resume continues from the cursor with Last-Event-ID", async () => {
+test("contract: elitea_ask uses the tool call's own cancel signal", async () => {
   const h = await setup();
   try {
-    const result = await call(h, "elitea_ask_resume", { eventsUrl: "/api/v2/elitea_core/events/e1", cursor: "1" });
-    assert.match(result.content[0].text, /ok/);
-    const hit = h.stub.requests.find((r) => r.url.endsWith("/events/e1"));
-    assert.equal(hit?.headers["last-event-id"], "1");
+    h.stub.runs.set("exec-1", { frames: [chunk("x")] });
+    const controller = new AbortController();
+    setTimeout(() => controller.abort(), 150);
+    const result = await h.tools.get("elitea_ask")!.execute("c", { agentId: 5, question: "q" }, controller.signal, undefined, h.ctx);
+    assert.equal(result.details.state, "running");
+    assert.match(result.content[0].text, /You stopped waiting/);
   } finally {
     await h.teardown();
   }
 });
 
-test("contract: elitea_ask_resume refuses an events URL on another origin", async () => {
+test("contract: elitea_ask_resume reads the same answer again after a restart and starts nothing", async () => {
   const h = await setup();
   try {
-    const result = await call(h, "elitea_ask_resume", { eventsUrl: "https://evil.example.com/events/e1" });
-    assert.match(result.content[0].text, /different origin/);
-    assert.equal(h.stub.requests.filter((r) => r.url.includes("evil")).length, 0);
+    h.stub.rows.set(ANSWER, { is_streaming: true, task_id: "exec-1" });
+    const running = await call(h, "elitea_ask_resume", { conversationId: CONVERSATION, answerId: ANSWER });
+    assert.match(running.content[0].text, /^ok/);
+    h.stub.rows.set(ANSWER, { content: "stored", metadata: { is_error: false } });
+    assert.match((await call(h, "elitea_ask_resume", { conversationId: CONVERSATION, answerId: ANSWER })).content[0].text, /^stored/);
+    // A paused answer keeps its pause in the row's metadata (API_CONTRACT.md, "Answering a pause").
+    h.stub.rows.set(ANSWER, { metadata: captured("rust", "sensitive_hitl_interrupt").response_metadata as Record<string, unknown> });
+    assert.equal((await call(h, "elitea_ask_resume", { conversationId: CONVERSATION, answerId: ANSWER })).details.state, "parked");
+    assert.equal(h.stub.requests.filter((r) => r.method === "POST").length, 0);
+  } finally {
+    await h.teardown();
+  }
+});
+
+test("contract: elitea_ask_resume refuses an id that is not a UUID and an answer of another project", async () => {
+  const h = await setup();
+  try {
+    assert.match((await call(h, "elitea_ask_resume", { conversationId: "../../x", answerId: ANSWER })).content[0].text, /must be a UUID/);
+    const missing = await call(h, "elitea_ask_resume", { conversationId: CONVERSATION, answerId: ANSWER });
+    assert.match(missing.content[0].text, /No such answer in the project Personal/);
+    assert.equal(missing.isError, true);
   } finally {
     await h.teardown();
   }
@@ -192,8 +208,8 @@ test("contract: elitea_ask_resume refuses an events URL on another origin", asyn
 test("contract: /elitea-ask and /elitea-status commands answer through notify", async () => {
   const h = await setup();
   try {
-    await h.commands.get("elitea-ask")!.handler("2 hello there", h.ctx);
-    assert.match(h.notes.at(-1) ?? "", /ok/);
+    await h.commands.get("elitea-ask")!.handler("5 hello there", h.ctx);
+    assert.match(h.notes.at(-1) ?? "", /^ok/);
     await h.commands.get("elitea-ask")!.handler("nonsense", h.ctx);
     assert.match(h.notes.at(-1) ?? "", /Usage/);
     await h.commands.get("elitea-status")!.handler("", h.ctx);

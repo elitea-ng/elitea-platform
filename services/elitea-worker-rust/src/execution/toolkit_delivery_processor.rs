@@ -2128,6 +2128,11 @@ fn call_summary(
     let (status, value, error_message) = match result {
         Ok(value) => (ToolkitCallToolStatusV1::Ok, Some(value), ""),
         Err(error) => match error.code() {
+            // #4249: the tool's own sentence when it wrote one, so the person
+            // who tests a tool reads the reason the model would read.
+            DirectToolkitRuntimeErrorCode::ToolError if error.tool_message().is_some() => {
+                return Ok(tool_error_summary(error.tool_message().unwrap_or_default()));
+            }
             DirectToolkitRuntimeErrorCode::ToolError => (
                 ToolkitCallToolStatusV1::ToolError,
                 None,
@@ -2172,7 +2177,7 @@ fn call_summary(
             DirectToolkitRuntimeErrorCode::InvalidConfiguration => {
                 return error
                     .configuration_reason()
-                    .map(configuration_refused_summary)
+                    .map(tool_error_summary)
                     .ok_or_else(|| runtime_failure(error.code()));
             }
             code => return Err(runtime_failure(code)),
@@ -2203,16 +2208,10 @@ fn call_summary(
 /// the provider refuses it: "this tool does not work with your saved
 /// settings, and here is why". `UNSUPPORTED_TOOLKIT` would read as a
 /// limitation of the deployment, which it is not.
-fn configuration_refused_summary(reason: &str) -> ToolkitCallToolSummaryV1 {
-    let mut characters = reason.chars();
-    let sentence = characters.next().map_or_else(String::new, |first| {
-        let mut sentence = first.to_uppercase().collect::<String>();
-        sentence.push_str(characters.as_str());
-        if !sentence.ends_with('.') {
-            sentence.push('.');
-        }
-        sentence
-    });
+///
+/// #4249: also the answer when the tool failed and says why.
+fn tool_error_summary(reason: &str) -> ToolkitCallToolSummaryV1 {
+    let sentence = one_line_sentence(reason);
     ToolkitCallToolSummaryV1 {
         status: ToolkitCallToolStatusV1::ToolError as i32,
         result_json: String::new(),
@@ -2220,6 +2219,32 @@ fn configuration_refused_summary(reason: &str) -> ToolkitCallToolSummaryV1 {
         error_message: sentence,
         authorization_required: None,
     }
+}
+
+/// `reason` as one sentence on one line that fits the summary's
+/// `error_message` (256 bytes); a longer reason is cut and ends with "...".
+fn one_line_sentence(reason: &str) -> String {
+    const MAX_BYTES: usize = 256;
+    const CUT: &str = "...";
+    let mut sentence = String::new();
+    for word in reason.split(|character: char| character.is_whitespace() || character.is_control())
+    {
+        if !sentence.is_empty() && !word.is_empty() {
+            sentence.push(' ');
+        }
+        sentence.push_str(word);
+    }
+    if let Some(first) = sentence.chars().next() {
+        sentence.replace_range(..first.len_utf8(), &first.to_uppercase().to_string());
+    }
+    if !sentence.ends_with(['.', '!', '?']) {
+        sentence.push('.');
+    }
+    if sentence.len() > MAX_BYTES {
+        sentence.truncate(sentence.floor_char_boundary(MAX_BYTES - CUT.len()));
+        sentence.push_str(CUT);
+    }
+    sentence
 }
 
 fn bind_result(
@@ -2813,6 +2838,7 @@ mod shared_result_tests {
     fn a_toolkit_without_a_usable_credential_answers_with_the_reason() {
         use crate::toolkits::{
             DirectToolkitRuntimeErrorCode as Code, test_configuration_error, test_error,
+            test_tool_error,
         };
         let summary = call_summary(Err(test_configuration_error(
             "the toolkit has no usable credential: select a credential in the toolkit, or complete the one it uses, then save it again",
@@ -2824,6 +2850,21 @@ mod shared_result_tests {
             "The toolkit has no usable credential: select a credential in the toolkit, or complete the one it uses, then save it again."
         );
         assert_eq!(summary.result_json, "");
+        // #4249: so does a tool that says why it failed, on one bounded line.
+        let summary = call_summary(Err(test_tool_error("request 'A/B'\nwas not found")))
+            .expect("the tool's own error");
+        assert_eq!(summary.status, ToolkitCallToolStatusV1::ToolError as i32);
+        assert_eq!(summary.error_message, "Request 'A/B' was not found.");
+        let summary = call_summary(Err(test_tool_error(&"é".repeat(400)))).expect("cut");
+        assert!(summary.error_message.len() <= 256);
+        assert!(summary.error_message.ends_with("..."));
+        // A tool that gives no reason keeps the general sentence.
+        assert_eq!(
+            call_summary(Err(test_error(Code::ToolError)))
+                .expect("general")
+                .error_message,
+            "The toolkit operation failed."
+        );
         // A configuration failure with no stated reason stays a run failure.
         assert!(call_summary(Err(test_error(Code::InvalidConfiguration))).is_err());
     }

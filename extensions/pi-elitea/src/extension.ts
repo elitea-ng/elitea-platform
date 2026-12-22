@@ -9,15 +9,17 @@
 import type { ExtensionAPI, ProviderModelConfig } from "@earendil-works/pi-coding-agent";
 import type { RefreshModelsContext } from "@earendil-works/pi-ai";
 import type { OAuthCredentials, OAuthLoginCallbacks } from "@earendil-works/pi-ai/oauth";
-import { readFile } from "node:fs/promises";
-import { join } from "node:path";
+import { chmod, mkdir, readFile, writeFile } from "node:fs/promises";
+import { dirname, join } from "node:path";
 import { requestHeaders } from "./headers.ts";
-import { withTimeout } from "./api.ts";
+import { ApiClient, withTimeout } from "./api.ts";
 import { DiscoveryError, fetchDiscovery, versionProblem, type Discovery } from "./discovery.ts";
 import { CALLBACK_PATH, CLIENT_ID, REGISTRATION_HINT, TokenError, exchangeCode, refreshToken } from "./auth.ts";
 import { resolveConfigValue } from "./config-value.ts";
+import { catalogueRow, readCatalogue, reasoningControl, registerThinkingNotice, toPiModel, type CatalogueItem, type ChatModelConfig, type ReasoningControl } from "./models.ts";
 import { generatePkce, generateState } from "./pkce.ts";
 import { startLoopbackCallback, type LoopbackCallback } from "./loopback.ts";
+import { isSafe } from "./safe-text.ts";
 
 /** The extension's own version, sent as X-Client-Version on every request. */
 export const CLIENT_VERSION = requestHeaders()["x-client-version"] ?? "0.0.0";
@@ -31,7 +33,7 @@ interface EliteaConfig {
     name?: string;
     discoverModels?: boolean;
   };
-  /** Deployment origin from env, then models.json. */
+  /** Deployment origin from env, then models.json, then the one typed at sign-in. */
   origin?: string;
   /** Gateway base URL from models.json (the /llm/v1 path). */
   baseUrl?: string;
@@ -84,6 +86,46 @@ function originOf(baseUrl: string | undefined): string | undefined {
   }
 }
 
+/** The origin the person typed at sign-in: without it every later session would ask for it again, or fail. */
+function deploymentFile(agentDir: string): string {
+  return join(agentDir, "extensions", "pi-elitea", "deployment.json");
+}
+
+/** An http(s) origin with an optional path prefix, without a trailing slash; undefined for anything else. */
+export function normalizeOrigin(value: string | undefined): string | undefined {
+  const text = value?.trim().replace(/\/+$/, "");
+  if (!text) return undefined;
+  try {
+    const url = new URL(text);
+    return url.protocol === "https:" || url.protocol === "http:" ? text : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+async function savedOrigin(agentDir: string): Promise<string | undefined> {
+  try {
+    const saved = JSON.parse(await readFile(deploymentFile(agentDir), "utf8")) as { origin?: unknown };
+    return typeof saved.origin === "string" ? normalizeOrigin(saved.origin) : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+async function saveOrigin(agentDir: string, origin: string): Promise<void> {
+  const file = deploymentFile(agentDir);
+  await mkdir(dirname(file), { recursive: true, mode: 0o700 });
+  await writeFile(file, JSON.stringify({ origin }), { encoding: "utf8", mode: 0o600 });
+  await chmod(file, 0o600);
+}
+
+/** Why no deployment is known, for the person. */
+export function noDeployment(): string {
+  return process.env.ELITEA_ORIGIN?.trim()
+    ? "ELITEA_ORIGIN is not an address. Set it to an address such as https://elitea.example.com."
+    : "No Elitea deployment is configured. Set ELITEA_ORIGIN or add the elitea provider to ~/.pi/agent/models.json.";
+}
+
 export async function readEliteaConfig(agentDir: string): Promise<EliteaConfig> {
   let entry: EliteaConfig["entry"];
   try {
@@ -98,8 +140,9 @@ export async function readEliteaConfig(agentDir: string): Promise<EliteaConfig> 
   } catch {
     entry = undefined;
   }
-  const envOrigin = process.env.ELITEA_ORIGIN;
-  const origin = envOrigin ?? originOf(entry?.baseUrl);
+  const named = process.env.ELITEA_ORIGIN?.trim();
+  // A variable that is set and wrong names no deployment. Another address would get this one's token.
+  const origin = named ? normalizeOrigin(named) : originOf(entry?.baseUrl) ?? await savedOrigin(agentDir);
   let apiKey = process.env.ELITEA_API_KEY || undefined;
   let apiKeyIsCommand = false;
   let apiKeyMissingEnv: string[] | undefined;
@@ -142,24 +185,13 @@ export function parsePastedCallback(input: string): { code?: string; state?: str
   return { code: value };
 }
 
-export interface EliteaChatModelConfig {
-  type: "chat";
-  id: string;
-  name: string;
-  api: string;
-  baseUrl?: string;
-  reasoning: boolean;
-  input: ("text" | "image")[];
-  cost: { input: number; output: number; cacheRead: number; cacheWrite: number };
-  contextWindow: number;
-  maxTokens: number;
-}
-
 interface ExtensionState {
   /** The discovery document the login used, cached across refresh calls. */
   discovery?: Discovery;
   /** In-process last-success model list (offline fallback). */
-  lastModels?: EliteaChatModelConfig[];
+  lastModels?: ChatModelConfig[];
+  /** The last catalogue that was read, so one failed read does not change a model's limits. */
+  catalogue?: { origin: string; items: CatalogueItem[] };
 }
 
 export function createExtension({ getAgentDir, loginTimeoutMs = LOGIN_TIMEOUT_MS }: { getAgentDir: () => string; loginTimeoutMs?: number }) {
@@ -170,25 +202,39 @@ export function createExtension({ getAgentDir, loginTimeoutMs = LOGIN_TIMEOUT_MS
     config: EliteaConfig,
   ): Promise<string | undefined> {
     if (config.origin) return config.origin;
+    if (process.env.ELITEA_ORIGIN?.trim()) throw new Error(noDeployment());
     // No origin configured — ask the user once (only in the interactive flow).
     if (!callbacks) return undefined;
     const origin = await callbacks.onPrompt({
       message: "Enter your Elitea deployment origin:",
       placeholder: "https://elitea.example.com",
     });
-    return origin.trim() || undefined;
+    if (origin.trim() === "") return undefined;
+    const valid = normalizeOrigin(origin);
+    if (!valid) throw new Error("The deployment origin must be an address such as https://elitea.example.com");
+    return valid;
   }
 
   async function login(callbacks: OAuthLoginCallbacks): Promise<OAuthCredentials> {
+    const configured = (await readEliteaConfig(getAgentDir())).origin;
+    let typed: string | undefined;
+    const credentials = await signIn(callbacks, (origin) => { typed = origin; });
+    // Kept only after a sign-in that worked.
+    if (configured === undefined && typed !== undefined) await saveOrigin(getAgentDir(), typed);
+    return credentials;
+  }
+
+  async function signIn(callbacks: OAuthLoginCallbacks, onOrigin: (origin: string) => void): Promise<OAuthCredentials> {
     const signal = callbacks.signal;
     const config = await readEliteaConfig(getAgentDir());
     const origin = await resolveOrigin(callbacks, config);
     if (!origin) {
       throw new Error(
-        "No Elitea deployment is configured. Set ELITEA_ORIGIN or add the elitea provider to ~/.pi/agent/models.json.",
+        noDeployment(),
       );
     }
 
+    onOrigin(origin);
     const patCredential = (pat: string) => ({ access: pat, refresh: "", expires: Number.MAX_SAFE_INTEGER }) as OAuthCredentials;
 
     let discovery: Discovery;
@@ -350,7 +396,7 @@ export function createExtension({ getAgentDir, loginTimeoutMs = LOGIN_TIMEOUT_MS
     let discovery = state.discovery;
     if (!discovery) {
       const config = await readEliteaConfig(getAgentDir());
-      if (!config.origin) throw new Error("No Elitea deployment is configured. Set ELITEA_ORIGIN or add the elitea provider to ~/.pi/agent/models.json.");
+      if (!config.origin) throw new Error(noDeployment());
       try {
         discovery = await fetchDiscovery(config.origin, signal);
       } catch (error) {
@@ -387,6 +433,23 @@ export function createExtension({ getAgentDir, loginTimeoutMs = LOGIN_TIMEOUT_MS
     return `${origin.replace(/\/+$/, "")}/llm/v1`;
   }
 
+  /** The model catalogue. The models still work without it, so a failure is not an error here. */
+  async function readMetadata(token: string | null, signal?: AbortSignal): Promise<CatalogueItem[]> {
+    const { origin } = await readEliteaConfig(getAgentDir());
+    if (!origin || !token) return [];
+    try {
+      const items = await readCatalogue(new ApiClient(origin, async () => token, { getRetries: 1 }), signal);
+      state.catalogue = { origin, items };
+      return items;
+    } catch {
+      return state.catalogue?.origin === origin ? state.catalogue.items : [];
+    }
+  }
+
+  function controlOf(modelId: string): ReasoningControl | null {
+    return reasoningControl(catalogueRow(state.catalogue?.items ?? [], modelId));
+  }
+
   async function refreshModels(context: RefreshModelsContext): Promise<ProviderModelConfig[]> {
     if (!context.allowNetwork) {
       if (state.lastModels && state.lastModels.length > 0) return state.lastModels;
@@ -399,12 +462,9 @@ export function createExtension({ getAgentDir, loginTimeoutMs = LOGIN_TIMEOUT_MS
       throw new Error("No Elitea baseUrl is configured");
     }
     const credential = context.credential;
-    const headers: Record<string, string> = {};
-    if (credential?.type === "oauth" && credential.access) {
-      headers.Authorization = `Bearer ${credential.access}`;
-    } else if (credential?.type === "api_key" && credential.key) {
-      headers.Authorization = `Bearer ${credential.key}`;
-    }
+    const token = credential?.type === "oauth" ? credential.access : credential?.type === "api_key" ? credential.key : undefined;
+    const headers: Record<string, string> = token ? { Authorization: `Bearer ${token}` } : {};
+    const cataloguePromise = readMetadata(token ?? null, context.signal);
 
     const response = await fetch(`${baseUrl.replace(/\/+$/, "")}/models`, {
       headers: requestHeaders({ ...headers, accept: "application/json" }),
@@ -415,25 +475,12 @@ export function createExtension({ getAgentDir, loginTimeoutMs = LOGIN_TIMEOUT_MS
     }
     const raw = (await response.json()) as { data?: unknown } | unknown[];
     const list = Array.isArray(raw) ? raw : Array.isArray((raw as { data?: unknown })?.data) ? (raw as { data: unknown[] }).data : [];
-    const models: EliteaChatModelConfig[] = list
+    const items = await cataloguePromise;
+    const models = list
       .filter((item): item is Record<string, unknown> => typeof item === "object" && item !== null)
-      .map((item): EliteaChatModelConfig => {
-        const rawId = typeof item.id === "string" ? item.id : "";
-        const rawName = typeof item.name === "string" ? item.name : typeof item.id === "string" ? item.id : "";
-        return {
-          type: "chat",
-          id: rawId,
-          name: rawName,
-          api: "openai-responses",
-          baseUrl: (typeof item.baseUrl === "string" ? item.baseUrl : undefined) ?? baseUrl,
-          reasoning: typeof item.reasoning === "boolean" ? item.reasoning : false,
-          input: ["text"] as ("text" | "image")[],
-          cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
-          contextWindow: typeof item.contextWindow === "number" ? item.contextWindow : 128000,
-          maxTokens: typeof item.maxTokens === "number" ? item.maxTokens : 16384,
-        };
-      })
-      .filter((model) => model.id.length > 0);
+      .filter((item) => typeof item.id === "string" && item.id.length > 0 && item.id.length <= 300 && isSafe(item.id))
+      // Never an address from the list: Pi would send the bearer there.
+      .map((item) => toPiModel(item.id as string, typeof item.name === "string" ? item.name : item.id as string, baseUrl, items));
     if (models.length === 0) {
       // An empty list must not clear the previously registered models — keep
       // the last successful list (pi-models-discovery's rule).
@@ -444,7 +491,7 @@ export function createExtension({ getAgentDir, loginTimeoutMs = LOGIN_TIMEOUT_MS
     return models;
   }
 
-  return { login, refresh, getApiKey, refreshModels };
+  return { login, refresh, getApiKey, refreshModels, controlOf };
 }
 
 export function registerElitea(pi: ExtensionAPI, getAgentDir: () => string): void {
@@ -461,4 +508,5 @@ export function registerElitea(pi: ExtensionAPI, getAgentDir: () => string): voi
     },
     refreshModels: (context) => extension.refreshModels(context),
   });
+  registerThinkingNotice(pi, extension.controlOf);
 }

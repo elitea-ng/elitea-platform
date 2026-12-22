@@ -1,0 +1,40 @@
+{
+  "$comment": "The ids the LLM gateway lists, and the gateway_model_id the model catalogue states (issue 4291). Read by elitea-main (repos/gateway_model_id_postgres_integration_test.go) and by elitea-llm-gateway (llmproxy/gateway_model_id_test.go). Rows are stored in this order; section and type default to the chat pair. `listed` is GET /llm/v1/models for a project (`own`) with the platform's rows (`public`). `catalogue` is each section=llm item as scope, name and gateway_model_id, \"\" when absent.",
+  "own": [
+    { "title": "Claude Haiku 5.5", "name": "global.anthropic.claude-haiku-5-5" },
+    { "title": "", "name": "untitled-model" },
+    { "title": "CLAUDE haiku 5.5", "name": "other-case" },
+    { "title": " Spaced  title ", "name": "spaced" },
+    { "title": "Shared title", "name": "own-model" },
+    { "title": "untitled-model", "name": "later-row" },
+    { "title": "Other type", "name": "other-type", "section": "llm", "type": "other_model" },
+    { "title": "Disabled title", "name": "disabled-model", "disabled": true },
+    { "title": "Malformed title", "name": "malformed", "context_window": "not a number" },
+    { "title": "Embedding title", "name": "own-embedding", "section": "embedding", "type": "embedding_model" }
+  ],
+  "public": [
+    { "title": "Platform Haiku", "name": "global.anthropic.claude-haiku-5-5" },
+    { "title": "Shared title", "name": "platform-model" },
+    { "title": "Embedding title", "name": "platform-chat" },
+    { "title": "Disabled title", "name": "platform-enabled" },
+    { "title": "Malformed title", "name": "platform-of-malformed" },
+    { "title": "Withdrawn", "name": "withdrawn", "share_scope": "none" },
+    { "title": "", "name": "untitled-model" }
+  ],
+  "listed": ["Claude Haiku 5.5", "untitled-model", "CLAUDE haiku 5.5", " Spaced  title ", "Shared title", "Malformed title", "Embedding title", "Platform Haiku", "Disabled title"],
+  "catalogue": [
+    { "scope": "own", "name": "global.anthropic.claude-haiku-5-5", "gateway_model_id": "Claude Haiku 5.5" },
+    { "scope": "own", "name": "untitled-model", "gateway_model_id": "untitled-model" },
+    { "scope": "own", "name": "other-case", "gateway_model_id": "CLAUDE haiku 5.5" },
+    { "scope": "own", "name": "spaced", "gateway_model_id": " Spaced  title " },
+    { "scope": "own", "name": "own-model", "gateway_model_id": "Shared title" },
+    { "scope": "own", "name": "later-row", "gateway_model_id": "" },
+    { "scope": "own", "name": "other-type", "gateway_model_id": "" },
+    { "scope": "public", "name": "global.anthropic.claude-haiku-5-5", "gateway_model_id": "Platform Haiku" },
+    { "scope": "public", "name": "platform-model", "gateway_model_id": "" },
+    { "scope": "public", "name": "platform-chat", "gateway_model_id": "" },
+    { "scope": "public", "name": "platform-of-malformed", "gateway_model_id": "" },
+    { "scope": "public", "name": "platform-enabled", "gateway_model_id": "Disabled title" },
+    { "scope": "public", "name": "untitled-model", "gateway_model_id": "" }
+  ]
+}

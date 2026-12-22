@@ -30,9 +30,9 @@ func specPathForChi(path string) string {
 
 // TestExecutionInterruptSpecMatchesRoute pins the two Wave 1 operations in
 // api/openapi/v2.yaml to the hand-written route: the paths, the status codes
-// the handler writes, the request body it parses, and that the contract-locked
-// `client` tag is NOT on them (no client uses this API yet, and the lock is
-// additive-only).
+// the handler writes, the request body it parses, and the contract-locked
+// `client` tag: the Pi extension lists and decides the approvals of a run
+// (issue 4295), so both operations stay in the client contract.
 func TestExecutionInterruptSpecMatchesRoute(t *testing.T) {
 	doc, err := openapi3.NewLoader().LoadFromData(specfiles.SpecYAML)
 	if err != nil {
@@ -62,8 +62,8 @@ func TestExecutionInterruptSpecMatchesRoute(t *testing.T) {
 	}
 
 	for name, op := range map[string]*openapi3.Operation{"listExecutionInterrupts": list, "decideExecutionInterrupt": decide} {
-		if slices.Contains(op.Tags, "client") {
-			t.Errorf("%s is tagged client, but no client uses this API and the contract lock is additive-only", name)
+		if !slices.Contains(op.Tags, "client") {
+			t.Errorf("%s is not tagged client, but the Pi extension uses it", name)
 		}
 	}
 	for _, code := range []string{"200", "401", "403", "404"} {

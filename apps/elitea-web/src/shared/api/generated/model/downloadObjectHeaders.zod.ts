@@ -43,6 +43,7 @@
 import * as zod from "zod";
 
 export const DownloadObjectHeaders = zod.object({
+  "X-Client-Version": zod.string().optional(),
   Range: zod.string().optional(),
 });
 

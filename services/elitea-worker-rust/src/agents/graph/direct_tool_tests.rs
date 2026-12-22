@@ -621,6 +621,37 @@ async fn direct_tool_output_modes_match_function_node_business_projection() {
     assert_eq!(output.updates.get("report"), Some(&json!({"count": 2})));
 }
 
+/// #4246: a list, or the object a cut list is, goes into a text variable as
+/// its JSON text; a text result stays as it is.
+#[tokio::test]
+async fn a_result_that_is_not_text_fills_a_text_variable_as_json_text() {
+    let types = BTreeMap::from([
+        ("note".to_owned(), "str".to_owned()),
+        ("messages".to_owned(), "list".to_owned()),
+    ]);
+    for (outputs, result, expected) in [
+        ("[note]", json!(["a.rs"]), "[\"a.rs\"]"),
+        ("[note]", json!({"truncated": true}), "{\"truncated\":true}"),
+        ("[note]", json!("plain"), "plain"),
+        ("[note, messages]", json!(["a.rs"]), "[\"a.rs\"]"),
+    ] {
+        let definition = DirectToolNodeDefinition::from_yaml(&format!(
+            "id: lookup\ntype: toolkit\ntoolkit_name: Customer Support\ntool: search_records\noutput: {outputs}\ntransition: END\n"
+        ))
+        .expect("node");
+        let (resolver, _) = fixture_runtime(result, true);
+        let output = DirectToolNode::new(definition, types.clone(), resolver)
+            .execute(&NodeContext::new(
+                HashMap::from([("messages".to_owned(), json!([]))]),
+                ExecutionConfig::new("thread"),
+                0,
+            ))
+            .await
+            .expect("text projection");
+        assert_eq!(output.updates.get("note"), Some(&json!(expected)));
+    }
+}
+
 #[tokio::test]
 async fn effect_or_wrong_structured_shape_fails_without_checkpoint_corruption() {
     let definition = DirectToolNodeDefinition::from_yaml(TOOLKIT_NODE).expect("Toolkit node");

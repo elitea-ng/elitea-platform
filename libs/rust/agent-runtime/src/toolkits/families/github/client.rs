@@ -402,9 +402,6 @@ pub(in crate::toolkits) enum GitHubListingError {
     /// The folder named is a git submodule: its files are in another
     /// repository.
     Submodule,
-    /// The listing is over its limits: `files` files were counted, all of
-    /// them when `exact`, otherwise at least that many.
-    TooLarge { files: usize, exact: bool },
     /// The tree cannot be read whole (GitHub cuts even one level, or it has
     /// more folders than one listing reads, or it takes too long): nothing
     /// says how many files it has.
@@ -422,11 +419,6 @@ impl std::fmt::Display for GitHubListingError {
             Self::Submodule => formatter.write_str("the folder is a submodule"),
             Self::TreeUnreadable => formatter.write_str("the tree cannot be read whole"),
             Self::PathUnreadable => formatter.write_str("a folder on the path is too large"),
-            Self::TooLarge { files, exact } => write!(
-                formatter,
-                "the listing is over its limits ({}{files} files)",
-                if *exact { "" } else { "at least " }
-            ),
         }
     }
 }
@@ -560,7 +552,7 @@ impl GitHubApi for GitHubClient {
                 format!("{directory}/"),
             )
         };
-        Ok(trees.files(tree_sha, prefix).await?.into_value())
+        Ok(trees.files(tree_sha, prefix).await?.into_value(directory))
     }
 
     async fn list_open_issues(&self) -> Result<Value, GitHubClientError> {
