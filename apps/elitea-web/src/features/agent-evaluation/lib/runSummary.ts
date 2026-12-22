@@ -4,7 +4,7 @@
  * THE SERVER DECIDES. `run.summary` carries the verdict, its reasons and the
  * case counts, computed in one place for the run row, the scorecard and the
  * export. This module only turns the registered codes into text. A run without
- * a summary (a server from before client contract 1.143) has no verdict to
+ * a summary (a server from before client contract 1.144) has no verdict to
  * show, and a code this build does not know is not read as a pass.
  */
 import type { EvalRun, EvalRunSummary } from '@/shared/api/generated/model';

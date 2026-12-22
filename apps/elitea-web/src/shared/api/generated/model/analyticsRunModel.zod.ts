@@ -60,13 +60,13 @@ export const AnalyticsRunModel = zod
       .int()
       .optional()
       .describe(
-        "The part of prompt_tokens the provider read from its cache. A subset, not an addition. Client contract 1.143.\n",
+        "The part of prompt_tokens the provider read from its cache. A subset, not an addition. Client contract 1.144.\n",
       ),
     cache_write_tokens: zod
       .int()
       .optional()
       .describe(
-        "The part of prompt_tokens the provider wrote to its cache. A subset, not an addition. Client contract 1.143.\n",
+        "The part of prompt_tokens the provider wrote to its cache. A subset, not an addition. Client contract 1.144.\n",
       ),
     total_tokens: zod.int(),
     errors: zod
@@ -106,7 +106,7 @@ export const AnalyticsRunModel = zod
     settlement: AnalyticsEvaluationSettlement.optional(),
   })
   .describe(
-    "One (provider, model) inside a run. `settlement` is the billed cost of the row and only an evaluation run has it (client contract 1.143). Both names are empty on the row of an evaluation run's calls that resolved no model.\n",
+    "One (provider, model) inside a run. `settlement` is the billed cost of the row and only an evaluation run has it (client contract 1.144). Both names are empty on the row of an evaluation run's calls that resolved no model.\n",
   );
 
 export type AnalyticsRunModel = zod.input<typeof AnalyticsRunModel>;

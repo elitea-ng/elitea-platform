@@ -85,6 +85,10 @@ type RequestLogRow struct {
 	// as reasoning (ADR-0038 decision 5, shared migration 0225); 0 when it
 	// reported none.
 	ReasoningTokens int64 `json:"reasoning_tokens"`
+	// ClientSession is the label the client gave its session (#4298, shared
+	// migration 0402), empty when it sent none. The client chose it: it
+	// groups calls and proves nothing about who called.
+	ClientSession string `json:"client_session"`
 }
 
 // logFilters is one request's narrowing, already validated.
@@ -104,17 +108,21 @@ type logFilters struct {
 // statement serves every combination of filters and there is a single query
 // plan to reason about. `id < $cursor` pages backwards through a DESC ordering,
 // which is what "older than the last row you saw" means here.
+//
+// The ORDER BY names the TABLE's id. A bare `id` is the output column, which is
+// text, and "9" then sorts above "10": the newest rows were not first.
 const listLogsSQL = `
 	SELECT id::text, occurred_at, project_id, user_id, route, method, status,
 	       duration_ms, provider, model, streaming, error_code,
-	       prompt_tokens, completion_tokens, reasoning_tokens
+	       prompt_tokens, completion_tokens, reasoning_tokens,
+	       COALESCE(client_session, '')
 	  FROM gateway.llm_request_logs
 	 WHERE occurred_at >= now() - $1::interval
 	   AND ($2::bigint IS NULL OR project_id = $2::bigint)
 	   AND ($3::text = '' OR model = $3::text)
 	   AND ($4::boolean = false OR status >= 400)
 	   AND ($5::bigint IS NULL OR id < $5::bigint)
-	 ORDER BY id DESC
+	 ORDER BY llm_request_logs.id DESC
 	 LIMIT $6 OFFSET $7`
 
 // logSummarySQL is the window's shape, over the SAME predicates as the page.
@@ -274,7 +282,8 @@ func (h *LLMProxyHandler) queryLogs(ctx context.Context, filters logFilters) ([]
 		if scanErr := rows.Scan(&row.ID, &occurredAt, &row.ProjectID, &row.UserID,
 			&row.Route, &row.Method, &row.Status, &row.DurationMS, &row.Provider,
 			&row.Model, &row.Streaming, &row.ErrorCode,
-			&row.PromptTokens, &row.CompletionTokens, &row.ReasoningTokens); scanErr != nil {
+			&row.PromptTokens, &row.CompletionTokens, &row.ReasoningTokens,
+			&row.ClientSession); scanErr != nil {
 			return nil, fmt.Errorf("read the request log: %w", scanErr)
 		}
 		row.OccurredAt = occurredAt.UTC().Format(time.RFC3339)

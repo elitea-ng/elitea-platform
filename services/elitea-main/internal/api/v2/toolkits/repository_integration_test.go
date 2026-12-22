@@ -188,7 +188,7 @@ func TestToolkitRepositoryLifecycleAgainstPostgres(t *testing.T) {
 		if err != nil {
 			t.Fatalf("GetToolkit: %v", err)
 		}
-		settings, _ := row["settings"].(map[string]any)
+		settings := settingsOf(row)
 		tools, _ := settings["selected_tools"].([]any)
 		if len(tools) != 1 || tools[0] != "one" {
 			t.Errorf("settings=%#v", settings)

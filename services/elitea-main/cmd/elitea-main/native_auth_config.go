@@ -6,9 +6,12 @@ import (
 	"fmt"
 	"log/slog"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agenticadmin"
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/adminmcp"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/nativepolicy"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/nativeauth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/publicorigin"
@@ -44,6 +47,39 @@ func (n nativeAuthComposition) policy(pool *pgxpool.Pool) *nativepolicy.Service 
 	return nativepolicy.New(pool, clients)
 }
 
+// revokeAdminMCPOnSwitchOff revokes every session of the administration MCP
+// endpoint when agentic administration is switched off (ADR-0064 section 9).
+// The endpoint and the token endpoint read the setting on every request, so
+// they are closed whether or not this ran. It can fail after the save has
+// committed; revokeAdminMCPBeforeSwitchOn then removes what is left. The boot flag
+// runs no hook: the sessions stay refused while it is set.
+func revokeAdminMCPOnSwitchOff(store *nativeauth.Store, logger *slog.Logger) agenticadmin.Hook {
+	return func(ctx context.Context, narrowing agenticadmin.Narrowing) error {
+		if store == nil || !narrowing.EnabledOff {
+			return nil
+		}
+		revoked, err := store.RevokeAudience(ctx, nativeauth.AdminMCPPath)
+		if err != nil {
+			return fmt.Errorf("revoke the administration MCP sessions: %w", err)
+		}
+		logger.InfoContext(ctx, "agentic administration was switched off; its sessions are revoked", "sessions", revoked)
+		return nil
+	}
+}
+
+// revokeAdminMCPBeforeSwitchOn revokes every session that a failed switch-off
+// left, inside the save that turns the setting on: no session from before a
+// switch-off ever works again. An error keeps the setting off.
+func revokeAdminMCPBeforeSwitchOn(store *nativeauth.Store) agenticadmin.EnableHook {
+	return func(ctx context.Context, tx pgx.Tx) error {
+		if store == nil {
+			return nil
+		}
+		_, err := store.RevokeAudienceTx(ctx, tx, nativeauth.AdminMCPPath)
+		return err
+	}
+}
+
 // errNativeNeedsPublicOrigin is coordinator decision 9: once any native client
 // is registered, the issuer must be the configured public origin, never one
 // derived from a request.
@@ -69,6 +105,10 @@ func nativeAuthFromEnv(
 	if err != nil {
 		return nativeAuthComposition{}, err
 	}
+	// The audiences of the `mcp`-kind clients (ADR-0064): none without a
+	// public origin.
+	cfg.Resources = nativeauth.NewResources(publicOrigin)
+	cfg.Admission = nativeauth.ResourceAdmissionFunc(adminmcp.AdmitResource)
 	fileClients, err := nativeauth.LoadClientsFile(getenv(nativeauth.NativeClientsPathEnv))
 	if err != nil {
 		return nativeAuthComposition{}, err

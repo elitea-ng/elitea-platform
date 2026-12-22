@@ -25,7 +25,6 @@ use super::client::{
     GitHubWorkflowRunsQuery, MAX_WORKFLOW_RUNS, RESOURCE_EXHAUSTED_CODE, validate_repository,
 };
 use super::config::{GitHubToolkitConfig, GitHubToolkitConfigError};
-use super::tree::{MAX_PROJECTED_FILE_CHARS, MAX_PROJECTED_FILES};
 use super::writes::{GitHubWriteTool, WriteKind};
 use crate::toolkits::families::connector_client::IntoAdk;
 use crate::toolkits::mcp_error::{McpErrorRedaction, family_visible_error_coded};
@@ -412,13 +411,13 @@ impl GitHubReadTool {
                 "Search one UTF-8 file with a bounded literal or regular expression."
             }
             GitHubReadToolKind::ListMainFiles => {
-                "List all bounded file paths in the configured base branch."
+                "List the file paths in the configured base branch. A list over the limits is cut and says so."
             }
             GitHubReadToolKind::ListActiveFiles => {
-                "List all bounded file paths in the configured active branch."
+                "List the file paths in the configured active branch. A list over the limits is cut and says so."
             }
             GitHubReadToolKind::ListDirectoryFiles => {
-                "Recursively list bounded file paths below one active-branch directory."
+                "Recursively list the file paths below one active-branch directory. A list over the limits is cut and says so."
             }
             GitHubReadToolKind::ListIssues => {
                 "List up to 100 open issues and pull requests in the configured repository."
@@ -1986,9 +1985,9 @@ fn output_resource_exhausted() -> AdkError {
     )
 }
 
-/// A file listing's failure, told so the model can act on it (#4116): a
-/// listing over its limits names the count and the tools that answer
-/// instead; a folder that is not there says so. Both keep a stable code.
+/// A file listing's failure, told so the model can act on it (#4116): a tree
+/// that cannot be read names the tools that answer instead; a folder that is
+/// not there says so. Both keep a stable code.
 fn listing_error(error: GitHubListingError, directory: &str) -> AdkError {
     let directory = directory.trim_matches('/');
     let redaction = McpErrorRedaction::new(std::iter::empty(), "");
@@ -2031,31 +2030,6 @@ fn listing_error(error: GitHubListingError, directory: &str) -> AdkError {
                 &format!(
                     "{what} is too large to read in one listing: GitHub returns it only in parts, and it has more folders than one listing reads. Do not repeat the call: list a smaller folder with get_files_from_directory, or {alternatives}"
                 ),
-                &redaction,
-            )
-        }
-        GitHubListingError::TooLarge { files, exact } => {
-            let counted = if exact {
-                format!("{files} files")
-            } else {
-                format!("at least {files} files")
-            };
-            let limit = format!(
-                "more than one listing returns ({MAX_PROJECTED_FILES} files and {MAX_PROJECTED_FILE_CHARS} characters of paths at most)"
-            );
-            let sentence = if directory.is_empty() {
-                format!(
-                    "The repository has {counted} on this branch, {limit}. Do not repeat the call: list one folder with get_files_from_directory, or {alternatives}"
-                )
-            } else {
-                format!(
-                    "The folder `{directory}` has {counted}, {limit}. Do not repeat the call: list one of its sub-folders with get_files_from_directory, or {alternatives}"
-                )
-            };
-            family_visible_error_coded(
-                ErrorCategory::Unsupported,
-                RESOURCE_EXHAUSTED_CODE,
-                &sentence,
                 &redaction,
             )
         }

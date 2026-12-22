@@ -26574,6 +26574,11 @@ export type listConversationRunsResponse403 = {
   status: 403;
 };
 
+export type listConversationRunsResponse426 = {
+  data: ClientUpgradeRequiredResponse;
+  status: 426;
+};
+
 export type listConversationRunsResponse500 = {
   data: N500Response;
   status: 500;
@@ -26587,6 +26592,7 @@ export type listConversationRunsResponseError = (
   | listConversationRunsResponse400
   | listConversationRunsResponse401
   | listConversationRunsResponse403
+  | listConversationRunsResponse426
   | listConversationRunsResponse500
 ) & {
   headers: Headers;
@@ -26631,7 +26637,12 @@ export const getListConversationRunsQueryKey = (
 
 export const getListConversationRunsQueryOptions = <
   TData = Awaited<ReturnType<typeof listConversationRuns>>,
-  TError = N400Response | N401Response | N403Response | N500Response,
+  TError =
+    | N400Response
+    | N401Response
+    | N403Response
+    | ClientUpgradeRequiredResponse
+    | N500Response,
 >(
   projectId: string,
   conversationUuid: string,
@@ -26680,11 +26691,20 @@ export type ListConversationRunsQueryResult = NonNullable<
   Awaited<ReturnType<typeof listConversationRuns>>
 >;
 export type ListConversationRunsQueryError =
-  N400Response | N401Response | N403Response | N500Response;
+  | N400Response
+  | N401Response
+  | N403Response
+  | ClientUpgradeRequiredResponse
+  | N500Response;
 
 export function useListConversationRuns<
   TData = Awaited<ReturnType<typeof listConversationRuns>>,
-  TError = N400Response | N401Response | N403Response | N500Response,
+  TError =
+    | N400Response
+    | N401Response
+    | N403Response
+    | ClientUpgradeRequiredResponse
+    | N500Response,
 >(
   projectId: string,
   conversationUuid: string,
@@ -26712,7 +26732,12 @@ export function useListConversationRuns<
 };
 export function useListConversationRuns<
   TData = Awaited<ReturnType<typeof listConversationRuns>>,
-  TError = N400Response | N401Response | N403Response | N500Response,
+  TError =
+    | N400Response
+    | N401Response
+    | N403Response
+    | ClientUpgradeRequiredResponse
+    | N500Response,
 >(
   projectId: string,
   conversationUuid: string,
@@ -26740,7 +26765,12 @@ export function useListConversationRuns<
 };
 export function useListConversationRuns<
   TData = Awaited<ReturnType<typeof listConversationRuns>>,
-  TError = N400Response | N401Response | N403Response | N500Response,
+  TError =
+    | N400Response
+    | N401Response
+    | N403Response
+    | ClientUpgradeRequiredResponse
+    | N500Response,
 >(
   projectId: string,
   conversationUuid: string,
@@ -26764,7 +26794,12 @@ export function useListConversationRuns<
 
 export function useListConversationRuns<
   TData = Awaited<ReturnType<typeof listConversationRuns>>,
-  TError = N400Response | N401Response | N403Response | N500Response,
+  TError =
+    | N400Response
+    | N401Response
+    | N403Response
+    | ClientUpgradeRequiredResponse
+    | N500Response,
 >(
   projectId: string,
   conversationUuid: string,

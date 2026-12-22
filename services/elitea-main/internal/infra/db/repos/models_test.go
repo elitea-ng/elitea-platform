@@ -514,3 +514,9 @@ func (s *currentModelQueriesStub) ListCurrentModelCredentialTypes(
 	s.credCalls = append(s.credCalls, sharedOnly)
 	return s.credentials, s.err
 }
+
+func (s *currentModelQueriesStub) ListGatewayModelRows(
+	context.Context, int32, bool,
+) ([]configurationapp.GatewayModelRow, error) {
+	return nil, s.err
+}

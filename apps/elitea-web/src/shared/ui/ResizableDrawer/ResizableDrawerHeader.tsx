@@ -28,6 +28,8 @@ import type { SxProps, Theme } from '@mui/material/styles';
 
 import { t } from '@/shared/i18n';
 
+import { isEmptyNode } from '../lib/isEmptyNode';
+
 // The rule in longhands: `borderBottomColor` takes the palette path, so the
 // colour is a role a test can read back.
 const headerSx: SxProps<Theme> = {
@@ -83,11 +85,6 @@ export interface ResizableDrawerHeaderProps {
   readonly 'data-testid'?: string | undefined;
 }
 
-/** `null`, `undefined`, `false` and `''` render nothing in React: no line, no slot. */
-function isEmpty(node: ReactNode): boolean {
-  return node === null || node === undefined || node === false || node === '';
-}
-
 export function ResizableDrawerHeader({
   title,
   subtitle,
@@ -101,14 +98,14 @@ export function ResizableDrawerHeader({
         <Typography variant="headingSmall" sx={titleSx}>
           {title}
         </Typography>
-        {isEmpty(subtitle) ? null : (
+        {isEmptyNode(subtitle) ? null : (
           <Typography variant="bodySmall" sx={subtitleSx}>
             {subtitle}
           </Typography>
         )}
       </Box>
       <Box sx={actionsSx}>
-        {isEmpty(actions) ? null : actions}
+        {isEmptyNode(actions) ? null : actions}
         {/* Wrapped: the screen often passes the drawer's `onClose`, whose first parameter is a reason, not the click event. */}
         <IconButton color="tertiary" onClick={() => onClose()} aria-label={t('shared.ui.resizableDrawer.close', 'Close')}>
           <CloseIcon fontSize="small" />

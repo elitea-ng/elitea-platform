@@ -1,6 +1,6 @@
 # Agent Evaluation: run verdict and usage by user, tools and health (#4144, #4145)
 
-**What changed.** Client contract 1.143 adds fields and removes none.
+**What changed.** Client contract 1.144 adds fields and removes none.
 
 - A run in `GET /elitea_core/eval_runs/...` and in the scorecard
   (`GET /elitea_core/eval_results/...`) has `summary`: `verdict`, `reasons` and

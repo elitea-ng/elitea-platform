@@ -15,6 +15,16 @@ describe('builderEntityOf', () => {
     expect(builderEntityOf(output)).toEqual({ type: 'pipeline', id: 7, name: 'Nightly', op: 'updated' });
   });
 
+  // The shape the worker persists and streams for a call of the builder's MCP
+  // server: `{"output": "<the tool's JSON text>"}` as text (#3936, #4106).
+  it('reads the result as the worker hands it on', () => {
+    const body = JSON.stringify({ id: 100, entity_type: 'agent', entity_id: 100, name: 'Parrot', op: 'create' });
+    const parrot = { type: 'agent', id: 100, name: 'Parrot', op: 'created' };
+    expect(builderEntityOf(JSON.stringify({ output: body }))).toEqual(parrot);
+    expect(builderEntityOf({ output: body })).toEqual(parrot);
+    expect(builderEntityOf({ output: JSON.stringify({ changeset_id: 'a', status: 'proposed' }) })).toBeUndefined();
+  });
+
   it('reads the Skills Builder answer', () => {
     const text = 'Created Skill: [Changelog](/app/skills/all/41). Saved description: "d". Tell the user by that name and link.';
     expect(builderEntityOf(text)).toEqual({ type: 'skill', id: 41, name: 'Changelog', op: 'created' });

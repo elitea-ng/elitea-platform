@@ -60,11 +60,14 @@ import type {
   BucketListResponse,
   BucketPermissionListResponse,
   BucketPermissionRow,
+  ClientUpgradeRequiredResponse,
   CompleteMultipartRequest,
   CreateBucketRequest,
   CreateTransferGrantRequest,
   DeleteBucketPermissionRequest,
   Error,
+  InvalidClientVersionError,
+  InvalidClientVersionResponse,
   ListObjectsParams,
   ListObjectsResponse,
   MoveObjectRequest,
@@ -106,6 +109,11 @@ export type listBucketsResponse200 = {
   status: 200;
 };
 
+export type listBucketsResponse400 = {
+  data: InvalidClientVersionResponse;
+  status: 400;
+};
+
 export type listBucketsResponse401 = {
   data: N401Response;
   status: 401;
@@ -116,11 +124,19 @@ export type listBucketsResponse403 = {
   status: 403;
 };
 
+export type listBucketsResponse426 = {
+  data: ClientUpgradeRequiredResponse;
+  status: 426;
+};
+
 export type listBucketsResponseSuccess = listBucketsResponse200 & {
   headers: Headers;
 };
 export type listBucketsResponseError = (
-  listBucketsResponse401 | listBucketsResponse403
+  | listBucketsResponse400
+  | listBucketsResponse401
+  | listBucketsResponse403
+  | listBucketsResponse426
 ) & {
   headers: Headers;
 };
@@ -151,7 +167,11 @@ export const getListBucketsQueryKey = (projectID: number) => {
 
 export const getListBucketsQueryOptions = <
   TData = Awaited<ReturnType<typeof listBuckets>>,
-  TError = N401Response | N403Response,
+  TError =
+    | InvalidClientVersionResponse
+    | N401Response
+    | N403Response
+    | ClientUpgradeRequiredResponse,
 >(
   projectID: number,
   options?: {
@@ -184,11 +204,19 @@ export const getListBucketsQueryOptions = <
 export type ListBucketsQueryResult = NonNullable<
   Awaited<ReturnType<typeof listBuckets>>
 >;
-export type ListBucketsQueryError = N401Response | N403Response;
+export type ListBucketsQueryError =
+  | InvalidClientVersionResponse
+  | N401Response
+  | N403Response
+  | ClientUpgradeRequiredResponse;
 
 export function useListBuckets<
   TData = Awaited<ReturnType<typeof listBuckets>>,
-  TError = N401Response | N403Response,
+  TError =
+    | InvalidClientVersionResponse
+    | N401Response
+    | N403Response
+    | ClientUpgradeRequiredResponse,
 >(
   projectID: number,
   options: {
@@ -211,7 +239,11 @@ export function useListBuckets<
 };
 export function useListBuckets<
   TData = Awaited<ReturnType<typeof listBuckets>>,
-  TError = N401Response | N403Response,
+  TError =
+    | InvalidClientVersionResponse
+    | N401Response
+    | N403Response
+    | ClientUpgradeRequiredResponse,
 >(
   projectID: number,
   options?: {
@@ -234,7 +266,11 @@ export function useListBuckets<
 };
 export function useListBuckets<
   TData = Awaited<ReturnType<typeof listBuckets>>,
-  TError = N401Response | N403Response,
+  TError =
+    | InvalidClientVersionResponse
+    | N401Response
+    | N403Response
+    | ClientUpgradeRequiredResponse,
 >(
   projectID: number,
   options?: {
@@ -253,7 +289,11 @@ export function useListBuckets<
 
 export function useListBuckets<
   TData = Awaited<ReturnType<typeof listBuckets>>,
-  TError = N401Response | N403Response,
+  TError =
+    | InvalidClientVersionResponse
+    | N401Response
+    | N403Response
+    | ClientUpgradeRequiredResponse,
 >(
   projectID: number,
   options?: {
@@ -1153,6 +1193,11 @@ export type listObjectsResponse200 = {
   status: 200;
 };
 
+export type listObjectsResponse400 = {
+  data: InvalidClientVersionResponse;
+  status: 400;
+};
+
 export type listObjectsResponse401 = {
   data: N401Response;
   status: 401;
@@ -1168,11 +1213,20 @@ export type listObjectsResponse404 = {
   status: 404;
 };
 
+export type listObjectsResponse426 = {
+  data: ClientUpgradeRequiredResponse;
+  status: 426;
+};
+
 export type listObjectsResponseSuccess = listObjectsResponse200 & {
   headers: Headers;
 };
 export type listObjectsResponseError = (
-  listObjectsResponse401 | listObjectsResponse403 | listObjectsResponse404
+  | listObjectsResponse400
+  | listObjectsResponse401
+  | listObjectsResponse403
+  | listObjectsResponse404
+  | listObjectsResponse426
 ) & {
   headers: Headers;
 };
@@ -1231,7 +1285,12 @@ export const getListObjectsQueryKey = (
 
 export const getListObjectsQueryOptions = <
   TData = Awaited<ReturnType<typeof listObjects>>,
-  TError = N401Response | N403Response | Error,
+  TError =
+    | InvalidClientVersionResponse
+    | N401Response
+    | N403Response
+    | Error
+    | ClientUpgradeRequiredResponse,
 >(
   projectID: number,
   bucket: string,
@@ -1271,11 +1330,21 @@ export const getListObjectsQueryOptions = <
 export type ListObjectsQueryResult = NonNullable<
   Awaited<ReturnType<typeof listObjects>>
 >;
-export type ListObjectsQueryError = N401Response | N403Response | Error;
+export type ListObjectsQueryError =
+  | InvalidClientVersionResponse
+  | N401Response
+  | N403Response
+  | Error
+  | ClientUpgradeRequiredResponse;
 
 export function useListObjects<
   TData = Awaited<ReturnType<typeof listObjects>>,
-  TError = N401Response | N403Response | Error,
+  TError =
+    | InvalidClientVersionResponse
+    | N401Response
+    | N403Response
+    | Error
+    | ClientUpgradeRequiredResponse,
 >(
   projectID: number,
   bucket: string,
@@ -1300,7 +1369,12 @@ export function useListObjects<
 };
 export function useListObjects<
   TData = Awaited<ReturnType<typeof listObjects>>,
-  TError = N401Response | N403Response | Error,
+  TError =
+    | InvalidClientVersionResponse
+    | N401Response
+    | N403Response
+    | Error
+    | ClientUpgradeRequiredResponse,
 >(
   projectID: number,
   bucket: string,
@@ -1325,7 +1399,12 @@ export function useListObjects<
 };
 export function useListObjects<
   TData = Awaited<ReturnType<typeof listObjects>>,
-  TError = N401Response | N403Response | Error,
+  TError =
+    | InvalidClientVersionResponse
+    | N401Response
+    | N403Response
+    | Error
+    | ClientUpgradeRequiredResponse,
 >(
   projectID: number,
   bucket: string,
@@ -1346,7 +1425,12 @@ export function useListObjects<
 
 export function useListObjects<
   TData = Awaited<ReturnType<typeof listObjects>>,
-  TError = N401Response | N403Response | Error,
+  TError =
+    | InvalidClientVersionResponse
+    | N401Response
+    | N403Response
+    | Error
+    | ClientUpgradeRequiredResponse,
 >(
   projectID: number,
   bucket: string,
@@ -2184,6 +2268,11 @@ export type downloadObjectResponse206 = {
   status: 206;
 };
 
+export type downloadObjectResponse400 = {
+  data: InvalidClientVersionResponse;
+  status: 400;
+};
+
 export type downloadObjectResponse401 = {
   data: N401Response;
   status: 401;
@@ -2199,15 +2288,22 @@ export type downloadObjectResponse404 = {
   status: 404;
 };
 
+export type downloadObjectResponse426 = {
+  data: ClientUpgradeRequiredResponse;
+  status: 426;
+};
+
 export type downloadObjectResponseSuccess = (
   downloadObjectResponse200 | downloadObjectResponse206
 ) & {
   headers: Headers;
 };
 export type downloadObjectResponseError = (
+  | downloadObjectResponse400
   | downloadObjectResponse401
   | downloadObjectResponse403
   | downloadObjectResponse404
+  | downloadObjectResponse426
 ) & {
   headers: Headers;
 };
@@ -2251,7 +2347,12 @@ export const getDownloadObjectQueryKey = (
 
 export const getDownloadObjectQueryOptions = <
   TData = Awaited<ReturnType<typeof downloadObject>>,
-  TError = N401Response | N403Response | Error,
+  TError =
+    | InvalidClientVersionResponse
+    | N401Response
+    | N403Response
+    | Error
+    | ClientUpgradeRequiredResponse,
 >(
   projectID: number,
   bucket: string,
@@ -2293,11 +2394,21 @@ export const getDownloadObjectQueryOptions = <
 export type DownloadObjectQueryResult = NonNullable<
   Awaited<ReturnType<typeof downloadObject>>
 >;
-export type DownloadObjectQueryError = N401Response | N403Response | Error;
+export type DownloadObjectQueryError =
+  | InvalidClientVersionResponse
+  | N401Response
+  | N403Response
+  | Error
+  | ClientUpgradeRequiredResponse;
 
 export function useDownloadObject<
   TData = Awaited<ReturnType<typeof downloadObject>>,
-  TError = N401Response | N403Response | Error,
+  TError =
+    | InvalidClientVersionResponse
+    | N401Response
+    | N403Response
+    | Error
+    | ClientUpgradeRequiredResponse,
 >(
   projectID: number,
   bucket: string,
@@ -2322,7 +2433,12 @@ export function useDownloadObject<
 };
 export function useDownloadObject<
   TData = Awaited<ReturnType<typeof downloadObject>>,
-  TError = N401Response | N403Response | Error,
+  TError =
+    | InvalidClientVersionResponse
+    | N401Response
+    | N403Response
+    | Error
+    | ClientUpgradeRequiredResponse,
 >(
   projectID: number,
   bucket: string,
@@ -2347,7 +2463,12 @@ export function useDownloadObject<
 };
 export function useDownloadObject<
   TData = Awaited<ReturnType<typeof downloadObject>>,
-  TError = N401Response | N403Response | Error,
+  TError =
+    | InvalidClientVersionResponse
+    | N401Response
+    | N403Response
+    | Error
+    | ClientUpgradeRequiredResponse,
 >(
   projectID: number,
   bucket: string,
@@ -2368,7 +2489,12 @@ export function useDownloadObject<
 
 export function useDownloadObject<
   TData = Awaited<ReturnType<typeof downloadObject>>,
-  TError = N401Response | N403Response | Error,
+  TError =
+    | InvalidClientVersionResponse
+    | N401Response
+    | N403Response
+    | Error
+    | ClientUpgradeRequiredResponse,
 >(
   projectID: number,
   bucket: string,
@@ -2403,6 +2529,11 @@ export type statObjectResponse200 = {
   status: 200;
 };
 
+export type statObjectResponse400 = {
+  data: InvalidClientVersionResponse;
+  status: 400;
+};
+
 export type statObjectResponse401 = {
   data: N401Response;
   status: 401;
@@ -2418,11 +2549,20 @@ export type statObjectResponse404 = {
   status: 404;
 };
 
+export type statObjectResponse426 = {
+  data: ClientUpgradeRequiredResponse;
+  status: 426;
+};
+
 export type statObjectResponseSuccess = statObjectResponse200 & {
   headers: Headers;
 };
 export type statObjectResponseError = (
-  statObjectResponse401 | statObjectResponse403 | statObjectResponse404
+  | statObjectResponse400
+  | statObjectResponse401
+  | statObjectResponse403
+  | statObjectResponse404
+  | statObjectResponse426
 ) & {
   headers: Headers;
 };
@@ -2466,7 +2606,12 @@ export const getStatObjectQueryKey = (
 
 export const getStatObjectQueryOptions = <
   TData = Awaited<ReturnType<typeof statObject>>,
-  TError = N401Response | N403Response | Error,
+  TError =
+    | InvalidClientVersionResponse
+    | N401Response
+    | N403Response
+    | Error
+    | ClientUpgradeRequiredResponse,
 >(
   projectID: number,
   bucket: string,
@@ -2508,11 +2653,21 @@ export const getStatObjectQueryOptions = <
 export type StatObjectQueryResult = NonNullable<
   Awaited<ReturnType<typeof statObject>>
 >;
-export type StatObjectQueryError = N401Response | N403Response | Error;
+export type StatObjectQueryError =
+  | InvalidClientVersionResponse
+  | N401Response
+  | N403Response
+  | Error
+  | ClientUpgradeRequiredResponse;
 
 export function useStatObject<
   TData = Awaited<ReturnType<typeof statObject>>,
-  TError = N401Response | N403Response | Error,
+  TError =
+    | InvalidClientVersionResponse
+    | N401Response
+    | N403Response
+    | Error
+    | ClientUpgradeRequiredResponse,
 >(
   projectID: number,
   bucket: string,
@@ -2537,7 +2692,12 @@ export function useStatObject<
 };
 export function useStatObject<
   TData = Awaited<ReturnType<typeof statObject>>,
-  TError = N401Response | N403Response | Error,
+  TError =
+    | InvalidClientVersionResponse
+    | N401Response
+    | N403Response
+    | Error
+    | ClientUpgradeRequiredResponse,
 >(
   projectID: number,
   bucket: string,
@@ -2562,7 +2722,12 @@ export function useStatObject<
 };
 export function useStatObject<
   TData = Awaited<ReturnType<typeof statObject>>,
-  TError = N401Response | N403Response | Error,
+  TError =
+    | InvalidClientVersionResponse
+    | N401Response
+    | N403Response
+    | Error
+    | ClientUpgradeRequiredResponse,
 >(
   projectID: number,
   bucket: string,
@@ -2583,7 +2748,12 @@ export function useStatObject<
 
 export function useStatObject<
   TData = Awaited<ReturnType<typeof statObject>>,
-  TError = N401Response | N403Response | Error,
+  TError =
+    | InvalidClientVersionResponse
+    | N401Response
+    | N403Response
+    | Error
+    | ClientUpgradeRequiredResponse,
 >(
   projectID: number,
   bucket: string,
@@ -3082,7 +3252,7 @@ export type createTransferGrantResponse200 = {
 };
 
 export type createTransferGrantResponse400 = {
-  data: Error;
+  data: Error | InvalidClientVersionError;
   status: 400;
 };
 
@@ -3101,6 +3271,11 @@ export type createTransferGrantResponse404 = {
   status: 404;
 };
 
+export type createTransferGrantResponse426 = {
+  data: ClientUpgradeRequiredResponse;
+  status: 426;
+};
+
 export type createTransferGrantResponseSuccess =
   createTransferGrantResponse200 & {
     headers: Headers;
@@ -3110,6 +3285,7 @@ export type createTransferGrantResponseError = (
   | createTransferGrantResponse401
   | createTransferGrantResponse403
   | createTransferGrantResponse404
+  | createTransferGrantResponse426
 ) & {
   headers: Headers;
 };
@@ -3183,7 +3359,12 @@ export const getCreateTransferGrantQueryKey = (
 
 export const getCreateTransferGrantQueryOptions = <
   TData = Awaited<ReturnType<typeof createTransferGrant>>,
-  TError = Error | N401Response | N403Response,
+  TError =
+    | Error
+    | InvalidClientVersionError
+    | N401Response
+    | N403Response
+    | ClientUpgradeRequiredResponse,
 >(
   projectID: number,
   bucket: string,
@@ -3236,11 +3417,21 @@ export const getCreateTransferGrantQueryOptions = <
 export type CreateTransferGrantQueryResult = NonNullable<
   Awaited<ReturnType<typeof createTransferGrant>>
 >;
-export type CreateTransferGrantQueryError = Error | N401Response | N403Response;
+export type CreateTransferGrantQueryError =
+  | Error
+  | InvalidClientVersionError
+  | N401Response
+  | N403Response
+  | ClientUpgradeRequiredResponse;
 
 export function useCreateTransferGrant<
   TData = Awaited<ReturnType<typeof createTransferGrant>>,
-  TError = Error | N401Response | N403Response,
+  TError =
+    | Error
+    | InvalidClientVersionError
+    | N401Response
+    | N403Response
+    | ClientUpgradeRequiredResponse,
 >(
   projectID: number,
   bucket: string,
@@ -3269,7 +3460,12 @@ export function useCreateTransferGrant<
 };
 export function useCreateTransferGrant<
   TData = Awaited<ReturnType<typeof createTransferGrant>>,
-  TError = Error | N401Response | N403Response,
+  TError =
+    | Error
+    | InvalidClientVersionError
+    | N401Response
+    | N403Response
+    | ClientUpgradeRequiredResponse,
 >(
   projectID: number,
   bucket: string,
@@ -3298,7 +3494,12 @@ export function useCreateTransferGrant<
 };
 export function useCreateTransferGrant<
   TData = Awaited<ReturnType<typeof createTransferGrant>>,
-  TError = Error | N401Response | N403Response,
+  TError =
+    | Error
+    | InvalidClientVersionError
+    | N401Response
+    | N403Response
+    | ClientUpgradeRequiredResponse,
 >(
   projectID: number,
   bucket: string,
@@ -3323,7 +3524,12 @@ export function useCreateTransferGrant<
 
 export function useCreateTransferGrant<
   TData = Awaited<ReturnType<typeof createTransferGrant>>,
-  TError = Error | N401Response | N403Response,
+  TError =
+    | Error
+    | InvalidClientVersionError
+    | N401Response
+    | N403Response
+    | ClientUpgradeRequiredResponse,
 >(
   projectID: number,
   bucket: string,
@@ -3362,6 +3568,11 @@ export type commitTransferGrantResponse200 = {
   status: 200;
 };
 
+export type commitTransferGrantResponse400 = {
+  data: InvalidClientVersionResponse;
+  status: 400;
+};
+
 export type commitTransferGrantResponse401 = {
   data: N401Response;
   status: 401;
@@ -3392,17 +3603,24 @@ export type commitTransferGrantResponse413 = {
   status: 413;
 };
 
+export type commitTransferGrantResponse426 = {
+  data: ClientUpgradeRequiredResponse;
+  status: 426;
+};
+
 export type commitTransferGrantResponseSuccess =
   commitTransferGrantResponse200 & {
     headers: Headers;
   };
 export type commitTransferGrantResponseError = (
+  | commitTransferGrantResponse400
   | commitTransferGrantResponse401
   | commitTransferGrantResponse403
   | commitTransferGrantResponse404
   | commitTransferGrantResponse409
   | commitTransferGrantResponse412
   | commitTransferGrantResponse413
+  | commitTransferGrantResponse426
 ) & {
   headers: Headers;
 };
@@ -3444,7 +3662,12 @@ export const getCommitTransferGrantQueryKey = (
 
 export const getCommitTransferGrantQueryOptions = <
   TData = Awaited<ReturnType<typeof commitTransferGrant>>,
-  TError = N401Response | N403Response | Error,
+  TError =
+    | InvalidClientVersionResponse
+    | N401Response
+    | N403Response
+    | Error
+    | ClientUpgradeRequiredResponse,
 >(
   projectID: number,
   grantID: string,
@@ -3489,11 +3712,21 @@ export const getCommitTransferGrantQueryOptions = <
 export type CommitTransferGrantQueryResult = NonNullable<
   Awaited<ReturnType<typeof commitTransferGrant>>
 >;
-export type CommitTransferGrantQueryError = N401Response | N403Response | Error;
+export type CommitTransferGrantQueryError =
+  | InvalidClientVersionResponse
+  | N401Response
+  | N403Response
+  | Error
+  | ClientUpgradeRequiredResponse;
 
 export function useCommitTransferGrant<
   TData = Awaited<ReturnType<typeof commitTransferGrant>>,
-  TError = N401Response | N403Response | Error,
+  TError =
+    | InvalidClientVersionResponse
+    | N401Response
+    | N403Response
+    | Error
+    | ClientUpgradeRequiredResponse,
 >(
   projectID: number,
   grantID: string,
@@ -3521,7 +3754,12 @@ export function useCommitTransferGrant<
 };
 export function useCommitTransferGrant<
   TData = Awaited<ReturnType<typeof commitTransferGrant>>,
-  TError = N401Response | N403Response | Error,
+  TError =
+    | InvalidClientVersionResponse
+    | N401Response
+    | N403Response
+    | Error
+    | ClientUpgradeRequiredResponse,
 >(
   projectID: number,
   grantID: string,
@@ -3549,7 +3787,12 @@ export function useCommitTransferGrant<
 };
 export function useCommitTransferGrant<
   TData = Awaited<ReturnType<typeof commitTransferGrant>>,
-  TError = N401Response | N403Response | Error,
+  TError =
+    | InvalidClientVersionResponse
+    | N401Response
+    | N403Response
+    | Error
+    | ClientUpgradeRequiredResponse,
 >(
   projectID: number,
   grantID: string,
@@ -3573,7 +3816,12 @@ export function useCommitTransferGrant<
 
 export function useCommitTransferGrant<
   TData = Awaited<ReturnType<typeof commitTransferGrant>>,
-  TError = N401Response | N403Response | Error,
+  TError =
+    | InvalidClientVersionResponse
+    | N401Response
+    | N403Response
+    | Error
+    | ClientUpgradeRequiredResponse,
 >(
   projectID: number,
   grantID: string,
@@ -3611,7 +3859,7 @@ export type presignUploadPartResponse200 = {
 };
 
 export type presignUploadPartResponse400 = {
-  data: Error;
+  data: Error | InvalidClientVersionError;
   status: 400;
 };
 
@@ -3640,6 +3888,11 @@ export type presignUploadPartResponse412 = {
   status: 412;
 };
 
+export type presignUploadPartResponse426 = {
+  data: ClientUpgradeRequiredResponse;
+  status: 426;
+};
+
 export type presignUploadPartResponseSuccess = presignUploadPartResponse200 & {
   headers: Headers;
 };
@@ -3650,6 +3903,7 @@ export type presignUploadPartResponseError = (
   | presignUploadPartResponse404
   | presignUploadPartResponse409
   | presignUploadPartResponse412
+  | presignUploadPartResponse426
 ) & {
   headers: Headers;
 };
@@ -3697,7 +3951,11 @@ export const getPresignUploadPartQueryKey = (
 
 export const getPresignUploadPartQueryOptions = <
   TData = Awaited<ReturnType<typeof presignUploadPart>>,
-  TError = Error | N401Response,
+  TError =
+    | Error
+    | InvalidClientVersionError
+    | N401Response
+    | ClientUpgradeRequiredResponse,
 >(
   projectID: number,
   grantID: string,
@@ -3748,11 +4006,19 @@ export const getPresignUploadPartQueryOptions = <
 export type PresignUploadPartQueryResult = NonNullable<
   Awaited<ReturnType<typeof presignUploadPart>>
 >;
-export type PresignUploadPartQueryError = Error | N401Response;
+export type PresignUploadPartQueryError =
+  | Error
+  | InvalidClientVersionError
+  | N401Response
+  | ClientUpgradeRequiredResponse;
 
 export function usePresignUploadPart<
   TData = Awaited<ReturnType<typeof presignUploadPart>>,
-  TError = Error | N401Response,
+  TError =
+    | Error
+    | InvalidClientVersionError
+    | N401Response
+    | ClientUpgradeRequiredResponse,
 >(
   projectID: number,
   grantID: string,
@@ -3781,7 +4047,11 @@ export function usePresignUploadPart<
 };
 export function usePresignUploadPart<
   TData = Awaited<ReturnType<typeof presignUploadPart>>,
-  TError = Error | N401Response,
+  TError =
+    | Error
+    | InvalidClientVersionError
+    | N401Response
+    | ClientUpgradeRequiredResponse,
 >(
   projectID: number,
   grantID: string,
@@ -3810,7 +4080,11 @@ export function usePresignUploadPart<
 };
 export function usePresignUploadPart<
   TData = Awaited<ReturnType<typeof presignUploadPart>>,
-  TError = Error | N401Response,
+  TError =
+    | Error
+    | InvalidClientVersionError
+    | N401Response
+    | ClientUpgradeRequiredResponse,
 >(
   projectID: number,
   grantID: string,
@@ -3835,7 +4109,11 @@ export function usePresignUploadPart<
 
 export function usePresignUploadPart<
   TData = Awaited<ReturnType<typeof presignUploadPart>>,
-  TError = Error | N401Response,
+  TError =
+    | Error
+    | InvalidClientVersionError
+    | N401Response
+    | ClientUpgradeRequiredResponse,
 >(
   projectID: number,
   grantID: string,
@@ -3875,7 +4153,7 @@ export type completeMultipartUploadResponse200 = {
 };
 
 export type completeMultipartUploadResponse400 = {
-  data: Error;
+  data: Error | InvalidClientVersionError;
   status: 400;
 };
 
@@ -3909,6 +4187,11 @@ export type completeMultipartUploadResponse413 = {
   status: 413;
 };
 
+export type completeMultipartUploadResponse426 = {
+  data: ClientUpgradeRequiredResponse;
+  status: 426;
+};
+
 export type completeMultipartUploadResponseSuccess =
   completeMultipartUploadResponse200 & {
     headers: Headers;
@@ -3921,6 +4204,7 @@ export type completeMultipartUploadResponseError = (
   | completeMultipartUploadResponse409
   | completeMultipartUploadResponse412
   | completeMultipartUploadResponse413
+  | completeMultipartUploadResponse426
 ) & {
   headers: Headers;
 };
@@ -3994,7 +4278,11 @@ export const getCompleteMultipartUploadQueryKey = (
 
 export const getCompleteMultipartUploadQueryOptions = <
   TData = Awaited<ReturnType<typeof completeMultipartUpload>>,
-  TError = Error | N401Response,
+  TError =
+    | Error
+    | InvalidClientVersionError
+    | N401Response
+    | ClientUpgradeRequiredResponse,
 >(
   projectID: number,
   grantID: string,
@@ -4047,11 +4335,19 @@ export const getCompleteMultipartUploadQueryOptions = <
 export type CompleteMultipartUploadQueryResult = NonNullable<
   Awaited<ReturnType<typeof completeMultipartUpload>>
 >;
-export type CompleteMultipartUploadQueryError = Error | N401Response;
+export type CompleteMultipartUploadQueryError =
+  | Error
+  | InvalidClientVersionError
+  | N401Response
+  | ClientUpgradeRequiredResponse;
 
 export function useCompleteMultipartUpload<
   TData = Awaited<ReturnType<typeof completeMultipartUpload>>,
-  TError = Error | N401Response,
+  TError =
+    | Error
+    | InvalidClientVersionError
+    | N401Response
+    | ClientUpgradeRequiredResponse,
 >(
   projectID: number,
   grantID: string,
@@ -4080,7 +4376,11 @@ export function useCompleteMultipartUpload<
 };
 export function useCompleteMultipartUpload<
   TData = Awaited<ReturnType<typeof completeMultipartUpload>>,
-  TError = Error | N401Response,
+  TError =
+    | Error
+    | InvalidClientVersionError
+    | N401Response
+    | ClientUpgradeRequiredResponse,
 >(
   projectID: number,
   grantID: string,
@@ -4109,7 +4409,11 @@ export function useCompleteMultipartUpload<
 };
 export function useCompleteMultipartUpload<
   TData = Awaited<ReturnType<typeof completeMultipartUpload>>,
-  TError = Error | N401Response,
+  TError =
+    | Error
+    | InvalidClientVersionError
+    | N401Response
+    | ClientUpgradeRequiredResponse,
 >(
   projectID: number,
   grantID: string,
@@ -4134,7 +4438,11 @@ export function useCompleteMultipartUpload<
 
 export function useCompleteMultipartUpload<
   TData = Awaited<ReturnType<typeof completeMultipartUpload>>,
-  TError = Error | N401Response,
+  TError =
+    | Error
+    | InvalidClientVersionError
+    | N401Response
+    | ClientUpgradeRequiredResponse,
 >(
   projectID: number,
   grantID: string,
@@ -4174,7 +4482,7 @@ export type abortMultipartUploadResponse204 = {
 };
 
 export type abortMultipartUploadResponse400 = {
-  data: Error;
+  data: Error | InvalidClientVersionError;
   status: 400;
 };
 
@@ -4198,6 +4506,11 @@ export type abortMultipartUploadResponse409 = {
   status: 409;
 };
 
+export type abortMultipartUploadResponse426 = {
+  data: ClientUpgradeRequiredResponse;
+  status: 426;
+};
+
 export type abortMultipartUploadResponseSuccess =
   abortMultipartUploadResponse204 & {
     headers: Headers;
@@ -4208,6 +4521,7 @@ export type abortMultipartUploadResponseError = (
   | abortMultipartUploadResponse403
   | abortMultipartUploadResponse404
   | abortMultipartUploadResponse409
+  | abortMultipartUploadResponse426
 ) & {
   headers: Headers;
 };
@@ -4252,7 +4566,11 @@ export const getAbortMultipartUploadQueryKey = (
 
 export const getAbortMultipartUploadQueryOptions = <
   TData = Awaited<ReturnType<typeof abortMultipartUpload>>,
-  TError = Error | N401Response,
+  TError =
+    | Error
+    | InvalidClientVersionError
+    | N401Response
+    | ClientUpgradeRequiredResponse,
 >(
   projectID: number,
   grantID: string,
@@ -4297,11 +4615,19 @@ export const getAbortMultipartUploadQueryOptions = <
 export type AbortMultipartUploadQueryResult = NonNullable<
   Awaited<ReturnType<typeof abortMultipartUpload>>
 >;
-export type AbortMultipartUploadQueryError = Error | N401Response;
+export type AbortMultipartUploadQueryError =
+  | Error
+  | InvalidClientVersionError
+  | N401Response
+  | ClientUpgradeRequiredResponse;
 
 export function useAbortMultipartUpload<
   TData = Awaited<ReturnType<typeof abortMultipartUpload>>,
-  TError = Error | N401Response,
+  TError =
+    | Error
+    | InvalidClientVersionError
+    | N401Response
+    | ClientUpgradeRequiredResponse,
 >(
   projectID: number,
   grantID: string,
@@ -4329,7 +4655,11 @@ export function useAbortMultipartUpload<
 };
 export function useAbortMultipartUpload<
   TData = Awaited<ReturnType<typeof abortMultipartUpload>>,
-  TError = Error | N401Response,
+  TError =
+    | Error
+    | InvalidClientVersionError
+    | N401Response
+    | ClientUpgradeRequiredResponse,
 >(
   projectID: number,
   grantID: string,
@@ -4357,7 +4687,11 @@ export function useAbortMultipartUpload<
 };
 export function useAbortMultipartUpload<
   TData = Awaited<ReturnType<typeof abortMultipartUpload>>,
-  TError = Error | N401Response,
+  TError =
+    | Error
+    | InvalidClientVersionError
+    | N401Response
+    | ClientUpgradeRequiredResponse,
 >(
   projectID: number,
   grantID: string,
@@ -4381,7 +4715,11 @@ export function useAbortMultipartUpload<
 
 export function useAbortMultipartUpload<
   TData = Awaited<ReturnType<typeof abortMultipartUpload>>,
-  TError = Error | N401Response,
+  TError =
+    | Error
+    | InvalidClientVersionError
+    | N401Response
+    | ClientUpgradeRequiredResponse,
 >(
   projectID: number,
   grantID: string,

@@ -69,6 +69,7 @@ import { EvaluationRequestPublish } from './EvaluationRequestPublish';
 import { HeartbeatScheduleSection } from './meta/HeartbeatScheduleSection';
 import { MemorySettingsSection } from './meta/MemorySettingsSection';
 import type { MetaSectionProps } from './meta/metaControls';
+import { MetaSectionSlot } from './meta/MetaSectionSlot';
 import { WorkforceControlsSection } from './meta/WorkforceControlsSection';
 
 const EDITOR_TABS = {
@@ -106,7 +107,11 @@ function MetaTabBody({
   if (!active) return null;
   return (
     <>
-      {metaControls !== undefined && <Section {...metaControls} />}
+      {metaControls !== undefined && (
+        <MetaSectionSlot>
+          <Section {...metaControls} />
+        </MetaSectionSlot>
+      )}
       {panel}
     </>
   );

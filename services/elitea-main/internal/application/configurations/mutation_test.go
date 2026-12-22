@@ -234,6 +234,39 @@ func TestCurrentMutationUpdatePreservesPresenceAndFullyReplacesData(t *testing.T
 	}
 }
 
+func TestCurrentMutationKeepsASavedValueWithItsAddress(t *testing.T) {
+	const saved = "{{secret.0123456789abcdef0123456789abcdef}}"
+	author := int32(13)
+	for name, test := range map[string]struct {
+		address string
+		refused bool
+	}{"same address": {"https://one.example", false}, "new address": {"https://two.example", true}} {
+		repository := &currentMutationRepositoryStub{store: &currentMutationStoreStub{existing: CurrentConfiguration{
+			ID: 9, UUID: "123e4567-e89b-42d3-a456-426614174000", ProjectID: 7, EliteaTitle: "one", Type: "github",
+			Section: "ai_credentials", Data: map[string]any{"base_url": "https://one.example", "access_token": saved},
+			Meta: map[string]any{}, Source: CurrentConfigurationSourceUser, AuthorID: &author,
+		}}}
+		_, err := currentMutationTestService(t, repository, nil).Update(context.Background(), CurrentConfigurationUpdateRequest{
+			ProjectID: 7, ConfigurationID: 9, AuthorID: 13, DataSet: true,
+			Data: map[string]any{"base_url": test.address, "access_token": saved},
+		})
+		var refusal *CurrentConfigurationMutationError
+		refused := errors.As(err, &refusal) && refusal.Code == CurrentConfigurationMutationReentryRequired && refusal.Field == "data.access_token"
+		if refused != test.refused || !test.refused && err != nil {
+			t.Errorf("%s: err = %v", name, err)
+		}
+	}
+	_, err := currentMutationTestService(t, &currentMutationRepositoryStub{store: &currentMutationStoreStub{}}, &currentMutationCapturingNormalizer{}).Create(
+		context.Background(), CurrentConfigurationCreateRequest{
+			ProjectID: 7, AuthorID: 13, EliteaTitle: "copy", Type: "github",
+			Data: map[string]any{"base_url": "https://two.example", "access_token": saved},
+		})
+	var refusal *CurrentConfigurationMutationError
+	if !errors.As(err, &refusal) || refusal.Code != CurrentConfigurationMutationReentryRequired {
+		t.Errorf("create: err = %v", err)
+	}
+}
+
 func TestCurrentMutationUpdateInjectsAndLocksServicePromptKey(t *testing.T) {
 	existing := currentMutationServicePromptRow()
 	repository := &currentMutationRepositoryStub{store: &currentMutationStoreStub{existing: existing}}

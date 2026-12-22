@@ -52,7 +52,7 @@ To add a participant, select **+** in the input toolbar and browse by category, 
 
 An MCP in the **Participants** panel that this browser is not connected to says "The *name* mcp server is disconnected. Reconnect it to use." with a **Log in** link; once connected, hover its row for **Log out**.
 
-Toolkits and MCPs you add to a conversation are also given to its agents and pipelines: an agent can call their tools on top of its own, and you can still run a tool directly with `/`. A toolkit the agent already has is not added twice. If a toolkit in the conversation was deleted, the agent's turn stops with a message that names the problem; remove that toolkit from the conversation to continue. If only a toolkit's credential was deleted, the turn runs without that toolkit and the **Some tools were not available in this reply** notice names it; its row in the **Participants** panel shows the missing credential and a **Check the toolkit** link. The mobile app shows the same notice under the answer, and the toolkit's row in its **Participants** sheet says why: the reason the newest answer gave, or that the credential is not found. See [How to use credentials](/how-tos/credentials-toolkits/how-to-use-credentials).
+Toolkits and MCPs you add to a conversation are also given to its agents and pipelines: an agent can call their tools on top of its own, and you can still run a tool directly with `/`. A toolkit the agent already has is not added twice. If a toolkit in the conversation was deleted, the agent's turn stops with a message that names the problem; remove that toolkit from the conversation to continue. If only a toolkit's credential was deleted, the turn runs without that toolkit and the **Some tools were not available in this reply** notice names it; its row in the **Participants** panel shows the missing credential and a **Check the toolkit** link. The mobile app shows the same notice under the answer, and the toolkit's row in its **Participants** sheet says why: the reason the newest answer gave, or that the credential is not found. See [How to use credentials](/how-tos/credentials-toolkits/how-to-use-credentials). If one of them is deleted later, the agent does not answer: the message names the toolkit. Remove it from the conversation and send the message again.
 
 When a conversation holds several agents or pipelines, a message goes to the one you selected. If you selected none, it goes to the agent you last addressed in this conversation. If you have not addressed any agent yet, Elitea does not send the message: it asks you to pick the agent the message is for. It never sends the message to the plain model behind your agents' backs.
 
@@ -61,6 +61,20 @@ Each agent in the conversation keeps its own view of it. An agent sees what othe
 An agent also sees what was written since it last answered. If another agent or person writes between two of its turns, the next turn shows those messages to it, once each, in the order they were written.
 
 ### Who answers, and agents talking to each other
+
+One participant answers a message. The first line of this table that fits decides which one:
+
+| Your message or the conversation | Who answers |
+| --- | --- |
+| You address agents in the message | Each addressed agent, one after another |
+| You picked an agent, or switched to the model, in this conversation | The agent or the model you picked |
+| The conversation has a lead | The lead |
+| It holds one agent | That agent |
+| It holds several agents and you addressed one before | The agent you last addressed |
+| It holds several agents and you addressed none | Nobody yet: you are asked to pick one |
+| It holds no agent | The model: as the **Orchestrator** when that is on, as the plain model when it is off |
+
+The **Orchestrator** is a mode of the model, not of an agent. Its button shows next to the model only while the model answers. When you add an agent, that agent answers from then on, so a message such as "call the Reviewer agent" goes to the Reviewer itself. To have the Orchestrator answer and start agents for you, switch back to the model with **Switch to model** first. Pinned skills apply to whoever answers. The percentage beside an agent in the **Participants** panel is the part of its context window the conversation uses, not its progress.
 
 A conversation with several agents has a **floor** that decides who answers a message:
 
@@ -250,6 +264,6 @@ The **Skills** section of the conversation panel lists the skills pinned to the 
 
 ### Let the model use project skills
 
-The **Skills** section also has **Let the model use project skills**, on by default. With it on, the model can find a project skill itself: it lists the skills with their descriptions and loads the text of one it needs, so a skill helps even when nobody pinned or picked it. The model is told that project skills are there to look through, and it searches them in its own words, so a request such as "write a poem about the sea" finds a skill whose description is about poems on the sea. This works on a chat with a model, on the Orchestrator, and on an agent whose version has **Use project skills** on (see [Skills](/menus/skills#let-the-model-find-project-skills)). Turn it off and every later message here uses the pinned and picked skills only, whichever agent or model answers.
+The **Skills** section also has **Let the model use project skills**, on by default. With it on, the model can find a project skill itself: it lists the skills with their descriptions and loads the text of one it needs, so a skill helps even when nobody pinned or picked it. The model is told that project skills are there to look through, and it searches them in its own words, so a request such as "write a poem about the sea" finds a skill whose description is about poems on the sea. Naming a skill in the message, without `~`, asks for it too. This works on a chat with a model, on the Orchestrator, and on an agent whose version has **Use project skills** on (see [Skills](/menus/skills#let-the-model-find-project-skills)). Turn it off and every later message here uses the pinned and picked skills only, whichever agent or model answers.
 
-The model sees only skills that the person the message runs for can read, never the agent owner's other skills. It never loads a skill marked to be invoked by a person only, or a skill from another project that your project has not trusted: only a person brings an untrusted skill into a chat. A message uses at most five skills and 64 KiB of skill text in all, pinned, picked and loaded together; when the model asks for more, it is told the limit and the answer goes on. In the run's steps, a skill the model loaded reads **Skill used by the model**, with the version it read in the run record. Changing the setting is recorded in the audit log.
+The model sees only skills that the person the message runs for can read, never the agent owner's other skills. It never loads a skill marked to be invoked by a person only, or a skill from another project that your project has not trusted: only a person brings an untrusted skill into a chat. A message uses at most five skills and 64 KiB of skill text in all, pinned, picked and loaded together; when the model asks for more, it is told the limit and the answer goes on. In the run's steps, a skill the model loaded reads **Skill used by the model**, with the version it read in the run record. When the model asks for a skill that is not there, the step reads **Skill not found** and **Skipped**, and the answer goes on; the same holds for a project without project context (**Not configured**). **Failed** is kept for a call that really failed. Changing the setting is recorded in the audit log.

@@ -8,6 +8,8 @@
  *  - Usage (R3.5a, issue 2535): `/models/usage` and the gateway's Status,
  *    `/models/status`, which decision 6 gives no item of its own;
  *  - "Budgets and alerts" (R3.5a): `/budgets` and `/budgets/alerts`;
+ *  - Providers and models (issue 4199): the LLM providers and the platform
+ *    keys of the web search providers;
  *  - Credentials (issue 4200): the inventory and the permission trimming;
  *  - Audit (issue 4200): the audit trail and the access history;
  *  - Agent registry (issue 4133): the registry and the governed agent
@@ -53,6 +55,18 @@ const ITEM_TAB_STRIPS: readonly ItemTabStrip[] = [
     tabs: [
       { path: '/schedules', key: 'schedules', label: () => t('pages.admin.schedulesTasks.tab.schedules', 'Schedules') },
       { path: '/tasks', key: 'tasks', label: () => t('pages.admin.nav.tasks', 'Tasks') },
+    ],
+  },
+  {
+    id: 'providers-models',
+    label: () => t('pages.admin.console.item.providers-models', 'Providers and models'),
+    tabs: [
+      { path: '/models/providers', key: 'llm', label: () => t('pages.admin.providersModels.tab.llm', 'LLM providers and models') },
+      {
+        path: '/models/web-providers',
+        key: 'web',
+        label: () => t('pages.admin.providersModels.tab.web', 'Search and web providers'),
+      },
     ],
   },
   {

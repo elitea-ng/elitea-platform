@@ -36,12 +36,6 @@
       "rules": { "elitea/no-raw-color": "off" }
     },
     {
-      // Wave-2 C4: internal MUI selectors (.MuiChip-label, .MuiDialog-paper)
-      // predating R-T6 — same rationale as .oxlintrc.json override.
-      "files": ["**/features/chat-messages/**"],
-      "rules": { "elitea/no-mui-internal-selector": "off" }
-    },
-    {
       // `support-assistant/vendor/**` is the PORTED SOURCE of
       // `@eliteaai/elitea-assistant`, brought in because the published package
       // streams over socket.io and this platform serves SSE.
@@ -63,10 +57,7 @@
       // These units predate the R-T1 fence and contain raw colour literals.
       "files": [
         "**/features/interactive-tours/**",
-        "**/features/onboarding/**",
-        "**/pages/onboarding/**",
-        "**/pages/mode-switch/**",
-        "**/entities/application/model/useCardLike.ts"
+        "**/features/onboarding/**"
       ],
       "rules": { "elitea/no-raw-color": "off" }
     }

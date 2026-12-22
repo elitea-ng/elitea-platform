@@ -5,7 +5,7 @@ info:
   # The client contract (ADR-0025 decision 6): the major/minor version of the
   # `client`-tagged subset. internal/api/clientcontract pins it to the lock
   # file of the same major and to what discovery serves.
-  x-elitea-client-contract: "1.143"
+  x-elitea-client-contract: "1.144"
   description: |
     External REST API for the Elitea Platform (elitea-main Go service).
     Wire-compatible with the Elitea Python SDK and with the clients built for
@@ -1960,14 +1960,14 @@ components:
           example: 96
           description: >
             The part of prompt_tokens the provider read from its cache. A
-            subset, not an addition. Client contract 1.143.
+            subset, not an addition. Client contract 1.144.
         cache_write_tokens:
           type: integer
           format: int64
           example: 32
           description: >
             The part of prompt_tokens the provider wrote to its cache. A
-            subset, not an addition. Client contract 1.143.
+            subset, not an addition. Client contract 1.144.
         total_tokens:
           type: integer
           format: int64
@@ -2039,14 +2039,14 @@ components:
           example: 96
           description: >
             The part of prompt_tokens the provider read from its cache. A
-            subset, not an addition. Client contract 1.143.
+            subset, not an addition. Client contract 1.144.
         cache_write_tokens:
           type: integer
           format: int64
           example: 32
           description: >
             The part of prompt_tokens the provider wrote to its cache. A
-            subset, not an addition. Client contract 1.143.
+            subset, not an addition. Client contract 1.144.
         total_tokens:
           type: integer
           format: int64
@@ -2087,7 +2087,7 @@ components:
         settlement: { $ref: '#/components/schemas/AnalyticsEvaluationSettlement' }
       description: >
         One (provider, model) inside a run. `settlement` is the billed cost of
-        the row and only an evaluation run has it (client contract 1.143).
+        the row and only an evaluation run has it (client contract 1.144).
         Both names are empty on the row of an evaluation run's calls that
         resolved no model.
 
@@ -2124,14 +2124,14 @@ components:
           example: 96
           description: >
             The part of prompt_tokens the provider read from its cache. A
-            subset, not an addition. Client contract 1.143.
+            subset, not an addition. Client contract 1.144.
         cache_write_tokens:
           type: integer
           format: int64
           example: 32
           description: >
             The part of prompt_tokens the provider wrote to its cache. A
-            subset, not an addition. Client contract 1.143.
+            subset, not an addition. Client contract 1.144.
         total_tokens:
           type: integer
           format: int64
@@ -2213,14 +2213,14 @@ components:
           example: 96
           description: >
             The part of prompt_tokens the provider read from its cache. A
-            subset, not an addition. Client contract 1.143.
+            subset, not an addition. Client contract 1.144.
         cache_write_tokens:
           type: integer
           format: int64
           example: 32
           description: >
             The part of prompt_tokens the provider wrote to its cache. A
-            subset, not an addition. Client contract 1.143.
+            subset, not an addition. Client contract 1.144.
         total_tokens:
           type: integer
           format: int64
@@ -2347,7 +2347,7 @@ components:
         The billed cost of one scope of an evaluation run (issue 4142), read
         from the usage ledger and computed on every read. Metered tool
         operations are not part of it. Source
-        internal/domain/analytics/eval_settlement.go. Client contract 1.142.
+        internal/domain/analytics/eval_settlement.go. Client contract 1.143.
 
     AnalyticsEvaluationAgent:
       type: object
@@ -2375,7 +2375,7 @@ components:
           description: Present only when the `agent_settlement` of the case is settled.
       description: >
         One agent's part of a case's agent usage (issue 4163). Client contract
-        1.142.
+        1.143.
 
     AnalyticsEvaluationCase:
       type: object
@@ -2392,7 +2392,7 @@ components:
           description: >
             `agent` split by the agent that made each call; the rows add up to
             it. Absent when the run's steps do not name their agent (a worker
-            from before client contract 1.142, or a run of one model call per
+            from before client contract 1.143, or a run of one model call per
             case).
       description: One case of an evaluation run, the agent turn and the judge calls apart.
 
@@ -2441,7 +2441,7 @@ components:
           description: >
             Every call of the run by the person it was made for, so the rows
             add up to `totals`. `user_id` is empty on the row of the calls that
-            name no person. Client contract 1.143.
+            name no person. Client contract 1.144.
         by_error_code:
           type: array
           items: { $ref: '#/components/schemas/AnalyticsErrorCodeCount' }
@@ -2453,11 +2453,11 @@ components:
             The tool calls of the case runs, from their recorded steps. Absent
             when there was none: read `step_coverage` first. It does not come
             from the request log, so it can be present when `available` is
-            false. Client contract 1.143.
+            false. Client contract 1.144.
         health:
           type: array
           items: { $ref: '#/components/schemas/AnalyticsEvaluationEvent' }
-          description: One row per kind of work the run did. Client contract 1.143.
+          description: One row per kind of work the run did. Client contract 1.144.
       description: >
         One evaluation run's analytics. `agent` and `judge` read the same row
         set as `totals` (inference routes, inside the run's lifetime), so they
@@ -2481,7 +2481,7 @@ components:
         recorded runs than case runs means steps that were not recorded or whose
         retention time is over, not runs without tools. The object is absent for
         a run that answered its cases without the agent runtime. Client contract
-        1.143.
+        1.144.
 
     AnalyticsEvaluationTool:
       type: object
@@ -2497,7 +2497,7 @@ components:
           description: The number of people the calls were made for.
         errors: { type: integer, format: int64 }
         avg_duration_ms: { type: number }
-      description: One tool of an evaluation run. Client contract 1.143.
+      description: One tool of an evaluation run. Client contract 1.144.
 
     AnalyticsEvaluationEvent:
       type: object
@@ -2515,7 +2515,7 @@ components:
           type: number
           description: A percentage with one decimal.
         avg_duration_ms: { type: number }
-      description: One kind of work of an evaluation run. Client contract 1.143.
+      description: One kind of work of an evaluation run. Client contract 1.144.
     AnalyticsEstimateEvaluation:
       type: object
       required: [evaluation_dimension_available]
@@ -22593,6 +22593,17 @@ components:
         name:
           type: string
           description: BOTH. The model name a caller selects.
+        gateway_model_id:
+          type: string
+          example: Claude Haiku 5.5
+          description: >
+            `reviewed` only, and section=llm only (client contract 1.142, issue
+            4291). The `id` that `GET /llm/v1/models` lists for this model: the
+            configuration's `elitea_title`, or `name` when the title is empty.
+            It is exact text: letter case and spaces are kept. Absent when the
+            gateway serves another model, or none, for that id, for example
+            when the project's own model has the same id. Join the two lists on this field,
+            not on `name`: two models can have the same `name`.
         display_name:
           type: string
           nullable: true
@@ -30345,7 +30356,7 @@ components:
           nullable: true
           description: >
             Whether a case's stored evidence keeps the tool outputs of its
-            steps and, since client contract 1.142, their masked inputs. Absent
+            steps and, since client contract 1.143, their masked inputs. Absent
             or null reads as true.
 
     EvalRun:
@@ -30373,7 +30384,7 @@ components:
             from these rather than silently re-labelling them. `runtime_plane`
             runs each case as a real agent run on the worker; its results carry
             the run's steps in `evidence.trajectory`. Since client contract
-            1.142 a step there can name its agent (`agent_depth`, `agent`) and
+            1.143 a step there can name its agent (`agent_depth`, `agent`) and
             the step that started it (`parent_seq`), and a tool step can hold
             its masked arguments (`input`), under the same setting and the same
             permission as its `output`. `evidence.final_answer_ms` is the
@@ -30469,7 +30480,7 @@ components:
         it on every read, from the frozen snapshot and the stored results. The
         list and the single read carry it; the answer to a start or a cancel
         does not. Source internal/api/v2/evaluation/summary.go. Client contract
-        1.143.
+        1.144.
     EvalRunList:
       type: object
       properties:
@@ -30606,7 +30617,7 @@ components:
           nullable: true
           description: >
             Whether a case's stored evidence keeps the tool outputs of its
-            steps and, since client contract 1.142, their masked inputs. Absent
+            steps and, since client contract 1.143, their masked inputs. Absent
             or null reads as true.
         created_at: { type: string }
         updated_at: { type: string }
@@ -30745,7 +30756,7 @@ components:
           nullable: true
           description: >
             Whether a case's stored evidence keeps the tool outputs of its
-            steps and, since client contract 1.142, their masked inputs. Absent
+            steps and, since client contract 1.143, their masked inputs. Absent
             or null reads as true.
       required: [name]
       additionalProperties: false
@@ -32613,7 +32624,9 @@ paths:
         guarded egress client, and answers only public metadata. The request
         body is not read. An unknown toolkit, another project's and one the
         caller cannot see answer the same 404.
-      tags: [toolkits]
+      tags: [toolkits, client]
+      parameters:
+        - $ref: '#/components/parameters/XClientVersion'
       responses:
         '200':
           description: Credential-free challenge. Cache-Control is no-store.
@@ -32621,8 +32634,17 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/McpAuthorizationChallenge'
+        '400':
+          description: The request is not valid, or the client version does not parse.
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: '#/components/schemas/McpOAuthError'
+                  - $ref: '#/components/schemas/InvalidClientVersionError'
         '401': { $ref: '#/components/responses/401' }
         '403': { $ref: '#/components/responses/403' }
+        '426': { $ref: '#/components/responses/ClientUpgradeRequired' }
         default:
           description: |
             Typed refusal (`invalid_toolkit_id`, `toolkit_not_found`,
@@ -43543,8 +43565,9 @@ paths:
         history of trust decisions, revokes included. Needs the permission that reads
         a skill; a skill the caller cannot read answers 404. NOTE(W2):
         internal/api/v2/skilltrust/handler.go:83 (`Get`).
-      tags:
-        - skills
+      tags: [skills, client]
+      parameters:
+        - $ref: '#/components/parameters/XClientVersion'
       responses:
         "200":
           description: The skill's trust state.
@@ -43560,6 +43583,7 @@ paths:
           $ref: "#/components/responses/403"
         "404":
           $ref: "#/components/responses/404"
+        '426': { $ref: '#/components/responses/ClientUpgradeRequired' }
         "500":
           $ref: "#/components/responses/500"
     post:
@@ -49144,7 +49168,9 @@ paths:
         The runs a conversation started, newest first (at most 1000), each
         with its step count and the chat response message it produced.
         Requires `runs.evidence.read`.
-      tags: [applications]
+      tags: [applications, client]
+      parameters:
+        - $ref: '#/components/parameters/XClientVersion'
       responses:
         '200':
           description: The conversation's runs
@@ -49154,6 +49180,7 @@ paths:
         '400': { $ref: '#/components/responses/400' }
         '401': { $ref: '#/components/responses/401' }
         '403': { $ref: '#/components/responses/403' }
+        '426': { $ref: '#/components/responses/ClientUpgradeRequired' }
         '500': { $ref: '#/components/responses/500' }
 
   /elitea_core/guardrail_notices/prompt_lib/{project_id}/{run_id}:
@@ -51536,7 +51563,9 @@ paths:
         membership are rechecked inside the read transaction, so a stale
         permission snapshot cannot disclose another user's cards; a response
         that is not the caller's, or does not exist, answers 404.
-      tags: [chat]
+      tags: [chat, client]
+      parameters:
+        - $ref: '#/components/parameters/XClientVersion'
       responses:
         '200':
           description: The open interrupts.
@@ -51544,6 +51573,7 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ExecutionInterruptList'
+        '400': { $ref: '#/components/responses/InvalidClientVersion' }
         '401': { $ref: '#/components/responses/401' }
         '403': { $ref: '#/components/responses/403' }
         '404':
@@ -51554,6 +51584,7 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ExecutionInterruptError'
+        '426': { $ref: '#/components/responses/ClientUpgradeRequired' }
 
   /elitea_core/task/prompt_lib/{project_id}/{response_message_id}/interrupts/{interrupt_key}/decision:
     parameters:
@@ -51587,7 +51618,9 @@ paths:
 
         Permission `models.chat.messages.create`. Ownership and project
         membership are rechecked inside the write transaction.
-      tags: [chat]
+      tags: [chat, client]
+      parameters:
+        - $ref: '#/components/parameters/XClientVersion'
       requestBody:
         required: true
         content:
@@ -51606,7 +51639,9 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/ExecutionInterruptError'
+                oneOf:
+                  - $ref: '#/components/schemas/ExecutionInterruptError'
+                  - $ref: '#/components/schemas/InvalidClientVersionError'
         '401': { $ref: '#/components/responses/401' }
         '403': { $ref: '#/components/responses/403' }
         '404':
@@ -51623,6 +51658,7 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ExecutionInterruptError'
+        '426': { $ref: '#/components/responses/ClientUpgradeRequired' }
 
   /elitea_core/task/prompt_lib/{project_id}/{response_message_id}/external-waits:
     parameters:
@@ -51665,7 +51701,9 @@ paths:
         Permission `models.applications.task.get`. The caller must be a user
         participant of the conversation, rechecked inside the read
         transaction.
-      tags: [chat]
+      tags: [chat, client]
+      parameters:
+        - $ref: '#/components/parameters/XClientVersion'
       responses:
         '200':
           description: The open waits.
@@ -51678,7 +51716,9 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/ExternalWaitError'
+                oneOf:
+                  - $ref: '#/components/schemas/ExternalWaitError'
+                  - $ref: '#/components/schemas/InvalidClientVersionError'
         '401': { $ref: '#/components/responses/401' }
         '403': { $ref: '#/components/responses/403' }
         '404':
@@ -51687,6 +51727,7 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ExternalWaitError'
+        '426': { $ref: '#/components/responses/ClientUpgradeRequired' }
 
   /elitea_core/task/prompt_lib/{project_id}/{response_message_id}/external-waits/{wait_id}/check:
     parameters:
@@ -51720,7 +51761,9 @@ paths:
         inside the minute is 429 `external_wait_check_too_soon` with
         `Retry-After` in seconds. The call takes no body and no query.
         AUDIT: `run.external_wait.check_requested` with the person.
-      tags: [chat]
+      tags: [chat, client]
+      parameters:
+        - $ref: '#/components/parameters/XClientVersion'
       responses:
         '200':
           description: Checked.
@@ -51733,7 +51776,9 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/ExternalWaitError'
+                oneOf:
+                  - $ref: '#/components/schemas/ExternalWaitError'
+                  - $ref: '#/components/schemas/InvalidClientVersionError'
         '401': { $ref: '#/components/responses/401' }
         '403': { $ref: '#/components/responses/403' }
         '404':
@@ -51748,6 +51793,7 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ExternalWaitError'
+        '426': { $ref: '#/components/responses/ClientUpgradeRequired' }
         '429':
           description: '`external_wait_check_too_soon`: checked less than a minute ago.'
           headers:
@@ -51792,7 +51838,9 @@ paths:
         suspension ends the wait instead (409). The run's per-run caps, spend
         and deadline carry over, and the resume does NOT count against the
         task's `max_continuations`. The call takes no body and no query.
-      tags: [chat]
+      tags: [chat, client]
+      parameters:
+        - $ref: '#/components/parameters/XClientVersion'
       responses:
         '200':
           description: Decided, or the same call replayed.
@@ -51805,7 +51853,9 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/ExternalWaitError'
+                oneOf:
+                  - $ref: '#/components/schemas/ExternalWaitError'
+                  - $ref: '#/components/schemas/InvalidClientVersionError'
         '401': { $ref: '#/components/responses/401' }
         '403': { $ref: '#/components/responses/403' }
         '404':
@@ -51820,6 +51870,7 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ExternalWaitError'
+        '426': { $ref: '#/components/responses/ClientUpgradeRequired' }
 
   /elitea_core/task/prompt_lib/{project_id}/{response_message_id}/steering:
     parameters:
@@ -59711,7 +59762,9 @@ paths:
     get:
       operationId: listBuckets
       summary: List every non-deleted bucket in a project
-      tags: [artifacts]
+      tags: [artifacts, client]
+      parameters:
+        - $ref: '#/components/parameters/XClientVersion'
       responses:
         '200':
           description: Bucket listing
@@ -59733,8 +59786,10 @@ paths:
                     object_count: 1
                     created_at: "2026-07-20T00:00:00Z"
                     updated_at: "2026-07-20T00:00:00Z"
+        '400': { $ref: '#/components/responses/InvalidClientVersion' }
         '401': { $ref: '#/components/responses/401' }
         '403': { $ref: '#/components/responses/403' }
+        '426': { $ref: '#/components/responses/ClientUpgradeRequired' }
 
     post:
       operationId: createBucket
@@ -59872,8 +59927,9 @@ paths:
     get:
       operationId: listObjects
       summary: List objects in a bucket
-      tags: [artifacts]
+      tags: [artifacts, client]
       parameters:
+        - $ref: '#/components/parameters/XClientVersion'
         - name: prefix
           in: query
           schema: { type: string }
@@ -59931,6 +59987,7 @@ paths:
                     media_type: "text/markdown; charset=utf-8"
                     etag: "04b2c3d4e5f60718293a4b5c6d7e8f9"
                     modified_at: "2026-01-01T00:00:00Z"
+        '400': { $ref: '#/components/responses/InvalidClientVersion' }
         '401': { $ref: '#/components/responses/401' }
         '403': { $ref: '#/components/responses/403' }
         '404':
@@ -59938,6 +59995,7 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
+        '426': { $ref: '#/components/responses/ClientUpgradeRequired' }
 
     post:
       operationId: uploadObject
@@ -60123,8 +60181,9 @@ paths:
     get:
       operationId: downloadObject
       summary: Download an object, with optional byte-range support
-      tags: [artifacts]
+      tags: [artifacts, client]
       parameters:
+        - $ref: '#/components/parameters/XClientVersion'
         - name: Range
           in: header
           schema: { type: string }
@@ -60139,6 +60198,7 @@ paths:
           content:
             application/octet-stream:
               schema: { type: string, format: binary }
+        '400': { $ref: '#/components/responses/InvalidClientVersion' }
         '401': { $ref: '#/components/responses/401' }
         '403': { $ref: '#/components/responses/403' }
         '404':
@@ -60146,14 +60206,18 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
+        '426': { $ref: '#/components/responses/ClientUpgradeRequired' }
 
     head:
       operationId: statObject
       summary: Fetch object metadata as headers only, no body
-      tags: [artifacts]
+      tags: [artifacts, client]
+      parameters:
+        - $ref: '#/components/parameters/XClientVersion'
       responses:
         '200':
           description: Metadata headers (Content-Length, Content-Type, ETag, Last-Modified)
+        '400': { $ref: '#/components/responses/InvalidClientVersion' }
         '401': { $ref: '#/components/responses/401' }
         '403': { $ref: '#/components/responses/403' }
         '404':
@@ -60161,6 +60225,7 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
+        '426': { $ref: '#/components/responses/ClientUpgradeRequired' }
 
     delete:
       operationId: deleteObject
@@ -60241,7 +60306,9 @@ paths:
       description: >
         S15. Falls back to the streaming facade URL, not an error, when
         Capabilities().Presign is false for the configured backend.
-      tags: [artifacts]
+      tags: [artifacts, client]
+      parameters:
+        - $ref: '#/components/parameters/XClientVersion'
       requestBody:
         required: true
         content:
@@ -60259,7 +60326,10 @@ paths:
           description: Invalid request
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/Error' }
+              schema:
+                oneOf:
+                  - $ref: '#/components/schemas/Error'
+                  - $ref: '#/components/schemas/InvalidClientVersionError'
         '401': { $ref: '#/components/responses/401' }
         '403': { $ref: '#/components/responses/403' }
         '404':
@@ -60267,6 +60337,7 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
+        '426': { $ref: '#/components/responses/ClientUpgradeRequired' }
 
   /artifacts/grants/{projectID}/{grantID}:commit:
     parameters:
@@ -60289,7 +60360,9 @@ paths:
         deletes the uploaded object and returns 409; an object that exceeds
         the grant's max_bytes, or a commit that would push the project past
         its storage quota, deletes the uploaded object and returns 413.
-      tags: [artifacts]
+      tags: [artifacts, client]
+      parameters:
+        - $ref: '#/components/parameters/XClientVersion'
       responses:
         '200':
           description: Committed — the object is now listable
@@ -60297,6 +60370,7 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/UploadObjectResponse'
+        '400': { $ref: '#/components/responses/InvalidClientVersion' }
         '401': { $ref: '#/components/responses/401' }
         '403': { $ref: '#/components/responses/403' }
         '404':
@@ -60321,6 +60395,7 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
+        '426': { $ref: '#/components/responses/ClientUpgradeRequired' }
 
   /artifacts/grants/{projectID}/{grantID}/parts/{partNumber}:
     parameters:
@@ -60345,7 +60420,9 @@ paths:
         multipart (its response carried upload_id, not url) — a single-shot
         grant, a GET grant, or a grant belonging to a different project
         cannot be used here.
-      tags: [artifacts]
+      tags: [artifacts, client]
+      parameters:
+        - $ref: '#/components/parameters/XClientVersion'
       responses:
         '200':
           description: A presigned PUT URL for this part
@@ -60357,7 +60434,10 @@ paths:
           description: Invalid part number, or grantID is not a multipart grant
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/Error' }
+              schema:
+                oneOf:
+                  - $ref: '#/components/schemas/Error'
+                  - $ref: '#/components/schemas/InvalidClientVersionError'
         '401': { $ref: '#/components/responses/401' }
         '403':
           description: >
@@ -60381,6 +60461,7 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
+        '426': { $ref: '#/components/responses/ClientUpgradeRequired' }
 
   /artifacts/grants/{projectID}/{grantID}:completeMultipart:
     parameters:
@@ -60401,7 +60482,9 @@ paths:
         verification commitTransferGrant does — completing via multipart is
         not a lesser-verified path. See commitTransferGrant's own
         description for what each response code means; they are shared.
-      tags: [artifacts]
+      tags: [artifacts, client]
+      parameters:
+        - $ref: '#/components/parameters/XClientVersion'
       requestBody:
         required: true
         content:
@@ -60419,7 +60502,10 @@ paths:
           description: Invalid request, or grantID is not a multipart grant
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/Error' }
+              schema:
+                oneOf:
+                  - $ref: '#/components/schemas/Error'
+                  - $ref: '#/components/schemas/InvalidClientVersionError'
         '401': { $ref: '#/components/responses/401' }
         '403':
           description: >
@@ -60450,6 +60536,7 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
+        '426': { $ref: '#/components/responses/ClientUpgradeRequired' }
 
   /artifacts/grants/{projectID}/{grantID}:abortMultipart:
     parameters:
@@ -60469,7 +60556,9 @@ paths:
         S16. Unlike presignUploadPart/completeMultipartUpload, an expired
         grant may still be aborted — cleaning up an abandoned upload session
         is not itself subject to the grant's own TTL.
-      tags: [artifacts]
+      tags: [artifacts, client]
+      parameters:
+        - $ref: '#/components/parameters/XClientVersion'
       responses:
         '204':
           description: Aborted
@@ -60477,7 +60566,10 @@ paths:
           description: grantID is not a multipart grant
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/Error' }
+              schema:
+                oneOf:
+                  - $ref: '#/components/schemas/Error'
+                  - $ref: '#/components/schemas/InvalidClientVersionError'
         '401': { $ref: '#/components/responses/401' }
         '403':
           description: >
@@ -60496,6 +60588,7 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
+        '426': { $ref: '#/components/responses/ClientUpgradeRequired' }
 
   /artifacts/bucket_permissions/{projectID}:
     parameters:
@@ -61641,8 +61734,9 @@ paths:
         NOTE(W2): internal/api/v2/skills/handler.go:61-78 — {items, total,
         page, page_size, total_pages}; pagination via ?page/?page_size
         (limit/offset accepted but not read).
-      tags: [skills]
+      tags: [skills, client]
       parameters:
+        - $ref: '#/components/parameters/XClientVersion'
         - $ref: '#/components/parameters/Limit'
         - $ref: '#/components/parameters/Offset'
         - name: page
@@ -61660,8 +61754,10 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/SkillsList'
+        '400': { $ref: '#/components/responses/InvalidClientVersion' }
         '401': { $ref: '#/components/responses/401' }
         '403': { $ref: '#/components/responses/403' }
+        '426': { $ref: '#/components/responses/ClientUpgradeRequired' }
 
     post:
       operationId: createSkill
@@ -61972,7 +62068,9 @@ paths:
         Requires the version to pass pre-publish validation; call
         /publish_skill_validate first to receive a `validation_token` that
         skips re-validation.
-      tags: [skills]
+      tags: [skills, client]
+      parameters:
+        - $ref: '#/components/parameters/XClientVersion'
       requestBody:
         required: true
         content:
@@ -62042,6 +62140,7 @@ paths:
                   msg: { type: string }
         '404': { $ref: '#/components/responses/404' }
         '409': { $ref: '#/components/responses/409' }
+        '426': { $ref: '#/components/responses/ClientUpgradeRequired' }
         '500': { $ref: '#/components/responses/500' }
 
   /elitea_core/unpublish_skill/prompt_lib/{project_id}/{skill_id}/{version_id}:
@@ -62109,7 +62208,9 @@ paths:
         `validation_token`), 422 on FAIL. `ai_validation_available` is always
         false in this stack — the AI half of the reference's gate has no
         transport here (issues 126 and 194).
-      tags: [skills]
+      tags: [skills, client]
+      parameters:
+        - $ref: '#/components/parameters/XClientVersion'
       requestBody:
         required: true
         content:
@@ -62136,6 +62237,7 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/SkillValidationResult'
+        '426': { $ref: '#/components/responses/ClientUpgradeRequired' }
 
   /elitea_core/public_skills/prompt_lib:
     get:
@@ -62396,7 +62498,9 @@ paths:
         NOTE(issue 874): internal/api/v2/skills/handler.go Get. `instructions`/
         `tags`/`version_details` answer `base`'s content; `versions` carries
         EVERY version of the skill (not just `base`, as before issue 874).
-      tags: [skills]
+      tags: [skills, client]
+      parameters:
+        - $ref: '#/components/parameters/XClientVersion'
       responses:
         '200':
           description: The skill
@@ -62404,9 +62508,11 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Skill'
+        '400': { $ref: '#/components/responses/InvalidClientVersion' }
         '401': { $ref: '#/components/responses/401' }
         '403': { $ref: '#/components/responses/403' }
         '404': { $ref: '#/components/responses/404' }
+        '426': { $ref: '#/components/responses/ClientUpgradeRequired' }
 
     put:
       operationId: updateSkill
@@ -62554,7 +62660,9 @@ paths:
         round trip the version selector and the client-side compare view
         (there is no server-side compare endpoint, matching agents'
         CompareVersionsModal) both use.
-      tags: [skills]
+      tags: [skills, client]
+      parameters:
+        - $ref: '#/components/parameters/XClientVersion'
       responses:
         '200':
           description: The skill, scoped to this version
@@ -62562,9 +62670,11 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Skill'
+        '400': { $ref: '#/components/responses/InvalidClientVersion' }
         '401': { $ref: '#/components/responses/401' }
         '403': { $ref: '#/components/responses/403' }
         '404': { $ref: '#/components/responses/404' }
+        '426': { $ref: '#/components/responses/ClientUpgradeRequired' }
 
     put:
       operationId: updateSkillVersion
@@ -62705,7 +62815,9 @@ paths:
         model names that do not match the files its own model-file-splitter
         writes). Only .md is accepted. A duplicate skill name reuses the
         existing skill and returns a `notice` field instead of erroring.
-      tags: [skills]
+      tags: [skills, client]
+      parameters:
+        - $ref: '#/components/parameters/XClientVersion'
       requestBody:
         required: true
         content:
@@ -62734,6 +62846,7 @@ paths:
         '400': { $ref: '#/components/responses/400' }
         '401': { $ref: '#/components/responses/401' }
         '403': { $ref: '#/components/responses/403' }
+        '426': { $ref: '#/components/responses/ClientUpgradeRequired' }
 
   /elitea_core/skill_export/prompt_lib/{project_id}/{skill_id}:
     parameters:
@@ -62749,16 +62862,20 @@ paths:
       description: |
         NOTE(issue 874): internal/api/v2/skills/handler.go Export, unversioned
         branch. `text/markdown`, Content-Disposition names the file.
-      tags: [skills]
+      tags: [skills, client]
+      parameters:
+        - $ref: '#/components/parameters/XClientVersion'
       responses:
         '200':
           description: Markdown file
           content:
             text/markdown:
               schema: { type: string }
+        '400': { $ref: '#/components/responses/InvalidClientVersion' }
         '401': { $ref: '#/components/responses/401' }
         '403': { $ref: '#/components/responses/403' }
         '404': { $ref: '#/components/responses/404' }
+        '426': { $ref: '#/components/responses/ClientUpgradeRequired' }
 
   /elitea_core/skill_export/prompt_lib/{project_id}/{skill_id}/{version_id}:
     parameters:
@@ -62780,16 +62897,20 @@ paths:
         branch. Before issue 874 this route accepted {version_id} but never read
         it — every export answered `base`'s content regardless of the
         version requested.
-      tags: [skills]
+      tags: [skills, client]
+      parameters:
+        - $ref: '#/components/parameters/XClientVersion'
       responses:
         '200':
           description: Markdown file
           content:
             text/markdown:
               schema: { type: string }
+        '400': { $ref: '#/components/responses/InvalidClientVersion' }
         '401': { $ref: '#/components/responses/401' }
         '403': { $ref: '#/components/responses/403' }
         '404': { $ref: '#/components/responses/404' }
+        '426': { $ref: '#/components/responses/ClientUpgradeRequired' }
 
   /elitea_core/skill_files/prompt_lib/{project_id}/{skill_id}/{version_id}:
     parameters:
@@ -62807,7 +62928,9 @@ paths:
       operationId: listSkillFiles
       summary: List package files for a skill version
       description: Lists validated references/, scripts/, and assets/ files on a skill version.
-      tags: [skills]
+      tags: [skills, client]
+      parameters:
+        - $ref: '#/components/parameters/XClientVersion'
       responses:
         '200':
           description: Package files list
@@ -62819,6 +62942,7 @@ paths:
         '401': { $ref: '#/components/responses/401' }
         '403': { $ref: '#/components/responses/403' }
         '404': { $ref: '#/components/responses/404' }
+        '426': { $ref: '#/components/responses/ClientUpgradeRequired' }
         '503':
           description: Skill package storage is not configured.
 
@@ -62842,7 +62966,9 @@ paths:
       operationId: getSkillFile
       summary: Download a skill package file
       description: Streams the raw bytes of a validated skill package file with sandbox CSP and nosniff headers.
-      tags: [skills]
+      tags: [skills, client]
+      parameters:
+        - $ref: '#/components/parameters/XClientVersion'
       responses:
         '200':
           description: Package file content
@@ -62853,6 +62979,7 @@ paths:
         '401': { $ref: '#/components/responses/401' }
         '403': { $ref: '#/components/responses/403' }
         '404': { $ref: '#/components/responses/404' }
+        '426': { $ref: '#/components/responses/ClientUpgradeRequired' }
         '503':
           description: Skill package storage is not configured.
 

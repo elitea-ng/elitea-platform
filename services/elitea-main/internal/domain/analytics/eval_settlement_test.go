@@ -49,7 +49,12 @@ func TestSettlementStates(t *testing.T) {
 		"a row of another count":       {[]EvaluationCall{call}, []EvaluationBill{settleBill(agent, 1, 1, 9)}, endedAgo(time.Hour), true, faults.EvaluationCostUnknown, faults.EvaluationCostRowsMissing, 0},
 		"a billed call has no price":   {[]EvaluationCall{unpriced}, []EvaluationBill{paid}, endedAgo(time.Minute), true, faults.EvaluationCostUnknown, faults.EvaluationCostUnpriced, 0},
 		"a ledger row of zero":         {[]EvaluationCall{call}, []EvaluationBill{settleBill(agent, 100, 50, 0)}, endedAgo(time.Minute), true, faults.EvaluationCostUnknown, faults.EvaluationCostUnpriced, 0},
-		"an answer with no count":      {[]EvaluationCall{silent}, nil, endedAgo(time.Minute), true, faults.EvaluationCostUnknown, faults.EvaluationCostUnpriced, 0},
+		"no count, a row may come":     {[]EvaluationCall{silent}, nil, endedAgo(time.Minute), true, faults.EvaluationCostSettling, "", 0},
+		"no count and no row":          {[]EvaluationCall{silent}, nil, endedAgo(time.Hour), true, faults.EvaluationCostUnknown, faults.EvaluationCostUnpriced, 0},
+		"a cut stream was billed":      {[]EvaluationCall{silent, call}, []EvaluationBill{paid, settleBill(agent, 80, 9, 700)}, endedAgo(time.Minute), true, faults.EvaluationCostSettled, "", 2200},
+		"a cut stream of zero cost":    {[]EvaluationCall{silent}, []EvaluationBill{settleBill(agent, 80, 9, 0)}, endedAgo(time.Minute), true, faults.EvaluationCostUnknown, faults.EvaluationCostUnpriced, 0},
+		"two cut streams, one row":     {[]EvaluationCall{silent, silent}, []EvaluationBill{settleBill(agent, 80, 9, 700)}, endedAgo(time.Hour), true, faults.EvaluationCostUnknown, faults.EvaluationCostUnpriced, 0},
+		"a row of another case":        {[]EvaluationCall{silent}, []EvaluationBill{settleBill("eval:1:case:22", 80, 9, 700)}, endedAgo(time.Hour), true, faults.EvaluationCostUnknown, faults.EvaluationCostUnpriced, 0},
 		"a refused call costs nothing": {[]EvaluationCall{call, refused}, []EvaluationBill{paid}, endedAgo(time.Minute), true, faults.EvaluationCostSettled, "", 1500},
 		"a model priced at zero":       {[]EvaluationCall{free}, nil, endedAgo(time.Minute), true, faults.EvaluationCostSettled, "", 0},
 		"a call the log lost":          {[]EvaluationCall{call}, []EvaluationBill{paid, settleBill(agent, 7, 7, 40)}, endedAgo(time.Minute), true, faults.EvaluationCostSettled, "", 1540},
@@ -244,6 +249,19 @@ func TestSplitsByModelAndUserAddUpToTheRun(t *testing.T) {
 	}
 	calls[2].Unpriced = false
 
+	// The late row of a call the caller cut belongs to that call's model and
+	// user, and until it arrives only their rows wait for it.
+	cut := []EvaluationCall{call("m", "7", 10), call("n", "8", 0)}
+	late := []EvaluationBill{paid("m", "7", 10, 100), paid("n", "8", 40, 400)}
+	detail = settle(cut, late)
+	if got := detail.ByUser["8"].BilledNanoUSD; got == nil || *got != 400 || len(detail.ByUser) != 2 || len(detail.ByModel) != 2 {
+		t.Errorf("late row: %+v, %+v", detail.ByModel, detail.ByUser)
+	}
+	detail = SettleEvaluation(EvaluationRows{Calls: cut, Bills: late[:1], FinishedAt: endedAgo(time.Minute), Now: settleNow})
+	if detail.ByModel[ModelRef{"p", "n"}].State != faults.EvaluationCostSettling || detail.ByUser["7"].State != faults.EvaluationCostSettled {
+		t.Errorf("waiting for the late row: %+v, %+v", detail.ByModel, detail.ByUser)
+	}
+
 	// A lost call belongs to no known row, so every row is unknown.
 	detail = settle(calls, bills, EvaluationStep{ExecutionID: "exec-a", Model: true, PromptTokens: 1})
 	for ref, row := range detail.ByModel {
@@ -255,5 +273,22 @@ func TestSplitsByModelAndUserAddUpToTheRun(t *testing.T) {
 		if row.State != faults.EvaluationCostUnknown {
 			t.Errorf("user %q: %+v", id, row)
 		}
+	}
+}
+
+// A row that explains an unlogged step is not the row of a stream that was cut:
+// the run keeps reading Unknown because a call is not logged.
+func TestACutStreamDoesNotTakeTheRowOfAnUnloggedStep(t *testing.T) {
+	t.Parallel()
+
+	got := SettleEvaluation(EvaluationRows{
+		Calls:      []EvaluationCall{settleCall("exec-a", 0, 0)},
+		Bills:      []EvaluationBill{settleBill("exec-a", 40, 4, 400)},
+		Steps:      []EvaluationStep{{ExecutionID: "exec-a", Model: true, PromptTokens: 40, CompletionTokens: 4}},
+		Cases:      map[string]string{"exec-a": "21"},
+		FinishedAt: endedAgo(time.Hour), Now: settleNow,
+	}).Total
+	if got.State != faults.EvaluationCostUnknown || got.BilledCalls != 0 || got.ExpectedCalls != 1 {
+		t.Errorf("the cut stream took the step's row: %+v", got)
 	}
 }

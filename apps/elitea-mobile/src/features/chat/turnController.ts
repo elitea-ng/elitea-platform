@@ -203,6 +203,7 @@ export interface HandOffHint {
 export const FAILURE_TEXT = {
   unreachable: "Couldn't reach the workspace. Check your connection and try again.",
   unsupported: 'This agent needs the web app.',
+  unsupportedAnswer: 'The workspace cannot take this answer from this app version. Update the app, or answer in the web app.',
   conflict: 'This message could not be sent. Start a new message.',
   rejected: 'The workspace refused this message.',
   badResponse: 'The workspace sent a reply this app cannot follow.',
@@ -794,7 +795,7 @@ export class TurnController {
               this.fail('send', FAILURE_TEXT.conflict, false, ref);
               return null;
             case 'unsupported_agent':
-              this.fail('send', FAILURE_TEXT.unsupported, false, ref);
+              this.fail('send', this.state.continuation ? FAILURE_TEXT.unsupportedAnswer : FAILURE_TEXT.unsupported, false, ref);
               return null;
             case 'addressee_not_in_conversation':
               this.fail('send', FAILURE_TEXT.addresseeGone, false, ref);

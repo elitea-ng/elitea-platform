@@ -24,6 +24,10 @@ use crate::toolkits::{
 const AUTH_SERVER: &str = "https://mcp.example.invalid/v1/mcp";
 
 fn pending_events(arguments: Value) -> Vec<Event> {
+    pending_call_events("call-1", arguments)
+}
+
+pub(super) fn pending_call_events(call_id: &str, arguments: Value) -> Vec<Event> {
     let mut call = Event::with_id("call-event", "invocation-1");
     call.author = "elitea-agent".to_owned();
     call.llm_response.content = Some(Content {
@@ -31,7 +35,7 @@ fn pending_events(arguments: Value) -> Vec<Event> {
         parts: vec![Part::FunctionCall {
             name: "double".to_owned(),
             args: arguments.clone(),
-            id: Some("call-1".to_owned()),
+            id: Some(call_id.to_owned()),
             thought_signature: None,
         }],
     });
@@ -41,7 +45,7 @@ fn pending_events(arguments: Value) -> Vec<Event> {
     confirmation.llm_response.turn_complete = true;
     confirmation.actions.tool_confirmation = Some(ToolConfirmationRequest {
         tool_name: "double".to_owned(),
-        function_call_id: Some("call-1".to_owned()),
+        function_call_id: Some(call_id.to_owned()),
         args: arguments,
     });
     vec![call, confirmation]
@@ -144,7 +148,7 @@ fn authorization_payload(
     payload
 }
 
-fn session(events: Vec<Event>) -> FixtureSession {
+pub(super) fn session(events: Vec<Event>) -> FixtureSession {
     FixtureSession { events }
 }
 
@@ -192,7 +196,7 @@ fn resolution_error(
     }
 }
 
-struct FixtureSession {
+pub(super) struct FixtureSession {
     events: Vec<Event>,
 }
 

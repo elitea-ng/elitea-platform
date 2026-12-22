@@ -1745,6 +1745,7 @@ func mountMCPServerRoutes(
 	platformTools *desktopopsapi.PlatformToolBridge,
 	governed *v2mcp.GovernedInbound,
 	remoteAgents *v2mcp.RemoteAgentInbound,
+	clientVersion func(http.Handler) http.Handler,
 ) {
 	// The resolver ASKS for the personal project it could not find, for the
 	// reason stated at `withPersonalProjects`: an MCP client authenticates
@@ -1784,6 +1785,13 @@ func mountMCPServerRoutes(
 	}
 	r.Group(func(r chi.Router) {
 		r.Use(authenticate)
+		// The minimum client version of the /api/v2 group (ADR-0025 WP4): a
+		// native client that is too old gets the same 426 here (#4299). Only a
+		// native bearer that states its version is judged, so a personal
+		// access token and the worker's run credential pass as before. The
+		// maintenance gate is NOT mounted: it would also refuse the internal
+		// tool calls of runs that are already in progress.
+		r.Use(clientVersion)
 		r.Use(apimw.RequireProjectAccess(pool))
 		if remoteAgents != nil {
 			// After authentication: an assertion is bound to the
@@ -2061,14 +2069,14 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 		permissionResolver = override
 	}
 
-	r.Use(cors.Handler(cors.Options{
+	r.Use(exceptAdminMCP(cors.Handler(cors.Options{
 		AllowedOrigins:   []string{"*"},
 		AllowedMethods:   []string{"GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"},
 		AllowedHeaders:   []string{"*"},
 		ExposedHeaders:   []string{"Content-Length", "X-Elitea-Support-Ref"},
 		AllowCredentials: false,
 		MaxAge:           300,
-	}))
+	})))
 	r.Use(apimw.RequestID)
 	// The support reference a person quotes (FU-299): generated here, never
 	// taken from the client's X-Request-Id.
@@ -2537,6 +2545,10 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 	// reason check, in the same place and for the same reasons, and marked
 	// from the same finished router.
 	reauthRule := &criticalActionReauth{}
+	clientVersionGate := apimw.ClientVersion(apimw.ClientVersionConfig{
+		MinimumFor:           nativePolicy.MinimumFor,
+		NativeClientForToken: nativeClientForToken,
+	})
 	apiGates := []func(http.Handler) http.Handler{
 		apimw.Maintenance(apimw.MaintenanceConfig{
 			Pool:                cfg.Pool,
@@ -2544,10 +2556,7 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 			Resolver:            permissionResolver,
 			AdministrationRoute: administrationRoutes.decides,
 		}),
-		apimw.ClientVersion(apimw.ClientVersionConfig{
-			MinimumFor:           nativePolicy.MinimumFor,
-			NativeClientForToken: nativeClientForToken,
-		}),
+		clientVersionGate,
 	}
 	mountArtifactRoutes(r, ArtifactDeps{
 		Handler:      artifactHandler,
@@ -2558,6 +2567,9 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 		// run token, in the project the route names only (#1461).
 		RunTokenAuthenticate: apimw.Auth(withRunTokens(runTokenScope(cfg.RunTokens, runtoken.AudienceArtifacts, artifactRouteProject))),
 	})
+	if cfg.NativeClients != nil && cfg.NativeStore != nil {
+		mountAdminMCP(r, cfg, auditRecorder, clientVersionGate)
+	}
 	// Construct these collaborators before either route family is mounted.
 	// The REST toolkit surface, the internal MCP toolkit builder and the MCP
 	// admin/runtime paths must all read the same durable catalogue.
@@ -2692,6 +2704,7 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 		v2core.WithPrebuiltMCPCatalogue(prebuiltMCPStore, prebuiltMCPVault),
 		v2core.WithMCPHeaderSecrets(mcpHeaderSecrets(prebuiltMCPVault, cfg.Pool != nil)),
 		v2core.WithImportSecretSealer(configurationSecretSealer(cfg.Pool)),
+		v2core.WithToolkitSettingsExporter(toolkitHandler),
 		v2core.WithDelegatedAuthToolkitSettingsResolver(cfg.DelegatedAuthToolkitSettings),
 		v2core.WithMCPDCRClients(mcpOAuthClientStore(cfg.Pool)),
 		v2core.WithMCPDelegatedTokens(mcpOAuthTokenStore(cfg.Pool)),
@@ -2758,6 +2771,7 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 		cfg.ToolkitArgumentSchemas, cfg.MCPToolkitRun, personalProjects,
 		cfg.InternalConfigurationTools, draftHandler, cfg.ToolkitDiscovery, convHandler, folderHandler,
 		cfg.PlatformMCPTools, cfg.GovernedMCPInbound, cfg.RemoteAgentMCPInbound,
+		clientVersionGate,
 	)
 
 	// SCIM 2.0 provisioning (shared migrations 0096, 0098, 0134).
@@ -4609,6 +4623,12 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 					// platform_default_model.go has the precedence.
 					r.Mount("/default_model", configurationsHandler.PlatformDefaultModelRoutes(catalogueGates))
 				})
+				// PLATFORM-WIDE web search provider keys (#4199): the public
+				// project's shared tavily, firecrawl and brave_search rows,
+				// which the freeze already resolves for every project. Same
+				// catalogue gates as the LLM providers above; see
+				// global_web_providers.go for why this is the same write path.
+				r.Mount("/web-providers", configurationsHandler.WebProviderRoutes(catalogueGates))
 			})
 
 			// === Configurations ===
@@ -4817,6 +4837,7 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 					// model catalogue the chat participants read.
 					reasoningModels, _ := dbrepos.NewCurrentModelsRepository(cfg.Pool)
 					appHandler := v2apps.NewHandler(cfg.AppsRepo, cfg.Pool).
+						WithToolkitSettingsExporter(toolkitHandler).
 						WithRunCapsChecker(runCaps.checker).
 						WithReasoningModels(chatDefaults{models: reasoningModels}).
 						WithAuditRecorder(auditRecorder)
@@ -5763,7 +5784,8 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 
 				// Batch version replacement
 				if cfg.AppsRepo != nil {
-					appHandler := v2apps.NewHandler(cfg.AppsRepo, cfg.Pool)
+					appHandler := v2apps.NewHandler(cfg.AppsRepo, cfg.Pool).
+						WithToolkitSettingsExporter(toolkitHandler)
 					// Neither this route nor the one below it has a legacy
 					// module: both are Go-side additions that WRITE an
 					// application version — one swaps a version reference across

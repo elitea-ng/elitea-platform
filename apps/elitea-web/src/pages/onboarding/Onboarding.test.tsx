@@ -174,7 +174,7 @@ describe('Onboarding', () => {
     await renderOnboarding();
     const css = renderedStyleText();
 
-    // Finding 2: theme.vars.palette.*, not theme.palette.* (which would bake
+    // Finding 2: theme.vars.palette.*, not the resolved palette (which would bake
     // a raw value in here instead of a scheme-reactive CSS variable).
     expect(css).toContain('var(--el-palette-background-default)');
     expect(css).toContain('var(--el-palette-background-onboarding)');

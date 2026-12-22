@@ -155,8 +155,10 @@ function continuationBody(
     thread_id: message.threadId ?? '',
     mcp_tokens: tokens,
     ignored_mcp_servers: [],
+    // `ChatContinueRequest` types the entries as strings: the addresses only.
     user_declined_mcp_servers: buildDeclinedServersList(deps.sessionDeclinedMcpServersRef)
-      .filter((entry) => typeof entry['server_url'] === 'string' && declinedUrls.has(entry['server_url'])),
+      .map((entry) => entry['server_url'])
+      .filter((url) => typeof url === 'string' && declinedUrls.has(url)),
   };
   const first = decisions[0];
   if (decisions.length === 1 && first) {

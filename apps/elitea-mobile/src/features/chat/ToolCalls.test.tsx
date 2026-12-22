@@ -172,3 +172,15 @@ describe('toolLabel — a skill used by the model', () => {
     expect(toolLabel({ name: 'load_skill', displayName: null, toolkit: null, inputs: '{"skill":"DeployCheck"}', output: '{"id":"skill:7:version:107"}' })).toBe('load_skill');
   });
 });
+
+// #4103: "nothing to load" is an expected answer, so the row says what was not found.
+describe('toolLabel — instructions that do not exist', () => {
+  const output = '{"status":"not_found","message":"Continue without it."}';
+  it('names the skill or the project context that was not found', () => {
+    expect(toolLabel({ name: 'load_skill', displayName: null, toolkit: null, inputs: '{"skill":"trip-planning"}', output })).toBe('Skill not found: trip-planning');
+    expect(toolLabel({ name: 'read_project_context', displayName: null, toolkit: null, inputs: '{}', output })).toBe('Project context: not configured');
+  });
+  it('leaves the same status of another tool alone', () => {
+    expect(toolLabel({ name: 'read_file', displayName: null, toolkit: null, inputs: '{}', output })).toBe('read_file');
+  });
+});

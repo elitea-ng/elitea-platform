@@ -25,6 +25,8 @@ const SAVED_CHILD_TOOL_NAME = /^elitea_agent_\d+_v_\d+$/;
 export function toolLabel(step: Pick<ToolStep, 'name' | 'displayName' | 'toolkit'> & Partial<Pick<ToolStep, 'inputs' | 'output'>>): string {
   const byModel = modelLoadedSkill(step);
   if (byModel !== null) return `Skill: ${byModel}, used by the model`;
+  const notFound = notFoundInstructions(step);
+  if (notFound !== null) return notFound;
   const toolkit = step.displayName ?? step.toolkit;
   // #4019: a saved child agent is called by its selector
   // (`elitea_agent_<application>_v_<version>`), an internal id: name the agent.
@@ -52,6 +54,17 @@ export function modelLoadedSkill(step: Pick<ToolStep, 'name'> & Partial<Pick<Too
   if (step.name !== 'load_skill' || jsonObject(step.output)?.['loaded_by_model'] !== true) return null;
   const skill = jsonObject(step.inputs)?.['skill'];
   return typeof skill === 'string' && skill.trim() !== '' ? skill.trim() : 'a project skill';
+}
+
+/**
+ * What a `load_skill` or `read_project_context` call that found nothing says (#4103): its result
+ * has the status `not_found` and no error, because it is an expected answer. Null for other steps.
+ */
+function notFoundInstructions(step: Pick<ToolStep, 'name'> & Partial<Pick<ToolStep, 'inputs' | 'output'>>): string | null {
+  if ((step.name !== 'load_skill' && step.name !== 'read_project_context') || jsonObject(step.output)?.['status'] !== 'not_found') return null;
+  if (step.name === 'read_project_context') return 'Project context: not configured';
+  const skill = jsonObject(step.inputs)?.['skill'];
+  return typeof skill === 'string' && skill.trim() !== '' ? `Skill not found: ${skill.trim()}` : 'Skill not found';
 }
 
 const STATUS_WORD: Record<ToolStep['status'], string> = {

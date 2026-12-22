@@ -4399,6 +4399,32 @@ fn delegation_call(id: &str, tool: &str, call_id: &str) -> Event {
     )
 }
 
+/// The result of a delegation call, as the agent named `(invocation, author)`
+/// receives it.
+fn delegation_result(
+    id: &str,
+    (invocation_id, author): (&str, &str),
+    second: u32,
+    tool: &str,
+    call_id: &str,
+) -> Event {
+    let mut result = Event::with_id(id, invocation_id);
+    result.timestamp = timestamp(second);
+    result.author = author.to_owned();
+    result.llm_response.content = Some(Content {
+        role: "function".to_owned(),
+        parts: vec![Part::FunctionResponse {
+            function_response: adk_rust::FunctionResponseData::new(
+                tool,
+                json!({"response": "Olivia Lovelace"}),
+            ),
+            id: Some(call_id.to_owned()),
+            annotations: None,
+        }],
+    });
+    result
+}
+
 #[test]
 fn every_step_names_its_agent_at_each_depth() {
     let recorder = crate::protocol::run_steps::RunStepRecorder::new("execution-1");
@@ -4494,20 +4520,13 @@ fn a_sub_agents_steps_name_the_delegation_step_that_started_it() {
             "root-call-1",
         ))
         .expect("child answer");
-    let mut result = Event::with_id("delegation-result", "invocation-1");
-    result.timestamp = timestamp(3);
-    result.author = "root-agent".to_owned();
-    result.llm_response.content = Some(Content {
-        role: "function".to_owned(),
-        parts: vec![Part::FunctionResponse {
-            function_response: adk_rust::FunctionResponseData::new(
-                "elitea_agent_17_v_9",
-                json!({"response": "Olivia Lovelace"}),
-            ),
-            id: Some("root-call-1".to_owned()),
-            annotations: None,
-        }],
-    });
+    let result = delegation_result(
+        "delegation-result",
+        ("invocation-1", "root-agent"),
+        3,
+        "elitea_agent_17_v_9",
+        "root-call-1",
+    );
     projector.project(&result).expect("delegation result");
 
     let steps = recorded_steps(&recorder);
@@ -4524,4 +4543,160 @@ fn a_sub_agents_steps_name_the_delegation_step_that_started_it() {
         .find(|step| step.2["agent_depth"] == 1)
         .expect("child step");
     assert_eq!(child.2["parent_tool_call_id"], delegation.2["tool_call_id"]);
+}
+
+/// The id ADK gives the events of a model request sent at `sent`.
+fn request_sent_id(sent: chrono::DateTime<Utc>) -> String {
+    let nanos = sent.timestamp_nanos_opt().expect("fixture nanoseconds");
+    format!("invocation-1_llm_{nanos}")
+}
+
+#[test]
+fn a_model_turn_starts_when_its_request_is_sent() {
+    let started = |id: &str| {
+        let recorder = crate::protocol::run_steps::RunStepRecorder::new("execution-1");
+        let mut projector =
+            AgentEventProjector::new(AgentEventProjectionContext::fixture(json!({})))
+                .expect("projector");
+        projector.attach_run_steps(std::sync::Arc::clone(&recorder));
+        projector.start(timestamp(0)).expect("start");
+        let answer = vec![Part::Text {
+            text: "Olivia".to_owned(),
+        }];
+        projector
+            .project(&event(id, 9, false, true, answer))
+            .expect("projected answer");
+        recorder.next_batch()[0].started_at_unix_ms
+    };
+    let millis = |second| timestamp(second).timestamp_millis();
+    assert_eq!(started(&request_sent_id(timestamp(7))), millis(7));
+    // No request, not a time, or a clock that was set back.
+    for id in [
+        "replayed-answer".to_owned(),
+        "invocation-1_llm_soon".to_owned(),
+        "invocation-1_llm_0".to_owned(),
+        request_sent_id(timestamp(11)),
+    ] {
+        assert_eq!(started(&id), millis(9), "{id}");
+    }
+}
+
+/// The events of a run whose agent calls a sub-agent that calls another one.
+fn nested_run_events() -> Vec<Event> {
+    let answer = |text: &str| {
+        vec![Part::Text {
+            text: text.to_owned(),
+        }]
+    };
+    let mut nested_result = delegation_result(
+        "nested-result",
+        ("child-invocation-1", "elitea_agent_17_v_9"),
+        4,
+        "elitea_agent_18_v_4",
+        "child-call-1",
+    );
+    for (key, value) in [
+        (DESCENDANT_CONTAINER_INVOCATION_KEY, "invocation-1"),
+        (DESCENDANT_PARENT_CALL_KEY, "root-call-1"),
+    ] {
+        nested_result
+            .provider_metadata
+            .insert(key.to_owned(), value.to_owned());
+    }
+    vec![
+        delegation_call("root-delegation", "elitea_agent_17_v_9", "root-call-1"),
+        descendant_model_event(
+            "nested-delegation",
+            "child-invocation-1",
+            "elitea_agent_17_v_9",
+            2,
+            vec![Part::FunctionCall {
+                name: "elitea_agent_18_v_4".to_owned(),
+                args: json!({"task": "Resolve Olivia"}),
+                id: Some("child-call-1".to_owned()),
+                thought_signature: None,
+            }],
+            "invocation-1",
+            "root-call-1",
+        ),
+        descendant_model_event(
+            "leaf-answer",
+            "child-invocation-2",
+            "elitea_agent_18_v_4",
+            3,
+            answer("Olivia"),
+            "child-invocation-1",
+            "child-call-1",
+        ),
+        nested_result,
+        descendant_model_event(
+            "child-answer",
+            "child-invocation-1",
+            "elitea_agent_17_v_9",
+            5,
+            answer("Olivia Lovelace"),
+            "invocation-1",
+            "root-call-1",
+        ),
+        delegation_result(
+            "root-result",
+            ("invocation-1", "root-agent"),
+            6,
+            "elitea_agent_17_v_9",
+            "root-call-1",
+        ),
+        // Sent at second 7, and answered in one piece at second 9.
+        event(
+            &request_sent_id(timestamp(7)),
+            9,
+            false,
+            true,
+            answer("Olivia Lovelace"),
+        ),
+    ]
+}
+
+/// The recorded report of `libs/proto/contracts/run-step-agents-v1.json`. Main
+/// reads the same file through its `ReportRunSteps` handler to the stored
+/// evaluation result (`run_steps_evaluation_test.go`), so a key renamed on one
+/// side fails a test.
+#[test]
+fn a_nested_run_reports_the_recorded_run_step_frame() {
+    let recorder = crate::protocol::run_steps::RunStepRecorder::new("execution-1");
+    let mut projector = AgentEventProjector::with_tool_catalogs(
+        AgentEventProjectionContext::fixture(json!({})),
+        super::sensitive_tools::SensitiveToolCatalog::default(),
+        nested_application_catalog(),
+    )
+    .expect("projector");
+    projector.attach_run_steps(std::sync::Arc::clone(&recorder));
+    projector.start(timestamp(0)).expect("start");
+    for event in nested_run_events() {
+        projector.project(&event).expect("projected event");
+    }
+
+    let steps: Vec<Value> = recorder
+        .next_batch()
+        .into_iter()
+        .map(|step| {
+            let kind = crate::protocol::elitea::runtime::v1::RunStepKindV1::try_from(step.kind)
+                .expect("step kind");
+            json!({
+                "kind": kind.as_str_name(),
+                "name": step.name,
+                "started_at_unix_ms": step.started_at_unix_ms,
+                "ended_at_unix_ms": step.ended_at_unix_ms,
+                "summary_json": step.summary_json,
+            })
+        })
+        .collect();
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../libs/proto/contracts/run-step-agents-v1.json");
+    let text = std::fs::read_to_string(&path).expect("the recorded frame is readable");
+    let frame: Value = serde_json::from_str(&text).expect("the recorded frame is JSON");
+    let steps = Value::Array(steps);
+    assert_eq!(
+        steps, frame["report"]["steps"],
+        "the worker reports: {steps:#}"
+    );
 }

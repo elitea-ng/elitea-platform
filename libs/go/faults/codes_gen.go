@@ -10,6 +10,36 @@ const (
 	AdminPermissionNotHeld Code = "admin.permission_not_held"
 	// This agent client was not granted the scope this action needs, so it was refused.
 	AdminScopeMissing Code = "admin.scope_missing"
+	// The administration MCP endpoint needs a bearer token of a signed-in MCP client.
+	AdminMcpCredentialRequired Code = "admin_mcp.credential_required"
+	// Agentic administration is switched off on this deployment.
+	AdminMcpDisabled Code = "admin_mcp.disabled"
+	// An agent cannot act for a person who holds an active break-glass elevation.
+	AdminMcpElevationActive Code = "admin_mcp.elevation_active"
+	// A required MCP request header is missing or does not match the message, so the request was refused.
+	AdminMcpHeaderMismatch Code = "admin_mcp.header_mismatch"
+	// The request is not one valid MCP message.
+	AdminMcpInvalidRequest Code = "admin_mcp.invalid_request"
+	// The administration MCP endpoint answers POST requests only.
+	AdminMcpMethodNotAllowed Code = "admin_mcp.method_not_allowed"
+	// The administration MCP endpoint does not support this method.
+	AdminMcpMethodUnknown Code = "admin_mcp.method_unknown"
+	// The request came from a web origin this endpoint does not accept, so it was refused.
+	AdminMcpOriginRefused Code = "admin_mcp.origin_refused"
+	// The client asked for an MCP protocol version this endpoint does not support.
+	AdminMcpProtocolVersionUnsupported Code = "admin_mcp.protocol_version_unsupported"
+	// The reserved break-glass account cannot be used by an agent.
+	AdminMcpReservedAccount Code = "admin_mcp.reserved_account"
+	// The sign-in of this client has ended, was revoked, or its client is switched off.
+	AdminMcpSessionEnded Code = "admin_mcp.session_ended"
+	// The credential was not issued for the administration MCP endpoint, so it was refused.
+	AdminMcpTokenNotAccepted Code = "admin_mcp.token_not_accepted"
+	// The access token is not valid or has expired.
+	AdminMcpTokenRejected Code = "admin_mcp.token_rejected"
+	// The administration tool could not complete, so nothing was returned.
+	AdminMcpToolFailed Code = "admin_mcp.tool_failed"
+	// There is no administration tool with this name for this client.
+	AdminMcpToolUnknown Code = "admin_mcp.tool_unknown"
 	// This agent uses more attached agents and pipelines, counted with the ones they use in turn, than one export can carry, so nothing was exported.
 	AgentExportTooLarge Code = "agent.export_too_large"
 	// An agent with Swarm Mode on cannot be attached as a tool of another agent or pipeline, because swarm agents run only in direct chat.
@@ -56,7 +86,7 @@ const (
 	AuditCursorInvalid Code = "audit.cursor_invalid"
 	// The Audit Trail event type filter names a type the Audit Trail does not have.
 	AuditEventTypeUnknown Code = "audit.event_type_unknown"
-	// An admin MCP token cannot be sent as an API key, so the request was refused.
+	// A token of an MCP client opens only the endpoint it was issued for, so the request was refused.
 	AuthMcpTokenNotAccepted Code = "auth.mcp_token_not_accepted"
 	// The assertion request has a missing or invalid login request cookie.
 	AuthSamlMissingCookie Code = "auth.saml_missing_cookie"
@@ -112,6 +142,22 @@ const (
 	EvaluationCostUnknown Code = "evaluation.cost_unknown"
 	// At least one model call of the evaluation run has no price or no reported token count, so its cost is unknown.
 	EvaluationCostUnpriced Code = "evaluation.cost_unpriced"
+	// The scheduled evaluation did not start because the user who saved the schedule may not start evaluation runs in the project.
+	EvaluationScheduleActorRefused Code = "evaluation.schedule.actor_refused"
+	// The scheduled evaluation did not start because the project's budget is used up.
+	EvaluationScheduleBudgetExhausted Code = "evaluation.schedule.budget_exhausted"
+	// The scheduler evaluated the agent because its default version changed after its last score.
+	EvaluationScheduleChanged Code = "evaluation.schedule.changed"
+	// The scheduled evaluation did not start because the process stopped while it started the runs.
+	EvaluationScheduleInterrupted Code = "evaluation.schedule.interrupted"
+	// The scheduler evaluated the agent because its default version had no scheduled score.
+	EvaluationScheduleNew Code = "evaluation.schedule.new"
+	// The scheduled evaluation did not start because no scheduled suite of the agent can run.
+	EvaluationScheduleNotRunnable Code = "evaluation.schedule.not_runnable"
+	// The scheduler evaluated the agent because its last score was older than the period of its suite.
+	EvaluationScheduleStale Code = "evaluation.schedule.stale"
+	// The scheduled evaluation did not start because of an unexpected error.
+	EvaluationScheduleStartFailed Code = "evaluation.schedule.start_failed"
 	// The evaluation run's overall score is below 50.
 	EvaluationVerdictFailed Code = "evaluation.verdict_failed"
 	// The evaluation run has no verdict: it has not finished, or nothing was scored.
@@ -214,6 +260,16 @@ const (
 	McpSseRequired Code = "mcp.sse_required"
 	// Toolkit run observation is not available on this server.
 	McpToolkitObservationUnavailable Code = "mcp.toolkit_observation_unavailable"
+	// The kind of a registered client cannot change.
+	NativeAuthClientKindFixed Code = "native_auth.client_kind_fixed"
+	// An MCP client can only be disabled or deleted here.
+	NativeAuthClientKindNotEditable Code = "native_auth.client_kind_not_editable"
+	// The sign-in names a resource that is missing, unknown or not the one that was approved.
+	NativeAuthInvalidTarget Code = "native_auth.invalid_target"
+	// This server cannot sign in an MCP client yet.
+	NativeAuthMcpSignInUnavailable Code = "native_auth.mcp_sign_in_unavailable"
+	// The endpoint this client signs in for is switched off, so no token was issued.
+	NativeAuthResourceDisabled Code = "native_auth.resource_disabled"
 	// Main refused a Worker output stream because its workload session could not be authorized.
 	OutputAuthorizationFailed Code = "output.authorization_failed"
 	// Main rejected an execution output frame from a Worker.
@@ -532,6 +588,8 @@ const (
 	ToolkitOperationFailed Code = "toolkit.operation_failed"
 	// The toolkit's settings could not be resolved, so the request could not run.
 	ToolkitSettingsUnresolved Code = "toolkit.settings_unresolved"
+	// This search provider's terms allow only a project's own key, so its key cannot be set for the whole platform.
+	ToolkitWebProviderNotShareable Code = "toolkit.web_provider_not_shareable"
 	// A runtime server cannot read workload sessions, so Workers are answered retry until the database is back.
 	WorkloadSessionStoreUnavailable Code = "workload.session_store_unavailable"
 )

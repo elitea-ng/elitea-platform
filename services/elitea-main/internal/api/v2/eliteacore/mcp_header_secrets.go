@@ -9,8 +9,11 @@ import (
 	"regexp"
 	"strings"
 
+	"github.com/go-chi/chi/v5"
+
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenantschema"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/mcpregistry"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/toolkitexport"
 )
 
 // MCPHeaderSecretReader reads one secret of a project vault by name, for the
@@ -124,6 +127,43 @@ func (h *Handler) resolveMCPSyncHeaders(w http.ResponseWriter, r *http.Request, 
 		"error":   "the project secrets could not be read",
 	})
 	return nil, false
+}
+
+// MCPConnectionResolver answers the stored address and headers behind the
+// marks a toolkit form shows (toolkits.Handler.ResolveMCPConnection).
+type MCPConnectionResolver interface {
+	ResolveMCPConnection(ctx context.Context, projectID int64, toolkitType, address string, headers map[string]string) (string, map[string]string, bool, error)
+}
+
+// resolveMCPSyncMarks replaces the marks that a toolkit read serves in the
+// place of a value (toolkitexport.Withheld) with the values of the one saved
+// toolkit they come from. The address and the headers are matched together,
+// so a value is sent to the address it was saved for and to no other. With no
+// match it writes the answer and returns false; a mark is never sent.
+func (h *Handler) resolveMCPSyncMarks(w http.ResponseWriter, r *http.Request, toolkitType string, address *string, headers *map[string]string) bool {
+	marked := toolkitexport.IsWithheld(*address)
+	for _, value := range *headers {
+		marked = marked || toolkitexport.IsWithheld(value)
+	}
+	if !marked {
+		return true
+	}
+	projectID, validProject := parsePositiveID(chi.URLParam(r, "projectID"))
+	if resolver, ok := h.toolkitSettings.(MCPConnectionResolver); ok && validProject {
+		resolvedAddress, resolvedHeaders, found, err := resolver.ResolveMCPConnection(r.Context(), projectID, toolkitType, *address, *headers)
+		if err == nil && found {
+			*address, *headers = resolvedAddress, resolvedHeaders
+			return true
+		}
+		if err != nil {
+			slog.WarnContext(r.Context(), "mcp_sync_tools: the saved connection was not resolved", "project_id", projectID, "err", err)
+		}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"success": false,
+		"error":   "The address changed, or the toolkit is not saved. Type the header values and the address again to load the tools.",
+	})
+	return false
 }
 
 // mcpHeaderSecretBound reports whether an MCP toolkit of the project sends

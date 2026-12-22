@@ -1028,6 +1028,65 @@ async fn delete_tree_title_lookup_and_generic_requests() {
     assert!(!error.retryable());
 }
 
+/// #4246: a tree over the page limit is cut and says so.
+#[tokio::test]
+async fn a_page_tree_over_the_page_limit_is_cut_and_says_so() {
+    let children = (0..1_001)
+        .map(|index| json!({"id": format!("{}", index + 10), "title": "Page"}))
+        .collect::<Vec<_>>();
+    let mut answers = vec![ok(json!({"results": children}))];
+    answers.extend((0..1_000).map(|_| ok(json!({"results": []}))));
+    let (client, _) = fixture_client(&server_settings(), answers);
+    let tree = run(&client, ConfluenceOperation::GetPageTree { page_id: "1" }).await;
+    assert!(
+        tree.ends_with(
+            "\nNotice: the tree is cut: it shows the first 1000 pages. To see the rest, call get_page_tree on a page below '1'."
+        ),
+        "{}",
+        &tree[tree.len().saturating_sub(300)..]
+    );
+}
+
+/// #4247: a write takes any JSON value as its body, an array included; a
+/// read needs named query parameters. The tool counts as a write whatever it
+/// is given, so its approval and risk rules do not depend on the body.
+#[tokio::test]
+async fn a_generic_write_sends_an_array_body_and_a_generic_read_refuses_one() {
+    let (client, transport) = fixture_client(&cloud_settings(), vec![ok(json!({"results": []}))]);
+    assert!(test_catalog().contains(&("execute_generic_confluence", false)));
+    let labels = r#"[{"prefix": "global", "name": "reviewed"}]"#;
+    let output = run(
+        &client,
+        ConfluenceOperation::ExecuteGenericConfluence {
+            method: "POST",
+            relative_url: "/rest/api/content/1/label",
+            params: Some(labels),
+        },
+    )
+    .await;
+    assert!(output.starts_with("HTTP: POST/rest/api/content/1/label -> 200OK"));
+    assert_eq!(
+        transport.requests()[0].body,
+        Some(serde_json::from_str::<Value>(labels).expect("labels"))
+    );
+
+    let (client, transport) = fixture_client(&cloud_settings(), Vec::new());
+    let output = run(
+        &client,
+        ConfluenceOperation::ExecuteGenericConfluence {
+            method: "GET",
+            relative_url: "/rest/api/search",
+            params: Some(labels),
+        },
+    )
+    .await;
+    assert!(
+        output.contains("For GET, params must be a JSON object of query parameters"),
+        "{output}"
+    );
+    assert!(transport.requests().is_empty());
+}
+
 /// #1207 review round 2: the refusal reaches the run as a sentence naming
 /// the setting, not as a toolkit that is listed enabled and does nothing.
 #[tokio::test]

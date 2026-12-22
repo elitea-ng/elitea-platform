@@ -48,7 +48,7 @@ export const AnalyticsEvaluationStepCoverage = zod
     recorded_runs: zod.int().describe("How many of them have recorded steps."),
   })
   .describe(
-    "How much of an evaluation run `tools` and `health` cover. Fewer recorded runs than case runs means steps that were not recorded or whose retention time is over, not runs without tools. The object is absent for a run that answered its cases without the agent runtime. Client contract 1.143.\n",
+    "How much of an evaluation run `tools` and `health` cover. Fewer recorded runs than case runs means steps that were not recorded or whose retention time is over, not runs without tools. The object is absent for a run that answered its cases without the agent runtime. Client contract 1.144.\n",
   );
 
 export type AnalyticsEvaluationStepCoverage = zod.input<

@@ -155,11 +155,21 @@ The category of a tool decides when a run needs human approval to call it. See [
 
 **Get files from directory** reads only the folder it is given: it finds that folder one level at a time and lists the files under it, at any depth, with paths from the repository root. A small folder in a large repository lists quickly. A path that is not a folder on the branch (missing, or a file) is answered "There is no folder `…` on this branch" instead of an empty list. A path that is a git submodule is answered as one: its files are in another repository.
 
-**List files in main branch** and **List files in bot branch** list the whole branch. One listing returns at most 10,000 files and 200,000 characters of paths. Over that, the tool does not return a cut list: it says how many files the branch has and suggests listing one folder with **Get files from directory**, or finding files with **Search code**. The same applies to a folder that is too large; list one of its sub-folders instead.
+**List files in main branch** and **List files in bot branch** list the whole branch. One listing returns at most 10,000 files and 200,000 characters of paths. Over that, the tool returns a cut list. The answer is then an object, not a plain list:
+
+| Field | What it holds |
+|---|---|
+| `files` | The first paths that fit the limits |
+| `truncated` | `true` |
+| `files_shown` | The number of paths in `files` |
+| `files_counted` | The number of files the tool counted |
+| `message` | How to get the rest: list one folder with **Get files from directory**, or find files with **Search code** |
+
+If the tool did not read the whole tree, `message` says "at least" before the count. A folder that is too large is cut in the same way; list one of its sub-folders.
 
 The size of the repository's file tree is not itself a limit. GitHub's answer is read as it arrives, and only the listed paths are kept, so a tree of tens of megabytes lists if its files fit the limits above. When GitHub cuts a very large tree short (over about 100,000 entries), the tool reads it folder by folder instead, up to 256 reads and 5 minutes per listing; past that it says the tree is too large to read in one listing.
 
-A tool answer that is over a limit (a listing, a diff, a file over 1 MB) is reported as too large, with code `github.response.resource_exhausted`, not as invalid arguments, so the agent asks for less instead of repeating the call. Diffs, files and pages are limited by what one call asks for (one file, one page, one comparison), not by the size of the repository.
+A tool answer that is over a limit and cannot be cut (a diff, a file over 1 MB) is reported as too large, with code `github.response.resource_exhausted`, not as invalid arguments, so the agent asks for less instead of repeating the call. Diffs, files and pages are limited by what one call asks for (one file, one page, one comparison), not by the size of the repository.
 
 ## Finding workflow runs
 

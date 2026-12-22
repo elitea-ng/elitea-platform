@@ -3,6 +3,8 @@ import type { ReactNode } from 'react';
 import Box from '@mui/material/Box';
 import Typography from '@mui/material/Typography';
 
+import { isEmptyNode } from '../lib/isEmptyNode';
+
 import { EmptyStateIllustration, type EmptyStateArt } from './EmptyStateArt';
 
 /** A page has a picture. A section can have an icon. */
@@ -22,16 +24,11 @@ export type EmptyStateProps = EmptyStateVisual &
     readonly 'data-testid'?: string | undefined;
   };
 
-/** Conditional props do not reserve an empty box. */
-function isEmpty(node: ReactNode): boolean {
-  return node === null || node === undefined || node === false || node === '';
-}
-
 /** The shared empty list or section (ADR-0062 decision 4, stage 2a). */
 export function EmptyState(props: EmptyStateProps): ReactNode {
   // The type requires a title or a description, but not a non-empty one: with
   // neither, a picture or buttons with no explanation is worse than nothing.
-  if (isEmpty(props.title) && isEmpty(props.description)) return null;
+  if (isEmptyNode(props.title) && isEmptyNode(props.description)) return null;
   return <EmptyStateBody {...props} />;
 }
 
@@ -62,7 +59,7 @@ function EmptyStateBody({
     >
       {page ? (
         <EmptyStateIllustration art={art} />
-      ) : isEmpty(icon) ? null : (
+      ) : isEmptyNode(icon) ? null : (
         <Box
           aria-hidden
           sx={(theme) => ({
@@ -74,7 +71,7 @@ function EmptyStateBody({
           {icon}
         </Box>
       )}
-      {isEmpty(title) ? null : (
+      {isEmptyNode(title) ? null : (
         <Typography
           component="span"
           variant={page ? 'headingMedium' : 'headingSmall'}
@@ -83,7 +80,7 @@ function EmptyStateBody({
           {title}
         </Typography>
       )}
-      {isEmpty(description) ? null : (
+      {isEmptyNode(description) ? null : (
         <Typography
           component="div"
           variant="bodyMedium"
@@ -92,7 +89,7 @@ function EmptyStateBody({
           {description}
         </Typography>
       )}
-      {isEmpty(actions) ? null : (
+      {isEmptyNode(actions) ? null : (
         <Box
           sx={{
             display: 'flex',

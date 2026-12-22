@@ -80,7 +80,7 @@ export const EvalRunSummary = zod
       .describe("Dimensions whose target at least one case missed."),
   })
   .describe(
-    "The verdict of a run and its counts (issue 4145). The server computes it on every read, from the frozen snapshot and the stored results. The list and the single read carry it; the answer to a start or a cancel does not. Source internal/api/v2/evaluation/summary.go. Client contract 1.143.\n",
+    "The verdict of a run and its counts (issue 4145). The server computes it on every read, from the frozen snapshot and the stored results. The list and the single read carry it; the answer to a start or a cancel does not. Source internal/api/v2/evaluation/summary.go. Client contract 1.144.\n",
   );
 
 export type EvalRunSummary = zod.input<typeof EvalRunSummary>;

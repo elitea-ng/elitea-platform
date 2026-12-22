@@ -4,7 +4,7 @@
  * Types derived from services/elitea-main/api/openapi/v2.yaml (this repository), pruned to
  * contract/client-operations.json. scripts/check-generated-client.mjs fails when it is stale.
  *
- * client contract:    1.143
+ * client contract:    1.144
  * operations sha256:  761eda6c8726c8db0bf513d796168902a207af77c75763e760e1fda078ce689f
  */
 export interface paths {
@@ -4037,6 +4037,11 @@ export interface components {
             description?: string | null;
             /** @description `reviewed` only. */
             display_name?: string | null;
+            /**
+             * @description `reviewed` only, and section=llm only (client contract 1.142, issue 4291). The `id` that `GET /llm/v1/models` lists for this model: the configuration's `elitea_title`, or `name` when the title is empty. It is exact text: letter case and spaces are kept. Absent when the gateway serves another model, or none, for that id, for example when the project's own model has the same id. Join the two lists on this field, not on `name`: two models can have the same `name`.
+             * @example Claude Haiku 5.5
+             */
+            gateway_model_id?: string;
             /** @description `reviewed` only. */
             high_tier?: boolean | null;
             /** @description `compat` only, and it is the CONFIGURATION row id, not a model id. `reviewed` emits no id at all, and the shipped client synthesises one from `project_id` and `name`. */
@@ -7050,7 +7055,10 @@ export interface operations {
                 limit?: number;
                 prefix?: string;
             };
-            header?: never;
+            header?: {
+                /** @description The native client's version, MAJOR.MINOR.PATCH with an optional -prerelease (ADR-0025 decision 5). Judged only for a caller authenticated by a native access token (and on the native token endpoint): below the minimum answers 426, a value that does not parse answers 400. Ignored for every other caller. */
+                "X-Client-Version"?: components["parameters"]["XClientVersion"];
+            };
             path: {
                 bucket: string;
                 projectID: number;
@@ -7119,6 +7127,7 @@ export interface operations {
                     "application/json": components["schemas"]["ListObjectsResponse"];
                 };
             };
+            400: components["responses"]["InvalidClientVersion"];
             401: components["responses"]["401"];
             403: components["responses"]["403"];
             /** @description Not found */
@@ -7130,6 +7139,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
+            426: components["responses"]["ClientUpgradeRequired"];
         };
     };
     downloadObject: {
@@ -7137,6 +7147,8 @@ export interface operations {
             query?: never;
             header?: {
                 Range?: string;
+                /** @description The native client's version, MAJOR.MINOR.PATCH with an optional -prerelease (ADR-0025 decision 5). Judged only for a caller authenticated by a native access token (and on the native token endpoint): below the minimum answers 426, a value that does not parse answers 400. Ignored for every other caller. */
+                "X-Client-Version"?: components["parameters"]["XClientVersion"];
             };
             path: {
                 bucket: string;
@@ -7166,6 +7178,7 @@ export interface operations {
                     "application/octet-stream": string;
                 };
             };
+            400: components["responses"]["InvalidClientVersion"];
             401: components["responses"]["401"];
             403: components["responses"]["403"];
             /** @description Not found */
@@ -7177,6 +7190,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
+            426: components["responses"]["ClientUpgradeRequired"];
         };
     };
     listNativeDevices: {
@@ -10341,7 +10355,10 @@ export interface operations {
                 /** @description Pagination parameter the handler actually reads. */
                 page_size?: number;
             };
-            header?: never;
+            header?: {
+                /** @description The native client's version, MAJOR.MINOR.PATCH with an optional -prerelease (ADR-0025 decision 5). Judged only for a caller authenticated by a native access token (and on the native token endpoint): below the minimum answers 426, a value that does not parse answers 400. Ignored for every other caller. */
+                "X-Client-Version"?: components["parameters"]["XClientVersion"];
+            };
             path: {
                 /** @description Project identifier (extracted from URL path) */
                 project_id: components["parameters"]["ProjectId"];
@@ -10359,8 +10376,10 @@ export interface operations {
                     "application/json": components["schemas"]["SkillsList"];
                 };
             };
+            400: components["responses"]["InvalidClientVersion"];
             401: components["responses"]["401"];
             403: components["responses"]["403"];
+            426: components["responses"]["ClientUpgradeRequired"];
         };
     };
     cancelChatExecution: {

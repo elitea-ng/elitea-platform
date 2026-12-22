@@ -3083,6 +3083,9 @@ fn hex(bytes: &[u8]) -> String {
 }
 
 #[cfg(test)]
+mod skip_bodies_tests;
+
+#[cfg(test)]
 mod static_transport_tests {
     use super::super::assembly_tests::ordinary_request;
     use super::super::request::AgentExecutionKind;

@@ -32,6 +32,26 @@ Panics and unexpected errors also carry a bounded stack (Go `stack`, Rust `backt
 | `admin.permission_not_held` | The person this call acts for does not hold the permission this action needs, so it was refused. | Ask an administrator for a role that holds the permission. | both | no | elitea-main |
 | `admin.scope_missing` | This agent client was not granted the scope this action needs, so it was refused. | Connect the client again and grant the scope on the consent page. | both | no | elitea-main |
 
+### admin_mcp
+
+| Code | What happened | What to do | Who sees it | Retry | Raised by |
+|---|---|---|---|---|---|
+| `admin_mcp.credential_required` | The administration MCP endpoint needs a bearer token of a signed-in MCP client. | Connect the client again and sign in. | both | no | elitea-main |
+| `admin_mcp.disabled` | Agentic administration is switched off on this deployment. | Ask a global administrator to enable it in Configuration. | both | no | elitea-main |
+| `admin_mcp.elevation_active` | An agent cannot act for a person who holds an active break-glass elevation. | End the elevation in the console, then try again. | both | no | elitea-main |
+| `admin_mcp.header_mismatch` | A required MCP request header is missing or does not match the message, so the request was refused. | Update the client; it must send the MCP headers of the protocol version it uses. | both | no | elitea-main |
+| `admin_mcp.invalid_request` | The request is not one valid MCP message. | Send one message per request, in the form of the protocol version the client uses. | both | no | elitea-main |
+| `admin_mcp.method_not_allowed` | The administration MCP endpoint answers POST requests only. | Use a client that supports the streamable HTTP transport without a server stream. | both | no | elitea-main |
+| `admin_mcp.method_unknown` | The administration MCP endpoint does not support this method. | Use only the methods the endpoint announces. | both | no | elitea-main |
+| `admin_mcp.origin_refused` | The request came from a web origin this endpoint does not accept, so it was refused. | Register the https redirect address of the hosted client, or connect from a client that runs on your computer. | both | no | elitea-main |
+| `admin_mcp.protocol_version_unsupported` | The client asked for an MCP protocol version this endpoint does not support. | Update the client to a version the answer lists as supported. | both | no | elitea-main |
+| `admin_mcp.reserved_account` | The reserved break-glass account cannot be used by an agent. | Sign in with your own administrator account. | both | no | elitea-main |
+| `admin_mcp.session_ended` | The sign-in of this client has ended, was revoked, or its client is switched off. | Connect the client again and sign in. | both | no | elitea-main |
+| `admin_mcp.token_not_accepted` | The credential was not issued for the administration MCP endpoint, so it was refused. | Connect the client to this endpoint and sign in; a personal access token or an app token does not work here. | both | no | elitea-main |
+| `admin_mcp.token_rejected` | The access token is not valid or has expired. | Let the client refresh its token, or connect it again. | both | yes | elitea-main |
+| `admin_mcp.tool_failed` | The administration tool could not complete, so nothing was returned. | Try again; if it repeats, report the support reference to the platform team. | both | yes | elitea-main |
+| `admin_mcp.tool_unknown` | There is no administration tool with this name for this client. | List the tools again and use a name from the list. | both | no | elitea-main |
+
 ### agent
 
 | Code | What happened | What to do | Who sees it | Retry | Raised by |
@@ -89,7 +109,7 @@ Panics and unexpected errors also carry a bounded stack (Go `stack`, Rust `backt
 
 | Code | What happened | What to do | Who sees it | Retry | Raised by |
 |---|---|---|---|---|---|
-| `auth.mcp_token_not_accepted` | An admin MCP token cannot be sent as an API key, so the request was refused. | Use the admin MCP endpoint with that client, or create a personal access token for the API. | both | no | elitea-main |
+| `auth.mcp_token_not_accepted` | A token of an MCP client opens only the endpoint it was issued for, so the request was refused. | Use the admin MCP endpoint with that client, or create a personal access token for the API. | both | no | elitea-main |
 | `auth.saml_missing_cookie` | The assertion request has a missing or invalid login request cookie. | Restart single sign-on from the login page. | user | no | elitea-main |
 | `auth.saml_missing_response` | The assertion request is missing SAMLResponse. | Restart single sign-on from the identity provider. | user | no | elitea-main |
 | `auth.session_create_failed` | The browser session could not be created. | Try signing in again; if it repeats, report the support reference to the platform team. | both | yes | elitea-main |
@@ -137,6 +157,14 @@ Panics and unexpected errors also carry a bounded stack (Go `stack`, Rust `backt
 | `evaluation.cost_settling` | The evaluation run's billed cost is not final yet: the run has not finished, or some of its model calls are not billed yet. | Wait: the page reads the cost again until it is settled. | both | yes | elitea-main |
 | `evaluation.cost_unknown` | The evaluation run's billed cost cannot be determined. | Read the reason next to it; the estimated cost is still shown. | both | n/a | elitea-main |
 | `evaluation.cost_unpriced` | At least one model call of the evaluation run has no price or no reported token count, so its cost is unknown. | Ask an administrator to set the model's price in the model catalogue; a later run then has a cost. | both | no | elitea-main |
+| `evaluation.schedule.actor_refused` | The scheduled evaluation did not start because the user who saved the schedule may not start evaluation runs in the project. | Ask a user who may start evaluation runs to save the gate suite again. | operator | yes | elitea-main |
+| `evaluation.schedule.budget_exhausted` | The scheduled evaluation did not start because the project's budget is used up. | Raise the project's budget or wait for it to reset; the scheduler tries again after one day. | operator | yes | elitea-main |
+| `evaluation.schedule.changed` | The scheduler evaluated the agent because its default version changed after its last score. | No action is needed. | operator | n/a | elitea-main |
+| `evaluation.schedule.interrupted` | The scheduled evaluation did not start because the process stopped while it started the runs. | No action is needed; the scheduler tries again after one day. | operator | yes | elitea-main |
+| `evaluation.schedule.new` | The scheduler evaluated the agent because its default version had no scheduled score. | No action is needed. | operator | n/a | elitea-main |
+| `evaluation.schedule.not_runnable` | The scheduled evaluation did not start because no scheduled suite of the agent can run. | Check that the suite's dataset has an active case and that its dimensions can be scored. | operator | yes | elitea-main |
+| `evaluation.schedule.stale` | The scheduler evaluated the agent because its last score was older than the period of its suite. | No action is needed. | operator | n/a | elitea-main |
+| `evaluation.schedule.start_failed` | The scheduled evaluation did not start because of an unexpected error. | Read the log of the main service; the scheduler tries again after one day. | operator | yes | elitea-main |
 | `evaluation.verdict_failed` | The evaluation run's overall score is below 50. | Read the results with a low score, then change the agent and run the evaluation again. | user | n/a | elitea-main |
 | `evaluation.verdict_none` | The evaluation run has no verdict: it has not finished, or nothing was scored. | Wait for the run to finish, or read the results to see why there is no score. | user | n/a | elitea-main |
 | `evaluation.verdict_passed` | The evaluation run is complete, its score is 50 or more, and no result missed its target. | Nothing to do. | user | n/a | elitea-main |
@@ -233,6 +261,16 @@ Panics and unexpected errors also carry a bounded stack (Go `stack`, Rust `backt
 | `mcp.resume_lookup_unavailable` | The MCP tool catalog could not be read while resuming the stream. | Try reconnecting shortly; if it repeats, check Main's database. | both | yes | elitea-main |
 | `mcp.sse_required` | Resuming an MCP tool stream requires an event-stream Accept header. | Send Accept for event-stream when reconnecting with a resume cursor. | user | no | elitea-main |
 | `mcp.toolkit_observation_unavailable` | Toolkit run observation is not available on this server. | Retry later or start a fresh MCP tool call. | both | yes | elitea-main |
+
+### native_auth
+
+| Code | What happened | What to do | Who sees it | Retry | Raised by |
+|---|---|---|---|---|---|
+| `native_auth.client_kind_fixed` | The kind of a registered client cannot change. | Delete the client and register it again with the other kind. | both | no | elitea-main |
+| `native_auth.client_kind_not_editable` | An MCP client can only be disabled or deleted here. | Send the client unchanged with enabled off, or delete it. | both | no | elitea-main |
+| `native_auth.invalid_target` | The sign-in names a resource that is missing, unknown or not the one that was approved. | Connect the client again with the address this deployment publishes. | both | no | elitea-main |
+| `native_auth.mcp_sign_in_unavailable` | This server cannot sign in an MCP client yet. | Wait for the release that adds the consent page of MCP clients. | both | no | elitea-main |
+| `native_auth.resource_disabled` | The endpoint this client signs in for is switched off, so no token was issued. | Ask a global administrator to enable it, then connect the client again. | both | no | elitea-main |
 
 ### output
 
@@ -427,6 +465,7 @@ Panics and unexpected errors also carry a bounded stack (Go `stack`, Rust `backt
 | `toolkit.oauth_discovery_failed` | The OAuth discovery endpoint could not be read, so the connection check could not find the identity provider. | Use an https discovery endpoint that publishes OAuth metadata; an administrator can allow a private host with ELITEA_MCP_OAUTH_EGRESS_ALLOWLIST. | both | no | elitea-main |
 | `toolkit.operation_failed` | The server failed to complete the toolkit request. | Try again; if it repeats, report the support reference to the platform team. | both | yes | elitea-main |
 | `toolkit.settings_unresolved` | The toolkit's settings could not be resolved, so the request could not run. | Check the toolkit's credentials and configuration, then reload the page. | both | yes | elitea-main |
+| `toolkit.web_provider_not_shareable` | This search provider's terms allow only a project's own key, so its key cannot be set for the whole platform. | Set the key in the project's own credentials instead. | both | no | elitea-main |
 
 ### workload
 

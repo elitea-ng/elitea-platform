@@ -35,6 +35,7 @@ function ToolkitsToConnect({ toolkits, testIdPrefix }: { readonly toolkits: Impo
         {toolkits.map((toolkit, index) => (
           <Typography key={`${toolkit.name}-${String(index)}`} component="li" variant="bodySmall">
             {toolkit.type === '' || toolkit.type === toolkit.name ? toolkit.name : `${toolkit.name} (${toolkit.type})`}
+            {toolkit.fields.length > 0 && ` ${t('features.agentLifecycle.import.connectFields', 'Fill in: {{fields}}.', { fields: toolkit.fields.join(', ') })}`}
           </Typography>
         ))}
       </Box>

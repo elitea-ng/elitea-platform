@@ -52,7 +52,7 @@ export const AnalyticsEvaluationTool = zod
     errors: zod.int(),
     avg_duration_ms: zod.number(),
   })
-  .describe("One tool of an evaluation run. Client contract 1.143.");
+  .describe("One tool of an evaluation run. Client contract 1.144.");
 
 export type AnalyticsEvaluationTool = zod.input<typeof AnalyticsEvaluationTool>;
 export type AnalyticsEvaluationToolOutput = zod.output<

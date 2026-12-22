@@ -64,7 +64,8 @@ var internalToolkitToolDefinitions = []internalToolkitToolDefinition{
 	},
 	{
 		name: "put_elitea_core_tool",
-		description: "Update an existing toolkit instance. Supply only fields that must change; credential " +
+		description: "Update an existing toolkit instance. Supply only fields that must change, but send settings whole, " +
+			"as the toolkit read returns them; credential " +
 			"references, dynamic secrets, and deployment guardrails are validated by Main.",
 		permission: "models.applications.tool.update",
 		operation:  internalUpdateToolkit,

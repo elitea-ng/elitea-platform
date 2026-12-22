@@ -54,7 +54,7 @@ export const AnalyticsEvaluationEvent = zod
     error_rate: zod.number().describe("A percentage with one decimal."),
     avg_duration_ms: zod.number(),
   })
-  .describe("One kind of work of an evaluation run. Client contract 1.143.");
+  .describe("One kind of work of an evaluation run. Client contract 1.144.");
 
 export type AnalyticsEvaluationEvent = zod.input<
   typeof AnalyticsEvaluationEvent

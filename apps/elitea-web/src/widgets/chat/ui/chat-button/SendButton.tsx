@@ -81,7 +81,8 @@ const voicewaveIconStyle = { width: '1rem', height: '1rem' };
  *
  * Baseline `ComponentsLib/Chat/UserInput.jsx:693-704`'s `styles.sendButton`:
  * a 1.75rem square filled `primary.main` (`#4A4DE8` by default), icon in
- * `icon.fill.send`, `background.button.primary.disabled` when disabled — and
+ * `role.onPrimary` (the baseline read `icon.fill.send`, which the disabled icon
+ * keeps), `background.button.primary.disabled` when disabled — and
  * `NewChatInput.jsx:361-365` is what supplies those three values. Measured
  * live on next.elitea.ai: `28×28`, `border-radius: 50%`,
  * `background: rgb(106,232,250)`, icon `rgb(14,19,29)`.
@@ -97,7 +98,9 @@ function accentButtonSx(theme: Theme) {
     padding: 0,
     borderRadius: theme.vars.shape.radiusPill,
     backgroundColor: theme.vars.palette.primary.main,
-    color: theme.vars.palette.icon.fill.send,
+    // The icon sits on the brand colour, so it takes the brand's label colour
+    // (`role.onPrimary`, which `brand.onBrand` reaches); disabled keeps its own.
+    color: theme.vars.palette.role.onPrimary,
     '&:hover': { backgroundColor: theme.vars.palette.primary.main },
     '&.Mui-disabled': {
       opacity: 1,

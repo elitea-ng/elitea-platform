@@ -15,6 +15,7 @@ import (
 	configurationapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/configurations"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/credentialshape"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/mcpregistry"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/toolkitexport"
 	"github.com/jackc/pgx/v5"
 )
 
@@ -54,6 +55,10 @@ type toolkitWriteFailure struct {
 	status  int
 	message string
 	field   string
+	// code and fieldMessage are what the form shows beside field; empty for
+	// a refused plaintext credential.
+	code         string
+	fieldMessage string
 }
 
 func (f *toolkitWriteFailure) write(w http.ResponseWriter) {
@@ -64,11 +69,15 @@ func (f *toolkitWriteFailure) write(w http.ResponseWriter) {
 		// top-level settings key.
 		top, _, _ := strings.Cut(f.field, ".")
 		body["valid"] = false
+		code, message := plaintextCredentialCode, plaintextCredentialFieldMessage
+		if f.code != "" {
+			code, message = f.code, f.fieldMessage
+		}
 		body["settings_errors"] = []map[string]any{{
 			"loc":  []string{"settings", top},
-			"msg":  plaintextCredentialFieldMessage,
+			"msg":  message,
 			"type": "value_error",
-			"code": plaintextCredentialCode,
+			"code": code,
 		}}
 	}
 	writeJSON(w, f.status, body)
@@ -81,6 +90,14 @@ const plaintextCredentialCode = "plaintext_credential"
 // plaintextCredentialFieldMessage is the sentence the form shows beside it.
 const plaintextCredentialFieldMessage = "This field holds a credential in plain text. " +
 	"Enter credentials only in a secret field of the toolkit or of a saved configuration."
+
+// withheldValueCode and withheldValueFieldMessage refuse the mark that an
+// export puts in the place of a value (toolkitexport.Withheld): it stands for
+// no value, and a run could not resolve it.
+const (
+	withheldValueCode         = "withheld_value"
+	withheldValueFieldMessage = "The export left this value out. Enter the value."
+)
 
 // errUnknownToolkitType is the refusal of a type this deployment does not
 // describe: its settings schema is unknown, so no field of it can be told to
@@ -376,6 +393,18 @@ func (h *Handler) sealToolkitSettings(
 	}
 	schema = withMCPClientSecretSealed(toolkitType, schema)
 	settings = withoutRetiredInlineSettings(toolkitType, settings)
+	withheld := map[string]bool{}
+	toolkitexport.DropWithheld(settings, "", withheld)
+	if len(withheld) > 0 {
+		field := slices.Min(slices.Collect(maps.Keys(withheld)))
+		return nil, nil, &toolkitWriteFailure{
+			status:       http.StatusBadRequest,
+			message:      "settings." + field + " holds no value: the export left it out; enter the value",
+			field:        field,
+			code:         withheldValueCode,
+			fieldMessage: withheldValueFieldMessage,
+		}
+	}
 	if len(settings) == 0 {
 		return settings, nil, nil
 	}

@@ -36,6 +36,8 @@ var errCurrentVaultAbsent = fmt.Errorf("%w: the project has no vault", ErrCurren
 // Fernet key is wrapped. This repository must not mint a second one.
 type ProjectVaultCreator interface {
 	EnsureProjectVault(ctx context.Context, projectID string) error
+	// EnsureProjectVaultTx creates it in the caller's transaction.
+	EnsureProjectVaultTx(ctx context.Context, tx pgx.Tx, projectID string) error
 }
 
 // CurrentSecretVaultOption configures one CurrentSecretVaultRepository.
@@ -161,7 +163,7 @@ func (r *CurrentSecretVaultRepository) SealProjectHiddenSecrets(
 	project := strconv.FormatInt(projectID, 10)
 	vault, err := lockCurrentSecretVault(ctx, executor, "project-"+project)
 	if errors.Is(err, errCurrentVaultAbsent) {
-		if createErr := r.createAbsentProjectVault(ctx, project); createErr != nil {
+		if createErr := r.createAbsentProjectVault(ctx, tx, project); createErr != nil {
 			return createErr
 		}
 		vault, err = lockCurrentSecretVault(ctx, executor, "project-"+project)
@@ -236,19 +238,16 @@ func (r *CurrentSecretVaultRepository) PurgeProjectHiddenSecrets(
 // createAbsentProjectVault gives a project its empty vault, so that the seal
 // above can lock one.
 //
-// It runs on the pool, OUTSIDE the caller's transaction, and that is
-// deliberate. The caller's transaction holds locks in the tenant schema only,
-// and the two statement sets touch different tables, so the second connection
-// cannot deadlock against the first. The re-read after it uses a new READ
-// COMMITTED snapshot, so it sees the committed rows.
-//
-// An empty vault that a later rollback leaves behind is harmless. It carries no
-// secret, and the creator is idempotent.
-func (r *CurrentSecretVaultRepository) createAbsentProjectVault(ctx context.Context, project string) error {
+// It runs in the caller's transaction, on the connection that transaction
+// holds. It ran on the pool before: when open transactions held every
+// connection, each waited for one more and none could commit. Two first saves
+// of one project now wait on the key row, and the second one opens the vault
+// that the first one committed. A rollback leaves no vault behind.
+func (r *CurrentSecretVaultRepository) createAbsentProjectVault(ctx context.Context, tx pgx.Tx, project string) error {
 	if r == nil || r.creator == nil {
 		return errCurrentVaultAbsent
 	}
-	if err := r.creator.EnsureProjectVault(ctx, project); err != nil {
+	if err := r.creator.EnsureProjectVaultTx(ctx, tx, project); err != nil {
 		return fmt.Errorf("%w: create the project vault: %w", ErrCurrentVaultUnavailable, err)
 	}
 	return nil

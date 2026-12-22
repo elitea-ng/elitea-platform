@@ -68,13 +68,13 @@ export const AnalyticsAutomatedActivity = zod
       .int()
       .optional()
       .describe(
-        "The part of prompt_tokens the provider read from its cache. A subset, not an addition. Client contract 1.143.\n",
+        "The part of prompt_tokens the provider read from its cache. A subset, not an addition. Client contract 1.144.\n",
       ),
     cache_write_tokens: zod
       .int()
       .optional()
       .describe(
-        "The part of prompt_tokens the provider wrote to its cache. A subset, not an addition. Client contract 1.143.\n",
+        "The part of prompt_tokens the provider wrote to its cache. A subset, not an addition. Client contract 1.144.\n",
       ),
     total_tokens: zod.int(),
     errors: zod

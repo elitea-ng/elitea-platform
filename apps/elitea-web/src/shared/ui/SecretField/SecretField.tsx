@@ -30,6 +30,23 @@ export type { SecretFieldMode, SecretOption, SecretFieldSecretsOptions } from '.
 /** @public Matches the baseline's `{{secret.NAME}}` reference syntax. Exported so a caller can detect the shape without duplicating the pattern. */
 export const SECRET_REFERENCE_RE = /^{{secret\.([A-Za-z0-9_]+)}}$/;
 
+/**
+ * What a toolkit read serves in the place of a value it does not show. Sent
+ * back unchanged, it keeps the stored value, so the field stays empty and
+ * says that a value is saved.
+ */
+const SAVED_VALUE_MARK = '{{secret.withheld_on_export}}';
+
+/** The value and the help text the password entry shows: for a saved value none, and a sentence that says so. */
+function shownEntry(value: string, helperText: string | undefined): { readonly value: string; readonly helperText: string | undefined } {
+  if (value !== SAVED_VALUE_MARK) return { value, helperText };
+  return { value: '', helperText: helperText ?? t('shared.ui.secretField.savedValue', 'A value is saved. Type a new value to replace it.') };
+}
+
+function initialMode(value: string, secrets: SecretFieldSecretsOptions | undefined): SecretFieldMode {
+  return secrets && value !== SAVED_VALUE_MARK && SECRET_REFERENCE_RE.test(value) ? 'secret' : 'password';
+}
+
 /** @public shared/ui component API — consumed once a features/widgets/pages caller exists (none does yet in this pass). */
 export interface SecretFieldProps {
   value: string;
@@ -229,10 +246,9 @@ export function SecretField({
   secrets,
 }: SecretFieldProps): ReactNode {
   const multiline = entry?.multiline === true;
+  const shown = shownEntry(value, helperText);
   const visibilityToggle = entry?.visibilityToggle !== false;
-  const [mode, setMode] = useState<SecretFieldMode>(() =>
-    secrets && SECRET_REFERENCE_RE.test(value) ? 'secret' : 'password',
-  );
+  const [mode, setMode] = useState<SecretFieldMode>(() => initialMode(value, secrets));
   const [showPassword, setShowPassword] = useState(false);
 
   const handleToggleVisibility = useCallback(() => {
@@ -247,9 +263,10 @@ export function SecretField({
     (_event: MouseEvent<HTMLElement>, nextMode: SecretFieldMode | null): void => {
       if (!nextMode || nextMode === mode) return;
       setMode(nextMode);
-      onChange('');
+      // A saved value stays until the person types or selects another one.
+      if (value !== SAVED_VALUE_MARK) onChange('');
     },
-    [mode, onChange],
+    [mode, onChange, value],
   );
 
   const handlePasswordChange = useCallback(
@@ -281,25 +298,25 @@ export function SecretField({
         <SecretSelect
           name={name}
           label={label}
-          value={value}
+          value={shown.value}
           onChange={handleSecretChange}
           secrets={secrets}
           disabled={disabled}
           required={required}
           error={error}
-          helperText={helperText}
+          helperText={shown.helperText}
         />
       ) : (
         <PasswordField
           name={name}
           label={label}
-          value={value}
+          value={shown.value}
           onChange={handlePasswordChange}
           onBlur={onSave}
           disabled={disabled}
           required={required}
           error={error}
-          helperText={helperText}
+          helperText={shown.helperText}
           showPassword={showPassword}
           onToggleVisibility={visibilityToggle ? handleToggleVisibility : undefined}
           multiline={multiline}
