@@ -374,6 +374,8 @@ updates:
       - /extensions/pi-elitea
       # The TypeScript client core that extension is built on.
       - /libs/ts/elitea-client-core
+      # The elitea command line (apps/elitea-cli).
+      - /apps/elitea-cli
     multi-ecosystem-group: nightly
     patterns: ["*"]
     ignore:
