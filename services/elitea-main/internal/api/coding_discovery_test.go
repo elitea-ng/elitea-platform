@@ -1,12 +1,13 @@
 package api
 
 import (
-	coreoidc "github.com/coreos/go-oidc/v3/oidc"
 	"net/http"
 	"net/http/httptest"
 	"regexp"
 	"strings"
 	"testing"
+
+	coreoidc "github.com/coreos/go-oidc/v3/oidc"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/codingmeta"
 	v2mcp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/mcp"

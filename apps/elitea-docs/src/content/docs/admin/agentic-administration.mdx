@@ -71,7 +71,7 @@ An older version is refused, and the answer names the three supported versions.
 
 ### Discovery documents
 
-A client finds the sign-in service in `/.well-known/oauth-protected-resource/mcp/admin` and `/.well-known/oauth-authorization-server`. Both are public. They hold addresses and scope names only. The authorization server document lists the scopes of every endpoint that is open to this sign-in, and it names no dynamic registration while that is off. The project MCP server and the model endpoint have a document of their own, `/.well-known/oauth-protected-resource/app/<project id>/mcp` and `/.well-known/oauth-protected-resource/llm`; each answers `404` until that endpoint accepts these sign-ins, and a project number that does not exist gets the same answer as one that does. There is no dynamic registration: an administrator registers each client.
+A client finds the sign-in service in `/.well-known/oauth-protected-resource/mcp/admin` and `/.well-known/oauth-authorization-server`. Both are public. They hold addresses and scope names only. The authorization server document lists the scopes of every endpoint that is open to this sign-in. The project MCP server and the model endpoint have a document of their own, `/.well-known/oauth-protected-resource/app/<project id>/mcp` and `/.well-known/oauth-protected-resource/llm`; each answers `404` until that endpoint accepts these sign-ins (a deployment with governed inbound MCP keeps the document of its external issuer on the project path), and a project number that does not exist gets the same answer as one that does. There is no dynamic registration: an administrator registers each client.
 
 ## MCP clients and how long they stay signed in
 

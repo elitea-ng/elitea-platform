@@ -178,6 +178,7 @@ func (h *Handler) metadataDocumentRegistered(ctx context.Context) bool {
 	}
 	clients, err := h.cfg.Clients(ctx)
 	if err != nil {
+		slog.Default().WarnContext(ctx, "coding metadata: the client registry could not be read; the document omits the metadata document flag", "error", err)
 		return false
 	}
 	return slices.ContainsFunc(clients, func(c nativeauth.Client) bool {
@@ -222,8 +223,8 @@ func (h *Handler) challenge(kind nativeauth.ResourceKind, requestPath string) (s
 	path := nativeauth.ModelPath
 	if kind == nativeauth.ResourceProjectMCP {
 		const marker = "/mcp"
-		head, _, ok := strings.Cut(requestPath, marker)
-		if !ok || len(requestPath) > maxPathLength {
+		head, tail, ok := strings.Cut(requestPath, marker)
+		if !ok || len(requestPath) > maxPathLength || (tail != "" && tail[0] != '/') {
 			return "", false
 		}
 		path = head + marker
