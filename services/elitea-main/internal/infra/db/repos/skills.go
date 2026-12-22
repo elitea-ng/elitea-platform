@@ -1001,7 +1001,7 @@ func (r *SkillsRepo) CreateVersion(ctx context.Context, projectID, skillID strin
 		VALUES ($1, $2, $3, $4, $5, gen_random_uuid(),
 			-- the icon belongs to the version, so a new one starts with its source's (#4392: a skill without one cannot publish)
 			COALESCE((SELECT jsonb_build_object('icon_meta', src.meta->'icon_meta') FROM %[1]s.skill_versions src
-				WHERE src.id = $9::int AND src.skill_id = $1 AND jsonb_typeof(src.meta->'icon_meta') = 'object' AND src.meta->'icon_meta' <> '{}'::jsonb), '{}'::jsonb),
+				WHERE src.id = $9::int AND src.skill_id = $1 AND jsonb_typeof(src.meta->'icon_meta') = 'object' AND COALESCE(src.meta->'icon_meta'->>'url', '') <> ''), '{}'::jsonb),
 			$6, $7::jsonb, $8::jsonb, now() AT TIME ZONE 'UTC')
 		RETURNING id`, s), skillID, input.Name, instructions, input.AuthorID, parentID, manifestArg, fmJSON, rsJSON, filesFromID).Scan(&newID)
 	if insertErr != nil {

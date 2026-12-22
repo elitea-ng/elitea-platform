@@ -247,13 +247,32 @@ describe('EditSkill', () => {
         return HttpResponse.json(detail);
       }),
     );
+    renderSkillsRoute(<EditSkill />, '/skills/all/skill-1/12');
+    await user.click(await screen.findByRole('button', { name: 'New version' }));
+    const input = screen.getByLabelText('Version name');
+    await user.clear(input);
+    await user.type(input, 'v3');
+    await user.click(screen.getByRole('button', { name: 'Confirm' }));
+    await waitFor(() => expect(created).toMatchObject({ name: 'v3', source_version_id: '12' }));
+  });
+
+  it('sends no source for a version id that is not numeric', async () => {
+    const user = userEvent.setup();
+    let created: Record<string, unknown> = {};
+    server.use(
+      http.post(`${BASE}/elitea_core/skill/prompt_lib/:projectId/:skillId`, async ({ request }) => {
+        created = (await request.json()) as Record<string, unknown>;
+        return HttpResponse.json(detail);
+      }),
+    );
     renderSkillsRoute(<EditSkill />, '/skills/all/skill-1/v2');
     await user.click(await screen.findByRole('button', { name: 'New version' }));
     const input = screen.getByLabelText('Version name');
     await user.clear(input);
     await user.type(input, 'v3');
     await user.click(screen.getByRole('button', { name: 'Confirm' }));
-    await waitFor(() => expect(created).toMatchObject({ name: 'v3', source_version_id: 'v2' }));
+    await waitFor(() => expect(created).toMatchObject({ name: 'v3' }));
+    expect(created).not.toHaveProperty('source_version_id');
   });
 
   // #2102: the dialog offers the next free number instead of an empty field.

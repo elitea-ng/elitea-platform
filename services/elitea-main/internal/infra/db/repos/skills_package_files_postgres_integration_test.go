@@ -265,6 +265,13 @@ func TestSkillsRepoPostgres_NewVersionWithInstructionsKeepsBasePackageFiles(t *t
 	if len(files) != 2 || files[0].Path != "references/rules.md" || files[1].Path != "scripts/calc.py" {
 		t.Fatalf("new version files = %+v, want both base files", files)
 	}
+	if v2.VersionDetails.ParentVersionID != "" {
+		t.Errorf("parent_version_id = %q, want empty: the content was not cloned", v2.VersionDetails.ParentVersionID)
+	}
+	baseNow, err := repo.Get(ctx, "1", created.ID)
+	if err != nil || baseNow.VersionDetails.ManifestSHA256 == "" || v2.VersionDetails.ManifestSHA256 != baseNow.VersionDetails.ManifestSHA256 {
+		t.Errorf("manifest sha: new %q, base %q (err %v)", v2.VersionDetails.ManifestSHA256, baseNow.VersionDetails.ManifestSHA256, err)
+	}
 	if icon, _ := v2.VersionDetails.Meta["icon_meta"].(map[string]any); icon["url"] != "/icons/i.png" {
 		t.Errorf("meta = %v, want the base's icon", v2.VersionDetails.Meta)
 	}

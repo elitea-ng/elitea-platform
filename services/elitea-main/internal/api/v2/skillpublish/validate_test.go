@@ -38,6 +38,7 @@ func TestMissingIconIsCritical(t *testing.T) {
 		"no icon_meta":     {"other": true},
 		"empty icon_meta":  {"icon_meta": map[string]any{}},
 		"icon_meta string": {"icon_meta": "reviewer.png"},
+		"reset to default": {"icon_meta": map[string]any{"name": "", "url": ""}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			row := passingRow()
