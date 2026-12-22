@@ -26,8 +26,10 @@ const releaseGateRoutineID = "main.release_gate"
 // gate's routine: every pass evaluates the pending gates whose runs are
 // terminal and starts the scheduled re-evaluations that are due (decision
 // 5). The routine runs on one replica at a time, every 5 minutes by
-// default, changeable in the admin Routines screen. No pool or no run
-// storage: no gate, and the gate routes answer 503.
+// default, changeable in the admin Routines screen. Maintenance pauses the
+// starts, not the settling, which calls no model. It also starts the routine
+// that scores default versions (startScheduledEvaluation). No pool or no
+// run storage: no gate, and the gate routes answer 503.
 func composeReleaseGate(
 	ctx context.Context,
 	pool *pgxpool.Pool,
@@ -44,13 +46,19 @@ func composeReleaseGate(
 	if err != nil {
 		return nil, fmt.Errorf("compose the release gate store: %w", err)
 	}
-	gate, err := releasegate.New(store, runs, v2evaluation.NewRunStarter(runs, dimensions, orchestrator), logger)
+	starter := v2evaluation.NewRunStarter(runs, dimensions, orchestrator)
+	gate, err := releasegate.New(store, runs, starter, logger)
 	if err != nil {
 		return nil, err
 	}
 	if permissions != nil {
 		gate.WithActorCheck(releaseGateActorCheck(permissions))
+		if err := startScheduledEvaluation(ctx, pool, starter, releaseGateActorCheck(permissions), logger); err != nil {
+			return nil, err
+		}
 	}
+
+	gate.WithPause(maintenanceActive(pool))
 
 	loop := &routines.Loop{
 		Backend: routines.NewStore(pool),
@@ -71,6 +79,9 @@ func composeReleaseGate(
 		}
 		if result.Settled+result.Started > 0 {
 			logger.Info("release gate pass", "settled", result.Settled, "started", result.Started)
+		}
+		if result.Paused {
+			return routines.OutcomeMaintenance, nil
 		}
 		return routines.OutcomeOK, nil
 	})

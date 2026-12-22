@@ -21,7 +21,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { RouterProvider } from '@tanstack/react-router';
 import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import { HttpResponse, http } from 'msw';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import {
   getGetClientDiscoveryMockHandler,
@@ -139,6 +139,18 @@ const QUEUES_AT_WRITE: Record<string, readonly string[]> = {
   // The auditor reviews elevations and decides nothing else.
   security_auditor: ['break-glass-reviews'],
 };
+
+/**
+ * The router loads the lazy chunk of the route it lands on (here the index
+ * route's `./Users`, a large module graph) after the page the test asserts
+ * on is already on screen. On a cold module cache, and on a loaded machine,
+ * that import took longer than the settle wait of `afterEach` and the first
+ * test of the file ended with the router still `pending`. The chunk is
+ * imported once before any test, so every test finds it in the module cache.
+ */
+beforeAll(async () => {
+  await import('./Users');
+}, testTimeout(60_000));
 
 beforeEach(() => {
   configureGeneratedClient({ baseUrl: 'https://elitea.example' });

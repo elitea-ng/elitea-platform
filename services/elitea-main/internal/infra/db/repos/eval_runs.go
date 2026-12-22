@@ -212,11 +212,12 @@ func (r *EvalRunsRepo) CreateRun(
 	created, err := scanRun(r.pool.QueryRow(ctx, fmt.Sprintf(`
 		INSERT INTO %s.eval_runs (
 			dataset_id, application_id, application_version_id, trigger_type,
-			created_by, status, execution_mode, snapshot, progress_done, progress_total
-		) VALUES ($1, $2::int, $3::int, $4, $5::int, $6, $7, $8::jsonb, 0, $9)
+			created_by, status, execution_mode, snapshot, progress_done, progress_total, uuid
+		) VALUES ($1, $2::int, $3::int, $4, $5::int, $6, $7, $8::jsonb, 0, $9,
+		          COALESCE(NULLIF($10::text, '')::uuid, gen_random_uuid()))
 		RETURNING `+runColumns, schema),
 		datasetID, run.ApplicationID, run.ApplicationVersionID, run.TriggerType,
-		run.CreatedBy, run.Status, run.ExecutionMode, string(snapshot), run.Progress.Total))
+		run.CreatedBy, run.Status, run.ExecutionMode, string(snapshot), run.Progress.Total, run.UUID))
 	if err != nil {
 		return evaluation.Run{}, wrapEvalWrite("run create", err)
 	}
