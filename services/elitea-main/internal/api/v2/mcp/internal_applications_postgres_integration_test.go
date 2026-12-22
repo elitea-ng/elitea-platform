@@ -333,3 +333,69 @@ func newInternalApplicationsPool(t *testing.T) *pgxpool.Pool {
 	}
 	return pool
 }
+
+func TestInternalVersionUpdateToolsAddToolkitsAndRefuseForeignOnes(t *testing.T) {
+	pool := newInternalApplicationsPool(t)
+	ctx := context.Background()
+	applicationID, versionID := seedInternalApplicationVersion(t, pool)
+	executor := newPostgresInternalApplicationExecutor(pool)
+	var seeded, added int64
+	if err := pool.QueryRow(ctx, `SELECT tool_id FROM p_1.entity_tool_mapping WHERE entity_version_id = $1`, versionID).Scan(&seeded); err != nil {
+		t.Fatalf("read seeded link: %v", err)
+	}
+	if err := pool.QueryRow(ctx, `
+		INSERT INTO p_1.elitea_tools (name, type, owner_id, author_id, settings, created_at)
+		VALUES ('second-tool', 'openapi', 1, 7, '{}'::jsonb, now() AT TIME ZONE 'UTC') RETURNING id`).Scan(&added); err != nil {
+		t.Fatalf("seed second toolkit: %v", err)
+	}
+	backups := func() int {
+		var count int
+		if err := pool.QueryRow(ctx, `SELECT count(*) FROM p_1.application_versions WHERE application_id = $1 AND name LIKE 'mcp-backup-%'`, applicationID).Scan(&count); err != nil {
+			t.Fatalf("count backups: %v", err)
+		}
+		return count
+	}
+
+	// A toolkit that is not in this project: refused, nothing written, no backup.
+	refused, err := executor.Execute(ctx, 1, 91, internalUpdateVersion, map[string]any{
+		"application_id": applicationID, "version_id": versionID,
+		"tools": []any{map[string]any{"toolkit_id": added}, map[string]any{"toolkit_id": int64(987654)}},
+	})
+	if err != nil || refused.status != 400 || !strings.Contains(string(refused.body), "987654") {
+		t.Fatalf("foreign toolkit: status=%d err=%v body=%s", refused.status, err, refused.body)
+	}
+	var links int
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM p_1.entity_tool_mapping WHERE entity_version_id = $1`, versionID).Scan(&links); err != nil || links != 1 || backups() != 0 {
+		t.Fatalf("refusal wrote something: links=%d backups=%d err=%v", links, backups(), err)
+	}
+
+	// tools alone is a valid update: it adds, keeps the toolkit already linked,
+	// and keeps the old link's selection when the entry gives none.
+	result, err := executor.Execute(ctx, 1, 91, internalUpdateVersion, map[string]any{
+		"application_id": applicationID, "version_id": versionID,
+		"tools": []any{
+			map[string]any{"toolkit_id": added, "selected_tools": []any{"get", "list"}},
+			map[string]any{"toolkit_id": seeded},
+		},
+	})
+	if err != nil || result.status != 201 {
+		t.Fatalf("tools update: status=%d err=%v body=%s", result.status, err, result.body)
+	}
+	selections := map[int64]string{}
+	rows, err := pool.Query(ctx, `SELECT tool_id, COALESCE(selected_tools::text, '') FROM p_1.entity_tool_mapping WHERE entity_version_id = $1 AND entity_type = 'agent'`, versionID)
+	if err != nil {
+		t.Fatalf("read links: %v", err)
+	}
+	for rows.Next() {
+		var id int64
+		var selected string
+		if err := rows.Scan(&id, &selected); err != nil {
+			t.Fatalf("scan link: %v", err)
+		}
+		selections[id] = selected
+	}
+	rows.Close()
+	if len(selections) != 2 || selections[seeded] != `["one"]` || selections[added] != `["get", "list"]` || backups() != 1 {
+		t.Fatalf("links = %v backups = %d", selections, backups())
+	}
+}

@@ -13,10 +13,10 @@
 import { readFile, readdir, realpath, stat } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import type { ExtensionAPI, ExtensionCommandContext, ExtensionContext } from "@earendil-works/pi-coding-agent";
-import { ApiClient, ApiError, errorText } from "./api.ts";
+import { ApiClient, ApiError, errorText } from "./core/api.ts";
 import { getToken } from "./credential.ts";
-import { resolveSource } from "./safe-fs.ts";
-import { safeLine, safeText } from "./safe-text.ts";
+import { resolveSource } from "./core/safe-fs.ts";
+import { safeLine, safeText } from "./core/safe-text.ts";
 import { applySync, checkLocalSkill, importSkill, planSync, projectCache, publishSkill, readManifest, scriptsOf, usableSkills, validateSkill } from "./skills.ts";
 import type { EliteaSession } from "./tools.ts";
 

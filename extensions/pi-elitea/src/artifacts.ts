@@ -18,8 +18,8 @@ import { createHash } from "node:crypto";
 import { createReadStream, openAsBlob } from "node:fs";
 import { Readable } from "node:stream";
 import { extname, posix } from "node:path";
-import { ApiClient, ApiError, TRANSFER_TIMEOUT_MS, withTimeout } from "./api.ts";
-import { prepareDestination, writeStreamTo } from "./safe-fs.ts";
+import { ApiClient, ApiError, TRANSFER_TIMEOUT_MS, withTimeout } from "./core/api.ts";
+import { prepareDestination, writeStreamTo } from "./core/safe-fs.ts";
 
 /** The largest file the tools move. A bigger file belongs in the web app. */
 export const MAX_ARTIFACT_BYTES = 256 * 1024 * 1024;

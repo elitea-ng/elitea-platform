@@ -28,6 +28,8 @@ Internal tools are capabilities you turn on from **Modules** in chat or an agent
 
 Lets the assistant generate images from a text prompt and shows them inline in the chat. Ask for an image in plain words, for example "draw a red fox in watercolor, 1536x1024". The images are saved automatically to the conversation's `attachments` bucket, where you can also download or delete them later from [Artifacts](/menus/artifacts).
 
+Image creation uses one image model for the whole deployment, set by the operator (`global.imageGenerationModel`, see [Deployment configuration](/deployment/configuration)). An image model that is added only to a project does not turn the module on: until the operator sets it, the module shows off with "No image model is configured for this deployment", in the chat's **Modules** menu and in **Settings › General › Default Modules** alike. The two places read the same answer, so a default that the deployment cannot run shows off and disabled in both.
+
 The assistant can set these parameters:
 
 | Parameter | Values |
