@@ -61,7 +61,16 @@ SELECT conversation_uuid::text FROM elitea_runtime.workspace_handoffs WHERE proj
 	if err != nil {
 		return workspacehandoff.Handoff{}, fmt.Errorf("workspace handoff: resolve handoff: %w", err)
 	}
-	row, err := completeHandoffTx(ctx, tx, workspacehandoff.Thread{ProjectID: projectID, ConversationUUID: conversation},
+	// The handoff row, then the earlier answers that the turn supersedes, and
+	// then the event message, which locks the conversation.
+	thread := workspacehandoff.Thread{ProjectID: projectID, ConversationUUID: conversation}
+	if _, _, err := lockHandoff(ctx, tx, thread); err != nil {
+		return workspacehandoff.Handoff{}, err
+	}
+	if err := lockEarlierAnswers(ctx, pgxExecutor{queryer: tx}, projectID, conversation, ""); err != nil {
+		return workspacehandoff.Handoff{}, err
+	}
+	row, err := completeHandoffTx(ctx, tx, thread,
 		workspacehandoff.CompleteRecord{
 			ProjectID: projectID, HandoffID: completion.HandoffID, ActorUserID: actor, Epoch: completion.Epoch,
 			HandoffRef: completion.HandoffRef, SHA: completion.SHA, TakeBackWhenDone: completion.TakeBackWhenDone,
@@ -450,6 +459,7 @@ WITH answers AS MATERIALIZED (
     SELECT CASE
                WHEN bool_or(j.state = 'CANCELLED') THEN 'cancelled'
                WHEN bool_or(j.state IN ('FAILED', 'QUARANTINED')) THEN 'failed'
+               WHEN COALESCE(runs.meta @> '{"is_error": true, "error_code": "CANCELLED"}'::jsonb, FALSE) THEN 'cancelled'
                WHEN COALESCE(runs.meta -> 'is_error' = 'true'::jsonb, FALSE) THEN 'failed'
                WHEN COALESCE(%[2]s, FALSE) THEN 'waiting'
                ELSE 'completed'
