@@ -39,6 +39,11 @@ type Tool struct {
 	// call is refused. It is a floor, not the authorization: the tool runs
 	// the administration gates of each step (adminaccess.Admit).
 	Scope string
+	// AnyScope opens the tool to a session that holds any scope, and Scope
+	// stays empty. It is for the hand-written reads that every session may
+	// make (whoami, capabilities, explain_refusal): each still runs the
+	// administration gates, and answers only what the person's own set opens.
+	AnyScope bool
 	// Run answers the structured content.
 	Run func(ctx context.Context, user auth.User, arguments json.RawMessage) (any, error)
 }
@@ -85,7 +90,9 @@ func (t Tool) validate() error {
 		return errors.New("an administration tool is never open world")
 	case t.Annotations.ReadOnly && t.Annotations.Destructive:
 		return errors.New("a read-only tool cannot be destructive")
-	case !adminaccess.KnownAgentScope(t.Scope):
+	case t.AnyScope && t.Scope != "":
+		return errors.New("a tool open to any scope names no minimum scope")
+	case !t.AnyScope && !adminaccess.KnownAgentScope(t.Scope):
 		return errors.New("no known minimum scope")
 	case t.Run == nil:
 		return errors.New("no handler")
@@ -115,11 +122,19 @@ func (t *Tools) visible(scopes []string) []map[string]any {
 		return listed
 	}
 	for _, name := range t.names {
-		if tool := t.byName[name]; slices.Contains(scopes, tool.Scope) {
+		if tool := t.byName[name]; tool.openTo(scopes) {
 			listed = append(listed, tool.definition())
 		}
 	}
 	return listed
+}
+
+// openTo reports whether granted scopes open the tool.
+func (t Tool) openTo(granted []string) bool {
+	if t.AnyScope {
+		return len(granted) > 0
+	}
+	return slices.Contains(granted, t.Scope)
 }
 
 func (t Tool) definition() map[string]any {
@@ -140,7 +155,7 @@ func (t *Tools) Version() string {
 	if t != nil {
 		for _, name := range t.names {
 			tool := t.byName[name]
-			encoded, _ := json.Marshal([]any{tool.definition(), tool.Scope})
+			encoded, _ := json.Marshal([]any{tool.definition(), tool.Scope, tool.AnyScope})
 			hash.Write(append(encoded, '\n'))
 		}
 	}
