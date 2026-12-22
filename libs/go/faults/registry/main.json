@@ -139,8 +139,8 @@
     },
     {
       "code": "output.response_missing",
-      "sentence": "A run ended after its chat answer was deleted, so Main settled the run and wrote no message.",
-      "action": "No action: a user or the retention sweep deleted the answer while the run was live. Many of these with no deletes point to lost chat rows; find the run by support_ref.",
+      "sentence": "A run ended after its chat answer was deleted or taken by a newer run, so Main settled the run and wrote no message.",
+      "action": "No action: a user or the retention sweep deleted the answer, or a newer run took it (answer=superseded), while the run was live. Many with no deletes or retries point to lost chat rows; find the run by support_ref.",
       "audience": "operator",
       "retryable": "n/a",
       "owner": "elitea-main"

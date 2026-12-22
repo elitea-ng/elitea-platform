@@ -58,6 +58,8 @@ const (
 	AgentSwarmToolRefused Code = "agent.swarm_tool_refused"
 	// The Worker left this run's command unacknowledged, so the command bus delivers it again after a delay and the run continues from its last checkpoint.
 	AgentDeliveryRetainedNoAck Code = "agent_delivery.retained_no_ack"
+	// The Worker stopped redelivering an agent command because Main kept refusing its terminal output with an answer that cannot succeed.
+	AgentDeliveryTerminalAbandoned Code = "agent_delivery.terminal_abandoned"
 	// The Worker's output delivery settings are invalid, so this run's output could not be prepared.
 	AgentOutputInvalidConfiguration Code = "agent_output.invalid_configuration"
 	// This run's saved output failed the Worker's validation, so it was not sent.
@@ -310,7 +312,7 @@ const (
 	OutputAuthorizationFailed Code = "output.authorization_failed"
 	// Main rejected an execution output frame from a Worker.
 	OutputFrameRejected Code = "output.frame_rejected"
-	// A run ended after its chat answer was deleted, so Main settled the run and wrote no message.
+	// A run ended after its chat answer was deleted or taken by a newer run, so Main settled the run and wrote no message.
 	OutputResponseMissing Code = "output.response_missing"
 	// A Worker reported a terminal runtime failure for an execution, and Main recorded it.
 	OutputRuntimeFailureRecorded Code = "output.runtime_failure_recorded"

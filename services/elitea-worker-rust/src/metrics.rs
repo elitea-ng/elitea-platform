@@ -239,12 +239,31 @@ pub struct WorkerMetrics {
     registry: Arc<Registry>,
     commands_claimed: Counter,
     claim_failures: Counter,
+    terminal_recoveries_abandoned: Counter,
     queue_wait: Vec<Histogram>,
     run_duration: Vec<Histogram>,
     tool_calls: Vec<Counter>,
     sandbox_starts: Counter,
     sandbox_failures: Vec<Counter>,
     agentstate_pool: Arc<OnceLock<sqlx::PgPool>>,
+}
+
+/// The two counters of deliveries that went wrong: a failed claim and an
+/// abandoned terminal recovery (#3945).
+fn delivery_failure_counters(registry: &mut Registry) -> (Counter, Counter) {
+    let claim_failures = registry.counter(
+        "elitea_worker_command_claim_failures_total",
+        "Claims of a verified agent command that failed (the delivery is retried).",
+        &[],
+        &[],
+    );
+    let terminal_recoveries_abandoned = registry.counter(
+            "elitea_worker_terminal_recoveries_abandoned_total",
+            "Agent commands the worker abandoned because elitea-main refused their terminal output on every delivery up to the bound, in an answer that is not retryable.",
+            &[],
+            &[],
+        );
+    (claim_failures, terminal_recoveries_abandoned)
 }
 
 impl Default for WorkerMetrics {
@@ -263,12 +282,8 @@ impl WorkerMetrics {
             &[],
             &[],
         );
-        let claim_failures = registry.counter(
-            "elitea_worker_command_claim_failures_total",
-            "Claims of a verified agent command that failed (the delivery is retried).",
-            &[],
-            &[],
-        );
+        let (claim_failures, terminal_recoveries_abandoned) =
+            delivery_failure_counters(&mut registry);
         let queue_wait = CommandRoute::ALL
             .iter()
             .map(|route| {
@@ -346,6 +361,7 @@ impl WorkerMetrics {
             registry: Arc::new(registry),
             commands_claimed,
             claim_failures,
+            terminal_recoveries_abandoned,
             queue_wait,
             run_duration,
             tool_calls,
@@ -379,6 +395,11 @@ impl WorkerMetrics {
     /// A claim failed.
     pub fn claim_failed(&self) {
         self.claim_failures.inc();
+    }
+
+    /// A command's terminal recovery was abandoned (#3945).
+    pub fn terminal_recovery_abandoned(&self) {
+        self.terminal_recoveries_abandoned.inc();
     }
 
     /// A run reached its terminal.
@@ -890,6 +911,14 @@ mod tests {
         assert_eq!(metrics.queue_wait[agent.index()].count(), 1);
         assert_eq!(metrics.queue_wait[CommandRoute::Index.index()].count(), 0);
         assert_eq!(metrics.claim_failures.get(), 1);
+    }
+
+    #[test]
+    fn an_abandoned_terminal_recovery_is_counted_once_each() {
+        let metrics = WorkerMetrics::new();
+        metrics.terminal_recovery_abandoned();
+        metrics.terminal_recovery_abandoned();
+        assert_eq!(metrics.terminal_recoveries_abandoned.get(), 2);
     }
 
     #[tokio::test]
