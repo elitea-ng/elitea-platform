@@ -141,7 +141,7 @@ type ArtifactBootstrapper interface {
 type WorkspaceStorePurger interface {
 	PurgeProject(ctx context.Context, projectID int64) error
 	// PurgeOrphanedProjects purges the segments of projects that are gone and
-	// have no open journal row; it answers the projects it purged.
+	// whose delete is recorded as completed; it answers the projects it purged.
 	PurgeOrphanedProjects(ctx context.Context, limit int) ([]int64, error)
 }
 

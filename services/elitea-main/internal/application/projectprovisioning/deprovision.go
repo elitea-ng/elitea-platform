@@ -451,9 +451,10 @@ func (p *Provisioner) removeWorkspaceStore(ctx context.Context, projectID int64)
 // ran it did not know the workspace step (a rolling upgrade: an older replica
 // completes a journal row from its own, shorter step list, and a completed row
 // is never reopened). It purges the workspace store of up to limit projects
-// that have segment objects, no project row and no open journal row, and
-// answers how many it finished. It never touches a project that exists or one
-// whose journal row is still open: that row's own run does the step.
+// that have segment objects, a completed journal row and no project row, and
+// answers how many it finished. It never touches a project that exists, one
+// whose journal row is still open (that row's own run does the step), or one
+// that is missing with no recorded delete.
 func (p *Provisioner) ReconcileWorkspaceOrphans(ctx context.Context, limit int) (int, error) {
 	if p.pool == nil || p.workspace == nil {
 		return 0, nil

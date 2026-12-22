@@ -467,7 +467,8 @@ func TestARowAnOlderReplicaCompletedIsFinishedByTheReconcilerPass(t *testing.T) 
 	orphan := rig.provision(ctx, t, provisioner, "Older Replica Finished It")
 	open := rig.provision(ctx, t, provisioner, "Still Open")
 	alive := rig.provision(ctx, t, provisioner, "Alive")
-	for _, id := range []int64{orphan, open, alive} {
+	lost := rig.provision(ctx, t, provisioner, "Row Lost Without A Delete")
+	for _, id := range []int64{orphan, open, alive, lost} {
 		rig.seed(ctx, t, id, conversationA)
 	}
 	rig.dedicated.failKey = ""
@@ -488,6 +489,15 @@ func TestARowAnOlderReplicaCompletedIsFinishedByTheReconcilerPass(t *testing.T) 
 	}
 	rig.dedicated.setFailing(false)
 
+	// A project row that is gone with no recorded delete (a partial restore).
+	if _, err := pool.Exec(ctx, `DELETE FROM centry.project WHERE id = $1`, lost); err != nil {
+		t.Fatal(err)
+	}
+	lostSegments, lostObjects := segmentRows(ctx, t, pool, lost), rig.objects(lost)
+	if lostSegments == 0 || lostObjects == 0 {
+		t.Fatalf("the lost project has %d segment row(s) and %d object(s); the check below would prove nothing", lostSegments, lostObjects)
+	}
+
 	wantAlive := rig.rows(ctx, t, alive)
 	finished, err := provisioner.ReconcileWorkspaceOrphans(ctx, 10)
 	if err != nil || finished != 1 {
@@ -498,6 +508,9 @@ func TestARowAnOlderReplicaCompletedIsFinishedByTheReconcilerPass(t *testing.T) 
 	}
 	if segmentRows(ctx, t, pool, open) == 0 {
 		t.Error("the pass touched a project whose journal row is still open")
+	}
+	if segmentRows(ctx, t, pool, lost) != lostSegments || rig.objects(lost) != lostObjects {
+		t.Error("the pass purged a project that no delete is recorded for")
 	}
 	for table, rows := range rig.rows(ctx, t, alive) {
 		if rows != wantAlive[table] {

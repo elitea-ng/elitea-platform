@@ -1133,8 +1133,8 @@ func (s *Service) purgeBucketName(ctx context.Context, projectID int64) (string,
 	return bucket.Name, nil
 }
 
-// PurgeOrphanedProjects purges the workspace segments of projects that no
-// longer exist and have no open delete journal row, at most limit projects per
+// PurgeOrphanedProjects purges the workspace segments of projects whose delete
+// is recorded as completed and that no longer exist, at most limit projects per
 // call, and answers how many it purged. A delete run by a replica that did not
 // yet know the workspace step finishes its journal row without it; this finds
 // what it left. The rows of the other workspace tables are the caller's.

@@ -136,11 +136,15 @@ ORDER BY (deleted_at IS NULL) DESC, id DESC LIMIT 1`, projectID).Scan(&bucket.ID
 	return bucket, true, nil
 }
 
+// ProjectsWithUnpurgedSegments asks for a COMPLETED journal row, not only for
+// a missing project row: a project missing for any other reason (a partial
+// restore, a failed import) keeps its objects.
 func (r *WorkspaceStoreRepository) ProjectsWithUnpurgedSegments(ctx context.Context, limit int) ([]int64, error) {
 	rows, err := r.pool.Query(ctx, `
 SELECT DISTINCT s.project_id FROM elitea_runtime.workspace_segments AS s
 WHERE s.object_deleted_at IS NULL
   AND NOT EXISTS (SELECT 1 FROM centry.project AS p WHERE p.id = s.project_id)
+  AND EXISTS (SELECT 1 FROM centry.project_deletions AS d WHERE d.project_id = s.project_id AND d.completed_at IS NOT NULL)
   AND NOT EXISTS (SELECT 1 FROM centry.project_deletions AS d WHERE d.project_id = s.project_id AND d.completed_at IS NULL)
 ORDER BY s.project_id LIMIT $1`, limit)
 	if err != nil {

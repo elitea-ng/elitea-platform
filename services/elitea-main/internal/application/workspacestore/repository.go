@@ -169,9 +169,10 @@ type Repository interface {
 	// object-deleted and removes its refs (the thread erasure's row half).
 	RetireThreadSegments(ctx context.Context, thread Thread) error
 	// ProjectsWithUnpurgedSegments answers up to limit projects that have a
-	// segment row whose object is not deleted and that have NO project row and
-	// no open delete journal row: what a delete left when the replica that ran
-	// it did not know the workspace step (a rolling upgrade).
+	// segment row whose object is not deleted, a COMPLETED delete journal row,
+	// no open one, and no project row: what a delete left when the replica that
+	// ran it did not know the workspace step (a rolling upgrade). A missing
+	// project row alone is no proof of a delete.
 	ProjectsWithUnpurgedSegments(ctx context.Context, limit int) ([]int64, error)
 	// ProjectSegmentsToPurge answers the project's segment rows whose object is
 	// not yet deleted (live or superseded), id above `after`, oldest first, at
