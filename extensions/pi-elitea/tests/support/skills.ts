@@ -140,7 +140,7 @@ export function mountSkills(elitea: FakeElitea, project: number, skills: FakeSki
       }
       case "publish_skill_validate": {
         if (needSkill() || !skill) return true;
-        const result = (status: string) => ({ status, critical_issues: status === "FAIL" ? [fake.validation === "NOICON" ? { field: "icon", issue: "No custom icon set", fix: "Add a custom icon before publishing" } : { field: "description", issue: "too short", fix: "write more" }] : [], warnings: [], recommendations: [], summary: status, counts: { critical: status === "FAIL" ? 1 : 0, warnings: 0, suggestions: 0 }, ai_validation_available: false, ...(status === "FAIL" ? {} : { validation_token: `token-${skill.id}` }) });
+        const result = (status: string) => ({ status, critical_issues: status === "FAIL" ? [...(fake.validation === "NOICON" ? [{ field: "icon", issue: "No custom icon set", fix: "Add a custom icon before publishing" }] : []), { field: "description", issue: "too short", fix: "write more" }] : [], warnings: [], recommendations: [], summary: status, counts: { critical: status === "FAIL" ? 1 : 0, warnings: 0, suggestions: 0 }, ai_validation_available: false, ...(status === "FAIL" ? {} : { validation_token: `token-${skill.id}` }) });
         return fake.validation !== "PASS" ? done(res, 422, result("FAIL")) : done(res, 200, result("PASS"));
       }
       case "publish_skill": {

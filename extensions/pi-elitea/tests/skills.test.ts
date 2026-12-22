@@ -251,7 +251,9 @@ test("publish: a skill without an icon says it needs one on the web and gives th
     await s.h.run("elitea-skill", "publish SKILL.md --public");
     const note = s.h.notes.at(-1) ?? "";
     assert.match(note, /needs its own icon, and Pi cannot set one/);
-    assert.match(note, /\/skills\/all\/\d+ in project/);
+    assert.match(note, /https?:\/\/[^/ ]+\/app\/\d+\/skills\/all\/\d+ \(project /);
+    assert.match(note, /Also fix there:\ndescription: too short/);
+    assert.doesNotMatch(note, /No custom icon set/);
     assert.doesNotMatch(note, /Fix SKILL\.md and import again/);
     assert.equal(s.h.dialogs.length, 1);
     assert.equal(s.server.published.length, 0);
