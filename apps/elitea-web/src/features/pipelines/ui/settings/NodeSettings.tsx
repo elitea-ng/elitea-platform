@@ -221,7 +221,7 @@ export function NodeSettings({ id, type, disabled }: NodeSettingsProps): ReactNo
             onChange={(value) => change('on_error', value)}
           />
           {(type === 'toolkit' || type === 'mcp') && settings.on_error !== 'stop' ? (
-            <Typography variant="bodySmall" sx={{ color: 'text.secondary' }}>
+            <Typography variant="bodySmall" color="role.textMuted">
               {t(
                 'pipelines.nodeSettings.onErrorWriteNote',
                 'When a tool that changes data fails and it is not known if the change was made, the pipeline always stops.',
