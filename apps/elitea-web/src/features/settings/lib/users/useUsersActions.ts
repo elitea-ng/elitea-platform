@@ -175,9 +175,15 @@ export function useUsersActions({
 
   const handleBatchRoleSave = useCallback(
     (roles: string[]) => {
-      saveUsers(roles);
+      const offered = new Set(rolesOptions.map((option) => option.value));
+      const kept: Record<string, string[]> = {};
+      for (const user of selectedUsers) {
+        const hidden = user.roles.filter((role) => !offered.has(role));
+        if (hidden.length > 0) kept[user.id] = hidden;
+      }
+      saveUsers(roles, kept);
     },
-    [saveUsers],
+    [saveUsers, selectedUsers, rolesOptions],
   );
 
   const handleInviteConfirm = useCallback(

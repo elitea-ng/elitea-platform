@@ -35,8 +35,8 @@ beforeEach(() => {
         id: '3',
         name: 'Reviewer',
         versions: [
-          { id: 30, name: 'base' },
-          { id: 31, name: 'v2' },
+          { id: '30', name: 'base' },
+          { id: '31', name: 'v2' },
         ],
       }),
     ),
@@ -97,5 +97,34 @@ describe('attached skill version', () => {
     expect(await screen.findByTestId('agent-skill-switch-failed')).toHaveTextContent('could not be changed');
     // detach, the refused attach, then the restore of version 30.
     expect(patches.map((body) => body['skill_version_id'])).toEqual([undefined, 31, 30]);
+  });
+
+  // The server writes version ids as strings: the attached one must still read as the current one.
+  it('marks the attached version and does not switch to it again', async () => {
+    const user = userEvent.setup();
+    renderWithProviders(<AgentSkillsPanel projectId="2" appVersionId="11" />);
+    await user.click(await screen.findByTestId('agent-skill-version-3'));
+    const current = await screen.findByTestId('agent-skill-version-option-3-30');
+    expect(current).toHaveClass('Mui-selected');
+    await user.click(current);
+    expect(patches).toEqual([]);
+  });
+
+  it('does not detach a skill whose attached version is unknown', async () => {
+    const user = userEvent.setup();
+    server.use(
+      http.get(`${BASE}/elitea_core/application_skills/prompt_lib/:projectId/:appVersionId`, () =>
+        HttpResponse.json({
+          items: [{ id: '3', name: 'Reviewer', description: 'reviews code' }],
+          skills: [{ skill_id: 3, version_name: 'base' }],
+          total: 1,
+        }),
+      ),
+    );
+    renderWithProviders(<AgentSkillsPanel projectId="2" appVersionId="11" />);
+    const label = await screen.findByTestId('agent-skill-version-3');
+    expect(label.tagName).not.toBe('BUTTON');
+    await user.click(label);
+    expect(patches).toEqual([]);
   });
 });

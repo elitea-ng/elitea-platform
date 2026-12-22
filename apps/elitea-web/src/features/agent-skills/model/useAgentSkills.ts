@@ -94,8 +94,12 @@ export function useAgentSkills(projectId: string | undefined, appVersionId: numb
   });
 
   const switchVersion = useMutation<void, Error, SwitchVariables>({
-    mutationFn: ({ skillId, fromVersionId, toVersionId }) =>
-      switchSkillVersion(projectId ?? '', skillId, appVersionId ?? 0, fromVersionId, toVersionId),
+    mutationFn: ({ skillId, fromVersionId, toVersionId }) => {
+      if (projectId === undefined || appVersionId === undefined) {
+        return Promise.reject(new Error('The agent version is not known yet.'));
+      }
+      return switchSkillVersion(projectId, skillId, appVersionId, fromVersionId, toVersionId);
+    },
     // Settled, not success: a refused switch restores the old attachment and the card must show it.
     onSettled: invalidate,
   });

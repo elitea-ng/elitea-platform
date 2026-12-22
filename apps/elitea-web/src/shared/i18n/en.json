@@ -8901,6 +8901,7 @@
   "features.agentSkills.versionAria": "Skill version: {{name}}",
   "features.agentSkills.versions": "Versions",
   "features.agentSkills.versionsLoading": "Loading versions...",
+  "features.agentSkills.versionsError": "Versions could not be loaded. Try again.",
   "features.agentSkills.switchFailed": "The skill version could not be changed. Try again.",
   "features.agents.instructionsInput.copied": "The instructions have been copied to the clipboard.",
   "features.agents.instructionsInput.copyFailed": "The instructions could not be copied.",

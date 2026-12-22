@@ -69,8 +69,24 @@ export function useBatchEditUsers({
   const queryClient = useQueryClient();
 
   const mutation = useMutation({
-    mutationFn: ({ roles }: { roles: string[] }) =>
-      userUpdate(projectId ?? '', { userId: userIds.join(','), roles }),
+    // The server REPLACES a user's role set. `kept` names, per user id, the roles the user holds that the
+    // dialog does not offer (the internal `system` role), so a batch edit does not drop them silently.
+    // Users that keep the same extra roles go in one request.
+    mutationFn: ({ roles, kept }: { roles: string[]; kept?: Record<string, string[]> }) => {
+      const groups = new Map<string, { ids: string[]; extra: string[] }>();
+      for (const id of userIds) {
+        const extra = (kept?.[id] ?? []).filter((role) => !roles.includes(role)).sort();
+        const key = extra.join('\u0000');
+        const group = groups.get(key) ?? { ids: [], extra };
+        group.ids.push(id);
+        groups.set(key, group);
+      }
+      return Promise.all(
+        [...groups.values()].map((group) =>
+          userUpdate(projectId ?? '', { userId: group.ids.join(','), roles: [...roles, ...group.extra] }),
+        ),
+      );
+    },
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: getUserListQueryKey(projectId ?? '') });
       onSuccess();
@@ -82,8 +98,8 @@ export function useBatchEditUsers({
 
   const { mutate } = mutation;
   const saveUsers = useCallback(
-    (roles: string[]) => {
-      mutate({ roles });
+    (roles: string[], kept?: Record<string, string[]>) => {
+      mutate({ roles, ...(kept === undefined ? {} : { kept }) });
     },
     [mutate],
   );
