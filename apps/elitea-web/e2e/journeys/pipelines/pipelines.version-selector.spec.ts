@@ -79,14 +79,10 @@ test('the version selector lists every version and checks the one currently open
   await expect(newVersionRow).toBeVisible();
 
   // 3275: the row for the version the editor has open right now carries the
-  // checkmark; the other row does not. No `data-testid` names the icon
-  // (`@mui/icons-material`'s own dev-only one is stripped under
-  // `NODE_ENV=production`, the E2E image's build), so the CHECKMARK ROW is
-  // the discriminator instead: the "Set as default"/"Delete version" command
-  // rows below it carry icons of their own, but a VERSION row (`base` or a
-  // named one) only ever contains an `<svg>` when its checkmark is showing.
-  await expect(newVersionRow.locator('svg')).toHaveCount(1);
-  await expect(menu.getByRole('menuitem', { name: 'base', exact: true }).locator('svg')).toHaveCount(0);
+  // checkmark; the other row does not. The checkmark is asked for by name: a
+  // row also draws the pin of the default version (#3894).
+  await expect(newVersionRow.getByTestId('agent-version-selected-marker')).toBeVisible();
+  await expect(menu.getByTestId('agent-version-selected-marker')).toHaveCount(1);
 });
 
 /* onetest: ELITEA-3276 — the default version carries a visible "Default" marker in the dropdown, and the marker moves after "Set as default". */

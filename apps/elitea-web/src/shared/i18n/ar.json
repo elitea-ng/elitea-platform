@@ -5357,5 +5357,13 @@
   "pages.admin.llmProxy.models.filter.overridden": "السعر معدّل يدويًا",
   "pages.admin.llmProxy.models.filter.unpriced": "بلا سعر",
   "pages.admin.pager.pageSize": "عدد الصفوف في الصفحة",
-  "pages.admin.pager.rangeNoTotal": "{{from}}–{{to}}"
+  "pages.admin.pager.rangeNoTotal": "{{from}}–{{to}}",
+  "agents.versionSelector.defaultVersionTooltip": "الإصدار الافتراضي",
+  "entities.runHistory.table.date": "التاريخ",
+  "entities.runHistory.table.duration": "المدة",
+  "entities.runHistory.table.input": "الإدخال",
+  "entities.runHistory.table.status": "الحالة",
+  "entities.runHistory.table.version": "الإصدار",
+  "features.agentLifecycle.menu.runHistory": "سجل التشغيل",
+  "pages.pipelines.runHistory.title": "سجل التشغيل"
 }
