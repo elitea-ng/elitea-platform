@@ -9,8 +9,8 @@
 import type { ExtensionAPI, ProviderModelConfig } from "@earendil-works/pi-coding-agent";
 import type { RefreshModelsContext } from "@earendil-works/pi-ai";
 import type { OAuthCredentials, OAuthLoginCallbacks } from "@earendil-works/pi-ai/oauth";
-import { readFile } from "node:fs/promises";
-import { join } from "node:path";
+import { chmod, mkdir, readFile, writeFile } from "node:fs/promises";
+import { dirname, join } from "node:path";
 import { requestHeaders } from "./headers.ts";
 import { withTimeout } from "./api.ts";
 import { DiscoveryError, fetchDiscovery, versionProblem, type Discovery } from "./discovery.ts";
@@ -31,7 +31,7 @@ interface EliteaConfig {
     name?: string;
     discoverModels?: boolean;
   };
-  /** Deployment origin from env, then models.json. */
+  /** Deployment origin from env, then models.json, then the one typed at sign-in. */
   origin?: string;
   /** Gateway base URL from models.json (the /llm/v1 path). */
   baseUrl?: string;
@@ -84,6 +84,39 @@ function originOf(baseUrl: string | undefined): string | undefined {
   }
 }
 
+/** The origin the person typed at sign-in: without it every later session would ask for it again, or fail. */
+function deploymentFile(agentDir: string): string {
+  return join(agentDir, "extensions", "pi-elitea", "deployment.json");
+}
+
+/** An http(s) origin with an optional path prefix, without a trailing slash; undefined for anything else. */
+export function normalizeOrigin(value: string | undefined): string | undefined {
+  const text = value?.trim().replace(/\/+$/, "");
+  if (!text) return undefined;
+  try {
+    const url = new URL(text);
+    return url.protocol === "https:" || url.protocol === "http:" ? text : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+async function savedOrigin(agentDir: string): Promise<string | undefined> {
+  try {
+    const saved = JSON.parse(await readFile(deploymentFile(agentDir), "utf8")) as { origin?: unknown };
+    return typeof saved.origin === "string" ? normalizeOrigin(saved.origin) : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+async function saveOrigin(agentDir: string, origin: string): Promise<void> {
+  const file = deploymentFile(agentDir);
+  await mkdir(dirname(file), { recursive: true, mode: 0o700 });
+  await writeFile(file, JSON.stringify({ origin }), { encoding: "utf8", mode: 0o600 });
+  await chmod(file, 0o600);
+}
+
 export async function readEliteaConfig(agentDir: string): Promise<EliteaConfig> {
   let entry: EliteaConfig["entry"];
   try {
@@ -98,8 +131,7 @@ export async function readEliteaConfig(agentDir: string): Promise<EliteaConfig> 
   } catch {
     entry = undefined;
   }
-  const envOrigin = process.env.ELITEA_ORIGIN;
-  const origin = envOrigin ?? originOf(entry?.baseUrl);
+  const origin = normalizeOrigin(process.env.ELITEA_ORIGIN) ?? originOf(entry?.baseUrl) ?? await savedOrigin(agentDir);
   let apiKey = process.env.ELITEA_API_KEY || undefined;
   let apiKeyIsCommand = false;
   let apiKeyMissingEnv: string[] | undefined;
@@ -176,10 +208,22 @@ export function createExtension({ getAgentDir, loginTimeoutMs = LOGIN_TIMEOUT_MS
       message: "Enter your Elitea deployment origin:",
       placeholder: "https://elitea.example.com",
     });
-    return origin.trim() || undefined;
+    if (origin.trim() === "") return undefined;
+    const valid = normalizeOrigin(origin);
+    if (!valid) throw new Error("The deployment origin must be an address such as https://elitea.example.com");
+    return valid;
   }
 
   async function login(callbacks: OAuthLoginCallbacks): Promise<OAuthCredentials> {
+    const configured = (await readEliteaConfig(getAgentDir())).origin;
+    let typed: string | undefined;
+    const credentials = await signIn(callbacks, (origin) => { typed = origin; });
+    // Kept only after a sign-in that worked.
+    if (configured === undefined && typed !== undefined) await saveOrigin(getAgentDir(), typed);
+    return credentials;
+  }
+
+  async function signIn(callbacks: OAuthLoginCallbacks, onOrigin: (origin: string) => void): Promise<OAuthCredentials> {
     const signal = callbacks.signal;
     const config = await readEliteaConfig(getAgentDir());
     const origin = await resolveOrigin(callbacks, config);
@@ -189,6 +233,7 @@ export function createExtension({ getAgentDir, loginTimeoutMs = LOGIN_TIMEOUT_MS
       );
     }
 
+    onOrigin(origin);
     const patCredential = (pat: string) => ({ access: pat, refresh: "", expires: Number.MAX_SAFE_INTEGER }) as OAuthCredentials;
 
     let discovery: Discovery;
@@ -425,7 +470,8 @@ export function createExtension({ getAgentDir, loginTimeoutMs = LOGIN_TIMEOUT_MS
           id: rawId,
           name: rawName,
           api: "openai-responses",
-          baseUrl: (typeof item.baseUrl === "string" ? item.baseUrl : undefined) ?? baseUrl,
+          // Never an address from the list: Pi would send the bearer there.
+          baseUrl,
           reasoning: typeof item.reasoning === "boolean" ? item.reasoning : false,
           input: ["text"] as ("text" | "image")[],
           cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },

@@ -266,8 +266,8 @@ export class ApiClient {
 /** Bounded text for tool results — never dump an unbounded page into the transcript. */
 export function boundedText(value: unknown, maxChars = 6000): string {
   const text = typeof value === "string" ? value : JSON.stringify(value, null, 2);
-  if (text.length <= maxChars) return text;
-  return `${text.slice(0, maxChars)}\n… truncated (${text.length - maxChars} chars omitted)`;
+  if (text.length <= maxChars) return safeText(text, maxChars);
+  return `${safeText(text.slice(0, maxChars), maxChars)}\n… truncated (${text.length - maxChars} chars omitted)`;
 }
 
 export function errorText(error: unknown): string {
