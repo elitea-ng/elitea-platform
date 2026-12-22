@@ -175,9 +175,9 @@ export function useUsersActions({
 
   const handleBatchRoleSave = useCallback(
     (roles: string[]) => {
-      saveUsers(roles);
+      saveUsers(roles, rolesOptions.map((option) => option.value));
     },
-    [saveUsers],
+    [saveUsers, rolesOptions],
   );
 
   const handleInviteConfirm = useCallback(
