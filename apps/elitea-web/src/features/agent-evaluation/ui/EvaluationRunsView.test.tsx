@@ -142,10 +142,16 @@ describe('EvaluationRunsView', () => {
   });
 
   /*
-   * A `code` dimension is NOT offered. Offering it would produce a 501 the
-   * person could not have predicted from the form.
+   * A `code` dimension is NOT offered where the deployment has no code
+   * sandbox. Offering it would produce a 501 the person could not have
+   * predicted from the form.
    */
-  it('offers the ai and human dimensions to score against, and not code', async () => {
+  it('offers the ai and human dimensions to score against, and not code, with no code sandbox', async () => {
+    server.use(
+      http.get(`${BASE}/elitea_core/runtime_capabilities`, () =>
+        HttpResponse.json({ worker: 'rust', internal_tools: {}, hidden_toolkit_types: [], code_sandbox_languages: [] }),
+      ),
+    );
     mockPermissions(ALL_RUN_PERMISSIONS);
     mockSupportingReads({
       datasets: [{ id: '5', name: 'Support', description: '', application_id: null, is_shared: false, case_count: 2, active_case_count: 2 }],

@@ -930,6 +930,70 @@
       "owner": "elitea-main"
     },
     {
+      "code": "evaluation.code_sandbox_unavailable",
+      "sentence": "This deployment has no code sandbox, so a dimension scored by code cannot be scored.",
+      "action": "Ask an administrator to enable the code sandbox, or score the dimension with the AI or human engine.",
+      "audience": "both",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "evaluation.code_raised",
+      "sentence": "The dimension's validation code raised an error for this case.",
+      "action": "Read the error shown with the result, fix the validation code in the library, and run the evaluation again.",
+      "audience": "user",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "evaluation.code_timeout",
+      "sentence": "The dimension's validation code did not finish within its time limit for this case.",
+      "action": "Make the validation code faster or simpler, then run the evaluation again.",
+      "audience": "user",
+      "retryable": "yes",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "evaluation.code_result_missing",
+      "sentence": "The dimension's validation code finished without setting result.",
+      "action": "Set the variable result in the validation code, then run the evaluation again.",
+      "audience": "user",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "evaluation.code_result_invalid",
+      "sentence": "The dimension's validation code set a result that is not a number or a boolean, or is not a finite number.",
+      "action": "Set result to a number or a boolean in the validation code, then run the evaluation again.",
+      "audience": "user",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "evaluation.code_result_out_of_scale",
+      "sentence": "The dimension's validation code set a result outside the dimension's scale.",
+      "action": "Keep result between the scale's minimum and maximum, or change the scale, then run the evaluation again.",
+      "audience": "user",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "evaluation.code_execution_failed",
+      "sentence": "The code sandbox could not run the dimension's validation code for this case.",
+      "action": "Run the evaluation again; if it repeats, ask an administrator to check the code sandbox.",
+      "audience": "both",
+      "retryable": "yes",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "evaluation.code_data_too_large",
+      "sentence": "The case's input, output and expected output are too large to hand to validation code.",
+      "action": "Shorten the case, or score the dimension with the AI or human engine.",
+      "audience": "user",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
       "code": "evaluation.verdict_passed",
       "sentence": "The evaluation run is complete, its score is 50 or more, and no result missed its target.",
       "action": "Nothing to do.",

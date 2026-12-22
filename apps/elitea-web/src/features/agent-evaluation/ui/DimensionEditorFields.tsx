@@ -229,6 +229,10 @@ export function DimensionEditorFields(props: DimensionEditorFieldsProps): ReactN
             fullWidth
             expand={{ minRows: 6 }}
             label={t('features.agentEvaluation.field.code', 'Validation code (Python)')}
+            helperText={t(
+              'features.agentEvaluation.field.codeHelp',
+              'The code runs once per case in the code sandbox, with no network. It sees input, output and expected_output (None when the case has none). Set result to a number on the scale, or to True or False.',
+            )}
             value={form.code}
             onChange={(event) => onFieldChange('code', event.target.value)}
           />

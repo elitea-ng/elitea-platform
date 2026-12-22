@@ -128,6 +128,22 @@ const (
 	DependencyDatabaseUnavailable Code = "dependency.database_unavailable"
 	// Main lost NATS; admitted runs wait in the outbox and claimed runs continue.
 	DependencyNatsUnavailable Code = "dependency.nats_unavailable"
+	// The case's input, output and expected output are too large to hand to validation code.
+	EvaluationCodeDataTooLarge Code = "evaluation.code_data_too_large"
+	// The code sandbox could not run the dimension's validation code for this case.
+	EvaluationCodeExecutionFailed Code = "evaluation.code_execution_failed"
+	// The dimension's validation code raised an error for this case.
+	EvaluationCodeRaised Code = "evaluation.code_raised"
+	// The dimension's validation code set a result that is not a number or a boolean, or is not a finite number.
+	EvaluationCodeResultInvalid Code = "evaluation.code_result_invalid"
+	// The dimension's validation code finished without setting result.
+	EvaluationCodeResultMissing Code = "evaluation.code_result_missing"
+	// The dimension's validation code set a result outside the dimension's scale.
+	EvaluationCodeResultOutOfScale Code = "evaluation.code_result_out_of_scale"
+	// This deployment has no code sandbox, so a dimension scored by code cannot be scored.
+	EvaluationCodeSandboxUnavailable Code = "evaluation.code_sandbox_unavailable"
+	// The dimension's validation code did not finish within its time limit for this case.
+	EvaluationCodeTimeout Code = "evaluation.code_timeout"
 	// The run recorded model calls that the gateway request log does not hold, so the cost of the evaluation run is unknown.
 	EvaluationCostCallsMissing Code = "evaluation.cost_calls_missing"
 	// This database has no usage ledger, so the evaluation run's billed cost cannot be read.
