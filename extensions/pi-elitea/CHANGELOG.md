@@ -4,6 +4,11 @@ Each release of `pi-elitea-ng` has one entry. The newest entry must be for the
 version in `package.json` (`scripts/ci/check-pi-elitea-release.mjs` fails the
 pull request otherwise). `whats-new.json` is the short, user-facing list and is kept by hand.
 
+## 0.4.1 - 2026-12-22
+
+- `/login elitea` no longer ends with "local model state could not be synchronized", and the models load after it. Pi asks for the saved model list first; without one the extension answered with an error, which also stopped every later refresh. The list is now saved, so the next start of Pi has the models at once.
+- When a skill cannot be published because it has no icon of its own, Pi says so, gives the web address of the skill, where an icon can be added, and lists what else has to be fixed. Pi cannot set an icon.
+
 ## 0.4.0 - 2026-12-22
 
 - `elitea_artifact_put` uploads a file, or the files of a glob, to a bucket of the project, and `elitea_artifact_get` downloads an object into the working directory. Pi asks you first when a file is outside the working directory, when Pi does not trust the project, or when the project comes from the repository's binding file; in print and JSON mode such a call is refused. A download never leaves the working directory, never writes through a symbolic link, and does not replace a file unless asked; replacing a file, and writing under `.git`, `.pi`, `.elitea`, `.claude`, `.github` or onto an instruction or package file, also ask you first. A glob does not match hidden files. The server stores an upload under a key it chooses, not under the file name: the result names the key.
