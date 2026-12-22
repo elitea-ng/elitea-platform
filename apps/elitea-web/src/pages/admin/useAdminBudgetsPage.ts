@@ -32,6 +32,7 @@ import {
 } from './api/adminBudgetsApi';
 import type { BudgetDialogInitialValues } from './AdminBudgetDialog';
 import { useAdminWritable, type AdminWriteAccess } from './adminWriteAccess';
+import { useClampOffset } from './useAdminListUrlState';
 
 export const ADMIN_BUDGETS_PAGE_SIZE = 20;
 
@@ -55,7 +56,7 @@ export interface AdminBudgetsPageState {
   readonly counts: Readonly<Record<string, number>>;
   readonly isLoading: boolean;
   readonly loadFailed: boolean;
-  readonly page: number;
+  readonly offset: number;
   readonly search: string;
   readonly projectType: ProjectTypeFilter;
   readonly errorMessage: string;
@@ -79,8 +80,7 @@ export interface AdminBudgetsPageState {
 
   readonly onSearchChange: (value: string) => void;
   readonly onProjectTypeChange: (value: ProjectTypeFilter) => void;
-  readonly onPreviousPage: () => void;
-  readonly onNextPage: () => void;
+  readonly onOffset: (offset: number) => void;
   readonly onEditProject: (row: ProjectBudgetRow) => void;
   readonly onClearProject: (row: ProjectBudgetRow) => void;
   readonly onOpenMembers: (row: ProjectBudgetRow) => void;
@@ -257,7 +257,7 @@ function useBudgetWrites(sinks: BudgetWriteSinks, access: AdminWriteAccess) {
 }
 
 export function useAdminBudgetsPage(): AdminBudgetsPageState {
-  const [page, setPage] = useState(0);
+  const [offset, setOffset] = useState(0);
   const [search, setSearch] = useState('');
   const [projectType, setProjectType] = useState<ProjectTypeFilter>('all');
   const [target, setTarget] = useState<DialogTarget | undefined>(undefined);
@@ -268,7 +268,7 @@ export function useAdminBudgetsPage(): AdminBudgetsPageState {
 
   const listing = useProjectBudgets({
     limit: ADMIN_BUDGETS_PAGE_SIZE,
-    offset: page * ADMIN_BUDGETS_PAGE_SIZE,
+    offset,
     search,
     projectType,
   });
@@ -336,17 +336,24 @@ export function useAdminBudgetsPage(): AdminBudgetsPageState {
   // page 3 of the new one, and an out-of-range offset renders empty.
   const onSearchChange = useCallback((value: string) => {
     setSearch(value);
-    setPage(0);
+    setOffset(0);
   }, []);
   const onProjectTypeChange = useCallback((value: ProjectTypeFilter) => {
     setProjectType(value);
-    setPage(0);
+    setOffset(0);
   }, []);
 
+  const view = listingView(listing);
+  useClampOffset(
+    listing.data !== undefined,
+    { offset, pageSize: ADMIN_BUDGETS_PAGE_SIZE, shown: view.rows.length, total: view.total },
+    setOffset,
+  );
+
   return {
-    ...listingView(listing),
+    ...view,
     ...membersView(membersProject, members),
-    page,
+    offset,
     search,
     projectType,
     errorMessage,
@@ -362,8 +369,7 @@ export function useAdminBudgetsPage(): AdminBudgetsPageState {
 
     onSearchChange,
     onProjectTypeChange,
-    onPreviousPage: useCallback(() => setPage((current) => Math.max(0, current - 1)), []),
-    onNextPage: useCallback(() => setPage((current) => current + 1), []),
+    onOffset: setOffset,
     onEditProject: useCallback((row: ProjectBudgetRow) => {
       setSaveError(undefined);
       setTarget({ scope: 'project', projectId: row.project_id, name: row.display_name });

@@ -281,6 +281,20 @@ type ConnectorRequestFilter struct {
 	ProjectID int64
 	State     connectorapproval.State
 	Limit     int
+	// Offset skips that many requests of the newest-first order; negative is 0.
+	Offset int
+}
+
+// Count counts the requests the filter selects, ignoring its Limit and Offset:
+// the size of the whole set a pager pages over.
+func (s *ConnectorRequests) Count(ctx context.Context, filter ConnectorRequestFilter) (int, error) {
+	var total int
+	err := s.pool.QueryRow(ctx, `SELECT count(*) FROM centry.connector_requests
+WHERE ($1 = 0 OR project_id = $1) AND ($2 = '' OR state = $2)`, filter.ProjectID, string(filter.State)).Scan(&total)
+	if err != nil {
+		return 0, fmt.Errorf("connector requests: count: %w", err)
+	}
+	return total, nil
 }
 
 // List lists requests, newest first.
@@ -291,7 +305,7 @@ func (s *ConnectorRequests) List(ctx context.Context, filter ConnectorRequestFil
 	}
 	rows, err := s.pool.Query(ctx, `SELECT `+connectorRequestColumns+` FROM centry.connector_requests
 WHERE ($1 = 0 OR project_id = $1) AND ($2 = '' OR state = $2)
-ORDER BY id DESC LIMIT $3`, filter.ProjectID, string(filter.State), limit)
+ORDER BY id DESC LIMIT $3 OFFSET $4`, filter.ProjectID, string(filter.State), limit, max(filter.Offset, 0))
 	if err != nil {
 		return nil, fmt.Errorf("connector requests: list: %w", err)
 	}
