@@ -54,6 +54,7 @@ describe('RunCapsSection', () => {
     expect(region).toBe(screen.getByTestId('agent-meta-run-caps'));
     expect(within(region).getByRole('heading', { name: 'Run caps', level: 3 })).toBeInTheDocument();
     expect(await within(region).findByText(/risk tier, medium/)).toBe(screen.getByTestId('agent-meta-run-caps-tier'));
+    expect(region).toHaveAccessibleDescription(/risk tier, medium/);
   });
 
   it('names the tier and shows its caps as placeholders', async () => {

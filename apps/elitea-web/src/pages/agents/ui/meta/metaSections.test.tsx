@@ -43,7 +43,7 @@ describe('agent settings sections', () => {
     const region = screen.getByRole('region', { name: title });
     expect(region).toBe(screen.getByTestId(testId));
     expect(within(region).getByRole('heading', { name: title, level: 3 })).toBeInTheDocument();
-    expect(within(region).getByText(description)).toBeInTheDocument();
+    expect(region).toHaveAccessibleDescription(description);
   });
 
   it('names the three heartbeat field groups by their legends', () => {
@@ -52,6 +52,8 @@ describe('agent settings sections', () => {
     expect(within(region).getByRole('group', { name: 'Quiet hours' })).toBeInTheDocument();
     expect(within(region).getByRole('group', { name: 'A wake reads' })).toBeInTheDocument();
     expect(within(region).getByRole('group', { name: 'Daily limits' })).toBeInTheDocument();
+    // The section's own heading is the only one: «Daily limits» is a group like the other two, not a heading as well.
+    expect(within(region).getAllByRole('heading')).toHaveLength(1);
   });
 
   it('a field inside the section still writes its block', async () => {
