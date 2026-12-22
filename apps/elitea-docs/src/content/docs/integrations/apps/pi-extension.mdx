@@ -80,7 +80,7 @@ Pi follows at most 4 runs at the same time, each for at most 12 hours. It follow
 
 - The server stores an upload under a key that it chooses, not under the file name. The result of `elitea_artifact_put` names the key of each file; `elitea_artifact_get` needs it.
 - **Pi asks you before an upload** when a file is outside the working directory (a link that leads out counts as outside), when Pi does not trust the project, or when the project comes from the repository's binding file (once per session). The dialog lists the files, the bucket, the project and the deployment. In print and JSON mode Pi cannot ask, so such an upload is refused.
-- A download is written only under the working directory. A path that leaves it, a path through a symbolic link, and a file that already exists are refused; an existing file is replaced only when the call says `overwrite`.
+- A download is written only under the working directory. A path that leaves it, a path through a symbolic link, and a file that already exists are refused; an existing file is replaced only when the call says `overwrite`. Pi asks you before a download replaces a file or writes under `.git`, `.pi`, `.elitea`, `.claude`, `.github`, `.vscode`, `.husky` or `node_modules`, or onto `AGENTS.md`, `CLAUDE.md`, `package.json` and similar files that configure tools and agents. A glob such as `*` or `**` does not match hidden files; name one (`.env`) to upload it.
 - The file is checked against a digest at the server, and the size limit holds for both directions. The address that the server gives for the upload is never shown and never receives your sign-in.
 
 ## One project per repository

@@ -182,3 +182,33 @@ test("bind: writes the file after the person agrees, and not otherwise", async (
     await assert.rejects(readFile(join(cwd, ".elitea", "project.json"), "utf8"));
   });
 });
+
+test("repair: a broken binding file does not stop show, bind and switch, and a later switch is saved", async () => {
+  await scene({}, async ({ h, cwd }) => {
+    await bind(cwd, '{"version":2}');
+    const shown = await h.run("elitea-project");
+    assert.match(shown, /project\.json must have "version": 1/);
+    assert.match(shown, /#9 Team/);
+    const switched = await h.run("elitea-project", `switch ${TEAM}`);
+    assert.match(switched, /for this session/);
+    // Repair it with bind.
+    h.answers.push("yes");
+    await h.run("elitea-project", `bind ${TEAM}`);
+    assert.deepEqual(JSON.parse(await readFile(join(cwd, ".elitea", "project.json"), "utf8")), { version: 1, project_id: TEAM });
+    // The footer tells a broken file from a failing server.
+    await rm(join(cwd, ".elitea"), { recursive: true });
+    await bind(cwd, "{");
+    await h.emit("session_start", { type: "session_start", reason: "startup" });
+    await until(() => h.status.get("elitea")?.includes("not usable") === true, "footer");
+    assert.match(h.notes.at(-1) ?? "", /not valid JSON/);
+  });
+  await scene({}, async ({ h, cwd, dir }) => {
+    await bind(cwd, { version: 1, project_id: TEAM });
+    await h.run("elitea-project", `switch ${PROJECT}`);
+    // The binding goes away; the next switch is the person's saved choice and wins over the earlier session pick.
+    await rm(join(cwd, ".elitea"), { recursive: true });
+    await h.run("elitea-project", `switch ${TEAM}`);
+    assert.match(await readFile(join(dir, "extensions", "pi-elitea", "projects.json"), "utf8"), /"selectedProjectId": 9/);
+    assert.match(await h.run("elitea-project"), /Using #9 Team: your saved choice/);
+  });
+});

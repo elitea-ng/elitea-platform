@@ -21,7 +21,7 @@ import { lstat, mkdir, readFile, readdir, rename, rm, writeFile } from "node:fs/
 import { join } from "node:path";
 import { Readable } from "node:stream";
 import { ApiClient, ApiError } from "./api.ts";
-import { prepareDestination, relativeSegments, writeStreamTo } from "./safe-fs.ts";
+import { prepareDestination, readBody, relativeSegments, writeStreamTo } from "./safe-fs.ts";
 import { readZipEntry } from "./zip.ts";
 import { safeLine } from "./safe-text.ts";
 
@@ -31,6 +31,7 @@ const MAX_FILES_PER_SKILL = 200;
 const MAX_FILE_BYTES = 5 * 1024 * 1024;
 const MAX_TOTAL_BYTES = 50 * 1024 * 1024;
 const MAX_SKILL_MD_BYTES = 1024 * 1024;
+const MAX_EXPORT_BYTES = 32 * 1024 * 1024;
 const PACKAGE_DIRECTORIES = new Set(["references", "scripts", "assets"]);
 const RESERVED = ".elitea-skill.json";
 
@@ -180,7 +181,7 @@ export function withoutPreapprovedTools(markdown: string): string {
 
 async function readSkillMarkdown(client: ApiClient, projectId: number, skillId: string, signal?: AbortSignal): Promise<string> {
   const response = await client.raw(`/elitea_core/skill_export/prompt_lib/${projectId}/${skillId}`, { headers: { accept: "*/*" }, signal });
-  const bytes = Buffer.from(await response.arrayBuffer());
+  const bytes = await readBody(response, MAX_EXPORT_BYTES);
   // The export is Markdown, or a zip when the skill has package files (skills/handler.go Export).
   const isZip = (response.headers.get("content-type") ?? "").includes("zip");
   const entry = isZip ? readZipEntry(bytes, (name) => name === "SKILL.md" || /^[^/]+\/SKILL\.md$/.test(name), MAX_SKILL_MD_BYTES) : bytes;
@@ -231,7 +232,7 @@ export async function applySync(client: ApiClient, origin: string, stateDir: str
           total += file.size;
           if (total > MAX_TOTAL_BYTES) throw new ApiError("bad-input", `the skills together are larger than ${MAX_TOTAL_BYTES} bytes`);
           const response = await client.raw(`/elitea_core/skill_file/prompt_lib/${plan.projectId}/${planned.row.id}/${planned.row.versionId}/${file.path.split("/").map(encodeURIComponent).join("/")}`, { headers: { accept: "*/*" }, signal });
-          const bytes = Buffer.from(await response.arrayBuffer());
+          const bytes = await readBody(response, file.size);
           if (bytes.length !== file.size || sha256(bytes) !== file.sha256) throw new ApiError("server", `${file.path} does not match the digest the server lists`);
           const destination = await prepareDestination(root, file.path, false);
           // Never executable: a script runs only when the person or the model starts it on purpose.

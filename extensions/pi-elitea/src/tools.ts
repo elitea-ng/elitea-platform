@@ -11,7 +11,7 @@ import { Type } from "typebox";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { ApiClient, ApiError, boundedText, errorText } from "./api.ts";
 import { ProjectResolver, type ProjectInfo, type ProjectOverride, type Resolution } from "./projects.ts";
-import { BINDING_DIRECTORY, BINDING_FILE, readBinding, writeBinding } from "./binding.ts";
+import { BINDING_DIRECTORY, BINDING_FILE, OVERRIDE_CODE, readBinding, repositoryRoot, writeBinding } from "./binding.ts";
 import { CLIENT_VERSION, readEliteaConfig, noDeployment } from "./extension.ts";
 import { CLIENT_ID } from "./auth.ts";
 import { fetchDiscovery, versionProblem } from "./discovery.ts";
@@ -98,7 +98,7 @@ export function registerTools(pi: ExtensionAPI, getAgentDir: () => string): Elit
     const flag = pi.getFlag("elitea-project");
     if (typeof flag === "string" && flag.trim() !== "") {
       const id = Number(flag.trim());
-      if (!Number.isSafeInteger(id) || id <= 0) throw new ApiError("bad-input", "--elitea-project needs a project id: a positive whole number");
+      if (!Number.isSafeInteger(id) || id <= 0) throw new ApiError("bad-input", "--elitea-project needs a project id: a positive whole number", undefined, OVERRIDE_CODE);
       return { projectId: id, source: "flag", label: "--elitea-project" };
     }
     const ctx = latestContext;
@@ -159,7 +159,7 @@ export function registerTools(pi: ExtensionAPI, getAgentDir: () => string): Elit
       // A transient failure leaves the footer as it was; only an auth failure changes it.
       if (error instanceof ApiError && (error.kind === "unauthenticated" || error.kind === "permission")) {
         ctx?.ui.setStatus?.("elitea", error.kind === "unauthenticated" ? "Elitea: signed out — /login elitea" : "Elitea: no access — check your project role");
-      } else if (error instanceof ApiError && (error.kind === "bad-input" || error.kind === "not-found")) {
+      } else if (error instanceof ApiError && error.code === OVERRIDE_CODE) {
         // A flag or a binding file that cannot be used: the person must hear it, not find an empty footer.
         ctx?.ui.notify(errorText(error), "warning");
         ctx?.ui.setStatus?.("elitea", "Elitea: project not usable — see the message");
@@ -219,9 +219,10 @@ export function registerTools(pi: ExtensionAPI, getAgentDir: () => string): Elit
           return;
         }
         if (verb === "bind") {
-          const resolution = await resolver.current();
-          const id = rest === "" ? resolution.project?.id : Number(rest);
-          const target = resolution.projects.find((p) => p.id === id && !p.suspended);
+          // A broken flag or binding file must not stop the command that repairs it: the list does not depend on them.
+          const resolution = rest === "" ? await resolver.current().catch(() => null) : null;
+          const id = rest === "" ? resolution?.project?.id : Number(rest);
+          const target = (resolution?.projects ?? await resolver.available()).find((p) => p.id === id && !p.suspended);
           if (!target) {
             ctx.ui.notify("Usage: /elitea-project bind [project-id] — one of your projects that is not suspended", "warning");
             return;
@@ -231,9 +232,10 @@ export function registerTools(pi: ExtensionAPI, getAgentDir: () => string): Elit
             return;
           }
           const file = `${BINDING_DIRECTORY}/${BINDING_FILE}`;
+          const root = await repositoryRoot(ctx.cwd);
           const agreed = await ctx.ui.confirm(
             "Bind this repository to an Elitea project?",
-            `Write ${file} in ${ctx.cwd} with project ${target.id} (${target.name}).\nPeople who clone the repository, and other coding clients, will use this project here. The file holds a project id and no address or secret.`,
+            `Write ${file} in ${root} with project ${target.id} (${target.name}).\nPeople who clone the repository, and other coding clients, will use this project here. The file holds a project id and no address or secret.`,
           );
           if (!agreed) {
             ctx.ui.notify("Nothing was written.", "info");
@@ -243,7 +245,16 @@ export function registerTools(pi: ExtensionAPI, getAgentDir: () => string): Elit
           ctx.ui.notify(`Wrote ${written}. Commit it to share the binding.`, "info");
           return;
         }
-        const resolution = await resolver.current();
+        let resolution: Resolution;
+        let broken = "";
+        try {
+          resolution = await resolver.current();
+        } catch (error) {
+          // A flag or binding that cannot be used is said, and the projects are still listed so that it can be fixed.
+          if (!(error instanceof ApiError && error.code === OVERRIDE_CODE)) throw error;
+          broken = `${errorText(error)}\n\n`;
+          resolution = { project: null, projects: await resolver.available(), personalProjectId: null, selected: false, source: "first" };
+        }
         const personal = resolution.personalProjectId;
         const lines = resolution.projects.map((p) => {
           const marker = p.id === personal ? " (default)" : "";
@@ -254,7 +265,7 @@ export function registerTools(pi: ExtensionAPI, getAgentDir: () => string): Elit
           selection: "your saved choice for this deployment", personal: "your personal project (default)", first: "the first usable project (default)",
         };
         const current = resolution.project ? `Using #${resolution.project.id} ${resolution.project.name}: ${why[resolution.source]}\n\n` : "";
-        ctx.ui.notify(`${current}Projects (${lines.length}):\n${lines.join("\n")}\n\nUse /elitea-project switch <id>, or /elitea-project bind to fix this repository to one`, "info");
+        ctx.ui.notify(`${broken}${current}Projects (${lines.length}):\n${lines.join("\n")}\n\nUse /elitea-project switch <id>, or /elitea-project bind to fix this repository to one`, "info");
       } catch (error) {
         ctx.ui.notify(errorText(error), "warning");
       }

@@ -17,6 +17,10 @@ import { ApiError } from "./api.ts";
 import { prepareDestination, writeStreamTo } from "./safe-fs.ts";
 import { Readable } from "node:stream";
 
+/** The code of an error that is about the flag or the binding file, so the footer can tell it from a failing server. */
+export const OVERRIDE_CODE = "project_override";
+const unusable = (message: string) => new ApiError("bad-input", message, undefined, OVERRIDE_CODE);
+
 export const BINDING_DIRECTORY = ".elitea";
 export const BINDING_FILE = "project.json";
 const MAX_BINDING_BYTES = 4_096;
@@ -46,13 +50,13 @@ export function parseBinding(text: string): number {
   try {
     value = JSON.parse(text);
   } catch {
-    throw new ApiError("bad-input", "is not valid JSON");
+    throw unusable("is not valid JSON");
   }
-  if (typeof value !== "object" || value === null || Array.isArray(value)) throw new ApiError("bad-input", "must be a JSON object");
+  if (typeof value !== "object" || value === null || Array.isArray(value)) throw unusable("must be a JSON object");
   const record = value as Record<string, unknown>;
-  if (record.version !== 1) throw new ApiError("bad-input", 'must have "version": 1');
+  if (record.version !== 1) throw unusable('must have "version": 1');
   const id = record.project_id;
-  if (typeof id !== "number" || !Number.isSafeInteger(id) || id <= 0) throw new ApiError("bad-input", '"project_id" must be a positive whole number');
+  if (typeof id !== "number" || !Number.isSafeInteger(id) || id <= 0) throw unusable('"project_id" must be a positive whole number');
   return id;
 }
 
@@ -69,18 +73,18 @@ export async function readBinding(cwd: string): Promise<Binding | null> {
   const missing = (error: NodeJS.ErrnoException) => (error.code === "ENOENT" || error.code === "ENOTDIR" ? null : Promise.reject(error));
   const parent = await lstat(directory).catch(missing);
   if (parent === null) return null;
-  if (parent.isSymbolicLink() || !parent.isDirectory()) throw new ApiError("bad-input", `${BINDING_DIRECTORY} is a link or not a directory; the binding is not read`);
+  if (parent.isSymbolicLink() || !parent.isDirectory()) throw unusable(`${BINDING_DIRECTORY} is a link or not a directory; the binding is not read`);
   const info = await lstat(file).catch(missing);
   if (info === null) return null;
-  if (info.isSymbolicLink() || !info.isFile()) throw new ApiError("bad-input", `${label} is a link or not a regular file; the binding is not read`);
-  if (info.size > MAX_BINDING_BYTES) throw new ApiError("bad-input", `${label} is larger than ${MAX_BINDING_BYTES} bytes`);
+  if (info.isSymbolicLink() || !info.isFile()) throw unusable(`${label} is a link or not a regular file; the binding is not read`);
+  if (info.size > MAX_BINDING_BYTES) throw unusable(`${label} is larger than ${MAX_BINDING_BYTES} bytes`);
   const handle = await open(file, "r");
   try {
     const text = await handle.readFile({ encoding: "utf8" });
     try {
       return { projectId: parseBinding(text), file };
     } catch (error) {
-      throw new ApiError("bad-input", `${label} ${error instanceof Error ? error.message : "is not valid"}`);
+      throw unusable(`${label} ${error instanceof Error ? error.message : "is not valid"}`);
     }
   } finally {
     await handle.close();

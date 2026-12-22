@@ -11,7 +11,7 @@
  * from another project, still trusted.
  */
 import { readFile, readdir, realpath, stat } from "node:fs/promises";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import type { ExtensionAPI, ExtensionCommandContext, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { ApiClient, ApiError, errorText } from "./api.ts";
 import { getToken } from "./credential.ts";
@@ -133,9 +133,10 @@ export function registerSkills(pi: ExtensionAPI, session: EliteaSession, getAgen
     const request = parsePublish(args);
     if (!ctx.hasUI) throw new ApiError("permission", "Publishing sends a file and needs your confirmation, and this mode cannot ask. Run it in the interactive UI.");
     let given = request.path;
-    const info = await stat(join(ctx.cwd, given)).catch(() => null);
+    const info = await stat(resolve(ctx.cwd, given)).catch(() => null);
     if (info?.isDirectory()) given = join(given, "SKILL.md");
     const source = await resolveSource(ctx.cwd, given);
+    if (source.size > 1024 * 1024) throw new ApiError("bad-input", "SKILL.md is larger than 1 MiB");
     const skill = checkLocalSkill(new TextDecoder("utf-8", { fatal: true }).decode(await readFile(source.real)));
     const project = await session.project(ctx, ctx.signal);
     const origin = await session.origin(ctx);

@@ -12,6 +12,7 @@
 import { readFile, writeFile, mkdir, chmod } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { ApiClient, ApiError } from "./api.ts";
+import { OVERRIDE_CODE } from "./binding.ts";
 import { safeLine } from "./safe-text.ts";
 
 export interface ProjectInfo {
@@ -146,9 +147,21 @@ export class ProjectResolver {
     this.override = options.override;
   }
 
-  /** Whether a flag or a binding is in force, so a switch must not rewrite the saved choice. */
+  /**
+   * Whether a flag or a binding is in force, so a switch must not rewrite the saved choice. A flag or
+   * binding that cannot be used counts as in force: the person is leaving it by switching.
+   */
   async hasOverride(): Promise<boolean> {
-    return (await this.override?.()) != null;
+    try {
+      return (await this.override?.()) != null;
+    } catch {
+      return true;
+    }
+  }
+
+  /** The projects the person can use, whatever the flag or binding says (for the commands that repair them). */
+  async available(signal?: AbortSignal): Promise<ProjectInfo[]> {
+    return this.listProjects(this.clientFor(), signal);
   }
 
   /** Clear the in-process caches (session start, after a project switch). */
@@ -192,7 +205,7 @@ export class ProjectResolver {
     if (override) {
       const named = list.find((p) => p.id === override.projectId && !p.suspended);
       if (!named) {
-        throw new ApiError("not-found", `${override.label} names project ${override.projectId}, which is not one of your projects or is suspended. Fix it, or switch with /elitea-project switch <id> for this session.`);
+        throw new ApiError("not-found", `${override.label} names project ${override.projectId}, which is not one of your projects or is suspended. Fix it, or switch with /elitea-project switch <id> for this session.`, undefined, OVERRIDE_CODE);
       }
       return found(named, override.source, true);
     }
@@ -247,10 +260,15 @@ export class ProjectResolver {
     const userId = isNonEmptyString(profile?.id) ? profile.id : null;
     // Without the account id the choice cannot be saved for the right person; it still applies to this session.
     // A flag or a binding is in force: the switch is for this session, and the choice that other terminals share is left alone.
-    if (await this.hasOverride()) this.sessionPick = match;
-    else if (userId !== null) await saveStateFile(this.stateDir, { origin: this.origin, userId, selectedProjectId: match.id });
+    const forced = await this.hasOverride();
+    if (forced) this.sessionPick = match;
+    else {
+      // A choice made earlier in this session, while a flag or binding was in force, must not outlive this one.
+      this.sessionPick = null;
+      if (userId !== null) await saveStateFile(this.stateDir, { origin: this.origin, userId, selectedProjectId: match.id });
+    }
     this.cached = match;
-    this.cachedSource = this.sessionPick ? "session" : "selection";
+    this.cachedSource = forced ? "session" : "selection";
     this.fresh = null;
     this.generation++;
     return match;

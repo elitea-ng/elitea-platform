@@ -129,6 +129,8 @@ const SKIPPED_DIRECTORIES = new Set([".git", "node_modules"]);
  */
 export async function matchFiles(root: string, pattern: string, max: number): Promise<string[]> {
   const parts = relativeSegments(pattern, "pattern");
+  // `build/**` means every file below build/.
+  if (parts[parts.length - 1] === "**") parts.push("*");
   const found: string[] = [];
   const walk = async (dir: string, index: number, prefix: string): Promise<void> => {
     if (found.length > max) return;
@@ -139,7 +141,8 @@ export async function matchFiles(root: string, pattern: string, max: number): Pr
       await walk(dir, index + 1, prefix);
       const entries = await readdir(dir, { withFileTypes: true }).catch(() => []);
       for (const entry of entries.sort((a, b) => a.name.localeCompare(b.name))) {
-        if (entry.isDirectory() && !SKIPPED_DIRECTORIES.has(entry.name)) await walk(join(dir, entry.name), index, `${prefix}${entry.name}/`);
+        // Like a shell glob, `**` does not go into hidden directories (.aws, .ssh, .git).
+        if (entry.isDirectory() && !SKIPPED_DIRECTORIES.has(entry.name) && !entry.name.startsWith(".")) await walk(join(dir, entry.name), index, `${prefix}${entry.name}/`);
       }
       return;
     }
@@ -147,6 +150,8 @@ export async function matchFiles(root: string, pattern: string, max: number): Pr
     const entries = await readdir(dir, { withFileTypes: true }).catch(() => []);
     for (const entry of entries.sort((a, b) => a.name.localeCompare(b.name))) {
       if (!matcher.test(entry.name)) continue;
+      // `*` and `?` do not match a leading dot (.env, .npmrc); a segment that starts with one does.
+      if (entry.name.startsWith(".") && !part.startsWith(".")) continue;
       if (last) {
         if (entry.isFile() || entry.isSymbolicLink()) found.push(`${prefix}${entry.name}`);
       } else if (entry.isDirectory() && !SKIPPED_DIRECTORIES.has(entry.name)) {
@@ -184,4 +189,43 @@ export async function resolveSource(cwd: string, given: string): Promise<Source>
   const info = await lstat(real);
   if (!info.isFile()) throw new ApiError("bad-input", `${given} is not a regular file`);
   return { given, real, name: basename(absolute), size: info.size, outside: !isInside(root, real) };
+}
+
+/** The body of an answer, read with a bound: a longer one is refused before it is all in memory. */
+export async function readBody(response: Response, maxBytes: number): Promise<Buffer> {
+  const declared = Number(response.headers.get("content-length"));
+  if (Number.isFinite(declared) && declared > maxBytes) {
+    await response.body?.cancel().catch(() => undefined);
+    throw new ApiError("bad-input", `The answer is ${declared} bytes; the limit is ${maxBytes}`);
+  }
+  const chunks: Buffer[] = [];
+  let seen = 0;
+  if (!response.body) return Buffer.alloc(0);
+  const reader = response.body.getReader();
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    seen += value.length;
+    if (seen > maxBytes) {
+      await reader.cancel().catch(() => undefined);
+      throw new ApiError("bad-input", `The answer is larger than the limit of ${maxBytes} bytes`);
+    }
+    chunks.push(Buffer.from(value));
+  }
+  return Buffer.concat(chunks);
+}
+
+const CONTROL_DIRECTORIES = new Set([".git", ".pi", ".elitea", ".claude", ".github", ".husky", ".vscode", "node_modules"]);
+const CONTROL_FILES = new Set(["agents.md", "claude.md", "package.json", ".gitmodules", ".gitattributes", ".npmrc", ".envrc"]);
+
+/**
+ * Why a write to `rel` needs the person: it is under a directory, or is a file, that configures how tools
+ * and agents run in the repository (a hook, a setting, an instruction file). Empty when it does not.
+ */
+export function controlPathReason(rel: string): string | null {
+  const segments = rel.split("/");
+  const hit = segments.find((s) => CONTROL_DIRECTORIES.has(s.toLowerCase()));
+  if (hit) return `${hit} configures tools and agents of the repository`;
+  const name = (segments[segments.length - 1] ?? "").toLowerCase();
+  return CONTROL_FILES.has(name) ? `${segments[segments.length - 1]} configures tools and agents of the repository` : null;
 }
