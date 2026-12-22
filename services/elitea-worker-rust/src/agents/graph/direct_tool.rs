@@ -377,12 +377,14 @@ impl DirectToolNodeDefinition {
                     .and_then(|object| object.get(key))
                     .cloned()
                     .unwrap_or_else(|| result.clone());
+                let value = text_for_str_variable(key, value, state_types);
                 ensure_state_type(key, &value, state_types)?;
                 updates.insert(key.clone(), value);
             }
         } else if let Some(key) = self.output.first() {
-            ensure_state_type(key, &result, state_types)?;
-            updates.insert(key.clone(), result);
+            let value = text_for_str_variable(key, result, state_types);
+            ensure_state_type(key, &value, state_types)?;
+            updates.insert(key.clone(), value);
         }
         ensure_bounded_value(&serde_json::to_value(&updates).unwrap_or(Value::Null))?;
         Ok(updates)
@@ -2479,6 +2481,26 @@ fn assistant_message(result: &Value) -> Result<Value, DirectToolExecutionError> 
         return Err(DirectToolExecutionError::ResourceExhausted);
     }
     Ok(json!([{"role": "assistant", "content": content}]))
+}
+
+/// A whole tool result for a text variable: a result that is not text is
+/// written as its JSON text (#4246). The author chose the variable's type but
+/// not the result's shape, which the tool may change (a list that is cut
+/// becomes an object). Structured output names typed fields and stays strict.
+fn text_for_str_variable(
+    key: &str,
+    value: Value,
+    state_types: &BTreeMap<String, String>,
+) -> Value {
+    let declared = state_types
+        .get(key)
+        .map(String::as_str)
+        .or_else(|| builtin_state_type(key));
+    if declared == Some("str") && !value.is_string() {
+        Value::String(value.to_string())
+    } else {
+        value
+    }
 }
 
 pub(super) fn ensure_state_type(
