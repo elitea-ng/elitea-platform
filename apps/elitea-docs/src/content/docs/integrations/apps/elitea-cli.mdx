@@ -20,6 +20,8 @@ Register one native client with these values, in the same place as the desktop, 
 | Redirect URI | `http://127.0.0.1/oauth/callback` |
 | Enabled | yes |
 
+Leave the client's minimum version empty while the command line is in beta: `0.1.0-beta.1` counts as older than `0.1.0`, so a minimum of `0.1.0` refuses it.
+
 The redirect URI has no port: the command picks a free local port for each sign-in. The deployment needs client contract 1.2 or newer.
 
 A sign-in of the command line has the project permissions of the person, and no more. It cannot use the administration pages, also when the person is an administrator. When you or the person revoke the device, the server refuses its next request. An access token lives 15 minutes.
@@ -28,7 +30,7 @@ A sign-in of the command line has the project permissions of the person, and no 
 
 <Steps>
 <Step title="Install">
-The package is not on npm yet. Until it is, build it from the repository: in `apps/elitea-cli` run `npm ci` and `npm run build`, then `npm link` to get the `elitea` command. It needs Node.js 22 or newer and has no other dependency.
+The command line is in beta. Run `npm install -g @elitea-ng/cli@beta` to get the `elitea` command. It needs Node.js 22 or newer and has no other dependency.
 </Step>
 <Step title="Sign in">
 Run `elitea login --url https://your.deployment.example`. The browser opens, you approve, and the command says who you are. The address is remembered: later commands need no `--url`. The command keeps one sign-in; signing in to another deployment replaces it here, and the earlier device stays signed in on the server until you run `elitea logout` for it first or revoke it in the web app.

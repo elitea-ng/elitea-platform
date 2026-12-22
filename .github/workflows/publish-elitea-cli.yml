@@ -1,25 +1,20 @@
 name: Publish — elitea command line
 
-# Prepared, NOT live. This workflow verifies the `elitea` command line
-# (apps/elitea-cli) the way a release would, and packs it. It publishes nothing:
+# Verifies the `elitea` command line (apps/elitea-cli, npm: @elitea-ng/cli) the way
+# a release would, and packs it. With `publish: true`, from main, it also publishes
+# it to npmjs. A pre-release version (0.1.0-beta.1) goes to the npm tag `beta`, any
+# other version to `latest`. (npm also points `latest` at the very first version of
+# a package, so until the first stable release both tags can name a beta.)
 #
-#   * package.json says `"private": true`, which makes `npm publish` refuse;
-#   * the publish job runs only when started by hand with `publish: true`, and it
-#     stops with an explanation while the package is private.
-#
-# Before the first release the owner decides three things (see the pull request
-# that added this file): the npm package name and scope (the name in package.json
-# is a placeholder; `elitea` itself and `@elitea/...` are not claimed), whether
-# the package goes to npmjs, to GitHub Packages or to both, and the trusted-
-# publisher setup on the registry. Then: set the name, remove `"private"`, and
-# either keep this manual trigger or call the jobs from publish.yml after its
-# `release` job the way `pi-elitea-verify` and `npm` do (a stable release only,
-# from the release tag, on a GitHub-hosted runner with `id-token: write`).
+# npm signs this workflow in as a trusted publisher (OIDC, no token in the
+# repository). That is set on the package's npm page (organization elitea-ng,
+# repository elitea-platform, workflow publish-elitea-cli.yml), which exists only
+# after the first version was published by hand.
 on:
   workflow_dispatch:
     inputs:
       publish:
-        description: "Publish to npmjs (refused while package.json is private)"
+        description: "Publish to npmjs (from main only)"
         type: boolean
         default: false
 
@@ -56,12 +51,12 @@ jobs:
         run: node scripts/check-installed.mjs
       - name: What would be published (dry run)
         working-directory: apps/elitea-cli
-        run: npm publish --dry-run --access public
+        run: npm publish --dry-run --access public --tag beta
 
   npm:
     name: npm — publish the elitea command line
     needs: [verify]
-    if: inputs.publish == true
+    if: inputs.publish == true && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -74,14 +69,6 @@ jobs:
         with:
           node-version: "26"
           package-manager-cache: false
-      - name: Refuse while the package is private or the name is a placeholder
-        working-directory: apps/elitea-cli
-        run: |
-          set -euo pipefail
-          if [ "$(node -p "require('./package.json').private === true")" = "true" ]; then
-            echo "::error::apps/elitea-cli/package.json is private: the npm name, scope and registry are not decided yet. Nothing was published."
-            exit 1
-          fi
       - name: Check the package against the published one
         id: latest
         working-directory: apps/elitea-cli
@@ -92,9 +79,14 @@ jobs:
           published=$(npm view "${name}@${pkg}" version 2>/dev/null || true)
           if [ "$pkg" = "$published" ]; then
             echo "same-version=true" >> "$GITHUB_OUTPUT"
+            echo "${name}@${pkg} is already on npm; nothing to publish."
           fi
+          case "$pkg" in *-*) tag=beta ;; *) tag=latest ;; esac
+          echo "tag=${tag}" >> "$GITHUB_OUTPUT"
       # Trusted publishing needs npm >= 11.5.1; node 26 ships a newer npm.
       - name: Publish to npmjs (trusted publisher, with provenance)
         if: steps.latest.outputs.same-version != 'true'
         working-directory: apps/elitea-cli
-        run: npm publish --access public --provenance
+        env:
+          TAG: ${{ steps.latest.outputs.tag }}
+        run: npm publish --access public --provenance --tag "$TAG"

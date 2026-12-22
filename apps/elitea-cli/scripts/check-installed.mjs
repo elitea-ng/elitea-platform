@@ -24,7 +24,7 @@ try {
   writeFileSync(join(empty, "package.json"), JSON.stringify({ name: "empty", private: true }));
   run("npm", ["install", "--no-audit", "--no-fund", "--prefer-offline", join(packDir, tarball)], empty);
 
-  const installed = join(empty, "node_modules", "elitea-cli");
+  const installed = join(empty, "node_modules", "@elitea-ng", "cli");
   for (const file of ["bin/elitea.mjs", "dist/cli.js", "dist/core/auth.js", "dist/core/token-store.js"]) {
     if (!existsSync(join(installed, file))) throw new Error(`the installed package has no ${file}`);
   }
