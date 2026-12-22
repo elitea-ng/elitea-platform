@@ -1649,6 +1649,9 @@ jobs:
       - name: Typecheck, tests and package contents
         working-directory: extensions/pi-elitea
         run: npm run check
+      - name: Install the packed tarball in an empty directory and load it
+        working-directory: extensions/pi-elitea
+        run: node scripts/check-installed.mjs
 
   npm:
     name: npm — publish pi-elitea-ng

@@ -6,16 +6,27 @@
  * browser sign-in runs, the code is exchanged once, and the token is never
  * logged.
  */
-import type { OAuthCredentials } from "@earendil-works/pi-ai/oauth";
 import { withTimeout } from "./api.ts";
+import { clientProfile } from "./client-profile.ts";
 import { requestHeaders } from "./headers.ts";
 
 /** Path the loopback callback server serves, registered without a port. */
 export const CALLBACK_PATH = "/oauth/callback";
 /** Expiry margin: keep tokens just short of expiry to avoid races. */
 export const TOKEN_EXPIRY_SKEW_MS = 60_000;
-/** Client id registered in the deployment (admin native_clients). */
-export const CLIENT_ID = "pi-extension";
+
+/**
+ * A signed-in session as the clients keep it. The shape is the one Pi stores
+ * (`access`, `refresh`, `expires` in ms since the epoch, plus extras), so Pi's
+ * own credential record is this type.
+ */
+export interface Credentials {
+  access: string;
+  refresh: string;
+  /** When the access token stops being good, with the expiry skew already taken off. */
+  expires: number;
+  [key: string]: unknown;
+}
 
 export interface TokenResponse {
   access_token?: string;
@@ -30,7 +41,7 @@ export interface TokenResponse {
 export function credentialsFromToken(
   token: TokenResponse,
   extras?: Record<string, unknown>,
-): OAuthCredentials {
+): Credentials {
   if (typeof token.access_token !== "string" || token.access_token.length === 0) {
     throw new Error("Token response has no access_token");
   }
@@ -47,7 +58,7 @@ export function credentialsFromToken(
     ...(typeof token.device_id === "string" ? { device_id: token.device_id } : {}),
     ...(token.client_policy ? { client_policy: token.client_policy } : {}),
     ...(extras ?? {}),
-  } as OAuthCredentials;
+  };
 }
 
 /** How long a token request may take before the deployment counts as unreachable. */
@@ -70,8 +81,9 @@ export type TokenErrorKind =
   | "rejected";
 
 /** The registration an admin must make for the browser sign-in to work. */
-export const REGISTRATION_HINT =
-  `an admin must register the native client \`${CLIENT_ID}\` (redirect URI \`http://127.0.0.1/oauth/callback\`, enabled) on this deployment`;
+export function registrationHint(): string {
+  return `an admin must register the native client \`${clientProfile().clientId}\` (redirect URI \`http://127.0.0.1${CALLBACK_PATH}\`, enabled) on this deployment`;
+}
 
 /**
  * A failed token request, classified so the caller can tell a dead session
@@ -101,6 +113,7 @@ function describeTokenFailure(
   data: Record<string, unknown> | undefined,
   response: Response,
 ): TokenError {
+  const profile = clientProfile();
   const code = typeof data?.error === "string" ? data.error : undefined;
   const detail = typeof data?.error_description === "string" ? data.error_description : undefined;
   const retryRaw = Number(response.headers.get("retry-after"));
@@ -112,7 +125,7 @@ function describeTokenFailure(
       : response.headers.get("x-min-client-version") ?? undefined;
     return new TokenError(
       "upgrade_required",
-      `This pi-elitea-ng is too old for this Elitea deployment${minimum ? ` (it needs ${minimum} or newer)` : ""}. Update it (pi update), then run /login elitea.`,
+      `This ${profile.productName} is too old for this Elitea deployment${minimum ? ` (it needs ${minimum} or newer)` : ""}. Update it (${profile.updateHint}), then run ${profile.signInCommand}.`,
       status,
       undefined,
       minimum,
@@ -138,21 +151,21 @@ function describeTokenFailure(
   if (code === "device_revoked" || challenge.includes("device_revoked")) {
     return new TokenError(
       "device_revoked",
-      "This device's Elitea sign-in was revoked (device_revoked). Run /login elitea to sign in again.",
+      `This device's Elitea sign-in was revoked (device_revoked). Run ${profile.signInCommand} to sign in again.`,
       status,
     );
   }
   if (code === "invalid_grant") {
     return new TokenError(
       "invalid_grant",
-      `The Elitea sign-in has expired (invalid_grant). Run /login elitea to sign in again.`,
+      `The Elitea sign-in has expired (invalid_grant). Run ${profile.signInCommand} to sign in again.`,
       status,
     );
   }
   if (code === "invalid_client") {
     return new TokenError(
       "client_unregistered",
-      `This deployment does not know the pi-extension client (invalid_client): ${REGISTRATION_HINT}.`,
+      `This deployment does not know the ${profile.clientId} client (invalid_client): ${registrationHint()}.`,
       status,
     );
   }
@@ -207,12 +220,12 @@ export async function exchangeCode(
   endpoint: string,
   input: { code: string; verifier: string; redirectUri: string },
   signal?: AbortSignal,
-): Promise<OAuthCredentials> {
+): Promise<Credentials> {
   const token = await postTokenForm(
     endpoint,
     new URLSearchParams({
       grant_type: "authorization_code",
-      client_id: CLIENT_ID,
+      client_id: clientProfile().clientId,
       redirect_uri: input.redirectUri,
       code: input.code,
       code_verifier: input.verifier,
@@ -226,12 +239,12 @@ export async function refreshToken(
   endpoint: string,
   refresh: string,
   signal?: AbortSignal,
-): Promise<OAuthCredentials> {
+): Promise<Credentials> {
   const token = await postTokenForm(
     endpoint,
     new URLSearchParams({
       grant_type: "refresh_token",
-      client_id: CLIENT_ID,
+      client_id: clientProfile().clientId,
       refresh_token: refresh,
       // Keeps the device's recorded version current across extension updates.
       client_version: requestHeaders()["x-client-version"] ?? "",
@@ -255,7 +268,7 @@ export async function revokeToken(
     const response = await fetch(endpoint, {
       method: "POST",
       headers: requestHeaders({ accept: "application/json", "content-type": "application/x-www-form-urlencoded" }),
-      body: new URLSearchParams({ token: refresh, token_type_hint: "refresh_token", client_id: CLIENT_ID }),
+      body: new URLSearchParams({ token: refresh, token_type_hint: "refresh_token", client_id: clientProfile().clientId }),
       signal: withTimeout(signal, TOKEN_REQUEST_TIMEOUT_MS),
     });
     await response.body?.cancel().catch(() => undefined);

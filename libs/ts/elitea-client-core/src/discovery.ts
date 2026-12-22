@@ -7,6 +7,7 @@
  * back to PAT mode and makes no further requests.
  */
 import { withTimeout } from "./api.ts";
+import { clientProfile } from "./client-profile.ts";
 import { requestHeaders } from "./headers.ts";
 
 /** Discovery is one small document; a deployment that does not answer in this long is down. */
@@ -45,7 +46,7 @@ export function compareVersions(a: string, b: string): number {
 export function versionProblem(discovery: Discovery, clientId: string, current: string): string | null {
   const minimum = discovery.minClientVersion?.[clientId];
   if (!minimum || compareVersions(current, minimum) >= 0) return null;
-  return `pi-elitea-ng ${current} is older than this deployment allows (it needs ${minimum} or newer). Update it (pi update), then sign in.`;
+  return `${clientProfile().productName} ${current} is older than this deployment allows (it needs ${minimum} or newer). Update it (${clientProfile().updateHint}), then sign in.`;
 }
 
 function minVersions(value: unknown): Record<string, string> | undefined {
