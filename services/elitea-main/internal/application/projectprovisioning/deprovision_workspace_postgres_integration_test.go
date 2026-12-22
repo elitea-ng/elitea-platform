@@ -174,7 +174,7 @@ VALUES ($1, $2::uuid, $3, 1, 'PUSH', repeat('a', 64), 5, 'desktop', $4, $5)`,
 	}
 	// An upload that never published: an object with no segment row.
 	orphan := fmt.Sprintf("t/%s/orphan.upload-x", conversation)
-	if _, err := r.dedicated.Store.Put(ctx, r.ref(t, bucket.Name, projectID, orphan), strings.NewReader("tmp"), storage.PutOptions{}); err != nil {
+	if _, err := r.dedicated.Put(ctx, r.ref(t, bucket.Name, projectID, orphan), strings.NewReader("tmp"), storage.PutOptions{}); err != nil {
 		t.Fatal(err)
 	}
 	for _, statement := range []string{
@@ -324,7 +324,7 @@ SELECT count(*) FROM elitea_runtime.workspace_segments WHERE project_id = $1 AND
 	}
 	// The doomed project's own object under the shared key is kept too, rather
 	// than guessed at: an object a foreign row names is never deleted.
-	if !rig.dedicated.Store.Has(rig.ref(t, storage.WorkspaceBucketName, doomed, keys[0])) {
+	if !rig.dedicated.Has(rig.ref(t, storage.WorkspaceBucketName, doomed, keys[0])) {
 		t.Error("an object another project's row names was deleted")
 	}
 	// The rest of the doomed project went.
