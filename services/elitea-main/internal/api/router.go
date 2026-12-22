@@ -454,6 +454,11 @@ type RouterConfig struct {
 	// ImageGenerationModel is the deployment's image model (#1969), from
 	// ELITEA_IMAGE_GENERATION_MODEL, the value the worker reads too.
 	ImageGenerationModel string
+	// ProjectImageModels names the image model a project of its own runs the
+	// image_generation tool on (issue 4233). It backs the project_id of GET
+	// /elitea_core/runtime_capabilities. Nil answers with the deployment's
+	// model only.
+	ProjectImageModels v2toolkits.ProjectImageModelSource
 	// CodeSandboxLanguages are the languages the deployment's code sandbox
 	// serves, from ELITEA_CODE_SANDBOX_LANGUAGES (the chart sets it from the
 	// worker's sandboxRuntimes). Any entry makes the pyodide internal tool
@@ -1866,6 +1871,9 @@ func newToolkitHandler(
 		options = append(options, v2toolkits.WithWorkerImplementation(cfg.WorkerImplementation))
 	}
 	options = append(options, v2toolkits.WithImageGenerationModel(cfg.ImageGenerationModel))
+	if cfg.ProjectImageModels != nil {
+		options = append(options, v2toolkits.WithProjectImageModels(cfg.ProjectImageModels))
+	}
 	options = append(options, v2toolkits.WithCodeSandbox(cfg.CodeSandboxLanguages))
 	if cfg.Pool != nil {
 		// The save-time thinking rule (ADR-0038) reads the catalogue the
@@ -5042,7 +5050,7 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 				// category. It was composed once above the route groups so both
 				// entry points enforce the same schemas, credentials and
 				// guardrails.
-				r.Get("/runtime_capabilities", toolkitHandler.RuntimeCapabilities)
+				r.Method(http.MethodGet, "/runtime_capabilities", runtimeCapabilitiesRoute(permissionResolver, toolkitHandler.RuntimeCapabilities))
 				// /tool(s)/ and /toolkits/ paths route to toolkitHandler (toolkit instances, not skills).
 				//
 				// NOTE the split, which was wrong until #129: /tools/ is the
