@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { TokenError, refreshToken } from "../src/auth.ts";
+import "../src/profile.ts";
+import { TokenError, refreshToken } from "../src/core/auth.ts";
 import { json, startStub } from "./support/stub.ts";
 
 async function refreshAgainst(handler: Parameters<typeof startStub>[0]): Promise<TokenError> {

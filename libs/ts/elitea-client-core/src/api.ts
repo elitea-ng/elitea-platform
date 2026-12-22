@@ -5,6 +5,7 @@
  * are typed — never a raw stack or a bare status — and every response is
  * parsed as JSON with no credential logging.
  */
+import { clientProfile } from "./client-profile.ts";
 import { requestHeaders } from "./headers.ts";
 import { safeText } from "./safe-text.ts";
 
@@ -166,7 +167,7 @@ export class ApiClient {
     if (!auth) return headers;
     const token = await this.getToken();
     if (!token) {
-      throw new ApiError("unauthenticated", "No Elitea credential is available — run /login elitea or set a PAT.");
+      throw new ApiError("unauthenticated", `No Elitea credential is available — run ${clientProfile().signInCommand} or set a PAT.`);
     }
     headers.authorization = `Bearer ${token}`;
     return headers;

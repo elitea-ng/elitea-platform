@@ -1,6 +1,6 @@
 /** The credential of the current Pi session, for the modules that make their own requests. */
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
-import { ApiError } from "./api.ts";
+import { ApiError } from "./core/api.ts";
 
 /** The Elitea bearer token that Pi holds; throws the usual "not signed in" error when there is none. */
 export async function getToken(ctx: ExtensionContext): Promise<string> {
