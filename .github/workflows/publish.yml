@@ -1340,8 +1340,20 @@ jobs:
           # success for a push that failed. pipefail for the push itself, then
           # off again so the digest grep below reaches its own error message
           # instead of aborting the step silently.
+          # GHCR can answer the tag step with "not found" for the manifest it
+          # accepted a moment before (nightly run 51072158385: the digest was
+          # there, the tag was not). Pushing the same package again is safe: it
+          # has the same digest. Only that answer is tried again, at most twice.
           set -o pipefail
-          helm push "$TGZ" "oci://${REGISTRY}/charts" 2>&1 | tee /tmp/push.log
+          for attempt in 1 2 3; do
+            if helm push "$TGZ" "oci://${REGISTRY}/charts" 2>&1 | tee /tmp/push.log; then
+              break
+            fi
+            if [ "$attempt" = 3 ] || ! grep -qE 'failed to perform "Tag" on destination: sha256:[0-9a-f]{64}: not found' /tmp/push.log; then
+              exit 1
+            fi
+            sleep 10
+          done
           set +o pipefail
 
           DIGEST="$(grep -oE 'sha256:[0-9a-f]{64}' /tmp/push.log | head -1)"

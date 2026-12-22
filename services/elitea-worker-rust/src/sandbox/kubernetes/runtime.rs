@@ -168,7 +168,7 @@ impl KubernetesRuntime {
             Ok(())
         };
         tokio::time::timeout(
-            Duration::from_secs(u64::from(self.policy.startup_timeout_seconds)),
+            self.policy.startup_timeout(Duration::from_mins(1)),
             operation,
         )
         .await
@@ -413,8 +413,7 @@ impl CodeJobRuntime for KubernetesRuntime {
                 .create_skill_script(&self.policy, &identity, spec)
                 .await?;
             let uid = pod.metadata.uid.clone().ok_or(ControlError::Identity)?;
-            let startup_timeout =
-                Duration::from_secs(u64::from(self.policy.startup_timeout_seconds));
+            let startup_timeout = self.policy.startup_timeout(Duration::from_mins(1));
             self.client
                 .hydrate_skill_script(
                     &identity,
@@ -464,7 +463,7 @@ impl CodeJobRuntime for KubernetesRuntime {
             Ok(())
         };
         tokio::time::timeout(
-            Duration::from_secs(u64::from(self.policy.startup_timeout_seconds)),
+            self.policy.startup_timeout(Duration::from_mins(2)),
             operation,
         )
         .await
@@ -580,7 +579,7 @@ impl CodeJobRuntime for KubernetesRuntime {
                     .await?
                     .ok_or(ControlError::Identity)?;
                 let value = serde_json::to_value(&pod).map_err(|_| ControlError::Identity)?;
-                super::workspace::validate(&value, &identity, &self.policy.image, root)?;
+                super::workspace::validate(&value, &identity, &self.policy, root)?;
                 if !super::workspace::helper_completed(&value) {
                     return Err(ControlError::Identity);
                 }
@@ -616,7 +615,7 @@ impl CodeJobRuntime for KubernetesRuntime {
             Ok(())
         };
         tokio::time::timeout(
-            Duration::from_secs(u64::from(self.policy.startup_timeout_seconds)),
+            self.policy.startup_timeout(Duration::from_mins(1)),
             operation,
         )
         .await
@@ -638,7 +637,7 @@ impl CodeJobRuntime for KubernetesRuntime {
         super::workspace::validate(
             &serde_json::to_value(&pod).map_err(|_| failure(ControlError::Identity))?,
             &identity,
-            &self.policy.image,
+            &self.policy,
             root,
         )
         .map_err(|_| failure(ControlError::Identity))?;
@@ -677,7 +676,7 @@ impl CodeJobRuntime for KubernetesRuntime {
             super::workspace::validate(
                 &serde_json::to_value(&pod).map_err(|_| failure(ControlError::Identity))?,
                 &identity,
-                &self.policy.image,
+                &self.policy,
                 &receipt.manifest_sha256,
             )
             .map_err(|_| failure(ControlError::Identity))?;
@@ -933,8 +932,9 @@ mod tests {
                 tolerations: Vec::new(),
                 image_pull_policy: crate::sandbox::kubernetes::ImagePullPolicy::default(),
                 image_pull_secrets: Vec::new(),
-                startup_timeout_seconds:
-                    crate::sandbox::kubernetes::DEFAULT_STARTUP_TIMEOUT_SECONDS,
+                startup_timeout_seconds: None,
+                allow_empty_node_selector: false,
+                expanded_harvester_resources: false,
                 memory_bytes: 512 * 1024 * 1024,
                 workspace_bytes: 256 * 1024 * 1024,
                 cpu_millis: 1000,

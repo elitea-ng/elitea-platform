@@ -159,7 +159,7 @@ impl KubernetesClient {
         }
         if let Some(root) = repository {
             let value = serde_json::to_value(&created).map_err(|_| ControlError::Identity)?;
-            super::workspace::validate(&value, identity, &policy.image, root)?;
+            super::workspace::validate(&value, identity, policy, root)?;
         }
         Ok(created)
     }
@@ -1601,8 +1601,9 @@ mod tests {
                 tolerations: Vec::new(),
                 image_pull_policy: crate::sandbox::kubernetes::ImagePullPolicy::default(),
                 image_pull_secrets: Vec::new(),
-                startup_timeout_seconds:
-                    crate::sandbox::kubernetes::DEFAULT_STARTUP_TIMEOUT_SECONDS,
+                startup_timeout_seconds: None,
+                allow_empty_node_selector: false,
+                expanded_harvester_resources: false,
                 memory_bytes: 512 * 1024 * 1024,
                 workspace_bytes: 256 * 1024 * 1024,
                 cpu_millis: 1000,
@@ -1692,7 +1693,9 @@ mod tests {
             tolerations: Vec::new(),
             image_pull_policy: crate::sandbox::kubernetes::ImagePullPolicy::default(),
             image_pull_secrets: Vec::new(),
-            startup_timeout_seconds: crate::sandbox::kubernetes::DEFAULT_STARTUP_TIMEOUT_SECONDS,
+            startup_timeout_seconds: None,
+            allow_empty_node_selector: false,
+            expanded_harvester_resources: false,
             memory_bytes: 512 * 1024 * 1024,
             workspace_bytes: 256 * 1024 * 1024,
             cpu_millis: 1000,
