@@ -97,6 +97,7 @@ func TestPostgresCurrentStartReResolvesWhenTheResponseSettlesUnderIt(t *testing.
 			}
 			return resolveErr
 		},
+		nil,
 	)
 	if outcome != nil {
 		t.Fatalf(
@@ -150,6 +151,7 @@ func TestPostgresCurrentStartStillRefusesAResponseThatNeverSettles(t *testing.T)
 		1,
 		conversationUUID,
 		func() error { return resolvePostgresCurrentApplicationTurn(t, pool, resolveParams) },
+		nil,
 	)
 	if !errors.Is(outcome, agentexecutionapp.ErrUnsupportedCurrentAgentStart) {
 		t.Fatalf("a response still being written must refuse the next start: %v", outcome)
