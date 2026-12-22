@@ -376,6 +376,31 @@ func (r *Registry) Active(ctx context.Context, clientID string) (Client, bool, e
 	return client, true, nil
 }
 
+// Resolve finds the client that a presented client_id names: a registered id,
+// or, for an `mcp` client, the exact URL of its metadata document. It reads
+// the registry only and never the network. A URL that two entries name is
+// refused: it does not say which of them signs in. The answer can be a
+// disabled client; the caller checks.
+func (r *Registry) Resolve(ctx context.Context, presented string) (client Client, ok bool, err error) {
+	if !strings.HasPrefix(presented, "https://") {
+		return r.Lookup(ctx, presented)
+	}
+	clients, err := r.Clients(ctx)
+	if err != nil {
+		return Client{}, false, err
+	}
+	for _, candidate := range clients {
+		if candidate.MetadataDocumentURL != presented || candidate.EffectiveKind() != KindMCP {
+			continue
+		}
+		if ok {
+			return Client{}, false, nil
+		}
+		client, ok = candidate, true
+	}
+	return client, ok, nil
+}
+
 // Registered reports whether ANY client exists in either layer, enabled or
 // not. While none does, every /api/v2/auth/native/* route answers 404 (the
 // ADR's "no client, no endpoints").

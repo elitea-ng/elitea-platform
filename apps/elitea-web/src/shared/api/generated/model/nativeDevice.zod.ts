@@ -59,7 +59,7 @@ export const NativeDevice = zod
       .string()
       .nullable()
       .describe(
-        "signed_out, user, admin, refresh_reuse, code_replay, user_deactivated, client_disabled, client_removed or expired.",
+        "signed_out, user, admin, refresh_reuse, code_replay, user_deactivated, client_disabled, client_removed, expired or setting_off (the endpoint of an `mcp` session was turned off).",
       ),
     current: zod
       .boolean()
