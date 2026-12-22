@@ -41,6 +41,7 @@
  * OpenAPI spec version: 2.0.0
  */
 import * as zod from "zod";
+import { EvalExpectedPath } from "./evalExpectedPath.zod";
 
 export const EvalDatasetCase = zod
   .object({
@@ -65,6 +66,10 @@ export const EvalDatasetCase = zod
       .describe(
         "`true` keeps the case in the dataset but out of every new run. A run start freezes the active case ids into its snapshot.\n",
       ),
+    expected_path: zod
+      .union([EvalExpectedPath, zod.null()])
+      .optional()
+      .describe("The expected tool path of the case, or `null` for none."),
     created_at: zod.string().optional(),
     updated_at: zod.string().optional(),
   })

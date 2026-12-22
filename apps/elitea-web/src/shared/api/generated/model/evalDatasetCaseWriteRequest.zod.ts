@@ -41,6 +41,7 @@
  * OpenAPI spec version: 2.0.0
  */
 import * as zod from "zod";
+import { EvalExpectedPath } from "./evalExpectedPath.zod";
 
 export const EvalDatasetCaseWriteRequest = zod.object({
   input: zod.string(),
@@ -52,6 +53,10 @@ export const EvalDatasetCaseWriteRequest = zod.object({
     .describe(
       "Absent keeps the stored flag, so a text edit does not include an excluded case again. A new case is active unless this is `true`.\n",
     ),
+  expected_path: zod
+    .union([EvalExpectedPath, zod.null()])
+    .optional()
+    .describe("Absent keeps the stored rules; `null` removes them."),
 });
 
 export type EvalDatasetCaseWriteRequest = zod.input<

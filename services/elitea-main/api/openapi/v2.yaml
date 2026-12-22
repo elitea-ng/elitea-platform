@@ -5,7 +5,7 @@ info:
   # The client contract (ADR-0025 decision 6): the major/minor version of the
   # `client`-tagged subset. internal/api/clientcontract pins it to the lock
   # file of the same major and to what discovery serves.
-  x-elitea-client-contract: "1.147"
+  x-elitea-client-contract: "1.148"
   description: |
     External REST API for the Elitea Platform (elitea-main Go service).
     Wire-compatible with the Elitea Python SDK and with the clients built for
@@ -30095,9 +30095,56 @@ components:
           description: >
             `true` keeps the case in the dataset but out of every new run. A
             run start freezes the active case ids into its snapshot.
+        expected_path:
+          allOf: [{ $ref: '#/components/schemas/EvalExpectedPath' }]
+          nullable: true
+          description: The expected tool path of the case, or `null` for none.
         created_at: { type: string }
         updated_at: { type: string }
       required: [id, dataset_id, input, variables, expected_output, source_type, order_index, excluded]
+
+    EvalExpectedPath:
+      type: object
+      description: >
+        The path a case expects the agent to take, judged by the platform's own
+        code (never by a model) on EVERY step of the case, and only in a run that
+        executes the agent (`runtime_plane`). A broken rule is named in the
+        result. Every part is optional; a case with none has no rules.
+      properties:
+        required_calls:
+          type: array
+          maxItems: 20
+          items: { $ref: '#/components/schemas/EvalExpectedCall' }
+          description: Tools the agent must call at least once, each optionally with arguments.
+        forbidden_tools:
+          type: array
+          maxItems: 50
+          items: { type: string, maxLength: 128 }
+          description: Tool names the agent must not call.
+        max_tool_calls:
+          type: integer
+          nullable: true
+          minimum: 0
+          maximum: 1000
+          description: The most tool calls (tools, retrievals and delegations) the case may make.
+      additionalProperties: false
+
+    EvalExpectedCall:
+      type: object
+      properties:
+        tool: { type: string, maxLength: 128 }
+        arguments:
+          type: object
+          additionalProperties: true
+          x-elitea-passthrough: >-
+            NOTE(W4): argument names and the values the author requires, an
+            arbitrary JSON object the path check compares as a subset with the
+            masked arguments of a call (internal/api/v2/evaluation/path_check.go).
+          description: >
+            Names and values the call must carry (a subset of its arguments). A
+            value hidden by masking cannot match.
+      required: [tool]
+      additionalProperties: false
 
     EvalDatasetWriteRequest:
       type: object
@@ -30131,6 +30178,10 @@ components:
           description: >
             Absent keeps the stored flag, so a text edit does not include an
             excluded case again. A new case is active unless this is `true`.
+        expected_path:
+          allOf: [{ $ref: '#/components/schemas/EvalExpectedPath' }]
+          nullable: true
+          description: Absent keeps the stored rules; `null` removes them.
       required: [input]
       additionalProperties: false
 
@@ -30259,6 +30310,10 @@ components:
             (internal/api/v2/evaluation/dataset.go:116, Variables map[string]any).
         expected_output: { type: string, nullable: true }
         excluded: { type: boolean }
+        expected_path:
+          allOf: [{ $ref: '#/components/schemas/EvalExpectedPath' }]
+          nullable: true
+          description: Absent keeps the stored rules; `null` removes them.
       additionalProperties: false
 
     EvalRunSnapshotDimension:
@@ -30288,9 +30343,10 @@ components:
         dimension_id: { type: string }
         engine:
           type: string
-          enum: [ai, human, code]
+          enum: [ai, human, code, path]
           description: >
-            `ai` for a dimension the AI judge scores, `human` for one only a
+            `ai` for a dimension the AI judge scores, `path` for the built-in
+            expected-path check (platform code, no model), `human` for one only a
             reviewer can score (its results wait as `pending_human`). Stored
             rather than implied, so a binding is distinguishable from the ones
             before it instead of every historical row claiming the newest
@@ -30310,6 +30366,9 @@ components:
             properties:
               id: { type: string }
               order_index: { type: integer }
+              expected_path:
+                allOf: [{ $ref: '#/components/schemas/EvalExpectedPath' }]
+                description: The case's rules as they were when the run started.
         dimensions:
           type: object
           additionalProperties: { $ref: '#/components/schemas/EvalRunSnapshotDimension' }
@@ -30321,6 +30380,20 @@ components:
         suite_id:
           type: string
           description: The suite the limits came from. The run never reads the suite again.
+        suite_overrides:
+          type: object
+          description: >
+            What the suite changed for this run, frozen at start: the dimensions
+            whose weight or target it overrode and the cases it left out. Absent
+            when the run used no suite or the suite changed neither. The run's
+            bindings and cases already carry the result.
+          properties:
+            dimensions:
+              type: array
+              items: { type: string }
+            excluded_cases:
+              type: array
+              items: { type: string }
         execution_note:
           type: string
           description: >
@@ -30642,6 +30715,16 @@ components:
             Whether a case's stored evidence keeps the tool outputs of its
             steps and, since client contract 1.143, their masked inputs. Absent
             or null reads as true.
+        dimension_overrides:
+          $ref: '#/components/schemas/EvalSuiteDimensionOverrides'
+        excluded_case_ids:
+          type: array
+          maxItems: 200
+          items: { type: string }
+          description: >
+            Cases left out of runs of THIS suite only. The dataset's own
+            `excluded` flag is separate and keeps meaning "out of every run".
+            An id of a dataset the run does not use is ignored.
         created_at: { type: string }
         updated_at: { type: string }
       required: [id, name, on_run_limit]
@@ -30727,6 +30810,24 @@ components:
           type: boolean
           description: Absent means true.
 
+    EvalSuiteDimensionOverrides:
+      type: object
+      description: >
+        Weight and target of a dimension for runs of this suite only, keyed by
+        the dimension id. The library row and every other suite keep their own
+        values; an absent field inherits the library value. A run copies the
+        result into its snapshot at start.
+      additionalProperties:
+        type: object
+        properties:
+          weight: { type: number, description: 'Greater than 0 and at most 1000.' }
+          target: { type: number, nullable: true }
+          target_operator: { type: string, enum: ['>=', '>', '<=', '<', '=='], nullable: true }
+        additionalProperties: false
+      x-elitea-passthrough: >-
+        NOTE(W4): keyed by library dimension id, an open set of string keys
+        (internal/api/v2/evaluation/suite_scoring.go, DimensionOverrides).
+
     EvalSuiteList:
       type: object
       properties:
@@ -30781,6 +30882,16 @@ components:
             Whether a case's stored evidence keeps the tool outputs of its
             steps and, since client contract 1.143, their masked inputs. Absent
             or null reads as true.
+        dimension_overrides:
+          $ref: '#/components/schemas/EvalSuiteDimensionOverrides'
+        excluded_case_ids:
+          type: array
+          maxItems: 200
+          items: { type: string }
+          description: >
+            Cases left out of runs of THIS suite only. The dataset's own
+            `excluded` flag is separate and keeps meaning "out of every run".
+            An id of a dataset the run does not use is ignored.
       required: [name]
       additionalProperties: false
 

@@ -41,10 +41,13 @@
  * OpenAPI spec version: 2.0.0
  */
 import * as zod from "zod";
+import { EvalSuiteDimensionOverrides } from "./evalSuiteDimensionOverrides.zod";
 
 export const evalSuiteWriteRequestNameMax = 128;
 
 export const evalSuiteWriteRequestDescriptionMax = 2000;
+
+export const evalSuiteWriteRequestExcludedCaseIdsMax = 200;
 
 export const EvalSuiteWriteRequest = zod
   .object({
@@ -86,6 +89,14 @@ export const EvalSuiteWriteRequest = zod
       .nullish()
       .describe(
         "Whether a case's stored evidence keeps the tool outputs of its steps and, since client contract 1.143, their masked inputs. Absent or null reads as true.\n",
+      ),
+    dimension_overrides: EvalSuiteDimensionOverrides.optional(),
+    excluded_case_ids: zod
+      .array(zod.string())
+      .max(evalSuiteWriteRequestExcludedCaseIdsMax)
+      .optional()
+      .describe(
+        'Cases left out of runs of THIS suite only. The dataset\'s own `excluded` flag is separate and keeps meaning "out of every run". An id of a dataset the run does not use is ignored.\n',
       ),
   })
   .describe(

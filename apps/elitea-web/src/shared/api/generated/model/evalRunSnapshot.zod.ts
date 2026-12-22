@@ -41,6 +41,7 @@
  * OpenAPI spec version: 2.0.0
  */
 import * as zod from "zod";
+import { EvalExpectedPath } from "./evalExpectedPath.zod";
 import { EvalRunLimits } from "./evalRunLimits.zod";
 import { EvalRunSnapshotBinding } from "./evalRunSnapshotBinding.zod";
 import { EvalRunSnapshotDimension } from "./evalRunSnapshotDimension.zod";
@@ -51,6 +52,9 @@ export const EvalRunSnapshot = zod.object({
       zod.object({
         id: zod.string().optional(),
         order_index: zod.int().optional(),
+        expected_path: EvalExpectedPath.optional().describe(
+          "The case's rules as they were when the run started.",
+        ),
       }),
     )
     .optional(),
@@ -62,6 +66,15 @@ export const EvalRunSnapshot = zod.object({
     .optional()
     .describe(
       "The suite the limits came from. The run never reads the suite again.",
+    ),
+  suite_overrides: zod
+    .object({
+      dimensions: zod.array(zod.string()).optional(),
+      excluded_cases: zod.array(zod.string()).optional(),
+    })
+    .optional()
+    .describe(
+      "What the suite changed for this run, frozen at start: the dimensions whose weight or target it overrode and the cases it left out. Absent when the run used no suite or the suite changed neither. The run's bindings and cases already carry the result.\n",
     ),
   execution_note: zod
     .string()

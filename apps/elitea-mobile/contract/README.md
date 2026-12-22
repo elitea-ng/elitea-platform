@@ -179,6 +179,12 @@ does not animate WebP: Android builds with `expo.webp.animated=false`, iOS anima
 video state its poster, each with the default motion. An SVG is not drawn (the still, then the old icon).
 Reduced motion shows the still only and downloads nothing else.
 
+## Client contract 1.148
+
+| Area | What |
+|---|---|
+| Evaluation suites and expected-path rules of a case (issues 4135, 4140, 4148) | The app does not change and has no evaluation screen. The spec gains `expected_path` on an evaluation case, `dimension_overrides` and `excluded_case_ids` on an evaluation suite, `suite_overrides` on a run snapshot and the `path` binding engine. None of those operations is in the client subset, so the generated file changes only in the contract version it records. |
+
 ## Client contract 1.147
 
 | Area | What |
