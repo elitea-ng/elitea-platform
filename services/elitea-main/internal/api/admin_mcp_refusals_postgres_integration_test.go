@@ -48,12 +48,29 @@ const (
 type adminMCPAudit struct {
 	mu     sync.Mutex
 	events []audit.Event
+	// forward also hands each row to a real recorder (the step runner tests
+	// read the rows back from PostgreSQL). drop makes the recorder lose every
+	// row and count it, as the Postgres recorder does with a full queue.
+	forward audit.Recorder
+	drop    bool
 }
 
-func (a *adminMCPAudit) Record(_ context.Context, event audit.Event) {
+func (a *adminMCPAudit) Record(ctx context.Context, event audit.Event) {
+	_ = a.RecordChecked(ctx, event)
+}
+
+// RecordChecked is what the step runner asks: whether this row was accepted.
+func (a *adminMCPAudit) RecordChecked(ctx context.Context, event audit.Event) error {
 	a.mu.Lock()
 	defer a.mu.Unlock()
+	if a.drop {
+		return audit.ErrNotRecorded
+	}
 	a.events = append(a.events, event)
+	if a.forward != nil {
+		a.forward.Record(ctx, event)
+	}
+	return nil
 }
 
 func (a *adminMCPAudit) take() []audit.Event {

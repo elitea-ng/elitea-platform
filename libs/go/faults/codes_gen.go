@@ -10,6 +10,10 @@ const (
 	AdminPermissionNotHeld Code = "admin.permission_not_held"
 	// This agent client was not granted the scope this action needs, so it was refused.
 	AdminScopeMissing Code = "admin.scope_missing"
+	// The tool arguments are not valid for this tool, so nothing was run.
+	AdminMcpArgumentsInvalid Code = "admin_mcp.arguments_invalid"
+	// The administration step could not be recorded in the audit trail, so nothing was returned.
+	AdminMcpAuditUnavailable Code = "admin_mcp.audit_unavailable"
 	// The administration MCP endpoint needs a bearer token of a signed-in MCP client.
 	AdminMcpCredentialRequired Code = "admin_mcp.credential_required"
 	// Agentic administration is switched off on this deployment.
@@ -24,14 +28,22 @@ const (
 	AdminMcpMethodNotAllowed Code = "admin_mcp.method_not_allowed"
 	// The administration MCP endpoint does not support this method.
 	AdminMcpMethodUnknown Code = "admin_mcp.method_unknown"
+	// No administration permission of this person is covered by the scopes this client was granted, so no tool is available.
+	AdminMcpNoAdministrationAccess Code = "admin_mcp.no_administration_access"
 	// The request came from a web origin this endpoint does not accept, so it was refused.
 	AdminMcpOriginRefused Code = "admin_mcp.origin_refused"
 	// The client asked for an MCP protocol version this endpoint does not support.
 	AdminMcpProtocolVersionUnsupported Code = "admin_mcp.protocol_version_unsupported"
+	// This client made too many administration reads in the last hour, so this read was refused.
+	AdminMcpReadRateLimited Code = "admin_mcp.read_rate_limited"
+	// No refused request of yours has that request id, so there is nothing to explain.
+	AdminMcpRefusalNotFound Code = "admin_mcp.refusal_not_found"
 	// The reserved break-glass account cannot be used by an agent.
 	AdminMcpReservedAccount Code = "admin_mcp.reserved_account"
 	// The sign-in of this client has ended, was revoked, or its client is switched off.
 	AdminMcpSessionEnded Code = "admin_mcp.session_ended"
+	// This credential cannot run an administration step, so it was refused.
+	AdminMcpStepCredentialRefused Code = "admin_mcp.step_credential_refused"
 	// The credential was not issued for the administration MCP endpoint, so it was refused.
 	AdminMcpTokenNotAccepted Code = "admin_mcp.token_not_accepted"
 	// The access token is not valid or has expired.

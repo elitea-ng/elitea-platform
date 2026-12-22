@@ -2570,7 +2570,7 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 		RunTokenAuthenticate: apimw.Auth(withRunTokens(runTokenScope(cfg.RunTokens, runtoken.AudienceArtifacts, artifactRouteProject))),
 	})
 	if cfg.NativeClients != nil && cfg.NativeStore != nil {
-		mountAdminMCP(r, cfg, auditRecorder, clientVersionGate)
+		mountAdminMCP(r, cfg, auditRecorder, clientVersionGate, permissionResolver)
 	}
 	// Construct these collaborators before either route family is mounted.
 	// The REST toolkit surface, the internal MCP toolkit builder and the MCP

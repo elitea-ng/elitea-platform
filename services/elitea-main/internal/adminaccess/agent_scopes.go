@@ -137,6 +137,25 @@ func AgentScopeOpens(scopes []string, permission string, access ScopeAccess) boo
 	return grantedAreas(scopes, func(a ScopeAccess) bool { return a == access })[row.Area]
 }
 
+// AgentScopeAny answers whether scopes hold any scope that a step of the
+// access needs when the step names no permission: for a read, any known scope
+// (an area scope of either half, or personal data); for a write, an area write
+// scope.
+func AgentScopeAny(scopes []string, access ScopeAccess) bool {
+	for _, scope := range scopes {
+		if access == ScopeWrite {
+			if _, half, ok := ParseAgentScope(scope); ok && half == ScopeWrite {
+				return true
+			}
+			continue
+		}
+		if KnownAgentScope(scope) {
+			return true
+		}
+	}
+	return false
+}
+
 // grantedAreas answers the areas that scopes name with an access the filter
 // accepts.
 func grantedAreas(scopes []string, accept func(ScopeAccess) bool) map[Area]bool {

@@ -343,6 +343,23 @@ func TestDeriveAgentAdminRefused(t *testing.T) {
 	}
 }
 
+// The read limit of an admin MCP client is resource.rate_limited, a throttled
+// signal that names the client as its target (ADR-0064 decision 5).
+func TestDeriveResourceRateLimited(t *testing.T) {
+	in, ok := DeriveAccessRefusalSignal(accesssignal.Refusal{
+		Kind: accesssignal.KindResourceRateLimited, UserID: 7, Reason: "rate_limited",
+		EntityKind: accesssignal.EntityMCPClient, EntityID: "test.agent",
+	})
+	if !ok || in.Type != TypeResourceRateLimited || in.Disposition != DispositionThrottled ||
+		in.Target == nil || in.Target.ID != "test.agent" || in.Target.Type != TargetTypeMCPClient ||
+		!slices.Contains(in.Labels, LabelReason+"rate_limited") || in.Actor.UserID != 7 {
+		t.Fatalf("input = %+v", in)
+	}
+	if BudgetOfRefusal(accesssignal.Refusal{Kind: accesssignal.KindResourceRateLimited}) != BudgetAuthenticated {
+		t.Fatal("a refusal of an authenticated person takes the authenticated budget")
+	}
+}
+
 func TestDeriveAgentAdminClientAuthorized(t *testing.T) {
 	authorized := accesssignal.Refusal{Kind: accesssignal.KindAgentAdminClientAuthorized, UserID: 7, Reason: ScopeClassWrite,
 		Scopes: []string{"admin:security:read", "admin:security:write"}, EntityKind: accesssignal.EntityMCPClient, EntityID: "test.agent"}
