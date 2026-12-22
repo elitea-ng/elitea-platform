@@ -111,7 +111,8 @@ func holdsCredential(text string) bool {
 func urlUserHoldsCredential(text string) bool {
 	for _, match := range urlUserPart.FindAllStringSubmatch(text, -1) {
 		scheme := strings.ToLower(match[1])
-		if strings.Contains(match[2], ":") || !(strings.HasSuffix(scheme, "ssh") || scheme == "sftp") {
+		userOnlyScheme := strings.HasSuffix(scheme, "ssh") || scheme == "sftp"
+		if strings.Contains(match[2], ":") || !userOnlyScheme {
 			return true
 		}
 	}
