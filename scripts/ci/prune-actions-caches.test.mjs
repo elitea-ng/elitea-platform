@@ -139,11 +139,16 @@ test("the overlay rule deletes only the CodeQL overlay-base family, on every ref
   assert.deepEqual(doomed.map((d) => d.id).sort(), gone.map((d) => d.id).sort());
 });
 
-test("a go-v1 entry stays until a go-v2 one exists on its ref, then goes at once", () => {
-  const v1 = entry(`go-v1-Linux-X64-go1.27.5-${"a".repeat(64)}`, 2.14);
-  const v1pr = entry(`go-v1-Linux-X64-go1.27.5-${"c".repeat(64)}`, 1, { ref: "refs/tags/v8.0.0" });
-  const v2 = entry(`go-v2-Linux-X64-go1.27.5-${"b".repeat(64)}`, 1.85);
-  assert.deepEqual(decide([v1, v1pr], { now: NOW }).doomed, [], "no replacement yet: the nightly restores it as its starting point");
-  const { doomed } = decide([v1, v1pr, v2], { now: NOW });
-  assert.deepEqual(doomed.map((d) => d.id), [v1.id], "only the old family of the ref that has the new one");
+test("both go-v1 entries stay until both go-v2 ones exist on their ref, then go at once", () => {
+  const key = (v, c) => `go-${v}-Linux-X64-go1.27.5-${c.repeat(64)}`;
+  const workspace = entry(key("v1", "a"), 2.14);
+  const gateway = entry(key("v1", "d"), 1.06, { created: 30 });
+  const tag = entry(key("v1", "c"), 1, { ref: "refs/tags/v8.0.0" });
+  const old = [workspace, gateway, tag];
+  const newWorkspace = entry(key("v2", "b"), 1.85);
+  const newGateway = entry(key("v2", "e"), 0.91);
+  assert.deepEqual(decide(old, { now: NOW }).doomed, [], "no replacement yet: each nightly restores its own as the starting point");
+  assert.deepEqual(decide([...old, newWorkspace], { now: NOW }).doomed, [], "the gateway has no replacement yet");
+  const { doomed } = decide([...old, newWorkspace, newGateway], { now: NOW });
+  assert.deepEqual(doomed.map((d) => d.id).sort(), [workspace.id, gateway.id].sort(), "only the old family of the ref that has the new ones");
 });

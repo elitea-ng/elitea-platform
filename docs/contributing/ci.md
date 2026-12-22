@@ -424,19 +424,19 @@ A change to `ci.yml`, to `tier-paths.json` or to the gate scripts runs every job
   `go mod download` fetched and the tree extracted from it; a build reads the tree.
   A shell `find` step deletes the zips before the save (the nightly writer in `ci-go.yml`, the
   writer in `ci-gateway.yml`; shell because those jobs have no node on the pool and installing it costs more than the one `find`). The zips are 307 MiB for main's graph (319 modules) and 156 MiB for the
-  gateway's (119): the workspace key 2.14 to about 1.84 GiB, the gateway's 1.06 to about 0.91, the plan 9.19 to   8.74, projections until the first nightly prints the real sizes. Checked on a throwaway cache with the zips
+  gateway's (119): the workspace key 2.14 to about 1.84 GiB, the gateway's 1.06 to about 0.91, the plan 9.19 to 8.74, projections until the first nightly prints the real sizes. Checked on a throwaway cache with the zips
   removed and `GOPROXY=off`: `go list -deps`, `go build`, `go vet` and `go mod verify` pass;
   `go mod download` fails ("module lookup disabled"), so it would fetch every zip.
 
   Who ran `go mod download` against that cache, and what each does now:
   - the cache action's own step (`go-cache`): only on a miss; it fetches the zips as before;
-  - `ci-deepwiki-engine.yml`, `ci-inventory-engine.yml`, `scripts/e2e/build-native-bin.sh`,
-    `scripts/e2e/build-native-rust.sh` (the gateway) and `scripts/ci/govulncheck.mjs` (dependency-scanning) ran
-    it unconditionally. They would have fetched 307 MiB (156 for the gateway) on every run. They now run
-    `scripts/ci/go-modules-ready.mjs` (the two engine jobs, which have no node on the pool, run the same `go list` and retry in shell): `go list -deps -test ./...` with the same four tries and 10/20/30 s pause,
-    which needs only the extracted trees, fetches only a module that is missing, and still fails on a go.sum
+  - `ci-deepwiki-engine.yml`, `ci-inventory-engine.yml`, `scripts/e2e/build-native-bin.sh` and
+    `scripts/ci/govulncheck.mjs` (dependency-scanning) ran it unconditionally. They would have fetched 307 MiB on
+    every run. They now run `go list -deps -test ./...` with the retry they had: in shell in the two engine jobs and
+    the build script (the pool's image has no node), through `scripts/ci/go-modules-ready.mjs` in govulncheck. It needs only the extracted trees, fetches only a module that is missing, and still fails on a go.sum
     entry that is missing or wrong. The load asks for fewer modules than the download (only what the build and
     its tests import), so these jobs are not slower and fetch less on a miss;
+  - `scripts/e2e/build-native-rust.sh` (the gateway) restores no Go cache and keeps `go mod download`;
   - the BuildKit Containerfiles (elitea-main, scheduler, gateway, subapp-host, egress-proxy) run it through the
     BuildKit Go mount, a separate cache. It is not trimmed: the zips there were about 0.11 GiB and every image
     build would fetch them again. `ci-rust.yml` (egresslib) has no Go cache and is unchanged.
@@ -445,12 +445,40 @@ A change to `ci.yml`, to `tier-paths.json` or to the gate scripts runs every job
   request that changes a go.sum restores an older entry, misses, and the cache action's download step fetches the
   zips (307 MiB, an estimated 10 to 20 seconds). The key family is now `go-v2-`: an exact hit never re-saves, so
   the old entries would have kept their zips until a go.sum changed; the first nightly restores a go-v1 entry (last
-  `restore-keys` line) and saves a trimmed go-v2 one, and the janitor deletes go-v1 entries once a go-v2 one
-  exists. One Go key for the workspace and the gateway is the next lever if this is not enough (about 0.5 GiB: the
+  `restore-keys` line) and saves a trimmed go-v2 one, and the janitor deletes go-v1 entries once both
+  go-v2 ones (workspace and gateway) exist. One Go key for the workspace and the gateway is the next lever if this is not enough (about 0.5 GiB: the
   build output is content-addressed and would be shared). It needs one pinned Go patch version for every job
   (the gateway job uses `check-latest`, so once a newer patch is out its key would differ and it would be cold
   for good) and the 13 `go-cache` call sites to list the same files. Proof needs two real runs: the nightly on
   main (the janitor's printed sizes), and a pull request that changes a go.sum (the fallback restore).
+
+  `apt-get upgrade` layers and Debian's fixes (#4397). `libs/rust/workspace-runner`, `libs/rust/browser-session`
+  and the runner stages of `services/elitea-code-runner` run `apt-get update && apt-get upgrade -y` to take
+  Debian's security fixes. The text of that command never changes, so the registry layer cache (`cache-from`) served
+  the layer for ever. Each declares `ARG DEBIAN_SECURITY_STAMP=unpinned` right before it and prints it in the RUN.
+  `scripts/ci/debian-archive-stamp.mjs` returns a hash of the `Date:` of the trixie, trixie-updates and
+  trixie-security Release files (with the newest date in front): the same while Debian has published nothing, so the
+  layer is reused; different after it has, so the layer and those after it are rebuilt. The `release` job of `publish.yml` asks once per release, and every image and platform build
+  takes that value (amd64 and arm64 of one image run in separate jobs, so a Debian publication or an unreachable
+  archive mid-release cannot give them different layers); the step cannot fail the release. It passes it
+  to every image whose Containerfile declares it (`--if-declared`), `docker-bake.hcl` takes it as a variable
+  (default `unpinned`: the same layer as before), and `.github/actions/code-runner-images` passes it and puts it in
+  the content address (`scripts/ci/stack-image-hash.mjs`: a build argument is an input). A consumer job takes the
+  producer's value from the digests file, so a Debian publication between the two jobs cannot make their addresses
+  differ. An image whose Containerfile does not declare it is given none, and its address does not move. When Debian
+  cannot be reached the stamp is `unreachable-<date>`: the layer is refreshed daily, the build does not fail.
+
+  A slow Ubuntu mirror (2026-12-22, job 157638699241). `ci-desktop.yml` downloaded 64.7 MB at 22.7 kB/s from
+  `azure.archive.ubuntu.com`: 47 minutes, then the job's 60-minute limit. The steps that install packages after
+  `.github/actions/ubuntu-apt-sources` (`ci-desktop.yml`, `ci-web-e2e.yml`, `desktop-package.yml`,
+  `ci-browser-session.yml`) now run `scripts/ci/apt-install.mjs`. Each attempt uses one mirror and is bounded:
+  `apt-get update` 3 minutes, the download alone (`--download-only`) 4 minutes. A stage that exceeds its bound is
+  killed (nothing is unpacked yet) and the next mirror (`archive.ubuntu.com`, `mirrors.edge.kernel.org`, then
+  `azure.archive.ubuntu.com`) is written into the Ubuntu archive URIs of the sources, where the job's later apt steps
+  read it. Only when everything is downloaded does the install run, unbounded by that timeout, because killing
+  dpkg half way breaks the system. A failed install is not retried on another mirror. The Debian pool image and a
+  non-amd64 host have no peer mirror: they get the same bounded attempts on their own sources. `mirror-buildkit.yml`
+  (sparse checkout, no `scripts/`) and `eng-runner-image.yml` (one `skopeo` install, guarded) keep plain apt.
 
   Three Rust jobs keep a target cache:
   - the worker tests (`ci-rust.yml` `test`);
