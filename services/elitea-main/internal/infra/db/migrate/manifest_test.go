@@ -2331,7 +2331,12 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// 266: tenant/0266_eval_expected_path.sql, eval_dataset_cases.expected_path
 	// (the rules of a case's tool path) and the built-in platform dimension
 	// "Expected path" with the `path` engine (issue 4135). No permission.
-	require.EqualValues(t, 266, Head(tenant))
+	//
+	// 267: tenant/0267_eval_suite_overrides.sql, eval_suites.dimension_overrides
+	// and excluded_case_ids: the weight and target of a dimension, and the
+	// cases left out, for runs of one suite only (issues 4140, 4148). No
+	// permission.
+	require.EqualValues(t, 267, Head(tenant))
 
 	// The agentstate scope is this branch's, and it is counted separately: the
 	// native runtime's ADK sessions and graph checkpoints live in their own

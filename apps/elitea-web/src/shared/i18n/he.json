@@ -5382,5 +5382,18 @@
   "features.agentEvaluation.path.requiredLabel": "קריאות נדרשות, אחת בכל שורה (כלי, ואחריו אופציונלית ארגומנטים ב-JSON)",
   "features.agentEvaluation.path.save": "שמירת המסלול הצפוי",
   "features.agentEvaluation.path.title": "מסלול כלים צפוי (אופציונלי)",
-  "features.agentEvaluation.tags.enginePathTooltip": "ממד זה נשפט על ידי הקוד של הפלטפורמה עצמה על צעדי ריצת הסוכן, לא על ידי מודל."
+  "features.agentEvaluation.tags.enginePathTooltip": "ממד זה נשפט על ידי הקוד של הפלטפורמה עצמה על צעדי ריצת הסוכן, לא על ידי מודל.",
+  "features.agentEvaluation.suites.badWeight": "משקל גדול מ-0 ולכל היותר {{max}}, או ריק כדי לשמור את משקל הספרייה.",
+  "features.agentEvaluation.suites.badTarget": "ציינו גם השוואה וגם יעד, או אף אחד מהם.",
+  "features.agentEvaluation.suites.badTargetNumber": "יעד הוא מספר.",
+  "features.agentEvaluation.suites.badCases": "מקרים שמושמטים הם מספרי מקרים מופרדים בפסיקים, למשל 12, 14.",
+  "features.agentEvaluation.suites.tooManyCases": "חבילה משמיטה לכל היותר {{max}} מקרים.",
+  "features.agentEvaluation.suites.overridesExplainer": "רק לריצות של המגבלות האלה: משקל ויעד שמחליפים את ערכי הספרייה, ומקרים שהריצה מדלגת עליהם. הספרייה ומערך הנתונים שומרים על הערכים שלהם. ריצה שהסתיימה שומרת את מה שהיא רצה איתו.",
+  "features.agentEvaluation.suites.weightLabel": "משקל",
+  "features.agentEvaluation.suites.operatorLabel": "היעד הוא",
+  "features.agentEvaluation.suites.libraryTarget": "ספרייה",
+  "features.agentEvaluation.suites.targetLabel": "יעד",
+  "features.agentEvaluation.suites.excludedLabel": "מקרים שמושמטים (מספרי מקרים)",
+  "features.agentEvaluation.suites.excludedHelp": "למשל 12, 14. מקרה שהושמט כאן נשאר במערך הנתונים שלו ובכל ריצה אחרת.",
+  "features.agentEvaluation.insights.scoringDiffers": "שתי הריצות השתמשו במשקלים, ביעדים או בממדים שונים, ולכן הציונים הכוללים שלהן אינם מושווים. הציון של כל ממד מושווה."
 }

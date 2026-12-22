@@ -35,12 +35,14 @@ func (f *fakeSuites) GetSuite(_ context.Context, _, id string) (Suite, error) {
 }
 func (f *fakeSuites) CreateSuite(_ context.Context, _ string, in SuiteWrite) (Suite, error) {
 	f.created = append(f.created, in)
-	suite := Suite{ID: "1", Name: in.Name, Description: in.Description, RunLimits: in.RunLimits}
+	suite := Suite{ID: "1", Name: in.Name, Description: in.Description, RunLimits: in.RunLimits,
+		DimensionOverrides: in.DimensionOverrides, ExcludedCaseIDs: in.ExcludedCaseIDs}
 	f.rows["1"] = suite
 	return suite, nil
 }
 func (f *fakeSuites) UpdateSuite(_ context.Context, _, id string, in SuiteWrite) (Suite, error) {
-	suite := Suite{ID: id, Name: in.Name, RunLimits: in.RunLimits}
+	suite := Suite{ID: id, Name: in.Name, RunLimits: in.RunLimits,
+		DimensionOverrides: in.DimensionOverrides, ExcludedCaseIDs: in.ExcludedCaseIDs}
 	f.rows[id] = suite
 	return suite, nil
 }

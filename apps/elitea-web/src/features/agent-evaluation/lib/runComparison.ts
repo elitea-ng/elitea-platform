@@ -71,6 +71,12 @@ export interface RunComparison {
   readonly headline: number | undefined;
   /** Both runs ran exactly the same cases, so the overall score is comparable. */
   readonly sameCases: boolean;
+  /**
+   * The two runs scored with different dimensions, weights or targets (a suite
+   * can override them, issue 4140), so the overall score is not compared. Each
+   * dimension's own average still is.
+   */
+  readonly scoringDiffers: boolean;
   readonly dimensions: readonly DimensionDelta[];
   /** Cases of this run that the reference also ran. */
   readonly matchedCases: number;
@@ -255,6 +261,28 @@ function compareDimensions(current: Side, previous: Side, matched: ReadonlySet<s
   return dimensions;
 }
 
+/** What a run scored with, from its frozen snapshot: dimension, weight, target and comparison. */
+function scoringOf(run: EvalRun): string {
+  return JSON.stringify(
+    (run.snapshot?.bindings ?? [])
+      .map((binding) => [binding.dimension_id, binding.weight ?? null, binding.target ?? null, binding.target_operator ?? ''] as const)
+      .sort((a, b) => String(a[0]).localeCompare(String(b[0]))),
+  );
+}
+
+/**
+ * Two runs that scored with different weights or targets must not compare as
+ * equal: the same answers give a different overall score under different
+ * weights, so the difference would be the settings, not the agent. A run with
+ * no bindings (stored before snapshots carried them) has nothing to differ on.
+ */
+export function scoringDiffers(current: EvalRun, previous: EvalRun): boolean {
+  const now = current.snapshot?.bindings ?? [];
+  const before = previous.snapshot?.bindings ?? [];
+  if (now.length === 0 || before.length === 0) return false;
+  return scoringOf(current) !== scoringOf(previous);
+}
+
 function headlineDelta(current: EvalRun, previous: EvalRun, sameCases: boolean): number | undefined {
   // The headline is the server's figure over every case of the run. It cannot
   // be cut to the matched cases here, so it is compared only when both runs
@@ -265,6 +293,7 @@ function headlineDelta(current: EvalRun, previous: EvalRun, sameCases: boolean):
   // difference would be the rule, not the agent. No delta is better than
   // a wrong one; the dimension averages stay comparable.
   if (headlineRuleOf(current) !== headlineRuleOf(previous)) return undefined;
+  if (scoringDiffers(current, previous)) return undefined;
   const now = current.headline_score;
   const before = previous.headline_score;
   return now === null || now === undefined || before === null || before === undefined ? undefined : now - before;
@@ -297,6 +326,7 @@ export function compareRuns(current: Side, previous: Side): RunComparison {
     previousStartedAt: previous.run.started_at ?? previous.run.created_at,
     headline: headlineDelta(current.run, previous.run, matched.length === nowIds.length && matched.length === beforeIds.size),
     sameCases: matched.length === nowIds.length && matched.length === beforeIds.size,
+    scoringDiffers: scoringDiffers(current.run, previous.run),
     dimensions: compareDimensions(current, previous, new Set(matched)),
     matchedCases: matched.length,
     totalCases: total,

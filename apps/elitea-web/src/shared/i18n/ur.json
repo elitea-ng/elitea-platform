@@ -5382,5 +5382,18 @@
   "features.agentEvaluation.path.requiredLabel": "مطلوبہ کالز، ایک سطر میں ایک (ٹول، پھر اختیاری آرگیومنٹس JSON میں)",
   "features.agentEvaluation.path.save": "متوقع راستہ محفوظ کریں",
   "features.agentEvaluation.path.title": "متوقع ٹول راستہ (اختیاری)",
-  "features.agentEvaluation.tags.enginePathTooltip": "اس ڈائمینشن کو ماڈل نہیں بلکہ پلیٹ فارم کا اپنا کوڈ ایجنٹ رن کے مراحل پر جانچتا ہے۔"
+  "features.agentEvaluation.tags.enginePathTooltip": "اس ڈائمینشن کو ماڈل نہیں بلکہ پلیٹ فارم کا اپنا کوڈ ایجنٹ رن کے مراحل پر جانچتا ہے۔",
+  "features.agentEvaluation.suites.badWeight": "وزن 0 سے زیادہ اور زیادہ سے زیادہ {{max}} ہے، یا لائبریری کا وزن رکھنے کے لیے خالی چھوڑیں۔",
+  "features.agentEvaluation.suites.badTarget": "موازنہ اور ہدف دونوں دیں، یا کوئی نہیں۔",
+  "features.agentEvaluation.suites.badTargetNumber": "ہدف ایک عدد ہے۔",
+  "features.agentEvaluation.suites.badCases": "چھوڑے گئے کیسز کاما سے الگ کیس نمبر ہیں، مثلاً 12, 14۔",
+  "features.agentEvaluation.suites.tooManyCases": "ایک سویٹ زیادہ سے زیادہ {{max}} کیسز چھوڑ سکتا ہے۔",
+  "features.agentEvaluation.suites.overridesExplainer": "صرف ان حدود کے رنز کے لیے: ایک وزن اور ہدف جو لائبریری کی قدروں کی جگہ لیتے ہیں، اور وہ کیسز جنہیں رن چھوڑ دیتا ہے۔ لائبریری اور ڈیٹاسیٹ اپنی قدریں رکھتے ہیں۔ مکمل رن وہی رکھتا ہے جس کے ساتھ چلا تھا۔",
+  "features.agentEvaluation.suites.weightLabel": "وزن",
+  "features.agentEvaluation.suites.operatorLabel": "ہدف ہے",
+  "features.agentEvaluation.suites.libraryTarget": "لائبریری",
+  "features.agentEvaluation.suites.targetLabel": "ہدف",
+  "features.agentEvaluation.suites.excludedLabel": "چھوڑے گئے کیسز (کیس نمبر)",
+  "features.agentEvaluation.suites.excludedHelp": "مثلاً 12, 14۔ یہاں چھوڑا گیا کیس اپنے ڈیٹاسیٹ اور ہر دوسرے رن میں رہتا ہے۔",
+  "features.agentEvaluation.insights.scoringDiffers": "دونوں رنز نے مختلف وزن، اہداف یا ڈائمینشنز استعمال کیں، اس لیے ان کے مجموعی اسکور کا موازنہ نہیں کیا جاتا۔ ہر ڈائمینشن کے اسکور کا موازنہ ہوتا ہے۔"
 }

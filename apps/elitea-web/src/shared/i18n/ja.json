@@ -5382,5 +5382,18 @@
   "features.agentEvaluation.path.requiredLabel": "必須の呼び出し（1 行に 1 つ。ツール名、続けて任意で引数を JSON で）",
   "features.agentEvaluation.path.save": "期待されるパスを保存",
   "features.agentEvaluation.path.title": "期待されるツールパス（任意）",
-  "features.agentEvaluation.tags.enginePathTooltip": "このディメンションは、モデルではなくプラットフォーム自身のコードがエージェント実行のステップを基に判定します。"
+  "features.agentEvaluation.tags.enginePathTooltip": "このディメンションは、モデルではなくプラットフォーム自身のコードがエージェント実行のステップを基に判定します。",
+  "features.agentEvaluation.suites.badWeight": "重みは 0 より大きく {{max}} 以下です。ライブラリの重みを使う場合は空欄にします。",
+  "features.agentEvaluation.suites.badTarget": "比較と目標の両方を指定するか、どちらも指定しません。",
+  "features.agentEvaluation.suites.badTargetNumber": "目標は数値です。",
+  "features.agentEvaluation.suites.badCases": "除外するケースはカンマで区切ったケース番号です（例: 12, 14）。",
+  "features.agentEvaluation.suites.tooManyCases": "1 つのスイートで除外できるケースは最大 {{max}} 件です。",
+  "features.agentEvaluation.suites.overridesExplainer": "この制限で開始するランにのみ適用されます。ライブラリの値を置き換える重みと目標、およびランから除外するケースです。ライブラリとデータセットは元の値のままで、完了したランは実行時の内容を保持します。",
+  "features.agentEvaluation.suites.weightLabel": "重み",
+  "features.agentEvaluation.suites.operatorLabel": "目標は",
+  "features.agentEvaluation.suites.libraryTarget": "ライブラリ",
+  "features.agentEvaluation.suites.targetLabel": "目標",
+  "features.agentEvaluation.suites.excludedLabel": "除外するケース（ケース番号）",
+  "features.agentEvaluation.suites.excludedHelp": "例: 12, 14。ここで除外したケースはデータセットと他のすべてのランに残ります。",
+  "features.agentEvaluation.insights.scoringDiffers": "2 つのランでは重み、目標、またはディメンションが異なるため、総合スコアは比較しません。各ディメンションのスコアは比較します。"
 }

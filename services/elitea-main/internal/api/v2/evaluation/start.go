@@ -94,6 +94,19 @@ func (s *RunStarter) Start(
 	if len(cases) == 0 {
 		return Run{}, errAllCasesExcluded
 	}
+	// The named suite is read once, here; what it changes for itself is copied
+	// into the snapshot and the suite is never read again (issues 4140, 4148).
+	suite, err := s.readSuite(ctx, projectID, input)
+	if err != nil {
+		return Run{}, err
+	}
+	var leftOut []string
+	if suite != nil {
+		cases, leftOut = withoutSuiteCases(cases, suite.ExcludedCaseIDs)
+		if len(cases) == 0 {
+			return Run{}, errSuiteLeavesNoCase
+		}
+	}
 
 	snapshot, err := buildSnapshot(ctx, s.dimensions, projectID, input.ApplicationID, input.DimensionIDs, cases)
 	if err != nil {
@@ -103,7 +116,7 @@ func (s *RunStarter) Start(
 	// A run started now takes the weighted headline; the rule is on the run so
 	// the scorecard says which one applied (issue 4146).
 	snapshot.HeadlineRule = HeadlineRuleWeighted
-	if err := s.freezeSuite(ctx, projectID, input, &snapshot); err != nil {
+	if err := freezeSuite(suite, leftOut, &snapshot); err != nil {
 		return Run{}, err
 	}
 	mode, note, err := resolveExecutionMode(input, snapshot, agent)
@@ -176,22 +189,39 @@ func (s *RunStarter) CancelRun(ctx context.Context, projectID, runID string) err
 	return nil
 }
 
-// freezeSuite copies the named suite's limits into the snapshot. A run started
-// without a suite has no limit.
-func (s *RunStarter) freezeSuite(ctx context.Context, projectID string, input RunStartInput, snapshot *RunSnapshot) error {
+// readSuite reads the suite a run names. A run started without a suite has none.
+func (s *RunStarter) readSuite(ctx context.Context, projectID string, input RunStartInput) (*Suite, error) {
 	if input.SuiteID == nil || *input.SuiteID == "" {
-		return nil
+		return nil, nil
 	}
 	if s.suites == nil {
-		return apierr.NotImplemented("evaluation suites are not available on this deployment")
+		return nil, apierr.NotImplemented("evaluation suites are not available on this deployment")
 	}
 	suite, err := s.suites.GetSuite(ctx, projectID, *input.SuiteID)
 	if err != nil {
-		return err
+		return nil, err
+	}
+	return &suite, nil
+}
+
+// freezeSuite copies the named suite into the snapshot: its limits, the weight
+// and target it states for the run's dimensions, and the cases it left out
+// (already removed from the run's case list; leftOut records them). A run
+// started without a suite has no limit and no override.
+func freezeSuite(suite *Suite, leftOut []string, snapshot *RunSnapshot) error {
+	if suite == nil {
+		return nil
 	}
 	limits := suite.RunLimits
 	snapshot.Limits = &limits
 	snapshot.SuiteID = suite.ID
+	applied, err := applyDimensionOverrides(snapshot, suite.DimensionOverrides)
+	if err != nil {
+		return err
+	}
+	if recorded := (&SnapshotSuiteOverrides{Dimensions: applied, ExcludedCases: leftOut}); !recorded.IsEmpty() {
+		snapshot.SuiteOverrides = recorded
+	}
 	return nil
 }
 

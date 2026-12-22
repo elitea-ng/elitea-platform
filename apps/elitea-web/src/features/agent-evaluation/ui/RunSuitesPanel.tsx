@@ -41,7 +41,9 @@ import {
   type RunLimitAction,
   type SuiteForm,
 } from '../lib/suiteForm';
+import { useEvalDimensions } from '../model/useEvalDimensions';
 import { useEvalSuiteMutations } from '../model/useEvalSuites';
+import { SuiteOverridesFields } from './SuiteOverridesFields';
 import { SuiteRuntimeControls } from './SuiteRuntimeControls';
 
 const panelSx: SxProps<Theme> = {
@@ -91,6 +93,7 @@ export function RunSuitesPanel(props: RunSuitesPanelProps): ReactNode {
   const [selectedId, setSelectedId] = useState(NEW_SUITE);
   const [form, setForm] = useState<SuiteForm>(EMPTY_SUITE_FORM);
   const mutations = useEvalSuiteMutations(projectId);
+  const dimensions = useEvalDimensions(projectId, undefined);
 
   const formError = suiteFormError(form);
   const hints = limitHints(form);
@@ -151,6 +154,14 @@ export function RunSuitesPanel(props: RunSuitesPanelProps): ReactNode {
         onChange={(event) => set({ name: event.target.value })}
       />
       <SuiteRuntimeControls form={form} disabled={!canEdit} onChange={set} />
+      <SuiteOverridesFields
+        dimensions={dimensions.data ?? []}
+        overrides={form.overrides}
+        excludedCases={form.excludedCases}
+        disabled={!canEdit}
+        onOverrides={(overrides) => set({ overrides })}
+        onExcluded={(excludedCases) => set({ excludedCases })}
+      />
       <LimitField
         label={t('features.agentEvaluation.suites.tokensPerCase', 'Tokens per case')}
         value={form.tokenLimitPerCase}

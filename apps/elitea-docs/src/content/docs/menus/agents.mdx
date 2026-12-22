@@ -237,6 +237,13 @@ Only the agent's own model calls count toward a limit (sub-agents included). The
 
 A **cost** limit needs a price. When a model call of the run has no price in the catalogue, its cost is unknown, not zero: a cost limit that the priced calls have not reached cannot be checked, the run does not stop on it, and the run says "Cost limit not checked" instead of reading as within the limit. A cost limit the priced calls have already reached is reached. A token limit is exact whatever the prices are. A case that reaches its own limit is not judged further (its remaining judge results are skipped, with the reason), and the run goes on. Changing or deleting saved limits does not change runs that already started. Anyone who can read runs sees the limits; changing them needs the permission to start runs. The steps, time and tool output controls below appear only when the saved limits run cases as agent runs.
 
+A saved set of limits can also change two things for the runs started with it, and only for them:
+
+- **Weight and target of a dimension.** Each dimension of the library has a **Weight** field and a **Target is** and **Target** pair. Fill a field to replace the library value in these runs; leave it empty to keep it. A target must lie on the dimension's scale and needs both its comparison and its number. The library dimension, and every run started without these limits, keep their own weight and target.
+- **Cases left out** (case numbers, for example `12, 14`). The cases stay in the dataset and in every other run; a run started with these limits does not run them. A case excluded in the dataset itself stays out of every run. Limits that leave out every active case are refused when the run starts, with the reason. A number that is not a case of the chosen dataset changes nothing.
+
+A run copies the weights, targets and case list when it starts. Editing or deleting the saved limits later changes no run, and a finished run's scorecard keeps the weights, targets and cases it ran with. A run started without saved limits, which is how a release gate and a scheduled evaluation start, never reads the overrides. **Compared with the previous run** does not compare the overall score of two runs that used different dimensions, weights or targets, and says so; the score of each dimension is still compared.
+
 ### Run verdict
 
 Each run row and each scorecard states the verdict of the run in a word, with the reason and the counts of its cases:

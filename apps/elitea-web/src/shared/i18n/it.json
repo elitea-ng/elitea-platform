@@ -5382,5 +5382,18 @@
   "features.agentEvaluation.path.requiredLabel": "Chiamate richieste, una per riga (strumento, poi argomenti facoltativi in JSON)",
   "features.agentEvaluation.path.save": "Salva il percorso atteso",
   "features.agentEvaluation.path.title": "Percorso degli strumenti atteso (facoltativo)",
-  "features.agentEvaluation.tags.enginePathTooltip": "Questa dimensione è giudicata dal codice della piattaforma sui passi dell'esecuzione dell'agente, non da un modello."
+  "features.agentEvaluation.tags.enginePathTooltip": "Questa dimensione è giudicata dal codice della piattaforma sui passi dell'esecuzione dell'agente, non da un modello.",
+  "features.agentEvaluation.suites.badWeight": "Un peso è maggiore di 0 e al massimo {{max}}, oppure vuoto per mantenere il peso della libreria.",
+  "features.agentEvaluation.suites.badTarget": "Indica sia il confronto sia l'obiettivo, oppure nessuno dei due.",
+  "features.agentEvaluation.suites.badTargetNumber": "Un obiettivo è un numero.",
+  "features.agentEvaluation.suites.badCases": "I casi esclusi sono numeri di caso separati da virgole, per esempio 12, 14.",
+  "features.agentEvaluation.suites.tooManyCases": "Una suite esclude al massimo {{max}} casi.",
+  "features.agentEvaluation.suites.overridesExplainer": "Solo per le esecuzioni di questi limiti: un peso e un obiettivo che sostituiscono i valori della libreria, e casi che l'esecuzione tralascia. La libreria e il dataset mantengono i propri. Un'esecuzione conclusa conserva ciò con cui è stata eseguita.",
+  "features.agentEvaluation.suites.weightLabel": "Peso",
+  "features.agentEvaluation.suites.operatorLabel": "L'obiettivo è",
+  "features.agentEvaluation.suites.libraryTarget": "Libreria",
+  "features.agentEvaluation.suites.targetLabel": "Obiettivo",
+  "features.agentEvaluation.suites.excludedLabel": "Casi esclusi (numeri di caso)",
+  "features.agentEvaluation.suites.excludedHelp": "Per esempio 12, 14. Un caso escluso qui resta nel suo dataset e in ogni altra esecuzione.",
+  "features.agentEvaluation.insights.scoringDiffers": "Le due esecuzioni hanno usato pesi, obiettivi o dimensioni diversi, quindi i loro punteggi complessivi non vengono confrontati. Il punteggio di ogni dimensione sì."
 }

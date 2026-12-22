@@ -5382,5 +5382,18 @@
   "features.agentEvaluation.path.requiredLabel": "فراخوانی‌های لازم، هر کدام در یک خط (ابزار و سپس آرگومان‌های اختیاری JSON)",
   "features.agentEvaluation.path.save": "ذخیرهٔ مسیر مورد انتظار",
   "features.agentEvaluation.path.title": "مسیر ابزار مورد انتظار (اختیاری)",
-  "features.agentEvaluation.tags.enginePathTooltip": "این بُعد را کد خود پلتفرم بر پایهٔ گام‌های اجرای عامل داوری می‌کند، نه مدل."
+  "features.agentEvaluation.tags.enginePathTooltip": "این بُعد را کد خود پلتفرم بر پایهٔ گام‌های اجرای عامل داوری می‌کند، نه مدل.",
+  "features.agentEvaluation.suites.badWeight": "وزن بزرگ‌تر از 0 و حداکثر {{max}} است، یا برای حفظ وزن کتابخانه خالی بماند.",
+  "features.agentEvaluation.suites.badTarget": "هم مقایسه و هم هدف را بنویسید، یا هیچ‌کدام را.",
+  "features.agentEvaluation.suites.badTargetNumber": "هدف یک عدد است.",
+  "features.agentEvaluation.suites.badCases": "موردهای کنارگذاشته‌شده شمارهٔ مورد هستند که با ویرگول جدا می‌شوند، مثلاً 12, 14.",
+  "features.agentEvaluation.suites.tooManyCases": "یک مجموعه حداکثر {{max}} مورد را کنار می‌گذارد.",
+  "features.agentEvaluation.suites.overridesExplainer": "فقط برای اجراهای این محدودیت‌ها: وزن و هدفی که جای مقدارهای کتابخانه را می‌گیرد و موردهایی که اجرا از آن‌ها می‌گذرد. کتابخانه و مجموعه‌داده مقدارهای خود را نگه می‌دارند. اجرای پایان‌یافته همان چیزی را نگه می‌دارد که با آن اجرا شد.",
+  "features.agentEvaluation.suites.weightLabel": "وزن",
+  "features.agentEvaluation.suites.operatorLabel": "هدف",
+  "features.agentEvaluation.suites.libraryTarget": "کتابخانه",
+  "features.agentEvaluation.suites.targetLabel": "هدف",
+  "features.agentEvaluation.suites.excludedLabel": "موردهای کنارگذاشته‌شده (شمارهٔ مورد)",
+  "features.agentEvaluation.suites.excludedHelp": "مثلاً 12, 14. موردی که اینجا کنار گذاشته شود در مجموعه‌دادهٔ خود و در هر اجرای دیگر می‌ماند.",
+  "features.agentEvaluation.insights.scoringDiffers": "دو اجرا وزن‌ها، هدف‌ها یا بُعدهای متفاوت داشتند، پس امتیاز کلی آن‌ها مقایسه نمی‌شود. امتیاز هر بُعد مقایسه می‌شود."
 }

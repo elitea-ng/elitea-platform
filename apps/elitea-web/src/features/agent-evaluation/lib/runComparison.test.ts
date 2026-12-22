@@ -104,6 +104,43 @@ describe('compareRuns: scores', () => {
   });
 });
 
+describe('compareRuns: runs that scored with different weights or targets (issue 4140)', () => {
+  const weighted = (weight: number, target = 4, operator = '>='): Partial<EvalRun> => ({
+    headline_score: 70,
+    snapshot: {
+      headline_rule: 'weighted_per_case',
+      bindings: [{ dimension_id: '1', engine: 'ai', weight, target, target_operator: operator }],
+    },
+  });
+
+  it('gives no overall delta when a weight differs, and says so', () => {
+    const comparison = compareRuns(
+      { run: run('2', weighted(5)), results: [], analytics: undefined },
+      { run: run('1', weighted(1)), results: [], analytics: undefined },
+    );
+    expect(comparison.headline).toBeUndefined();
+    expect(comparison.scoringDiffers).toBe(true);
+  });
+
+  it('gives no overall delta when a target differs', () => {
+    expect(
+      compareRuns(
+        { run: run('2', weighted(1, 3)), results: [], analytics: undefined },
+        { run: run('1', weighted(1, 4)), results: [], analytics: undefined },
+      ).scoringDiffers,
+    ).toBe(true);
+  });
+
+  it('compares the overall score when the weights and targets are the same', () => {
+    const comparison = compareRuns(
+      { run: run('2', { ...weighted(2), headline_score: 80 }), results: [], analytics: undefined },
+      { run: run('1', weighted(2)), results: [], analytics: undefined },
+    );
+    expect(comparison.scoringDiffers).toBe(false);
+    expect(comparison.headline).toBe(10);
+  });
+});
+
 describe('compareRuns: latency verdicts over the matched cases', () => {
   it('judges the p50 and p95 and flags the run Slower than reference', () => {
     const comparison = compareRuns(

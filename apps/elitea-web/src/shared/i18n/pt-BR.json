@@ -5382,5 +5382,18 @@
   "features.agentEvaluation.path.requiredLabel": "Chamadas exigidas, uma por linha (ferramenta e, opcionalmente, argumentos em JSON)",
   "features.agentEvaluation.path.save": "Salvar o caminho esperado",
   "features.agentEvaluation.path.title": "Caminho de ferramentas esperado (opcional)",
-  "features.agentEvaluation.tags.enginePathTooltip": "Esta dimensão é julgada pelo próprio código da plataforma sobre os passos da execução do agente, não por um modelo."
+  "features.agentEvaluation.tags.enginePathTooltip": "Esta dimensão é julgada pelo próprio código da plataforma sobre os passos da execução do agente, não por um modelo.",
+  "features.agentEvaluation.suites.badWeight": "Um peso é maior que 0 e no máximo {{max}}, ou fica vazio para manter o peso da biblioteca.",
+  "features.agentEvaluation.suites.badTarget": "Informe a comparação e a meta, ou nenhuma das duas.",
+  "features.agentEvaluation.suites.badTargetNumber": "Uma meta é um número.",
+  "features.agentEvaluation.suites.badCases": "Os casos deixados de fora são números de caso separados por vírgulas, por exemplo 12, 14.",
+  "features.agentEvaluation.suites.tooManyCases": "Uma suíte deixa de fora no máximo {{max}} casos.",
+  "features.agentEvaluation.suites.overridesExplainer": "Apenas para as execuções destes limites: um peso e uma meta que substituem os valores da biblioteca, e casos que a execução deixa de fora. A biblioteca e o conjunto de dados mantêm os seus. Uma execução concluída mantém com o que foi executada.",
+  "features.agentEvaluation.suites.weightLabel": "Peso",
+  "features.agentEvaluation.suites.operatorLabel": "A meta é",
+  "features.agentEvaluation.suites.libraryTarget": "Biblioteca",
+  "features.agentEvaluation.suites.targetLabel": "Meta",
+  "features.agentEvaluation.suites.excludedLabel": "Casos deixados de fora (números de caso)",
+  "features.agentEvaluation.suites.excludedHelp": "Por exemplo 12, 14. Um caso deixado de fora aqui continua no seu conjunto de dados e em todas as outras execuções.",
+  "features.agentEvaluation.insights.scoringDiffers": "As duas execuções usaram pesos, metas ou dimensões diferentes, então suas pontuações gerais não são comparadas. A pontuação de cada dimensão é."
 }

@@ -5382,5 +5382,18 @@
   "features.agentEvaluation.path.requiredLabel": "الاستدعاءات المطلوبة، واحد في كل سطر (الأداة ثم وسائط JSON اختيارية)",
   "features.agentEvaluation.path.save": "حفظ المسار المتوقع",
   "features.agentEvaluation.path.title": "مسار الأدوات المتوقع (اختياري)",
-  "features.agentEvaluation.tags.enginePathTooltip": "يحكم على هذا البُعد كود المنصة نفسه استنادًا إلى خطوات تشغيل الوكيل، لا نموذج."
+  "features.agentEvaluation.tags.enginePathTooltip": "يحكم على هذا البُعد كود المنصة نفسه استنادًا إلى خطوات تشغيل الوكيل، لا نموذج.",
+  "features.agentEvaluation.suites.badWeight": "الوزن أكبر من 0 ولا يتجاوز {{max}}، أو يُترك فارغًا للإبقاء على وزن المكتبة.",
+  "features.agentEvaluation.suites.badTarget": "أدخل المقارنة والهدف معًا، أو لا تدخل أيًا منهما.",
+  "features.agentEvaluation.suites.badTargetNumber": "الهدف رقم.",
+  "features.agentEvaluation.suites.badCases": "الحالات المستبعدة هي أرقام حالات مفصولة بفواصل، مثل 12, 14.",
+  "features.agentEvaluation.suites.tooManyCases": "تستبعد المجموعة {{max}} حالة على الأكثر.",
+  "features.agentEvaluation.suites.overridesExplainer": "لتشغيلات هذه الحدود فقط: وزن وهدف يحلّان محل قيم المكتبة، وحالات يتجاوزها التشغيل. تحتفظ المكتبة ومجموعة البيانات بقيمها. يحتفظ التشغيل المنتهي بما شُغّل به.",
+  "features.agentEvaluation.suites.weightLabel": "الوزن",
+  "features.agentEvaluation.suites.operatorLabel": "الهدف هو",
+  "features.agentEvaluation.suites.libraryTarget": "المكتبة",
+  "features.agentEvaluation.suites.targetLabel": "الهدف",
+  "features.agentEvaluation.suites.excludedLabel": "الحالات المستبعدة (أرقام الحالات)",
+  "features.agentEvaluation.suites.excludedHelp": "مثال: 12, 14. تبقى الحالة المستبعدة هنا في مجموعة بياناتها وفي كل تشغيل آخر.",
+  "features.agentEvaluation.insights.scoringDiffers": "استخدم التشغيلان أوزانًا أو أهدافًا أو أبعادًا مختلفة، لذلك لا تُقارن درجتاهما الإجماليتان. تُقارن درجة كل بُعد."
 }

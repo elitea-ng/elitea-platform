@@ -5382,5 +5382,18 @@
   "features.agentEvaluation.path.requiredLabel": "Обязательные вызовы, по одному в строке (инструмент, затем при желании аргументы в JSON)",
   "features.agentEvaluation.path.save": "Сохранить ожидаемый путь",
   "features.agentEvaluation.path.title": "Ожидаемый путь инструментов (необязательно)",
-  "features.agentEvaluation.tags.enginePathTooltip": "Это измерение оценивает собственный код платформы по шагам прогона агента, а не модель."
+  "features.agentEvaluation.tags.enginePathTooltip": "Это измерение оценивает собственный код платформы по шагам прогона агента, а не модель.",
+  "features.agentEvaluation.suites.badWeight": "Вес больше 0 и не превышает {{max}}; оставьте пустым, чтобы сохранить вес из библиотеки.",
+  "features.agentEvaluation.suites.badTarget": "Укажите и сравнение, и цель, либо ни то ни другое.",
+  "features.agentEvaluation.suites.badTargetNumber": "Цель — это число.",
+  "features.agentEvaluation.suites.badCases": "Исключённые случаи — это номера случаев через запятую, например 12, 14.",
+  "features.agentEvaluation.suites.tooManyCases": "Набор исключает не более {{max}} случаев.",
+  "features.agentEvaluation.suites.overridesExplainer": "Только для прогонов с этими лимитами: вес и цель, заменяющие значения библиотеки, и случаи, которые прогон пропускает. Библиотека и набор данных сохраняют свои. Завершённый прогон сохраняет то, с чем он выполнялся.",
+  "features.agentEvaluation.suites.weightLabel": "Вес",
+  "features.agentEvaluation.suites.operatorLabel": "Цель",
+  "features.agentEvaluation.suites.libraryTarget": "Библиотека",
+  "features.agentEvaluation.suites.targetLabel": "Цель (число)",
+  "features.agentEvaluation.suites.excludedLabel": "Исключённые случаи (номера случаев)",
+  "features.agentEvaluation.suites.excludedHelp": "Например, 12, 14. Исключённый здесь случай остаётся в своём наборе данных и во всех других прогонах.",
+  "features.agentEvaluation.insights.scoringDiffers": "Два прогона использовали разные веса, цели или измерения, поэтому их общие оценки не сравниваются. Оценка каждого измерения сравнивается."
 }

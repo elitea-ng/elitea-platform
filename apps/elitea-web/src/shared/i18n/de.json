@@ -5382,5 +5382,18 @@
   "features.agentEvaluation.path.requiredLabel": "Erforderliche Aufrufe, einer pro Zeile (Tool, dann optional Argumente als JSON)",
   "features.agentEvaluation.path.save": "Erwarteten Pfad speichern",
   "features.agentEvaluation.path.title": "Erwarteter Tool-Pfad (optional)",
-  "features.agentEvaluation.tags.enginePathTooltip": "Diese Dimension wird vom eigenen Code der Plattform anhand der Schritte des Agentenlaufs beurteilt, nicht von einem Modell."
+  "features.agentEvaluation.tags.enginePathTooltip": "Diese Dimension wird vom eigenen Code der Plattform anhand der Schritte des Agentenlaufs beurteilt, nicht von einem Modell.",
+  "features.agentEvaluation.suites.badWeight": "Ein Gewicht liegt über 0 und höchstens bei {{max}}, oder bleibt leer, um das Bibliotheksgewicht zu behalten.",
+  "features.agentEvaluation.suites.badTarget": "Geben Sie Vergleich und Zielwert an, oder keines von beiden.",
+  "features.agentEvaluation.suites.badTargetNumber": "Ein Zielwert ist eine Zahl.",
+  "features.agentEvaluation.suites.badCases": "Ausgelassene Fälle sind Fallnummern, durch Kommas getrennt, zum Beispiel 12, 14.",
+  "features.agentEvaluation.suites.tooManyCases": "Eine Suite lässt höchstens {{max}} Fälle aus.",
+  "features.agentEvaluation.suites.overridesExplainer": "Nur für Läufe dieser Limits: ein Gewicht und ein Zielwert, die die Bibliothekswerte ersetzen, und Fälle, die der Lauf auslässt. Bibliothek und Datensatz behalten ihre eigenen Werte. Ein abgeschlossener Lauf behält, womit er lief.",
+  "features.agentEvaluation.suites.weightLabel": "Gewicht",
+  "features.agentEvaluation.suites.operatorLabel": "Ziel ist",
+  "features.agentEvaluation.suites.libraryTarget": "Bibliothek",
+  "features.agentEvaluation.suites.targetLabel": "Zielwert",
+  "features.agentEvaluation.suites.excludedLabel": "Ausgelassene Fälle (Fallnummern)",
+  "features.agentEvaluation.suites.excludedHelp": "Zum Beispiel 12, 14. Ein hier ausgelassener Fall bleibt in seinem Datensatz und in jedem anderen Lauf.",
+  "features.agentEvaluation.insights.scoringDiffers": "Die beiden Läufe verwendeten unterschiedliche Gewichte, Zielwerte oder Dimensionen, daher werden ihre Gesamtwerte nicht verglichen. Der Wert jeder Dimension wird verglichen."
 }

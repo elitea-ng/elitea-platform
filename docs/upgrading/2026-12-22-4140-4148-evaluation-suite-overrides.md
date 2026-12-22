@@ -1,0 +1,7 @@
+# Evaluation suites can override a dimension's weight and target and leave cases out
+
+What changed: an evaluation suite (`eval_suites`) has two new fields. `dimension_overrides` is an object keyed by library dimension id, each value `weight` (above 0, at most 1000) and/or `target` with `target_operator`. `excluded_case_ids` is a list of dataset case ids (at most 200). A run started with `suite_id` copies the result into its snapshot: the weight and target into `snapshot.bindings`, the cases left out are removed from `snapshot.cases`, and `snapshot.suite_overrides` names what the suite changed. A target must lie on the dimension's scale (400 naming the dimension at the start). A suite that leaves out every active case of the dataset gives 422 at the start. On a suite write, an absent field keeps the stored value and an empty object or list clears it. Runs started without `suite_id` (release gates, scheduled evaluations) never read them. The overall score of two runs whose bindings differ is no longer compared in the web comparison. Tenant migration 0267 adds the two columns (`{}` and `[]` for every existing suite). The client contract is 1.148. No shared migration.
+
+Who is affected: API clients that write whole suites and want to keep the fields (omit them), and readers of `snapshot.bindings` that assumed the library weight and target.
+
+What to do: nothing for clients that never send the fields.

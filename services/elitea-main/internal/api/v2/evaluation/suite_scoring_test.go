@@ -1,0 +1,225 @@
+package evaluation
+
+import (
+	"encoding/json"
+	"net/http"
+	"strings"
+	"testing"
+
+	"github.com/go-chi/chi/v5"
+)
+
+func startWithSuite(t *testing.T, suite Suite) (*fakeRunRepo, *httpResult) {
+	t.Helper()
+	repo, _ := twoCaseRun()
+	suites := newFakeSuites()
+	suites.rows[suite.ID] = suite
+	handler := NewRunHandler(repo, dimensionLibrary{rows: []Dimension{aiLibraryDimension()}}, &recordingEnqueuer{}).WithSuites(suites)
+	r := chi.NewRouter()
+	r.Post("/eval_runs/prompt_lib/{projectID}", handler.Start)
+	body := `{"dataset_id":"5","application_version_id":9,"dimension_ids":["3"]`
+	if suite.ID != "" {
+		body += `,"suite_id":"` + suite.ID + `"`
+	}
+	response := call(t, r, http.MethodPost, "/eval_runs/prompt_lib/1", body+"}")
+	result := &httpResult{code: response.Code, body: response.Body.String()}
+	if response.Code == http.StatusCreated {
+		if err := json.Unmarshal(response.Body.Bytes(), &result.run); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return repo, result
+}
+
+type httpResult struct {
+	code int
+	body string
+	run  Run
+}
+
+func floatPtr(v float64) *float64 { return &v }
+func textPtr(v string) *string    { return &v }
+
+// Issue 4140: the weight and target a suite states reach the run's bindings;
+// the library keeps its own values.
+func TestRunStartAppliesTheSuiteWeightAndTargetToTheBindings(t *testing.T) {
+	t.Parallel()
+
+	_, result := startWithSuite(t, Suite{ID: "4", Name: "Strict", DimensionOverrides: DimensionOverrides{
+		"3": {Weight: floatPtr(5), Target: floatPtr(3), TargetOperator: textPtr(">=")},
+	}})
+	if result.code != http.StatusCreated {
+		t.Fatalf("start: %d %s", result.code, result.body)
+	}
+	binding := result.run.Snapshot.Bindings[0]
+	if binding.Weight != 5 || binding.Target == nil || *binding.Target != 3 || binding.TargetOperator != ">=" {
+		t.Fatalf("binding = %+v, want weight 5 and target >= 3 (library: weight 2, target >= 4)", binding)
+	}
+	overrides := result.run.Snapshot.SuiteOverrides
+	if overrides == nil || len(overrides.Dimensions) != 1 || overrides.Dimensions[0] != "3" {
+		t.Fatalf("suite_overrides = %+v", overrides)
+	}
+}
+
+// A run with no suite, which is how a release gate and a schedule start, takes
+// the library defaults and records no override.
+func TestRunStartWithoutASuiteTakesTheLibraryDefaults(t *testing.T) {
+	t.Parallel()
+
+	repo, _ := twoCaseRun()
+	handler := NewRunHandler(repo, dimensionLibrary{rows: []Dimension{aiLibraryDimension()}}, &recordingEnqueuer{})
+	r := chi.NewRouter()
+	r.Post("/eval_runs/prompt_lib/{projectID}", handler.Start)
+	response := call(t, r, http.MethodPost, "/eval_runs/prompt_lib/1", `{"dataset_id":"5","application_version_id":9,"dimension_ids":["3"]}`)
+	var run Run
+	if err := json.Unmarshal(response.Body.Bytes(), &run); err != nil {
+		t.Fatal(err)
+	}
+	binding := run.Snapshot.Bindings[0]
+	if binding.Weight != 2 || binding.Target == nil || *binding.Target != 4 {
+		t.Fatalf("binding = %+v, want the library weight 2 and target 4", binding)
+	}
+	if run.Snapshot.SuiteOverrides != nil || len(run.Snapshot.Cases) != 2 {
+		t.Fatalf("a run with no suite carries overrides or lost cases: %+v", run.Snapshot)
+	}
+}
+
+// Issue 4148: a case a suite leaves out is not in the run, and the dataset's
+// own flag is untouched.
+func TestRunStartLeavesOutTheCasesTheSuiteExcludes(t *testing.T) {
+	t.Parallel()
+
+	_, result := startWithSuite(t, Suite{ID: "4", Name: "Small", ExcludedCaseIDs: []string{"12"}})
+	if result.code != http.StatusCreated {
+		t.Fatalf("start: %d %s", result.code, result.body)
+	}
+	cases := result.run.Snapshot.Cases
+	if len(cases) != 1 || cases[0].ID != "11" {
+		t.Fatalf("cases = %+v, want only case 11", cases)
+	}
+	if result.run.Progress.Total != 1 {
+		t.Errorf("progress total = %d, want 1", result.run.Progress.Total)
+	}
+	overrides := result.run.Snapshot.SuiteOverrides
+	if overrides == nil || len(overrides.ExcludedCases) != 1 || overrides.ExcludedCases[0] != "12" {
+		t.Fatalf("suite_overrides = %+v", overrides)
+	}
+}
+
+// An id the dataset does not hold changes nothing and records nothing.
+func TestRunStartIgnoresASuiteExclusionOfAnotherDatasetsCase(t *testing.T) {
+	t.Parallel()
+
+	_, result := startWithSuite(t, Suite{ID: "4", Name: "Other", ExcludedCaseIDs: []string{"900"}})
+	if result.code != http.StatusCreated || len(result.run.Snapshot.Cases) != 2 || result.run.Snapshot.SuiteOverrides != nil {
+		t.Fatalf("code %d, snapshot %+v", result.code, result.run.Snapshot)
+	}
+}
+
+func TestRunStartRefusesASuiteThatLeavesNoCase(t *testing.T) {
+	t.Parallel()
+
+	repo, result := startWithSuite(t, Suite{ID: "4", Name: "None", ExcludedCaseIDs: []string{"11", "12"}})
+	if result.code != http.StatusUnprocessableEntity || !strings.Contains(result.body, "leaves out every active case") {
+		t.Fatalf("code %d: %s", result.code, result.body)
+	}
+	if len(repo.runs) != 1 {
+		t.Errorf("a run was written for a suite that leaves no case: %d runs", len(repo.runs))
+	}
+}
+
+// A target off the dimension's scale is refused at the start, naming the dimension.
+func TestRunStartRefusesASuiteTargetOffTheScale(t *testing.T) {
+	t.Parallel()
+
+	_, result := startWithSuite(t, Suite{ID: "4", Name: "Off", DimensionOverrides: DimensionOverrides{
+		"3": {Target: floatPtr(9), TargetOperator: textPtr(">=")},
+	}})
+	if result.code != http.StatusBadRequest || !strings.Contains(result.body, "Helpfulness") {
+		t.Fatalf("code %d: %s", result.code, result.body)
+	}
+}
+
+// The snapshot is a copy: editing the suite afterwards changes no run.
+func TestSuiteEditAfterStartDoesNotChangeTheRun(t *testing.T) {
+	t.Parallel()
+
+	repo, _ := twoCaseRun()
+	suites := newFakeSuites()
+	suites.rows["4"] = Suite{ID: "4", Name: "S", DimensionOverrides: DimensionOverrides{"3": {Weight: floatPtr(7)}}, ExcludedCaseIDs: []string{"12"}}
+	handler := NewRunHandler(repo, dimensionLibrary{rows: []Dimension{aiLibraryDimension()}}, &recordingEnqueuer{}).WithSuites(suites)
+	r := chi.NewRouter()
+	r.Post("/eval_runs/prompt_lib/{projectID}", handler.Start)
+	response := call(t, r, http.MethodPost, "/eval_runs/prompt_lib/1", `{"dataset_id":"5","application_version_id":9,"dimension_ids":["3"],"suite_id":"4"}`)
+	var run Run
+	if err := json.Unmarshal(response.Body.Bytes(), &run); err != nil {
+		t.Fatal(err)
+	}
+	suites.rows["4"] = Suite{ID: "4", Name: "S"}
+	delete(suites.rows, "4")
+	if run.Snapshot.Bindings[0].Weight != 7 || len(run.Snapshot.Cases) != 1 {
+		t.Fatalf("snapshot = %+v", run.Snapshot)
+	}
+}
+
+func TestSuiteOverridesValidation(t *testing.T) {
+	t.Parallel()
+
+	cases := map[string]DimensionOverrides{
+		"weight zero":      {"3": {Weight: floatPtr(0)}},
+		"weight too large": {"3": {Weight: floatPtr(1001)}},
+		"target alone":     {"3": {Target: floatPtr(1)}},
+		"operator alone":   {"3": {TargetOperator: textPtr(">=")}},
+		"bad operator":     {"3": {Target: floatPtr(1), TargetOperator: textPtr("~")}},
+		"not an id":        {"x": {Weight: floatPtr(1)}},
+	}
+	for name, overrides := range cases {
+		if err := overrides.Validate(); err == nil {
+			t.Errorf("%s: want a refusal", name)
+		}
+	}
+	if err := (DimensionOverrides{"3": {Weight: floatPtr(1000), Target: floatPtr(2), TargetOperator: textPtr("<=")}}).Validate(); err != nil {
+		t.Errorf("a valid override was refused: %v", err)
+	}
+	if err := ValidateCaseIDs([]string{"1", "abc"}); err == nil {
+		t.Error("a non-numeric case id was accepted")
+	}
+	if got := NormalizeCaseIDs([]string{"12", "3", "12", ""}); strings.Join(got, ",") != "3,12" {
+		t.Errorf("NormalizeCaseIDs = %v", got)
+	}
+}
+
+// Absent keeps what is stored; an empty value clears it.
+func TestSuiteWriteAbsentKeepsAndEmptyClears(t *testing.T) {
+	t.Parallel()
+
+	var absent, empty SuiteWrite
+	if err := json.Unmarshal([]byte(`{"name":"a"}`), &absent); err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal([]byte(`{"name":"a","dimension_overrides":{},"excluded_case_ids":[]}`), &empty); err != nil {
+		t.Fatal(err)
+	}
+	absent.Normalize()
+	empty.Normalize()
+	if absent.DimensionOverrides != nil || absent.ExcludedCaseIDs != nil {
+		t.Error("an absent field must stay nil so the update keeps the stored value")
+	}
+	if empty.DimensionOverrides == nil || empty.ExcludedCaseIDs == nil {
+		t.Error("an empty field must stay non-nil so the update clears the stored value")
+	}
+}
+
+// Two runs that used different weights do not carry the same bindings, which is
+// what a comparison reads.
+func TestSuiteOverridesChangeTheHeadlineOfTheSameScores(t *testing.T) {
+	t.Parallel()
+
+	cells := []ScoredCell{{CaseID: "11", DimensionID: "a", Score: 100}, {CaseID: "11", DimensionID: "b", Score: 0}}
+	equal := RunSnapshot{HeadlineRule: HeadlineRuleWeighted, Bindings: []SnapshotBinding{{DimensionID: "a", Weight: 1}, {DimensionID: "b", Weight: 1}}}
+	heavy := RunSnapshot{HeadlineRule: HeadlineRuleWeighted, Bindings: []SnapshotBinding{{DimensionID: "a", Weight: 3}, {DimensionID: "b", Weight: 1}}}
+	a, b := ComputeHeadline(equal, cells), ComputeHeadline(heavy, cells)
+	if a == nil || b == nil || *a == *b {
+		t.Fatalf("headlines = %v and %v: the weights of a run must change its headline", a, b)
+	}
+}

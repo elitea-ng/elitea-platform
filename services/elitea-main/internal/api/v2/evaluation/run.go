@@ -170,6 +170,12 @@ type RunSnapshot struct {
 	// the weighted rule: its headline is the plain mean it was stored with,
 	// and the scorecard says so (issue 4146).
 	HeadlineRule string `json:"headline_rule,omitempty"`
+	// SuiteOverrides records what the run's suite changed for this run only:
+	// the dimensions whose weight or target it overrode and the cases it left
+	// out (issues 4140, 4148). The bindings and the case list above already
+	// carry the result; this says that they differ from the library, so a
+	// comparison can tell two runs apart. Absent when no suite changed anything.
+	SuiteOverrides *SnapshotSuiteOverrides `json:"suite_overrides,omitempty"`
 }
 
 // Run is one stored run row.

@@ -10403,5 +10403,18 @@
   "features.agentEvaluation.path.requiredLabel": "Required calls, one per line (tool, then optional arguments as JSON)",
   "features.agentEvaluation.path.save": "Save expected path",
   "features.agentEvaluation.path.title": "Expected tool path (optional)",
-  "features.agentEvaluation.tags.enginePathTooltip": "This dimension is judged by the platform’s own code on the steps of the agent run, not by a model."
+  "features.agentEvaluation.tags.enginePathTooltip": "This dimension is judged by the platform’s own code on the steps of the agent run, not by a model.",
+  "features.agentEvaluation.insights.scoringDiffers": "The two runs used different weights, targets or dimensions, so their overall scores are not compared. The score of each dimension is.",
+  "features.agentEvaluation.suites.badCases": "Cases left out are case numbers separated by commas, for example 12, 14.",
+  "features.agentEvaluation.suites.badTarget": "Give both a comparison and a target, or neither.",
+  "features.agentEvaluation.suites.badTargetNumber": "A target is a number.",
+  "features.agentEvaluation.suites.badWeight": "A weight is above 0 and at most {{max}}, or empty to keep the library weight.",
+  "features.agentEvaluation.suites.excludedHelp": "For example 12, 14. A case left out here stays in its dataset and in every other run.",
+  "features.agentEvaluation.suites.excludedLabel": "Cases left out (case numbers)",
+  "features.agentEvaluation.suites.libraryTarget": "Library",
+  "features.agentEvaluation.suites.operatorLabel": "Target is",
+  "features.agentEvaluation.suites.overridesExplainer": "For runs of these limits only: a weight and a target that replace the library values, and cases left out of the run. The library and the dataset keep their own. A finished run keeps what it ran with.",
+  "features.agentEvaluation.suites.targetLabel": "Target",
+  "features.agentEvaluation.suites.tooManyCases": "A suite leaves out at most {{max}} cases.",
+  "features.agentEvaluation.suites.weightLabel": "Weight"
 }

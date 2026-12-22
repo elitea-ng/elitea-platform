@@ -5382,5 +5382,18 @@
   "features.agentEvaluation.path.requiredLabel": "Обов’язкові виклики, по одному в рядку (інструмент, далі за потреби аргументи в JSON)",
   "features.agentEvaluation.path.save": "Зберегти очікуваний шлях",
   "features.agentEvaluation.path.title": "Очікуваний шлях інструментів (необов’язково)",
-  "features.agentEvaluation.tags.enginePathTooltip": "Цей вимір оцінює власний код платформи за кроками прогону агента, а не модель."
+  "features.agentEvaluation.tags.enginePathTooltip": "Цей вимір оцінює власний код платформи за кроками прогону агента, а не модель.",
+  "features.agentEvaluation.suites.badWeight": "Вага більша за 0 і не перевищує {{max}}; залиште порожньою, щоб зберегти вагу з бібліотеки.",
+  "features.agentEvaluation.suites.badTarget": "Вкажіть і порівняння, і ціль, або жодного з них.",
+  "features.agentEvaluation.suites.badTargetNumber": "Ціль — це число.",
+  "features.agentEvaluation.suites.badCases": "Виключені випадки — це номери випадків через кому, наприклад 12, 14.",
+  "features.agentEvaluation.suites.tooManyCases": "Набір виключає не більше {{max}} випадків.",
+  "features.agentEvaluation.suites.overridesExplainer": "Лише для прогонів із цими лімітами: вага й ціль, що замінюють значення бібліотеки, та випадки, які прогін пропускає. Бібліотека й набір даних зберігають свої. Завершений прогін зберігає те, з чим він виконувався.",
+  "features.agentEvaluation.suites.weightLabel": "Вага",
+  "features.agentEvaluation.suites.operatorLabel": "Ціль",
+  "features.agentEvaluation.suites.libraryTarget": "Бібліотека",
+  "features.agentEvaluation.suites.targetLabel": "Ціль (число)",
+  "features.agentEvaluation.suites.excludedLabel": "Виключені випадки (номери випадків)",
+  "features.agentEvaluation.suites.excludedHelp": "Наприклад, 12, 14. Виключений тут випадок залишається у своєму наборі даних і в усіх інших прогонах.",
+  "features.agentEvaluation.insights.scoringDiffers": "Два прогони використали різні ваги, цілі або виміри, тому їхні загальні оцінки не порівнюються. Оцінка кожного виміру порівнюється."
 }

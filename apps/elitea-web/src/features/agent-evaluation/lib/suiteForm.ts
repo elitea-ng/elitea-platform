@@ -10,6 +10,14 @@
 import type { EvalSuite, EvalSuiteWriteRequest } from '@/shared/api/generated/model';
 import { t } from '@/shared/i18n';
 
+import {
+  excludedToForm,
+  overridesError,
+  overridesToForm,
+  overridesToInput,
+  type OverridesForm,
+} from './suiteOverrides';
+
 /** The server's own bounds (evaluation.MaxTokenLimit and MaxCostLimit). */
 const MAX_TOKEN_LIMIT = 2_000_000_000;
 const MAX_COST_LIMIT = 1_000_000;
@@ -40,6 +48,10 @@ export interface SuiteForm {
   tokenLimitPerRun: string;
   costLimitPerRun: string;
   onRunLimit: RunLimitAction;
+  /** Weight and target a dimension takes in runs of this suite only (issue 4140). */
+  overrides: OverridesForm;
+  /** Case numbers this suite leaves out (issue 4148), as typed. */
+  excludedCases: string;
 }
 
 export const EMPTY_SUITE_FORM: SuiteForm = {
@@ -53,6 +65,8 @@ export const EMPTY_SUITE_FORM: SuiteForm = {
   tokenLimitPerRun: '',
   costLimitPerRun: '',
   onRunLimit: 'stop',
+  overrides: {},
+  excludedCases: '',
 };
 
 function shown(value: number | null | undefined): string {
@@ -71,6 +85,8 @@ export function suiteToForm(suite: EvalSuite): SuiteForm {
     tokenLimitPerRun: shown(suite.token_limit_per_run),
     costLimitPerRun: shown(suite.cost_limit_per_run),
     onRunLimit: suite.on_run_limit === 'report' ? 'report' : 'stop',
+    overrides: overridesToForm(suite),
+    excludedCases: excludedToForm(suite),
   };
 }
 
@@ -132,7 +148,7 @@ export function suiteFormError(form: SuiteForm): string | undefined {
       'A cost limit is an amount in USD of at least 0.0001, or empty for no limit.',
     );
   }
-  return runtimeFormError(form);
+  return overridesError(form.overrides, form.excludedCases) ?? runtimeFormError(form);
 }
 
 /** The request body. Only call it when `suiteFormError` is `undefined`. */
@@ -163,5 +179,6 @@ export function suiteFormToInput(form: SuiteForm): EvalSuiteWriteRequest {
     token_limit_per_run: tokens(form.tokenLimitPerRun),
     cost_limit_per_run: cost(form.costLimitPerRun),
     on_run_limit: form.onRunLimit,
+    ...overridesToInput(form.overrides, form.excludedCases),
   };
 }

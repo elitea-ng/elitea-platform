@@ -5382,5 +5382,18 @@
   "features.agentEvaluation.path.requiredLabel": "Wymagane wywołania, jedno w wierszu (narzędzie, potem opcjonalnie argumenty w JSON)",
   "features.agentEvaluation.path.save": "Zapisz oczekiwaną ścieżkę",
   "features.agentEvaluation.path.title": "Oczekiwana ścieżka narzędzi (opcjonalnie)",
-  "features.agentEvaluation.tags.enginePathTooltip": "Ten wymiar jest oceniany przez własny kod platformy na krokach przebiegu agenta, nie przez model."
+  "features.agentEvaluation.tags.enginePathTooltip": "Ten wymiar jest oceniany przez własny kod platformy na krokach przebiegu agenta, nie przez model.",
+  "features.agentEvaluation.suites.badWeight": "Waga jest większa niż 0 i wynosi najwyżej {{max}}, albo pozostaje pusta, aby zachować wagę z biblioteki.",
+  "features.agentEvaluation.suites.badTarget": "Podaj zarówno porównanie, jak i cel, albo żadne z nich.",
+  "features.agentEvaluation.suites.badTargetNumber": "Cel jest liczbą.",
+  "features.agentEvaluation.suites.badCases": "Pominięte przypadki to numery przypadków oddzielone przecinkami, na przykład 12, 14.",
+  "features.agentEvaluation.suites.tooManyCases": "Zestaw pomija najwyżej {{max}} przypadków.",
+  "features.agentEvaluation.suites.overridesExplainer": "Tylko dla przebiegów tych limitów: waga i cel zastępujące wartości z biblioteki oraz przypadki pomijane w przebiegu. Biblioteka i zbiór danych zachowują swoje. Zakończony przebieg zachowuje to, z czym działał.",
+  "features.agentEvaluation.suites.weightLabel": "Waga",
+  "features.agentEvaluation.suites.operatorLabel": "Cel jest",
+  "features.agentEvaluation.suites.libraryTarget": "Biblioteka",
+  "features.agentEvaluation.suites.targetLabel": "Cel",
+  "features.agentEvaluation.suites.excludedLabel": "Pominięte przypadki (numery przypadków)",
+  "features.agentEvaluation.suites.excludedHelp": "Na przykład 12, 14. Przypadek pominięty tutaj pozostaje w swoim zbiorze danych i w każdym innym przebiegu.",
+  "features.agentEvaluation.insights.scoringDiffers": "Oba przebiegi użyły różnych wag, celów lub wymiarów, więc ich wyniki ogólne nie są porównywane. Wynik każdego wymiaru jest."
 }

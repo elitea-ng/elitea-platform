@@ -5382,5 +5382,18 @@
   "features.agentEvaluation.path.requiredLabel": "必要呼叫，每行一個（工具名稱，後面可選 JSON 引數）",
   "features.agentEvaluation.path.save": "儲存預期路徑",
   "features.agentEvaluation.path.title": "預期工具路徑（選填）",
-  "features.agentEvaluation.tags.enginePathTooltip": "此維度由平台自身程式碼依據代理程式執行的步驟判定，而非由模型判定。"
+  "features.agentEvaluation.tags.enginePathTooltip": "此維度由平台自身程式碼依據代理程式執行的步驟判定，而非由模型判定。",
+  "features.agentEvaluation.suites.badWeight": "權重須大於 0 且不超過 {{max}}；留空則沿用資料庫中的權重。",
+  "features.agentEvaluation.suites.badTarget": "同時填寫比較方式與目標，或兩者都不填。",
+  "features.agentEvaluation.suites.badTargetNumber": "目標須是數字。",
+  "features.agentEvaluation.suites.badCases": "排除的案例是以逗號分隔的案例編號，例如 12, 14。",
+  "features.agentEvaluation.suites.tooManyCases": "一個套件最多排除 {{max}} 個案例。",
+  "features.agentEvaluation.suites.overridesExplainer": "僅適用於以這些限制開始的執行：取代資料庫數值的權重與目標，以及執行中排除的案例。資料庫與資料集保持原值，已完成的執行保留其執行時的內容。",
+  "features.agentEvaluation.suites.weightLabel": "權重",
+  "features.agentEvaluation.suites.operatorLabel": "目標為",
+  "features.agentEvaluation.suites.libraryTarget": "資料庫",
+  "features.agentEvaluation.suites.targetLabel": "目標",
+  "features.agentEvaluation.suites.excludedLabel": "排除的案例（案例編號）",
+  "features.agentEvaluation.suites.excludedHelp": "例如 12, 14。在此排除的案例仍留在其資料集與其他所有執行中。",
+  "features.agentEvaluation.insights.scoringDiffers": "兩次執行使用了不同的權重、目標或維度，因此不比較其總分。每個維度的分數仍會比較。"
 }

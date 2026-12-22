@@ -5382,5 +5382,18 @@
   "features.agentEvaluation.path.requiredLabel": "Appels requis, un par ligne (outil, puis arguments facultatifs en JSON)",
   "features.agentEvaluation.path.save": "Enregistrer le chemin attendu",
   "features.agentEvaluation.path.title": "Chemin d’outils attendu (facultatif)",
-  "features.agentEvaluation.tags.enginePathTooltip": "Cette dimension est jugée par le code même de la plateforme sur les étapes de l’exécution de l’agent, pas par un modèle."
+  "features.agentEvaluation.tags.enginePathTooltip": "Cette dimension est jugée par le code même de la plateforme sur les étapes de l’exécution de l’agent, pas par un modèle.",
+  "features.agentEvaluation.suites.badWeight": "Un poids est supérieur à 0 et au plus {{max}}, ou vide pour garder le poids de la bibliothèque.",
+  "features.agentEvaluation.suites.badTarget": "Indiquez à la fois une comparaison et un objectif, ou aucun des deux.",
+  "features.agentEvaluation.suites.badTargetNumber": "Un objectif est un nombre.",
+  "features.agentEvaluation.suites.badCases": "Les cas exclus sont des numéros de cas séparés par des virgules, par exemple 12, 14.",
+  "features.agentEvaluation.suites.tooManyCases": "Une suite exclut au plus {{max}} cas.",
+  "features.agentEvaluation.suites.overridesExplainer": "Pour les exécutions de ces limites uniquement : un poids et un objectif qui remplacent les valeurs de la bibliothèque, et des cas que l’exécution écarte. La bibliothèque et le jeu de données gardent les leurs. Une exécution terminée garde ce avec quoi elle a tourné.",
+  "features.agentEvaluation.suites.weightLabel": "Poids",
+  "features.agentEvaluation.suites.operatorLabel": "L’objectif est",
+  "features.agentEvaluation.suites.libraryTarget": "Bibliothèque",
+  "features.agentEvaluation.suites.targetLabel": "Objectif",
+  "features.agentEvaluation.suites.excludedLabel": "Cas exclus (numéros de cas)",
+  "features.agentEvaluation.suites.excludedHelp": "Par exemple 12, 14. Un cas exclu ici reste dans son jeu de données et dans toutes les autres exécutions.",
+  "features.agentEvaluation.insights.scoringDiffers": "Les deux exécutions ont utilisé des poids, des objectifs ou des dimensions différents ; leurs scores globaux ne sont donc pas comparés. Le score de chaque dimension l’est."
 }

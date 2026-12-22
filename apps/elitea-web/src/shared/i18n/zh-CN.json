@@ -5382,5 +5382,18 @@
   "features.agentEvaluation.path.requiredLabel": "必需调用，每行一个（工具名，后面可选 JSON 参数）",
   "features.agentEvaluation.path.save": "保存预期路径",
   "features.agentEvaluation.path.title": "预期工具路径（可选）",
-  "features.agentEvaluation.tags.enginePathTooltip": "此维度由平台自身代码依据智能体运行的步骤判定，而不是由模型判定。"
+  "features.agentEvaluation.tags.enginePathTooltip": "此维度由平台自身代码依据智能体运行的步骤判定，而不是由模型判定。",
+  "features.agentEvaluation.suites.badWeight": "权重须大于 0 且不超过 {{max}}；留空则沿用库中的权重。",
+  "features.agentEvaluation.suites.badTarget": "同时填写比较方式和目标，或都不填。",
+  "features.agentEvaluation.suites.badTargetNumber": "目标须是数字。",
+  "features.agentEvaluation.suites.badCases": "排除的用例是以逗号分隔的用例编号，例如 12, 14。",
+  "features.agentEvaluation.suites.tooManyCases": "一个套件最多排除 {{max}} 个用例。",
+  "features.agentEvaluation.suites.overridesExplainer": "仅适用于使用这些限制开始的运行：替换库中数值的权重和目标，以及运行中排除的用例。库和数据集保持自己的值，已完成的运行保留其运行时的内容。",
+  "features.agentEvaluation.suites.weightLabel": "权重",
+  "features.agentEvaluation.suites.operatorLabel": "目标为",
+  "features.agentEvaluation.suites.libraryTarget": "库",
+  "features.agentEvaluation.suites.targetLabel": "目标",
+  "features.agentEvaluation.suites.excludedLabel": "排除的用例（用例编号）",
+  "features.agentEvaluation.suites.excludedHelp": "例如 12, 14。在此排除的用例仍留在其数据集和其他所有运行中。",
+  "features.agentEvaluation.insights.scoringDiffers": "两次运行使用了不同的权重、目标或维度，因此不比较它们的总分。每个维度的分数仍会比较。"
 }

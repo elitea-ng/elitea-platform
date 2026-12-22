@@ -5382,5 +5382,18 @@
   "features.agentEvaluation.path.requiredLabel": "Vereiste aanroepen, één per regel (tool, dan optioneel argumenten als JSON)",
   "features.agentEvaluation.path.save": "Verwacht pad opslaan",
   "features.agentEvaluation.path.title": "Verwacht toolpad (optioneel)",
-  "features.agentEvaluation.tags.enginePathTooltip": "Deze dimensie wordt beoordeeld door de eigen code van het platform op de stappen van de agentrun, niet door een model."
+  "features.agentEvaluation.tags.enginePathTooltip": "Deze dimensie wordt beoordeeld door de eigen code van het platform op de stappen van de agentrun, niet door een model.",
+  "features.agentEvaluation.suites.badWeight": "Een gewicht is groter dan 0 en hoogstens {{max}}, of leeg om het bibliotheekgewicht te behouden.",
+  "features.agentEvaluation.suites.badTarget": "Geef zowel een vergelijking als een doel op, of geen van beide.",
+  "features.agentEvaluation.suites.badTargetNumber": "Een doel is een getal.",
+  "features.agentEvaluation.suites.badCases": "Weggelaten gevallen zijn gevalnummers gescheiden door komma’s, bijvoorbeeld 12, 14.",
+  "features.agentEvaluation.suites.tooManyCases": "Een suite laat hoogstens {{max}} gevallen weg.",
+  "features.agentEvaluation.suites.overridesExplainer": "Alleen voor runs van deze limieten: een gewicht en een doel die de bibliotheekwaarden vervangen, en gevallen die de run overslaat. De bibliotheek en de dataset behouden hun eigen waarden. Een afgeronde run behoudt waarmee hij liep.",
+  "features.agentEvaluation.suites.weightLabel": "Gewicht",
+  "features.agentEvaluation.suites.operatorLabel": "Doel is",
+  "features.agentEvaluation.suites.libraryTarget": "Bibliotheek",
+  "features.agentEvaluation.suites.targetLabel": "Doel",
+  "features.agentEvaluation.suites.excludedLabel": "Weggelaten gevallen (gevalnummers)",
+  "features.agentEvaluation.suites.excludedHelp": "Bijvoorbeeld 12, 14. Een hier weggelaten geval blijft in zijn dataset en in elke andere run.",
+  "features.agentEvaluation.insights.scoringDiffers": "De twee runs gebruikten verschillende gewichten, doelen of dimensies, dus hun totaalscores worden niet vergeleken. De score van elke dimensie wel."
 }
