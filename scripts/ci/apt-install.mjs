@@ -98,6 +98,10 @@ export function installWithFailover({ run, fs: fsApi, log, arch }, packages) {
     log("::error::apt-install: no package named");
     return 2;
   }
+  if (typeof process.getuid === "function" && process.getuid() !== 0 && fsApi === fs) {
+    log("::error::apt-install: run as root (sudo -E env \"PATH=$PATH\" node scripts/ci/apt-install.mjs ...): it edits /etc/apt");
+    return 2;
+  }
   const files = sourceFiles(fsApi);
   const original = new Map(files.map((f) => [f, fsApi.readFileSync(f, "utf8")]));
   const joined = [...original.values()].join("\n");
@@ -135,6 +139,8 @@ export function installWithFailover({ run, fs: fsApi, log, arch }, packages) {
     }
     return 0;
   }
+  // Nothing worked: leave the sources as the job found them, not on the last mirror tried.
+  for (const [f, text] of original) if (fsApi.readFileSync(f, "utf8") !== text) fsApi.writeFileSync(f, text);
   log(`::error::apt-install: no mirror delivered the packages (last: ${last})`);
   return 1;
 }
