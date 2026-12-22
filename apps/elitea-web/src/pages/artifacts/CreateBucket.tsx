@@ -10,14 +10,8 @@ import type { SxProps, Theme } from '@mui/material/styles';
 
 import { useNavigate, useSearch } from '@tanstack/react-router';
 
-import type { Bucket } from '@/entities/bucket';
-import {
-  daysToRetention,
-  retentionMeasureLabel,
-  retentionToDays,
-  useArtifactBuckets,
-  useArtifactMutations,
-} from '@/features/artifacts';
+import { type Bucket, daysToRetention, retentionMeasureLabel, retentionToDays } from '@/entities/bucket';
+import { useArtifactBuckets, useArtifactMutations } from '@/features/artifacts';
 import { t } from '@/shared/i18n';
 import { RETENTION_MEASURES, type RetentionMeasure } from '@/shared/lib/date';
 import { usePageCrumbs } from '@/shared/ui/page-chrome';

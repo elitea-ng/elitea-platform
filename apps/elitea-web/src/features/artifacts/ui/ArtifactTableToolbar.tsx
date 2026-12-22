@@ -11,12 +11,12 @@ import Tooltip from '@mui/material/Tooltip';
 import Typography from '@mui/material/Typography';
 import type { SxProps, Theme } from '@mui/material/styles';
 
+import { retentionText } from '@/entities/bucket';
 import { t } from '@/shared/i18n';
 import { BaseBtn } from '@/shared/ui/BaseBtn';
 import { FileUploadIcon } from '@/shared/ui/icons/file-upload-icon';
 import { SimpleSearchBar } from '@/shared/ui/SimpleSearchBar';
 
-import { retentionText } from '../lib/retention';
 import type { ArtifactBreadcrumb } from '../model/types';
 
 interface ArtifactTableToolbarProps {
