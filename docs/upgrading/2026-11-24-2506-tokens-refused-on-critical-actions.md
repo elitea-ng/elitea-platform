@@ -68,6 +68,7 @@ does not match the registry.
 | `DELETE` | `/api/v2/admin/scim_group_bindings/administration/{id}` |  | refused | yes |
 | `PUT` | `/api/v2/admin/scim_group_bindings/administration/{id}` |  | refused | yes |
 | `PUT` | `/api/v2/admin/user_project_permissions/administration` |  | refused | yes |
+| `PUT` | `/api/v2/admin/web-providers/{provider}` |  | refused |  |
 | `DELETE` | `/api/v2/projects/project/{mode}/{projectID}` |  | refused |  |
 <!-- critical-actions:end -->
 

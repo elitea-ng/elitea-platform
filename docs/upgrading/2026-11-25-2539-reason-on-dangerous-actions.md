@@ -95,4 +95,6 @@ reason on every write of it.
 | `PUT /api/v2/admin/scim_group_bindings/administration/{id}` | whole route | critical |
 | `PUT /api/v2/admin/user_project_permissions/administration` | whole route | critical |
 | `PUT /api/v2/admin/user_suspend/{mode}/{userID}` | `suspend` | dangerous |
+| `DELETE /api/v2/admin/web-providers/{provider}` | whole route | dangerous |
+| `PUT /api/v2/admin/web-providers/{provider}` | whole route | critical |
 | `DELETE /api/v2/projects/project/{mode}/{projectID}` | whole route | critical |
