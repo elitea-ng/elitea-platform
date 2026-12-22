@@ -10096,5 +10096,6 @@
   "ai-configuration.card.scopeLocal": "Local",
   "ai-configuration.card.scopeShared": "Shared",
   "ai-configuration.card.statusNotUsable": "Not usable",
-  "ai-configuration.card.statusOk": "OK"
+  "ai-configuration.card.statusOk": "OK",
+  "features.toolkits.indexHistory.eventIndexed": "Indexed"
 }
