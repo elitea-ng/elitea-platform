@@ -206,6 +206,10 @@ jobs:
               echo "::error::no *.stories.ts(x) file under apps/elitea-web/${root}, so the Storybook suite would run none of them. Move the glob in .storybook/main.ts with the stories. Do not let the job pass."
               exit 1
             fi
+            grep -qF "../${root}/**/*.stories." .storybook/main.ts || {
+              echo "::error::the stories glob of .storybook/main.ts does not name ${root}, so the Storybook suite runs none of its ${stories} story file(s). Restore the glob, or change the list of roots here. Do not let the job pass."
+              exit 1
+            }
           done
           npm run test:storybook
 

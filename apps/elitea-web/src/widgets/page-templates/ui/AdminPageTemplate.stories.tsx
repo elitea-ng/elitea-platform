@@ -63,7 +63,7 @@ function UsersPager(): ReactNode {
       <Button size="small" disabled>
         Previous
       </Button>
-      <Typography variant="bodySmall" color="role.text">
+      <Typography variant="bodySmall" sx={{ color: 'role.text' }}>
         1–3 of 12
       </Typography>
       <Button size="small">Next</Button>

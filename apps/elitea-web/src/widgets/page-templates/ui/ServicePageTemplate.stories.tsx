@@ -64,6 +64,29 @@ const KINDS = {
 } satisfies Record<string, ServicePageTemplateProps>;
 
 type KindName = keyof typeof KINDS;
+
+/** What each kind shows in its zones, so a story fails when a zone is lost. */
+const SHOWN: Record<KindName, (canvasElement: HTMLElement) => Promise<void>> = {
+  notFound: async (canvasElement) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByText('404')).toBeInTheDocument();
+    await expect(canvas.getByRole('button', { name: 'Go to the home page' })).toBeInTheDocument();
+    await expect(canvas.getByRole('button', { name: 'Go back' })).toBeInTheDocument();
+  },
+  noAccess: async (canvasElement) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getAllByRole('listitem')).toHaveLength(2);
+    await expect(canvasElement.querySelector('svg[width="56"]')).toBeInTheDocument();
+  },
+  failed: async (canvasElement) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByRole('button', { name: 'Try again' })).toBeInTheDocument();
+  },
+  signIn: async (canvasElement) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.queryByRole('button')).toBeNull();
+  },
+};
 type VariantName = keyof typeof STORY_VARIANTS;
 
 const meta = {
@@ -84,6 +107,10 @@ function story(kind: KindName, variant: VariantName): Story {
       const canvas = within(canvasElement);
       await expect(canvas.getByRole('heading', { level: 1, name: props.title })).toBeInTheDocument();
       if (typeof props.message === 'string') await expect(canvas.getByText(props.message)).toBeInTheDocument();
+      await SHOWN[kind](canvasElement);
+      // The page names the product of the served pack, not of the theme.
+      const product = canvas.queryByText('Contoso Machina');
+      await expect(product !== null).toBe(variant === 'foreign');
       await expectVariant(canvasElement, STORY_VARIANTS[variant]);
     },
   };

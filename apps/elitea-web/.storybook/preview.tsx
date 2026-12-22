@@ -5,6 +5,7 @@ import type { Decorator, Preview } from '@storybook/react-vite';
 import type { EmotionCache } from '@emotion/cache';
 import { CacheProvider } from '@emotion/react';
 import CssBaseline from '@mui/material/CssBaseline';
+import GlobalStyles from '@mui/material/GlobalStyles';
 import { ThemeProvider } from '@mui/material/styles';
 
 // Relative import, not the `@/*` alias: tsgolint's type-aware pass only
@@ -13,8 +14,9 @@ import { ThemeProvider } from '@mui/material/styles';
 // under `.storybook/` — see oxlint no-unsafe-assignment/no-unsafe-call at
 // this file's `buildEliteaTheme` call site with the `@/` form). A relative
 // import avoids the discrepancy without touching the (F2-owned) lint config.
+import { MIRRORED_ICON_STYLES } from '../src/app/providers/mirroredIconStyles';
 import { createRtlStyleCache } from '../src/app/providers/rtlStyleCache';
-import { buildEliteaTheme } from '../src/shared/brand';
+import { BRAND_PACK_GLOBAL, buildEliteaTheme } from '../src/shared/brand';
 import { DEFAULT_STORY_VARIANT, storyVariant, type StoryVariant } from '../src/test/storyVariants';
 
 import { BRAND_PACKS } from './brand-packs';
@@ -43,6 +45,19 @@ import { BRAND_PACKS } from './brand-packs';
  */
 let rtlCache: EmotionCache | undefined;
 
+/**
+ * What the app has on the document before its first render: the direction
+ * (`app/applyStartLocale.ts`) and the served brand pack, where a page reads the
+ * product name (`resolveBrandPack()`). It is document-wide, so it holds because
+ * one story renders per document: there is no docs addon (`main.ts`).
+ */
+function serveDocument({ brand, dir }: StoryVariant): void {
+  document.documentElement.dir = dir;
+  const page = window as unknown as Record<string, unknown>;
+  if (brand === 'default') delete page[BRAND_PACK_GLOBAL];
+  else page[BRAND_PACK_GLOBAL] = BRAND_PACKS[brand];
+}
+
 function ThemeFrame({
   variant,
   children,
@@ -52,17 +67,21 @@ function ThemeFrame({
 }): ReactNode {
   const { scheme, brand, dir } = variant;
   const theme = useMemo(() => buildEliteaTheme(BRAND_PACKS[brand], undefined, dir), [brand, dir]);
-  // Before the first render, as `app/applyStartLocale.ts` sets it before the app mounts.
-  document.documentElement.dir = dir;
+  serveDocument(variant);
   const themed = (
     <ThemeProvider key={`${scheme}-${brand}-${dir}`} theme={theme} defaultMode={scheme} storageManager={null}>
-      <CssBaseline />
+      <CssBaseline enableColorScheme />
       {children}
     </ThemeProvider>
   );
   if (dir === 'ltr') return themed;
   rtlCache ??= createRtlStyleCache();
-  return <CacheProvider value={rtlCache}>{themed}</CacheProvider>;
+  return (
+    <CacheProvider value={rtlCache}>
+      <GlobalStyles styles={MIRRORED_ICON_STYLES} />
+      {themed}
+    </CacheProvider>
+  );
 }
 
 const withEliteaTheme: Decorator = (Story, context) => (

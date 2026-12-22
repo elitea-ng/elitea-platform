@@ -27,7 +27,7 @@ export interface AdminPageTemplateProps {
 const contentSx = { display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0, gap: 1 } as const;
 
 /**
- * An admin console page (ADR-0062 stage 3, template Ш5): `PageFrame` and
+ * An admin console page (ADR-0062 stage 3): `PageFrame` and
  * `PageHeader`, then the zones today's admin pages put under them, in their
  * order (`pages/admin/Users.tsx`, `Projects.tsx`): notices, tabs, the content
  * with its pager, the overlays. The page gives each zone its content, also

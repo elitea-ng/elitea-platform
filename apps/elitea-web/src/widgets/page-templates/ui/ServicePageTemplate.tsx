@@ -28,10 +28,10 @@ export interface ServicePageTemplateProps {
 const messageSx = (theme: Theme) => ({ color: theme.vars.palette.role.text, margin: 0 });
 
 /**
- * The service page (ADR-0062 stage 3, template Ш6): page not found, no
- * access, something failed, sign in. It is `StatusPage` with its message
- * paragraph, which today's six service pages each write by hand
- * (`routes/__404.tsx`, `pages/admin/AdminAccessDenied.tsx` and others).
+ * The service page (ADR-0062 stage 3): page not found, no access, something
+ * failed, sign in. It is `StatusPage` with its message paragraph, which three
+ * pages write by hand today (`routes/__404.tsx`, `AdminAccessDenied.tsx` and
+ * `AdminAccessUnavailable.tsx` in `pages/admin`).
  * No screen uses it yet: screens move in stage 5.
  */
 export function ServicePageTemplate({ message, details, ...page }: ServicePageTemplateProps): ReactNode {

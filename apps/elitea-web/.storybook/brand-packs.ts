@@ -39,5 +39,3 @@ export const BRAND_PACKS = {
     schemes: { light: {}, dark: {} },
   }),
 } as const;
-
-export type BrandPackName = keyof typeof BRAND_PACKS;
