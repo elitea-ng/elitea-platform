@@ -30137,9 +30137,10 @@ components:
           type: object
           additionalProperties: true
           x-elitea-passthrough: >-
-            NOTE(W4): argument names and the values the author requires, an
+            NOTE(W2): argument names and the values the author requires, an
             arbitrary JSON object the path check compares as a subset with the
-            masked arguments of a call (internal/api/v2/evaluation/path_check.go).
+            masked arguments of a call (internal/api/v2/evaluation/path_check.go:48,
+            ExpectedCall.Arguments).
           description: >
             Names and values the call must carry (a subset of its arguments). A
             value hidden by masking cannot match.
@@ -30826,7 +30827,7 @@ components:
         additionalProperties: false
       x-elitea-passthrough: >-
         NOTE(W2): keyed by library dimension id, an open set of string keys
-        (internal/api/v2/evaluation/suite_scoring.go, DimensionOverrides).
+        (internal/api/v2/evaluation/suite_scoring.go:40, DimensionOverrides).
 
     EvalSuiteList:
       type: object
