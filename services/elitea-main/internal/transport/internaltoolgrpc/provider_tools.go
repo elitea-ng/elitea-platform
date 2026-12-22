@@ -263,10 +263,7 @@ func (s *Server) readProviderToolkit(ctx context.Context, projectID int64, toolk
 // serveProvider is serve on the handler the RPC chose (providerHandler).
 func (s *Server) serveProvider(ctx context.Context, writer http.ResponseWriter, request *http.Request) error {
 	if aborted := platformcall.Serve(s.providerHandler(ctx), writer, request, s.logger); aborted {
-		if err := platformcall.ContextStatus(ctx); err != nil {
-			return err
-		}
-		return status.Error(codes.Unavailable, "the tool call broke")
+		return handlerBroke(ctx)
 	}
 	return platformcall.ContextStatus(ctx)
 }

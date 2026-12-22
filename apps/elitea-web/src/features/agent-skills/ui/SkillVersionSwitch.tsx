@@ -37,7 +37,8 @@ export function SkillVersionSwitch({ projectId, skill, onSwitch, disabled }: Ski
     staleTime: 0,
   });
   if (skill.version_name === undefined || skill.version_name === '') return null;
-  if (onSwitch === undefined) {
+  // An attachment with no version id cannot be put back after a failed switch, so it is not switchable.
+  if (onSwitch === undefined || skill.version_id === undefined) {
     return (
       <Typography
         variant="bodySmall"
@@ -80,7 +81,12 @@ export function SkillVersionSwitch({ projectId, skill, onSwitch, disabled }: Ski
             {version.name}
           </MenuItem>
         ))}
-        {versions.data === undefined && (
+        {versions.isError && (
+          <MenuItem onClick={() => void versions.refetch()}>
+            {t('features.agentSkills.versionsError', 'Versions could not be loaded. Try again.')}
+          </MenuItem>
+        )}
+        {versions.data === undefined && !versions.isError && (
           <MenuItem disabled>{t('features.agentSkills.versionsLoading', 'Loading versions...')}</MenuItem>
         )}
       </Menu>

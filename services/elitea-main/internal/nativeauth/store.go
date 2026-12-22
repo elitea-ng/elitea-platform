@@ -254,9 +254,37 @@ type Decision struct {
 	Code string
 }
 
-// Decide records the user's answer atomically. Zero rows (double submit,
-// expired request, already decided) is ErrNotPending.
+// Consent is the person's answer to a request.
+type Consent struct {
+	UserID int64
+	Allow  bool
+	// Scopes and DeviceName are what the person approved for an `mcp`
+	// request. They replace what the client asked for. An `app` request
+	// keeps its device name and has no scopes, so both stay empty for it.
+	Scopes     []string
+	DeviceName string
+}
+
+// Decide records the user's answer to an `app` request, or to an `mcp`
+// request as it was stored.
 func (s *Store) Decide(ctx context.Context, id int64, allow bool, userID int64) (Decision, error) {
+	return s.decide(ctx, id, Consent{UserID: userID, Allow: allow}, false)
+}
+
+// DecideResource records the user's answer to a request for a resource, with
+// the scopes and the session name the person chose.
+func (s *Store) DecideResource(ctx context.Context, id int64, consent Consent) (Decision, error) {
+	if consent.Allow && (len(consent.Scopes) == 0 || consent.DeviceName == "") {
+		return Decision{}, ErrInvalidTarget
+	}
+	return s.decide(ctx, id, consent, true)
+}
+
+// decide is atomic. Zero rows (double submit, expired request, already
+// decided, or a request of the other kind) is ErrNotPending.
+func (s *Store) decide(ctx context.Context, id int64, consent Consent, forResource bool) (Decision, error) {
+	allow := consent.Allow
+	replace := forResource && allow
 	now := s.clock()
 	status := "denied"
 	var codeHash, code *string
@@ -273,10 +301,14 @@ func (s *Store) Decide(ctx context.Context, id int64, allow bool, userID int64) 
 	var decision Decision
 	err := s.pool.QueryRow(ctx, `
 		UPDATE elitea_auth.native_authorizations
-		SET status = $2, user_id = $3, decided_at = $4, code_hash = $5, code_expires_at = $6
+		SET status = $2, user_id = $3, decided_at = $4, code_hash = $5, code_expires_at = $6,
+		    scopes = CASE WHEN $7::boolean THEN $8::text[] ELSE scopes END,
+		    device_name = CASE WHEN $7::boolean THEN $9::text ELSE device_name END
 		WHERE id = $1 AND status = 'pending' AND expires_at > $4
+		  AND (NOT $10::boolean OR resource IS NOT NULL)
 		RETURNING redirect_uri, state`,
-		id, status, userID, now, codeHash, codeExpires).Scan(&decision.RedirectURI, &decision.State)
+		id, status, consent.UserID, now, codeHash, codeExpires,
+		replace, scopesColumn(consent.Scopes), consent.DeviceName, forResource).Scan(&decision.RedirectURI, &decision.State)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Decision{}, ErrNotPending
 	}

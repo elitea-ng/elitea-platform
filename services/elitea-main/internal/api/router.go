@@ -2069,7 +2069,7 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 		permissionResolver = override
 	}
 
-	r.Use(exceptAdminMCP(cors.Handler(cors.Options{
+	r.Use(exceptAgentSignIn(cors.Handler(cors.Options{
 		AllowedOrigins:   []string{"*"},
 		AllowedMethods:   []string{"GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"},
 		AllowedHeaders:   []string{"*"},
@@ -2251,6 +2251,8 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 			// The same rule the API group's ClientVersion gate applies.
 			MinimumClientVersion: nativePolicy.MinimumFor,
 			FormApprovalRefused:  nativeFormApprovalRefused(cfg.Pool),
+			Consent:              adminMCPConsent(permissionResolver),
+			MetadataDocuments:    clientMetadataDocuments(),
 		})
 		r.Group(func(r chi.Router) {
 			r.Use(apimw.NoStore)

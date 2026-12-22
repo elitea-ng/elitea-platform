@@ -37,11 +37,6 @@
 //     transport it needs was retired from this service (#126/#194), so there is
 //     nothing to call. Validation here is the deterministic half only, and says
 //     so on the wire: `ai_validation_available: false`.
-//   - the icon checker's severity (`SkillIconChecker`, a CRITICAL for a
-//     missing icon). Skill icons exist (`meta.icon_meta`, bound by the
-//     upload_skill_icon routes in internal/api/v2/eliteacore/skill_icon.go), and
-//     a missing one is reported as a WARNING alongside the other validation
-//     results (validate.go). It never refuses a publish (#3359).
 //   - the unpublish notification (`notify_skill_author_unpublished`). It fires
 //     a legacy RPC event; the Go notifications surface has no skill event type.
 //   - `my_liked` / `trend_*` filters on the public listing, and the

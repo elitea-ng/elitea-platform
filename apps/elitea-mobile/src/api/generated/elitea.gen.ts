@@ -4,7 +4,7 @@
  * Types derived from services/elitea-main/api/openapi/v2.yaml (this repository), pruned to
  * contract/client-operations.json. scripts/check-generated-client.mjs fails when it is stale.
  *
- * client contract:    1.144
+ * client contract:    1.145
  * operations sha256:  761eda6c8726c8db0bf513d796168902a207af77c75763e760e1fda078ce689f
  */
 export interface paths {
@@ -244,7 +244,12 @@ export interface paths {
          *     `client_version` is used when the header is absent and it parses).
          *     Below the minimum for `client_id` the endpoint answers 426 BEFORE the
          *     code or refresh token is consumed, so the same credential works once
-         *     the app is updated. Every 200 carries the full `client_policy`.
+         *     the app is updated. Every 200 of an `app` client carries the full
+         *     `client_policy`.
+         *
+         *     A client of the kind `mcp` (ADR-0064) sends `resource` on both grants
+         *     and gets `scope` back. A refusal of the audience or of the person does
+         *     not consume the code or the refresh token.
          *     NOTE(W2): internal/api/nativeauth/token.go:47.
          */
         post: operations["exchangeNativeToken"];
@@ -5565,7 +5570,7 @@ export interface components {
             last_seen_at: string;
             /** @description ios, android, macos, windows, linux or other. */
             platform: string;
-            /** @description signed_out, user, admin, refresh_reuse, code_replay, user_deactivated, client_disabled, client_removed or expired. */
+            /** @description signed_out, user, admin, refresh_reuse, code_replay, user_deactivated, client_disabled, client_removed, expired or setting_off (the endpoint of an `mcp` session was turned off). */
             revoke_reason: string | null;
             /** Format: date-time */
             revoked_at: string | null;
@@ -5576,7 +5581,9 @@ export interface components {
         };
         /** @description RFC 6749 section 5.2 error of the native authorization endpoints. NOTE(W2): internal/api/nativeauth/token.go:271 (`writeOAuthError`). */
         NativeOAuthError: {
-            /** @description invalid_request, invalid_client, invalid_grant, unsupported_grant_type, temporarily_unavailable or not_found. */
+            /** @description The registered fault code of an invalid_target or access_denied refusal. Absent on the others. */
+            code?: string;
+            /** @description invalid_request, invalid_client, invalid_grant, unsupported_grant_type, invalid_target, access_denied, temporarily_unavailable or not_found. */
             error: string;
             error_description?: string;
         };
@@ -5602,12 +5609,14 @@ export interface components {
             redirect_uri?: string;
             /** @description The current refresh token (refresh_token grant). */
             refresh_token?: string;
+            /** @description RFC 8707. Required from a client of the kind `mcp`, on both grants: the exact audience the person approved. A client of the kind `app` must not send it. Either mistake is invalid_target. */
+            resource?: string;
         };
         /** @description A native token pair. Both tokens are opaque. NOTE(W2): internal/api/nativeauth/token.go:242 (`writeGrant`). */
         NativeTokenResponse: {
             /** @description Opaque bearer token, prefix elnat_. */
             access_token: string;
-            /** @description The full native client policy, with `min_client_version` resolved for this client. Present on every token response; absent only if the policy could not be read since this server started, in which case the client keeps the policy it last received. */
+            /** @description The full native client policy, with `min_client_version` resolved for this client. Present on every token response of an `app` client; absent only if the policy could not be read since this server started, in which case the client keeps the policy it last received. */
             client_policy?: components["schemas"]["NativeClientPolicy"];
             /** @description The device session (refresh-token family) id. */
             device_id: string;
@@ -5623,6 +5632,8 @@ export interface components {
              * @description Seconds of idle time before the device must sign in again.
              */
             refresh_token_expires_in: number;
+            /** @description The granted scopes, separated by spaces. Only for a client of the kind `mcp`, whose response has no client_policy. */
+            scope?: string;
             /** @description Always Bearer. */
             token_type: string;
         };
@@ -7357,7 +7368,7 @@ export interface operations {
                     "application/json": components["schemas"]["NativeTokenResponse"];
                 };
             };
-            /** @description invalid_request (including an X-Client-Version that does not parse), unsupported_grant_type or invalid_grant. */
+            /** @description invalid_request (including an X-Client-Version that does not parse), unsupported_grant_type, invalid_grant or invalid_target. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -7373,6 +7384,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["NativeOAuthError"] | components["schemas"]["DeviceRevokedError"];
+                };
+            };
+            /** @description access_denied: an `mcp` client may not act for this person now (an active elevation, or the reserved break-glass account). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NativeOAuthError"];
                 };
             };
             /** @description No native client is registered on this deployment. */
