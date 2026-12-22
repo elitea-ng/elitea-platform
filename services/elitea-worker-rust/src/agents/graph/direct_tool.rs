@@ -2317,14 +2317,21 @@ impl ToolContext for PipelineToolContext {
 /// The one argument a node without `input_mapping` maps.
 const DEFAULT_ARGUMENT: &str = "messages";
 
-/// Whether the tool's own schema names `parameter`; a tool without a schema
-/// cannot tell, so it counts as declared.
+/// Whether the tool's own schema takes `parameter`. A schema that is absent,
+/// composed (`$ref`, `allOf`, `anyOf`, `oneOf`) or open to other properties
+/// cannot tell that it does not, so it counts as declared.
 fn declares_parameter(tool: &dyn Tool, parameter: &str) -> bool {
     tool.parameters_schema().is_none_or(|schema| {
-        schema
-            .get("properties")
-            .and_then(Value::as_object)
-            .is_some_and(|properties| properties.contains_key(parameter))
+        ["$ref", "allOf", "anyOf", "oneOf"]
+            .iter()
+            .any(|keyword| schema.get(keyword).is_some())
+            || schema
+                .get("additionalProperties")
+                .is_some_and(|open| *open != Value::Bool(false))
+            || schema
+                .get("properties")
+                .and_then(Value::as_object)
+                .is_some_and(|properties| properties.contains_key(parameter))
     })
 }
 

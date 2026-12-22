@@ -1759,6 +1759,22 @@ async fn omitted_direct_tool_mapping_sends_messages_only_to_a_tool_that_declares
         (json!({"type": "object", "properties": {}}), json!({})),
         (json!({"type": "object"}), json!({})),
         (
+            json!({"type": "object", "additionalProperties": false}),
+            json!({}),
+        ),
+        (
+            json!({"type": "object", "additionalProperties": true}),
+            json!({"messages": ["hello"]}),
+        ),
+        (
+            json!({"$ref": "#/$defs/Input"}),
+            json!({"messages": ["hello"]}),
+        ),
+        (
+            json!({"allOf": [{"properties": {"messages": {"type": "array"}}}]}),
+            json!({"messages": ["hello"]}),
+        ),
+        (
             json!({"type": "object", "properties": {"messages": {"type": "array"}}}),
             json!({"messages": ["hello"]}),
         ),
