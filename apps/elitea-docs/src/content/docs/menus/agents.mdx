@@ -238,6 +238,8 @@ A run with missing evidence never reads **Passed**. Missing evidence is a result
 
 A dimension without a target is not met and not missed: it counts through the score only. A run in which no dimension has a target says **No dimension has a target**.
 
+The verdict is about the scores only. The comparison with the previous run judges time, tokens and cost, and the **Run limits** card judges the limits; neither changes the verdict. A run can read **Passed** and also **Slower than reference** or **Over budget**. A case that timed out has no score, so its run never reads **Passed**.
+
 The counts are **Cases**, **Met all targets**, **Missed** (cases with at least one missed target) and **Errors**. **Not scored** and **Without a target** appear when a case is in that group. Each case is in one group only, so the groups add up to **Cases**.
 
 ### Run analytics and export
