@@ -819,6 +819,11 @@ func startCloudTurnTx(
 		if current.State == workspacestore.StateCloudRunning && current.Epoch == epoch {
 			return workspacehandoff.ErrInProgress
 		}
+		// The transition writes the conversation, and the marks write the
+		// answer: the answer comes first, as for a delete and a final frame.
+		if err := lockCloudTurnAnswer(ctx, tx, thread.ProjectID, responseMessageID); err != nil {
+			return err
+		}
 		row, err := transition(ctx, tx, thread, []workspacestore.State{workspacestore.StateCloudIdle}, epoch,
 			workspacestore.StateCloudRunning, 0, `, running_execution_id = $7, running_response_message_id = $8::uuid`,
 			executionID, responseMessageID)
@@ -843,6 +848,27 @@ func startCloudTurnTx(
 		return nil
 	}()
 	return out, err
+}
+
+// lockCloudTurnAnswer locks the turn's answer. A deleted answer, or a schema
+// without chat tables, is left alone.
+func lockCloudTurnAnswer(ctx context.Context, tx pgx.Tx, projectID int64, responseMessageID string) error {
+	schema, err := tenantSchema(strconv.FormatInt(projectID, 10))
+	if err != nil {
+		return nil
+	}
+	var present bool
+	if err := tx.QueryRow(ctx, `SELECT to_regclass($1) IS NOT NULL`, schema+".chat_message_group").Scan(&present); err != nil {
+		return fmt.Errorf("workspace handoff: tenant schema: %w", err)
+	}
+	if !present {
+		return nil
+	}
+	if _, err := tx.Exec(ctx, fmt.Sprintf(`SELECT 1 FROM %s.chat_message_group WHERE uuid = $1::uuid FOR UPDATE`, schema),
+		responseMessageID); err != nil {
+		return fmt.Errorf("workspace handoff: lock the turn's answer: %w", err)
+	}
+	return nil
 }
 
 func (r *WorkspaceHandoffsRepository) FinishCloudTurn(
