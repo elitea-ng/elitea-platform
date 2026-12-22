@@ -330,7 +330,10 @@ export function makeDecide(deps: Deps, ctx: ExtensionContext, options: DecideOpt
       `Sign in on the run's card in the web app: ${link}`,
       "Pi does not see or store that sign-in.",
     ].join("\n");
-    const choice = await choose(ctx, title, [LATER, SIGNED_IN, SKIP], signal);
+    // The worker refuses a skip that does not name exactly the servers it declines (direct_hitl.rs validate_resolved).
+    const declined = [...new Set(pause.requests.map((r) => r.serverUrl))].filter((url): url is string => url !== null);
+    const named = pause.requests.every((r) => r.serverUrl !== null);
+    const choice = await choose(ctx, title, [LATER, SIGNED_IN, ...(named ? [SKIP] : [])], signal);
     if (choice === SIGNED_IN) {
       const now = await readAnswer(deps.client, ref, signal).catch(() => null);
       if (now?.state === "paused" && pauseKey(now.pause) === pauseKey(pause)) return waiting("The server has no sign-in for this run yet.");
@@ -341,7 +344,7 @@ export function makeDecide(deps: Deps, ctx: ExtensionContext, options: DecideOpt
     return resume(pause, ref, "agent.continue.authorization.v1", {
       ...(pause.threadId ? { thread_id: pause.threadId } : {}),
       // All three are required; Pi has no tokens to give.
-      mcp_tokens: {}, ignored_mcp_servers: [], user_declined_mcp_servers: [],
+      mcp_tokens: {}, ignored_mcp_servers: [], user_declined_mcp_servers: declined,
       ...(more.length === 0
         ? { hitl_resume: false, authorization_request_id: first.requestId, authorization_action: "skip" }
         : {

@@ -316,6 +316,15 @@ test("mcp sign-in: the server and the web link are shown; skip continues without
     assert.equal(body.authorization_request_id, "auth-1");
     assert.equal(body.authorization_action, "skip");
     assert.deepEqual(body.mcp_tokens, {});
+    // elitea-worker-rust direct_hitl.rs: the declined servers must be exactly the skipped ones.
+    assert.deepEqual(body.user_declined_mcp_servers, ["https://mcp.example.test/mcp"]);
+  });
+  const nameless = captured("python", "mcp_authorization_terminal");
+  delete (nameless.response_metadata as { authorization_requests: Array<Record<string, unknown>> }).authorization_requests[0].server_url;
+  await scene({ frames: [nameless] }, async (h) => {
+    h.answers.push(undefined);
+    await ask(h);
+    assert.ok(!h.dialogs[0].options?.some((o) => o.startsWith("Skip")), "a skip that the worker refuses is not offered");
   });
 });
 
