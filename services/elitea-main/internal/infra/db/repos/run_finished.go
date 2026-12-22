@@ -187,7 +187,7 @@ func NewRunFinishedRepository(pool *pgxpool.Pool) (*RunFinishedRepository, error
 // RecordSettledRun writes the row of a settled agent run that is not a link
 // of a chain (a chain's row comes with its end state). It writes nothing for
 // a run that a person started on a thread they did not hand off, and nothing
-// for a cancelled run. Idempotent: the row's uuid comes from the execution.
+// for a cancelled run, or one that a new turn stopped. Idempotent: the row's uuid comes from the execution.
 func (r *RunFinishedRepository) RecordSettledRun(
 	ctx context.Context, executionID string, outcome executionapp.SettlementOutcome,
 ) error {
@@ -215,6 +215,8 @@ func (r *RunFinishedRepository) RecordSettledRun(
 			state = runfinished.OutcomeFailed
 		} else if facts, err := readResponseFacts(ctx, tx, run.ProjectID, run.ResponseMessageID, executionID); err != nil {
 			return err
+		} else if facts.Cancelled {
+			return nil
 		} else if facts.IsError {
 			state = runfinished.OutcomeFailed
 		} else if facts.Paused {
@@ -321,6 +323,10 @@ type responseFacts struct {
 	StepLimitReached    bool
 	Paused              bool
 	IsError             bool
+	// Cancelled: a new turn closed what the run waited for
+	// (endSupersededPark). IsError is true too. A run that a Stop ended has
+	// no error on its answer and settles CANCELLED.
+	Cancelled bool
 }
 
 // readResponseFacts reads the terminal facts of the response that
@@ -349,6 +355,7 @@ SELECT COALESCE(meta -> 'output_limit_reached' = 'true'::jsonb, FALSE),
        COALESCE(meta -> 'step_limit_reached' = 'true'::jsonb, FALSE),
        COALESCE(%s, FALSE),
        COALESCE(meta -> 'is_error' = 'true'::jsonb, FALSE),
+       COALESCE(meta @> '{"is_error": true, "error_code": "CANCELLED"}'::jsonb, FALSE),
        EXISTS (
            SELECT 1 FROM elitea_runtime.execution_interrupt_wakes AS wake
            WHERE wake.wake_execution_id = response.task_id
@@ -356,7 +363,7 @@ SELECT COALESCE(meta -> 'output_limit_reached' = 'true'::jsonb, FALSE),
              AND wake.parked_execution_id = $2)
 FROM %s.chat_message_group AS response
 WHERE uuid = $1::uuid`, responsepause.SQL(responsepause.Unqualified), schema), messageID, executionID).Scan(
-		&facts.OutputLimitReached, &facts.OutputLimitSequence, &facts.StepLimitReached, &facts.Paused, &facts.IsError,
+		&facts.OutputLimitReached, &facts.OutputLimitSequence, &facts.StepLimitReached, &facts.Paused, &facts.IsError, &facts.Cancelled,
 		&takenByWake)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return responseFacts{}, nil

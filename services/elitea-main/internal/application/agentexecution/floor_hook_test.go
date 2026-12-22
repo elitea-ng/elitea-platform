@@ -125,15 +125,18 @@ func TestFloorHookSkipsTheRestOnFailurePauseOrCancel(t *testing.T) {
 	cases := []struct {
 		outcome executionapp.SettlementOutcome
 		paused  bool
+		stopped bool
 		want    string
 	}{
-		{executionapp.SettlementFailed, false, FloorSkipFailed},
-		{executionapp.SettlementCancelled, false, FloorSkipCancelled},
-		{executionapp.SettlementSucceeded, true, FloorSkipPaused},
+		{executionapp.SettlementFailed, false, false, FloorSkipFailed},
+		{executionapp.SettlementCancelled, false, false, FloorSkipCancelled},
+		{executionapp.SettlementSucceeded, true, false, FloorSkipPaused},
+		{executionapp.SettlementSucceeded, false, true, FloorSkipCancelled},
 	}
 	for _, tc := range cases {
 		store := &floorSettleStoreStub{found: true, view: settleView(&QueuedFloorTurn{TurnQuestionID: "q", ToParticipantID: 22})}
 		store.view.Paused = tc.paused
+		store.view.IsError, store.view.Cancelled = tc.stopped, tc.stopped
 		starter := &floorStarterStub{}
 		if err := newFloorHook(t, store, starter, nil).Settle(context.Background(), "x", tc.outcome); err != nil {
 			t.Fatal(err)

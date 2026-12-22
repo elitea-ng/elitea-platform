@@ -742,7 +742,22 @@ WHERE execution_id = $1 AND NOT idle_compaction`, executionID); err != nil {
 // (desired_state CANCELLED, as a Stop does) and its row ends CANCELLED. Only
 // the same participant's turn reaches here: a peer agent's or a person's
 // message never touches the row.
+//
+// The job is locked before the row, as a frame of the idle run does. The
+// conversation lock keeps a QUEUED check from being admitted in between. No
+// writer that holds this job waits for the conversation: the frames of an idle
+// run write its row only, and a delete or a Stop finds jobs by the task_id of
+// an answer, which an idle run never is.
 func cancelParticipantIdleCompactions(ctx context.Context, tx sqlExecutor, projectID int64, conversationUUID string, participantID int64) error {
+	if _, err := tx.Exec(ctx, `
+SELECT 1 FROM elitea_runtime.execution_jobs
+WHERE execution_id IN (
+    SELECT idle_execution_id FROM elitea_runtime.agent_idle_compactions
+    WHERE project_id = $1 AND conversation_uuid = $2::uuid AND participant_id = $3 AND state = 'ADMITTED')
+ORDER BY execution_id
+FOR NO KEY UPDATE`, projectID, conversationUUID, participantID); err != nil {
+		return fmt.Errorf("lock the agent's idle compaction run: %w", err)
+	}
 	if _, err := tx.Exec(ctx, `
 WITH ended AS (
   UPDATE elitea_runtime.agent_idle_compactions

@@ -30,11 +30,10 @@ const (
 	PermissionDatasetDelete = "models.applications.evaluation.dataset.delete"
 )
 
-// Case source vocabulary. Only `manual` has a writer in this slice: `import`
-// belongs to DatasetImportDialog and `conversation` to
-// PromoteConversationsDialog, both of which are out of scope. The values are
-// accepted on read so that a row written by a later slice renders, and refused
-// on write so nothing can claim a provenance it does not have.
+// Case source vocabulary. The server sets the source, by the route that stored
+// the case: `manual` for a typed case, `import` for a file (case_import.go) and
+// `conversation` for a chat turn or a run (case_sources.go). No body carries
+// it, so nothing can claim a provenance it does not have.
 const (
 	CaseSourceManual       = "manual"
 	CaseSourceImport       = "import"
@@ -242,6 +241,12 @@ func (input CaseWriteInput) Validate() error {
 	if input.Input == "" {
 		return apierr.BadRequest("a case needs an input: this is what the agent is asked")
 	}
+	// PostgreSQL text cannot hold a NUL character; without this check the write
+	// fails there, as a 500 for a caller error.
+	if strings.ContainsRune(input.Input, 0) ||
+		(input.ExpectedOutput != nil && strings.ContainsRune(*input.ExpectedOutput, 0)) {
+		return apierr.BadRequest("input and expected_output must not contain a NUL character")
+	}
 	if len(input.Input) > MaxCaseInputBytes {
 		return apierr.BadRequest(fmt.Sprintf("input must be at most %d bytes", MaxCaseInputBytes))
 	}
@@ -325,4 +330,6 @@ type DatasetRepository interface {
 	// edit made since that copy was read.
 	SetCaseExcluded(ctx context.Context, projectID, datasetID, caseID string, excluded bool) (DatasetCase, error)
 	DeleteCase(ctx context.Context, projectID, datasetID, caseID string) error
+
+	CaseSourceRepository
 }
