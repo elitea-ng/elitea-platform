@@ -52,6 +52,8 @@ import type {
   CanvasPresence,
   ChatExecutionStarted,
   ChatMessagePosted,
+  ChatTemplate,
+  ChatTemplateList,
   ClearMemories200,
   ConversationAttachmentChunkReceived,
   ConversationAttachmentUploaded,
@@ -4173,6 +4175,91 @@ export const getGetMessageContextViewResponseMock = (
   ...overrideResponse,
 });
 
+export const getListChatTemplatesResponseMock = (
+  overrideResponse: Partial<Extract<ChatTemplateList, object>> = {},
+): ChatTemplateList => ({
+  items: Array.from(
+    { length: faker.number.int({ min: 1, max: 10 }) },
+    (_, i) => i + 1,
+  ).map(() => ({
+    id: faker.number.int(),
+    name: faker.string.alpha({ length: { min: 10, max: 128 } }),
+    is_default: faker.datatype.boolean(),
+    participants: Array.from(
+      { length: faker.number.int({ min: 1, max: 10 }) },
+      (_, i) => i + 1,
+    ).map(() => ({
+      kind: faker.helpers.arrayElement([
+        "agent",
+        "pipeline",
+        "toolkit",
+        "mcp",
+        "skill",
+      ] as const),
+      id: faker.number.int({ min: 1 }),
+      project_id: faker.number.int({ min: 1 }),
+      name: faker.string.alpha({ length: { min: 10, max: 20 } }),
+    })),
+    created_at: faker.date.past().toISOString().slice(0, 19) + "Z",
+    updated_at: faker.date.past().toISOString().slice(0, 19) + "Z",
+  })),
+  total: faker.number.int(),
+  limit: faker.number.int(),
+  ...overrideResponse,
+});
+
+export const getCreateChatTemplateResponseMock = (
+  overrideResponse: Partial<Extract<ChatTemplate, object>> = {},
+): ChatTemplate => ({
+  id: faker.number.int(),
+  name: faker.string.alpha({ length: { min: 10, max: 128 } }),
+  is_default: faker.datatype.boolean(),
+  participants: Array.from(
+    { length: faker.number.int({ min: 1, max: 10 }) },
+    (_, i) => i + 1,
+  ).map(() => ({
+    kind: faker.helpers.arrayElement([
+      "agent",
+      "pipeline",
+      "toolkit",
+      "mcp",
+      "skill",
+    ] as const),
+    id: faker.number.int({ min: 1 }),
+    project_id: faker.number.int({ min: 1 }),
+    name: faker.string.alpha({ length: { min: 10, max: 20 } }),
+  })),
+  created_at: faker.date.past().toISOString().slice(0, 19) + "Z",
+  updated_at: faker.date.past().toISOString().slice(0, 19) + "Z",
+  ...overrideResponse,
+});
+
+export const getUpdateChatTemplateResponseMock = (
+  overrideResponse: Partial<Extract<ChatTemplate, object>> = {},
+): ChatTemplate => ({
+  id: faker.number.int(),
+  name: faker.string.alpha({ length: { min: 10, max: 128 } }),
+  is_default: faker.datatype.boolean(),
+  participants: Array.from(
+    { length: faker.number.int({ min: 1, max: 10 }) },
+    (_, i) => i + 1,
+  ).map(() => ({
+    kind: faker.helpers.arrayElement([
+      "agent",
+      "pipeline",
+      "toolkit",
+      "mcp",
+      "skill",
+    ] as const),
+    id: faker.number.int({ min: 1 }),
+    project_id: faker.number.int({ min: 1 }),
+    name: faker.string.alpha({ length: { min: 10, max: 20 } }),
+  })),
+  created_at: faker.date.past().toISOString().slice(0, 19) + "Z",
+  updated_at: faker.date.past().toISOString().slice(0, 19) + "Z",
+  ...overrideResponse,
+});
+
 export const getGetSupportAssistantConfigMockHandler = (
   overrideResponse?:
     | SupportAssistantConfig
@@ -6521,6 +6608,106 @@ export const getGetMessageContextViewMockHandler = (
     options,
   );
 };
+
+export const getListChatTemplatesMockHandler = (
+  overrideResponse?:
+    | ChatTemplateList
+    | ((
+        info: Parameters<Parameters<typeof http.get>[1]>[0],
+      ) => Promise<ChatTemplateList> | ChatTemplateList),
+  options?: RequestHandlerOptions,
+) => {
+  return http.get(
+    "*/elitea_core/chat_templates/prompt_lib/:projectId/templates",
+    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+      await delay(0);
+
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === "function"
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getListChatTemplatesResponseMock(),
+        { status: 200 },
+      );
+    },
+    options,
+  );
+};
+
+export const getCreateChatTemplateMockHandler = (
+  overrideResponse?:
+    | ChatTemplate
+    | ((
+        info: Parameters<Parameters<typeof http.post>[1]>[0],
+      ) => Promise<ChatTemplate> | ChatTemplate),
+  options?: RequestHandlerOptions,
+) => {
+  return http.post(
+    "*/elitea_core/chat_templates/prompt_lib/:projectId/templates",
+    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+      await delay(0);
+
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === "function"
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getCreateChatTemplateResponseMock(),
+        { status: 201 },
+      );
+    },
+    options,
+  );
+};
+
+export const getUpdateChatTemplateMockHandler = (
+  overrideResponse?:
+    | ChatTemplate
+    | ((
+        info: Parameters<Parameters<typeof http.put>[1]>[0],
+      ) => Promise<ChatTemplate> | ChatTemplate),
+  options?: RequestHandlerOptions,
+) => {
+  return http.put(
+    "*/elitea_core/chat_templates/prompt_lib/:projectId/templates/:templateId",
+    async (info: Parameters<Parameters<typeof http.put>[1]>[0]) => {
+      await delay(0);
+
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === "function"
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getUpdateChatTemplateResponseMock(),
+        { status: 200 },
+      );
+    },
+    options,
+  );
+};
+
+export const getDeleteChatTemplateMockHandler = (
+  overrideResponse?:
+    | void
+    | ((
+        info: Parameters<Parameters<typeof http.delete>[1]>[0],
+      ) => Promise<void> | void),
+  options?: RequestHandlerOptions,
+) => {
+  return http.delete(
+    "*/elitea_core/chat_templates/prompt_lib/:projectId/templates/:templateId",
+    async (info: Parameters<Parameters<typeof http.delete>[1]>[0]) => {
+      await delay(0);
+      if (typeof overrideResponse === "function") {
+        await overrideResponse(info);
+      }
+
+      return new HttpResponse(null, { status: 204 });
+    },
+    options,
+  );
+};
 export const getChatMock = () => [
   getGetSupportAssistantConfigMockHandler(),
   getListSupportConversationsMockHandler(),
@@ -6612,4 +6799,8 @@ export const getChatMock = () => [
   getSetMessageFeedbackMockHandler(),
   getDeleteMessageFeedbackMockHandler(),
   getGetMessageContextViewMockHandler(),
+  getListChatTemplatesMockHandler(),
+  getCreateChatTemplateMockHandler(),
+  getUpdateChatTemplateMockHandler(),
+  getDeleteChatTemplateMockHandler(),
 ];

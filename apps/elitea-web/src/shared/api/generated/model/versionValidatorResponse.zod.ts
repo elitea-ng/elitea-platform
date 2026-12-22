@@ -41,13 +41,22 @@
  * OpenAPI spec version: 2.0.0
  */
 import * as zod from "zod";
+import { VersionDefinitionError } from "./versionDefinitionError.zod";
 import { VersionToolkitError } from "./versionToolkitError.zod";
 
 export const VersionValidatorResponse = zod
   .object({
     valid: zod
       .boolean()
-      .describe("The version exists and belongs to the application."),
+      .describe(
+        "The version exists and belongs to the application and, for a pipeline, its definition raises no `definition_errors` (client contract 1.150, issue 4245). A pipeline the Worker refuses at the start of a run is not valid.\n",
+      ),
+    definition_errors: zod
+      .array(VersionDefinitionError)
+      .optional()
+      .describe(
+        "Client contract 1.150 (issue 4245). What the Worker's definition checks refuse in a pipeline version, as at most one entry (the first they meet), in the words the run's start uses. Empty for an agent, for a pipeline that passes and when the version does not exist. The checks main knows are the same ones a run applies at its start; a refusal only the Worker knows (a toolkit argument the tool does not have, a Code node whose code does not parse, a direct tool node whose toolkit is not attached) is not reported here and is named when the run starts. Absent from an older server.\n",
+      ),
     toolkit_errors: zod
       .array(VersionToolkitError)
       .describe(

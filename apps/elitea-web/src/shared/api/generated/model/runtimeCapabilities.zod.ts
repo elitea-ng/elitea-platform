@@ -65,6 +65,12 @@ export const RuntimeCapabilities = zod
       .describe(
         "The languages the deployment's code sandbox serves, the ones the agents' Code sandbox tool (internal tool pyodide) offers: any of python, javascript, typescript and rust. Empty when the deployment has no code sandbox, in which case internal_tools.pyodide is false.\n",
       ),
+    allow_project_own_llms: zod
+      .boolean()
+      .optional()
+      .describe(
+        'Client contract 1.150 (issues 4234, 4235). The deployment\'s project-own-LLM policy (ELITEA_ALLOW_PROJECT_OWN_LLMS): false when a project other than the public one may not define its own models, so a model added there is not offered and its card reads "Not usable". The public project is always exempt. Absent when the deployment states no policy (Configurations is off); a client then keeps offering "Add model".\n',
+      ),
   })
   .describe(
     "NOTE(W2): internal/api/v2/toolkits/capabilities_handler.go (RuntimeCapabilities). Restates, in one deployment-wide read, what the worker-capability projection already decides per toolkit type (ToolkitTypeSchemas' metadata.hidden) and adds the internal chat tools that projection does not cover at all.\n",

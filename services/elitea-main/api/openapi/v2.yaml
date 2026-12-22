@@ -5,7 +5,7 @@ info:
   # The client contract (ADR-0025 decision 6): the major/minor version of the
   # `client`-tagged subset. internal/api/clientcontract pins it to the lock
   # file of the same major and to what discovery serves.
-  x-elitea-client-contract: "1.147"
+  x-elitea-client-contract: "1.150"
   description: |
     External REST API for the Elitea Platform (elitea-main Go service).
     Wire-compatible with the Elitea Python SDK and with the clients built for
@@ -9899,6 +9899,101 @@ components:
           minItems: 1
           maxItems: 16
           items: { $ref: '#/components/schemas/AgentTeamMember' }
+
+    ChatTemplateParticipant:
+      type: object
+      required: [kind, id, project_id, name]
+      properties:
+        kind:
+          type: string
+          enum: [agent, pipeline, toolkit, mcp, skill]
+        id: { type: integer, format: int64, minimum: 1 }
+        project_id:
+          type: integer
+          format: int64
+          minimum: 1
+          description: "The project that owns it: the template's own, or the public project for an agent or a pipeline."
+        name:
+          type: string
+          description: Its name now. Names are read, never stored, so a rename shows at once.
+
+    ChatTemplate:
+      type: object
+      required: [id, name, is_default, participants, created_at, updated_at]
+      properties:
+        id: { type: integer, format: int64 }
+        name: { type: string, maxLength: 128 }
+        is_default:
+          type: boolean
+          description: A new chat starts with the default template's participants. At most one template is the default.
+        participants:
+          type: array
+          description: In order. A participant that was deleted is not listed.
+          items: { $ref: '#/components/schemas/ChatTemplateParticipant' }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+
+    ChatTemplateList:
+      type: object
+      required: [items, total, limit]
+      properties:
+        items:
+          type: array
+          description: By slot, the order the templates were saved in.
+          items: { $ref: '#/components/schemas/ChatTemplate' }
+        total: { type: integer }
+        limit:
+          type: integer
+          description: How many templates a project keeps (5).
+
+    ChatTemplateRefusal:
+      type: object
+      required: [error, code]
+      properties:
+        error: { type: string }
+        code:
+          type: string
+          enum:
+            - chat_template_limit
+            - chat_template_name_taken
+            - chat_template_conflict
+            - chat_template_invalid
+            - chat_template_participant_unavailable
+        position:
+          type: integer
+          description: For `chat_template_participant_unavailable`, the 1-based position of the participant.
+
+    ChatTemplateWrite:
+      type: object
+      description: >
+        The body of createChatTemplate and updateChatTemplate (a full-record
+        replace). Unknown fields are refused (400); a participant may carry the
+        `name` the read gave, which is ignored.
+      required: [name, participants]
+      additionalProperties: false
+      properties:
+        name: { type: string, minLength: 1, maxLength: 128 }
+        is_default:
+          type: boolean
+          description: Makes this the project's default; the previous default stops being one.
+        participants:
+          type: array
+          maxItems: 20
+          items:
+            type: object
+            required: [kind, id]
+            additionalProperties: false
+            properties:
+              kind:
+                type: string
+                enum: [agent, pipeline, toolkit, mcp, skill]
+              id: { type: integer, format: int64, minimum: 1 }
+              project_id:
+                type: integer
+                format: int64
+                minimum: 1
+                description: The template's own project when absent.
+              name: { type: string, description: Ignored }
 
     AgentTeamFromConversation:
       type: object
@@ -21563,7 +21658,24 @@ components:
       properties:
         valid:
           type: boolean
-          description: The version exists and belongs to the application.
+          description: >
+            The version exists and belongs to the application and, for a
+            pipeline, its definition raises no `definition_errors` (client
+            contract 1.150, issue 4245). A pipeline the Worker refuses at the
+            start of a run is not valid.
+        definition_errors:
+          type: array
+          description: >
+            Client contract 1.150 (issue 4245). What the Worker's definition
+            checks refuse in a pipeline version, as at most one entry (the first
+            they meet), in the words the run's start uses. Empty for an agent,
+            for a pipeline that passes and when the version does not exist. The
+            checks main knows are the same ones a run applies at its start; a
+            refusal only the Worker knows (a toolkit argument the tool does not
+            have, a Code node whose code does not parse, a direct tool node whose
+            toolkit is not attached) is not reported here and is named when the
+            run starts. Absent from an older server.
+          items: { $ref: '#/components/schemas/VersionDefinitionError' }
         toolkit_errors:
           type: array
           description: >
@@ -21578,6 +21690,34 @@ components:
       example:
         valid: true
         toolkit_errors: []
+        definition_errors: []
+
+    VersionDefinitionError:
+      type: object
+      required: [code, message]
+      properties:
+        code:
+          type: string
+          description: >
+            The refusal's code: pipeline.definition_invalid for a state variable
+            or a node field, or the code of another pipeline refusal (an
+            unsupported node type, a node setting, an HTTP or database node).
+        message:
+          type: string
+          description: The full sentence a run would answer with.
+        node:
+          type: string
+          description: >
+            The node's id. Absent for a state variable, and for a refusal that
+            names no single node.
+        field:
+          type: string
+          description: >
+            The state variable's name, or the node's field (`input`, `output`,
+            `input_mapping`, or `input_mapping.<key>`). Absent when none.
+        reason:
+          type: string
+          description: The reason alone, without the place. Present with `node` or `field`.
 
     VersionToolkitError:
       type: object
@@ -22207,6 +22347,16 @@ components:
             python, javascript, typescript and rust. Empty when the
             deployment has no code sandbox, in which case
             internal_tools.pyodide is false.
+        allow_project_own_llms:
+          type: boolean
+          description: >
+            Client contract 1.150 (issues 4234, 4235). The deployment's
+            project-own-LLM policy (ELITEA_ALLOW_PROJECT_OWN_LLMS): false when a
+            project other than the public one may not define its own models, so a
+            model added there is not offered and its card reads "Not usable". The
+            public project is always exempt. Absent when the deployment states no
+            policy (Configurations is off); a client then keeps offering "Add
+            model".
       description: >
         NOTE(W2): internal/api/v2/toolkits/capabilities_handler.go
         (RuntimeCapabilities). Restates, in one deployment-wide read, what
@@ -57357,6 +57507,13 @@ paths:
         with the toolkit page's own connection check: at most 20 credential
         references, 4 at a time, under one deadline. A check that reaches no
         verdict about the credential reports nothing.
+
+        Client contract 1.150 (issue 4245): for a pipeline version `valid` is
+        also false while `definition_errors` holds an entry: the node, the
+        field and the reason the Worker's definition checks refuse (a state
+        default that is not of its type, an LLM input mapping field the node
+        does not have, an `input` or `output` entry the pipeline state does not
+        declare). The rules are the ones a run applies at its start.
       tags: [applications]
       responses:
         '200':
@@ -57368,6 +57525,148 @@ paths:
         '401': { $ref: '#/components/responses/401' }
         '403': { $ref: '#/components/responses/403' }
         '404': { $ref: '#/components/responses/404' }
+
+  /elitea_core/chat_templates/prompt_lib/{project_id}/templates:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+    get:
+      operationId: listChatTemplates
+      summary: List the project's chat templates
+      description: |
+        internal/api/v2/chattemplates/handler.go's List (issue 4237; client
+        contract 1.150). A project keeps up to five chat templates: saved sets of
+        participants (agents, pipelines, toolkits, MCPs and skills), one of which
+        can be the default. A new chat the web opens starts with the default
+        template's participants. Participants are stored by id; the answer gives
+        each one's current name and leaves out the ones that were deleted. Read
+        by any member who can read the project (`models.project_context.view`).
+      tags: [chat]
+      responses:
+        '200':
+          description: The project's templates, in the order they were saved.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ChatTemplateList'
+        '400': { $ref: '#/components/responses/400' }
+        '401': { $ref: '#/components/responses/401' }
+        '403': { $ref: '#/components/responses/403' }
+        '500': { $ref: '#/components/responses/500' }
+    post:
+      operationId: createChatTemplate
+      summary: Save a chat template
+      description: |
+        internal/api/v2/chattemplates/handler.go's Create (issue 4237). Takes the
+        project settings permission (`models.project_settings.edit`; in a
+        personal project the owner's `models.project_context.edit`). A template
+        grants nothing: the web adds its participants to a new chat through the
+        ordinary participant routes, under the opener's own access. The limit of
+        five and the single default are the database's, so two saves at the same
+        time cannot store a sixth template or two defaults. Answers 409 with
+        `chat_template_limit` when the project already keeps five,
+        `chat_template_name_taken` for a name the project uses (any case), and
+        `chat_template_conflict` when it lost a race that a second try settles;
+        422 with `chat_template_participant_unavailable` and the 1-based
+        `position` of a participant that does not exist in the project.
+      tags: [chat]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChatTemplateWrite'
+            example:
+              name: Release review
+              is_default: true
+              participants:
+                - { kind: agent, id: 12 }
+                - { kind: skill, id: 3 }
+      responses:
+        '201':
+          description: The saved template.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ChatTemplate'
+        '400': { $ref: '#/components/responses/400' }
+        '401': { $ref: '#/components/responses/401' }
+        '403': { $ref: '#/components/responses/403' }
+        '409':
+          description: The project keeps five templates, the name is taken, or the save lost a race.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ChatTemplateRefusal'
+        '422':
+          description: A participant does not exist in the project, or the template is not valid.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ChatTemplateRefusal'
+        '500': { $ref: '#/components/responses/500' }
+
+  /elitea_core/chat_templates/prompt_lib/{project_id}/templates/{template_id}:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+      - name: template_id
+        in: path
+        required: true
+        schema: { type: integer, format: int64, minimum: 1 }
+    put:
+      operationId: updateChatTemplate
+      summary: Replace a chat template
+      description: |
+        internal/api/v2/chattemplates/handler.go's Update (issue 4237). A full
+        replace of the name, the default flag and the participants; saving a
+        template as the default clears the previous default in the same step.
+        Same permission and refusals as createChatTemplate, and 404 for a
+        template that is not the project's.
+      tags: [chat]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChatTemplateWrite'
+      responses:
+        '200':
+          description: The saved template.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ChatTemplate'
+        '400': { $ref: '#/components/responses/400' }
+        '401': { $ref: '#/components/responses/401' }
+        '403': { $ref: '#/components/responses/403' }
+        '404': { $ref: '#/components/responses/404' }
+        '409':
+          description: The name is taken, or the save lost a race.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ChatTemplateRefusal'
+        '422':
+          description: A participant does not exist in the project, or the template is not valid.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ChatTemplateRefusal'
+        '500': { $ref: '#/components/responses/500' }
+    delete:
+      operationId: deleteChatTemplate
+      summary: Delete a chat template
+      description: |
+        internal/api/v2/chattemplates/handler.go's Delete (issue 4237). Chats
+        that started from the template keep their own participants. Same
+        permission as createChatTemplate.
+      tags: [chat]
+      responses:
+        '204': { description: Deleted. }
+        '400': { $ref: '#/components/responses/400' }
+        '401': { $ref: '#/components/responses/401' }
+        '403': { $ref: '#/components/responses/403' }
+        '404': { $ref: '#/components/responses/404' }
+        '500': { $ref: '#/components/responses/500' }
 
   # APPLICATIONS — import/export
   /elitea_core/export_import/prompt_lib/{project_id}/{id}:
@@ -64356,6 +64655,9 @@ paths:
         removed). It is empty only when the composition root wired no worker
         name — the honest "this deployment did not say" answer, not a guessed
         default.
+
+        Client contract 1.150 adds `allow_project_own_llms`, a deployment-wide
+        fact like the rest of the answer, not a project's.
 
         Client contract 1.147: the optional `project_id` makes the answer
         about one project of the caller. The deployment's image model is one

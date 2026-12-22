@@ -68,6 +68,10 @@ import type {
   ChatMessagePosted,
   ChatRegenerateRequest,
   ChatSendRequest,
+  ChatTemplate,
+  ChatTemplateList,
+  ChatTemplateRefusal,
+  ChatTemplateWrite,
   ClearMemories200,
   ClientUpgradeRequiredResponse,
   ContinueChatExecutionParams,
@@ -28791,6 +28795,1132 @@ export function useGetMessageContextView<
   const queryOptions = getGetMessageContextViewQueryOptions(
     projectId,
     messageId,
+    options,
+  );
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export type listChatTemplatesResponse200 = {
+  data: ChatTemplateList;
+  status: 200;
+};
+
+export type listChatTemplatesResponse400 = {
+  data: N400Response;
+  status: 400;
+};
+
+export type listChatTemplatesResponse401 = {
+  data: N401Response;
+  status: 401;
+};
+
+export type listChatTemplatesResponse403 = {
+  data: N403Response;
+  status: 403;
+};
+
+export type listChatTemplatesResponse500 = {
+  data: N500Response;
+  status: 500;
+};
+
+export type listChatTemplatesResponseSuccess = listChatTemplatesResponse200 & {
+  headers: Headers;
+};
+export type listChatTemplatesResponseError = (
+  | listChatTemplatesResponse400
+  | listChatTemplatesResponse401
+  | listChatTemplatesResponse403
+  | listChatTemplatesResponse500
+) & {
+  headers: Headers;
+};
+
+export type listChatTemplatesResponse =
+  listChatTemplatesResponseSuccess | listChatTemplatesResponseError;
+
+export const getListChatTemplatesUrl = (projectId: string) => {
+  return `/elitea_core/chat_templates/prompt_lib/${projectId}/templates`;
+};
+
+/**
+ * internal/api/v2/chattemplates/handler.go's List (issue 4237; client
+ * contract 1.150). A project keeps up to five chat templates: saved sets of
+ * participants (agents, pipelines, toolkits, MCPs and skills), one of which
+ * can be the default. A new chat the web opens starts with the default
+ * template's participants. Participants are stored by id; the answer gives
+ * each one's current name and leaves out the ones that were deleted. Read
+ * by any member who can read the project (`models.project_context.view`).
+ * @summary List the project's chat templates
+ */
+export const listChatTemplates = async (
+  projectId: string,
+  options?: Parameters<typeof eliteaFetch>[1],
+): Promise<listChatTemplatesResponse> => {
+  return eliteaFetch<listChatTemplatesResponse>(
+    getListChatTemplatesUrl(projectId),
+    {
+      ...options,
+      method: "GET",
+    },
+  );
+};
+
+export const getListChatTemplatesQueryKey = (projectId: string) => {
+  return [
+    `/elitea_core/chat_templates/prompt_lib/${projectId}/templates`,
+  ] as const;
+};
+
+export const getListChatTemplatesQueryOptions = <
+  TData = Awaited<ReturnType<typeof listChatTemplates>>,
+  TError = N400Response | N401Response | N403Response | N500Response,
+>(
+  projectId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof listChatTemplates>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ?? getListChatTemplatesQueryKey(projectId);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof listChatTemplates>>
+  > = ({ signal }) =>
+    listChatTemplates(projectId, { signal, ...requestOptions });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: projectId !== null && projectId !== undefined,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof listChatTemplates>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type ListChatTemplatesQueryResult = NonNullable<
+  Awaited<ReturnType<typeof listChatTemplates>>
+>;
+export type ListChatTemplatesQueryError =
+  N400Response | N401Response | N403Response | N500Response;
+
+export function useListChatTemplates<
+  TData = Awaited<ReturnType<typeof listChatTemplates>>,
+  TError = N400Response | N401Response | N403Response | N500Response,
+>(
+  projectId: string,
+  options: {
+    query: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof listChatTemplates>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listChatTemplates>>,
+          TError,
+          Awaited<ReturnType<typeof listChatTemplates>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useListChatTemplates<
+  TData = Awaited<ReturnType<typeof listChatTemplates>>,
+  TError = N400Response | N401Response | N403Response | N500Response,
+>(
+  projectId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof listChatTemplates>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listChatTemplates>>,
+          TError,
+          Awaited<ReturnType<typeof listChatTemplates>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useListChatTemplates<
+  TData = Awaited<ReturnType<typeof listChatTemplates>>,
+  TError = N400Response | N401Response | N403Response | N500Response,
+>(
+  projectId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof listChatTemplates>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+/**
+ * @summary List the project's chat templates
+ */
+
+export function useListChatTemplates<
+  TData = Awaited<ReturnType<typeof listChatTemplates>>,
+  TError = N400Response | N401Response | N403Response | N500Response,
+>(
+  projectId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof listChatTemplates>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+} {
+  const queryOptions = getListChatTemplatesQueryOptions(projectId, options);
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export type createChatTemplateResponse201 = {
+  data: ChatTemplate;
+  status: 201;
+};
+
+export type createChatTemplateResponse400 = {
+  data: N400Response;
+  status: 400;
+};
+
+export type createChatTemplateResponse401 = {
+  data: N401Response;
+  status: 401;
+};
+
+export type createChatTemplateResponse403 = {
+  data: N403Response;
+  status: 403;
+};
+
+export type createChatTemplateResponse409 = {
+  data: ChatTemplateRefusal;
+  status: 409;
+};
+
+export type createChatTemplateResponse422 = {
+  data: ChatTemplateRefusal;
+  status: 422;
+};
+
+export type createChatTemplateResponse500 = {
+  data: N500Response;
+  status: 500;
+};
+
+export type createChatTemplateResponseSuccess =
+  createChatTemplateResponse201 & {
+    headers: Headers;
+  };
+export type createChatTemplateResponseError = (
+  | createChatTemplateResponse400
+  | createChatTemplateResponse401
+  | createChatTemplateResponse403
+  | createChatTemplateResponse409
+  | createChatTemplateResponse422
+  | createChatTemplateResponse500
+) & {
+  headers: Headers;
+};
+
+export type createChatTemplateResponse =
+  createChatTemplateResponseSuccess | createChatTemplateResponseError;
+
+export const getCreateChatTemplateUrl = (projectId: string) => {
+  return `/elitea_core/chat_templates/prompt_lib/${projectId}/templates`;
+};
+
+/**
+ * internal/api/v2/chattemplates/handler.go's Create (issue 4237). Takes the
+ * project settings permission (`models.project_settings.edit`; in a
+ * personal project the owner's `models.project_context.edit`). A template
+ * grants nothing: the web adds its participants to a new chat through the
+ * ordinary participant routes, under the opener's own access. The limit of
+ * five and the single default are the database's, so two saves at the same
+ * time cannot store a sixth template or two defaults. Answers 409 with
+ * `chat_template_limit` when the project already keeps five,
+ * `chat_template_name_taken` for a name the project uses (any case), and
+ * `chat_template_conflict` when it lost a race that a second try settles;
+ * 422 with `chat_template_participant_unavailable` and the 1-based
+ * `position` of a participant that does not exist in the project.
+ * @summary Save a chat template
+ */
+export const createChatTemplate = async (
+  projectId: string,
+  chatTemplateWrite: ChatTemplateWrite,
+  options?: Parameters<typeof eliteaFetch>[1],
+): Promise<createChatTemplateResponse> => {
+  const getHeaders = (
+    h?: NonNullable<RequestInit["headers"]>,
+  ): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(
+          h as Iterable<Iterable<string>>,
+          (entry) => Array.from(entry) as [string, string],
+        ),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<
+      string | readonly string[] | undefined
+    >(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+  return eliteaFetch<createChatTemplateResponse>(
+    getCreateChatTemplateUrl(projectId),
+    {
+      ...options,
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        ...getHeaders(options?.headers),
+      },
+      body: JSON.stringify(chatTemplateWrite),
+    },
+  );
+};
+
+export const getCreateChatTemplateQueryKey = (
+  projectId: string,
+  chatTemplateWrite?: ChatTemplateWrite,
+) => {
+  return [
+    "POST",
+    `/elitea_core/chat_templates/prompt_lib/${projectId}/templates`,
+    chatTemplateWrite,
+  ] as const;
+};
+
+export const getCreateChatTemplateQueryOptions = <
+  TData = Awaited<ReturnType<typeof createChatTemplate>>,
+  TError =
+    | N400Response
+    | N401Response
+    | N403Response
+    | ChatTemplateRefusal
+    | N500Response,
+>(
+  projectId: string,
+  chatTemplateWrite: ChatTemplateWrite,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof createChatTemplate>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ??
+    getCreateChatTemplateQueryKey(projectId, chatTemplateWrite);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof createChatTemplate>>
+  > = ({ signal }) =>
+    createChatTemplate(projectId, chatTemplateWrite, {
+      signal,
+      ...requestOptions,
+    });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: projectId !== null && projectId !== undefined,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof createChatTemplate>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type CreateChatTemplateQueryResult = NonNullable<
+  Awaited<ReturnType<typeof createChatTemplate>>
+>;
+export type CreateChatTemplateQueryError =
+  | N400Response
+  | N401Response
+  | N403Response
+  | ChatTemplateRefusal
+  | N500Response;
+
+export function useCreateChatTemplate<
+  TData = Awaited<ReturnType<typeof createChatTemplate>>,
+  TError =
+    | N400Response
+    | N401Response
+    | N403Response
+    | ChatTemplateRefusal
+    | N500Response,
+>(
+  projectId: string,
+  chatTemplateWrite: ChatTemplateWrite,
+  options: {
+    query: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof createChatTemplate>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof createChatTemplate>>,
+          TError,
+          Awaited<ReturnType<typeof createChatTemplate>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useCreateChatTemplate<
+  TData = Awaited<ReturnType<typeof createChatTemplate>>,
+  TError =
+    | N400Response
+    | N401Response
+    | N403Response
+    | ChatTemplateRefusal
+    | N500Response,
+>(
+  projectId: string,
+  chatTemplateWrite: ChatTemplateWrite,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof createChatTemplate>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof createChatTemplate>>,
+          TError,
+          Awaited<ReturnType<typeof createChatTemplate>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useCreateChatTemplate<
+  TData = Awaited<ReturnType<typeof createChatTemplate>>,
+  TError =
+    | N400Response
+    | N401Response
+    | N403Response
+    | ChatTemplateRefusal
+    | N500Response,
+>(
+  projectId: string,
+  chatTemplateWrite: ChatTemplateWrite,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof createChatTemplate>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+/**
+ * @summary Save a chat template
+ */
+
+export function useCreateChatTemplate<
+  TData = Awaited<ReturnType<typeof createChatTemplate>>,
+  TError =
+    | N400Response
+    | N401Response
+    | N403Response
+    | ChatTemplateRefusal
+    | N500Response,
+>(
+  projectId: string,
+  chatTemplateWrite: ChatTemplateWrite,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof createChatTemplate>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+} {
+  const queryOptions = getCreateChatTemplateQueryOptions(
+    projectId,
+    chatTemplateWrite,
+    options,
+  );
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export type updateChatTemplateResponse200 = {
+  data: ChatTemplate;
+  status: 200;
+};
+
+export type updateChatTemplateResponse400 = {
+  data: N400Response;
+  status: 400;
+};
+
+export type updateChatTemplateResponse401 = {
+  data: N401Response;
+  status: 401;
+};
+
+export type updateChatTemplateResponse403 = {
+  data: N403Response;
+  status: 403;
+};
+
+export type updateChatTemplateResponse404 = {
+  data: N404Response;
+  status: 404;
+};
+
+export type updateChatTemplateResponse409 = {
+  data: ChatTemplateRefusal;
+  status: 409;
+};
+
+export type updateChatTemplateResponse422 = {
+  data: ChatTemplateRefusal;
+  status: 422;
+};
+
+export type updateChatTemplateResponse500 = {
+  data: N500Response;
+  status: 500;
+};
+
+export type updateChatTemplateResponseSuccess =
+  updateChatTemplateResponse200 & {
+    headers: Headers;
+  };
+export type updateChatTemplateResponseError = (
+  | updateChatTemplateResponse400
+  | updateChatTemplateResponse401
+  | updateChatTemplateResponse403
+  | updateChatTemplateResponse404
+  | updateChatTemplateResponse409
+  | updateChatTemplateResponse422
+  | updateChatTemplateResponse500
+) & {
+  headers: Headers;
+};
+
+export type updateChatTemplateResponse =
+  updateChatTemplateResponseSuccess | updateChatTemplateResponseError;
+
+export const getUpdateChatTemplateUrl = (
+  projectId: string,
+  templateId: number,
+) => {
+  return `/elitea_core/chat_templates/prompt_lib/${projectId}/templates/${templateId}`;
+};
+
+/**
+ * internal/api/v2/chattemplates/handler.go's Update (issue 4237). A full
+ * replace of the name, the default flag and the participants; saving a
+ * template as the default clears the previous default in the same step.
+ * Same permission and refusals as createChatTemplate, and 404 for a
+ * template that is not the project's.
+ * @summary Replace a chat template
+ */
+export const updateChatTemplate = async (
+  projectId: string,
+  templateId: number,
+  chatTemplateWrite: ChatTemplateWrite,
+  options?: Parameters<typeof eliteaFetch>[1],
+): Promise<updateChatTemplateResponse> => {
+  const getHeaders = (
+    h?: NonNullable<RequestInit["headers"]>,
+  ): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(
+          h as Iterable<Iterable<string>>,
+          (entry) => Array.from(entry) as [string, string],
+        ),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<
+      string | readonly string[] | undefined
+    >(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+  return eliteaFetch<updateChatTemplateResponse>(
+    getUpdateChatTemplateUrl(projectId, templateId),
+    {
+      ...options,
+      method: "PUT",
+      headers: {
+        "Content-Type": "application/json",
+        ...getHeaders(options?.headers),
+      },
+      body: JSON.stringify(chatTemplateWrite),
+    },
+  );
+};
+
+export const getUpdateChatTemplateQueryKey = (
+  projectId: string,
+  templateId: number,
+  chatTemplateWrite?: ChatTemplateWrite,
+) => {
+  return [
+    "PUT",
+    `/elitea_core/chat_templates/prompt_lib/${projectId}/templates/${templateId}`,
+    chatTemplateWrite,
+  ] as const;
+};
+
+export const getUpdateChatTemplateQueryOptions = <
+  TData = Awaited<ReturnType<typeof updateChatTemplate>>,
+  TError =
+    | N400Response
+    | N401Response
+    | N403Response
+    | N404Response
+    | ChatTemplateRefusal
+    | N500Response,
+>(
+  projectId: string,
+  templateId: number,
+  chatTemplateWrite: ChatTemplateWrite,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof updateChatTemplate>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ??
+    getUpdateChatTemplateQueryKey(projectId, templateId, chatTemplateWrite);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof updateChatTemplate>>
+  > = ({ signal }) =>
+    updateChatTemplate(projectId, templateId, chatTemplateWrite, {
+      signal,
+      ...requestOptions,
+    });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled:
+      projectId !== null &&
+      projectId !== undefined &&
+      templateId !== null &&
+      templateId !== undefined,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof updateChatTemplate>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type UpdateChatTemplateQueryResult = NonNullable<
+  Awaited<ReturnType<typeof updateChatTemplate>>
+>;
+export type UpdateChatTemplateQueryError =
+  | N400Response
+  | N401Response
+  | N403Response
+  | N404Response
+  | ChatTemplateRefusal
+  | N500Response;
+
+export function useUpdateChatTemplate<
+  TData = Awaited<ReturnType<typeof updateChatTemplate>>,
+  TError =
+    | N400Response
+    | N401Response
+    | N403Response
+    | N404Response
+    | ChatTemplateRefusal
+    | N500Response,
+>(
+  projectId: string,
+  templateId: number,
+  chatTemplateWrite: ChatTemplateWrite,
+  options: {
+    query: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof updateChatTemplate>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof updateChatTemplate>>,
+          TError,
+          Awaited<ReturnType<typeof updateChatTemplate>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useUpdateChatTemplate<
+  TData = Awaited<ReturnType<typeof updateChatTemplate>>,
+  TError =
+    | N400Response
+    | N401Response
+    | N403Response
+    | N404Response
+    | ChatTemplateRefusal
+    | N500Response,
+>(
+  projectId: string,
+  templateId: number,
+  chatTemplateWrite: ChatTemplateWrite,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof updateChatTemplate>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof updateChatTemplate>>,
+          TError,
+          Awaited<ReturnType<typeof updateChatTemplate>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useUpdateChatTemplate<
+  TData = Awaited<ReturnType<typeof updateChatTemplate>>,
+  TError =
+    | N400Response
+    | N401Response
+    | N403Response
+    | N404Response
+    | ChatTemplateRefusal
+    | N500Response,
+>(
+  projectId: string,
+  templateId: number,
+  chatTemplateWrite: ChatTemplateWrite,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof updateChatTemplate>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+/**
+ * @summary Replace a chat template
+ */
+
+export function useUpdateChatTemplate<
+  TData = Awaited<ReturnType<typeof updateChatTemplate>>,
+  TError =
+    | N400Response
+    | N401Response
+    | N403Response
+    | N404Response
+    | ChatTemplateRefusal
+    | N500Response,
+>(
+  projectId: string,
+  templateId: number,
+  chatTemplateWrite: ChatTemplateWrite,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof updateChatTemplate>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+} {
+  const queryOptions = getUpdateChatTemplateQueryOptions(
+    projectId,
+    templateId,
+    chatTemplateWrite,
+    options,
+  );
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export type deleteChatTemplateResponse204 = {
+  data: void;
+  status: 204;
+};
+
+export type deleteChatTemplateResponse400 = {
+  data: N400Response;
+  status: 400;
+};
+
+export type deleteChatTemplateResponse401 = {
+  data: N401Response;
+  status: 401;
+};
+
+export type deleteChatTemplateResponse403 = {
+  data: N403Response;
+  status: 403;
+};
+
+export type deleteChatTemplateResponse404 = {
+  data: N404Response;
+  status: 404;
+};
+
+export type deleteChatTemplateResponse500 = {
+  data: N500Response;
+  status: 500;
+};
+
+export type deleteChatTemplateResponseSuccess =
+  deleteChatTemplateResponse204 & {
+    headers: Headers;
+  };
+export type deleteChatTemplateResponseError = (
+  | deleteChatTemplateResponse400
+  | deleteChatTemplateResponse401
+  | deleteChatTemplateResponse403
+  | deleteChatTemplateResponse404
+  | deleteChatTemplateResponse500
+) & {
+  headers: Headers;
+};
+
+export type deleteChatTemplateResponse =
+  deleteChatTemplateResponseSuccess | deleteChatTemplateResponseError;
+
+export const getDeleteChatTemplateUrl = (
+  projectId: string,
+  templateId: number,
+) => {
+  return `/elitea_core/chat_templates/prompt_lib/${projectId}/templates/${templateId}`;
+};
+
+/**
+ * internal/api/v2/chattemplates/handler.go's Delete (issue 4237). Chats
+ * that started from the template keep their own participants. Same
+ * permission as createChatTemplate.
+ * @summary Delete a chat template
+ */
+export const deleteChatTemplate = async (
+  projectId: string,
+  templateId: number,
+  options?: Parameters<typeof eliteaFetch>[1],
+): Promise<deleteChatTemplateResponse> => {
+  return eliteaFetch<deleteChatTemplateResponse>(
+    getDeleteChatTemplateUrl(projectId, templateId),
+    {
+      ...options,
+      method: "DELETE",
+    },
+  );
+};
+
+export const getDeleteChatTemplateQueryKey = (
+  projectId: string,
+  templateId: number,
+) => {
+  return [
+    "DELETE",
+    `/elitea_core/chat_templates/prompt_lib/${projectId}/templates/${templateId}`,
+  ] as const;
+};
+
+export const getDeleteChatTemplateQueryOptions = <
+  TData = Awaited<ReturnType<typeof deleteChatTemplate>>,
+  TError =
+    N400Response | N401Response | N403Response | N404Response | N500Response,
+>(
+  projectId: string,
+  templateId: number,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof deleteChatTemplate>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ??
+    getDeleteChatTemplateQueryKey(projectId, templateId);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof deleteChatTemplate>>
+  > = ({ signal }) =>
+    deleteChatTemplate(projectId, templateId, { signal, ...requestOptions });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled:
+      projectId !== null &&
+      projectId !== undefined &&
+      templateId !== null &&
+      templateId !== undefined,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof deleteChatTemplate>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type DeleteChatTemplateQueryResult = NonNullable<
+  Awaited<ReturnType<typeof deleteChatTemplate>>
+>;
+export type DeleteChatTemplateQueryError =
+  N400Response | N401Response | N403Response | N404Response | N500Response;
+
+export function useDeleteChatTemplate<
+  TData = Awaited<ReturnType<typeof deleteChatTemplate>>,
+  TError =
+    N400Response | N401Response | N403Response | N404Response | N500Response,
+>(
+  projectId: string,
+  templateId: number,
+  options: {
+    query: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof deleteChatTemplate>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof deleteChatTemplate>>,
+          TError,
+          Awaited<ReturnType<typeof deleteChatTemplate>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useDeleteChatTemplate<
+  TData = Awaited<ReturnType<typeof deleteChatTemplate>>,
+  TError =
+    N400Response | N401Response | N403Response | N404Response | N500Response,
+>(
+  projectId: string,
+  templateId: number,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof deleteChatTemplate>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof deleteChatTemplate>>,
+          TError,
+          Awaited<ReturnType<typeof deleteChatTemplate>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useDeleteChatTemplate<
+  TData = Awaited<ReturnType<typeof deleteChatTemplate>>,
+  TError =
+    N400Response | N401Response | N403Response | N404Response | N500Response,
+>(
+  projectId: string,
+  templateId: number,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof deleteChatTemplate>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+/**
+ * @summary Delete a chat template
+ */
+
+export function useDeleteChatTemplate<
+  TData = Awaited<ReturnType<typeof deleteChatTemplate>>,
+  TError =
+    N400Response | N401Response | N403Response | N404Response | N500Response,
+>(
+  projectId: string,
+  templateId: number,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof deleteChatTemplate>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+} {
+  const queryOptions = getDeleteChatTemplateQueryOptions(
+    projectId,
+    templateId,
     options,
   );
 

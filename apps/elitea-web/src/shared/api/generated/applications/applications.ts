@@ -35331,6 +35331,13 @@ export const getValidateApplicationVersionUrl = (
  * with the toolkit page's own connection check: at most 20 credential
  * references, 4 at a time, under one deadline. A check that reaches no
  * verdict about the credential reports nothing.
+ *
+ * Client contract 1.150 (issue 4245): for a pipeline version `valid` is
+ * also false while `definition_errors` holds an entry: the node, the
+ * field and the reason the Worker's definition checks refuse (a state
+ * default that is not of its type, an LLM input mapping field the node
+ * does not have, an `input` or `output` entry the pipeline state does not
+ * declare). The rules are the ones a run applies at its start.
  * @summary Validate a version and the credentials of its toolkits
  */
 export const validateApplicationVersion = async (
