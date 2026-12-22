@@ -95,6 +95,66 @@ func credentialGovernanceAtBoot(
 	return profile.Boot(ctx, cfg, store, store, checks)
 }
 
+// credentialGovernanceModeAtBoot reconciles the stored runtime mode with the
+// boot configuration (ADR-0039 Amendment 2, A2.4) and hands the admission its
+// mode reader. With the flag off it does nothing: no mode row is read or
+// written and the admission is returned as it is. With the flag on, a store
+// that cannot be read or written refuses boot, and a reader that cannot read
+// later answers Enforce.
+func credentialGovernanceModeAtBoot(
+	ctx context.Context,
+	lookup func(string) (string, bool),
+	admission profile.Admission,
+	revision profile.PolicyRevision,
+	pins profile.GovernedPinProbe,
+	pool *pgxpool.Pool,
+	logger *slog.Logger,
+) (profile.Admission, *profile.CachedModeReader, profile.ModeBoot, error) {
+	if !admission.Governed() {
+		return admission, nil, profile.ModeBoot{}, nil
+	}
+	cfg, err := profile.ConfigFromEnv(lookup)
+	if err != nil {
+		return profile.Admission{}, nil, profile.ModeBoot{}, err
+	}
+	appender, err := securityaudit.NewPostgresAppender("elitea-main")
+	if err != nil {
+		return profile.Admission{}, nil, profile.ModeBoot{}, fmt.Errorf("%w: construct the credential governance mode audit appender: %w", profile.ErrBootRefused, err)
+	}
+	// No invalidation notice at boot: the hub does not exist yet, and a
+	// replica reads the mode again within its cache TTL.
+	store, err := repos.NewCredentialGovernanceModeStore(pool, appender, nil)
+	if err != nil {
+		return profile.Admission{}, nil, profile.ModeBoot{}, fmt.Errorf("%w: %w", profile.ErrBootRefused, err)
+	}
+	boot, err := profile.ReconcileMode(ctx, cfg, revision.ID, store, pins, logger)
+	if err != nil {
+		return profile.Admission{}, nil, profile.ModeBoot{}, err
+	}
+	reader, err := profile.NewCachedModeReader(store, profile.DefaultModeTTL, nil, func(err error) {
+		// A read that failed is Enforce until it succeeds; say so.
+		logger.Warn("credential governance mode unreadable; new admissions are Enforce", "err", err)
+	})
+	if err != nil {
+		return profile.Admission{}, nil, profile.ModeBoot{}, fmt.Errorf("%w: %w", profile.ErrBootRefused, err)
+	}
+	return admission.WithModeReader(reader), reader, boot, nil
+}
+
+// listenGovernanceModeInvalidation makes a governance_mode invalidation read
+// the stored mode again at once. Without a hub (the flag is off) it does
+// nothing.
+func listenGovernanceModeInvalidation(hub *epoch.Hub, reader *profile.CachedModeReader) {
+	if hub == nil || reader == nil {
+		return
+	}
+	hub.Listen(func(change epoch.Change) {
+		if change.Epoch.Kind == epoch.KindGovernanceMode {
+			reader.Invalidate()
+		}
+	})
+}
+
 // credentialGovernancePrerequisites builds the governed dependencies' boot
 // checks. Called only with the flag on.
 func credentialGovernancePrerequisites(lookup func(string) (string, bool), pool *pgxpool.Pool) func(context.Context) ([]profile.Prerequisite, error) {

@@ -37,6 +37,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/safety"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/workspacehandoff"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/audit"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/credentialgovernance/profile"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/agentrelease"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/agentworkforce"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/runtime/securitycontext"
@@ -315,12 +316,18 @@ func (h *Handler) Trigger(w http.ResponseWriter, r *http.Request) {
 	// GOVERNED (governed.go): the trigger's mandate is the run authority,
 	// checked before the claim so a refused call occupies no key.
 	var authority *securitycontext.RunAuthority
+	var resolution *profile.Resolution
 	if h.governed != nil {
-		granted, ok := h.triggerAuthority(w, r, schema, projectID, trigger, record)
+		admitted, ok := h.triggerAuthority(w, r, schema, projectID, trigger, record)
 		if !ok {
 			return
 		}
-		authority = &granted
+		// Under Off and Audit only the mandate was a stop check: the run has
+		// no authority (ADR-0039 Amendment 2, A2.2).
+		resolution = &admitted.Resolution
+		if admitted.Enforced() {
+			authority = &admitted.Authority
+		}
 	}
 	deliveryKey := signedDeliveryKey(trigger, r.Header, raw)
 	if deliveryKey != "" {
@@ -376,6 +383,7 @@ func (h *Handler) Trigger(w http.ResponseWriter, r *http.Request) {
 		TriggerID:     trigger.ID,
 		TriggerKind:   storedTargetKind(trigger),
 		Authority:     authority,
+		Resolution:    resolution,
 	}
 	if authority != nil {
 		request.MandateTarget = triggerMandateTarget(projectID, trigger)

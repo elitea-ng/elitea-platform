@@ -1895,29 +1895,10 @@ func agentApplicationVersionID(admission agentexecutionapp.Admission) int64 {
 // later turn of the same conversation writes a different response, so its
 // revision never leaks into the resume of an earlier one.
 func agentAdmissionPin(admission agentexecutionapp.Admission) admissionPin {
-	pin := admissionPin{executionID: admission.Record.Outbox.ExecutionID}
-	var conversationID, responseID string
-	switch {
-	case admission.CurrentTurn != nil:
-		conversationID, responseID = admission.CurrentTurn.ConversationUUID, admission.CurrentTurn.ResponseMessageID
-	case admission.CurrentAdhocTurn != nil:
-		conversationID, responseID = admission.CurrentAdhocTurn.ConversationUUID, admission.CurrentAdhocTurn.ResponseMessageID
-	case admission.CurrentRegenerateTurn != nil:
-		conversationID, responseID = admission.CurrentRegenerateTurn.ConversationUUID, admission.CurrentRegenerateTurn.ResponseMessageID
-	case admission.CurrentContinueTurn != nil:
-		conversationID, responseID = admission.CurrentContinueTurn.ConversationUUID, admission.CurrentContinueTurn.ResponseMessageID
-		pin.continuation = true
-	case admission.CurrentFanoutWakeTurn != nil:
-		// A parked fan-out resumes the same response under its run's pin.
-		conversationID, responseID = admission.CurrentFanoutWakeTurn.ConversationUUID, admission.CurrentFanoutWakeTurn.ResponseMessageID
-		pin.continuation = true
-	case admission.CurrentIdleCompactionTurn != nil:
-		// An idle compaction continues the source's session under its pin.
-		conversationID, responseID = admission.CurrentIdleCompactionTurn.ConversationUUID, admission.CurrentIdleCompactionTurn.ResponseMessageID
-		pin.continuation = true
-	}
-	if conversationID != "" && responseID != "" {
-		pin.continuationScope = agentexecutionapp.ContinuationScope(conversationID, responseID)
-	}
-	return pin
+	// The same rule Submit applies to look up a governed predecessor, so the
+	// mode resolution and the pin can never disagree on the scope.
+	scope, continuation := agentexecutionapp.ContinuationOf(admission.CurrentTurn, admission.CurrentAdhocTurn,
+		admission.CurrentRegenerateTurn, admission.CurrentContinueTurn, admission.CurrentFanoutWakeTurn,
+		admission.CurrentIdleCompactionTurn)
+	return admissionPin{executionID: admission.Record.Outbox.ExecutionID, continuationScope: scope, continuation: continuation}
 }
