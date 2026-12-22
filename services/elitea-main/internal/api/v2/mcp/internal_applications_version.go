@@ -542,40 +542,40 @@ func applyInternalVersionUpdate(
 // parseInternalToolLinks reads the `tools` argument. It adds links only; a
 // toolkit named twice is one link, the later selected_tools winning.
 func parseInternalToolLinks(raw any) ([]internalToolLink, *internalApplicationExecution) {
-	refuse := func(message string) ([]internalToolLink, *internalApplicationExecution) {
+	invalid := func(message string) ([]internalToolLink, *internalApplicationExecution) {
 		problem, _ := internalApplicationBadRequest(message)
 		return nil, &problem
 	}
 	entries, ok := raw.([]any)
 	if !ok || len(entries) > maxInternalVersionToolLinks {
-		return refuse(fmt.Sprintf("tools must be a list of at most %d entries like {\"toolkit_id\": 12}", maxInternalVersionToolLinks))
+		return invalid(fmt.Sprintf("tools must be a list of at most %d entries like {\"toolkit_id\": 12}", maxInternalVersionToolLinks))
 	}
 	var links []internalToolLink
 	position := map[int64]int{}
 	for _, entry := range entries {
 		item, ok := entry.(map[string]any)
 		if !ok {
-			return refuse("each tools entry must be an object like {\"toolkit_id\": 12}; to link another agent use patch_elitea_core_application_relation")
+			return invalid("each tools entry must be an object like {\"toolkit_id\": 12}; to link another agent use patch_elitea_core_application_relation")
 		}
 		for name := range item {
 			if name != "toolkit_id" && name != "selected_tools" {
-				return refuse("unsupported tools entry field: " + name + "; accepted are toolkit_id and selected_tools")
+				return invalid("unsupported tools entry field: " + name + "; accepted are toolkit_id and selected_tools")
 			}
 		}
 		id, err := requiredPositiveID(item, "toolkit_id")
 		if err != nil {
-			return refuse("tools entry: " + err.Error())
+			return invalid("tools entry: " + err.Error())
 		}
 		toolkitID, _ := strconv.ParseInt(id, 10, 64)
 		link := internalToolLink{toolkitID: toolkitID}
 		if rawSelected, present := item["selected_tools"]; present && rawSelected != nil {
 			names, ok := rawSelected.([]any)
 			if !ok {
-				return refuse("selected_tools must be a list of tool names")
+				return invalid("selected_tools must be a list of tool names")
 			}
 			for _, name := range names {
 				if text, ok := name.(string); !ok || strings.TrimSpace(text) == "" {
-					return refuse("selected_tools must be a list of non-empty tool names")
+					return invalid("selected_tools must be a list of non-empty tool names")
 				}
 			}
 			link.selected, _ = json.Marshal(names)
