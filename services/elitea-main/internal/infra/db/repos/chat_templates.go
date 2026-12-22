@@ -121,7 +121,7 @@ FROM elitea_chat.chat_template_participants WHERE template_id = ANY($1) ORDER BY
 	for i, item := range entries {
 		all[i] = item.Participant
 	}
-	names, err := s.names(ctx, all)
+	names, err := s.names(ctx, templates[0].ProjectID, all)
 	if err != nil {
 		return err
 	}
@@ -138,8 +138,11 @@ FROM elitea_chat.chat_template_participants WHERE template_id = ANY($1) ORDER BY
 }
 
 // names resolves participants to their current names in their tenant schemas.
-// A participant that is not found is absent from the answer.
-func (s *ChatTemplates) names(ctx context.Context, participants []chattemplates.Participant) (map[chattemplates.Participant]string, error) {
+// A participant that is not found is absent from the answer. own is the
+// template's project: an agent or a pipeline of another project (the public
+// one) is found only once it is published, as the catalogue lists it, so a
+// template never tells a draft's name.
+func (s *ChatTemplates) names(ctx context.Context, own int64, participants []chattemplates.Participant) (map[chattemplates.Participant]string, error) {
 	type group struct {
 		project int64
 		kind    chattemplates.Kind
@@ -165,7 +168,7 @@ func (s *ChatTemplates) names(ctx context.Context, participants []chattemplates.
 		if err != nil {
 			continue
 		}
-		rows, err := s.pool.Query(ctx, chatTemplateNameQuery(schema, key.kind), grouped[key])
+		rows, err := s.pool.Query(ctx, chatTemplateNameQuery(schema, key.kind, key.project != own), grouped[key])
 		if err != nil {
 			return nil, fmt.Errorf("chat templates: read the %s names: %w", key.kind, err)
 		}
@@ -191,12 +194,16 @@ const chatTemplateMCPToolkit = `(type = 'mcp' OR type LIKE 'mcp\_%' ESCAPE '\' O
 // version (applicationHasPipelineVersionSQL, the rule the agent and pipeline
 // lists share); a toolkit and an MCP are the two halves of elitea_tools, and a
 // sub-agent entry (type application) is neither.
-func chatTemplateNameQuery(schema string, kind chattemplates.Kind) string {
+func chatTemplateNameQuery(schema string, kind chattemplates.Kind, foreign bool) string {
+	published := ""
+	if foreign {
+		published = " AND EXISTS (SELECT 1 FROM " + schema + ".application_versions pv WHERE pv.application_id = app.id AND pv.status = 'published')"
+	}
 	switch kind {
 	case chattemplates.KindAgent:
-		return "SELECT id::bigint, name FROM " + schema + ".applications app WHERE id = ANY($1) AND NOT " + applicationIsPipelineSQL(schema, "app")
+		return "SELECT id::bigint, name FROM " + schema + ".applications app WHERE id = ANY($1) AND NOT " + applicationIsPipelineSQL(schema, "app") + published
 	case chattemplates.KindPipeline:
-		return "SELECT id::bigint, name FROM " + schema + ".applications app WHERE id = ANY($1) AND " + applicationIsPipelineSQL(schema, "app")
+		return "SELECT id::bigint, name FROM " + schema + ".applications app WHERE id = ANY($1) AND " + applicationIsPipelineSQL(schema, "app") + published
 	case chattemplates.KindToolkit:
 		return "SELECT id::bigint, name FROM " + schema + ".elitea_tools WHERE id = ANY($1) AND type <> 'application' AND NOT " + chatTemplateMCPToolkit
 	case chattemplates.KindMCP:
@@ -208,8 +215,8 @@ func chatTemplateNameQuery(schema string, kind chattemplates.Kind) string {
 
 // requireExisting refuses a template that names a participant the project does
 // not hold, by position.
-func (s *ChatTemplates) requireExisting(ctx context.Context, participants []chattemplates.Participant) error {
-	names, err := s.names(ctx, participants)
+func (s *ChatTemplates) requireExisting(ctx context.Context, own int64, participants []chattemplates.Participant) error {
+	names, err := s.names(ctx, own, participants)
 	if err != nil {
 		return err
 	}
@@ -223,7 +230,7 @@ func (s *ChatTemplates) requireExisting(ctx context.Context, participants []chat
 
 // Create saves a template in the lowest free slot of the project.
 func (s *ChatTemplates) Create(ctx context.Context, projectID, actorID int64, template chattemplates.Template) (chattemplates.Stored, error) {
-	if err := s.requireExisting(ctx, template.Participants); err != nil {
+	if err := s.requireExisting(ctx, projectID, template.Participants); err != nil {
 		return chattemplates.Stored{}, err
 	}
 	var id int64
@@ -261,7 +268,7 @@ VALUES ($1, $2, $3, $4, $5) RETURNING id`,
 
 // Update replaces a template's name, default flag and participants.
 func (s *ChatTemplates) Update(ctx context.Context, projectID, templateID int64, template chattemplates.Template) (chattemplates.Stored, error) {
-	if err := s.requireExisting(ctx, template.Participants); err != nil {
+	if err := s.requireExisting(ctx, projectID, template.Participants); err != nil {
 		return chattemplates.Stored{}, err
 	}
 	err := retryChatTemplateSave(func() error {

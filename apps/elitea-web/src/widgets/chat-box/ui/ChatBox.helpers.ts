@@ -237,7 +237,7 @@ export interface ChatBoxEditorCallbacks {
 }
 
 /** What `useAddEntityParticipant` reads off the editor callbacks (the created-entity channel, the new-chat template ask), here for the same complexity reason as `buildCanvasProps`. */
-export const participantExtrasOf = (editorCallbacks: ChatBoxEditorCallbacks | undefined) => ({ createdParticipants: editorCallbacks?.createdParticipants, newChatTemplate: editorCallbacks?.newChatTemplate });
+export const participantExtrasOf = (editorCallbacks: ChatBoxEditorCallbacks | undefined, model: { readonly selectedLlmModel: unknown }) => ({ createdParticipants: editorCallbacks?.createdParticipants, newChatTemplate: editorCallbacks?.newChatTemplate, modelReady: model.selectedLlmModel !== null });
 
 function noop(): void {}
 /** `ChatMessageList`'s `canvas` group. Built here rather than inline: `ChatBox` is at its §3.5 complexity ceiling, and two more optional reads there breach it. */

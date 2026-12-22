@@ -12,6 +12,7 @@
  * way for a hand pick); several are all added and none is active. A skill is never active: it applies to every run.
  */
 import type { Participant } from '@/entities/participant';
+import { ChatParticipantType } from '@/features/chat-participants';
 import type { ChatTemplateParticipant } from '@/shared/api/generated/model/chatTemplateParticipant.zod';
 
 import type { CreatedConversation, ParticipantSelectionRuntime } from './useAddEntityParticipant.helpers';
@@ -29,6 +30,8 @@ export interface ChatTemplateApplyRuntime {
   readonly createConversation: () => Promise<CreatedConversation | undefined>;
   /** Pins a skill to the conversation just created. Rejects with the server's refusal. */
   readonly pinSkill: (conversationId: string, skillId: number) => Promise<void>;
+  /** False once the chat this apply was for is gone (another chat opened, the page left): nothing more is added. */
+  readonly isCurrent: () => boolean;
 }
 
 export interface ChatTemplateOutcome {
@@ -44,7 +47,7 @@ export function selectionOf(participant: ChatTemplateParticipant): Record<string
   const base = { id: String(participant.id), name: participant.name, project_id: String(participant.project_id) };
   if (participant.kind === 'agent') return { ...base, participantType: 'application' };
   if (participant.kind === 'pipeline') return { ...base, participantType: 'pipeline', agent_type: 'pipeline' };
-  if (participant.kind === 'mcp') return { ...base, participantType: 'toolkit', type: 'mcp', meta: { mcp: true } };
+  if (participant.kind === 'mcp') return { ...base, participantType: 'toolkit', meta: { mcp: true } };
   return { ...base, participantType: 'toolkit' };
 }
 
@@ -74,13 +77,27 @@ async function pinTemplateSkill(participant: ChatTemplateParticipant, conversati
   await runtime.pinSkill(key, participant.id);
 }
 
+/**
+ * The row a hand pick would carry. An agent or a pipeline gets its version; a toolkit or an MCP is read as the person
+ * who opens the chat (the project's toolkit list), so it brings its real type and settings, and one that person
+ * cannot see is refused here, as it would be missing from their "+" menu.
+ */
+async function resolveSelection(participant: ChatTemplateParticipant, runtime: ChatTemplateApplyRuntime): Promise<unknown> {
+  const selection = selectionOf(participant);
+  if (participant.kind !== 'toolkit' && participant.kind !== 'mcp') return withResolvedVersion(selection, runtime.fetchDetails, runtime.projectId);
+  const row = await runtime.fetchDetails(ChatParticipantType.Toolkits, String(participant.id), String(participant.project_id));
+  if (Object.keys(row).length === 0) throw new Error('The toolkit is not available to this person.');
+  const meta = { ...(row['meta'] as Record<string, unknown> | undefined), ...(selection['meta'] as Record<string, unknown> | undefined) };
+  return { ...row, ...selection, meta };
+}
+
 /** Adds one agent, pipeline, toolkit or MCP as a hand pick does; the participant that may become active, when it does. */
 async function addTemplateEntity(
   participant: ChatTemplateParticipant,
   conversation: Conversation,
   runtime: ChatTemplateApplyRuntime,
 ): Promise<Participant | undefined> {
-  const resolved = await withResolvedVersion(selectionOf(participant), runtime.fetchDetails, runtime.projectId);
+  const resolved = await resolveSelection(participant, runtime);
   const input = selectedParticipantInput(resolved);
   if (input === undefined) throw new Error('The participant carries nothing to add.');
   const created = await conversation.get();
@@ -97,6 +114,7 @@ export async function applyChatTemplate(
   const skipped: string[] = [];
   const activatable: Participant[] = [];
   for (const participant of participants) {
+    if (!runtime.isCurrent()) break;
     try {
       if (participant.kind === 'skill') await pinTemplateSkill(participant, conversation, runtime);
       else {

@@ -57,6 +57,8 @@ export function useAddEntityParticipant(params: {
   readonly createdParticipants?: CreatedParticipantChannel | undefined;
   /** A "New chat" click's ask to start from the project's default chat template (issue 4237). */
   readonly newChatTemplate?: NewChatTemplateRequest | undefined;
+  /** The chat box has chosen its model (the template waits for it before it creates the conversation). */
+  readonly modelReady?: boolean | undefined;
 }): EntityParticipantActions {
   const participants = params.participants ?? EMPTY_PARTICIPANTS;
   const { mutateAsync: addParticipant } = useAddParticipantMutation();
@@ -157,6 +159,7 @@ export function useAddEntityParticipant(params: {
     conversationId: params.conversationId,
     createConversation: params.createConversation ?? (() => Promise.resolve(undefined)),
     onConversationCreated: params.onConversationCreated ?? (() => undefined),
+    modelReady: params.modelReady === true,
   });
   const { createdParticipants } = params;
   useEffect(() => createdParticipants?.register(onSelectParticipant), [createdParticipants, onSelectParticipant]);

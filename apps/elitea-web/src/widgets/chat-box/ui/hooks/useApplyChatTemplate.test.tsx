@@ -76,7 +76,7 @@ describe('useApplyChatTemplate', () => {
 
   it('adds the default template to a new chat a "New chat" click asked for, and opens the conversation', async () => {
     const click = ask();
-    renderHook(() => useApplyChatTemplate({ request: click.request, projectId: 2, conversationId: undefined, createConversation, onConversationCreated }), { wrapper });
+    renderHook(() => useApplyChatTemplate({ request: click.request, projectId: 2, conversationId: undefined, createConversation, onConversationCreated, modelReady: true }), { wrapper });
     await waitFor(() => expect(onConversationCreated).toHaveBeenCalledTimes(1));
     expect(click.consume).toHaveBeenCalledTimes(1);
     expect(added).toHaveLength(1);
@@ -84,7 +84,7 @@ describe('useApplyChatTemplate', () => {
   });
 
   it('does nothing without the click\'s request: a chat made any other way is untouched, and nothing is read', async () => {
-    renderHook(() => useApplyChatTemplate({ request: undefined, projectId: 2, conversationId: undefined, createConversation, onConversationCreated }), { wrapper });
+    renderHook(() => useApplyChatTemplate({ request: undefined, projectId: 2, conversationId: undefined, createConversation, onConversationCreated, modelReady: true }), { wrapper });
     await new Promise((resolve) => setTimeout(resolve, 50));
     expect(listReads).toBe(0);
     expect(createConversation).not.toHaveBeenCalled();
@@ -92,16 +92,44 @@ describe('useApplyChatTemplate', () => {
   });
 
   it('does nothing in a conversation that already exists', async () => {
-    renderHook(() => useApplyChatTemplate({ request: ask().request, projectId: 2, conversationId: 'abc', createConversation, onConversationCreated }), { wrapper });
+    renderHook(() => useApplyChatTemplate({ request: ask().request, projectId: 2, conversationId: 'abc', createConversation, onConversationCreated, modelReady: true }), { wrapper });
     await new Promise((resolve) => setTimeout(resolve, 50));
     expect(listReads).toBe(0);
     expect(createConversation).not.toHaveBeenCalled();
   });
 
+  it('forgets the ask when a conversation opens before the templates answer, and creates nothing', async () => {
+    const click = ask();
+    renderHook(() => useApplyChatTemplate({ request: click.request, projectId: 2, conversationId: 'abc', createConversation, onConversationCreated, modelReady: true }), { wrapper });
+    await waitFor(() => expect(click.consume).toHaveBeenCalled());
+    expect(createConversation).not.toHaveBeenCalled();
+  });
+
+  it('adds nothing and opens nothing once the chat box is gone', async () => {
+    const click = ask();
+    const view = renderHook(() => useApplyChatTemplate({ request: click.request, projectId: 2, conversationId: undefined, createConversation, onConversationCreated, modelReady: false }), { wrapper });
+    view.unmount();
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(onConversationCreated).not.toHaveBeenCalled();
+    expect(added).toHaveLength(0);
+  });
+
+  it('waits for the chat box\'s model before it creates the conversation', async () => {
+    const click = ask();
+    const view = renderHook(
+      (props: { modelReady: boolean }) => useApplyChatTemplate({ request: click.request, projectId: 2, conversationId: undefined, createConversation, onConversationCreated, modelReady: props.modelReady }),
+      { wrapper, initialProps: { modelReady: false } },
+    );
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    expect(createConversation).not.toHaveBeenCalled();
+    view.rerender({ modelReady: true });
+    await waitFor(() => expect(createConversation).toHaveBeenCalledTimes(1));
+  });
+
   it('forgets the ask and leaves an ordinary new chat when no template is the default', async () => {
     templates = [{ ...defaultTemplate, is_default: false }];
     const click = ask();
-    renderHook(() => useApplyChatTemplate({ request: click.request, projectId: 2, conversationId: undefined, createConversation, onConversationCreated }), { wrapper });
+    renderHook(() => useApplyChatTemplate({ request: click.request, projectId: 2, conversationId: undefined, createConversation, onConversationCreated, modelReady: true }), { wrapper });
     await waitFor(() => expect(click.consume).toHaveBeenCalledTimes(1));
     expect(createConversation).not.toHaveBeenCalled();
   });
@@ -109,7 +137,7 @@ describe('useApplyChatTemplate', () => {
   it('forgets the ask when the templates cannot be read', async () => {
     listStatus = 500;
     const click = ask();
-    renderHook(() => useApplyChatTemplate({ request: click.request, projectId: 2, conversationId: undefined, createConversation, onConversationCreated }), { wrapper });
+    renderHook(() => useApplyChatTemplate({ request: click.request, projectId: 2, conversationId: undefined, createConversation, onConversationCreated, modelReady: true }), { wrapper });
     await waitFor(() => expect(click.consume).toHaveBeenCalledTimes(1));
     expect(createConversation).not.toHaveBeenCalled();
   });
@@ -117,7 +145,7 @@ describe('useApplyChatTemplate', () => {
   it('names a participant the server refuses for this person and still opens the chat', async () => {
     addStatus = 403;
     const click = ask();
-    renderHook(() => useApplyChatTemplate({ request: click.request, projectId: 2, conversationId: undefined, createConversation, onConversationCreated }), { wrapper });
+    renderHook(() => useApplyChatTemplate({ request: click.request, projectId: 2, conversationId: undefined, createConversation, onConversationCreated, modelReady: true }), { wrapper });
     await waitFor(() => expect(click.onSkipped).toHaveBeenCalledWith(['Triage']));
     expect(onConversationCreated).toHaveBeenCalledTimes(1);
     expect(onConversationCreated.mock.calls[0]?.[0]).toMatchObject({ id: 77 });

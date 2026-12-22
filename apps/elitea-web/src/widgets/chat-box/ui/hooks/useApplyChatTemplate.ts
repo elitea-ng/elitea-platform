@@ -7,7 +7,7 @@
  * request and are not touched. A project with no default, or a read that failed, leaves an ordinary new chat.
  */
 import type { NewChatTemplateRequest } from '@/shared/lib/createdParticipantChannel';
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import { useChatTemplates } from '@/entities/chat-template';
 import { usePinToNewConversation } from '@/entities/conversation-skill';
@@ -18,26 +18,57 @@ import { applyChatTemplate } from './applyChatTemplate';
 import type { CreatedConversation } from './useAddEntityParticipant.helpers';
 import { useStableRef } from './useStableRef';
 
+/** How long the apply waits for the chat box's model before it starts without one. */
+const MODEL_WAIT_MS = 3000;
+
+/** True once `MODEL_WAIT_MS` has passed since `active` became true. */
+function useWaited(active: boolean): boolean {
+  const [waited, setWaited] = useState(false);
+  useEffect(() => {
+    if (!active) return undefined;
+    const timer = setTimeout(() => { setWaited(true); }, MODEL_WAIT_MS);
+    return () => { clearTimeout(timer); };
+  }, [active]);
+  return waited;
+}
+
 export function useApplyChatTemplate(params: {
   readonly request: NewChatTemplateRequest | undefined;
   readonly projectId: string | number | undefined;
   readonly conversationId: string | number | undefined;
   readonly createConversation: () => Promise<CreatedConversation | undefined>;
   readonly onConversationCreated: (conversation: CreatedConversation) => void;
+  /** The chat box has chosen its model. A conversation made before that has no model participant, so the apply waits (at most `MODEL_WAIT_MS`: a project with no model must still get its template). */
+  readonly modelReady: boolean;
 }): void {
   const { request, projectId, conversationId } = params;
+  const waited = useWaited(request !== undefined);
   const asked = request !== undefined && conversationId === undefined && projectId !== undefined;
-  const templates = useChatTemplates(projectId === undefined ? undefined : String(projectId), asked);
+  // Read fresh for this click: another administrator may have changed or removed the default since it was cached.
+  const templates = useChatTemplates(projectId === undefined ? undefined : String(projectId), asked, true);
   const { mutateAsync: addParticipant } = useAddParticipantMutation();
   const { mutateAsync: pin } = usePinToNewConversation(projectId === undefined ? undefined : String(projectId));
   const { fetchOriginalDetails } = useFetchParticipantDetails();
   const latest = useStableRef(params);
   const done = useRef(false);
 
-  const settled = templates.isSuccess || templates.isError;
+  // A request ends with the chat it was for: an open conversation or another project forgets it, and leaving the page
+  // (or a second click, which remounts the chat) stops a template still being added.
+  const live = useRef({ cancelled: false });
+  useEffect(() => {
+    const token = { cancelled: false };
+    live.current = token;
+    return () => { token.cancelled = true; };
+  }, [conversationId, projectId]);
+  useEffect(() => {
+    if (request !== undefined && conversationId !== undefined) request.consume();
+  }, [request, conversationId]);
+
+  const settled = (templates.isSuccess || templates.isError) && !templates.isFetching && (params.modelReady || waited);
   useEffect(() => {
     if (!asked || !settled || done.current) return;
     done.current = true;
+    const token = live.current;
     const current = latest.current;
     current.request?.consume();
     const initial = templates.data?.find((template) => template.is_default);
@@ -51,7 +82,9 @@ export function useApplyChatTemplate(params: {
       pinSkill: async (conversationKey, skillId) => {
         await pin({ conversationId: conversationKey, request: { skill_id: skillId } });
       },
+      isCurrent: () => !token.cancelled,
     }).then((outcome) => {
+      if (token.cancelled) return;
       if (outcome.skipped.length > 0) current.request?.onSkipped(outcome.skipped);
       if (outcome.created !== undefined) current.onConversationCreated(outcome.created);
     });

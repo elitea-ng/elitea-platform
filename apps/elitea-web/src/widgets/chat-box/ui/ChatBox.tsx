@@ -223,7 +223,7 @@ const ChatBoxInner = memo(function ChatBox({
     createConversation: () => createConversationForSend(''),
     onConversationCreated: onCreatedWithInvite,
     hasMessages,
-    ...participantExtrasOf(editorCallbacks),
+    ...participantExtrasOf(editorCallbacks, modelSelection),
   });
   // `isStreamingNow` is derived from the PERSISTED message groups, which carry no
   // in-flight flag while an SSE turn runs — without the transport's own flag the

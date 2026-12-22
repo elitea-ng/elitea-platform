@@ -222,3 +222,34 @@ func TestChatTemplatesConcurrentSavesCannotExceedTheLimitOrDefault(t *testing.T)
 		t.Fatalf("rows = %d (saves that succeeded: %d), defaults = %d; want at most %d rows and exactly one default", rows, stored, defaults, chattemplates.MaxTemplates)
 	}
 }
+
+// A template of project 2 may name an agent of the catalogue project (here 1) only once it is published: a draft's
+// name is not told to a person who can write templates in their own project, and the refusal is the same as for an id
+// that does not exist.
+func TestChatTemplatesNameAnotherProjectsAgentOnlyOncePublished(t *testing.T) {
+	pool, ctx := newChatTemplatesPool(t)
+	if _, err := pool.Exec(ctx, `INSERT INTO centry.project (id, create_success, suspended) VALUES (2, TRUE, FALSE) ON CONFLICT DO NOTHING`); err != nil {
+		t.Fatal(err)
+	}
+	store := NewChatTemplates(pool)
+	draft := []chattemplates.Participant{{Kind: chattemplates.KindAgent, ID: 231, ProjectID: 1}}
+	var unavailable *chattemplates.ParticipantUnavailable
+	if _, err := store.Create(ctx, 2, templateActor, chattemplates.Template{Name: "Catalogue", Participants: draft}); !errors.As(err, &unavailable) {
+		t.Fatalf("a draft agent of another project: err = %v, want it refused", err)
+	}
+	if _, err := pool.Exec(ctx, `UPDATE p_1.application_versions SET status = 'published' WHERE id = 241`); err != nil {
+		t.Fatal(err)
+	}
+	created, err := store.Create(ctx, 2, templateActor, chattemplates.Template{Name: "Catalogue", Participants: draft})
+	if err != nil || len(created.Participants) != 1 || created.Participants[0].Name != "Mira" {
+		t.Fatalf("a published agent of another project: %+v, err = %v", created, err)
+	}
+	// Withdrawn after the save: the read drops it, as it drops a deleted one.
+	if _, err := pool.Exec(ctx, `UPDATE p_1.application_versions SET status = 'draft' WHERE id = 241`); err != nil {
+		t.Fatal(err)
+	}
+	listed, err := store.List(ctx, 2)
+	if err != nil || len(listed) != 1 || len(listed[0].Participants) != 0 {
+		t.Fatalf("after withdrawal: %+v, err = %v", listed, err)
+	}
+}

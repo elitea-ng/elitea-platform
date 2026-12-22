@@ -23,12 +23,16 @@ async function readChatTemplates(projectId: string): Promise<readonly ChatTempla
   return unwrapListPage<ChatTemplate>(await listChatTemplates(projectId), 'chatTemplates').rows;
 }
 
-/** The project's templates, default first is the caller's to decide. `enabled` false reads nothing (a new chat reads them only when it asks). */
-export function useChatTemplates(projectId: string | undefined, enabled = true) {
+/**
+ * The project's templates. `enabled` false reads nothing (a new chat reads them only when it asks); `fresh` reads
+ * them again whatever the cache holds (a new chat must not start from a default someone has since changed).
+ */
+export function useChatTemplates(projectId: string | undefined, enabled = true, fresh = false) {
   return useQuery({
     queryKey: chatTemplateKeys.list(projectId ?? ''),
     queryFn: () => readChatTemplates(projectId ?? ''),
     enabled: enabled && projectId !== undefined,
+    ...(fresh ? { staleTime: 0, refetchOnMount: 'always' as const } : {}),
   });
 }
 

@@ -35,6 +35,7 @@ function runtime(overrides: Partial<ChatTemplateApplyRuntime> = {}) {
     addParticipant,
     createConversation,
     pinSkill,
+    isCurrent: () => true,
     ...overrides,
   };
   return { value, addParticipant, createConversation, pinSkill };
@@ -88,6 +89,26 @@ describe('applyChatTemplate', () => {
     const refused = await applyChatTemplate([skill], value);
     expect(refused.skipped).toEqual(['Release notes']);
     expect(refused.created).toMatchObject({ id: 77 });
+  });
+
+  it('adds a toolkit with the type and settings its row has, and refuses one the person cannot read', async () => {
+    const { value, addParticipant } = runtime({
+      fetchDetails: vi.fn((_type, id) => Promise.resolve(id === '13' ? { id: 13, type: 'github', settings: { url: 'https://example.test' } } : {})),
+    });
+    const outcome = await applyChatTemplate([toolkit, { ...toolkit, id: 99, name: 'Hidden' }], value);
+    expect(addParticipant).toHaveBeenCalledTimes(1);
+    expect(addParticipant.mock.calls[0]?.[0].participants[0]).toMatchObject({ entity_name: 'toolkit', entity_settings: { toolkit_type: 'github' } });
+    expect(outcome.skipped).toEqual(['Hidden']);
+  });
+
+  it('adds an MCP with its type and adds nothing once the chat it was for is gone', async () => {
+    const { value, addParticipant } = runtime({ fetchDetails: vi.fn(() => Promise.resolve({ id: 13, type: 'mcp_github', meta: {} })) });
+    await applyChatTemplate([{ ...toolkit, kind: 'mcp' }], value);
+    expect(addParticipant.mock.calls[0]?.[0].participants[0]).toMatchObject({ entity_settings: { toolkit_type: 'mcp_github' } });
+    const gone = runtime({ isCurrent: () => false });
+    const outcome = await applyChatTemplate([agent, toolkit], gone.value);
+    expect(gone.addParticipant).not.toHaveBeenCalled();
+    expect(outcome.created).toBeUndefined();
   });
 
   it('asks for the picks the "+" menu sends: a pipeline as a pipeline, an MCP as a toolkit marked mcp', () => {
