@@ -109,4 +109,16 @@ describe('useRuntimeCapabilities with a project', () => {
       unmount();
     }
   });
+
+  it('falls back to the deployment answer when the project refuses the question', async () => {
+    server.use(
+      http.get(PATH, ({ request }) =>
+        new URL(request.url).searchParams.has('project_id')
+          ? new HttpResponse(null, { status: 403 })
+          : HttpResponse.json({ worker: 'rust', internal_tools: { planner: true }, hidden_toolkit_types: [] }),
+      ),
+    );
+    const { result } = renderHook(() => useRuntimeCapabilities('7'), { wrapper });
+    await waitFor(() => expect(result.current?.internal_tools?.['planner']).toBe(true));
+  });
 });

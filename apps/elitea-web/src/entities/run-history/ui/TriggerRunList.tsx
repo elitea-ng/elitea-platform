@@ -28,7 +28,7 @@ export function TriggerRunList({
             onClick={() => onSelect(row.id)}
             data-testid="trigger-run"
             primary={row.name}
-            secondary={row.created_at}
+            secondary={new Date(row.created_at).toLocaleString()}
           />
         ))}
       </ListRows>

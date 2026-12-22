@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"log/slog"
 	"strconv"
+	"strings"
+	"unicode"
 
 	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
 	"google.golang.org/protobuf/proto"
@@ -72,6 +74,10 @@ func (s *AdmissionService) stampImageGenerationModel(
 				model = ""
 			}
 		}
+	}
+	// The worker refuses a name it cannot use; a name that fails its rules is left out here, so the turn goes on.
+	if len(model) > 256 || strings.ContainsFunc(model, unicode.IsControl) {
+		model = ""
 	}
 	if model == "" {
 		if input.ImageGenerationModel == nil {

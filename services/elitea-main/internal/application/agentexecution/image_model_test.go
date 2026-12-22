@@ -3,6 +3,7 @@ package agentexecution
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 
 	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
@@ -65,12 +66,13 @@ func TestAdmissionStampsNoImageModelWhereItWouldNotBeUsed(t *testing.T) {
 		{"the deployment names a model", "gpt-image-1", "7", `["image_generation"]`},
 		{"the project has none", "", "8", `["image_generation"]`},
 		{"an unparsable project", "", "x", `["image_generation"]`},
+		{"a name too long for the worker", "", "9", `["image_generation"]`},
 		{"an unparsable tool list", "", "7", `{"image_generation":true}`},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			source := &projectImageModelStub{byProject: map[int32]string{7: "team-images"}}
+			source := &projectImageModelStub{byProject: map[int32]string{7: "team-images", 9: strings.Repeat("m", 257)}}
 			stamped := stampOn(t, tc.deployment, source, tc.project, imageInput(tc.tools))
 			if stamped.ImageGenerationModel != nil {
 				t.Errorf("image_generation_model=%q, want none", stamped.GetImageGenerationModel())

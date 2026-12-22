@@ -3651,13 +3651,14 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 	// A project's own image model (issue 4233): the Modules toggle of a
 	// project with no deployment-wide image model reads it through
 	// GET /elitea_core/runtime_capabilities?project_id=.
-	var projectImageModels *configurationapp.ProjectImageModels
+	var projectImageModels v2toolkits.ProjectImageModelSource
 	if currentConfigurationsRoot != nil {
 		if catalog := currentConfigurationsRoot.ModelCatalog(); catalog != nil {
-			projectImageModels, err = configurationapp.NewProjectImageModels(catalog, currentConfigurationsConfig.PublicProjectID)
-			if err != nil {
-				return fmt.Errorf("compose the project image models: %w", err)
+			models, modelsErr := configurationapp.NewProjectImageModels(catalog, currentConfigurationsConfig.PublicProjectID)
+			if modelsErr != nil {
+				return fmt.Errorf("compose the project image models: %w", modelsErr)
 			}
+			projectImageModels = models
 		}
 	}
 	r := api.NewRouter(api.RouterConfig{
