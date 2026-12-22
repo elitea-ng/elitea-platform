@@ -13,6 +13,7 @@ import { blockedNoticeOf, type BlockedNotice } from '@elitea/client-core/stream'
 
 import type { ExecutionEventData } from '@/shared/api/sse';
 
+import { placeholderAuthorFields } from './answerAuthor';
 import { settleSubAgents } from './chatStreamSubAgentFrames';
 import { settleContextProgress } from './chatStreamToolAction';
 import { nowIso, type ChatStreamContext } from './chatStreamShared';
@@ -158,6 +159,7 @@ export function recordStreamFailure(
       ...failureFields(failure),
       ...(questionId !== undefined ? { questionId } : {}),
       ...(identity.participantId !== undefined ? { participantId: identity.participantId } : {}),
+      ...placeholderAuthorFields(identity.participants ?? [], identity.participantId),
       ...(identity.avatar !== undefined ? { avatar: identity.avatar } : {}),
     },
   ];

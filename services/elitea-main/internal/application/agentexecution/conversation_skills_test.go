@@ -76,6 +76,28 @@ func TestAPinThatIsAlsoPickedIsAppliedOnce(t *testing.T) {
 	}
 }
 
+// #4091: `first` is pinned and the message is "~first hi". The skill's text
+// goes to the worker once, as an invoked skill; the message goes without the `~`.
+func TestAPinnedSkillCalledByNameReachesTheWorkerWithItsInstructions(t *testing.T) {
+	stub := &projectSkillResolverStub{project: 1, skills: map[int64]CurrentProjectSkill{4: projectSkill(4, "first", "Start each answer with FIRST-SKILL.")}}
+	service, admissions := adhocSkillsService(t, stub)
+	request := adhocRequestWithPicks("~first hi", 4)
+	request.ProjectID = 1
+	service.WithConversationSkills(pinnedConversation(request, ConversationSkills{ProjectSkillIDs: []int64{4}}))
+
+	if _, err := service.StartCurrentAdhoc(context.Background(), request); err != nil {
+		t.Fatal(err)
+	}
+	input := admissions.requests[0].Input
+	invoked := skillObjects(t, input.GetInvokedSkills())
+	if len(invoked) != 1 || invoked[0]["name"] != "first" || invoked[0]["instructions"] != "Start each answer with FIRST-SKILL." {
+		t.Fatalf("invoked = %#v", invoked)
+	}
+	if !bytes.Equal(input.GetUserInput(), []byte(`"first hi"`)) {
+		t.Fatalf("worker input = %s", input.GetUserInput())
+	}
+}
+
 // A pinned listing version is frozen from the listing, untrusted, with an id
 // that names the listing and the version; nothing about it is a project skill.
 func TestAPinnedListingVersionIsFrozenUntrusted(t *testing.T) {

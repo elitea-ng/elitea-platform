@@ -12,6 +12,8 @@
 import type { Page, Route } from '@playwright/test';
 
 const ANSWER_ID = '00000000-0000-4000-8000-000000003067';
+/** CI Doctor's own answer: Main names one participant, the run's, on every frame of an answer. */
+const PEER_ANSWER_ID = '00000000-0000-4000-8000-000000003068';
 const USER_ID = '00000000-0000-4000-8000-000000003066';
 const EXECUTION_ID = 'e2e0teampresence000000000000001';
 
@@ -21,10 +23,10 @@ const AGENTS = [
   { id: 3, entity_name: 'application', kind: 'agent', entity_meta: { id: 42, name: 'CI Doctor' }, entity_settings: { agent_type: 'agent' } },
 ];
 
-/** Mira runs a tool; CI Doctor waits on Mira. */
+/** Mira runs a tool for the answer on the page; CI Doctor waits on Mira in its own answer. */
 const AGENT_STATES = [
-  { participant_id: 2, state: 'working', activity: { tool: 'jira_get_issue', tool_kind: 'toolkit' } },
-  { participant_id: 3, state: 'waiting', activity: { waiting_on: 'agent', peer_participant_id: 2 } },
+  { message_id: ANSWER_ID, participant_id: 2, state: 'working', activity: { tool: 'jira_get_issue', tool_kind: 'toolkit' } },
+  { message_id: PEER_ANSWER_ID, participant_id: 3, state: 'waiting', activity: { waiting_on: 'agent', peer_participant_id: 2 } },
 ];
 
 interface TeamPresenceOptions {
@@ -118,6 +120,6 @@ export async function serveTeamPresence(page: Page, conversationId: string, opti
   if (!live) return;
   await openStream(
     page,
-    AGENT_STATES.map((state) => ({ type: 'agent_state', stream_id: conversationId, message_id: ANSWER_ID, ...state })),
+    AGENT_STATES.map((state) => ({ type: 'agent_state', stream_id: conversationId, ...state })),
   );
 }
