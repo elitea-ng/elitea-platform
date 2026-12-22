@@ -808,7 +808,7 @@ func invalidProjectName(name string) (code, message string) {
 // finds the row by the exact name `project_user_<uid>`. A team project renamed
 // into that namespace could pass for somebody's personal project.
 func reservedProjectName(name string) bool {
-	return strings.HasPrefix(strings.ToLower(strings.TrimSpace(name)), personalproject.NamePrefix)
+	return personalproject.ReservedName(name)
 }
 
 // renameProject renames a project and answers the request itself on failure.

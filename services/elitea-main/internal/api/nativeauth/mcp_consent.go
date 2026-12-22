@@ -173,7 +173,7 @@ func (h *Handler) refuseConsent(
 ) {
 	signalAgentAdminRefused(r, reason, authorization.ClientID, userID)
 	h.record(r.Context(), audit.Event{
-		UserID: int64Ptr(userID), Action: "Administration MCP sign-in refused: " + reason,
+		UserID: int64Ptr(userID), Action: h.refusedAction(authorization.Resource, reason),
 		HTTPMethod: r.Method, HTTPRoute: accesssignal.RouteOf(r), StatusCode: int32Ptr(http.StatusForbidden), IsError: true,
 		EntityName: authorization.DeviceName, Via: audit.ViaMCP, MCPClient: authorization.ClientID,
 	})
@@ -448,4 +448,21 @@ func (h *Handler) consentAnswerIsThePages(w http.ResponseWriter, r *http.Request
 		return false
 	}
 	return true
+}
+
+// refusedAction is the audit text of a refused sign-in. It names the resource
+// that was asked for: the administration endpoint keeps its original wording.
+func (h *Handler) refusedAction(resourceURI, reason string) string {
+	name := "MCP"
+	if resource, known := h.cfg.Store.Config().Resources.Lookup(resourceURI); known {
+		switch resource.Kind {
+		case domain.ResourceAdminMCP:
+			name = "Administration MCP"
+		case domain.ResourceProjectMCP:
+			name = "Project MCP server"
+		case domain.ResourceModel:
+			name = "Model endpoint"
+		}
+	}
+	return name + " sign-in refused: " + reason
 }

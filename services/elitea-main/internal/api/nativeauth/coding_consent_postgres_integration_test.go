@@ -12,6 +12,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -294,6 +295,17 @@ func TestACodingResourceRefusesASealedSession(t *testing.T) {
 	f.person.CredentialKind = auth.CredentialKindSealed
 	if page := f.open(modelResource, nil).page; page.Code != http.StatusForbidden || !strings.Contains(page.Body.String(), "native_auth.browser_session_refused") {
 		t.Errorf("page = %d %s", page.Code, page.Body.String())
+	}
+	f.project(projectOne)
+	f.role(projectOne, f.userID(), "editor")
+	f.open(projectOneResource, nil)
+	f.open(agentResource, nil)
+	got := f.audit.actions()
+	for _, want := range []string{"Model endpoint sign-in refused: browser_session_refused",
+		"Project MCP server sign-in refused: browser_session_refused", "Administration MCP sign-in refused: browser_session_refused"} {
+		if !slices.Contains(got, want) {
+			t.Errorf("audit %v has no %q", got, want)
+		}
 	}
 }
 
