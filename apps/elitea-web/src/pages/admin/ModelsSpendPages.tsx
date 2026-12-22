@@ -35,6 +35,7 @@ import { LlmProxyProvidersPanel } from './LlmProxyProvidersPanel';
 import { LlmProxyStatusPanel } from './LlmProxyStatusPanel';
 import { LlmProxyToolPricesPanel } from './LlmProxyToolPricesPanel';
 import { LlmProxyUsagePanel } from './LlmProxyUsagePanel';
+import { WebProvidersPanel } from './WebProvidersPanel';
 
 interface ModelsSpendPageProps {
   readonly testId: string;
@@ -63,6 +64,18 @@ export function AdminLlmProviders(): ReactNode {
       itemId={ADMIN_ITEM.providersModels}
     >
       <LlmProxyProvidersPanel />
+    </ModelsSpendPage>
+  );
+}
+
+export function AdminWebProviders(): ReactNode {
+  return (
+    <ModelsSpendPage
+      testId="admin-web-providers-page"
+      title={t('pages.admin.console.item.providers-models', 'Providers and models')}
+      itemId={ADMIN_ITEM.providersModels}
+    >
+      <WebProvidersPanel />
     </ModelsSpendPage>
   );
 }
