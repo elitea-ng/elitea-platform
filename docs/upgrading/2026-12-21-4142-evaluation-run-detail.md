@@ -21,8 +21,11 @@ new worker; runs from an older worker show a flat list and no split.
 **Store tool outputs in the results** is now named **Store tool inputs and
 outputs in the results** (`store_tool_outputs` in the API, unchanged). Where it
 is on, an agent run also stores the input of each tool step, with secrets and
-personal data masked and at most 1000 characters. It is on by default, so this
-starts without any action, from the first run after the upgrade, for:
+personal data masked and at most 1000 characters. Masking works on recognised
+forms (secret names, credentials, email addresses, phone and card numbers):
+other text, such as a person's name in a query, is kept. The setting is on by
+default, so this starts without any action, from the first run after the
+upgrade, for:
 
 - saved run limits (suites) that already have the setting on, or never set it;
 - agent runs started with no saved run limits.

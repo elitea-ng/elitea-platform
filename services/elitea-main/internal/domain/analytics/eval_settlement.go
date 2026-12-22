@@ -20,11 +20,11 @@ import (
 // stored: rows that arrive late settle the run on the next read.
 //
 //   - Settled: the run ended at least SettlementGrace ago, and every logged
-//     model call that reported tokens has its ledger row.
+//     model call that was not refused and is not free has its ledger row.
 //   - Settling: the run has not ended, or rows are missing and the run ended
 //     less than SettlementDeadline ago.
 //   - Unknown: rows are still missing after SettlementDeadline, a call has no
-//     price or no reported tokens, there is no ledger, or a recorded step used
+//     price, there is no ledger, or a recorded step used
 //     tokens in a call the request log does not hold. The log is best effort: a
 //     run that used tokens and has no logged call did not cost zero.
 //
@@ -135,6 +135,11 @@ type callKey struct {
 	prompt, completion         int64
 }
 
+// modelKey is what a call with no token count is matched on.
+type modelKey struct {
+	execution, provider, model string
+}
+
 type stepKey struct {
 	execution          string
 	prompt, completion int64
@@ -149,6 +154,8 @@ type agentKey struct {
 type bill struct {
 	expected, billed, nano int64
 	unpriced, unlogged     bool
+	// uncounted: a call with no token count has no ledger row.
+	uncounted bool
 }
 
 func (b *bill) add(other bill) {
@@ -157,6 +164,7 @@ func (b *bill) add(other bill) {
 	b.nano += other.nano
 	b.unpriced = b.unpriced || other.unpriced
 	b.unlogged = b.unlogged || other.unlogged
+	b.uncounted = b.uncounted || other.uncounted
 }
 
 type agentTally struct {
@@ -192,6 +200,11 @@ func (c *caseTally) of(key agentKey) *agentTally {
 // one to one. Two identical calls are interchangeable: the sums are the same
 // whichever is matched. A ledger row that no logged call matches is still money
 // that was billed, so it is part of the cost.
+//
+// A stream the caller cut (a case that reached its time limit) is logged when
+// the caller leaves, with no token count, and billed after that. Such a call
+// takes a ledger row of its execution, provider and model that no other call
+// and no unlogged step explains.
 func SettleEvaluation(rows EvaluationRows) EvaluationDetail {
 	var total, agent, judge bill
 	cases := map[string]*caseTally{}
@@ -245,27 +258,10 @@ func SettleEvaluation(rows EvaluationRows) EvaluationDetail {
 		bills[key] = append(bills[key], row.NanoUSD)
 	}
 
-	for _, call := range rows.Calls {
-		part := bill{}
-		tokens := call.PromptTokens + call.CompletionTokens
-		key := callKey{call.ExecutionID, call.Provider, call.Model, call.PromptTokens, call.CompletionTokens}
-		if waiting := bills[key]; len(waiting) > 0 {
-			bills[key] = waiting[1:]
-			part.billed, part.expected, part.nano = 1, 1, waiting[0]
-			// A ledger row of zero for a call that has tokens and a price is
-			// not a cost of zero that anyone can check.
-			part.unpriced = waiting[0] <= 0 && tokens > 0 && !call.Free
-		} else if tokens > 0 && !call.Free {
-			part.expected = 1
-		}
-		// A call the catalogue does not price is billed at a fallback rate, and
-		// an answered call with no token count is billed at nothing.
-		if (call.Unpriced && tokens > 0) || (tokens == 0 && !call.Failed) {
-			part.unpriced = true
-		}
+	record := func(call EvaluationCall, part bill) {
 		tally := charge(call.ExecutionID, part)
 		if tally == nil {
-			continue
+			return
 		}
 		var who agentKey
 		match := stepKey{call.ExecutionID, call.PromptTokens, call.CompletionTokens}
@@ -280,6 +276,40 @@ func SettleEvaluation(rows EvaluationRows) EvaluationDetail {
 		if call.Model != "" {
 			row.models[call.Model] = true
 		}
+	}
+
+	var uncounted []EvaluationCall
+	for _, call := range rows.Calls {
+		if call.PromptTokens+call.CompletionTokens == 0 {
+			if call.Failed {
+				record(call, bill{})
+			} else {
+				uncounted = append(uncounted, call)
+			}
+			continue
+		}
+		// A call the catalogue does not price is billed at a fallback rate.
+		part := bill{unpriced: call.Unpriced}
+		key := callKey{call.ExecutionID, call.Provider, call.Model, call.PromptTokens, call.CompletionTokens}
+		if waiting := bills[key]; len(waiting) > 0 {
+			bills[key] = waiting[1:]
+			part.billed, part.expected, part.nano = 1, 1, waiting[0]
+			// A ledger row of zero for a call that has a price is not a cost
+			// of zero that anyone can check.
+			part.unpriced = part.unpriced || (waiting[0] <= 0 && !call.Free)
+		} else if !call.Free {
+			part.expected = 1
+		}
+		record(call, part)
+	}
+	for _, call := range uncounted {
+		part := bill{expected: 1}
+		if nano, found := takeSpareBill(bills, steps, modelKey{call.ExecutionID, call.Provider, call.Model}); found {
+			part.billed, part.nano, part.unpriced = 1, nano, call.Unpriced || nano <= 0
+		} else {
+			part.uncounted = true
+		}
+		record(call, part)
 	}
 	for key, waiting := range steps {
 		if len(waiting) > 0 {
@@ -308,6 +338,34 @@ func SettleEvaluation(rows EvaluationRows) EvaluationDetail {
 	return detail
 }
 
+// takeSpareBill takes the smallest ledger row of an execution and model that no
+// logged call matched. A row that a step with the same token counts still waits
+// for is that step's: its call was not logged, and the row stays.
+func takeSpareBill(bills map[callKey][]int64, steps map[stepKey][]agentKey, of modelKey) (int64, bool) {
+	var (
+		best  callKey
+		at    int
+		found bool
+	)
+	for key, waiting := range bills {
+		if (modelKey{key.execution, key.provider, key.model}) != of ||
+			len(waiting) <= len(steps[stepKey{key.execution, key.prompt, key.completion}]) {
+			continue
+		}
+		for index, nano := range waiting {
+			if !found || nano < bills[best][at] {
+				best, at, found = key, index, true
+			}
+		}
+	}
+	if !found {
+		return 0, false
+	}
+	nano := bills[best][at]
+	bills[best] = append(append([]int64{}, bills[best][:at]...), bills[best][at+1:]...)
+	return nano, true
+}
+
 // settle gives a scope's sums their state.
 func (rows EvaluationRows) settle(sums bill) EvaluationSettlement {
 	out := EvaluationSettlement{ExpectedCalls: sums.expected, BilledCalls: sums.billed}
@@ -327,6 +385,8 @@ func (rows EvaluationRows) settle(sums bill) EvaluationSettlement {
 		return unknown(faults.EvaluationCostUnpriced)
 	case missing && rows.Now.Before(rows.FinishedAt.Add(SettlementDeadline)):
 		out.State = faults.EvaluationCostSettling
+	case sums.uncounted:
+		return unknown(faults.EvaluationCostUnpriced)
 	case missing:
 		return unknown(faults.EvaluationCostRowsMissing)
 	default:
