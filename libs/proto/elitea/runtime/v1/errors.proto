@@ -80,11 +80,11 @@ message RuntimeErrorV1 {
   // Set only on a DEPENDENCY_UNAVAILABLE failure of a `toolkit.available_tools.v1`
   // run; UNSPECIFIED everywhere else, and from a worker before this field. Main
   // maps it to a sentence of its own and never reads it from the message text.
-  ToolkitDiscoveryCauseV1 discovery_cause = 4;
+  ToolkitDiscoveryCauseV1 discovery_cause = 16;
   // The HTTP status the server answered with; set only with
   // TOOLKIT_DISCOVERY_CAUSE_V1_HTTP_STATUS, 0 otherwise.
-  uint32 discovery_http_status = 5;
-  reserved 6 to 15;
+  uint32 discovery_http_status = 17;
+  reserved 4 to 15;
 }
 
 // The cause of a failed MCP tool listing, as far as the worker classified it.

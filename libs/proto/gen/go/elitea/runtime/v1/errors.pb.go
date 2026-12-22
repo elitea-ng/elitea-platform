@@ -289,10 +289,10 @@ type RuntimeErrorV1 struct {
 	// Set only on a DEPENDENCY_UNAVAILABLE failure of a `toolkit.available_tools.v1`
 	// run; UNSPECIFIED everywhere else, and from a worker before this field. Main
 	// maps it to a sentence of its own and never reads it from the message text.
-	DiscoveryCause ToolkitDiscoveryCauseV1 `protobuf:"varint,4,opt,name=discovery_cause,json=discoveryCause,proto3,enum=elitea.runtime.v1.ToolkitDiscoveryCauseV1" json:"discovery_cause,omitempty"`
+	DiscoveryCause ToolkitDiscoveryCauseV1 `protobuf:"varint,16,opt,name=discovery_cause,json=discoveryCause,proto3,enum=elitea.runtime.v1.ToolkitDiscoveryCauseV1" json:"discovery_cause,omitempty"`
 	// The HTTP status the server answered with; set only with
 	// TOOLKIT_DISCOVERY_CAUSE_V1_HTTP_STATUS, 0 otherwise.
-	DiscoveryHttpStatus uint32 `protobuf:"varint,5,opt,name=discovery_http_status,json=discoveryHttpStatus,proto3" json:"discovery_http_status,omitempty"`
+	DiscoveryHttpStatus uint32 `protobuf:"varint,17,opt,name=discovery_http_status,json=discoveryHttpStatus,proto3" json:"discovery_http_status,omitempty"`
 	unknownFields       protoimpl.UnknownFields
 	sizeCache           protoimpl.SizeCache
 }
@@ -371,8 +371,8 @@ const file_elitea_runtime_v1_errors_proto_rawDesc = "" +
 	"\x04code\x18\x01 \x01(\x0e2%.elitea.runtime.v1.RuntimeErrorCodeV1R\x04code\x12!\n" +
 	"\fsafe_message\x18\x02 \x01(\tR\vsafeMessage\x12\x1c\n" +
 	"\tretryable\x18\x03 \x01(\bR\tretryable\x12S\n" +
-	"\x0fdiscovery_cause\x18\x04 \x01(\x0e2*.elitea.runtime.v1.ToolkitDiscoveryCauseV1R\x0ediscoveryCause\x122\n" +
-	"\x15discovery_http_status\x18\x05 \x01(\rR\x13discoveryHttpStatusJ\x04\b\x06\x10\x10*\xd3\x0e\n" +
+	"\x0fdiscovery_cause\x18\x10 \x01(\x0e2*.elitea.runtime.v1.ToolkitDiscoveryCauseV1R\x0ediscoveryCause\x122\n" +
+	"\x15discovery_http_status\x18\x11 \x01(\rR\x13discoveryHttpStatusJ\x04\b\x04\x10\x10*\xd3\x0e\n" +
 	"\x12RuntimeErrorCodeV1\x12%\n" +
 	"!RUNTIME_ERROR_CODE_V1_UNSPECIFIED\x10\x00\x120\n" +
 	",RUNTIME_ERROR_CODE_V1_UNSUPPORTED_CAPABILITY\x10\x01\x12.\n" +
