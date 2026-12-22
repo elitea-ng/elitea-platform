@@ -24,7 +24,7 @@ Every agent run now produces a **step record** for each thing it did, in order. 
 | `error` | The failure a run ends on | Error code |
 | `output` | Final answer | Size, and the retrieval steps and document ids the answer cites |
 
-Every record also carries the run id, its position (`seq`), the agent and its **release** and **definition digest** (see [Agent lifecycle](/admin/enterprise-controls/agent-lifecycle)), the actor (`user:<id>`, or `agent:<binding>` for a governed agent), the pipeline node, and the start and end times.
+Every record also carries the run id, its position (`seq`), the agent and its **release** and **definition digest** (see [Agent lifecycle](/admin/enterprise-controls/agent-lifecycle)), the actor (`user:<id>`, or `agent:<binding>` for a governed agent), the pipeline node, and the start and end times. A `model_call` starts when its request is sent to the model. Records from before the release of December 2026 that adds the billed cost of evaluation runs start at the first part of the answer instead, so their duration is shorter: do not compare the two.
 
 **Citations.** An output step cites a retrieval step when the answer contains one of that retrieval's document ids or sources verbatim (four characters or more). This is a textual match: it shows which retrieved sources the answer names, not which ones the model relied on.
 

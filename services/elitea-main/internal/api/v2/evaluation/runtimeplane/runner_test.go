@@ -94,6 +94,7 @@ func (f *fakeCanceller) Cancel(
 type fakeEvidence struct {
 	records  []runevidence.Record
 	reads    []string
+	sides    []runevidence.Side
 	auditErr error
 }
 
@@ -116,11 +117,12 @@ func (f *fakeEvidence) Steps(context.Context, int64, string) ([]runevidence.Reco
 	return f.records, nil
 }
 
-func (f *fakeEvidence) RecordContentRead(_ context.Context, _, _ int64, _, stepID string, _ runevidence.Side, _ string) error {
+func (f *fakeEvidence) RecordContentRead(_ context.Context, _, _ int64, _, stepID string, side runevidence.Side, _ string) error {
 	if f.auditErr != nil {
 		return f.auditErr
 	}
 	f.reads = append(f.reads, stepID)
+	f.sides = append(f.sides, side)
 	return nil
 }
 

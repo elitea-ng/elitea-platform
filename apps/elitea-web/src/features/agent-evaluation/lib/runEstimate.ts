@@ -8,14 +8,16 @@
  * of cases; the others give the range. With no such run there is no estimate:
  * a price list alone cannot say how many tokens an agent will use.
  *
- * UNKNOWN IS NOT ZERO. A run with a call that has no catalogue price has an
- * unknown cost. Its tokens are still exact, so they are still shown.
+ * THE COST IS THE ONE THE RUN'S OWN CARD SHOWS (issue 4142): the billed cost
+ * once it is settled. A run that is settling or has an unknown billed cost gives
+ * no cost here either; the catalogue sum is not put in its place.
+ *
+ * UNKNOWN IS NOT ZERO. Tokens are still shown for a run with an unknown cost.
  */
 import type { AnalyticsEvaluationRun, EvalRun, EvalSuite } from '@/shared/api/generated/model';
-import { formatSmallUsd } from '@/shared/lib/money';
 
 import { EVAL_ENGINE, type EvalDimension } from '../model/types';
-import { formatCost } from './insightsFormat';
+import { costOf, type CostFigure } from './settledCost';
 
 /** How many comparable runs are read: one gives the estimate, the rest its range. */
 const MAX_COMPARABLE_RUNS = 5;
@@ -47,8 +49,10 @@ export interface RunEstimate {
   readonly judged: boolean;
   readonly tokens: number;
   readonly tokenRange: EstimateRange | undefined;
-  /** `undefined` when a call of the basis run has no price: unknown, not free. */
+  /** `undefined` when the cost of the basis run is not known: unknown, not free. */
   readonly cost: number | undefined;
+  /** The basis run's own cost figure: why there is no cost. */
+  readonly basisCost: CostFigure;
   readonly costRange: EstimateRange | undefined;
 }
 
@@ -120,6 +124,7 @@ export function comparableRuns(runs: readonly EvalRun[], request: EstimateReques
 interface Measured {
   readonly run: EvalRun;
   readonly tokens: number;
+  readonly figure: CostFigure;
   readonly cost: number | undefined;
 }
 
@@ -127,11 +132,12 @@ function measure(run: EvalRun, analytics: AnalyticsEvaluationRun | undefined, ca
   const totals = analytics?.available === true ? analytics.totals : undefined;
   if (totals === undefined || totals.llm_calls <= 0) return undefined;
   const scale = caseCount / run.progress.total;
+  const figure = costOf(analytics?.settlement, totals);
   return {
     run,
     tokens: Math.round(totals.total_tokens * scale),
-    // One unpriced call makes the sum a floor, not a cost.
-    cost: totals.unpriced_calls > 0 || totals.total_cost === undefined ? undefined : totals.total_cost * scale,
+    figure,
+    cost: figure.usd === undefined ? undefined : figure.usd * scale,
   };
 }
 
@@ -162,15 +168,9 @@ export function estimateFrom(
       tokens: basis.tokens,
       tokenRange: rangeOf(measured.map((entry) => entry.tokens)),
       cost: basis.cost,
+      basisCost: basis.figure,
       costRange:
         basis.cost === undefined ? undefined : rangeOf(measured.flatMap((entry) => entry.cost ?? [])),
     },
   };
-}
-
-const CENT = 0.01;
-
-/** Money of a run: four digits below a dollar, and never a non-zero amount shown as zero. */
-export function formatRunMoney(value: number): string {
-  return value < CENT ? formatSmallUsd(value) : formatCost(value);
 }

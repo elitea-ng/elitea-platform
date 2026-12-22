@@ -1050,6 +1050,54 @@ export const getGetEvaluationRunAnalyticsResponseMock = (
     },
     undefined,
   ]),
+  settlement: faker.helpers.arrayElement([
+    {
+      state: faker.string.alpha({ length: { min: 10, max: 20 } }),
+      reason: faker.helpers.arrayElement([
+        faker.string.alpha({ length: { min: 10, max: 20 } }),
+        undefined,
+      ]),
+      billed_nano_usd: faker.helpers.arrayElement([
+        faker.number.int(),
+        undefined,
+      ]),
+      expected_calls: faker.number.int(),
+      billed_calls: faker.number.int(),
+    },
+    undefined,
+  ]),
+  agent_settlement: faker.helpers.arrayElement([
+    {
+      state: faker.string.alpha({ length: { min: 10, max: 20 } }),
+      reason: faker.helpers.arrayElement([
+        faker.string.alpha({ length: { min: 10, max: 20 } }),
+        undefined,
+      ]),
+      billed_nano_usd: faker.helpers.arrayElement([
+        faker.number.int(),
+        undefined,
+      ]),
+      expected_calls: faker.number.int(),
+      billed_calls: faker.number.int(),
+    },
+    undefined,
+  ]),
+  judge_settlement: faker.helpers.arrayElement([
+    {
+      state: faker.string.alpha({ length: { min: 10, max: 20 } }),
+      reason: faker.helpers.arrayElement([
+        faker.string.alpha({ length: { min: 10, max: 20 } }),
+        undefined,
+      ]),
+      billed_nano_usd: faker.helpers.arrayElement([
+        faker.number.int(),
+        undefined,
+      ]),
+      expected_calls: faker.number.int(),
+      billed_calls: faker.number.int(),
+    },
+    undefined,
+  ]),
   by_case: faker.helpers.arrayElement([
     Array.from(
       { length: faker.number.int({ min: 1, max: 10 }) },
@@ -1110,6 +1158,67 @@ export const getGetEvaluationRunAnalyticsResponseMock = (
           undefined,
         ]),
       },
+      agent_settlement: faker.helpers.arrayElement([
+        {
+          state: faker.string.alpha({ length: { min: 10, max: 20 } }),
+          reason: faker.helpers.arrayElement([
+            faker.string.alpha({ length: { min: 10, max: 20 } }),
+            undefined,
+          ]),
+          billed_nano_usd: faker.helpers.arrayElement([
+            faker.number.int(),
+            undefined,
+          ]),
+          expected_calls: faker.number.int(),
+          billed_calls: faker.number.int(),
+        },
+        undefined,
+      ]),
+      judge_settlement: faker.helpers.arrayElement([
+        {
+          state: faker.string.alpha({ length: { min: 10, max: 20 } }),
+          reason: faker.helpers.arrayElement([
+            faker.string.alpha({ length: { min: 10, max: 20 } }),
+            undefined,
+          ]),
+          billed_nano_usd: faker.helpers.arrayElement([
+            faker.number.int(),
+            undefined,
+          ]),
+          expected_calls: faker.number.int(),
+          billed_calls: faker.number.int(),
+        },
+        undefined,
+      ]),
+      by_agent: faker.helpers.arrayElement([
+        Array.from(
+          { length: faker.number.int({ min: 1, max: 10 }) },
+          (_, i) => i + 1,
+        ).map(() => ({
+          agent_depth: faker.helpers.arrayElement([
+            faker.number.int(),
+            undefined,
+          ]),
+          agent_name: faker.helpers.arrayElement([
+            faker.string.alpha({ length: { min: 10, max: 20 } }),
+            undefined,
+          ]),
+          models: Array.from(
+            { length: faker.number.int({ min: 1, max: 10 }) },
+            (_, i) => i + 1,
+          ).map(() => faker.string.alpha({ length: { min: 10, max: 20 } })),
+          llm_calls: faker.number.int(),
+          tool_calls: faker.number.int(),
+          prompt_tokens: faker.number.int(),
+          completion_tokens: faker.number.int(),
+          total_tokens: faker.number.int(),
+          billed_nano_usd: faker.helpers.arrayElement([
+            faker.number.int(),
+            undefined,
+          ]),
+        })),
+        undefined,
+      ]),
     })),
     undefined,
   ]),

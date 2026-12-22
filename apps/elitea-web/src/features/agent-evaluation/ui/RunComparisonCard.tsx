@@ -59,13 +59,14 @@ function verdictLabel(verdict: Verdict): string {
 const ROW_LABEL: Record<MetricKey, () => string> = {
   p50: () => t('features.agentEvaluation.insights.p50', 'Latency p50'),
   p95: () => t('features.agentEvaluation.insights.p95', 'Latency p95'),
+  finalAnswer: () => t('features.agentEvaluation.insights.finalAnswerP50', 'Final answer p50'),
   tokens: () => t('features.agentEvaluation.insights.agentTokens', 'Agent tokens'),
   cost: () => t('features.agentEvaluation.insights.agentCost', 'Agent cost'),
   toolCalls: () => t('features.agentEvaluation.insights.toolCalls', 'Tool calls'),
 };
 
 function formatValue(key: MetricKey, value: number | undefined): string {
-  if (key === 'p50' || key === 'p95') return formatMs(value);
+  if (key === 'p50' || key === 'p95' || key === 'finalAnswer') return formatMs(value);
   return key === 'cost' ? formatCost(value) : formatCount(value);
 }
 
@@ -100,7 +101,9 @@ function reasonText(row: MetricRow, comparison: RunComparison): string | undefin
     case 'no_values':
       return t('features.agentEvaluation.insights.reasonNoValues', 'No matched case has this figure in both runs.');
     case 'unknown_cost':
-      return t('features.agentEvaluation.insights.reasonUnknownCost', 'A model call has no price, so the cost is unknown.');
+      return t('features.agentEvaluation.insights.reasonUnknownCost', 'The billed cost of a matched case is unknown.');
+    case 'settling_cost':
+      return t('features.agentEvaluation.insights.reasonSettling', 'The billed cost of one of the runs is still settling.');
     case 'not_recorded':
       return t('features.agentEvaluation.insights.reasonNotRecorded', 'This figure was not recorded for one of the runs.');
     case undefined:
@@ -180,7 +183,7 @@ function NoiseRuleNote(): ReactNode {
     <Typography variant="bodySmall" color="role.text" data-testid="run-comparison-rule">
       {t(
         'features.agentEvaluation.insights.noiseRule',
-        'Latency changes within ±15% or 2 s count as noise. Agent tokens, agent cost and tool calls count as noise within ±15%. A lower value is better. A run is judged only when at least 5 cases and half of its cases match the reference (every case, for a run of fewer than 5). Figures are taken over the matched cases only. Dimension changes are over the matched cases and, like the overall score, have no verdict; the overall score is compared only when both runs ran the same cases.',
+        'Latency and final-answer changes within ±15% or 2 s count as noise. Agent tokens, agent cost and tool calls count as noise within ±15%. A lower value is better. A run is judged only when at least 5 cases and half of its cases match the reference (every case, for a run of fewer than 5). Figures are taken over the matched cases only; a case that timed out in either run is left out of the time figures. Dimension changes are over the matched cases and, like the overall score, have no verdict; the overall score is compared only when both runs ran the same cases.',
       )}
     </Typography>
   );

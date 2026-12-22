@@ -12,6 +12,7 @@ import type { AnalyticsEvaluationRun, EvalRun, EvalScorecard } from '@/shared/ap
 
 import { fetchPreviousScoredRun, fetchRunAnalytics } from '../api/evaluationInsightsApi';
 import { fetchScorecard } from '../api/evaluationRunsApi';
+import { isSettling } from '../lib/settledCost';
 import { evalRunQueryKeys } from './useEvalRuns';
 
 async function previousOrNull(projectId: string, run: EvalRun | undefined): Promise<EvalRun | null> {
@@ -22,6 +23,9 @@ function present(...values: readonly (string | undefined)[]): boolean {
   return values.every((value) => value !== undefined && value !== '');
 }
 
+/** How often a run whose billed cost is settling is read again. The server ends that state after 15 minutes. */
+const SETTLING_POLL_MS = 10_000;
+
 /** One run's analytics read: the same cache entry for the insights and for the run form's estimate. */
 export function runAnalyticsOptions(projectId: string | undefined, runId: string | undefined, enabled: boolean) {
   return queryOptions<AnalyticsEvaluationRun>({
@@ -29,6 +33,7 @@ export function runAnalyticsOptions(projectId: string | undefined, runId: string
     queryFn: () => fetchRunAnalytics(projectId ?? '', runId ?? ''),
     enabled: enabled && present(projectId, runId),
     retry: false,
+    refetchInterval: (query) => (isSettling(query.state.data?.settlement) ? SETTLING_POLL_MS : false),
   });
 }
 

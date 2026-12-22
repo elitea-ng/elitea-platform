@@ -3412,6 +3412,107 @@ async fn project_streamed_run<C: NativeAgentCompletionSelector>(
     (streamed, steps, full)
 }
 
+/// Answers with `inner` after `wait`, as a provider that is slow to its first
+/// token does: the response opens at once and stays silent.
+struct SlowFirstTokenLlm {
+    inner: Arc<dyn Llm>,
+    wait: Duration,
+}
+
+#[async_trait]
+impl Llm for SlowFirstTokenLlm {
+    fn name(&self) -> &str {
+        self.inner.name()
+    }
+
+    async fn generate_content(
+        &self,
+        request: LlmRequest,
+        stream: bool,
+    ) -> adk_rust::Result<LlmResponseStream> {
+        use adk_rust::futures::StreamExt as _;
+        let responses = self.inner.generate_content(request, stream).await?;
+        let wait = self.wait;
+        Ok(Box::pin(
+            adk_rust::futures::stream::once(async move {
+                tokio::time::sleep(wait).await;
+                responses
+            })
+            .flatten(),
+        ))
+    }
+}
+
+/// #4149: a model step lasts from its request to the end of its answer, so
+/// the wait for the first token counts, and an answer that arrives in one
+/// piece does not read 0 ms. The step in the chat says the same time.
+#[tokio::test]
+async fn a_model_step_starts_when_its_request_is_sent() {
+    const WAIT: Duration = Duration::from_millis(150);
+    let streamed: Arc<dyn Llm> = Arc::new(WordStreamLlm {
+        words: STREAMED_WORDS,
+    });
+    let in_one_piece = bound_model(STREAMED_ANSWER).model;
+    for (shape, inner) in [("streamed", streamed), ("in one piece", in_one_piece)] {
+        let request = ordinary_request(AgentExecutionKind::Application);
+        let profile = OrdinaryNoToolProfile::validate(&request).expect("ordinary profile");
+        let plan = OrdinaryNativeAgentPlan::from_authorized(
+            &request,
+            &profile,
+            &AuthorizedNativeCommandBinding::fixture(),
+            &request.payload.input_attachments,
+        )
+        .expect("native plan");
+        let mut assembled = assemble_ordinary_native_with_sessions(
+            FixtureBoundModel {
+                model: Arc::new(SlowFirstTokenLlm { inner, wait: WAIT }),
+                completed: STREAMED_ANSWER.to_owned(),
+            },
+            plan,
+            Vec::new(),
+            SensitiveToolCatalog::default(),
+            Arc::new(InMemorySessionService::new()),
+        )
+        .await
+        .expect("assembly");
+        assembled
+            .project_start(Utc::now())
+            .expect("projected start");
+        let (mut native, mut projector, _completion) = assembled.start().expect("native start");
+        let recorder = crate::protocol::run_steps::RunStepRecorder::new("execution-1");
+        projector.attach_run_steps(Arc::clone(&recorder));
+        let mut shown = Vec::new();
+        while let Some(event) = native.next_event().await.expect("native event") {
+            for projected in projector.project(&event).expect("projected event") {
+                let value: Value = serde_json::from_slice(
+                    &encode_current_node_event_json(&projected).expect("canonical browser event"),
+                )
+                .expect("browser event JSON");
+                if value["type"] == "agent_llm_end" {
+                    shown.push(value["response_metadata"]["thinking_steps"][0].clone());
+                }
+            }
+        }
+
+        let steps = recorder.next_batch();
+        assert_eq!(steps.len(), 1, "{shape}");
+        let took = steps[0].ended_at_unix_ms - steps[0].started_at_unix_ms;
+        assert!(took >= 150, "{shape}: the model step took {took} ms");
+        assert_eq!(shown.len(), 1, "{shape}");
+        for (key, recorded) in [
+            ("timestamp_start", steps[0].started_at_unix_ms),
+            ("timestamp_finish", steps[0].ended_at_unix_ms),
+        ] {
+            let text = shown[0][key].as_str().expect("step time");
+            assert_eq!(
+                crate::protocol::run_steps::rfc3339_unix_ms(text),
+                recorded,
+                "{shape}: {key}"
+            );
+        }
+    }
+}
+
 /// #1082: ADK's Runner fills a content-less terminal event with every part
 /// the turn streamed. The projector appended that restatement as one more
 /// delta, so the provisional answer elitea-main stores held the reply twice

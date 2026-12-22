@@ -706,7 +706,20 @@ func validAttributionID(value string) bool {
 // role and `eval:<run>:judge:` for the judge role. $3 and $4 are the run's
 // lifetime. Every figure of the read uses this one scope, so the two roles
 // add up to the total.
-const evaluationScope = `l.execution_id LIKE $2 ESCAPE '\'` + lifetimeOnLog + inferenceRouteOnLog
+const evaluationScope = signedEvaluationIDs + lifetimeOnLog + inferenceRouteOnLog
+
+// signedEvaluationIDs matches the ids the orchestrator signs ($2).
+const signedEvaluationIDs = `l.execution_id LIKE $2 ESCAPE '\'`
+
+// evaluationIDs matches every id of a run (alias l), on the request log and on
+// the usage ledger alike: the signed ids, and the agent runs of its cases.
+func evaluationIDs(schema string, run int64, found evalCaseRunSources) string {
+	if !found.caseRuns {
+		return signedEvaluationIDs
+	}
+	return `(` + signedEvaluationIDs + ` OR l.execution_id IN (SELECT m.execution_id FROM (` +
+		analytics.EvalCaseExecutionsSQL(schema, run, found.links) + `) AS m))`
+}
 
 // evalCaseRunSources says which agent-run sources a project database has: the
 // case-run table (tenant/0246) and the run chain links of continuations. A
@@ -743,9 +756,7 @@ func evalCaseRunSourcesOf(ctx context.Context, q analyticsQuerier, schema string
 // never for the judge role: a judge call is always signed
 // `eval:<run>:judge:<case>`.
 func evaluationScopeWithCaseRuns(schema string, run int64, links bool) string {
-	return `(l.execution_id LIKE $2 ESCAPE '\' OR l.execution_id IN (SELECT m.execution_id FROM (` +
-		analytics.EvalCaseExecutionsSQL(schema, run, links) + `) AS m))` +
-		lifetimeOnLog + inferenceRouteOnLog
+	return evaluationIDs(schema, run, evalCaseRunSources{caseRuns: true, links: links}) + lifetimeOnLog + inferenceRouteOnLog
 }
 
 // evaluationScopeFor picks the scope by what the project database has.
@@ -871,6 +882,11 @@ WHERE id = $1`, run).Scan(&result.ApplicationID, &result.ApplicationVersionID, &
 	if result.ByCase, result.ByCaseTruncated, err = evaluationByCase(ctx, tx, sources, scope, caseRunsJoin(schema, run, caseRunSources), args...); err != nil {
 		return analytics.EvaluationRunAnalytics{}, err
 	}
+	detail, err := evaluationSettlement(ctx, tx, schema, run, caseRunSources, prices, result.FinishedAt, args...)
+	if err != nil {
+		return analytics.EvaluationRunAnalytics{}, err
+	}
+	attachSettlement(&result, detail)
 	if result.ByModel, err = scopeByModel(ctx, tx, sources, scope, args...); err != nil {
 		return analytics.EvaluationRunAnalytics{}, err
 	}

@@ -858,6 +858,62 @@
       "owner": "elitea-main"
     },
     {
+      "code": "evaluation.cost_settling",
+      "sentence": "The evaluation run's billed cost is not final yet: the run has not finished, or some of its model calls are not billed yet.",
+      "action": "Wait: the page reads the cost again until it is settled.",
+      "audience": "both",
+      "retryable": "yes",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "evaluation.cost_settled",
+      "sentence": "Every model call of the evaluation run is billed, so the cost is the billed cost.",
+      "action": "Nothing to do.",
+      "audience": "both",
+      "retryable": "n/a",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "evaluation.cost_unknown",
+      "sentence": "The evaluation run's billed cost cannot be determined.",
+      "action": "Read the reason next to it; the estimated cost is still shown.",
+      "audience": "both",
+      "retryable": "n/a",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "evaluation.cost_unpriced",
+      "sentence": "At least one model call of the evaluation run has no price or no reported token count, so its cost is unknown.",
+      "action": "Ask an administrator to set the model's price in the model catalogue; a later run then has a cost.",
+      "audience": "both",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "evaluation.cost_rows_missing",
+      "sentence": "At least one model call of the evaluation run was still not in the usage ledger 15 minutes after the run ended, so its cost is unknown.",
+      "action": "Check the usage write-back of the LLM gateway and the scheduler; the cost settles if the missing rows arrive later.",
+      "audience": "both",
+      "retryable": "yes",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "evaluation.cost_ledger_unavailable",
+      "sentence": "This database has no usage ledger, so the evaluation run's billed cost cannot be read.",
+      "action": "Run the shared database migrations of the platform.",
+      "audience": "both",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "evaluation.cost_calls_missing",
+      "sentence": "The run recorded model calls that the gateway request log does not hold, so the cost of the evaluation run is unknown.",
+      "action": "Check the request log of the LLM gateway: it dropped calls while the run was going.",
+      "audience": "both",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
       "code": "evaluation.schedule.new",
       "sentence": "The scheduler evaluated the agent because its default version had no scheduled score.",
       "action": "No action is needed.",
