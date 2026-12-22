@@ -21,6 +21,7 @@ import type { GridTableColumn } from '@/shared/ui/grid-table';
 import { modelLabel, userLabel } from '../../lib/analyticsLabels';
 import { formatBilled, formatCost, formatCostShort, formatCount } from '../../lib/insightsFormat';
 import { costOf } from '../../lib/settledCost';
+import { estimateOf, isLogged } from '../../lib/usageRow';
 import { FigureCards, type FigureCard } from './FigureCards';
 import { FigureTable } from './FigureTable';
 
@@ -40,27 +41,30 @@ const labels = {
   totalEstimate: () => t('features.agentEvaluation.analytics.totalEstimate', 'Total (estimate)'),
 };
 
-/** An estimate over calls that all have a price. One without makes the sum a lower bound, so it is unknown. */
 function estimate(figures: AnalyticsUsageFigures, value: number | undefined): string {
-  if (figures.unpriced_calls > 0) return t('features.agentEvaluation.insights.costUnknown', 'Unknown');
-  return figures.llm_calls === 0 ? formatCost(0) : formatCost(value);
+  const usd = estimateOf(figures, value);
+  return usd === undefined ? t('features.agentEvaluation.insights.costUnknown', 'Unknown') : formatCost(usd);
 }
 
+/** A row that only the ledger names has a billed cost and no other figure. */
+const rowEstimate = (row: UsageRow, value: number | undefined): string => (isLogged(row) ? estimate(row, value) : formatCount(undefined));
+const rowCount = (row: UsageRow, value: number | undefined): string => formatCount(isLogged(row) ? value : undefined);
+
 const costColumns = <Row extends UsageRow>(): readonly GridTableColumn<Row>[] => [
-  { field: 'calls', label: labels.calls(), align: 'right', render: (row) => formatCount(row.llm_calls) },
+  { field: 'calls', label: labels.calls(), align: 'right', render: (row) => rowCount(row, row.llm_calls) },
   { field: 'total', label: labels.total(), align: 'right', render: (row) => formatCostShort(costOf(row.settlement, row)) },
-  { field: 'total-estimate', label: labels.totalEstimate(), align: 'right', render: (row) => estimate(row, row.total_cost) },
-  { field: 'input', label: labels.inputEstimate(), align: 'right', render: (row) => estimate(row, row.input_cost) },
-  { field: 'output', label: labels.outputEstimate(), align: 'right', render: (row) => estimate(row, row.output_cost) },
+  { field: 'total-estimate', label: labels.totalEstimate(), align: 'right', render: (row) => rowEstimate(row, row.total_cost) },
+  { field: 'input', label: labels.inputEstimate(), align: 'right', render: (row) => rowEstimate(row, row.input_cost) },
+  { field: 'output', label: labels.outputEstimate(), align: 'right', render: (row) => rowEstimate(row, row.output_cost) },
 ];
 
 const tokenColumns = <Row extends UsageRow>(): readonly GridTableColumn<Row>[] => [
-  { field: 'calls', label: labels.calls(), align: 'right', render: (row) => formatCount(row.llm_calls) },
-  { field: 'total', label: labels.total(), align: 'right', render: (row) => formatCount(row.total_tokens) },
-  { field: 'input', label: labels.input(), align: 'right', render: (row) => formatCount(row.prompt_tokens) },
-  { field: 'output', label: labels.output(), align: 'right', render: (row) => formatCount(row.completion_tokens) },
-  { field: 'cache-read', label: labels.cacheRead(), align: 'right', render: (row) => formatCount(row.cache_read_tokens) },
-  { field: 'cache-write', label: labels.cacheWrite(), align: 'right', render: (row) => formatCount(row.cache_write_tokens) },
+  { field: 'calls', label: labels.calls(), align: 'right', render: (row) => rowCount(row, row.llm_calls) },
+  { field: 'total', label: labels.total(), align: 'right', render: (row) => rowCount(row, row.total_tokens) },
+  { field: 'input', label: labels.input(), align: 'right', render: (row) => rowCount(row, row.prompt_tokens) },
+  { field: 'output', label: labels.output(), align: 'right', render: (row) => rowCount(row, row.completion_tokens) },
+  { field: 'cache-read', label: labels.cacheRead(), align: 'right', render: (row) => rowCount(row, row.cache_read_tokens) },
+  { field: 'cache-write', label: labels.cacheWrite(), align: 'right', render: (row) => rowCount(row, row.cache_write_tokens) },
 ];
 
 interface UsageTablesProps {

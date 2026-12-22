@@ -26,6 +26,7 @@ import { summaryCounts, verdictText } from './runSummary';
 import type { RunLabels } from './runLabels';
 import { resultReason, summarizeDimensions, targetVerdict } from './scorecardSummary';
 import { costOf } from './settledCost';
+import { estimateOf, isLogged } from './usageRow';
 
 type Row = readonly SheetCell[];
 
@@ -43,10 +44,8 @@ function costCell(settlement: AnalyticsEvaluationSettlement | undefined, figures
   return cost.usd ?? formatBilled(cost);
 }
 
-/** An estimate that leaves out a call without a price is not an estimate of the cost. */
 function estimateCell(figures: AnalyticsUsageFigures, value: number | undefined): SheetCell {
-  if (figures.unpriced_calls > 0) return t('features.agentEvaluation.insights.costUnknown', 'Unknown');
-  return value;
+  return estimateOf(figures, value) ?? t('features.agentEvaluation.insights.costUnknown', 'Unknown');
 }
 
 function summarySheet({ scorecard, labels, analytics, usageNote }: WorkbookSource): Sheet {
@@ -133,17 +132,21 @@ function usageRows(
       t('features.agentEvaluation.export.cacheRead', 'Cache read tokens'),
       t('features.agentEvaluation.export.cacheWrite', 'Cache write tokens'),
     ],
-    ...rows.map((row) => [
-      row.label,
-      row.llm_calls,
-      costCell(row.settlement, row),
-      estimateCell(row, row.total_cost),
-      row.total_tokens,
-      row.prompt_tokens,
-      row.completion_tokens,
-      row.cache_read_tokens,
-      row.cache_write_tokens,
-    ]),
+    ...rows.map((row) => {
+      // Only the ledger names this row: its other figures are not recorded.
+      if (!isLogged(row)) return [row.label, undefined, costCell(row.settlement, row)];
+      return [
+        row.label,
+        row.llm_calls,
+        costCell(row.settlement, row),
+        estimateCell(row, row.total_cost),
+        row.total_tokens,
+        row.prompt_tokens,
+        row.completion_tokens,
+        row.cache_read_tokens,
+        row.cache_write_tokens,
+      ];
+    }),
   ];
 }
 

@@ -62,4 +62,13 @@ describe('workbookBlob', () => {
     expect(await zip.file('[Content_Types].xml')?.async('string')).toContain('/xl/worksheets/sheet2.xml');
     expect(await zip.file('xl/_rels/workbook.xml.rels')?.async('string')).toContain('worksheets/sheet2.xml');
   });
+
+  it('makes a translated name one that Excel accepts', async () => {
+    const long = 'Verbrauch nach Modell und Anbieter';
+    const zip = await partsOf(await workbookBlob([long, long, 'a/b [c]', 'A b  c'].map((name) => ({ name, rows: [] }))));
+    const names = [...((await zip.file('xl/workbook.xml')?.async('string')) ?? '').matchAll(/sheet name="([^"]*)"/g)].map((match) => match[1] ?? '');
+    expect(names).toHaveLength(4);
+    expect(new Set(names.map((name) => name.toLowerCase())).size).toBe(4);
+    expect(names.every((name) => name !== '' && name.length <= 31 && !/[[\]:*?/\\]/.test(name))).toBe(true);
+  });
 });

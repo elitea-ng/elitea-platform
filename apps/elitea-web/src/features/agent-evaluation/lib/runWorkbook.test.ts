@@ -55,6 +55,13 @@ describe('runWorkbook', () => {
     expect(rows).toContainEqual(['Estimated cost (USD)', 'Unknown']);
   });
 
+  it('leaves the lost figures of a row that only the ledger names empty', () => {
+    const [first] = ANALYTICS.by_model ?? [];
+    const lost = { ...first, model: 'lost', llm_calls: 0, total_tokens: 0, total_cost: undefined };
+    const analytics = { ...ANALYTICS, by_model: [lost] } as unknown as AnalyticsEvaluationRun;
+    expect(sheet({ analytics }, 'Usage by model')?.[1]).toEqual(['p / lost', undefined, 0.04]);
+  });
+
   it('shows no verdict for a run without one', () => {
     const { summary: _summary, ...run } = RUN;
     expect(JSON.stringify(sheet({ scorecard: scorecardOf(run) }, 'Summary'))).not.toContain('Verdict');

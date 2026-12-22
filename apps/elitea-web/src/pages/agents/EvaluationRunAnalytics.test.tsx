@@ -123,6 +123,24 @@ describe('the Analytics page of a run', () => {
     expect(screen.getByTestId('run-analytics-users')).not.toHaveTextContent('$');
   });
 
+  it('names the provider, and does not show a row that only the ledger has as free', async () => {
+    const [first] = ANALYTICS.by_model ?? [];
+    serve(usage({ by_model: [{ ...first, model: 'lost', llm_calls: 0, total_tokens: 0, total_cost: undefined }], by_user: [] }));
+    open(ADDRESS);
+    const models = await screen.findByTestId('run-analytics-models');
+    expect(models).toHaveTextContent('p / lost');
+    expect(models).toHaveTextContent('0.04');
+    expect(models).toHaveTextContent('not recorded');
+    expect(models).not.toHaveTextContent('0.00');
+  });
+
+  it('does not show a run of another agent', async () => {
+    serve(usage(), { ...RUN, application_id: 7 });
+    open(ADDRESS);
+    expect(await screen.findByTestId('run-analytics-no-run')).toBeInTheDocument();
+    expect(screen.queryByTestId('run-analytics')).not.toBeInTheDocument();
+  });
+
   it('opens the tab of the address after a reload', async () => {
     serve(usage());
     open(`${ADDRESS}?tab=tools`);

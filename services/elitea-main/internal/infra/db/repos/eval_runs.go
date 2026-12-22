@@ -175,7 +175,8 @@ func (r *EvalRunsRepo) ListRuns(
 
 // attachSummaries states the verdict of each run (evaluation.SummarizeRun) with
 // one read of the results, whatever the number of runs. It reads no evidence
-// and no judge text.
+// and no judge text, and a run holds at most MaxCasesPerDataset x
+// MaxDimensionsPerRun of these small rows, found by index.
 func (r *EvalRunsRepo) attachSummaries(ctx context.Context, schema string, runs []evaluation.Run) error {
 	if len(runs) == 0 {
 		return nil

@@ -11,7 +11,9 @@ export function userLabel(row: Pick<AnalyticsRunUser, 'user_id' | 'email' | 'nam
 }
 
 export function modelLabel(row: Pick<AnalyticsRunModel, 'provider' | 'model'>): string {
-  return row.model === '' ? t('features.agentEvaluation.analytics.noModel', 'No model resolved') : row.model;
+  if (row.model === '') return t('features.agentEvaluation.analytics.noModel', 'No model resolved');
+  // The same model name can come from two providers.
+  return row.provider === '' ? row.model : `${row.provider} / ${row.model}`;
 }
 
 /** An event type this build does not know is shown as it is. */

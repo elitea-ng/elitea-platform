@@ -122,7 +122,10 @@ export function RunAnalyticsView({ projectId, applicationId, runId, versions, ta
   const run = runQuery.data;
   const active = tabOf(tab);
 
-  if (runQuery.isError) {
+  // The address names the agent too: a run of another agent is not on its page.
+  const isOtherAgent = typeof run?.application_id === 'number' && run.application_id !== applicationId;
+
+  if (runQuery.isError || isOtherAgent) {
     return (
       <Typography role="alert" variant="bodyMedium" sx={textSx} data-testid="run-analytics-no-run">
         {t('features.agentEvaluation.analytics.noRun', 'This run does not exist, or you do not have permission to view it.')}

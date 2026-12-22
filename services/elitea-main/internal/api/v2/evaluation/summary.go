@@ -152,9 +152,10 @@ func verdictOf(run Run, summary RunSummary, errored, unscored bool) (faults.Code
 			reasons = append(reasons, code)
 		}
 	}
-	scored := run.HeadlineScore != nil
+	// A score that no case explains is not evidence.
+	scored := run.HeadlineScore != nil && summary.Cases > 0
 	low := scored && *run.HeadlineScore < FailedBelow
-	incomplete := errored || unscored || summary.Cases == 0
+	incomplete := errored || unscored
 
 	add(!scored, faults.EvaluationVerdictReasonNoScore)
 	add(low, faults.EvaluationVerdictReasonScoreLow)
@@ -165,7 +166,7 @@ func verdictOf(run Run, summary RunSummary, errored, unscored bool) (faults.Code
 	add(run.LimitReached != "" && incomplete, faults.EvaluationVerdictReasonLimitReached)
 	add(errored, faults.EvaluationVerdictReasonCasesErrored)
 	add(unscored, faults.EvaluationVerdictReasonCasesUnscored)
-	warned := len(reasons) > 0 || incomplete
+	warned := len(reasons) > 0
 	add(scored && summary.Targets == 0, faults.EvaluationVerdictReasonNoTargets)
 
 	switch {

@@ -18,7 +18,7 @@ import { guardFormula } from './formulaGuard';
 export type SheetCell = string | number | undefined;
 
 export interface Sheet {
-  /** At most 31 characters, without `[ ] : * ? / \`. */
+  /** What the tab says. The writer makes it a name that Excel accepts. */
   readonly name: string;
   readonly rows: readonly (readonly SheetCell[])[];
 }
@@ -36,6 +36,23 @@ export function columnName(index: number): string {
     n = Math.floor(n / 26) - 1;
   }
   return name;
+}
+
+const MAX_SHEET_NAME = 31;
+
+/** Excel refuses a file with a name that is long, repeated (in any case), or has `[ ] : * ? / \`: a translation can be. */
+function sheetNames(sheets: readonly Sheet[]): readonly string[] {
+  const taken = new Set<string>();
+  return sheets.map((sheet, index) => {
+    const clean = sheet.name.replaceAll(/[[\]:*?/\\]/g, ' ').replaceAll(/^'+|'+$/g, '').trim();
+    let name = clean.slice(0, MAX_SHEET_NAME);
+    if (name === '' || taken.has(name.toLowerCase())) {
+      const suffix = ` ${String(index + 1)}`;
+      name = `${clean.slice(0, MAX_SHEET_NAME - suffix.length)}${suffix}`.trim();
+    }
+    taken.add(name.toLowerCase());
+    return name;
+  });
 }
 
 /** A code point that XML 1.0 allows. One other character makes the whole file unreadable. */
@@ -87,7 +104,8 @@ export const XLSX_MIME = `${SPREADSHEET}.sheet`;
 
 /** The whole `.xlsx`, as a blob ready to save. The cells are written verbatim. */
 export async function workbookBlob(sheets: readonly Sheet[]): Promise<Blob> {
-  const parts = sheets.map((sheet, index) => ({ sheet, number: String(index + 1) }));
+  const names = sheetNames(sheets);
+  const parts = sheets.map((sheet, index) => ({ sheet, name: names[index] ?? '', number: String(index + 1) }));
   const zip = new JSZip();
   zip.file(
     '[Content_Types].xml',
@@ -107,7 +125,7 @@ export async function workbookBlob(sheets: readonly Sheet[]): Promise<Blob> {
   zip.file(
     'xl/workbook.xml',
     `${HEAD}<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="${OFFICE}"><sheets>` +
-      parts.map(({ sheet, number }) => `<sheet name="${xml(sheet.name)}" sheetId="${number}" r:id="rId${number}"/>`).join('') +
+      parts.map(({ name, number }) => `<sheet name="${xml(name)}" sheetId="${number}" r:id="rId${number}"/>`).join('') +
       `</sheets></workbook>`,
   );
   zip.file(

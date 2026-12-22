@@ -67,7 +67,8 @@ func TestRunVerdict(t *testing.T) {
 			faults.EvaluationVerdictPassed, []faults.Code{faults.EvaluationVerdictReasonNoTargets}},
 		"no target and below 50": {summaryRun(RunStatusFinished, score(10), 1, nil), []ResultCell{summaryCell("1", "a", ok, nil)},
 			faults.EvaluationVerdictFailed, []faults.Code{faults.EvaluationVerdictReasonScoreLow, faults.EvaluationVerdictReasonNoTargets}},
-		"a snapshot with no case": {summaryRun(RunStatusFinished, score(90), 0, target), nil, faults.EvaluationVerdictWarning, nil},
+		"a snapshot with no case": {summaryRun(RunStatusFinished, score(90), 0, target), nil, faults.EvaluationVerdictNone,
+			[]faults.Code{faults.EvaluationVerdictReasonNoScore}},
 	} {
 		got := SummarizeRun(test.run, test.cells)
 		if got.Verdict != test.verdict || !slices.Equal(got.Reasons, test.reasons) {
