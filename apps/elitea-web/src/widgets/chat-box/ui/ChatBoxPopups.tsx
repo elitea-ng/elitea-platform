@@ -7,7 +7,7 @@
  * component-props budget, matching the pattern established across this Wave.
  */
 import type { ReactNode } from 'react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 
 import Box from '@mui/material/Box';
 import Typography from '@mui/material/Typography';
@@ -94,6 +94,16 @@ export function matchingAgents(agents: readonly AddressableAgent[], query: strin
   return agents.filter((agent) => agent.name.toLowerCase().includes(search));
 }
 
+/** Ends an "@" query whose space made it ordinary text: no name holds it (issue 4079, the "#" picker has the same rule). */
+function useCloseUnmatchedMention({ isProcessingAtSymbol, hasOtherUsers, users, atQuery, onClose }: ChatBoxPopupsUserMentions): void {
+  const search = atQuery.slice(1).toLowerCase();
+  const matches = hasOtherUsers && users.some((user) => user.name.toLowerCase().includes(search));
+  const isOrdinaryText = isProcessingAtSymbol && /\s/u.test(search) && !matches;
+  useEffect(() => {
+    if (isOrdinaryText) onClose();
+  }, [isOrdinaryText, onClose]);
+}
+
 /**
  * Builds this component's four prop bundles from the one `ChatBoxState` they
  * all read, plus the three callbacks that are not part of it.
@@ -163,6 +173,7 @@ export function buildChatBoxPopupsProps(input: {
 }
 
 export function ChatBoxPopups({ recommendations, hashPicker, agents, userMentions, slash, skill, onSelectSkills }: ChatBoxPopupsProps): ReactNode {
+  useCloseUnmatchedMention(userMentions);
   return (
     <>
       {agents?.hashOpen === true && (

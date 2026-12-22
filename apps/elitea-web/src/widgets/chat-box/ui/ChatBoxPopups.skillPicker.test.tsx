@@ -68,3 +68,23 @@ describe('the skill picker', () => {
     await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('could not be pinned'));
   });
 });
+
+describe('an "@" query with a space (issue 4079)', () => {
+  const mention = (atQuery: string, onClose: () => void): ChatBoxPopupsProps => {
+    const base = props([]);
+    return {
+      ...base,
+      skill: { ...base.skill, isActive: false },
+      userMentions: { ...base.userMentions, isProcessingAtSymbol: true, hasOtherUsers: true, users: [{ id: '1', name: 'Ana Lima' }], atQuery, onClose },
+    };
+  };
+
+  it('stays open while a name holds it, and ends when no name does', () => {
+    const onClose = vi.fn();
+    const { rerender } = renderWithTheme(<ChatBoxPopups {...mention('@ana l', onClose)} />);
+    expect(screen.getByText('Ana Lima')).toBeInTheDocument();
+    expect(onClose).not.toHaveBeenCalled();
+    rerender(<ChatBoxPopups {...mention('@ana please', onClose)} />);
+    expect(onClose).toHaveBeenCalledOnce();
+  });
+});

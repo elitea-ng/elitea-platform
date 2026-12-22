@@ -8,7 +8,7 @@
  * same handler the "+" menu uses, so an agent that is already attached becomes
  * the active participant instead of a duplicate.
  */
-import { useCallback, useMemo } from 'react';
+import { useCallback, useEffect, useMemo } from 'react';
 import type { ReactNode } from 'react';
 
 import Box from '@mui/material/Box';
@@ -94,6 +94,13 @@ export function HashParticipantPopup({ query, projectId, onSelect, onClose }: Ha
     [participants, projectId],
   );
   const cards = useMemo(() => selections.map(toCard), [selections]);
+
+  // Issue 4079: a name can hold a space, so the picker stays open after one. A query with a space that no agent
+  // matches is ordinary text ("issue #12 is fixed"), so the picker closes and leaves the message alone.
+  const isOrdinaryText = /\s/u.test(search) && !isLoading && !isFetching && cards.length === 0;
+  useEffect(() => {
+    if (isOrdinaryText) onClose();
+  }, [isOrdinaryText, onClose]);
 
   const onSelectCard = useCallback(
     (card: unknown) => {
