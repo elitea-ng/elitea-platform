@@ -4,9 +4,9 @@ import { lazy, Suspense, useEffect } from 'react';
 import Box from '@mui/material/Box';
 import { useRouterState } from '@tanstack/react-router';
 
-import { getConfig } from '@/shared/config';
 import { SidePanelSlotProvider } from '@/shared/desktop/inspectorSlot';
 import { usePlatformAnnouncements } from '@/shared/lib/hooks/usePlatformAnnouncements';
+import { usePublicProjectId } from '@/shared/lib/hooks/usePublicProjectId';
 import { readPersistedProject } from '@/shared/lib/selectedProjectPersistence';
 import { PageChromeProvider } from '@/shared/ui/page-chrome';
 import { SupportAssistantWidget } from '@/widgets/support-assistant';
@@ -152,8 +152,7 @@ const PERSONAL_PROJECT_FALLBACK_NAME = 'Private';
  *    dependency is `F1`'s file, outside this unit's fence). Not built.
  */
 export function AppShell({ children }: AppShellProps): ReactNode {
-  const configResult = getConfig();
-  const publicProjectId = configResult.status === 'ok' ? configResult.config.vite_public_project_id : '';
+  const publicProjectId = usePublicProjectId();
 
   // Re-asked until the server names a project — see the hook's own header.
   // A first login is answered "" here while provisioning is still running.

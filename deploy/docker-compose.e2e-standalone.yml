@@ -406,11 +406,16 @@ services:
       # the OIDC session plane supplies. This stack builds no Form document, so
       # the flag could NOT be set here before that gate widened (#394/#395).
       ELITEA_CONFIGURATIONS_ENABLED: "true"
-      # The one public project. `1` is also the resolver's own default
-      # (internal/publicproject), so this states what the stack already
-      # behaves as; the variable is stated because the binary refuses to start
-      # without it once the plane is on.
-      ELITEA_AI_PROJECT_ID: "1"
+      # The one public project: 99, `e2e-public` (apps/elitea-web/scripts/
+      # e2e-stack.sh seeds it). It is the SAME project the web image's
+      # VITE_PUBLIC_PROJECT_ID names below, so the server and the front end
+      # agree on which project is public (#3962), and project 1, the working
+      # project every journey and visual baseline stands in, is an ordinary
+      # private project. The model catalogue the publish journeys read lives in
+      # this project (the seed copies project 1's two mock-model rows into it).
+      # The variable is stated because the binary refuses to start without it
+      # once the plane is on.
+      ELITEA_AI_PROJECT_ID: "99"
       #
       # The vault master key, generated per stack like the signing secrets.
       # The unwrapped opt-out is gone (#2958): elitea-main refuses it next to
@@ -659,24 +664,19 @@ services:
       VITE_BASE_URI: "/app/"
       VITE_SOCKET_SERVER: ""
       VITE_SOCKET_PATH: "/socket.io"
-      # NOT "1". The seeded working project is id 1 (scripts/e2e-stack.sh), and
-      # `isPublicAgentsProject` compares the selected project against this value
-      # — so setting both to 1 made every agents/pipelines/skills page render the
-      # PUBLIC view (Latest/MyLiked/Trending, backed by
-      # /elitea_core/public_applications) and made the private list
+      # NOT "1". The seeded working project is id 1 (scripts/e2e-stack.sh):
+      # were the public project 1, every agents/pipelines/skills page would
+      # render the PUBLIC view (Latest/Admin, backed by
+      # /elitea_core/public_applications) and the private list would be
       # unreachable. J14 created an agent successfully and then could not find
       # it, because the tab it looked at can only ever show public rows.
-      # 99 is an id no fixture creates, so project 1 behaves as an ordinary
-      # private project and the public surface stays addressable for a journey
-      # that wants to test it.
       #
-      # This is the BUILD-TIME copy, and only the fallback (#3962). The server
-      # says project 1 is public (ELITEA_AI_PROJECT_ID above, published as
-      # `public_project_id` on platform_settings), and the Settings menu, its
-      # redirect, Personal Tokens, Service Prompts and Environment follow the
-      # server: in project 1 they show Environment and Service Prompts and hide
-      # Project Context. The agents, pipelines, toolkits and sidebar pages still
-      # compare against this value, which is why it stays 99.
+      # 99 is `e2e-public`, which the seed creates, and it is ALSO what
+      # ELITEA_AI_PROJECT_ID above names. Every place in the web app that asks
+      # "is this the public project" reads the server's `public_project_id`
+      # first and this value only as the fallback (#3962), so the two have to
+      # name the same project: while they did not (server 1, here 99), the
+      # Settings menu and the Environment page disagreed.
       VITE_PUBLIC_PROJECT_ID: "99"
     depends_on:
       elitea-main:

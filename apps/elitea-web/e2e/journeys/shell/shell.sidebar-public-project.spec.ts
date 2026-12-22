@@ -15,7 +15,7 @@
  * to the VISUAL package regardless (issue #940's own D5 line says so).
  *
  * What DOES exist, and IS this port's real Public-project precondition, is
- * `navSections.ts`'s `computeIsSelectedProjectPublic` gate: it hides the
+ * the sidebar's `useIsSelectedProjectPublic` gate: it hides the
  * `skills` nav row on a public project (old app: `isSelectedProjectPublic`),
  * and the SAME id comparison (`entities/project`'s `isPublicProject`) makes
  * `pages/agents/Applications.tsx` render four PUBLIC tabs (Latest/My liked/
@@ -25,11 +25,11 @@
  *
  * ── WHY THIS NEEDED ITS OWN SEEDED PROJECT ──────────────────────────────────
  *
- * `isPublicProject` is a bare id comparison against `VITE_PUBLIC_PROJECT_ID`
- * (`deploy/docker-compose.e2e-standalone.yml` pins it to "99", DELIBERATELY
- * not "1" — see that file's own comment: pinning both broke every
- * agents/pipelines/skills journey by making the shared project 1 render as
- * the public view). That file's comment also states the gap this fills:
+ * the public project is the one the server names (`public_project_id`), with
+ * `VITE_PUBLIC_PROJECT_ID` as the fallback (#3962); `deploy/docker-compose.e2e-standalone.yml`
+ * sets both to "99", DELIBERATELY not "1" — see that file's own comment:
+ * making the shared project 1 the public one broke every agents/pipelines/
+ * skills journey by rendering it as the public view. That file's comment also states the gap this fills:
  * "99 is an id no fixture creates" — until `scripts/e2e-stack.sh seed` added
  * project 99 (this package), nothing on this stack ever satisfied that
  * comparison, so the switcher had no public-classified project to offer and
@@ -68,8 +68,8 @@ test('the sidebar and Agents list render the PUBLIC-project state, not the priva
   await expect(rail(page).getByRole('link', { name: 'Agents', exact: true })).toBeVisible();
   await expect(rail(page).getByRole('link', { name: 'Pipelines', exact: true })).toBeVisible();
 
-  // The Skills row is gone from the nav rail — `navSections.ts`'s
-  // `computeIsSelectedProjectPublic` gate, the one real "public project"
+  // The Skills row is gone from the nav rail — the sidebar's
+  // `useIsSelectedProjectPublic` gate, the one real "public project"
   // branch this shell's sidebar has.
   await expect(rail(page).getByRole('link', { name: 'Skills', exact: true })).toHaveCount(0);
 

@@ -1,3 +1,4 @@
+import { EditorView } from '@codemirror/view';
 import { describe, expect, it, vi } from 'vitest';
 import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -50,9 +51,32 @@ describe('InstructionsFullscreenButton', () => {
     await user.keyboard('{Escape}');
 
     await waitFor(() => expect(screen.queryByTestId('agent-instructions-fullscreen-dialog')).not.toBeInTheDocument());
-    // Opening and closing is not an edit. The dialog holds no draft of its
-    // own, so there is nothing to commit on close.
+    // Opening and closing is not an edit: nothing changed, so nothing is committed.
     expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it('keeps what is typed inside the dialog until it closes, then hands it over once', async () => {
+    const onChange = vi.fn();
+    const user = userEvent.setup();
+    renderWithProviders(<InstructionsFullscreenButton value="Original text." onChange={onChange} />);
+
+    await user.click(screen.getByTestId('agent-instructions-fullscreen-button'));
+    await waitFor(() => expect(screen.getByTestId('agent-instructions-fullscreen-dialog')).toBeInTheDocument());
+
+    const editor = screen.getByTestId('agent-instructions-fullscreen-dialog').querySelector<HTMLElement>('.cm-editor');
+    const view = editor === null ? null : EditorView.findFromDOM(editor);
+    expect(view, 'the dialog editor did not mount').not.toBeNull();
+    for (const text of ['A', 'An', 'Answer only in haiku.']) {
+      view?.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: text } });
+    }
+    // Past the editor's own 30 ms debounce: the page behind has still heard nothing.
+    await new Promise((resolve) => setTimeout(resolve, 120));
+    expect(onChange).not.toHaveBeenCalled();
+
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByTestId('agent-instructions-fullscreen-dialog')).not.toBeInTheDocument());
+    expect(onChange).toHaveBeenCalledTimes(1);
+    expect(onChange).toHaveBeenCalledWith('Answer only in haiku.');
   });
 
   it('names the control for a screen reader', () => {

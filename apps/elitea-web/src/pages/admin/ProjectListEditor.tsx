@@ -35,16 +35,10 @@ import MenuItem from '@mui/material/MenuItem';
 import TextField from '@mui/material/TextField';
 
 import { isPublicProject } from '@/entities/project';
-import { getConfig } from '@/shared/config';
 import { t } from '@/shared/i18n';
+import { usePublicProjectId } from '@/shared/lib/hooks/usePublicProjectId';
 
 import { useAdminProjects, type AdminProjectRow } from './api/adminProjectsApi';
-
-/** Same 2-line read `AgentEditorPanel.derive.ts`'s `resolvePublicProjectId` uses — see module doc for why it is not imported from there instead. */
-function resolvePublicProjectId(): string {
-  const result = getConfig();
-  return result.status === 'ok' ? result.config.vite_public_project_id : '';
-}
 
 /** The three-way filter this control adds on top of `useAdminProjects`'s own team/personal split. */
 export type ProjectListFilter = 'all' | 'team' | 'private' | 'public';
@@ -83,7 +77,7 @@ export interface ProjectListEditorProps {
 export function ProjectListEditor({ fieldKey, label, value, disabled = false, onChange }: ProjectListEditorProps): ReactNode {
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState<ProjectListFilter>('all');
-  const publicProjectId = resolvePublicProjectId();
+  const publicProjectId = usePublicProjectId();
 
   const projectsQuery = useAdminProjects({ limit: PICKER_PAGE_SIZE, offset: 0, search: search === '' ? undefined : search });
   const allRows = useMemo(() => projectsQuery.data?.rows ?? [], [projectsQuery.data]);

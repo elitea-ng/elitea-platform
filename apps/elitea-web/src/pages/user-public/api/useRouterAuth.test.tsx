@@ -2,10 +2,7 @@ import { RouterProvider, createMemoryHistory, createRootRoute, createRouter } fr
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 
-import type { ConfigResult } from '@/shared/config';
-
 import {
-  isPublicProjectId,
   selectPermissions,
   selectProjectId,
   useCurrentUserPermissions,
@@ -35,36 +32,6 @@ describe('selectPermissions (pure)', () => {
     expect(selectPermissions({ auth: {} })).toEqual([]);
     expect(selectPermissions({})).toEqual([]);
     expect(selectPermissions(undefined)).toEqual([]);
-  });
-});
-
-describe('isPublicProjectId (pure)', () => {
-  const ok: ConfigResult = {
-    status: 'ok',
-    config: {
-      vite_server_url: '/api/v2',
-      vite_base_uri: '/',
-      vite_public_project_id: 'pub-1',
-      allow_project_own_llms: true,
-    },
-  };
-  const missing: ConfigResult = { status: 'missing', missing: ['vite_public_project_id'], reasons: {} };
-
-  it('is true when projectId matches the configured public project id', () => {
-    expect(isPublicProjectId('pub-1', ok)).toBe(true);
-  });
-
-  it('is false when projectId is a different project', () => {
-    expect(isPublicProjectId('other-project', ok)).toBe(false);
-  });
-
-  it('is true when projectId is undefined (adversarial-review fix, cluster A12-api-model finding 1): an anonymous/no-selected-project visitor must default to the disclosed-safe public-catalog placeholder, not the misleading "author has created nothing" empty state', () => {
-    expect(isPublicProjectId(undefined, ok)).toBe(true);
-    expect(isPublicProjectId(undefined, missing)).toBe(true);
-  });
-
-  it('is false when the config is missing but a concrete projectId was supplied', () => {
-    expect(isPublicProjectId('pub-1', missing)).toBe(false);
   });
 });
 

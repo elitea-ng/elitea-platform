@@ -3,8 +3,7 @@ import { useMemo } from 'react';
 import { normaliseAppPage } from '@/entities/app';
 import { useListApplications, useListPublicApplications } from '@/shared/api/generated/applications/applications';
 import type { ApplicationList } from '@/shared/api/generated/model';
-
-import { isPublicPipelinesProject } from './lib/isPublicPipelinesProject';
+import { usePublicProjectStatus } from '@/shared/lib/hooks/usePublicProjectId';
 
 export interface PipelinesTabTotals {
   readonly latestTotal: number | undefined;
@@ -40,11 +39,13 @@ export interface PipelinesTabTotals {
  *    own unfiltered-by-status fetch.
  */
 export function usePipelinesData(projectId: string | undefined, hasAdminPermission: boolean): PipelinesTabTotals {
-  const isPublicProject = isPublicPipelinesProject(projectId);
+  // Nothing is asked of the public feed until the server has said which project is public.
+  const { isPublic: isPublicProject, settled } = usePublicProjectStatus(projectId);
+  const feedAsked = settled && projectId !== undefined && isPublicProject;
 
   const latestQuery = useListPublicApplications(
     {},
-    { query: { enabled: projectId !== undefined && isPublicProject } },
+    { query: { enabled: feedAsked } },
   );
   // A resolved envelope is the 200 (eliteaFetch throws otherwise); the status
   // check selects it from the union, which names the native-client 400/426.
@@ -58,7 +59,7 @@ export function usePipelinesData(projectId: string | undefined, hasAdminPermissi
   const applicationsQuery = useListApplications(
     projectId ?? '',
     { agents_type: 'pipeline' },
-    { query: { enabled: projectId !== undefined && isPublicProject && hasAdminPermission } },
+    { query: { enabled: feedAsked && hasAdminPermission } },
   );
   const applicationsList = applicationsQuery.data?.data as ApplicationList | undefined;
 

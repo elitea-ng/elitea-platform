@@ -17,9 +17,9 @@ import { useParticipants } from '@/entities/participant';
 import type { ParticipantEntityItem } from '@/entities/participant';
 import { NewParticipantList } from '@/features/chat-recommendations';
 import { t } from '@/shared/i18n';
+import { usePublicProjectId } from '@/shared/lib/hooks/usePublicProjectId';
 
 /** Mirrors `useChatBoxState`'s env read; the public project only scopes toolkits, which this picker never lists. */
-const PUBLIC_PROJECT_ID = (import.meta.env['VITE_PUBLIC_PROJECT_ID'] as string | undefined) || '0';
 
 /** The card's own wire literal for an agent/pipeline row (`NewParticipantCard`'s `APPLICATIONS_TYPE`). */
 const CARD_APPLICATIONS_TYPE = 'applications';
@@ -77,9 +77,10 @@ export interface HashParticipantPopupProps {
 
 export function HashParticipantPopup({ query, projectId, onSelect, onClose }: HashParticipantPopupProps): ReactNode {
   const search = query.startsWith('#') ? query.slice(1) : query;
+  const publicProjectId = usePublicProjectId();
   const { participants, isLoading, isFetching } = useParticipants({
     projectId,
-    publicProjectId: PUBLIC_PROJECT_ID,
+    publicProjectId,
     canListPublicAgents: false,
     projectFilter: 'teamProject',
     query: search,

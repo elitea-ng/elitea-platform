@@ -104,7 +104,7 @@ function parseApplicationId(agentId: string | undefined): number | undefined {
  * detail-404 page** (adversarial-review fixes): the baseline's
  * `useViewMode()` hides the Save/Save-New-Version buttons whenever the
  * currently selected project is the public project (`ApplicationTabBar.jsx:65`);
- * this page reproduces that default via the same `isPublicAgentsProject`
+ * this page reproduces that default via the same `useEditApplicationAccess`
  * check `Applications.tsx`/`useApplicationsData.ts` (this unit) already use.
  * No override is threaded through the `viewMode` search param declared on
  * `/agents/$tab`: nothing in this unit's own navigation call sites
