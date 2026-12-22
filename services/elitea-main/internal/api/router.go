@@ -2692,6 +2692,7 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 		v2core.WithPrebuiltMCPCatalogue(prebuiltMCPStore, prebuiltMCPVault),
 		v2core.WithMCPHeaderSecrets(mcpHeaderSecrets(prebuiltMCPVault, cfg.Pool != nil)),
 		v2core.WithImportSecretSealer(configurationSecretSealer(cfg.Pool)),
+		v2core.WithToolkitSettingsExporter(toolkitHandler),
 		v2core.WithDelegatedAuthToolkitSettingsResolver(cfg.DelegatedAuthToolkitSettings),
 		v2core.WithMCPDCRClients(mcpOAuthClientStore(cfg.Pool)),
 		v2core.WithMCPDelegatedTokens(mcpOAuthTokenStore(cfg.Pool)),
@@ -4823,6 +4824,7 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 					// model catalogue the chat participants read.
 					reasoningModels, _ := dbrepos.NewCurrentModelsRepository(cfg.Pool)
 					appHandler := v2apps.NewHandler(cfg.AppsRepo, cfg.Pool).
+						WithToolkitSettingsExporter(toolkitHandler).
 						WithRunCapsChecker(runCaps.checker).
 						WithReasoningModels(chatDefaults{models: reasoningModels}).
 						WithAuditRecorder(auditRecorder)
@@ -5769,7 +5771,8 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 
 				// Batch version replacement
 				if cfg.AppsRepo != nil {
-					appHandler := v2apps.NewHandler(cfg.AppsRepo, cfg.Pool)
+					appHandler := v2apps.NewHandler(cfg.AppsRepo, cfg.Pool).
+						WithToolkitSettingsExporter(toolkitHandler)
 					// Neither this route nor the one below it has a legacy
 					// module: both are Go-side additions that WRITE an
 					// application version — one swaps a version reference across

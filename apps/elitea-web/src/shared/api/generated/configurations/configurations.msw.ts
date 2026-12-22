@@ -255,6 +255,7 @@ export const getListConfigurationModelsResponseMock = (
   ).map(() => ({
     id: faker.helpers.arrayElement([faker.number.int(), undefined]),
     name: faker.string.alpha({ length: { min: 10, max: 20 } }),
+    gateway_model_id: "Claude Haiku 5.5",
     display_name: faker.helpers.arrayElement([
       faker.helpers.arrayElement([
         faker.string.alpha({ length: { min: 10, max: 20 } }),

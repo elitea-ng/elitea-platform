@@ -343,7 +343,7 @@ const getStyles = (theme: Theme): {
     borderRadius: 'var(--el-shape-radiusSm, 4px)',
     cursor: 'pointer',
     backgroundColor: 'primary.main',
-    color: theme.vars.palette.common.white,
+    color: theme.vars.palette.role.onPrimary,
     fontWeight: 600,
   },
   dialogContent: {

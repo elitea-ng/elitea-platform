@@ -5,6 +5,7 @@ import extension from "../index.ts";
 /** A minimal stand-in for the extension API: the factory must not throw on it. */
 const fakeApi = {
   registerTool: () => {},
+    registerMessageRenderer: () => {},
   registerCommand: () => {},
   on: () => {},
   registerProvider: () => {},

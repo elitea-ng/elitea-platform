@@ -16,6 +16,7 @@
 import Box from '@mui/material/Box';
 import Typography from '@mui/material/Typography';
 
+import { isEmptyNode } from '../lib/isEmptyNode';
 import { DrawerPage } from '../settings/DrawerPage';
 
 // `overflow: auto` over DrawerPage's `scroll`: a page that fits shows no
@@ -63,11 +64,6 @@ export interface PageHeaderProps {
   actions?: React.ReactNode;
 }
 
-/** `null`, `undefined`, `false` and `''` render nothing in React: no row, no line. */
-function isEmpty(node: React.ReactNode): boolean {
-  return node === null || node === undefined || node === false || node === '';
-}
-
 /**
  * The title, an optional actions row and an optional subtitle, in one block
  * with the frame's gap between its lines. A conditional prop
@@ -82,13 +78,13 @@ export function PageHeader({ title, subtitle, actions }: PageHeaderProps) {
   );
   return (
     <Box sx={headerSx}>
-      {isEmpty(actions) ? heading : (
+      {isEmptyNode(actions) ? heading : (
         <Box sx={rowSx}>
           {heading}
           {actions}
         </Box>
       )}
-      {isEmpty(subtitle) ? null : (
+      {isEmptyNode(subtitle) ? null : (
         <Typography variant="bodySmall" sx={subtitleSx}>
           {subtitle}
         </Typography>

@@ -7786,6 +7786,7 @@
   "features.agentLifecycle.import.avatarNoStill": "{{name}}: avatar (it names no still image)",
   "features.agentLifecycle.import.avatarUnreadable": "{{name}}: avatar (not a default avatar or a map of files)",
   "features.agentLifecycle.import.close": "Done",
+  "features.agentLifecycle.import.connectFields": "Fill in: {{fields}}.",
   "features.agentLifecycle.import.connectTitle": "Connect these toolkits: they were imported without credentials.",
   "features.agentLifecycle.import.done": "Imported: {{names}}",
   "features.agentLifecycle.import.heartbeat": "{{name}}: Heartbeat is configured; turn it on in the Heartbeat tab after publishing.",

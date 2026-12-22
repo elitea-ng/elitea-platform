@@ -30,7 +30,8 @@ export interface ImportedAgentModelNotice {
 }
 
 export interface ImportFollowUps {
-  readonly toolkits: readonly { readonly name: string; readonly type: string }[];
+  /** `fields` are the settings the person fills in (`ImportedToolkit.dropped_settings`). */
+  readonly toolkits: readonly { readonly name: string; readonly type: string; readonly fields: readonly string[] }[];
   readonly memorySeeds: number;
   readonly heartbeatAgents: readonly string[];
   readonly models: readonly ImportedAgentModelNotice[];
@@ -60,7 +61,11 @@ function toolkitsOf(document: EntityExportDocument, result: unknown): ImportFoll
   const source = Array.isArray(listed)
     ? records(listed).filter((toolkit) => toolkit['needs_connection'] === true)
     : records(document.toolkits).filter((toolkit) => toolkit['type'] !== 'application');
-  return source.map((toolkit) => ({ name: text(toolkit['name']), type: text(toolkit['type']) }));
+  return source.map((toolkit) => {
+    const dropped = toolkit['dropped_settings'];
+    const fields = Array.isArray(dropped) ? dropped.filter((field): field is string => typeof field === 'string') : [];
+    return { name: text(toolkit['name']), type: text(toolkit['type']), fields };
+  });
 }
 
 function modelsOf(result: unknown): ImportFollowUps['models'] {

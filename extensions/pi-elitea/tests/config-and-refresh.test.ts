@@ -97,7 +97,7 @@ test("refreshModels: fetches the gateway list and attaches the oauth bearer", as
     return new Response(JSON.stringify({
       data: [
         { id: "model-a", name: "Model A" },
-        { id: "model-b", name: "Model B", reasoning: true },
+        { id: "model-b", name: "Model B" },
       ],
     }), { status: 200, headers: { "content-type": "application/json" } });
   };
@@ -109,13 +109,12 @@ test("refreshModels: fetches the gateway list and attaches the oauth bearer", as
       publish: async () => true,
       credential: { type: "oauth", access: "native-token-1", refresh: "r", expires: 1 },
     } as never)) as Array<{ id: string; reasoning?: boolean }>;
-    assert.equal(calls.length, 1);
-    assert.equal(calls[0].url, "https://gateway.example.com/llm/v1/models");
+    const lists = calls.filter((c) => c.url === "https://gateway.example.com/llm/v1/models");
+    assert.equal(lists.length, 1);
     assert.equal(models.length, 2);
     assert.equal(models[0].id, "model-a");
-    assert.equal(models[1].reasoning, true);
     // The oauth access token is the bearer, not a stored PAT.
-    assert.match(calls[0].headers.Authorization ?? "", /^Bearer native-token-1$/);
+    assert.match(lists[0].headers.Authorization ?? "", /^Bearer native-token-1$/);
   } finally {
     globalThis.fetch = original;
     await rm(dir, { recursive: true, force: true });

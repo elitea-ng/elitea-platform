@@ -1,7 +1,7 @@
 import { fireEvent, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
-import { renderWithTheme } from '../lib/testTheme';
+import { renderWithTheme, spacingStep as step } from '../lib/testTheme';
 import { ResizableDrawerBody, ResizableDrawerHeader } from '.';
 
 describe('ResizableDrawerHeader', () => {
@@ -32,7 +32,6 @@ describe('ResizableDrawerHeader', () => {
     const header = getComputedStyle(screen.getByTestId('h'));
     // jsdom keeps the theme's calc(): steps 1.5, 2 and 3 of the scale (12, 16
     // and 24 px in comfortable density), the legacy node panel's padding.
-    const step = (n: number) => `calc(${n} * var(--el-spacing))`;
     expect([header.paddingTop, header.paddingRight, header.paddingBottom, header.paddingLeft]).toEqual([
       step(1.5),
       step(2),
@@ -64,7 +63,6 @@ describe('ResizableDrawerBody', () => {
       </ResizableDrawerBody>,
     );
     const body = getComputedStyle(screen.getByTestId('b'));
-    const step = (n: number) => `calc(${n} * var(--el-spacing))`;
     expect([body.paddingTop, body.paddingRight, body.paddingBottom, body.paddingLeft]).toEqual([
       step(2),
       step(3),
