@@ -170,6 +170,11 @@ export function registerSkills(pi: ExtensionAPI, session: EliteaSession, getAgen
       return;
     }
     const checked = await validateSkill(client, project.id, imported.id, imported.versionId, request.version, request.category, ctx.signal);
+    if (checked.iconMissing) {
+      // Pi cannot upload or bind an icon, so the server's own advice ("add a custom icon") cannot be followed here.
+      ctx.ui.notify(`The skill was imported as #${imported.id} but it is not published: it needs its own icon, and Pi cannot set one. Open ${origin.replace(/\/+$/, "")}/skills/all/${encodeURIComponent(imported.id)} in project ${safeLine(project.name, 80)}, add an icon to the skill, and publish it there.${unused}`, "warning");
+      return;
+    }
     if (checked.status === "FAIL" || !checked.token) {
       ctx.ui.notify(`The skill was imported as #${imported.id} but is not publishable (validation ${checked.status}):\n${checked.critical.join("\n") || "no detail"}\nFix SKILL.md and import again under another name, or edit the skill in the web app.${unused}`, "warning");
       return;
