@@ -10092,5 +10092,9 @@
   "features.agentEvaluation.insights.runLimits": "Run limits",
   "features.agentEvaluation.insights.casesOverUnknown": "{{over}} of {{total}} cases over; {{count}} unknown (no price)",
   "features.agentEvaluation.insights.usedReportedOnly": "Used {{amount}}; reported only",
-  "features.toolkits.indexActions.scheduleSaveFailed": "The schedule could not be saved."
+  "features.toolkits.indexActions.scheduleSaveFailed": "The schedule could not be saved.",
+  "ai-configuration.card.scopeLocal": "Local",
+  "ai-configuration.card.scopeShared": "Shared",
+  "ai-configuration.card.statusNotUsable": "Not usable",
+  "ai-configuration.card.statusOk": "OK"
 }

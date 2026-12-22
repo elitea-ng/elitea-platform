@@ -192,17 +192,11 @@ export default memo(
     }, [canEdit, configuration, projectId]);
 
     const displayName = useMemo(() => getConfigurationDisplayName(configuration), [configuration]);
-    // Old app: `getConfigurationStatus(configuration, isShared)` — the whole
-    // (always-truthy) configuration object was passed as `statusOk`, so the
-    // status text is always "OK" • never "In Progress" — regardless of
-    // whether the configuration is the project default. Replicated literally
-    // (not tied to `configuration.default`, which is an unrelated field —
-    // the "Default" badge below already covers that via `isDefault`).
-    // ... UNTIL a Re-validate re-derives it: that route returns the row, and
-    // its `status_ok` is the real answer to the question this line was
-    // hardcoding. `?? true` keeps the ported behaviour for every row nobody
-    // has re-validated in this session.
-    const statusText = useMemo(() => getConfigurationStatus(health?.statusOk ?? true, isShared), [health?.statusOk, isShared]);
+    // A Re-validate answer wins, then the row's own stored `status_ok`. The
+    // baseline always wrote "OK" here, so a model the server had refused read as
+    // usable while no picker listed it (#4234, #4235).
+    const statusOk = health?.statusOk ?? configuration.status_ok !== false;
+    const statusText = useMemo(() => getConfigurationStatus(statusOk, isShared), [statusOk, isShared]);
 
     const handleCardClick = useCallback(() => {
       // `configuration.id` is a NUMBER on this wire (`ConfigurationItem.id`),
