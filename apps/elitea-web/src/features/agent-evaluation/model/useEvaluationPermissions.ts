@@ -38,6 +38,8 @@ export interface EvaluationPermissions {
   readonly canScoreHuman: boolean;
   /** Enhance with AI quotes the pinned version's instructions, which the version read grants. */
   readonly canReadVersions: boolean;
+  /** The usage and the cost of a run, with usage by user: the platform's analytics permission. */
+  readonly canViewAnalytics: boolean;
 }
 
 export function useEvaluationPermissions(projectId: string | undefined): EvaluationPermissions {
@@ -62,6 +64,7 @@ export function useEvaluationPermissions(projectId: string | undefined): Evaluat
       canReadHumanScores: granted.has(PERMISSIONS.evaluation.humanScoreRead),
       canScoreHuman: granted.has(PERMISSIONS.evaluation.humanScoreCreate),
       canReadVersions: granted.has(VERSIONS_GET),
+      canViewAnalytics: granted.has(PERMISSIONS.analytics.view),
     };
   }, [permissionQuery.data]);
 }

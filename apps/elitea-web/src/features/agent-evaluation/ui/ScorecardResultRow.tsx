@@ -18,7 +18,7 @@ import type { EvalRun, EvalRunResult } from '@/shared/api/generated/model';
 import { t } from '@/shared/i18n';
 import { StatusChip } from '@/shared/ui/status-chip';
 
-import { endedAtLimit, scorecardResultAnchor, targetVerdict } from '../lib/scorecardSummary';
+import { endedAtLimit, resultReason, scorecardResultAnchor, targetVerdict } from '../lib/scorecardSummary';
 import { HumanScoreCell } from './HumanScoreCell';
 
 const rowSx: SxProps<Theme> = {
@@ -31,20 +31,6 @@ const rowSx: SxProps<Theme> = {
   '&:focus': { outline: (theme) => `0.125rem solid ${theme.vars.palette.focus.ring}` },
 };
 const mutedSx: SxProps<Theme> = { color: 'role.textMuted' };
-
-/**
- * The reason text on a result, if it has one.
- *
- * The verdict is free-form jsonb, so `verdict.reason` and `verdict.error` are
- * both strings the server may write, and both are what a person reads: the
- * first explains a score, the second explains why there is none.
- */
-function resultReason(result: EvalRunResult): string | undefined {
-  const verdict: Record<string, unknown> | undefined = result.verdict;
-  if (verdict === undefined) return undefined;
-  const reason = verdict['reason'] ?? verdict['error'];
-  return typeof reason === 'string' && reason !== '' ? reason : undefined;
-}
 
 /** Why an unscored case has no score, in a word a person reads: the limit it ended at, or its status. */
 function unscoredCause(result: EvalRunResult): string {

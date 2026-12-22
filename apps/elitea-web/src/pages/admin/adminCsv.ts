@@ -22,12 +22,11 @@
  *    mangled.
  */
 import { triggerBlobDownload } from '@/shared/lib/download';
-
-const FORMULA_LEAD = /^[=+\-@\t\r]/;
+import { guardFormula } from '@/shared/lib/formulaGuard';
 
 /** RFC 4180 field + the leading-apostrophe formula guard described above. */
 export function toCsvField(value: string): string {
-  const guarded = FORMULA_LEAD.test(value) ? `'${value}` : value;
+  const guarded = guardFormula(value);
   return /[",\r\n]/.test(guarded) ? `"${guarded.replaceAll('"', '""')}"` : guarded;
 }
 
