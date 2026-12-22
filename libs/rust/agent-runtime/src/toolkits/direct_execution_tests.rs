@@ -388,7 +388,10 @@ async fn shared_test_preserves_values_and_tool_failures_without_opening_effects(
     )
     .await
     .expect_err("tool failure");
-    assert_eq!(explained.visible_message(), Some("the item was not found"));
+    assert_eq!(
+        explained.visible_message(),
+        Some("the item was not found at [address]")
+    );
 
     let effect = Arc::new(FixtureTool::effectful("write"));
     let refused = execute_test_toolsets(
@@ -426,7 +429,7 @@ impl Tool for ExplainingTool {
         Err(super::mcp_error::family_visible_error_coded(
             adk_core::ErrorCategory::NotFound,
             "test.not_found",
-            "the item was not found",
+            "the item was not found at https://host.example.test/hook/part?key=part",
             &super::mcp_error::McpErrorRedaction::new(std::iter::empty(), ""),
         ))
     }

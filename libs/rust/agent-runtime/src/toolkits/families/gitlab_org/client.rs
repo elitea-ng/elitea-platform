@@ -1448,7 +1448,7 @@ impl GitLabOrgClient {
         // A large repository is cut and says so, not refused (#4246).
         let notice = if is_cut {
             format!(
-                "\nNotice: the list is cut: it comes from the first {MAX_ITEMS} entries of the repository tree. Do not repeat the call. To get the rest, list one folder at a time with the path argument."
+                "\nNotice: the list is cut: it comes from the first {MAX_ITEMS} entries of the repository tree. Do not repeat the call. To get the rest, list one folder at a time: set path to the folder and recursive to false, then do the same for its folders."
             )
         } else {
             String::new()

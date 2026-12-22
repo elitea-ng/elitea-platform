@@ -1826,7 +1826,9 @@ fn is_search_path(relative_url: &str) -> bool {
 
 /// `parse_payload_params`: the whole text as JSON, or else the outermost
 /// `{...}` in it (the SDK's `clean_json_string`); empty means no parameters.
-/// The whole text goes first: an array of objects also holds a `{...}`.
+/// The whole text goes first: an array of objects also holds a `{...}`. A text
+/// that opens an array is never read as one of its objects, so what is sent is
+/// what the caller wrote and the approver saw.
 fn parse_payload_params(params: Option<&str>) -> Result<Value, String> {
     let Some(params) = params.filter(|params| !params.trim().is_empty()) else {
         return Ok(Value::Object(Map::new()));
@@ -1836,7 +1838,7 @@ fn parse_payload_params(params: Option<&str>) -> Result<Value, String> {
         Err(error) => error,
     };
     match (params.find('{'), params.rfind('}')) {
-        (Some(start), Some(end)) if start < end => {
+        (Some(start), Some(end)) if start < end && !params[..start].contains('[') => {
             serde_json::from_str(&params[start..=end]).map_err(|error| error.to_string())
         }
         _ => Err(error.to_string()),

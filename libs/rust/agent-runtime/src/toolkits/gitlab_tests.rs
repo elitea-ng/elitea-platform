@@ -413,7 +413,7 @@ async fn a_file_list_over_the_limit_is_cut_and_says_so() {
     assert!(
         listed["message"]
             .as_str()
-            .is_some_and(|message| message.contains("one folder at a time")),
+            .is_some_and(|message| message.contains("recursive to false")),
         "{listed}"
     );
     assert_eq!(transport.requests.lock().expect("requests").len(), 10);

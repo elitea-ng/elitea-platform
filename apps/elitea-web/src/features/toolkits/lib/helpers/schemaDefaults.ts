@@ -65,8 +65,8 @@ export function newToolkitSettingsDefaults(toolType: string, properties: Readonl
 
 /**
  * The settings the form of a stored toolkit shows (#4236): a setting the row
- * does not have, because it is newer than the toolkit, shows the default the
- * save fills in. The same object comes back when nothing is missing.
+ * does not have, because it is newer than the toolkit, shows the default it
+ * runs with. The same object comes back when nothing is missing.
  */
 export function withMissingSettingsDefaults(
   toolType: string,

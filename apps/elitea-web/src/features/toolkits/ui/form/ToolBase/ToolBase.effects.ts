@@ -42,7 +42,7 @@ function isOptionalAndNotStored(schema: ToolSchema, propertyKey: string, value: 
 /**
  * Ported from `ToolBase.jsx:119-145`, except for a setting that is not stored:
  * an optional one is not an error (#4236). A toolkit saved before the setting
- * existed has no value for it, and the save fills its default.
+ * existed has no value for it and runs with its default.
  */
 export function useIntegerConstraintsValidation(
   schema: ToolSchema,

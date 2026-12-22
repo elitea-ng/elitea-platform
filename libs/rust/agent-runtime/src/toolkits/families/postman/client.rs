@@ -15,7 +15,7 @@ use zeroize::{Zeroize, Zeroizing};
 
 use super::collection::{
     TreeKind, TreeWalk, append_at, children_at, indexes_after_removal, item_at, path_parts,
-    remove_at, require_indices, require_item, resolve_indices, strip_ids,
+    remove_at, require_indices, require_item, strip_ids,
 };
 use super::config::{DynamicExecutionProfile, PostmanToolkitConfig};
 use crate::egress::BuildForRun as _;
@@ -872,11 +872,7 @@ fn flatten_collection(
         .ok_or_else(invalid_response)?;
     let items = collection_items(collection)?;
     let mut walk = if let Some(path) = folder_path {
-        let Some(indexes) = resolve_indices(collection, path, TreeKind::Folder)? else {
-            return Ok(Value::String(format!(
-                "Folder '{path}' not found in collection"
-            )));
-        };
+        let indexes = require_indices(collection, path, TreeKind::Folder)?;
         TreeWalk::below(items, &indexes)?
     } else {
         TreeWalk::new(items)?

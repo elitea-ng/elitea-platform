@@ -1163,6 +1163,25 @@ async fn a_generic_write_sends_the_whole_body_and_a_generic_read_needs_an_object
         .await;
         assert_eq!(transport.requests()[1].body, Some(expected), "{params}");
     }
+    // An array that is not complete is refused, not sent as its first object.
+    let (client, transport) = client_after_probe(&server_settings(), Vec::new());
+    let output = run(
+        &client,
+        JiraOperation::ExecuteGenericRq {
+            method: "POST",
+            relative_url: "/rest/api/2/issue/OPS-1/watchers",
+            params: Some(r#"[{"add": "a"}"#),
+        },
+    )
+    .await;
+    assert!(output.contains("not valid JSON"), "{output}");
+    assert!(
+        transport
+            .requests()
+            .iter()
+            .all(|request| request.body.is_none())
+    );
+
     let (client, transport) = client_after_probe(&server_settings(), Vec::new());
     let output = run(
         &client,

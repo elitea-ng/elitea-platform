@@ -80,7 +80,7 @@ The category of a tool decides when a run needs human approval to call it. See [
 
 ## Listing files in a large repository
 
-**List files** and **List folders** read at most 1,000 entries of the repository tree. Over that, the list is cut. The answer is then an object with `files` or `folders`, `truncated` and a `message`, not a plain list. To get the rest, list one folder at a time with **path**.
+**List files** and **List folders** read at most 1,000 entries of the repository tree. Over that, the list is cut. The answer is then an object with `files` or `folders`, `truncated` and a `message`, not a plain list. To get the rest, list one folder at a time: set **path** to the folder and turn **recursive** off, then do the same for its folders.
 
 ## Common issues
 

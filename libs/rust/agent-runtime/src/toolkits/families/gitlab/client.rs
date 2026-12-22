@@ -780,7 +780,7 @@ impl GitLabClient {
             (kind): paths,
             "truncated": true,
             "message": format!(
-                "The list is cut: it shows {shown} {kind}, from the first {MAX_ITEMS} entries of the repository tree. Do not repeat the call. To get the rest, list one folder at a time with the path argument."
+                "The list is cut: it shows {shown} {kind}, from the first {MAX_ITEMS} entries of the repository tree. Do not repeat the call. To get the rest, list one folder at a time: set path to the folder and recursive to false, then do the same for its folders."
             ),
         }))
     }

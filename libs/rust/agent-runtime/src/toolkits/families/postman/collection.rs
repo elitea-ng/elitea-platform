@@ -214,7 +214,7 @@ impl Matches {
 
 /// The one item of `kind` that `path` names, `None` when there is none, and a
 /// conflict that names the choices when there are several.
-pub(super) fn resolve_indices(
+fn resolve_indices(
     collection: &Map<String, Value>,
     path: &str,
     kind: TreeKind,

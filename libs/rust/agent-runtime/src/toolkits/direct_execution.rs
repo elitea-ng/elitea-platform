@@ -58,6 +58,22 @@ pub struct DirectToolkitExecutionError {
     visible_message: Option<Box<str>>,
 }
 
+/// `message` with every URL taken out: a test result is stored and shown
+/// outside the run, and a path or a query can be a credential of its own.
+fn without_addresses(message: &str) -> String {
+    message
+        .split_whitespace()
+        .map(|word| {
+            if word.contains("://") {
+                "[address]"
+            } else {
+                word
+            }
+        })
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
 impl DirectToolkitExecutionError {
     /// Why the tool failed, in the tool's own words for its reader. `None`
     /// when the tool gave no such sentence.
@@ -326,7 +342,7 @@ fn invocation_failure(
     } else if test_outcome {
         let is_visible = is_family_visible_error(error) || error.code == MCP_TOOL_ERROR_RESULT_CODE;
         DirectToolkitExecutionError {
-            visible_message: is_visible.then(|| Box::from(error.message.as_str())),
+            visible_message: is_visible.then(|| without_addresses(&error.message).into()),
             ..failure(
                 DirectToolkitExecutionErrorCode::ToolError,
                 error.is_retryable(),

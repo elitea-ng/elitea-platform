@@ -1429,6 +1429,9 @@ async fn an_auth_confirmation_hides_a_value_and_shows_an_empty_one() {
 #[tokio::test]
 async fn a_missing_request_is_named() {
     for operation in [
+        PostmanOperation::GetFolder {
+            folder_path: "Folder/Nope".to_owned(),
+        },
         PostmanOperation::GetRequestByPath {
             request_path: "Folder/Nope".to_owned(),
         },
@@ -1443,7 +1446,7 @@ async fn a_missing_request_is_named() {
         assert_eq!(answer["success"], false);
         let message = answer["message"].as_str().expect("message");
         assert!(
-            message.starts_with("Request 'Folder/Nope' was not found in the collection."),
+            message.contains("'Folder/Nope' was not found in the collection."),
             "{message}"
         );
     }
