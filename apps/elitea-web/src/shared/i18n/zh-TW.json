@@ -5352,5 +5352,13 @@
   "pages.admin.llmProxy.models.filter.overridden": "價格已覆寫",
   "pages.admin.llmProxy.models.filter.unpriced": "無價格",
   "pages.admin.pager.pageSize": "每頁列數",
-  "pages.admin.pager.rangeNoTotal": "{{from}}–{{to}}"
+  "pages.admin.pager.rangeNoTotal": "{{from}}–{{to}}",
+  "agents.versionSelector.defaultVersionTooltip": "預設版本",
+  "entities.runHistory.table.date": "日期",
+  "entities.runHistory.table.duration": "時長",
+  "entities.runHistory.table.input": "輸入",
+  "entities.runHistory.table.status": "狀態",
+  "entities.runHistory.table.version": "版本",
+  "features.agentLifecycle.menu.runHistory": "執行歷程",
+  "pages.pipelines.runHistory.title": "執行歷程"
 }

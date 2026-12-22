@@ -5352,5 +5352,13 @@
   "pages.admin.llmProxy.models.filter.overridden": "قیمت بازنویسی‌شده",
   "pages.admin.llmProxy.models.filter.unpriced": "بدون قیمت",
   "pages.admin.pager.pageSize": "ردیف در هر صفحه",
-  "pages.admin.pager.rangeNoTotal": "{{from}}–{{to}}"
+  "pages.admin.pager.rangeNoTotal": "{{from}}–{{to}}",
+  "agents.versionSelector.defaultVersionTooltip": "نسخه پیش‌فرض",
+  "entities.runHistory.table.date": "تاریخ",
+  "entities.runHistory.table.duration": "مدت",
+  "entities.runHistory.table.input": "ورودی",
+  "entities.runHistory.table.status": "وضعیت",
+  "entities.runHistory.table.version": "نسخه",
+  "features.agentLifecycle.menu.runHistory": "تاریخچه اجرا",
+  "pages.pipelines.runHistory.title": "تاریخچه اجرا"
 }

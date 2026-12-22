@@ -5352,5 +5352,13 @@
   "pages.admin.llmProxy.models.filter.overridden": "מחיר שונה ידנית",
   "pages.admin.llmProxy.models.filter.unpriced": "ללא מחיר",
   "pages.admin.pager.pageSize": "שורות בעמוד",
-  "pages.admin.pager.rangeNoTotal": "{{from}}–{{to}}"
+  "pages.admin.pager.rangeNoTotal": "{{from}}–{{to}}",
+  "agents.versionSelector.defaultVersionTooltip": "גרסת ברירת מחדל",
+  "entities.runHistory.table.date": "תאריך",
+  "entities.runHistory.table.duration": "משך",
+  "entities.runHistory.table.input": "קלט",
+  "entities.runHistory.table.status": "סטטוס",
+  "entities.runHistory.table.version": "גרסה",
+  "features.agentLifecycle.menu.runHistory": "היסטוריית הרצות",
+  "pages.pipelines.runHistory.title": "היסטוריית הרצות"
 }

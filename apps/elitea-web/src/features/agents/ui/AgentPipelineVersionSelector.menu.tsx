@@ -17,9 +17,9 @@ import type { AgentPipelineVersionOption } from '../lib/types';
 
 import { formatVersionDisplayText, versionMetaLine } from './AgentPipelineVersionSelector.search';
 import type { DisplayVersion } from './AgentPipelineVersionSelector.search';
+import { DefaultVersionPin, SetDefaultRowPin } from './AgentVersionRowPin';
 import { renderDeleteItem, renderSetDefaultItem } from './AgentVersionMenuCommands';
 import {
-  defaultMarkerSx,
   menuItemSx,
   menuListSx,
   menuPaperSx,
@@ -32,6 +32,10 @@ import {
   versionHeaderTitleSx,
   versionMetaLineSx,
 } from './AgentPipelineVersionSelector.styles';
+
+function isDefaultRow(version: DisplayVersion, defaultVersionId: number | undefined): boolean {
+  return defaultVersionId === undefined ? version.is_default === true : version.id === defaultVersionId;
+}
 
 /**
  * The dropdown's `Menu` body — split out of `AgentPipelineVersionSelector.tsx`
@@ -144,14 +148,12 @@ export function renderMenu(params: {
               )}
             </Box>
             <Box sx={rowEndSx}>
-              {(defaultVersionId === undefined ? version.is_default === true : version.id === defaultVersionId) && (
-                <Typography
-                  variant="labelSmall"
-                  data-testid="agent-version-default-marker"
-                  sx={defaultMarkerSx}
-                >
-                  {t('agents.versionSelector.defaultMarker', 'Default')}
-                </Typography>
+              {isDefaultRow(version, defaultVersionId) ? (
+                <DefaultVersionPin />
+              ) : (
+                onSetDefaultVersion !== undefined && (
+                  <SetDefaultRowPin version={version} defaultVersionId={defaultVersionId} onSetDefaultVersion={onSetDefaultVersion} />
+                )
               )}
               {isSelected && <CheckIcon sx={selectedCheckIconSx} />}
             </Box>

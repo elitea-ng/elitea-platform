@@ -5352,5 +5352,13 @@
   "pages.admin.llmProxy.models.filter.overridden": "价格已覆盖",
   "pages.admin.llmProxy.models.filter.unpriced": "无价格",
   "pages.admin.pager.pageSize": "每页行数",
-  "pages.admin.pager.rangeNoTotal": "{{from}}–{{to}}"
+  "pages.admin.pager.rangeNoTotal": "{{from}}–{{to}}",
+  "agents.versionSelector.defaultVersionTooltip": "默认版本",
+  "entities.runHistory.table.date": "日期",
+  "entities.runHistory.table.duration": "时长",
+  "entities.runHistory.table.input": "输入",
+  "entities.runHistory.table.status": "状态",
+  "entities.runHistory.table.version": "版本",
+  "features.agentLifecycle.menu.runHistory": "运行历史",
+  "pages.pipelines.runHistory.title": "运行历史"
 }

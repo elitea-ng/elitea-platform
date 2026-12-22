@@ -5352,5 +5352,13 @@
   "pages.admin.llmProxy.models.filter.overridden": "Prix remplacé",
   "pages.admin.llmProxy.models.filter.unpriced": "Sans prix",
   "pages.admin.pager.pageSize": "Lignes par page",
-  "pages.admin.pager.rangeNoTotal": "{{from}}–{{to}}"
+  "pages.admin.pager.rangeNoTotal": "{{from}}–{{to}}",
+  "agents.versionSelector.defaultVersionTooltip": "Version par défaut",
+  "entities.runHistory.table.date": "Date",
+  "entities.runHistory.table.duration": "Durée",
+  "entities.runHistory.table.input": "Entrée",
+  "entities.runHistory.table.status": "Statut",
+  "entities.runHistory.table.version": "Version",
+  "features.agentLifecycle.menu.runHistory": "Historique des exécutions",
+  "pages.pipelines.runHistory.title": "Historique des exécutions"
 }

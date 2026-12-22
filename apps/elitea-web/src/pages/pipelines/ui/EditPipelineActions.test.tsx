@@ -183,3 +183,14 @@ describe('EditPipelineActions — as a Viewer', () => {
     expect(screen.queryByTestId('pipeline-fork-menuitem')).not.toBeInTheDocument();
   });
 });
+
+describe('EditPipelineActions — run history (#3894)', () => {
+  it('opens the Run history page of this pipeline from the menu', async () => {
+    const user = userEvent.setup();
+    const { router } = renderActions();
+    await openMenu(user);
+    await user.click(screen.getByTestId('pipeline-run-history-menuitem'));
+
+    await waitFor(() => expect(router.state.location.pathname).toBe('/pipelines/all/7/history'));
+  });
+});

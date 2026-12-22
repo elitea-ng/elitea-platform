@@ -5352,5 +5352,13 @@
   "pages.admin.llmProxy.models.filter.overridden": "قیمت تبدیل شدہ",
   "pages.admin.llmProxy.models.filter.unpriced": "کوئی قیمت نہیں",
   "pages.admin.pager.pageSize": "فی صفحہ قطاریں",
-  "pages.admin.pager.rangeNoTotal": "{{from}}–{{to}}"
+  "pages.admin.pager.rangeNoTotal": "{{from}}–{{to}}",
+  "agents.versionSelector.defaultVersionTooltip": "ڈیفالٹ ورژن",
+  "entities.runHistory.table.date": "تاریخ",
+  "entities.runHistory.table.duration": "دورانیہ",
+  "entities.runHistory.table.input": "ان پٹ",
+  "entities.runHistory.table.status": "اسٹیٹس",
+  "entities.runHistory.table.version": "ورژن",
+  "features.agentLifecycle.menu.runHistory": "رن ہسٹری",
+  "pages.pipelines.runHistory.title": "رن ہسٹری"
 }

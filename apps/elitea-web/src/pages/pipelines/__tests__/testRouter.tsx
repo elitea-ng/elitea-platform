@@ -134,6 +134,13 @@ function buildTestRouter(
     }),
   });
 
+  // The Run history page (`src/routes/_shell/pipelines/$tab.$agentId.history.tsx`, #3894): a static child that
+  // outranks `$version`. The fixture renders nothing for it; a test asserts on `router.state.location.pathname`.
+  const historyRoute = createRoute({
+    getParentRoute: () => detailRoute,
+    path: 'history',
+  });
+
   const createRoute_ = createRoute({
     getParentRoute: () => rootRoute,
     path: '/pipelines/create',
@@ -150,7 +157,7 @@ function buildTestRouter(
     component: () => null,
   });
 
-  const routeTree = rootRoute.addChildren([tabRoute, detailRoute.addChildren([versionRoute]), createRoute_, chatRoute]);
+  const routeTree = rootRoute.addChildren([tabRoute, detailRoute.addChildren([historyRoute, versionRoute]), createRoute_, chatRoute]);
 
   return createRouter({
     routeTree,

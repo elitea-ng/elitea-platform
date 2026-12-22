@@ -1,9 +1,11 @@
-import type { ReactNode } from 'react';
+import type { ComponentProps, ReactNode } from 'react';
 import { useCallback, useState } from 'react';
 
 import Box from '@mui/material/Box';
 import Typography from '@mui/material/Typography';
 import type { SxProps, Theme } from '@mui/material/styles';
+
+import { useNavigate } from '@tanstack/react-router';
 
 import type { ApplicationDetail, ApplicationVersionDetail } from '@/shared/api/generated/model';
 import { applicationServerErrorMessage } from '@/features/agents';
@@ -60,6 +62,25 @@ function notesOf(version: ApplicationVersionDetail | undefined): string | undefi
   return version?.notes;
 }
 
+type MenuActions = NonNullable<ComponentProps<typeof EntityLifecycleControls>['entityActions']>;
+
+interface MenuActionsInput {
+  readonly onExport: () => void;
+  readonly onDelete: () => void;
+  readonly onRunHistory: () => void;
+  readonly canDelete: boolean;
+  readonly canOpenHistory: boolean;
+}
+
+/** The ENTITY items of the `⋮` menu: Delete needs `application.delete`, Run history an id the route can parse. */
+function menuActions({ onExport, onDelete, onRunHistory, canDelete, canOpenHistory }: MenuActionsInput): MenuActions {
+  return {
+    onExport,
+    ...(canDelete ? { onDelete } : {}),
+    ...(canOpenHistory ? { onRunHistory } : {}),
+  };
+}
+
 export function EditPipelineActions({ applicationId, detail, activeVersion, projectId, tab }: EditPipelineActionsProps): ReactNode {
   const forkTargets = useForkTargetProjects(projectId);
   const [error, setError] = useState<string | undefined>(undefined);
@@ -81,6 +102,13 @@ export function EditPipelineActions({ applicationId, detail, activeVersion, proj
     () => setError(t('pages.pipelines.editPipeline.deleteError', 'Failed to delete this pipeline.')),
     [],
   );
+
+  const navigate = useNavigate();
+  // The Run history page (#3894); the menu entry is omitted while the route's id is unparseable.
+  const openRunHistory = useCallback(() => {
+    if (applicationId === undefined) return;
+    void navigate({ to: '/pipelines/$tab/$agentId/history', params: { tab: tab ?? 'latest', agentId: applicationId } });
+  }, [navigate, tab, applicationId]);
 
   const actions = usePipelineEntityActions({
     projectId,
@@ -127,18 +155,19 @@ export function EditPipelineActions({ applicationId, detail, activeVersion, proj
         activeVersionId={activeVersion?.id}
         activeVersionStatus={activeVersion?.status}
         activeVersionNotes={notesOf(activeVersion)}
-        onExport={() => {
-          setError(undefined);
-          void actions.exportPipeline();
-        }}
-        {...(canDelete
-          ? {
-              onDelete: () => {
-                setError(undefined);
-                setDeleteOpen(true);
-              },
-            }
-          : {})}
+        entityActions={menuActions({
+          onExport: () => {
+            setError(undefined);
+            void actions.exportPipeline();
+          },
+          onDelete: () => {
+            setError(undefined);
+            setDeleteOpen(true);
+          },
+          onRunHistory: openRunHistory,
+          canDelete,
+          canOpenHistory: applicationId !== undefined,
+        })}
       />
       <DeleteEntityModal
         open={deleteOpen}

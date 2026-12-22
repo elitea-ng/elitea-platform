@@ -10361,5 +10361,13 @@
   "features.agentEvaluation.verdict.scoreLow": "The score is below 50",
   "features.agentEvaluation.verdict.targetsMissed": "{{missed}} of {{targets}} target(s) missed",
   "features.agentEvaluation.verdict.warning": "Warning",
-  "pages.admin.llmLogs.clientSession": "Client session: {{label}}"
+  "pages.admin.llmLogs.clientSession": "Client session: {{label}}",
+  "agents.versionSelector.defaultVersionTooltip": "Default version",
+  "entities.runHistory.table.date": "Date",
+  "entities.runHistory.table.duration": "Duration",
+  "entities.runHistory.table.input": "Input",
+  "entities.runHistory.table.status": "Status",
+  "entities.runHistory.table.version": "Version",
+  "features.agentLifecycle.menu.runHistory": "Run history",
+  "pages.pipelines.runHistory.title": "Run history"
 }

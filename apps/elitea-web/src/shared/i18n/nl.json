@@ -5352,5 +5352,13 @@
   "pages.admin.llmProxy.models.filter.overridden": "Prijs overschreven",
   "pages.admin.llmProxy.models.filter.unpriced": "Geen prijs",
   "pages.admin.pager.pageSize": "Rijen per pagina",
-  "pages.admin.pager.rangeNoTotal": "{{from}}–{{to}}"
+  "pages.admin.pager.rangeNoTotal": "{{from}}–{{to}}",
+  "agents.versionSelector.defaultVersionTooltip": "Standaardversie",
+  "entities.runHistory.table.date": "Datum",
+  "entities.runHistory.table.duration": "Duur",
+  "entities.runHistory.table.input": "Invoer",
+  "entities.runHistory.table.status": "Status",
+  "entities.runHistory.table.version": "Versie",
+  "features.agentLifecycle.menu.runHistory": "Uitvoeringsgeschiedenis",
+  "pages.pipelines.runHistory.title": "Uitvoeringsgeschiedenis"
 }

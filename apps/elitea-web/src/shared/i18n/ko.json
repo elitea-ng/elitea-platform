@@ -5352,5 +5352,13 @@
   "pages.admin.llmProxy.models.filter.overridden": "가격 재정의됨",
   "pages.admin.llmProxy.models.filter.unpriced": "가격 없음",
   "pages.admin.pager.pageSize": "페이지당 행 수",
-  "pages.admin.pager.rangeNoTotal": "{{from}}–{{to}}"
+  "pages.admin.pager.rangeNoTotal": "{{from}}–{{to}}",
+  "agents.versionSelector.defaultVersionTooltip": "기본 버전",
+  "entities.runHistory.table.date": "날짜",
+  "entities.runHistory.table.duration": "소요 시간",
+  "entities.runHistory.table.input": "입력",
+  "entities.runHistory.table.status": "상태",
+  "entities.runHistory.table.version": "버전",
+  "features.agentLifecycle.menu.runHistory": "실행 기록",
+  "pages.pipelines.runHistory.title": "실행 기록"
 }

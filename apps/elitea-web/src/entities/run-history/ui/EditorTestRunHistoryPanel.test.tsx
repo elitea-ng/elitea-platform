@@ -457,6 +457,32 @@ describe("editor Test receipt History", () => {
       ),
     );
   });
+  it("shows the runs as a table with date, status, version and duration columns (#3894)", async () => {
+    listing();
+    server.use(
+      http.get("/api/v2/elitea_core/conversation/prompt_lib/1/42", () =>
+        HttpResponse.json(detail(42, [run(0)])),
+      ),
+    );
+    renderPanel(
+      <RunHistoryPanel
+        projectId="1"
+        entityName="application"
+        entityId="9"
+        editorTest
+        onClose={vi.fn()}
+        versions={[{ id: "12", name: "v-shallow" }]}
+      />,
+    );
+    const row = await screen.findByTestId("editor-test-run-history-row");
+    const headers = within(screen.getByTestId("editor-test-run-history-list"))
+      .getAllByRole("columnheader")
+      .map((header) => header.textContent);
+    expect(headers).toEqual(["Date", "Input", "Status", "Version", "Duration"]);
+    expect(row).toHaveTextContent("COMPLETED");
+    expect(row).toHaveTextContent("v-shallow");
+    expect(row).toHaveTextContent("1m 4s");
+  });
   it("pages 51 saved Test contexts and discards the prior receipt selection", async () => {
     const user = userEvent.setup();
     const offsets: string[] = [];

@@ -9,6 +9,7 @@ import GavelOutlinedIcon from '@mui/icons-material/GavelOutlined';
 import HistoryOutlinedIcon from '@mui/icons-material/HistoryOutlined';
 import LinkOutlinedIcon from '@mui/icons-material/LinkOutlined';
 import MoreVertIcon from '@mui/icons-material/MoreVert';
+import RestoreOutlinedIcon from '@mui/icons-material/RestoreOutlined';
 import PublicOffOutlinedIcon from '@mui/icons-material/PublicOffOutlined';
 import PublicOutlinedIcon from '@mui/icons-material/PublicOutlined';
 import Divider from '@mui/material/Divider';
@@ -68,16 +69,23 @@ export interface EntityLifecycleMenuProps {
   readonly publishActions?: PublishMenuActions;
   /**
    * ENTITY-group extras: `onExport` exports the whole entity as markdown, `onDelete` deletes it (the
-   * caller owns the confirmation). Each is omitted where the editor carries its own button. One object
-   * so the component stays within the §3.5 prop budget.
+   * caller owns the confirmation), `onRunHistory` opens the entity's run history (a pipeline's editor;
+   * #3894). Each is omitted where the editor carries its own button. One object so the component stays
+   * within the §3.5 prop budget.
    */
-  readonly entityActions?: { readonly onExport?: () => void; readonly onDelete?: () => void };
+  readonly entityActions?: EntityMenuActions;
   /** Opens the release history (agents only; a pipeline has no releases). */
   readonly onReleaseHistory?: () => void;
   /** Opens the governance dialog: registry, change requests, attestations (agents only). */
   readonly onGovernance?: () => void;
   /** Distinguishes the agent and pipeline copies of this menu in the DOM. */
   readonly testIdPrefix: string;
+}
+
+export interface EntityMenuActions {
+  readonly onExport?: () => void;
+  readonly onDelete?: () => void;
+  readonly onRunHistory?: () => void;
 }
 
 export interface PublishMenuActions {
@@ -144,6 +152,7 @@ export function EntityLifecycleMenu({
           {t('features.agentLifecycle.menu.entityGroup', 'ENTITY')}
         </Typography>
         <MenuEntry testId={`${testIdPrefix}-share-entity-menuitem`} icon={<LinkOutlinedIcon sx={iconSx} />} label={shareEntityLabel ?? t('features.agentLifecycle.menu.shareEntity', 'Share agent link')} action={onShareEntity} onClose={close} />
+        <MenuEntry testId={`${testIdPrefix}-run-history-menuitem`} icon={<RestoreOutlinedIcon sx={iconSx} />} label={t('features.agentLifecycle.menu.runHistory', 'Run history')} action={entityActions?.onRunHistory} onClose={close} />
         <MenuEntry testId={`${testIdPrefix}-release-history-menuitem`} icon={<HistoryOutlinedIcon sx={iconSx} />} label={t('features.agentLifecycle.menu.releaseHistory', 'Release history')} action={onReleaseHistory} onClose={close} />
         <MenuEntry testId={`${testIdPrefix}-governance-menuitem`} icon={<GavelOutlinedIcon sx={iconSx} />} label={t('features.agentLifecycle.menu.governance', 'Governance')} action={onGovernance} onClose={close} />
         <MenuEntry testId={`${testIdPrefix}-export-menuitem`} icon={<FileDownloadOutlinedIcon sx={iconSx} />} label={t('features.agentLifecycle.menu.export', 'Export')} action={entityActions?.onExport} onClose={close} />

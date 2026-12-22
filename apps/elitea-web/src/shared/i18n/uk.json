@@ -5352,5 +5352,13 @@
   "pages.admin.llmProxy.models.filter.overridden": "Ціну змінено вручну",
   "pages.admin.llmProxy.models.filter.unpriced": "Без ціни",
   "pages.admin.pager.pageSize": "Рядків на сторінці",
-  "pages.admin.pager.rangeNoTotal": "{{from}}–{{to}}"
+  "pages.admin.pager.rangeNoTotal": "{{from}}–{{to}}",
+  "agents.versionSelector.defaultVersionTooltip": "Версія за замовчуванням",
+  "entities.runHistory.table.date": "Дата",
+  "entities.runHistory.table.duration": "Тривалість",
+  "entities.runHistory.table.input": "Вхідні дані",
+  "entities.runHistory.table.status": "Статус",
+  "entities.runHistory.table.version": "Версія",
+  "features.agentLifecycle.menu.runHistory": "Історія запусків",
+  "pages.pipelines.runHistory.title": "Історія запусків"
 }
