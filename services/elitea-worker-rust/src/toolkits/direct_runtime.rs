@@ -433,6 +433,7 @@ impl DirectToolkitRuntime {
                 toolsets
             }
             FrozenToolKind::Mcp => {
+                let refused_before = egress_refusals(request);
                 let (toolsets, authorization) = self
                     .materialize_mcp(&admitted, request, tokens)
                     .await
@@ -462,7 +463,7 @@ impl DirectToolkitRuntime {
                 // of the toolsets (no tool is selected to name it). It reads
                 // as the same unreachable host as one that does not resolve,
                 // not as a toolkit this worker cannot list.
-                if toolsets.is_empty() && !request.policy().egress().summary().refused.is_empty() {
+                if toolsets.is_empty() && egress_refusals(request) > refused_before {
                     return Err(unreachable_server(Some(McpFailureCause::HostUnreachable)));
                 }
                 toolsets
@@ -558,6 +559,19 @@ fn map_execution_error(
         tool_message: error.visible_message().map(Box::from),
         ..failure(code, error.retryable())
     }
+}
+
+/// How many requests the run's egress rules have refused so far. A rise
+/// across one materialization is that materialization's own refusal.
+fn egress_refusals(request: &DirectToolkitRequest) -> u64 {
+    request
+        .policy()
+        .egress()
+        .summary()
+        .refused
+        .iter()
+        .map(|host| host.count)
+        .sum()
 }
 
 /// A server that could not be listed, with the cause its transport named.

@@ -11,14 +11,14 @@
   `toolkit.mcp_tls_untrusted`, `toolkit.mcp_timeout`,
   `toolkit.mcp_connection_refused`, `toolkit.mcp_connection_closed` or
   `toolkit.mcp_http_status`. A host this deployment refuses to connect to
-  answers exactly as a host that does not resolve. A worker that sends no cause
-  (an older release) keeps the general discovery message and
-  `discovery_failed`.
+  answers exactly as a host that does not resolve. A worker sends the cause only to a Main that advertises the capability
+  `runtime.toolkit_discovery_cause.v1`; to an older Main, and from an older
+  worker, the answer keeps the general discovery message and `discovery_failed`.
 - Every MCP type, the pre-built `mcp_*` ones included, has **Max Tool
   Description Length** (`max_tool_description_length`), saved and passed to the
   runtime like **Selected Tools**. The earlier note on #3952 said the pre-built
   types lacked it; this release adds it.
-- A document that is too large for a stored row (over 24 KiB), or that the
+- A document that is too large for a stored row (over 30 KiB), or that the
   platform could only partly extract, is now stored as an excerpt of at most
   16 KiB that ends in a note saying it is cut, so a follow-up question about its
   first pages can be answered. Before, later turns carried only its name.
@@ -27,6 +27,8 @@
 apps; no client change. API clients that read the reason of a failed available
 tools request meet the new reason strings (the field was already a free string).
 
-**What to do.** Deploy the worker and elitea-main from the same release. The
-protobuf fields are new and optional, so either side may be older for a while.
-No configuration or migration change.
+**What to do.** Nothing is required: either side may be older during a rollout, because
+the new protobuf fields travel only on claims whose Main advertises the
+capability. No configuration or migration change. A document whose text is
+between 30 and 32 KiB used to be kept whole when its row fitted; it is now kept
+as an excerpt.

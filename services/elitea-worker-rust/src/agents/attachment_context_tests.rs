@@ -704,6 +704,26 @@ fn a_partly_read_document_is_stored_as_a_marked_excerpt() {
     assert_eq!(entries.len(), 1);
 }
 
+/// A partly extracted file whose extracted pages all fit says what was lost,
+/// not "the first 3 of 3".
+#[test]
+fn a_partly_extracted_document_that_fits_names_no_false_count() {
+    let name = "conv/report.pdf";
+    let mut partial = paged_document(3, 64);
+    partial.layout.complete = false;
+    partial.layout.partial_reason = "size_limit".to_owned();
+    let mut reads = AttachmentReads::new();
+    reads.insert(reference(name), AttachmentRead::Document(partial));
+    let stored = stored_attachment_texts(&reads);
+    let text = stored.get(&reference(name)).expect("stored");
+    assert!(text.contains("Page 3 heading"), "{text}");
+    assert!(
+        text.contains("the platform could extract only part of this file (size_limit)"),
+        "{text}"
+    );
+    assert!(!text.contains("first 3 of 3"), "{text}");
+}
+
 /// #4055: a document read whole that is too large for a row keeps its leading
 /// pages, never more than the bound, and the note counts what was left out.
 #[test]

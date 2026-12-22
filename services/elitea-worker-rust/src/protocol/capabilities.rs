@@ -38,6 +38,10 @@ pub const CAP_WORKER_EGRESS_PROXY: &str = "runtime.worker_egress_proxy.v1";
 // Main -> Worker capabilities matching ClaimReceiptV1 fields 18-20.
 pub const CAP_NEGOTIATION: &str = "runtime.capability_negotiation.v1";
 pub const CAP_TOOLKIT_TYPED_REFUSALS: &str = "runtime.toolkit_typed_refusals.v1";
+/// Main reads the typed cause of a failed MCP tool listing on
+/// `RuntimeErrorV1` (#4053). Output frames with unknown fields are refused, so
+/// the worker sends the cause only to a Main that advertises this.
+pub const CAP_TOOLKIT_DISCOVERY_CAUSE: &str = "runtime.toolkit_discovery_cause.v1";
 pub const CAP_PAUSED_WRITER: &str = "runtime.paused_writer.v1";
 pub const CAP_PIPELINE_TRACE_V1: &str = "runtime.pipeline_trace.v1";
 pub const CAP_PIPELINE_STATE_WRITERS_V1: &str = "runtime.pipeline_state_writers.v1";

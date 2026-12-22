@@ -46,6 +46,21 @@ pub enum ModelBudgetScope {
     Member,
 }
 
+/// The terminal a Main that does not advertise `discovery_cause` accepts
+/// (#4053): a failed listing is the plain registered `DependencyUnavailable`
+/// failure, with no typed cause.
+pub(crate) fn terminal_without_discovery_cause(
+    terminal: ToolkitExecuteReadTerminalOutput,
+    main_reads_cause: bool,
+) -> ToolkitExecuteReadTerminalOutput {
+    match terminal {
+        ToolkitExecuteReadTerminalOutput::DiscoveryFailure(_) if !main_reads_cause => {
+            ToolkitExecuteReadTerminalOutput::Failure(RuntimeFailureKind::DependencyUnavailable)
+        }
+        other => other,
+    }
+}
+
 /// The terminal in the shape THIS claim's Main reads. A Main that advertised
 /// `toolkit_typed_refusals` gets the typed refusals as they are. An older
 /// Main refuses statuses it does not know (and the run would never settle),
@@ -216,7 +231,9 @@ pub(crate) enum ToolkitExecuteReadTerminalOutput {
     /// #4053: a tool listing whose MCP server could not be reached or did not
     /// answer, with the typed cause (and the HTTP status for
     /// `HttpStatus`). On the wire it is the registered `DependencyUnavailable`
-    /// failure plus the two typed fields; an older Main ignores them.
+    /// failure plus the two typed fields. Main refuses frames with unknown
+    /// fields, so it is sent only to a Main that advertises
+    /// `runtime.toolkit_discovery_cause.v1` (`terminal_without_discovery_cause`).
     DiscoveryFailure(DiscoveryCause),
 }
 
@@ -3449,6 +3466,25 @@ mod discovery_cause_tests {
             canonical_runtime_failure(&error),
             Some(RuntimeFailureKind::DependencyUnavailable)
         );
+    }
+
+    /// A Main that does not advertise the capability gets the registered failure.
+    #[test]
+    fn the_cause_is_sent_only_to_a_main_that_reads_it() {
+        let cause = || {
+            ToolkitExecuteReadTerminalOutput::DiscoveryFailure(DiscoveryCause {
+                cause: ToolkitDiscoveryCauseV1::HostUnreachable,
+                http_status: 0,
+            })
+        };
+        assert!(matches!(
+            terminal_without_discovery_cause(cause(), true),
+            ToolkitExecuteReadTerminalOutput::DiscoveryFailure(_)
+        ));
+        assert!(matches!(
+            terminal_without_discovery_cause(cause(), false),
+            ToolkitExecuteReadTerminalOutput::Failure(RuntimeFailureKind::DependencyUnavailable)
+        ));
     }
 
     /// A worker that sends no cause sends the registered failure alone.

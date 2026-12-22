@@ -52,6 +52,8 @@ pub(super) fn classify_initialize(error: &ClientInitializeError) -> Option<McpFa
         ClientInitializeError::TransportError {
             error: transport, ..
         } => classify_chain(transport.error.as_ref()),
+        // The server closed the connection before it answered `initialize`.
+        ClientInitializeError::ConnectionClosed(_) => Some(McpFailureCause::ConnectionClosed),
         _ => None,
     }
 }
@@ -108,8 +110,10 @@ fn classify_tls(error: &rustls::Error) -> Option<McpFailureCause> {
         rustls::Error::InvalidCertificate(_) | rustls::Error::NoCertificatesPresented => {
             Some(McpFailureCause::TlsUntrusted)
         }
-        // What a plain-HTTP answer to a TLS hello reads as.
-        rustls::Error::InvalidMessage(_) | rustls::Error::InappropriateMessage { .. } => {
+        // What a plain-HTTP answer to a TLS hello reads as: the first bytes are
+        // not a TLS record type. Other malformed or out-of-order records are
+        // not named.
+        rustls::Error::InvalidMessage(rustls::InvalidMessage::InvalidContentType) => {
             Some(McpFailureCause::NotTls)
         }
         _ => None,
@@ -265,8 +269,12 @@ mod tests {
     #[test]
     fn an_unrelated_failure_has_no_cause() {
         assert_eq!(
-            classify_initialize(&ClientInitializeError::ConnectionClosed("x".to_owned())),
+            classify_initialize(&ClientInitializeError::NoPreferredProtocolVersion),
             None
+        );
+        assert_eq!(
+            classify_initialize(&ClientInitializeError::ConnectionClosed("x".to_owned())),
+            Some(McpFailureCause::ConnectionClosed)
         );
     }
 }

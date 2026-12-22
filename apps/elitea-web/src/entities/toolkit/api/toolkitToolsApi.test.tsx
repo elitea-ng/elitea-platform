@@ -97,6 +97,21 @@ describe('useToolkitTools discovery failure', () => {
     expect(result.current.failure).toEqual({ message: 'This MCP has no server URL. Add the URL in the configuration and save.', retryable: false });
   });
 
+  it('names a cause in the server sentence and offers a retry only where a retry can help', async () => {
+    for (const [reason, retryable] of [
+      ['toolkit.mcp_host_unreachable', false],
+      ['toolkit.mcp_tls_untrusted', false],
+      ['toolkit.mcp_timeout', true],
+    ] as const) {
+      server.use(http.get(AVAILABLE_TOOLS_URL, () => HttpResponse.json({ ok: false, reason, error: 'The cause sentence.' }, { status: 503 })));
+
+      const { result } = renderTools();
+
+      await waitFor(() => expect(result.current.isError).toBe(true));
+      expect(result.current.failure).toEqual({ message: 'The cause sentence.', retryable });
+    }
+  });
+
   it('falls back to the server sentence for a reason it does not know', async () => {
     server.use(http.get(AVAILABLE_TOOLS_URL, () => HttpResponse.json({ ok: false, reason: 'something_new', error: 'The server says why.' }, { status: 422 })));
 

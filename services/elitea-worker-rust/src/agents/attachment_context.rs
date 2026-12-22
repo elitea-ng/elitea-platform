@@ -282,7 +282,7 @@ pub(crate) fn render_attachment_reads(
 /// row keeps an excerpt ([`stored_excerpt`]). It leaves room under the 32 KiB
 /// an `attachment_contents` entry may hold for the header chunk and for JSON
 /// escapes.
-const MAX_STORED_WHOLE_BYTES: usize = 24 * 1024;
+const MAX_STORED_WHOLE_BYTES: usize = 30 * 1024;
 
 /// The most text one stored EXCERPT keeps, its closing note included. Smaller
 /// than the whole-document bound so that a turn with two large documents
@@ -361,16 +361,26 @@ fn char_prefix(text: &str, limit: usize) -> &str {
 fn stored_excerpt(reference: &AttachmentReference, document: &AttachmentDocument) -> String {
     let layout = &document.layout;
     let room = MAX_STORED_EXCERPT_BYTES - EXCERPT_NOTE_RESERVE;
-    let mut shown = 0_usize;
-    let mut body = String::new();
-    for last in 0..layout.units.len() {
-        let candidate = render_units(&document.content, &layout.units, 0, last).replace('\0', "");
-        if candidate.len() > room {
-            break;
+    let rendered = |count: usize| {
+        render_units(&document.content, &layout.units, 0, count - 1).replace('\0', "")
+    };
+    // The longest prefix of whole units that fits: rendered length only
+    // grows with the count, so a binary search finds it in log(n) renders.
+    let (mut low, mut high) = (0_usize, layout.units.len());
+    while low < high {
+        let middle = (low + high).div_ceil(2);
+        if rendered(middle).len() <= room {
+            low = middle;
+        } else {
+            high = middle - 1;
         }
-        body = candidate;
-        shown = last + 1;
     }
+    let mut shown = low;
+    let mut body = if shown == 0 {
+        String::new()
+    } else {
+        rendered(shown)
+    };
     let mut cut_inside = false;
     if shown == 0 {
         let first = render_units(&document.content, &layout.units, 0, 0).replace('\0', "");
@@ -382,23 +392,34 @@ fn stored_excerpt(reference: &AttachmentReference, document: &AttachmentDocument
     let total_units = layout.unit_count.max(layout.units.len());
     let id = attachment_id(reference);
     let mut note = String::new();
-    if cut_inside {
+    let reason = char_prefix(&layout.partial_reason, 80).replace(['\n', '\r', '[', ']'], " ");
+    let only_partly_extracted =
+        !layout.complete && !cut_inside && shown == layout.units.len() && shown >= total_units;
+    if only_partly_extracted {
+        // Everything extracted is shown; what is missing is what the platform
+        // could not extract, so there is no "first N of N" to state.
         let _ = write!(
             note,
-            "\n[Truncated: only the start of the first of {total_units} {noun} was kept"
+            "\n[Truncated: the platform could extract only part of this file ({reason})"
         );
     } else {
-        let _ = write!(
-            note,
-            "\n[Truncated: only the first {shown} of {total_units} {noun} were kept"
-        );
-    }
-    if !layout.complete && !layout.partial_reason.is_empty() {
-        let _ = write!(
-            note,
-            "; the platform could extract only part of this file ({})",
-            char_prefix(&layout.partial_reason, 80).replace(['\n', '\r', '[', ']'], " ")
-        );
+        if cut_inside {
+            let _ = write!(
+                note,
+                "\n[Truncated: only the start of the first of {total_units} {noun} was kept"
+            );
+        } else {
+            let _ = write!(
+                note,
+                "\n[Truncated: only the first {shown} of {total_units} {noun} were kept"
+            );
+        }
+        if !layout.complete && !layout.partial_reason.is_empty() {
+            let _ = write!(
+                note,
+                "; the platform could extract only part of this file ({reason})"
+            );
+        }
     }
     let _ = write!(
         note,

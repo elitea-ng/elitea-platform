@@ -7,6 +7,7 @@ import (
 	"math"
 	"net/url"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -28,7 +29,6 @@ var reservedPrebuiltParameterNames = map[string]struct{}{
 	"base_url": {}, "cache_ttl": {}, "client_id": {}, "client_secret": {},
 	"enable_caching": {}, "excluded_tools": {}, "headers": {}, "selected_tools": {},
 	"server_name": {}, "ssl_verify": {}, "timeout": {}, "url": {},
-	"max_tool_description_length": {},
 	// These values belong to the authenticated execution. An operator can use
 	// them in a trusted prebuilt template, but a toolkit form must never ask a
 	// user to provide or persist either value.
@@ -40,7 +40,7 @@ var reservedPrebuiltParameterNames = map[string]struct{}{
 // and how the worker caches and words them. One list serves the settings an
 // agent run admits and the settings it resolves, and a test reads it against the
 // served form, so a setting added here reaches every pre-built type or fails a
-// test (#4055). Each name is also reserved, so a template cannot claim it.
+// test (#4055). Each name is also reserved by the same list, so a template cannot claim it.
 var PrebuiltPassthroughSettings = []string{
 	"selected_tools", "excluded_tools", "enable_caching", "cache_ttl",
 	"max_tool_description_length",
@@ -62,7 +62,7 @@ func ValidatePrebuiltServer(entry PrebuiltServer) error {
 		if !prebuiltParameterName.MatchString(name) {
 			return invalidPrebuiltParameter("parameter name is invalid")
 		}
-		if _, reserved := reservedPrebuiltParameterNames[name]; reserved {
+		if _, reserved := reservedPrebuiltParameterNames[name]; reserved || slices.Contains(PrebuiltPassthroughSettings, name) {
 			return invalidPrebuiltParameter("parameter name is reserved")
 		}
 		property, ok := raw.(map[string]any)
