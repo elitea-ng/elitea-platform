@@ -246,7 +246,14 @@ func (r *CachedModeReader) Mode(ctx context.Context) Mode {
 	return mode
 }
 
+// modeReadTimeout bounds one read. The read does not follow the caller's
+// cancellation: a client that aborts its request must not make the read fail
+// and raise a false "unreadable" warning.
+const modeReadTimeout = 3 * time.Second
+
 func (r *CachedModeReader) read(ctx context.Context) (Mode, bool) {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), modeReadTimeout)
+	defer cancel()
 	state, err := r.source.ReadModeState(ctx)
 	switch {
 	case errors.Is(err, ErrNoModeState):

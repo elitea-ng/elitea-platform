@@ -278,7 +278,7 @@ WHERE event_type = 'ai.elitea.security.v1.config.changed' OR event::text LIKE '%
 }
 
 // TestPostgresModeReaderIsEnforceWithNoRow is the fail-closed read: a missing
-// row, and a database that cannot be read, answer Enforce.
+// row answers Enforce. The failed read is covered by the unit tests.
 func TestPostgresModeReaderIsEnforceWithNoRow(t *testing.T) {
 	pool := newMigratedPostgresIntegrationPool(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
@@ -290,12 +290,6 @@ func TestPostgresModeReaderIsEnforceWithNoRow(t *testing.T) {
 	reader, _ := profile.NewCachedModeReader(store, 0, nil, nil)
 	if got := reader.Mode(ctx); got != profile.ModeEnforce {
 		t.Fatalf("no row: mode = %q", got)
-	}
-	cancelled, stop := context.WithCancel(ctx)
-	stop()
-	failing, _ := profile.NewCachedModeReader(store, 0, nil, nil)
-	if got := failing.Mode(cancelled); got != profile.ModeEnforce {
-		t.Fatalf("failed read: mode = %q", got)
 	}
 }
 
