@@ -1,6 +1,7 @@
 package nativeauth
 
 import (
+	"context"
 	"errors"
 	"log/slog"
 	"mime"
@@ -72,6 +73,11 @@ func (h *Handler) token(w http.ResponseWriter, r *http.Request) {
 		writeOAuthError(w, http.StatusBadRequest, "invalid_request", "client_id is required")
 		return
 	}
+	clientID, err := h.registeredID(r.Context(), clientID)
+	if err != nil {
+		h.unavailable(w, r, err)
+		return
+	}
 
 	address, known := h.address(r)
 	keys := []string{clientAddressKey(clientID, address, known), "token|" + addressKey(address, known)}
@@ -112,6 +118,18 @@ func (h *Handler) token(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	h.refresh(w, r, form, clientID, fail, refuse)
+}
+
+// registeredID is the registered id behind a presented client_id: a client that
+// signed in with the URL of its metadata document sends that URL here too. An
+// address that no entry names stays as it is, and every caller refuses it as an
+// unknown client. Nothing is fetched.
+func (h *Handler) registeredID(ctx context.Context, presented string) (string, error) {
+	client, ok, err := h.cfg.Registry.Resolve(ctx, presented)
+	if err != nil || !ok {
+		return presented, err
+	}
+	return client.ClientID, nil
 }
 
 // appSentResource reports a `resource` from an `app` client, an empty one
@@ -405,6 +423,11 @@ func (h *Handler) revoke(w http.ResponseWriter, r *http.Request) {
 	token, clientID := form.Get("token"), form.Get("client_id")
 	if token == "" || clientID == "" {
 		writeOAuthError(w, http.StatusBadRequest, "invalid_request", "token and client_id are required")
+		return
+	}
+	clientID, err := h.registeredID(r.Context(), clientID)
+	if err != nil {
+		h.unavailable(w, r, err)
 		return
 	}
 	if _, registered, err := h.cfg.Registry.Lookup(r.Context(), clientID); err != nil {

@@ -10,6 +10,7 @@ package securitysignal
 
 import (
 	"net/http"
+	"slices"
 	"strconv"
 	"testing"
 
@@ -72,5 +73,39 @@ func TestAccessRefusalsLandInTheirPlanesPartition(t *testing.T) {
 				t.Fatalf("api = %q, want the route template %q", c.Signal.API, tc.refusal.Route)
 			}
 		})
+	}
+}
+
+// ADR-0064 M0.3 (issue 3812): each approval of an administration MCP client is
+// a row of its own, rated by the widest permission that was granted.
+func TestAnApprovedAgentClientIsRatedByItsScopes(t *testing.T) {
+	pool := newLedgerPool(t, 4)
+	ing := newTestIngester()
+	for _, tc := range []struct {
+		class    string
+		scopes   []string
+		severity Severity
+	}{
+		{ScopeClassRead, []string{"admin:security:read"}, SeverityMedium},
+		{ScopeClassRead, []string{"admin:security:read"}, SeverityMedium},
+		{ScopeClassWrite, []string{"admin:security:read", "admin:security:write"}, SeverityHigh},
+		{ScopeClassPersonalData, []string{"admin:security:read", "admin:personal_data"}, SeverityHigh},
+	} {
+		in, ok := DeriveAccessRefusalSignal(accesssignal.Refusal{Kind: accesssignal.KindAgentAdminClientAuthorized, UserID: 4242,
+			Reason: tc.class, Scopes: tc.scopes, EntityKind: accesssignal.EntityMCPClient, EntityID: "test.agent"})
+		if !ok {
+			t.Fatal("not derived")
+		}
+		row, out := ingestOne(t, pool, ing, in)
+		c := canonicalOf(t, row)
+		if out.Duplicate || out.Coalesced || c.Signal.Severity != tc.severity || c.Signal.Type != TypeAgentAdminClientAuthorized ||
+			row.Partition != PlatformPartition || c.Target == nil || c.Target.ID != "test.agent" {
+			t.Errorf("%s = %+v, outcome %+v, want %s", tc.class, c.Signal, out, tc.severity)
+		}
+		for _, scope := range tc.scopes {
+			if !slices.Contains(c.Signal.Labels, LabelScope+scope) {
+				t.Errorf("%s: the row does not name %s: %v", tc.class, scope, c.Signal.Labels)
+			}
+		}
 	}
 }

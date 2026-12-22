@@ -63,6 +63,10 @@ export const getExchangeNativeTokenResponseMock = (
   refresh_token: faker.string.alpha({ length: { min: 10, max: 20 } }),
   refresh_token_expires_in: faker.number.int(),
   device_id: faker.string.alpha({ length: { min: 10, max: 20 } }),
+  scope: faker.helpers.arrayElement([
+    faker.string.alpha({ length: { min: 10, max: 20 } }),
+    undefined,
+  ]),
   client_policy: faker.helpers.arrayElement([
     {
       ...{
