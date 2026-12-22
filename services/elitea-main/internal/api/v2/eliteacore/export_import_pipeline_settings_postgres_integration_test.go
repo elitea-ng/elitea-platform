@@ -72,3 +72,31 @@ func TestExportLeavesOutAnEmptyPipelineLayout(t *testing.T) {
 		t.Errorf("an empty layout was exported: %v", version["pipeline_settings"])
 	}
 }
+
+// #4078: an editor save stores max_tokens -1 (Auto). The export leaves the
+// marker out, because an absent key means Auto to every reader, and the file
+// imports; a file of an earlier release that holds -1 imports too.
+func TestExportImportRoundTripOfAutoMaxTokens(t *testing.T) {
+	pool := newImportLinkPool(t)
+	handler := eliteacore.NewHandler(pool)
+	seeded := seedRoundTripAgent(t, pool)
+	roundTripExec(t, pool, `UPDATE p_1.application_versions SET llm_settings = llm_settings::jsonb || '{"max_tokens": -1}'::jsonb WHERE id = $1`, seeded.versionID)
+
+	document := exportRoundTrip(t, handler, seeded.applicationID, http.StatusOK)
+	applications, _ := document["applications"].([]any)
+	application, _ := applications[0].(map[string]any)
+	versions, _ := application["versions"].([]any)
+	version, _ := versions[0].(map[string]any)
+	settings, _ := version["llm_settings"].(map[string]any)
+	if value, present := settings["max_tokens"]; present {
+		t.Fatalf("the export carried max_tokens %v, want no key for Auto", value)
+	}
+	if recorder := importLinkDo(t, importLinkRouter(handler), roundTripImportBody(t, document)); recorder.Code != http.StatusCreated {
+		t.Fatalf("import status = %d, body = %s", recorder.Code, recorder.Body.String())
+	}
+
+	settings["max_tokens"] = float64(-1)
+	if recorder := importLinkDo(t, importLinkRouter(handler), roundTripImportBody(t, document)); recorder.Code != http.StatusCreated {
+		t.Fatalf("import of an earlier release's file: status = %d, body = %s", recorder.Code, recorder.Body.String())
+	}
+}
