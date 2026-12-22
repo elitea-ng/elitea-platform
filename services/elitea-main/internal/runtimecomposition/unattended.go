@@ -83,12 +83,16 @@ func (c chainSettleViews) SettleView(ctx context.Context, executionID string) (u
 	if err != nil || !found {
 		return unattendedchain.SettleView{}, found, err
 	}
+	return settleViewOf(view), true, nil
+}
+
+func settleViewOf(view repos.ChainSettleView) unattendedchain.SettleView {
 	return unattendedchain.SettleView{
 		Chain: view.Chain, Latest: view.Latest, OutputLimitReached: view.OutputLimitReached,
 		OutputLimitSequence: view.OutputLimitSequence, StepLimitReached: view.StepLimitReached,
 		Paused: view.Paused, IsError: view.IsError, ParticipantID: view.ParticipantID,
-		ConditionWait: view.ConditionWait,
-	}, true, nil
+		ConditionWait: view.ConditionWait, Cancelled: view.Cancelled,
+	}
 }
 
 var _ unattendedchain.Chains = chainSettleViews{}

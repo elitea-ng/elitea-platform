@@ -2728,6 +2728,54 @@
       ]
     },
     {
+      "id": "evaluation.importDatasetCases",
+      "method": "POST",
+      "path": "/elitea_core/eval_dataset_import/prompt_lib/{projectId}/{datasetId}",
+      "operationId": "importEvalDatasetCases",
+      "source": "generated",
+      "responseSchema": "EvalDatasetImportResult",
+      "fixture": null,
+      "usedBy": [
+        "features/agent-evaluation"
+      ]
+    },
+    {
+      "id": "evaluation.listCaseSources",
+      "method": "GET",
+      "path": "/elitea_core/eval_case_sources/prompt_lib/{projectId}/{applicationId}",
+      "operationId": "listEvalCaseSources",
+      "source": "generated",
+      "responseSchema": "EvalCaseSourceList",
+      "fixture": null,
+      "usedBy": [
+        "features/agent-evaluation"
+      ]
+    },
+    {
+      "id": "evaluation.addCaseFromTurn",
+      "method": "POST",
+      "path": "/elitea_core/eval_dataset_promote/prompt_lib/{projectId}/{datasetId}",
+      "operationId": "addEvalDatasetCaseFromTurn",
+      "source": "generated",
+      "responseSchema": "EvalDatasetCase",
+      "fixture": null,
+      "usedBy": [
+        "features/agent-evaluation"
+      ]
+    },
+    {
+      "id": "evaluation.generateDimensions",
+      "method": "POST",
+      "path": "/elitea_core/generate_eval_dimensions/prompt_lib/{projectId}",
+      "operationId": "generateEvalDimensions",
+      "source": "generated",
+      "responseSchema": "EvalDimensionDrafts",
+      "fixture": null,
+      "usedBy": [
+        "features/agent-evaluation"
+      ]
+    },
+    {
       "id": "evaluation.updateDatasetCase",
       "method": "PUT",
       "path": "/elitea_core/eval_dataset_case/prompt_lib/{projectId}/{datasetId}/{caseId}",

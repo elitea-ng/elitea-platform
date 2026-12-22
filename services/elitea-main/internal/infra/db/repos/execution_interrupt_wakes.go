@@ -426,9 +426,15 @@ const newTurnSupersedeBatch = 16
 // transaction, after the conversation lock: every open card (PENDING or
 // DECIDED) of an earlier response of the conversation becomes SUPERSEDED,
 // its queued wake FAILED (response_superseded), and agent_hitl_resolved is
-// emitted for each (contract §5 "new turn"). Responses are locked in id
-// order before their ledger rows (the ledger lock order). Each batch closes
-// what it found, so the loop ends after at most ceil(open/16) batches.
+// emitted for each (contract §5 "new turn"). Each batch closes what it found,
+// so the loop ends after at most ceil(open/16) batches.
+//
+// The admission locked these responses before the conversation
+// (lockEarlierAnswers). A card that was raised between the two locks has a
+// response this transaction does not hold. SKIP LOCKED never waits for such a
+// response, because its holder can wait for the conversation. The card then
+// stays open, as a card raised after this turn does: the run still waits for
+// it, and it closes when the run ends or with the next turn.
 func supersedeEarlierTurnInterrupts(ctx context.Context, tx sqlExecutor, projectID int64, conversationUUID, newResponseID string, actorUserID int64) ([]resolvedNotice, error) {
 	var conversationID int64
 	if err := tx.QueryRow(ctx, `SELECT id FROM chat_conversations WHERE uuid = $1::uuid`, conversationUUID).Scan(&conversationID); err != nil {
@@ -445,9 +451,9 @@ WHERE response.conversation_id = $1 AND response.uuid <> $2::uuid
   AND response.uuid IN (
     SELECT card.root_response_id FROM elitea_runtime.execution_interrupts card
     WHERE card.project_id = $3 AND card.conversation_id = $1 AND card.state IN ('PENDING', 'DECIDED'))
-ORDER BY response.id
+ORDER BY response.id DESC
 LIMIT $4
-FOR UPDATE OF response`, conversationID, newResponseID, projectID, newTurnSupersedeBatch)
+FOR UPDATE OF response SKIP LOCKED`, conversationID, newResponseID, projectID, newTurnSupersedeBatch)
 		if err != nil {
 			return nil, fmt.Errorf("find earlier open interrupt cards: %w", err)
 		}

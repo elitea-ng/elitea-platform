@@ -3,12 +3,9 @@
  *
  * Ported from the baseline's `widgets/evaluation/ui/library/LibraryView.jsx`.
  *
- * WHAT IS DELIBERATELY NOT HERE. The baseline's Evaluation tab has three
- * sub-views (Suite config, Library, Datasets) and this is only the second one,
- * because it is the only one with a backend. There is no sub-navigation, no
- * suite, no dataset, no run and no scorecard: a tab strip whose other entries
- * render an empty panel is worse than a tab strip with one entry, and a route
- * that 404s is worse than a control that is absent.
+ * A dimension is typed in the editor, or drafted from the agent's instructions
+ * with Build with AI (`BuildDimensionsDialog`). The datasets and the runs are
+ * the other two sub-views of `EvaluationPanel`.
  */
 import { useCallback, useState, type ReactNode } from 'react';
 
@@ -19,11 +16,13 @@ import type { SxProps, Theme } from '@mui/material/styles';
 
 import { t } from '@/shared/i18n';
 import { AddButton } from '@/shared/ui/AddButton';
+import { BaseBtn } from '@/shared/ui/BaseBtn';
 import { DeleteEntityModal } from '@/shared/ui/DeleteEntityModal';
 
 import { useEvalDimensionMutations, useEvalDimensions } from '../model/useEvalDimensions';
 import { useEvaluationPermissions } from '../model/useEvaluationPermissions';
 import type { EvalDimension } from '../model/types';
+import { BuildDimensionsDialog } from './BuildDimensionsDialog';
 import { DimensionEditorDialog } from './DimensionEditorDialog';
 import { DimensionRow } from './DimensionRow';
 
@@ -37,6 +36,7 @@ const headerSx: SxProps<Theme> = {
   alignItems: 'center',
   justifyContent: 'space-between',
 };
+const actionsSx: SxProps<Theme> = { display: 'flex', alignItems: 'center', gap: 1 };
 const centeredSx: SxProps<Theme> = {
   display: 'flex',
   justifyContent: 'center',
@@ -47,11 +47,44 @@ export interface EvaluationLibraryViewProps {
   readonly projectId: string | undefined;
   /** The agent being edited. Its ad-hoc dimensions widen the listing, and it is what "This agent only" scopes to. */
   readonly applicationId: number | undefined;
+  /** The saved version whose instructions Build with AI reads. */
+  readonly applicationVersionId?: number | undefined;
 }
 
 interface EditorState {
   readonly open: boolean;
   readonly dimension: EvalDimension | undefined;
+}
+
+interface LibraryActionsProps extends EvaluationLibraryViewProps {
+  readonly canReadVersions: boolean;
+  readonly onAdd: () => void;
+}
+
+/** The two ways to add a dimension. Build with AI reads a saved version, so it needs one and the read of it. */
+function LibraryActions(props: LibraryActionsProps): ReactNode {
+  const { projectId, applicationId, applicationVersionId, canReadVersions, onAdd } = props;
+  const [isBuildOpen, setBuildOpen] = useState(false);
+  return (
+    <Box sx={actionsSx}>
+      {canReadVersions && applicationVersionId !== undefined && (
+        <>
+          <BaseBtn variant="secondary" data-testid="build-dimensions-open" onClick={() => setBuildOpen(true)}>
+            {t('features.agentEvaluation.build.open', 'Build with AI')}
+          </BaseBtn>
+          {isBuildOpen && (
+            <BuildDimensionsDialog
+              projectId={projectId}
+              applicationId={applicationId}
+              applicationVersionId={applicationVersionId}
+              onClose={() => setBuildOpen(false)}
+            />
+          )}
+        </>
+      )}
+      <AddButton tooltip={t('features.agentEvaluation.addDimension', 'New dimension')} onAdd={onAdd} />
+    </Box>
+  );
 }
 
 interface LibraryStatusProps {
@@ -104,7 +137,7 @@ function LibraryStatus({ isLoading, isError, isEmpty }: LibraryStatusProps): Rea
 }
 
 export function EvaluationLibraryView(props: EvaluationLibraryViewProps): ReactNode {
-  const { projectId, applicationId } = props;
+  const { projectId, applicationId, applicationVersionId } = props;
 
   const permissions = useEvaluationPermissions(projectId);
   // The listing query is gated on the READ permission, not merely rendered
@@ -170,8 +203,11 @@ export function EvaluationLibraryView(props: EvaluationLibraryViewProps): ReactN
           </Typography>
         </Box>
         {permissions.canCreate && (
-          <AddButton
-            tooltip={t('features.agentEvaluation.addDimension', 'New dimension')}
+          <LibraryActions
+            projectId={projectId}
+            applicationId={applicationId}
+            applicationVersionId={applicationVersionId}
+            canReadVersions={permissions.canReadVersions}
             onAdd={() => openEditor()}
           />
         )}
