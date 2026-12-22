@@ -32,6 +32,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { configureGeneratedClient, resetGeneratedClient } from '@/shared/api/generated/mutator';
 import { DEFAULT_BRAND_PACK, DEFAULT_COLOR_SCHEME, buildEliteaTheme } from '@/shared/brand';
+import { rulesOf } from '@/test/rulesOf';
 import { server } from '@/test/setup';
 
 import { SendButton } from './SendButton';
@@ -225,19 +226,6 @@ describe('SendButton — the desktop look (native)', () => {
     expect(onExitSpeakingMode).toHaveBeenCalledOnce();
   });
 });
-
-/** The CSS of every emitted rule whose selector names one of the element's classes. */
-function rulesOf(element: Element): string {
-  const classes = Array.from(element.classList);
-  let css = '';
-  for (const sheet of Array.from(document.styleSheets)) {
-    for (const rule of Array.from(sheet.cssRules)) {
-      const selector = 'selectorText' in rule ? (rule as CSSStyleRule).selectorText : '';
-      if (classes.some((name) => selector.includes(`.${name}`))) css += (rule as CSSStyleRule).cssText;
-    }
-  }
-  return css;
-}
 
 describe('SendButton icon colour on the brand fill', () => {
   // The send arrow sits on `primary.main`. Its colour must follow the brand's

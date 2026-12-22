@@ -14,6 +14,10 @@ labels did not follow `brand.onBrand`: on a light brand hue, the label stayed
 near-white, at approximately 1.4:1. The default pack colours stay the same in
 both schemes.
 
+The *Create token* button of the empty token list (its *Retry* button too) and
+the capability chips of a model also sit on the brand colour. Their label also
+reads `role.onPrimary`. The previous value was `common.white`.
+
 **Which ids read what.** The buttons above read `role.onPrimary` for the label
 of the default, hover and pressed states, and the neutral and positive buttons
 read it for the start icon. Their disabled label and start icon
@@ -29,8 +33,8 @@ a deployment states `role.onPrimary` with a different colour from
 `text.button.primary`, the buttons above now follow `role.onPrimary`. A pack
 that states only `brand.hue` and `brand.onBrand` sees the fix and loses
 nothing. If a deployment states `brand.onBrand` and tunes the fill of a
-button above (`background.button.primary.*`, `background.button.neutral.*` or
-`background.button.positive.*`) to a colour other than the brand colour, the
+button above (`background.button.primary.*`, `background.button.neutral.*`,
+`background.button.positive.*` or `background.button.maxi.*`) to a colour other than the brand colour, the
 label on that fill now follows `brand.onBrand`. This applies to a brand pack
 file (`BRAND_PACK_PATH`) and to `scheme_tokens`.
 

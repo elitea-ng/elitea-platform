@@ -7,6 +7,7 @@ import { formatHex, hslaToRgba } from '../color';
 import { MuiButton } from '../mui-overrides/MuiButton';
 import { MuiIconButton } from '../mui-overrides/MuiIconButton';
 import type { BrandInput, SchemeRecord } from '../schema';
+import { WCAG_AA_NORMAL_TEXT, contrastRatio } from '../preview';
 import { DEFAULT_BRAND_PACK, LEGACY_ROLES, ROLE_GROUP } from '../tokens';
 import { resolveScheme } from '../toMuiPalette';
 
@@ -312,6 +313,29 @@ describe('brand.onBrand reaches the labels of brand-coloured roles', () => {
       expect(record['role.onPrimary'], scheme).toBe(record['icon.fill.button']);
       expect(record['role.onPrimary'], scheme).toBe(record['text.button.maxiDefault']);
       expect(record['role.onPrimary'], scheme).toBe(record['icon.fill.send']);
+    }
+  });
+
+  it('keeps the label readable on each brand fill: rest, hover and pressed, in both schemes', () => {
+    // HUE_ONLY has the hue of the foreign pack of brandPack.contract.test.ts.
+    const packs: Record<string, BrandInput> = {
+      default: brand,
+      foreign: { ...HUE_ONLY, onBrand: ON_BRAND },
+      lightHue: LIGHT_HUE,
+    };
+    for (const [name, input] of Object.entries(packs)) {
+      for (const scheme of SCHEMES) {
+        const resolved = resolveScheme({}, input, scheme);
+        const label = resolved['role.onPrimary'] as string;
+        for (const button of ['primary', 'neutral', 'positive', 'maxi']) {
+          for (const state of ['default', 'hover', 'pressed']) {
+            const id = `background.button.${button}.${state}`;
+            expect(contrastRatio(label, resolved[id] as string), `${name} ${scheme} ${id}`).toBeGreaterThanOrEqual(
+              WCAG_AA_NORMAL_TEXT,
+            );
+          }
+        }
+      }
     }
   });
 

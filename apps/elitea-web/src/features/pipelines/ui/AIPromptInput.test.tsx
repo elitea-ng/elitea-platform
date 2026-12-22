@@ -5,6 +5,7 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 
 import { renderWithTheme } from '@/shared/ui/lib/testTheme';
+import { rulesOf } from '@/test/rulesOf';
 
 import { AIPromptInput } from './AIPromptInput';
 import type { PromptInputHandle } from './AIPromptInput';
@@ -94,16 +95,3 @@ describe('AIPromptInput', () => {
     expect(rulesOf(button)).toMatch(/Mui-disabled svg\s*\{[^}]*fill:\s*var\(--[\w-]*icon-fill-send/);
   });
 });
-
-/** The CSS of every emitted rule whose selector names one of the element's classes. */
-function rulesOf(element: Element): string {
-  const classes = Array.from(element.classList);
-  let css = '';
-  for (const sheet of Array.from(document.styleSheets)) {
-    for (const rule of Array.from(sheet.cssRules)) {
-      const selector = 'selectorText' in rule ? (rule as CSSStyleRule).selectorText : '';
-      if (classes.some((name) => selector.includes(`.${name}`))) css += (rule as CSSStyleRule).cssText;
-    }
-  }
-  return css;
-}
