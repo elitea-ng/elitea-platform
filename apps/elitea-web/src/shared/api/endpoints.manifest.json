@@ -5084,6 +5084,54 @@
       "usedBy": [
         "shared/telemetry/runtime.ts"
       ]
+    },
+    {
+      "id": "agentMonitoring.overview",
+      "method": "GET",
+      "path": "/projects/{project_id}/agent_monitoring",
+      "operationId": "getAgentMonitoring",
+      "source": "generated",
+      "responseSchema": "MonitoringOverview",
+      "fixture": null,
+      "usedBy": [
+        "features/agent-monitoring"
+      ]
+    },
+    {
+      "id": "agentMonitoring.watch",
+      "method": "PUT",
+      "path": "/projects/{project_id}/agent_monitoring/agents/{application_id}",
+      "operationId": "putMonitoredAgent",
+      "source": "generated",
+      "responseSchema": "MonitoringAgent",
+      "fixture": null,
+      "usedBy": [
+        "features/agent-monitoring"
+      ]
+    },
+    {
+      "id": "agentMonitoring.unwatch",
+      "method": "DELETE",
+      "path": "/projects/{project_id}/agent_monitoring/agents/{application_id}",
+      "operationId": "deleteMonitoredAgent",
+      "source": "generated",
+      "responseSchema": null,
+      "fixture": null,
+      "usedBy": [
+        "features/agent-monitoring"
+      ]
+    },
+    {
+      "id": "agentMonitoring.consent",
+      "method": "PUT",
+      "path": "/projects/{project_id}/agent_monitoring/consent",
+      "operationId": "putMonitoringConsent",
+      "source": "generated",
+      "responseSchema": "MonitoringConsentResult",
+      "fixture": null,
+      "usedBy": [
+        "features/agent-monitoring"
+      ]
     }
   ]
 }

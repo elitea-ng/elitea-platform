@@ -13,6 +13,7 @@ const ALL_OPEN = {
   usageVisible: true,
   workforceManager: true,
   securityViewer: true,
+  monitoringViewer: true,
 };
 
 function projectTabIds(gates: Parameters<typeof buildSettingsSections>[0]): string[] {
@@ -47,6 +48,7 @@ describe('buildSettingsSections — PROJECT', () => {
       'webhooks',
       'agent-workforce',
       'security',
+      'monitoring',
       'http-actions',
       'db-actions',
       'analytics',
@@ -96,6 +98,15 @@ describe('buildSettingsSections — PROJECT', () => {
     expect(projectTabIds({ ...ALL_OPEN, securityViewer: false })).not.toContain('security');
     expect(isTabHidden('security', { ...ALL_OPEN, securityViewer: false })).toBe(true);
     expect(isTabHidden('security', ALL_OPEN)).toBe(false);
+  });
+
+  it('shows Monitoring to a holder of the monitoring read permission only (issue 4129)', () => {
+    // The list is refused to a viewer and to a non-member; they must not see a
+    // row that opens a 403.
+    expect(projectTabIds(ALL_OPEN)).toContain('monitoring');
+    expect(projectTabIds({ ...ALL_OPEN, monitoringViewer: false })).not.toContain('monitoring');
+    expect(isTabHidden('monitoring', { ...ALL_OPEN, monitoringViewer: false })).toBe(true);
+    expect(isTabHidden('monitoring', ALL_OPEN)).toBe(false);
   });
 
   it('keeps the two platform-flag gates that already worked', () => {

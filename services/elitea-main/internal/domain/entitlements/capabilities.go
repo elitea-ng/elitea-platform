@@ -220,6 +220,12 @@ var Capabilities = map[string][]Capability{
 
 	// Evidence.
 	"runs.evidence.read": {ReadRunEvidence},
+	// Project monitoring (ADR-0040 Amendment 1): agreeing that stored chat
+	// turns are scored by a model, and reading what that finds about them, is
+	// access to what users wrote, so an access review sees it with the
+	// run-evidence capability. The list and the watch list carry none.
+	"models.applications.evaluation.monitoring.consent": {ReadRunEvidence},
+	"models.applications.evaluation.monitoring.analyze": {ReadRunEvidence},
 
 	// Security signals (ADR-0058 decision 8, shared 0327). Each is
 	// governance-relevant: a signal names people and what they did, and
@@ -373,6 +379,8 @@ var NotGovernanceRelevant = map[string]bool{
 	"models.applications.evaluation.dimension.update":   true,
 	"models.applications.evaluation.human_score.create": true,
 	"models.applications.evaluation.human_score.read":   true,
+	"models.applications.evaluation.monitoring.manage":  true,
+	"models.applications.evaluation.monitoring.read":    true,
 	"models.applications.evaluation.run.create":         true,
 	"models.applications.evaluation.run.read":           true,
 	"models.applications.export_import.export":          true,

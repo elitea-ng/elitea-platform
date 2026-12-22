@@ -1,0 +1,480 @@
+// Package agentmonitoring serves project monitoring of agents (ADR-0040
+// Amendment 1, issue 4129) under /api/v2/projects/{projectID}/agent_monitoring:
+//
+//	GET    /projects/{projectID}/agent_monitoring
+//	    the Monitoring tab: the watched agents with status, score, trend, reason,
+//	    mode and last run, the consent and the caps (monitoring.read)
+//	PUT    /projects/{projectID}/agent_monitoring/agents/{applicationID}
+//	    watch an agent, or change its mode (monitoring.manage); the 26th is
+//	    refused with 409 monitoring.cap_reached
+//	DELETE /projects/{projectID}/agent_monitoring/agents/{applicationID}
+//	    stop watching it (monitoring.manage)
+//	PUT    /projects/{projectID}/agent_monitoring/consent
+//	    grant or revoke the project's consent to score agents from chat history
+//	    (monitoring.consent, a signed-in browser session only)
+//
+// No response here has a field that can carry the text of a chat: figures,
+// codes, labels and names of the project's own agents only. The permission
+// gates are applied by Mount; a handler built without a store answers 503.
+// Nothing here reads a chat turn: that is the turn reader's job alone.
+package agentmonitoring
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"io"
+	"log/slog"
+	"net/http"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/go-chi/chi/v5"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/faults"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agentmonitoring"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
+)
+
+// The permissions of A1.10, seeded by shared/0406.
+const (
+	PermissionRead    = "models.applications.evaluation.monitoring.read"
+	PermissionManage  = "models.applications.evaluation.monitoring.manage"
+	PermissionConsent = "models.applications.evaluation.monitoring.consent"
+	PermissionAnalyze = "models.applications.evaluation.monitoring.analyze"
+)
+
+// The route patterns, relative to /api/v2.
+const (
+	OverviewPath = "/projects/{projectID}/agent_monitoring"
+	AgentPath    = "/projects/{projectID}/agent_monitoring/agents/{applicationID}"
+	ConsentPath  = "/projects/{projectID}/agent_monitoring/consent"
+)
+
+const maxBody = 4 << 10
+
+// Store is *repos.MonitoringWatch.
+type Store interface {
+	ListWatched(ctx context.Context, tenantProjectID int64) ([]agentmonitoring.Watched, error)
+	RecentRuns(ctx context.Context, tenantProjectID int64, applicationIDs []int64, limit int) (map[int64][]agentmonitoring.RunSummary, error)
+	SaveAgent(ctx context.Context, tenantProjectID, applicationID int64, mode string, by int64, limit int) (agentmonitoring.Watched, bool, error)
+	RemoveAgent(ctx context.Context, tenantProjectID, applicationID int64) (bool, error)
+	AppendConsent(ctx context.Context, tenantProjectID int64, state string, decidedBy int64, note string) (agentmonitoring.ConsentRecord, bool, error)
+}
+
+// Gate is *agentmonitoring.Gate.
+type Gate interface {
+	Open(ctx context.Context, tenantProjectID int64) (agentmonitoring.Consent, agentmonitoring.PlatformSettings, error)
+}
+
+// Holds answers whether the caller holds a permission in the path's project.
+type Holds func(r *http.Request, permission string) (bool, error)
+
+// Handler serves the routes.
+type Handler struct {
+	store Store
+	gate  Gate
+	holds Holds
+	now   func() time.Time
+}
+
+// New builds the handler. A nil store or gate answers 503 on every route.
+func New(store Store, gate Gate, holds Holds) *Handler {
+	return &Handler{store: store, gate: gate, holds: holds, now: time.Now}
+}
+
+// Mount registers the routes. gate wraps a route in the permission check.
+func (h *Handler) Mount(r chi.Router, gate func(permission string) func(http.Handler) http.Handler) {
+	r.With(gate(PermissionRead)).Get(OverviewPath, h.Overview)
+	r.With(gate(PermissionManage)).Put(AgentPath, h.PutAgent)
+	r.With(gate(PermissionManage)).Delete(AgentPath, h.DeleteAgent)
+	r.With(gate(PermissionConsent)).Put(ConsentPath, h.PutConsent)
+}
+
+// Caps is the effective caps, in the section's own names.
+type Caps struct {
+	LookbackDays                   int `json:"lookback_days"`
+	MaxTurnsPerAgent               int `json:"max_turns_per_agent"`
+	MaxTurnsPerConversation        int `json:"max_turns_per_conversation"`
+	MaxUserSharePercent            int `json:"max_user_share_percent"`
+	MinTurns                       int `json:"min_turns"`
+	MaxJudgedTurnsPerProjectPerDay int `json:"max_judged_turns_per_project_per_day"`
+	MaxWatchedAgents               int `json:"max_watched_agents"`
+	ReevaluateDays                 int `json:"reevaluate_days"`
+}
+
+// Consent is the project's consent as the tab shows it.
+type Consent struct {
+	// State is granted, revoked or none (never decided).
+	State string `json:"state"`
+	// Active is true only when a read of a chat would be allowed now: the
+	// platform setting is on and the consent was granted after it was last
+	// turned on.
+	Active bool `json:"active"`
+	// InactiveReason is consent_missing or platform_disabled when Active is
+	// false; empty otherwise.
+	InactiveReason string     `json:"inactive_reason,omitempty"`
+	DecidedAt      *time.Time `json:"decided_at"`
+}
+
+// TrendPoint is one finished run's score.
+type TrendPoint struct {
+	RunID      int64     `json:"run_id"`
+	Mode       string    `json:"mode"`
+	Score      float64   `json:"score"`
+	FinishedAt time.Time `json:"finished_at"`
+}
+
+// Agent is one watched agent in the list.
+type Agent struct {
+	ApplicationID int64  `json:"application_id"`
+	Name          string `json:"name"`
+	Mode          string `json:"mode"`
+	// Status is passed, warning, failed or not_evaluated.
+	Status string `json:"status"`
+	// Reason is a code of the closed list for not_evaluated, or the reason a
+	// Hybrid run took the Live path; empty otherwise.
+	Reason string `json:"reason,omitempty"`
+	// Fallback is live when the last scored Hybrid run took the Live path.
+	Fallback      string       `json:"fallback,omitempty"`
+	Score         *float64     `json:"score"`
+	Trend         []TrendPoint `json:"trend"`
+	LastRunID     *int64       `json:"last_run_id"`
+	LastRunStatus string       `json:"last_run_status,omitempty"`
+	LastRunMode   string       `json:"last_run_mode,omitempty"`
+	LastRunAt     *time.Time   `json:"last_run_at"`
+	// JudgedTurns is how many turns the last run judged: "History, 3 turns".
+	JudgedTurns int       `json:"judged_turns"`
+	UpdatedAt   time.Time `json:"updated_at"`
+}
+
+// Overview is the answer of the tab.
+type Overview struct {
+	PlatformEnabled bool    `json:"platform_enabled"`
+	Consent         Consent `json:"consent"`
+	Caps            Caps    `json:"caps"`
+	WatchedLimit    int     `json:"watched_limit"`
+	CanManage       bool    `json:"can_manage"`
+	CanConsent      bool    `json:"can_consent"`
+	Agents          []Agent `json:"agents"`
+}
+
+// AgentRequest is the PUT body of an agent.
+type AgentRequest struct {
+	Mode string `json:"mode"`
+}
+
+// ConsentRequest is the PUT body of the consent. Note is optional, at most 500
+// characters, and is never put in the audit event.
+type ConsentRequest struct {
+	Granted bool   `json:"granted"`
+	Note    string `json:"note"`
+}
+
+func (h *Handler) ready(w http.ResponseWriter) bool {
+	if h == nil || h.store == nil || h.gate == nil {
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "agent monitoring is not available"})
+		return false
+	}
+	return true
+}
+
+func projectOf(w http.ResponseWriter, r *http.Request) (int64, bool) {
+	id, err := strconv.ParseInt(chi.URLParam(r, "projectID"), 10, 64)
+	if err != nil || id <= 0 {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "bad project id"})
+		return 0, false
+	}
+	return id, true
+}
+
+// Overview serves GET.
+func (h *Handler) Overview(w http.ResponseWriter, r *http.Request) {
+	if !h.ready(w) {
+		return
+	}
+	projectID, ok := projectOf(w, r)
+	if !ok {
+		return
+	}
+	ctx := r.Context()
+	consent, platform, err := h.gate.Open(ctx, projectID)
+	if err != nil {
+		// An unreadable consent or setting is shown as off, never as open.
+		var refusal *agentmonitoring.Refusal
+		if !errors.As(err, &refusal) {
+			slog.WarnContext(ctx, "agent monitoring: the consent is unreadable", "error", err)
+		}
+	}
+	caps := effectiveCaps(platform)
+	watched, err := h.store.ListWatched(ctx, projectID)
+	if err != nil {
+		h.internal(ctx, w, err)
+		return
+	}
+	ids := make([]int64, 0, len(watched))
+	for _, w := range watched {
+		ids = append(ids, w.ApplicationID)
+	}
+	runs, err := h.store.RecentRuns(ctx, projectID, ids, 2*agentmonitoring.TrendLength)
+	if err != nil {
+		h.internal(ctx, w, err)
+		return
+	}
+	body := Overview{
+		PlatformEnabled: platform.Enabled,
+		Consent:         consentView(consent),
+		Caps:            caps,
+		WatchedLimit:    caps.MaxWatchedAgents,
+		Agents:          make([]Agent, 0, len(watched)),
+	}
+	body.CanManage, _ = h.holdsPermission(r, PermissionManage)
+	body.CanConsent, _ = h.holdsPermission(r, PermissionConsent)
+	for _, row := range watched {
+		body.Agents = append(body.Agents, agentView(agentmonitoring.Derive(row, runs[row.ApplicationID])))
+	}
+	writeJSON(w, http.StatusOK, body)
+}
+
+func (h *Handler) holdsPermission(r *http.Request, permission string) (bool, error) {
+	if h.holds == nil {
+		return false, nil
+	}
+	return h.holds(r, permission)
+}
+
+// effectiveCaps is the platform caps. A platform value outside its bound is
+// shown as the bound it breaks nowhere: it is shown as stored, and the reader
+// refuses it (monitoring.caps_invalid). The watch limit never exceeds 25.
+func effectiveCaps(platform agentmonitoring.PlatformSettings) Caps {
+	c := platform.Caps
+	limit := min(max(c.MaxWatchedAgents, 0), 25)
+	return Caps{
+		LookbackDays: c.LookbackDays, MaxTurnsPerAgent: c.MaxTurnsPerAgent,
+		MaxTurnsPerConversation: c.MaxTurnsPerConversation, MaxUserSharePercent: c.MaxUserSharePercent,
+		MinTurns: c.MinTurns, MaxJudgedTurnsPerProjectPerDay: c.MaxJudgedTurnsPerProjectPerDay,
+		MaxWatchedAgents: limit, ReevaluateDays: platform.ReevaluateDays,
+	}
+}
+
+func consentView(c agentmonitoring.Consent) Consent {
+	out := Consent{State: "none"}
+	if c.ID > 0 {
+		out.State = "revoked"
+		if c.Granted {
+			out.State = "granted"
+		}
+		decided := c.GrantedAt
+		out.DecidedAt = &decided
+	}
+	if err := c.Allows(); err != nil {
+		if code, ok := agentmonitoring.RefusalCode(err); ok {
+			out.InactiveReason = strings.TrimPrefix(string(code), "monitoring.")
+		}
+	} else {
+		out.Active = true
+	}
+	return out
+}
+
+func agentView(row agentmonitoring.Row) Agent {
+	out := Agent{
+		ApplicationID: row.ApplicationID, Name: row.Name, Mode: row.Mode, Status: row.Status,
+		Reason: row.Reason, Fallback: row.Fallback, Score: row.Score, UpdatedAt: row.UpdatedAt,
+		Trend: make([]TrendPoint, 0, len(row.Trend)),
+	}
+	for _, point := range row.Trend {
+		out.Trend = append(out.Trend, TrendPoint{RunID: point.RunID, Mode: point.Mode, Score: point.Score, FinishedAt: point.FinishedAt})
+	}
+	if run := row.LastRun; run != nil {
+		id := run.ID
+		out.LastRunID, out.LastRunStatus, out.LastRunMode, out.JudgedTurns = &id, run.Status, run.Mode, run.Judged
+		at := run.CreatedAt
+		if run.FinishedAt != nil {
+			at = *run.FinishedAt
+		}
+		out.LastRunAt = &at
+	}
+	return out
+}
+
+// PutAgent serves PUT of one agent.
+func (h *Handler) PutAgent(w http.ResponseWriter, r *http.Request) {
+	if !h.ready(w) {
+		return
+	}
+	projectID, ok := projectOf(w, r)
+	if !ok {
+		return
+	}
+	applicationID, err := strconv.ParseInt(chi.URLParam(r, "applicationID"), 10, 64)
+	if err != nil || applicationID <= 0 {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "bad agent id"})
+		return
+	}
+	var body AgentRequest
+	if !decode(w, r, &body) {
+		return
+	}
+	if !agentmonitoring.ValidMode(body.Mode) {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "mode must be live, history or hybrid"})
+		return
+	}
+	user, ok := userID(r)
+	if !ok {
+		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "no signed-in user"})
+		return
+	}
+	// The limit is the platform value, never above the hard bound of 25. A
+	// setting that cannot be read leaves the hard bound: adding an agent reads
+	// no chat, and the bound itself is not negotiable.
+	limit := 25
+	if _, platform, err := h.gate.Open(r.Context(), projectID); err == nil {
+		limit = max(effectiveCaps(platform).MaxWatchedAgents, 1)
+	}
+	watched, created, err := h.store.SaveAgent(r.Context(), projectID, applicationID, body.Mode, user, limit)
+	switch {
+	case errors.Is(err, agentmonitoring.ErrCapReached):
+		writeCode(w, http.StatusConflict, faults.MonitoringCapReached)
+		return
+	case errors.Is(err, agentmonitoring.ErrAgentNotFound):
+		writeCode(w, http.StatusNotFound, faults.MonitoringAgentNotFound)
+		return
+	case err != nil:
+		h.internal(r.Context(), w, err)
+		return
+	}
+	status := http.StatusOK
+	if created {
+		status = http.StatusCreated
+	}
+	writeJSON(w, status, agentView(agentmonitoring.Derive(watched, nil)))
+}
+
+// DeleteAgent serves DELETE of one agent.
+func (h *Handler) DeleteAgent(w http.ResponseWriter, r *http.Request) {
+	if !h.ready(w) {
+		return
+	}
+	projectID, ok := projectOf(w, r)
+	if !ok {
+		return
+	}
+	applicationID, err := strconv.ParseInt(chi.URLParam(r, "applicationID"), 10, 64)
+	if err != nil || applicationID <= 0 {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "bad agent id"})
+		return
+	}
+	removed, err := h.store.RemoveAgent(r.Context(), projectID, applicationID)
+	if err != nil {
+		h.internal(r.Context(), w, err)
+		return
+	}
+	if !removed {
+		writeCode(w, http.StatusNotFound, faults.MonitoringAgentNotFound)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// PutConsent serves PUT of the consent. Only a signed-in browser session may
+// change it; an API token or an MCP client is refused here, whatever its
+// permissions (A1.2, D2).
+func (h *Handler) PutConsent(w http.ResponseWriter, r *http.Request) {
+	if !h.ready(w) {
+		return
+	}
+	projectID, ok := projectOf(w, r)
+	if !ok {
+		return
+	}
+	if !browserSession(r) {
+		writeCode(w, http.StatusForbidden, faults.MonitoringSessionRequired)
+		return
+	}
+	var body ConsentRequest
+	if !decode(w, r, &body) {
+		return
+	}
+	if len([]rune(body.Note)) > 500 {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "note is at most 500 characters"})
+		return
+	}
+	user, ok := userID(r)
+	if !ok {
+		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "no signed-in user"})
+		return
+	}
+	state := "revoked"
+	if body.Granted {
+		state = "granted"
+		// A grant needs the platform switch on (409 otherwise). A revoke does
+		// not: withdrawing is always allowed.
+		_, platform, err := h.gate.Open(r.Context(), projectID)
+		if err != nil || !platform.Enabled {
+			writeCode(w, http.StatusConflict, faults.MonitoringDisabledByPlatform)
+			return
+		}
+	}
+	if _, _, err := h.store.AppendConsent(r.Context(), projectID, state, user, body.Note); err != nil {
+		h.internal(r.Context(), w, err)
+		return
+	}
+	consent, platform, err := h.gate.Open(r.Context(), projectID)
+	if err != nil {
+		consent = agentmonitoring.Consent{}
+	}
+	writeJSON(w, http.StatusOK, struct {
+		PlatformEnabled bool    `json:"platform_enabled"`
+		Consent         Consent `json:"consent"`
+	}{platform.Enabled, consentView(consent)})
+}
+
+func (h *Handler) internal(ctx context.Context, w http.ResponseWriter, err error) {
+	slog.ErrorContext(ctx, "agent monitoring", "error", err)
+	writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "could not read or save agent monitoring"})
+}
+
+func browserSession(r *http.Request) bool {
+	source, ok := auth.AuthenticationSourceFromContext(r.Context())
+	if !ok || source != auth.AuthenticationSourceSession {
+		return false
+	}
+	user, ok := auth.UserFromContext(r.Context())
+	return ok && user.TokenID == "" && (user.AuthType == "session" || user.AuthType == "user")
+}
+
+func userID(r *http.Request) (int64, bool) {
+	user, ok := auth.UserFromContext(r.Context())
+	if !ok {
+		return 0, false
+	}
+	for _, candidate := range []string{user.UserID, user.ID} {
+		if n, err := strconv.ParseInt(strings.TrimSpace(candidate), 10, 64); err == nil && n > 0 {
+			return n, true
+		}
+	}
+	return 0, false
+}
+
+func decode(w http.ResponseWriter, r *http.Request, into any) bool {
+	decoder := json.NewDecoder(io.LimitReader(r.Body, maxBody))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(into); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid request body"})
+		return false
+	}
+	return true
+}
+
+func writeCode(w http.ResponseWriter, status int, code faults.Code) {
+	writeJSON(w, status, map[string]string{"error": string(code), "code": string(code), "message": code.Sentence()})
+}
+
+func writeJSON(w http.ResponseWriter, status int, body any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", "no-store")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(body)
+}

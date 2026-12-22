@@ -112,8 +112,10 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/faults"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agenticadmin"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agentmonitoring"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/platformconfig"
@@ -397,8 +399,26 @@ func (h *Handler) AdministrationPluginConfigValuesSave(w http.ResponseWriter, r 
 		return
 	}
 
+	// The agent monitoring caps and the switch (ADR-0040 Amendment 1).
+	if section.id == agentmonitoring.Section {
+		stored, err := h.loadSectionValues(r, section.id)
+		if err != nil {
+			writeJSON(w, http.StatusInternalServerError, map[string]any{
+				"error": "could not read the platform configuration store",
+			})
+			return
+		}
+		if reason := validateAgentMonitoringValues(section.id, stored, body.Values); reason != "" {
+			writeJSON(w, http.StatusBadRequest, map[string]any{"error": reason})
+			return
+		}
+	}
+
 	// The break-glass caps, ceilings and approval switch (ADR-0059 R2.2a).
 	var beforeWrite storeHook
+	if section.id == agentmonitoring.Section {
+		beforeWrite = prepareAgentMonitoringSave
+	}
 	if section.id == platformconfig.SectionBreakGlass {
 		hook, status, reason := h.prepareBreakGlassSave(r, body.Values)
 		if status != 0 {
@@ -418,6 +438,12 @@ func (h *Handler) AdministrationPluginConfigValuesSave(w http.ResponseWriter, r 
 		if errors.Is(err, errAgenticReasonRequired) {
 			writeJSON(w, http.StatusBadRequest, map[string]any{
 				"error": "this administration action needs a reason_code", "code": adminaccess.CodeReasonRequired,
+			})
+			return
+		}
+		if errors.Is(err, errAgentMonitoringSession) {
+			writeJSON(w, http.StatusForbidden, map[string]any{
+				"error": err.Error(), "code": string(faults.MonitoringSessionRequired),
 			})
 			return
 		}

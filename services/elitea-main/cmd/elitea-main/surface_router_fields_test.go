@@ -70,6 +70,9 @@ var surfaceRouterUnsetFields = map[string]string{
 		"the page (adminui resolvePermissions), never a decision, and every route the SPA calls resolves again",
 	"AgentAssertionWellKnown": "the public well-known document of the native agent assertion issuer; " +
 		"no permission decision",
+	"AgentMonitoring": "the project's watched agents and their consent (ADR-0040 Amendment 1, issue 4129): project " +
+		"routes that mount behind default-mode project gates (monitoring.read, .manage, .consent), no " +
+		"administration decision; the platform switch is an ordinary Configuration section",
 	"AgentHeartbeatMandates": "the mandate check of the project heartbeat routes, which mount without it " +
 		"behind their default-mode gates",
 	"PostureInitialGlobalAdmins": "the configured bootstrap list one access posture check reads; the " +

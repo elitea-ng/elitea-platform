@@ -273,11 +273,15 @@ Panics and unexpected errors also carry a bounded stack (Go `stack`, Rust `backt
 
 | Code | What happened | What to do | Who sees it | Retry | Raised by |
 |---|---|---|---|---|---|
+| `monitoring.agent_not_found` | The agent is not an agent of this project. | Choose an agent of this project. | user | no | elitea-main |
+| `monitoring.cap_reached` | The project already watches the most agents it may watch. | Stop watching another agent first. | user | no | elitea-main |
 | `monitoring.caps_invalid` | A sampling cap for chat history is missing or outside its hard bounds, so no chat turn was read. | Correct the monitoring caps in the platform settings. | operator | no | elitea-main |
 | `monitoring.consent_missing` | The project has not agreed that agent answers are scored from chat history, so no chat turn was read. | Ask a project administrator to grant the consent first. | both | no | elitea-main |
+| `monitoring.disabled_by_platform` | The platform setting for scoring chat history is off, so the project cannot agree to it. | Ask a platform administrator to turn the setting on. | both | no | elitea-main |
 | `monitoring.history_too_thin` | The agent has too few eligible chat turns after the sampling caps, so it was not scored from chat history. | Wait until more chats with the current version exist. | both | yes | elitea-main |
 | `monitoring.judge_unparseable` | The judge model answered in a form that the platform cannot read, so the turn has no score. | No action is needed; the next run judges the turn again. | both | n/a | elitea-main |
 | `monitoring.platform_disabled` | The platform setting for scoring chat history is off, so no chat turn was read. | Ask a platform administrator to turn the setting on. | both | no | elitea-main |
+| `monitoring.session_required` | Only a signed-in browser session can change the consent for scoring chat history. | Sign in to the web app as a project administrator and change it there. | user | no | elitea-main |
 | `monitoring.turn_unmaskable` | The platform could not mask a chat turn with certainty, so it left the turn out of the sample. | No action is needed. | operator | n/a | elitea-main |
 
 ### native_auth

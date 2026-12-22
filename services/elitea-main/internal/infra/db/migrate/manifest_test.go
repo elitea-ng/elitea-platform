@@ -1929,7 +1929,14 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// and the two permissions models.credential_governance.mode.manage and
 	// .approve, granted to super_admin and admin in the administration mode.
 	// Empty with the flag off.
-	require.EqualValues(t, 404, Head(shared))
+	//
+	// 406: shared/0406_agent_monitoring.sql, the consent record
+	// (elitea_lifecycle.monitoring_consents, append-only), the watch list
+	// (elitea_lifecycle.monitored_agents) and the four permissions
+	// models.applications.evaluation.monitoring.read, .manage, .consent and
+	// .analyze (ADR-0040 Amendment 1, story 1; issue 4129). 0405 is taken by
+	// another branch.
+	require.EqualValues(t, 406, Head(shared))
 
 	tenant, err := LoadManifest(platformmigrations.Files, ScopeTenant)
 	require.NoError(t, err)
@@ -2336,7 +2343,11 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// and excluded_case_ids: the weight and target of a dimension, and the
 	// cases left out, for runs of one suite only (issues 4140, 4148). No
 	// permission.
-	require.EqualValues(t, 267, Head(tenant))
+	//
+	// 268: tenant/0268_monitoring_run_outcome.sql, monitoring_runs.outcome
+	// (passed, warning or failed), the status the list of watched agents shows
+	// (ADR-0040 Amendment 1, A1.6; issue 4129). No permission.
+	require.EqualValues(t, 268, Head(tenant))
 
 	// The agentstate scope is this branch's, and it is counted separately: the
 	// native runtime's ADK sessions and graph checkpoints live in their own

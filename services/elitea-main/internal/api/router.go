@@ -39,6 +39,7 @@ import (
 	v2agentlifecycle "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/agentlifecycle"
 	v2agentmedia "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/agentmediaapi"
 	v2agentmemory "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/agentmemory"
+	v2agentmonitoring "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/agentmonitoring"
 	v2agentproposals "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/agentproposals"
 	v2agentreleases "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/agentreleases"
 	v2agentteams "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/agentteams"
@@ -1025,6 +1026,10 @@ type RouterConfig struct {
 	// credential governance flag on; nil mounts none of its routes, so they
 	// answer like any unknown path.
 	CredentialGrantsAdmin *v2credentialgrants.Handler
+	// AgentMonitoring serves project monitoring of agents (ADR-0040 Amendment
+	// 1): the watch list and the project's consent. Nil leaves the routes
+	// unmounted (404). The handler holds no chat reader.
+	AgentMonitoring *v2agentmonitoring.Handler
 	// ExternalAgentIdentityAdmin serves the external agent identity admin
 	// API (ADR-0039, issue 1151). Set, like AgentIdentityAdmin, only with the
 	// credential governance flag on; nil mounts none of its routes.
@@ -3020,6 +3025,18 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 				Routes:    telemetryRoutes,
 				Addresses: telemetryAddresses,
 			}).Report)
+
+			// Project monitoring of agents (ADR-0040 Amendment 1, issue 4129).
+			// Each route resolves the caller's permissions in the {projectID}
+			// project (default mode): read for admin and editor, manage and
+			// consent for admin only; a viewer and a non-member are refused
+			// before the handler. The consent route also refuses any caller
+			// that is not a browser session.
+			if cfg.AgentMonitoring != nil {
+				cfg.AgentMonitoring.Mount(r, func(permission string) func(http.Handler) http.Handler {
+					return apimw.RequireResolvedPermissions(permissionResolver, platformauth.PermissionModeDefault, permission)
+				})
+			}
 
 			// === Projects endpoints ===
 			//

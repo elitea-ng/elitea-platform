@@ -240,6 +240,7 @@ allowed allowed refused refused refused refused allowed    allowed    allowed  w
 allowed allowed allowed refused refused refused allowed    allowed    allowed  read    GET /api/v2/admin/plugin_config_schemas/{mode} -
 allowed allowed allowed refused refused refused allowed    allowed    allowed  read    GET /api/v2/admin/plugin_config_suggestions/{mode}/{key} -
 allowed allowed refused refused refused refused allowed    allowed    allowed  read    GET /api/v2/admin/plugin_config_values/administration/{plugin} section agent_lifecycle
+allowed allowed refused refused refused refused allowed    allowed    allowed  read    GET /api/v2/admin/plugin_config_values/administration/{plugin} section agent_monitoring
 allowed allowed refused refused refused refused allowed    allowed    allowed  read    GET /api/v2/admin/plugin_config_values/administration/{plugin} section agent_publishing
 allowed refused refused refused refused refused refused    allowed    refused  read    GET /api/v2/admin/plugin_config_values/administration/{plugin} section agentic_administration
 allowed allowed refused refused refused refused allowed    allowed    allowed  read    GET /api/v2/admin/plugin_config_values/administration/{plugin} section agents
@@ -288,6 +289,7 @@ allowed allowed refused refused refused refused allowed    allowed    allowed  r
 allowed allowed refused refused refused refused allowed    allowed    allowed  read    GET /api/v2/admin/plugin_config_values/administration/{plugin} section web_search
 allowed allowed refused refused refused refused allowed    allowed    allowed  read    GET /api/v2/admin/plugin_config_values/administration/{plugin} section worker_egress
 allowed allowed refused refused refused refused allowed    allowed    allowed  write   PUT /api/v2/admin/plugin_config_values/administration/{plugin} section agent_lifecycle
+allowed allowed refused refused refused refused allowed    allowed    allowed  write   PUT /api/v2/admin/plugin_config_values/administration/{plugin} section agent_monitoring
 allowed allowed refused refused refused refused allowed    allowed    allowed  write   PUT /api/v2/admin/plugin_config_values/administration/{plugin} section agent_publishing
 allowed refused refused refused refused refused restricted restricted refused  write   PUT /api/v2/admin/plugin_config_values/administration/{plugin} section agentic_administration
 allowed allowed refused refused refused refused allowed    allowed    allowed  write   PUT /api/v2/admin/plugin_config_values/administration/{plugin} section agents

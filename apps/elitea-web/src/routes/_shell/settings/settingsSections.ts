@@ -46,6 +46,13 @@ export interface SettingsSectionGates {
    * else.
    */
   readonly securityViewer: boolean;
+  /**
+   * The caller holds `models.applications.evaluation.monitoring.read` in the
+   * selected project (ADR-0040 Amendment 1, issue 4129): the Monitoring list
+   * is the project admin's and the editor's, and the server refuses it to
+   * anyone else.
+   */
+  readonly monitoringViewer: boolean;
 }
 
 /** The permission the Agent workforce page requires. */
@@ -54,8 +61,11 @@ export const WORKFORCE_MANAGE_PERMISSION = 'agents.workforce.manage';
 /** The permission the project Security page requires. */
 export const SECURITY_VIEW_PERMISSION = 'security.signals.project.view';
 
+/** The permission the project Monitoring page requires. */
+export const MONITORING_READ_PERMISSION = 'models.applications.evaluation.monitoring.read';
+
 /** The tabs whose gate is a permission of the selected project: they wait for the permission list. */
-export const PERMISSION_GATED_TABS: readonly string[] = ['agent-workforce', 'security'];
+export const PERMISSION_GATED_TABS: readonly string[] = ['agent-workforce', 'security', 'monitoring'];
 
 /** Tabs that exist only in the public project (`publicOnly` in the reference). */
 const PUBLIC_ONLY_TABS = ['prompts', 'environment'] as const;
@@ -75,11 +85,13 @@ export function isTabHidden(tab: string | undefined, gates: SettingsSectionGates
   if (tab === 'project-params') return gates.isPublicProject;
   if (tab === 'agent-workforce') return !gates.workforceManager;
   if (tab === 'security') return !gates.securityViewer;
+  if (tab === 'monitoring') return !gates.monitoringViewer;
   return false;
 }
 
 export function buildSettingsSections(gates: SettingsSectionGates): SettingsSection[] {
-  const { isPublicProject, isPersonalProject, analyticsVisible, usageVisible, workforceManager, securityViewer } = gates;
+  const { isPublicProject, isPersonalProject, analyticsVisible, usageVisible, workforceManager, securityViewer, monitoringViewer } =
+    gates;
 
   const projectTabs = [
     { id: 'project-general', label: 'General' },
@@ -99,6 +111,9 @@ export function buildSettingsSections(gates: SettingsSectionGates): SettingsSect
     // ADR-0058 E5.11 (issue 2413): the project's security signals, for a
     // holder of security.signals.project.view only.
     ...(securityViewer ? [{ id: 'security', label: 'Security' }] : []),
+    // ADR-0040 Amendment 1 (issue 4129): the agents the project watches, for
+    // a holder of the monitoring read permission (project admin and editor).
+    ...(monitoringViewer ? [{ id: 'monitoring', label: 'Monitoring' }] : []),
     { id: 'http-actions', label: 'HTTP actions' },
     { id: 'db-actions', label: 'DB actions' },
     ...(isPersonalProject ? [] : [{ id: 'users', label: 'Users' }]),

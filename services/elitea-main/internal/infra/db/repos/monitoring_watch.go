@@ -1,0 +1,318 @@
+package repos
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"strconv"
+	"strings"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agentmonitoring"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenantschema"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
+)
+
+// MonitoringWatch is the consent record and the watch list of project
+// monitoring (shared/0406, ADR-0040 Amendment 1). It holds no chat content:
+// the consent rows carry a state and an optional short note, the watch rows an
+// agent id and a mode.
+type MonitoringWatch struct {
+	pool  *pgxpool.Pool
+	audit *securityaudit.PostgresAppender
+}
+
+// NewMonitoringWatch returns the store.
+func NewMonitoringWatch(pool *pgxpool.Pool) (*MonitoringWatch, error) {
+	if pool == nil {
+		return nil, errors.New("monitoring watch: a pool is required")
+	}
+	audit, err := securityaudit.NewPostgresAppender("elitea-main")
+	if err != nil {
+		return nil, fmt.Errorf("monitoring watch: the audit appender: %w", err)
+	}
+	return &MonitoringWatch{pool: pool, audit: audit}, nil
+}
+
+var _ agentmonitoring.ConsentSource = (*MonitoringWatch)(nil)
+
+func projectLock(ctx context.Context, tx pgx.Tx, table string, projectID int64) error {
+	_, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`,
+		"elitea_lifecycle."+table+":"+strconv.FormatInt(projectID, 10))
+	return err
+}
+
+// LatestConsent returns the newest consent row of the project. A project with no
+// row, or a database without the table, has no consent: found is false and the
+// answer is "not granted", never an error that a caller could read as open.
+func (m *MonitoringWatch) LatestConsent(ctx context.Context, tenantProjectID int64) (agentmonitoring.ConsentRecord, bool, error) {
+	record, found, err := latestConsent(ctx, m.pool, tenantProjectID)
+	if undefinedTable(err) {
+		return agentmonitoring.ConsentRecord{}, false, nil
+	}
+	return record, found, err
+}
+
+type consentQuerier interface {
+	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
+}
+
+func latestConsent(ctx context.Context, q consentQuerier, projectID int64) (agentmonitoring.ConsentRecord, bool, error) {
+	var record agentmonitoring.ConsentRecord
+	var note *string
+	err := q.QueryRow(ctx, `
+SELECT id, state, decided_by, decided_at, note
+FROM elitea_lifecycle.monitoring_consents
+WHERE tenant_project_id = $1
+ORDER BY id DESC
+LIMIT 1`, projectID).Scan(&record.ID, &record.State, &record.DecidedBy, &record.DecidedAt, &note)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return agentmonitoring.ConsentRecord{}, false, nil
+	}
+	if err != nil {
+		return agentmonitoring.ConsentRecord{}, false, err
+	}
+	if note != nil {
+		record.Note = *note
+	}
+	return record, true, nil
+}
+
+// Consent actions of the security audit chain (ADR-0040 A1.2). The reasons are
+// codes; the note is never put in the event.
+const (
+	ActionConsentGranted = "config.agent_monitoring.consent_granted"
+	ActionConsentRevoked = "config.agent_monitoring.consent_revoked"
+)
+
+// AppendConsent writes one consent row and its security audit event in one
+// transaction. A request for the state the project is already in changes
+// nothing and returns the newest row with changed false. The rows of a project
+// are written one at a time under a lock.
+func (m *MonitoringWatch) AppendConsent(ctx context.Context, tenantProjectID int64, state string, decidedBy int64, note string) (agentmonitoring.ConsentRecord, bool, error) {
+	if tenantProjectID <= 0 || decidedBy <= 0 || (state != "granted" && state != "revoked") {
+		return agentmonitoring.ConsentRecord{}, false, errors.New("monitoring watch: the consent names no project, user or state")
+	}
+	tx, err := m.pool.Begin(ctx)
+	if err != nil {
+		return agentmonitoring.ConsentRecord{}, false, err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	if err := projectLock(ctx, tx, "monitoring_consents", tenantProjectID); err != nil {
+		return agentmonitoring.ConsentRecord{}, false, err
+	}
+	current, found, err := latestConsent(ctx, tx, tenantProjectID)
+	if err != nil {
+		return agentmonitoring.ConsentRecord{}, false, err
+	}
+	if found && current.State == state {
+		return current, false, nil
+	}
+	if !found && state == "revoked" {
+		return agentmonitoring.ConsentRecord{}, false, nil
+	}
+	var noteArg *string
+	if trimmed := strings.TrimSpace(note); trimmed != "" {
+		noteArg = &trimmed
+	}
+	var record agentmonitoring.ConsentRecord
+	if err := tx.QueryRow(ctx, `
+INSERT INTO elitea_lifecycle.monitoring_consents (tenant_project_id, state, decided_by, note)
+VALUES ($1, $2, $3, $4)
+RETURNING id, state, decided_by, decided_at`, tenantProjectID, state, decidedBy, noteArg).
+		Scan(&record.ID, &record.State, &record.DecidedBy, &record.DecidedAt); err != nil {
+		return agentmonitoring.ConsentRecord{}, false, err
+	}
+	action := ActionConsentGranted
+	if state == "revoked" {
+		action = ActionConsentRevoked
+	}
+	if _, err := m.audit.AppendRecord(ctx, tx, securityaudit.SecurityEvent{
+		Type:            securityaudit.TypeConfigChanged,
+		Action:          action,
+		Effect:          securityaudit.EffectAllow,
+		Reasons:         []string{"state:" + state, "consent:" + strconv.FormatInt(record.ID, 10)},
+		TenantProjectID: tenantProjectID,
+		PrincipalRef:    strconv.FormatInt(decidedBy, 10),
+		ResourceType:    "agent_monitoring_consent",
+		ResourceID:      "agent_monitoring_consent:" + strconv.FormatInt(tenantProjectID, 10),
+	}); err != nil {
+		return agentmonitoring.ConsentRecord{}, false, fmt.Errorf("monitoring watch: append the audit event: %w", err)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return agentmonitoring.ConsentRecord{}, false, err
+	}
+	return record, true, nil
+}
+
+// SaveAgent adds an agent to the watch list or changes its mode. The cap is
+// counted in the same transaction that adds the row, under a project lock, so
+// two adds at the same time cannot both take the last place. limit is the
+// effective cap (the platform value, at most 25). It answers ErrAgentNotFound
+// for an application that is not an application of this project's schema.
+func (m *MonitoringWatch) SaveAgent(ctx context.Context, tenantProjectID, applicationID int64, mode string, by int64, limit int) (agentmonitoring.Watched, bool, error) {
+	if !agentmonitoring.ValidMode(mode) || applicationID <= 0 || by <= 0 || limit < 1 {
+		return agentmonitoring.Watched{}, false, errors.New("monitoring watch: the request names no agent, mode, user or limit")
+	}
+	schema, err := tenantschema.QuoteInt(tenantProjectID)
+	if err != nil {
+		return agentmonitoring.Watched{}, false, err
+	}
+	tx, err := m.pool.Begin(ctx)
+	if err != nil {
+		return agentmonitoring.Watched{}, false, err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	if err := projectLock(ctx, tx, "monitored_agents", tenantProjectID); err != nil {
+		return agentmonitoring.Watched{}, false, err
+	}
+	var name string
+	if err := tx.QueryRow(ctx, fmt.Sprintf(`SELECT name FROM %s.applications WHERE id = $1`, schema), applicationID).Scan(&name); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) || undefinedTable(err) {
+			return agentmonitoring.Watched{}, false, agentmonitoring.ErrAgentNotFound
+		}
+		return agentmonitoring.Watched{}, false, err
+	}
+	var exists bool
+	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM elitea_lifecycle.monitored_agents
+WHERE tenant_project_id = $1 AND application_id = $2)`, tenantProjectID, applicationID).Scan(&exists); err != nil {
+		return agentmonitoring.Watched{}, false, err
+	}
+	if !exists {
+		// An agent that no longer exists does not count against the cap.
+		var count int
+		if err := tx.QueryRow(ctx, fmt.Sprintf(`SELECT count(*) FROM elitea_lifecycle.monitored_agents AS w
+JOIN %s.applications AS a ON a.id = w.application_id
+WHERE w.tenant_project_id = $1`, schema), tenantProjectID).Scan(&count); err != nil {
+			return agentmonitoring.Watched{}, false, err
+		}
+		if count >= limit {
+			return agentmonitoring.Watched{}, false, agentmonitoring.ErrCapReached
+		}
+	}
+	watched := agentmonitoring.Watched{ApplicationID: applicationID, Name: name}
+	var reason *string
+	if err := tx.QueryRow(ctx, `
+INSERT INTO elitea_lifecycle.monitored_agents (tenant_project_id, application_id, mode, added_by, updated_by)
+VALUES ($1, $2, $3, $4, $4)
+ON CONFLICT (tenant_project_id, application_id) DO UPDATE
+   SET mode = EXCLUDED.mode, updated_by = EXCLUDED.updated_by, updated_at = clock_timestamp(),
+       not_evaluated_reason = CASE WHEN monitored_agents.mode = EXCLUDED.mode
+                                   THEN monitored_agents.not_evaluated_reason ELSE NULL END
+RETURNING mode, added_at, updated_at, not_evaluated_reason`,
+		tenantProjectID, applicationID, mode, by).Scan(&watched.Mode, &watched.AddedAt, &watched.UpdatedAt, &reason); err != nil {
+		return agentmonitoring.Watched{}, false, err
+	}
+	if reason != nil {
+		watched.NotEvaluatedReason = *reason
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return agentmonitoring.Watched{}, false, err
+	}
+	return watched, !exists, nil
+}
+
+// RemoveAgent takes an agent off the watch list. It reports whether a row went.
+func (m *MonitoringWatch) RemoveAgent(ctx context.Context, tenantProjectID, applicationID int64) (bool, error) {
+	tag, err := m.pool.Exec(ctx, `DELETE FROM elitea_lifecycle.monitored_agents
+WHERE tenant_project_id = $1 AND application_id = $2`, tenantProjectID, applicationID)
+	if err != nil {
+		return false, err
+	}
+	return tag.RowsAffected() == 1, nil
+}
+
+// SetNotEvaluatedReason records why the last attempt made no run, or clears it
+// with "". The run starter calls it (story 3); the list reads it.
+func (m *MonitoringWatch) SetNotEvaluatedReason(ctx context.Context, tenantProjectID, applicationID int64, reason string) error {
+	if reason != "" && !agentmonitoring.ValidReason(reason) {
+		return fmt.Errorf("monitoring watch: %q is not a reason of the closed list", reason)
+	}
+	var arg *string
+	if reason != "" {
+		arg = &reason
+	}
+	_, err := m.pool.Exec(ctx, `UPDATE elitea_lifecycle.monitored_agents SET not_evaluated_reason = $3
+WHERE tenant_project_id = $1 AND application_id = $2`, tenantProjectID, applicationID, arg)
+	return err
+}
+
+// ListWatched returns the watch list of a project, agents that still exist
+// only, by name. Only this project's rows are read: the key carries the project
+// and the names come from the project's own schema.
+func (m *MonitoringWatch) ListWatched(ctx context.Context, tenantProjectID int64) ([]agentmonitoring.Watched, error) {
+	schema, err := tenantschema.QuoteInt(tenantProjectID)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := m.pool.Query(ctx, fmt.Sprintf(`
+SELECT w.application_id, a.name, w.mode, w.added_at, w.updated_at, w.not_evaluated_reason
+FROM elitea_lifecycle.monitored_agents AS w
+JOIN %s.applications AS a ON a.id = w.application_id
+WHERE w.tenant_project_id = $1
+ORDER BY lower(a.name), w.application_id`, schema), tenantProjectID)
+	if err != nil {
+		if undefinedTable(err) {
+			return nil, nil
+		}
+		return nil, err
+	}
+	defer rows.Close()
+	var out []agentmonitoring.Watched
+	for rows.Next() {
+		var w agentmonitoring.Watched
+		var reason *string
+		if err := rows.Scan(&w.ApplicationID, &w.Name, &w.Mode, &w.AddedAt, &w.UpdatedAt, &reason); err != nil {
+			return nil, err
+		}
+		if reason != nil {
+			w.NotEvaluatedReason = *reason
+		}
+		out = append(out, w)
+	}
+	return out, rows.Err()
+}
+
+// RecentRuns returns, per agent, its newest monitoring runs (at most limit),
+// newest first. Figures and codes only. A project without the monitoring
+// tables has no runs.
+func (m *MonitoringWatch) RecentRuns(ctx context.Context, tenantProjectID int64, applicationIDs []int64, limit int) (map[int64][]agentmonitoring.RunSummary, error) {
+	out := map[int64][]agentmonitoring.RunSummary{}
+	if len(applicationIDs) == 0 {
+		return out, nil
+	}
+	schema, err := tenantschema.QuoteInt(tenantProjectID)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := m.pool.Query(ctx, fmt.Sprintf(`
+SELECT application_id, id, mode, trigger, status, outcome, headline_score, judged_count, sampled_count,
+       fallback, reason, error_code, finished_at, created_at
+FROM (SELECT r.*, row_number() OVER (PARTITION BY r.application_id ORDER BY r.id DESC) AS rn
+      FROM %s.monitoring_runs AS r
+      WHERE r.application_id = ANY($1::int[])) AS ranked
+WHERE rn <= $2
+ORDER BY application_id, id DESC`, schema), applicationIDs, limit)
+	if err != nil {
+		if undefinedTable(err) {
+			return out, nil
+		}
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var applicationID int64
+		var run agentmonitoring.RunSummary
+		var outcome, fallback, reason, errorCode *string
+		if err := rows.Scan(&applicationID, &run.ID, &run.Mode, &run.Trigger, &run.Status, &outcome, &run.Headline,
+			&run.Judged, &run.Sampled, &fallback, &reason, &errorCode, &run.FinishedAt, &run.CreatedAt); err != nil {
+			return nil, err
+		}
+		run.Outcome, run.Fallback = derefString(outcome), derefString(fallback)
+		run.Reason, run.ErrorCode = derefString(reason), derefString(errorCode)
+		out[applicationID] = append(out[applicationID], run)
+	}
+	return out, rows.Err()
+}

@@ -3358,6 +3358,11 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 			return err
 		}
 	}
+	// Project monitoring of agents: the watch list and the consent.
+	agentMonitoringHandler, err := composeAgentMonitoring(pool)
+	if err != nil {
+		return err
+	}
 	// The recertification pass of agent lifecycle governance (ADR-0040
 	// decision 5) reads the gate's scheduled re-evaluations and writes the
 	// kill switch's certification suspensions.
@@ -3706,6 +3711,7 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		SealedSignIn:                  sealedSignIn,
 		AgentIdentityAdmin:            agentIdentity.Admin,
 		CredentialGrantsAdmin:         credentialGrantsAdminHandler,
+		AgentMonitoring:               agentMonitoringHandler,
 		CredentialProbe:               credentialProbeHandler,
 		CredentialConsent:             credentialConsentHandler,
 		ExternalAgentIdentityAdmin:    agentIdentity.ExternalAdmin,

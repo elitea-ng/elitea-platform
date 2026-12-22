@@ -55,6 +55,7 @@ export const homeTab: NavTab = {
         { kind: 'page', slug: 'menus/settings/project-settings', title: 'Project settings' },
         { kind: 'page', slug: 'menus/settings/ai-providers', title: 'AI Providers' },
         { kind: 'page', slug: 'menus/settings/analytics-and-usage', title: 'Analytics and usage' },
+        { kind: 'page', slug: 'menus/settings/monitoring', title: 'Monitoring' },
         { kind: 'page', slug: 'menus/settings/personal-settings', title: 'Personal settings' },
         { kind: 'page', slug: 'menus/settings/memory', title: 'Memory' },
         { kind: 'page', slug: 'menus/settings/personal-tokens', title: 'Personal tokens' },

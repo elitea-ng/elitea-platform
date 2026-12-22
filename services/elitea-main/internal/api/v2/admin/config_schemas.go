@@ -249,6 +249,7 @@ const (
 // reaches it through Configuration today.
 var agentPolicyGroups = map[string]string{
 	"run_caps":          policyGroupLimits,
+	"agent_monitoring":  policyGroupLimits,
 	"delegation":        policyGroupLimits,
 	"agents":            policyGroupLimits,
 	"proactivity":       policyGroupLimits,
@@ -343,6 +344,7 @@ func placeAgentPolicies(sections []map[string]any) []map[string]any {
 func configSections() []map[string]any {
 	return placeAgentPolicies([]map[string]any{
 		guardrailsSection(),
+		agentMonitoringSection(),
 		defaultSecretsSection(),
 		mcpConfigurationSection(),
 		agentPublishingSection(),

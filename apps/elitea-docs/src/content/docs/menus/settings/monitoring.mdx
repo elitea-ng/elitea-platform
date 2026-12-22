@@ -1,0 +1,51 @@
+---
+title: "Monitoring"
+description: "Choose the agents a project watches, agree to evaluate them from chat history, and read how each one stands."
+---
+
+Monitoring is the list of agents a project watches. For each one it shows a status (Passed, Warning, Failed or Not evaluated), the latest score, the last scores, the mode and the number of turns judged. It is under Settings > Monitoring, and the agreement that lets it read chats is in Settings > General.
+
+Monitoring shows figures and codes. No text of a chat is on this page.
+
+## Who sees and who changes
+
+| Who | What they can do |
+| --- | --- |
+| Project admin | Read the list, add, change the mode of and remove agents, and give or withdraw the agreement. |
+| Editor | Read the list. Every change is refused by the server, not only hidden in the page. |
+| Anyone else | The Monitoring tab is not shown, and the server refuses the list. |
+
+A project watches at most 25 agents. The limit is held by the server: when two people add an agent at the same moment and only one place is left, one of them is refused with a message.
+
+## Modes
+
+- **Live** scores the agent on traffic as it happens.
+- **History** scores the agent from chats already stored in the project.
+- **Hybrid** uses history and falls back to live traffic when there are not enough chats.
+
+Choosing a mode on this page records the choice. Scoring from chat history happens only when the project has agreed, as described below.
+
+## Agree to evaluate agents from chat history
+
+Reading the real chats of a project is off by default, in two places:
+
+1. A platform administrator turns on the **Agent Monitoring** section under Administration > Configuration. The switch can only be changed from a signed-in browser session, and the same section holds the sampling limits.
+2. A project admin then turns on **Evaluate agents from chat history** under Settings > General. The agreement is recorded with who gave it and when, and it counts only if it was given after the platform switch was last turned on, so turning the platform switch off and on again does not bring an old agreement back.
+
+Without both, nothing reads a chat turn: not a scheduled run, not a run started by hand, not a retry. Withdrawing the agreement stops the next read. The list says why agents are not evaluated: the project has not agreed, or the platform has the setting off.
+
+## What is protected
+
+- Names, secrets, email addresses, phone numbers and card numbers are masked before a judge sees a turn and before anything is stored, returned or logged. What a judge writes is masked again.
+- Only a person who may read evidence sees any text, and each such read is audited. Without that permission the page shows figures only.
+- Another project's agents and chats never appear in the list.
+- The platform sets the sampling limits (days looked back, turns per agent, turns per chat, share of one user, the daily number of turns judged). A project can only make them stricter.
+- A deleted agent leaves the list and no longer counts against the limit of 25.
+
+## Troubleshooting
+
+**Every agent says "Not evaluated".** Read the reason under the name. The usual one is that the project has not agreed, or that the platform setting is off.
+
+**The switch in Settings > General is greyed out.** The platform setting is off, or you are not a project admin.
+
+**"Sign in to the web app to change this."** The agreement and the platform switch cannot be changed with an API token or from an MCP client. Use the web app.
