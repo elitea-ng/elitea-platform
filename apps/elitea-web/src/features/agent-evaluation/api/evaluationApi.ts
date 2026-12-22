@@ -5,10 +5,10 @@
  * path families. Four of them are here, because four of them exist on the
  * server: `GET`/`POST /elitea_core/eval_dimensions/prompt_lib/{projectId}` and
  * `PUT`/`DELETE /elitea_core/eval_dimension/prompt_lib/{projectId}/{id}`
- * (`internal/api/router.go`). The suite, binding, dataset, case, run, result,
- * human-score, platform-catalogue and generate-dimensions families are NOT
- * declared here: calling a route this deployment does not serve produces a 404
- * the user reads as a broken page.
+ * (`internal/api/router.go`). The dataset, case, run, result and suite calls,
+ * and the dimension drafts, are in the files next to this one. The binding and
+ * platform-catalogue families have no route and are not declared: calling one
+ * produces a 404 the user reads as a broken page.
  *
  * R-A5 DEBT, STATED RATHER THAN HIDDEN. These four calls are NOT in
  * `shared/api/endpoints.manifest.json`, and R-A5 says every network call

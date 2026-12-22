@@ -145,10 +145,47 @@ See [Import/export](/how-tos/agents-pipelines/import-export) and [Forking](/how-
 A saved agent's editor includes an **Evaluation** tab to define what "good" looks like for that agent, run it against test cases, and see how it scored.
 
 <Tabs>
-  <Tab title="Library">Define scoring dimensions — the criteria a run is judged against, such as accuracy or tone — building up a reusable set of judging criteria before running anything. A dimension scoped to **This agent only** belongs to this agent: its runs can score against it, and other agents do not see it. A dimension that allows only the **Code** engine (validation code) cannot be scored yet, because this release does not run validation code: the Library marks it with that warning, and the Runs tab names it and leaves it out of **Score against**. To have a run score it, allow the **AI** or **Human** engine as well.</Tab>
-  <Tab title="Datasets">Create a dataset of test cases: inputs paired with what you expect the agent to do with them. A run executes against a dataset.</Tab>
+  <Tab title="Library">Define scoring dimensions — the criteria a run is judged against, such as accuracy or tone — building up a reusable set of judging criteria before running anything. Type a dimension with **+**, or let [Build with AI](#build-dimensions-with-ai) draft them. A dimension scoped to **This agent only** belongs to this agent: its runs can score against it, and other agents do not see it. A dimension that allows only the **Code** engine (validation code) cannot be scored yet, because this release does not run validation code: the Library marks it with that warning, and the Runs tab names it and leaves it out of **Score against**. To have a run score it, allow the **AI** or **Human** engine as well.</Tab>
+  <Tab title="Datasets">Create a dataset of test cases: inputs paired with what you expect the agent to do with them. Type a case, [import a file](#import-cases-from-a-file) or [copy a chat turn](#add-a-case-from-chats-and-runs). Each case shows its source: **Manual**, **Import** or **Chats**. A dataset holds at most 10 cases, excluded cases included. A run executes against a dataset.</Tab>
   <Tab title="Runs">Start a run against a dataset and your dimensions. Runs poll for progress while this tab stays open — leaving it pauses polling until you return — and produce a scorecard with one score per dimension per case when they finish. Each run says how it started: **On demand** for a run a person started, **Scheduled** (tooltip "Started by the scheduled evaluation") for a re-evaluation the scheduler started for a released agent.</Tab>
 </Tabs>
+
+### Build dimensions with AI
+
+**Build with AI** in the Library drafts dimensions from the agent's instructions.
+
+1. Save the agent. The model reads the saved version, not changes you have not saved.
+2. Select **Build with AI**, say what you want to measure if you have something in mind, and select **Generate**.
+3. Review the drafts, usually about five. Each has a rubric, an engine, a target and a weight. Select **Edit** to change a draft in the full dimension form.
+4. Select the drafts to keep, then **Save selected**.
+
+Nothing is stored before you save. A saved draft is a normal dimension; it starts with the scope **This agent only**, which you can change in the form. A proposal that does not follow the dimension rules is left out, and the dialog says how many were. Drafts never use the **Code** engine, because this release does not score it. The model reads at most the first 24000 characters of the instructions.
+
+The draft is one model call. It uses the project's default model and counts toward the project's budget. Build with AI needs the permissions to create dimensions and to read agent versions.
+
+### Import cases from a file
+
+Open a dataset and select **Import file** to add one case for each row of a CSV or JSON file.
+
+- **CSV**: the first row names the columns, `input` and optionally `expected_output`. Put quotes around text that contains a comma, a quote or a line break.
+- **JSON**: a list of objects, for example `[{"input": "What is the capital of Spain?", "expected_output": "Madrid"}]`. An object can also have `variables`.
+
+The file must be UTF-8 text of at most 1 MiB, and each input and expected answer at most 32 KiB. An empty expected answer means that none is stated. Empty CSV rows are skipped.
+
+An import is all or nothing. If a row is not valid, or the dataset does not have room for every row, no case is added and the message says which row or limit is the reason. An unknown column or field is refused too, so a misspelled `expected_output` is not lost silently.
+
+### Add a case from chats and runs
+
+Open a dataset and select **From chats & runs** to turn one real answer of the agent into a case. The question becomes the input and the answer becomes the expected output.
+
+- **Chats** lists the agent's answers in chats. **History runs** lists its editor tests, MCP calls, triggers, schedules and heartbeats. Search matches the chat name, the question and the answer.
+- The list has only the chats you can open yourself. A private chat is listed only for its participants. Answers that failed, are still running, wait for a person or were cut off are not listed.
+
+<Warning>
+The case is a copy. Everyone in the project who can read its evaluation datasets can read the question and the answer, also when the chat is private. The copy stays when the chat is deleted; remove the case to remove the text. Attachments are not copied. For a private chat, you confirm the copy with a checkbox before you can add the case.
+</Warning>
+
+You need the permission to update datasets and the permissions to list chats and read their messages.
 
 ### Scorecard
 
