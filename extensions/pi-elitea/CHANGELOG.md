@@ -4,6 +4,11 @@ Each release of `pi-elitea-ng` has one entry. The newest entry must be for the
 version in `package.json` (`scripts/ci/check-pi-elitea-release.mjs` fails the
 pull request otherwise). `whats-new.json` is the short, user-facing list and is kept by hand.
 
+## 0.3.1 - 2026-12-22
+
+- Model calls carry a label for the Pi session (`X-Elitea-Client-Session`), so an administrator can see in the request log which session made a call. The label is Pi's random session id. If you named the session with `--session-id`, the label is another random id and not the name.
+- A model takes its limits and price from the exact entry that the gateway serves. When the deployment states these ids, an equal name is no longer enough.
+
 ## 0.3.0 - 2026-12-21
 
 - `elitea_ask` works against a real deployment. Before, it waited for messages that no server sends, so it ended with a timeout and no answer.

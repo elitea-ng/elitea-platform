@@ -71,6 +71,12 @@ Ask Pi to run an agent in the background, for example "run pipeline 12 on this b
 
 Pi follows at most 4 runs at the same time, each for at most 12 hours. It follows the runs of the current project only; switch the project to see the others.
 
+## What Pi sends about your session
+
+Each model call to Elitea carries a label for the Pi session in the header `X-Elitea-Client-Session`. The label is the random id that Pi gives to a session. It has no path, user name, project name or repository name. If you name a session with `pi --session-id`, the label is a random id and not your text. Pi itself also sends its session id in other fields of a model call, to every provider. Do not put personal data in a session name.
+
+An administrator sees the label as **Client session** in **Models and spend › Logs**, next to the user and the project of the call. It shows which session caused a spike. It changes no permission and no budget, and the model provider does not get it. Extension versions before 0.3.1 do not send it. See [LLM proxy](/admin/llm-proxy#read-status-usage-logs-and-alerts).
+
 ## Commands
 
 | Command | What it does |
@@ -101,4 +107,4 @@ Pi's own `/logout` only removes the stored credential on your machine. `/elitea-
 
 **"The run is parked".** The run waits for a person or for CI. Decide in Pi or in the web app; the link is in the message.
 
-**A model shows a context window of 128 000 tokens and no price.** The model has no clear entry in the model catalogue, or you may not see prices. The model still works.
+**A model shows a context window of 128 000 tokens and no price.** The model catalogue has no entry for the model that the gateway serves, or you may not see prices. The model still works.

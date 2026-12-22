@@ -107,7 +107,11 @@ The messages never start or interrupt a turn. Pi follows at most 4 runs, each fo
 
 ## Models
 
-The model list comes from the gateway. The limits, prices, image support and thinking levels come from the model catalogue of your personal project. The extension joins them by `gateway_model_id` when the server sends it, else by one equal name. A model without a clear match keeps Pi's defaults (128 000 context, 16 384 output, no price).
+The model list comes from the gateway. The limits, prices, image support and thinking levels come from the model catalogue of your personal project. The extension joins them by `gateway_model_id`. Only for an older server, which sends no such id on any entry, it uses one equal name. A model without a clear match keeps Pi's defaults (128 000 context, 16 384 output, no price).
+
+## Session label
+
+Each model call to Elitea carries `X-Elitea-Client-Session`: the UUID that Pi made for the session. It stays the same after `/resume`; a new session or a fork has another one. If you named the session with `pi --session-id <text>`, the extension sends a random UUID that lasts until Pi exits, because the text can name a person or a project. The label has no path, user name, project name or repository. Calls to other providers do not get the header. Pi itself also sends its session id, with a text that you typed, in `session-id`, `x-client-request-id` and the prompt cache key; the extension does not change that.
 
 ## Development
 

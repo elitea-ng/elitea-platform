@@ -15,6 +15,7 @@ import { requestHeaders } from "./headers.ts";
 import { ApiClient, withTimeout } from "./api.ts";
 import { DiscoveryError, fetchDiscovery, versionProblem, type Discovery } from "./discovery.ts";
 import { CALLBACK_PATH, CLIENT_ID, REGISTRATION_HINT, TokenError, exchangeCode, refreshToken } from "./auth.ts";
+import { CLIENT_SESSION_HEADER, NO_SESSION } from "./client-session.ts";
 import { resolveConfigValue } from "./config-value.ts";
 import { catalogueRow, readCatalogue, reasoningControl, registerThinkingNotice, toPiModel, type CatalogueItem, type ChatModelConfig, type ReasoningControl } from "./models.ts";
 import { generatePkce, generateState } from "./pkce.ts";
@@ -499,7 +500,7 @@ export function registerElitea(pi: ExtensionAPI, getAgentDir: () => string): voi
   pi.registerProvider("elitea", {
     name: "Elitea",
     // The gateway's version gate judges the client on these calls too.
-    headers: { "X-Client-Version": CLIENT_VERSION },
+    headers: { "X-Client-Version": CLIENT_VERSION, [CLIENT_SESSION_HEADER]: NO_SESSION },
     oauth: {
       name: "Elitea",
       login: (callbacks) => extension.login(callbacks),
