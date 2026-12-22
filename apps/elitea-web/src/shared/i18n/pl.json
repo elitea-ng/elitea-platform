@@ -5369,6 +5369,9 @@
   "credentials.list.loadMoreFailed": "Nie udało się wczytać kolejnych poświadczeń. Wybierz „Wczytaj więcej”, aby spróbować ponownie.",
   "skills.form.exportNameSame": "Nazwa eksportu: {{exportName}}",
   "skills.form.exportNameDiffers": "Nazwa eksportu: {{exportName}}. Wpisana nazwa jest zachowywana w eksporcie.",
-  "skills.form.nameNoExport": "Nazwa eksportu wymaga co najmniej jednej litery A-Z lub cyfry; słowa „claude” i „anthropic” się nie liczą. Dodaj ją do nazwy.",
-  "features.chatMessages.stepCategory.skillApplied": "Zastosowana umiejętność:"
+  "features.chatMessages.stepCategory.skillApplied": "Zastosowana umiejętność:",
+  "skills.form.exportNameFallback": "Nazwa eksportu: skill. Dodaj do nazwy literę łacińską lub cyfrę, a eksport otrzyma własną nazwę.",
+  "marketplace.hire.bindings.skillsTruncated": "Ten projekt ma więcej umiejętności, niż ta lista może pokazać, więc części brakuje w wyborze.",
+  "skills.list.loadMoreFailed": "Nie udało się wczytać kolejnych umiejętności. Wybierz „Wczytaj więcej”, aby spróbować ponownie.",
+  "skills.list.loadMore": "Wczytaj więcej"
 }

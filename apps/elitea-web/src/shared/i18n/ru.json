@@ -5369,6 +5369,9 @@
   "credentials.list.loadMoreFailed": "Не удалось загрузить следующие учётные данные. Выберите «Загрузить ещё», чтобы повторить попытку.",
   "skills.form.exportNameSame": "Имя экспорта: {{exportName}}",
   "skills.form.exportNameDiffers": "Имя экспорта: {{exportName}}. Введённое имя сохраняется вместе с экспортом.",
-  "skills.form.nameNoExport": "Для имени экспорта нужна хотя бы одна буква A-Z или цифра; слова «claude» и «anthropic» не учитываются. Добавьте букву или цифру в название.",
-  "features.chatMessages.stepCategory.skillApplied": "Применён навык:"
+  "features.chatMessages.stepCategory.skillApplied": "Применён навык:",
+  "skills.form.exportNameFallback": "Имя экспорта: skill. Добавьте к названию латинскую букву или цифру, и у экспорта будет собственное имя.",
+  "marketplace.hire.bindings.skillsTruncated": "В этом проекте больше навыков, чем может показать этот список, поэтому часть навыков не попала в выбор.",
+  "skills.list.loadMoreFailed": "Не удалось загрузить следующие навыки. Выберите «Загрузить ещё», чтобы повторить попытку.",
+  "skills.list.loadMore": "Загрузить ещё"
 }

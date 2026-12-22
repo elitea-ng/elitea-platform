@@ -15,7 +15,7 @@ import { CharacterCounter } from '@/shared/ui/CharacterCounter';
 import { Markdown } from '@/shared/ui/Markdown';
 
 import type { SkillIconMeta } from '../api/skillIconApi';
-import { isSkillNameRefused, skillExportName } from '../lib/skillExportName';
+import { skillExportName } from '../lib/skillExportName';
 import { stripFrontmatter } from '../lib/skillImport';
 import {
   publishShortfall,
@@ -54,8 +54,6 @@ export interface SkillFormProps {
   /** "Edit with AI" trigger (#2104), rendered beside Generate. The slot gates itself. */
   readonly aiEditSlot?: ReactNode;
   readonly icon?: SkillIconControl | undefined;
-  /** The name the skill already holds, when it is being edited: it is not refused for having no export name (#4373). */
-  readonly savedName?: string | undefined;
 }
 
 type FieldName = 'name' | 'description';
@@ -67,16 +65,11 @@ interface SkillNameFieldProps {
   readonly error: string | undefined;
   /** Whether the form shows its errors yet (after Save was tried). */
   readonly showError: boolean;
-  readonly savedName: string | undefined;
 }
 
-/**
- * The Name field with what an export will call the skill under it (#4373). A
- * name no export name can be made from is refused as it is typed, not only on
- * Save; any other error waits for Save.
- */
-function SkillNameField({ value, onChange, disabled, error, showError, savedName }: SkillNameFieldProps): ReactNode {
-  const shown = showError || isSkillNameRefused(value, savedName) ? error : undefined;
+/** The Name field with what an export will call the skill under it (#4373). */
+function SkillNameField({ value, onChange, disabled, error, showError }: SkillNameFieldProps): ReactNode {
+  const shown = showError ? error : undefined;
   return (
     <TextField
       fullWidth
@@ -100,7 +93,13 @@ function SkillNameField({ value, onChange, disabled, error, showError, savedName
 function exportNameHint(name: string): string | undefined {
   const trimmed = name.trim();
   const exportName = skillExportName(trimmed);
-  if (trimmed === '' || exportName === undefined) return undefined;
+  if (trimmed === '') return undefined;
+  if (exportName === undefined) {
+    return t(
+      'skills.form.exportNameFallback',
+      'Export name: skill. Add a Latin letter or a digit to the name and the export gets a name of its own.',
+    );
+  }
   return exportName === trimmed
     ? t('skills.form.exportNameSame', 'Export name: {{exportName}}', { exportName })
     : t('skills.form.exportNameDiffers', 'Export name: {{exportName}}. The name you typed is kept with the export.', { exportName });
@@ -239,10 +238,9 @@ export function SkillForm({
   onGenerate,
   aiEditSlot,
   icon,
-  savedName,
 }: SkillFormProps): ReactNode {
   const [preview, setPreview] = useState(false);
-  const errors = useMemo(() => validateSkill(value, savedName), [value, savedName]);
+  const errors = useMemo(() => validateSkill(value), [value]);
 
   const { editorText, fieldErrors, instructionsErrors, changeInstructions, markPasted, recompose, activeConflicts, applyHeaderConflicts, dismissConflicts } =
     useSkillEditorView(value, onChange, showErrors);
@@ -270,7 +268,6 @@ export function SkillForm({
           disabled={disabled}
           error={errors.name}
           showError={fieldErrors}
-          savedName={savedName}
         />
       </Box>
       <CharacterCounter

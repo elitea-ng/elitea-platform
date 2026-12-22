@@ -5369,6 +5369,9 @@
   "credentials.list.loadMoreFailed": "Не вдалося завантажити наступні облікові дані. Виберіть «Завантажити ще», щоб спробувати знову.",
   "skills.form.exportNameSame": "Назва експорту: {{exportName}}",
   "skills.form.exportNameDiffers": "Назва експорту: {{exportName}}. Введена назва зберігається разом з експортом.",
-  "skills.form.nameNoExport": "Для назви експорту потрібна принаймні одна літера A-Z або цифра; слова «claude» та «anthropic» не враховуються. Додайте літеру або цифру до назви.",
-  "features.chatMessages.stepCategory.skillApplied": "Застосовано навичку:"
+  "features.chatMessages.stepCategory.skillApplied": "Застосовано навичку:",
+  "skills.form.exportNameFallback": "Назва експорту: skill. Додайте до назви латинську літеру або цифру, і експорт матиме власну назву.",
+  "marketplace.hire.bindings.skillsTruncated": "У цьому проєкті більше навичок, ніж може показати цей список, тому частини навичок немає у виборі.",
+  "skills.list.loadMoreFailed": "Не вдалося завантажити наступні навички. Виберіть «Завантажити ще», щоб спробувати знову.",
+  "skills.list.loadMore": "Завантажити ще"
 }

@@ -1,9 +1,7 @@
 import { exceedsLimit } from '@/shared/lib/textLimits';
 
 import type { SkillDraft, SkillWriteInput } from '../model/types';
-import { t } from '@/shared/i18n';
 
-import { isSkillNameRefused } from './skillExportName';
 import { brokenHeaderMessage } from './skillImport';
 
 export const SKILL_NAME_MAX_LENGTH = 128;
@@ -51,8 +49,7 @@ export interface SkillValidationErrors {
   readonly instructions?: string;
 }
 
-/** `savedName` is the name the skill already holds: it is not refused for having no export name (#4373). */
-export function validateSkill(input: SkillWriteInput | SkillDraft, savedName?: string): SkillValidationErrors {
+export function validateSkill(input: SkillWriteInput | SkillDraft): SkillValidationErrors {
   const errors: { name?: string; description?: string; instructions?: string } = {};
   const name = input.name.trim();
   const description = input.description.trim();
@@ -60,12 +57,6 @@ export function validateSkill(input: SkillWriteInput | SkillDraft, savedName?: s
 
   if (name === '') errors.name = 'Name is required.';
   else if (exceedsLimit(name, SKILL_NAME_MAX_LENGTH)) errors.name = `Name must be ${SKILL_NAME_MAX_LENGTH} characters or fewer.`;
-  else if (isSkillNameRefused(name, savedName)) {
-    errors.name = t(
-      'skills.form.nameNoExport',
-      'An export name needs at least one letter A-Z or digit, and the words "claude" and "anthropic" do not count. Add one to the name.',
-    );
-  }
 
   if (description === '') errors.description = 'Description is required.';
   else if (exceedsLimit(description, SKILL_DESCRIPTION_MAX_LENGTH)) {
@@ -82,6 +73,6 @@ export function validateSkill(input: SkillWriteInput | SkillDraft, savedName?: s
   return errors;
 }
 
-export function isSkillValid(input: SkillWriteInput | SkillDraft, savedName?: string): boolean {
-  return Object.keys(validateSkill(input, savedName)).length === 0;
+export function isSkillValid(input: SkillWriteInput | SkillDraft): boolean {
+  return Object.keys(validateSkill(input)).length === 0;
 }

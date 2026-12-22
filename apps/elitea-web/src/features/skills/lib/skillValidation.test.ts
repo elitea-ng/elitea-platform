@@ -58,11 +58,11 @@ describe('skill validation', () => {
     expect(validateSkill({ name: 'Reviewer', description: 'Reviews code.', instructions: 'Be careful.', tags: [] })).toEqual({});
   });
 
-  // #4373: a free display name saves, and only one no export name can be made from is refused.
-  it('accepts a display name that is not a spec name and refuses one without an export name', () => {
+  // #4373: a skill name is a free display name; no name is refused for what an export would write.
+  it('accepts any display name, also one with no letter A-Z or digit', () => {
     const base = { description: 'Description', instructions: 'Do it', tags: [] };
     expect(validateSkill({ ...base, name: 'QA5 Bad_Name!' })).toEqual({});
-    expect(validateSkill({ ...base, name: 'Мій скіл' }).name).toMatch(/export name needs at least one letter A-Z or digit/);
-    expect(isSkillValid({ ...base, name: 'Мій скіл' }, 'Мій скіл')).toBe(true);
+    expect(validateSkill({ ...base, name: 'Мій скіл' })).toEqual({});
+    expect(isSkillValid({ ...base, name: '技能' })).toBe(true);
   });
 });

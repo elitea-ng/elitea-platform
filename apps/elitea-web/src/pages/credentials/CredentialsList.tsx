@@ -88,7 +88,7 @@ function ListStatus({ isLoading, isError, error }: ListStatusProps): ReactNode {
       <Typography
         variant="bodyMedium"
         role="alert"
-        sx={(theme: Theme) => ({ color: theme.vars.palette.error.main })}
+        sx={(theme: Theme) => ({ color: theme.vars.palette.role.danger })}
       >
         {isForbiddenError(error)
           ? t('credentials.list.forbidden', 'You do not have permission to read the credentials of this project.')
@@ -200,7 +200,7 @@ export function CredentialsList({ projectId, onSelectCredential, onCreateNew }: 
           />
         )}
         {list.isFetchNextPageError && (
-          <Typography variant="bodyMedium" role="alert" sx={(theme: Theme) => ({ color: theme.vars.palette.error.main, textAlign: 'center' })}>
+          <Typography variant="bodyMedium" role="alert" sx={(theme: Theme) => ({ color: theme.vars.palette.role.danger, textAlign: 'center' })}>
             {t('credentials.list.loadMoreFailed', 'The next credentials could not be loaded. Select Load more to try again.')}
           </Typography>
         )}

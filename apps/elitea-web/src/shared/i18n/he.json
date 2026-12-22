@@ -5369,6 +5369,9 @@
   "credentials.list.loadMoreFailed": "לא ניתן היה לטעון את פרטי הגישה הבאים. בחרו ב״טעינת עוד״ כדי לנסות שוב.",
   "skills.form.exportNameSame": "שם הייצוא: {{exportName}}",
   "skills.form.exportNameDiffers": "שם הייצוא: {{exportName}}. השם שהקלדתם נשמר יחד עם הייצוא.",
-  "skills.form.nameNoExport": "שם ייצוא דורש לפחות אות אחת A-Z או ספרה אחת; המילים «claude» ו«anthropic» אינן נספרות. הוסיפו אחת לשם.",
-  "features.chatMessages.stepCategory.skillApplied": "מיומנות הופעלה:"
+  "features.chatMessages.stepCategory.skillApplied": "מיומנות הופעלה:",
+  "skills.form.exportNameFallback": "שם הייצוא: skill. הוסיפו לשם אות לטינית או ספרה והייצוא יקבל שם משלו.",
+  "marketplace.hire.bindings.skillsTruncated": "בפרויקט הזה יש יותר מיומנויות ממה שהרשימה יכולה להציג, ולכן חלקן חסרות באפשרויות הבחירה.",
+  "skills.list.loadMoreFailed": "לא ניתן היה לטעון את המיומנויות הבאות. בחרו ב״טעינת עוד״ כדי לנסות שוב.",
+  "skills.list.loadMore": "טעינת עוד"
 }

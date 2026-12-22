@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { isSkillNameRefused, skillExportName } from './skillExportName';
+import { skillExportName } from './skillExportName';
 
 describe('skillExportName', () => {
   it('keeps a name that is already a spec name', () => {
@@ -27,18 +27,5 @@ describe('skillExportName', () => {
     expect(skillExportName('Мій скіл')).toBeUndefined();
     expect(skillExportName('claude')).toBeUndefined();
     expect(skillExportName('技能')).toBeUndefined();
-  });
-});
-
-describe('isSkillNameRefused', () => {
-  it('refuses only a name no export name can be made from', () => {
-    expect(isSkillNameRefused('QA5 Bad_Name!')).toBe(false);
-    expect(isSkillNameRefused('Мій скіл')).toBe(true);
-    expect(isSkillNameRefused('   ')).toBe(false);
-  });
-
-  it('does not refuse the name a skill already holds', () => {
-    expect(isSkillNameRefused('Мій скіл', 'Мій скіл')).toBe(false);
-    expect(isSkillNameRefused('Мій скіл!', 'Мій скіл')).toBe(true);
   });
 });

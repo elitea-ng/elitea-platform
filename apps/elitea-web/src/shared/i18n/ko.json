@@ -5369,6 +5369,9 @@
   "credentials.list.loadMoreFailed": "다음 자격 증명을 불러오지 못했습니다. 다시 시도하려면 ‘더 불러오기’를 선택하세요.",
   "skills.form.exportNameSame": "내보내기 이름: {{exportName}}",
   "skills.form.exportNameDiffers": "내보내기 이름: {{exportName}}. 입력한 이름은 내보내기에 함께 보존됩니다.",
-  "skills.form.nameNoExport": "내보내기 이름에는 A-Z 문자나 숫자가 하나 이상 필요하며 ‘claude’와 ‘anthropic’ 단어는 포함되지 않습니다. 이름에 추가하세요.",
-  "features.chatMessages.stepCategory.skillApplied": "적용된 스킬:"
+  "features.chatMessages.stepCategory.skillApplied": "적용된 스킬:",
+  "skills.form.exportNameFallback": "내보내기 이름: skill. 이름에 라틴 문자나 숫자를 추가하면 내보내기에 고유한 이름이 붙습니다.",
+  "marketplace.hire.bindings.skillsTruncated": "이 프로젝트에는 이 목록이 보여 줄 수 있는 것보다 스킬이 많아, 일부가 선택 항목에 없습니다.",
+  "skills.list.loadMoreFailed": "다음 스킬을 불러오지 못했습니다. 다시 시도하려면 ‘더 불러오기’를 선택하세요.",
+  "skills.list.loadMore": "더 불러오기"
 }

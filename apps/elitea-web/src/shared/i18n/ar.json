@@ -5369,6 +5369,9 @@
   "credentials.list.loadMoreFailed": "تعذر تحميل بيانات الاعتماد التالية. اختر «تحميل المزيد» للمحاولة مرة أخرى.",
   "skills.form.exportNameSame": "اسم التصدير: {{exportName}}",
   "skills.form.exportNameDiffers": "اسم التصدير: {{exportName}}. يُحفظ الاسم الذي كتبته مع التصدير.",
-  "skills.form.nameNoExport": "يحتاج اسم التصدير إلى حرف واحد على الأقل من A-Z أو رقم، ولا تُحتسب الكلمتان «claude» و«anthropic». أضف واحدًا إلى الاسم.",
-  "features.chatMessages.stepCategory.skillApplied": "تم تطبيق المهارة:"
+  "features.chatMessages.stepCategory.skillApplied": "تم تطبيق المهارة:",
+  "skills.form.exportNameFallback": "اسم التصدير: skill. أضف حرفًا لاتينيًا أو رقمًا إلى الاسم ليحصل التصدير على اسم خاص به.",
+  "marketplace.hire.bindings.skillsTruncated": "في هذا المشروع مهارات أكثر مما تعرضه هذه القائمة، لذلك بعضها غائب عن خيارات المهارات.",
+  "skills.list.loadMoreFailed": "تعذر تحميل المهارات التالية. اختر «تحميل المزيد» للمحاولة مرة أخرى.",
+  "skills.list.loadMore": "تحميل المزيد"
 }

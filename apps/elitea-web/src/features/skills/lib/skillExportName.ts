@@ -13,8 +13,10 @@
  * - any other name is lowercased, every run of other characters becomes one
  *   hyphen, the two reserved words are cut out, and the result is trimmed and
  *   cut to 64 characters;
- * - a name with no letter A-Z and no digit left has no export name. The server
- *   then writes `skill`, which names no skill in particular.
+ * - a name with no letter A-Z and no digit left has no export name of its own.
+ *   The server then writes `skill`, which names no skill in particular. The
+ *   name is still accepted: it is a display name, and `skillExportName` answers
+ *   `undefined` so the form can say what is written instead.
  *
  * Only the ASCII letters and digits count, as on the server. Where Go and
  * JavaScript lower-case a rare character differently (an uppercase dotted I),
@@ -41,15 +43,4 @@ export function skillExportName(name: string): string | undefined {
   slug = slug.replace(/-+/g, '-').replace(/^-+|-+$/g, '');
   slug = Array.from(slug).slice(0, MAX_EXPORT_NAME_LENGTH).join('').replace(/-+$/, '');
   return slug === '' ? undefined : slug;
-}
-
-/**
- * Whether no export name can be made from `name`, so the form refuses it. A
- * skill that already holds this name (`savedName`) is never refused for it:
- * saving its other fields must keep working.
- */
-export function isSkillNameRefused(name: string, savedName?: string): boolean {
-  const trimmed = name.trim();
-  if (trimmed === '' || trimmed === savedName?.trim()) return false;
-  return skillExportName(trimmed) === undefined;
 }

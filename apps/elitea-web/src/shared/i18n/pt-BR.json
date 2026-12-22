@@ -5369,6 +5369,9 @@
   "credentials.list.loadMoreFailed": "Não foi possível carregar as próximas credenciais. Selecione “Carregar mais” para tentar de novo.",
   "skills.form.exportNameSame": "Nome da exportação: {{exportName}}",
   "skills.form.exportNameDiffers": "Nome da exportação: {{exportName}}. O nome que você digitou é mantido na exportação.",
-  "skills.form.nameNoExport": "Um nome de exportação precisa de pelo menos uma letra A-Z ou um dígito; as palavras “claude” e “anthropic” não contam. Adicione um ao nome.",
-  "features.chatMessages.stepCategory.skillApplied": "Skill aplicada:"
+  "features.chatMessages.stepCategory.skillApplied": "Skill aplicada:",
+  "skills.form.exportNameFallback": "Nome da exportação: skill. Adicione uma letra latina ou um dígito ao nome e a exportação terá um nome próprio.",
+  "marketplace.hire.bindings.skillsTruncated": "Este projeto tem mais skills do que esta lista consegue mostrar, então algumas faltam nas opções.",
+  "skills.list.loadMoreFailed": "Não foi possível carregar as próximas skills. Selecione “Carregar mais” para tentar de novo.",
+  "skills.list.loadMore": "Carregar mais"
 }

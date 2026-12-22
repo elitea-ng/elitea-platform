@@ -1,5 +1,6 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
+import type { SkillListPage, SkillRecord } from './types';
 import {
   createSkill,
   createSkillVersion,
@@ -27,10 +28,60 @@ interface UpdateSkillMutationArgs {
   readonly versionId?: string;
 }
 
+/** The skills page size of the list, and the server's largest (what "load all" reads). */
+const LIST_PAGE_SIZE = 20;
+const LARGEST_PAGE_SIZE = 100;
+/** The most skills "load all" reads; past it a caller says so. */
+const SKILLS_LOAD_ALL_MAX = 500;
+
+/**
+ * The project's skills, a page at a time: `fetchNextPage` ADDS the next page to
+ * the ones read, a new `query` starts again at the first, and a failed later
+ * page leaves the pages already read in `data` (#3778's defect class: a list
+ * that stopped at its first page). Under `skillQueryKeys.all`, so every save
+ * and delete refetches it.
+ */
 export function useSkills(projectId: string | undefined, query: string) {
+  return useInfiniteQuery({
+    queryKey: [...skillQueryKeys.list(projectId ?? '', query), 'pages'] as const,
+    initialPageParam: 1,
+    queryFn: ({ pageParam }) =>
+      fetchSkills(projectId ?? '', { query, page: pageParam, pageSize: LIST_PAGE_SIZE, sortBy: 'created_at', sortOrder: 'desc' }),
+    getNextPageParam: (last: SkillListPage) => (last.page < last.totalPages ? last.page + 1 : undefined),
+    enabled: projectId !== undefined,
+  });
+}
+
+/** The skills of every page read so far, each once (a skill created meanwhile can move a row onto the next page). */
+export function flattenSkillPages(pages: readonly SkillListPage[] | undefined): SkillRecord[] {
+  const seen = new Set<string>();
+  return (pages ?? []).flatMap((page) => page.items).filter((skill) => !seen.has(skill.id) && Boolean(seen.add(skill.id)));
+}
+
+export interface AllSkills {
+  readonly items: readonly SkillRecord[];
+  /** The project has more skills than {@link SKILLS_LOAD_ALL_MAX}: `items` stops there. */
+  readonly truncated: boolean;
+}
+
+/**
+ * Every skill of the project, for a picker that must offer them all (the
+ * Marketplace install binds a requirement to one). It reads pages of 100 up
+ * to {@link SKILLS_LOAD_ALL_MAX} and says when it stopped there.
+ */
+export function useAllSkills(projectId: string | undefined) {
   return useQuery({
-    queryKey: skillQueryKeys.list(projectId ?? '', query),
-    queryFn: () => fetchSkills(projectId ?? '', { query, sortBy: 'created_at', sortOrder: 'desc' }),
+    queryKey: [...skillQueryKeys.all(projectId ?? ''), 'all'] as const,
+    queryFn: async (): Promise<AllSkills> => {
+      const items: SkillRecord[] = [];
+      let more = true;
+      for (let page = 1; more && items.length < SKILLS_LOAD_ALL_MAX; page += 1) {
+        const read = await fetchSkills(projectId ?? '', { page, pageSize: LARGEST_PAGE_SIZE, sortBy: 'created_at', sortOrder: 'desc' });
+        items.push(...read.items);
+        more = read.page < read.totalPages && read.items.length > 0;
+      }
+      return { items: items.slice(0, SKILLS_LOAD_ALL_MAX), truncated: more || items.length > SKILLS_LOAD_ALL_MAX };
+    },
     enabled: projectId !== undefined,
   });
 }

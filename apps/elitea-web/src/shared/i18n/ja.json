@@ -5369,6 +5369,9 @@
   "credentials.list.loadMoreFailed": "次の認証情報を読み込めませんでした。「さらに読み込む」を選択して再試行してください。",
   "skills.form.exportNameSame": "エクスポート名: {{exportName}}",
   "skills.form.exportNameDiffers": "エクスポート名: {{exportName}}。入力した名前はエクスポートにも保持されます。",
-  "skills.form.nameNoExport": "エクスポート名には、A-Z の文字か数字が少なくとも 1 つ必要です。「claude」と「anthropic」の語は数えません。名前に追加してください。",
-  "features.chatMessages.stepCategory.skillApplied": "適用されたスキル:"
+  "features.chatMessages.stepCategory.skillApplied": "適用されたスキル:",
+  "skills.form.exportNameFallback": "エクスポート名: skill。名前にラテン文字か数字を加えると、エクスポートに固有の名前が付きます。",
+  "marketplace.hire.bindings.skillsTruncated": "このプロジェクトのスキルは、この一覧に表示できる数を超えているため、選択肢にないものがあります。",
+  "skills.list.loadMoreFailed": "次のスキルを読み込めませんでした。「さらに読み込む」を選択して再試行してください。",
+  "skills.list.loadMore": "さらに読み込む"
 }
