@@ -146,8 +146,14 @@ func (d ReadDeps) read(ctx context.Context, facts steprunner.Facts, request read
 	case http.StatusBadRequest, http.StatusUnprocessableEntity:
 		return steprunner.Outcome{}, &ArgumentError{}
 	default:
-		// Nothing of the body is kept: it can name what is inside.
-		return steprunner.Outcome{}, &RouteFailure{Status: reply.Status}
+		// Nothing of the body is kept: it can name what is inside. A status
+		// that is not an answer (2xx but 200, 3xx) is a bad gateway for the
+		// audit row, not a failure of the person's read.
+		status := reply.Status
+		if status < http.StatusBadRequest {
+			status = http.StatusBadGateway
+		}
+		return steprunner.Outcome{}, &RouteFailure{Status: status}
 	}
 	answer, err := view.Project(reply.Body, request.Page, reads.Options{Include: request.Include})
 	if err != nil {

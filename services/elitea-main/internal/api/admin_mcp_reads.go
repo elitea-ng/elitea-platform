@@ -53,14 +53,16 @@ func (g routerGetter) Get(
 	if _, listed := g.catalogue.Route(route); !listed || g.root == nil {
 		return adminmcp.Reply{}, errRouteNotInCatalogue
 	}
-	target := route
+	// The decoded path and its one escaped form: the URL escapes nothing twice.
+	target, escaped := route, route
 	for name, value := range path {
-		target = strings.ReplaceAll(target, "{"+name+"}", url.PathEscape(value))
+		target = strings.ReplaceAll(target, "{"+name+"}", value)
+		escaped = strings.ReplaceAll(escaped, "{"+name+"}", url.PathEscape(value))
 	}
-	if strings.ContainsAny(target, "{}") {
+	if strings.ContainsAny(escaped, "{}") {
 		return adminmcp.Reply{}, errRouteNotInCatalogue
 	}
-	address := url.URL{Path: target, RawQuery: query.Encode()}
+	address := url.URL{Path: target, RawPath: escaped, RawQuery: query.Encode()}
 	// The context of the call holds the route context of POST /mcp/admin. A
 	// router that finds one serves the request with it, so the GET would be
 	// matched as a POST: it starts a route context of its own.

@@ -245,14 +245,17 @@ func (p *projector) entries(value any, n *node, depth int) (any, bool) {
 // ("" for a field that is not personal).
 func (p *projector) text(s, kind string) string {
 	s = cleanText(s)
+	// Check and scrub the whole value first: a cut can leave half an address
+	// or half a credential that no pattern would match.
+	if credentialshape.CredentialValue(s) {
+		return "[removed: a credential]"
+	}
+	s = ScrubPersonal(s, p.allow[kind] && kind != "", kind)
 	if utf8.RuneCountInString(s) > MaxStringRunes {
 		s = string([]rune(s)[:MaxStringRunes]) + "…"
 		p.cut = true
 	}
-	if credentialshape.CredentialValue(s) {
-		return "[removed: a credential]"
-	}
-	return ScrubPersonal(s, p.allow[kind] && kind != "", kind)
+	return s
 }
 
 // cleanText drops the control characters of a string that a person could use
@@ -276,7 +279,7 @@ func cleanText(s string) string {
 }
 
 var (
-	emailPattern = regexp.MustCompile(`[A-Za-z0-9._%+'\-]+@[A-Za-z0-9\-]+(?:\.[A-Za-z0-9\-]+)*\.[A-Za-z]{2,}`)
+	emailPattern = regexp.MustCompile(`[\p{L}\p{N}._%+'\-]+@[\p{L}\p{N}\-]+(?:\.[\p{L}\p{N}\-]+)*\.\p{L}{2,}`)
 	ipv4Pattern  = regexp.MustCompile(`\b(?:\d{1,3}\.){3}\d{1,3}\b`)
 	ipv6Pattern  = regexp.MustCompile(`[0-9A-Fa-f:.]{2,45}`)
 )
@@ -302,7 +305,14 @@ func ScrubPersonal(s string, keepOwn bool, own string) string {
 			if addr, err := netip.ParseAddr(match); err == nil && addr.Is4() {
 				return RemovedIP
 			}
-			return match
+			// Leading zeros are not a valid form for the parser, but a reader
+			// still takes four numbers up to 255 for an address.
+			for _, part := range strings.Split(match, ".") {
+				if n, err := strconv.Atoi(part); err != nil || n > 255 {
+					return match
+				}
+			}
+			return RemovedIP
 		})
 	}
 	if strings.Contains(s, ":") {

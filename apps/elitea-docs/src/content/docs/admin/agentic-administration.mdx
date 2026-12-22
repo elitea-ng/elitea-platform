@@ -175,7 +175,7 @@ A view never returns a secret, a sealed value, a stream, an export, the gateway 
 
 #### Size and paging
 
-An answer holds at most 32 KB of data and 200 items in one list. A text value has at most 400 characters. When the answer holds less than the route gave, `truncated` is `true`. A paged view gives `next_cursor`. Send it as `cursor` in the next call, with the same `limit`. A map in the contract is returned as a list of `key` and `value` entries.
+An answer holds at most 32 KB of data and 200 items in one list. A text value has at most 400 characters. When the answer holds less than the route gave, `truncated` is `true`. A paged view gives `next_cursor` when more items follow. Send it as `cursor` in the next call, with the same `limit`. A cursor view that was cut to fit gives no cursor: ask again with a smaller `limit`. A map in the contract is returned as a list of `key` and `value` entries.
 
 ### Personal data
 
@@ -186,7 +186,7 @@ A view that returns personal data says so in its description, and needs two thin
 
 A client without the scope does not see a tool whose views all return personal data. For a mixed tool, the call answers `admin_mcp.personal_data_scope_missing`.
 
-These views return the person's id and display name. They return no e-mail address and no IP address, unless the call asks: send `include` with `email`, `ip` or both. Main removes any other e-mail address or IP address from the whole answer, including free text such as a description or a name. A view that is not a personal data view ignores `include`. An error answer holds a registered code and its sentence, never the text of the route.
+These views return the person's id and display name. They return no e-mail address and no IP address, unless the call asks: send `include` with `email`, `ip` or both. Main removes any other e-mail address or IP address from the whole answer, including free text such as a description or a name. A call that sends `include` to a view that is not a personal data view is refused with `admin_mcp.arguments_invalid`. An error answer holds a registered code and its sentence, never the text of the route.
 
 Data that an external client reads goes to that client and to the model it uses, outside the deployment. To switch it off, leave *Personal data for external clients* off, or do not grant the personal data scope.
 

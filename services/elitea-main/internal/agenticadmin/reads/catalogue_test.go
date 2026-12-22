@@ -236,6 +236,19 @@ func TestNoSecretFieldIsInAnOutputSchema(t *testing.T) {
 	}
 }
 
+// No view answers a reference to evidence or to a sealed value: the names are
+// checked in every output schema, not only in the route paths.
+func TestNoEvidenceOrReferenceFieldIsInAnOutputSchema(t *testing.T) {
+	for _, view := range mustLoad(t).Views() {
+		view.Walk(func(name, _ string) {
+			switch strings.ToLower(name) {
+			case "evidence", "ref", "reference", "references", "sealed":
+				t.Errorf("%s: the output schema names %q", view.Key(), name)
+			}
+		})
+	}
+}
+
 // A view that can return an e-mail address or an IP address is a personal data
 // view: the decision cannot be false while the schema names a person's
 // contact data.

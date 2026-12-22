@@ -255,3 +255,23 @@ func TestScrubPersonalFindsAddressesAndLeavesTimes(t *testing.T) {
 		}
 	}
 }
+
+// The scrub and the credential check run on the whole value, before the cut to
+// the length cap: a cut must not leave half an address.
+func TestAnAddressAcrossTheCapIsRemovedWhole(t *testing.T) {
+	p := &projector{allow: map[string]bool{}}
+	text := strings.Repeat("a", MaxStringRunes-5) + " jane.doe@example.com tail"
+	got := p.text(text, "")
+	if strings.Contains(got, "jane") || strings.Contains(got, "@") || strings.Contains(got, "exa") {
+		t.Fatalf("got %q", got[len(got)-30:])
+	}
+}
+
+func TestScrubTakesWideFormsOfAddresses(t *testing.T) {
+	for _, in := range []string{"jörg@müller.example", "192.168.001.010"} {
+		out := ScrubPersonal("x "+in+" y", false, "")
+		if strings.Contains(out, "rg@") || strings.Contains(out, "192") || strings.Contains(out, "@") {
+			t.Errorf("%q -> %q", in, out)
+		}
+	}
+}

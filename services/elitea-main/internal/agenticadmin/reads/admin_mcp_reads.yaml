@@ -173,6 +173,7 @@ tools:
         operation: getSecuritySignal
         permission: security.signals.view
         personal_data: true
+        omit: [evidence]
         arguments:
           - { name: signal_id, in: path, type: string, required: true, max_length: 64, pattern: '^[A-Za-z0-9_-]{1,64}$', summary: The signal id. }
         paging: { style: none }
