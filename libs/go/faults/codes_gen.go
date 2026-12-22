@@ -190,6 +190,8 @@ const (
 	OutputAuthorizationFailed Code = "output.authorization_failed"
 	// Main rejected an execution output frame from a Worker.
 	OutputFrameRejected Code = "output.frame_rejected"
+	// A run ended after its chat answer was deleted, so Main settled the run and wrote no message.
+	OutputResponseMissing Code = "output.response_missing"
 	// A Worker reported a terminal runtime failure for an execution, and Main recorded it.
 	OutputRuntimeFailureRecorded Code = "output.runtime_failure_recorded"
 	// The Aggregate node could not aggregate this input.

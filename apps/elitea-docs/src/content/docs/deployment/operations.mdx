@@ -29,6 +29,8 @@ Or, under ArgoCD, let `selfHeal: true` reconcile the bumped `targetRevision`/par
 </Step>
 </Steps>
 
+**Runs during an upgrade.** A replaced `elitea-main` pod does not end the runs that are in progress: the worker claims them again and continues, and an open chat reconnects to the run's stream. If a run ends with an error, its answer shows the run's own error and support reference. If a user deletes a message or a conversation while its run is live, `elitea-main` asks that run to stop. If the answer is already gone when the run ends, `elitea-main` settles the run, writes no message and logs `output.response_missing` with the run's support reference.
+
 ## Changing SECRETS_MASTER_KEY
 
 The key has three states, and moving between them is not symmetric:
