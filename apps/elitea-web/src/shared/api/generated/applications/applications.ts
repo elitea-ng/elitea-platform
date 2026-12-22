@@ -213,6 +213,12 @@ import type {
   MandateRefusal,
   MarkAgentProposalCreated200,
   MarkAgentProposalCreatedBody,
+  MonitoringAgent,
+  MonitoringAgentRequest,
+  MonitoringConsentRequest,
+  MonitoringConsentResult,
+  MonitoringOverview,
+  MonitoringRefusal,
   N400Response,
   N401Response,
   N403Response,
@@ -41682,6 +41688,1016 @@ export function useGetProjectStatistics<
   queryKey: DataTag<QueryKey, TData, TError>;
 } {
   const queryOptions = getGetProjectStatisticsQueryOptions(projectId, options);
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export type getAgentMonitoringResponse200 = {
+  data: MonitoringOverview;
+  status: 200;
+};
+
+export type getAgentMonitoringResponse400 = {
+  data: ErrorResponse;
+  status: 400;
+};
+
+export type getAgentMonitoringResponse401 = {
+  data: N401Response;
+  status: 401;
+};
+
+export type getAgentMonitoringResponse403 = {
+  data: N403Response;
+  status: 403;
+};
+
+export type getAgentMonitoringResponseSuccess =
+  getAgentMonitoringResponse200 & {
+    headers: Headers;
+  };
+export type getAgentMonitoringResponseError = (
+  | getAgentMonitoringResponse400
+  | getAgentMonitoringResponse401
+  | getAgentMonitoringResponse403
+) & {
+  headers: Headers;
+};
+
+export type getAgentMonitoringResponse =
+  getAgentMonitoringResponseSuccess | getAgentMonitoringResponseError;
+
+export const getGetAgentMonitoringUrl = (projectId: string) => {
+  return `/projects/${projectId}/agent_monitoring`;
+};
+
+/**
+ * The Monitoring tab of a project (ADR-0040 Amendment 1): the watched agents with status, score, trend, reason, mode and last run, the project's consent to score agents from chat history, and the caps in force. The answer holds figures, codes and the names of the project's own agents; it has no field that can carry the text of a chat. Requires `models.applications.evaluation.monitoring.read` (project admin and editor). `can_manage` and `can_consent` say what the caller may change. A consent or platform setting that cannot be read is shown as not active.
+ * @summary Read the project's agent monitoring
+ */
+export const getAgentMonitoring = async (
+  projectId: string,
+  options?: Parameters<typeof eliteaFetch>[1],
+): Promise<getAgentMonitoringResponse> => {
+  return eliteaFetch<getAgentMonitoringResponse>(
+    getGetAgentMonitoringUrl(projectId),
+    {
+      ...options,
+      method: "GET",
+    },
+  );
+};
+
+export const getGetAgentMonitoringQueryKey = (projectId: string) => {
+  return [`/projects/${projectId}/agent_monitoring`] as const;
+};
+
+export const getGetAgentMonitoringQueryOptions = <
+  TData = Awaited<ReturnType<typeof getAgentMonitoring>>,
+  TError = ErrorResponse | N401Response | N403Response,
+>(
+  projectId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getAgentMonitoring>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ?? getGetAgentMonitoringQueryKey(projectId);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof getAgentMonitoring>>
+  > = ({ signal }) =>
+    getAgentMonitoring(projectId, { signal, ...requestOptions });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: projectId !== null && projectId !== undefined,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof getAgentMonitoring>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type GetAgentMonitoringQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getAgentMonitoring>>
+>;
+export type GetAgentMonitoringQueryError =
+  ErrorResponse | N401Response | N403Response;
+
+export function useGetAgentMonitoring<
+  TData = Awaited<ReturnType<typeof getAgentMonitoring>>,
+  TError = ErrorResponse | N401Response | N403Response,
+>(
+  projectId: string,
+  options: {
+    query: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getAgentMonitoring>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getAgentMonitoring>>,
+          TError,
+          Awaited<ReturnType<typeof getAgentMonitoring>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useGetAgentMonitoring<
+  TData = Awaited<ReturnType<typeof getAgentMonitoring>>,
+  TError = ErrorResponse | N401Response | N403Response,
+>(
+  projectId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getAgentMonitoring>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getAgentMonitoring>>,
+          TError,
+          Awaited<ReturnType<typeof getAgentMonitoring>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useGetAgentMonitoring<
+  TData = Awaited<ReturnType<typeof getAgentMonitoring>>,
+  TError = ErrorResponse | N401Response | N403Response,
+>(
+  projectId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getAgentMonitoring>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+/**
+ * @summary Read the project's agent monitoring
+ */
+
+export function useGetAgentMonitoring<
+  TData = Awaited<ReturnType<typeof getAgentMonitoring>>,
+  TError = ErrorResponse | N401Response | N403Response,
+>(
+  projectId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getAgentMonitoring>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+} {
+  const queryOptions = getGetAgentMonitoringQueryOptions(projectId, options);
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export type putMonitoredAgentResponse200 = {
+  data: MonitoringAgent;
+  status: 200;
+};
+
+export type putMonitoredAgentResponse201 = {
+  data: MonitoringAgent;
+  status: 201;
+};
+
+export type putMonitoredAgentResponse400 = {
+  data: ErrorResponse;
+  status: 400;
+};
+
+export type putMonitoredAgentResponse401 = {
+  data: N401Response;
+  status: 401;
+};
+
+export type putMonitoredAgentResponse403 = {
+  data: N403Response;
+  status: 403;
+};
+
+export type putMonitoredAgentResponse404 = {
+  data: MonitoringRefusal;
+  status: 404;
+};
+
+export type putMonitoredAgentResponse409 = {
+  data: MonitoringRefusal;
+  status: 409;
+};
+
+export type putMonitoredAgentResponseSuccess = (
+  putMonitoredAgentResponse200 | putMonitoredAgentResponse201
+) & {
+  headers: Headers;
+};
+export type putMonitoredAgentResponseError = (
+  | putMonitoredAgentResponse400
+  | putMonitoredAgentResponse401
+  | putMonitoredAgentResponse403
+  | putMonitoredAgentResponse404
+  | putMonitoredAgentResponse409
+) & {
+  headers: Headers;
+};
+
+export type putMonitoredAgentResponse =
+  putMonitoredAgentResponseSuccess | putMonitoredAgentResponseError;
+
+export const getPutMonitoredAgentUrl = (
+  projectId: string,
+  applicationId: number,
+) => {
+  return `/projects/${projectId}/agent_monitoring/agents/${applicationId}`;
+};
+
+/**
+ * Adds the agent to the project's watch list in the given mode, or changes the mode of an agent already on it. The cap is checked in the same transaction that adds the agent, under a project lock: with the cap reached the add answers 409 `monitoring.cap_reached`, also for two adds at the same time. Changing the mode of a watched agent is not an add. Requires `models.applications.evaluation.monitoring.manage` (project admin only).
+ * @summary Watch an agent, or change the mode of a watched agent
+ */
+export const putMonitoredAgent = async (
+  projectId: string,
+  applicationId: number,
+  monitoringAgentRequest: MonitoringAgentRequest,
+  options?: Parameters<typeof eliteaFetch>[1],
+): Promise<putMonitoredAgentResponse> => {
+  const getHeaders = (
+    h?: NonNullable<RequestInit["headers"]>,
+  ): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(
+          h as Iterable<Iterable<string>>,
+          (entry) => Array.from(entry) as [string, string],
+        ),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<
+      string | readonly string[] | undefined
+    >(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+  return eliteaFetch<putMonitoredAgentResponse>(
+    getPutMonitoredAgentUrl(projectId, applicationId),
+    {
+      ...options,
+      method: "PUT",
+      headers: {
+        "Content-Type": "application/json",
+        ...getHeaders(options?.headers),
+      },
+      body: JSON.stringify(monitoringAgentRequest),
+    },
+  );
+};
+
+export const getPutMonitoredAgentQueryKey = (
+  projectId: string,
+  applicationId: number,
+  monitoringAgentRequest?: MonitoringAgentRequest,
+) => {
+  return [
+    "PUT",
+    `/projects/${projectId}/agent_monitoring/agents/${applicationId}`,
+    monitoringAgentRequest,
+  ] as const;
+};
+
+export const getPutMonitoredAgentQueryOptions = <
+  TData = Awaited<ReturnType<typeof putMonitoredAgent>>,
+  TError = ErrorResponse | N401Response | N403Response | MonitoringRefusal,
+>(
+  projectId: string,
+  applicationId: number,
+  monitoringAgentRequest: MonitoringAgentRequest,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof putMonitoredAgent>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ??
+    getPutMonitoredAgentQueryKey(
+      projectId,
+      applicationId,
+      monitoringAgentRequest,
+    );
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof putMonitoredAgent>>
+  > = ({ signal }) =>
+    putMonitoredAgent(projectId, applicationId, monitoringAgentRequest, {
+      signal,
+      ...requestOptions,
+    });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled:
+      projectId !== null &&
+      projectId !== undefined &&
+      applicationId !== null &&
+      applicationId !== undefined,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof putMonitoredAgent>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type PutMonitoredAgentQueryResult = NonNullable<
+  Awaited<ReturnType<typeof putMonitoredAgent>>
+>;
+export type PutMonitoredAgentQueryError =
+  ErrorResponse | N401Response | N403Response | MonitoringRefusal;
+
+export function usePutMonitoredAgent<
+  TData = Awaited<ReturnType<typeof putMonitoredAgent>>,
+  TError = ErrorResponse | N401Response | N403Response | MonitoringRefusal,
+>(
+  projectId: string,
+  applicationId: number,
+  monitoringAgentRequest: MonitoringAgentRequest,
+  options: {
+    query: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof putMonitoredAgent>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof putMonitoredAgent>>,
+          TError,
+          Awaited<ReturnType<typeof putMonitoredAgent>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function usePutMonitoredAgent<
+  TData = Awaited<ReturnType<typeof putMonitoredAgent>>,
+  TError = ErrorResponse | N401Response | N403Response | MonitoringRefusal,
+>(
+  projectId: string,
+  applicationId: number,
+  monitoringAgentRequest: MonitoringAgentRequest,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof putMonitoredAgent>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof putMonitoredAgent>>,
+          TError,
+          Awaited<ReturnType<typeof putMonitoredAgent>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function usePutMonitoredAgent<
+  TData = Awaited<ReturnType<typeof putMonitoredAgent>>,
+  TError = ErrorResponse | N401Response | N403Response | MonitoringRefusal,
+>(
+  projectId: string,
+  applicationId: number,
+  monitoringAgentRequest: MonitoringAgentRequest,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof putMonitoredAgent>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+/**
+ * @summary Watch an agent, or change the mode of a watched agent
+ */
+
+export function usePutMonitoredAgent<
+  TData = Awaited<ReturnType<typeof putMonitoredAgent>>,
+  TError = ErrorResponse | N401Response | N403Response | MonitoringRefusal,
+>(
+  projectId: string,
+  applicationId: number,
+  monitoringAgentRequest: MonitoringAgentRequest,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof putMonitoredAgent>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+} {
+  const queryOptions = getPutMonitoredAgentQueryOptions(
+    projectId,
+    applicationId,
+    monitoringAgentRequest,
+    options,
+  );
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export type deleteMonitoredAgentResponse204 = {
+  data: void;
+  status: 204;
+};
+
+export type deleteMonitoredAgentResponse400 = {
+  data: ErrorResponse;
+  status: 400;
+};
+
+export type deleteMonitoredAgentResponse401 = {
+  data: N401Response;
+  status: 401;
+};
+
+export type deleteMonitoredAgentResponse403 = {
+  data: N403Response;
+  status: 403;
+};
+
+export type deleteMonitoredAgentResponse404 = {
+  data: MonitoringRefusal;
+  status: 404;
+};
+
+export type deleteMonitoredAgentResponseSuccess =
+  deleteMonitoredAgentResponse204 & {
+    headers: Headers;
+  };
+export type deleteMonitoredAgentResponseError = (
+  | deleteMonitoredAgentResponse400
+  | deleteMonitoredAgentResponse401
+  | deleteMonitoredAgentResponse403
+  | deleteMonitoredAgentResponse404
+) & {
+  headers: Headers;
+};
+
+export type deleteMonitoredAgentResponse =
+  deleteMonitoredAgentResponseSuccess | deleteMonitoredAgentResponseError;
+
+export const getDeleteMonitoredAgentUrl = (
+  projectId: string,
+  applicationId: number,
+) => {
+  return `/projects/${projectId}/agent_monitoring/agents/${applicationId}`;
+};
+
+/**
+ * Takes the agent off the watch list. Its past runs and scores stay. Requires `models.applications.evaluation.monitoring.manage`.
+ * @summary Stop watching an agent
+ */
+export const deleteMonitoredAgent = async (
+  projectId: string,
+  applicationId: number,
+  options?: Parameters<typeof eliteaFetch>[1],
+): Promise<deleteMonitoredAgentResponse> => {
+  return eliteaFetch<deleteMonitoredAgentResponse>(
+    getDeleteMonitoredAgentUrl(projectId, applicationId),
+    {
+      ...options,
+      method: "DELETE",
+    },
+  );
+};
+
+export const getDeleteMonitoredAgentQueryKey = (
+  projectId: string,
+  applicationId: number,
+) => {
+  return [
+    "DELETE",
+    `/projects/${projectId}/agent_monitoring/agents/${applicationId}`,
+  ] as const;
+};
+
+export const getDeleteMonitoredAgentQueryOptions = <
+  TData = Awaited<ReturnType<typeof deleteMonitoredAgent>>,
+  TError = ErrorResponse | N401Response | N403Response | MonitoringRefusal,
+>(
+  projectId: string,
+  applicationId: number,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof deleteMonitoredAgent>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ??
+    getDeleteMonitoredAgentQueryKey(projectId, applicationId);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof deleteMonitoredAgent>>
+  > = ({ signal }) =>
+    deleteMonitoredAgent(projectId, applicationId, {
+      signal,
+      ...requestOptions,
+    });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled:
+      projectId !== null &&
+      projectId !== undefined &&
+      applicationId !== null &&
+      applicationId !== undefined,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof deleteMonitoredAgent>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type DeleteMonitoredAgentQueryResult = NonNullable<
+  Awaited<ReturnType<typeof deleteMonitoredAgent>>
+>;
+export type DeleteMonitoredAgentQueryError =
+  ErrorResponse | N401Response | N403Response | MonitoringRefusal;
+
+export function useDeleteMonitoredAgent<
+  TData = Awaited<ReturnType<typeof deleteMonitoredAgent>>,
+  TError = ErrorResponse | N401Response | N403Response | MonitoringRefusal,
+>(
+  projectId: string,
+  applicationId: number,
+  options: {
+    query: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof deleteMonitoredAgent>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof deleteMonitoredAgent>>,
+          TError,
+          Awaited<ReturnType<typeof deleteMonitoredAgent>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useDeleteMonitoredAgent<
+  TData = Awaited<ReturnType<typeof deleteMonitoredAgent>>,
+  TError = ErrorResponse | N401Response | N403Response | MonitoringRefusal,
+>(
+  projectId: string,
+  applicationId: number,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof deleteMonitoredAgent>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof deleteMonitoredAgent>>,
+          TError,
+          Awaited<ReturnType<typeof deleteMonitoredAgent>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useDeleteMonitoredAgent<
+  TData = Awaited<ReturnType<typeof deleteMonitoredAgent>>,
+  TError = ErrorResponse | N401Response | N403Response | MonitoringRefusal,
+>(
+  projectId: string,
+  applicationId: number,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof deleteMonitoredAgent>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+/**
+ * @summary Stop watching an agent
+ */
+
+export function useDeleteMonitoredAgent<
+  TData = Awaited<ReturnType<typeof deleteMonitoredAgent>>,
+  TError = ErrorResponse | N401Response | N403Response | MonitoringRefusal,
+>(
+  projectId: string,
+  applicationId: number,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof deleteMonitoredAgent>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+} {
+  const queryOptions = getDeleteMonitoredAgentQueryOptions(
+    projectId,
+    applicationId,
+    options,
+  );
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export type putMonitoringConsentResponse200 = {
+  data: MonitoringConsentResult;
+  status: 200;
+};
+
+export type putMonitoringConsentResponse400 = {
+  data: ErrorResponse;
+  status: 400;
+};
+
+export type putMonitoringConsentResponse401 = {
+  data: N401Response;
+  status: 401;
+};
+
+export type putMonitoringConsentResponse403 = {
+  data: ErrorResponse;
+  status: 403;
+};
+
+export type putMonitoringConsentResponse409 = {
+  data: MonitoringRefusal;
+  status: 409;
+};
+
+export type putMonitoringConsentResponseSuccess =
+  putMonitoringConsentResponse200 & {
+    headers: Headers;
+  };
+export type putMonitoringConsentResponseError = (
+  | putMonitoringConsentResponse400
+  | putMonitoringConsentResponse401
+  | putMonitoringConsentResponse403
+  | putMonitoringConsentResponse409
+) & {
+  headers: Headers;
+};
+
+export type putMonitoringConsentResponse =
+  putMonitoringConsentResponseSuccess | putMonitoringConsentResponseError;
+
+export const getPutMonitoringConsentUrl = (projectId: string) => {
+  return `/projects/${projectId}/agent_monitoring/consent`;
+};
+
+/**
+ * Appends one consent decision (the record is append-only; asking for the state the project is already in changes nothing). Granting needs the platform setting `agent_monitoring.chat_history_enabled` to be on, else 409 `monitoring.disabled_by_platform`; withdrawing is always allowed and stops every read of a chat turn at the next read. Each decision is one security audit event; the optional note is stored with the decision and never put in the event. Only a signed-in browser session may call it: an API token or an MCP client is refused with 403 `monitoring.session_required`. Requires `models.applications.evaluation.monitoring.consent` (project admin only).
+ * @summary Grant or withdraw the project's consent to score agents from chat history
+ */
+export const putMonitoringConsent = async (
+  projectId: string,
+  monitoringConsentRequest: MonitoringConsentRequest,
+  options?: Parameters<typeof eliteaFetch>[1],
+): Promise<putMonitoringConsentResponse> => {
+  const getHeaders = (
+    h?: NonNullable<RequestInit["headers"]>,
+  ): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(
+          h as Iterable<Iterable<string>>,
+          (entry) => Array.from(entry) as [string, string],
+        ),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<
+      string | readonly string[] | undefined
+    >(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+  return eliteaFetch<putMonitoringConsentResponse>(
+    getPutMonitoringConsentUrl(projectId),
+    {
+      ...options,
+      method: "PUT",
+      headers: {
+        "Content-Type": "application/json",
+        ...getHeaders(options?.headers),
+      },
+      body: JSON.stringify(monitoringConsentRequest),
+    },
+  );
+};
+
+export const getPutMonitoringConsentQueryKey = (
+  projectId: string,
+  monitoringConsentRequest?: MonitoringConsentRequest,
+) => {
+  return [
+    "PUT",
+    `/projects/${projectId}/agent_monitoring/consent`,
+    monitoringConsentRequest,
+  ] as const;
+};
+
+export const getPutMonitoringConsentQueryOptions = <
+  TData = Awaited<ReturnType<typeof putMonitoringConsent>>,
+  TError = ErrorResponse | N401Response | MonitoringRefusal,
+>(
+  projectId: string,
+  monitoringConsentRequest: MonitoringConsentRequest,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof putMonitoringConsent>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ??
+    getPutMonitoringConsentQueryKey(projectId, monitoringConsentRequest);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof putMonitoringConsent>>
+  > = ({ signal }) =>
+    putMonitoringConsent(projectId, monitoringConsentRequest, {
+      signal,
+      ...requestOptions,
+    });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: projectId !== null && projectId !== undefined,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof putMonitoringConsent>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type PutMonitoringConsentQueryResult = NonNullable<
+  Awaited<ReturnType<typeof putMonitoringConsent>>
+>;
+export type PutMonitoringConsentQueryError =
+  ErrorResponse | N401Response | MonitoringRefusal;
+
+export function usePutMonitoringConsent<
+  TData = Awaited<ReturnType<typeof putMonitoringConsent>>,
+  TError = ErrorResponse | N401Response | MonitoringRefusal,
+>(
+  projectId: string,
+  monitoringConsentRequest: MonitoringConsentRequest,
+  options: {
+    query: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof putMonitoringConsent>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof putMonitoringConsent>>,
+          TError,
+          Awaited<ReturnType<typeof putMonitoringConsent>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function usePutMonitoringConsent<
+  TData = Awaited<ReturnType<typeof putMonitoringConsent>>,
+  TError = ErrorResponse | N401Response | MonitoringRefusal,
+>(
+  projectId: string,
+  monitoringConsentRequest: MonitoringConsentRequest,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof putMonitoringConsent>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof putMonitoringConsent>>,
+          TError,
+          Awaited<ReturnType<typeof putMonitoringConsent>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function usePutMonitoringConsent<
+  TData = Awaited<ReturnType<typeof putMonitoringConsent>>,
+  TError = ErrorResponse | N401Response | MonitoringRefusal,
+>(
+  projectId: string,
+  monitoringConsentRequest: MonitoringConsentRequest,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof putMonitoringConsent>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+/**
+ * @summary Grant or withdraw the project's consent to score agents from chat history
+ */
+
+export function usePutMonitoringConsent<
+  TData = Awaited<ReturnType<typeof putMonitoringConsent>>,
+  TError = ErrorResponse | N401Response | MonitoringRefusal,
+>(
+  projectId: string,
+  monitoringConsentRequest: MonitoringConsentRequest,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof putMonitoringConsent>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+} {
+  const queryOptions = getPutMonitoringConsentQueryOptions(
+    projectId,
+    monitoringConsentRequest,
+    options,
+  );
 
   const query = useQuery(queryOptions, queryClient) as UseQueryResult<
     TData,

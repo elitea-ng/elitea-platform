@@ -124,6 +124,9 @@ import type {
   ListAgentScorecards200,
   ListAgentWorkforceProposals200,
   MarkAgentProposalCreated200,
+  MonitoringAgent,
+  MonitoringConsentResult,
+  MonitoringOverview,
   OkResponse,
   PermissionTrimmingRemoveResult,
   PermissionTrimmingReport,
@@ -17150,6 +17153,86 @@ export const getGetProjectStatisticsResponseMock = (
   ...overrideResponse,
 });
 
+export const getGetAgentMonitoringResponseMock = (): MonitoringOverview => ({
+  platform_enabled: true,
+  consent: {
+    state: "granted",
+    active: true,
+    decided_at: "2026-12-22T09:00:00Z",
+  },
+  caps: {
+    lookback_days: 30,
+    max_turns_per_agent: 50,
+    max_turns_per_conversation: 3,
+    max_user_share_percent: 25,
+    min_turns: 3,
+    max_judged_turns_per_project_per_day: 500,
+    max_watched_agents: 25,
+    reevaluate_days: 1,
+  },
+  watched_limit: 25,
+  can_manage: true,
+  can_consent: true,
+  agents: [],
+});
+
+export const getPutMonitoredAgentResponseMock = (): MonitoringAgent =>
+  faker.helpers.arrayElement([
+    {
+      application_id: 5,
+      name: "Capital cities",
+      mode: "history",
+      status: "passed",
+      score: 82.5,
+      trend: [
+        {
+          run_id: 9,
+          mode: "history",
+          score: 82.5,
+          finished_at: "2026-12-22T09:00:00Z",
+        },
+      ],
+      last_run_id: 9,
+      last_run_status: "finished",
+      last_run_mode: "history",
+      last_run_at: "2026-12-22T09:00:00Z",
+      judged_turns: 12,
+      updated_at: "2026-12-20T09:00:00Z",
+    },
+    {
+      application_id: 5,
+      name: "Capital cities",
+      mode: "history",
+      status: "passed",
+      score: 82.5,
+      trend: [
+        {
+          run_id: 9,
+          mode: "history",
+          score: 82.5,
+          finished_at: "2026-12-22T09:00:00Z",
+        },
+      ],
+      last_run_id: 9,
+      last_run_status: "finished",
+      last_run_mode: "history",
+      last_run_at: "2026-12-22T09:00:00Z",
+      judged_turns: 12,
+      updated_at: "2026-12-20T09:00:00Z",
+    },
+  ]);
+
+export const getPutMonitoringConsentResponseMock =
+  (): MonitoringConsentResult => ({
+    platform_enabled: true,
+    consent: {
+      state: "revoked",
+      active: false,
+      inactive_reason: "consent_missing",
+      decided_at: "2026-12-22T10:00:00Z",
+    },
+  });
+
 export const getGetProjectContextResponseMock = (
   overrideResponse: Partial<Extract<ProjectContext, object>> = {},
 ): ProjectContext => ({
@@ -21406,6 +21489,106 @@ export const getGetProjectStatisticsMockHandler = (
   );
 };
 
+export const getGetAgentMonitoringMockHandler = (
+  overrideResponse?:
+    | MonitoringOverview
+    | ((
+        info: Parameters<Parameters<typeof http.get>[1]>[0],
+      ) => Promise<MonitoringOverview> | MonitoringOverview),
+  options?: RequestHandlerOptions,
+) => {
+  return http.get(
+    "*/projects/:projectId/agent_monitoring",
+    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+      await delay(0);
+
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === "function"
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getGetAgentMonitoringResponseMock(),
+        { status: 200 },
+      );
+    },
+    options,
+  );
+};
+
+export const getPutMonitoredAgentMockHandler = (
+  overrideResponse?:
+    | MonitoringAgent
+    | ((
+        info: Parameters<Parameters<typeof http.put>[1]>[0],
+      ) => Promise<MonitoringAgent> | MonitoringAgent),
+  options?: RequestHandlerOptions,
+) => {
+  return http.put(
+    "*/projects/:projectId/agent_monitoring/agents/:applicationId",
+    async (info: Parameters<Parameters<typeof http.put>[1]>[0]) => {
+      await delay(0);
+
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === "function"
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getPutMonitoredAgentResponseMock(),
+        { status: 200 },
+      );
+    },
+    options,
+  );
+};
+
+export const getDeleteMonitoredAgentMockHandler = (
+  overrideResponse?:
+    | void
+    | ((
+        info: Parameters<Parameters<typeof http.delete>[1]>[0],
+      ) => Promise<void> | void),
+  options?: RequestHandlerOptions,
+) => {
+  return http.delete(
+    "*/projects/:projectId/agent_monitoring/agents/:applicationId",
+    async (info: Parameters<Parameters<typeof http.delete>[1]>[0]) => {
+      await delay(0);
+      if (typeof overrideResponse === "function") {
+        await overrideResponse(info);
+      }
+
+      return new HttpResponse(null, { status: 204 });
+    },
+    options,
+  );
+};
+
+export const getPutMonitoringConsentMockHandler = (
+  overrideResponse?:
+    | MonitoringConsentResult
+    | ((
+        info: Parameters<Parameters<typeof http.put>[1]>[0],
+      ) => Promise<MonitoringConsentResult> | MonitoringConsentResult),
+  options?: RequestHandlerOptions,
+) => {
+  return http.put(
+    "*/projects/:projectId/agent_monitoring/consent",
+    async (info: Parameters<Parameters<typeof http.put>[1]>[0]) => {
+      await delay(0);
+
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === "function"
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getPutMonitoringConsentResponseMock(),
+        { status: 200 },
+      );
+    },
+    options,
+  );
+};
+
 export const getGetProjectContextMockHandler = (
   overrideResponse?:
     | ProjectContext
@@ -22029,6 +22212,10 @@ export const getApplicationsMock = () => [
   getGetProjectQuotaMockHandler(),
   getSetProjectQuotaMockHandler(),
   getGetProjectStatisticsMockHandler(),
+  getGetAgentMonitoringMockHandler(),
+  getPutMonitoredAgentMockHandler(),
+  getDeleteMonitoredAgentMockHandler(),
+  getPutMonitoringConsentMockHandler(),
   getGetProjectContextMockHandler(),
   getUpdateProjectContextMockHandler(),
   getDeleteProjectContextMockHandler(),

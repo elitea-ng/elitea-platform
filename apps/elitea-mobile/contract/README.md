@@ -179,6 +179,12 @@ does not animate WebP: Android builds with `expo.webp.animated=false`, iOS anima
 video state its poster, each with the default motion. An SVG is not drawn (the still, then the old icon).
 Reduced motion shows the still only and downloads nothing else.
 
+## Client contract 1.149
+
+| Area | What |
+|---|---|
+| Project monitoring of agents (issue 4129, ADR-0040 Amendment 1) | The app does not change and has no monitoring screen. The spec gains four operations under `/projects/{project_id}/agent_monitoring` (the Monitoring tab, watch an agent, stop watching it, and the project's consent) and their schemas. None of them is in the client subset, so the generated file changes only in the contract version it records. |
+
 ## Client contract 1.148
 
 | Area | What |
