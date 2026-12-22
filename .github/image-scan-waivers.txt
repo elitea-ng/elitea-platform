@@ -14,6 +14,9 @@
 #   - the severity is HIGH, not CRITICAL;
 #   - the report names no fixed version.
 #
+# A line covers EVERY image that ships the package, so the reason must hold for
+# the whole platform, not for one image.
+#
 # A line needs the repository owner's approval. Write above it: the issue that
 # ends it, why no version bump can clear it, and why it does not reach us.
 #
