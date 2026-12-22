@@ -10212,5 +10212,6 @@
   "features.agentEvaluation.trajectory.subAgentUnnamed": "Sub-agent",
   "features.agentEvaluation.estimate.costNotBilled": "Estimated cost: Unknown. The billed cost of run {{run}} is unknown.",
   "features.agentEvaluation.estimate.costSettling": "Estimated cost: Unknown until the billed cost of run {{run}} is settled.",
-  "features.agentEvaluation.suites.storeToolOutputsHelp": "Keeps what each tool was asked and what it returned. Secrets and personal data in the inputs are masked before they are stored."
+  "features.agentEvaluation.suites.storeToolOutputsHelp": "Keeps what each tool was asked and what it returned. Secrets and personal data in the inputs are masked before they are stored.",
+  "pages.admin.llmLogs.clientSession": "Client session: {{label}}"
 }

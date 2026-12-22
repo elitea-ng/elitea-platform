@@ -1,10 +1,18 @@
 package agentexecution
 
+import (
+	"strconv"
+	"strings"
+	"unicode"
+)
+
 // start_refusal.go holds the refusals of an agent turn that a person is told
 // about. The reasons an unsupported start carries internally are free-form
 // (stage names, join descriptions) and go to the log only. A refusal reaches
 // the 422 body only when it was raised with one of the typed codes below, and
 // the sentence shown is the fixed one registered here, never the error text.
+// One value may follow it: the names of the conversation's own toolkits that
+// stop the turn (#4081), which each participant already sees in that chat.
 
 // StartRefusal is a typed reason code for a refusal shown to the sender.
 type StartRefusal string
@@ -46,7 +54,8 @@ const (
 )
 
 // startRefusalSentences maps each code to the fixed sentence the sender reads.
-// No id, name or other value from the request or conversation may appear here.
+// No id, name or other value from the request or conversation may appear here;
+// UnsupportedStartRefusedForToolkits adds the toolkit names on its own.
 var startRefusalSentences = map[StartRefusal]string{
 	RefusalConversationMissing:     "this conversation does not exist in this project",
 	RefusalCallerNotParticipant:    "you are not a participant of this conversation",
@@ -80,6 +89,39 @@ var startRefusalSentences = map[StartRefusal]string{
 // reason of. An unregistered code carries no sentence and is not shown.
 func UnsupportedStartRefused(code StartRefusal) error {
 	return &unsupportedCurrentAgentStart{reason: string(code), code: code}
+}
+
+const (
+	maxRefusalNames     = 3
+	maxRefusalNameRunes = 64
+)
+
+// UnsupportedStartRefusedForToolkits is the RefusalToolkitInvalid refusal that
+// names the toolkits and says what to do (#4081): without a name, a person
+// with several toolkits in the chat cannot tell which one to remove.
+func UnsupportedStartRefusedForToolkits(names []string) error {
+	quoted := make([]string, 0, maxRefusalNames)
+	for _, name := range names {
+		if name = refusalName(name); name != "" && len(quoted) < maxRefusalNames {
+			quoted = append(quoted, strconv.Quote(name))
+		}
+	}
+	refusal := &unsupportedCurrentAgentStart{reason: string(RefusalToolkitInvalid), code: RefusalToolkitInvalid}
+	if len(quoted) > 0 {
+		refusal.detail = " (" + strings.Join(quoted, ", ") + "); remove it from the conversation, then send the message again"
+	}
+	return refusal
+}
+
+// refusalName is a stored name on one line and of a bounded length.
+func refusalName(name string) string {
+	name = strings.Join(strings.FieldsFunc(name, func(r rune) bool {
+		return unicode.IsSpace(r) || !unicode.IsPrint(r)
+	}), " ")
+	if runes := []rune(name); len(runes) > maxRefusalNameRunes {
+		return string(runes[:maxRefusalNameRunes]) + "..."
+	}
+	return name
 }
 
 // StartRefusalSentence is the fixed sentence of a code ("" when unregistered).

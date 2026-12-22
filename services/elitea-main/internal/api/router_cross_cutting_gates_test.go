@@ -412,6 +412,39 @@ func TestEveryAPIRouteIsSubjectToTheClientVersionGate(t *testing.T) {
 	}
 }
 
+// TestTheMCPServerIsSubjectToTheClientVersionGate: the project MCP server is
+// mounted outside /api/v2, so the walk above does not reach it, and it served
+// an outdated native client (#4299). A personal access token that states the
+// same version is not judged, as on every other route.
+func TestTheMCPServerIsSubjectToTheClientVersionGate(t *testing.T) {
+	router := NewRouter(gatesRouterConfig(t))
+	for _, path := range []string{"/app/1/mcp", "/app/1/mcp/chat"} {
+		for _, method := range []string{http.MethodGet, http.MethodPost} {
+			call := func(bearer, version string) int {
+				request := httptest.NewRequest(method, path, strings.NewReader("{}"))
+				request.Header.Set("Content-Type", "application/json")
+				request.Header.Set("Authorization", "Bearer "+bearer)
+				if version != "" {
+					request.Header.Set(apimw.ClientVersionHeader, version)
+				}
+				response := httptest.NewRecorder()
+				router.ServeHTTP(response, request)
+				return response.Code
+			}
+			if code := call("native-gates", "0.0.1"); code != http.StatusUpgradeRequired {
+				t.Errorf("%s %s answered an outdated native client %d, want 426", method, path, code)
+			}
+			for _, passed := range []struct{ bearer, version string }{
+				{"native-gates", "1.0.0"}, {"native-gates", ""}, {"pat-gates", "0.0.1"},
+			} {
+				if code := call(passed.bearer, passed.version); code == http.StatusUpgradeRequired {
+					t.Errorf("%s %s answered %s with version %q 426", method, path, passed.bearer, passed.version)
+				}
+			}
+		}
+	}
+}
+
 // TestEveryAuditedMutatingAPIRouteIsAudited: the group's last cross-cutting
 // gate is apimw.Audit, below Auth and the two principal gates. A write to an
 // audited surface (apimw.AuditedSurfaces — admin, credentials, configurations,

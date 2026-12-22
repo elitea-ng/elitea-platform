@@ -45,6 +45,17 @@ describe('useIntegerConstraintsValidation', () => {
     expect(setToolErrors).not.toHaveBeenCalled();
   });
 
+  it('accepts an optional setting that is not stored, and still wants a required one (issue 4236)', () => {
+    const properties = { limit: { type: 'integer', minimum: 0 } };
+    const optional = vi.fn();
+    renderHook(() => useIntegerConstraintsValidation({ properties }, {}, optional));
+    renderHook(() => useIntegerConstraintsValidation({ properties }, { limit: null }, optional));
+    expect(optional).not.toHaveBeenCalled();
+    const required = vi.fn();
+    renderHook(() => useIntegerConstraintsValidation({ properties, required: ['limit'] }, {}, required));
+    expect(required).toHaveBeenCalled();
+  });
+
   it('does nothing when schema.properties is absent', () => {
     const setToolErrors = vi.fn();
     renderHook(() => useIntegerConstraintsValidation({}, {}, setToolErrors));

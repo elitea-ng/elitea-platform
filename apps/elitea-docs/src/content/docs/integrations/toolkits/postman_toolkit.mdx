@@ -69,6 +69,18 @@ The category of a tool decides when a run needs human approval to call it. See [
 
 </Accordion>
 
+## Paths in a collection
+
+The tools name a folder or a request by its path from the collection root, for example `API/Users/Get user`. Upper and lower case are the same.
+
+Postman lets folders and requests beside each other have the same name. **Get collection**, **Get folder** and **Search requests** then show each one with its ID, for example `Users (id: 1234-abcd)`. Use the name as it is shown in the path. If a path fits more than one item, the tool does not choose one: it answers with the paths you can use.
+
+When a folder or a request does not exist, the answer names the path or the ID that was not found.
+
+## Hidden values
+
+The answers show `<redacted>` in place of authentication, variable values, header values, query and path parameter values, request bodies, scripts, and the content of saved responses. This is the same for every form in which Postman stores a request. The names stay readable. A value that is empty is shown as it is. For example, after **Update collection auth** clears the authentication, the answer shows `null`.
+
 ## Common issues
 
 <Note>

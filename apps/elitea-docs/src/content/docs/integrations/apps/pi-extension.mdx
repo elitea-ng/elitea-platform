@@ -22,6 +22,10 @@ Register one native client with these values (the same place the desktop and mob
 
 The redirect URI has no port: the extension picks a free local port for each sign-in. The deployment needs client contract 1.2 or newer.
 
+The sign-in of a Pi user has the project permissions of that user, and no more. It cannot use the administration pages, also when the user is an administrator. When you or the user revoke the device, the server refuses its next request.
+
+To find the model calls of one Pi session, open **Models and spend › Logs**. A call that carries a session label shows it as **Client session**. See [Logs](/admin/llm-proxy#read-status-usage-logs-and-alerts). An extension version that does not send the label shows no line.
+
 ## Install and sign in
 
 <Steps>

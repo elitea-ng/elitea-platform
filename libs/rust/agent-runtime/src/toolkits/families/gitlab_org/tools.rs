@@ -299,10 +299,10 @@ impl GitLabOrgToolKind {
                 "Add a discussion at one displayed zero-based diff-row index from get_pr_changes. Supply the merge-request iid, exact old or new file path, nonnegative line_number index, and comment. This is a remote write."
             }
             Self::ListFiles => {
-                "List repository-relative blob paths under required path on branch, using the invocation's active branch if omitted; recursive defaults true. Reads at most 10 pages and 1000 entries."
+                "List repository-relative blob paths under required path on branch, using the invocation's active branch if omitted; recursive defaults true. Reads at most 10 pages and 1000 entries; a longer list is cut and says so."
             }
             Self::ListFolders => {
-                "List repository-relative folder paths under required path on branch, using the invocation's active branch if omitted; recursive defaults true. Reads at most 10 pages and 1000 entries."
+                "List repository-relative folder paths under required path on branch, using the invocation's active branch if omitted; recursive defaults true. Reads at most 10 pages and 1000 entries; a longer list is cut and says so."
             }
             Self::AppendFile => {
                 "Append non-empty UTF-8 content after a newline to one existing text file on branch and commit the complete result with an optimistic last-commit check. The resulting writable file is limited to 256 KiB; this is a remote write."

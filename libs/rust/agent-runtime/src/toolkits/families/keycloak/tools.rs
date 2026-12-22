@@ -10,7 +10,8 @@ use crate::toolkits::invocation::{MaterializedToolsetError, admit_materialized_t
 use crate::toolkits::policy::ToolAdmissionPolicy;
 
 use super::client::{
-    KeycloakApi, KeycloakClient, KeycloakClientError, parse_method, validate_relative_url,
+    KeycloakApi, KeycloakClient, KeycloakClientError, is_effect, parse_method,
+    validate_relative_url,
 };
 use super::config::{KeycloakConfigError, KeycloakToolkitConfig};
 
@@ -178,7 +179,7 @@ struct KeycloakTool {
 
 impl KeycloakTool {
     fn new(toolkit_name: &str, client: Arc<dyn KeycloakApi>) -> Self {
-        const ACTION: &str = "Call one Keycloak Admin REST endpoint in the configured realm. Use relative_url such as /users?first=0&max=20; tool arguments cannot change the configured authority, realm, or credentials. method accepts GET, POST, PUT, PATCH, DELETE, or another bounded HTTP token. params is a strict JSON object string sent as the body; put query parameters in relative_url. The response text is returned in a serialized result up to 512 KiB, including an empty string for no content. This operation can read confidential identity data or create, update, delete, and trigger actions, so it may independently require approval. It makes one token request and one Admin request with no automatic retry. After an unknown effect outcome, reconcile Keycloak state before retrying because a retry can repeat the effect.";
+        const ACTION: &str = "Call one Keycloak Admin REST endpoint in the configured realm. Use relative_url such as /users?first=0&max=20; tool arguments cannot change the configured authority, realm, or credentials. method accepts GET, POST, PUT, PATCH, DELETE, or another bounded HTTP token. params is a strict JSON string of an object, or of an array for a write, sent as the body; put query parameters in relative_url. The response text is returned in a serialized result up to 512 KiB, including an empty string for no content. This operation can read confidential identity data or create, update, delete, and trigger actions, so it may independently require approval. It makes one token request and one Admin request with no automatic retry. After an unknown effect outcome, reconcile Keycloak state before retrying because a retry can repeat the effect.";
         let prefix_bytes = "Toolkit: \n".len();
         let name_budget = MAX_DESCRIPTION_BYTES.saturating_sub(prefix_bytes + ACTION.len());
         let bounded_name = truncate_utf8(toolkit_name, name_budget);
@@ -221,9 +222,14 @@ impl Tool for KeycloakTool {
         reject_unknown_keys(arguments, &["method", "relative_url", "params"])?;
         let method = required_string(arguments, "method")?;
         let relative_url = required_string(arguments, "relative_url")?;
-        parse_method(method).map_err(KeycloakClientError::into_adk)?;
+        let parsed_method = parse_method(method).map_err(KeycloakClientError::into_adk)?;
         validate_relative_url(relative_url).map_err(KeycloakClientError::into_adk)?;
         let params = parse_params(arguments.get("params"))?;
+        // A write may send an array: the role mappings endpoints take one
+        // (#4247).
+        if !(params.is_object() || params.is_array() && is_effect(&parsed_method)) {
+            return Err(invalid_arguments());
+        }
         self.client
             .execute(method, relative_url, &params)
             .await
@@ -253,7 +259,7 @@ fn execute_schema() -> Value {
             "params": {
                 "anyOf": [{"type": "string", "maxLength": MAX_PARAMETER_STRING_BYTES}, {"type": "null"}],
                 "default": "",
-                "description": "Strict JSON-encoded object sent as the request body, for example {\"enabled\":true}; an empty string, null, or omission sends {}. Arrays, scalars, single-quoted pseudo-JSON, excessive nesting, and values above 65536 UTF-8 bytes are rejected. Put URL query parameters in relative_url."
+                "description": "Strict JSON-encoded object sent as the request body, for example {\"enabled\":true}, or an array for a write to an endpoint that takes one, such as role mappings; an empty string, null, or omission sends {}. Scalars, single-quoted pseudo-JSON, excessive nesting, and values above 65536 UTF-8 bytes are rejected. Put URL query parameters in relative_url."
             }
         },
         "required": ["method", "relative_url"],
@@ -261,23 +267,23 @@ fn execute_schema() -> Value {
     })
 }
 
-fn parse_params(value: Option<&Value>) -> adk_core::Result<Map<String, Value>> {
+fn parse_params(value: Option<&Value>) -> adk_core::Result<Value> {
     let Some(value) = value else {
-        return Ok(Map::new());
+        return Ok(json!({}));
     };
     if value.is_null() {
-        return Ok(Map::new());
+        return Ok(json!({}));
     }
     let value = value.as_str().ok_or_else(invalid_arguments)?;
     if value.len() > MAX_PARAMETER_STRING_BYTES {
         return Err(resource_exhausted());
     }
     if value.is_empty() {
-        return Ok(Map::new());
+        return Ok(json!({}));
     }
     let parsed: Value = serde_json::from_str(value).map_err(|_| invalid_arguments())?;
     validate_parameter_tree(&parsed)?;
-    parsed.as_object().cloned().ok_or_else(invalid_arguments)
+    Ok(parsed)
 }
 
 fn validate_parameter_tree(value: &Value) -> adk_core::Result<()> {
@@ -365,9 +371,7 @@ fn resource_exhausted() -> AdkError {
 }
 
 #[cfg(test)]
-pub(in crate::toolkits) fn test_parse_params(
-    value: Option<&Value>,
-) -> adk_core::Result<Map<String, Value>> {
+pub(in crate::toolkits) fn test_parse_params(value: Option<&Value>) -> adk_core::Result<Value> {
     parse_params(value)
 }
 

@@ -1025,8 +1025,9 @@ func writeUnsupported(writer http.ResponseWriter) {
 
 // writeUnsupportedBecause is the 422 with the reason the start was refused,
 // when one is known. The reasons are the fixed strings the start path wrote
-// (agentexecutionapp.UnsupportedReasons), never a dependency's error text or a
-// request value, so they are safe to show to the sender. Without one the
+// (agentexecutionapp.UnsupportedReasons), with at most the names of the
+// conversation's own toolkits, never a dependency's error text or a request
+// value, so they are safe to show to the sender. Without one the
 // message stays the generic sentence it always was.
 func writeUnsupportedBecause(writer http.ResponseWriter, reasons []string) {
 	message := "This agent turn requires the current execution path."

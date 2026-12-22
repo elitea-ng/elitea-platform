@@ -682,6 +682,71 @@ fn direct_request_redaction_is_context_aware_and_url_safe() {
     assert!(rendered.contains("token=<redacted>"));
 }
 
+/// Every form in which Postman answers with a request follows one rule: the
+/// names stay, the values are hidden, and an empty value stays empty.
+#[test]
+fn postman_reads_redact_every_request_form_in_the_same_way() {
+    let projected = test_redact_request(json!({
+        "meta": {"model": "request", "action": "find"},
+        "data": {
+            "id": "request-1",
+            "name": "Get user",
+            "method": "POST",
+            "url": "https://service.example.test/users?view=hidden-1",
+            "headers": "X-Key: hidden-2\n",
+            "headerData": [{"key": "X-Key", "value": "hidden-3", "description": "A key", "enabled": true}],
+            "queryParams": [{"key": "view", "value": "hidden-4"}, {"key": "page", "value": ""}],
+            "pathVariables": {"user": "hidden-5"},
+            "pathVariableData": [{"key": "user", "value": "hidden-6"}],
+            "currentHelper": "hidden-7",
+            "helperAttributes": {"token": "hidden-8"},
+            "auth": {"type": "bearer", "bearer": [{"key": "token", "value": "hidden-9"}]},
+            "dataMode": "raw",
+            "data": [{"key": "password", "value": "hidden-10"}],
+            "rawModeData": "hidden-11",
+            "graphqlModeData": {"query": "hidden-12"},
+            "variables": [{"key": "a", "value": "hidden-13", "currentValue": "hidden-14"}],
+            "values": [{"key": "b", "value": "hidden-15", "type": "secret"}],
+            "events": [{"listen": "test", "script": {"exec": ["hidden-16"]}}],
+            "preRequestScript": null,
+            "responses": [{
+                "name": "Found",
+                "text": "hidden-17",
+                "headers": [{"key": "Set-Cookie", "value": "hidden-18"}],
+                "cookies": [{"name": "session", "value": "hidden-19"}],
+                "requestObject": "{\"rawModeData\":\"hidden-20\"}"
+            }],
+            "response": [{
+                "name": "Example",
+                "code": 200,
+                "originalRequest": {
+                    "header": "X-Key: hidden-21",
+                    "url": {"host": ["service"], "query": [{"key": "q", "value": "hidden-22"}]},
+                    "body": {"mode": "raw", "raw": "hidden-23"}
+                },
+                "cookie": [{"name": "session", "value": "hidden-24"}],
+                "body": "hidden-25"
+            }]
+        }
+    }));
+    let rendered = projected.to_string();
+    assert!(!rendered.contains("hidden"), "{rendered}");
+    let request = &projected["data"];
+    assert_eq!(request["name"], "Get user");
+    assert_eq!(request["method"], "POST");
+    assert_eq!(request["dataMode"], "raw");
+    assert_eq!(request["headers"], "<redacted>");
+    assert_eq!(
+        request["headerData"][0],
+        json!({"key": "X-Key", "value": "<redacted>", "description": "A key", "enabled": true})
+    );
+    assert_eq!(request["queryParams"][1]["value"], "");
+    assert_eq!(request["pathVariables"], json!({"user": "<redacted>"}));
+    assert_eq!(request["preRequestScript"], Value::Null);
+    assert_eq!(request["responses"][0]["cookies"][0]["name"], "session");
+    assert_eq!(request["response"][0]["code"], 200);
+}
+
 #[test]
 fn management_requests_use_encoded_components_fixed_authority_and_api_key() {
     let cases = [
@@ -1122,6 +1187,11 @@ async fn path_ambiguity_and_unexpected_effect_success_fail_without_replay() {
         .expect_err("ambiguous paths fail before effect dispatch");
     assert_eq!(error.code(), PostmanClientErrorCode::Conflict);
     assert_eq!(transport.calls().len(), 1);
+    // #4249: the refusal names the choices.
+    let shown = error.into_adk().message;
+    for choice in ["2 items", "'Same (id: one)'", "'same (id: two)'"] {
+        assert!(shown.contains(choice), "{shown}");
+    }
 
     let (client, transport) = client_with_transport([
         json_response(StatusCode::OK, collection_response()),
@@ -1137,6 +1207,303 @@ async fn path_ambiguity_and_unexpected_effect_success_fail_without_replay() {
     assert_eq!(error.code(), PostmanClientErrorCode::UnknownOutcome);
     assert!(!error.retryable());
     assert_eq!(transport.calls().len(), 2, "effect is never replayed");
+}
+
+/// #4248: Postman lets siblings share a name.
+fn twin_folders_response() -> Value {
+    let request = |id: &str, name: &str| json!({"id":id,"name":name,"request":{"method":"GET","url":"https://service.example.test/x"}});
+    let mut response = collection_response();
+    response["collection"]["item"] = json!([
+        {"id":"one","name":"Same","item":[request("r-1", "Get"), request("r-2", "Only here")]},
+        {"id":"two","name":"same","item":[request("r-3", "Get")]},
+        request("r-4", "a/b"),
+        {"id":"three","name":"a","item":[request("r-5", "b")]},
+        {"id":"four","name":"Target","item":[request("r-6", "New")]}
+    ]);
+    response
+}
+
+async fn twin_answer(operation: PostmanOperation) -> Value {
+    let (client, _) = client_with_transport([
+        json_response(StatusCode::OK, twin_folders_response()),
+        json_response(StatusCode::OK, json!({"data":{"id":"fetched"}})),
+    ]);
+    client
+        .execute(operation)
+        .await
+        .expect("a readable collection")
+}
+
+#[tokio::test]
+async fn a_collection_with_siblings_of_one_name_reads_and_each_is_addressable() {
+    let flat = twin_answer(PostmanOperation::GetCollection {
+        collection_id: None,
+    })
+    .await;
+    let items = flat["items"].as_object().expect("items");
+    let mut paths = items.keys().map(String::as_str).collect::<Vec<_>>();
+    paths.sort_unstable();
+    assert_eq!(
+        paths,
+        [
+            "Same (id: one)",
+            "Same (id: one)/Get",
+            "Same (id: one)/Only here",
+            "Target",
+            "Target/New",
+            "a",
+            "a/b",
+            "a/b (id: r-5)",
+            "same (id: two)",
+            "same (id: two)/Get",
+        ]
+    );
+    assert_eq!(items["same (id: two)/Get"]["id"], "r-3");
+    assert_eq!(
+        items["same (id: two)/Get"]["full_postman_path"],
+        "same (id: two)/Get"
+    );
+
+    let folder = twin_answer(PostmanOperation::GetFolder {
+        folder_path: "SAME (id: two)".to_owned(),
+    })
+    .await;
+    let items = folder["items"].as_object().expect("items");
+    assert_eq!(items.len(), 2);
+    assert_eq!(items["same (id: two)/Get"]["id"], "r-3");
+
+    let found = twin_answer(PostmanOperation::SearchRequests {
+        query: "get".to_owned(),
+        search_in: "name".to_owned(),
+        method: None,
+    })
+    .await;
+    assert_eq!(found["results_count"], 2);
+
+    let report = analyze(
+        &twin_folders_response(),
+        "collection",
+        "collection",
+        None,
+        false,
+    )
+    .expect("analysis");
+    assert_eq!(report["folders"][1]["path"], "same (id: two)");
+}
+
+#[tokio::test]
+async fn a_path_through_siblings_of_one_name_finds_the_only_match_or_names_the_choices() {
+    // Only one of the two folders holds this request.
+    let request = twin_answer(PostmanOperation::GetRequestByPath {
+        request_path: "Same/Only here".to_owned(),
+    })
+    .await;
+    assert_eq!(request["data"]["id"], "fetched");
+
+    for operation in [
+        PostmanOperation::GetRequestByPath {
+            request_path: "Same/Get".to_owned(),
+        },
+        PostmanOperation::GetRequestScript {
+            request_path: "Same/Get".to_owned(),
+            script_type: "test".to_owned(),
+        },
+    ] {
+        let answer = twin_answer(operation).await;
+        assert_eq!(answer["success"], false);
+        let message = answer["message"].as_str().expect("message");
+        assert!(
+            message.contains("'Same (id: one)/Get (id: r-1)'")
+                && message.contains("'same (id: two)/Get (id: r-3)'"),
+            "{message}"
+        );
+    }
+    // The path the message gives works.
+    let request = twin_answer(PostmanOperation::GetRequestByPath {
+        request_path: "same (id: two)/Get (id: r-3)".to_owned(),
+    })
+    .await;
+    assert_eq!(request["data"]["id"], "fetched");
+}
+
+#[tokio::test]
+async fn writes_reach_the_named_twin_only() {
+    let (client, transport) = client_with_transport([
+        json_response(StatusCode::OK, twin_folders_response()),
+        json_response(StatusCode::OK, json!({})),
+    ]);
+    client
+        .execute(PostmanOperation::MoveFolder {
+            source_path: "Same (id: one)".to_owned(),
+            target_path: Some("Target".to_owned()),
+        })
+        .await
+        .expect("move");
+    let body = transport.calls()[1].body.clone().expect("move body");
+    let items = &body["collection"]["item"];
+    assert_eq!(items[0]["id"], "two");
+    assert_eq!(items[3]["id"], "four");
+    assert_eq!(items[3]["item"][1]["id"], "one");
+
+    // A folder does not move below itself, however the path names it.
+    let (client, transport) =
+        client_with_transport([json_response(StatusCode::OK, twin_folders_response())]);
+    let error = client
+        .execute(PostmanOperation::MoveFolder {
+            source_path: "Target".to_owned(),
+            target_path: Some("target (id: four)".to_owned()),
+        })
+        .await
+        .expect_err("refused");
+    assert_eq!(error.code(), PostmanClientErrorCode::InvalidInput);
+    assert_eq!(transport.calls().len(), 1);
+
+    // A new request beside one of the same name is confirmed by its own ID.
+    let mut confirmed = twin_folders_response();
+    confirmed["collection"]["item"][4]["item"]
+        .as_array_mut()
+        .expect("target items")
+        .push(json!({"id":"created","name":"New","request":{"method":"GET"}}));
+    let (client, _) = client_with_transport([
+        json_response(StatusCode::OK, twin_folders_response()),
+        json_response(StatusCode::OK, json!({})),
+        json_response(StatusCode::OK, confirmed),
+    ]);
+    let created = client
+        .execute(PostmanOperation::CreateRequest {
+            folder_path: Some("Target".to_owned()),
+            name: "New".to_owned(),
+            method: "GET".to_owned(),
+            url: "https://service.example.test/new".to_owned(),
+            description: None,
+            headers: None,
+            body: None,
+            auth: None,
+            tests: None,
+            pre_request_script: None,
+        })
+        .await
+        .expect("created");
+    assert_eq!(created["id"], "created");
+}
+
+/// #4250: a value that is gone is shown as gone; one that is there is hidden.
+#[tokio::test]
+async fn an_auth_confirmation_hides_a_value_and_shows_an_empty_one() {
+    for (stored, shown) in [
+        (Value::Null, Value::Null),
+        (json!({}), json!({})),
+        (json!({"type":"noauth"}), json!("<redacted>")),
+        (
+            json!({"type":"bearer","bearer":[{"key":"token","value":"secret-token"}]}),
+            json!("<redacted>"),
+        ),
+    ] {
+        let mut confirmed = collection_response();
+        confirmed["collection"]["auth"] = stored;
+        let (client, _) = client_with_transport([
+            json_response(StatusCode::OK, collection_response()),
+            json_response(StatusCode::OK, json!({})),
+            json_response(StatusCode::OK, confirmed),
+        ]);
+        let answer = client
+            .execute(PostmanOperation::UpdateCollectionAuth { auth: None })
+            .await
+            .expect("confirmed");
+        assert_eq!(answer["auth"], shown);
+    }
+
+    let projected = test_redact_request(json!({
+        "auth": null,
+        "tests": "",
+        "header": [{"key":"A","value":""},{"key":"B","value":"secret"}]
+    }));
+    assert_eq!(projected["auth"], Value::Null);
+    assert_eq!(projected["tests"], "");
+    assert_eq!(projected["header"][0]["value"], "");
+    assert_eq!(projected["header"][1]["value"], "<redacted>");
+}
+
+/// #4249: a missing item is named, in an answer for a read and in the error
+/// for a write.
+#[tokio::test]
+async fn a_missing_request_is_named() {
+    for operation in [
+        PostmanOperation::GetFolder {
+            folder_path: "Folder/Nope".to_owned(),
+        },
+        PostmanOperation::GetRequestByPath {
+            request_path: "Folder/Nope".to_owned(),
+        },
+        PostmanOperation::GetRequestScript {
+            request_path: "Folder/Nope".to_owned(),
+            script_type: "test".to_owned(),
+        },
+    ] {
+        let (client, _) =
+            client_with_transport([json_response(StatusCode::OK, collection_response())]);
+        let answer = client.execute(operation).await.expect("a business answer");
+        assert_eq!(answer["success"], false);
+        let message = answer["message"].as_str().expect("message");
+        assert!(
+            message.contains("'Folder/Nope' was not found in the collection."),
+            "{message}"
+        );
+    }
+    let (client, _) = client_with_transport([json_response(StatusCode::NOT_FOUND, json!({}))]);
+    let answer = client
+        .execute(PostmanOperation::GetRequestById {
+            request_id: "no-such-id".to_owned(),
+        })
+        .await
+        .expect("a business answer");
+    assert!(
+        answer["message"]
+            .as_str()
+            .is_some_and(|message| message.starts_with("Request 'no-such-id' was not found")),
+        "{answer}"
+    );
+    let answer = analyze(
+        &collection_response(),
+        "collection",
+        "request",
+        Some("Folder/Nope"),
+        false,
+    )
+    .expect("a business answer");
+    assert!(
+        answer["error"]
+            .as_str()
+            .is_some_and(|message| message.starts_with("Request 'Folder/Nope' was not found")),
+        "{answer}"
+    );
+
+    let (client, transport) =
+        client_with_transport([json_response(StatusCode::OK, collection_response())]);
+    let error = client
+        .execute(PostmanOperation::DeleteRequest {
+            request_path: "Folder/Nope".to_owned(),
+        })
+        .await
+        .expect_err("a write fails")
+        .into_adk();
+    assert_eq!(error.code, "postman.resource.not_found");
+    assert!(error.message.contains("'Folder/Nope'"), "{}", error.message);
+    assert_eq!(transport.calls().len(), 1);
+
+    let (client, _) = client_with_transport([json_response(StatusCode::NOT_FOUND, json!({}))]);
+    let error = client
+        .execute(PostmanOperation::GetCollection {
+            collection_id: Some("gone".to_owned()),
+        })
+        .await
+        .expect_err("no collection to read")
+        .into_adk();
+    assert!(
+        error.message.contains("did not find the collection 'gone'"),
+        "{}",
+        error.message
+    );
 }
 
 #[test]
