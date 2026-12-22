@@ -13,7 +13,14 @@
 -- Catalogue change only: nullable, no default, no index, no CHECK, for the
 -- reason 0365 gives. A read bounds itself by occurred_at.
 --
+-- Locking. The gateways of the previous release still write this table while
+-- the migration runs, and a waiting ALTER makes every later insert and read
+-- wait behind it. lock_timeout (10s, as shared 0375) bounds that wait behind a
+-- long read. On a timeout the run fails, changes nothing, and can run again.
+--
 -- No BEGIN/COMMIT: the ledgered runner wraps each file.
+SELECT set_config('lock_timeout', '10s', true);
+
 ALTER TABLE gateway.llm_request_logs
     ADD COLUMN IF NOT EXISTS client_session text;
 

@@ -9,11 +9,16 @@
   routing, and the model provider does not get it.
 - Shared migration 0402 adds the nullable column `client_session` (text, no
   default, no index, no CHECK) to `gateway.llm_request_logs`. It changes only
-  the catalogue: it does not rewrite or scan the table.
+  the catalogue: it does not rewrite or scan the table. It waits at most 10
+  seconds for the table lock, so a long read of the log cannot stop the
+  gateway's log writes for longer. On a timeout the migration fails and changes
+  nothing. The migration Job then tries again.
 - `GET /api/v2/admin/gateway/logs` returns `client_session` on each row, `""`
   when there is none. The Logs page shows it under the route.
 - The same read now sorts rows by the numeric id. It sorted the id as text, so
   the newest rows were not always first and `next_cursor` could skip rows.
+  Reload a Logs page that was open during the upgrade: its next page can repeat
+  or skip rows once.
 - The project MCP server (`/app/{project}/mcp`) applies the minimum client
   version, as the `/api/v2` routes do. A native client that states a version
   below the minimum gets 426. A personal access token and a client that states

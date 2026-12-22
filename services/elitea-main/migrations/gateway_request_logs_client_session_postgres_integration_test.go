@@ -26,6 +26,9 @@ func TestGatewayRequestLogClientSessionMigrationBuildsNoIndexAndNoScan(t *testin
 	if !regexp.MustCompile(`(?i)\bALTER\s+TABLE\s+gateway\.llm_request_logs\b`).MatchString(sql) {
 		t.Fatal("0402 no longer alters gateway.llm_request_logs")
 	}
+	if !regexp.MustCompile(`(?is)set_config\('lock_timeout',\s*'10s',\s*true\).*ALTER\s+TABLE`).MatchString(sql) {
+		t.Fatal("0402 must set a lock_timeout before the ALTER: a waiting ALTER stops the gateway's log writes")
+	}
 }
 
 func TestGatewayRequestLogClientSessionIsANullableText(t *testing.T) {
