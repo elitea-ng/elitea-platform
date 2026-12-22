@@ -2731,7 +2731,8 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 		v2drafts.WithSkillsRepo(cfg.SkillsRepo),
 		v2drafts.WithSkillVersions(cfg.SkillsRepo),
 		v2drafts.WithPermissions(coreResolver),
-		v2drafts.WithToolkitsRepo(v2toolkits.NewPostgresRepository(cfg.Pool)))
+		v2drafts.WithToolkitsRepo(v2toolkits.NewPostgresRepository(cfg.Pool)),
+		v2drafts.WithAgentVersions(cfg.EvalRunsRepo))
 	var folderHandler *v2folders.Handler
 	if cfg.FoldersRepo != nil {
 		folderHandler = v2folders.NewHandler(cfg.FoldersRepo).WithPool(cfg.Pool)
@@ -5228,15 +5229,11 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 					r.With(projectScoped).Delete("/tags/prompt_lib/{projectID}/{tagID}", tagHandler.Delete)
 				}
 
-				// Agent Evaluation — the DIMENSION LIBRARY, and nothing else.
-				//
-				// The baseline UI spans 19 `eval_*` path families. Four routes
-				// are registered here and the other 34 operations are NOT: no
-				// suites, bindings, datasets, cases, runs, results, human
-				// scores, platform catalogue or `generate_eval_dimensions`.
-				// They are absent rather than stubbed, so they answer 404 —
-				// a 200 with an empty body is indistinguishable, in a browser,
-				// from a feature that works and has no data.
+				// Agent Evaluation — the DIMENSION LIBRARY. The datasets, the
+				// runs, the suites and Build with AI follow below. An unbuilt
+				// evaluation route is absent rather than stubbed, so it answers
+				// 404 — a 200 with an empty body is indistinguishable, in a
+				// browser, from a feature that works and has no data.
 				//
 				// WHY THESE FOUR GATES DO NOT USE `projectPermission`.
 				//
@@ -5292,15 +5289,12 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 				}
 
 				// Agent Evaluation SLICE 2 — the dataset, the run and the
-				// read-only scorecard. Thirteen routes: five for the dataset,
-				// three for its cases, four for the run and one scorecard.
+				// read-only scorecard: five routes for the dataset, six for its
+				// cases, four for the run and one scorecard.
 				//
 				// STILL NOT REGISTERED, and absent rather than stubbed: the
-				// suite and binding families, the dataset import and the
-				// conversation promote, the human-score writes, the platform
-				// catalogue and `generate_eval_dimensions`. Twelve of the
-				// reference's thirty-eight operations are here; the rest answer
-				// 404, which is what an unbuilt route should answer.
+				// binding family and the platform dimension catalogue. They
+				// answer 404, which is what an unbuilt route should answer.
 				//
 				// The gates use the same package constants and the same
 				// `apimw.RequireResolvedPermissions` construction the dimension
@@ -5345,6 +5339,21 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 						Put("/eval_dataset_case/prompt_lib/{projectID}/{datasetID}/{caseID}", datasetHandler.UpdateCase)
 					r.With(requireDatasetUpdate).
 						Delete("/eval_dataset_case/prompt_lib/{projectID}/{datasetID}/{caseID}", datasetHandler.DeleteCase)
+					// Cases from a CSV or JSON file (issue 4138): case writes.
+					r.With(requireDatasetUpdate).
+						Post("/eval_dataset_import/prompt_lib/{projectID}/{datasetID}", datasetHandler.ImportCases)
+
+					// Cases from chats and runs (issue 4139). They read chat
+					// text, so they take the chat permissions of the transcript
+					// as well as the dataset update permission. WHICH chats the
+					// caller may read is decided per conversation in the
+					// repository (chatauthority), on the list and again on the
+					// write.
+					requireTranscript := projectPermission("models.chat.messages.list")
+					r.With(requireDatasetUpdate, projectPermission("models.chat.conversations.list"), requireTranscript).
+						Get("/eval_case_sources/prompt_lib/{projectID}/{applicationID}", datasetHandler.ListCaseTurns)
+					r.With(requireDatasetUpdate, requireTranscript).
+						Post("/eval_dataset_promote/prompt_lib/{projectID}/{datasetID}", datasetHandler.AddCaseFromTurn)
 				}
 
 				// The run routes need BOTH repositories: the run one for the
@@ -5415,6 +5424,15 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 					r.With(evaluationGate(v2evaluation.PermissionRunCreate),
 						projectPermission("models.applications.versions.get")).
 						Post("/eval_run_enhance/prompt_lib/{projectID}/{runID}", enhanceHandler.Enhance)
+
+					// Build with AI (issue 4137): dimension drafts from a saved
+					// agent version, written nowhere. It takes the permission to
+					// save a dimension, as the other drafts take the create
+					// permission of what they draft, and the version read,
+					// because the drafts restate the instructions.
+					r.With(evaluationGate(v2evaluation.PermissionDimensionCreate),
+						projectPermission("models.applications.versions.get")).
+						Post("/generate_eval_dimensions/prompt_lib/{projectID}", draftHandler.GenerateEvalDimensions)
 				}
 
 				// The evaluation release gate (ADR-0040 decision 4). Marking

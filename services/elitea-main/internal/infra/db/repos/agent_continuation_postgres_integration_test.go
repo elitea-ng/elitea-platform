@@ -2098,7 +2098,9 @@ func insertPostgresCurrentAdhocTurn(
 	return row.ResponseMessageID
 }
 
-func seedCurrentAgentContinuationSchema(t *testing.T, pool *pgxpool.Pool) {
+// createCurrentAgentContinuationTables creates the legacy-owned tables an agent
+// turn's admission reads, without rows.
+func createCurrentAgentContinuationTables(t *testing.T, pool *pgxpool.Pool) {
 	t.Helper()
 	if _, err := pool.Exec(t.Context(), `
 CREATE TABLE p_1.applications (
@@ -2157,6 +2159,15 @@ CREATE TABLE p_1.entity_skill_mapping (
 -- of them (#287) so a fresh deployment has them at all, and this seed's
 -- callers run that migration first. Re-creating them here would be a duplicate
 -- relation.
+`); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func seedCurrentAgentContinuationSchema(t *testing.T, pool *pgxpool.Pool) {
+	t.Helper()
+	createCurrentAgentContinuationTables(t, pool)
+	if _, err := pool.Exec(t.Context(), `
 INSERT INTO p_1.applications (id, name, description, owner_id) VALUES
     (31, 'Parent Agent', 'Parent agent fixture', 11);
 INSERT INTO p_1.application_versions (

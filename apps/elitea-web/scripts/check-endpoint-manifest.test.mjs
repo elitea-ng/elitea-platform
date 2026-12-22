@@ -1102,7 +1102,11 @@ describe('GREEN — a handwritten entry with operationId:null is legal', () => {
 // 691 -> 694 (issues 4122 and 4123, ADR-0045 Amendment 1, 2026-12-21): listExternalWaits,
 // checkExternalWait and continueExternalWait (the waiting card's list, Check now and Continue now).
 // All three have a caller, so MANIFEST_ENTRY_COUNT moves with it.
-const GENERATED_OPERATION_COUNT = 694;
+// 694 -> 698 (issues 4137, 4138 and 4139, 2026-12-21): importEvalDatasetCases, listEvalCaseSources,
+// addEvalDatasetCaseFromTurn and generateEvalDimensions
+// (features/agent-evaluation/api/evaluationAuthoringApi.ts). All four have a caller, so
+// MANIFEST_ENTRY_COUNT moves with it.
+const GENERATED_OPERATION_COUNT = 698;
 /*
  * 189 -> 191. The canvas mermaid quick-fix added two entries: the blocking
  * `predict_llm` sender (`chatMessages.generateContentBlocking`) and the
@@ -1469,8 +1473,12 @@ const GENERATED_OPERATION_COUNT = 694;
  *
  * 416 -> 419 (issues 4122 and 4123, 2026-12-21): listExternalWaits, checkExternalWait and
  * continueExternalWait (features/chat-messages/api/externalWaitApi.ts). Generated.
+ *
+ * 419 -> 423 (issues 4137, 4138 and 4139, 2026-12-21): importEvalDatasetCases,
+ * listEvalCaseSources, addEvalDatasetCaseFromTurn and generateEvalDimensions
+ * (features/agent-evaluation/api/evaluationAuthoringApi.ts). Generated.
  */
-const MANIFEST_ENTRY_COUNT = 419;
+const MANIFEST_ENTRY_COUNT = 423;
 
 describe('GREEN — the real, checked-in manifest', () => {
   it('exits 0 against src/shared/api/endpoints.manifest.json, unmodified', () => {

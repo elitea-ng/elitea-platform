@@ -40,7 +40,7 @@ func (c parkSettleViews) SettleView(ctx context.Context, executionID string) (un
 	return unattendedchain.SettleView{
 		Chain: view.Chain, Latest: view.Latest, OutputLimitReached: view.OutputLimitReached,
 		OutputLimitSequence: view.OutputLimitSequence, StepLimitReached: view.StepLimitReached,
-		Paused: view.Paused, IsError: view.IsError,
+		Paused: view.Paused, IsError: view.IsError, Cancelled: view.Cancelled,
 	}, true, nil
 }
 

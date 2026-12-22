@@ -69,3 +69,25 @@ func ParseParked(raw []byte) (Parked, error) {
 	}
 	return parked, nil
 }
+
+// WaitingOn returns the payload with cards as its pending list, and refuses a
+// list that is not valid for one: a park on no card.
+func (p Parked) WaitingOn(cards []ParkedCard) (Parked, error) {
+	type card struct {
+		InterruptKey string `json:"interrupt_key"`
+		InterruptID  string `json:"interrupt_id"`
+	}
+	wire := struct {
+		Schema               string `json:"schema"`
+		DecisionRevisionSeen int64  `json:"decision_revision_seen"`
+		Pending              []card `json:"pending"`
+	}{Schema: ParkedSchema, DecisionRevisionSeen: p.DecisionRevisionSeen, Pending: make([]card, 0, len(cards))}
+	for _, entry := range cards {
+		wire.Pending = append(wire.Pending, card(entry))
+	}
+	raw, err := json.Marshal(wire)
+	if err != nil {
+		return Parked{}, ErrInvalidParked
+	}
+	return ParseParked(raw)
+}
