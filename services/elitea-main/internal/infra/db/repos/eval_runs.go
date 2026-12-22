@@ -167,7 +167,54 @@ func (r *EvalRunsRepo) ListRuns(
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("eval runs: list: %w", err)
 	}
+	if err := r.attachSummaries(ctx, schema, runs); err != nil {
+		return nil, err
+	}
 	return runs, nil
+}
+
+// attachSummaries states the verdict of each run (evaluation.SummarizeRun) with
+// one read of the results, whatever the number of runs. It reads no evidence
+// and no judge text, and a run holds at most MaxCasesPerDataset x
+// MaxDimensionsPerRun of these small rows, found by index.
+func (r *EvalRunsRepo) attachSummaries(ctx context.Context, schema string, runs []evaluation.Run) error {
+	if len(runs) == 0 {
+		return nil
+	}
+	ids := make([]int, 0, len(runs))
+	for _, run := range runs {
+		id, err := parseEvalID(run.ID, "run")
+		if err != nil {
+			return err
+		}
+		ids = append(ids, id)
+	}
+	rows, err := r.pool.Query(ctx, fmt.Sprintf(`
+		SELECT run_id::text, dataset_case_id::text, dimension_id::text, status, target_met
+		FROM %s.eval_results
+		WHERE run_id = ANY($1::int[])`, schema), ids)
+	if err != nil {
+		return fmt.Errorf("eval runs: verdict results: %w", err)
+	}
+	defer rows.Close()
+
+	cells := map[string][]evaluation.ResultCell{}
+	for rows.Next() {
+		var runID string
+		var cell evaluation.ResultCell
+		if err := rows.Scan(&runID, &cell.CaseID, &cell.DimensionID, &cell.Status, &cell.TargetMet); err != nil {
+			return fmt.Errorf("eval runs: verdict results scan: %w", err)
+		}
+		cells[runID] = append(cells[runID], cell)
+	}
+	if err := rows.Err(); err != nil {
+		return fmt.Errorf("eval runs: verdict results: %w", err)
+	}
+	for index := range runs {
+		summary := evaluation.SummarizeRun(runs[index], cells[runs[index].ID])
+		runs[index].Summary = &summary
+	}
+	return nil
 }
 
 func (r *EvalRunsRepo) GetRun(ctx context.Context, projectID, runID string) (evaluation.Run, error) {
@@ -188,7 +235,11 @@ func (r *EvalRunsRepo) GetRun(ctx context.Context, projectID, runID string) (eva
 		}
 		return evaluation.Run{}, fmt.Errorf("eval runs: get: %w", err)
 	}
-	return run, nil
+	runs := []evaluation.Run{run}
+	if err := r.attachSummaries(ctx, schema, runs); err != nil {
+		return evaluation.Run{}, err
+	}
+	return runs[0], nil
 }
 
 func (r *EvalRunsRepo) CreateRun(

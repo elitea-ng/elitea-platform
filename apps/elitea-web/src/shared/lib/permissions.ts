@@ -175,6 +175,10 @@ export const PERMISSIONS = {
     humanScoreRead: 'models.applications.evaluation.human_score.read',
     humanScoreCreate: 'models.applications.evaluation.human_score.create',
   },
+  /** The analytics reads: usage and cost, by user too. The server gates every analytics route on it. */
+  analytics: {
+    view: 'models.monitoring.tracing.view',
+  },
   /**
    * The outbound project webhook registry (issue #876).
    *

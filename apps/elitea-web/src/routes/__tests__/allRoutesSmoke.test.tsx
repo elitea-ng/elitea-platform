@@ -53,6 +53,7 @@ const PATHS: readonly string[] = [
   '/agents/latest',
   '/agents/latest/agent-1',
   '/agents/latest/agent-1/v1',
+  '/agents/latest/1/evaluation-runs/9',
   '/skills',
   '/skills/create',
   '/skills/all',

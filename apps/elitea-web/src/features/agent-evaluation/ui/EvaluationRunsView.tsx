@@ -17,29 +17,49 @@ import CircularProgress from '@mui/material/CircularProgress';
 import Typography from '@mui/material/Typography';
 import type { SxProps, Theme } from '@mui/material/styles';
 
-import type { EvalSuite } from '@/shared/api/generated/model';
+import type { EvalRun, EvalSuite } from '@/shared/api/generated/model';
 import { t } from '@/shared/i18n';
 import { BaseBtn } from '@/shared/ui/BaseBtn';
 
 import { splitByScorability } from '../lib/dimensionScoring';
+import type { VersionName } from '../lib/runLabels';
 import { useEvalDimensions } from '../model/useEvalDimensions';
-import { isRunTerminal, useEvalDatasets, useEvalRunMutations, useEvalRuns } from '../model/useEvalRuns';
+import { useEvalDatasets, useEvalRunMutations, useEvalRuns } from '../model/useEvalRuns';
 import { useEvalSuites } from '../model/useEvalSuites';
 import { useEvaluationPermissions } from '../model/useEvaluationPermissions';
+import { RunTooLargeError, useRunExport } from '../model/useRunExport';
+import { EvaluationRunRow } from './EvaluationRunRow';
 import { EvaluationStatus } from './EvaluationStatus';
-import { RunLimitNotes, RunTriggerBadge } from './RunProvenance';
 import { RunScorecard } from './RunScorecard';
 import { RunSuitesPanel } from './RunSuitesPanel';
 import { UnscoredDimensionsNote } from './UnscoredDimensionsNote';
 import { RunStartForm } from './RunStartForm';
 
 const rootSx: SxProps<Theme> = { display: 'flex', flexDirection: 'column', gap: '0.5rem' };
-const runRowSx: SxProps<Theme> = {
-  display: 'flex',
-  alignItems: 'center',
-  gap: '0.75rem',
-  padding: '0.5rem 0.75rem',
-};
+const alertSx: SxProps<Theme> = { color: 'role.danger' };
+const statusSx: SxProps<Theme> = { color: 'role.text' };
+
+/** What Export to Excel is doing, and why it gave no file. */
+function RunExportStatus({ error, isPending }: { readonly error: Error | null; readonly isPending: boolean }): ReactNode {
+  if (isPending) {
+    return (
+      <Typography component="output" variant="bodySmall" sx={statusSx}>
+        {t('features.agentEvaluation.runs.exporting', 'Preparing the Excel file…')}
+      </Typography>
+    );
+  }
+  if (error === null) return null;
+  return (
+    <Typography role="alert" variant="bodySmall" sx={alertSx} data-testid="evaluation-run-export-error">
+      {error instanceof RunTooLargeError
+        ? t(
+            'features.agentEvaluation.runs.exportTooLarge',
+            'This run is too large for one Excel file. No file was made. Use a smaller dataset or fewer dimensions.',
+          )
+        : t('features.agentEvaluation.runs.exportFailed', 'The Excel file could not be made. Try again.')}
+    </Typography>
+  );
+}
 
 /** The run limits editor behind a toggle, so the runs list stays the first thing on the tab. */
 function RunLimitsToggle(props: {
@@ -65,10 +85,14 @@ export interface EvaluationRunsViewProps {
   readonly applicationId: number | undefined;
   /** The version a new run scores. Without it there is nothing to run. */
   readonly applicationVersionId: number | undefined;
+  /** The agent's versions, to name the one a run scored. */
+  readonly versions?: readonly VersionName[] | undefined;
+  /** Opens the Analytics page of a run. Without it the menu has no such item. */
+  readonly onOpenAnalytics?: ((runId: string) => void) | undefined;
 }
 
 export function EvaluationRunsView(props: EvaluationRunsViewProps): ReactNode {
-  const { projectId, applicationId, applicationVersionId } = props;
+  const { projectId, applicationId, applicationVersionId, versions, onOpenAnalytics } = props;
   const permissions = useEvaluationPermissions(projectId);
   const [openScorecardId, setOpenScorecardId] = useState<string | undefined>(undefined);
 
@@ -77,6 +101,14 @@ export function EvaluationRunsView(props: EvaluationRunsViewProps): ReactNode {
   const dimensionsQuery = useEvalDimensions(permissions.canRead ? projectId : undefined, applicationId);
   const suitesQuery = useEvalSuites(permissions.canReadRuns ? projectId : undefined);
   const mutations = useEvalRunMutations(projectId);
+  const exporter = useRunExport();
+  const exportRun = (run: EvalRun): void =>
+    exporter.mutate({
+      projectId: projectId ?? '',
+      run,
+      names: { datasets: datasetsQuery.data, suites: suitesQuery.data, versions },
+      canViewAnalytics: permissions.canViewAnalytics,
+    });
 
   // The `ai` and `human` engines can be scored by this release. Offering a
   // `code`-only dimension would produce a 501 the person could not have
@@ -138,53 +170,21 @@ export function EvaluationRunsView(props: EvaluationRunsViewProps): ReactNode {
         />
       )}
 
+      <RunExportStatus error={exporter.error} isPending={exporter.isPending} />
+
       {runs.map((run) => (
-        <Box key={run.id} sx={runRowSx} data-testid={`evaluation-run-row-${run.id}`}>
-          <Typography variant="bodyMedium">{run.status}</Typography>
-          {/*
-            The PROGRESS is shown for every run, terminal or not. A run that
-            finished having scored two of ten cases is a different fact from a
-            run that scored all ten, and the headline alone cannot say which.
-          */}
-          <Typography variant="bodySmall" color="text.secondary">
-            {t('features.agentEvaluation.runs.progress', '{{done}} of {{total}} case(s)', {
-              done: run.progress.done,
-              total: run.progress.total,
-            })}
-          </Typography>
-          {/*
-            A null headline is SAID, not printed as 0. Zero is a real and very
-            bad score, and a run that scored nothing has not earned it.
-          */}
-          <Typography variant="bodySmall">
-            {run.headline_score === null || run.headline_score === undefined
-              ? t('features.agentEvaluation.runs.noScore', 'No score')
-              : t('features.agentEvaluation.runs.score', 'Score {{score}}', { score: run.headline_score })}
-          </Typography>
-          <RunTriggerBadge run={run} />
-          <RunLimitNotes run={run} />
-          {run.error !== undefined && run.error !== '' && (
-            <Typography role="alert" variant="bodySmall" color="error">
-              {run.error}
-            </Typography>
-          )}
-          <BaseBtn
-            variant="text"
-            data-testid={`evaluation-run-open-${run.id}`}
-            onClick={() => setOpenScorecardId(run.id)}
-          >
-            {t('features.agentEvaluation.runs.openScorecard', 'Scorecard')}
-          </BaseBtn>
-          {permissions.canStartRuns && !isRunTerminal(run.status) && (
-            <BaseBtn
-              variant="text"
-              data-testid={`evaluation-run-cancel-${run.id}`}
-              onClick={() => mutations.cancel.mutate(run.id)}
-            >
-              {t('features.agentEvaluation.runs.cancel', 'Stop')}
-            </BaseBtn>
-          )}
-        </Box>
+        <EvaluationRunRow
+          key={run.id}
+          run={run}
+          canStop={permissions.canStartRuns}
+          isExporting={exporter.isPending}
+          onOpenScorecard={() => setOpenScorecardId(run.id)}
+          onStop={() => mutations.cancel.mutate(run.id)}
+          onExport={() => exportRun(run)}
+          onOpenAnalytics={
+            permissions.canViewAnalytics && onOpenAnalytics !== undefined ? () => onOpenAnalytics(run.id) : undefined
+          }
+        />
       ))}
 
       <RunScorecard

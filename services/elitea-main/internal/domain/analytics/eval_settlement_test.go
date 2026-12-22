@@ -200,6 +200,82 @@ func TestARunWithUnloggedCallsIsUnknownAndNeverSettled(t *testing.T) {
 	}
 }
 
+// The rows by model and by user add up to the run, with the calls that name no
+// user, the refused calls that name no model and a ledger row the log lost.
+func TestSplitsByModelAndUserAddUpToTheRun(t *testing.T) {
+	t.Parallel()
+
+	call := func(model, user string, prompt int64) EvaluationCall {
+		return EvaluationCall{ExecutionID: "eval:1:case:21", Provider: "p", Model: model, UserID: user, PromptTokens: prompt}
+	}
+	paid := func(model, user string, prompt, nano int64) EvaluationBill {
+		return EvaluationBill{ExecutionID: "eval:1:case:21", Provider: "p", Model: model, UserID: user, PromptTokens: prompt, NanoUSD: nano}
+	}
+	refused := EvaluationCall{ExecutionID: "eval:1:case:21", UserID: "7", Failed: true}
+	settle := func(calls []EvaluationCall, bills []EvaluationBill, steps ...EvaluationStep) EvaluationDetail {
+		return SettleEvaluation(EvaluationRows{Calls: calls, Bills: bills, Steps: steps, FinishedAt: endedAgo(time.Hour), Now: settleNow})
+	}
+
+	calls := []EvaluationCall{call("m", "7", 10), call("m", "", 20), call("n", "8", 30), refused}
+	bills := []EvaluationBill{paid("m", "7", 10, 100), paid("m", "", 20, 200), paid("n", "8", 30, 300), paid("lost", "9", 5, 50)}
+	detail := settle(calls, bills)
+	var models, users int64
+	for ref, row := range detail.ByModel {
+		if row.BilledNanoUSD == nil {
+			t.Fatalf("%v is not settled: %+v", ref, row)
+		}
+		models += *row.BilledNanoUSD
+	}
+	for id, row := range detail.ByUser {
+		if row.BilledNanoUSD == nil {
+			t.Fatalf("user %q is not settled: %+v", id, row)
+		}
+		users += *row.BilledNanoUSD
+	}
+	if models != 650 || users != 650 || *detail.Total.BilledNanoUSD != 650 {
+		t.Errorf("models %d, users %d, run %d", models, users, *detail.Total.BilledNanoUSD)
+	}
+	if len(detail.ByModel) != 4 || len(detail.ByUser) != 4 {
+		t.Errorf("rows: %v, %v", detail.ByModel, detail.ByUser)
+	}
+
+	// Only the model with no price is unknown; it never reads as zero.
+	calls[2].Unpriced = true
+	detail = settle(calls, bills)
+	unknown := detail.ByModel[ModelRef{"p", "n"}]
+	if unknown.State != faults.EvaluationCostUnknown || unknown.BilledNanoUSD != nil ||
+		detail.ByModel[ModelRef{"p", "m"}].State != faults.EvaluationCostSettled || detail.ByUser["8"].BilledNanoUSD != nil {
+		t.Errorf("unpriced: %+v, %+v", detail.ByModel, detail.ByUser)
+	}
+	calls[2].Unpriced = false
+
+	// The late row of a call the caller cut belongs to that call's model and
+	// user, and until it arrives only their rows wait for it.
+	cut := []EvaluationCall{call("m", "7", 10), call("n", "8", 0)}
+	late := []EvaluationBill{paid("m", "7", 10, 100), paid("n", "8", 40, 400)}
+	detail = settle(cut, late)
+	if got := detail.ByUser["8"].BilledNanoUSD; got == nil || *got != 400 || len(detail.ByUser) != 2 || len(detail.ByModel) != 2 {
+		t.Errorf("late row: %+v, %+v", detail.ByModel, detail.ByUser)
+	}
+	detail = SettleEvaluation(EvaluationRows{Calls: cut, Bills: late[:1], FinishedAt: endedAgo(time.Minute), Now: settleNow})
+	if detail.ByModel[ModelRef{"p", "n"}].State != faults.EvaluationCostSettling || detail.ByUser["7"].State != faults.EvaluationCostSettled {
+		t.Errorf("waiting for the late row: %+v, %+v", detail.ByModel, detail.ByUser)
+	}
+
+	// A lost call belongs to no known row, so every row is unknown.
+	detail = settle(calls, bills, EvaluationStep{ExecutionID: "exec-a", Model: true, PromptTokens: 1})
+	for ref, row := range detail.ByModel {
+		if row.State != faults.EvaluationCostUnknown || row.Reason != faults.EvaluationCostCallsMissing {
+			t.Errorf("%v: %+v", ref, row)
+		}
+	}
+	for id, row := range detail.ByUser {
+		if row.State != faults.EvaluationCostUnknown {
+			t.Errorf("user %q: %+v", id, row)
+		}
+	}
+}
+
 // A row that explains an unlogged step is not the row of a stream that was cut:
 // the run keeps reading Unknown because a call is not logged.
 func TestACutStreamDoesNotTakeTheRowOfAnUnloggedStep(t *testing.T) {
