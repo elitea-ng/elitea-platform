@@ -20,7 +20,10 @@ import { useCallback } from 'react';
 
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 
-import { userDelete, userUpdate, getUserListQueryKey } from '@/shared/api/generated/admin/admin';
+import { userDelete, userList, userUpdate, getUserListQueryKey } from '@/shared/api/generated/admin/admin';
+import type { UserRecord } from '@/shared/api/generated/model';
+import { unwrapListPage } from '@/shared/api/unwrap';
+import { t } from '@/shared/i18n';
 
 export interface UseEditUserOptions {
   projectId: string | null;
@@ -59,6 +62,29 @@ export function useEditUser({ projectId, onSuccess, onError }: UseEditUserOption
   return { saveUser, isLoading: mutation.isPending };
 }
 
+/** A batch role edit that changed some members and not others; the message names both. */
+export class BatchRoleEditError extends Error {
+  readonly changed: readonly string[];
+  readonly failed: readonly string[];
+
+  constructor(changed: readonly string[], failed: readonly string[], reason?: string) {
+    super(
+      [
+        changed.length > 0
+          ? t('entities.user.batchChanged', 'Roles were changed for: {{names}}.', { names: changed.join(', ') })
+          : '',
+        t('entities.user.batchFailed', 'Roles were NOT changed for: {{names}}.', { names: failed.join(', ') }),
+        reason ?? '',
+      ]
+        .filter((part) => part !== '')
+        .join(' '),
+    );
+    this.name = 'BatchRoleEditError';
+    this.changed = changed;
+    this.failed = failed;
+  }
+}
+
 /** Hook for editing roles of multiple users at once (batch edit). */
 export function useBatchEditUsers({
   userIds,
@@ -69,22 +95,40 @@ export function useBatchEditUsers({
   const queryClient = useQueryClient();
 
   const mutation = useMutation({
-    // The server REPLACES a user's role set. `kept` names, per user id, the roles the user holds that the
-    // dialog does not offer (the internal `system` role), so a batch edit does not drop them silently.
-    // Users that keep the same extra roles go in one request.
-    mutationFn: ({ roles, kept }: { roles: string[]; kept?: Record<string, string[]> }) => {
+    // The server REPLACES a user's role set and has no version or If-Match on the write, so the roles
+    // each member holds NOW are read right before the save, and the ones the dialog does not offer (the
+    // internal `system` role) are sent back with the chosen ones. Members that keep the same extra roles
+    // go in one request. If some requests fail, the admin is told who was changed and who was not.
+    mutationFn: async ({ roles, offered }: { roles: string[]; offered: readonly string[] }) => {
+      const project = projectId ?? '';
+      const fresh = unwrapListPage<UserRecord>(await userList(project, { limit: 1000, offset: 0 }), 'userList').rows;
+      const byId = new Map(fresh.map((member) => [String(member.id), member] as const));
+      const label = (id: string): string => byId.get(id)?.name || byId.get(id)?.email || id;
+      const gone = userIds.filter((id) => !byId.has(id));
       const groups = new Map<string, { ids: string[]; extra: string[] }>();
       for (const id of userIds) {
-        const extra = (kept?.[id] ?? []).filter((role) => !roles.includes(role)).sort();
+        const member = byId.get(id);
+        if (member === undefined) continue;
+        const extra = (member.roles ?? []).filter((role) => !offered.includes(role) && !roles.includes(role)).sort();
         const key = extra.join('\u0000');
         const group = groups.get(key) ?? { ids: [], extra };
         group.ids.push(id);
         groups.set(key, group);
       }
-      return Promise.all(
-        [...groups.values()].map((group) =>
-          userUpdate(projectId ?? '', { userId: group.ids.join(','), roles: [...roles, ...group.extra] }),
+      const batches = [...groups.values()];
+      const results = await Promise.allSettled(
+        batches.map((group) =>
+          userUpdate(project, { userId: group.ids.join(','), roles: [...roles, ...group.extra] }),
         ),
+      );
+      const changed = batches.filter((_, index) => results[index]?.status === 'fulfilled').flatMap((group) => group.ids);
+      const failed = [...batches.filter((_, index) => results[index]?.status === 'rejected').flatMap((group) => group.ids), ...gone];
+      if (failed.length === 0) return changed;
+      const firstFailure = results.find((result): result is PromiseRejectedResult => result.status === 'rejected');
+      throw new BatchRoleEditError(
+        changed.map(label),
+        failed.map(label),
+        firstFailure?.reason instanceof Error ? firstFailure.reason.message : undefined,
       );
     },
     onSuccess: () => {
@@ -92,14 +136,16 @@ export function useBatchEditUsers({
       onSuccess();
     },
     onError: (error: unknown) => {
+      // A partial batch changed some members: the list must show it.
+      void queryClient.invalidateQueries({ queryKey: getUserListQueryKey(projectId ?? '') });
       onError(error);
     },
   });
 
   const { mutate } = mutation;
   const saveUsers = useCallback(
-    (roles: string[], kept?: Record<string, string[]>) => {
-      mutate({ roles, ...(kept === undefined ? {} : { kept }) });
+    (roles: string[], offered: readonly string[]) => {
+      mutate({ roles, offered });
     },
     [mutate],
   );

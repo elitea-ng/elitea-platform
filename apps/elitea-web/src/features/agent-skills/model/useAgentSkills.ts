@@ -82,17 +82,6 @@ export function useAgentSkills(projectId: string | undefined, appVersionId: numb
     void queryClient.invalidateQueries({ queryKey: agentSkillKeys.attached(projectId ?? '', appVersionId ?? 0) });
   };
 
-  const attach = useMutation<unknown, Error, AttachVariables>({
-    mutationFn: (variables) =>
-      attachSkill(projectId ?? '', variables.skillId, appVersionId ?? 0, variables.skillVersionId),
-    onSuccess: invalidate,
-  });
-
-  const detach = useMutation<void, Error, number>({
-    mutationFn: (skillId) => detachSkill(projectId ?? '', skillId, appVersionId ?? 0),
-    onSuccess: invalidate,
-  });
-
   const switchVersion = useMutation<void, Error, SwitchVariables>({
     mutationFn: ({ skillId, fromVersionId, toVersionId }) => {
       if (projectId === undefined || appVersionId === undefined) {
@@ -102,6 +91,20 @@ export function useAgentSkills(projectId: string | undefined, appVersionId: numb
     },
     // Settled, not success: a refused switch restores the old attachment and the card must show it.
     onSettled: invalidate,
+  });
+
+  const attach = useMutation<unknown, Error, AttachVariables>({
+    mutationFn: (variables) =>
+      attachSkill(projectId ?? '', variables.skillId, appVersionId ?? 0, variables.skillVersionId),
+    // A new change clears the notice of an earlier refused switch.
+    onMutate: () => switchVersion.reset(),
+    onSuccess: invalidate,
+  });
+
+  const detach = useMutation<void, Error, number>({
+    mutationFn: (skillId) => detachSkill(projectId ?? '', skillId, appVersionId ?? 0),
+    onMutate: () => switchVersion.reset(),
+    onSuccess: invalidate,
   });
 
   const attached = attachedQuery.data ?? [];

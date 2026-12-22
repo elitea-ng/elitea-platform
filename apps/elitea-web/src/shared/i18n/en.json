@@ -671,6 +671,8 @@
   "credentials.warningModal.title": "Credential Configuration Change",
   "entities.applicationForm.createApplicationTabBar.cancel": "Cancel",
   "entities.applicationForm.createApplicationTabBar.save": "Save",
+  "entities.user.batchChanged": "Roles were changed for: {{names}}.",
+  "entities.user.batchFailed": "Roles were NOT changed for: {{names}}.",
   "entities.projectContext.content.backgroundDescription": "Include goals, terminology, workflows, or constraints relevant to the project.",
   "entities.projectContext.content.backgroundLabel": "Project Background",
   "entities.projectContext.content.charactersLeft": "characters left.",

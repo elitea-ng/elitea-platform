@@ -127,4 +127,25 @@ describe('attached skill version', () => {
     await user.click(label);
     expect(patches).toEqual([]);
   });
+
+  it('clears the refused-switch notice when the skill is removed afterwards', async () => {
+    const user = userEvent.setup();
+    server.use(
+      http.patch(`${BASE}/elitea_core/skill/prompt_lib/:projectId/:skillId`, async ({ request }) => {
+        const body = (await request.json()) as Record<string, unknown>;
+        patches.push(body);
+        if (body['has_relation'] === true && body['skill_version_id'] === 31) {
+          return HttpResponse.json({ error: 'refused' }, { status: 409 });
+        }
+        return HttpResponse.json({ ok: true }, { status: body['has_relation'] === true ? 201 : 200 });
+      }),
+    );
+    renderWithProviders(<AgentSkillsPanel projectId="2" appVersionId="11" />);
+    await user.click(await screen.findByTestId('agent-skill-version-3'));
+    await user.click(await screen.findByTestId('agent-skill-version-option-3-31'));
+    expect(await screen.findByTestId('agent-skill-switch-failed')).toBeInTheDocument();
+
+    await user.click(screen.getByTestId('agent-detach-skill-3'));
+    await waitFor(() => expect(screen.queryByTestId('agent-skill-switch-failed')).not.toBeInTheDocument());
+  });
 });

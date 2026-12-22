@@ -15,13 +15,24 @@ import { server } from '@/test/setup';
 import { useBatchEditUsers } from './useEditUser';
 
 let puts: Record<string, unknown>[] = [];
+let members: { id: string; name: string; email: string; roles: string[] }[] = [];
+let failFor: string | undefined;
 
 beforeEach(() => {
   puts = [];
+  failFor = undefined;
+  members = [
+    { id: '3', name: 'Ann', email: 'ann@x.io', roles: ['admin', 'system'] },
+    { id: '4', name: 'Bob', email: 'bob@x.io', roles: ['editor', 'system'] },
+    { id: '5', name: 'Cy', email: 'cy@x.io', roles: ['editor'] },
+  ];
   configureGeneratedClient({ baseUrl: '/api/v2' });
   server.use(
+    http.get('/api/v2/admin/users/default/:projectId', () => HttpResponse.json({ rows: members, total: members.length })),
     http.put('/api/v2/admin/users/default/:projectId', async ({ request }) => {
-      puts.push((await request.json()) as Record<string, unknown>);
+      const body = (await request.json()) as Record<string, unknown>;
+      puts.push(body);
+      if (failFor !== undefined && body['userId'] === failFor) return HttpResponse.json({ error: 'refused' }, { status: 500 });
       return HttpResponse.json({ msg: 'roles updated' });
     }),
   );
@@ -33,16 +44,45 @@ function wrapper({ children }: { readonly children: ReactNode }): ReactNode {
   return <QueryClientProvider client={client}>{children}</QueryClientProvider>;
 }
 
+function setup(onError: (error: unknown) => void = () => undefined) {
+  return renderHook(
+    () => useBatchEditUsers({ userIds: ['3', '4', '5'], projectId: '2', onSuccess: () => undefined, onError }),
+    { wrapper },
+  );
+}
+
+const OFFERED = ['admin', 'editor', 'viewer'];
+
 describe('batch role edit', () => {
-  it('keeps the roles a member holds that the dialog does not offer', async () => {
-    const { result } = renderHook(
-      () => useBatchEditUsers({ userIds: ['3', '4', '5'], projectId: '2', onSuccess: () => undefined, onError: () => undefined }),
-      { wrapper },
-    );
-    act(() => result.current.saveUsers(['viewer'], { '3': ['system'], '4': ['system'] }));
+  it('keeps the roles a member holds that the dialog does not offer, and none for a member without', async () => {
+    const { result } = setup();
+    act(() => result.current.saveUsers(['viewer'], OFFERED));
     await waitFor(() => expect(puts).toHaveLength(2));
     const byUsers = Object.fromEntries(puts.map((body) => [String(body['userId']), body['roles']]));
     expect(byUsers['3,4']).toEqual(['viewer', 'system']);
     expect(byUsers['5']).toEqual(['viewer']);
+  });
+
+  it('reads the roles at save time, so a role another admin just changed is not overwritten', async () => {
+    const { result } = setup();
+    // Between opening the dialog and saving, another admin gave Cy the system role.
+    members[2] = { id: '5', name: 'Cy', email: 'cy@x.io', roles: ['editor', 'system'] };
+    act(() => result.current.saveUsers(['viewer'], OFFERED));
+    await waitFor(() => expect(puts).toHaveLength(1));
+    expect(puts[0]).toMatchObject({ userId: '3,4,5', roles: ['viewer', 'system'] });
+  });
+
+  it('names who was changed and who was not when one request fails', async () => {
+    failFor = '5';
+    let caught: unknown;
+    const { result } = setup((error) => {
+      caught = error;
+    });
+    act(() => result.current.saveUsers(['viewer'], OFFERED));
+    await waitFor(() => expect(caught).toBeInstanceOf(Error));
+    expect(puts).toHaveLength(2);
+    const message = (caught as Error).message;
+    expect(message).toContain('Roles were changed for: Ann, Bob.');
+    expect(message).toContain('Roles were NOT changed for: Cy.');
   });
 });
