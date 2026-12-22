@@ -79,6 +79,8 @@ export interface FakeElitea {
   /** Handles a request before the defaults; return true when it answered. */
   intercept?: (req: StubRequest, res: ServerResponse) => boolean | Promise<boolean>;
   sent: Array<Record<string, unknown>>;
+  /** The stored conversations, by UUID. */
+  conversations: Map<string, Record<string, unknown>>;
   /** Accepted continuations: the contract and the body. */
   continued: Array<{ contract: string; body: Record<string, unknown> }>;
   /** What a continued run streams. */
@@ -97,7 +99,8 @@ export async function startElitea(first: Run = { frames: finished("ok") }): Prom
   const broken = new Set<string>();
   const admissions = new Map<string, { body: string; executionId: string; messageId: string }>();
   let admitted = 0;
-  const fake: Partial<FakeElitea> = { runs: new Map([["exec-1", first]]), rows: new Map(), sent: [], continued: [], next: { frames: finished("done") }, cards: [], decisions: [], waits: [] };
+  let created = 0;
+  const fake: Partial<FakeElitea> = { runs: new Map([["exec-1", first]]), rows: new Map(), conversations: new Map(), sent: [], continued: [], next: { frames: finished("done") }, cards: [], decisions: [], waits: [] };
   const self = fake as FakeElitea;
 
   const stub = await startStub(async (req, res) => {
@@ -117,14 +120,34 @@ export async function startElitea(first: Run = { frames: finished("ok") }): Prom
       const body = JSON.parse(req.body) as { name: string; client_request_id: string; participants: Array<{ entity_name: string; entity_meta: Record<string, unknown> }> };
       if ([...body.name].length > 128 || !UUID.test(body.client_request_id)) return json(res, 400, { error: "bad conversation" });
       // conversations/handler.go: 201 with the stored conversation; `id` is a string.
-      return json(res, 201, {
-        id: "311", uuid: CONVERSATION, project_id: String(PROJECT), name: body.name, is_private: true, message_count: 0, created_by: "42",
+      const nth = created++;
+      const conversation = {
+        id: String(311 + nth), uuid: nth === 0 ? CONVERSATION : CONVERSATION.replace(/^0b/, String(10 + nth)), project_id: String(PROJECT), name: body.name, is_private: true, message_count: 0, created_by: "42",
         created_at: "2026-12-21T00:00:00Z", updated_at: "2026-12-21T00:00:00Z",
         participants: [
           { id: 9000, entity_name: "user", entity_meta: { id: 42 }, meta: { user_name: "Example User" } },
           ...body.participants.map((p) => ({ id: PARTICIPANT, ...p, meta: { name: "Release helper" } })),
         ],
-      });
+      };
+      self.conversations.set(conversation.uuid, conversation);
+      return json(res, 201, conversation);
+    }
+    if (req.method === "GET" && path === `/api/v2/elitea_core/conversations/prompt_lib/${PROJECT}`) {
+      // ConversationSummary: here `id` is a number.
+      const rows = [...self.conversations.values()].map((c) => ({
+        id: Number(c.id), uuid: c.uuid, name: c.name, created_at: c.created_at, updated_at: c.updated_at, duration: -1, message_groups_count: 2,
+        is_pinned: false, is_archived: false, activity: { state: "needs_you", since: c.updated_at },
+      }));
+      return json(res, 200, { total: rows.length, rows });
+    }
+    const chat = /^\/api\/v2\/elitea_core\/(conversation|conversation_export)\/prompt_lib\/(\d+)\/([^/]+)$/.exec(path);
+    if (chat && req.method === "GET") {
+      // The id or the UUID, in its own project only.
+      const found = [...self.conversations.values()].find((c) => (c.uuid === chat[3] || c.id === chat[3]) && Number(chat[2]) === Number(c.project_id));
+      if (!found) return json(res, 404, { error: "conversation not found" });
+      if (chat[1] === "conversation") return json(res, 200, found);
+      if (url.searchParams.get("format") === "json") return json(res, 200, { id: found.id, messages: [] });
+      return void res.writeHead(200, { "content-type": "text/markdown", "content-disposition": "attachment" }).end(`# ${String(found.name)}\n`);
     }
     const messages = /^\/api\/v2\/elitea_core\/messages\/prompt_lib\/(\d+)\/([^/]+)$/.exec(path);
     if (messages && req.method === "POST") {
@@ -134,6 +157,7 @@ export async function startElitea(first: Run = { frames: finished("ok") }): Prom
         url.searchParams.get("execution_contract") !== "agent.execute.application.v1";
       if (invalid) return json(res, 400, { error: "invalid_request" });
       // The participant's row id, never the agent id (ChatSendRequest.participant_id).
+      if (!self.conversations.has(String(body.conversation_uuid))) return json(res, 404, { error: "conversation not found" });
       if (body.participant_id !== PARTICIPANT) return json(res, 422, { error: "unsupported_agent_execution", message: "This agent execution is not supported." });
       const prior = admissions.get(String(body.question_id));
       if (prior && prior.body !== req.body) return json(res, 409, { error: "Agent execution request conflicts with an existing turn" });

@@ -23,6 +23,7 @@ function makePi() {
     registerTool(def: ToolDef) { tools.set(def.name, def); },
     registerMcpServer() {},
     unregisterMcpServer() {},
+    appendEntry() {},
   } as never;
   const notes: string[] = [];
   const ctx = {

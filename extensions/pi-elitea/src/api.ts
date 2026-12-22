@@ -129,6 +129,8 @@ export interface RequestOptions {
   signal?: AbortSignal;
   /** Overrides the client's per-attempt timeout (a slow POST). */
   timeoutMs?: number;
+  /** Return the body as text instead of JSON (an exported document). */
+  text?: boolean;
   /** The path is relative to the origin, not to /api/v2 (the discovery document is root-mounted). */
   root?: boolean;
 }
@@ -185,7 +187,7 @@ export class ApiClient {
     for (let attempt = 1; ; attempt++) {
       const headers = await this.headers(
         options.auth ?? true,
-        method === "POST" ? { "content-type": "application/json" } : {},
+        method === "POST" ? { "content-type": "application/json" } : options.text ? { accept: "*/*" } : {},
       );
       const last = attempt >= maxAttempts;
       let response: Response;
@@ -222,6 +224,7 @@ export class ApiClient {
         throw apiErrorFrom(response.status, text, wait);
       }
       const text = bodyText;
+      if (options.text) return text as T;
       if (!text) {
         if (method !== "GET") return undefined as T;
         throw new ApiError("server", "Response is not valid JSON", response.status);
@@ -244,7 +247,9 @@ export class ApiClient {
     params?: Record<string, string | number | boolean | undefined>;
     auth?: boolean;
     signal?: AbortSignal;
+    timeoutMs?: number;
     root?: boolean;
+    text?: boolean;
   } = {}): Promise<T> {
     return this.request<T>(path, { ...options, method: "GET" });
   }
