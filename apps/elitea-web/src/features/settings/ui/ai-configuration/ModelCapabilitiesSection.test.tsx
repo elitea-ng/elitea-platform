@@ -10,7 +10,8 @@ describe('ModelCapabilitiesSection', () => {
   it('paints the chip label in role.onPrimary, because the chip fill is the brand colour', () => {
     renderWithTheme(<ModelCapabilitiesSection capabilities={['vision']} />);
 
-    const chip = screen.getByText('vision').closest('.MuiChip-root');
+    // The label's parent is the chip, which carries the fill.
+    const chip = screen.getByText('vision').parentElement;
     expect(chip).not.toBeNull();
     const css = rulesOf(chip as Element);
     expect(css).toMatch(/background-color:\s*var\(--[\w-]*primary-main/);
