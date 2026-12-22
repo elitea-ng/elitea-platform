@@ -13,8 +13,9 @@ func TestCatalogueRunCarriesTheSkillsOfThePublishersClone(t *testing.T) {
 	e.nodes[41] = currentApplicationNestingTestNode(t, 41, 31, "agent")
 	e.version.ApplicationVersionDetailsJson = `{"id":41,"application_id":31,"agent_type":"agent","status":"published","instructions":"Catalogue twin","meta":{},"tools":[],"skills":[{"skill_id":1,"name":"stale","instructions":"x"}]}`
 	scriptRootComposition(e, 1)
-	// The origin the publish wrote on the twin: project 9, clone 77.
-	e.rowResults = append(e.rowResults, scriptedRow{values: []any{int64(9), int64(77)}})
+	// The origin the publish wrote on the twin: project 9, clone 77 of application 5.
+	e.rowResults = append(e.rowResults, scriptedRow{values: []any{int64(9), int64(77), int64(5)}})
+	e.rowResults = append(e.rowResults, scriptedRow{values: []any{true}})
 	e.rowResults = append(e.rowResults, scriptedRow{values: []any{[]byte(`[{"skill_id":5,"skill_version_id":6,"name":"house-rule","instructions":"Say TOKEN-A","published_with_agent":true}]`)}})
 	store := &rootSourceProjectStore{rootSourceVersionExecutor: e}
 	repo, err := newCurrentAgentStartRepository(store, 1)
@@ -39,7 +40,7 @@ func TestCatalogueRunCarriesTheSkillsOfThePublishersClone(t *testing.T) {
 		t.Fatalf("projects read = %v, want the catalogue (1) then the publisher's (9)", store.projects)
 	}
 	last := e.rowCalls[len(e.rowCalls)-1]
-	if len(last.args) != 1 || last.args[0] != int64(77) {
-		t.Fatalf("skills read args = %v, want the source version 77", last.args)
+	if len(last.args) != 3 || last.args[0] != int64(77) || last.args[1] != int64(5) || last.args[2] != int64(9) {
+		t.Fatalf("skills read args = %v, want clone 77 of application 5 in project 9", last.args)
 	}
 }

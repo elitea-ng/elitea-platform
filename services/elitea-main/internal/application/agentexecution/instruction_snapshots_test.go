@@ -215,23 +215,48 @@ func TestCurrentInstructionSnapshotSkillTrustFailure(t *testing.T) {
 	require.ErrorIs(t, err, ErrUnsupportedCurrentAgentStart)
 }
 
+// perProjectTrustStub answers by project, and records which projects were asked.
+type perProjectTrustStub struct {
+	trust map[int64]map[int64]CurrentSkillVersionTrust
+	asked map[int64][]int64
+}
+
+func (s *perProjectTrustStub) ResolveSkillVersionTrust(_ context.Context, projectID int64, versionIDs []int64) (map[int64]CurrentSkillVersionTrust, error) {
+	if s.asked == nil {
+		s.asked = map[int64][]int64{}
+	}
+	s.asked[projectID] = append(s.asked[projectID], versionIDs...)
+	return s.trust[projectID], nil
+}
+
 // #3757: a skill that a run from the Marketplace took from the publisher's
-// clone is part of the published agent. Its ids belong to the publisher's
-// project, so the freeze states it trusted without asking this project about
-// them, and the flag does not travel on.
-func TestCurrentInstructionSnapshotTrustsSkillsPublishedWithTheAgent(t *testing.T) {
-	resolver := &skillVersionTrustStub{trust: map[int64]CurrentSkillVersionTrust{}}
+// clone carries the publisher's project id. Its trust is judged in THAT project:
+// the publisher's own text is trusted, a skill the publisher had installed from
+// elsewhere stays untrusted for every consumer, and the ids are never looked up
+// in the project the turn runs in. The flag does not travel on.
+func TestCurrentInstructionSnapshotJudgesSkillsPublishedWithTheAgentInThePublishersProject(t *testing.T) {
+	resolver := &perProjectTrustStub{trust: map[int64]map[int64]CurrentSkillVersionTrust{
+		7: {6: {}}, // this project has a skill version 6 of its own, and version 4 is unknown to it
+		9: {4: {}, 14: {Foreign: true, PublisherProjectID: 3}, 16: {Foreign: true, PublisherProjectID: 3, PublisherTrusted: true}},
+	}}
 	service := (&CurrentApplicationToolSnapshotService{projectContext: &currentProjectContextStub{}}).WithSkillTrust(resolver)
 	version, err := decodeCurrentApplicationVersion([]byte(`{"agent_type":"agent","skills":[
-		{"skill_id":3,"skill_version_id":4,"name":"Published","instructions":"Say TOKEN","published_with_agent":true},
+		{"skill_id":3,"skill_version_id":4,"name":"Authored","instructions":"Say TOKEN","published_with_agent":9},
+		{"skill_id":13,"skill_version_id":14,"name":"Installed","instructions":"Installed steps","published_with_agent":9},
+		{"skill_id":15,"skill_version_id":16,"name":"Library","instructions":"Library steps","published_with_agent":9},
 		{"skill_id":5,"skill_version_id":6,"name":"Local","instructions":"Local steps"}]}`))
 	require.NoError(t, err)
 	require.NoError(t, service.freezeCurrentInstructionSnapshots(context.Background(),
 		CurrentApplicationVersionFreezeRequest{ProjectID: 7, ActorUserID: 11}, version))
-	require.Equal(t, []int64{6}, resolver.asked, "the publisher's ids are not resolved in this project")
+	require.Equal(t, []int64{6}, resolver.asked[7], "this project is asked about its own skill only")
+	require.Equal(t, []int64{4, 14, 16}, resolver.asked[9], "the publisher's project is asked about the published ones")
 	skills, ok := currentAttachedSkillObjects(version["skills"])
 	require.True(t, ok)
-	require.Equal(t, "trusted", skills[0]["trust"])
-	require.NotContains(t, skills[0], CataloguePublishedSkillFlag)
-	require.Equal(t, "untrusted", skills[1]["trust"], "an id this project does not answer still fails closed")
+	require.Equal(t, "trusted", skills[0]["trust"], "the publisher's own text")
+	require.Equal(t, "untrusted", skills[1]["trust"], "a skill the publisher installed from elsewhere is not trusted by being published")
+	require.Equal(t, "trusted", skills[2]["trust"], "an installed skill whose publisher the platform trusts")
+	require.Equal(t, "trusted", skills[3]["trust"])
+	for _, skill := range skills {
+		require.NotContains(t, skill, CataloguePublishedSkillFlag)
+	}
 }

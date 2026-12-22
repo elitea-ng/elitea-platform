@@ -301,7 +301,9 @@ INSERT INTO centry.project (id, create_success, suspended) VALUES (%[1]d, TRUE, 
 CREATE SCHEMA p_%[1]d;
 CREATE TABLE p_%[1]d.applications (
     id SERIAL PRIMARY KEY,
-    name VARCHAR(128) NOT NULL
+    name VARCHAR(128) NOT NULL,
+    shared_owner_id INTEGER,
+    shared_id INTEGER
 );
 CREATE TABLE p_%[1]d.application_versions (
     id SERIAL PRIMARY KEY,

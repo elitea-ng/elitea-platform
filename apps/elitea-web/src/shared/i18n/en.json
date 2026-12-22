@@ -2733,6 +2733,7 @@
   "widgets.chat.chatInternalToolsConfigButton.tooltip": "Tools",
   "widgets.chat.plusChatButton.ariaLabel": "plus menu",
   "widgets.chat.plusChatButton.attachFilesLabel": "Attach files",
+  "widgets.chat.plusChatButton.builderIncludes": "Includes the Skills builder and the Project Context builder",
   "widgets.chat.plusChatButton.createNewLabel": "Create new",
   "widgets.chat.plusChatButton.menuAgents": "Agents",
   "widgets.chat.plusChatButton.menuMcps": "MCPs",

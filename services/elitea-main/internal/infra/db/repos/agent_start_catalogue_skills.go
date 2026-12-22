@@ -5,10 +5,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 
 	"github.com/jackc/pgx/v5"
 
 	agentexecutionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/agentexecution"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenant"
 )
 
 // The skills of a published agent that is run from the Marketplace (#3757).
@@ -20,20 +22,23 @@ import (
 // the catalogue without any of the skills the agent was published with, and the
 // agent answered as if it had none.
 //
-// The publisher's own clone of the version (the twin's meta names it:
-// source_project_id and source_version_id) holds the skill text the publish
-// froze (skill_freeze.go): the same copies, whatever the author edits later. A
-// run from the catalogue reads that text from the publisher's schema and adds
-// it to the version's `skills`, flagged as published with the agent. The flag is
-// set here only; the freeze of the run states such a skill trusted, as it states
-// the agent's own instructions, because the text is what the publisher shipped
-// in the agent. The ids in the entry are the publisher's: the freeze must not
-// resolve them in the project the turn runs in.
+// The publisher's own clone of the version holds the skill text the publish
+// froze (skill_freeze.go). A run from the catalogue finds the clone through the
+// origin columns the publish wrote on the twin (shared_owner_id, shared_id on
+// the version, and the twin application's own pair, which must agree), reads
+// that text from the publisher's schema and adds it to the version's `skills`.
+// Each entry carries the publisher's project id under
+// agentexecutionapp.CataloguePublishedSkillFlag. The flag is set here only; the
+// freeze of the run judges each such skill's trust against the PUBLISHER's
+// project, as that project would for its own agent. The ids in an entry are the
+// publisher's. A skill's package files are not carried: the entry holds no
+// files manifest, as an agent's attached skills hold none in its own project.
 const cataloguePublishedSkillFlag = agentexecutionapp.CataloguePublishedSkillFlag
 
 // cataloguePublishedSkillsSQL reads the skills attached to the publisher's
 // published clone, in the shape the version document carries (agent_chat.sql),
-// plus the flag. It returns no row when the source version is not published.
+// plus the publisher's project id under the flag ($3). It returns no row when
+// the clone is not a published version of the application the twin names ($2).
 const cataloguePublishedSkillsSQL = `
 SELECT COALESCE((
     SELECT jsonb_agg(
@@ -48,7 +53,7 @@ SELECT COALESCE((
                 ELSE COALESCE(skill_version.meta -> 'icon_meta', 'null'::jsonb)
             END,
             'instructions', COALESCE(skill_version.instructions, ''),
-            '` + cataloguePublishedSkillFlag + `', TRUE
+            '` + cataloguePublishedSkillFlag + `', $3::bigint
         )
         ORDER BY mapping.id
     )
@@ -59,44 +64,70 @@ SELECT COALESCE((
       AND mapping.entity_type = 'agent'
 ), '[]'::jsonb)
 FROM application_versions AS version
-WHERE version.id = $1 AND version.status = 'published'`
+WHERE version.id = $1 AND version.application_id = $2 AND version.status = 'published'`
 
 // cataloguePublisherSQL reads where a catalogue twin came from: the columns
 // the publish wrote (catalog_mirror.go), not the twin's `meta`, which a
-// moderator can edit. No origin is 0, 0 (a version authored in the catalogue
-// project itself already carries its own skills).
+// moderator can edit. The version's origin and its application's origin must
+// name the same project. No origin is all zeros (a version authored in the
+// catalogue project itself already carries its own skills).
 const cataloguePublisherSQL = `
-SELECT COALESCE(shared_owner_id, 0)::bigint, COALESCE(shared_id, 0)::bigint
-FROM application_versions WHERE id = $1 AND application_id = $2`
+SELECT COALESCE(version.shared_owner_id, 0)::bigint, COALESCE(version.shared_id, 0)::bigint, COALESCE(application.shared_id, 0)::bigint
+FROM application_versions AS version
+JOIN applications AS application ON application.id = version.application_id
+WHERE version.id = $1 AND version.application_id = $2 AND application.shared_owner_id = version.shared_owner_id`
 
-// cataloguePublisherOf names the publisher's project and clone of a twin.
-func cataloguePublisherOf(ctx context.Context, tx sqlExecutor, applicationID, versionID int32) (projectID, cloneID int64, err error) {
-	err = tx.QueryRow(ctx, cataloguePublisherSQL, versionID, applicationID).Scan(&projectID, &cloneID)
+// cataloguePublisher is where a catalogue twin was published from.
+type cataloguePublisher struct {
+	projectID, versionID, applicationID int64
+}
+
+func (publisher cataloguePublisher) known() bool {
+	return publisher.projectID > 0 && publisher.versionID > 0 && publisher.applicationID > 0
+}
+
+// cataloguePublisherOf names the publisher's project, clone and application of a twin.
+func cataloguePublisherOf(ctx context.Context, tx sqlExecutor, applicationID, versionID int32) (cataloguePublisher, error) {
+	var publisher cataloguePublisher
+	err := tx.QueryRow(ctx, cataloguePublisherSQL, versionID, applicationID).
+		Scan(&publisher.projectID, &publisher.versionID, &publisher.applicationID)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return 0, 0, nil
+		return cataloguePublisher{}, nil
 	}
-	return projectID, cloneID, err
+	return publisher, err
 }
 
 // readCataloguePublishedSkills reads the skills the publisher's clone of a
-// catalogue version holds. A twin with no origin, or a source that is no
-// longer published, has none to add: the agent runs as it did before (nil).
+// catalogue version holds. A twin with no origin, a clone that is no longer
+// published, and a publisher project or schema that is gone have none to add:
+// the agent runs as it did before (nil). The last is logged, since it is the
+// one that is not the author's choice.
 func (repository *CurrentAgentStartRepository) readCataloguePublishedSkills(
 	ctx context.Context,
-	sourceProjectID, sourceVersionID int64,
+	publisher cataloguePublisher,
 ) (json.RawMessage, error) {
-	if sourceProjectID <= 0 || sourceVersionID <= 0 {
+	if !publisher.known() {
 		return nil, nil
 	}
 	var skills json.RawMessage
 	err := repository.projects.WithinProjectTx(
-		ctx, sourceProjectID,
+		ctx, publisher.projectID,
 		pgx.TxOptions{IsoLevel: pgx.ReadCommitted, AccessMode: pgx.ReadOnly},
 		func(tx sqlExecutor) error {
-			return tx.QueryRow(ctx, cataloguePublishedSkillsSQL, sourceVersionID).Scan(&skills)
+			// A tenant schema without the skill tables (never migrated) holds no skills.
+			var present bool
+			if err := tx.QueryRow(ctx, `SELECT to_regclass('skills') IS NOT NULL AND to_regclass('skill_versions') IS NOT NULL AND to_regclass('entity_skill_mapping') IS NOT NULL`).Scan(&present); err != nil || !present {
+				return err
+			}
+			return tx.QueryRow(ctx, cataloguePublishedSkillsSQL, publisher.versionID, publisher.applicationID, publisher.projectID).Scan(&skills)
 		},
 	)
 	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	if errors.Is(err, tenant.ErrProjectUnavailable) {
+		slog.WarnContext(ctx, "catalogue run: the publisher's project is unavailable; running without the published skills",
+			"publisher_project_id", publisher.projectID)
 		return nil, nil
 	}
 	if err != nil {

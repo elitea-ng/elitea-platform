@@ -39,8 +39,8 @@ import (
 // is the stripped snapshot the publish dialog promises
 // ("Internal tool endpoints" are among the components it says are removed).
 // A run from the catalogue reads the skills (the frozen publish texts) from the
-// publisher's own clone, via the source_project_id / source_version_id this
-// twin's meta names (#3757, infra/db/repos/agent_start_catalogue_skills.go);
+// publisher's own clone, via the shared_owner_id / shared_id columns this
+// twin carries (#3757, infra/db/repos/agent_start_catalogue_skills.go);
 // the twin itself stays free of them.
 
 // errCatalogVersionNameTaken reports that the catalogue twin of this agent

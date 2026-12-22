@@ -29,6 +29,10 @@ const (
 func seedCataloguePublisherSkills(t *testing.T, pool *pgxpool.Pool) {
 	t.Helper()
 	if _, err := pool.Exec(t.Context(), `
+-- The catalogue application is the twin of the publisher's application 231.
+INSERT INTO p_2.applications (id, name, shared_owner_id, shared_id) VALUES (131, 'twin', 3, 231);
+INSERT INTO p_3.applications (id, name) VALUES (231, 'agent'), (232, 'other agent');
+INSERT INTO p_2.applications (id, name, shared_owner_id, shared_id) VALUES (132, 'gone', 99, 231);
 UPDATE p_2.application_versions SET shared_owner_id = 3, shared_id = 241 WHERE id = 141;
 
 INSERT INTO p_3.application_versions (id, application_id, name, status, author_id, uuid, llm_settings, instructions,
@@ -51,6 +55,10 @@ INSERT INTO p_3.elitea_tools (id, type, name, description, settings, author_id, 
 CREATE TABLE p_3.skill_version_files (id SERIAL PRIMARY KEY, skill_version_id INTEGER NOT NULL, path TEXT NOT NULL, content TEXT NOT NULL);
 INSERT INTO p_3.skill_version_files (skill_version_id, path, content) VALUES (12, 'scripts/run.sh', 'PACKAGE-FILE-BODY');
 
+INSERT INTO p_2.application_versions (id, application_id, name, status, author_id, uuid, llm_settings, instructions,
+    conversation_starters, welcome_message, agent_type, meta, pipeline_settings, shared_owner_id, shared_id, created_at) VALUES
+  (149, 132, 'publisher-project-gone', 'published', 11, '80000000-0000-4000-8000-000000000249', '{}'::jsonb, 'twin',
+    '[]'::json, '', 'agent', '{}'::jsonb, '{}'::jsonb, 99, 241, now() AT TIME ZONE 'UTC');
 -- The catalogue twins: the origin is what the publish wrote in shared_owner_id / shared_id.
 INSERT INTO p_2.application_versions (id, application_id, name, status, author_id, uuid, llm_settings, instructions,
     conversation_starters, welcome_message, agent_type, meta, pipeline_settings, shared_owner_id, shared_id, created_at) VALUES
@@ -77,7 +85,7 @@ func catalogueRunSkills(t *testing.T, pool *pgxpool.Pool, versionID int32) (runt
 		t.Fatal(err)
 	}
 	runtimeDetails, sourceDetails, err := repository.resolveCatalogueApplicationSourceAndRuntime(
-		context.Background(), currentCatalogueApplicationReference{applicationID: 131, versionID: versionID})
+		context.Background(), currentCatalogueApplicationReference{applicationID: catalogueApplicationOf(versionID), versionID: versionID})
 	if err != nil {
 		t.Fatalf("version %d: %v", versionID, err)
 	}
@@ -120,10 +128,10 @@ func TestPostgresCatalogueRunReadsOnlyTheSkillsFrozenInThatPublishedVersion(t *t
 		t.Fatalf("the captured source carries %v", got)
 	}
 
-	// Another agent's published clone yields its own skill and nothing of the first.
-	other, _, _ := catalogueRunSkills(t, pool, 148)
-	if got := skillNames(other); len(got) != 1 || got[0] != "other-agent" {
-		t.Fatalf("twin of another agent = %v", got)
+	// A twin whose origin names another agent's published clone (243, application 232) is not
+	// the application the twin belongs to (231): it gives nothing, and never that agent's skill.
+	if other, _, _ := catalogueRunSkills(t, pool, 148); len(other) != 0 {
+		t.Fatalf("a clone of another application gave skills %v", skillNames(other))
 	}
 }
 
@@ -169,6 +177,10 @@ func TestPostgresCatalogueRunGivesNoSkillsWithoutAPublishedOrigin(t *testing.T) 
 		if runtime, _, _ := catalogueRunSkills(t, pool, versionID); len(runtime) != 0 {
 			t.Fatalf("%s gave skills %v", why, skillNames(runtime))
 		}
+	}
+	// 149: the publisher's project (99) is gone. The run goes on without skills; it does not fail.
+	if runtime, _, _ := catalogueRunSkills(t, pool, 149); len(runtime) != 0 {
+		t.Fatalf("a deleted publisher project gave skills %v", skillNames(runtime))
 	}
 	// Unpublishing the clone of 141 takes its skills away at once.
 	if _, err := pool.Exec(t.Context(), `UPDATE p_3.application_versions SET status = 'draft' WHERE id = 241`); err != nil {
@@ -217,4 +229,12 @@ func TestPostgresCatalogueRunUsesTheSkillsOnceAcrossRepeatedReads(t *testing.T) 
 			}
 		}
 	}
+}
+
+// catalogueApplicationOf is the twin application a fixture twin version belongs to.
+func catalogueApplicationOf(versionID int32) int32 {
+	if versionID == 149 {
+		return 132
+	}
+	return 131
 }
