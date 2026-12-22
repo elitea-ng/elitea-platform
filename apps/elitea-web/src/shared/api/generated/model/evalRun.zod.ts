@@ -42,6 +42,7 @@
  */
 import * as zod from "zod";
 import { EvalRunSnapshot } from "./evalRunSnapshot.zod";
+import { EvalRunSummary } from "./evalRunSummary.zod";
 
 export const EvalRun = zod.object({
   id: zod.string(),
@@ -84,6 +85,7 @@ export const EvalRun = zod.object({
   created_at: zod.string().optional(),
   started_at: zod.string().optional(),
   finished_at: zod.string().optional(),
+  summary: EvalRunSummary.optional(),
 });
 
 export type EvalRun = zod.input<typeof EvalRun>;

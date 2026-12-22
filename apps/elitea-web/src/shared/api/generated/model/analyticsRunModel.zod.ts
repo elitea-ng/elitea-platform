@@ -41,6 +41,7 @@
  * OpenAPI spec version: 2.0.0
  */
 import * as zod from "zod";
+import { AnalyticsEvaluationSettlement } from "./analyticsEvaluationSettlement.zod";
 
 export const AnalyticsRunModel = zod
   .object({
@@ -54,6 +55,18 @@ export const AnalyticsRunModel = zod
       .optional()
       .describe(
         "The part of completion_tokens the providers reported as reasoning (ADR-0038 decision 5). A subset, not an addition. 0 for a provider that reports none and for a call logged before shared migration 0225.\n",
+      ),
+    cache_read_tokens: zod
+      .int()
+      .optional()
+      .describe(
+        "The part of prompt_tokens the provider read from its cache. A subset, not an addition. Client contract 1.143.\n",
+      ),
+    cache_write_tokens: zod
+      .int()
+      .optional()
+      .describe(
+        "The part of prompt_tokens the provider wrote to its cache. A subset, not an addition. Client contract 1.143.\n",
       ),
     total_tokens: zod.int(),
     errors: zod
@@ -90,8 +103,11 @@ export const AnalyticsRunModel = zod
       .describe(
         "What the gateway billed for tool_calls, an exact decimal. Billed, not estimated. ABSENT when there was no tool call.\n",
       ),
+    settlement: AnalyticsEvaluationSettlement.optional(),
   })
-  .describe("One (provider, model) inside a run.");
+  .describe(
+    "One (provider, model) inside a run. `settlement` is the billed cost of the row and only an evaluation run has it (client contract 1.143). Both names are empty on the row of an evaluation run's calls that resolved no model.\n",
+  );
 
 export type AnalyticsRunModel = zod.input<typeof AnalyticsRunModel>;
 export type AnalyticsRunModelOutput = zod.output<typeof AnalyticsRunModel>;

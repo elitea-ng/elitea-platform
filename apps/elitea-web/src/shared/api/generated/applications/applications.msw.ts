@@ -573,6 +573,24 @@ export const getListEvalRunsResponseMock = (
       faker.string.alpha({ length: { min: 10, max: 20 } }),
       undefined,
     ]),
+    summary: faker.helpers.arrayElement([
+      {
+        verdict: faker.string.alpha({ length: { min: 10, max: 20 } }),
+        reasons: Array.from(
+          { length: faker.number.int({ min: 1, max: 10 }) },
+          (_, i) => i + 1,
+        ).map(() => faker.string.alpha({ length: { min: 10, max: 20 } })),
+        cases: faker.number.int(),
+        met_all_targets: faker.number.int(),
+        missed: faker.number.int(),
+        errors: faker.number.int(),
+        unscored: faker.number.int(),
+        no_targets: faker.number.int(),
+        targets: faker.number.int(),
+        targets_missed: faker.number.int(),
+      },
+      undefined,
+    ]),
   })),
   total: faker.number.int(),
   ...overrideResponse,
@@ -796,6 +814,24 @@ export const getStartEvalRunResponseMock = (
     faker.string.alpha({ length: { min: 10, max: 20 } }),
     undefined,
   ]),
+  summary: faker.helpers.arrayElement([
+    {
+      verdict: faker.string.alpha({ length: { min: 10, max: 20 } }),
+      reasons: Array.from(
+        { length: faker.number.int({ min: 1, max: 10 }) },
+        (_, i) => i + 1,
+      ).map(() => faker.string.alpha({ length: { min: 10, max: 20 } })),
+      cases: faker.number.int(),
+      met_all_targets: faker.number.int(),
+      missed: faker.number.int(),
+      errors: faker.number.int(),
+      unscored: faker.number.int(),
+      no_targets: faker.number.int(),
+      targets: faker.number.int(),
+      targets_missed: faker.number.int(),
+    },
+    undefined,
+  ]),
   ...overrideResponse,
 });
 
@@ -1015,6 +1051,24 @@ export const getGetEvalRunResponseMock = (
   ]),
   finished_at: faker.helpers.arrayElement([
     faker.string.alpha({ length: { min: 10, max: 20 } }),
+    undefined,
+  ]),
+  summary: faker.helpers.arrayElement([
+    {
+      verdict: faker.string.alpha({ length: { min: 10, max: 20 } }),
+      reasons: Array.from(
+        { length: faker.number.int({ min: 1, max: 10 }) },
+        (_, i) => i + 1,
+      ).map(() => faker.string.alpha({ length: { min: 10, max: 20 } })),
+      cases: faker.number.int(),
+      met_all_targets: faker.number.int(),
+      missed: faker.number.int(),
+      errors: faker.number.int(),
+      unscored: faker.number.int(),
+      no_targets: faker.number.int(),
+      targets: faker.number.int(),
+      targets_missed: faker.number.int(),
+    },
     undefined,
   ]),
   ...overrideResponse,
@@ -1238,6 +1292,24 @@ export const getCancelEvalRunResponseMock = (
     faker.string.alpha({ length: { min: 10, max: 20 } }),
     undefined,
   ]),
+  summary: faker.helpers.arrayElement([
+    {
+      verdict: faker.string.alpha({ length: { min: 10, max: 20 } }),
+      reasons: Array.from(
+        { length: faker.number.int({ min: 1, max: 10 }) },
+        (_, i) => i + 1,
+      ).map(() => faker.string.alpha({ length: { min: 10, max: 20 } })),
+      cases: faker.number.int(),
+      met_all_targets: faker.number.int(),
+      missed: faker.number.int(),
+      errors: faker.number.int(),
+      unscored: faker.number.int(),
+      no_targets: faker.number.int(),
+      targets: faker.number.int(),
+      targets_missed: faker.number.int(),
+    },
+    undefined,
+  ]),
   ...overrideResponse,
 });
 
@@ -1458,6 +1530,24 @@ export const getGetEvalScorecardResponseMock = (
     ]),
     finished_at: faker.helpers.arrayElement([
       faker.string.alpha({ length: { min: 10, max: 20 } }),
+      undefined,
+    ]),
+    summary: faker.helpers.arrayElement([
+      {
+        verdict: faker.string.alpha({ length: { min: 10, max: 20 } }),
+        reasons: Array.from(
+          { length: faker.number.int({ min: 1, max: 10 }) },
+          (_, i) => i + 1,
+        ).map(() => faker.string.alpha({ length: { min: 10, max: 20 } })),
+        cases: faker.number.int(),
+        met_all_targets: faker.number.int(),
+        missed: faker.number.int(),
+        errors: faker.number.int(),
+        unscored: faker.number.int(),
+        no_targets: faker.number.int(),
+        targets: faker.number.int(),
+        targets_missed: faker.number.int(),
+      },
       undefined,
     ]),
   },

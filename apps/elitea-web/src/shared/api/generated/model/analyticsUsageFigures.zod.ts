@@ -53,6 +53,18 @@ export const AnalyticsUsageFigures = zod
       .describe(
         "The part of completion_tokens the providers reported as reasoning (ADR-0038 decision 5). A subset, not an addition. 0 for a provider that reports none and for a call logged before shared migration 0225.\n",
       ),
+    cache_read_tokens: zod
+      .int()
+      .optional()
+      .describe(
+        "The part of prompt_tokens the provider read from its cache. A subset, not an addition. Client contract 1.143.\n",
+      ),
+    cache_write_tokens: zod
+      .int()
+      .optional()
+      .describe(
+        "The part of prompt_tokens the provider wrote to its cache. A subset, not an addition. Client contract 1.143.\n",
+      ),
     total_tokens: zod.int(),
     errors: zod
       .int()

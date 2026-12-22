@@ -112,6 +112,34 @@ const (
 	EvaluationCostUnknown Code = "evaluation.cost_unknown"
 	// At least one model call of the evaluation run has no price or no reported token count, so its cost is unknown.
 	EvaluationCostUnpriced Code = "evaluation.cost_unpriced"
+	// The evaluation run's overall score is below 50.
+	EvaluationVerdictFailed Code = "evaluation.verdict_failed"
+	// The evaluation run has no verdict: it has not finished, or nothing was scored.
+	EvaluationVerdictNone Code = "evaluation.verdict_none"
+	// The evaluation run is complete, its score is 50 or more, and no result missed its target.
+	EvaluationVerdictPassed Code = "evaluation.verdict_passed"
+	// At least one case has a result with an error, so it was not fully scored.
+	EvaluationVerdictReasonCasesErrored Code = "evaluation.verdict_reason_cases_errored"
+	// At least one case has a result that is missing, skipped or waiting for a person.
+	EvaluationVerdictReasonCasesUnscored Code = "evaluation.verdict_reason_cases_unscored"
+	// The run reached its token or cost limit before every case was scored.
+	EvaluationVerdictReasonLimitReached Code = "evaluation.verdict_reason_limit_reached"
+	// Nothing in the run was scored.
+	EvaluationVerdictReasonNoScore Code = "evaluation.verdict_reason_no_score"
+	// No dimension of the run has a target, so the verdict is based on the score alone.
+	EvaluationVerdictReasonNoTargets Code = "evaluation.verdict_reason_no_targets"
+	// The run has not finished.
+	EvaluationVerdictReasonNotFinished Code = "evaluation.verdict_reason_not_finished"
+	// The run ended with an error.
+	EvaluationVerdictReasonRunFailed Code = "evaluation.verdict_reason_run_failed"
+	// The run was stopped before it finished.
+	EvaluationVerdictReasonRunStopped Code = "evaluation.verdict_reason_run_stopped"
+	// The overall score is below 50.
+	EvaluationVerdictReasonScoreLow Code = "evaluation.verdict_reason_score_low"
+	// At least one dimension missed its target.
+	EvaluationVerdictReasonTargetsMissed Code = "evaluation.verdict_reason_targets_missed"
+	// The evaluation run's score is not below 50, but a target was missed or some of the evidence is missing.
+	EvaluationVerdictWarning Code = "evaluation.verdict_warning"
 	// The project event source is temporarily unavailable.
 	EventsSourceUnavailable Code = "events.source_unavailable"
 	// The response writer does not support server-sent event streaming.
