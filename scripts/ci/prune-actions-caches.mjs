@@ -46,7 +46,7 @@ export const NEVER_KEPT = [/^codeql-overlay-base-database-/];
 export const KEEP_NEWEST = [[/^go-v2-/, 2]];
 /**
  * [old, new]: an entry of the old family goes as soon as one of the new family exists on its ref. go-v1 held the module
- * zips (scripts/ci/trim-go-cache.mjs); the family was renamed so the next nightly writes a trimmed entry, and the old
+ * zips (the zip-trim step of ci-go.yml and ci-gateway.yml); the family was renamed so the next nightly writes a trimmed entry, and the old
  * ones must not wait for the cap.
  */
 export const SUPERSEDED_BY = [[/^go-v1-/, /^go-v2-/]];

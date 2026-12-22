@@ -3,7 +3,7 @@
 //     node scripts/ci/go-modules-ready.mjs [<dir>]        (GOWORK as in the environment)
 //
 // Replaces a bare `go mod download` in a job that restores the Go cache. The cache is saved without the module
-// zips (scripts/ci/trim-go-cache.mjs); `go mod download` wants the zip of every module of the graph, so on that
+// zips (the zip-trim step of ci-go.yml and ci-gateway.yml); `go mod download` wants the zip of every module of the graph, so on that
 // cache it would fetch them all from the proxy on every run: slower, and one more network failure point.
 // `go list -deps -test ./...` loads every package the build and its tests need from the extracted trees and
 // fetches only a module that is missing (measured on a throwaway GOMODCACHE with the zips removed and

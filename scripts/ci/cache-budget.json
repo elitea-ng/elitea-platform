@@ -23,7 +23,7 @@
   },
   "projectedWhy": {
     "actions/cache cargo-git-db-v1-": "ci-rust-shared.yml's git database, trimmed: tree-sitter-cpp measured 96 MB before and 1.8 MB after the trim (local, 2026-11-23); tree-sitter-c-sharp 144 MB before.",
-    "go-cache services/elitea-main/go.sum libs/go/*/go.sum libs/proto/gen/go/go.sum [file:go.work]": "2.14 measured 2026-12-22. scripts/ci/trim-go-cache.mjs drops the module zips (the extracted tree's second copy) before the save. The zips of the 319 modules of main's graph are 307 MiB (go mod download -json, local cache), so 2.14 - 0.30. Proven by the first nightly after this lands: ci-image-cleanup prints the new size.",
+    "go-cache services/elitea-main/go.sum libs/go/*/go.sum libs/proto/gen/go/go.sum [file:go.work]": "2.14 measured 2026-12-22. the zip-trim step of ci-go.yml and ci-gateway.yml drops the module zips (the extracted tree's second copy) before the save. The zips of the 319 modules of main's graph are 307 MiB (go mod download -json, local cache), so 2.14 - 0.30. Proven by the first nightly after this lands: ci-image-cleanup prints the new size.",
     "go-cache services/elitea-llm-gateway/go.sum [version:1.27]": "1.06 measured 2026-12-22; the same trim: the gateway's 119 modules are 156 MiB of zips, so 1.06 - 0.15."
   },
   "fixed": [

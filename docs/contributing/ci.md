@@ -422,8 +422,8 @@ A change to `ci.yml`, to `tier-paths.json` or to the gate scripts runs every job
   Module zips out of the Go caches (2026-12-23). Main's entries were all live (every one restored the day it
   was measured), so nothing was stale to prune. The Go module cache holds each dependency twice, the zip
   `go mod download` fetched and the tree extracted from it; a build reads the tree.
-  `scripts/ci/trim-go-cache.mjs` deletes the zips before the save (the nightly writer in `ci-go.yml`, the
-  writer in `ci-gateway.yml`). The zips are 307 MiB for main's graph (319 modules) and 156 MiB for the
+  A shell `find` step deletes the zips before the save (the nightly writer in `ci-go.yml`, the
+  writer in `ci-gateway.yml`; shell because those jobs have no node on the pool and installing it costs more than the one `find`). The zips are 307 MiB for main's graph (319 modules) and 156 MiB for the
   gateway's (119): the workspace key 2.14 to about 1.84 GiB, the gateway's 1.06 to about 0.91, the plan 9.19 to   8.74, projections until the first nightly prints the real sizes. Checked on a throwaway cache with the zips
   removed and `GOPROXY=off`: `go list -deps`, `go build`, `go vet` and `go mod verify` pass;
   `go mod download` fails ("module lookup disabled"), so it would fetch every zip.
@@ -433,7 +433,7 @@ A change to `ci.yml`, to `tier-paths.json` or to the gate scripts runs every job
   - `ci-deepwiki-engine.yml`, `ci-inventory-engine.yml`, `scripts/e2e/build-native-bin.sh`,
     `scripts/e2e/build-native-rust.sh` (the gateway) and `scripts/ci/govulncheck.mjs` (dependency-scanning) ran
     it unconditionally. They would have fetched 307 MiB (156 for the gateway) on every run. They now run
-    `scripts/ci/go-modules-ready.mjs`: `go list -deps -test ./...` with the same four tries and 10/20/30 s pause,
+    `scripts/ci/go-modules-ready.mjs` (the two engine jobs, which have no node on the pool, run the same `go list` and retry in shell): `go list -deps -test ./...` with the same four tries and 10/20/30 s pause,
     which needs only the extracted trees, fetches only a module that is missing, and still fails on a go.sum
     entry that is missing or wrong. The load asks for fewer modules than the download (only what the build and
     its tests import), so these jobs are not slower and fetch less on a miss;

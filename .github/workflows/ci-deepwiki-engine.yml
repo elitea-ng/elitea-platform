@@ -170,11 +170,19 @@ jobs:
       # before any test ran. A transient proxy fault now costs a retry, and
       # a real one still fails here, under a name that says it was the fetch.
       # `go list -deps` rather than `go mod download`: the restored cache has no
-      # module zips (scripts/ci/trim-go-cache.mjs), which the download would fetch
+      # module zips (the zip-trim step of ci-go.yml and ci-gateway.yml), which the download would fetch
       # again; the load needs only the extracted trees.
       - name: Load the Go host's modules (bounded retry; no module zips needed)
         working-directory: services/elitea-subapp-host
-        run: node "$GITHUB_WORKSPACE/scripts/ci/go-modules-ready.mjs"
+        run: |
+          # Shell, as before: this job has no node on the pool. The same load and
+          # retry as scripts/ci/go-modules-ready.mjs.
+          for attempt in 1 2 3 4; do
+            go list -deps -test ./... > /dev/null && exit 0
+            echo "::warning::loading the Go modules failed (attempt ${attempt}/4); retrying"
+            sleep $(( attempt * 10 ))
+          done
+          exit 1
 
       - name: Run the Go host's sidecar tests against the binary
         working-directory: services/elitea-subapp-host

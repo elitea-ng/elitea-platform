@@ -17,7 +17,7 @@ description: >-
 #   go-v2-<os>-<arch>-<go version>-<hash of cache-dependency-path>
 #
 # v2 (2026-12-23): the saved entry no longer holds the module zips
-# (scripts/ci/trim-go-cache.mjs). An exact hit never re-saves, so the entries
+# (the zip-trim step of ci-go.yml and ci-gateway.yml). An exact hit never re-saves, so the entries
 # main already held (go-v1-) would have kept them until their go.sum changed;
 # a new family makes the next nightly write the trimmed entry. The first
 # nightly restores a go-v1 entry as its starting point (the last restore-keys
