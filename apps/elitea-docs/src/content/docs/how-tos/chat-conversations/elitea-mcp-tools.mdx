@@ -45,7 +45,7 @@ When the module creates or updates an agent, a pipeline or a skill, a chip under
 
 ## When the module is off
 
-With **Agent & Pipeline Builder** off, the chat has no tool to create or change agents, pipelines or skills. The chat model is told so and is asked to say it cannot and to give the definition as text instead. That instruction guides the model; it is not a check, so a reply that says something was created is still worth confirming in **Agents**, and the chip above is the sign that it was. Turn the module on under **+** → **Modules** to have the chat create it.
+With **Agent & Pipeline Builder** off, the chat has no tool to create or change agents, pipelines or skills. The chat model is told so. It is asked to name the module, to ask you to turn it on, and not to write the full definition unless you ask for the text. When the module is on but a policy blocks it, the model tells you to ask a project administrator. That instruction guides the model; it is not a check, so a reply that says something was created is still worth confirming in **Agents**, and the chip above is the sign that it was. Turn the module on under **+** → **Modules** to have the chat create it.
 
 {/* source: services/elitea-main/internal/application/agentexecution/builder_notice.go (builderNoticeFor), appended to the chat instructions in adhoc.go; applies to chats with a model and no saved agent */}
 
