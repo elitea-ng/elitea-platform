@@ -3,8 +3,10 @@ package auth
 import (
 	"context"
 	"crypto/rand"
+	"crypto/sha256"
 	"crypto/subtle"
 	"encoding/base64"
+	"encoding/hex"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -259,7 +261,7 @@ func (h *OIDCHandler) Login(w http.ResponseWriter, r *http.Request) {
 		"|" + targetTo
 
 	http.SetCookie(w, &http.Cookie{
-		Name:     oidcStateCookie,
+		Name:     oidcAttemptCookie(oidcStateCookie, stateValue),
 		Value:    signBrowserValue(h.secretKey, stateValue),
 		Path:     "/",
 		HttpOnly: true,
@@ -275,7 +277,7 @@ func (h *OIDCHandler) Login(w http.ResponseWriter, r *http.Request) {
 	}
 	nonce := base64.RawURLEncoding.EncodeToString(rawNonce)
 	http.SetCookie(w, &http.Cookie{
-		Name:     oidcNonceCookie,
+		Name:     oidcAttemptCookie(oidcNonceCookie, stateValue),
 		Value:    nonce,
 		Path:     "/",
 		HttpOnly: true,
@@ -292,7 +294,7 @@ func (h *OIDCHandler) Login(w http.ResponseWriter, r *http.Request) {
 	// code was redeemed by the browser that started it.
 	pkceVerifier := oauth2.GenerateVerifier()
 	http.SetCookie(w, &http.Cookie{
-		Name:     oidcPKCECookie,
+		Name:     oidcAttemptCookie(oidcPKCECookie, stateValue),
 		Value:    pkceVerifier,
 		Path:     "/",
 		HttpOnly: true,
@@ -315,6 +317,49 @@ func (h *OIDCHandler) Login(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, authURL, http.StatusFound)
 }
 
+// oidcAttemptCookie names the cookie one login attempt keeps for itself.
+//
+// THE DEFECT THIS REPLACES. The three cookies of an attempt (state, nonce, PKCE
+// verifier) had one fixed name each. Two sign-ins started in one browser, which
+// the single-page app does routinely (a re-authentication popup and the page,
+// two tabs, a retry, a prefetched address), overwrote each other, and the
+// first one to finish cleared the cookies the other still needed. The callback
+// that arrived second found no cookie and answered "Sign-in could not
+// continue" although the browser had sent everything it held.
+//
+// The name now carries a digest of the state this attempt sent to the identity
+// provider, which the provider echoes on the callback. Each attempt therefore
+// reads and clears only its own cookies. The digest names the cookie and
+// nothing else: the value is still signed (state) or compared with the id_token
+// (nonce) or redeemed at the token endpoint (PKCE verifier), so a forged or
+// replayed callback is refused exactly as before. Attempts expire after five
+// minutes, which bounds how many cookies a browser holds.
+func oidcAttemptCookie(base, state string) string {
+	sum := sha256.Sum256([]byte(state))
+	return base + "_" + hex.EncodeToString(sum[:8])
+}
+
+// signedInTarget returns the page a duplicate callback should land on, or ""
+// when this browser holds no live session. It exchanges nothing: a callback
+// whose attempt was never completed here still gets the refusal page.
+func (h *OIDCHandler) signedInTarget(r *http.Request, queryState string) string {
+	if h.sessions == nil || queryState == "" {
+		return ""
+	}
+	cookie, err := r.Cookie(browsersession.CookieName)
+	if err != nil || cookie.Value == "" {
+		return ""
+	}
+	if _, err := h.sessions.Validate(r.Context(), cookie.Value); err != nil {
+		return ""
+	}
+	target := "/"
+	if separator := strings.Index(queryState, "|"); separator >= 0 {
+		target = safeRedirectTarget(queryState[separator+1:])
+	}
+	return target
+}
+
 // oidcPKCECookie holds the PKCE code verifier of ONE login attempt.
 //
 // It is a cookie for the same reason the nonce is: this handler keeps no
@@ -330,8 +375,9 @@ const oidcPKCECookie = "oidc_pkce"
 // none would fail at the provider with an error about the client rather than
 // about this browser's cookie.
 func (h *OIDCHandler) consumeCodeVerifier(w http.ResponseWriter, r *http.Request) (string, bool) {
+	name := oidcAttemptCookie(oidcPKCECookie, r.URL.Query().Get("state"))
 	http.SetCookie(w, &http.Cookie{
-		Name:     oidcPKCECookie,
+		Name:     name,
 		Value:    "",
 		Path:     "/",
 		HttpOnly: true,
@@ -339,7 +385,7 @@ func (h *OIDCHandler) consumeCodeVerifier(w http.ResponseWriter, r *http.Request
 		SameSite: http.SameSiteLaxMode,
 		MaxAge:   -1,
 	})
-	cookie, err := r.Cookie(oidcPKCECookie)
+	cookie, err := r.Cookie(name)
 	if err != nil || cookie.Value == "" {
 		return "", false
 	}
@@ -403,8 +449,9 @@ const oidcNonceCookie = "oidc_nonce"
 // it. A missing cookie and a mismatch both fail: the token must belong to the
 // login in this browser.
 func (h *OIDCHandler) consumeNonce(w http.ResponseWriter, r *http.Request, tokenNonce string) bool {
+	name := oidcAttemptCookie(oidcNonceCookie, r.URL.Query().Get("state"))
 	http.SetCookie(w, &http.Cookie{
-		Name:     oidcNonceCookie,
+		Name:     name,
 		Value:    "",
 		Path:     "/",
 		HttpOnly: true,
@@ -412,7 +459,7 @@ func (h *OIDCHandler) consumeNonce(w http.ResponseWriter, r *http.Request, token
 		SameSite: http.SameSiteLaxMode,
 		MaxAge:   -1,
 	})
-	cookie, err := r.Cookie(oidcNonceCookie)
+	cookie, err := r.Cookie(name)
 	if err != nil || cookie.Value == "" {
 		return false
 	}
@@ -436,8 +483,18 @@ func (h *OIDCHandler) Callback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	stateCookie, err := r.Cookie(oidcStateCookie)
+	queryState := r.URL.Query().Get("state")
+	stateCookieName := oidcAttemptCookie(oidcStateCookie, queryState)
+	stateCookie, err := r.Cookie(stateCookieName)
 	if err != nil || stateCookie.Value == "" {
+		// A second callback of a sign-in that already completed (a retry, a
+		// duplicate tab, a refresh of the callback address) finds its state
+		// cookie consumed. The person is signed in: send them on to the
+		// target, instead of an error page about a sign-in that succeeded.
+		if target := h.signedInTarget(r, queryState); target != "" {
+			http.Redirect(w, r, target, http.StatusFound)
+			return
+		}
 		// The usual cause is a host mismatch: the sign-in began on one host
 		// name and the identity provider returned to another, so the browser
 		// never sent the host-only state cookie. The Host is logged so an
@@ -448,7 +505,7 @@ func (h *OIDCHandler) Callback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	login, ok := h.consumeState(stateCookie.Value, r.URL.Query().Get("state"))
+	login, ok := h.consumeState(stateCookie.Value, queryState)
 	targetTo := login.targetTo
 	if !ok {
 		// One message for every way the state can fail. The caller is
@@ -462,7 +519,7 @@ func (h *OIDCHandler) Callback(w http.ResponseWriter, r *http.Request) {
 
 	// Clear the state cookie
 	http.SetCookie(w, &http.Cookie{
-		Name:     oidcStateCookie,
+		Name:     stateCookieName,
 		Value:    "",
 		Path:     "/",
 		HttpOnly: true,
