@@ -200,6 +200,43 @@ describe('EditSkill', () => {
     await waitFor(() => expect(created).toMatchObject({ name: 'v3' }));
   });
 
+  // #4372: a new version starts from the form's run settings and spec fields.
+  it('sends the run settings and frontmatter of the open version with a new version', async () => {
+    const user = userEvent.setup();
+    let created: unknown;
+    const withSettings = {
+      ...detail,
+      version_details: {
+        ...detail.version_details,
+        run_settings: { ignore_project_context: true },
+        frontmatter_json: { 'user-invocable': false },
+      },
+    };
+    server.use(
+      http.get(`${BASE}/elitea_core/skill/prompt_lib/:projectId/:skillId`, () => HttpResponse.json(withSettings)),
+      http.get(`${BASE}/elitea_core/skill/prompt_lib/:projectId/:skillId/:versionId`, () =>
+        HttpResponse.json(withSettings),
+      ),
+      http.post(`${BASE}/elitea_core/skill/prompt_lib/:projectId/:skillId`, async ({ request }) => {
+        created = await request.json();
+        return HttpResponse.json(detail);
+      }),
+    );
+    renderSkillsRoute(<EditSkill />, '/skills/all/skill-1');
+    await user.click(await screen.findByRole('button', { name: 'New version' }));
+    const input = screen.getByLabelText('Version name');
+    await user.clear(input);
+    await user.type(input, 'v3');
+    await user.click(screen.getByRole('button', { name: 'Confirm' }));
+    await waitFor(() =>
+      expect(created).toMatchObject({
+        name: 'v3',
+        run_settings: { ignore_project_context: true },
+        frontmatter_json: { 'user-invocable': false },
+      }),
+    );
+  });
+
   // #2102: the dialog offers the next free number instead of an empty field.
   it('offers the next free version name when saving as a new version', async () => {
     const user = userEvent.setup();
