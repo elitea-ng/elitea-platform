@@ -2,6 +2,8 @@
  * The "wait for CI" card's states (ADR-0045 Amendment 1, story C3): waiting with no poll yet, with counts, check too
  * soon, not allowed, continue disabled, a kind with no wait behind it. None of them shows a generic answer button.
  */
+import { useLayoutEffect, useState } from 'react';
+
 import { act, fireEvent, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -82,6 +84,22 @@ describe('ExternalWaitCard', () => {
     act(() => { vi.advanceTimersByTime(3000); });
     expect(screen.queryByTestId('chat-external-wait-notice')).toBeNull();
     expect(screen.getByTestId('chat-external-wait-check')).toBeEnabled();
+  });
+
+  it('shows the server\'s seconds in the first frame, however long the card was on screen before', () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-12-20T14:00:00Z'));
+    const frames: (string | null | undefined)[] = [];
+    function LongLivedCard() {
+      const [retryAt, setRetryAt] = useState<number>();
+      // A layout effect sees each committed frame before the card's own passive effects can correct it.
+      useLayoutEffect(() => { if (retryAt !== undefined) frames.push(screen.getByTestId('chat-external-wait-notice').textContent); });
+      return <ExternalWaitCard message="m" state={state({ retryAt })} onCheck={() => setRetryAt(Date.now() + 30_000)} />;
+    }
+    renderWithTheme(<LongLivedCard />);
+    vi.setSystemTime(new Date('2026-12-20T14:00:05Z'));
+    fireEvent.click(screen.getByTestId('chat-external-wait-check'));
+    expect(frames[0]).toBe('You can check again in 30 s');
   });
 
   it('shows why a refused call did not go through', () => {

@@ -1106,6 +1106,36 @@
     },
     {
       "file": null,
+      "route": "/admin/app/agent-identities",
+      "targetComponent": "src/pages/admin/AgentIdentities.tsx",
+      "theme": "dark",
+      "wiringStatus": "wired",
+      "notes": "The governed agent identities (ADR-0039, issue 4133): the bindings of an agent version to an identity, with create, approve, suspend, revoke and re-pin. WIRED and NOT snapshotted yet — see the EXEMPT entry in scripts/check-visual-coverage.mjs.",
+      "surface": "admin",
+      "baseline": null
+    },
+    {
+      "file": null,
+      "route": "/admin/app/credential-grants",
+      "targetComponent": "src/pages/admin/CredentialGrants.tsx",
+      "theme": "dark",
+      "wiringStatus": "wired",
+      "notes": "The credential use grants of one project (ADR-0039, issue 4133), with create, approve, suspend and revoke. Asks for the project first. WIRED and NOT snapshotted yet — see the EXEMPT entry in scripts/check-visual-coverage.mjs.",
+      "surface": "admin",
+      "baseline": null
+    },
+    {
+      "file": null,
+      "route": "/admin/app/agent-mandates",
+      "targetComponent": "src/pages/admin/AgentMandates.tsx",
+      "theme": "dark",
+      "wiringStatus": "wired",
+      "notes": "The mandates of unattended runs (ADR-0039, issue 4133), with create, approve, suspend and revoke. WIRED and NOT snapshotted yet — see the EXEMPT entry in scripts/check-visual-coverage.mjs.",
+      "surface": "admin",
+      "baseline": null
+    },
+    {
+      "file": null,
       "route": "/admin/app/connector-requests",
       "targetComponent": "src/pages/admin/ConnectorRequests.tsx",
       "theme": "dark",
