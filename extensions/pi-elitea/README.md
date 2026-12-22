@@ -68,7 +68,7 @@ The list and read tools do not change anything. An ask or a run starts an agent,
 - `/elitea-project` · `/elitea-project show` — list projects with names, suspended flags and the personal default.
 - `/elitea-project switch <id>` — persist the selection (scoped by deployment and identity). With a binding file or `--elitea-project` in force, the switch is for the session only.
 - `/elitea-project bind [id]` — write `.elitea/project.json` for this repository, after you confirm.
-- `/elitea-skill sync | status | publish <path>` — sync the project's skills into a cache that Pi loads, list them, or publish a local SKILL.md.
+- `/elitea-skill sync | status | publish <path>` — sync the project's skills into a cache that Pi loads, list them, or import a local SKILL.md into the project (`--public` also publishes it to the public catalog, after a second confirmation).
 - `/elitea-status` — origin, sign-in state, native auth block and current project, with the same greeting section as session start.
 - `/elitea-ask <agent-id> <question...>` — the shortcut over the `elitea_ask` tool.
 - `/elitea-chats` — pick one of your conversations to resume, show or export. Also `list`, `resume <id> [agent-id]`, `show <id>`, `export <id> [md|json]` (a new file in the current directory) and `new <agent-id>`.

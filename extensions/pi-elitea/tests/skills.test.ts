@@ -172,11 +172,12 @@ test("publish: shows the file, imports it, validates it, asks again, then publis
     await writeFile(join(s.cwd, "skills", "review", "SKILL.md"), SKILL_MD);
     await writeFile(join(s.cwd, "skills", "review", "scripts", "x.sh"), "echo x");
     s.h.answers.push("yes", "yes");
-    await s.h.run("elitea-skill", "publish skills/review --version 1.2.0 --category Testing");
+    await s.h.run("elitea-skill", "publish skills/review --public --version 1.2.0 --category Testing");
     assert.match(s.h.dialogs[0]?.title ?? "", /Send My Review Skill to Elitea/);
     assert.match(s.h.dialogs[0]?.title ?? "", /Only SKILL\.md is sent/);
     assert.match(s.h.dialogs[0]?.title ?? "", /Look at the diff/);
-    assert.match(s.h.dialogs[1]?.title ?? "", /Publish to the public skill catalog/);
+    assert.match(s.h.dialogs[1]?.title ?? "", /Make this skill PUBLIC/);
+    assert.match(s.h.dialogs[1]?.title ?? "", /every project/);
     assert.equal(s.server.imported.length, 1);
     assert.equal(s.server.imported[0]?.filename, "SKILL.md");
     assert.equal(s.server.imported[0]?.text, SKILL_MD);
@@ -186,18 +187,42 @@ test("publish: shows the file, imports it, validates it, asks again, then publis
   });
 });
 
+test("publish: by default the skill is imported into the project and nothing reaches validation or the public catalog", async () => {
+  await scene([plain], {}, async (s) => {
+    await writeFile(join(s.cwd, "SKILL.md"), SKILL_MD);
+    s.h.answers.push("yes");
+    await s.h.run("elitea-skill", "publish SKILL.md");
+    assert.equal(s.server.imported.length, 1);
+    assert.equal(s.h.dialogs.length, 1);
+    assert.match(s.h.dialogs[0]?.title ?? "", /nothing is made public/);
+    assert.match(s.h.notes.at(-1) ?? "", /Imported My Review Skill into project .* It is not public/);
+    assert.equal(s.elitea.requests.filter((r) => /publish_skill/.test(r.url)).length, 0);
+    assert.equal(s.server.published.length, 0);
+    // The version and category only make sense for the public catalog.
+    await s.h.run("elitea-skill", "publish SKILL.md --version 2.0.0");
+    assert.match(s.h.notes.at(-1) ?? "", /Usage/);
+    // Print mode never reaches it either, with or without the flag.
+  });
+  await scene([plain], { hasUI: false }, async (s) => {
+    await writeFile(join(s.cwd, "SKILL.md"), SKILL_MD);
+    await s.h.run("elitea-skill", "publish SKILL.md --public");
+    assert.match(s.h.notes.at(-1) ?? "", /cannot ask/);
+    assert.equal(s.elitea.requests.filter((r) => /skill_import|publish_skill/.test(r.url)).length, 0);
+  });
+});
+
 test("publish: nothing is sent before the first yes, and a no after validation keeps the skill unpublished", async () => {
   await scene([plain], {}, async (s) => {
     await writeFile(join(s.cwd, "SKILL.md"), SKILL_MD);
     s.h.answers.push("no");
-    await s.h.run("elitea-skill", "publish SKILL.md");
+    await s.h.run("elitea-skill", "publish SKILL.md --public");
     assert.equal(s.server.imported.length, 0);
     assert.equal(s.elitea.requests.filter((r) => r.url.includes("skill_")).length, 0);
     s.h.answers.push("yes", "no");
-    await s.h.run("elitea-skill", "publish SKILL.md");
+    await s.h.run("elitea-skill", "publish SKILL.md --public");
     assert.equal(s.server.imported.length, 1);
     assert.equal(s.server.published.length, 0);
-    assert.match(s.h.notes.at(-1) ?? "", /Not published/);
+    assert.match(s.h.notes.at(-1) ?? "", /Not made public/);
   });
 });
 
@@ -205,13 +230,13 @@ test("publish: an existing skill of that name is not published (the server ignor
   await scene([plain], {}, async (s) => {
     await writeFile(join(s.cwd, "SKILL.md"), SKILL_MD.replace("My Review Skill", "plain-skill"));
     s.h.answers.push("yes");
-    await s.h.run("elitea-skill", "publish SKILL.md");
+    await s.h.run("elitea-skill", "publish SKILL.md --public");
     assert.match(s.h.notes.at(-1) ?? "", /already has a skill named plain-skill.*nothing was published/);
     assert.equal(s.server.published.length, 0);
     await writeFile(join(s.cwd, "SKILL.md"), SKILL_MD);
     s.server.validation = "FAIL";
     s.h.answers.push("yes");
-    await s.h.run("elitea-skill", "publish SKILL.md");
+    await s.h.run("elitea-skill", "publish SKILL.md --public");
     assert.match(s.h.notes.at(-1) ?? "", /not publishable \(validation FAIL\)[\s\S]*description: too short \(fix: write more\)/);
     assert.equal(s.h.dialogs.length, 2);
     assert.equal(s.server.published.length, 0);
@@ -225,7 +250,7 @@ test("publish: bad input is refused before anything is sent", async () => {
     assert.match(s.h.notes.at(-1) ?? "", /frontmatter/);
     await s.h.run("elitea-skill", "publish nothing.md");
     assert.match(s.h.notes.at(-1) ?? "", /No such file/);
-    await s.h.run("elitea-skill", "publish a.md --version bad/name");
+    await s.h.run("elitea-skill", "publish a.md --public --version bad/name");
     assert.match(s.h.notes.at(-1) ?? "", /Usage/);
     assert.equal(s.h.dialogs.length, 0);
     assert.equal(s.server.imported.length, 0);
@@ -268,7 +293,7 @@ test("completions: verbs, then the directories and Markdown files of the working
     assert.deepEqual(await pathCompletions(s.cwd, "../"), []);
     assert.deepEqual(await pathCompletions(s.cwd, "/etc/"), []);
   });
-  assert.deepEqual(parsePublish('"my skills/a.md" --version 2.0.0'), { path: "my skills/a.md", version: "2.0.0", category: undefined });
+  assert.deepEqual(parsePublish('"my skills/a.md" --public --version 2.0.0'), { path: "my skills/a.md", public: true, version: "2.0.0", category: undefined });
 });
 
 test("zip: the entry is read stored or deflated; a bomb and a damaged archive are refused", () => {

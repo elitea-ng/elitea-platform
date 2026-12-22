@@ -91,7 +91,11 @@ A repository can fix the project that Pi uses in it. Create `.elitea/project.jso
 { "version": 1, "project_id": 42 }
 ```
 
-The project is chosen in this order: a project you switched to in this session, the flag `pi --elitea-project <id>`, the repository file, your saved choice for the deployment, your personal project, the first usable project. The same file is meant for the other coding clients.
+The project is chosen in this order: a project you switched to in this session, the flag `pi --elitea-project <id>`, the repository file, your saved choice for the deployment, your personal project, the first usable project. The same file is meant for the other coding clients, so any of them can read it. The format is fixed:
+
+- `version` must be the number `1`.
+- `project_id` must be a positive whole number.
+- Other keys are ignored. The file is at most 4096 bytes, sits at the repository root in `.elitea/`, and is not a link. It carries no address and no credentials.
 
 - The file is read only when Pi trusts the project. It names a project and nothing else: an address in it, for sign-in or for the deployment, is ignored, so a repository cannot send your sign-in elsewhere.
 - A file that is not valid, that is a link, or that names a project you cannot use or that is suspended stops the Elitea tools with a message. Pi does not fall back to another project, because the repository is meant to use one.
@@ -105,7 +109,8 @@ The project is chosen in this order: a project you switched to in this session, 
 - Every package file is checked against the digest that the server lists, and only `references/`, `scripts/` and `assets/` are accepted. Nothing is made executable, and a frontmatter key that pre-approves tools (`allowed-tools`) is dropped.
 - Each time Pi starts, the files are checked against the digests of the sync: an edited or added file takes its skill out. A skill of another project is also checked at the server, so a revoked trust, a new revision or an unreachable server leaves it out until you sync again. Skills are loaded only when the project can be resolved at start.
 - `/elitea-skill status` lists the synced skills and those that are left out, with the reason.
-- `/elitea-skill publish <path> [--version <name>] [--category <name>]` takes a `SKILL.md` or a directory that holds one (the path completes). Pi shows the file and asks; it imports the skill into your project, runs the checks of the platform, shows the result and asks a second time before it publishes to the public skill catalog. Only `SKILL.md` is sent, not the files next to it. If the project already has a skill of that name, the server keeps the existing one and ignores the file, so nothing is published; change the name in the file.
+- `/elitea-skill publish <path>` takes a `SKILL.md` or a directory that holds one (the path completes). Pi shows the file and asks; it then imports the skill into your project and stops there. Nothing is made public. Only `SKILL.md` is sent, not the files next to it. If the project already has a skill of that name, the server keeps the existing one and ignores the file; change the name in the file.
+- `/elitea-skill publish <path> --public [--version <name>] [--category <name>]` is a separate choice. After the import the platform validates the skill, and a failed validation stops. Pi then asks a second time and says that the skill becomes visible to everyone on the deployment who can browse the public skill catalog, in every project. `--version` and `--category` are accepted only with `--public`. Completion never offers `--public`, and print mode refuses to publish.
 
 ## What Pi sends about your session
 
@@ -119,7 +124,7 @@ An administrator sees the label as **Client session** in **Models and spend › 
 | --- | --- |
 | `/elitea-status` | Deployment, sign-in state, client version check and current project |
 | `/elitea-project [switch <id> \| bind [id]]` | List projects (and where the current one comes from), switch the one the tools use, or write `.elitea/project.json` |
-| `/elitea-skill sync \| status \| publish <path>` | Sync the project's skills, list them, or publish a local `SKILL.md` |
+| `/elitea-skill sync \| status \| publish <path>` | Sync the project's skills, list them, or import a local `SKILL.md` into the project (`--public` also publishes it to the public catalog) |
 | `/elitea-ask <agent-id> <question>` | Ask an agent or pipeline |
 | `/elitea-chats` | Pick a conversation to resume, show or export (Markdown or JSON) |
 | `/elitea-chats new <agent-id>` | Start a new conversation with the next question to this agent |

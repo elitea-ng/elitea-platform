@@ -20,7 +20,7 @@ import { safeLine, safeText } from "./safe-text.ts";
 import { applySync, checkLocalSkill, importSkill, planSync, projectCache, publishSkill, readManifest, scriptsOf, usableSkills, validateSkill } from "./skills.ts";
 import type { EliteaSession } from "./tools.ts";
 
-const USAGE = "Usage: /elitea-skill sync | status | publish <path> [--version <name>] [--category <name>]";
+const USAGE = "Usage: /elitea-skill sync | status | publish <path> [--public [--version <name>] [--category <name>]]";
 const VERBS = ["sync", "status", "publish"];
 const DISCOVER_WAIT_MS = 4_000;
 const VERSION_NAME = /^[a-zA-Z0-9._-]{1,50}$/;
@@ -34,19 +34,22 @@ async function timeout<T>(promise: Promise<T>, ms: number): Promise<T | undefine
   }
 }
 
-/** `publish` arguments: a path (quotes allowed) and two optional flags. */
-export function parsePublish(args: string): { path: string; version: string; category?: string } {
+/** `publish` arguments: a path (quotes allowed); `--public` (with optional `--version`, `--category`) is the only way to the public catalog. */
+export function parsePublish(args: string): { path: string; public: boolean; version: string; category?: string } {
   const tokens = [...args.matchAll(/"([^"]*)"|'([^']*)'|(\S+)/g)].map((m) => m[1] ?? m[2] ?? m[3] ?? "");
   let version = "1.0.0";
   let category: string | undefined;
+  let isPublic = false;
+  let tuned = false;
   const rest: string[] = [];
   for (let i = 0; i < tokens.length; i++) {
-    if (tokens[i] === "--version") version = tokens[++i] ?? "";
-    else if (tokens[i] === "--category") category = tokens[++i];
+    if (tokens[i] === "--public") isPublic = true;
+    else if (tokens[i] === "--version") { version = tokens[++i] ?? ""; tuned = true; }
+    else if (tokens[i] === "--category") { category = tokens[++i]; tuned = true; }
     else rest.push(tokens[i] as string);
   }
-  if (rest.length !== 1 || !VERSION_NAME.test(version)) throw new ApiError("bad-input", USAGE);
-  return { path: rest[0] as string, version, category };
+  if (rest.length !== 1 || !VERSION_NAME.test(version) || (tuned && !isPublic)) throw new ApiError("bad-input", USAGE);
+  return { path: rest[0] as string, public: isPublic, version, category };
 }
 
 /** Completions for a path typed after `publish `: directories, and Markdown files, of the working directory. */
@@ -147,7 +150,7 @@ export function registerSkills(pi: ExtensionAPI, session: EliteaSession, getAgen
     ];
     const agreed = await ctx.ui.confirm(
       `Send ${safeLine(skill.name, 60)} to Elitea?`,
-      `${warnings.join("\n")}${warnings.length > 0 ? "\n\n" : ""}Import ${safeLine(source.given, 120)} (${skill.bytes} bytes, sha256 ${skill.sha256.slice(0, 16)}...) as a new skill in project ${safeLine(project.name, 80)} (#${project.id}) at ${safeLine(origin, 120)}, then validate it.\n` +
+      `${warnings.join("\n")}${warnings.length > 0 ? "\n\n" : ""}Import ${safeLine(source.given, 120)} (${skill.bytes} bytes, sha256 ${skill.sha256.slice(0, 16)}...) as a new skill in project ${safeLine(project.name, 80)} (#${project.id}) at ${safeLine(origin, 120)}. ${request.public ? "Then it is validated and you are asked again before anything becomes public." : "It stays in this project: nothing is made public."}\n` +
       `Only SKILL.md is sent; scripts/, references/ and assets/ next to it are not.\n\n${preview}`,
       { signal: ctx.signal },
     );
@@ -162,18 +165,22 @@ export function registerSkills(pi: ExtensionAPI, session: EliteaSession, getAgen
       return;
     }
     const unused = imported.unusedKeys.length > 0 ? ` The server ignored these frontmatter keys: ${imported.unusedKeys.map((k) => safeLine(k, 40)).join(", ")}.` : "";
+    if (!request.public) {
+      ctx.ui.notify(`Imported ${safeLine(skill.name, 60)} into project ${safeLine(project.name, 80)} as skill #${imported.id}. It is not public. To publish it to the public catalog, run the command again with --public after renaming it, or publish it in the web app.${unused}`, "info");
+      return;
+    }
     const checked = await validateSkill(client, project.id, imported.id, imported.versionId, request.version, request.category, ctx.signal);
     if (checked.status === "FAIL" || !checked.token) {
       ctx.ui.notify(`The skill was imported as #${imported.id} but is not publishable (validation ${checked.status}):\n${checked.critical.join("\n") || "no detail"}\nFix SKILL.md and import again under another name, or edit the skill in the web app.${unused}`, "warning");
       return;
     }
     const go = await ctx.ui.confirm(
-      "Publish to the public skill catalog?",
-      `Validation ${checked.status}.${checked.warnings.length > 0 ? `\nWarnings:\n${checked.warnings.join("\n")}` : ""}\n\nPublish skill #${imported.id} as version ${request.version}${request.category ? ` in category ${safeLine(request.category, 40)}` : ""} to the public catalog of ${safeLine(origin, 120)}?`,
+      "Make this skill PUBLIC?",
+      `Validation ${checked.status}.${checked.warnings.length > 0 ? `\nWarnings:\n${checked.warnings.join("\n")}` : ""}\n\nPublish skill #${imported.id} as version ${request.version}${request.category ? ` in category ${safeLine(request.category, 40)}` : ""} to the public skill catalog of ${safeLine(origin, 120)}.\nAfter this the skill is visible to everyone on that deployment who can browse the public catalog, in every project, not only to this project. Its text and version name are shown there.`,
       { signal: ctx.signal },
     );
     if (!go) {
-      ctx.ui.notify(`Not published. The skill stays in the project as #${imported.id}.${unused}`, "info");
+      ctx.ui.notify(`Not made public. The skill stays in the project as #${imported.id}.${unused}`, "info");
       return;
     }
     const done = await publishSkill(client, project.id, imported.id, imported.versionId, { versionName: request.version, category: request.category, token: checked.token }, ctx.signal);
