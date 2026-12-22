@@ -79,7 +79,7 @@ export const EvalSuite = zod
       .boolean()
       .nullish()
       .describe(
-        "Whether a case's stored evidence keeps the tool outputs of its steps and, since client contract 1.142, their masked inputs. Absent or null reads as true.\n",
+        "Whether a case's stored evidence keeps the tool outputs of its steps and, since client contract 1.143, their masked inputs. Absent or null reads as true.\n",
       ),
     created_at: zod.string().optional(),
     updated_at: zod.string().optional(),

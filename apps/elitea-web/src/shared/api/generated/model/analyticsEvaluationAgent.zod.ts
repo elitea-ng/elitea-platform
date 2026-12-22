@@ -68,7 +68,7 @@ export const AnalyticsEvaluationAgent = zod
       ),
   })
   .describe(
-    "One agent's part of a case's agent usage (issue 4163). Client contract 1.142.\n",
+    "One agent's part of a case's agent usage (issue 4163). Client contract 1.143.\n",
   );
 
 export type AnalyticsEvaluationAgent = zod.input<

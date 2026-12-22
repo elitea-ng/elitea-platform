@@ -49,6 +49,8 @@ type SettleView struct {
 	StepLimitReached    bool
 	Paused              bool
 	IsError             bool
+	// Cancelled: a new message closed what the run waited for, and stopped it.
+	Cancelled bool
 	// ParticipantID is the agent the settled run answered as; 0 when not
 	// recorded.
 	ParticipantID int64
@@ -163,7 +165,7 @@ func (h *Hook) Settle(ctx context.Context, executionID string, outcome execution
 	switch {
 	case outcome == executionapp.SettlementFailed:
 		return h.end(ctx, chain, unattended.EndFailed)
-	case outcome == executionapp.SettlementCancelled:
+	case outcome == executionapp.SettlementCancelled, view.Cancelled:
 		return h.end(ctx, chain, unattended.EndCancelled)
 	case view.IsError:
 		return h.end(ctx, chain, unattended.EndFailed)

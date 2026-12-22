@@ -67,7 +67,7 @@ export const AnalyticsEvaluationSettlement = zod
     billed_calls: zod.int().describe("Model calls that have their ledger row."),
   })
   .describe(
-    "The billed cost of one scope of an evaluation run (issue 4142), read from the usage ledger and computed on every read. Metered tool operations are not part of it. Source internal/domain/analytics/eval_settlement.go. Client contract 1.142.\n",
+    "The billed cost of one scope of an evaluation run (issue 4142), read from the usage ledger and computed on every read. Metered tool operations are not part of it. Source internal/domain/analytics/eval_settlement.go. Client contract 1.143.\n",
   );
 
 export type AnalyticsEvaluationSettlement = zod.input<

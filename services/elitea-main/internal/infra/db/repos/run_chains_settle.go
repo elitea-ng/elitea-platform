@@ -25,6 +25,8 @@ type ChainSettleView struct {
 	StepLimitReached    bool
 	Paused              bool
 	IsError             bool
+	// Cancelled: a new turn stopped the run (responseFacts.Cancelled).
+	Cancelled bool
 	// ConditionWait: the run's only open card is an armed external_condition
 	// card (ADR-0045 Amendment 1).
 	ConditionWait bool
@@ -65,6 +67,7 @@ WHERE execution_id = $1 ORDER BY generation DESC LIMIT 1`, executionID).Scan(&pa
 	}
 	view.OutputLimitReached, view.OutputLimitSequence = facts.OutputLimitReached, facts.OutputLimitSequence
 	view.StepLimitReached, view.Paused, view.IsError = facts.StepLimitReached, facts.Paused, facts.IsError
+	view.Cancelled = facts.Cancelled
 	if view.Paused {
 		if err := r.pool.QueryRow(ctx, `
 SELECT EXISTS (SELECT 1 FROM elitea_runtime.external_waits w

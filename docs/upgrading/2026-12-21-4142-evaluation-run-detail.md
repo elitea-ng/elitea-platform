@@ -1,6 +1,6 @@
 # Agent Evaluation: billed cost, usage per agent and step detail (#4142, #4147, #4149, #4154, #4163)
 
-**What changed.** Client contract 1.142 adds fields and removes none.
+**What changed.** Client contract 1.143 adds fields and removes none.
 
 - `GET /elitea_core/eval_run_analytics/...` returns `settlement`,
   `agent_settlement` and `judge_settlement` on the run, and the last two on each

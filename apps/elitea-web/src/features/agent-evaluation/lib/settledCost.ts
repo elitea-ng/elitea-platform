@@ -4,7 +4,7 @@
  *
  * FOUR STATES, NEVER MIXED. `settled` is the billed amount. `settling` means
  * rows are still expected. `unknown` means the amount cannot be determined and
- * has a reason. `estimate` is a server from before client contract 1.142, which
+ * has a reason. `estimate` is a server from before client contract 1.143, which
  * sends no settlement: only then is the catalogue estimate used.
  *
  * ABSENCE IS NOT ZERO. Only `settled` and a priced `estimate` have an amount.

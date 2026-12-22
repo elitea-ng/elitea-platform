@@ -56,7 +56,7 @@ export const AnalyticsEvaluationCase = zod
       .array(AnalyticsEvaluationAgent)
       .optional()
       .describe(
-        "`agent` split by the agent that made each call; the rows add up to it. Absent when the run's steps do not name their agent (a worker from before client contract 1.142, or a run of one model call per case).\n",
+        "`agent` split by the agent that made each call; the rows add up to it. Absent when the run's steps do not name their agent (a worker from before client contract 1.143, or a run of one model call per case).\n",
       ),
   })
   .describe(
