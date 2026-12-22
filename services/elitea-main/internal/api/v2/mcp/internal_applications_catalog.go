@@ -12,6 +12,14 @@ import "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domai
 
 const internalApplicationsCategory = "elitea_core/applications"
 
+// maxInternalVersionToolLinks bounds the toolkits one version update may link.
+const maxInternalVersionToolLinks = 32
+
+// toolLinkPermission is what the REST route that links a toolkit to a version
+// (PATCH /tools/{id}) requires. A version update that carries `tools` needs it
+// as well as the update permission.
+const toolLinkPermission = "models.applications.tool.patch"
+
 type internalApplicationOperation string
 
 const (
@@ -109,13 +117,23 @@ var internalApplicationToolDefinitions = []internalApplicationToolDefinition{
 	{
 		name: "put_elitea_core_version",
 		description: "Update non-instruction settings of one draft version. The operation creates a full " +
-			"backup version first. Use the instruction-patch tool for prompt or pipeline YAML changes.",
+			"backup version first. Use the instruction-patch tool for prompt or pipeline YAML changes. " +
+			"`tools` ADDS toolkits to the version (it never removes one): each entry links one toolkit of this project, " +
+			"and a given selected_tools replaces the selection of that toolkit only. To remove a toolkit, call patch_elitea_core_tool with has_relation false.",
 		permission: "models.applications.version.update",
 		operation:  internalUpdateVersion,
 		schema: mergeObjectSchema(versionWriteSchema(false), map[string]any{
 			"project_id":     intProperty("Current project ID. The server verifies this value."),
 			"application_id": intProperty("Application ID."),
 			"version_id":     intProperty("Version ID."),
+			"tools": map[string]any{
+				"type": "array", "maxItems": maxInternalVersionToolLinks,
+				"description": "Toolkits to link to this version. Adds; never removes. The caller also needs the right to link toolkits.",
+				"items": objectSchema(map[string]any{
+					"toolkit_id":     intProperty("Toolkit ID in this project."),
+					"selected_tools": map[string]any{"type": "array", "items": map[string]any{"type": "string", "minLength": 1}},
+				}, "toolkit_id"),
+			},
 		}, "project_id", "application_id", "version_id"),
 	},
 	{
@@ -149,8 +167,40 @@ var internalApplicationToolDefinitions = []internalApplicationToolDefinition{
 	},
 }
 
+// internalApplicationBuilderTools are the two authoring tools of v1 that the
+// applications category lists under their v1 names. They run the builder
+// category's own executors (same permission, same validation), so there is one
+// path to the pipeline reference and one to the validator.
+func internalApplicationBuilderTools() []Tool {
+	return []Tool{
+		{
+			Name: "get_elitea_core_builder_reference",
+			Description: "Pipeline authoring reference: node types, required fields, wiring and patterns. " +
+				"Load it before writing pipeline YAML. It serves the pipeline topics only: overview (default), state_and_mappings, node:<type> and example:etl. For agent, skill or toolkit notes use builder_ref of the builder category.",
+			permission:               "models.applications.applications.list",
+			internalBuilderOperation: internalBuilderReferenceAlias,
+			InputSchema: objectSchema(map[string]any{
+				"project_id": intProperty("Current project ID. The server verifies this value."),
+				"topic":      boundedStringProperty("Reference topic. Default overview.", 1, 128),
+			}, "project_id"),
+		},
+		{
+			Name: "post_elitea_core_validate_pipeline",
+			Description: "Check pipeline YAML before a save. Returns the errors and warnings for each node and field. " +
+				"Send exactly one of yaml or draft_id.",
+			permission:               "models.applications.application.details",
+			internalBuilderOperation: internalBuilderValidatePipelineYAML,
+			InputSchema: objectSchema(map[string]any{
+				"project_id": intProperty("Current project ID. The server verifies this value."),
+				"draft_id":   boundedStringProperty("Draft session UUID to validate.", 32, 64),
+				"yaml":       boundedStringProperty("Raw pipeline YAML string (mutually exclusive with draft_id).", 1, 512*1024),
+			}, "project_id"),
+		},
+	}
+}
+
 func internalApplicationTools() []Tool {
-	tools := make([]Tool, 0, len(internalApplicationToolDefinitions))
+	tools := make([]Tool, 0, len(internalApplicationToolDefinitions)+2)
 	for _, definition := range internalApplicationToolDefinitions {
 		tools = append(tools, Tool{
 			Name:                         definition.name,
@@ -160,7 +210,7 @@ func internalApplicationTools() []Tool {
 			permission:                   definition.permission,
 		})
 	}
-	return tools
+	return append(tools, internalApplicationBuilderTools()...)
 }
 
 func objectSchema(properties map[string]any, required ...string) map[string]any {

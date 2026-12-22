@@ -17,6 +17,8 @@ func TestWithAppliedEntityLink(t *testing.T) {
 		{"agent create reads the new id", "agent", "create", `{"id":101,"name":"A"}`, nil, 200, "/app/agents/all/101"},
 		{"pipeline update uses the target id", "pipeline", "update", `{"status":"applied"}`, &seven, 200, "/app/pipelines/all/7"},
 		{"skill create", "skill", "create", `{"id":5}`, nil, 201, "/app/skills/all/5"},
+		{"skill create answers its id as a string", "skill", "create", `{"id":"847","name":"x"}`, nil, 201, "/app/skills/all/847"},
+		{"a string id that is not a number is untouched", "skill", "create", `{"id":"abc"}`, nil, 201, ""},
 		{"delete has nothing to open", "agent", "delete", `{"deleted":true}`, &seven, 200, ""},
 		{"project context is not linked", "project_context", "update", `{"content":"x"}`, nil, 200, ""},
 		{"failure is untouched", "agent", "create", `{"error":"x"}`, nil, http.StatusBadRequest, ""},

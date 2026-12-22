@@ -78,8 +78,8 @@ use super::{IndexIngestRuntime, IndexRunLimits};
 use crate::execution::agent_lease::ClaimLeaseStateProbe;
 use crate::execution::{ClaimLeaseError, ClaimLeaseErrorCode};
 use crate::protocol::elitea::runtime::v1::{
-    IndexIngestCommandV1, IndexIngestDocumentV1, IndexIngestStatusV1, IndexIngestSummaryV1,
-    IndexIngestTerminalStateV1,
+    IndexIngestCommandV1, IndexIngestDocumentV1, IndexIngestSkippedNamesV1, IndexIngestStatusV1,
+    IndexIngestSummaryV1, IndexIngestTerminalStateV1,
 };
 use crate::protocol::output::MAX_INDEX_RESULT_DOCUMENTS;
 use crate::protocol::vector_token::{VectorClaimToken, VectorSource};
@@ -102,6 +102,14 @@ const EMBEDDING_ATTEMPTS: u32 = 3;
 /// Documents in a row whose embedding failed for a retryable reason before
 /// the run stops: a gateway outage must not end as every document skipped.
 pub(crate) const MAX_CONSECUTIVE_EMBEDDING_FAILURES: u32 = 5;
+/// Names a skip reason may carry in the summary (`skipped_names`): the
+/// report lists five and then "and N more".
+const MAX_SKIPPED_NAMES_PER_REASON: usize = 5;
+/// The longest name kept, in bytes.
+const MAX_SKIPPED_NAME_BYTES: usize = 120;
+/// The most bytes of names one summary carries, so they cannot crowd the
+/// 64 KiB frame beside [`DOCUMENT_RECORD_BYTES`].
+const SKIPPED_NAMES_BYTES: usize = 8 * 1024;
 /// Closed skip reasons (`IndexIngestSummaryV1.skipped`).
 const SKIP_UNSUPPORTED: &str = "unsupported_type";
 /// A PDF or Office document on a deployment with no extraction sidecar: the
@@ -424,6 +432,13 @@ struct Tally {
     indexed_chunks: u64,
     failed_chunks: u64,
     skipped: BTreeMap<&'static str, u64>,
+    /// Some of the documents behind `skipped`, by the same reasons: at most
+    /// [`MAX_SKIPPED_NAMES_PER_REASON`] each and [`SKIPPED_NAMES_BYTES`] in
+    /// all. A document name is user data: it is cleaned here and never logged.
+    skipped_names: BTreeMap<&'static str, Vec<String>>,
+    skipped_names_bytes: usize,
+    /// The key of the document being decided, set as each preparation joins.
+    current_key: String,
     /// How many of the skips lost work (see [`skip_loses_document`]) and so
     /// make the run `PARTLY_INDEXED`.
     lost_skips: u64,
@@ -467,6 +482,26 @@ impl Tally {
     fn skip_document(&mut self, reason: &'static str, lost: bool) {
         *self.skipped.entry(reason).or_default() += 1;
         self.lost_skips += u64::from(lost);
+        self.name_skip(reason);
+    }
+
+    /// Remembers the current document's name under `reason`, within the
+    /// per-reason and per-summary bounds. The count stays the truth.
+    fn name_skip(&mut self, reason: &'static str) {
+        let name = skipped_name(&self.current_key);
+        let kept = self.skipped_names.get(reason).map_or(0, Vec::len);
+        if name.is_empty()
+            || kept >= MAX_SKIPPED_NAMES_PER_REASON
+            || self.skipped_names_bytes + name.len() > SKIPPED_NAMES_BYTES
+            || self
+                .skipped_names
+                .get(reason)
+                .is_some_and(|names| names.contains(&name))
+        {
+            return;
+        }
+        self.skipped_names_bytes += name.len();
+        self.skipped_names.entry(reason).or_default().push(name);
     }
 
     fn written_keys(&self) -> BTreeSet<&str> {
@@ -475,6 +510,39 @@ impl Tally {
             .map(|document| document.document_key.as_str())
             .collect()
     }
+}
+
+/// A document key as the report may name it: for a link (it has a scheme,
+/// `://`) no query string or fragment (a link's token is not a name; a file
+/// called `C# notes.pdf` keeps its `#`), control and format characters turned into
+/// spaces, runs of spaces folded, cut to [`MAX_SKIPPED_NAME_BYTES`] on a
+/// character boundary. Empty when nothing is left.
+fn skipped_name(key: &str) -> String {
+    let bare = if key.contains("://") {
+        key.split(['?', '#']).next().unwrap_or_default()
+    } else {
+        key
+    };
+    let spaced: String = bare
+        .chars()
+        .map(|c| {
+            if c.is_control() || matches!(c, '\u{200b}'..='\u{200f}' | '\u{2028}'..='\u{202e}' | '\u{2060}'..='\u{2064}' | '\u{feff}') {
+                ' '
+            } else {
+                c
+            }
+        })
+        .collect();
+    let mut name = spaced.split_whitespace().collect::<Vec<_>>().join(" ");
+    if name.len() > MAX_SKIPPED_NAME_BYTES {
+        let mut cut = MAX_SKIPPED_NAME_BYTES;
+        while !name.is_char_boundary(cut) {
+            cut -= 1;
+        }
+        name.truncate(cut);
+        name.truncate(name.trim_end().len());
+    }
+    name
 }
 
 /// A document the run decided about.
@@ -639,7 +707,7 @@ enum Asked {
 /// What the loop waits for: the chat model, or a document's preparation.
 enum PrepareEvent {
     Loaded(Result<Option<ChatBinding>, ChatUnavailable>),
-    Joined(Option<Result<Prepare, tokio::task::JoinError>>),
+    Joined(Option<Result<(String, Prepare), tokio::task::JoinError>>),
 }
 
 /// What the chat model's load decided for the pictures of the run.
@@ -1225,7 +1293,7 @@ impl Runner<'_> {
         let total = plan.to_write.len() as u64;
         let mut cleaned = !self.parameters.clean_index;
         let mut pending = plan.to_write.iter().cloned();
-        let mut tasks: JoinSet<Prepare> = JoinSet::new();
+        let mut tasks: JoinSet<(String, Prepare)> = JoinSet::new();
         // The run's chat model, loaded while documents are fetched: started
         // by the first document whose pictures could be described, polled
         // beside the preparations, never awaited by the loop that feeds them.
@@ -1233,6 +1301,8 @@ impl Runner<'_> {
         let (gate_tx, _gate_rx) = tokio::sync::watch::channel(PictureGate::Waiting);
         let outcome: Result<(), Halt> = async {
             loop {
+                // A skip recorded while no document is being decided has no name.
+                self.tally.current_key.clear();
                 while tasks.len() < self.runtime.limits.document_concurrency {
                     let Some((reference, plan)) = pending.next() else {
                         break;
@@ -1259,9 +1329,14 @@ impl Runner<'_> {
                             PictureAsk::Later(gate_tx.subscribe())
                         }
                     };
-                    tasks.spawn(prepare(
-                        source, chunking, reference, plan, limits, extractor, pictures,
-                    ));
+                    let key = reference.key.clone();
+                    tasks.spawn(async move {
+                        (
+                            key,
+                            prepare(source, chunking, reference, plan, limits, extractor, pictures)
+                                .await,
+                        )
+                    });
                 }
                 let event = tokio::select! {
                     loaded = async {
@@ -1287,6 +1362,10 @@ impl Runner<'_> {
                     PrepareEvent::Joined(Some(joined)) => joined,
                 };
                 self.check_liveness()?;
+                let joined = joined.map(|(key, prepared)| {
+                    self.tally.current_key = key;
+                    prepared
+                });
                 // A document with pictures to describe: describe them, put the
                 // descriptions into its text, chunk it; then it is any other.
                 let preparation = match joined {
@@ -2249,6 +2328,11 @@ impl Runner<'_> {
                 .skipped
                 .into_iter()
                 .map(|(reason, count)| (reason.to_owned(), count))
+                .collect(),
+            skipped_names: tally
+                .skipped_names
+                .into_iter()
+                .map(|(reason, names)| (reason.to_owned(), IndexIngestSkippedNamesV1 { names }))
                 .collect(),
             embedding_model,
             embedding_dimension,

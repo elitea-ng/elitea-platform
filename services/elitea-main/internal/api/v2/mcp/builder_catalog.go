@@ -23,6 +23,9 @@ const (
 	internalBuilderValidatePipelineYAML internalBuilderOperation = "validate_pipeline_yaml"
 	internalBuilderSavePipeline         internalBuilderOperation = "save_pipeline"
 	internalBuilderRunPipeline          internalBuilderOperation = "run_pipeline"
+	// internalBuilderReferenceAlias is get_elitea_core_builder_reference of the
+	// applications category: get_pipeline_docs with the topic optional.
+	internalBuilderReferenceAlias internalBuilderOperation = "builder_reference"
 )
 
 const maxBuilderFindLimit = 10
@@ -74,7 +77,7 @@ func internalBuilderTools() []Tool {
 		},
 		{
 			Name:                     "builder_propose",
-			Description:              "Validate changes (limits, pipeline limits, composition cycles, optimistic lock, no raw secrets) and stage an idempotent, 30-minute changeset ready for builder_apply.",
+			Description:              "Validate changes (limits, pipeline limits, composition cycles, optimistic lock, no raw secrets) and stage an idempotent, 30-minute changeset ready for builder_apply. Before a create, make sure the user has said what the entity is for; if not, ask them first (ask_user when available) and do not invent it.",
 			permission:               "models.applications.version.update",
 			internalBuilderOperation: internalBuilderPropose,
 			InputSchema: objectSchema(map[string]any{
@@ -251,7 +254,7 @@ var (
 			Topic:   "skill",
 			Title:   "Skill Schema & Versioning",
 			Summary: "Required on create: name (lowercase slug), description, instructions.",
-			Body:    "Skills use slug names (`[a-z0-9-]+`), description, instructions, tags, meta, and run_settings.",
+			Body:    "Do not guess a skill's purpose, audience or content: if the request leaves them open, ask the user first (ask_user when available). Skills use slug names (`[a-z0-9-]+`), description, instructions, tags, meta, and run_settings.",
 		},
 		"project_context": {
 			Topic:   "project_context",

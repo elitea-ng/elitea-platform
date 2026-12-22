@@ -372,6 +372,8 @@ updates:
       - /.github/actions/native-services/azurite
       # The first-party Pi extension for Elitea (pi-elitea-ng).
       - /extensions/pi-elitea
+      # The TypeScript client core that extension is built on.
+      - /libs/ts/elitea-client-core
     multi-ecosystem-group: nightly
     patterns: ["*"]
     ignore:

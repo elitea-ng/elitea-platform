@@ -3,13 +3,13 @@
  */
 import { Type } from "typebox";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
-import { ApiError, errorText } from "./api.ts";
-import { MAX_ANSWER_CHARS, clampTimeout, describeOutcome } from "./ask.ts";
+import { ApiError, errorText } from "./core/api.ts";
+import { MAX_ANSWER_CHARS, clampTimeout, describeOutcome } from "./core/ask.ts";
 import { readConversation, startQuestion, type Question } from "./chats.ts";
 import { DialogQueue, makeDecide } from "./decide.ts";
 import type { EliteaSession } from "./tools.ts";
-import { readAnswer, type TurnRef } from "./transcript.ts";
-import { followTurn, type TurnOutcome } from "./turn.ts";
+import { readAnswer, type TurnRef } from "./core/transcript.ts";
+import { followTurn, type TurnOutcome } from "./core/turn.ts";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 

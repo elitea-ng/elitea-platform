@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { generatePkce, generateState } from "../src/pkce.ts";
+import { generatePkce, generateState } from "../src/core/pkce.ts";
 import { parsePastedCallback } from "../src/extension.ts";
-import { credentialsFromToken } from "../src/auth.ts";
-import { fetchDiscovery } from "../src/discovery.ts";
+import { credentialsFromToken } from "../src/core/auth.ts";
+import { fetchDiscovery } from "../src/core/discovery.ts";
 
 test("PKCE: verifier and challenge are 43 base64url characters", () => {
   const { verifier, challenge } = generatePkce();
@@ -178,7 +178,7 @@ test("exchangeCode: sends grant_type and returns credentials", async () => {
     }), { status: 200, headers: { "content-type": "application/json" } });
   };
   try {
-    const { exchangeCode } = await import("../src/auth.ts");
+    const { exchangeCode } = await import("../src/core/auth.ts");
     const credential = await exchangeCode("https://elitea.example.com/token", {
       code: "code-1",
       verifier: "v-1",
@@ -210,7 +210,7 @@ test("refreshToken: uses the refresh_token grant and preserves rotation", async 
     }), { status: 200, headers: { "content-type": "application/json" } });
   };
   try {
-    const { refreshToken } = await import("../src/auth.ts");
+    const { refreshToken } = await import("../src/core/auth.ts");
     const credential = await refreshToken("https://elitea.example.com/token", "r-1");
     assert.equal(credential.refresh, "r-2");
     assert.equal(seen[0].body.grant_type, "refresh_token");
@@ -227,7 +227,7 @@ test("refreshToken: a failed refresh fails closed with the server error", async 
     error_description: "refresh token expired",
   }), { status: 400, headers: { "content-type": "application/json" } });
   try {
-    const { refreshToken } = await import("../src/auth.ts");
+    const { refreshToken } = await import("../src/core/auth.ts");
     await assert.rejects(
       () => refreshToken("https://elitea.example.com/token", "r-1"),
       /invalid_grant/,

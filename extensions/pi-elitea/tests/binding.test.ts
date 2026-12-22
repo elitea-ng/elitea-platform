@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promis
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { parseBinding, readBinding, repositoryRoot } from "../src/binding.ts";
+import { parseBinding, readBinding, repositoryRoot } from "../src/core/binding.ts";
 import { registerTools } from "../src/tools.ts";
 import { startElitea, PROJECT, type FakeElitea } from "./support/elitea.ts";
 import { makePi, until, withAgentDir, type FakePi } from "./support/pi.ts";
