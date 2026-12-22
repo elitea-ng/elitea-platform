@@ -40,6 +40,7 @@ import (
 	v2auth "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/browsersessions"
 	v2canvaspresence "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/canvaspresence"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/codingmeta"
 	configurationapi "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/configurations"
 	v2convs "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/conversations"
 	v2conversationskills "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/conversationskills"
@@ -1302,6 +1303,13 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 	// off.
 	governedMCPComposed, err := governedMCPAtBoot(credentialAdmission, os.LookupEnv, pool, vaultRingSource, publicOrigin,
 		mcpAuthorizationEgressGuard, logger)
+	if err != nil {
+		return err
+	}
+	// Which authorization server the project MCP metadata names (ADR-0064
+	// Amendment 2, A2.2). An unknown value stops the start.
+	projectMCPIssuer, err := codingmeta.ResolveIssuer(strings.TrimSpace(os.Getenv(codingmeta.IssuerEnv)),
+		governedMCPComposed.Inbound != nil)
 	if err != nil {
 		return err
 	}
@@ -3705,6 +3713,7 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		CredentialReferencesAdmin:     credentialReferencesHandler,
 		AgentAssertionWellKnown:       eliteaNative.WellKnown,
 		GovernedMCPInbound:            governedMCPComposed.Inbound,
+		ProjectMCPIssuer:              projectMCPIssuer,
 		RemoteAgentMCPInbound:         remoteAgentInbound,
 		GovernedMCPOutbound:           governedMCPComposed.Outbound,
 		WebUpstream:                   webUpstream,

@@ -140,7 +140,6 @@ func mountAdminMCP(
 		r.Handle(nativeauth.AdminMCPPath, handler)
 		for _, method := range []string{http.MethodGet, http.MethodHead} {
 			r.MethodFunc(method, adminmcp.ProtectedResourceMetadataPath, handler.ServeProtectedResourceMetadata)
-			r.MethodFunc(method, adminmcp.AuthorizationServerMetadataPath, handler.ServeAuthorizationServerMetadata)
 		}
 	})
 }

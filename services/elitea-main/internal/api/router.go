@@ -52,6 +52,7 @@ import (
 	v2branding "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/branding"
 	v2budgets "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/budgets"
 	v2canvaspresence "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/canvaspresence"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/codingmeta"
 	v2configs "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/configurations"
 	v2connectorrequests "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/connectorrequests"
 	v2contextmgr "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/contextmgr"
@@ -270,6 +271,11 @@ type RouterConfig struct {
 	// /api/v2/branding/pack.json make their URLs absolute against it. Empty
 	// derives the origin from each request and marks the response Vary.
 	PublicOrigin string
+	// ProjectMCPIssuer is whose tokens the project MCP route is meant for
+	// (ELITEA_CODING_CLIENTS_PROJECT_MCP_ISSUER, resolved at start). Empty is
+	// the default: the governed inbound issuer when it is configured, else
+	// native.
+	ProjectMCPIssuer codingmeta.Issuer
 	// NativeAuth and ClientPolicy feed the discovery document (ADR-0025
 	// WP2/WP4). Nil means `native_auth: null` and the default public policy.
 	// Keep them nil INTERFACES: a typed nil pointer here would be called.
@@ -2284,10 +2290,10 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 	// Main's Client ID Metadata Document. Public for the same reason: an
 	// MCP client or a remote authorization server reads them before it
 	// holds any credential, and they carry URLs only.
-	if cfg.GovernedMCPInbound != nil {
-		r.Get(v2mcp.ProtectedResourceMetadataPrefix+"/app/{projectID}/mcp", cfg.GovernedMCPInbound.ServeMetadata)
-		r.Get(v2mcp.ProtectedResourceMetadataPrefix+"/app/{projectID}/mcp/*", cfg.GovernedMCPInbound.ServeMetadata)
-	}
+	// The documents of the project MCP server and the model endpoint, and
+	// the authorization server's, are mounted with them (coding_discovery.go).
+	codingDiscovery := newCodingDiscovery(cfg)
+	mountCodingDiscovery(r, cfg, codingDiscovery)
 	if cfg.GovernedMCPOutbound != nil {
 		r.Get(governedmcp.ClientMetadataPath, cfg.GovernedMCPOutbound.ServeClientMetadata)
 	}
@@ -2768,7 +2774,7 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 		}
 	}
 	mountMCPServerRoutes(
-		r, cfg.Pool, permissionResolver, apimw.Auth(withInternalOBO(cfg.MCPInternalOBO)), cfg.MCPAgentStart, cfg.MCPToolkitExecute,
+		r, cfg.Pool, permissionResolver, challengeAround(codingDiscovery.Challenge(nativeauth.ResourceProjectMCP), apimw.Auth(withInternalOBO(cfg.MCPInternalOBO))), cfg.MCPAgentStart, cfg.MCPToolkitExecute,
 		toolkitHandler, configurationsHandler, coreHandler, prebuiltMCPVault, cfg.CurrentNotificationStore,
 		cfg.ToolkitArgumentSchemas, cfg.MCPToolkitRun, personalProjects,
 		cfg.InternalConfigurationTools, draftHandler, cfg.ToolkitDiscovery, convHandler, folderHandler,
@@ -7183,6 +7189,8 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 	// to catch.
 	mountLLM := func(proxy http.Handler, resolver apimw.PersonalProjectResolver) {
 		r.Group(func(r chi.Router) {
+			// The sign-in challenge of a 401, once the endpoint is open to it.
+			r.Use(codingDiscovery.Challenge(nativeauth.ResourceModel))
 			// A governed run's run token reaches the model gateway here.
 			r.Use(apimw.Auth(withRunTokens(runTokenScope(cfg.RunTokens, runtoken.AudienceModelGateway, nil))))
 			// The session cookie authenticates /llm, and the browser voice
