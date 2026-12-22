@@ -58,7 +58,7 @@ func TestNodeEventsRepositoryProjectsThroughLiveAuthorityAndReplayLog(t *testing
 		"'agent.execute.adhoc.v1'",
 		"c.initial_output_watermark = $13",
 		"j.capability_id",
-		"FOR UPDATE OF j, o, c",
+		"FOR NO KEY UPDATE OF j FOR UPDATE OF o, c",
 	} {
 		if !strings.Contains(lockQuery.sql, evidence) {
 			t.Fatalf("node event authority lock SQL is missing %q", evidence)
@@ -282,7 +282,7 @@ func TestNodeEventsRepositoryRejectsMissingAuthorityBeforeStateQuery(t *testing.
 	if _, err := repository.ProjectNodeEvent(context.Background(), testNodeEventFrame()); !errors.Is(err, runtimedomain.ErrStaleFence) {
 		t.Fatalf("missing authority error = %v", err)
 	}
-	if len(executor.rowCalls) != 2 || !strings.Contains(executor.rowCalls[1].sql, "FOR UPDATE OF j, o, c") {
+	if len(executor.rowCalls) != 2 || !strings.Contains(executor.rowCalls[1].sql, "FOR NO KEY UPDATE OF j FOR UPDATE OF o, c") {
 		t.Fatalf("missing authority reached state query: %+v", executor.rowCalls)
 	}
 }
