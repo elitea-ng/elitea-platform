@@ -352,7 +352,9 @@ func (repository *CurrentAgentStartRepository) resolveAfterCurrentResponseSettle
 	// A person's message wins over an automatic continuation that streams
 	// (#4048): stop it, and resolve again at once. No wait: the person did
 	// not ask for that answer, and it may run for minutes.
-	if supersede != nil {
+	// Only for the refusal that the streaming answer causes: a message that is
+	// refused for another reason (not a participant, wrong agent) stops nothing.
+	if supersede != nil && refusedByTheAnswerInProgress(err) {
 		stopped, supersedeErr := supersede()
 		if supersedeErr != nil {
 			return supersedeErr
@@ -1409,3 +1411,14 @@ var (
 	_ localWorkThreadQuerier   = pgxExecutor{}
 	_ cloudRegenerationQuerier = pgxExecutor{}
 )
+
+// refusedByTheAnswerInProgress reports whether the answer that still streams
+// is the reason of the refusal.
+func refusedByTheAnswerInProgress(err error) bool {
+	for _, code := range agentexecutionapp.UnsupportedRefusalCodes(err) {
+		if code == agentexecutionapp.RefusalAnswerInProgress {
+			return true
+		}
+	}
+	return false
+}

@@ -170,6 +170,26 @@ func TestAPersonsMessageEndsAChainThatWaitsForItsNextLink(t *testing.T) {
 	f.turnsInOrder(ids)
 }
 
+// A message that is refused for a reason other than the streaming answer
+// (here: the caller is not in the conversation) stops nothing.
+func TestARefusalOtherThanTheStreamingAnswerStopsNothing(t *testing.T) {
+	f := newTurnFixture(t)
+	f.asLink(1)
+	repository := &CurrentAgentStartRepository{projects: f.repo.projects}
+	stopped := false
+	err := repository.resolveAfterCurrentResponseSettles(t.Context(), 1, mustCurrentPGUUID(t, f.conversation),
+		func() error {
+			return agentexecutionapp.UnsupportedStartRefused(agentexecutionapp.RefusalConversationMissing)
+		},
+		func() (bool, error) { stopped = true; return true, nil })
+	if !errors.Is(err, agentexecutionapp.ErrUnsupportedCurrentAgentStart) || stopped {
+		t.Fatalf("resolve = %v, stopped = %v", err, stopped)
+	}
+	if state := f.desiredState(); state != "RUNNING" {
+		t.Fatalf("the run = %s", state)
+	}
+}
+
 // A paused continuation has no streaming answer. Its card is superseded by the
 // message, as for any run, and its chain ends cancelled.
 func TestAPersonsMessageClosesAPausedContinuationAndItsChain(t *testing.T) {
@@ -201,11 +221,13 @@ func TestTheResolveOfAPersonsMessageStopsAContinuationInsteadOfWaiting(t *testin
 			var streaming int
 			f.scan(&streaming, `SELECT count(*) FROM p_1.chat_message_group WHERE conversation_id = $1 AND is_streaming`, f.conversationID)
 			if streaming > 0 {
-				return agentexecutionapp.ErrUnsupportedCurrentAgentStart
+				return agentexecutionapp.UnsupportedStartRefused(agentexecutionapp.RefusalAnswerInProgress)
 			}
 			return nil
 		},
-		func() (bool, error) { return repository.stopAutomaticContinuation(t.Context(), 1, f.conversation, interruptAsker) })
+		func() (bool, error) {
+			return repository.stopAutomaticContinuation(t.Context(), 1, f.conversation, interruptAsker)
+		})
 	if err != nil || attempts != 2 {
 		t.Fatalf("resolve = %v after %d attempts", err, attempts)
 	}

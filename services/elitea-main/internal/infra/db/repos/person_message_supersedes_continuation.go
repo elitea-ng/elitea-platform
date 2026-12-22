@@ -186,14 +186,20 @@ WHERE job.execution_id = $1 AND job.generation = $2
 // endOpenChainsOfConversation ends the open chains of a conversation whose
 // run has settled and waits for its goal check or its next link: the person's
 // message ends them as cancelled, so a continuation that was queued does not
-// start next to it. A chain whose run still streams, or is parked on a card,
-// is not touched here (the first is refused by the gate, the second ends with
-// its card).
+// start next to it. A chain whose last run streams, or waits parked on a
+// card or on an external condition, is not touched here: the first is refused
+// by the gate, the others end with their card or resume on their own.
 func endOpenChainsOfConversation(ctx context.Context, tx pgx.Tx, conversationUUID string) error {
 	rows, err := tx.Query(ctx, `
 SELECT chain.root_execution_id
 FROM elitea_runtime.run_chains AS chain
 WHERE chain.conversation_uuid = $1::uuid AND chain.end_state IS NULL
+  AND NOT EXISTS (
+      SELECT 1 FROM elitea_runtime.external_waits AS wait
+      WHERE wait.chain_root_execution_id = chain.root_execution_id AND wait.state IN ('WAITING', 'DECIDED'))
+  AND NOT EXISTS (
+      SELECT 1 FROM chat_message_group AS parked
+      WHERE parked.task_id = chain.last_execution_id AND parked.meta ? 'fanout_parked_v1')
 ORDER BY chain.root_execution_id`, conversationUUID)
 	if err != nil {
 		return fmt.Errorf("read the open chains: %w", err)
