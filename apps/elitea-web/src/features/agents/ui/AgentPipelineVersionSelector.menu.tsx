@@ -155,7 +155,7 @@ export function renderMenu(params: {
                   <SetDefaultRowPin version={version} defaultVersionId={defaultVersionId} onSetDefaultVersion={onSetDefaultVersion} />
                 )
               )}
-              {isSelected && <CheckIcon sx={selectedCheckIconSx} />}
+              {isSelected && <CheckIcon data-testid="agent-version-selected-marker" sx={selectedCheckIconSx} />}
             </Box>
           </MenuItem>
         );
