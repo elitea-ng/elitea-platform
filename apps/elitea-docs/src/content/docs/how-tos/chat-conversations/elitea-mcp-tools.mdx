@@ -25,6 +25,10 @@ This one module also holds the skills builder and the project context builder. T
 
 The builder creates agents of two types only: a plain agent (omit `agent_type`, or `openai`) and `pipeline`. A request for any other `agent_type` is refused with a message that names the allowed values, because the platform does not run other types.
 
+The applications category lists ten tools. Two of them serve pipeline authoring under the names of the previous platform: `get_elitea_core_builder_reference` returns the pipeline authoring reference (node types, required fields, wiring and patterns; the topic defaults to the overview), and `post_elitea_core_validate_pipeline` checks pipeline YAML before a save and returns the errors and warnings for each node and field. Both do what `get_pipeline_docs` and `validate_pipeline_yaml` of the builder category do and need the same project permissions. The previous platform's `get_elitea_core_run_progress` has no counterpart: a run keeps no live progress record that a tool could read. `get_chat_trace_steps` reads the steps of a run of a conversation, and a step without a finish time is still running.
+
+`put_elitea_core_version` takes `tools`, a list of `{"toolkit_id": 12, "selected_tools": ["name"]}` entries. The list adds: each toolkit of the project is linked to the version and every toolkit already linked stays. Giving `selected_tools` replaces the selection of that toolkit only. To unlink a toolkit use `patch_elitea_core_tool` with `has_relation` false. The call needs the permission to link toolkits as well as the permission to update the version, and a toolkit that is not in the project refuses the whole update before anything is written.
+
 ## Enable it
 
 <Steps>

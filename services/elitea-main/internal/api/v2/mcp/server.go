@@ -394,6 +394,16 @@ func (h *Handler) callInternalApplicationTool(
 	if h.internalApplications == nil {
 		return errorResult("this deployment cannot execute internal application tools; nothing was executed")
 	}
+	if target.internalApplicationOperation == internalUpdateVersion {
+		// Linking a toolkit is its own permission on the REST route; a version
+		// update that carries `tools` must hold it too.
+		if tools, present := arguments["tools"]; present && tools != nil {
+			if _, refusal := h.authorizePermission(r, projectID, toolLinkPermission,
+				"linking toolkits with internal MCP tool '"+target.Name+"'"); refusal != nil {
+				return refusal
+			}
+		}
+	}
 	return h.callInternalTool(r, projectID, target, arguments, "application", func(actorID int64) (internalApplicationExecution, error) {
 		return h.internalApplications.Execute(
 			r.Context(), projectID, actorID, target.internalApplicationOperation, arguments,

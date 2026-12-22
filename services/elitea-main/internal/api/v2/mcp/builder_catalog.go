@@ -23,6 +23,9 @@ const (
 	internalBuilderValidatePipelineYAML internalBuilderOperation = "validate_pipeline_yaml"
 	internalBuilderSavePipeline         internalBuilderOperation = "save_pipeline"
 	internalBuilderRunPipeline          internalBuilderOperation = "run_pipeline"
+	// internalBuilderReferenceAlias is get_elitea_core_builder_reference of the
+	// applications category: get_pipeline_docs with the topic optional.
+	internalBuilderReferenceAlias internalBuilderOperation = "builder_reference"
 )
 
 const maxBuilderFindLimit = 10
