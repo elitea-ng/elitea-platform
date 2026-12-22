@@ -54,6 +54,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/mail"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -603,6 +604,28 @@ func (h *Handler) usersUpdate(w http.ResponseWriter, r *http.Request, mode strin
 		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "failed to update user roles"})
 		return
 	}
+	// A role no client can assign is neither given nor taken by this write:
+	// the request decides the assignable roles, the member's own unassignable
+	// roles stay (#4408).
+	reserved, err := unassignableProjectRoleIDs(ctx, tx, projectID)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "failed to update user roles"})
+		return
+	}
+	roleIDs = slices.DeleteFunc(roleIDs, func(id int) bool { return slices.Contains(reserved, id) })
+	finals, err := keepUnassignableRoles(ctx, tx, projectID, userIDs, roleIDs, reserved)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "failed to update user roles"})
+		return
+	}
+	for _, userID := range userIDs {
+		// Only an unassignable role was named, and the member holds none:
+		// the write would empty the member's roles, which DELETE is for.
+		if len(finals[userID]) == 0 {
+			writeJSON(w, http.StatusBadRequest, map[string]any{"error": "roles is required"})
+			return
+		}
+	}
 	change := membershipChange{
 		projectID: projectID, asMember: mode != userWriteModeAdministration, assigned: roleIDs, targets: userIDs,
 	}
@@ -627,11 +650,11 @@ func (h *Handler) usersUpdate(w http.ResponseWriter, r *http.Request, mode strin
 		var err error
 		if elevated {
 			var given []int
-			given, err = replaceMemberRolesProvisionally(ctx, tx, caller, projectID, userID, roleIDs)
+			given, err = replaceMemberRolesProvisionally(ctx, tx, caller, projectID, userID, finals[userID])
 			membership.gave(caller, userID, given)
 			provisional = provisional || len(given) > 0
 		} else {
-			err = replaceMemberRoles(ctx, tx, projectID, userID, roleIDs)
+			err = replaceMemberRoles(ctx, tx, projectID, userID, finals[userID])
 		}
 		if err != nil {
 			slog.ErrorContext(ctx, "a membership change could not be written", "project_id", projectID, "err", err)

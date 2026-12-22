@@ -999,12 +999,14 @@ const usersCountQuery = `
 				SELECT au.id FROM auth_core__user au
 				JOIN auth_core__project_user_role pur ON pur.user_id = au.id AND pur.project_id = $1
 				WHERE au.email NOT LIKE '%@centry.user'
+					AND ($2 = '' OR au.email ILIKE $2 OR COALESCE(au.name, '') ILIKE $2)
 			UNION
 				SELECT au.id FROM auth_core__user au
 				JOIN auth_core__user_role ur ON ur.user_id = au.id
 				JOIN auth_core__role r ON r.id = ur.role_id
 				WHERE r.name = 'super_admin' AND r.mode = 'administration'
 					AND au.email NOT LIKE '%@centry.user'
+					AND ($2 = '' OR au.email ILIKE $2 OR COALESCE(au.name, '') ILIKE $2)
 			) combined
 		`
 
@@ -1018,6 +1020,7 @@ const usersPageQuery = `
 				JOIN auth_core__project_user_role pur ON pur.user_id = au.id AND pur.project_id = $1
 				LEFT JOIN auth_core__project_role pr ON pr.id = pur.role_id
 				WHERE au.email NOT LIKE '%@centry.user'
+					AND ($4 = '' OR au.email ILIKE $4 OR COALESCE(au.name, '') ILIKE $4)
 				GROUP BY au.id, au.email, au.name
 			UNION
 				SELECT au.id, au.email, COALESCE(au.name, '') as name,
@@ -1027,6 +1030,7 @@ const usersPageQuery = `
 				JOIN auth_core__role r ON r.id = ur.role_id
 				WHERE r.name = 'super_admin' AND r.mode = 'administration'
 					AND au.email NOT LIKE '%@centry.user'
+					AND ($4 = '' OR au.email ILIKE $4 OR COALESCE(au.name, '') ILIKE $4)
 					AND au.id NOT IN (
 						SELECT pur2.user_id FROM auth_core__project_user_role pur2 WHERE pur2.project_id = $1
 					)
@@ -1034,6 +1038,24 @@ const usersPageQuery = `
 			ORDER BY name, id
 			LIMIT $2 OFFSET $3
 		`
+
+// membersSearchMaxRunes bounds a member search term.
+const membersSearchMaxRunes = 100
+
+// membersSearchPattern turns the `search` term of the member list into an
+// ILIKE pattern over the email and the name, "" for no filter. The term is
+// bound as a parameter with its LIKE wildcards escaped, so `%` and `_` match
+// themselves.
+func membersSearchPattern(term string) string {
+	term = strings.TrimSpace(term)
+	if runes := []rune(term); len(runes) > membersSearchMaxRunes {
+		term = string(runes[:membersSearchMaxRunes])
+	}
+	if term == "" {
+		return ""
+	}
+	return "%" + escapeLikePattern(term) + "%"
+}
 
 func (h *Handler) Users(w http.ResponseWriter, r *http.Request) {
 	projectID := chi.URLParam(r, "projectID")
@@ -1044,6 +1066,7 @@ func (h *Handler) Users(w http.ResponseWriter, r *http.Request) {
 	if limit <= 0 {
 		limit = 20
 	}
+	pattern := membersSearchPattern(r.URL.Query().Get("search"))
 
 	items := make([]map[string]any, 0)
 	total := 0
@@ -1051,9 +1074,9 @@ func (h *Handler) Users(w http.ResponseWriter, r *http.Request) {
 
 	if pidNum, err := strconv.Atoi(projectID); err == nil && pidNum > 0 {
 		provisional = h.provisionalMembers(ctx, pidNum)
-		_ = h.pool.QueryRow(ctx, usersCountQuery, pidNum).Scan(&total) // failure leaves total=0, which is safe
+		_ = h.pool.QueryRow(ctx, usersCountQuery, pidNum, pattern).Scan(&total) // failure leaves total=0, which is safe
 
-		rows, err := h.pool.Query(ctx, usersPageQuery, pidNum, limit, offset)
+		rows, err := h.pool.Query(ctx, usersPageQuery, pidNum, limit, offset, pattern)
 		if err == nil {
 			defer rows.Close()
 			for rows.Next() {
