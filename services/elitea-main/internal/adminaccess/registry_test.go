@@ -102,8 +102,9 @@ func TestTableIsACopy(t *testing.T) {
 
 func TestSunsetConstantsAreSet(t *testing.T) {
 	t.Parallel()
-	// Story R3.15 (#2579): both are real ISO dates, at least 90 days apart,
-	// and the `inherit` end date is the sunset date.
+	// Story R3.15 (#2579): both are real ISO dates, at least 90 days apart
+	// unless the owner waived the notice (NoticeWaivedBy names the amendment
+	// of ADR-0059 of 2026-12-20, which brought the sunset forward).
 	shipped, err := time.Parse(time.DateOnly, adminaccess.ReplacementShippedOn)
 	if err != nil {
 		t.Fatalf("ReplacementShippedOn = %q: %v", adminaccess.ReplacementShippedOn, err)
@@ -112,11 +113,12 @@ func TestSunsetConstantsAreSet(t *testing.T) {
 	if err != nil {
 		t.Fatalf("SunsetAfter = %q: %v", adminaccess.SunsetAfter, err)
 	}
-	if days := int(sunset.Sub(shipped).Hours() / 24); days < 90 {
-		t.Errorf("SunsetAfter %s is %d days after ReplacementShippedOn %s, want at least 90", adminaccess.SunsetAfter, days, adminaccess.ReplacementShippedOn)
+	days := int(sunset.Sub(shipped).Hours() / 24)
+	if days < 0 {
+		t.Fatalf("SunsetAfter %s is before ReplacementShippedOn %s", adminaccess.SunsetAfter, adminaccess.ReplacementShippedOn)
 	}
-	if got := adminaccess.InheritEndsOn(); got != adminaccess.SunsetAfter {
-		t.Errorf("InheritEndsOn() = %q, want SunsetAfter %q", got, adminaccess.SunsetAfter)
+	if days < 90 && adminaccess.NoticeWaivedBy != "ADR-0059 amendment 2026-12-20" {
+		t.Errorf("SunsetAfter %s is %d days after ReplacementShippedOn %s, want at least 90 or the owner waiver", adminaccess.SunsetAfter, days, adminaccess.ReplacementShippedOn)
 	}
 }
 
@@ -124,7 +126,7 @@ func TestSunsetConstantsAreSet(t *testing.T) {
 // story changes them on purpose.
 func TestAttributesOfTheNamedRows(t *testing.T) {
 	t.Parallel()
-	var seededOnly, nativeClient, maintenance, token, legacy []string
+	var seededOnly, nativeClient, maintenance, token []string
 	for _, row := range adminaccess.Registry().Rows() {
 		if row.Grantable == adminaccess.GrantableSeededOnly {
 			seededOnly = append(seededOnly, row.Name)
@@ -137,9 +139,6 @@ func TestAttributesOfTheNamedRows(t *testing.T) {
 		}
 		if row.Token {
 			token = append(token, row.Name)
-		}
-		if row.Legacy {
-			legacy = append(legacy, row.Name)
 		}
 	}
 	want := func(what string, got []string, names ...string) {
@@ -156,10 +155,10 @@ func TestAttributesOfTheNamedRows(t *testing.T) {
 		adminaccess.AdminAuthUsersSuperAdmin, adminaccess.IdentitySSOTrustManage)
 	// The two in-application checks a native session keeps (ADR-0059
 	// decision 7): Marketplace moderation and the maintenance bypass, which
-	// accepts platform.maintenance.manage beside runtime.plugins (R0.4b).
+	// is platform.maintenance.manage (R0.4b; R4.7 removed the legacy name).
 	want("native_client", nativeClient, adminaccess.PlatformMaintenanceManage,
-		adminaccess.RuntimeAdminPublishedAgents, adminaccess.RuntimePlugins)
-	want("maintenance", maintenance, adminaccess.PlatformMaintenanceManage, adminaccess.RuntimePlugins)
+		adminaccess.RuntimeAdminPublishedAgents)
+	want("maintenance", maintenance, adminaccess.PlatformMaintenanceManage)
 	// Every row is a token scope (R1.3a) except a CLOSED list: the seeded-only
 	// names (identity trust, the global administrator's own permission,
 	// break-glass) and the two legacy names. The list is written out rather
@@ -169,7 +168,6 @@ func TestAttributesOfTheNamedRows(t *testing.T) {
 		adminaccess.AdminAuthUsersSuperAdmin, adminaccess.IdentitySSOTrustManage,
 		adminaccess.AccessBreakglassRequest, adminaccess.AccessBreakglassApprove,
 		adminaccess.AccessBreakglassReview, adminaccess.AccessBreakglassManage,
-		adminaccess.RuntimePlugins, adminaccess.ConfigurationGovernance,
 	}
 	var eligible []string
 	for _, row := range adminaccess.Registry().Rows() {
@@ -186,11 +184,15 @@ func TestAttributesOfTheNamedRows(t *testing.T) {
 	if len(token) < 50 {
 		t.Errorf("only %d token scopes: the opt-in lost rows", len(token))
 	}
-	// The two overloaded names of ADR-0059 decision 2, which end on the
-	// sunset date (R0.14a). R4.7 removes both rows.
-	want("legacy", legacy, adminaccess.ConfigurationGovernance, adminaccess.RuntimePlugins)
-	if got := adminaccess.LegacyNames(); strings.Join(got, ",") != strings.Join(legacy, ",") {
-		t.Errorf("LegacyNames() = %v, want %v", got, legacy)
+	// The two overloaded names of ADR-0059 decision 2 are retired (R4.7):
+	// no row, only the retired table.
+	if got := adminaccess.LegacyNames(); strings.Join(got, ",") != "configuration.governance,runtime.plugins" {
+		t.Errorf("LegacyNames() = %v", got)
+	}
+	for _, name := range adminaccess.LegacyNames() {
+		if _, ok := adminaccess.Lookup(name); ok {
+			t.Errorf("%s is still a registry row", name)
+		}
 	}
 }
 
@@ -208,8 +210,8 @@ func TestCheckDeprecatedRefusesOnlyANewLegacyGrant(t *testing.T) {
 		t.Fatalf("an empty write was refused: %v", refusal)
 	}
 	refusal := adminaccess.CheckDeprecated([]adminaccess.Cell{
-		{Role: "zeta", Permission: adminaccess.RuntimePlugins},
-		{Role: "alpha", Permission: adminaccess.ConfigurationGovernance},
+		{Role: "zeta", Permission: "runtime.plugins"},
+		{Role: "alpha", Permission: "configuration.governance"},
 		{Role: "alpha", Permission: adminaccess.LLMUsageView},
 	})
 	if refusal == nil {

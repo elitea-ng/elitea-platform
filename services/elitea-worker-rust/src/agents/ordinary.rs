@@ -898,6 +898,22 @@ impl OrdinaryNativeAgentAssembler {
             Arc::clone(&platform_writer),
             provider_host.clone(),
         );
+        // ADR-0045 Amendment 1: a cloud chat root may wait for CI
+        // (`wait_for_ci`): Main admits the wait for this claim, and an
+        // admitted wait ends the run paused. Pipeline nodes and the desktop
+        // lend no host, so the tool is not offered there.
+        let external_waits = elitea_agent_runtime::toolkits::ExternalWaitAuthority::new(Arc::new(
+            crate::transport::platform_writer::ClaimExternalWaitHost::new(
+                Arc::clone(&self.platform),
+                Arc::clone(runtime_context),
+            ),
+        ));
+        artifact_authority = artifact_authority.with_external_waits(external_waits.clone());
+        let nested_artifact_authority =
+            match super::provider_bridge::nested_external_wait_authority(Some(&external_waits)) {
+                Some(waits) => nested_artifact_authority.with_external_waits(waits),
+                None => nested_artifact_authority,
+            };
         // The Office host (ADR-0032) rides on the artifact authority, built
         // only when the snapshot has an Office toolkit: it mints a credential
         // and binds nothing until a tool calls the model.
@@ -1317,8 +1333,14 @@ impl OrdinaryNativeAgentAssembler {
                 left_out_toolkits.push(toolkit);
             }
         }
+        // ADR-0045 A1.6 (C0 #4112): a parent with its own toolkits or internal
+        // tools may call a nested agent that can pause. Its turn stops at the
+        // child's pause (`turn_hold.rs`), so it is no longer refused here.
+        let mut parent_hold = None;
         if let Some(materialized) = materialized {
-            validate_nested_application_hitl_scope(application_only, &materialized.presentations)?;
+            if materialized.presentations.has_pausing_descendant() {
+                parent_hold = Some(materialized.resume.turn_hold().clone());
+            }
             toolsets.push(materialized.toolset);
             application_runtime = ApplicationRuntimeProjection::streaming(
                 materialized.presentations,
@@ -1333,7 +1355,7 @@ impl OrdinaryNativeAgentAssembler {
             super::skills_runtime::SKILL_RUNTIME_TOOLSET_NAME.to_owned(),
             elitea_agent_runtime::planner::TOOLSET_NAME.to_owned(),
             elitea_agent_runtime::lazy_tools::TOOLSET_NAME.to_owned(),
-            "elitea_nested_applications".to_owned(),
+            ROOT_APPLICATIONS_TOOLSET.to_owned(),
             elitea_agent_runtime::subagents::TOOLSET_NAME.to_owned(),
             super::hand_floor_tool::TOOLSET_NAME.to_owned(),
             super::propose_agent_tool::TOOLSET_NAME.to_owned(),
@@ -1569,6 +1591,19 @@ impl OrdinaryNativeAgentAssembler {
             ToolkitAttributionCatalog::from_bindings(attributable(), binding.bindings())
                 .with_lazy_tools(lazy_directory, attributable());
         let toolsets = binding.into_toolsets();
+        // C0 (#4112): beside a child that can pause, every other tool of this
+        // turn waits for the child's resume once the child paused.
+        let toolsets = match parent_hold {
+            Some(hold)
+                if toolsets
+                    .iter()
+                    .any(|toolset| toolset.name() != ROOT_APPLICATIONS_TOOLSET) =>
+            {
+                hold.mark_mixed_root();
+                hold.wrap_parent(toolsets, ROOT_APPLICATIONS_TOOLSET)
+            }
+            _ => toolsets,
+        };
         if !skipped_applications.is_empty() {
             tracing::warn!(
                 skipped = skipped_applications.len(),
@@ -1600,7 +1635,8 @@ impl OrdinaryNativeAgentAssembler {
         .with_renamed_tools(renamed_tools)
         .with_left_out_toolkits(left_out_toolkits)
         .with_toolkit_attribution(toolkit_attribution)
-        .with_egress(Arc::clone(tool_policy.egress()));
+        .with_egress(Arc::clone(tool_policy.egress()))
+        .with_external_waits(Some(external_waits.state()));
         let bindings = if let Some(catalog) = untrusted_skill_scripts {
             let unattended = profile.unattended_grant().is_some()
                 || profile
@@ -2014,22 +2050,7 @@ fn unsupported_session_resume() -> NativeAgentAssemblyError {
     )
 }
 
-fn unsupported_mixed_nested_hitl() -> NativeAgentAssemblyError {
-    NativeAgentAssemblyError::new(
-        NativeAgentAssemblyErrorCode::UnsupportedCapability,
-        "nested HITL pauses require an application-only delegation set",
-    )
-}
-
-fn validate_nested_application_hitl_scope(
-    application_only: bool,
-    applications: &super::events::ApplicationToolPresentationCatalog,
-) -> Result<(), NativeAgentAssemblyError> {
-    if !application_only && applications.has_guarded_descendant() {
-        return Err(unsupported_mixed_nested_hitl());
-    }
-    Ok(())
-}
+use super::application_tools::ROOT_APPLICATIONS_TOOLSET;
 
 fn assembly_span(assembly: &AuthorizedNativeAssembly<'_>, session_backend: &str) -> tracing::Span {
     tracing::info_span!(

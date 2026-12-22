@@ -113,7 +113,7 @@ const QUEUES: readonly QueueDefinition[] = [
     id: 'app-requests',
     itemId: 'app-requests',
     path: '/app-requests',
-    label: () => t('pages.admin.home.queue.appRequests', 'App requests awaiting a decision'),
+    label: () => t('pages.admin.home.queue.accessRequests', 'Access requests awaiting a decision'),
     useCount: useAppRequestsCount,
   },
   {

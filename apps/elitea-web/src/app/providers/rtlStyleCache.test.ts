@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
 
 import createCache from '@emotion/cache';
@@ -36,14 +36,14 @@ describe('createRtlStyleCache', () => {
   });
 
   it('pins stylis to the version @emotion/cache runs', () => {
-    const readJson = (path: string): { version?: string; dependencies?: Record<string, string> } =>
-      JSON.parse(readFileSync(resolve(APP_DIR, path), 'utf8')) as {
-        version?: string;
-        dependencies?: Record<string, string>;
-      };
-    const pinned = readJson('package.json').dependencies?.['stylis'];
+    // Read the installed copies, not the range `@emotion/cache` declares.
+    const requireFromApp = createRequire(resolve(APP_DIR, 'package.json'));
+    const requireFromEmotion = createRequire(requireFromApp.resolve('@emotion/cache'));
+    const versionOf = (from: NodeJS.Require): string | undefined =>
+      (from('stylis/package.json') as { version?: string }).version;
+    const manifest = requireFromApp('./package.json') as { dependencies?: Record<string, string> };
 
-    expect(pinned).toBe(readJson('node_modules/@emotion/cache/package.json').dependencies?.['stylis']);
-    expect(readJson('node_modules/stylis/package.json').version).toBe(pinned);
+    expect(versionOf(requireFromApp)).toBe(versionOf(requireFromEmotion));
+    expect(manifest.dependencies?.['stylis']).toBe(versionOf(requireFromEmotion));
   });
 });

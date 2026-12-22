@@ -75,6 +75,8 @@ type recoveryPublicScope struct {
 	desired     string
 }
 
+// lockPublicRecoveryScope locks the job and then the answer. The job lock has
+// the mode that lockOutputInboxAuthority explains.
 func lockPublicRecoveryScope(ctx context.Context, tx sqlExecutor, selector app.Selector) (recoveryPublicScope, error) {
 	var scope recoveryPublicScope
 	err := tx.QueryRow(ctx, `
@@ -97,7 +99,7 @@ WHERE response.uuid=$1::uuid AND j.tenant_id=$2::integer::text
  AND command.authority_granted_at IS NOT NULL AND command.deadline>clock_timestamp()
  AND (conversation.author_id=$3 OR (author.entity_meta->>'id' ~ '^[1-9][0-9]*$' AND (author.entity_meta->>'id')::bigint=$3))
  AND NOT EXISTS(SELECT 1 FROM elitea_runtime.output_inbox terminal WHERE terminal.execution_id=j.execution_id AND terminal.generation=j.generation)
-FOR UPDATE OF j,command,response,conversation`, selector.ResponseMessageID, selector.ProjectID, selector.ActorUserID).
+FOR NO KEY UPDATE OF j FOR UPDATE OF command,response,conversation`, selector.ResponseMessageID, selector.ProjectID, selector.ActorUserID).
 		Scan(&scope.executionID, &scope.generation, &scope.desired)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return recoveryPublicScope{}, app.ErrNotAllowed

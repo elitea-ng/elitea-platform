@@ -229,3 +229,60 @@ func TestInsertNamesCredentialFormatOnlyForAWarnedLegacyToken(t *testing.T) {
 		t.Fatalf("the warned statement has %d placeholders, want 26", strings.Count(statement, "$"))
 	}
 }
+
+// shared 0399 (ADR-0064 F.3): a row an agent made is written with the
+// statement that names the eight new columns; every other row keeps the
+// statements that name none, so a replica that runs before the migration
+// still writes every row it writes today. A value outside a closed
+// vocabulary is not written, and every free-text field is clamped to its
+// column.
+func TestInsertNamesTheAgenticColumnsOnlyForAnAgentsStep(t *testing.T) {
+	plain := normalize(t.Context(), Event{EventType: "api", Action: "a"})
+	if statement, _ := insertStatement(plain); statement != insertSQL || strings.Contains(statement, "mcp_client") {
+		t.Fatalf("a plain row names an agentic column: %s", statement)
+	}
+
+	agent := normalize(t.Context(), Event{
+		EventType: "api", Action: "a", CredentialKind: CredentialKindMCP, Via: ViaMCP, MCPClient: "Example Client", Tool: "apply_plan",
+		PlanID: "plan-1", ApprovalID: "approval-1", CriticalApply: CriticalApplyClient, ConversationID: "c-1", TurnID: "t-1",
+	})
+	statement, arguments := insertStatement(agent)
+	if statement != insertAgenticSQL || len(arguments) != 34 || strings.Count(statement, "$") != 34 {
+		t.Fatalf("an agent's step = %d arguments, %d placeholders", len(arguments), strings.Count(statement, "$"))
+	}
+	if agent.CredentialKind != CredentialKindMCP {
+		t.Fatalf("credential kind %q, want mcp", agent.CredentialKind)
+	}
+	want := []any{"mcp", "Example Client", "apply_plan", "plan-1", "approval-1", "client", "c-1", "t-1"}
+	for n, w := range want {
+		if arguments[26+n] != w {
+			t.Errorf("argument %d = %v, want %v", 27+n, arguments[26+n], w)
+		}
+	}
+	if arguments[25] != nil {
+		t.Errorf("credential_format = %v, want NULL for a row with none", arguments[25])
+	}
+
+	bad := normalize(t.Context(), Event{EventType: "api", Action: "a", Via: "robot", CriticalApply: "elsewhere",
+		Tool: strings.Repeat("t", maxTool+50), PlanID: strings.Repeat("p", maxPlanID+1)})
+	if bad.Via != "" || bad.CriticalApply != "" || len(bad.Tool) != maxTool || len(bad.PlanID) != maxPlanID {
+		t.Fatalf("a value outside the vocabulary or width survived normalize: %+v", bad)
+	}
+	if statement, _ := insertStatement(bad); statement != insertAgenticSQL {
+		t.Fatalf("a row with a tool still names the agentic columns")
+	}
+}
+
+func TestMCPIsAKnownCredentialKindAndAnUnknownOneStillIsNot(t *testing.T) {
+	if !KnownCredentialKind("mcp") || !KnownCredentialKind(CredentialKindMCP) {
+		t.Fatal("mcp is not a known credential kind")
+	}
+	for _, kind := range []string{"", "MCP", "api", "password", "mcp "} {
+		if KnownCredentialKind(kind) {
+			t.Errorf("%q is a known credential kind", kind)
+		}
+	}
+	if normalize(t.Context(), Event{CredentialKind: "api"}).CredentialKind != "" {
+		t.Error("an unknown kind survived normalize")
+	}
+}

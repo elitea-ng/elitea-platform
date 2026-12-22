@@ -13,16 +13,18 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/analytics"
 )
 
-// caseEvaluationScope selects the calls of ONE case of a run: the agent turn
-// ($2) and the judge calls ($5). It is an exact match, not a prefix: the prefix
-// `eval:1:case:3` would also match case 31.
-const caseEvaluationScope = `l.execution_id IN ($2, $5)` + lifetimeOnLog + inferenceRouteOnLog
+// caseEvaluationScope selects the calls of ONE case of a run: the AGENT turn
+// ($2). The judge's calls are a separate role and do not count toward a limit
+// (issue 4156): a run limit that added them stopped a run at a number no card
+// shows. It is an exact match, not a prefix: the prefix `eval:1:case:3` would
+// also match case 31.
+const caseEvaluationScope = `l.execution_id = $2` + lifetimeOnLog + inferenceRouteOnLog
 
 // caseEvaluationScopeWithCaseRuns adds the executions the case ran as when it
 // was an agent run (tenant/0246), and the executions linked to its root run:
 // the worker signs those calls with the execution id.
 func caseEvaluationScopeWithCaseRuns(schema string, run int64, caseID int, links bool) string {
-	return `(l.execution_id IN ($2, $5) OR l.execution_id IN (SELECT m.execution_id FROM (` +
+	return `(l.execution_id = $2 OR l.execution_id IN (SELECT m.execution_id FROM (` +
 		analytics.EvalCaseExecutionsSQL(schema, run, links) + `) AS m WHERE m.dataset_case_id = ` +
 		strconv.Itoa(caseID) + `))` + lifetimeOnLog + inferenceRouteOnLog
 }
@@ -33,8 +35,11 @@ func caseEvaluationScopeWithCaseRuns(schema string, run int64, caseID int, links
 // between calls to enforce a run's limits.
 //
 // The window is the run's own lifetime, open-ended while it runs. Tokens are
-// prompt plus completion; cost is the catalogue estimate, so a call the
-// catalogue does not price adds tokens and no cost.
+// prompt plus completion; cost is the catalogue estimate. ONLY THE AGENT'S
+// calls count (issue 4156, v1's rule): the judge is a separate attribution
+// role, read by the run analytics but not by a limit. A call the catalogue does
+// not price adds tokens and no cost, and sets Usage.CostUnknown, so a cost
+// limit reads "unknown" and not "$0" (issue 4143).
 func (r *AnalyticsRepo) EvaluationUsage(ctx context.Context, projectIDRaw, runID, caseID string) (evaluation.Usage, error) {
 	id, err := projectID(analytics.QueryParams{ProjectID: projectIDRaw})
 	if err != nil {
@@ -67,7 +72,7 @@ func (r *AnalyticsRepo) EvaluationUsage(ctx context.Context, projectIDRaw, runID
 	}
 	var figures analytics.UsageFigures
 	if caseID == "" {
-		prefix := "eval:" + strconv.FormatInt(run, 10) + ":"
+		prefix := "eval:" + strconv.FormatInt(run, 10) + ":" + evaluation.AttributionRoleAgent + ":"
 		figures, err = scopeTotals(ctx, tx, sources, runScope, id, likePrefix(prefix), createdAt, finishedAt)
 	} else {
 		caseScope := caseEvaluationScope
@@ -76,15 +81,23 @@ func (r *AnalyticsRepo) EvaluationUsage(ctx context.Context, projectIDRaw, runID
 		}
 		base := "eval:" + strconv.FormatInt(run, 10)
 		figures, err = scopeTotals(ctx, tx, sources, caseScope, id,
-			base+":"+evaluation.AttributionRoleAgent+":"+caseID, createdAt, finishedAt,
-			base+":"+evaluation.AttributionRoleJudge+":"+caseID)
+			base+":"+evaluation.AttributionRoleAgent+":"+caseID, createdAt, finishedAt)
 	}
 	if err != nil {
 		return evaluation.Usage{}, err
 	}
-	usage := evaluation.Usage{Tokens: figures.PromptTokens + figures.CompletionTokens}
+	usage := evaluation.Usage{
+		Tokens: figures.PromptTokens + figures.CompletionTokens,
+		// A model call with no catalogue price makes the cost a lower bound,
+		// not a figure: reading it as the whole cost is what let a cost limit
+		// pass as "within" when nothing could be checked.
+		CostUnknown: figures.UnpricedCalls > 0,
+	}
 	if figures.TotalCost != nil {
-		if cost, parseErr := figures.TotalCost.Float64(); parseErr == nil {
+		cost, parseErr := figures.TotalCost.Float64()
+		if parseErr != nil {
+			usage.CostUnknown = true
+		} else {
 			usage.CostUSD = cost
 		}
 	}

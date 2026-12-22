@@ -56,17 +56,13 @@ type Token struct {
 	// refuses (issue 2961).
 	Format string `json:"format"`
 	// AdminAccess is the token's administration access (ADR-0059 decision 7,
-	// shared 0265): none, scoped or inherit.
+	// shared 0265): none or scoped. A row an older release wrote as `inherit`
+	// is presented as none: it holds nothing (shared 0396).
 	AdminAccess string `json:"admin_access"`
 	// AdminScopes are the administration permissions of a `scoped` token,
-	// sorted; empty for none and inherit. A scope the owner no longer holds
+	// sorted; empty for none. A scope the owner no longer holds
 	// stays listed here and resolves nothing.
 	AdminScopes []string `json:"admin_scopes"`
-	// InheritEndsOn is the date an `inherit` token ends: the later of the
-	// registry's sunset date and 30 days after its owner's notice was
-	// delivered (decision 2, R3.15b); the sunset date before the delivery.
-	// Absent while the date is not set and for every other access.
-	InheritEndsOn string `json:"inherit_ends_on,omitempty"`
 }
 
 type tokenRecord struct {
@@ -771,9 +767,6 @@ func (h *Handler) presentToken(record tokenRecord, reveal bool) (Token, error) {
 		Format:      tokenFormat(record),
 		AdminAccess: admin.Access,
 		AdminScopes: admin.Scopes,
-	}
-	if admin.Access == adminAccessInherit {
-		token.InheritEndsOn = admin.inheritEndsOn()
 	}
 	return token, nil
 }

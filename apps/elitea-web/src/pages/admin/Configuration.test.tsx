@@ -678,3 +678,88 @@ describe('AdminConfiguration — turning maintenance on', () => {
     expect(writes()[0]!.body).not.toHaveProperty('reason_code');
   });
 });
+
+/*
+ * Saving the Agentic Administration section asks for a reason only when the
+ * save widens it (ADR-0064 section 9, ADR-0059 decision 6): a switch turned
+ * on or a limit raised. The form knows the stored and the edited value, so a
+ * save that only narrows goes at once with no reason.
+ */
+describe('AdminConfiguration — widening agentic administration', () => {
+  const AGENTIC = {
+    id: 'agentic_administration',
+    title: 'Agentic Administration',
+    access: { area: 'platform' },
+    level: 'write',
+    fields: [
+      { key: 'enabled', type: 'boolean', title: 'Enable agentic administration' },
+      { key: 'writes_enabled', type: 'boolean', title: 'Allow plans (writes)' },
+      { key: 'rate_limit_reads_per_hour', type: 'integer', title: 'Reads per hour', minimum: 1, maximum: 2400 },
+    ],
+  };
+
+  beforeEach(() => {
+    serveConsoleLevel('write', 'configuration');
+    serveSections([AGENTIC]);
+    server.use(
+      http.get('*/admin/plugin_config_values/administration/agentic_administration', () =>
+        HttpResponse.json({
+          values: { enabled: true, writes_enabled: false, rate_limit_reads_per_hour: 600 },
+        }),
+      ),
+    );
+  });
+
+  it('asks for a reason and sends it when a switch is turned on', async () => {
+    const user = userEvent.setup();
+    renderAdminRoute(<AdminConfiguration />);
+    const toggle = await screen.findByLabelText('Allow plans (writes)');
+    await waitFor(() => expect(toggle).toBeEnabled());
+    await user.click(toggle);
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    expect(writes()).toEqual([]);
+    await confirmDangerousAction(user, 'agentic_administration', { code: 'request', text: 'pilot' });
+    await waitFor(() => expect(writes()).toHaveLength(1));
+    expect(writes()[0]!.body).toEqual({
+      values: { writes_enabled: true },
+      reason_code: 'request',
+      reason: 'pilot',
+    });
+  });
+
+  it('asks for a reason when a limit is raised, and not when it is lowered', async () => {
+    const user = userEvent.setup();
+    renderAdminRoute(<AdminConfiguration />);
+    const reads = await screen.findByRole('spinbutton', { name: 'Reads per hour' });
+    await waitFor(() => expect(reads).toBeEnabled());
+    await user.clear(reads);
+    await user.type(reads, '900');
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    expect(await screen.findByRole('heading', { name: 'Widen agentic administration' })).toBeInTheDocument();
+    expect(writes()).toEqual([]);
+  });
+
+  it('saves a narrowing change at once, with no reason', async () => {
+    const user = userEvent.setup();
+    renderAdminRoute(<AdminConfiguration />);
+    const toggle = await screen.findByLabelText('Enable agentic administration');
+    await waitFor(() => expect(toggle).toBeEnabled());
+    await user.click(toggle);
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(writes()).toHaveLength(1));
+    expect(screen.queryByTestId('admin-dangerous-dialog')).not.toBeInTheDocument();
+    expect(writes()[0]!.body).toEqual({ values: { enabled: false } });
+  });
+
+  it('saves a lowered limit at once, with no reason', async () => {
+    const user = userEvent.setup();
+    renderAdminRoute(<AdminConfiguration />);
+    const reads = await screen.findByRole('spinbutton', { name: 'Reads per hour' });
+    await waitFor(() => expect(reads).toBeEnabled());
+    await user.clear(reads);
+    await user.type(reads, '100');
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(writes()).toHaveLength(1));
+    expect(writes()[0]!.body).not.toHaveProperty('reason_code');
+  });
+});

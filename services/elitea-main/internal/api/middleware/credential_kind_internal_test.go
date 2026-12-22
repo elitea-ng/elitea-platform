@@ -22,7 +22,7 @@ type credentialTableResolver struct{}
 func (credentialTableResolver) ResolvePermissions(
 	_ context.Context, principal auth.User, _ string, _ string,
 ) (auth.PermissionResolution, error) {
-	owner := []string{adminaccess.AdminAuthUsers, adminaccess.RuntimeAdminPublishedAgents, adminaccess.RuntimePlugins}
+	owner := []string{adminaccess.AdminAuthUsers, adminaccess.RuntimeAdminPublishedAgents, adminaccess.PlatformMaintenanceManage}
 	return auth.PermissionResolution{
 		UserID:      1,
 		Permissions: legacyrbac.AdministrationSet(principal.CredentialKind, legacyrbac.TokenAdminAccess{}, owner),
@@ -56,7 +56,7 @@ func TestANativeSessionOfAnAdministratorPassesTheMaintenanceBypass(t *testing.T)
 func TestNoAdministrationRouteGateAdmitsANativeSession(t *testing.T) {
 	native := auth.User{ID: "1", UserID: "1", TokenID: "5", NativeClientID: "desktop", CredentialKind: auth.CredentialKindNative}
 	session := auth.User{ID: "1", UserID: "1", CredentialKind: auth.CredentialKindSession}
-	held := stubResolver{permissions: []string{adminaccess.RuntimePlugins}}
+	held := stubResolver{permissions: []string{adminaccess.PlatformConfigManage}}
 	for _, tc := range []struct {
 		user auth.User
 		mode string
@@ -66,7 +66,7 @@ func TestNoAdministrationRouteGateAdmitsANativeSession(t *testing.T) {
 		{session, auth.PermissionModeAdministration, http.StatusOK},
 		{native, auth.PermissionModeDeveloper, http.StatusOK},
 	} {
-		handler := RequireCentralPermissions(held, tc.mode, adminaccess.RuntimePlugins)(
+		handler := RequireCentralPermissions(held, tc.mode, adminaccess.PlatformConfigManage)(
 			http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) }))
 		request := httptest.NewRequest(http.MethodGet, "/gated", nil)
 		request = request.WithContext(auth.ContextWithUser(request.Context(), tc.user))

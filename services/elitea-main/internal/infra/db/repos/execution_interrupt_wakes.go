@@ -56,7 +56,7 @@ func (r *ExecutionInterruptRepository) ClaimFanoutWakes(ctx context.Context, lim
 WITH candidates AS (
   SELECT root_response_id, decision_revision
   FROM elitea_runtime.execution_interrupt_wakes
-  WHERE state = 'QUEUED'
+  WHERE state = 'QUEUED' AND kind = 'fanout_wake'
     AND (admission_attempts = 0 OR updated_at <= clock_timestamp() - make_interval(secs => $2::double precision))
   ORDER BY created_at, root_response_id, decision_revision
   LIMIT $1

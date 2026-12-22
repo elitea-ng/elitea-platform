@@ -125,7 +125,9 @@ beforeEach(() => {
             dataset_id: 3,
             regression: true,
             criteria: [],
-            regressed_cases: [{ case_id: 'c1', name: 'Refund after 30 days', dimension_ids: ['5'] }],
+            regressed_cases: [
+              { case_id: 'c1', name: 'Refund after 30 days', dimension_ids: ['5'], dimension_names: ['correct'] },
+            ],
           },
         ],
         failures: [{ code: 'gate_regression', message: '1 case regressed on the regression suite.' }],
@@ -278,7 +280,8 @@ describe('Governance dialog', () => {
     expect(await screen.findByTestId('change-request-gate-failures')).toHaveTextContent(
       '1 case regressed on the regression suite.',
     );
-    expect(screen.getByTestId('change-request-gate-regressions')).toHaveTextContent('Refund after 30 days');
+    // The regressed dimension is named, not shown by its id (issue 4164).
+    expect(screen.getByTestId('change-request-gate-regressions')).toHaveTextContent('Refund after 30 days · correct');
   });
 
   it('approves with the note, and says so when that approval published the version', async () => {

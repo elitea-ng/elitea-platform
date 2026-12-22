@@ -32,6 +32,11 @@ use crate::protocol::control::{
     ClaimBoundRuntimeContextAuthority, RuntimeContextRedemptionBinding,
 };
 use crate::protocol::elitea::runtime::v1::{
+    AdmitExternalWaitRequestV1, ExternalWaitAdmissionOutcomeV1, ForgetAgentMemoryRequestV1,
+    HandFloorRequestV1, MarketplaceWorkforceRequestV1, ProposeAgentRequestV1,
+    ProposeDismissalRequestV1, RecallAgentMemoryRequestV1, RememberAgentMemoryRequestV1,
+};
+use crate::protocol::elitea::runtime::v1::{
     BoundToolInvocationV1, CredentialEnvelopeKindV1, DigestAlgorithmV1, DigestV1,
     RedeemCredentialRequestV1, RedeemCredentialResponseV1, redeem_credential_response_v1,
 };
@@ -41,11 +46,6 @@ use crate::protocol::elitea::runtime::v1::{
     ReadArtifactRequestV1, RegisterSavedChildScopeRequestV1, RuntimeContentScopeV1,
     WriteArtifactRequestV1, WriteProjectContextRequestV1, WriteSkillRequestV1,
     get_attachment_object_response_v1::Outcome,
-};
-use crate::protocol::elitea::runtime::v1::{
-    ForgetAgentMemoryRequestV1, HandFloorRequestV1, MarketplaceWorkforceRequestV1,
-    ProposeAgentRequestV1, ProposeDismissalRequestV1, RecallAgentMemoryRequestV1,
-    RememberAgentMemoryRequestV1,
 };
 use crate::workspace_run::context::{
     RUNTIME_CONTEXT_FIELD as WORKSPACE_FIELD, WorkspaceRuntimeContext,
@@ -89,6 +89,19 @@ const AGENT_MEMORY_RECALL_SCHEMA: &str = "elitea.runtime.agent-memory-recall.v1"
 const AGENT_MEMORY_FORGET_SCHEMA: &str = "elitea.runtime.agent-memory-forget.v1";
 /// The turn-taking hand-off's schema (ADR-0050 decision 11, #1611).
 const HAND_FLOOR_SCHEMA: &str = "elitea.runtime.hand-floor.v1";
+const EXTERNAL_WAIT_AUTHORITY_MALFORMED: &str = "the wait admission authority is malformed";
+/// The bound of an admission's tool result (ADR-0045 A1.1: the ledger's bound
+/// on a decision).
+const MAX_EXTERNAL_WAIT_RESULT_BYTES: usize = 8 * 1_024;
+
+/// A wait id Main minted: a hyphenated UUID, never free text.
+fn valid_wait_id(value: &str) -> bool {
+    value.len() == 36
+        && value.bytes().enumerate().all(|(index, byte)| match index {
+            8 | 13 | 18 | 23 => byte == b'-',
+            _ => byte.is_ascii_hexdigit(),
+        })
+}
 const PROPOSE_AGENT_SCHEMA: &str = "elitea.runtime.propose-agent.v1";
 /// The workforce manager's propose-dismissal answer (ADR-0050 decision 5l, #1616).
 const PROPOSE_DISMISSAL_SCHEMA: &str = "elitea.runtime.propose-dismissal.v1";
@@ -1065,6 +1078,81 @@ impl RuntimeContextClient {
         timeout(self.config.deadline, operation)
             .await
             .map_err(|_| RuntimeContextError::Timeout("the turn-taking hand-off timed out"))?
+    }
+
+    /// Ask Main to admit one wait of the claimed run (ADR-0045 Amendment 1,
+    /// A1.1): the `wait_for_ci` tool's only call. Main checks the condition,
+    /// the limits and the safety rules, resolves the pull request or ref and
+    /// polls once; the answer is the result the tool returns (finished or
+    /// refused: the run goes on) or the id of the stored wait (admitted: the
+    /// run ends paused). Execution-bound like `hand_floor`: the claim id and
+    /// fence ride in the metadata.
+    pub(crate) async fn admit_external_wait(
+        &self,
+        authority: &ClaimBoundRuntimeContextAuthority,
+        request: &elitea_agent_runtime::host::ExternalWaitRequest,
+    ) -> Result<elitea_agent_runtime::host::ExternalWaitOutcome, RuntimeContextError> {
+        use elitea_agent_runtime::host::ExternalWaitOutcome;
+        let binding = authority.redemption_binding();
+        validate_binding(&binding)?;
+        let request = scoped(
+            &binding,
+            AdmitExternalWaitRequestV1 {
+                scope: Some(scope(&binding)),
+                toolkit_id: request.toolkit_id,
+                tool_call_id: request.tool_call_id.clone(),
+                condition_type: request.condition_type.to_owned(),
+                spec_json: request.spec_json.clone(),
+            },
+            EXTERNAL_WAIT_AUTHORITY_MALFORMED,
+        )?;
+        let mut rpc = self.rpc();
+        let operation = async {
+            let response = rpc
+                .admit_external_wait(request)
+                .await
+                .map_err(|status| {
+                    context_status(
+                        status,
+                        Some(RuntimeContextError::Rejected("the wait was refused")),
+                    )
+                })?
+                .into_inner();
+            let result = |body: Vec<u8>| -> Result<Value, RuntimeContextError> {
+                let body = bounded_document(body, self.config.max_response_bytes)?;
+                match serde_json::from_slice::<Value>(&body) {
+                    Ok(result)
+                        if result.is_object() && body.len() <= MAX_EXTERNAL_WAIT_RESULT_BYTES =>
+                    {
+                        Ok(result)
+                    }
+                    _ => Err(RuntimeContextError::InvalidResponse(
+                        "the wait result is not one bounded JSON object",
+                    )),
+                }
+            };
+            match ExternalWaitAdmissionOutcomeV1::try_from(response.outcome) {
+                Ok(ExternalWaitAdmissionOutcomeV1::Finished) => {
+                    result(response.result_json).map(ExternalWaitOutcome::Finished)
+                }
+                Ok(ExternalWaitAdmissionOutcomeV1::Refused) => {
+                    result(response.result_json).map(ExternalWaitOutcome::Refused)
+                }
+                Ok(ExternalWaitAdmissionOutcomeV1::Admitted)
+                    if valid_wait_id(&response.wait_id) =>
+                {
+                    Ok(ExternalWaitOutcome::Admitted {
+                        wait_id: response.wait_id,
+                    })
+                }
+                _ => Err(RuntimeContextError::InvalidResponse(
+                    "the wait admission has an unexpected outcome",
+                )),
+            }
+        };
+        timeout(self.config.deadline, operation)
+            .await
+            .map_err(|_| RuntimeContextError::Timeout("the wait admission timed out"))?
     }
 
     /// Propose that a temporary sub-agent become a saved agent (ADR-0050

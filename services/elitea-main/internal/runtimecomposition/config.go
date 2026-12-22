@@ -205,6 +205,12 @@ type Config struct {
 	// Zero takes the default.
 	EgressAuditRetention time.Duration
 
+	// ExternalConditionEgressAllowlist is
+	// ELITEA_EXTERNAL_CONDITION_EGRESS_ALLOWLIST, the hosts the CI poller may
+	// call (empty: api.github.com and the toolkit's own GitHub Enterprise
+	// host). A malformed value refuses startup.
+	ExternalConditionEgressAllowlist string
+
 	// HTTPActionEgressAllowlist is ELITEA_HTTP_ACTION_EGRESS_ALLOWLIST, the
 	// operator's outer bound for HTTP action dials (empty: public only). A
 	// malformed value refuses startup.
@@ -502,6 +508,10 @@ func ConfigFromEnv(lookup LookupEnv) (Config, error) {
 	// ELITEA_RUNTIME_SSE_* names itself, so they do not appear as literal
 	// lookups here.
 	if config.SSEStreamLimits, err = executionapi.SSEStreamLimitsFromEnv(lookup); err != nil {
+		return Config{}, err
+	}
+	config.ExternalConditionEgressAllowlist, _ = lookup(egress.ExternalConditionAllowlistEnv)
+	if _, err := egress.ParseExternalConditionAllowlist(config.ExternalConditionEgressAllowlist); err != nil {
 		return Config{}, err
 	}
 	config.HTTPActionEgressAllowlist, _ = lookup(egress.HTTPActionAllowlistEnv)

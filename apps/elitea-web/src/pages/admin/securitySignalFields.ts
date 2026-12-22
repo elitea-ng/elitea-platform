@@ -8,7 +8,7 @@
 import { t } from '@/shared/i18n';
 
 import type { SecuritySignalDetail } from './api/securitySignalListApi';
-import { confidenceLabel, severityLabel, signalProjectLabel, signalTime } from './securitySignalLabels';
+import { confidenceLabel, severityLabel, signalProjectLabel, signalTime, signalTypeText } from './securitySignalLabels';
 
 export interface SignalField {
   /** Stable for tests: `security-signal-field-<key>`. */
@@ -32,7 +32,7 @@ function yesNo(value: boolean): string {
 /** The signal itself: what, how bad, how sure, what the control did. */
 export function signalFields(detail: SecuritySignalDetail): SignalField[] {
   return [
-    ...field('type', t('pages.admin.securitySignals.field.type', 'Type'), detail.type),
+    ...field('type', t('pages.admin.securitySignals.field.type', 'Type'), signalTypeText(detail.type)),
     ...field('category', t('pages.admin.securitySignals.field.category', 'Category'), detail.category),
     ...field('severity', t('pages.admin.securitySignals.field.severity', 'Severity'), severityLabel(detail.severity)),
     ...field('confidence', t('pages.admin.securitySignals.field.confidence', 'Confidence'), confidenceLabel(detail.confidence)),

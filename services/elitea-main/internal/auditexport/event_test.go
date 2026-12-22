@@ -291,6 +291,24 @@ func adminAuditGoldenRows() map[string]AuditRow {
 			ActingRoles: ptr([]string{}), CredentialKind: "system", CentralOverride: ptr(false),
 			ElevationFlagged: ptr(false),
 		}),
+		// A step an agent made through an external MCP client (ADR-0064
+		// F.3): the credential kind mcp and the fields of shared 0399.
+		"admin_audit_agent_step": chain(AuditRow{
+			ID: 44, Timestamp: at, UserID: ptr(int64(7)), EventType: "api",
+			Action: "PUT /api/v2/admin/projects/{project_id}/members", HTTPMethod: "PUT",
+			HTTPRoute: "/api/v2/admin/projects/{project_id}/members", StatusCode: ptr(int32(200)),
+			ActingRoles: ptr([]string{"admin"}), CredentialKind: "mcp", CentralOverride: ptr(false),
+			ElevationFlagged: ptr(false), Via: "mcp", MCPClient: "Example Client", Tool: "apply_plan",
+			PlanID: "0192f0c1-7b6e-7c3a-8f00-0000000000a1", ApprovalID: "0192f0c1-7b6e-7c3a-8f00-0000000000a2",
+			CriticalApply: "client",
+		}),
+		// The assistant: the conversation and turn instead of a client.
+		"admin_audit_assistant_step": chain(AuditRow{
+			ID: 45, Timestamp: at, UserID: ptr(int64(7)), EventType: "api",
+			Action: "GET /api/v2/admin/users", HTTPMethod: "GET", HTTPRoute: "/api/v2/admin/users",
+			StatusCode: ptr(int32(200)), ActingRoles: ptr([]string{"admin"}), CredentialKind: "run",
+			Via: "assistant", Tool: "list_users", ConversationID: "c-17", TurnID: "t-3",
+		}),
 	}
 }
 
@@ -384,7 +402,7 @@ func TestCredentialKindEnumMatchesTheRecorder(t *testing.T) {
 	enum := doc.Defs["adminAuditDetails"].Properties["credential_kind"].Enum
 	kinds := []string{audit.CredentialKindSession, audit.CredentialKindForm, audit.CredentialKindSealed,
 		audit.CredentialKindToken, audit.CredentialKindNative, audit.CredentialKindRun,
-		audit.CredentialKindSystem, audit.CredentialKindSCIM}
+		audit.CredentialKindSystem, audit.CredentialKindSCIM, audit.CredentialKindMCP}
 	if strings.Join(enum, ",") != strings.Join(kinds, ",") {
 		t.Fatalf("schema credential_kind enum %v, recorder kinds %v", enum, kinds)
 	}
@@ -461,6 +479,41 @@ func TestAuditRowExportsAStoredEmailOnlyAsANonUserLabel(t *testing.T) {
 	} {
 		if got := FromAuditRow(c.row).Actor.Email; got != c.want {
 			t.Errorf("row %d: actor.email = %q, want %q", c.row.ID, got, c.want)
+		}
+	}
+}
+
+// ADR-0064 F.3: the fields of an agent's step are exported when set, only
+// from the closed vocabularies, in the order the golden fixes; an unknown
+// via or critical_apply is dropped rather than failing a validating receiver.
+func TestAgentStepFieldsAreExportedAndValidated(t *testing.T) {
+	schema := compileSchema(t)
+	event := FromAuditRow(adminAuditGoldenRows()["admin_audit_agent_step"])
+	details := event.Details.(AdminAuditDetails)
+	if details.Via != "mcp" || details.MCPClient != "Example Client" || details.Tool != "apply_plan" ||
+		details.CriticalApply != "client" || details.PlanID == "" || details.ApprovalID == "" {
+		t.Fatalf("agent step details: %+v", details)
+	}
+	if err := validate(t, schema, event); err != nil {
+		t.Fatal(err)
+	}
+	bad := adminAuditGoldenRows()["admin_audit_agent_step"]
+	bad.Via, bad.CriticalApply = "robot", "somewhere"
+	details = FromAuditRow(bad).Details.(AdminAuditDetails)
+	if details.Via != "" || details.CriticalApply != "" {
+		t.Fatalf("a value outside the vocabulary was exported: %+v", details)
+	}
+	if err := validate(t, schema, FromAuditRow(bad)); err != nil {
+		t.Fatal(err)
+	}
+	plain := FromAuditRow(adminAuditGoldenRows()["admin_audit_role_use"])
+	raw, err := json.Marshal(plain)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, key := range []string{"via", "mcp_client", "tool", "plan_id", "approval_id", "critical_apply", "conversation_id", "turn_id"} {
+		if strings.Contains(string(raw), `"`+key+`"`) {
+			t.Fatalf("a row no agent made exports %s", key)
 		}
 	}
 }

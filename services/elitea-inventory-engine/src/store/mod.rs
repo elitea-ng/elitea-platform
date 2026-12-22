@@ -93,6 +93,10 @@ const EMBEDDED: &[(&str, &str)] = &[
         "0012_extraction_checkpoints.sql",
         include_str!("../../migrations/0012_extraction_checkpoints.sql"),
     ),
+    (
+        "0013_source_indexed_commit.sql",
+        include_str!("../../migrations/0013_source_indexed_commit.sql"),
+    ),
 ];
 
 /// The released migrations that were rewritten, with the checksum of every

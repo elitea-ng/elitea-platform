@@ -370,6 +370,8 @@ export function ChatMessageList({
                     hitlInterrupts: hideHitlActions ? undefined : message.hitlInterrupts,
                     onHitlResume: !hideHitlActions && isLastMessage ? onHitlResume : undefined,
                     staticPause: !hideHitlActions && staticPause?.pause.messageId === messageId ? staticPause : undefined,
+                    onStopRun: !hideHitlActions && isLastMessage ? onStopRun : undefined,
+                    isStopping,
                   }}
                   tts={{
                     onAutoSpeak,

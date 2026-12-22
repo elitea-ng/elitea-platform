@@ -162,6 +162,18 @@ pub struct AgentExecutionPayload {
     /// `None`: no entry recalled into the instructions; the host cites what
     /// `recall` returns under a tag of its own.
     pub recalled_memory_tag: Option<String>,
+    /// The parked run's counters a `condition_resume` continues from
+    /// (ADR-0045 Amendment 1, A1.2; `AgentExecutionInputV1.run_caps_carried`).
+    /// `None` for every other continuation kind: the run caps start at zero.
+    pub run_caps_carried: Option<RunCapsCarried>,
+}
+
+/// The per-run cap counters of the run a wait parked, carried across it.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct RunCapsCarried {
+    pub tool_calls: u32,
+    pub model_turns: u32,
+    pub records_read: u64,
 }
 
 /// The run's sub-agent policy (ADR-0050 decision 4).

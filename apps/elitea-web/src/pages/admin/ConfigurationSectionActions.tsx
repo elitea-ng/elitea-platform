@@ -5,8 +5,10 @@
  * A save of the Maintenance section asks for a reason in the one
  * confirmation dialog first (ADR-0059 R3.8b, issue 2614): turning the mode
  * on is a dangerous action, and the server, which cannot tell that from the
- * request alone, asks a reason of every save of the section. Every other
- * section saves at once.
+ * request alone, asks a reason of every save of the section. A save of the
+ * Agentic Administration section asks only when it widens it (the form knows
+ * the stored and the edited value, ADR-0064 section 9). Every other section
+ * saves at once.
  */
 import type { ReactNode } from 'react';
 
@@ -16,13 +18,38 @@ import Button from '@mui/material/Button';
 import { t } from '@/shared/i18n';
 
 import { useCatalogueModeGuard } from './CatalogueModeGuard';
-import { MAINTENANCE_ON_ACTION } from './api/adminConfigurationApi';
+import {
+  AGENTIC_WIDEN_ACTION,
+  AGENTIC_WIDEN_CRITICAL_ACTION,
+  MAINTENANCE_ON_ACTION,
+} from './api/adminConfigurationApi';
 import { useAdminDangerousConfirm } from './useAdminDangerousConfirm';
 import type { AdminConfigurationPageState } from './useAdminConfigurationPage';
 
 export function ConfigurationSectionActions({ state }: { readonly state: AdminConfigurationPageState }): ReactNode {
   const dangerous = useAdminDangerousConfirm();
   const save = (): void => {
+    if (state.agenticSave !== undefined) {
+      const critical = state.agenticSave === 'widen_critical';
+      dangerous.ask({
+        action: critical ? AGENTIC_WIDEN_CRITICAL_ACTION : AGENTIC_WIDEN_ACTION,
+        title: t('pages.admin.configuration.agenticWiden.title', 'Widen agentic administration'),
+        change: critical
+          ? t(
+              'pages.admin.configuration.agenticWiden.criticalChange',
+              'This lets AI clients prepare plans, or apply critical plans from a client. It is recorded as a security signal.',
+            )
+          : t(
+              'pages.admin.configuration.agenticWiden.change',
+              'This turns a part of agentic administration on or raises a limit. It is recorded as a security signal.',
+            ),
+        reach: { count: undefined, unit: 'people' },
+        target: 'agentic_administration',
+        confirmLabel: t('pages.admin.configuration.save', 'Save'),
+        run: (reason) => state.onSave(reason),
+      });
+      return;
+    }
     if (state.maintenanceSave === undefined) {
       state.onSave();
       return;

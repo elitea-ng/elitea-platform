@@ -1487,6 +1487,8 @@ func runtimeFailurePolicyFor(code runtimev1.RuntimeErrorCodeV1) (runtimeFailureP
 		return runtimeFailurePolicy{Code: "MODEL_BUDGET_EXHAUSTED", SafeMessage: "The model budget is exhausted. Ask an administrator to check the project budget or provider billing before retrying.", Retryable: false}, true
 	case runtimev1.RuntimeErrorCodeV1_RUNTIME_ERROR_CODE_V1_MODEL_REQUEST_REJECTED:
 		return runtimeFailurePolicy{Code: "MODEL_REQUEST_REJECTED", SafeMessage: "The model service rejected this request. Check the selected model and its settings, or ask an administrator to inspect the execution logs.", Retryable: false}, true
+	case runtimev1.RuntimeErrorCodeV1_RUNTIME_ERROR_CODE_V1_MODEL_GUARDRAIL_BLOCKED:
+		return runtimeFailurePolicy{Code: outputapp.FailureCodeModelGuardrailBlocked, SafeMessage: "A content guardrail blocked this request, so change the content and try again, or ask an administrator which control stopped it.", Retryable: false}, true
 	case runtimev1.RuntimeErrorCodeV1_RUNTIME_ERROR_CODE_V1_MODEL_RESPONSE_INVALID:
 		return runtimeFailurePolicy{Code: "MODEL_RESPONSE_INVALID", SafeMessage: "The model returned an incomplete or invalid response. Try again or select another model. Report repeated failures to an administrator.", Retryable: true}, true
 	case runtimev1.RuntimeErrorCodeV1_RUNTIME_ERROR_CODE_V1_CONTEXT_BUDGET_EXCEEDED:

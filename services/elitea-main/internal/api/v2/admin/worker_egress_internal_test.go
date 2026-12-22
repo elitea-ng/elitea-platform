@@ -7,7 +7,7 @@ import (
 
 func TestWorkerEgressSectionIsGovernanceGated(t *testing.T) {
 	section := workerEgressSection()
-	if section["id"] != "worker_egress" || section["required_permission"] != "configuration.governance" {
+	if section["id"] != "worker_egress" || section[sectionAccessKey] != agentGovernanceAccess() || section["required_permission"] != nil {
 		t.Fatalf("section=%v", section)
 	}
 	found := false

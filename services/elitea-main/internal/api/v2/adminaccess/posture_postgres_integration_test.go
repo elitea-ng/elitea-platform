@@ -161,7 +161,7 @@ WHERE permission = $1 AND role_id = (SELECT id FROM public.auth_core__role WHERE
 	exec(t, pool, `
 INSERT INTO public.auth_core__role_permission (role_id, permission)
 SELECT id, $1 FROM public.auth_core__role WHERE mode = 'administration' AND name = $2`,
-		registry.RuntimePlugins, registry.RoleLLMManager)
+		registry.AdminAuthUsers, registry.RoleLLMManager)
 	text, count, roles := expect(t, postureOf(t, pool), registry.PostureBuiltInSetDrift, "fail", registry.PostureStateAttention)
 	if count != 2 || !slices.Equal(roles, []string{registry.RoleAdmin, registry.RoleLLMManager}) {
 		t.Fatalf("the drift names %v (%d)", roles, count)
@@ -173,7 +173,11 @@ SELECT id, $1 FROM public.auth_core__role WHERE mode = 'administration' AND name
 	}
 }
 
-// warn: tokens with inherit. An expired one, a scoped one and a native
+// staleInherit is the value shared 0396 ended; a replica of an older release
+// can still write it.
+const staleInherit = "inherit"
+
+// warn: rows that still say inherit. An expired one, a scoped one and a native
 // session anchor (no uuid) do not count.
 func TestThePostureWarnsOfInheritTokens(t *testing.T) {
 	pool := isolatedDatabase(t, postureDatabaseURL(t), "elitea_posture_tokens")
@@ -183,12 +187,12 @@ func TestThePostureWarnsOfInheritTokens(t *testing.T) {
 INSERT INTO public.auth_core__token (uuid, expires, user_id, name, admin_access) VALUES ($1, $2, $3, 'test', $4)`,
 			id, expires, owner, access)
 	}
-	token(uuid.NewString(), registry.TokenAccessInherit, postureClock.Add(-time.Hour))
+	token(uuid.NewString(), staleInherit, postureClock.Add(-time.Hour))
 	token(uuid.NewString(), registry.TokenAccessScoped, nil)
-	token(nil, registry.TokenAccessInherit, nil)
+	token(nil, staleInherit, nil)
 	expect(t, postureOf(t, pool), registry.PostureInheritTokens, "warn", registry.PostureStatePass)
-	token(uuid.NewString(), registry.TokenAccessInherit, nil)
-	token(uuid.NewString(), registry.TokenAccessInherit, postureClock.Add(time.Hour))
+	token(uuid.NewString(), staleInherit, nil)
+	token(uuid.NewString(), staleInherit, postureClock.Add(time.Hour))
 	body := postureOf(t, pool)
 	if _, count, _ := expect(t, body, registry.PostureInheritTokens, "warn", registry.PostureStateAttention); count != 2 {
 		t.Fatalf("%d inherit tokens, want 2", count)
@@ -274,8 +278,8 @@ func TestThePostureWarnsOfCustomRolesWithALegacyPermission(t *testing.T) {
 	pool := isolatedDatabase(t, postureDatabaseURL(t), "elitea_posture_legacy")
 	customRole(t, pool, "runtime_plugins", registry.LLMUsageView)
 	expect(t, postureOf(t, pool), registry.PostureCustomRoleLegacyPermission, "warn", registry.PostureStatePass)
-	customRole(t, pool, "platform_ops", registry.RuntimePlugins, registry.LLMUsageView)
-	customRole(t, pool, "governance_ops", registry.ConfigurationGovernance)
+	customRole(t, pool, "platform_ops", "runtime.plugins", registry.LLMUsageView)
+	customRole(t, pool, "governance_ops", "configuration.governance")
 	text, count, roles := expect(t, postureOf(t, pool), registry.PostureCustomRoleLegacyPermission, "warn",
 		registry.PostureStateAttention)
 	if count != 2 || !slices.Equal(roles, []string{"governance_ops", "platform_ops"}) {

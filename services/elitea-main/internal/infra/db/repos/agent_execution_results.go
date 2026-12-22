@@ -77,6 +77,9 @@ type currentAgentHITLPause struct {
 	Interrupt     json.RawMessage
 	Interrupts    json.RawMessage
 	InvokedSkills json.RawMessage
+	// RunCapsUsed is the run's per-run cap counters a pause on wait_for_ci
+	// reports (ADR-0045 Amendment 1, A1.2); nil otherwise.
+	RunCapsUsed json.RawMessage
 }
 
 type currentAgentAuthorizationPause struct {
@@ -176,9 +179,10 @@ func (r *AgentExecutionResultsRepository) ProjectAgentExecution(ctx context.Cont
 	}
 	var outcome outputapp.ProjectionOutcome
 	cancellationWon := false
+	responseMissing := false
 	var parked *currentAgentFanoutParked
 	err = r.projects.WithinProjectTx(ctx, projectID, pgx.TxOptions{IsoLevel: pgx.ReadCommitted, AccessMode: pgx.ReadWrite}, func(tx sqlExecutor) error {
-		parked = nil
+		parked, responseMissing = nil, false
 		terminal, err := loadCurrentAgentTerminal(ctx, tx, projectDatabaseID, projection)
 		if err != nil {
 			return err
@@ -251,10 +255,25 @@ func (r *AgentExecutionResultsRepository) ProjectAgentExecution(ctx context.Cont
 			outcome = outputapp.ProjectionOutcome{Inserted: true, Cursor: uint64(terminal.Cursor), CommittedSequence: record.Sequence}
 			return nil
 		}
-		if err := persistCurrentAgentTerminal(ctx, tx, projection.Expected, terminal); err != nil {
+		err = persistCurrentAgentTerminal(ctx, tx, projection.Expected, terminal)
+		if errors.Is(err, errAgentResponseUnavailable) {
+			deleted, lookupErr := responseDeleted(ctx, tx, projectID, record.ExecutionID, record.Generation)
+			if lookupErr != nil {
+				return lookupErr
+			}
+			if !deleted {
+				return err
+			}
+			// Nothing to write and nobody to ask: a pause raises no card.
+			// The condition card the run answered is still consumed.
+			responseMissing = true
+			err = consumeConditionCards(ctx, tx, record.ExecutionID, int64(record.Generation))
+		} else if err == nil {
+			parked = terminal.FanoutParked
+		}
+		if err != nil {
 			return err
 		}
-		parked = terminal.FanoutParked
 		if err := markOutputProjected(ctx, tx, record.EventID); err != nil {
 			return err
 		}
@@ -266,6 +285,9 @@ func (r *AgentExecutionResultsRepository) ProjectAgentExecution(ctx context.Cont
 	}
 	if cancellationWon {
 		return outputapp.ProjectionOutcome{}, outputapp.ErrOutputCancelled
+	}
+	if responseMissing {
+		logResponseMissing(ctx, record.ExecutionID)
 	}
 	// After commit: a park that found a decision waiting queued one wake.
 	r.signals.wakeQueued(parked != nil && parked.Settlement.WakeQueued)
@@ -488,6 +510,7 @@ func decodeCurrentAgentHITLPause(contentJSON, responseMetadata json.RawMessage) 
 		HITLInterrupt  json.RawMessage `json:"hitl_interrupt"`
 		HITLInterrupts json.RawMessage `json:"hitl_interrupts"`
 		InvokedSkills  json.RawMessage `json:"invoked_skills"`
+		RunCapsUsed    json.RawMessage `json:"run_caps_used"`
 	}
 	if json.Unmarshal(contentJSON, &content) != nil || content == "" || len(content) > 64*1024 ||
 		strings.ContainsRune(content, '\x00') || json.Unmarshal(responseMetadata, &metadata) != nil || metadata.ThreadID == "" {
@@ -524,6 +547,7 @@ func decodeCurrentAgentHITLPause(contentJSON, responseMetadata json.RawMessage) 
 		Interrupt:     append(json.RawMessage(nil), metadata.HITLInterrupt...),
 		Interrupts:    append(json.RawMessage(nil), metadata.HITLInterrupts...),
 		InvokedSkills: invokedSkills,
+		RunCapsUsed:   append(json.RawMessage(nil), metadata.RunCapsUsed...),
 	}, nil
 }
 
@@ -682,10 +706,16 @@ func persistCurrentAgentTerminal(ctx context.Context, tx sqlExecutor, expected o
 		},
 	)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return errors.New("current agent response message group is unavailable")
+		return errAgentResponseUnavailable
 	}
 	if err != nil {
 		return fmt.Errorf("lock current agent response message group: %w", err)
+	}
+	// A condition_resume run (ADR-0045 Amendment 1) consumed the condition
+	// card it answered: its claim consumes it when the run settles, before
+	// any new card this terminal raises.
+	if err := consumeConditionCards(ctx, tx, expected.ExecutionID, int64(expected.Generation)); err != nil {
+		return err
 	}
 	existingSkills, err := writer.GetCurrentAgentInvokedSkills(ctx, int64(messageGroupID))
 	if err != nil {
@@ -828,11 +858,18 @@ func persistCurrentAgentTerminal(ctx context.Context, tx sqlExecutor, expected o
 		if err != nil {
 			return outputapp.ErrAgentExecutionResultMismatch
 		}
-		// The approval ledger (ADR-0041 decision 5): the pause rows commit
-		// with the projection, and an unattended run takes its action.
-		approval, err := projectRootApprovalPause(ctx, tx, expected, pause.Interrupts, false)
-		if err != nil {
-			return err
+		// A pause on wait_for_ci (ADR-0045 Amendment 1) waits for a
+		// condition, not a person: no approval row, and no unattended
+		// approval action ends it.
+		condition, isCondition := decodeExternalConditionPause(pause.Interrupts)
+		approval := rootPauseWaits
+		if !isCondition {
+			// The approval ledger (ADR-0041 decision 5): the pause rows commit
+			// with the projection, and an unattended run takes its action.
+			approval, err = projectRootApprovalPause(ctx, tx, expected, pause.Interrupts, false)
+			if err != nil {
+				return err
+			}
 		}
 		if approval == rootPauseFailed {
 			if err := markPipelineMessage(ctx, tx, int64(messageGroupID), isPipeline); err != nil {
@@ -854,6 +891,13 @@ func persistCurrentAgentTerminal(ctx context.Context, tx sqlExecutor, expected o
 		)
 		if err != nil || rows != 1 {
 			return fmt.Errorf("persist current agent HITL pause: %w", terminalWriteError(err))
+		}
+		if isCondition {
+			if err := armExternalWait(ctx, tx, executionIdentity{ExecutionID: expected.ExecutionID,
+				Generation: int64(expected.Generation), ResponseMessageID: expected.ClientMessageID}, pause.ThreadID,
+				condition, pause.RunCapsUsed); err != nil {
+				return err
+			}
 		}
 		return markPipelineMessage(ctx, tx, int64(messageGroupID), isPipeline)
 	}

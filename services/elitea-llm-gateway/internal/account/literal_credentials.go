@@ -8,9 +8,10 @@ import (
 
 // LiteralCredentialsEnvVar selects what the gateway does with a stored
 // provider credential value that is not a {{secret.NAME}} reference (#2964):
-// "accept" (the default) uses the value as it is; "reject" refuses the row
-// with ErrLiteralCredential, so only credentials kept in the project vault
-// reach a provider. Any other value stops start-up.
+// "reject" (the default, also when unset) refuses the row with
+// ErrLiteralCredential, so only credentials kept in the project vault reach a
+// provider; "accept" uses the value as it is and stays as an explicit opt-out
+// (issue 3720). Any other value stops start-up.
 //
 // The gateway decides it from the row it selected, before it asks
 // elitea-main for any secret: elitea-main's ProviderCredentialService returns
@@ -32,13 +33,13 @@ const LiteralCredentialReason = "LITERAL_PROVIDER_CREDENTIAL"
 var ErrLiteralCredential = errors.New(LiteralCredentialReason)
 
 // RejectLiteralCredentialsFromEnv reads LiteralCredentialsEnvVar. It reports
-// true for "reject", false for "accept" or an unset variable, and an error
+// true for "reject" or an unset variable, false for "accept", and an error
 // that names the variable (never echoing the value) for anything else.
 func RejectLiteralCredentialsFromEnv(getenv func(string) string) (bool, error) {
 	switch strings.TrimSpace(getenv(LiteralCredentialsEnvVar)) {
-	case "", LiteralCredentialsAccept:
+	case LiteralCredentialsAccept:
 		return false, nil
-	case LiteralCredentialsReject:
+	case "", LiteralCredentialsReject:
 		return true, nil
 	default:
 		return false, fmt.Errorf("%s must be %q or %q", LiteralCredentialsEnvVar,

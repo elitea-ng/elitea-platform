@@ -35,8 +35,11 @@ const (
 	RunStatusCancelled = "cancelled"
 )
 
-// Trigger vocabulary. Only `on_demand` has a writer here — `offline_batch`
-// belongs to a scheduled run, which this slice does not serve.
+// Trigger vocabulary. `on_demand` is a run a person started. `offline_batch`
+// is the SCHEDULED trigger: the release gate's scheduled re-evaluation starts
+// its runs with it (internal/releasegate), and the web shows it as
+// "Scheduled" (issue 4132). The stored word is the contract's own, so no
+// stored row or client had to change.
 const (
 	RunTriggerOnDemand     = "on_demand"
 	RunTriggerOfflineBatch = "offline_batch"
@@ -159,6 +162,11 @@ type RunSnapshot struct {
 	// SuiteID names the suite the limits came from. Informational: the run
 	// never reads the suite again.
 	SuiteID string `json:"suite_id,omitempty"`
+	// HeadlineRule names the rule that computes this run's headline
+	// (HeadlineRuleWeighted), frozen at start. Absent on a run started before
+	// the weighted rule: its headline is the plain mean it was stored with,
+	// and the scorecard says so (issue 4146).
+	HeadlineRule string `json:"headline_rule,omitempty"`
 }
 
 // Run is one stored run row.
@@ -187,9 +195,14 @@ type Run struct {
 	// (LimitReachedTokens, LimitReachedCost), whether the run stopped or only
 	// reported it.
 	LimitReached string `json:"limit_reached,omitempty"`
-	CreatedAt    string `json:"created_at"`
-	StartedAt    string `json:"started_at,omitempty"`
-	FinishedAt   string `json:"finished_at,omitempty"`
+	// LimitUnchecked is `cost` when the run has a cost limit that could not be
+	// checked because a model call of the run has no catalogue price. A cost
+	// that is unknown is not $0, so the limit is neither within nor reached
+	// (issue 4143).
+	LimitUnchecked string `json:"limit_unchecked,omitempty"`
+	CreatedAt      string `json:"created_at"`
+	StartedAt      string `json:"started_at,omitempty"`
+	FinishedAt     string `json:"finished_at,omitempty"`
 }
 
 // RunProgress is the reference's `progress{done,total}`.
@@ -232,6 +245,10 @@ type RunStartInput struct {
 	// run. Empty keeps the suite's, and a run with no suite is
 	// predict_blocking, so nothing changes silently.
 	ExecutionMode string `json:"execution_mode,omitempty"`
+	// UUID, when set, is the run's uuid. The scheduled evaluation derives it
+	// from its attempt, so a run is found again after a restart and is never
+	// created twice. It is not part of the request body.
+	UUID string `json:"-"`
 }
 
 // MaxDimensionsPerRun bounds the fan-out. A run performs one agent call per

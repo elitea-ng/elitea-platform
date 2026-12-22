@@ -19,11 +19,11 @@
 # shipped image, so the Debian 13 single-OS-family rule for product images
 # does not apply (README, "Why Ubuntu").
 
-# Runner 2.338.2 (2026-10-26), the manifest-list digest resolved 2026-11-20 with
-#   skopeo inspect --raw docker://ghcr.io/actions/actions-runner:2.338.2 | sha256sum
+# Runner 2.339.1 (2026-12-16), the manifest-list digest resolved 2026-12-21 with
+#   skopeo inspect --raw docker://ghcr.io/actions/actions-runner:2.339.1 | sha256sum
 # To raise it: change RUNNER_VERSION and the digest together (README, "Bumping").
-ARG RUNNER_VERSION=2.338.2
-ARG RUNNER_DIGEST=sha256:6d0b2d80d80f143f77dcb676e50920100bbb547e39e883454d57f45ab8c31300
+ARG RUNNER_VERSION=2.339.1
+ARG RUNNER_DIGEST=sha256:c42d2486c3e48af611257202bf1616cceaa916d5b56d5a1c84a5a138d206e84f
 
 # Playwright: the browsers come out of Microsoft's image for the SAME version as
 # apps/elitea-web's @playwright/test (apps/elitea-web/scripts/check-playwright-
@@ -53,8 +53,8 @@ ARG PLAYWRIGHT_VERSION
 # or a mistyped pin fails the build.
 ARG GH_VERSION=2.105.0
 ARG GH_SHA256=79e7ab5db738c48777b696e374f8b428f0647debfb424f44d2f426370407fe2f
-ARG HELM_VERSION=v4.3.2
-ARG HELM_SHA256=d1c0278d46beab79582d7e50f5b3dc206944ba8e577cde618513fd07daa53983
+ARG HELM_VERSION=v4.3.3
+ARG HELM_SHA256=6cdf79e68da335e67f615c89c9ff090ff4733dbfef5ee8fd5f93ffbdd7460656
 ARG YQ_VERSION=v4.54.3
 ARG YQ_SHA256=129534601871538efe0ba4c5e62a34fb1d5f469bcb975c4fddeb467d82974973
 

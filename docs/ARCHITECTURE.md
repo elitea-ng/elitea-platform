@@ -203,13 +203,15 @@ the scope per route:
   past the edge, so `GatewayClient` cannot read the model first. They keep
   the project scope.
 
-A grant without a token reads as project scope; a token that does not
-verify for its grant refuses the grant. A model longer than 255 bytes, or
-with a control character, binds "none": the caller writes the model, so a
-model that cannot be bound never widens the call. This keeps a rolling upgrade safe in every order: an old
-gateway forwards no token (project scope); an old elitea-main mints none; an
-old Main replica that serves the resolution skips the unknown `grant_scope`
-field (project scope). An old gateway parses the unchanged version 1 grant.
+A grant without a token is refused (issue #3558; it read as project scope
+until then), and so is a token that does not verify for its grant. A model
+longer than 255 bytes, or with a control character, binds "none": the caller
+writes the model, so a model that cannot be bound never widens the call. A
+gateway that drops the token, or a hop that strips `grant_scope`, therefore
+gets the call refused. Every supported upgrade path starts from a release
+that carries the token (v7.11.0 and later), so the release that made the
+token mandatory needs no rollout window. An old gateway still parses the
+unchanged version 1 grant.
 The gateway keys its cache by the token's binding, read without the MAC
 (`credentialgrant.ParseBinding`); a token of another grant is refused before
 any call.
@@ -279,7 +281,7 @@ records the capacity it was written in (ADR-0059 decision 8, story R1.4a,
 shared migration 0268): `acting_roles` (the caller's standing administration
 roles, from the resolution the request already made), `elevation_id`,
 `credential_kind` (`session`, `form`, `sealed`, `token`, `native`, `run`,
-`system`, `scim`; NULL when unknown, never a guess), `central_override`,
+`system`, `scim`, `mcp`; NULL when unknown, never a guess), `central_override`,
 `reason_code`, `reason` and `reason_missing`, and (story R2.8a, shared migration
 0275) `elevation_flagged`, the review mark of an action the action table flags
 under an elevation.
@@ -289,9 +291,9 @@ canonical form is versioned. `elitea_runtime.audit_events_chain_forms` records,
 per partition, the first chain position hashed in each form version; a
 position below every recorded one is form v1 (shared 0206, unchanged).
 `centry.audit_event_canonical` dispatches on the chain position (never the row
-id) to `centry.audit_event_canonical_v1` or `_v2`, and both the chain trigger
+id) to `centry.audit_event_canonical_v1`, `_v2`, `_v3` or `_v4`, and both the chain trigger
 and the verifier call it, so old links verify under the form they were hashed
-in. Form v2 appends `acting_roles`, `elevation_id`, `credential_kind`,
+in. Form v3 (shared 0336) drops the email and adds `actor_label`; form v4 (shared 0399, ADR-0064) appends the eight columns of an agent's step (`via`, `mcp_client`, `tool`, `plan_id`, `approval_id`, `critical_apply`, `conversation_id`, `turn_id`). Form v2 appends `acting_roles`, `elevation_id`, `credential_kind`,
 `central_override`, `reason_code`, `reason_missing` and `elevation_flagged`
 to v1's columns: on a row chained from the cut-over they are covered by the
 hash and guarded by the append-only trigger (which now compares the form the

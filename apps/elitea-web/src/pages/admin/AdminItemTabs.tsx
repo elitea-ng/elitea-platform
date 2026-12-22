@@ -7,7 +7,16 @@
  *    routines) and `/tasks` (what is running now);
  *  - Usage (R3.5a, issue 2535): `/models/usage` and the gateway's Status,
  *    `/models/status`, which decision 6 gives no item of its own;
- *  - "Budgets and alerts" (R3.5a): `/budgets` and `/budgets/alerts`.
+ *  - "Budgets and alerts" (R3.5a): `/budgets` and `/budgets/alerts`;
+ *  - Providers and models (issue 4199): the LLM providers and the platform
+ *    keys of the web search providers;
+ *  - Credentials (issue 4200): the inventory and the permission trimming;
+ *  - Audit (issue 4200): the audit trail and the access history;
+ *  - Agent registry (issue 4133): the registry and the governed agent
+ *    records, agent identities, grants and mandates.
+ *
+ * A tab that names a document item (`itemId`) is gated by that item alone: it
+ * is left out of the strip for a caller whose document does not open it.
  *
  * `./AdminConsoleOutlet` mounts the strip.
  */
@@ -20,12 +29,16 @@ import Tabs from '@mui/material/Tabs';
 
 import { t } from '@/shared/i18n';
 
+import type { ConsoleItemLevel } from './adminConsoleAreas';
+
 interface ItemTab {
   /** The route id the tab opens. */
   readonly path: string;
   /** The tab's test id suffix. */
   readonly key: string;
   readonly label: () => string;
+  /** The document item that opens this tab, when the strip's tabs are gated one by one. */
+  readonly itemId?: string;
 }
 
 export interface ItemTabStrip {
@@ -45,6 +58,18 @@ const ITEM_TAB_STRIPS: readonly ItemTabStrip[] = [
     ],
   },
   {
+    id: 'providers-models',
+    label: () => t('pages.admin.console.item.providers-models', 'Providers and models'),
+    tabs: [
+      { path: '/models/providers', key: 'llm', label: () => t('pages.admin.providersModels.tab.llm', 'LLM providers and models') },
+      {
+        path: '/models/web-providers',
+        key: 'web',
+        label: () => t('pages.admin.providersModels.tab.web', 'Search and web providers'),
+      },
+    ],
+  },
+  {
     id: 'usage',
     label: () => t('pages.admin.console.item.usage', 'Usage'),
     tabs: [
@@ -60,7 +85,53 @@ const ITEM_TAB_STRIPS: readonly ItemTabStrip[] = [
       { path: '/budgets/alerts', key: 'alerts', label: () => t('pages.admin.llmProxy.tab.alerts', 'Budget alerts') },
     ],
   },
+  {
+    id: 'credentials',
+    label: () => t('pages.admin.console.item.credentials', 'Credentials'),
+    tabs: [
+      {
+        path: '/credential-inventory',
+        key: 'inventory',
+        itemId: 'credential-inventory',
+        label: () => t('pages.admin.nav.credentialInventory', 'Credential inventory'),
+      },
+      {
+        path: '/permission-trimming',
+        key: 'trimming',
+        itemId: 'permission-trimming',
+        label: () => t('pages.admin.nav.permissionTrimming', 'Permission trimming'),
+      },
+    ],
+  },
+  {
+    id: 'audit',
+    label: () => t('pages.admin.console.item.audit', 'Audit'),
+    tabs: [
+      { path: '/audit', key: 'trail', itemId: 'audit-trail', label: () => t('pages.admin.nav.audit', 'Audit Trail') },
+      {
+        path: '/security/access-history',
+        key: 'history',
+        itemId: 'access-history',
+        label: () => t('pages.admin.console.item.access-history', 'Access history'),
+      },
+    ],
+  },
+  {
+    id: 'agents',
+    label: () => t('pages.admin.nav.agentRegistry', 'Agent registry'),
+    tabs: [
+      { path: '/agent-registry', key: 'registry', label: () => t('pages.admin.nav.agentRegistry', 'Agent registry') },
+      { path: '/agent-identities', key: 'identities', label: () => t('pages.admin.nav.agentIdentities', 'Agent identities') },
+      { path: '/credential-grants', key: 'grants', label: () => t('pages.admin.nav.credentialGrants', 'Grants') },
+      { path: '/agent-mandates', key: 'mandates', label: () => t('pages.admin.nav.agentMandates', 'Mandates') },
+    ],
+  },
 ];
+
+/** Every strip, for the command palette's tab entries (issue 4202). */
+export function itemTabStrips(): readonly ItemTabStrip[] {
+  return ITEM_TAB_STRIPS;
+}
 
 /** The strip of the matched leaf route, when its item spans pages. */
 export function itemTabStripFor(leaf: string | undefined): ItemTabStrip | undefined {
@@ -71,11 +142,18 @@ export interface AdminItemTabsProps {
   readonly strip: ItemTabStrip;
   /** The matched leaf route: the selected tab. */
   readonly current: string;
+  /** The document's answer per item: a tab whose item does not open is left out. */
+  readonly itemLevel?: ConsoleItemLevel;
 }
 
 const tabSx = { textTransform: 'none', minHeight: '2.5rem' } as const;
 
-export function AdminItemTabs({ strip, current }: AdminItemTabsProps): ReactNode {
+function shownTabs(strip: ItemTabStrip, itemLevel: ConsoleItemLevel | undefined): readonly ItemTab[] {
+  if (itemLevel === undefined) return strip.tabs;
+  return strip.tabs.filter((tab) => tab.itemId === undefined || itemLevel(tab.itemId) !== null);
+}
+
+export function AdminItemTabs({ strip, current, itemLevel }: AdminItemTabsProps): ReactNode {
   return (
     <Tabs
       value={current}
@@ -83,7 +161,7 @@ export function AdminItemTabs({ strip, current }: AdminItemTabsProps): ReactNode
       data-testid={`admin-${strip.id}-tabs`}
       sx={{ minHeight: '2.5rem', flexShrink: 0, paddingInline: '1.5rem' }}
     >
-      {strip.tabs.map((tab) => (
+      {shownTabs(strip, itemLevel).map((tab) => (
         <Tab
           key={tab.path}
           component={Link}

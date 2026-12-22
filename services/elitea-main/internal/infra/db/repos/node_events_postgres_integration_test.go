@@ -650,7 +650,7 @@ type postgresAuthorityGateExecutor struct {
 
 func (e *postgresAuthorityGateExecutor) QueryRow(ctx context.Context, query string, args ...any) sqlRow {
 	row := e.sqlExecutor.QueryRow(ctx, query, args...)
-	if !strings.Contains(query, "SELECT c.claim_id") || !strings.Contains(query, "FOR UPDATE OF j, o, c") {
+	if !strings.Contains(query, "SELECT c.claim_id") || !strings.Contains(query, "FOR NO KEY UPDATE OF j FOR UPDATE OF o, c") {
 		return row
 	}
 	return &postgresAuthorityGateRow{sqlRow: row, afterLock: e.afterLock}

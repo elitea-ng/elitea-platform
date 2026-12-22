@@ -3,7 +3,6 @@ package admin
 import (
 	"fmt"
 
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/platformconfig"
 )
 
@@ -40,10 +39,9 @@ func agentToolsSection() map[string]any {
 			"may be called in a turn, which tools the agent may use when nobody is present (a turn another " +
 			"agent handed it), and which tools its sub-agents may get. These settings can only narrow an " +
 			"agent's tools; they never lift an approval, a guardrail or a blocked tool.",
-		"order":               7,
-		"icon":                "build",
-		"always_visible":      true,
-		"required_permission": adminaccess.ConfigurationGovernance,
+		"order":          7,
+		"icon":           "build",
+		"always_visible": true,
 		"fields": []map[string]any{
 			{
 				"key":   platformconfig.KeyAgentsMaxToolLimit,

@@ -1,0 +1,383 @@
+/**
+ * The admin command palette (issue 4202), mounted in the admin layout over the
+ * server's golden capability documents.
+ *
+ * What these pin: the chord opens it from anywhere and stops the browser's own
+ * Ctrl+K; a persona is offered only what its document opens and its lists are
+ * never asked for (the network mock counts every request); a setting is found
+ * by its field label; an entity group waits for the debounce, stops at five
+ * rows and links to its page with the query; and the recent list is per user.
+ */
+import { ThemeProvider } from '@mui/material/styles';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import {
+  createMemoryHistory,
+  createRootRoute,
+  createRoute,
+  createRouter,
+  RouterProvider,
+} from '@tanstack/react-router';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { HttpResponse, http } from 'msw';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import type { AdminConsoleDocument } from '@/shared/api/generated/model';
+import { configureGeneratedClient, resetGeneratedClient } from '@/shared/api/generated/mutator';
+import { DEFAULT_BRAND_PACK, DEFAULT_COLOR_SCHEME, buildEliteaTheme } from '@/shared/brand';
+import { server } from '@/test/setup';
+
+import { installWebStorageShim } from '../../test/webstorage';
+import { AdminLayout } from './AdminLayout';
+import { consoleGolden } from './__tests__/consoleActions';
+
+installWebStorageShim();
+
+const theme = buildEliteaTheme(DEFAULT_BRAND_PACK);
+
+/** The routes the tests navigate to: each is a placeholder that names where it is. */
+const PLACEHOLDER_PATHS = [
+  '/',
+  '/audit',
+  '/users',
+  '/projects',
+  '/access',
+  '/configuration',
+  '/agent-policies',
+  '/models/pricing',
+  '/toolkits',
+  '/security/access-history',
+  '/security/signals',
+  '/security/break-glass',
+];
+
+let requests: string[] = [];
+
+beforeEach(() => {
+  configureGeneratedClient({ baseUrl: 'https://elitea.example' });
+  requests = [];
+  window.admin_ui_config = { user_id: 7 };
+});
+
+afterEach(() => {
+  resetGeneratedClient();
+  window.localStorage.clear();
+  delete window.admin_ui_config;
+});
+
+/** The super_admin document cut to `areas`. */
+function personaOf(areas: readonly string[]): AdminConsoleDocument {
+  const full = consoleGolden('super_admin');
+  return { ...full, areas: full.areas.filter((area) => areas.includes(area.id)) };
+}
+
+function count(pattern: string): void {
+  server.use(
+    http.get(pattern, ({ request }) => {
+      requests.push(new URL(request.url).pathname + new URL(request.url).search);
+      return HttpResponse.json({ rows: [], total: 0, counts: { platform: 0, system: 0, team: 0, personal: 0 }, items: [], types: [], sections: [] });
+    }),
+  );
+}
+
+/** Every list the palette may ask, recorded; a persona that must not reach one is asserted against it. */
+function countLists(): void {
+  for (const pattern of [
+    '*/admin/auth_users/administration',
+    '*/admin/projects/administration',
+    '*/admin/gateway/models',
+    '*/admin/plugin_config_schemas/administration',
+    '*/admin/toolkit_types/administration',
+    '*/admin/access/role-definitions',
+    '*/admin/access/tokens',
+  ]) {
+    count(pattern);
+  }
+}
+
+interface Mounted {
+  readonly router: { readonly state: { readonly location: { readonly pathname: string; readonly hash: string; readonly search: unknown } } };
+}
+
+async function mountAdmin(document: AdminConsoleDocument, path = '/audit'): Promise<Mounted> {
+  server.use(http.get('*/admin/console', () => HttpResponse.json(document)));
+  const rootRoute = createRootRoute({ component: () => <AdminLayout /> });
+  const routes = PLACEHOLDER_PATHS.map((placeholder) =>
+    createRoute({
+      getParentRoute: () => rootRoute,
+      path: placeholder,
+      component: () => (
+        <div data-testid="page">
+          <label>
+            note
+            <input data-testid="page-field" />
+          </label>
+          {placeholder}
+        </div>
+      ),
+    }),
+  );
+  const router = createRouter({
+    routeTree: rootRoute.addChildren(routes),
+    history: createMemoryHistory({ initialEntries: [path] }),
+  });
+  render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } })}>
+      <ThemeProvider theme={theme} defaultMode={DEFAULT_COLOR_SCHEME}>
+        <RouterProvider router={router} />
+      </ThemeProvider>
+    </QueryClientProvider>,
+  );
+  await screen.findByTestId('admin-nav');
+  return { router };
+}
+
+async function openPalette(): Promise<HTMLInputElement> {
+  fireEvent.keyDown(window, { key: 'k', ctrlKey: true });
+  await screen.findByTestId('admin-palette');
+  return screen.getByTestId<HTMLInputElement>('admin-palette-input');
+}
+
+function optionNames(): string[] {
+  const results = screen.queryByTestId('admin-palette-results');
+  return results === null ? [] : within(results).queryAllByRole('button').map((option) => option.textContent ?? '');
+}
+
+describe('opening the palette', () => {
+  it('opens on Mod+K from the page body and from a text field, and stops the browser taking the chord', async () => {
+    await mountAdmin(consoleGolden('super_admin'));
+
+    // `fireEvent` returns false when a handler called preventDefault.
+    expect(fireEvent.keyDown(document.body, { key: 'k', ctrlKey: true })).toBe(false);
+    expect(await screen.findByRole('dialog', { name: 'Search the console' })).toBeInTheDocument();
+    fireEvent.keyDown(screen.getByTestId('admin-palette-input'), { key: 'Escape' });
+    await waitFor(() => expect(screen.queryByTestId('admin-palette')).not.toBeInTheDocument());
+
+    const field = screen.getByTestId('page-field');
+    field.focus();
+    expect(fireEvent.keyDown(field, { key: 'k', metaKey: true })).toBe(false);
+    expect(await screen.findByTestId('admin-palette')).toBeInTheDocument();
+  });
+
+  it('closes on Escape and returns focus to where it came from', async () => {
+    await mountAdmin(consoleGolden('super_admin'));
+    const field = screen.getByTestId('page-field');
+    field.focus();
+    await openPalette();
+    await waitFor(() => expect(screen.getByTestId('admin-palette-input')).toHaveFocus());
+
+    await userEvent.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByTestId('admin-palette')).not.toBeInTheDocument());
+    await waitFor(() => expect(field).toHaveFocus());
+  });
+
+  it('opens from the nav button, and on a slash only outside a field', async () => {
+    await mountAdmin(consoleGolden('super_admin'));
+    await userEvent.click(screen.getByTestId('admin-nav-search'));
+    expect(await screen.findByTestId('admin-palette')).toBeInTheDocument();
+    await userEvent.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByTestId('admin-palette')).not.toBeInTheDocument());
+
+    screen.getByTestId('page-field').focus();
+    await userEvent.keyboard('/');
+    expect(screen.queryByTestId('admin-palette')).not.toBeInTheDocument();
+
+    (document.activeElement as HTMLElement).blur();
+    await userEvent.keyboard('/');
+    expect(await screen.findByTestId('admin-palette')).toBeInTheDocument();
+  });
+
+  it('lists native buttons and marks the highlighted one with aria-current', async () => {
+    await mountAdmin(consoleGolden('super_admin'));
+    const input = await openPalette();
+    await userEvent.type(input, 'audit');
+
+    const results = await screen.findByTestId('admin-palette-results');
+    const rows = within(results).getAllByRole('button');
+    expect(rows[0]).toHaveAttribute('aria-current', 'true');
+    await userEvent.keyboard('{ArrowDown}');
+    expect(rows[1]).toHaveAttribute('aria-current', 'true');
+    expect(rows[0]).not.toHaveAttribute('aria-current');
+  });
+});
+
+describe('what a persona is offered', () => {
+  it('lists no Users, Models or Configuration entry and asks none of their lists for a persona with only Security items', async () => {
+    countLists();
+    await mountAdmin(personaOf(['security']));
+    const input = await openPalette();
+
+    await userEvent.type(input, 'users');
+    expect(await screen.findByText('No results for “users”.')).toBeInTheDocument();
+    await userEvent.clear(input);
+    await userEvent.type(input, 'configuration');
+    expect(await screen.findByText('No results for “configuration”.')).toBeInTheDocument();
+    await userEvent.clear(input);
+    await userEvent.type(input, 'pricing');
+    expect(await screen.findByText('No results for “pricing”.')).toBeInTheDocument();
+
+    // Past the debounce, with two characters typed: nothing asked.
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    expect(requests).toEqual([]);
+
+    await userEvent.clear(input);
+    await userEvent.type(input, 'audit');
+    expect(optionNames().some((name) => name.startsWith('Audit'))).toBe(true);
+    expect(optionNames().some((name) => name.startsWith('Users'))).toBe(false);
+  });
+
+  it('finds a page by its name together with its tabs', async () => {
+    await mountAdmin(consoleGolden('super_admin'));
+    const input = await openPalette();
+    await userEvent.type(input, 'audit');
+
+    const group = (id: string) => within(screen.getByTestId(`admin-palette-group-${id}`));
+    expect(group('pages').getByRole('button', { name: /^Audit/ })).toBeInTheDocument();
+    expect(group('tabs').getByRole('button', { name: /Access history/ })).toBeInTheDocument();
+  });
+
+  it('finds a setting by its field label and opens its section', async () => {
+    server.use(
+      http.get('*/admin/plugin_config_schemas/administration', ({ request }) => {
+        requests.push(new URL(request.url).pathname);
+        return HttpResponse.json({
+          sections: [
+            {
+              id: 'chat_limits',
+              title: 'Chat limits',
+              fields: [{ key: 'chat_max_upload_count', type: 'integer', title: 'Maximum uploads per message' }],
+            },
+          ],
+        });
+      }),
+    );
+    const { router } = await mountAdmin(consoleGolden('super_admin'));
+    const input = await openPalette();
+    await userEvent.type(input, 'uploads per');
+
+    const option = await screen.findByRole('button', { name: /Maximum uploads per message/ });
+    expect(option).toHaveTextContent('Configuration › Chat limits');
+    await userEvent.click(option);
+
+    await waitFor(() => expect(router.state.location.pathname).toBe('/configuration'));
+    expect(router.state.location.hash).toBe('chat_limits');
+  });
+
+  it('finds a setting by its key, ignoring case and diacritics', async () => {
+    server.use(
+      http.get('*/admin/plugin_config_schemas/administration', () =>
+        HttpResponse.json({ sections: [{ id: 'resources', title: 'Centre d’aide', fields: [{ key: 'help_links', type: 'array', title: 'Liens' }] }] }),
+      ),
+    );
+    await mountAdmin(consoleGolden('super_admin'));
+    const input = await openPalette();
+    await userEvent.type(input, 'CENTRE D’AIDE');
+    expect(await screen.findByRole('button', { name: /^Centre d’aide/ })).toBeInTheDocument();
+    await userEvent.clear(input);
+    await userEvent.type(input, 'help_LINKS');
+    expect(await screen.findByRole('button', { name: /Liens/ })).toBeInTheDocument();
+  });
+});
+
+describe('the entity groups', () => {
+  const USERS = Array.from({ length: 6 }, (_, index) => ({
+    id: 100 + index,
+    name: `Ada ${String(index)}`,
+    email: `ada${String(index)}@example.test`,
+    last_login: null,
+    suspended: false,
+    is_admin: false,
+    admin_roles: [],
+  }));
+
+  function serveUsers(): void {
+    server.use(
+      http.get('*/admin/auth_users/administration', ({ request }) => {
+        requests.push(new URL(request.url).search);
+        return HttpResponse.json({ rows: USERS, total: 6, counts: { platform: 6, system: 0 } });
+      }),
+    );
+  }
+
+  it('waits for two characters and the debounce, asks once, and shows five rows and an all-results row', async () => {
+    serveUsers();
+    const { router } = await mountAdmin(consoleGolden('super_admin'));
+    const input = await openPalette();
+
+    await userEvent.type(input, 'a');
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    expect(requests).toEqual([]);
+
+    await userEvent.type(input, 'da');
+    // Still inside the 250 ms debounce: no request yet.
+    expect(requests).toEqual([]);
+    const users = await screen.findByTestId('admin-palette-group-users');
+    expect(requests).toHaveLength(1);
+    expect(requests[0]).toContain('search=ada');
+    const rows = within(users).getAllByRole('button');
+    expect(rows).toHaveLength(6);
+    expect(rows[0]).toHaveTextContent('Ada 0');
+    expect(rows[4]).toHaveTextContent('Ada 4');
+    expect(rows[5]).toHaveTextContent('All users results for “ada”');
+
+    await userEvent.click(rows[5]!);
+    await waitFor(() => expect(router.state.location.pathname).toBe('/users'));
+    expect(router.state.location.search).toEqual({ q: 'ada' });
+  });
+
+  it('opens an entity in the owning page prefilled with its name, and in a new tab with Ctrl+Enter', async () => {
+    serveUsers();
+    const opened: string[] = [];
+    const open = vi.spyOn(window, 'open').mockImplementation((url?: string | URL) => {
+      opened.push(String(url));
+      return null;
+    });
+    try {
+      const { router } = await mountAdmin(consoleGolden('super_admin'));
+      const input = await openPalette();
+      await userEvent.type(input, 'ada');
+      await screen.findByTestId('admin-palette-group-users');
+      await userEvent.keyboard('{Control>}{Enter}{/Control}');
+      expect(opened).toHaveLength(1);
+      expect(opened[0]).toMatch(/^\/?.*\/users\?q=Ada\+0$/);
+
+      await openPalette();
+      await userEvent.type(screen.getByTestId('admin-palette-input'), 'ada');
+      await screen.findByTestId('admin-palette-group-users');
+      await userEvent.keyboard('{Enter}');
+      await waitFor(() => expect(router.state.location.pathname).toBe('/users'));
+      expect(router.state.location.search).toEqual({ q: 'Ada 0' });
+    } finally {
+      open.mockRestore();
+    }
+  });
+});
+
+describe('the recent list', () => {
+  it('shows the rows last chosen when nothing is typed, per user id', async () => {
+    await mountAdmin(consoleGolden('super_admin'));
+    let input = await openPalette();
+    expect(await screen.findByText('Type to search pages, settings, users, projects and models.')).toBeInTheDocument();
+
+    await userEvent.type(input, 'audit');
+    await userEvent.keyboard('{Enter}');
+    await waitFor(() => expect(screen.queryByTestId('admin-palette')).not.toBeInTheDocument());
+
+    input = await openPalette();
+    const recent = await screen.findByTestId('admin-palette-group-recent');
+    expect(within(recent).getByRole('button', { name: /^Audit/ })).toBeInTheDocument();
+    expect(window.localStorage.getItem('el.admin.palette.recent.7')).toContain('page:audit-trail');
+    expect(window.localStorage.getItem('el.admin.palette.recent.8')).toBeNull();
+    expect(input).toHaveValue('');
+  });
+
+  it('leaves out a recent row the document no longer opens', async () => {
+    window.localStorage.setItem(
+      'el.admin.palette.recent.7',
+      JSON.stringify([{ key: 'page:users', group: 'pages', label: 'Users', gate: 'users', target: { to: '/users' } }]),
+    );
+    await mountAdmin(personaOf(['security']));
+    await openPalette();
+    expect(screen.queryByTestId('admin-palette-group-recent')).not.toBeInTheDocument();
+  });
+});

@@ -105,7 +105,7 @@ const ADMIN_COLUMN: ColumnDef = { id: 'administration', label: t('entities.token
 const COLUMNS_WITH_ADMIN: ColumnDef[] = [...COLUMNS.slice(0, 3), ADMIN_COLUMN, ...COLUMNS.slice(3)];
 
 function columnsFor(tokens: readonly PersonalAccessToken[]): ColumnDef[] {
-  return tokens.some((token) => (token.admin_access ?? 'none') !== 'none') ? COLUMNS_WITH_ADMIN : COLUMNS;
+  return tokens.some((token) => token.admin_access === 'scoped') ? COLUMNS_WITH_ADMIN : COLUMNS;
 }
 
 /* ── project binding cell (spec-llm-project-scope §4) ──────────────────── */

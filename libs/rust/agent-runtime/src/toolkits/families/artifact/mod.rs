@@ -36,6 +36,7 @@ use std::sync::Arc;
 use crate::host::PlatformWriter;
 
 use super::browser::BrowserToolHost;
+use super::github::external_wait::ExternalWaitAuthority;
 use super::office_host::SharedOfficeToolHost;
 use super::provider::ProviderToolHost;
 use super::web::WebToolHost;
@@ -55,6 +56,10 @@ pub struct ArtifactToolAuthority {
     web: Option<WebToolHost>,
     browser: Option<BrowserToolHost>,
     provider: Option<ProviderToolHost>,
+    /// ADR-0045 Amendment 1: the wait authority of a cloud chat root, which
+    /// offers a GitHub toolkit's `wait_for_ci`. Nested agents' pinned copies
+    /// and pipeline nodes lend none.
+    external_waits: Option<ExternalWaitAuthority>,
     /// FU-353 D4(a): when true (delegated/nested saved-agent or saved-pipeline
     /// paths), every artifact tool pins its bucket strictly to the toolkit's
     /// configured bucket and refuses cross-bucket `bucket_name`/`filepath`
@@ -71,6 +76,7 @@ impl ArtifactToolAuthority {
             web: None,
             browser: None,
             provider: None,
+            external_waits: None,
             pin_configured_bucket: false,
         }
     }
@@ -133,6 +139,21 @@ impl ArtifactToolAuthority {
     #[must_use]
     pub fn provider_tools(&self) -> Option<&ProviderToolHost> {
         self.provider.as_ref()
+    }
+
+    /// This authority with the wait authority (ADR-0045 Amendment 1): the
+    /// platform host and the run's wait state. Without it a GitHub toolkit's
+    /// `wait_for_ci` is not offered.
+    #[must_use]
+    pub fn with_external_waits(mut self, waits: ExternalWaitAuthority) -> Self {
+        self.external_waits = Some(waits);
+        self
+    }
+
+    /// The wait authority, when the host lends one.
+    #[must_use]
+    pub fn external_waits(&self) -> Option<&ExternalWaitAuthority> {
+        self.external_waits.as_ref()
     }
 
     /// This authority with the Office capability (ADR-0032): binary objects

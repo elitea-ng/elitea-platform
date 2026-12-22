@@ -3,13 +3,12 @@ package gateway
 // gates.go — the route gates of the /admin/gateway sub-surfaces (ADR-0059
 // R0.3).
 //
-// Until R0.3 one `r.Use(central("configuration.governance"))` in router.go
-// gated the whole group, and the handlers here applied none. The group gate is
-// gone: every Routes()/Register here takes the gates its routes need, so a
-// route cannot be mounted without one. router.go builds each gate so that it
-// accepts the narrow permission of ADR-0059 decision 2 OR
-// configuration.governance, and a holder of the legacy name sees no change
-// (internal/api/testdata/admin_gateway_legacy.golden).
+// Until R0.3 one group gate of the retired legacy name gated the whole group,
+// and the handlers here applied none. The group gate is gone: every
+// Routes()/Register here takes the gates its routes need, so a route cannot
+// be mounted without one. router.go builds each gate from the narrow
+// permission of ADR-0059 decision 2; the legacy name left every gate when the
+// sunset removal merged (R4.7).
 
 import (
 	"fmt"
@@ -47,7 +46,7 @@ type GovernanceGates struct {
 	// (llm.policy.view).
 	View Gate
 	// Manage gates every write. It admits a holder of llm.policy.manage OR
-	// llm.guardrails.manage (or the legacy name); the handler then decides by
+	// llm.guardrails.manage; the handler then decides by
 	// the kind of the row, so a policy manager cannot write a guardrail
 	// because the route is the same (governanceWriter).
 	Manage Gate
@@ -69,29 +68,30 @@ var policyRuleTypes = []string{"routing_rule", "rate_limit", "budget", "model_co
 //   - The routing and throttle rules take llm.policy.manage.
 //   - Every other type — the egress and MCP allowlists, the credential policy,
 //     the budget alert row the budget-alerts route owns, and any type not
-//     known here — has no narrow name yet and keeps the legacy name only.
-//
-// configuration.governance writes every type, as before.
+//     known here — takes agents.governance.manage, held beside the route
+//     gate's llm.policy.manage or llm.guardrails.manage. Until the sunset
+//     removal (R4.7) these kinds took the legacy name alone, which the
+//     migration replaced with the narrow set that holds all three names.
 //
 // A personal access token the token rule refuses the guardrail outcome
 // (ADR-0059 R1.2b, issue 2993) writes no stored guardrail, whatever it holds:
 // tokenNoGuardrail.
 type governanceWriter struct {
-	legacy, guardrails, policy bool
-	tokenNoGuardrail           bool
+	// governance is agents.governance.manage, the permission of every type
+	// that is neither a guardrail nor a policy rule.
+	governance, guardrails, policy bool
+	tokenNoGuardrail               bool
 }
 
 // may answers whether the caller may write a row of rowType.
 func (g governanceWriter) may(rowType string) bool {
 	switch {
-	case g.legacy:
-		return true
 	case rowType == guardrailType:
 		return g.guardrails
 	case slices.Contains(policyRuleTypes, rowType):
 		return g.policy
 	}
-	return false
+	return g.governance
 }
 
 // storedClause is the SQL form of may over the stored row's `type` column,
@@ -100,7 +100,7 @@ func (g governanceWriter) may(rowType string) bool {
 // refusal is part of the same clause, so a row cannot become a guardrail
 // between the read that classified the write and the write.
 func (g governanceWriter) storedClause(first int) (string, []any) {
-	clause := fmt.Sprintf("($%d OR (type = $%d AND $%d) OR (type = ANY($%d::text[]) AND $%d)) AND NOT ($%d AND type = $%d)",
-		first, first+1, first+2, first+3, first+4, first+5, first+1)
-	return clause, []any{g.legacy, guardrailType, g.guardrails, policyRuleTypes, g.policy, g.tokenNoGuardrail}
+	clause := fmt.Sprintf("(($%d AND type <> $%d AND NOT (type = ANY($%d::text[]))) OR (type = $%d AND $%d) OR (type = ANY($%d::text[]) AND $%d)) AND NOT ($%d AND type = $%d)",
+		first, first+1, first+3, first+1, first+2, first+3, first+4, first+5, first+1)
+	return clause, []any{g.governance, guardrailType, g.guardrails, policyRuleTypes, g.policy, g.tokenNoGuardrail}
 }

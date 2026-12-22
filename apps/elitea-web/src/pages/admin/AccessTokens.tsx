@@ -1,20 +1,19 @@
 /**
  * Access › Tokens (ADR-0059 decision 7; R1.3a and R3.9c, issues 2507 and
  * 2616): every personal access token that carries administration access,
- * `scoped` or `inherit`, with its owner, its scopes, when it expires, when
- * it was last used and, for an `inherit` token, the date it ends once the
- * sunset date is set. Read from `GET /admin/access/tokens`.
+ * `scoped`, with its owner, its scopes, when it expires and when it was last
+ * used. Read from `GET /admin/access/tokens`. The value `inherit` ended with
+ * ADR-0059 R4.2: a row a stale server still sends as `inherit` holds nothing
+ * and is shown as "None" with no scopes.
  *
  * NO SECRET: the route sends no token value, hint, digest or uuid, and this
- * tab shows a token by its name and id. While the sunset date is not set the
- * route sends no end date and the tab shows none: it never invents one.
+ * tab shows a token by its name and id.
  */
-import { useEffect, useState, type ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 
 import { keepPreviousData } from '@tanstack/react-query';
 
 import Box from '@mui/material/Box';
-import Button from '@mui/material/Button';
 import Chip from '@mui/material/Chip';
 import Table from '@mui/material/Table';
 import TableBody from '@mui/material/TableBody';
@@ -28,35 +27,25 @@ import type { AdministrationAccessToken } from '@/shared/api/generated/model';
 import { t } from '@/shared/i18n';
 
 import { AccessReadState } from './accessRead';
+import { AdminPager } from './AdminPager';
+import { useClampOffset } from './useAdminListUrlState';
 
 const PAGE_SIZE = 50;
-
-/** The offset of the last page of `total` rows (0 when there are none). */
-function lastPageOffset(total: number | undefined): number {
-  return total === undefined || total === 0 ? 0 : Math.floor((total - 1) / PAGE_SIZE) * PAGE_SIZE;
-}
 
 function day(value: string | null | undefined): string {
   return value === null || value === undefined ? '' : new Date(value).toLocaleDateString();
 }
 
 function accessLabel(token: AdministrationAccessToken): string {
-  return token.admin_access === 'inherit'
-    ? t('pages.admin.access.tokens.inherit', 'All of the owner’s access')
-    : t('pages.admin.access.tokens.scoped', 'Scoped');
+  return token.admin_access === 'scoped'
+    ? t('pages.admin.access.tokens.scoped', 'Scoped')
+    : t('pages.admin.access.tokens.none', 'None');
 }
 
 function Scopes({ token }: { readonly token: AdministrationAccessToken }): ReactNode {
-  if (token.admin_access === 'inherit') {
-    return token.inherit_ends_on === undefined ? null : (
-      <Typography variant="bodySmall" color="role.text" data-testid={`admin-access-token-ends-${token.id}`}>
-        {t('pages.admin.access.tokens.endsOn', 'Ends on {{date}}', { date: day(token.inherit_ends_on) })}
-      </Typography>
-    );
-  }
   return (
     <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5 }}>
-      {token.admin_scopes.map((scope) => (
+      {(token.admin_access === 'scoped' ? token.admin_scopes : []).map((scope) => (
         <Chip key={scope} size="small" variant="outlined" label={scope} />
       ))}
     </Box>
@@ -133,12 +122,11 @@ export function AccessTokens(): ReactNode {
       },
     },
   );
-  const lastPageStart = lastPageOffset(query.data?.total);
-  const pastTheEnd = query.data !== undefined && query.data.rows.length === 0 && offset > lastPageStart;
-  useEffect(() => {
-    // Tokens went away while the reader was on a later page: go to the last page that exists.
-    if (pastTheEnd) setOffset(lastPageStart);
-  }, [pastTheEnd, lastPageStart]);
+  useClampOffset(
+    query.data !== undefined,
+    { offset, pageSize: PAGE_SIZE, shown: query.data?.rows.length ?? 0, total: query.data?.total ?? 0 },
+    setOffset,
+  );
   if (query.data === undefined) {
     return <AccessReadState tab="tokens" pending={query.isPending} error={query.error} />;
   }
@@ -154,28 +142,19 @@ export function AccessTokens(): ReactNode {
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
       <Typography variant="bodySmall" color="role.text">
         {t(
-          'pages.admin.access.tokens.subtitle',
-          'Tokens are shown by name and id only. A scoped token can do what its scopes allow; a token with all of its owner’s access can do whatever the owner can.',
+          'pages.admin.access.tokens.subtitleScoped',
+          'Tokens are shown by name and id only. A scoped token can do what its scopes allow, and nothing more.',
         )}
       </Typography>
       <TokensTable rows={rows} />
-      {total > PAGE_SIZE ? (
-        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, justifyContent: 'flex-end' }}>
-          <Typography variant="bodySmall" color="role.text" data-testid="admin-access-tokens-range">
-            {t('pages.admin.access.tokens.range', '{{from}}–{{to}} of {{total}}', {
-              from: offset + 1,
-              to: offset + rows.length,
-              total,
-            })}
-          </Typography>
-          <Button size="small" disabled={offset === 0} onClick={() => setOffset(Math.max(0, offset - PAGE_SIZE))}>
-            {t('pages.admin.access.tokens.previous', 'Previous')}
-          </Button>
-          <Button size="small" disabled={offset + PAGE_SIZE >= total} onClick={() => setOffset(offset + PAGE_SIZE)}>
-            {t('pages.admin.access.tokens.next', 'Next')}
-          </Button>
-        </Box>
-      ) : null}
+      <AdminPager
+        offset={offset}
+        pageSize={PAGE_SIZE}
+        shown={rows.length}
+        total={total}
+        onOffset={setOffset}
+        testId="admin-access-tokens-pager"
+      />
     </Box>
   );
 }

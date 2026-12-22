@@ -20,6 +20,7 @@ import (
 const (
 	ClassDetectionFinding     = 2004
 	ClassAuthentication       = 3002
+	ClassAuthorizeSession     = 3003
 	ClassEntityManagement     = 3004
 	ClassUserAccessManagement = 3005
 	ClassNetworkActivity      = 4001
@@ -42,6 +43,7 @@ type Class struct {
 var Classes = map[int]Class{
 	ClassDetectionFinding:     {UID: ClassDetectionFinding, Name: "Detection Finding", CategoryUID: 2, Required: []string{"finding_info"}},
 	ClassAuthentication:       {UID: ClassAuthentication, Name: "Authentication", CategoryUID: 3, Required: []string{"user"}},
+	ClassAuthorizeSession:     {UID: ClassAuthorizeSession, Name: "Authorize Session", CategoryUID: 3, Required: []string{"user"}},
 	ClassEntityManagement:     {UID: ClassEntityManagement, Name: "Entity Management", CategoryUID: 3, Required: []string{"entity"}},
 	ClassUserAccessManagement: {UID: ClassUserAccessManagement, Name: "User Access Management", CategoryUID: 3, Required: []string{"privileges", "user"}},
 	ClassNetworkActivity:      {UID: ClassNetworkActivity, Name: "Network Activity", CategoryUID: 4, Required: []string{"dst_endpoint", "src_endpoint"}},
@@ -68,9 +70,17 @@ var typeClasses = map[string]int{
 	"access.authn_failed":               ClassAuthentication,
 	"access.authn_throttled":            ClassAuthentication,
 	securitysignal.TypeAdminLocalSignin: ClassAuthentication,
+	// Authorize Session (ADR-0064): a person authorized an administration
+	// MCP client, the scopes being the privileges the session was given.
+	securitysignal.TypeAgentAdminClientAuthorized: ClassAuthorizeSession,
 	// User Access Management and Entity Management.
 	securitysignal.TypeAdminMembershipGranted: ClassUserAccessManagement,
 	securitysignal.TypeAdminRoleChanged:       ClassEntityManagement,
+	// API Activity of the administration MCP endpoint (ADR-0064): a refusal
+	// or a declined confirmation fails, a critical apply succeeds.
+	securitysignal.TypeAgentAdminRefused:              ClassAPIActivity,
+	securitysignal.TypeAgentAdminConfirmationDeclined: ClassAPIActivity,
+	securitysignal.TypeAgentAdminCriticalApplied:      ClassAPIActivity,
 	// API Activity, with a failure status.
 	"access.authz_denied":       ClassAPIActivity,
 	"access.credential_denied":  ClassAPIActivity,
@@ -107,6 +117,7 @@ func ClassFor(signalType string) (int, bool) {
 var Sources = map[int]map[string]string{
 	ClassDetectionFinding: {"finding_info": "event_id (uid), the registry title of signal.type (title), signal.type (types)"},
 	ClassAuthentication:   {"user": "actor of type user or principal (uid), else the target of type user (uid)"},
+	ClassAuthorizeSession: {"user": "actor of type user or principal (uid): the person who authorized the client; the scopes are the privileges (the scope: labels)"},
 	ClassEntityManagement: {"entity": "the one signal.labels role:<name> (name, type role); a change that touched several roles has no single entity"},
 	ClassUserAccessManagement: {
 		"user":       "target of type user (uid)",
@@ -129,14 +140,20 @@ var Sources = map[int]map[string]string{
 // type that lacks the field is still a Detection Finding by the rule for an
 // absent required attribute.
 var TypeSources = map[TypeAttribute]string{
-	{"access.credential_denied", "api"}:           "signal.api (operation)",
-	{"access.credential_denied", "src_endpoint"}:  "signal.src_endpoint.svc_name (svc_name)",
-	{"access.delegation_refused", "api"}:          "signal.api (operation)",
-	{"access.delegation_refused", "src_endpoint"}: "signal.src_endpoint.svc_name (svc_name) of an internal call; the exported client address (ip) of a call from outside",
-	{"access.authz_denied", "api"}:                "signal.api (operation: the route template of the refused request)",
-	{"access.authz_denied", "src_endpoint"}:       "the exported client address (ip): /24 or /48 unless full addresses are on (ADR-0058 E7.4)",
-	{"resource.rate_limited", "api"}:              "signal.api (operation: the gateway route template of the refused call)",
-	{"resource.budget_exceeded", "api"}:           "signal.api (operation: the gateway route template of the refused call)",
+	{"access.credential_denied", "api"}:                                 "signal.api (operation)",
+	{"access.credential_denied", "src_endpoint"}:                        "signal.src_endpoint.svc_name (svc_name)",
+	{"access.delegation_refused", "api"}:                                "signal.api (operation)",
+	{"access.delegation_refused", "src_endpoint"}:                       "signal.src_endpoint.svc_name (svc_name) of an internal call; the exported client address (ip) of a call from outside",
+	{"access.authz_denied", "api"}:                                      "signal.api (operation: the route template of the refused request)",
+	{"access.authz_denied", "src_endpoint"}:                             "the exported client address (ip): /24 or /48 unless full addresses are on (ADR-0058 E7.4)",
+	{securitysignal.TypeAgentAdminRefused, "api"}:                       "signal.api (operation: the tool of the refused call)",
+	{securitysignal.TypeAgentAdminRefused, "src_endpoint"}:              "the exported client address (ip): /24 or /48 unless full addresses are on (ADR-0058 E7.4)",
+	{securitysignal.TypeAgentAdminConfirmationDeclined, "api"}:          "signal.api (operation: the tool of the declined confirmation)",
+	{securitysignal.TypeAgentAdminConfirmationDeclined, "src_endpoint"}: "the exported client address (ip): /24 or /48 unless full addresses are on (ADR-0058 E7.4)",
+	{securitysignal.TypeAgentAdminCriticalApplied, "api"}:               "signal.api (operation: the tool of the applied plan)",
+	{securitysignal.TypeAgentAdminCriticalApplied, "src_endpoint"}:      "the exported client address (ip): /24 or /48 unless full addresses are on (ADR-0058 E7.4)",
+	{"resource.rate_limited", "api"}:                                    "signal.api (operation: the gateway route template of the refused call)",
+	{"resource.budget_exceeded", "api"}:                                 "signal.api (operation: the gateway route template of the refused call)",
 }
 
 // Partial are the type attributes that TypeSources fills for some
@@ -157,6 +174,11 @@ var TypeSources = map[TypeAttribute]string{
 var Partial = map[TypeAttribute]int{
 	{"access.delegation_refused", "src_endpoint"}: 2335,
 	{"access.authz_denied", "src_endpoint"}:       2335,
+	// The client address of an administration MCP signal is the same
+	// export-relay field (ADR-0064 F.4): the address of a client outside.
+	{securitysignal.TypeAgentAdminRefused, "src_endpoint"}:              2335,
+	{securitysignal.TypeAgentAdminConfirmationDeclined, "src_endpoint"}: 2335,
+	{securitysignal.TypeAgentAdminCriticalApplied, "src_endpoint"}:      2335,
 }
 
 // TypeAttribute is one required attribute of one type.

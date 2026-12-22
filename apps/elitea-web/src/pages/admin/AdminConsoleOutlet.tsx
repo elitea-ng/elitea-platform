@@ -8,8 +8,10 @@
  * item instead (unless Home is the break-glass request, R3.3b), and a caller
  * with none sees the no-access page (the layout
  * shows no navigation beside it). An item that spans pages
- * ("Schedules and tasks", Usage, "Budgets and alerts") shows its pages under
- * a strip that links them (`./AdminItemTabs`).
+ * ("Schedules and tasks", Usage, "Budgets and alerts", Credentials, Audit)
+ * shows its pages under a strip that links them (`./AdminItemTabs`). The tabs
+ * of Credentials and Audit keep their own gates: a page opens on its own
+ * item, never on a sibling tab's.
  *
  * An old Configuration anchor of the LLM gateway editor
  * (`/configuration#llm_proxy`, R3.5a, issue 2535) opens the page its tab
@@ -30,7 +32,7 @@ import { AdminItemAccessDenied } from './AdminItemAccessDenied';
 import { AdminItemTabs, itemTabStripFor } from './AdminItemTabs';
 import {
   adminConsoleNavItems,
-  consoleItemOpen,
+  consoleRouteOpen,
   consoleNavItemForRoute,
   type AdminConsoleNavArea,
   type ConsoleItemLevel,
@@ -51,12 +53,18 @@ export interface AdminConsoleOutletProps {
 }
 
 /** A page of an item that spans pages under the strip that links them; any other page as it is. */
-function RoutedPage({ leaf }: { readonly leaf: string | undefined }): ReactNode {
+function RoutedPage({
+  leaf,
+  itemLevel,
+}: {
+  readonly leaf: string | undefined;
+  readonly itemLevel: ConsoleItemLevel;
+}): ReactNode {
   const strip = itemTabStripFor(leaf);
   if (strip === undefined || leaf === undefined) return <Outlet />;
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
-      <AdminItemTabs strip={strip} current={leaf} />
+      <AdminItemTabs strip={strip} current={leaf} itemLevel={itemLevel} />
       <Box sx={{ flex: 1, minHeight: 0 }}>
         <Outlet />
       </Box>
@@ -97,6 +105,8 @@ export function AdminConsoleOutlet({ itemLevel, areas }: AdminConsoleOutletProps
   if (moved !== undefined) return <Navigate to={moved} hash="" replace />;
   if (route.index) return <ConsoleIndex itemLevel={itemLevel} areas={areas} />;
   const entry = adminConsoleNavItems().find((candidate) => candidate.id === route.itemId);
-  if (entry === undefined || consoleItemOpen(entry, itemLevel) !== false) return <RoutedPage leaf={route.leaf} />;
-  return <AdminItemAccessDenied itemId={entry.id} label={entry.label} />;
+  if (entry === undefined || consoleRouteOpen(entry, route.leaf, itemLevel) !== false) {
+    return <RoutedPage leaf={route.leaf} itemLevel={itemLevel} />;
+  }
+  return <AdminItemAccessDenied itemId={route.leaf === undefined ? entry.id : (entry.tabItems?.[route.leaf] ?? entry.id)} label={entry.label} />;
 }

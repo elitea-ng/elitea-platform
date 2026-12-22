@@ -333,7 +333,7 @@ export const AppRequestsTable = memo(function AppRequestsTable({
         }}
       >
         <Typography variant="bodyMedium">
-          {t('pages.admin.appRequests.empty', 'No app requests')}
+          {t('pages.admin.appRequests.emptyAccess', 'No access requests')}
         </Typography>
       </Box>
     );

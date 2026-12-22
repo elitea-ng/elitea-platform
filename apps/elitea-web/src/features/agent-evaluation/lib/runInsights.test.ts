@@ -1,11 +1,9 @@
 import { describe, expect, it } from 'vitest';
 
-import type { EvalRun, EvalRunResult } from '@/shared/api/generated/model';
+import type { EvalRunResult } from '@/shared/api/generated/model';
 
 import {
   caseTurns,
-  compareRuns,
-  dimensionAverages,
   percentile,
   summarizeEfficiency,
 } from './runInsights';
@@ -20,19 +18,6 @@ function result(caseId: string, dimensionId: string, normalized: number | null, 
     native_score: normalized,
     normalized_score: normalized,
     evidence,
-  };
-}
-
-function run(id: string, overrides: Partial<EvalRun> = {}): EvalRun {
-  return {
-    id,
-    dataset_id: '5',
-    status: 'finished',
-    execution_mode: 'predict_blocking',
-    progress: { done: 1, total: 1 },
-    headline_score: 50,
-    created_at: `2026-11-0${id}T00:00:00Z`,
-    ...overrides,
   };
 }
 
@@ -90,20 +75,5 @@ describe('summarizeEfficiency', () => {
     });
     expect(efficiency.tokensPerCase).toBeUndefined();
     expect(efficiency.costPerCase).toBeUndefined();
-  });
-});
-
-describe('comparison with the previous run', () => {
-  it('compares only the dimensions both runs scored', () => {
-    const now = [result('a', '1', 80), result('b', '1', 60), result('a', '2', 90)];
-    const before = [result('a', '1', 50), result('a', '3', 10)];
-    expect(dimensionAverages(now).get('1')).toBe(70);
-    const comparison = compareRuns(
-      { run: run('2', { headline_score: 75 }), results: now, efficiency: summarizeEfficiency([], undefined) },
-      { run: run('1', { headline_score: 50 }), results: before, efficiency: summarizeEfficiency([], undefined) },
-    );
-    expect(comparison.headline).toBe(25);
-    expect(comparison.dimensions).toEqual([{ dimensionId: '1', current: 70, previous: 50, delta: 20 }]);
-    expect(comparison.p50Ms).toBeUndefined();
   });
 });

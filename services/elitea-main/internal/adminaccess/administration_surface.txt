@@ -23,6 +23,7 @@ DELETE /api/v2/admin/security_signal_routes/{route_id}
 DELETE /api/v2/admin/toolkit_types/administration/{type}/projects/{projectID}
 DELETE /api/v2/admin/users/administration/{projectID}
 DELETE /api/v2/admin/users/{mode}/{projectID}
+DELETE /api/v2/admin/web-providers/{provider}
 DELETE /api/v2/configurations/configuration/{mode}/{projectID}/{configID}
 DELETE /api/v2/configurations/configuration/{projectID}/{configID}
 DELETE /api/v2/elitea_core/project_budget/administration/{projectID}/budget
@@ -117,6 +118,7 @@ GET /api/v2/admin/toolkit_types/administration
 GET /api/v2/admin/user_project_permissions/administration
 GET /api/v2/admin/users/administration/{projectID}
 GET /api/v2/admin/users/{mode}/{projectID}
+GET /api/v2/admin/web-providers
 GET /api/v2/admin/worker_egress/hosts
 GET /api/v2/auth/permissions/administration
 GET /api/v2/configurations/configuration/{mode}/{projectID}/{configID}
@@ -218,6 +220,7 @@ POST /api/v2/admin/toolkit_types/administration/bulk
 POST /api/v2/admin/user_invite/administration
 POST /api/v2/admin/users/administration/{projectID}
 POST /api/v2/admin/users/{mode}/{projectID}
+POST /api/v2/admin/web-providers/{provider}/test
 POST /api/v2/configurations/configurations/{mode}/{projectID}
 POST /api/v2/configurations/configurations/{projectID}
 POST /api/v2/elitea_core/register_descriptor/{projectID}
@@ -265,6 +268,7 @@ PUT /api/v2/admin/user_project_permissions/administration
 PUT /api/v2/admin/user_suspend/{mode}/{userID}
 PUT /api/v2/admin/users/administration/{projectID}
 PUT /api/v2/admin/users/{mode}/{projectID}
+PUT /api/v2/admin/web-providers/{provider}
 PUT /api/v2/configurations/configuration/{mode}/{projectID}/{configID}
 PUT /api/v2/configurations/configuration/{projectID}/{configID}
 PUT /api/v2/elitea_core/project_budget/administration/{projectID}/budget

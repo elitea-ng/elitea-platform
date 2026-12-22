@@ -50,6 +50,18 @@ describe('DimensionRow', () => {
     expect(screen.getByTestId('evaluation-dimension-tag-importance-1')).toHaveTextContent('Weight 2');
   });
 
+  // Issue 4128 (interim): a dimension only the Code engine can score never
+  // scores, and the Library says so on the dimension.
+  it('warns that a Code-only dimension cannot be scored, and says nothing for the others', () => {
+    renderRow(dimension({ allowed_engines: [EVAL_ENGINE.code] }));
+    expect(screen.getByTestId('evaluation-dimension-unscorable-1')).toHaveTextContent('cannot run validation code yet');
+  });
+
+  it('draws no warning for a dimension a run can score', () => {
+    renderRow(dimension({ allowed_engines: [EVAL_ENGINE.code, EVAL_ENGINE.ai] }));
+    expect(screen.queryByTestId('evaluation-dimension-unscorable-1')).not.toBeInTheDocument();
+  });
+
   it('draws no target tag for a dimension with no target', () => {
     renderRow(dimension({ default_target: null, default_target_operator: '' }));
 

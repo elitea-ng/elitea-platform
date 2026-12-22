@@ -68,6 +68,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 	"time"
@@ -303,25 +304,35 @@ func resolveWindow(raw string) (string, time.Duration) {
 	return defaultUsageWindow, usageWindows[defaultUsageWindow]
 }
 
-// maxCatalogueRows bounds one catalogue page.
-//
-// The price sync ingests LiteLLM's whole price sheet — on the order of 1800
-// entries — so an unbounded read serialises hundreds of kilobytes and the client
-// mounts a table row for every one of them. The cap is paired with `?q=`
-// (below) and with a `truncated` flag, so a bounded response is never a silently
-// short one: an operator who cannot see the model they want narrows the search
-// rather than scrolling a list that was cut off without saying so.
-const maxCatalogueRows = 200
+// Catalogue paging. A page is `limit` rows from `offset`, in (provider,
+// model_name, id) order. The price sync ingests LiteLLM's whole price sheet, on
+// the order of 1800 entries, so one response must never carry all of it and the
+// client mounts a table row only for the page it asked for.
+const (
+	// defaultCatalogueRows is the page size of a request that names none.
+	defaultCatalogueRows = 50
+	// maxCatalogueRows is the largest page one request may ask for; a larger
+	// ?limit= is clamped to it rather than refused.
+	maxCatalogueRows = 200
+)
 
 // listModelsSQL reads one page of the catalogue with the window's usage folded
-// in, optionally narrowed by a search term.
+// in, narrowed by the search term and the filters.
 //
-// $2 is the search term, already lowercased and wrapped in %; the empty-string
-// case is handled by the `$2 = ”` short-circuit rather than by a second
-// statement, so there is one query plan to reason about.
+// $1 is the usage window as an interval. $2 is the search term, already
+// lowercased and wrapped in %; the empty-string case is handled by the
+// `$2 = ”` short-circuit rather than by a second statement, so there is one
+// query plan to reason about. $3 is an exact provider, ” for any. $4, $5 and
+// $6 are the used_only, overridden_only and unpriced_only toggles. $7 is the
+// page size and $8 the offset.
 //
-// $3 is the row cap. It is applied AFTER the ORDER BY, so the page is the first
-// N by (provider, model_name) rather than an arbitrary N.
+// The ORDER BY ends in m.id: (provider, model_name) is unique by constraint,
+// and the id keeps the order total even if that ever changes, so no row is
+// skipped or repeated between pages.
+//
+// `count(*) OVER ()` is the size of the FILTERED set, read in the same pass.
+// It is absent when the offset is past the end (no row carries it); the handler
+// then asks countModelsSQL.
 //
 // A LEFT JOIN onto a pre-aggregated usage subquery, not a join onto the raw
 // events: aggregating first keeps the row count at one per catalogue entry,
@@ -332,14 +343,7 @@ const maxCatalogueRows = 200
 // NULL. The scan targets are not pointers, and a NULL arriving there is a scan
 // error that would drop the row — losing exactly the catalogue entries nobody
 // has called, which are the ones an operator is most likely to be auditing.
-const listModelsSQL = `
-	SELECT m.id::text, m.provider, m.model_name,
-	       m.input_cost_per_1m_tokens, m.output_cost_per_1m_tokens,
-	       m.input_cost_per_1m_seconds, m.output_cost_per_1m_seconds,
-	       m.input_cost_per_1m_characters, m.output_cost_per_1m_characters,
-	       COALESCE(m.source, ''), m.source_synced_at, m.last_sync_at, m.updated_at,
-	       m.price_overridden, m.price_overridden_at, COALESCE(m.price_overridden_by, ''),
-	       COALESCE(u.requests, 0), COALESCE(u.total_tokens, 0), COALESCE(u.cost_usd, 0)
+const catalogueFromWhere = `
 	  FROM gateway.gateway_models m
 	  LEFT JOIN (
 	        SELECT provider, model,
@@ -350,9 +354,81 @@ const listModelsSQL = `
 	         WHERE occurred_at >= now() - $1::interval
 	         GROUP BY provider, model
 	  ) u ON u.provider = m.provider AND u.model = m.model_name
-	 WHERE $2 = '' OR lower(m.model_name) LIKE $2 OR lower(m.provider) LIKE $2
-	 ORDER BY m.provider, m.model_name
-	 LIMIT $3`
+	 WHERE ($2 = '' OR lower(m.model_name) LIKE $2 OR lower(m.provider) LIKE $2)
+	   AND ($3 = '' OR m.provider = $3)
+	   AND (NOT $4::boolean OR COALESCE(u.requests, 0) > 0)
+	   AND (NOT $5::boolean OR m.price_overridden)
+	   AND (NOT $6::boolean OR (
+	         m.input_cost_per_1m_tokens IS NULL AND m.output_cost_per_1m_tokens IS NULL
+	     AND m.input_cost_per_1m_seconds IS NULL AND m.output_cost_per_1m_seconds IS NULL
+	     AND m.input_cost_per_1m_characters IS NULL AND m.output_cost_per_1m_characters IS NULL))`
+
+const listModelsSQL = `
+	SELECT m.id::text, m.provider, m.model_name,
+	       m.input_cost_per_1m_tokens, m.output_cost_per_1m_tokens,
+	       m.input_cost_per_1m_seconds, m.output_cost_per_1m_seconds,
+	       m.input_cost_per_1m_characters, m.output_cost_per_1m_characters,
+	       COALESCE(m.source, ''), m.source_synced_at, m.last_sync_at, m.updated_at,
+	       m.price_overridden, m.price_overridden_at, COALESCE(m.price_overridden_by, ''),
+	       COALESCE(u.requests, 0), COALESCE(u.total_tokens, 0), COALESCE(u.cost_usd, 0),
+	       count(*) OVER ()` + catalogueFromWhere + `
+	 ORDER BY m.provider, m.model_name, m.id
+	 LIMIT $7 OFFSET $8`
+
+// countModelsSQL counts the filtered set; it runs only for a page past the end.
+const countModelsSQL = `SELECT count(*)` + catalogueFromWhere
+
+// providersSQL lists every provider the catalogue holds, for the filter's
+// choices. It is NOT narrowed by the other filters, so choosing one provider
+// does not make the others vanish from the dropdown.
+const providersSQL = `SELECT DISTINCT provider FROM gateway.gateway_models ORDER BY provider`
+
+// catalogueFilters is what narrows the catalogue beyond the window.
+type catalogueFilters struct {
+	search         string
+	provider       string
+	usedOnly       bool
+	overriddenOnly bool
+	unpricedOnly   bool
+}
+
+// pageRequest is a parsed limit/offset pair.
+type pageRequest struct {
+	limit  int
+	offset int
+	// supplied is true when the caller named a limit or an offset. A caller that
+	// named neither gets the default page and is told when rows were left out.
+	supplied bool
+}
+
+// parsePage reads ?<limitKey>= and ?<offsetKey>=. A limit above max is clamped
+// to max; a missing, malformed or non-positive limit is the default; a negative
+// or malformed offset is 0. Nothing here is refused: paging is a display
+// choice, and a mistyped one must not hide the data.
+func parsePage(query url.Values, limitKey, offsetKey string, def, maxLimit int) pageRequest {
+	page := pageRequest{limit: def}
+	if raw := strings.TrimSpace(query.Get(limitKey)); raw != "" {
+		page.supplied = true
+		if n, err := strconv.Atoi(raw); err == nil && n > 0 {
+			page.limit = min(n, maxLimit)
+		}
+	}
+	if raw := strings.TrimSpace(query.Get(offsetKey)); raw != "" {
+		page.supplied = true
+		if n, err := strconv.Atoi(raw); err == nil && n > 0 {
+			page.offset = n
+		}
+	}
+	return page
+}
+
+// truncated is the compatibility flag. For a request that paged it is always
+// false: the caller has `total`, offset and limit and decides for itself. For a
+// request that named neither it says the response left rows out, so a client
+// that predates paging is told rather than shown a short list as a whole one.
+func (p pageRequest) truncated(shown, total int) bool {
+	return !p.supplied && p.offset+shown < total
+}
 
 // unpricedModelsSQL finds pairs that were called in the window and have no
 // catalogue row. The NOT EXISTS is against the catalogue rather than an anti-join
@@ -383,7 +459,15 @@ func (h *LLMProxyHandler) ListModels(w http.ResponseWriter, r *http.Request) {
 
 	window, interval := resolveWindow(r.URL.Query().Get("window"))
 	pgInterval := strconv.FormatInt(int64(interval/time.Second), 10) + " seconds"
-	search := searchPattern(r.URL.Query().Get("q"))
+	query := r.URL.Query()
+	filters := catalogueFilters{
+		search:         searchPattern(query.Get("q")),
+		provider:       strings.TrimSpace(query.Get("provider")),
+		usedOnly:       query.Get("used_only") == "true",
+		overriddenOnly: query.Get("overridden_only") == "true",
+		unpricedOnly:   query.Get("unpriced_only") == "true",
+	}
+	page := parsePage(query, "limit", "offset", defaultCatalogueRows, maxCatalogueRows)
 
 	if h == nil || h.db == nil {
 		writeJSON(w, http.StatusOK, map[string]any{
@@ -393,7 +477,7 @@ func (h *LLMProxyHandler) ListModels(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	items, err := h.queryModels(ctx, pgInterval, search)
+	items, total, err := h.queryModels(ctx, pgInterval, filters, page)
 	if err != nil {
 		writeJSON(w, http.StatusOK, map[string]any{
 			"items": []ModelRow{}, "unpriced": []UnpricedModel{}, "window": window,
@@ -420,11 +504,14 @@ func (h *LLMProxyHandler) ListModels(w http.ResponseWriter, r *http.Request) {
 		"items":    items,
 		"unpriced": unpriced,
 		"window":   window,
-		"total":    len(items),
-		// `truncated` says the catalogue was capped, so a short list is never
-		// mistaken for a complete one. The client turns it into a prompt to
-		// search rather than into an error.
-		"truncated": len(items) >= maxCatalogueRows,
+		// `total` is the size of the FILTERED set, not of this page.
+		"total":  total,
+		"limit":  page.limit,
+		"offset": page.offset,
+		// `truncated` is kept for clients that predate paging. It is false for
+		// every request that paged; see pageRequest.truncated.
+		"truncated": page.truncated(len(items), total),
+		"providers": h.queryProviders(ctx),
 	}
 	if unpricedErr != nil {
 		body["unpriced_error"] = unpricedErr.Error()
@@ -452,22 +539,57 @@ func searchPattern(raw string) string {
 	return "%" + escaped + "%"
 }
 
-func (h *LLMProxyHandler) queryModels(ctx context.Context, pgInterval, search string) ([]ModelRow, error) {
-	rows, err := h.db.Query(ctx, listModelsSQL, pgInterval, search, maxCatalogueRows)
+// queryModels reads one page and the size of the filtered set it belongs to.
+func (h *LLMProxyHandler) queryModels(
+	ctx context.Context, pgInterval string, f catalogueFilters, page pageRequest,
+) ([]ModelRow, int, error) {
+	args := []any{pgInterval, f.search, f.provider, f.usedOnly, f.overriddenOnly, f.unpricedOnly}
+	rows, err := h.db.Query(ctx, listModelsSQL, append(args, page.limit, page.offset)...)
 	if err != nil {
-		return nil, fmt.Errorf("read model catalogue: %w", err)
+		return nil, 0, fmt.Errorf("read model catalogue: %w", err)
 	}
 	defer rows.Close()
 
 	items := make([]ModelRow, 0)
+	total := 0
 	for rows.Next() {
-		row, scanErr := scanModelRow(rows)
+		row, rowTotal, scanErr := scanModelRow(rows)
 		if scanErr != nil {
-			return nil, fmt.Errorf("read model catalogue: %w", scanErr)
+			return nil, 0, fmt.Errorf("read model catalogue: %w", scanErr)
 		}
+		total = rowTotal
 		items = append(items, row)
 	}
-	return items, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, 0, err
+	}
+	if len(items) == 0 && page.offset > 0 {
+		// A page past the end carries no row, so no row carries the count.
+		if err := h.db.QueryRow(ctx, countModelsSQL, args...).Scan(&total); err != nil {
+			return nil, 0, fmt.Errorf("count model catalogue: %w", err)
+		}
+	}
+	return items, total, nil
+}
+
+// queryProviders lists the providers for the filter. A failure yields an empty
+// list: the dropdown then offers only "All providers", which is a smaller
+// control rather than a wrong answer, and the catalogue itself is unaffected.
+func (h *LLMProxyHandler) queryProviders(ctx context.Context) []string {
+	rows, err := h.db.Query(ctx, providersSQL)
+	out := []string{}
+	if err != nil {
+		return out
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var name string
+		if rows.Scan(&name) != nil {
+			return out
+		}
+		out = append(out, name)
+	}
+	return out
 }
 
 func (h *LLMProxyHandler) queryUnpriced(ctx context.Context, pgInterval string) ([]UnpricedModel, error) {
@@ -491,10 +613,11 @@ func (h *LLMProxyHandler) queryUnpriced(ctx context.Context, pgInterval string) 
 // scanModelRow reads one catalogue row. Timestamps are scanned through
 // *time.Time because every one of them is nullable, and formatted RFC3339 so
 // the client renders a single, unambiguous shape.
-func scanModelRow(rows pgx.Rows) (ModelRow, error) {
+func scanModelRow(rows pgx.Rows) (ModelRow, int, error) {
 	var (
 		m                                               ModelRow
 		sourceSynced, lastSync, updatedAt, overriddenAt *time.Time
+		total                                           int
 	)
 	if err := rows.Scan(
 		&m.ID, &m.Provider, &m.ModelName,
@@ -503,15 +626,15 @@ func scanModelRow(rows pgx.Rows) (ModelRow, error) {
 		&m.InputPer1MCharacters, &m.OutputPer1MCharacters,
 		&m.Source, &sourceSynced, &lastSync, &updatedAt,
 		&m.Overridden, &overriddenAt, &m.OverriddenBy,
-		&m.Requests, &m.TotalTokens, &m.CostUSD,
+		&m.Requests, &m.TotalTokens, &m.CostUSD, &total,
 	); err != nil {
-		return ModelRow{}, err
+		return ModelRow{}, 0, err
 	}
 	m.SourceSyncedAt = formatTime(sourceSynced)
 	m.LastSyncAt = formatTime(lastSync)
 	m.UpdatedAt = formatTime(updatedAt)
 	m.OverriddenAt = formatTime(overriddenAt)
-	return m, nil
+	return m, total, nil
 }
 
 func formatTime(t *time.Time) string {

@@ -493,6 +493,7 @@ content_fake! {
     delete_artifact(DeleteArtifactRequestV1) -> DeleteArtifactResponseV1;
     resolve_code_workspace(ResolveCodeWorkspaceRequestV1) -> ResolveCodeWorkspaceResponseV1;
     admit_code_debug(AdmitCodeDebugRequestV1) -> AdmitCodeDebugResponseV1;
+    admit_external_wait(AdmitExternalWaitRequestV1) -> AdmitExternalWaitResponseV1;
     commit_code_debug(CommitCodeDebugRequestV1) -> CommitCodeDebugResponseV1;
     step_code_platform(StepCodePlatformRequestV1) -> StepCodePlatformResponseV1;
     read_code_platform_effects(ReadCodePlatformEffectsRequestV1) -> ReadCodePlatformEffectsResponseV1;

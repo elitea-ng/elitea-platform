@@ -828,7 +828,7 @@ func TestAdminScopesNeedARecentSignIn(t *testing.T) {
 	if err := json.Unmarshal([]byte(got.body), &token); err != nil {
 		t.Fatal(err)
 	}
-	if token.AdminAccess != "scoped" || strings.Join(token.AdminScopes, ",") != "admin.auth.users" || token.InheritEndsOn != "" {
+	if token.AdminAccess != "scoped" || strings.Join(token.AdminScopes, ",") != "admin.auth.users" {
 		t.Fatalf("response %+v", token)
 	}
 
@@ -927,24 +927,6 @@ func TestTokenAdminScopeOfferIsTheCallersTokenScopes(t *testing.T) {
 		if err := json.Unmarshal([]byte(got.body), &offer); err != nil || offer.Settable || len(offer.Scopes) != 0 || offer.Code == "" {
 			t.Fatalf("%s: offer %s, want nothing settable with a code", caller.user.CredentialKind, got.body)
 		}
-	}
-}
-
-// An inherit token states the sunset date once it is set, and no date while
-// it is empty (decision 2).
-func TestAnInheritTokenStatesItsEndOnlyOnceTheDateIsSet(t *testing.T) {
-	handler := &Handler{}
-	token, err := handler.presentToken(tokenRecord{ID: 1, UUID: stringAddress(scopeTokenUUID), UserID: 7,
-		Admin: tokenAdminAccess{Access: "inherit"}}, false)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if token.AdminAccess != "inherit" || token.InheritEndsOn != adminaccess.InheritEndsOn() {
-		t.Fatalf("token %+v, want inherit ending on %q", token, adminaccess.InheritEndsOn())
-	}
-	encoded, _ := json.Marshal(token)
-	if adminaccess.InheritEndsOn() == "" && strings.Contains(string(encoded), "inherit_ends_on") {
-		t.Fatalf("an empty sunset date is stated: %s", encoded)
 	}
 }
 

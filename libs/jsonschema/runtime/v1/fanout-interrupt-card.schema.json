@@ -42,7 +42,8 @@
         "tool_guard",
         "hitl_node",
         "ask_user",
-        "delegated_auth"
+        "delegated_auth",
+        "external_condition"
       ]
     },
     "available_actions": {
@@ -92,7 +93,8 @@
             "pipeline_hitl",
             "pipeline_static",
             "clarifying_question",
-            "mcp_auth"
+            "mcp_auth",
+            "external_condition"
           ]
         },
         "node_name": {
@@ -196,6 +198,31 @@
     }
   },
   "allOf": [
+    {
+      "if": {
+        "properties": {
+          "kind": {
+            "const": "external_condition"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "available_actions": {
+            "items": {
+              "const": "continue"
+            }
+          },
+          "display": {
+            "properties": {
+              "guardrail_type": {
+                "const": "external_condition"
+              }
+            }
+          }
+        }
+      }
+    },
     {
       "oneOf": [
         {

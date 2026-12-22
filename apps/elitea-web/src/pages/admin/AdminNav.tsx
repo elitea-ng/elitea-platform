@@ -56,6 +56,7 @@ import { t } from '@/shared/i18n';
 import { AdminNavDivider, focusRing } from './AdminNavChrome';
 import { AdminNavFooter } from './AdminNavFooter';
 import { AdminNavHeader } from './AdminNavHeader';
+import { AdminNavSearchButton } from './AdminNavSearchButton';
 import { consoleNavItemForRoute, type AdminConsoleNavArea, type AdminConsoleNavItem } from './adminConsoleAreas';
 import {
   COLLAPSED_SIDE_BAR_WIDTH_REM,
@@ -95,9 +96,11 @@ function homeItem(): AdminNavLinkItem {
 export interface AdminNavProps {
   /** The labelled areas the capability document opens (ADR-0059 decision 6, R3.2). */
   readonly areas: readonly AdminConsoleNavArea[];
+  /** Opens the command palette (issue 4202); without it the nav shows no search row. */
+  readonly onOpenSearch?: () => void;
 }
 
-export function AdminNav({ areas }: AdminNavProps): ReactNode {
+export function AdminNav({ areas, onOpenSearch }: AdminNavProps): ReactNode {
   // At phone width the rail starts narrow, so the page keeps the width
   // (ADR-0059 decision 9: an approver opens a request e-mail on a phone).
   const phone = useMediaQuery((theme: Theme) => theme.breakpoints.down('sm'), { noSsr: true });
@@ -166,6 +169,11 @@ export function AdminNav({ areas }: AdminNavProps): ReactNode {
         data-testid="admin-nav-scroll"
         sx={{ flex: 1, minHeight: 0, overflowY: 'auto', overflowX: 'hidden', display: 'flex', flexDirection: 'column' }}
       >
+        {onOpenSearch === undefined ? null : (
+          <Box sx={{ display: 'flex', flexDirection: 'column', paddingTop: 1, paddingX: 1.5 }}>
+            <AdminNavSearchButton collapsed={collapsed} onOpen={onOpenSearch} />
+          </Box>
+        )}
         {/* Home, the console's index, for a caller it is a page for: one with
             more than one area (a caller with one lands on that area instead). */}
         {areas.length > 1 ? (

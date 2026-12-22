@@ -3013,9 +3013,8 @@ export const getSetPersonalTokenAdminScopesUrl = (tokenUuid: string) => {
  * `scoped` sets exactly `admin_scopes`, under the rules of the create
  * (a browser session of the kind `session` or `form`, no elevation,
  * scopes inside the caller's own set and never `token: never`, a recent
- * sign-in). `none` drops every scope and needs no recent sign-in. This
- * is how an `inherit` token moves to `scoped` or `none`; nothing moves a
- * token to `inherit`. Each change appends one `admin.access.changed`
+ * sign-in). `none` drops every scope and needs no recent sign-in. `inherit`
+ * is a 400 (`invalid_admin_access`): that access ended on 2026-12-20. Each change appends one `admin.access.changed`
  * security audit event (kind `token_scopes`); the same scopes again
  * change nothing and append nothing. A refusal writes an audit row with
  * action `token.admin_scopes_refused`.

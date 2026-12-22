@@ -53,7 +53,7 @@ func TestOnThePlatformListenerOnlyTheGatewayResolves(t *testing.T) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	request := &gatewayv1.ResolveProviderCredentialsRequest{Grant: "good-grant", Credentials: []*gatewayv1.ProviderCredentialRef{ref(callerProject, rowOwn)}}
+	request := &gatewayv1.ResolveProviderCredentialsRequest{Grant: "good-grant", GrantScope: "good-scope", Credentials: []*gatewayv1.ProviderCredentialRef{ref(callerProject, rowOwn)}}
 
 	response, err := dial(gatewayPeer).ResolveProviderCredentials(ctx, request)
 	if err != nil || response.GetCredentials()[0].GetMaterial()[FieldAPIKey] != "sk-own" {
@@ -63,7 +63,7 @@ func TestOnThePlatformListenerOnlyTheGatewayResolves(t *testing.T) {
 		if _, err := dial(name).ResolveProviderCredentials(ctx, request); status.Code(err) != codes.PermissionDenied {
 			t.Errorf("%s = %v, want PermissionDenied", name, err)
 		}
-		guardrail := &gatewayv1.ResolveGuardrailSecretRequest{Grant: "good-grant", GuardrailId: guardrailID, Detector: "moderator", Field: "auth_secret"}
+		guardrail := &gatewayv1.ResolveGuardrailSecretRequest{Grant: "good-grant", GrantScope: "good-scope", GuardrailId: guardrailID, Detector: "moderator", Field: "auth_secret"}
 		if _, err := dial(name).ResolveGuardrailSecret(ctx, guardrail); status.Code(err) != codes.PermissionDenied {
 			t.Errorf("%s guardrail = %v, want PermissionDenied", name, err)
 		}

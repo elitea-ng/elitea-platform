@@ -7,6 +7,7 @@ The LLM gateway sits in front of every model call. Its platform-wide controls ar
 
 <CardGroup cols={2}>
   <Card title="Providers and models" icon="plug">Publish a provider credential once for the whole platform, grant platform models to projects, and pick the platform default model. Address: `/admin/app/models/providers`.</Card>
+  <Card title="Search and web providers" icon="search">The second tab of **Providers and models**: the platform keys of the web search providers (Tavily, Firecrawl, Brave Search) and which providers agents may use. It needs the same permissions as the provider pages. Address: `/admin/app/models/web-providers`. See [Web search toolkit](/integrations/toolkits/web_search_toolkit).</Card>
   <Card title="Models and pricing" icon="cpu">The gateway model catalogue and its prices. Address: `/admin/app/models/pricing`.</Card>
   <Card title="Tool prices" icon="coins">The prices of metered tool calls. Address: `/admin/app/models/tool-prices`.</Card>
   <Card title="Usage" icon="chart-bar">Deployment-wide spend by model, project and member. Its **Status** tab shows whether the gateway is reachable, and whether rate limits and budgets are enforceable right now. Addresses: `/admin/app/models/usage`, `/admin/app/models/status`.</Card>
@@ -22,14 +23,14 @@ Configuration no longer shows the seven tabs on any deployment.
 
 ## Permissions per page
 
-Each page accepts a narrow administration permission or `configuration.governance`, which still opens every tab. A read permission never shows a credential value.
+Each page accepts the narrow administration permission of its tab (`llm.catalogue.*`, `llm.policy.*`, `llm.guardrails.manage`, `llm.usage.view`, `llm.alerts.manage`). A read permission never shows a credential value.
 
 | Page | Read | Change |
 |---|---|---|
 | Status, Usage, Logs | `llm.usage.view` | — |
 | Alerts | `llm.usage.view` | `llm.alerts.manage` |
 | Models (prices and metered prices) | `llm.catalogue.view` | `llm.catalogue.manage` |
-| Providers & models, the platform default model | `llm.catalogue.view` | `llm.catalogue.manage` |
+| Providers and models, the platform default model | `llm.catalogue.view` | `llm.catalogue.manage` |
 
 **Check connection**, **Revalidate** and **List provider models** on a platform provider need `llm.catalogue.manage`, not `llm.catalogue.view`. Each one calls the provider with the stored credential.
 
@@ -90,7 +91,7 @@ One credential that is refused on a busy route does not flood the signal stream:
 
 ### Provider credentials in plain text
 
-A provider configuration keeps its key in the project vault as a `{{secret.NAME}}` reference. A configuration saved by an earlier release can hold the key in plain text. With `ELITEA_GATEWAY_LITERAL_CREDENTIALS=reject` (`llmGateway.env`), the gateway refuses such a credential: the request gets 400 `literal_provider_credential`, and the log line has the reason `LITERAL_PROVIDER_CREDENTIAL` and the configuration id, never the value. The default, `accept`, uses the value as it is. Find and move these keys first; see [Credentials in plain text](/deployment/configuration#credentials-in-plain-text).
+A provider configuration keeps its key in the project vault as a `{{secret.NAME}}` reference. A configuration saved by an earlier release can hold the key in plain text. By default (`ELITEA_GATEWAY_LITERAL_CREDENTIALS=reject` in `llmGateway.env`), the gateway refuses such a credential: the request gets 400 `literal_provider_credential`, and the log line has the reason `LITERAL_PROVIDER_CREDENTIAL` and the configuration id, never the value. Setting `accept` uses the value as it is; it is an explicit opt-out for one release. Find and move these keys first; see [Credentials in plain text](/deployment/configuration#credentials-in-plain-text).
 
 ### Keyless credentials (workload identity)
 
@@ -278,6 +279,21 @@ Besides its plain counters, the gateway's `/metrics` (the listener and route it 
 - **Zero series.** Every series of the closed lists, `other` included, is served at `0` from the first scrape (the histogram for each route class), so `increase()` sees the first event. The provider families are the exception: only their `other` provider is served at `0`, and a provider's series appears with its first request, so a deployment does not scrape hundreds of zero series for providers it never configured. A handler that fails before it answers is counted as a `5xx`.
 - Counts live in each replica's memory and start at zero when it starts; sum them over the replicas. A gateway without a database (no request log) still counts requests, latency and refusals; it has no guardrail verdicts to count.
 
+## Find a model on Models and pricing
+
+The catalogue holds every model the price sync knows, about 1800 on a default install, so the page shows it one page at a time. The pager under the table reads "51–100 of 1801": **Previous**, **Next** and a **Rows per page** choice (25, 50, 100 or 200; 50 by default). The list is ordered by provider, then model name, and the total counts the models that match the search and the filters, not the whole catalogue. The pager is hidden when everything fits on one page.
+
+Narrow the list with the search box and these filters; each one is applied by the server, so the pager counts the filtered list, and changing one returns to the first page:
+
+- **Provider**: one provider, chosen from the providers the catalogue holds.
+- **Used in this window**: only models that had requests in the chosen usage window.
+- **Price overridden**: only models whose price an administrator set by hand.
+- **No price**: only catalogue rows that carry no price at all. This is not the **called but not in the catalogue** warning above the table, which lists models that were used and have no row.
+
+The usage window, the search, the filters, the page and the page size are in the address (`?window=7d&provider=openai&used=true&offset=50&size=100`), so a reload or a shared link opens the same page. The page no longer says "Showing the first 200 models": every model is reachable by paging.
+
+For API clients: `GET /api/v2/admin/gateway/models` takes `limit` (default 50, at most 200; a larger value is clamped), `offset`, `provider`, `used_only`, `overridden_only` and `unpriced_only`, and answers `total` (the filtered count), `limit`, `offset` and `providers`. `truncated` stays for older clients: it is false for a request that names a `limit` or an `offset`, and true for one that names neither when the default page left models out. The Usage breakdowns and the request log page the same way. See the upgrade note of 2026-12-21 (issue 4198).
+
 ## Read status, usage, logs, and alerts
 
 <Accordion title="Status">
@@ -286,10 +302,14 @@ Reports what the gateway currently holds, not what was last saved — a governan
 
 <Accordion title="Usage">
 Reads the per-request billing ledger, deployment-wide, broken down by provider and model. This is a report, not a control — nothing here enforces a budget; that happens on [Budgets and governance](/admin/budgets-and-governance).
+
+The breakdowns by model, by project and by member show the highest spending first, 25 rows at a time. Each has its own pager, so every row can be reached. A new window returns all three to their first page.
 </Accordion>
 
 <Accordion title="Logs">
 Reads every request the gateway served, including ones a billing-based Usage report would miss entirely — refused by a budget, rejected by policy, sent to an unresolvable model, or failed upstream. The log has no column for a prompt, completion, or upstream error text; the panel states that rather than showing an expandable row with nothing in it.
+
+The list shows the newest requests first, 100 at a time (25, 50, 100 or 200 by the **Rows per page** choice). The window, the filters and the page are in the address. The first page refreshes every 15 seconds; a later page does not, so the rows stay in place while you read. New requests move older ones down, so a request can show again on the next page. If the server cannot count the requests of the window, the pager shows the range without a total, and **Next** still works.
 
 A streamed request whose caller disconnected shows status 200 and error code `client_disconnected_usage_estimated`. Its token counts are an estimate. See [Billing when a caller stops a stream](/admin/budgets-and-governance#billing-when-a-caller-stops-a-stream).
 

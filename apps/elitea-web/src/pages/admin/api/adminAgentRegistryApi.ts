@@ -18,15 +18,14 @@ import { filenameFromContentDisposition, triggerBlobDownload } from '@/shared/li
 
 import { fetchAllPages } from '../adminCsv';
 
-export const REGISTRY_PAGE_SIZE = 100;
 
 /** The table's filters as typed; blank means "any". */
-export interface AgentRegistryFilters {
+export type AgentRegistryFilters = {
   readonly tier: AgentRiskTier | '';
   readonly state: AgentCertificationState | '';
   readonly ownerId: string;
   readonly projectId: string;
-}
+};
 
 export const EMPTY_REGISTRY_FILTERS: AgentRegistryFilters = { tier: '', state: '', ownerId: '', projectId: '' };
 
@@ -55,12 +54,12 @@ function registryBody(response: unknown): AgentRegistryList {
   throw new Error('agent registry: the server answered with an unrecognised body');
 }
 
-export function useAdminAgentRegistry(filters: AgentRegistryFilters, offset: number) {
+export function useAdminAgentRegistry(filters: AgentRegistryFilters, page: { readonly limit: number; readonly offset: number }) {
   return useQuery({
-    queryKey: ['admin', 'agent-registry', filters, offset],
+    queryKey: ['admin', 'agent-registry', filters, page],
     queryFn: async () =>
       registryBody(
-        await listAdminAgentRegistry({ ...registryParams(filters), limit: REGISTRY_PAGE_SIZE, offset, format: 'json' }),
+        await listAdminAgentRegistry({ ...registryParams(filters), ...page, format: 'json' }),
       ),
     placeholderData: keepPreviousData,
   });

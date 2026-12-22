@@ -416,7 +416,7 @@ func TestConfigurationSectionDefersToTheDescriptorsPage(t *testing.T) {
 			t.Fatal("the Configuration section still carries the endpoints' REFUSAL. That sentence says this " +
 				"deployment has no descriptor store, and since migration 0107 the page it points at lists one.")
 		}
-		if !strings.Contains(section.UnavailableReason, "/admin/app/service-descriptors") {
+		if !strings.Contains(section.UnavailableReason, "Admin › Platform › Service Descriptors") {
 			t.Fatalf("the Configuration section does not name the page that administers this:\n  %q",
 				section.UnavailableReason)
 		}

@@ -25,6 +25,7 @@ export const adminTab: NavTab = {
         { kind: 'page', slug: 'admin/app-requests-and-toolkit-types', title: 'App requests and toolkit types' },
         { kind: 'page', slug: 'admin/audit-trail', title: 'Audit trail' },
         { kind: 'page', slug: 'admin/break-glass', title: 'Break-glass access' },
+        { kind: 'page', slug: 'admin/agentic-administration', title: 'Agentic administration' },
       ],
     },
     {
@@ -53,6 +54,7 @@ export const adminTab: NavTab = {
         { kind: 'page', slug: 'admin/enterprise-controls/client-telemetry', title: 'Client telemetry' },
         { kind: 'page', slug: 'admin/enterprise-controls/security-signals', title: 'Security signals' },
         { kind: 'page', slug: 'admin/enterprise-controls/least-privilege-and-trust', title: 'Least privilege and trust' },
+        { kind: 'page', slug: 'admin/enterprise-controls/governed-agents', title: 'Governed agents' },
         { kind: 'page', slug: 'admin/enterprise-controls/agent-lifecycle', title: 'Agent lifecycle' },
         { kind: 'page', slug: 'admin/enterprise-controls/evidence-guide', title: 'Evidence guide for auditors' },
         { kind: 'page', slug: 'admin/enterprise-controls/reconstruct-a-run', title: 'Reconstruct an agent run' },

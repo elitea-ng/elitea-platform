@@ -4,8 +4,8 @@
  * keeps the vendor prefixes emotion's default cache adds. `app/applyStartLocale.ts` loads
  * this module only for an RTL language (`app/providers/BrandThemeProvider.tsx`).
  *
- * `stylis` in `package.json` is pinned to the version `@emotion/cache` runs
- * (4.2.0): a prefixer from another stylis version makes `::placeholder` rules
+ * `stylis` in `package.json` is pinned to the version `@emotion/cache` runs:
+ * a prefixer from another stylis version makes `::placeholder` rules
  * throw `Cannot read properties of undefined (reading 'push')`.
  * `.github/dependabot.yml` keeps the nightly bump off it.
  */

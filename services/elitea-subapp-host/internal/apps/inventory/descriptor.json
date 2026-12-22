@@ -1323,6 +1323,14 @@
           "tool_result_type": "String",
           "sync_invocation_supported": true,
           "async_invocation_supported": true
+        },
+        {
+          "name": "get_index_status",
+          "description": "Say which commit and branch each source of this Inventory graph was last indexed at, and when. The graph describes that commit, not the branch as it is now: compare the commit with the one you work on, and read the file itself (read_file) before you rely on a graph answer about code that changed since. Reads the stored status only.",
+          "args_schema": {},
+          "tool_result_type": "String",
+          "sync_invocation_supported": true,
+          "async_invocation_supported": true
         }
       ],
       "toolkit_metadata": {

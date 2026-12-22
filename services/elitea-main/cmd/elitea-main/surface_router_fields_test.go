@@ -134,6 +134,7 @@ var surfaceRouterUnsetFields = map[string]string{
 	"CurrentConfigurationAvailable":   reasonRuntimeRoute,
 	"CurrentConfigurationTypes":       reasonRuntimeRoute,
 	"CurrentExecutionInterrupts":      reasonRuntimeRoute,
+	"CurrentExternalWaits":            reasonRuntimeRoute,
 	"CurrentIndexCancel":              reasonRuntimeRoute,
 	"CurrentIndexConfiguration":       reasonRuntimeRoute,
 	"CurrentIndexMeta":                reasonRuntimeRoute,
