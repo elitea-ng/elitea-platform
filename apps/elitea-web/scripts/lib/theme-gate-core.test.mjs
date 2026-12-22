@@ -133,12 +133,23 @@ describe('§4.6 check 3 — theme.palette outside shared/brand', () => {
     expect(
       checkThemePalette([
         file('src/features/onboarding/ui/A.tsx', 'theme.palette.primary.main'),
-        file('src/entities/application/ui/B.tsx', 'theme.palette.primary.main'),
+        file('src/features/onboarding/ui/B.tsx', 'theme.palette.primary.main'),
       ]),
     ).toEqual([]);
     expect(
       checkThemePalette([file('src/features/onboarding-next/ui/A.tsx', 'theme.palette.primary.main')]),
     ).toHaveLength(1);
+  });
+
+  it('flags the units whose exemption was lifted once they had no findings', () => {
+    const lifted = [
+      'src/features/interactive-tours/ui/A.tsx',
+      'src/pages/onboarding/A.tsx',
+      'src/pages/mode-switch/A.tsx',
+      'src/pages/help-center/ui/A.tsx',
+      'src/entities/application/ui/A.tsx',
+    ];
+    expect(checkThemePalette(lifted.map((path) => file(path, 'theme.palette.primary.main')))).toHaveLength(5);
   });
 });
 
@@ -164,12 +175,23 @@ describe('§4.6 check 4 — MUI internal selectors', () => {
     expect(
       checkMuiSelectors([
         file('src/features/chat-messages/ui/A.tsx', "'& .MuiButton-root'"),
-        file('src/pages/help-center/ui/B.tsx', "'& .MuiButton-root'"),
+        file('src/pages/onboarding/B.tsx', "'& .MuiButton-root'"),
       ]),
     ).toEqual([]);
     expect(
       checkMuiSelectors([file('src/features/chat-messages-next/ui/A.tsx', "'& .MuiButton-root'")]),
     ).toHaveLength(1);
+  });
+
+  it('flags the units whose exemption was lifted once they had no findings', () => {
+    const lifted = [
+      'src/features/interactive-tours/ui/A.tsx',
+      'src/features/onboarding/ui/A.tsx',
+      'src/pages/mode-switch/A.tsx',
+      'src/pages/help-center/ui/A.tsx',
+      'src/entities/application/ui/A.tsx',
+    ];
+    expect(checkMuiSelectors(lifted.map((path) => file(path, "'& .MuiButton-root'")))).toHaveLength(5);
   });
 
   it('does not flag a doc comment explaining why a MUI selector is avoided', () => {

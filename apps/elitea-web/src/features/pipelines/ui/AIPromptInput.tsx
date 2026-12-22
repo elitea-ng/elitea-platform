@@ -172,6 +172,7 @@ const sendButtonSx: SxProps<Theme> = (theme) => ({
   backgroundColor: theme.vars.palette.primary.main,
   '&.Mui-disabled': {
     backgroundColor: theme.vars.palette.background.button.primary.disabled,
+    '& svg': { fill: theme.vars.palette.icon.fill.send },
   },
   '&:hover': {
     backgroundColor: theme.vars.palette.primary.main,
@@ -194,8 +195,11 @@ const stopIconSx: SxProps<Theme> = (theme) => ({
   color: theme.vars.palette.status.onModeration,
 });
 
+// The icon sits on the brand colour, so it takes the brand's label colour
+// (`role.onPrimary`, which `brand.onBrand` reaches); `sendButtonSx` gives the
+// disabled icon its own colour on the grey fill.
 const sendIconSx: SxProps<Theme> = (theme) => ({
-  fill: theme.vars.palette.icon.fill.send,
+  fill: theme.vars.palette.role.onPrimary,
 });
 
 export const AIPromptInput = memo(function AIPromptInput(props: AIPromptInputProps): ReactNode {
