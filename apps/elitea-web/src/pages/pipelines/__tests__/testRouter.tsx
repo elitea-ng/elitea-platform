@@ -115,6 +115,8 @@ function buildTestRouter(
     getParentRoute: () => rootRoute,
     path: '/pipelines/$tab/$agentId',
     validateSearch: (search: Record<string, unknown>) => ({
+      // The Run history page's own key; here the page is rendered by this route, so it must pass through.
+      version: typeof search.version === 'string' || typeof search.version === 'number' ? String(search.version) : undefined,
       isFromCreation: typeof search.isFromCreation === 'string' ? search.isFromCreation : undefined,
       history_run_id: typeof search.history_run_id === 'string' ? search.history_run_id : undefined,
     }),
@@ -134,6 +136,16 @@ function buildTestRouter(
     }),
   });
 
+  // The Run history page (`src/routes/_shell/pipelines/$tab.$agentId.history.tsx`, #3894): a static child that
+  // outranks `$version`. The fixture renders nothing for it; a test asserts on `router.state.location.pathname`.
+  const historyRoute = createRoute({
+    getParentRoute: () => detailRoute,
+    path: 'history',
+    validateSearch: (search: Record<string, unknown>) => ({
+      version: typeof search.version === 'string' || typeof search.version === 'number' ? String(search.version) : undefined,
+    }),
+  });
+
   const createRoute_ = createRoute({
     getParentRoute: () => rootRoute,
     path: '/pipelines/create',
@@ -150,7 +162,7 @@ function buildTestRouter(
     component: () => null,
   });
 
-  const routeTree = rootRoute.addChildren([tabRoute, detailRoute.addChildren([versionRoute]), createRoute_, chatRoute]);
+  const routeTree = rootRoute.addChildren([tabRoute, detailRoute.addChildren([historyRoute, versionRoute]), createRoute_, chatRoute]);
 
   return createRouter({
     routeTree,
