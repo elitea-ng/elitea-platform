@@ -62,6 +62,20 @@ An agent also sees what was written since it last answered. If another agent or 
 
 ### Who answers, and agents talking to each other
 
+One participant answers a message. The first line of this table that fits decides which one:
+
+| Your message or the conversation | Who answers |
+| --- | --- |
+| You address agents in the message | Each addressed agent, one after another |
+| You picked an agent, or switched to the model, in this conversation | The agent or the model you picked |
+| The conversation has a lead | The lead |
+| It holds one agent | That agent |
+| It holds several agents and you addressed one before | The agent you last addressed |
+| It holds several agents and you addressed none | Nobody yet: you are asked to pick one |
+| It holds no agent | The model: as the **Orchestrator** when that is on, as the plain model when it is off |
+
+The **Orchestrator** is a mode of the model, not of an agent. Its button shows next to the model only while the model answers. When you add an agent, that agent answers from then on, so a message such as "call the Reviewer agent" goes to the Reviewer itself. To have the Orchestrator answer and start agents for you, switch back to the model with **Switch to model** first. Pinned skills apply to whoever answers. The percentage beside an agent in the **Participants** panel is the part of its context window the conversation uses, not its progress.
+
 A conversation with several agents has a **floor** that decides who answers a message:
 
 - **Addressed** (the default). The agents you address answer. Address several and each answers in turn, one after another: the agent selected in the composer first, if you addressed it, then the others in the order you named them. Each answers your message as you wrote it. With no address, the message goes to the agent you last addressed, as above.
@@ -250,6 +264,6 @@ The **Skills** section of the conversation panel lists the skills pinned to the 
 
 ### Let the model use project skills
 
-The **Skills** section also has **Let the model use project skills**, on by default. With it on, the model can find a project skill itself: it lists the skills with their descriptions and loads the text of one it needs, so a skill helps even when nobody pinned or picked it. The model is told that project skills are there to look through, and it searches them in its own words, so a request such as "write a poem about the sea" finds a skill whose description is about poems on the sea. This works on a chat with a model, on the Orchestrator, and on an agent whose version has **Use project skills** on (see [Skills](/menus/skills#let-the-model-find-project-skills)). Turn it off and every later message here uses the pinned and picked skills only, whichever agent or model answers.
+The **Skills** section also has **Let the model use project skills**, on by default. With it on, the model can find a project skill itself: it lists the skills with their descriptions and loads the text of one it needs, so a skill helps even when nobody pinned or picked it. The model is told that project skills are there to look through, and it searches them in its own words, so a request such as "write a poem about the sea" finds a skill whose description is about poems on the sea. Naming a skill in the message, without `~`, asks for it too. This works on a chat with a model, on the Orchestrator, and on an agent whose version has **Use project skills** on (see [Skills](/menus/skills#let-the-model-find-project-skills)). Turn it off and every later message here uses the pinned and picked skills only, whichever agent or model answers.
 
-The model sees only skills that the person the message runs for can read, never the agent owner's other skills. It never loads a skill marked to be invoked by a person only, or a skill from another project that your project has not trusted: only a person brings an untrusted skill into a chat. A message uses at most five skills and 64 KiB of skill text in all, pinned, picked and loaded together; when the model asks for more, it is told the limit and the answer goes on. In the run's steps, a skill the model loaded reads **Skill used by the model**, with the version it read in the run record. Changing the setting is recorded in the audit log.
+The model sees only skills that the person the message runs for can read, never the agent owner's other skills. It never loads a skill marked to be invoked by a person only, or a skill from another project that your project has not trusted: only a person brings an untrusted skill into a chat. A message uses at most five skills and 64 KiB of skill text in all, pinned, picked and loaded together; when the model asks for more, it is told the limit and the answer goes on. In the run's steps, a skill the model loaded reads **Skill used by the model**, with the version it read in the run record. When the model asks for a skill that is not there, the step reads **Skill not found** and **Skipped**, and the answer goes on; the same holds for a project without project context (**Not configured**). **Failed** is kept for a call that really failed. Changing the setting is recorded in the audit log.

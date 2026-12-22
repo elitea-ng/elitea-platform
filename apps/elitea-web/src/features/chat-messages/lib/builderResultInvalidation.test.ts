@@ -24,6 +24,14 @@ describe('invalidateBuilderFrame', () => {
     expect(keys()).toEqual([getListApplicationsQueryKey('5')]);
   });
 
+  // #3937: the worker's own shape, `{"output": "<the tool's JSON text>"}`, read as "names no entity" and refreshed nothing.
+  it('refreshes the applications list from the result as the worker streams it', () => {
+    const { client, keys } = spyClient();
+    const body = JSON.stringify({ id: 9, entity_type: 'agent', entity_id: 9, name: 'A', op: 'create' });
+    expect(invalidateBuilderFrame(client, 5, toolEnd('builder_apply', JSON.stringify({ output: body })))).toBe(true);
+    expect(keys()).toEqual([getListApplicationsQueryKey('5')]);
+  });
+
   it('refreshes the applications list for a pipeline and the skills list for a skill', () => {
     const pipeline = spyClient();
     invalidateBuilderFrame(pipeline.client, 5, toolEnd('builder_apply', { entity_type: 'pipeline', entity_id: 9 }));

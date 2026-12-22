@@ -699,6 +699,9 @@ func MiddlewareWithClasses(recorder *Recorder, classify RouteClassifier) func(ht
 			// The trace id of the request's span (ADR-0058 E8.12): the gRPC
 			// listener's server span, a child of elitea-main's client span.
 			traceID := traceIDOf(r.Context())
+			// The client's own session label (#4298), or "" when it is not
+			// well-formed. Read here once, for the row and for nothing else.
+			clientSession := clientSessionOf(r.Header)
 			recording := &statusRecorder{ResponseWriter: w, status: http.StatusOK, traceID: traceID}
 			returned := false
 
@@ -713,22 +716,23 @@ func MiddlewareWithClasses(recorder *Recorder, classify RouteClassifier) func(ht
 				final := enrichment.seal()
 				elapsed := recorder.now().Sub(started)
 				recorder.Record(Record{
-					EventID:     enrichment.RowEventID(),
-					TraceID:     traceID,
-					OccurredAt:  started,
-					ProjectID:   r.Header.Get(headerProjectID),
-					UserID:      r.Header.Get(headerUserID),
-					Route:       routePattern(request),
-					Method:      r.Method,
-					Status:      recording.status,
-					Duration:    elapsed,
-					Provider:    final.provider,
-					Model:       final.model,
-					Streaming:   final.streaming,
-					ErrorCode:   errorCodeFor(&final, recording),
-					PromptToks:  final.promptToks,
-					OutputToks:  final.outputToks,
-					ExecutionID: r.Header.Get(headerExecutionID),
+					EventID:       enrichment.RowEventID(),
+					TraceID:       traceID,
+					OccurredAt:    started,
+					ProjectID:     r.Header.Get(headerProjectID),
+					UserID:        r.Header.Get(headerUserID),
+					Route:         routePattern(request),
+					Method:        r.Method,
+					Status:        recording.status,
+					Duration:      elapsed,
+					Provider:      final.provider,
+					Model:         final.model,
+					Streaming:     final.streaming,
+					ErrorCode:     errorCodeFor(&final, recording),
+					PromptToks:    final.promptToks,
+					OutputToks:    final.outputToks,
+					ExecutionID:   r.Header.Get(headerExecutionID),
+					ClientSession: clientSession,
 					// Enriched: only the billing path knows which
 					// credential served the request and what the
 					// usage block said about the cache.

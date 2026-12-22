@@ -1,5 +1,6 @@
 import { t } from '@/shared/i18n';
 
+import { contextLabel, isInstructionNotFound, skillLabel } from './instructionStep';
 import { savedChildCallPresentation } from './savedChildCall';
 
 export type SemanticStepCategory = 'context' | 'skill' | 'mcp' | 'toolkit';
@@ -238,12 +239,7 @@ export function resolveSemanticStepPresentation(
     const byModel = !isRunning && outputs?.['loaded_by_model'] === true;
     return {
       category: 'skill',
-      labelKey: isRunning
-        ? 'features.chatMessages.stepCategory.skillLoading'
-        : byModel
-          ? 'features.chatMessages.stepCategory.skillUsedByModel'
-          : 'features.chatMessages.stepCategory.skill',
-      labelDefault: isRunning ? 'Loading skill:' : byModel ? 'Skill used by the model:' : 'Loaded skill:',
+      ...skillLabel(action, isRunning, byModel),
       target: firstText(inputs, ['skill', 'skill_name', 'name']) || firstText(outputs, ['skill', 'skill_name', 'name']) || metaTarget || loadedSkill || rawArgText || 'Skill',
     };
   }
@@ -280,10 +276,7 @@ export function resolveSemanticStepPresentation(
   if (category === 'context') {
     return {
       category: 'context',
-      labelKey: isRunning
-        ? 'features.chatMessages.stepCategory.contextLoading'
-        : 'features.chatMessages.stepCategory.context',
-      labelDefault: isRunning ? 'Loading project context:' : 'Loaded project context:',
+      ...contextLabel(action, isRunning),
       target: firstText(inputs, ['entry_path', 'path', 'title', 'query']) || firstText(outputs, ['entry_path', 'path', 'title']) || metaTarget || rawArgText || 'Project context',
     };
   }
@@ -356,6 +349,8 @@ export function formatActionsDuration(
 
 interface ActionMetaInput {
   readonly name?: string | undefined;
+  readonly original_name?: string | undefined;
+  readonly toolOutputs?: unknown;
   readonly status?: string | undefined;
   readonly timestamp?: string | undefined;
   readonly created_at?: unknown;
@@ -387,7 +382,9 @@ function resolveActionStatusText(status: string | undefined, isError: boolean): 
 
 export function buildActionMetaLine(action: ActionMetaInput, stepTitle: string, isError: boolean): string {
   const elapsed = formatActionElapsed(action);
-  const statusText = resolveActionStatusText(action.status, isError);
+  const statusText = !isError && isInstructionNotFound(action)
+    ? t('features.chatMessages.stepMetaSkipped', 'Skipped')
+    : resolveActionStatusText(action.status, isError);
   const rawName = (action.name ?? '').trim();
   const slug = rawName && rawName.toLowerCase() !== stepTitle.toLowerCase() ? rawName : '';
   return [elapsed, statusText, slug].filter(Boolean).join(' · ');

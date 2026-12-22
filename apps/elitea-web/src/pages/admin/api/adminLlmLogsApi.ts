@@ -63,6 +63,9 @@ export interface LlmRequestLogRow {
   readonly error_code: string;
   readonly prompt_tokens: number;
   readonly completion_tokens: number;
+  /** The label the client gave its session, for example one Pi session. The
+   * client chose it: it groups calls, it proves nothing. Empty when none. */
+  readonly client_session?: string;
 }
 
 export interface LlmLogSummary {

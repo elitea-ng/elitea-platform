@@ -41,8 +41,9 @@ const anthropicNamedModel = "global.anthropic.claude-haiku-5-5"
 // that serves no Anthropic dialect.
 type openAICompatibleBackend struct {
 	*httptest.Server
-	mu    sync.Mutex
-	paths []string
+	mu      sync.Mutex
+	paths   []string
+	headers []http.Header
 }
 
 func newOpenAICompatibleBackend(t *testing.T) *openAICompatibleBackend {
@@ -54,6 +55,7 @@ func newOpenAICompatibleBackend(t *testing.T) *openAICompatibleBackend {
 		_ = json.Unmarshal(raw, &body)
 		b.mu.Lock()
 		b.paths = append(b.paths, r.URL.Path)
+		b.headers = append(b.headers, r.Header.Clone())
 		b.mu.Unlock()
 		model, _ := body["model"].(string)
 		switch {

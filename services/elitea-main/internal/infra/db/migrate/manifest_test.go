@@ -1915,7 +1915,10 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// 401: shared/0401_scheduled_evaluations.sql, the scheduler's memory and
 	// claim for the evaluation of an agent's default version (issue 4162):
 	// elitea_lifecycle.scheduled_evaluations. No data, no permission.
-	require.EqualValues(t, 401, Head(shared))
+	// 402: shared/0402_gateway_request_log_client_session.sql, the session
+	// label a client gives its model calls (issue 4298):
+	// gateway.llm_request_logs.client_session, nullable. No permission.
+	require.EqualValues(t, 402, Head(shared))
 
 	tenant, err := LoadManifest(platformmigrations.Files, ScopeTenant)
 	require.NoError(t, err)
