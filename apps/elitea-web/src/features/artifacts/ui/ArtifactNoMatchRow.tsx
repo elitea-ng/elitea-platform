@@ -16,7 +16,7 @@ export function ArtifactNoMatchRow(): ReactNode {
         <Typography
           variant="bodyMedium"
           color="text.secondary"
-          role="status"
+          component="output"
         >
           {t('artifacts.table.noMatch', 'No files match your search.')}
         </Typography>

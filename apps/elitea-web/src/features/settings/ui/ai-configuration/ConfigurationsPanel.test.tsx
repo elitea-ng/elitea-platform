@@ -350,7 +350,7 @@ describe('ConfigurationsPanel connection health', () => {
     expect(revalidateBody).toBe('');
   });
 
-  it('says a stored row is not usable before anybody re-validates it (#4234, #4235)', async () => {
+  it('says a stored row is not usable before anybody re-validates it (issues 4234 and 4235)', async () => {
     setConfig();
     configureGeneratedClient({ baseUrl: BASE });
     mockEditPermission();
