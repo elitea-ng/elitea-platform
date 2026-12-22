@@ -502,8 +502,9 @@ pub enum ServeError {
 ///
 /// # Errors
 ///
-/// [`ServeError::Open`] (its code is also answered on the request that
-/// needed it), or [`ServeError::Io`].
+/// [`ServeError::Open`]: the session could not open at the first request.
+/// The caller exits with its code, which the worker reads from the exec's
+/// exit. Or [`ServeError::Io`].
 pub async fn serve_lazy<R, W>(
     open: impl FnOnce() -> Result<Arc<LocalSession>, String>,
     cap: Option<WorkspaceCap>,
@@ -531,12 +532,10 @@ where
                         opened.begin_turn("cloud turn");
                         session = Some(opened);
                     }
+                    // No answer line: the runner exits with the code on stderr,
+                    // and the worker reads the exit (a typed runner failure),
+                    // not a made-up tool result.
                     Err(code) => {
-                        let answer = json!({"status": "error", "code": code, "message": "the workspace cannot be opened"});
-                        let mut encoded = serde_json::to_vec(&answer).unwrap_or_default();
-                        encoded.push(b'\n');
-                        output.write_all(&encoded).await.map_err(ServeError::Io)?;
-                        output.flush().await.map_err(ServeError::Io)?;
                         return Err(ServeError::Open(code));
                     }
                 }

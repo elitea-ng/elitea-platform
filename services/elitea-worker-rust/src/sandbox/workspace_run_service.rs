@@ -552,6 +552,9 @@ pub(crate) mod fake {
         /// either order, and this forces the one a test would rarely see.
         pub(crate) serve_after_unpack: std::sync::atomic::AtomicBool,
         unpack_started: tokio::sync::Notify,
+        /// A serve exec that reads its handshake and first request, then
+        /// exits 1 with this code (the runner that cannot open its session).
+        pub(crate) serve_open_fails_with: Mutex<Option<String>>,
     }
 
     struct CountOnDrop(Arc<std::sync::atomic::AtomicUsize>);
@@ -661,6 +664,14 @@ pub(crate) mod fake {
                     let mut lines = tokio::io::BufReader::new(stdin).lines();
                     if let Ok(Some(env)) = lines.next_line().await {
                         self.env_seen.lock().unwrap().push(env);
+                    }
+                    let open_failure = self.serve_open_fails_with.lock().unwrap().clone();
+                    if let Some(code) = open_failure {
+                        let _ = lines.next_line().await;
+                        return Ok(ExecExit {
+                            exit_code: 1,
+                            failure_code: code,
+                        });
                     }
                     while let Ok(Some(line)) = lines.next_line().await {
                         let request: serde_json::Value =
