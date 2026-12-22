@@ -16,6 +16,14 @@ describe('BuilderResultChips', () => {
     expect(screen.getByTestId('builder-result-link').getAttribute('href')).toMatch(/\/agents\/all\/102$/);
   });
 
+  // #3936, #4106: the persisted and streamed output is the worker's `{"output": "<JSON text>"}`.
+  it('shows the chip for the result as the worker hands it on', () => {
+    renderWithQueryAndTheme(
+      <BuilderResultChips toolActions={[apply({ output: JSON.stringify({ id: 100, entity_type: 'agent', entity_id: 100, name: 'Parrot', op: 'create' }) })]} />,
+    );
+    expect(screen.getByTestId('builder-result-chip-agent-100')).toHaveTextContent('Parrot');
+  });
+
   it('shows a chip for a pipeline update and for a skill', () => {
     renderWithQueryAndTheme(
       <BuilderResultChips
