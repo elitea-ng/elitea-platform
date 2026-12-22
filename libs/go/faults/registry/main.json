@@ -34,6 +34,14 @@
       "owner": "all"
     },
     {
+      "code": "toolkit.web_provider_not_shareable",
+      "sentence": "This search provider's terms allow only a project's own key, so its key cannot be set for the whole platform.",
+      "action": "Set the key in the project's own credentials instead.",
+      "audience": "both",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
       "code": "toolkit.oauth_discovery_failed",
       "sentence": "The OAuth discovery endpoint could not be read, so the connection check could not find the identity provider.",
       "action": "Use an https discovery endpoint that publishes OAuth metadata; an administrator can allow a private host with ELITEA_MCP_OAUTH_EGRESS_ALLOWLIST.",

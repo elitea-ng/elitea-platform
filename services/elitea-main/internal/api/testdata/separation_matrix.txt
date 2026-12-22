@@ -398,6 +398,10 @@ allowed allowed refused allowed refused refused flagged    flagged    allowed  w
 allowed allowed refused allowed refused refused allowed    allowed    allowed  read    GET /api/v2/admin/users/{mode}/{projectID} -
 allowed allowed refused allowed refused refused flagged    flagged    allowed  write   POST /api/v2/admin/users/{mode}/{projectID} -
 allowed allowed refused allowed refused refused flagged    flagged    allowed  write   PUT /api/v2/admin/users/{mode}/{projectID} -
+allowed allowed allowed refused refused refused allowed    allowed    allowed  read    GET /api/v2/admin/web-providers/ -
+allowed allowed allowed refused refused refused allowed    allowed    allowed  write   DELETE /api/v2/admin/web-providers/{provider} -
+allowed allowed allowed refused refused refused flagged    flagged    refused  write   PUT /api/v2/admin/web-providers/{provider} -
+allowed allowed allowed refused refused refused allowed    allowed    allowed  write   POST /api/v2/admin/web-providers/{provider}/test -
 allowed allowed refused refused refused refused allowed    allowed    allowed  read    GET /api/v2/admin/worker_egress/hosts -
 allowed allowed allowed allowed allowed allowed allowed    allowed    allowed  read    GET /api/v2/auth/permissions/administration -
 refused refused refused refused refused refused restricted restricted refused  write   POST /api/v2/auth/token/ native_session

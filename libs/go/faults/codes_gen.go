@@ -506,6 +506,8 @@ const (
 	ToolkitOperationFailed Code = "toolkit.operation_failed"
 	// The toolkit's settings could not be resolved, so the request could not run.
 	ToolkitSettingsUnresolved Code = "toolkit.settings_unresolved"
+	// This search provider's terms allow only a project's own key, so its key cannot be set for the whole platform.
+	ToolkitWebProviderNotShareable Code = "toolkit.web_provider_not_shareable"
 	// A runtime server cannot read workload sessions, so Workers are answered retry until the database is back.
 	WorkloadSessionStoreUnavailable Code = "workload.session_store_unavailable"
 )
