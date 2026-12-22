@@ -12,10 +12,11 @@ import type { OAuthCredentials, OAuthLoginCallbacks } from "@earendil-works/pi-a
 import { chmod, mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { requestHeaders } from "./headers.ts";
-import { withTimeout } from "./api.ts";
+import { ApiClient, withTimeout } from "./api.ts";
 import { DiscoveryError, fetchDiscovery, versionProblem, type Discovery } from "./discovery.ts";
 import { CALLBACK_PATH, CLIENT_ID, REGISTRATION_HINT, TokenError, exchangeCode, refreshToken } from "./auth.ts";
 import { resolveConfigValue } from "./config-value.ts";
+import { catalogueRow, readCatalogue, reasoningControl, registerThinkingNotice, toPiModel, type CatalogueItem, type ChatModelConfig, type ReasoningControl } from "./models.ts";
 import { generatePkce, generateState } from "./pkce.ts";
 import { startLoopbackCallback, type LoopbackCallback } from "./loopback.ts";
 
@@ -174,24 +175,13 @@ export function parsePastedCallback(input: string): { code?: string; state?: str
   return { code: value };
 }
 
-export interface EliteaChatModelConfig {
-  type: "chat";
-  id: string;
-  name: string;
-  api: string;
-  baseUrl?: string;
-  reasoning: boolean;
-  input: ("text" | "image")[];
-  cost: { input: number; output: number; cacheRead: number; cacheWrite: number };
-  contextWindow: number;
-  maxTokens: number;
-}
-
 interface ExtensionState {
   /** The discovery document the login used, cached across refresh calls. */
   discovery?: Discovery;
   /** In-process last-success model list (offline fallback). */
-  lastModels?: EliteaChatModelConfig[];
+  lastModels?: ChatModelConfig[];
+  /** The last catalogue that was read, so one failed read does not change a model's limits. */
+  catalogue?: { origin: string; items: CatalogueItem[] };
 }
 
 export function createExtension({ getAgentDir, loginTimeoutMs = LOGIN_TIMEOUT_MS }: { getAgentDir: () => string; loginTimeoutMs?: number }) {
@@ -432,6 +422,23 @@ export function createExtension({ getAgentDir, loginTimeoutMs = LOGIN_TIMEOUT_MS
     return `${origin.replace(/\/+$/, "")}/llm/v1`;
   }
 
+  /** The model catalogue. The models still work without it, so a failure is not an error here. */
+  async function readMetadata(token: string | null, signal?: AbortSignal): Promise<CatalogueItem[]> {
+    const { origin } = await readEliteaConfig(getAgentDir());
+    if (!origin || !token) return [];
+    try {
+      const items = await readCatalogue(new ApiClient(origin, async () => token, { getRetries: 1 }), signal);
+      state.catalogue = { origin, items };
+      return items;
+    } catch {
+      return state.catalogue?.origin === origin ? state.catalogue.items : [];
+    }
+  }
+
+  function controlOf(modelId: string): ReasoningControl | null {
+    return reasoningControl(catalogueRow(state.catalogue?.items ?? [], modelId));
+  }
+
   async function refreshModels(context: RefreshModelsContext): Promise<ProviderModelConfig[]> {
     if (!context.allowNetwork) {
       if (state.lastModels && state.lastModels.length > 0) return state.lastModels;
@@ -444,12 +451,9 @@ export function createExtension({ getAgentDir, loginTimeoutMs = LOGIN_TIMEOUT_MS
       throw new Error("No Elitea baseUrl is configured");
     }
     const credential = context.credential;
-    const headers: Record<string, string> = {};
-    if (credential?.type === "oauth" && credential.access) {
-      headers.Authorization = `Bearer ${credential.access}`;
-    } else if (credential?.type === "api_key" && credential.key) {
-      headers.Authorization = `Bearer ${credential.key}`;
-    }
+    const token = credential?.type === "oauth" ? credential.access : credential?.type === "api_key" ? credential.key : undefined;
+    const headers: Record<string, string> = token ? { Authorization: `Bearer ${token}` } : {};
+    const cataloguePromise = readMetadata(token ?? null, context.signal);
 
     const response = await fetch(`${baseUrl.replace(/\/+$/, "")}/models`, {
       headers: requestHeaders({ ...headers, accept: "application/json" }),
@@ -460,26 +464,12 @@ export function createExtension({ getAgentDir, loginTimeoutMs = LOGIN_TIMEOUT_MS
     }
     const raw = (await response.json()) as { data?: unknown } | unknown[];
     const list = Array.isArray(raw) ? raw : Array.isArray((raw as { data?: unknown })?.data) ? (raw as { data: unknown[] }).data : [];
-    const models: EliteaChatModelConfig[] = list
+    const items = await cataloguePromise;
+    const models = list
       .filter((item): item is Record<string, unknown> => typeof item === "object" && item !== null)
-      .map((item): EliteaChatModelConfig => {
-        const rawId = typeof item.id === "string" ? item.id : "";
-        const rawName = typeof item.name === "string" ? item.name : typeof item.id === "string" ? item.id : "";
-        return {
-          type: "chat",
-          id: rawId,
-          name: rawName,
-          api: "openai-responses",
-          // Never an address from the list: Pi would send the bearer there.
-          baseUrl,
-          reasoning: typeof item.reasoning === "boolean" ? item.reasoning : false,
-          input: ["text"] as ("text" | "image")[],
-          cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
-          contextWindow: typeof item.contextWindow === "number" ? item.contextWindow : 128000,
-          maxTokens: typeof item.maxTokens === "number" ? item.maxTokens : 16384,
-        };
-      })
-      .filter((model) => model.id.length > 0);
+      .filter((item) => typeof item.id === "string" && item.id.length > 0)
+      // Never an address from the list: Pi would send the bearer there.
+      .map((item) => toPiModel(item.id as string, typeof item.name === "string" ? item.name : item.id as string, baseUrl, items));
     if (models.length === 0) {
       // An empty list must not clear the previously registered models — keep
       // the last successful list (pi-models-discovery's rule).
@@ -490,7 +480,7 @@ export function createExtension({ getAgentDir, loginTimeoutMs = LOGIN_TIMEOUT_MS
     return models;
   }
 
-  return { login, refresh, getApiKey, refreshModels };
+  return { login, refresh, getApiKey, refreshModels, controlOf };
 }
 
 export function registerElitea(pi: ExtensionAPI, getAgentDir: () => string): void {
@@ -507,4 +497,5 @@ export function registerElitea(pi: ExtensionAPI, getAgentDir: () => string): voi
     },
     refreshModels: (context) => extension.refreshModels(context),
   });
+  registerThinkingNotice(pi, extension.controlOf);
 }
