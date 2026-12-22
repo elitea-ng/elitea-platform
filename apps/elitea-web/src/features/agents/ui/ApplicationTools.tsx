@@ -12,7 +12,6 @@ import { ShowMoreButton } from '@/shared/ui/ShowMoreButton';
 
 import { useSelectedProjectId } from '../api/useSelectedProjectId';
 import { useToolkitTypeSchemas } from '../api/useToolkitTypeSchemas';
-import type { AvailableInternalTool } from '../lib/internalTools';
 import { useAvailableInternalTools } from '../lib/internalTools';
 import { genToolkitName } from '../lib/toolkitLabel';
 import type { AgentToolAssociation } from '../lib/types';
@@ -125,25 +124,25 @@ export function ApplicationTools({
   toolList,
   sx,
 }: ApplicationToolsProps): ReactNode {
-  const sortedToolsRef = useRef<readonly AvailableInternalTool[] | null>(null);
+  const sortedNamesRef = useRef<readonly string[] | null>(null);
   const projectId = useSelectedProjectId();
   const { toolkitTypeSchemas } = useToolkitTypeSchemas(projectId);
   const isMcpVisible = useIsMcpVisible();
   const availableInternalTools = useAvailableInternalTools({ includeAgentOnly: true });
   const [showAllInternalTools, setShowAllInternalTools] = useState(false);
 
+  // The ORDER is decided once, so a row does not jump when its switch is turned.
+  // Only the order: keeping the rows themselves kept the answer of the first
+  // render, before the capabilities had loaded, so a tool this deployment cannot
+  // run stayed switchable, and Save then dropped it without a word (#4333).
   const sortedInternalTools = useMemo(() => {
-    if (sortedToolsRef.current && sortedToolsRef.current.length === availableInternalTools.length) {
-      return sortedToolsRef.current;
+    if (sortedNamesRef.current?.length !== availableInternalTools.length) {
+      sortedNamesRef.current = [...availableInternalTools]
+        .sort((a, b) => Number(internalTools.includes(b.name)) - Number(internalTools.includes(a.name)))
+        .map((tool) => tool.name);
     }
-    const sorted = [...availableInternalTools].sort((a, b) => {
-      const aEnabled = internalTools.includes(a.name);
-      const bEnabled = internalTools.includes(b.name);
-      if (aEnabled === bEnabled) return 0;
-      return aEnabled ? -1 : 1;
-    });
-    sortedToolsRef.current = sorted;
-    return sorted;
+    const order = sortedNamesRef.current;
+    return [...availableInternalTools].sort((a, b) => order.indexOf(a.name) - order.indexOf(b.name));
   }, [availableInternalTools, internalTools]);
 
   const { displayedInternalTools, canToggleTools } = useMemo(() => {

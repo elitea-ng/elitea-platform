@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, screen, waitFor } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { HttpResponse, http } from 'msw';
 
 import { configureGeneratedClient, resetGeneratedClient } from '@/shared/api/generated/mutator';
@@ -102,5 +102,35 @@ describe('ApplicationTools', () => {
     );
     await waitFor(() => expect(screen.getByText('Attachments')).toBeInTheDocument());
     expect(screen.queryByText('Swarm Mode')).not.toBeInTheDocument();
+  });
+
+  it('disables a tool the deployment cannot run once the capabilities load (#4333)', async () => {
+    let answer: () => void = () => undefined;
+    const held = new Promise<void>((resolve) => {
+      answer = resolve;
+    });
+    server.use(
+      http.get('/api/v2/elitea_core/runtime_capabilities', async () => {
+        await held;
+        return HttpResponse.json({
+          worker: 'rust',
+          internal_tools: { pyodide: false, image_generation: true },
+          hidden_toolkit_types: [],
+          code_sandbox_languages: [],
+        });
+      }),
+    );
+    renderWithRouterAndProject(
+      <ApplicationTools tools={[]} internalTools={[]} onInternalToolsChange={vi.fn()} renderToolCard={() => null} />,
+      'proj-1',
+    );
+    fireEvent.click(await screen.findByText('Show all'));
+    const switchOf = (name: string) => within(screen.getByTestId(`internal-tool-${name}`)).getByRole('switch');
+    // The rows are on screen before the answer: this is the state that was kept.
+    expect(switchOf('pyodide')).toBeEnabled();
+    expect(switchOf('image_generation')).toBeDisabled();
+    answer();
+    await waitFor(() => expect(switchOf('pyodide')).toBeDisabled());
+    expect(switchOf('image_generation')).toBeEnabled();
   });
 });

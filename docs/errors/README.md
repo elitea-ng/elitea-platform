@@ -215,6 +215,7 @@ Panics and unexpected errors also carry a bounded stack (Go `stack`, Rust `backt
 | Code | What happened | What to do | Who sees it | Retry | Raised by |
 |---|---|---|---|---|---|
 | `index.data_tool_not_selected` | The toolkit's Index data tool is turned off, so the index cannot be built. | Select the Index data tool in the toolkit's configuration, save it, then start the index again. | user | no | elitea-main |
+| `index.scheduling_disabled` | Scheduled indexing is switched off on this deployment, so the schedule cannot be turned on. | Reindex by hand, or ask an operator to turn index scheduling on (it needs index ingest dispatch, and ELITEA_RUNTIME_INDEX_SCHEDULING_ENABLED must not be false). | both | no | elitea-main |
 
 ### internal
 

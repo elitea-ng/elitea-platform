@@ -178,6 +178,10 @@ describe('useCreateConfiguration', () => {
     expect(invalidated).toContainEqual(['settings', 'configurations']);
     expect(invalidated).toContainEqual(['settings', 'availableTypes']);
     expect(invalidated).toContainEqual(['models']);
+    // #4234: the AI provider Default lists and every other model picker.
+    expect(invalidated).toContainEqual(['settings', 'ai-configuration', 'models']);
+    expect(invalidated).toContainEqual(['chat-input', 'models']);
+    expect(invalidated).toContainEqual(['toolkits', 'models']);
   });
 });
 

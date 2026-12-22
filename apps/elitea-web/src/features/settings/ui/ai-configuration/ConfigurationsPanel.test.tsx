@@ -345,9 +345,20 @@ describe('ConfigurationsPanel connection health', () => {
 
     await waitFor(() => expect(screen.getByTestId('configuration-health-dot-1').getAttribute('data-health')).toBe('failed'));
     expect(screen.getByTestId('configuration-health-dot-1')).toHaveAttribute('aria-label', 'secret openai_key is missing from the vault');
-    expect(screen.getByText(/In Progress/)).toBeInTheDocument();
+    expect(screen.getByText(/Not usable/)).toBeInTheDocument();
     // Re-deriving admission needs nothing from the client.
     expect(revalidateBody).toBe('');
+  });
+
+  it('says a stored row is not usable before anybody re-validates it (issues 4234 and 4235)', async () => {
+    setConfig();
+    configureGeneratedClient({ baseUrl: BASE });
+    mockEditPermission();
+    mockModels();
+
+    renderPanel([{ ...LLM_CONFIG, status_ok: false }]);
+
+    expect(await screen.findByText(/Not usable/)).toBeInTheDocument();
   });
 });
 

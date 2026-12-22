@@ -1,7 +1,8 @@
 import { ThemeProvider } from '@mui/material/styles';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { RouterProvider, createMemoryHistory, createRootRoute, createRouter } from '@tanstack/react-router';
-import { render, screen } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { configureGeneratedClient, resetGeneratedClient } from '@/shared/api/generated/mutator';
@@ -129,5 +130,26 @@ describe('IndexActions — Schedule from the Run view (issue 3505)', () => {
     renderActions({ activeView: 'run' });
     expect(await screen.findByRole('button', { name: 'Reindex' })).toBeDisabled();
     expect(screen.getByLabelText('Switch this index to Configuration (above) to reindex')).toBeInTheDocument();
+  });
+});
+
+describe('IndexActions — a schedule that was not saved (issue 3940)', () => {
+  it('reports the reason the server gave', async () => {
+    const reason = 'Scheduled indexing is switched off on this deployment, so the schedule cannot be turned on.';
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({ ok: false, error: reason, code: 'index.scheduling_disabled' }), {
+        status: 409,
+        headers: { 'Content-Type': 'application/json' },
+      }),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+    try {
+      const onError = vi.fn();
+      renderActions({ onError });
+      await userEvent.click(await screen.findByRole('switch'));
+      await waitFor(() => expect(onError).toHaveBeenCalledWith(reason));
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });

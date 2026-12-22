@@ -3,6 +3,7 @@
  * Ported from `apps/elitea-ui/src/[fsd]/features/settings/lib/helpers/configuration.helpers.js`
  * and `apps/elitea-ui/src/[fsd]/features/settings/lib/constants/configuration.constants.js`.
  */
+import { t } from '@/shared/i18n';
 
 const ICON_TYPE_KEYS: Record<string, readonly string[]> = {
   VERTEX_AI: ['vertex_ai', 'vertexai'],
@@ -164,9 +165,13 @@ export const getConfigurationDisplayName = (configuration: Record<string, unknow
   return 'Unnamed Configuration';
 };
 
+/**
+ * `false` is a row the server refused, not a check that still runs: no picker
+ * lists it and no request uses it. The baseline called it "In Progress" (#4235).
+ */
 export const getConfigurationStatus = (statusOk: boolean, isShared: boolean): string => {
-  const status = statusOk ? 'OK' : 'In Progress';
-  const scope = isShared ? 'Shared' : 'Local';
+  const status = statusOk ? t('ai-configuration.card.statusOk', 'OK') : t('ai-configuration.card.statusNotUsable', 'Not usable');
+  const scope = isShared ? t('ai-configuration.card.scopeShared', 'Shared') : t('ai-configuration.card.scopeLocal', 'Local');
   return `${status} \u2022 ${scope}`;
 };
 

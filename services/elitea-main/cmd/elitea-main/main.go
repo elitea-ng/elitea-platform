@@ -2053,6 +2053,11 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 	if err := validateRuntimeComposition(currentConfigurationsConfig, runtimeConfig); err != nil {
 		return err
 	}
+	retentionBuckets, err := dbrepos.NewArtifactBucketsRepository(pool)
+	if err != nil {
+		return fmt.Errorf("construct artifact buckets repository: %w", err)
+	}
+	runtimecomposition.WarnRetentionNotEnforced(ctx, runtimeConfig, retentionBuckets, logger)
 	// The ONE native policy reader, built here because the /llm edge's
 	// execution verifier and the workspace handoff need it too: it stops
 	// attributing an uncommitted local turn the moment `local_work.allowed`
