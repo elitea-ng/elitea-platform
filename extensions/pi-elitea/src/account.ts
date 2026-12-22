@@ -9,11 +9,11 @@
 import { join } from "node:path";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { readStoredCredential } from "@earendil-works/pi-coding-agent";
-import { ApiClient, ApiError, errorText } from "./api.ts";
-import { revokeToken } from "./auth.ts";
-import { fetchDiscovery } from "./discovery.ts";
+import { ApiClient, ApiError, errorText } from "./core/api.ts";
+import { revokeToken } from "./core/auth.ts";
+import { fetchDiscovery } from "./core/discovery.ts";
 import { readEliteaConfig, noDeployment } from "./extension.ts";
-import { safeLine } from "./safe-text.ts";
+import { safeLine } from "./core/safe-text.ts";
 
 interface DeviceRow {
   id: string;

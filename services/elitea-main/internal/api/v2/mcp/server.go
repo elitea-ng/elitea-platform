@@ -404,6 +404,22 @@ func (h *Handler) callInternalApplicationTool(
 		return errorResult("this deployment cannot execute internal application tools; nothing was executed")
 	}
 	return h.callInternalTool(r, projectID, target, arguments, "application", func(actorID int64) (internalApplicationExecution, error) {
+		// Linking a toolkit is its own permission on the REST route; a version
+		// update that links at least one must hold it too. Checked after the
+		// tool's own permission, so a caller who holds neither is told about
+		// that one.
+		if tools, _ := arguments["tools"].([]any); target.internalApplicationOperation == internalUpdateVersion && len(tools) > 0 {
+			allowed, err := h.hasPermissionsForActor(r.Context(), projectID, actorID, toolLinkPermission)
+			if err != nil {
+				return internalApplicationExecution{}, err
+			}
+			if !allowed {
+				return jsonExecution(http.StatusForbidden, map[string]any{
+					"error": "linking toolkits in this project requires the '" + toolLinkPermission +
+						"' permission, which this caller does not hold. Nothing was executed.",
+				})
+			}
+		}
 		return h.internalApplications.Execute(
 			r.Context(), projectID, actorID, target.internalApplicationOperation, arguments,
 		)

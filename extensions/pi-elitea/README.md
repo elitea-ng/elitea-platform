@@ -125,8 +125,18 @@ Each model call to Elitea carries `X-Elitea-Client-Session`: the UUID that Pi ma
 npm install
 npm test           # tsx --test
 npm run typecheck  # tsc --noEmit
-npm pack --dry-run # package contents
+npm run check      # typecheck, tests, the packed file set
+node scripts/check-installed.mjs # pack, install in an empty directory, load (needs network)
 ```
+
+Sign-in, the API client, the project resolver and the event stream are the shared client core, `libs/ts/elitea-client-core`
+(see its README). It has no Pi imports and is the one place to change them. The package holds a copy under `src/core`,
+which `scripts/sync-core.mjs` writes before `npm test`, `npm run typecheck` and every `npm pack`/`npm publish`; the
+directory is generated and ignored by git, so edit the core, not the copy. `scripts/check-packed.mjs` follows every
+import from the entry point through the file list `npm pack` would pack and fails if one is missing, so a core file that
+does not ship cannot reach a release. What stays here is what needs Pi: the extension, tools, commands, the footer
+and greeting, models, runs and chats, skills and artifacts. The client profile (`src/profile.ts`) sets the client id,
+version and the words the core's messages use ("/login elitea", "pi update").
 
 ## License
 

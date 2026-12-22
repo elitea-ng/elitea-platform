@@ -7,6 +7,7 @@
  * never starts a second run (API_CONTRACT.md, "Chat send and question_id").
  */
 import { randomUUID } from "node:crypto";
+import { clientProfile } from "./client-profile.ts";
 import { ApiError, sleepFor, type ApiClient } from "./api.ts";
 import { asRecord, asString } from "./pause.ts";
 import { plainId, safeLine, safeText } from "./safe-text.ts";
@@ -48,7 +49,7 @@ export function newQuestionId(): string {
 function conversationName(agentId: number, question: string): string {
   const oneLine = question.replace(/\s+/g, " ").trim();
   const head = oneLine.length > 60 ? `${[...oneLine].slice(0, 59).join("")}…` : oneLine;
-  return `Pi ask — agent #${agentId}: ${head}`;
+  return `${clientProfile().conversationLabel} — agent #${agentId}: ${head}`;
 }
 
 /** POST a body that the server recognises when it is sent again. */

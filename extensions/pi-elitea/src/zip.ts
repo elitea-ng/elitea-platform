@@ -8,7 +8,7 @@
  * never written to disk.
  */
 import { inflateRawSync } from "node:zlib";
-import { ApiError } from "./api.ts";
+import { ApiError } from "./core/api.ts";
 
 const EOCD = 0x06054b50;
 const CENTRAL = 0x02014b50;

@@ -20,10 +20,10 @@ import { createHash } from "node:crypto";
 import { lstat, mkdir, readFile, readdir, rename, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { Readable } from "node:stream";
-import { ApiClient, ApiError } from "./api.ts";
-import { prepareDestination, readBody, relativeSegments, writeStreamTo } from "./safe-fs.ts";
+import { ApiClient, ApiError } from "./core/api.ts";
+import { prepareDestination, readBody, relativeSegments, writeStreamTo } from "./core/safe-fs.ts";
 import { readZipEntry } from "./zip.ts";
-import { safeLine } from "./safe-text.ts";
+import { safeLine } from "./core/safe-text.ts";
 
 const MAX_SKILLS = 200;
 const PAGE_SIZE = 100;

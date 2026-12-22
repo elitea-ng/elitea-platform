@@ -11,12 +11,12 @@
  */
 import { randomBytes } from "node:crypto";
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
-import { ApiError, errorText, sleepFor } from "./api.ts";
-import { repeatablePost, startedIds, webLink } from "./ask.ts";
-import { asRecord, asString, pauseKey, type AuthRequest, type Interrupt, type Pause } from "./pause.ts";
-import { quoted, rowsOf, safeJson, safeLine, safeText } from "./safe-text.ts";
-import { readAnswer, type TurnRef } from "./transcript.ts";
-import type { Decide, Decision, Deps } from "./turn.ts";
+import { ApiError, errorText, sleepFor } from "./core/api.ts";
+import { repeatablePost, startedIds, webLink } from "./core/ask.ts";
+import { asRecord, asString, pauseKey, type AuthRequest, type Interrupt, type Pause } from "./core/pause.ts";
+import { quoted, rowsOf, safeJson, safeLine, safeText } from "./core/safe-text.ts";
+import { readAnswer, type TurnRef } from "./core/transcript.ts";
+import type { Decide, Decision, Deps } from "./core/turn.ts";
 
 /** Longer arguments or messages do not fit a dialog; they are answered in the web app. */
 export const MAX_SHOWN = 8_000;

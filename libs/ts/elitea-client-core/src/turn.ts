@@ -6,6 +6,7 @@
  * the turn is returned as `parked`. The wait budget counts only the time the
  * agent works; it stands still while a person reads a dialog.
  */
+import { clientProfile } from "./client-profile.ts";
 import { ApiError, errorText, sleepFor, type ApiClient } from "./api.ts";
 import { readEvents, type StreamResult } from "./events.ts";
 import { newFold, type TurnFailure } from "./frames.ts";
@@ -173,7 +174,7 @@ export async function followTurn(deps: Deps, start: TurnRef, options: FollowOpti
     let retryIn = 0;
     try {
       const token = await deps.getToken();
-      if (!token) return { ...over("refused", "You are not signed in. Run /login elitea."), signedOut: true };
+      if (!token) return { ...over("refused", `You are not signed in. Run ${clientProfile().signInCommand}.`), signedOut: true };
       const resumeFrom: string | null = cursor;
       const read: StreamResult = await timed(() => readEvents(eventsUrlOf(deps.origin, ref), {
         token, signal: options.signal, maxChars: options.maxChars, cursor: resumeFrom, fold, timeoutMs: left,

@@ -5,12 +5,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { registerAccount, formatDevices } from "../src/account.ts";
 import { registerGreeting, ONBOARDING } from "../src/greeting.ts";
-import { ApiError } from "../src/api.ts";
-import { compareVersions, versionProblem } from "../src/discovery.ts";
+import { ApiError } from "../src/core/api.ts";
+import { compareVersions, versionProblem } from "../src/core/discovery.ts";
 import { createExtension, CLIENT_VERSION } from "../src/extension.ts";
-import { ProjectResolver } from "../src/projects.ts";
+import { ProjectResolver } from "../src/core/projects.ts";
 import { registerTools } from "../src/tools.ts";
-import { refreshToken } from "../src/auth.ts";
+import { refreshToken } from "../src/core/auth.ts";
 import { json, startStub } from "./support/stub.ts";
 
 type Cmd = { handler: (args: string, ctx: unknown) => Promise<void> };
