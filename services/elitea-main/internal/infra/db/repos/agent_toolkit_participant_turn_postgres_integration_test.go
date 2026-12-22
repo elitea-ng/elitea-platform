@@ -109,6 +109,9 @@ func TestPostgresCurrentApplicationTurnRefusesAMissingToolkitParticipant(t *test
 			if _, err := pool.Exec(t.Context(), tc.mutate); err != nil {
 				t.Fatal(err)
 			}
+			if _, err := pool.Exec(t.Context(), `UPDATE p_1.chat_participants SET meta = '{"name":"Product catalogue"}'::jsonb WHERE id = 24`); err != nil {
+				t.Fatal(err)
+			}
 			_, err := toolkitTurnResolver(t, pool).ResolveCurrentApplication(t.Context(), toolkitTurnRequest())
 			if !errors.Is(err, agentexecutionapp.ErrUnsupportedCurrentAgentStart) {
 				t.Fatalf("err = %v, want a refusal, not a silent drop", err)
@@ -116,6 +119,10 @@ func TestPostgresCurrentApplicationTurnRefusesAMissingToolkitParticipant(t *test
 			reasons := agentexecutionapp.UnsupportedReasons(err)
 			if len(reasons) != 1 || !strings.Contains(reasons[0], "a toolkit participant in this conversation is missing") {
 				t.Fatalf("reasons = %q, want toolkit_invalid", reasons)
+			}
+			// #4081: the sender is told which toolkit to remove.
+			if !strings.Contains(reasons[0], `("Product catalogue"); remove it from the conversation`) {
+				t.Fatalf("reasons = %q, want the toolkit's name and what to do", reasons)
 			}
 		})
 	}

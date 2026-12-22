@@ -12,6 +12,25 @@ import (
 	agentexecutionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/agentexecution"
 )
 
+// invalidToolkitNamesSQL is the second column of the two turn diagnoses: the
+// toolkits that make the code 'toolkit_invalid', as the chat names them. Its
+// condition is the one of that branch; $4 is the conversation's project id.
+const invalidToolkitNamesSQL = `ARRAY(
+    SELECT COALESCE(NULLIF(btrim(p.meta ->> 'name'), ''), NULLIF(btrim(t.name), ''),
+                    'toolkit ' || COALESCE(p.entity_meta ->> 'id', 'without an ID'))
+    FROM conversation AS c
+    JOIN chat_participant_mapping AS m ON m.conversation_id = c.id
+    JOIN chat_participants AS p
+      ON p.id = m.participant_id AND p.entity_name = 'toolkit'
+    LEFT JOIN elitea_tools AS t ON t.id::text = p.entity_meta ->> 'id'
+    WHERE p.entity_meta ->> 'project_id' IS DISTINCT FROM ($4::integer)::text
+       OR t.id IS NULL
+       OR t.type = 'application'
+    ORDER BY p.id
+    LIMIT 3
+)::text[]
+`
+
 // diagnoseCurrentApplicationTurnSQL answers WHICH condition of
 // ResolveCurrentApplicationTurn (agent_chat.sql) made it return no row.
 //
@@ -166,8 +185,7 @@ SELECT CASE
           )
     ) THEN 'context_message'
     ELSE 'unknown'
-END
-`
+END, ` + invalidToolkitNamesSQL
 
 // currentApplicationTurnRefusal is the error for a resolve that found no row.
 // A diagnosis that itself fails (or finds nothing) falls back to the generic
@@ -187,15 +205,16 @@ func currentApplicationTurnRefusal(
 	catalogueProjectID int32,
 	questionID pgtype.UUID,
 ) error {
-	return runDiagnosisSavepoint(ctx, tx, func() (string, error) {
+	return runDiagnosisSavepoint(ctx, tx, func() (string, []string, error) {
 		var code string
+		var toolkits []string
 		err := tx.QueryRow(
 			ctx, diagnoseCurrentApplicationTurnSQL,
 			conversationUUID, actorUserID, targetParticipantID,
 			int64(projectID), int64(catalogueProjectID), questionID,
 			authorableInternalToolNames(),
-		).Scan(&code)
-		return code, err
+		).Scan(&code, &toolkits)
+		return code, toolkits, err
 	})
 }
 
@@ -330,8 +349,7 @@ SELECT CASE
           )
     ) THEN 'context_message'
     ELSE 'unknown'
-END
-`
+END, ` + invalidToolkitNamesSQL
 
 const diagnoseCurrentRegenerationSQL = `
 WITH response AS (
@@ -413,14 +431,15 @@ func diagnoseAdhocNoRow(
 	projectID int32,
 	questionID pgtype.UUID,
 ) error {
-	return runDiagnosisSavepoint(ctx, tx, func() (string, error) {
+	return runDiagnosisSavepoint(ctx, tx, func() (string, []string, error) {
 		var code string
+		var toolkits []string
 		err := tx.QueryRow(
 			ctx, diagnoseCurrentAdhocTurnSQL,
 			conversationUUID, actorUserID, targetParticipantID,
 			projectID, questionID, authorableInternalToolNames(),
-		).Scan(&code)
-		return code, err
+		).Scan(&code, &toolkits)
+		return code, toolkits, err
 	})
 }
 
@@ -431,27 +450,27 @@ func diagnoseRegenerationNoRow(
 	actorUserID int64,
 	projectID int32,
 ) error {
-	return runDiagnosisSavepoint(ctx, tx, func() (string, error) {
+	return runDiagnosisSavepoint(ctx, tx, func() (string, []string, error) {
 		var code string
 		err := tx.QueryRow(
 			ctx, diagnoseCurrentRegenerationSQL,
 			responseMessageID, actorUserID, projectID,
 		).Scan(&code)
-		return code, err
+		return code, nil, err
 	})
 }
 
 func runDiagnosisSavepoint(
 	ctx context.Context,
 	tx sqlExecutor,
-	query func() (string, error),
+	query func() (string, []string, error),
 ) error {
 	const savepoint = "agent_start_diagnose"
 	if _, err := tx.Exec(ctx, "SAVEPOINT "+savepoint); err != nil {
 		slog.WarnContext(ctx, "agent start: refusal diagnosis failed", "err", err)
 		return agentexecutionapp.UnsupportedStartRefused(agentexecutionapp.RefusalNoTurnRow)
 	}
-	code, err := query()
+	code, toolkits, err := query()
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		if _, rollbackErr := tx.Exec(ctx, "ROLLBACK TO SAVEPOINT "+savepoint); rollbackErr != nil {
 			slog.WarnContext(ctx, "agent start: diagnosis savepoint rollback failed", "err", rollbackErr)
@@ -464,6 +483,9 @@ func runDiagnosisSavepoint(
 		return agentexecutionapp.UnsupportedStartRefused(agentexecutionapp.RefusalNoTurnRow)
 	}
 	refusal := agentexecutionapp.StartRefusal(code)
+	if refusal == agentexecutionapp.RefusalToolkitInvalid {
+		return agentexecutionapp.UnsupportedStartRefusedForToolkits(toolkits)
+	}
 	if agentexecutionapp.StartRefusalSentence(refusal) != "" {
 		return agentexecutionapp.UnsupportedStartRefused(refusal)
 	}
