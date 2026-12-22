@@ -1,0 +1,46 @@
+---
+title: "Code sandboxes on Kubernetes"
+description: "Run Code node and run_code programs in gVisor or Kata Pods on any Kubernetes cluster, GKE Autopilot included: the sandboxKubernetes.code values, image pulls, node placement, database TLS modes and certificate renewal."
+---
+
+Code nodes and the `run_code` tool run user programs in short-lived Pods that the sandbox supervisor creates in the execution namespace. The `sandboxKubernetes.code` values describe those profiles for the supervisor, in the same way as `workspaceRuns` and `browserSessions` do for their own profiles. It is off by default.
+
+This page assumes the platform is installed ([Deploy from scratch](/deployment/from-scratch)) and that the sandbox runtime, the execution namespace, the supervisor and its material Secret exist, as in [Cloud executor on Kubernetes](/deployment/cloud-executor-kubernetes).
+
+## Before you turn it on
+
+1. **Clear `sandboxKubernetes.supervisor.profiles`** (`profiles: []`). Profiles written by hand and the profiles rendered from `code` share one supervisor, its file names, ports and owners. The chart fails the render on any collision, and the supervisor accepts one to eight profiles in all.
+2. **Create the pull Secrets** you name in `code.imagePullSecrets` in both sandbox namespaces, `sandboxKubernetes.executionNamespace` and `sandboxKubernetes.preparation.namespace`. The chart does not create them. A missing Secret leaves the Pod in `ImagePullBackOff` until `startupTimeoutSeconds` ends.
+3. Pin every image by `@sha256:` digest. The chart refuses a tag.
+
+## Values
+
+| Value | Meaning |
+|---|---|
+| `code.imagePullPolicy` | `IfNotPresent` (default in the chart; works on Autopilot and autoscaling pools) or `Never` (needs the images pre-cached with `sandboxImageWarmup`). |
+| `code.startupTimeoutSeconds` | How long a cold Pod may take to schedule and pull its image: 15 to 600, default 180. It is separate from each job's `timeoutSeconds` and is added to the Pod's deadline. |
+| `code.nodeSelector` | Empty on Autopilot, which picks gVisor nodes through the RuntimeClass. With a selector, the worker keeps refusing an empty one. |
+| `code.tolerations` | Up to 16 entries with `key`, `operator` (`Equal` or `Exists`), `value`, `effect`. All fields are strings: quote `"true"`. The chart rejects other types and unknown fields. |
+| `code.databaseSslMode` | `verify-full` or `verify-ca`, see below. |
+| `code.certManager` | Let cert-manager issue the per-profile server and content client certificates. |
+
+The profiles the chart renders state their pull policy, startup timeout and node placement themselves. A profile you wrote yourself, outside this block, keeps its earlier behaviour: `Never` without `image_pull_policy`, the original fixed waits without `startup_timeout_seconds`, and a refusal of an empty `node_selector` unless it sets `allow_empty_node_selector: true`. The output harvester of skill scripts uses its original requests and limits unless the profile sets `expanded_harvester_resources: true`; chart-rendered profiles set it.
+
+## Receipt database TLS: verify-full and verify-ca
+
+The supervisor records run receipts in the platform database over TLS and always needs `databaseCa`.
+
+- `verify-full` (default) checks the certificate chain and that the certificate names the host the supervisor connects to.
+- `verify-ca` checks only the chain. It gives up the host name check, so any certificate the CA issued for another host is accepted too. Use it only when the database is reached through an address its certificate does not name, such as an IP address, a proxy or a managed-database endpoint, and `databaseCa` is a CA that signs for that database alone. Otherwise keep `verify-full`.
+
+No weaker mode exists: `require`, `prefer` and `disable` are refused.
+
+## Certificate renewal
+
+With `code.certManager.enabled: true` cert-manager renews the certificates before they expire (`renewBefore`, 360h by default, on a 2160h life). The supervisor copies its certificates once, when it starts, and does not reload them. A supervisor that is never restarted serves an expired certificate after the life ends. Restart it inside the `renewBefore` window:
+
+```bash
+kubectl -n <namespace> rollout restart deployment/elitea-sandbox-supervisor
+```
+
+Any upgrade that changes the supervisor Pod restarts it as well. The signal report certificate (`sandboxKubernetes.supervisor.signalReport`) behaves the same way.

@@ -14,19 +14,21 @@ use serde_json::{Value, json};
 use std::collections::BTreeMap;
 
 const FINALIZER: &str = "sandbox.elitea.ai/receipt";
-pub const DEFAULT_STARTUP_TIMEOUT_SECONDS: u32 = 180;
 pub const MIN_STARTUP_TIMEOUT_SECONDS: u32 = 15;
 pub const MAX_STARTUP_TIMEOUT_SECONDS: u32 = 600;
 const MAX_TOLERATIONS: usize = 16;
 const MAX_IMAGE_PULL_SECRETS: usize = 8;
 
 /// Allowed pull policies for immutable `@sha256:`-pinned sandbox Pods.
+///
+/// A profile that does not name a policy keeps `Never` (the behavior before
+/// this knob existed); profiles for autoscaling clusters opt in explicitly.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize, Serialize)]
 pub enum ImagePullPolicy {
     /// Pull only when absent on the node (works on Autopilot, Karpenter, and warm pools).
-    #[default]
     IfNotPresent,
     /// Require the image to be pre-cached on the node (`sandboxImageWarmup`).
+    #[default]
     Never,
 }
 
@@ -144,7 +146,15 @@ pub struct PodPolicy {
     pub tolerations: Vec<PodToleration>,
     pub image_pull_policy: ImagePullPolicy,
     pub image_pull_secrets: Vec<String>,
-    pub startup_timeout_seconds: u32,
+    /// `None` keeps the fixed waits and Pod deadlines of profiles written
+    /// before this knob existed; `Some` is an explicit operator choice.
+    pub startup_timeout_seconds: Option<u32>,
+    /// Admit an empty `node_selector` (GKE Autopilot picks nodes through the
+    /// runtime class). Without this opt-in an empty selector is rejected.
+    pub allow_empty_node_selector: bool,
+    /// Use the larger output-harvester requests and limits. Profiles written
+    /// before this knob existed keep the original, smaller ones.
+    pub expanded_harvester_resources: bool,
     pub memory_bytes: u64,
     pub workspace_bytes: u64,
     pub cpu_millis: u32,
@@ -200,6 +210,18 @@ fn dns_label(value: &str) -> bool {
 }
 
 impl PodPolicy {
+    /// Wait for a cold Pod: the explicit value, else the caller's legacy wait.
+    pub(super) fn startup_timeout(&self, legacy: std::time::Duration) -> std::time::Duration {
+        self.startup_timeout_seconds.map_or(legacy, |seconds| {
+            std::time::Duration::from_secs(u64::from(seconds))
+        })
+    }
+
+    /// Seconds added to the Pod deadline for scheduling and image pull.
+    fn startup_allowance(&self) -> u64 {
+        self.startup_timeout_seconds.map_or(0, u64::from)
+    }
+
     fn insert_scheduling(&self, spec: &mut serde_json::Map<String, Value>) {
         if !self.node_selector.is_empty() {
             spec.insert("nodeSelector".into(), json!(self.node_selector));
@@ -247,6 +269,7 @@ impl PodPolicy {
         if !pinned
             || !dns_label(&self.namespace)
             || !dns_label(&self.runtime_class)
+            || (self.node_selector.is_empty() && !self.allow_empty_node_selector)
             || self.node_selector.len() > 16
             || self
                 .node_selector
@@ -256,8 +279,9 @@ impl PodPolicy {
             || self.tolerations.iter().any(|t| !t.validate())
             || self.image_pull_secrets.len() > MAX_IMAGE_PULL_SECRETS
             || self.image_pull_secrets.iter().any(|s| !dns_label(s))
-            || !(MIN_STARTUP_TIMEOUT_SECONDS..=MAX_STARTUP_TIMEOUT_SECONDS)
-                .contains(&self.startup_timeout_seconds)
+            || self.startup_timeout_seconds.is_some_and(|seconds| {
+                !(MIN_STARTUP_TIMEOUT_SECONDS..=MAX_STARTUP_TIMEOUT_SECONDS).contains(&seconds)
+            })
             || self.memory_bytes < 64 * 1024 * 1024
             || self.memory_bytes > 64 * 1024 * 1024 * 1024
             || !(256 * 1024 * 1024..=4 * 1024 * 1024 * 1024).contains(&self.workspace_bytes)
@@ -271,7 +295,7 @@ impl PodPolicy {
         }
         let resources = json!({"cpu": format!("{}m", self.cpu_millis), "memory": self.memory_bytes.to_string()});
         let active_deadline = u64::from(self.timeout_seconds)
-            .saturating_add(u64::from(self.startup_timeout_seconds))
+            .saturating_add(self.startup_allowance())
             .saturating_add(60);
         let mut spec = serde_json::Map::new();
         spec.insert("restartPolicy".into(), json!("Never"));
@@ -346,7 +370,7 @@ impl PodPolicy {
             Value::String(spec.manifest_sha256.clone());
         base["spec"]["activeDeadlineSeconds"] = Value::from(
             u64::from(spec.timeout_seconds)
-                .saturating_add(u64::from(self.startup_timeout_seconds))
+                .saturating_add(self.startup_allowance())
                 .saturating_add(15),
         );
         base["spec"]["securityContext"] = json!({
@@ -372,7 +396,11 @@ impl PodPolicy {
             &hydrator_mounts
         )]);
         if let Some(containers) = base["spec"]["containers"].as_array_mut() {
-            containers.push(skill_harvester_container(&self.image, pull_policy));
+            containers.push(skill_harvester_container(
+                &self.image,
+                pull_policy,
+                self.expanded_harvester_resources,
+            ));
         }
         base["spec"]["volumes"] = Value::Array(volumes);
         Ok(base)
@@ -522,7 +550,22 @@ fn skill_hydrator_container(
     })
 }
 
-fn skill_harvester_container(image: &str, image_pull_policy: &str) -> Value {
+fn skill_harvester_container(
+    image: &str,
+    image_pull_policy: &str,
+    expanded_resources: bool,
+) -> Value {
+    let resources = if expanded_resources {
+        json!({
+            "requests": {"cpu": "50m", "memory": "64Mi"},
+            "limits": {"cpu": "250m", "memory": "128Mi"},
+        })
+    } else {
+        json!({
+            "requests": {"cpu": "10m", "memory": "16Mi"},
+            "limits": {"cpu": "50m", "memory": "64Mi"},
+        })
+    };
     json!({
         "name": "output-harvester",
         "image": image,
@@ -535,10 +578,7 @@ fn skill_harvester_container(image: &str, image_pull_policy: &str) -> Value {
             "readOnlyRootFilesystem": true,
             "capabilities": {"drop": ["ALL"]},
         },
-        "resources": {
-            "requests": {"cpu": "50m", "memory": "64Mi"},
-            "limits": {"cpu": "250m", "memory": "128Mi"},
-        },
+        "resources": resources,
         "volumeMounts": [
             {"name": "out", "mountPath": "/workspace/out", "readOnly": true},
         ],
@@ -557,7 +597,9 @@ mod tests {
             tolerations: Vec::new(),
             image_pull_policy: ImagePullPolicy::default(),
             image_pull_secrets: Vec::new(),
-            startup_timeout_seconds: DEFAULT_STARTUP_TIMEOUT_SECONDS,
+            startup_timeout_seconds: None,
+            allow_empty_node_selector: false,
+            expanded_harvester_resources: false,
             memory_bytes: 512 * 1024 * 1024,
             workspace_bytes: 256 * 1024 * 1024,
             cpu_millis: 1000,
@@ -565,7 +607,7 @@ mod tests {
         }
     }
     #[test]
-    fn pod_has_no_retry_controller_or_credential_mount_and_defaults_to_if_not_present() {
+    fn pod_has_no_retry_controller_or_credential_mount_and_keeps_the_pre_existing_profile_policy() {
         let pod = policy()
             .workload(&PodIdentity::new(&[1; 32], &[2; 32]))
             .unwrap();
@@ -573,11 +615,11 @@ mod tests {
         assert_eq!(pod["spec"]["restartPolicy"], "Never");
         assert_eq!(pod["spec"]["automountServiceAccountToken"], false);
         assert_eq!(pod["spec"]["serviceAccountName"], "elitea-code");
-        assert_eq!(
-            pod["spec"]["containers"][0]["imagePullPolicy"],
-            "IfNotPresent"
-        );
-        assert_eq!(pod["spec"]["activeDeadlineSeconds"], 120 + 180 + 60);
+        // Values a profile without the newer keys produced before the
+        // configurable pull policy and startup timeout existed.
+        assert_eq!(pod["spec"]["containers"][0]["imagePullPolicy"], "Never");
+        assert_eq!(pod["spec"]["activeDeadlineSeconds"], 120 + 60);
+        assert_eq!(pod["spec"]["nodeSelector"], json!({"sandbox": "true"}));
         assert_eq!(
             pod["spec"]["containers"][0]["resources"]["limits"]["cpu"],
             "1000m"
@@ -587,14 +629,25 @@ mod tests {
         assert!(pod["spec"]["tolerations"].is_null());
         assert!(pod["spec"]["imagePullSecrets"].is_null());
 
-        let mut warm = policy();
-        warm.image_pull_policy = ImagePullPolicy::Never;
-        let warm_pod = warm
+        let mut cold = policy();
+        cold.image_pull_policy = ImagePullPolicy::IfNotPresent;
+        let cold_pod = cold
             .workload(&PodIdentity::new(&[1; 32], &[2; 32]))
             .unwrap();
         assert_eq!(
-            warm_pod["spec"]["containers"][0]["imagePullPolicy"],
-            "Never"
+            cold_pod["spec"]["containers"][0]["imagePullPolicy"],
+            "IfNotPresent"
+        );
+        assert_eq!(
+            serde_json::from_str::<ImagePullPolicy>("\"Never\"").unwrap(),
+            ImagePullPolicy::default()
+        );
+        let mut empty = policy();
+        empty.node_selector.clear();
+        assert!(
+            empty
+                .workload(&PodIdentity::new(&[1; 32], &[2; 32]))
+                .is_err()
         );
     }
     #[test]
@@ -609,7 +662,9 @@ mod tests {
             effect: Some(TolerationEffect::NoSchedule),
         });
         p.image_pull_secrets.push("registry-creds".into());
-        p.startup_timeout_seconds = 240;
+        p.startup_timeout_seconds = Some(240);
+        assert!(p.workload(&id).is_err());
+        p.allow_empty_node_selector = true;
         let pod = p.workload(&id).unwrap();
         assert!(pod["spec"].get("nodeSelector").is_none());
         assert_eq!(
@@ -652,10 +707,10 @@ mod tests {
         p.image_pull_secrets.push("BAD_SECRET".into());
         assert!(p.workload(&id).is_err());
         let mut p = policy();
-        p.startup_timeout_seconds = 14;
+        p.startup_timeout_seconds = Some(14);
         assert!(p.workload(&id).is_err());
         let mut p = policy();
-        p.startup_timeout_seconds = 601;
+        p.startup_timeout_seconds = Some(601);
         assert!(p.workload(&id).is_err());
         let mut p = policy();
         p.cpu_millis = 0;
@@ -705,11 +760,22 @@ mod tests {
         assert_eq!(pod["spec"]["securityContext"]["runAsNonRoot"], true);
         assert_eq!(pod["spec"]["securityContext"]["runAsUser"], 65534);
         assert_eq!(pod["spec"]["securityContext"]["runAsGroup"], 65534);
-        assert_eq!(pod["spec"]["activeDeadlineSeconds"], 30 + 180 + 15);
+        // Unchanged for a profile without the newer keys.
+        assert_eq!(pod["spec"]["activeDeadlineSeconds"], 30 + 15);
+        assert_eq!(pod["spec"]["initContainers"][0]["imagePullPolicy"], "Never");
+        assert_eq!(pod["spec"]["containers"][1]["imagePullPolicy"], "Never");
         assert_eq!(
-            pod["spec"]["initContainers"][0]["imagePullPolicy"],
-            "IfNotPresent"
+            pod["spec"]["containers"][1]["resources"],
+            json!({"requests":{"cpu":"10m","memory":"16Mi"},"limits":{"cpu":"50m","memory":"64Mi"}})
         );
+        // Explicit configuration opts in to the newer values.
+        p.image_pull_policy = ImagePullPolicy::IfNotPresent;
+        p.startup_timeout_seconds = Some(180);
+        p.expanded_harvester_resources = true;
+        let pod = p
+            .skill_script_workload(&PodIdentity::new(&[1; 32], &[2; 32]), &spec)
+            .unwrap();
+        assert_eq!(pod["spec"]["activeDeadlineSeconds"], 30 + 180 + 15);
         assert_eq!(
             pod["spec"]["containers"][1]["imagePullPolicy"],
             "IfNotPresent"

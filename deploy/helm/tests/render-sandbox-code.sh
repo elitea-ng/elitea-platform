@@ -144,6 +144,9 @@ for name in expected_files:
     assert profile['backend']['image_pull_policy'] == 'IfNotPresent'
     assert profile['backend']['startup_timeout_seconds'] == 180
     assert 'node_selector' not in profile['backend']
+    # Autopilot opts in to an empty selector and the larger harvester limits.
+    assert profile['backend']['allow_empty_node_selector'] is True
+    assert profile['backend']['expanded_harvester_resources'] is True
     assert profile['ca_path'] == '/run/elitea-sandbox/code-runtime-ca.pem'
     assert 'dependency_content' in profile
     assert profile['dependency_content']['ca_path'] == '/run/elitea-sandbox/code-runtime-ca.pem'
@@ -264,6 +267,9 @@ assert deno['backend']['image_pull_secrets'] == ['acr-pull']
 assert deno['backend']['node_selector'] == {'elitea.ai/sandbox': 'true'}
 assert deno['backend']['tolerations'] == [{'key': 'elitea.ai/sandbox', 'operator': 'Equal', 'value': 'true', 'effect': 'NoSchedule'}]
 assert deno['backend']['startup_timeout_seconds'] == 90
+# A pool with a selector keeps the strict worker check (no opt-in emitted).
+assert 'allow_empty_node_selector' not in deno['backend']
+assert deno['backend']['expanded_harvester_resources'] is True
 assert not any(d['kind'] == 'Certificate' and d['metadata']['name'].startswith('elitea-sandbox-code-') for d in docs)
 prep_np = next(d for d in docs if d['kind'] == 'NetworkPolicy' and d['metadata']['name'] == 'elitea-python-preparation-network')
 assert prep_np['spec']['egress'][1]['to'] == [{'ipBlock': {'cidr': '10.42.0.10/32'}}]
@@ -288,6 +294,10 @@ for bad in \
   '--set sandboxKubernetes.code.deno.image=registry.example/code:latest' \
   '--set sandboxKubernetes.code.imagePullPolicy=Always' \
   '--set sandboxKubernetes.code.databaseSslMode=require' \
+  '--set-json sandboxKubernetes.code.tolerations=[{"key":"k","operator":"Equal","value":true}]' \
+  '--set-json sandboxKubernetes.code.tolerations=[{"key":"k","operator":"Maybe"}]' \
+  '--set-json sandboxKubernetes.code.tolerations=[{"key":"k","effect":"Sometimes","value":"v"}]' \
+  '--set-json sandboxKubernetes.code.tolerations=[{"key":"k","value":"v","extra":"x"}]' \
   '--set sandboxKubernetes.preparation.enabled=false' \
   '--set sandboxKubernetes.code.denoNative.enabled=false' \
   '--set-json sandboxKubernetes.supervisor.profiles=[{"file":"deno.json","port":9446}]'; do
