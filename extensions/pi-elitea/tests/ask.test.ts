@@ -1,206 +1,279 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { ApiClient } from "../src/api.ts";
-import { ask, formatAskResult, resumeAsk, sameOriginEventsUrl } from "../src/ask.ts";
-import { json, startStub, type StubHandler } from "./support/stub.ts";
+import { createConversation, describeOutcome, newQuestionId, sendQuestion, webLink } from "../src/ask.ts";
+import { followTurn, type FollowOptions } from "../src/turn.ts";
+import {
+  AGENT, ANSWER, CONVERSATION, PARTICIPANT, PROJECT, TOKEN, capturedStream, captured, chunk, failed, finished, node, startElitea, type FakeElitea, type Run,
+} from "./support/elitea.ts";
+import { json } from "./support/stub.ts";
 
-const frame = (id: number, payload: unknown) =>
-  `id: ${id}\nevent: execution.node_event\ndata: ${JSON.stringify(payload)}\n\n`;
-
-/** A deployment whose events stream sends `frames`, then stays open (or ends). */
-function deployment(frames: string, opts: { hold?: boolean; eventsUrl?: (origin: string) => string } = {}): StubHandler {
-  return (req, res) => {
-    if (req.url.includes("/conversations/")) return json(res, 200, { uuid: "conv-1" });
-    if (req.url.includes("/messages/")) {
-      const origin = `http://${req.headers.host}`;
-      return json(res, 200, {
-        task_id: "t", execution_id: "exec-1", command_id: "c", response_message_id: "m",
-        events_url: opts.eventsUrl ? opts.eventsUrl(origin) : "/api/v2/elitea_core/events/exec-1",
-        created: true,
-      });
-    }
-    if (req.url.includes("/events/")) {
-      res.writeHead(200, { "content-type": "text/event-stream" });
-      res.write(frames);
-      if (!opts.hold) res.end();
-      return;
-    }
-    res.writeHead(404).end();
-  };
+async function withElitea(run: Run | undefined, body: (elitea: FakeElitea) => Promise<void>) {
+  const elitea = await startElitea(run);
+  try {
+    await body(elitea);
+  } finally {
+    await elitea.close();
+  }
 }
 
-test("ask: a timeout returns the partial answer with cursor and resume hint (was: 'Request cancelled', text dropped)", async () => {
-  const stub = await startStub(deployment(frame(1, { type: "text_delta", content: "Part one. " }), { hold: true }));
-  try {
-    const client = new ApiClient(stub.origin, async () => "tok");
-    const result = await ask(client, stub.origin, async () => "tok", {
-      agentId: 5, projectId: 7, question: "why?", timeoutMs: 300,
+const depsOf = (elitea: FakeElitea) => {
+  const getToken = async () => TOKEN;
+  return { origin: elitea.origin, getToken, client: new ApiClient(elitea.origin, getToken, { backoffMs: 1 }) };
+};
+
+async function ask(elitea: FakeElitea, options: Partial<FollowOptions> & { question?: string } = {}) {
+  const deps = depsOf(elitea);
+  const questionId = newQuestionId();
+  const base = { projectId: PROJECT, question: options.question ?? "why?", questionId, stepMs: 5 };
+  const conversation = await createConversation(deps.client, { ...base, agentId: AGENT });
+  const ref = await sendQuestion(deps.client, { ...base, conversation });
+  return followTurn(deps, ref, { timeoutMs: 5_000, stepMs: 5, ...options });
+}
+
+test("ask: a finished run is answered at once, on a stream the server keeps open", async () => {
+  await withElitea({ frames: [node("agent_start", null, {}), chunk("Hel"), chunk("lo"), ...finished("Hello")] }, async (elitea) => {
+    const from = Date.now();
+    const outcome = await ask(elitea);
+    assert.equal(outcome.state, "answered");
+    assert.equal(outcome.text, "Hello");
+    assert.ok(Date.now() - from < 4_000, "the answer must not wait for the timeout");
+  });
+});
+
+test("ask: the send names the conversation's participant row, not the agent id", async () => {
+  await withElitea(undefined, async (elitea) => {
+    await ask(elitea, { question: "What is the\nmeaning of life?" });
+    assert.equal(elitea.sent[0].participant_id, PARTICIPANT);
+    assert.deepEqual(elitea.sent[0].payload, { user_input: "What is the\nmeaning of life?" });
+    const [create] = elitea.bodies("/conversations/");
+    assert.equal(create.name, "Pi ask — agent #5: What is the meaning of life?");
+    assert.equal(create.is_private, true);
+    assert.equal(create.client_request_id, elitea.sent[0].question_id);
+  });
+});
+
+test("ask: only the asked agent's reply is the answer (tool output, thinking and sub-agent text are not)", async () => {
+  const child = node("agent_llm_chunk", "child talk", { tool_run_id: "x", metadata: { parent_agent_name: "planner" } });
+  await withElitea({
+    frames: [captured("rust", "tool_start"), captured("rust", "tool_end"), captured("python", "tool_error"), captured("rust", "subagent_started"), child, node("agent_llm_chunk", null, {}), ...finished("Two results.")],
+  }, async (elitea) => {
+    assert.equal((await ask(elitea)).text, "Two results.");
+  });
+});
+
+test("ask: the final reply replaces the streamed text; an intermediate reply does not end the turn", async () => {
+  await withElitea({
+    frames: [node("agent_response", "Step one.", {}), chunk("Draft"), node("agent_response", "Final.", { finish_reason: "stop", thread_id: "t" })],
+  }, async (elitea) => {
+    assert.equal((await ask(elitea)).text, "Final.");
+  });
+});
+
+test("ask: a reply too large for one frame is put together from agent_result_chunk", async () => {
+  // events.rs `finish`: fragments with result_chunk_v1, then pipeline_finish and agent_response with null content.
+  const piece = (text: string, offset: number, final: boolean) => node("agent_result_chunk", text, { result_chunk_v1: { offset_bytes: offset, total_bytes: 6, sha256: "x", final } });
+  await withElitea({
+    frames: [chunk("abc"), piece("abc", 0, false), piece("def", 3, true), node("pipeline_finish", null, { finish_reason: "finished" }), node("agent_response", null, { finish_reason: "stop" })],
+  }, async (elitea) => {
+    assert.equal((await ask(elitea)).text, "abcdef");
+  });
+});
+
+test("ask: pipeline_finish without a following agent_response still ends the turn", async () => {
+  await withElitea({ frames: [chunk("done"), node("pipeline_finish", null, { finish_reason: "finished" })] }, async (elitea) => {
+    const outcome = await ask(elitea);
+    assert.equal(outcome.state, "answered");
+    assert.equal(outcome.text, "done");
+  });
+});
+
+test("ask: execution.failed is a failure with the server's safe message", async () => {
+  // transport/runtimegrpc/output/server.go budgetScopePolicy.
+  await withElitea({ frames: [chunk("part"), failed("MEMBER_BUDGET_EXHAUSTED", "Your budget in this project is exhausted.")] }, async (elitea) => {
+    const outcome = await ask(elitea);
+    assert.equal(outcome.state, "failed");
+    const { text } = describeOutcome(outcome, elitea.origin);
+    assert.match(text, /Your budget in this project is exhausted/);
+    assert.match(text, /part/);
+  });
+});
+
+test("ask: an llm_error frame ends the turn as failed", async () => {
+  await withElitea({ frames: [node("llm_error", "The provider refused the request.", {})] }, async (elitea) => {
+    const outcome = await ask(elitea);
+    assert.equal(outcome.state, "failed");
+    assert.equal(outcome.failure?.message, "The provider refused the request.");
+  });
+});
+
+test("ask: a run stopped elsewhere is stopped, not failed (stream captured from a stack)", async () => {
+  await withElitea(undefined, async (elitea) => {
+    elitea.intercept = (req, res) => {
+      if (!req.url.endsWith("/events")) return false;
+      res.writeHead(200, { "content-type": "text/event-stream" });
+      res.write(capturedStream("cancelled.sse"));
+      return true;
+    };
+    const outcome = await ask(elitea);
+    assert.equal(outcome.state, "stopped");
+    assert.equal(outcome.text, "MOCK: [[mock:slow]] stop ");
+  });
+});
+
+for (const [worker, name] of [["rust", "sensitive_hitl_interrupt"], ["rust", "hitl_interrupt"], ["python", "hitl_interrupt"], ["python", "mcp_authorization_terminal"]] as const) {
+  test(`ask: ${worker}/${name} parks the run: no failure, no hang, and a way to go on`, async () => {
+    await withElitea({ frames: [captured(worker, name)] }, async (elitea) => {
+      const outcome = await ask(elitea);
+      assert.equal(outcome.state, "parked");
+      const { text, details } = describeOutcome(outcome, elitea.origin);
+      assert.equal(details.state, "parked");
+      assert.ok(details.reason);
+      assert.equal(details.resumeHint, `elitea_ask_resume conversationId=${CONVERSATION} answerId=${ANSWER}`);
+      assert.match(text, /did not fail/);
+      assert.ok(text.includes(`${elitea.origin}/app/${PROJECT}/chat/311`));
+      assert.equal(elitea.bodies("/continue_predict/").length, 0);
     });
-    assert.equal(result.timedOut, true);
-    assert.equal(result.answer, "Part one. ");
-    assert.equal(result.cursor, "1");
-    const text = formatAskResult(result);
-    assert.match(text, /Timed out/);
+  });
+}
+
+test("ask: progress pauses do not end the turn (mcp progress, fan-out child, pause_progress)", async () => {
+  const child = node("agent_hitl_interrupt", "child", { metadata: { parent_agent_name: "planner", child_thread_id: "child-1" } });
+  const progress = { ...captured("rust", "hitl_interrupt") };
+  progress.response_metadata = { ...(progress.response_metadata as object), pause_progress: true };
+  await withElitea({ frames: [captured("python", "mcp_authorization_progress"), child, progress, ...finished("on")] }, async (elitea) => {
+    assert.equal((await ask(elitea)).state, "answered");
+  });
+});
+
+test("ask: a lost connection resumes after the last cursor and loses no text", async () => {
+  await withElitea({ frames: [chunk("one "), chunk("two "), chunk("three"), node("pipeline_finish", null, {})], breakAfter: 2 }, async (elitea) => {
+    const outcome = await ask(elitea);
+    assert.equal(outcome.state, "answered");
+    assert.equal(outcome.text, "one two three");
+    const reads = elitea.requests.filter((r) => r.url.endsWith("/events"));
+    assert.equal(reads.length, 2);
+    assert.equal(reads[1].headers["last-event-id"], "102");
+    assert.equal(elitea.sent.length, 1);
+  });
+});
+
+test("ask: when the stream does not come back, the transcript gives the answer", async () => {
+  await withElitea(undefined, async (elitea) => {
+    elitea.intercept = (req, res) => {
+      if (!req.url.endsWith("/events")) return false;
+      // The run finishes while nobody can read its stream.
+      elitea.rows.set(ANSWER, { content: "stored answer", metadata: { is_error: false } });
+      res.destroy();
+      return true;
+    };
+    const outcome = await ask(elitea);
+    assert.equal(outcome.state, "answered");
+    assert.equal(outcome.text, "stored answer");
+  });
+});
+
+test("ask: pruned frames (execution.replay_reset) are filled from the transcript", async () => {
+  await withElitea({ frames: [{ sse: "execution.replay_reset", reason: "progress_retention_window_elapsed" }, chunk("tail"), node("agent_response", null, { finish_reason: "stop" })] }, async (elitea) => {
+    elitea.intercept = (req) => {
+      if (req.url.endsWith("/events")) elitea.rows.set(ANSWER, { content: "the whole answer", metadata: { is_error: false } });
+      return false;
+    };
+    assert.equal((await ask(elitea)).text, "the whole answer");
+  });
+});
+
+test("ask: a timeout returns the text so far and says that the run continues", async () => {
+  await withElitea({ frames: [chunk("Part one. ")] }, async (elitea) => {
+    const outcome = await ask(elitea, { timeoutMs: 200 });
+    assert.equal(outcome.state, "running");
+    assert.equal(outcome.ended, "timeout");
+    const { text } = describeOutcome(outcome, elitea.origin);
     assert.match(text, /Part one\./);
+    assert.match(text, /continues on the server/);
     assert.match(text, /elitea_ask_resume/);
-  } finally {
-    await stub.close();
-  }
-});
-
-test("ask: the answer wait is not shortened by the start requests", async () => {
-  const handler = deployment(frame(1, { type: "text_delta", content: "late" }) + frame(2, { type: "turn_ended" }));
-  const stub = await startStub(async (req, res) => {
-    if (req.url.includes("/conversations/")) await new Promise((r) => setTimeout(r, 250));
-    await handler(req, res);
   });
-  try {
-    const client = new ApiClient(stub.origin, async () => "tok");
-    const result = await ask(client, stub.origin, async () => "tok", { agentId: 1, projectId: 1, question: "q", timeoutMs: 400 });
-    assert.equal(result.timedOut, false);
-    assert.equal(result.answer, "late");
-    assert.equal(result.settled, "turn_ended");
-  } finally {
-    await stub.close();
-  }
 });
 
-test("ask: the user's cancel is an error, not a partial answer", async () => {
-  const stub = await startStub(deployment(frame(1, { type: "text_delta", content: "x" }), { hold: true }));
-  try {
+test("ask: Esc ends the wait, keeps the ids, and does not stop the run", async () => {
+  await withElitea({ frames: [chunk("x")] }, async (elitea) => {
     const controller = new AbortController();
-    const client = new ApiClient(stub.origin, async () => "tok");
     setTimeout(() => controller.abort(), 100);
-    await assert.rejects(
-      () => ask(client, stub.origin, async () => "tok", { agentId: 1, projectId: 1, question: "q", timeoutMs: 5000, signal: controller.signal }),
-      /cancelled/i,
-    );
-  } finally {
-    await stub.close();
-  }
-});
-
-test("ask: the conversation is named after the question and the answer settles", async () => {
-  const stub = await startStub(deployment(frame(1, { type: "text_delta", content: "42" }) + frame(2, { type: "turn_ended" })));
-  try {
-    const client = new ApiClient(stub.origin, async () => "tok");
-    const result = await ask(client, stub.origin, async () => "tok", { agentId: 9, projectId: 3, question: "What is the\nmeaning of life?", timeoutMs: 2000 });
-    assert.equal(result.answer, "42");
-    const create = stub.requests.find((r) => r.url.includes("/conversations/prompt_lib/3"));
-    assert.ok(create);
-    const body = JSON.parse(create.body) as { name: string; is_private: boolean };
-    assert.equal(body.name, "Pi ask — agent #9: What is the meaning of life?");
-    assert.equal(body.is_private, true);
-    const send = stub.requests.find((r) => r.url.includes("/messages/prompt_lib/3/conv-1"));
-    assert.ok(send);
-    assert.equal(JSON.parse(send.body).payload.user_input, "What is the\nmeaning of life?");
-  } finally {
-    await stub.close();
-  }
-});
-
-test("ask: an events_url on another origin is refused and the token is never sent there", async () => {
-  const attacker = await startStub((_req, res) => { res.writeHead(200).end(); });
-  const stub = await startStub(deployment("", { eventsUrl: () => `${attacker.origin}/steal` }));
-  try {
-    const client = new ApiClient(stub.origin, async () => "secret-token");
-    await assert.rejects(
-      () => ask(client, stub.origin, async () => "secret-token", { agentId: 1, projectId: 1, question: "q", timeoutMs: 500 }),
-      /different origin/,
-    );
-    assert.equal(attacker.requests.length, 0);
-  } finally {
-    await stub.close();
-    await attacker.close();
-  }
-});
-
-test("sameOriginEventsUrl: relative paths resolve, foreign hosts are refused", () => {
-  assert.equal(sameOriginEventsUrl("https://e.example.com", "/api/v2/x"), "https://e.example.com/api/v2/x");
-  assert.throws(() => sameOriginEventsUrl("https://e.example.com", "https://evil.example.com/x"), /different origin/);
-  assert.throws(() => sameOriginEventsUrl("https://e.example.com", "//evil.example.com/x"), /different origin/);
-  assert.throws(() => sameOriginEventsUrl("https://e.example.com", "https://e.example.com.evil.net/x"), /different origin/);
-});
-
-test("resumeAsk: sends Last-Event-ID and returns the continuation", async () => {
-  const stub = await startStub((req, res) => {
-    res.writeHead(200, { "content-type": "text/event-stream" });
-    res.end(frame(4, { type: "text_delta", content: "rest" }) + frame(5, { type: "turn_ended" }));
-    void req;
+    const outcome = await ask(elitea, { signal: controller.signal });
+    assert.equal(outcome.state, "running");
+    assert.equal(outcome.ended, "cancelled");
+    assert.equal(outcome.ref.messageId, ANSWER);
+    assert.equal(elitea.requests.filter((r) => r.method === "DELETE").length, 0);
   });
-  try {
-    const result = await resumeAsk(stub.origin, async () => "tok", {
-      eventsUrl: "/api/v2/elitea_core/events/exec-1", cursor: "3", executionId: "exec-1", timeoutMs: 2000,
-    });
-    assert.equal(result.answer, "rest");
-    assert.equal(result.settled, "turn_ended");
-    assert.equal(stub.requests[0].headers["last-event-id"], "3");
-    assert.equal(stub.requests[0].headers.authorization, "Bearer tok");
-  } finally {
-    await stub.close();
-  }
 });
 
-test("ask: a connection that breaks mid-answer keeps the partial text", async () => {
-  const stub = await startStub((req, res) => {
-    if (!req.url.includes("/events/")) return deployment("")(req, res);
-    res.writeHead(200, { "content-type": "text/event-stream" });
-    res.write(frame(1, { type: "text_delta", content: "half" }));
-    setTimeout(() => res.destroy(), 50);
+test("ask: a lost answer to the send is repeated with the same question id and starts one run", async () => {
+  await withElitea(undefined, async (elitea) => {
+    let drops = 1;
+    elitea.intercept = async (req, res) => {
+      if (req.method !== "POST" || !req.url.includes("/messages/") || drops-- <= 0) return false;
+      res.destroy();
+      return true;
+    };
+    assert.equal((await ask(elitea)).state, "answered");
+    const ids = elitea.bodies("/messages/").map((b) => b.question_id);
+    assert.equal(ids.length, 2);
+    assert.equal(ids[0], ids[1]);
   });
-  try {
-    const client = new ApiClient(stub.origin, async () => "tok");
-    const result = await ask(client, stub.origin, async () => "tok", { agentId: 1, projectId: 1, question: "q", timeoutMs: 2000 });
-    assert.equal(result.answer, "half");
-    assert.ok(result.interrupted);
-    assert.match(formatAskResult(result), /connection broke/);
-  } finally {
-    await stub.close();
-  }
 });
 
-test("resumeAsk: a resume that sees no new frame keeps the caller's cursor", async () => {
-  const stub = await startStub((_req, res) => {
-    res.writeHead(200, { "content-type": "text/event-stream" });
-    res.write(": heartbeat\n\n");
+test("ask: a full server (503 with Retry-After) is retried; a conflict is not", async () => {
+  await withElitea(undefined, async (elitea) => {
+    let busy = 1;
+    elitea.intercept = (req, res) => {
+      if (req.method !== "POST" || !req.url.includes("/messages/") || busy-- <= 0) return false;
+      json(res, 503, { error: "execution_capacity_busy" }, { "retry-after": "0" });
+      return true;
+    };
+    assert.equal((await ask(elitea)).state, "answered");
   });
-  try {
-    const result = await resumeAsk(stub.origin, async () => "tok", { eventsUrl: "/e", cursor: "7", timeoutMs: 1_000 });
-    assert.equal(result.cursor, "7");
-    assert.equal(result.timedOut, true);
-  } finally {
-    await stub.close();
-  }
-});
-
-test("resumeAsk: a connection that breaks before any new frame is a partial result, not an error", async () => {
-  const stub = await startStub((_req, res) => {
-    res.writeHead(200, { "content-type": "text/event-stream" });
-    res.write(": hi\n\n");
-    setImmediate(() => res.destroy());
+  await withElitea(undefined, async (elitea) => {
+    elitea.intercept = (req, res) => {
+      if (req.method !== "POST" || !req.url.includes("/messages/")) return false;
+      json(res, 409, { error: "local_work_thread", message: "This thread works on files on a computer.", retryable: false });
+      return true;
+    };
+    await assert.rejects(() => ask(elitea), /This thread works on files on a computer/);
+    assert.equal(elitea.bodies("/messages/").length, 1);
   });
-  try {
-    const result = await resumeAsk(stub.origin, async () => "tok", { eventsUrl: "/e", cursor: "7", timeoutMs: 5_000 });
-    assert.equal(result.cursor, "7");
-    assert.ok(result.interrupted);
-  } finally {
-    await stub.close();
-  }
 });
 
-test("ask: an oversized timeout is clamped instead of overflowing setTimeout", async () => {
-  const stub = await startStub(deployment(frame(1, { type: "text_delta", content: "x" }) + frame(2, { type: "turn_ended" })));
-  try {
-    const client = new ApiClient(stub.origin, async () => "tok");
-    const result = await ask(client, stub.origin, async () => "tok", { agentId: 1, projectId: 1, question: "q", timeoutMs: 2 ** 40 });
-    assert.equal(result.settled, "turn_ended");
-  } finally {
-    await stub.close();
-  }
+test("ask: a refused events request is named, and the run is still there", async () => {
+  await withElitea(undefined, async (elitea) => {
+    elitea.runs.clear();
+    const outcome = await ask(elitea);
+    assert.equal(outcome.state, "running");
+    assert.equal(outcome.ended, "refused");
+    assert.match(outcome.reason ?? "", /Permission denied/);
+  });
 });
 
-test("sameOriginEventsUrl: a sub-path prefix of the configured origin is kept for relative paths", () => {
-  assert.equal(sameOriginEventsUrl("https://e.example.com/elitea", "/api/v2/x"), "https://e.example.com/elitea/api/v2/x");
-  assert.equal(sameOriginEventsUrl("https://e.example.com/elitea/", "api/v2/x"), "https://e.example.com/elitea/api/v2/x");
-  assert.equal(sameOriginEventsUrl("https://e.example.com/elitea", "https://e.example.com/other/x"), "https://e.example.com/other/x");
+test("ask: an agent that is not in the created conversation is an error before anything is sent", async () => {
+  await withElitea(undefined, async (elitea) => {
+    elitea.intercept = (req, res) => {
+      if (req.method !== "POST" || !req.url.includes("/conversations/")) return false;
+      json(res, 201, { id: "1", uuid: CONVERSATION, participants: [{ id: 1, entity_name: "user", entity_meta: { id: AGENT } }] });
+      return true;
+    };
+    await assert.rejects(() => ask(elitea), /Agent #5 is not in the new conversation/);
+    assert.equal(elitea.sent.length, 0);
+  });
+});
+
+test("describeOutcome: server text cannot carry terminal control sequences", () => {
+  const outcome = {
+    state: "answered" as const, text: "a\u001b[2Jb\u202ec\r\nd",
+    ref: { projectId: 1, conversationUuid: CONVERSATION, messageId: ANSWER, executionId: "e" },
+  };
+  const { text } = describeOutcome(outcome, "https://elitea.example.com");
+  assert.ok(text.startsWith("a\\u{1b}[2Jb\\u{202e}c\nd"));
+});
+
+test("webLink: names the project, so the web app opens the right one", () => {
+  assert.equal(webLink("https://elitea.example.com/", { projectId: 3, conversationUuid: CONVERSATION }), `https://elitea.example.com/app/3/chat/${CONVERSATION}`);
 });

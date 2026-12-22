@@ -6,6 +6,7 @@
  * parsed as JSON with no credential logging.
  */
 import { requestHeaders } from "./headers.ts";
+import { safeText } from "./safe-text.ts";
 
 export type ApiErrorKind =
   | "unauthenticated"
@@ -13,6 +14,8 @@ export type ApiErrorKind =
   | "not-found"
   | "upgrade-required"
   | "rate-limit"
+  /** The request does not fit the current state (409), or cannot run as asked (422). */
+  | "conflict"
   | "transport"
   | "server"
   | "bad-input";
@@ -22,6 +25,10 @@ export class ApiError extends Error {
     readonly kind: ApiErrorKind,
     message: string,
     readonly status?: number,
+    /** The server's machine-readable code (`error`), when it sent one. */
+    readonly code?: string,
+    /** The server's Retry-After, in milliseconds. */
+    readonly retryAfterMs?: number,
   ) {
     super(message);
     this.name = "ApiError";
@@ -34,9 +41,30 @@ export function kindForStatus(status: number): ApiErrorKind {
   if (status === 404) return "not-found";
   if (status === 426) return "upgrade-required";
   if (status === 429) return "rate-limit";
-  if (status === 400) return "bad-input";
+  if (status === 400 || status === 413 || status === 415) return "bad-input";
+  if (status === 409 || status === 422) return "conflict";
   if (status >= 500) return "server";
   return "server";
+}
+
+/**
+ * The typed error of a refused request. The server answers a flat
+ * `{error, message}`, an OAuth `{error, error_description}`, or, for a refused
+ * token, a nested `{error: {code, message}}` (API_CONTRACT.md, "Native sign-in").
+ */
+export function apiErrorFrom(status: number, text: string, retryAfter?: number): ApiError {
+  let code: string | undefined;
+  let description = safeText(text, 500);
+  try {
+    const body = JSON.parse(text) as Record<string, unknown>;
+    const nested = typeof body.error === "object" && body.error !== null ? body.error as Record<string, unknown> : null;
+    const str = (value: unknown) => (typeof value === "string" && value !== "" ? value : undefined);
+    code = str(nested ? nested.code : body.error);
+    const detail = str(body.error_description) ?? str(body.message) ?? str(nested?.message);
+    if (detail && code && !detail.includes(code)) description = safeText(`${detail} (${code})`, 500);
+    else if (detail ?? code) description = safeText(detail ?? code, 500);
+  } catch { /* keep the raw text */ }
+  return new ApiError(kindForStatus(status), `${status} ${description}`.trim(), status, code, retryAfter);
 }
 
 /** Default per-attempt timeout for every HTTP call. */
@@ -58,7 +86,7 @@ export function withTimeout(signal: AbortSignal | undefined, timeoutMs: number):
   return signal ? AbortSignal.any([signal, timeout]) : timeout;
 }
 
-function sleepFor(ms: number, signal?: AbortSignal): Promise<void> {
+export function sleepFor(ms: number, signal?: AbortSignal): Promise<void> {
   return new Promise((resolve) => {
     if (signal?.aborted) {
       resolve();
@@ -74,7 +102,7 @@ function sleepFor(ms: number, signal?: AbortSignal): Promise<void> {
   });
 }
 
-function retryAfterMs(response: Response): number | undefined {
+export function retryAfterMs(response: Response): number | undefined {
   const raw = response.headers.get("retry-after");
   if (!raw) return undefined;
   const seconds = Number(raw);
@@ -191,12 +219,7 @@ export class ApiClient {
           continue;
         }
         const text = await response.text().catch(() => "");
-        let description = text.slice(0, 500);
-        try {
-          const parsed = JSON.parse(text) as { error_description?: string; error?: string; message?: string };
-          description = parsed.error_description ?? parsed.error ?? parsed.message ?? description;
-        } catch { /* keep the raw text */ }
-        throw new ApiError(kindForStatus(response.status), `${response.status} ${description}`.trim(), response.status);
+        throw apiErrorFrom(response.status, text, wait);
       }
       const text = bodyText;
       if (!text) {
@@ -262,11 +285,13 @@ export function errorText(error: unknown): string {
         return `Rate limited — retry later (${error.message})`;
       case "bad-input":
         return `Bad request (${error.message})`;
+      case "conflict":
+        return `Not possible now (${error.message})`;
       case "transport":
         return `Network error (${error.message})`;
       default:
         return `Server error (${error.message})`;
     }
   }
-  return `Error: ${error instanceof Error ? error.message : String(error)}`;
+  return `Error: ${safeText(error instanceof Error ? error.message : String(error), 1_000)}`;
 }

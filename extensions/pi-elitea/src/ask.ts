@@ -1,224 +1,214 @@
 /**
- * Elitea ask: send a question to an agent or pipeline, then consume the
- * durable event stream to the settled answer (or partial + resume hint).
+ * Ask an agent or pipeline: start one turn and describe how it ended.
  *
- * The flow is two POSTs (create conversation, send message) followed by a
- * read of the returned events_url. Idempotency comes from the client-generated
- * question_id — a replay returns the original execution, never a duplicate run.
+ * A turn is two POSTs (create the conversation, send the message) and then the
+ * event stream (turn.ts). Both POSTs carry a client-generated UUID and are
+ * idempotent on the server, so a lost answer is repeated with the same body and
+ * never starts a second run (API_CONTRACT.md, "Chat send and question_id").
  */
 import { randomUUID } from "node:crypto";
-import { ApiClient, ApiError } from "./api.ts";
-import { consumeEventsStream, type StreamResult } from "./events.ts";
+import { ApiError, sleepFor, type ApiClient } from "./api.ts";
+import { asRecord } from "./pause.ts";
+import { safeLine, safeText } from "./safe-text.ts";
+import type { TurnRef } from "./transcript.ts";
+import type { TurnOutcome } from "./turn.ts";
 
-export const ASK_TOOL_NAME = "elitea_ask";
 const DEFAULT_TIMEOUT_MS = 60_000;
 const MAX_TIMEOUT_MS = 600_000;
-const MAX_ANSWER_CHARS = 50_000;
-
-export interface AskResult {
-  /** The agent's answer text (a replay also returns the transcript's answer). */
-  answer: string;
-  /** The execution the turn ran. */
-  executionId: string;
-  /** The events_url of the turn (for resume). */
-  eventsUrl: string;
-  /** The frame cursor — the resume hint. */
-  cursor: string | null;
-  /** The terminal frame, or null when the stream closed/timed out. */
-  settled: string | null;
-  /** True when the stream reached its normal end. */
-  closed: boolean;
-  /** Set when execution.failed ended the stream. */
-  failure?: StreamResult["failure"];
-  /** True when the timeout fired (partial answer). */
-  timedOut: boolean;
-  /** Set when the connection broke after part of the answer arrived. */
-  interrupted?: string;
-}
+export const MAX_ANSWER_CHARS = 40_000;
+/** Each POST has its own bound; the answer wait has the caller's budget. */
+const START_TIMEOUT_MS = 30_000;
+/** Tries of an idempotent POST whose answer was lost or that met a full server. */
+const START_TRIES = 3;
 
 /** Clamp a wait to 1 s..10 min: a larger value overflows setTimeout and fires at once. */
-function clampTimeout(ms: number): number {
-  return Number.isFinite(ms) ? Math.min(Math.max(ms, 1_000), MAX_TIMEOUT_MS) : DEFAULT_TIMEOUT_MS;
+export function clampTimeout(ms: number | undefined): number {
+  const env = Number(process.env.ELITEA_ASK_TIMEOUT_MS);
+  const wanted = ms ?? (Number.isFinite(env) && env > 0 ? env : DEFAULT_TIMEOUT_MS);
+  return Number.isFinite(wanted) ? Math.min(Math.max(wanted, 1_000), MAX_TIMEOUT_MS) : DEFAULT_TIMEOUT_MS;
 }
 
-function readTimeoutEnv(): number | undefined {
-  const raw = process.env.ELITEA_ASK_TIMEOUT_MS;
-  if (!raw) return undefined;
-  const n = Number(raw);
-  if (!Number.isFinite(n) || n <= 0) return undefined;
-  return Math.min(Math.max(n, 1_000), MAX_TIMEOUT_MS);
+/** The conversation a turn is sent to. */
+export interface ConversationRef {
+  uuid: string;
+  /** The numeric id, when the server named it. */
+  id?: string;
+  /** The conversation's row id of the agent: what a send names, never the agent's own id. */
+  participantId: number;
 }
 
-function requestId(): string {
+/** The id of one question; the server refuses an upper-case UUID. */
+export function newQuestionId(): string {
   return randomUUID().toLowerCase();
 }
 
-/** One line of the question, so the conversation list says what was asked. */
+/** One line of the question, so the conversation list says what was asked (the server allows 128 characters). */
 function conversationName(agentId: number, question: string): string {
   const oneLine = question.replace(/\s+/g, " ").trim();
-  const head = oneLine.length > 60 ? `${oneLine.slice(0, 59)}…` : oneLine;
+  const head = oneLine.length > 60 ? `${[...oneLine].slice(0, 59).join("")}…` : oneLine;
   return `Pi ask — agent #${agentId}: ${head}`;
 }
 
-function createConversationBody(agentId: number, projectId: number, uuid: string, question: string) {
-  return {
-    name: conversationName(agentId, question),
-    is_private: true,
-    client_request_id: uuid,
-    participants: [
-      {
-        entity_name: "application",
-        entity_meta: { id: agentId, project_id: projectId },
-      },
-    ],
-  };
-}
-
-interface ChatStarted {
-  task_id: string;
-  execution_id: string;
-  command_id: string;
-  response_message_id: string;
-  events_url: string;
-  created: boolean;
-}
-
-/** The two POSTs get their own bound; the answer wait has the caller's `timeoutMs`. */
-const START_TIMEOUT_MS = 30_000;
-
-/**
- * The events URL the server returned, as an absolute URL on the configured
- * origin. The bearer token goes with it, so any other origin is refused.
- */
-export function sameOriginEventsUrl(origin: string, eventsUrl: string): string {
-  let base: URL;
-  let target: URL;
-  try {
-    base = new URL(origin);
-    // A relative path joins the configured origin string as given (a sub-path
-    // prefix such as https://host/elitea is kept); an absolute URL stands alone.
-    const joined = /^[a-z][a-z0-9+.-]*:|^\/\//i.test(eventsUrl)
-      ? eventsUrl
-      : `${origin.replace(/\/+$/, "")}${eventsUrl.startsWith("/") ? "" : "/"}${eventsUrl}`;
-    target = new URL(joined, base);
-  } catch {
-    throw new ApiError("server", "The events URL is not a valid URL");
+/** POST a body that the server recognises when it is sent again. */
+async function repeatablePost<T>(client: ApiClient, path: string, body: unknown, options: {
+  params?: Record<string, string>;
+  signal?: AbortSignal;
+  stepMs: number;
+}): Promise<T> {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await client.post<T>(path, body, { params: options.params, signal: options.signal, timeoutMs: START_TIMEOUT_MS });
+    } catch (error) {
+      const again = error instanceof ApiError && (error.kind === "transport" || error.status === 502 || error.status === 503 || error.status === 504);
+      if (!again || attempt >= START_TRIES || options.signal?.aborted) throw error;
+      await sleepFor(Math.min(error.retryAfterMs ?? options.stepMs * attempt, 5_000), options.signal);
+    }
   }
-  if (target.origin !== base.origin) {
-    throw new ApiError("server", "The events URL points to a different origin than the Elitea deployment; the credential was not sent");
-  }
-  return target.toString();
 }
 
-export async function ask(
+/** The participant row of `agentId` in a conversation the server returned. */
+export function agentParticipant(participants: unknown, agentId: number): number | null {
+  for (const raw of Array.isArray(participants) ? participants : []) {
+    const row = asRecord(raw);
+    if (row?.entity_name !== "application" || Number(asRecord(row.entity_meta)?.id) !== agentId) continue;
+    const id = Number(row.id);
+    if (Number.isSafeInteger(id) && id > 0) return id;
+  }
+  return null;
+}
+
+export async function createConversation(
   client: ApiClient,
-  origin: string,
-  getToken: () => Promise<string | null>,
-  input: { agentId: number; projectId: number; question: string; timeoutMs?: number; signal?: AbortSignal },
-): Promise<AskResult> {
-  const timeoutMs = clampTimeout(input.timeoutMs ?? readTimeoutEnv() ?? DEFAULT_TIMEOUT_MS);
-  const uuid = requestId();
-  // 1. Create a conversation for the ask (a single-turn conversation). The
-  //    conversation's client_request_id is the same UUID as the question_id.
-  //    Each POST has its own bound and the caller's cancel; the answer wait
-  //    below owns `timeoutMs`, so a slow start cannot eat the answer's time.
-  const conversation = await client.post<{ uuid?: string }>(
+  input: { agentId: number; projectId: number; question: string; questionId: string; signal?: AbortSignal; stepMs?: number },
+): Promise<ConversationRef> {
+  const created = await repeatablePost<Record<string, unknown>>(
+    client,
     `/elitea_core/conversations/prompt_lib/${input.projectId}`,
-    createConversationBody(input.agentId, input.projectId, uuid, input.question),
-    { signal: input.signal, timeoutMs: START_TIMEOUT_MS },
+    {
+      name: conversationName(input.agentId, input.question),
+      is_private: true,
+      client_request_id: input.questionId,
+      participants: [{ entity_name: "application", entity_meta: { id: input.agentId, project_id: input.projectId } }],
+    },
+    { signal: input.signal, stepMs: input.stepMs ?? 1_000 },
   );
-  const conversationUuid = conversation?.uuid;
-  if (!conversationUuid) {
-    throw new ApiError("server", "Conversation create returned no uuid");
+  if (typeof created?.uuid !== "string" || created.uuid === "") throw new ApiError("server", "The new conversation has no uuid");
+  const participantId = agentParticipant(created.participants, input.agentId);
+  if (participantId === null) {
+    throw new ApiError("not-found", `Agent #${input.agentId} is not in the new conversation. Check the id with elitea_list_agents or elitea_list_pipelines.`);
   }
+  return { uuid: created.uuid, ...(typeof created.id === "string" ? { id: created.id } : {}), participantId };
+}
 
-  // 2. Send the message.
-  const started = await client.post<ChatStarted>(
-    `/elitea_core/messages/prompt_lib/${input.projectId}/${conversationUuid}`,
+/** Send the question; the same `questionId` and body always name the same run. */
+export async function sendQuestion(
+  client: ApiClient,
+  input: { conversation: ConversationRef; projectId: number; question: string; questionId: string; signal?: AbortSignal; stepMs?: number },
+): Promise<TurnRef> {
+  const started = await repeatablePost<Record<string, unknown>>(
+    client,
+    `/elitea_core/messages/prompt_lib/${input.projectId}/${encodeURIComponent(input.conversation.uuid)}`,
     {
       payload: { user_input: input.question },
       project_id: input.projectId,
-      participant_id: input.agentId,
-      conversation_uuid: conversationUuid,
-      question_id: uuid,
+      participant_id: input.conversation.participantId,
+      conversation_uuid: input.conversation.uuid,
+      question_id: input.questionId,
     },
-    { params: { execution_contract: "agent.execute.application.v1" }, signal: input.signal, timeoutMs: START_TIMEOUT_MS },
+    { params: { execution_contract: "agent.execute.application.v1" }, signal: input.signal, stepMs: input.stepMs ?? 1_000 },
   );
-  if (!started?.events_url || !started?.execution_id) {
-    throw new ApiError("server", "Chat send returned no execution");
-  }
-
-  // 3. Consume the event stream until settled, failed, or the timeout fires.
-  //    Only the USER's signal is passed: the stream owns the timeout, and on
-  //    it returns the partial answer instead of throwing.
-  const eventsUrl = sameOriginEventsUrl(origin, started.events_url);
-  const stream = await consumeEventsStream(eventsUrl, {
-    token: await getToken(),
-    signal: input.signal,
-    timeoutMs,
-    maxChars: MAX_ANSWER_CHARS,
-  });
-  return toAskResult(started, stream);
-}
-
-function toAskResult(started: ChatStarted, stream: StreamResult, priorCursor: string | null = null): AskResult {
   return {
-    answer: stream.text,
-    executionId: started.execution_id,
-    eventsUrl: started.events_url,
-    // A resume that saw no new frame keeps the caller's cursor, so it can resume again.
-    cursor: stream.cursor ?? priorCursor,
-    settled: stream.settled,
-    closed: stream.closed,
-    failure: stream.failure,
-    interrupted: stream.interrupted,
-    timedOut: !stream.closed && stream.settled === null && !stream.failure && !stream.interrupted,
+    projectId: input.projectId,
+    conversationUuid: input.conversation.uuid,
+    ...(input.conversation.id ? { conversationId: input.conversation.id } : {}),
+    ...startedIds(started),
   };
 }
 
-/** Continue reading a turn's event stream after `cursor` (the resume the answer's hint names). */
-export async function resumeAsk(
-  origin: string,
-  getToken: () => Promise<string | null>,
-  input: { eventsUrl: string; executionId?: string; cursor?: string | null; timeoutMs?: number; signal?: AbortSignal },
-): Promise<AskResult> {
-  const timeoutMs = clampTimeout(input.timeoutMs ?? readTimeoutEnv() ?? DEFAULT_TIMEOUT_MS);
-  const stream = await consumeEventsStream(sameOriginEventsUrl(origin, input.eventsUrl), {
-    token: await getToken(),
-    signal: input.signal,
-    timeoutMs,
-    maxChars: MAX_ANSWER_CHARS,
-    lastEventId: input.cursor ?? null,
-  });
-  return toAskResult(
-    { task_id: "", execution_id: input.executionId ?? "", command_id: "", response_message_id: "", events_url: input.eventsUrl, created: false },
-    stream,
-    input.cursor ?? null,
-  );
+/** `execution_id` and `response_message_id` of a ChatExecutionStarted answer (send and continue). */
+export function startedIds(started: Record<string, unknown> | undefined): { messageId: string; executionId: string } {
+  const executionId = started?.execution_id;
+  const messageId = started?.response_message_id;
+  if (typeof executionId !== "string" || executionId === "" || typeof messageId !== "string" || messageId === "") {
+    throw new ApiError("server", "The server started no run");
+  }
+  return { executionId, messageId };
 }
 
-export function formatAskResult(result: AskResult): string {
-  const lines: string[] = [];
-  if (result.timedOut) {
-    lines.push("Timed out — partial answer below.");
-  } else if (result.interrupted) {
-    lines.push("The connection broke — partial answer below.");
-  } else if (result.failure) {
-    lines.push(`Failed: ${result.failure.safe_message ?? result.failure.code ?? "unknown"}`);
-  } else if (result.settled && result.settled !== "turn_ended" && result.settled !== "handed_off") {
-    lines.push(`Ended: ${result.settled}`);
-  }
-  if (result.answer.length > 0) {
-    lines.push(result.answer);
-  } else if (!result.timedOut && !result.failure && !result.interrupted) {
-    lines.push("The turn ended without an answer.");
-  }
-  const resume = [
-    `execution ${result.executionId}`,
-    result.cursor ? `cursor ${result.cursor}` : null,
-    result.eventsUrl && result.settled === null ? `resume: elitea_ask_resume eventsUrl=${result.eventsUrl}${result.cursor ? ` cursor=${result.cursor}` : ""}` : null,
-  ].filter(Boolean);
-  if (resume.length > 1) lines.push(`\n${resume.join(" · ")}`);
-  else if (resume.length === 1) lines.push(`\n${resume[0]}`);
-  return lines.join("\n");
+/** The conversation in the web app: the place for everything Pi cannot do. */
+export function webLink(origin: string, ref: Pick<TurnRef, "projectId" | "conversationUuid" | "conversationId">): string {
+  return `${origin.replace(/\/+$/, "")}/app/${ref.projectId}/chat/${encodeURIComponent(ref.conversationId ?? ref.conversationUuid)}`;
 }
+
+/** What the tool result carries for programs (codemode, the transcript). */
+export interface AskDetails {
+  state: TurnOutcome["state"];
+  conversationId: string;
+  answerId: string;
+  executionId: string;
+  projectId: number;
+  /** `parked` and `running`: why, and how to go on. */
+  reason?: string;
+  resumeHint?: string;
+}
+
+function waitsFor(outcome: TurnOutcome): string {
+  const pause = outcome.pause;
+  if (pause?.kind === "approval") {
+    const names = pause.interrupts.map((i) => safeLine(i.actionLabel ?? i.toolName ?? i.nodeName ?? "a step", 120));
+    return `It waits for a person to decide: ${names.join(", ")}.`;
+  }
+  if (pause?.kind === "sign_in") {
+    return `It waits for a sign-in: ${pause.requests.map((r) => safeLine(r.toolkitName ?? r.serverUrl ?? "an MCP server", 120)).join(", ")}.`;
+  }
+  return "It waits for a person or for a condition such as CI.";
+}
+
+/** The outcome as text for the model and the person, and as details for programs. */
+export function describeOutcome(outcome: TurnOutcome, origin: string): { text: string; details: AskDetails } {
+  const { ref } = outcome;
+  const link = webLink(origin, ref);
+  const resumeHint = `elitea_ask_resume conversationId=${ref.conversationUuid} answerId=${ref.messageId}`;
+  const answer = safeText(outcome.text, MAX_ANSWER_CHARS);
+  const lines: string[] = [];
+  const reason = outcome.reason ? safeText(outcome.reason, 1_000) : undefined;
+  const details: AskDetails = {
+    state: outcome.state,
+    conversationId: ref.conversationUuid,
+    answerId: ref.messageId,
+    executionId: ref.executionId,
+    projectId: ref.projectId,
+  };
+  switch (outcome.state) {
+    case "answered":
+      lines.push(answer === "" ? "The agent finished without an answer text." : answer);
+      if (outcome.outputLimit) lines.push(`\nThe answer stopped at the model's output limit. Continue it in the web app: ${link}`);
+      break;
+    case "failed":
+      lines.push(`The run failed: ${safeText(outcome.failure?.message ?? "unknown reason", 2_000)}`);
+      if (outcome.failure?.retryable) lines.push("The server says that a new try can work.");
+      if (answer !== "") lines.push(`Answer up to the failure:\n${answer}`);
+      break;
+    case "stopped":
+      lines.push("The run was stopped before it finished.");
+      if (answer !== "") lines.push(`Answer up to the stop:\n${answer}`);
+      break;
+    case "parked":
+      details.reason = reason ? `${waitsFor(outcome)} ${reason}` : waitsFor(outcome);
+      details.resumeHint = resumeHint;
+      lines.push(`The run is parked. It did not fail and nothing was approved without a person. ${details.reason}`);
+      lines.push(`Answer it in the web app (${link}), or read on later with: ${resumeHint}`);
+      if (answer !== "") lines.push(`Answer so far:\n${answer}`);
+      break;
+    case "running":
+      details.reason = reason ?? "The wait ended.";
+      details.resumeHint = resumeHint;
+      lines.push(`${details.reason} The run continues on the server.`);
+      lines.push(`Read its answer with: ${resumeHint}`);
+      if (answer !== "") lines.push(`Answer so far:\n${answer}`);
+      break;
+  }
+  lines.push(`\nconversation ${ref.conversationUuid} · answer ${ref.messageId} · execution ${ref.executionId}`);
+  return { text: lines.join("\n"), details };
+}
+

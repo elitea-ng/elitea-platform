@@ -8,14 +8,13 @@
  * errors, no raw error dumps in text, no credentials in output.
  */
 import { Type } from "typebox";
-import { randomUUID } from "node:crypto";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { ApiClient, ApiError, boundedText, errorText } from "./api.ts";
 import { ProjectResolver, type ProjectInfo } from "./projects.ts";
 import { CLIENT_VERSION, readEliteaConfig } from "./extension.ts";
 import { CLIENT_ID } from "./auth.ts";
 import { versionProblem } from "./discovery.ts";
-import { ask, resumeAsk, formatAskResult, ASK_TOOL_NAME } from "./ask.ts";
+import type { Deps } from "./turn.ts";
 import { loadWhatsNew, latestEntries, formatGreeting } from "./whatsnew.ts";
 import { join } from "node:path";
 
@@ -54,6 +53,8 @@ function errorOutput(error: unknown) {
   return {
     content: [{ type: "text" as const, text: errorText(error) }],
     details: { error: true },
+    // Without the flag Pi shows a failed call as a successful one.
+    isError: true,
   };
 }
 
@@ -61,7 +62,14 @@ function stateDir(getAgentDir: () => string): string {
   return join(getAgentDir(), "extensions", "pi-elitea");
 }
 
-export function registerTools(pi: ExtensionAPI, getAgentDir: () => string): void {
+/** What the ask, chat and run modules share with the tools: the credential, the deployment and the project. */
+export interface EliteaSession {
+  deps(ctx: ExtensionContext): Promise<Deps>;
+  /** The project the tools act on; throws when there is none. */
+  project(ctx: ExtensionContext, signal?: AbortSignal): Promise<ProjectInfo>;
+}
+
+export function registerTools(pi: ExtensionAPI, getAgentDir: () => string): EliteaSession {
   const state: { resolver: ProjectResolver | null; mcpUrl: string | null } = { resolver: null, mcpUrl: null };
   const resetResolver = () => { state.resolver = null; state.mcpUrl = null; };
 
@@ -306,91 +314,6 @@ export function registerTools(pi: ExtensionAPI, getAgentDir: () => string): void
     },
   ];
 
-  listTools.push({
-    name: ASK_TOOL_NAME,
-    label: "Ask Elitea agent",
-    description: "Ask an agent or pipeline a question in a new conversation and return the settled answer (or the partial answer with a resume hint on timeout).",
-    parameters: Type.Object({
-      agentId: Type.Integer({ description: "Numeric agent or pipeline id to ask" }),
-      question: Type.String({ description: "The question, one string" }),
-      timeoutMs: Type.Optional(Type.Integer({ description: "Max time to wait for the settled answer (default 60s, max 10min)" })),
-    }),
-    run: async (ctx: ExtensionContext, params: Record<string, unknown>) => {
-      const agentId = params.agentId as number;
-      const question = params.question as string;
-      if (!Number.isSafeInteger(agentId) || agentId <= 0) throw new ApiError("bad-input", "agentId must be a positive integer");
-      if (typeof question !== "string" || question.trim().length === 0) throw new ApiError("bad-input", "question must be a non-empty string");
-      const resolver = await resolverFor(ctx);
-      const { project } = await resolver.current();
-      if (!project) throw new ApiError("unauthenticated", projectsAreUnavailable);
-      const { client, getToken } = await build(pi, getAgentDir, ctx);
-      return jsonOutput(formatAskResult(await ask(client(), (await readEliteaConfig(getAgentDir())).origin ?? "", getToken, {
-        agentId,
-        projectId: project.id,
-        question,
-        timeoutMs: params.timeoutMs as number | undefined,
-        signal: ctx.signal,
-      })));
-    },
-  });
-
-  listTools.push({
-    name: "elitea_ask_resume",
-    label: "Resume an Elitea ask",
-    description: "Continue reading the answer of an earlier elitea_ask that timed out or was cut off, from the cursor its result named. Returns the text that came after the cursor.",
-    parameters: Type.Object({
-      eventsUrl: Type.String({ description: "The events URL from the earlier elitea_ask result" }),
-      cursor: Type.Optional(Type.String({ description: "The cursor from the earlier result" })),
-      executionId: Type.Optional(Type.String({ description: "The execution id from the earlier result" })),
-      timeoutMs: Type.Optional(Type.Integer({ description: "Max time to wait (default 60s, max 10min)" })),
-    }),
-    run: async (ctx: ExtensionContext, params: Record<string, unknown>) => {
-      const eventsUrl = params.eventsUrl;
-      if (typeof eventsUrl !== "string" || eventsUrl.trim().length === 0) throw new ApiError("bad-input", "eventsUrl must be a non-empty string");
-      const { origin, getToken } = await build(pi, getAgentDir, ctx);
-      return jsonOutput(formatAskResult(await resumeAsk(origin, getToken, {
-        eventsUrl,
-        cursor: typeof params.cursor === "string" ? params.cursor : null,
-        executionId: typeof params.executionId === "string" ? params.executionId : undefined,
-        timeoutMs: params.timeoutMs as number | undefined,
-        signal: ctx.signal,
-      })));
-    },
-  });
-
-  pi.registerCommand("elitea-ask", {
-    description: "Ask an agent or pipeline: /elitea-ask <agent-id> <question...>",
-    handler: async (args, ctx) => {
-      const trimmed = args.trim();
-      const spaceIdx = trimmed.indexOf(" ");
-      const idPart = spaceIdx === -1 ? trimmed : trimmed.slice(0, spaceIdx);
-      const question = spaceIdx === -1 ? "" : trimmed.slice(spaceIdx + 1).trim();
-      const agentId = Number(idPart);
-      if (!Number.isSafeInteger(agentId) || agentId <= 0 || !question) {
-        ctx.ui.notify("Usage: /elitea-ask <agent-id> <question...>", "warning");
-        return;
-      }
-      const resolver = await resolverFor(ctx as never);
-      const { project } = await resolver.current();
-      if (!project) {
-        ctx.ui.notify("No usable Elitea project is available", "warning");
-        return;
-      }
-      const { client, getToken } = await build(pi, getAgentDir, ctx as never);
-      try {
-        const result = await ask(client(), (await readEliteaConfig(getAgentDir())).origin ?? "", getToken, {
-          agentId,
-          projectId: project.id,
-          question,
-          signal: ctx.signal,
-        });
-        ctx.ui.notify(formatAskResult(result), "info");
-      } catch (error) {
-        ctx.ui.notify(errorText(error), "warning");
-      }
-    },
-  });
-
   pi.registerCommand("elitea-status", {
     description: "Show Elitea auth state, discovery and current project",
     handler: async (_args, ctx) => {
@@ -442,4 +365,16 @@ export function registerTools(pi: ExtensionAPI, getAgentDir: () => string): void
       },
     });
   }
+
+  return {
+    async deps(ctx) {
+      const { origin, client, getToken } = await build(pi, getAgentDir, ctx);
+      return { origin, client: client(), getToken };
+    },
+    async project(ctx, signal) {
+      const { project } = await (await resolverFor(ctx)).current(signal);
+      if (!project) throw new ApiError("not-found", projectsAreUnavailable);
+      return project;
+    },
+  };
 }
