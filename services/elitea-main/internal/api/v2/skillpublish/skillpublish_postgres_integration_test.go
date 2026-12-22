@@ -121,7 +121,7 @@ func seedSkill(t *testing.T, pool *pgxpool.Pool, schema, name, description, inst
 	var versionID int
 	if err := pool.QueryRow(ctx, fmt.Sprintf(`
 		INSERT INTO %q.skill_versions (skill_id, name, instructions, author_id, status, meta, created_at)
-		VALUES ($1, 'base', $2, 7, 'draft', '{}'::jsonb, now() AT TIME ZONE 'UTC') RETURNING id`, schema),
+		VALUES ($1, 'base', $2, 7, 'draft', '{"icon_meta": {"name": "icon.png", "url": "/icons/icon.png"}}'::jsonb, now() AT TIME ZONE 'UTC') RETURNING id`, schema),
 		skillID, instructions).Scan(&versionID); err != nil {
 		t.Fatalf("seed skill version: %v", err)
 	}
@@ -476,49 +476,51 @@ func TestValidateTokenSkipsRevalidationAndDiesOnEdit(t *testing.T) {
 	}
 }
 
-// TestMissingIconWarnsAndStillPublishes is #3359: a skill with no custom icon
-// gets an "icon" WARNING in the validation results and a token, and the publish
-// that follows (here without a token, so the gate re-runs inline) succeeds.
-func TestMissingIconWarnsAndStillPublishes(t *testing.T) {
+// TestMissingIconBlocksValidationAndPublish is #4392: a skill with no custom
+// icon gets a critical "icon" issue and no validation token, and a publish
+// (here without a token, so the gate re-runs inline) is refused with nothing
+// written.
+func TestMissingIconBlocksValidationAndPublish(t *testing.T) {
 	pool := newSkillPublishPool(t)
 	router := newRouter(skillpublish.NewHandler(pool))
 
-	// seedSkill writes meta '{}': no icon_meta.
 	skillID, versionID := seedSkill(t, pool, userSchema, "pr-reviewer", goodDescription, goodInstructions, []string{"review"})
+	if _, err := pool.Exec(context.Background(), fmt.Sprintf(`UPDATE %q.skill_versions SET meta = '{}'::jsonb WHERE id = $1`, userSchema), versionID); err != nil {
+		t.Fatalf("strip icon: %v", err)
+	}
 
 	validated := do(t, router, http.MethodPost,
 		fmt.Sprintf("/elitea_core/publish_skill_validate/prompt_lib/%s/%d/%d", userProject, skillID, versionID),
 		map[string]any{"version_name": "v1.0-initial", "category": "Development"})
-	if validated.Code != http.StatusOK {
-		t.Fatalf("validate status = %d, want 200 (body %s)", validated.Code, validated.Body.String())
+	if validated.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("validate status = %d, want 422 (body %s)", validated.Code, validated.Body.String())
 	}
 	result := decode(t, validated)
-	if result["status"] != "WARN" {
-		t.Errorf("status = %v, want WARN", result["status"])
+	if result["status"] != "FAIL" {
+		t.Errorf("status = %v, want FAIL", result["status"])
 	}
-	if token, _ := result["validation_token"].(string); token == "" {
-		t.Error("a skill missing only its icon got no validation token")
+	if token, _ := result["validation_token"].(string); token != "" {
+		t.Error("a skill with no icon got a validation token")
 	}
-	iconWarned := false
-	warnings, _ := result["warnings"].([]any)
-	for _, item := range warnings {
+	iconCritical := false
+	criticals, _ := result["critical_issues"].([]any)
+	for _, item := range criticals {
 		if entry, _ := item.(map[string]any); entry["field"] == "icon" {
-			iconWarned = true
+			iconCritical = true
 		}
 	}
-	if !iconWarned {
-		t.Errorf("warnings = %v, want one on icon", warnings)
-	}
-	criticals, _ := result["critical_issues"].([]any)
-	if len(criticals) != 0 {
-		t.Errorf("critical issues = %v, want none", criticals)
+	if !iconCritical {
+		t.Errorf("critical issues = %v, want one on icon", criticals)
 	}
 
 	published := do(t, router, http.MethodPost,
 		fmt.Sprintf("/elitea_core/publish_skill/prompt_lib/%s/%d/%d", userProject, skillID, versionID),
 		map[string]any{"version_name": "v1.0-initial", "category": "Development"})
-	if published.Code != http.StatusOK {
-		t.Fatalf("publish without an icon status = %d, want 200 (body %s)", published.Code, published.Body.String())
+	if published.Code != http.StatusBadRequest {
+		t.Fatalf("publish without an icon status = %d, want 400 (body %s)", published.Code, published.Body.String())
+	}
+	if count := countRows(t, pool, `SELECT COUNT(*) FROM p_1.skills`); count != 0 {
+		t.Errorf("public skills rows after a refused publish = %d, want 0", count)
 	}
 }
 

@@ -225,6 +225,57 @@ func TestSkillsRepoPostgres_PackageFilesRefCountsCloningAndIntegrity(t *testing.
 	}
 }
 
+// TestSkillsRepoPostgres_NewVersionWithInstructionsKeepsBasePackageFiles is
+// #4389: the web form sends the instructions on screen, and a version created
+// that way used to start with no package files. It keeps every file, the
+// frontmatter and the run settings of its base.
+func TestSkillsRepoPostgres_NewVersionWithInstructionsKeepsBasePackageFiles(t *testing.T) {
+	pool := newSkillsTestPool(t)
+	repo := NewSkillsRepo(pool).WithObjectStore(newMemSkillObjectStore())
+	ctx, cancel := context.WithTimeout(auth.ContextWithUser(context.Background(), auth.User{UserID: "1"}), 30*time.Second)
+	defer cancel()
+
+	created, err := repo.Create(ctx, "1", skills.Skill{
+		AuthorID: 1, Name: "keeps-files", Description: "keeps files", Instructions: "Base instructions",
+		VersionDetails: &skills.SkillVersion{RunSettings: map[string]any{"ignore_project_context": true}},
+	})
+	if err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+	baseID := created.VersionDetails.ID
+	if _, err := pool.Exec(ctx, `UPDATE p_1.skill_versions SET meta = '{"icon_meta": {"name": "i.png", "url": "/icons/i.png"}}'::jsonb WHERE id = $1`, baseID); err != nil {
+		t.Fatalf("set icon: %v", err)
+	}
+	for path, body := range map[string]string{"references/rules.md": "# Rules\n", "scripts/calc.py": "print(1)\n"} {
+		if _, err := repo.PutVersionFile(ctx, "1", created.ID, baseID, path, []byte(body)); err != nil {
+			t.Fatalf("PutVersionFile %s: %v", path, err)
+		}
+	}
+
+	v2, err := repo.CreateVersion(ctx, "1", created.ID, skills.VersionCreateInput{
+		AuthorID: 1, Name: "v2", Instructions: "Edited instructions",
+	})
+	if err != nil {
+		t.Fatalf("CreateVersion: %v", err)
+	}
+	files, err := repo.ListVersionFiles(ctx, "1", created.ID, v2.VersionDetails.ID)
+	if err != nil {
+		t.Fatalf("ListVersionFiles: %v", err)
+	}
+	if len(files) != 2 || files[0].Path != "references/rules.md" || files[1].Path != "scripts/calc.py" {
+		t.Fatalf("new version files = %+v, want both base files", files)
+	}
+	if icon, _ := v2.VersionDetails.Meta["icon_meta"].(map[string]any); icon["url"] != "/icons/i.png" {
+		t.Errorf("meta = %v, want the base's icon", v2.VersionDetails.Meta)
+	}
+	if v2.Instructions != "Edited instructions" {
+		t.Errorf("instructions = %q, want the supplied ones", v2.Instructions)
+	}
+	if v2.VersionDetails.RunSettings["ignore_project_context"] != true {
+		t.Errorf("run settings = %v, want the base's", v2.VersionDetails.RunSettings)
+	}
+}
+
 func TestSkillsRepoPostgres_CrossSkillSourceVersionAndVersionLifecycleRefs(t *testing.T) {
 	pool := newSkillsTestPool(t)
 	store := newMemSkillObjectStore()

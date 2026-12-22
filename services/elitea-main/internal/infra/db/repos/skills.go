@@ -895,7 +895,7 @@ func (r *SkillsRepo) CreateVersion(ctx context.Context, projectID, skillID strin
 	tags := input.Tags
 	frontmatter := input.Frontmatter
 	runSettings := input.RunSettings
-	var parentID *int
+	var parentID, filesFromID *int
 	var sourceManifestSHA string
 	if input.SourceVersionID != "" {
 		srcParsed, parseErr := strconv.Atoi(input.SourceVersionID)
@@ -933,35 +933,53 @@ func (r *SkillsRepo) CreateVersion(ctx context.Context, projectID, skillID strin
 		}
 		sourceManifestSHA = strings.TrimSpace(srcManifest)
 		parentID = &srcID
-	} else if instructions == "" {
+	} else {
+		// No source named: the version starts from `base`. With no instructions
+		// it clones them too; with instructions (the web form sends the ones on
+		// screen) it still keeps base's package files, frontmatter and run
+		// settings, because a version holds the whole package (#4389).
 		var srcID int
-		var srcManifest string
+		var srcInstructions, srcManifest string
 		var srcFM, srcRS map[string]any
-		if err := tx.QueryRow(ctx, fmt.Sprintf(`
+		err := tx.QueryRow(ctx, fmt.Sprintf(`
 			SELECT id, COALESCE(instructions, ''), COALESCE(manifest_sha256, ''), frontmatter_json, run_settings
 			FROM %s.skill_versions
 			WHERE skill_id = $1 AND name = 'base'
-			FOR UPDATE`, s), skillID).Scan(&srcID, &instructions, &srcManifest, &srcFM, &srcRS); err != nil {
-			if errors.Is(err, pgx.ErrNoRows) {
-				return skills.Skill{}, apierr.NotFound("source skill version not found")
-			}
+			FOR UPDATE`, s), skillID).Scan(&srcID, &srcInstructions, &srcManifest, &srcFM, &srcRS)
+		baseMissing := errors.Is(err, pgx.ErrNoRows)
+		if err != nil && !baseMissing {
 			return skills.Skill{}, fmt.Errorf("skills: create version: read source: %w", err)
 		}
-		if len(tags) == 0 {
-			cloned, err := sourceVersionTags(ctx, tx, s, srcID)
-			if err != nil {
-				return skills.Skill{}, err
+		if baseMissing && instructions == "" {
+			return skills.Skill{}, apierr.NotFound("source skill version not found")
+		}
+		if !baseMissing {
+			cloneContent := instructions == ""
+			if cloneContent {
+				instructions = srcInstructions
 			}
-			tags = cloned
+			if cloneContent && len(tags) == 0 {
+				cloned, err := sourceVersionTags(ctx, tx, s, srcID)
+				if err != nil {
+					return skills.Skill{}, err
+				}
+				tags = cloned
+			}
+			if frontmatter == nil {
+				frontmatter = srcFM
+			}
+			if runSettings == nil {
+				runSettings = srcRS
+			}
+			sourceManifestSHA = strings.TrimSpace(srcManifest)
+			filesFromID = &srcID
+			if cloneContent {
+				parentID = &srcID // lineage only when the content itself was cloned
+			}
 		}
-		if frontmatter == nil {
-			frontmatter = srcFM
-		}
-		if runSettings == nil {
-			runSettings = srcRS
-		}
-		sourceManifestSHA = strings.TrimSpace(srcManifest)
-		parentID = &srcID
+	}
+	if filesFromID == nil {
+		filesFromID = parentID
 	}
 
 	fmJSON, err := marshalNullableJSONB(frontmatter)
@@ -979,9 +997,13 @@ func (r *SkillsRepo) CreateVersion(ctx context.Context, projectID, skillID strin
 
 	var newID int
 	insertErr := tx.QueryRow(ctx, fmt.Sprintf(`
-		INSERT INTO %s.skill_versions (skill_id, name, instructions, author_id, parent_version_id, uuid, meta, manifest_sha256, frontmatter_json, run_settings, created_at)
-		VALUES ($1, $2, $3, $4, $5, gen_random_uuid(), '{}'::jsonb, $6, $7::jsonb, $8::jsonb, now() AT TIME ZONE 'UTC')
-		RETURNING id`, s), skillID, input.Name, instructions, input.AuthorID, parentID, manifestArg, fmJSON, rsJSON).Scan(&newID)
+		INSERT INTO %[1]s.skill_versions (skill_id, name, instructions, author_id, parent_version_id, uuid, meta, manifest_sha256, frontmatter_json, run_settings, created_at)
+		VALUES ($1, $2, $3, $4, $5, gen_random_uuid(),
+			-- the icon belongs to the version, so a new one starts with its source's (#4392: a skill without one cannot publish)
+			COALESCE((SELECT jsonb_build_object('icon_meta', src.meta->'icon_meta') FROM %[1]s.skill_versions src
+				WHERE src.id = $9::int AND src.skill_id = $1 AND jsonb_typeof(src.meta->'icon_meta') = 'object' AND src.meta->'icon_meta' <> '{}'::jsonb), '{}'::jsonb),
+			$6, $7::jsonb, $8::jsonb, now() AT TIME ZONE 'UTC')
+		RETURNING id`, s), skillID, input.Name, instructions, input.AuthorID, parentID, manifestArg, fmJSON, rsJSON, filesFromID).Scan(&newID)
 	if insertErr != nil {
 		var pgErr *pgconn.PgError
 		if errors.As(insertErr, &pgErr) && pgErr.Code == "23505" {
@@ -993,8 +1015,8 @@ func (r *SkillsRepo) CreateVersion(ctx context.Context, projectID, skillID strin
 	if _, err := replaceVersionTags(ctx, tx, s, newID, tags); err != nil {
 		return skills.Skill{}, err
 	}
-	if parentID != nil {
-		if err := copyVersionFilesInTx(ctx, tx, s, projectID, skillID, *parentID, newID); err != nil {
+	if filesFromID != nil {
+		if err := copyVersionFilesInTx(ctx, tx, s, projectID, skillID, *filesFromID, newID); err != nil {
 			return skills.Skill{}, err
 		}
 	}

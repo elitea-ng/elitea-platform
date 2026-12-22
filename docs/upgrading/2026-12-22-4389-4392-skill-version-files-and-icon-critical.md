@@ -1,0 +1,21 @@
+# New skill versions keep package files; a missing skill icon is critical (#4389, #4392)
+
+**Package files (#4389).** `POST /elitea_core/skill/prompt_lib/{project_id}/{skill_id}`
+(create a version) with `instructions` in the body and no `source_version_id`
+created a version with no package files. It now copies the package files, the
+manifest hash, and (when the body omits them) the frontmatter and run settings
+of the skill's `base` version, as a version created with `source_version_id`
+already did. `parent_version_id` stays empty in that case. A version that
+already existed without files is not repaired: copy its files from another
+version, or create it again.
+
+**Icon (#4392).** A new version now also starts with the `meta.icon_meta` of
+its source version (before, `meta` started empty).
+`publish_skill_validate` and the inline gate of `publish_skill` now report a
+version with no custom icon (`meta.icon_meta` absent or empty) as a critical
+issue with `field: "icon"` ("No custom icon set", fix "Add a custom icon before
+publishing"). The status is `FAIL`, `publish_skill_validate` answers 422 with no
+`validation_token`, and `publish_skill` refuses with 400 and writes nothing.
+This reverses the warning introduced for #3359. An API client that published
+skills without an icon must bind one first
+(`PUT /elitea_core/upload_skill_icon/prompt_lib/{project_id}/{version_id}`).

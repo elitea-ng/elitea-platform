@@ -113,9 +113,10 @@ func runDeterministicChecks(row skillVersionRow, versionName, category string, a
 		}
 	}
 
-	// Icon. A warning, never a refusal (#3359): the version still publishes.
+	// Icon. Critical (#4392): a skill without a custom icon is refused, as the
+	// reference refuses it, so Publish stays disabled until one is set.
 	if !hasCustomIcon(row.Meta) {
-		addWarning("icon", "No custom icon set", "Add a custom icon to the skill (optional: publishing does not need one)")
+		addCritical("icon", "No custom icon set", "Add a custom icon before publishing")
 	}
 
 	// Tags

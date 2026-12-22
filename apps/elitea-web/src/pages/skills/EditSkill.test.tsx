@@ -237,6 +237,25 @@ describe('EditSkill', () => {
     );
   });
 
+  // #4389: a version holds the package files too, so it names the version it starts from.
+  it('names the open version as the source of a new version', async () => {
+    const user = userEvent.setup();
+    let created: unknown;
+    server.use(
+      http.post(`${BASE}/elitea_core/skill/prompt_lib/:projectId/:skillId`, async ({ request }) => {
+        created = await request.json();
+        return HttpResponse.json(detail);
+      }),
+    );
+    renderSkillsRoute(<EditSkill />, '/skills/all/skill-1/v2');
+    await user.click(await screen.findByRole('button', { name: 'New version' }));
+    const input = screen.getByLabelText('Version name');
+    await user.clear(input);
+    await user.type(input, 'v3');
+    await user.click(screen.getByRole('button', { name: 'Confirm' }));
+    await waitFor(() => expect(created).toMatchObject({ name: 'v3', source_version_id: 'v2' }));
+  });
+
   // #2102: the dialog offers the next free number instead of an empty field.
   it('offers the next free version name when saving as a new version', async () => {
     const user = userEvent.setup();
