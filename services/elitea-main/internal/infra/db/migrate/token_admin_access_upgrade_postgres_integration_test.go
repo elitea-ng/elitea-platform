@@ -250,6 +250,29 @@ func createPreviousReleasePAT(t *testing.T, pool *pgxpool.Pool, userID int32, na
 	return id
 }
 
+// createPreviousReleaseNativeSession is the device anchor and session insert of
+// the releases before 0402, as they were: the current store writes columns that
+// 0402 adds, so it cannot run before the upgrade. It returns the anchor id.
+func createPreviousReleaseNativeSession(t *testing.T, pool *pgxpool.Pool, userID int32) int32 {
+	t.Helper()
+	var anchor int32
+	if err := pool.QueryRow(context.Background(), `
+		WITH anchor AS (
+		    INSERT INTO public.auth_core__token (uuid, expires, user_id, name)
+		    VALUES (NULL, NULL, $1, 'native:token-admin-access-test')
+		    RETURNING id
+		)
+		INSERT INTO elitea_auth.native_sessions
+		    (user_id, token_id, client_id, device_name, platform, client_version,
+		     created_at, last_seen_at, last_refreshed_at, idle_timeout_seconds)
+		SELECT $1, id, 'token-admin-access-test', 'test device', 'ios', '1.0.0', now(), now(), now(), 86400
+		FROM anchor
+		RETURNING token_id`, userID).Scan(&anchor); err != nil {
+		t.Fatalf("create a native session for %d: %v", userID, err)
+	}
+	return anchor
+}
+
 // createNativeSession runs the native authorization code flow (ADR-0025) and
 // returns the id of the device anchor row it wrote on auth_core__token.
 func createNativeSession(t *testing.T, pool *pgxpool.Pool, userID int32) int32 {
@@ -426,7 +449,7 @@ func TestTokenAdminAccessBackfillLeavesNativeSessionsAndSystemTokensNone(t *test
 	pool := newDatabaseBefore0265(t)
 
 	administrator := newUser(t, pool, "device-owner@example.test", "admin")
-	anchor := createNativeSession(t, pool, administrator)
+	anchor := createPreviousReleaseNativeSession(t, pool, administrator)
 
 	// The system identity of the seeded project 1, given an administration
 	// role so that only the exclusion can keep its token at `none`.

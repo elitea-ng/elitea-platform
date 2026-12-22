@@ -651,7 +651,7 @@
     },
     {
       "code": "auth.mcp_token_not_accepted",
-      "sentence": "An admin MCP token cannot be sent as an API key, so the request was refused.",
+      "sentence": "A token of an MCP client opens only the endpoint it was issued for, so the request was refused.",
       "action": "Use the admin MCP endpoint with that client, or create a personal access token for the API.",
       "audience": "both",
       "retryable": "no",
@@ -919,6 +919,166 @@
       "action": "No action is needed; the scheduler tries again after one day.",
       "audience": "operator",
       "retryable": "yes",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "admin_mcp.disabled",
+      "sentence": "Agentic administration is switched off on this deployment.",
+      "action": "Ask a global administrator to enable it in Configuration.",
+      "audience": "both",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "admin_mcp.method_not_allowed",
+      "sentence": "The administration MCP endpoint answers POST requests only.",
+      "action": "Use a client that supports the streamable HTTP transport without a server stream.",
+      "audience": "both",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "admin_mcp.origin_refused",
+      "sentence": "The request came from a web origin this endpoint does not accept, so it was refused.",
+      "action": "Register the https redirect address of the hosted client, or connect from a client that runs on your computer.",
+      "audience": "both",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "admin_mcp.credential_required",
+      "sentence": "The administration MCP endpoint needs a bearer token of a signed-in MCP client.",
+      "action": "Connect the client again and sign in.",
+      "audience": "both",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "admin_mcp.token_rejected",
+      "sentence": "The access token is not valid or has expired.",
+      "action": "Let the client refresh its token, or connect it again.",
+      "audience": "both",
+      "retryable": "yes",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "admin_mcp.token_not_accepted",
+      "sentence": "The credential was not issued for the administration MCP endpoint, so it was refused.",
+      "action": "Connect the client to this endpoint and sign in; a personal access token or an app token does not work here.",
+      "audience": "both",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "admin_mcp.session_ended",
+      "sentence": "The sign-in of this client has ended, was revoked, or its client is switched off.",
+      "action": "Connect the client again and sign in.",
+      "audience": "both",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "admin_mcp.elevation_active",
+      "sentence": "An agent cannot act for a person who holds an active break-glass elevation.",
+      "action": "End the elevation in the console, then try again.",
+      "audience": "both",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "admin_mcp.reserved_account",
+      "sentence": "The reserved break-glass account cannot be used by an agent.",
+      "action": "Sign in with your own administrator account.",
+      "audience": "both",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "admin_mcp.protocol_version_unsupported",
+      "sentence": "The client asked for an MCP protocol version this endpoint does not support.",
+      "action": "Update the client to a version the answer lists as supported.",
+      "audience": "both",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "admin_mcp.header_mismatch",
+      "sentence": "A required MCP request header is missing or does not match the message, so the request was refused.",
+      "action": "Update the client; it must send the MCP headers of the protocol version it uses.",
+      "audience": "both",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "admin_mcp.invalid_request",
+      "sentence": "The request is not one valid MCP message.",
+      "action": "Send one message per request, in the form of the protocol version the client uses.",
+      "audience": "both",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "admin_mcp.method_unknown",
+      "sentence": "The administration MCP endpoint does not support this method.",
+      "action": "Use only the methods the endpoint announces.",
+      "audience": "both",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "admin_mcp.tool_unknown",
+      "sentence": "There is no administration tool with this name for this client.",
+      "action": "List the tools again and use a name from the list.",
+      "audience": "both",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "admin_mcp.tool_failed",
+      "sentence": "The administration tool could not complete, so nothing was returned.",
+      "action": "Try again; if it repeats, report the support reference to the platform team.",
+      "audience": "both",
+      "retryable": "yes",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "native_auth.invalid_target",
+      "sentence": "The sign-in names a resource that is missing, unknown or not the one that was approved.",
+      "action": "Connect the client again with the address this deployment publishes.",
+      "audience": "both",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "native_auth.resource_disabled",
+      "sentence": "The endpoint this client signs in for is switched off, so no token was issued.",
+      "action": "Ask a global administrator to enable it, then connect the client again.",
+      "audience": "both",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "native_auth.mcp_sign_in_unavailable",
+      "sentence": "This server cannot sign in an MCP client yet.",
+      "action": "Wait for the release that adds the consent page of MCP clients.",
+      "audience": "both",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "native_auth.client_kind_fixed",
+      "sentence": "The kind of a registered client cannot change.",
+      "action": "Delete the client and register it again with the other kind.",
+      "audience": "both",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "native_auth.client_kind_not_editable",
+      "sentence": "An MCP client can only be disabled or deleted here.",
+      "action": "Send the client unchanged with enabled off, or delete it.",
+      "audience": "both",
+      "retryable": "no",
       "owner": "elitea-main"
     }
   ]

@@ -28,4 +28,10 @@ var (
 	// ErrCredentialRejected; a caller that recognises it names the reason
 	// `legacy_pat_format`, so the token's owner knows to replace it.
 	ErrLegacyPATFormat = fmt.Errorf("%w: legacy personal access token format refused", ErrCredentialRejected)
+	// ErrMCPTokenNotAccepted is a live or dead access token of an `mcp`-kind
+	// client, or any session with an audience, sent to a general route
+	// (ADR-0064 decision 4). Such a token opens the endpoint of its audience
+	// and nothing else. It WRAPS ErrCredentialRejected, so a caller that
+	// only knows "rejected" refuses it too.
+	ErrMCPTokenNotAccepted = fmt.Errorf("%w: a token of an MCP client is not accepted here", ErrCredentialRejected)
 )

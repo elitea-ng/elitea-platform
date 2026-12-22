@@ -12,6 +12,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/faults"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/browserauth"
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/audit"
@@ -52,6 +53,14 @@ func (h *Handler) authorize(w http.ResponseWriter, r *http.Request) {
 	}
 	if !active {
 		h.errorPage(w, r, http.StatusBadRequest, "This app is not registered with this server.")
+		return
+	}
+	if client.EffectiveKind() != domain.KindApp {
+		// The consent page below states a device and the full access of the
+		// person. It cannot state an audience and scopes, so an MCP client
+		// gets no page and no code until its own consent page exists
+		// (ADR-0064 M0.3).
+		h.refuseMCPSignIn(w, r)
 		return
 	}
 	if redirectURI == "" {
@@ -204,7 +213,18 @@ func (h *Handler) loadBound(w http.ResponseWriter, r *http.Request, handle strin
 		h.errorPage(w, r, http.StatusServiceUnavailable, "The sign-in service is temporarily unavailable.")
 		return domain.Authorization{}, false
 	}
+	if authorization.Resource != "" {
+		h.refuseMCPSignIn(w, r)
+		return domain.Authorization{}, false
+	}
 	return authorization, true
+}
+
+// refuseMCPSignIn answers the browser of an MCP client's sign-in.
+func (h *Handler) refuseMCPSignIn(w http.ResponseWriter, r *http.Request) {
+	code := faults.NativeAuthMcpSignInUnavailable
+	slog.WarnContext(r.Context(), "native authorization refused: an MCP client has no consent page yet", "code", string(code))
+	h.errorPage(w, r, http.StatusForbidden, code.Sentence()+" ("+string(code)+")")
 }
 
 func (h *Handler) continueRoute(w http.ResponseWriter, r *http.Request) {

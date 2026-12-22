@@ -32,6 +32,26 @@ Panics and unexpected errors also carry a bounded stack (Go `stack`, Rust `backt
 | `admin.permission_not_held` | The person this call acts for does not hold the permission this action needs, so it was refused. | Ask an administrator for a role that holds the permission. | both | no | elitea-main |
 | `admin.scope_missing` | This agent client was not granted the scope this action needs, so it was refused. | Connect the client again and grant the scope on the consent page. | both | no | elitea-main |
 
+### admin_mcp
+
+| Code | What happened | What to do | Who sees it | Retry | Raised by |
+|---|---|---|---|---|---|
+| `admin_mcp.credential_required` | The administration MCP endpoint needs a bearer token of a signed-in MCP client. | Connect the client again and sign in. | both | no | elitea-main |
+| `admin_mcp.disabled` | Agentic administration is switched off on this deployment. | Ask a global administrator to enable it in Configuration. | both | no | elitea-main |
+| `admin_mcp.elevation_active` | An agent cannot act for a person who holds an active break-glass elevation. | End the elevation in the console, then try again. | both | no | elitea-main |
+| `admin_mcp.header_mismatch` | A required MCP request header is missing or does not match the message, so the request was refused. | Update the client; it must send the MCP headers of the protocol version it uses. | both | no | elitea-main |
+| `admin_mcp.invalid_request` | The request is not one valid MCP message. | Send one message per request, in the form of the protocol version the client uses. | both | no | elitea-main |
+| `admin_mcp.method_not_allowed` | The administration MCP endpoint answers POST requests only. | Use a client that supports the streamable HTTP transport without a server stream. | both | no | elitea-main |
+| `admin_mcp.method_unknown` | The administration MCP endpoint does not support this method. | Use only the methods the endpoint announces. | both | no | elitea-main |
+| `admin_mcp.origin_refused` | The request came from a web origin this endpoint does not accept, so it was refused. | Register the https redirect address of the hosted client, or connect from a client that runs on your computer. | both | no | elitea-main |
+| `admin_mcp.protocol_version_unsupported` | The client asked for an MCP protocol version this endpoint does not support. | Update the client to a version the answer lists as supported. | both | no | elitea-main |
+| `admin_mcp.reserved_account` | The reserved break-glass account cannot be used by an agent. | Sign in with your own administrator account. | both | no | elitea-main |
+| `admin_mcp.session_ended` | The sign-in of this client has ended, was revoked, or its client is switched off. | Connect the client again and sign in. | both | no | elitea-main |
+| `admin_mcp.token_not_accepted` | The credential was not issued for the administration MCP endpoint, so it was refused. | Connect the client to this endpoint and sign in; a personal access token or an app token does not work here. | both | no | elitea-main |
+| `admin_mcp.token_rejected` | The access token is not valid or has expired. | Let the client refresh its token, or connect it again. | both | yes | elitea-main |
+| `admin_mcp.tool_failed` | The administration tool could not complete, so nothing was returned. | Try again; if it repeats, report the support reference to the platform team. | both | yes | elitea-main |
+| `admin_mcp.tool_unknown` | There is no administration tool with this name for this client. | List the tools again and use a name from the list. | both | no | elitea-main |
+
 ### agent
 
 | Code | What happened | What to do | Who sees it | Retry | Raised by |
@@ -89,7 +109,7 @@ Panics and unexpected errors also carry a bounded stack (Go `stack`, Rust `backt
 
 | Code | What happened | What to do | Who sees it | Retry | Raised by |
 |---|---|---|---|---|---|
-| `auth.mcp_token_not_accepted` | An admin MCP token cannot be sent as an API key, so the request was refused. | Use the admin MCP endpoint with that client, or create a personal access token for the API. | both | no | elitea-main |
+| `auth.mcp_token_not_accepted` | A token of an MCP client opens only the endpoint it was issued for, so the request was refused. | Use the admin MCP endpoint with that client, or create a personal access token for the API. | both | no | elitea-main |
 | `auth.saml_missing_cookie` | The assertion request has a missing or invalid login request cookie. | Restart single sign-on from the login page. | user | no | elitea-main |
 | `auth.saml_missing_response` | The assertion request is missing SAMLResponse. | Restart single sign-on from the identity provider. | user | no | elitea-main |
 | `auth.session_create_failed` | The browser session could not be created. | Try signing in again; if it repeats, report the support reference to the platform team. | both | yes | elitea-main |
@@ -220,6 +240,16 @@ Panics and unexpected errors also carry a bounded stack (Go `stack`, Rust `backt
 | `mcp.resume_lookup_unavailable` | The MCP tool catalog could not be read while resuming the stream. | Try reconnecting shortly; if it repeats, check Main's database. | both | yes | elitea-main |
 | `mcp.sse_required` | Resuming an MCP tool stream requires an event-stream Accept header. | Send Accept for event-stream when reconnecting with a resume cursor. | user | no | elitea-main |
 | `mcp.toolkit_observation_unavailable` | Toolkit run observation is not available on this server. | Retry later or start a fresh MCP tool call. | both | yes | elitea-main |
+
+### native_auth
+
+| Code | What happened | What to do | Who sees it | Retry | Raised by |
+|---|---|---|---|---|---|
+| `native_auth.client_kind_fixed` | The kind of a registered client cannot change. | Delete the client and register it again with the other kind. | both | no | elitea-main |
+| `native_auth.client_kind_not_editable` | An MCP client can only be disabled or deleted here. | Send the client unchanged with enabled off, or delete it. | both | no | elitea-main |
+| `native_auth.invalid_target` | The sign-in names a resource that is missing, unknown or not the one that was approved. | Connect the client again with the address this deployment publishes. | both | no | elitea-main |
+| `native_auth.mcp_sign_in_unavailable` | This server cannot sign in an MCP client yet. | Wait for the release that adds the consent page of MCP clients. | both | no | elitea-main |
+| `native_auth.resource_disabled` | The endpoint this client signs in for is switched off, so no token was issued. | Ask a global administrator to enable it, then connect the client again. | both | no | elitea-main |
 
 ### output
 

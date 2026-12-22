@@ -48,12 +48,19 @@ const (
 	// SignalReasonDeviceRevoked: the refresh token belongs to a revoked,
 	// expired or deactivated device.
 	SignalReasonDeviceRevoked = "device_revoked"
+	// SignalReasonInvalidTarget: the `resource` is missing, unknown, not the
+	// approved one, or sent by an app (RFC 8707).
+	SignalReasonInvalidTarget = "invalid_target"
+	// SignalReasonResourceDisabled: the server of the resource is switched
+	// off.
+	SignalReasonResourceDisabled = "resource_disabled"
 )
 
 // SignalReasons is the closed reason set, for the tests and the docs.
 var SignalReasons = []string{
 	SignalReasonInvalidClient, SignalReasonInvalidGrant, SignalReasonCodeReplay,
 	SignalReasonRefreshInvalid, SignalReasonRefreshReuse, SignalReasonDeviceRevoked,
+	SignalReasonInvalidTarget, SignalReasonResourceDisabled,
 }
 
 // The limiter stages of the native sign-in.
@@ -74,5 +81,15 @@ func signalFailed(r *http.Request, reason string) {
 func signalThrottled(r *http.Request, stage string) {
 	accesssignal.Emit(r.Context(), accesssignal.Request(r, accesssignal.Refusal{
 		Kind: accesssignal.KindAuthnThrottled, Stage: stage, Plane: SignalPlane,
+	}))
+}
+
+// signalAgentAdminRefused hands one refused grant for the administration MCP
+// endpoint to the request's sink. The person and the client are known: the
+// code or the refresh token was valid.
+func signalAgentAdminRefused(r *http.Request, reason, clientID string, userID int64) {
+	accesssignal.Emit(r.Context(), accesssignal.Request(r, accesssignal.Refusal{
+		Kind: accesssignal.KindAgentAdminRefused, Reason: reason, UserID: userID,
+		EntityKind: accesssignal.EntityMCPClient, EntityID: clientID,
 	}))
 }
