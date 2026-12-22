@@ -4,10 +4,8 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { EntityEmptyState } from '../EntityCardList';
 import { UnavailableIcon } from '../icons/unavailable-icon';
-import { renderWithTheme, remToPx } from '../lib/testTheme';
+import { renderWithTheme, remToPx, spacingStep as step } from '../lib/testTheme';
 import { EmptyState, type EmptyStateArt } from '.';
-
-const step = (value: number) => (value === 1 ? 'var(--el-spacing)' : `calc(${value} * var(--el-spacing))`);
 
 describe('EmptyState', () => {
   it.each([
