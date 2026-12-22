@@ -55,10 +55,22 @@ describe('the answer participant', () => {
     expect(next[0]).toMatchObject({ authorParticipantId: 5, authorName: 'The Scribe', authorRole: 'Writer', authorApplicationId: 42 });
   });
 
+  it('adds the role when it reaches the participants after the first frame', () => {
+    const frame = { type: 'agent_state', message_id: MESSAGE_ID, participant_id: 5, state: 'thinking' } as const;
+    const bare = [{ id: 5, entity_name: 'application', entity_meta: { id: 42 }, persona: { display_name: 'The Scribe' } }] as unknown as ChatStreamContext['participants'];
+    const early = applyChatStreamFrame([pending], frame, { ...CONTEXT, participants: bare });
+    expect(early[0]).not.toHaveProperty('authorRole');
+    const late = applyChatStreamFrame(early, frame, { ...CONTEXT, participants: TEAM });
+    expect(late[0]).toMatchObject({ authorName: 'The Scribe', authorRole: 'Writer' });
+    expect(applyChatStreamFrame(late, frame, { ...CONTEXT, participants: TEAM })).toBe(late);
+  });
+
   it('names a new answer from the participant the turn went to, and the frame corrects it (issue 3931)', () => {
     const context = { ...CONTEXT, participantId: '5', participants: TEAM };
     const created = applyChatStreamFrame([], { type: 'agent_start', message_id: MESSAGE_ID }, context);
     expect(created[0]).toMatchObject({ authorName: 'The Scribe' });
+    // The memory key of an agent comes only from the participant that the stream names.
+    expect(created[0]).not.toHaveProperty('authorApplicationId');
     const corrected = applyChatStreamFrame(created, { type: 'agent_llm_chunk', message_id: MESSAGE_ID, content: 'Hi', participant_id: 4 }, context);
     expect(corrected[0]).toMatchObject({ authorParticipantId: 4, authorName: 'Scout', authorApplicationId: 41 });
     expect(corrected[0]).not.toHaveProperty('authorRole');

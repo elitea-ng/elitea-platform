@@ -14,7 +14,7 @@ import { ROLES } from '@/shared/lib/enums';
 
 import type { MessageParticipantWire } from '@/entities/message/lib/wire';
 
-import { participantAuthorFields } from './answerAuthor';
+import { placeholderAuthorFields } from './answerAuthor';
 import type { ToolAction } from './chatStreamToolAction';
 import type { ChatMessage } from './convertMessagesToChatHistory';
 import type { ChatStreamFrame } from './chatStreamFrame';
@@ -90,7 +90,7 @@ export function createAssistantMessage(frame: ChatStreamFrame, context: ChatStre
     ...(frame.execution_generation ? { executionGeneration: frame.execution_generation } : {}),
     ...(frame.question_id !== undefined ? { questionId: frame.question_id } : {}),
     ...(context.participantId !== undefined ? { participantId: context.participantId } : {}),
-    ...participantAuthorFields(context.participants ?? [], context.participantId),
+    ...placeholderAuthorFields(context.participants ?? [], context.participantId),
     ...(context.avatar !== undefined ? { avatar: context.avatar } : {}),
   };
 }

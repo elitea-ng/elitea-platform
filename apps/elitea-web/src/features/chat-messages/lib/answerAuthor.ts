@@ -115,6 +115,19 @@ export function participantAuthorFields(participants: readonly MessageParticipan
   };
 }
 
+/**
+ * The author fields of an answer that no frame has named yet: the caption of
+ * the participant the turn went to, without its application id. That id
+ * addresses an agent's memory, so only the participant that the stream names
+ * may set it.
+ */
+export function placeholderAuthorFields(participants: readonly MessageParticipantWire[], participantId: unknown): Omit<ParticipantAuthorFields, 'authorApplicationId'> | undefined {
+  const fields = participantAuthorFields(participants, participantId);
+  if (fields === undefined) return undefined;
+  const { authorApplicationId: _application, ...caption } = fields;
+  return caption;
+}
+
 /** The persona role, icon and avatar pack of a participant. */
 function personaFields(author: MessageParticipantWire | undefined): Pick<ParticipantAuthorFields, 'authorRole' | 'authorIconUrl' | 'authorAvatarPack'> {
   const authorRole = trimmed(author?.persona?.role);

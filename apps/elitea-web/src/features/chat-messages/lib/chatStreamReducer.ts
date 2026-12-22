@@ -158,10 +158,14 @@ function withAnswerParticipant(history: readonly ChatMessage[], frame: ChatStrea
   // after the first frame still stamps them.
   const fields = participantAuthorFields(context.participants ?? [], id);
   if (fields === undefined) return history;
-  if (message.authorParticipantId === id
-    && (fields.authorName === undefined || message.authorName === fields.authorName)
-    && (fields.authorApplicationId === undefined || message.authorApplicationId === fields.authorApplicationId)) return history;
+  if (isStamped(message, fields)) return history;
   return replaceAuthor(history, target, message, fields);
+}
+
+/** Whether `message` already has each author field, so a frame that brings nothing new keeps the same array. */
+function isStamped(message: ChatMessage, fields: ParticipantAuthorFields): boolean {
+  const current: Partial<Record<keyof ParticipantAuthorFields, unknown>> = message;
+  return (Object.keys(fields) as readonly (keyof ParticipantAuthorFields)[]).every((key) => JSON.stringify(current[key]) === JSON.stringify(fields[key]));
 }
 
 /** `message` with the author fields of `fields`; another participant's fields do not stay behind. */
