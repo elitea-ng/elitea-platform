@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { newToolkitSettingsDefaults, scalarSchemaDefaults } from './schemaDefaults';
+import { newToolkitSettingsDefaults, scalarSchemaDefaults, withMissingSettingsDefaults } from './schemaDefaults';
 
 describe('scalarSchemaDefaults', () => {
   it('keeps boolean and number defaults, including false and 0', () => {
@@ -55,5 +55,21 @@ describe('newToolkitSettingsDefaults', () => {
   it('seeds no other toolkit type, whose form reads a filled field as input', () => {
     expect(newToolkitSettingsDefaults('jira', properties)).toEqual({});
     expect(newToolkitSettingsDefaults('github', properties)).toEqual({});
+  });
+});
+
+describe('withMissingSettingsDefaults', () => {
+  const properties = { timeout: { type: 'integer', default: 300 }, max: { type: 'integer', default: 0 } };
+
+  it('shows the default of a setting an older MCP does not have, and keeps every stored value', () => {
+    expect(withMissingSettingsDefaults('mcp', properties, { timeout: 5, max: null })).toEqual({ timeout: 5, max: 0 });
+    expect(withMissingSettingsDefaults('mcp', properties, { timeout: '' })).toEqual({ timeout: '', max: 0 });
+  });
+
+  it('answers the same object when nothing is missing or the type is not an MCP', () => {
+    const settings = { timeout: 5, max: 9 };
+    expect(withMissingSettingsDefaults('mcp', properties, settings)).toBe(settings);
+    const jira = {};
+    expect(withMissingSettingsDefaults('jira', properties, jira)).toBe(jira);
   });
 });

@@ -311,10 +311,10 @@ impl PostmanToolKind {
                 "Read one collection as a bounded flattened path map. Omit collection_id to use the configured collection. Authentication, variable values, header values, bodies, scripts, URL userinfo, URL path values, and query values are redacted."
             }
             Self::GetFolder => {
-                "Read one folder by exact case-insensitive slash-separated path such as API/Users. Ambiguous sibling names are rejected. Returns a bounded flattened subtree with stored secrets and URL values redacted."
+                "Read one folder by exact case-insensitive slash-separated path such as API/Users. When siblings share a name, name one as shown by get_collection: `Name (id: ID)`. Returns a bounded flattened subtree with stored secrets and URL values redacted."
             }
             Self::GetRequestByPath => {
-                "Read one request using its exact case-insensitive collection path, for example API/Users/Get User. The path is resolved from the collection before the individual request is fetched; ambiguous matches are rejected and sensitive fields are redacted."
+                "Read one request using its exact case-insensitive collection path, for example API/Users/Get User. The path is resolved from the collection before the individual request is fetched; when siblings share a name, name one as shown by get_collection: `Name (id: ID)`. Sensitive fields are redacted."
             }
             Self::GetRequestById => {
                 "Read one request by its Postman request ID. Returns a bounded projection with authentication, variables, headers, body, scripts, userinfo, URL path values, and query values redacted."
@@ -326,7 +326,7 @@ impl PostmanToolKind {
                 "Search raw stored request names, descriptions, or URLs with a case-insensitive query, optionally filtered by HTTP method. Matching uses original values for compatibility, but returned URLs and stored secrets are redacted. Results are bounded to 4096 entries."
             }
             Self::Analyze => {
-                "Analyze collection, folder, or request quality using deterministic security, hardcoded-data, header, tests, documentation, performance, naming, and authentication-consistency rules. Folder/request scope requires an exact unambiguous target_path. Results preserve SDK scoring shapes while URL values are redacted; improvements are optional."
+                "Analyze collection, folder, or request quality using deterministic security, hardcoded-data, header, tests, documentation, performance, naming, and authentication-consistency rules. Folder/request scope requires an exact target_path that names one item. Results preserve SDK scoring shapes while URL values are redacted; improvements are optional."
             }
             Self::ExecuteRequest => {
                 "Execute one stored request after bounded variable expansion (environment, then collection, then overrides). Raw JSON accepts bounded string-aware // line comments without changing // inside quoted values. Scripts never run. This is separate dynamic egress and requires an approved resolved-origin/DNS grant; redirects and automatic retries are disabled. It can cause a remote effect. After dispatch, timeout or response failure has unknown outcome; do not retry until the downstream state is reconciled."

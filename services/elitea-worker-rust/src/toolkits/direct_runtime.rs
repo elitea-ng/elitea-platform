@@ -41,6 +41,9 @@ pub(crate) struct DirectToolkitRuntimeError {
     /// #3598: why the toolkit's stored settings or credential cannot be used,
     /// as the person reads it; carries no configuration value.
     configuration_reason: Option<&'static str>,
+    /// #4249: why the tool failed, in the tool's own bounded and redacted
+    /// words; only a `ToolError` has it.
+    tool_message: Option<Box<str>>,
 }
 
 impl DirectToolkitRuntimeError {
@@ -54,6 +57,12 @@ impl DirectToolkitRuntimeError {
     #[must_use]
     pub(crate) const fn configuration_reason(&self) -> Option<&'static str> {
         self.configuration_reason
+    }
+
+    /// Why the tool failed, as the tool tells its reader (#4249).
+    #[must_use]
+    pub(crate) fn tool_message(&self) -> Option<&str> {
+        self.tool_message.as_deref()
     }
 
     pub(crate) fn authorization(&self) -> Option<&super::DelegatedAuthorizationRequirement> {
@@ -524,7 +533,10 @@ fn map_execution_error(
     if let Some(requirement) = error.authorization() {
         return authorization_failure(requirement.clone());
     }
-    failure(code, error.retryable())
+    DirectToolkitRuntimeError {
+        tool_message: error.visible_message().map(Box::from),
+        ..failure(code, error.retryable())
+    }
 }
 
 fn authorization_failure(
@@ -535,12 +547,21 @@ fn authorization_failure(
         retryable: false,
         authorization: Some(Box::new(requirement)),
         configuration_reason: None,
+        tool_message: None,
     }
 }
 
 #[cfg(test)]
 pub(crate) const fn test_error(code: DirectToolkitRuntimeErrorCode) -> DirectToolkitRuntimeError {
     failure(code, false)
+}
+
+#[cfg(test)]
+pub(crate) fn test_tool_error(message: &str) -> DirectToolkitRuntimeError {
+    DirectToolkitRuntimeError {
+        tool_message: Some(Box::from(message)),
+        ..failure(DirectToolkitRuntimeErrorCode::ToolError, false)
+    }
 }
 
 #[cfg(test)]
@@ -557,6 +578,7 @@ const fn failure(
         retryable,
         authorization: None,
         configuration_reason: None,
+        tool_message: None,
     }
 }
 
@@ -568,6 +590,7 @@ const fn invalid_configuration(reason: Option<&'static str>) -> DirectToolkitRun
         retryable: false,
         authorization: None,
         configuration_reason: reason,
+        tool_message: None,
     }
 }
 

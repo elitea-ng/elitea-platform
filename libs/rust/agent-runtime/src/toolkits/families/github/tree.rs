@@ -19,7 +19,7 @@ use std::time::{Duration, Instant};
 
 use serde::Deserialize;
 use serde::de::{self, DeserializeSeed, Deserializer, IgnoredAny, MapAccess, SeqAccess, Visitor};
-use serde_json::Value;
+use serde_json::{Value, json};
 use tokio::sync::mpsc;
 
 use elitea_connectors::github::client::{GitHubRest, map_transport_error};
@@ -34,6 +34,9 @@ use super::client::{
 pub(super) const MAX_PROJECTED_FILES: usize = 10_000;
 /// The most characters of the JSON list one listing returns.
 pub(super) const MAX_PROJECTED_FILE_CHARS: usize = 200_000;
+/// The room a cut listing keeps, inside [`MAX_PROJECTED_FILE_CHARS`], for the
+/// words that say it is cut (#4246).
+const CUT_NOTICE_CHARS: usize = 1_000;
 /// The most entries one tree answer may hold. GitHub itself truncates a
 /// recursive tree at 100,000 entries; more is a broken or hostile answer.
 const MAX_TREE_ENTRIES: usize = 100_000;
@@ -67,23 +70,50 @@ pub(super) struct FileListing {
     chars: usize,
     blobs: usize,
     over: bool,
+    /// Set for a listing over its limits: whether `blobs` is every file.
+    counted_all: bool,
 }
 
 impl FileListing {
-    /// The files counted so far, kept or not.
-    pub(super) const fn blobs(&self) -> usize {
-        self.blobs
-    }
-
-    /// Whether the listing is past its limits (it keeps counting, and keeps
-    /// no paths).
+    /// Whether the listing is past its limits (it keeps the files that fit
+    /// and only counts the rest).
     pub(super) const fn over(&self) -> bool {
         self.over
     }
 
-    /// The listing as the tool answers it.
-    pub(super) fn into_value(self) -> Value {
-        Value::Array(self.files.into_iter().map(Value::String).collect())
+    /// The listing as the tool answers it: the paths, or, when they do not
+    /// all fit, the first of them with how many there are and how to get the
+    /// rest (#4246). `directory` is the folder listed, `""` for the branch.
+    pub(super) fn into_value(mut self, directory: &str) -> Value {
+        if !self.over {
+            return Value::Array(self.files.into_iter().map(Value::String).collect());
+        }
+        while self.chars > MAX_PROJECTED_FILE_CHARS - CUT_NOTICE_CHARS {
+            let Some(last) = self.files.pop() else { break };
+            self.chars = self
+                .chars
+                .saturating_sub(encoded_chars(&last).saturating_add(1));
+        }
+        let shown = self.files.len();
+        let total = if self.counted_all {
+            format!("{}", self.blobs)
+        } else {
+            format!("at least {}", self.blobs)
+        };
+        let (place, narrower) = if directory.is_empty() {
+            ("on this branch", "a folder")
+        } else {
+            ("in this folder", "a sub-folder")
+        };
+        json!({
+            "files": self.files,
+            "truncated": true,
+            "files_shown": shown,
+            "files_counted": self.blobs,
+            "message": format!(
+                "The list is cut: it shows the first {shown} of {total} files {place}. Do not repeat the call. To get the rest, list {narrower} with get_files_from_directory, or find files with search_code."
+            ),
+        })
     }
 
     fn mark(&self) -> (usize, usize, usize) {
@@ -102,10 +132,7 @@ impl FileListing {
             return Ok(());
         }
         validate_response_path(&path)?;
-        let encoded = serde_json::to_string(&path)
-            .map_err(|_| invalid_response())?
-            .chars()
-            .count();
+        let encoded = encoded_chars(&path);
         // `[`, `]`, and a comma before every path but the first.
         let chars = self
             .chars
@@ -114,13 +141,17 @@ impl FileListing {
             .saturating_add(usize::from(!self.files.is_empty()));
         if self.blobs > MAX_PROJECTED_FILES || chars > MAX_PROJECTED_FILE_CHARS {
             self.over = true;
-            self.files = Vec::new();
             return Ok(());
         }
         self.chars = chars;
         self.files.push(path);
         Ok(())
     }
+}
+
+/// The characters of `path` as a JSON string.
+fn encoded_chars(path: &str) -> usize {
+    Value::from(path).to_string().chars().count()
 }
 
 /// What one tree read looks for. Owned: the parser runs on its own thread
@@ -581,12 +612,11 @@ impl<'a> TreeReader<'a> {
                 ReadEnd::Limit => true,
             };
             if listing.over() {
-                // Over the limits: refuse with the count. It is exact only
-                // when this read was whole and nothing is left to read.
-                return Err(GitHubListingError::TooLarge {
-                    files: listing.blobs(),
-                    exact: !truncated && pending.is_empty(),
-                });
+                // Over the limits: answer the files that fit. The count is
+                // exact only when this read was whole and nothing is left
+                // to read.
+                listing.counted_all = !truncated && pending.is_empty();
+                return Ok(listing);
             }
             if !truncated {
                 continue;
@@ -618,10 +648,7 @@ impl<'a> TreeReader<'a> {
                 }
             }
             if listing.over() {
-                return Err(GitHubListingError::TooLarge {
-                    files: listing.blobs(),
-                    exact: false,
-                });
+                return Ok(listing);
             }
             let folders = folders.unwrap_or_default();
             if self
@@ -655,29 +682,21 @@ pub(in crate::toolkits) fn test_project_tree_files(
     let mut deserializer = serde_json::Deserializer::from_slice(&bytes);
     let parsed = TreeSeed(&mut read).deserialize(&mut deserializer).is_ok();
     let truncated = read.truncated;
-    let Projection::Files { listing, .. } = read.projection else {
+    let Projection::Files { mut listing, .. } = read.projection else {
         return Err(invalid_response().into());
     };
     if read.stop == Some(Stop::Limit) {
-        return Err(GitHubListingError::TooLarge {
-            files: listing.blobs(),
-            exact: false,
-        });
+        return Err(GitHubListingError::TreeUnreadable);
     }
     let (true, Some(truncated), true) = (parsed, truncated, read.seen_tree) else {
         return Err(invalid_response().into());
     };
-    if listing.over() {
-        return Err(GitHubListingError::TooLarge {
-            files: listing.blobs(),
-            exact: !truncated,
-        });
-    }
-    Ok((listing.into_value(), truncated))
+    listing.counted_all = !truncated;
+    Ok((listing.into_value(prefix.trim_end_matches('/')), truncated))
 }
 
 /// The files counted, the paths kept and the room held for them after one
-/// answer: past the limits the listing holds none, whatever the answer's
+/// answer: past the limits the listing holds no more, whatever the answer's
 /// size.
 #[cfg(test)]
 pub(in crate::toolkits) fn test_retained_paths(value: &Value) -> (usize, usize, usize) {

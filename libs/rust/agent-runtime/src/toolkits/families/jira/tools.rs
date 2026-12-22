@@ -372,7 +372,7 @@ impl JiraToolKind {
                 "Link two Jira issues with an issue link type such as Test, Relates or Blocks; with Test, the test is the inward issue and the story is the outward issue. A comment noting the link is added. This remote write can duplicate the link: an unknown outcome must be reconciled, not retried automatically."
             }
             Self::ExecuteGenericRq => {
-                "Execute a generic Jira REST request on this Jira instance. relative_url starts with '/rest/api/2/...' or '/rest/api/3/...' and carries no query string; params is a JSON object string sent as query parameters for GET and as the JSON body otherwise. For searches always request key, summary, status, assignee and issuetype and set maxResults. Non-GET methods are remote writes that must be reconciled, not retried automatically, after an unknown outcome."
+                "Execute a generic Jira REST request on this Jira instance. relative_url starts with '/rest/api/2/...' or '/rest/api/3/...' and carries no query string; params is a JSON string: an object of query parameters for GET, and any JSON value, such as an object or an array, as the JSON body otherwise. For searches always request key, summary, status, assignee and issuetype and set maxResults. Non-GET methods are remote writes that must be reconciled, not retried automatically, after an unknown outcome."
             }
             Self::GetFieldWithImageDescriptions => {
                 "Get a field of a Jira issue (for example description) and replace each image in it with a text description from the run's model, using the surrounding text as context. process_images=false returns the raw field text and needs no model. At most 20 pictures of up to 5 MiB are described per call; pictures are read only from this Jira's own attachments."
@@ -695,7 +695,7 @@ fn schema_for(kind: JiraToolKind) -> Value {
                 (
                     "params",
                     nullable(
-                        json!({"type":"string","description":"Optional JSON object string of parameters, sent as query parameters for GET and as the JSON request body otherwise."}),
+                        json!({"type":"string","description":"Optional JSON string: an object of query parameters for GET, and an object or an array as the JSON request body otherwise."}),
                         Value::String(String::new()),
                     ),
                 ),

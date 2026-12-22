@@ -70,6 +70,15 @@ The category of a tool decides when a run needs human approval to call it. See [
 
 </Accordion>
 
+## Calling another REST endpoint
+
+**Execute generic rq** calls an endpoint that has no tool of its own. **params** is a JSON string:
+
+- For `GET`, it is an object. Each field is sent as a query parameter.
+- For `POST`, `PUT`, `PATCH` and `DELETE`, it is the request body. It can be any JSON value, for example the account ID in quotation marks that `/rest/api/3/issue/{key}/watchers` takes.
+
+The tool is a write tool for every method, so its approval rules apply to each call.
+
 ## Common issues
 
 <Note>

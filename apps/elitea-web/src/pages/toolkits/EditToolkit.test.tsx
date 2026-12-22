@@ -766,6 +766,60 @@ describe('EditToolkit credential warning on the stored credential check', () => 
   });
 });
 
+/** #4236: an MCP saved before a setting existed could not be saved again. */
+describe('EditToolkit on an MCP that has no value for a newer setting', () => {
+  const properties = {
+    url: { type: 'string', title: 'URL' },
+    max_tool_description_length: { type: 'integer', title: 'Max Tool Description Length', default: 0, minimum: 0 },
+  };
+
+  it('shows the default and saves an edit; a Save that is blocked says so', async () => {
+    server.use(
+      ...toolkitReads(() => HttpResponse.json({ rows: [mockToolkitRow({ type: 'mcp', name: 'Old MCP', settings: { url: 'https://mcp.example.test' } })], total: 1 })),
+      http.get('/api/v2/elitea_core/toolkits/prompt_lib/:projectId', () =>
+        HttpResponse.json({ mcp: { type: 'object', title: 'mcp', required: ['url'], properties, metadata: { label: 'Remote MCP' } } }),
+      ),
+    );
+    const saveToolkit = vi.fn().mockResolvedValue({ id: 'tk-1' });
+    const user = userEvent.setup();
+    renderToolkitsRoute(withShell(<EditToolkit isMCP deps={{ saveToolkit }} />), '/toolkits/latest/tk-1', { projectId: 'proj-1' });
+
+    const limit = await screen.findByRole('textbox', { name: /Max Tool Description Length/i });
+    expect(limit).toHaveValue('0');
+    expect(screen.queryByText('Field is required')).not.toBeInTheDocument();
+    expect(screen.getByTestId('toolkit-save-button')).toBeDisabled();
+
+    await user.clear(limit);
+    await user.click(screen.getByTestId('toolkit-save-button'));
+    expect(await screen.findByText(/The toolkit was not saved: some fields are not valid/)).toBeInTheDocument();
+    expect(saveToolkit).not.toHaveBeenCalled();
+
+    await user.type(limit, '240');
+    await waitFor(() => expect(screen.queryByText(/some fields are not valid/)).not.toBeInTheDocument());
+    await user.click(screen.getByTestId('toolkit-save-button'));
+    await waitFor(() => expect(saveToolkit).toHaveBeenCalledTimes(1));
+  });
+
+  it('saves an edit of another field while the newer setting is not stored', async () => {
+    server.use(
+      ...toolkitReads(() => HttpResponse.json({ rows: [mockToolkitRow({ type: 'mcp', name: 'Old MCP', settings: { url: 'https://mcp.example.test' } })], total: 1 })),
+      http.get('/api/v2/elitea_core/toolkits/prompt_lib/:projectId', () =>
+        HttpResponse.json({ mcp: { type: 'object', title: 'mcp', required: ['url'], properties, metadata: { label: 'Remote MCP' } } }),
+      ),
+    );
+    const saveToolkit = vi.fn().mockResolvedValue({ id: 'tk-1' });
+    const user = userEvent.setup();
+    renderToolkitsRoute(withShell(<EditToolkit isMCP deps={{ saveToolkit }} />), '/toolkits/latest/tk-1', { projectId: 'proj-1' });
+
+    await user.type(await screen.findByRole('textbox', { name: /^URL/i }), '/v2');
+    const saveButton = screen.getByTestId('toolkit-save-button');
+    await waitFor(() => expect(saveButton).toBeEnabled());
+    await user.click(saveButton);
+    await waitFor(() => expect(saveToolkit).toHaveBeenCalledTimes(1));
+    expect(saveToolkit.mock.calls[0]?.[0]).toMatchObject({ settings: { url: 'https://mcp.example.test/v2' } });
+  });
+});
+
 describe('EditToolkit test pane', () => {
   /*
    * The COMPOSITION ROOT of the Test-settings pane.
