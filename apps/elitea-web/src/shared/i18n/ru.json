@@ -5357,5 +5357,13 @@
   "pages.admin.llmProxy.models.filter.overridden": "Цена изменена вручную",
   "pages.admin.llmProxy.models.filter.unpriced": "Без цены",
   "pages.admin.pager.pageSize": "Строк на странице",
-  "pages.admin.pager.rangeNoTotal": "{{from}}–{{to}}"
+  "pages.admin.pager.rangeNoTotal": "{{from}}–{{to}}",
+  "agents.versionSelector.defaultVersionTooltip": "Версия по умолчанию",
+  "entities.runHistory.table.date": "Дата",
+  "entities.runHistory.table.duration": "Длительность",
+  "entities.runHistory.table.input": "Входные данные",
+  "entities.runHistory.table.status": "Статус",
+  "entities.runHistory.table.version": "Версия",
+  "features.agentLifecycle.menu.runHistory": "История запусков",
+  "pages.pipelines.runHistory.title": "История запусков"
 }

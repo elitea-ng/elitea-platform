@@ -28,7 +28,7 @@ This page could not confirm from source whether a run's timeline stays inspectab
 
 ## Run history
 
-The clock icon next to the run-state indicator opens **History**: every past conversation that used this pipeline, newest first, with its date, a derived duration, and its message count. Select a run to see its recorded trace — the tool calls and thinking steps the runtime logged for that conversation. A pipeline with no past conversations shows an empty state rather than a blank panel.
+The clock icon next to the run-state indicator opens **History**: every past conversation that used this pipeline, newest first, with its date, a derived duration, and its message count. Select a run to see its recorded trace — the tool calls and thinking steps the runtime logged for that conversation. A pipeline with no past conversations shows an empty state rather than a blank panel. The editor's **⋮** menu has a **Run history** entry that opens the same history as a page, with the runs in a table (date, input, status, version, duration). Filters by event, schedule or webhook, complexity and version need server support and are not available yet.
 
 <Note>
 History has no "restore into the live test pane" action yet for pipelines — selecting a run opens its trace, but does not reload that conversation into the chat panel above (tracked in [#868](https://github.com/elitea-ng/elitea-platform/issues/868), the same partial-restore gap agents' Configuration tab already discloses).

@@ -112,8 +112,8 @@ test('J16e: the pipeline editor shows its configuration panel and its run-histor
  * the rule it is built on: production's menu holds nine items, four of them
  * already exist in this app as their own toolbar buttons, and this menu
  * carries the ones that were missing rather than a second path to the same
- * write. For a PIPELINE that is Share (version), Fork, Share (entity), Export
- * and Delete — publish is omitted because the server refuses a pipeline
+ * write. For a PIPELINE that is Share (version), Fork, Share (entity), Export,
+ * Delete and Run history (#3894) — publish is omitted because the server refuses a pipeline
  * outright with 400 `pipeline_not_publishable`, and Export and Delete are here
  * (rather than on the toolbar, where the AGENT editor puts them) because the
  * reference puts them in the pipeline's own menu.
@@ -138,7 +138,8 @@ test('J16e: the pipeline editor’s ⋮ menu offers exactly the lifecycle action
   await expect(menu.getByTestId('pipeline-share-entity-menuitem')).toBeVisible();
   await expect(menu.getByTestId('pipeline-export-menuitem')).toBeVisible();
   await expect(menu.getByTestId('pipeline-delete-menuitem')).toBeVisible();
-  await expect(menu.getByRole('menuitem'), 'the menu is exactly those five items').toHaveCount(5);
+  await expect(menu.getByTestId('pipeline-run-history-menuitem')).toBeVisible();
+  await expect(menu.getByRole('menuitem'), 'the menu is exactly those six items').toHaveCount(6);
 
   // Publish and Unpublish are withheld for a pipeline on purpose — the route
   // answers 400 `pipeline_not_publishable`, so offering them would be a

@@ -5357,5 +5357,13 @@
   "pages.admin.llmProxy.models.filter.overridden": "価格を上書き済み",
   "pages.admin.llmProxy.models.filter.unpriced": "価格なし",
   "pages.admin.pager.pageSize": "1 ページの行数",
-  "pages.admin.pager.rangeNoTotal": "{{from}}–{{to}}"
+  "pages.admin.pager.rangeNoTotal": "{{from}}–{{to}}",
+  "agents.versionSelector.defaultVersionTooltip": "既定のバージョン",
+  "entities.runHistory.table.date": "日付",
+  "entities.runHistory.table.duration": "所要時間",
+  "entities.runHistory.table.input": "入力",
+  "entities.runHistory.table.status": "ステータス",
+  "entities.runHistory.table.version": "バージョン",
+  "features.agentLifecycle.menu.runHistory": "実行履歴",
+  "pages.pipelines.runHistory.title": "実行履歴"
 }

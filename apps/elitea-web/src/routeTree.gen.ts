@@ -104,6 +104,7 @@ import { Route as ShellUserPublicPipelinesAgentIdRouteImport } from './routes/_s
 import { Route as ShellUserPublicToolkitsToolkitIdRouteImport } from './routes/_shell/user-public/toolkits.$toolkitId'
 import { Route as ShellAgentsTabAgentIdVersionRouteImport } from './routes/_shell/agents/$tab.$agentId.$version'
 import { Route as ShellPipelinesTabAgentIdVersionRouteImport } from './routes/_shell/pipelines/$tab.$agentId.$version'
+import { Route as ShellPipelinesTabAgentIdHistoryRouteImport } from './routes/_shell/pipelines/$tab.$agentId.history'
 import { Route as ShellSkillsTabSkillIdVersionRouteImport } from './routes/_shell/skills/$tab.$skillId.$version'
 import { Route as ShellUserPublicAgentsAgentIdVersionRouteImport } from './routes/_shell/user-public/agents.$agentId.$version'
 import { Route as ShellUserPublicPipelinesAgentIdVersionRouteImport } from './routes/_shell/user-public/pipelines.$agentId.$version'
@@ -614,6 +615,12 @@ const ShellPipelinesTabAgentIdVersionRoute =
     path: '/$version',
     getParentRoute: () => ShellPipelinesTabAgentIdRoute,
   } as any)
+const ShellPipelinesTabAgentIdHistoryRoute =
+  ShellPipelinesTabAgentIdHistoryRouteImport.update({
+    id: '/history',
+    path: '/history',
+    getParentRoute: () => ShellPipelinesTabAgentIdRoute,
+  } as any)
 const ShellSkillsTabSkillIdVersionRoute =
   ShellSkillsTabSkillIdVersionRouteImport.update({
     id: '/$version',
@@ -734,6 +741,7 @@ export interface FileRoutesByFullPath {
   '/user-public/toolkits/$toolkitId': typeof ShellUserPublicToolkitsToolkitIdRoute
   '/agents/$tab/$agentId/$version': typeof ShellAgentsTabAgentIdVersionRoute
   '/pipelines/$tab/$agentId/$version': typeof ShellPipelinesTabAgentIdVersionRoute
+  '/pipelines/$tab/$agentId/history': typeof ShellPipelinesTabAgentIdHistoryRoute
   '/skills/$tab/$skillId/$version': typeof ShellSkillsTabSkillIdVersionRoute
   '/user-public/agents/$agentId/$version': typeof ShellUserPublicAgentsAgentIdVersionRoute
   '/user-public/pipelines/$agentId/$version': typeof ShellUserPublicPipelinesAgentIdVersionRoute
@@ -833,6 +841,7 @@ export interface FileRoutesByTo {
   '/user-public/toolkits/$toolkitId': typeof ShellUserPublicToolkitsToolkitIdRoute
   '/agents/$tab/$agentId/$version': typeof ShellAgentsTabAgentIdVersionRoute
   '/pipelines/$tab/$agentId/$version': typeof ShellPipelinesTabAgentIdVersionRoute
+  '/pipelines/$tab/$agentId/history': typeof ShellPipelinesTabAgentIdHistoryRoute
   '/skills/$tab/$skillId/$version': typeof ShellSkillsTabSkillIdVersionRoute
   '/user-public/agents/$agentId/$version': typeof ShellUserPublicAgentsAgentIdVersionRoute
   '/user-public/pipelines/$agentId/$version': typeof ShellUserPublicPipelinesAgentIdVersionRoute
@@ -935,6 +944,7 @@ export interface FileRoutesById {
   '/_shell/user-public/toolkits/$toolkitId': typeof ShellUserPublicToolkitsToolkitIdRoute
   '/_shell/agents/$tab/$agentId/$version': typeof ShellAgentsTabAgentIdVersionRoute
   '/_shell/pipelines/$tab/$agentId/$version': typeof ShellPipelinesTabAgentIdVersionRoute
+  '/_shell/pipelines/$tab/$agentId/history': typeof ShellPipelinesTabAgentIdHistoryRoute
   '/_shell/skills/$tab/$skillId/$version': typeof ShellSkillsTabSkillIdVersionRoute
   '/_shell/user-public/agents/$agentId/$version': typeof ShellUserPublicAgentsAgentIdVersionRoute
   '/_shell/user-public/pipelines/$agentId/$version': typeof ShellUserPublicPipelinesAgentIdVersionRoute
@@ -1037,6 +1047,7 @@ export interface FileRouteTypes {
     | '/user-public/toolkits/$toolkitId'
     | '/agents/$tab/$agentId/$version'
     | '/pipelines/$tab/$agentId/$version'
+    | '/pipelines/$tab/$agentId/history'
     | '/skills/$tab/$skillId/$version'
     | '/user-public/agents/$agentId/$version'
     | '/user-public/pipelines/$agentId/$version'
@@ -1136,6 +1147,7 @@ export interface FileRouteTypes {
     | '/user-public/toolkits/$toolkitId'
     | '/agents/$tab/$agentId/$version'
     | '/pipelines/$tab/$agentId/$version'
+    | '/pipelines/$tab/$agentId/history'
     | '/skills/$tab/$skillId/$version'
     | '/user-public/agents/$agentId/$version'
     | '/user-public/pipelines/$agentId/$version'
@@ -1237,6 +1249,7 @@ export interface FileRouteTypes {
     | '/_shell/user-public/toolkits/$toolkitId'
     | '/_shell/agents/$tab/$agentId/$version'
     | '/_shell/pipelines/$tab/$agentId/$version'
+    | '/_shell/pipelines/$tab/$agentId/history'
     | '/_shell/skills/$tab/$skillId/$version'
     | '/_shell/user-public/agents/$agentId/$version'
     | '/_shell/user-public/pipelines/$agentId/$version'
@@ -1917,6 +1930,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ShellPipelinesTabAgentIdVersionRouteImport
       parentRoute: typeof ShellPipelinesTabAgentIdRoute
     }
+    '/_shell/pipelines/$tab/$agentId/history': {
+      id: '/_shell/pipelines/$tab/$agentId/history'
+      path: '/history'
+      fullPath: '/pipelines/$tab/$agentId/history'
+      preLoaderRoute: typeof ShellPipelinesTabAgentIdHistoryRouteImport
+      parentRoute: typeof ShellPipelinesTabAgentIdRoute
+    }
     '/_shell/skills/$tab/$skillId/$version': {
       id: '/_shell/skills/$tab/$skillId/$version'
       path: '/$version'
@@ -2147,11 +2167,13 @@ const ShellMcpsCreateRouteWithChildren = ShellMcpsCreateRoute._addFileChildren(
 
 interface ShellPipelinesTabAgentIdRouteChildren {
   ShellPipelinesTabAgentIdVersionRoute: typeof ShellPipelinesTabAgentIdVersionRoute
+  ShellPipelinesTabAgentIdHistoryRoute: typeof ShellPipelinesTabAgentIdHistoryRoute
 }
 
 const ShellPipelinesTabAgentIdRouteChildren: ShellPipelinesTabAgentIdRouteChildren =
   {
     ShellPipelinesTabAgentIdVersionRoute: ShellPipelinesTabAgentIdVersionRoute,
+    ShellPipelinesTabAgentIdHistoryRoute: ShellPipelinesTabAgentIdHistoryRoute,
   }
 
 const ShellPipelinesTabAgentIdRouteWithChildren =

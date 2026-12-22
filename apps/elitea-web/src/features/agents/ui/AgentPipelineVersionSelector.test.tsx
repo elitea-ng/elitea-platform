@@ -334,6 +334,72 @@ describe('AgentPipelineVersionSelector', () => {
     expect(getByTestId('agent-version-set-default')).toHaveAttribute('aria-disabled', 'true');
   });
 
+  it('marks the default with a pin that has a "Default" title and has no per-row Set as default (#3894)', async () => {
+    const user = userEvent.setup();
+    const { getByTestId, getByRole, getAllByTestId } = renderWithTheme(
+      <AgentPipelineVersionSelector
+        applicationVersionId={2}
+        versions={versions}
+        defaultVersionId={2}
+        onSelectVersion={vi.fn()}
+        onSetDefaultVersion={vi.fn()}
+      />,
+    );
+    await user.click(getByTestId('version-selector-trigger'));
+
+    expect(getByTestId('agent-version-default-marker')).toHaveTextContent('Default');
+    expect(within(getByRole('menuitem', { name: `v1 – ${formatDate('2026-02-01T12:00:00Z')}` })).queryByTestId('agent-version-row-set-default')).toBeNull();
+    // base and v0 may be pinned; only the default row has no pin.
+    expect(getAllByTestId('agent-version-row-set-default')).toHaveLength(2);
+  });
+
+  it('sets a version as the default from its own row without switching to it (#3894)', async () => {
+    const user = userEvent.setup();
+    const onSetDefaultVersion = vi.fn();
+    const onSelectVersion = vi.fn();
+    const { getByTestId, getByRole } = renderWithTheme(
+      <AgentPipelineVersionSelector
+        applicationVersionId={1}
+        versions={versions}
+        defaultVersionId={2}
+        onSelectVersion={onSelectVersion}
+        onSetDefaultVersion={onSetDefaultVersion}
+      />,
+    );
+    await user.click(getByTestId('version-selector-trigger'));
+    const row = getByRole('menuitem', { name: `v0 – ${formatDate('2026-01-15T12:00:00Z')}` });
+    await user.click(within(row).getByTestId('agent-version-row-set-default'));
+
+    expect(onSetDefaultVersion).toHaveBeenCalledTimes(1);
+    expect(onSetDefaultVersion.mock.calls[0]?.[0]).toMatchObject({ id: 3, name: 'v0' });
+    expect(onSelectVersion).not.toHaveBeenCalled();
+  });
+
+  it('offers no per-row pin without a handler, and none on a published version (#3894)', async () => {
+    const user = userEvent.setup();
+    const none = renderWithTheme(
+      <AgentPipelineVersionSelector applicationVersionId={1} versions={versions} defaultVersionId={2} onSelectVersion={vi.fn()} />,
+    );
+    await user.click(none.getByTestId('version-selector-trigger'));
+    expect(none.queryByTestId('agent-version-row-set-default')).toBeNull();
+    none.unmount();
+
+    const published = renderWithTheme(
+      <AgentPipelineVersionSelector
+        applicationVersionId={1}
+        versions={[
+          { id: 1, name: 'base', created_at: '2026-01-01T12:00:00Z' },
+          { id: 2, name: 'v1', created_at: '2026-02-01T12:00:00Z', status: 'published' },
+        ]}
+        defaultVersionId={1}
+        onSelectVersion={vi.fn()}
+        onSetDefaultVersion={vi.fn()}
+      />,
+    );
+    await user.click(published.getByTestId('version-selector-trigger'));
+    expect(published.queryByTestId('agent-version-row-set-default')).toBeNull();
+  });
+
   it('refuses to pin "base" while no default is recorded, and refuses a published version', async () => {
     const user = userEvent.setup();
     const base = renderWithTheme(
