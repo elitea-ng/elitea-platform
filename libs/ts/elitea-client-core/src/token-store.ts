@@ -17,7 +17,7 @@
  * A token is never put in a message, an error or a log line in this file.
  */
 import { randomBytes } from "node:crypto";
-import { chmod, mkdir, open, readFile, rename, stat, unlink } from "node:fs/promises";
+import { chmod, mkdir, open, readFile, rename, stat, unlink, utimes } from "node:fs/promises";
 import { hostname } from "node:os";
 import { dirname } from "node:path";
 import type { Credentials } from "./auth.ts";
@@ -65,10 +65,28 @@ function isSession(value: unknown): value is StoredSession {
 export class Mutex {
   private tail: Promise<unknown> = Promise.resolve();
 
-  run<T>(fn: () => Promise<T>): Promise<T> {
-    const result = this.tail.then(fn, fn);
-    this.tail = result.then(() => undefined, () => undefined);
-    return result;
+  /** Runs `fn` after the calls before it. A call whose signal aborts while it waits never runs. */
+  async run<T>(fn: () => Promise<T>, signal?: AbortSignal): Promise<T> {
+    const turn = this.tail;
+    let release!: () => void;
+    this.tail = new Promise<void>((resolve) => { release = resolve; });
+    try {
+      await new Promise<void>((resolve, reject) => {
+        if (signal?.aborted) return reject(new TokenStoreError("cancelled", "Waiting for the sign-in lock was cancelled."));
+        const onAbort = () => reject(new TokenStoreError("cancelled", "Waiting for the sign-in lock was cancelled."));
+        signal?.addEventListener("abort", onAbort, { once: true });
+        turn.then(() => { signal?.removeEventListener("abort", onAbort); resolve(); });
+      });
+    } catch (error) {
+      // The turns behind this one wait for the one before it, as they would have.
+      void turn.then(release);
+      throw error;
+    }
+    try {
+      return await fn();
+    } finally {
+      release();
+    }
   }
 }
 
@@ -99,8 +117,8 @@ export class HostTokenStore implements TokenStore {
     await this.host.clear();
   }
 
-  withLock<T>(fn: () => Promise<T>): Promise<T> {
-    return this.mutex.run(() => (this.host.lock ? this.host.lock(fn) : fn()));
+  withLock<T>(fn: () => Promise<T>, signal?: AbortSignal): Promise<T> {
+    return this.mutex.run(() => (this.host.lock ? this.host.lock(fn) : fn()), signal);
   }
 }
 
@@ -146,12 +164,14 @@ function processAlive(pid: number): boolean {
  * reader sees the old session or the new one, never half of one.
  *
  * The lock is a file made with exclusive create, holding its owner's process
- * id. A lock whose owner is gone (a crash) is broken; a lock whose owner is a
- * live process on this host is never broken, however old, because its owner
- * may still be spending a refresh token. Breaking is itself serialised by a
- * second exclusive file, so two waiters never both break and then both take it.
- * A lock written by another host (a shared home directory) cannot be checked
- * for a live owner and is judged by age alone.
+ * id. A lock whose owner is gone (a crash) is broken. A lock whose owner is a
+ * live process on this host is never broken while the owner keeps touching the
+ * file (it does, every quarter of `staleAfterMs`), because it may be spending
+ * a refresh token; a lock nobody touches for `staleAfterMs` is broken even if
+ * its process id now belongs to another program. Breaking is itself serialised
+ * by a second exclusive file, so two waiters never both break and then both
+ * take it. A lock written by another host (a shared home directory) cannot be
+ * checked for a live owner and is judged by age alone.
  */
 export class FileTokenStore implements TokenStore {
   private readonly lockPath: string;
@@ -216,12 +236,21 @@ export class FileTokenStore implements TokenStore {
   withLock<T>(fn: () => Promise<T>, signal?: AbortSignal): Promise<T> {
     return this.mutex.run(async () => {
       const id = await this.acquire(signal);
+      // A live holder keeps its lock's modification time current; a lock that
+      // stops being touched belongs to a process that is gone, even if another
+      // program has since been given the same process id.
+      const beat = setInterval(() => {
+        const now = new Date();
+        void utimes(this.lockPath, now, now).catch(() => undefined);
+      }, Math.max(10, this.options.staleAfterMs / 4));
+      beat.unref();
       try {
         return await fn();
       } finally {
+        clearInterval(beat);
         await this.release(id);
       }
-    });
+    }, signal);
   }
 
   private async acquire(signal?: AbortSignal): Promise<string> {
@@ -273,7 +302,9 @@ export class FileTokenStore implements TokenStore {
     const age = Date.now() - lock.modified;
     // No readable owner yet: its writer may be between create and write.
     if (!lock.record) return age > this.options.staleAfterMs;
-    if (lock.record.host === hostname()) return !processAlive(lock.record.pid);
+    // Another host's owner cannot be looked up. On this host, a gone process is
+    // stale at once; a live one only while its lock is still being touched.
+    if (lock.record.host === hostname() && !processAlive(lock.record.pid)) return true;
     return age > this.options.staleAfterMs;
   }
 

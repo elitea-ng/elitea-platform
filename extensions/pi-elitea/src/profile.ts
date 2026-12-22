@@ -33,6 +33,3 @@ configureClient({
   conversationLabel: "Pi ask",
 });
 
-/** The registration an admin must make for the browser sign-in to work. */
-export const REGISTRATION_HINT =
-  `an admin must register the native client \`${CLIENT_ID}\` (redirect URI \`http://127.0.0.1/oauth/callback\`, enabled) on this deployment`;

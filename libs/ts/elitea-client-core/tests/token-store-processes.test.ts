@@ -98,20 +98,21 @@ test("a process that crashes while it holds the lock does not block the next one
   });
 });
 
-test("a lock held by a live process is not taken, however short the stale time; it is taken once released", async () => {
+test("a lock held by a live process is not taken, however short the stale time; it is taken once the holder is gone", async () => {
   await inTemp(async (dir) => {
     const path = join(dir, "session.json");
-    const holder = worker("hold", { path, holdMs: 1_500, staleAfterMs: 1 });
+    // The holder stays until it is killed, so a slow start of the others cannot let it finish first.
+    const holder = worker("hold", { path, holdMs: 120_000, staleAfterMs: 400 });
     await until(() => holder.lines.some((l) => l.startsWith("held")), "the holder to take the lock");
-    const early = worker("acquire", { path, timeoutMs: 400, staleAfterMs: 1 });
+    // Three stale times pass while the holder is alive: its lock is old, and still its own.
+    const early = worker("acquire", { path, timeoutMs: 1_300, staleAfterMs: 400 });
     assert.equal(await early.done, 0);
     assert.deepEqual(early.lines, ["locked"], "a live holder is never robbed");
-    assert.ok(!holder.lines.some((l) => l.startsWith("released")), "the holder was still holding");
-    const later = worker("acquire", { path, timeoutMs: 15_000, staleAfterMs: 1 });
+    holder.kill("SIGKILL");
+    await holder.done;
+    const later = worker("acquire", { path, timeoutMs: 15_000, staleAfterMs: 400 });
     assert.equal(await later.done, 0);
     assert.deepEqual(later.lines, ["acquired"]);
-    await holder.done;
-    assert.deepEqual(holder.lines.map((l) => l.split(" ")[0]), ["held", "released"]);
   });
 });
 

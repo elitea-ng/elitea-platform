@@ -34,6 +34,8 @@ export class TokenSession {
   private readonly origin: string;
   private readonly endpoint: NonNullable<TokenSessionOptions["tokenEndpoint"]>;
   private readonly now: () => number;
+  /** A refreshed session the store refused to take: the old refresh token is spent, so this one is the only good one. */
+  private unsaved?: Credentials;
 
   constructor(options: TokenSessionOptions) {
     this.store = options.store;
@@ -47,12 +49,14 @@ export class TokenSession {
   }
 
   private async current(): Promise<Credentials | undefined> {
+    if (this.unsaved) return this.unsaved;
     const stored = await this.store.read();
     return stored && normalizeOrigin(stored.origin) === this.origin ? stored.credentials : undefined;
   }
 
   /** Stores the credentials of a completed sign-in (replacing any session, of any deployment). */
   async signedIn(credentials: Credentials): Promise<void> {
+    this.unsaved = undefined;
     await this.store.withLock(() => this.store.write({ origin: this.origin, credentials }));
   }
 
@@ -63,6 +67,7 @@ export class TokenSession {
 
   /** Forgets the session of this deployment. */
   async signedOut(): Promise<void> {
+    this.unsaved = undefined;
     await this.store.withLock(async () => {
       if (await this.current()) await this.store.clear();
     });
@@ -92,7 +97,16 @@ export class TokenSession {
       try {
         const next = await refreshToken(endpoint, latest.refresh, signal);
         // Extras the server did not send again (the device id) carry over.
-        await this.store.write({ origin: this.origin, credentials: { ...latest, ...next } });
+        const merged = { ...latest, ...next };
+        try {
+          await this.store.write({ origin: this.origin, credentials: merged });
+          this.unsaved = undefined;
+        } catch {
+          // The server has spent the old refresh token. Keep the new session in
+          // this process, so the next call does not present the spent one, and
+          // try to save it again at the next refresh.
+          this.unsaved = merged;
+        }
         return next.access;
       } catch (error) {
         if (error instanceof TokenError && error.sessionLost) await this.store.clear();

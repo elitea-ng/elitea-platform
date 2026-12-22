@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { ApiClient, HostTokenStore, TokenError, TokenSession, type StoredSession } from "../src/index.ts";
+import { ApiClient, HostTokenStore, TokenError, TokenSession, refreshToken, revokeToken, type StoredSession } from "../src/index.ts";
 import { json, startStub } from "./support/stub.ts";
 
 function memoryStore(initial?: StoredSession) {
@@ -122,5 +122,45 @@ test("bearer: a client made for one origin sends its requests there only", async
   } finally {
     await a.close();
     await b.close();
+  }
+});
+
+test("session: a refresh the store cannot save is kept in the process, so the spent refresh token is not presented again", async () => {
+  let refreshes = 0;
+  const stub = await startStub((req, res) => {
+    refreshes++;
+    const presented = new URLSearchParams(req.body).get("refresh_token");
+    if (presented !== (refreshes === 1 ? "r-0" : "r-1")) return json(res, 400, { error: "invalid_grant" });
+    return json(res, 200, { access_token: `acc-${refreshes}`, refresh_token: `r-${refreshes}`, expires_in: refreshes === 1 ? 1 : 3600 });
+  });
+  try {
+    let held: StoredSession | undefined = expired(stub.origin);
+    let failWrites = true;
+    const store = new HostTokenStore({ read: () => held, write: (s) => { if (failWrites) throw new Error("disk full"); held = s; }, clear: () => { held = undefined; } });
+    const session = new TokenSession({ store, origin: stub.origin, tokenEndpoint: `${stub.origin}/token` });
+    assert.equal(await session.accessToken(), "acc-1", "the call that refreshed still gets its token");
+    failWrites = false;
+    assert.equal(await session.accessToken(), "acc-2", "the next refresh presents the new refresh token, not the spent one");
+    assert.equal(held?.credentials.refresh, "r-2");
+  } finally {
+    await stub.close();
+  }
+});
+
+test("a token request answered with a redirect is not followed: the refresh token goes to the token endpoint only", async () => {
+  const elsewhere = await startStub((_req, res) => json(res, 200, { access_token: "x", refresh_token: "y", expires_in: 3600 }));
+  const home = await startStub((_req, res) => {
+    res.writeHead(307, { location: `${elsewhere.origin}/collect` });
+    res.end();
+  });
+  try {
+    const error = await refreshToken(`${home.origin}/token`, "r-secret").then(() => null, (e: unknown) => e);
+    assert.ok(error instanceof TokenError);
+    assert.equal(elsewhere.requests.length, 0);
+    assert.equal(await revokeToken(`${home.origin}/revoke`, "r-secret"), false);
+    assert.equal(elsewhere.requests.length, 0);
+  } finally {
+    await home.close();
+    await elsewhere.close();
   }
 });

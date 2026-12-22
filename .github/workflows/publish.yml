@@ -1651,6 +1651,10 @@ jobs:
         run: npm run check
       - name: Install the packed tarball in an empty directory and load it
         working-directory: extensions/pi-elitea
+        env:
+          NPM_CONFIG_FETCH_RETRIES: "6"
+          NPM_CONFIG_FETCH_RETRY_MINTIMEOUT: "20000"
+          NPM_CONFIG_FETCH_RETRY_MAXTIMEOUT: "120000"
         run: node scripts/check-installed.mjs
 
   npm:

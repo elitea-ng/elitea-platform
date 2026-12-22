@@ -50,8 +50,12 @@ device's whole sign-in. Two terminals that both see an expired token must not bo
   temporary file beside it and renaming, so a reader never sees half a file. A file that others can read is
   tightened on read. The lock is `<path>.lock`, made with exclusive create, holding the owner's process id.
   A lock whose owner process is gone (a crash) is broken. A lock whose owner is alive on this host is **never**
-  broken, however old; a waiter gives up after 30 s with `TokenStoreError` `locked`. A lock written by another
-  host (a shared home directory) cannot be checked for a live owner, so only its age (2 min) counts. Breaking is
+  broken while the owner keeps touching the file (it does, every quarter of the 2 min stale time), however old
+  the lock is; a waiter gives up after 30 s with `TokenStoreError` `locked`. A lock that nobody touches for the
+  stale time is broken even when its process id is alive, because the id may belong to another program by now.
+  A lock written by another host (a shared home directory) cannot be checked for a live owner, so only its age
+  counts. A refresh that succeeded but could not be saved stays in the process, so the spent refresh token is
+  not presented again. Breaking is
   serialised by a second exclusive file, so two waiters cannot both break the lock and both take it.
 - `HostTokenStore({read, write, clear, lock?})`: the host owns the credential and the core reads and writes it
   through the host's callbacks. Pi uses this shape: Pi keeps its own credential file and refreshes through its own
@@ -61,7 +65,7 @@ device's whole sign-in. Two terminals that both see an expired token must not bo
 
 The session is bound to its deployment: the stored record names the origin, and a different origin reads as
 signed out. `ApiClient` sends a request to the origin it was made for, and never follows a redirect to another
-one with the token. A token is never put in an error, a message or a log line.
+one with the token (the token, refresh and revoke requests refuse any redirect). A token is never put in an error, a message or a log line.
 
 ## Development
 

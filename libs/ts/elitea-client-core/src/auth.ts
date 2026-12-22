@@ -188,6 +188,8 @@ async function postTokenForm(
       headers: requestHeaders({ accept: "application/json", "content-type": "application/x-www-form-urlencoded" }),
       body,
       signal: withTimeout(signal, TOKEN_REQUEST_TIMEOUT_MS),
+      // A refresh token is never re-sent to wherever a reply points.
+      redirect: "error",
     });
   } catch (error) {
     if (signal?.aborted) throw new Error("Login cancelled");
@@ -270,6 +272,7 @@ export async function revokeToken(
       headers: requestHeaders({ accept: "application/json", "content-type": "application/x-www-form-urlencoded" }),
       body: new URLSearchParams({ token: refresh, token_type_hint: "refresh_token", client_id: clientProfile().clientId }),
       signal: withTimeout(signal, TOKEN_REQUEST_TIMEOUT_MS),
+      redirect: "error",
     });
     await response.body?.cancel().catch(() => undefined);
     return response.ok;
