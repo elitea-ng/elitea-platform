@@ -115,3 +115,26 @@ test("npm caches of different lockfiles all survive: the hash in the key is the 
   const npm = ["web", "docs", "mobile", "desktop", "ci"].map((n, i) => entry(`node-cache-Linux-x64-npm-${h("abcde"[i])}`, 0.2, { created: 30 + i }));
   assert.equal(decide(npm, { now: NOW }).doomed.length, 0);
 });
+
+test("2026-12-22: CodeQL's overlay-base database goes at once, even the only and newest entry of its family", () => {
+  const key = "codeql-overlay-base-database-2-9af1d65f3980e190-javascript-2.27.7-a39586624a6ace64399e80dab275a09e03c5e150-51036851877-1";
+  const overlay = entry(key, 1.18, { created: 1 });
+  const go = entry(`go-v1-Linux-X64-go1.27.5-${"a".repeat(64)}`, 2.14);
+  const { doomed, kept } = decide([overlay, go], { now: NOW });
+  assert.deepEqual(doomed.map((d) => d.key), [key]);
+  assert.match(doomed[0].reason, /nothing reads it/);
+  assert.equal(kept, 1);
+});
+
+test("the overlay rule deletes only the CodeQL overlay-base family, on every ref, and nothing else with codeql in its key", () => {
+  const overlay = "codeql-overlay-base-database-2-9af1d65f3980e190-javascript-2.27.7-a39586624a6ace64399e80dab275a09e03c5e150-51036851877-1";
+  const keep = [
+    entry("codeql-status-2026-12-22", 0.01),
+    entry("golangci-lint.cache-Linux-sec", 0.01),
+    entry("go-v1-Linux-X64-go1.27.5-" + "b".repeat(64), 2.1),
+    entry("codeql-overlay-note", 0.01),
+  ];
+  const gone = [entry(overlay, 1.18, { created: 1 }), entry(overlay.replace("javascript", "go"), 1, { created: 1 })];
+  const { doomed } = decide([...keep, ...gone], { now: NOW });
+  assert.deepEqual(doomed.map((d) => d.id).sort(), gone.map((d) => d.id).sort());
+});

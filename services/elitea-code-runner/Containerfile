@@ -37,7 +37,13 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
 # Minimal runner verification target. The Deno language target extends it below.
 FROM python:3.12-slim-trixie@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016 AS verification
 # The base's packages that trixie-security already fixed (#4395); see rust-runtime.
-RUN apt-get update && apt-get upgrade -y && rm -rf /var/lib/apt/lists/*
+# DEBIAN_SECURITY_STAMP (#4397): the release build passes what Debian has published
+# (scripts/ci/debian-archive-stamp.mjs), so this layer is rebuilt when a fix lands
+# and reused from the registry cache while nothing new has. Unset (CI, a local
+# build) it is the same layer as before.
+ARG DEBIAN_SECURITY_STAMP=unpinned
+RUN echo "Debian archive stamp: ${DEBIAN_SECURITY_STAMP}" && \
+    apt-get update && apt-get upgrade -y && rm -rf /var/lib/apt/lists/*
 COPY --from=builder /usr/local/bin/elitea-code-runner /usr/local/bin/elitea-code-runner
 COPY adapters/prepare_skill_python.py /opt/elitea-code/prepare_skill_python.py
 RUN mkdir -p /workspace/repository && chown -R 10001:10001 /workspace && chmod -R a+rX /opt/elitea-code
@@ -94,7 +100,13 @@ FROM rust:1.99.1-trixie@sha256:767c71592f7d1f3f242292000f8efd4e67b6732363da17677
 FROM debian:trixie-slim@sha256:a72b4433de1cf7d6bae0c4cee74d0547f58601a643b3375f070c51600d63b6b2 AS rust-runtime
 # `apt-get upgrade` so base packages trixie-security already fixed are taken
 # even when the pinned base trails (#1330).
-RUN apt-get update && \
+# DEBIAN_SECURITY_STAMP (#4397): the release build passes what Debian has published
+# (scripts/ci/debian-archive-stamp.mjs), so this layer is rebuilt when a fix lands
+# and reused from the registry cache while nothing new has. Unset (CI, a local
+# build) it is the same layer as before.
+ARG DEBIAN_SECURITY_STAMP=unpinned
+RUN echo "Debian archive stamp: ${DEBIAN_SECURITY_STAMP}" && \
+    apt-get update && \
     apt-get upgrade -y && \
     apt-get install --no-install-recommends -y \
         ca-certificates g++ gcc libc6-dev libssl-dev make pkg-config && \

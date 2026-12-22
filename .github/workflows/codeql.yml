@@ -35,6 +35,16 @@ jobs:
     name: Analyze (${{ matrix.label || matrix.language }})
     runs-on: ${{ (vars.ENG_RUNNER == 'on' && github.repository == 'elitea-ng/elitea-platform' && github.actor != 'dependabot[bot]' && github.triggering_actor != 'dependabot[bot]' && ((github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login != 'dependabot[bot]') || github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')) && 'eng-runner' || 'ubuntu-latest' }}
     timeout-minutes: 90
+    # No overlay database. On a default-branch run the action saves an
+    # "overlay-base" database of the analysed language to the Actions cache, and
+    # reads it only on a pull request, to analyse the diff. This workflow has no
+    # pull request arm, so nothing reads it: the JavaScript one measured 1.18 GiB
+    # on 2026-12-22 and took main's cache from 8.97 to 10.16 GiB, past the
+    # 10 GiB cap.
+    env:
+      CODEQL_ACTION_OVERLAY_ANALYSIS: "false"
+      CODEQL_ACTION_OVERLAY_ANALYSIS_CODE_SCANNING_JAVASCRIPT: "false"
+      CODEQL_ACTION_OVERLAY_ANALYSIS_JAVASCRIPT: "false"
     permissions:
       contents: read
       # Opens, updates and closes the language's issue.
