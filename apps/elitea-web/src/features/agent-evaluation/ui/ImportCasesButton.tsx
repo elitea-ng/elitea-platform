@@ -17,6 +17,7 @@ import { BaseModal } from '@/shared/ui/BaseModal';
 
 import { evaluationErrorSentence } from '../lib/evaluationError';
 import { useCaseSourceMutations } from '../model/useEvalAuthoring';
+import { secondaryTextSx } from './secondaryText';
 
 const columnSx: SxProps<Theme> = { display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 2 };
 
@@ -73,7 +74,7 @@ export function ImportCasesButton({ projectId, datasetId }: ImportCasesButtonPro
                 'Supported formats: CSV, JSON. A CSV file has a header row with the columns input and expected_output. A JSON file is a list of objects with the same two fields. The expected answer is optional.',
               )}
             </Typography>
-            <Typography variant="bodyMedium" color="text.secondary">
+            <Typography variant="bodyMedium" sx={secondaryTextSx}>
               {t(
                 'features.agentEvaluation.import.allOrNothing',
                 'Each row becomes one case. If one row cannot be imported, no case is added.',

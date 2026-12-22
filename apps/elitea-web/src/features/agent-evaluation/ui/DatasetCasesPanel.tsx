@@ -42,12 +42,13 @@ import type { EvalDatasetCase } from '@/shared/api/generated/model';
 import { t } from '@/shared/i18n';
 import { BaseBtn } from '@/shared/ui/BaseBtn';
 import { BaseCheckbox } from '@/shared/ui/BaseCheckbox';
-import { BaseModal } from '@/shared/ui/BaseModal';
 
 import { datasetErrorMessage } from '../lib/evaluationError';
 import { useEvalDataset, useEvalDatasetMutations } from '../model/useEvalRuns';
+import { CaseDetailsModal } from './CaseDetailsModal';
 import { caseSourceLabel, DatasetCaseSourceControls } from './DatasetCaseSourceControls';
 import { EvaluationStatus } from './EvaluationStatus';
+import { secondaryTextSx } from './secondaryText';
 
 const panelSx: SxProps<Theme> = {
   display: 'flex',
@@ -80,64 +81,7 @@ const caseTextSx: SxProps<Theme> = { flexGrow: 1, minWidth: 0 };
 const excludedInputSx: SxProps<Theme> = (theme: Theme) => ({ color: theme.vars.palette.text.primary });
 // Legacy gray20 / light20: the secondary, dimmer line.
 const excludedExpectedSx: SxProps<Theme> = (theme: Theme) => ({ color: theme.vars.palette.text.button.disabled });
-const detailsSx: SxProps<Theme> = { display: 'flex', flexDirection: 'column', gap: '1rem', paddingTop: '0.5rem' };
 const formSx: SxProps<Theme> = { display: 'flex', flexDirection: 'column', gap: '0.5rem' };
-
-interface CaseDetailsModalProps {
-  readonly datasetCase: EvalDatasetCase | undefined;
-  readonly onClose: () => void;
-}
-
-/** Legacy issue 6700 part 3: the case, read-only. No Save, no Cancel. */
-function CaseDetailsModal({ datasetCase, onClose }: CaseDetailsModalProps): ReactNode {
-  const variables = datasetCase?.variables ?? {};
-  const hasVariables = Object.keys(variables).length > 0;
-  return (
-    <BaseModal
-      open={datasetCase !== undefined}
-      variant="complex"
-      data-testid="dataset-case-details"
-      title={t('features.agentEvaluation.cases.detailsTitle', 'Case details')}
-      onClose={onClose}
-      content={
-        datasetCase !== undefined && (
-          <Box sx={detailsSx}>
-            <TextField
-              fullWidth
-              multiline
-              disabled
-              label={t('features.agentEvaluation.cases.inputLabel', 'What the agent is asked')}
-              value={datasetCase.input}
-              slotProps={{ htmlInput: { 'data-testid': 'dataset-case-details-input' } }}
-            />
-            <TextField
-              fullWidth
-              multiline
-              disabled
-              label={t('features.agentEvaluation.cases.expectedLabel', 'Expected answer (optional)')}
-              value={datasetCase.expected_output ?? ''}
-              placeholder={t('features.agentEvaluation.cases.noExpected', 'No expected answer stated')}
-              slotProps={{
-                inputLabel: { shrink: true },
-                htmlInput: { 'data-testid': 'dataset-case-details-expected' },
-              }}
-            />
-            {hasVariables && (
-              <TextField
-                fullWidth
-                multiline
-                disabled
-                label={t('features.agentEvaluation.cases.variablesLabel', 'Variables')}
-                value={JSON.stringify(variables, null, 2)}
-                slotProps={{ htmlInput: { 'data-testid': 'dataset-case-details-variables' } }}
-              />
-            )}
-          </Box>
-        )
-      }
-    />
-  );
-}
 
 interface DatasetCaseRowProps {
   readonly datasetCase: EvalDatasetCase;
@@ -191,7 +135,7 @@ function DatasetCaseRow(props: DatasetCaseRowProps): ReactNode {
         <Typography
           variant="bodySmall"
           component="p"
-          color="text.secondary"
+          sx={secondaryTextSx}
           data-testid={`dataset-case-source-${datasetCase.id}`}
         >
           {t('features.agentEvaluation.cases.source', 'Source: {{source}}', {

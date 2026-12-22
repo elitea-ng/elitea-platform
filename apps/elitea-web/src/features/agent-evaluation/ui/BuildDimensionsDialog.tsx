@@ -15,6 +15,7 @@ import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
 import type { SxProps, Theme } from '@mui/material/styles';
 
+import type { EvalDimensionDrafts } from '@/shared/api/generated/model';
 import { t } from '@/shared/i18n';
 import { BaseModal } from '@/shared/ui/BaseModal';
 
@@ -24,9 +25,75 @@ import { evaluationErrorSentence } from '../lib/evaluationError';
 import { useDraftDimensions } from '../model/useEvalAuthoring';
 import { useEvalDimensionMutations } from '../model/useEvalDimensions';
 import { DimensionDraftList, type DimensionDraftItem } from './DimensionDraftList';
+import { secondaryTextSx } from './secondaryText';
 
 const columnSx: SxProps<Theme> = { display: 'flex', flexDirection: 'column', gap: 2 };
 const progressSx: SxProps<Theme> = { display: 'flex', alignItems: 'center', gap: 1 };
+
+interface RequestStepProps {
+  readonly description: string;
+  readonly isGenerating: boolean;
+  readonly onChange: (description: string) => void;
+}
+
+function RequestStep({ description, isGenerating, onChange }: RequestStepProps): ReactNode {
+  return (
+    <>
+      <Typography variant="bodyMedium">
+        {t(
+          'features.agentEvaluation.build.intro',
+          'The model reads the instructions of the saved agent version and drafts scoring dimensions. Changes you have not saved are not read. Nothing is added to the library until you select drafts and save them.',
+        )}
+      </Typography>
+      <TextField
+        fullWidth
+        multiline
+        minRows={3}
+        disabled={isGenerating}
+        label={t('features.agentEvaluation.build.prompt', 'What do you want to measure? (optional)')}
+        value={description}
+        slotProps={{ htmlInput: { maxLength: 4000, 'data-testid': 'build-dimensions-prompt' } }}
+        onChange={(event) => onChange(event.target.value)}
+      />
+      {isGenerating && (
+        <Box component="output" sx={progressSx}>
+          <CircularProgress size={20} aria-hidden />
+          <Typography variant="bodyMedium">
+            {t('features.agentEvaluation.build.generating', 'Generating dimension drafts...')}
+          </Typography>
+        </Box>
+      )}
+    </>
+  );
+}
+
+function ReviewNotes({ answer }: { readonly answer: EvalDimensionDrafts | undefined }): ReactNode {
+  const dropped = answer?.dropped ?? 0;
+  return (
+    <>
+      <Typography variant="bodyMedium">
+        {t('features.agentEvaluation.build.review', 'Review the drafts, then select the ones to save.')}
+      </Typography>
+      {dropped > 0 && (
+        <Typography variant="bodySmall" sx={secondaryTextSx}>
+          {t(
+            'features.agentEvaluation.build.dropped',
+            'Drafts left out because they do not follow the dimension rules: {{count}}',
+            { count: dropped },
+          )}
+        </Typography>
+      )}
+      {answer?.instructions_truncated === true && (
+        <Typography variant="bodySmall" sx={secondaryTextSx}>
+          {t(
+            'features.agentEvaluation.build.truncated',
+            'The instructions are long. The model read only the first 24000 characters.',
+          )}
+        </Typography>
+      )}
+    </>
+  );
+}
 
 export interface BuildDimensionsDialogProps {
   readonly projectId: string | undefined;
@@ -102,46 +169,10 @@ export function BuildDimensionsDialog(props: BuildDimensionsDialogProps): ReactN
       content={
         <Box sx={columnSx}>
           {drafts === undefined ? (
-            <>
-              <Typography variant="bodyMedium">
-                {t(
-                  'features.agentEvaluation.build.intro',
-                  'The model reads the instructions of the saved agent version and drafts scoring dimensions. Changes you have not saved are not read. Nothing is added to the library until you select drafts and save them.',
-                )}
-              </Typography>
-              <TextField
-                fullWidth
-                multiline
-                minRows={3}
-                disabled={generate.isPending}
-                label={t('features.agentEvaluation.build.prompt', 'What do you want to measure? (optional)')}
-                value={description}
-                slotProps={{ htmlInput: { maxLength: 4000, 'data-testid': 'build-dimensions-prompt' } }}
-                onChange={(event) => setDescription(event.target.value)}
-              />
-            </>
+            <RequestStep description={description} isGenerating={generate.isPending} onChange={setDescription} />
           ) : (
             <>
-              <Typography variant="bodyMedium">
-                {t('features.agentEvaluation.build.review', 'Review the drafts, then select the ones to save.')}
-              </Typography>
-              {(generate.data?.dropped ?? 0) > 0 && (
-                <Typography variant="bodySmall" color="text.secondary">
-                  {t(
-                    'features.agentEvaluation.build.dropped',
-                    'Drafts left out because they do not follow the dimension rules: {{count}}',
-                    { count: generate.data?.dropped ?? 0 },
-                  )}
-                </Typography>
-              )}
-              {generate.data?.instructions_truncated === true && (
-                <Typography variant="bodySmall" color="text.secondary">
-                  {t(
-                    'features.agentEvaluation.build.truncated',
-                    'The instructions are long. The model read only the first 24000 characters.',
-                  )}
-                </Typography>
-              )}
+              <ReviewNotes answer={generate.data} />
               <DimensionDraftList
                 drafts={drafts}
                 applicationId={applicationId}
@@ -149,14 +180,6 @@ export function BuildDimensionsDialog(props: BuildDimensionsDialogProps): ReactN
                 onChange={(next) => setDrafts(drafts.map((draft) => (draft.id === next.id ? next : draft)))}
               />
             </>
-          )}
-          {generate.isPending && (
-            <Box sx={progressSx} role="status">
-              <CircularProgress size={20} aria-hidden />
-              <Typography variant="bodyMedium">
-                {t('features.agentEvaluation.build.generating', 'Generating dimension drafts...')}
-              </Typography>
-            </Box>
           )}
           {generate.isError && (
             <Typography role="alert" variant="bodyMedium" component="p" color="error" data-testid="build-dimensions-error">

@@ -12,6 +12,7 @@ import { BaseCheckbox } from '@/shared/ui/BaseCheckbox';
 import { toggleEngine, validateDimensionForm } from '../lib/dimensionForm';
 import { EVAL_ENGINE, type EvalDimensionForm } from '../model/types';
 import { DimensionEditorFields } from './DimensionEditorFields';
+import { secondaryTextSx } from './secondaryText';
 
 export interface DimensionDraftItem {
   readonly id: number;
@@ -77,7 +78,7 @@ export function DimensionDraftList({ drafts, applicationId, isSaving, onChange }
                 <Typography variant="bodyMedium" component="p">
                   {form.description}
                 </Typography>
-                <Typography variant="bodySmall" component="p" color="text.secondary">
+                <Typography variant="bodySmall" component="p" sx={secondaryTextSx}>
                   {summary(form)}
                 </Typography>
               </Box>
