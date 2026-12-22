@@ -143,8 +143,9 @@ func TestCachedModeReaderCachesAndInvalidates(t *testing.T) {
 		t.Fatal(err)
 	}
 	ctx := context.Background()
-	if reader.Mode(ctx) != ModeAudit || reader.Mode(ctx) != ModeAudit || source.reads != 1 {
-		t.Fatalf("two reads inside the TTL must read the source once, reads = %d", source.reads)
+	first, second := reader.Mode(ctx), reader.Mode(ctx)
+	if first != ModeAudit || second != ModeAudit || source.reads != 1 {
+		t.Fatalf("two reads inside the TTL = %q, %q with %d source reads, want audit twice from one read", first, second, source.reads)
 	}
 	source.state.Mode = ModeOff
 	if reader.Mode(ctx) != ModeAudit {

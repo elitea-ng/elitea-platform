@@ -64,7 +64,6 @@ type modeWorld struct {
 	modes        *scriptedModes
 	continued    *fakeContinuations
 	evaluator    *recordingEvaluator
-	storedRef    string
 	definitions  *fakeGovernedDefinitions
 	admissionPin profile.Admission
 }
