@@ -74,29 +74,29 @@ describe('Settings › General › Default Modules (#3716)', () => {
     ]);
     expect(screen.getByText('Chats')).toBeInTheDocument();
     expect(screen.getByText('Agents')).toBeInTheDocument();
+    // No promise that these switches change what the Orchestrator has (issue 4109).
+    expect(screen.getByText(/The Orchestrator always has Ask User and Python sandbox/)).toBeInTheDocument();
   });
 
-  it('shows the stored defaults: a stored true is on, an absent key is off, and Ask User and Python sandbox are on for chats until saved', async () => {
+  it('shows the stored defaults: a stored true is on, an absent key is off', async () => {
     mount();
     await waitFor(() => expect(screen.getByLabelText('Planner on by default for new chats')).toBeChecked());
     expect(screen.getByLabelText('Planner on by default for new agents')).not.toBeChecked();
-    expect(askUserForChats()).toBeChecked();
-    expect(screen.getByLabelText('Python sandbox on by default for new chats')).toBeChecked();
-    expect(screen.getByLabelText('Ask User on by default for new agents')).not.toBeChecked();
+    expect(askUserForChats()).not.toBeChecked();
     // The old Agent & Pipeline Builder switch's value is not carried over (it read on when absent and applied to nothing).
     expect(screen.getByLabelText('Agent & Pipeline Builder on by default for new chats')).not.toBeChecked();
   });
 
-  it('switching Ask User off for chats writes it into the profile and keeps every other key', async () => {
+  it('switching Ask User on for chats writes it into the profile and keeps every other key', async () => {
     mount();
     await waitFor(() => expect(askUserForChats()).toBeEnabled());
     fireEvent.click(askUserForChats());
     await waitFor(() => expect(written).toHaveLength(1));
     expect(written[0]).toMatchObject({
       name: 'Example User',
-      personalization: { persona: 'concise', default_planner_enabled: true, default_ask_user_enabled: false },
+      personalization: { persona: 'concise', default_planner_enabled: true, default_ask_user_enabled: true },
     });
-    await waitFor(() => expect(askUserForChats()).not.toBeChecked());
+    await waitFor(() => expect(askUserForChats()).toBeChecked());
   });
 
   it('writes the agents default under its own key', async () => {
@@ -131,6 +131,6 @@ describe('a failed save', () => {
     fireEvent.click(askUserForChats());
     expect(await screen.findByText('The default was not saved. Try again.')).toBeInTheDocument();
     await waitFor(() => expect(askUserForChats()).toBeEnabled());
-    expect(askUserForChats()).toBeChecked();
+    expect(askUserForChats()).not.toBeChecked();
   });
 });

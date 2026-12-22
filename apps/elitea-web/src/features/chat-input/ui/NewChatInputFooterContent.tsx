@@ -64,7 +64,7 @@ export function NewChatInputFooterContent(props: NewChatInputFooterContentProps)
         {!isAgentsPage && slots.internalToolsConfig}
         {slots.clearChat}
       </Box>
-      <Box sx={rightSx}>
+      <Box sx={showAgentEditorPanel ? agentRightSx : rightSx}>
         {showAgentEditorPanel && <AgentEditorPanel {...agentEditorProps} />}
         {!showAgentEditorPanel && showModelSelector && slots.modelSelector}
         {slots.voiceButton}
@@ -93,10 +93,6 @@ const leftSx: SxProps<Theme> = {
 const rightSx: SxProps<Theme> = {
   flex: 1,
   display: 'flex',
-  // The controls beside the agent or model do not shrink, so on one line a
-  // narrow composer cut the agent's version and "Switch to model" (issues
-  // 4108 and 4039). What does not fit goes to the next line.
-  flexWrap: 'wrap',
   alignItems: 'center',
   justifyContent: 'flex-end',
   gap: { xs: '.25rem', sm: '.5rem' },
@@ -105,3 +101,11 @@ const rightSx: SxProps<Theme> = {
   maxWidth: '100%',
   overflow: 'hidden',
 };
+
+/**
+ * Beside an agent, a narrow composer cut the version and "Switch to model"
+ * (issues 4108 and 4039): once the agent's group is at its smallest useful
+ * width (`AgentEditorPanel.styles`), the other controls go to the next line.
+ * The model's row stays on one line; its model name gives way.
+ */
+const agentRightSx: SxProps<Theme> = [rightSx, { flexWrap: 'wrap' }] as SxProps<Theme>;

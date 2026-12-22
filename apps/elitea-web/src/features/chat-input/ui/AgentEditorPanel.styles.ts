@@ -11,7 +11,10 @@ export function agentEditorPanelStyles(isSmallView: boolean) {
       borderRadius: theme.vars.shape.radiusPill,
       border: `0.0625rem solid ${theme.vars.palette.border.lines}`,
       minWidth: 0,
-      maxWidth: '100%',
+      // The row wraps when this width does not fit (`NewChatInputFooterContent`);
+      // from there the group grows to its content, so the name shortens first.
+      flex: '1 1 16rem',
+      maxWidth: 'max-content',
       // A14 (ELITEA-0386): `ButtonGroup`'s own `overflow: visible` means a
       // flex-shrunk group does not clip its overflowing children — they
       // render PAST the group's own (shrunk) box, visually landing on top

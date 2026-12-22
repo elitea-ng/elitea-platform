@@ -10,11 +10,9 @@
  * user's: Settings › General shows them in the selected project, but a
  * teammate's choice never changes another member's chats.
  *
- * ABSENT IS OFF, except for the Orchestrator's core tools in chats. A new chat
- * of a user who never saved Ask User or Python sandbox has both on, as every
- * Orchestrator run had before the switches decided (issue 4109). Only a saved
- * value turns one off. Every other module, and every module of a new agent,
- * is off until the user switches it on. The old Agent & Pipeline Builder switch's
+ * ABSENT IS OFF. A user who never opened the section gets no module switched
+ * on, which is what a new chat and a new agent did before the section
+ * existed. The old Agent & Pipeline Builder switch's
  * `default_internal_mcp_enabled` is not read (see `defaultModuleKey`).
  *
  * WHY THE WHOLE BLOB IS SENT. The PUT replaces `personalization` outright,
@@ -75,18 +73,13 @@ function readPersonalization(author: AuthorWithPersonalization | undefined): Rec
   return typeof raw === 'object' && raw !== null && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {};
 }
 
-/** The modules a new chat has on until the user saves a value for them. */
-const ON_IN_CHATS_UNTIL_SAVED: ReadonlySet<string> = new Set(['ask_user', 'pyodide']);
-
-/** Whether one switch is on: a stored `true`, or nothing stored for a module that is on until saved. */
+/** Whether one switch is on: only a stored `true` is. */
 export function isDefaultModuleOn(
   author: AuthorWithPersonalization | undefined,
   toolName: string,
   surface: DefaultModuleSurface,
 ): boolean {
-  const stored = readPersonalization(author)[defaultModuleKey(toolName, surface)];
-  if (stored === undefined || stored === null) return author !== undefined && surface === 'chat' && ON_IN_CHATS_UNTIL_SAVED.has(toolName);
-  return stored === true;
+  return readPersonalization(author)[defaultModuleKey(toolName, surface)] === true;
 }
 
 /** The modules switched on for a surface, in {@link DEFAULT_MODULE_ORDER}. */

@@ -35,6 +35,7 @@ import type { useChatBoxState } from './hooks/useChatBoxState';
 import { isPipelineParticipant, type ChatBoxUnattended } from './hooks/useChatBoxUnattended';
 import { agentDisplayName } from './hooks/useChatBoxAgentMentions';
 import { isApplicationParticipant } from './hooks/useChatBoxSend.helpers';
+import { offeredModules } from './orchestratorModules';
 import { useHeldEditorTestSend } from './hooks/useHeldEditorTestSend';
 import type { ResolvedTarget } from './hooks/useResolvedTarget';
 
@@ -141,6 +142,7 @@ export function ChatBoxComposer(props: ChatBoxComposerProps): ReactNode {
   const attachmentFeedback = useChatBoxAttachmentFeedback();
   const skillsMenu = useChatBoxSkillsMenu(state.skill, attachmentFeedback.onError, { projectId: conversation.projectIdString, newChat: isNewChat(conversation) ? extensions.newChat : undefined });
   const { conversationUuid, editorTest } = conversation;
+  const orchestrator = isApplicationParticipant(participant.target.participant) ? undefined : tools.orchestrator;
   useEffect(() => {
     rememberConversationDraftIds({ projectId, conversationId, conversationUuid, scratch: [isAgentsPage, editorTest] });
   }, [projectId, conversationId, conversationUuid, isAgentsPage, editorTest]);
@@ -202,11 +204,9 @@ export function ChatBoxComposer(props: ChatBoxComposerProps): ReactNode {
         voice={{ isSpeakingMode: state.isSpeakingMode, onSpeakingModeToggle: () => state.setIsSpeakingMode(!state.isSpeakingMode), isTTSPlaying: readAloud.isPlaying, isRecording: voiceFeedback.isRecording, onError: voiceFeedback.onError }}
         slots={buildChatBoxInputSlots({
           attachments: { attachments: data.attachments.state.attachments, onAttachFiles: data.attachments.state.onAttachFiles, disabled: areAttachmentsDisabled, onError: attachmentFeedback.onError },
-          internalTools: { disabled: isInputLoading, tools: tools.internal.internalToolsButtonTools, onToolChange: tools.internal.handleInternalToolChange },
+          internalTools: { disabled: isInputLoading, tools: offeredModules(tools.internal.internalToolsButtonTools, orchestrator?.enabled === true), onToolChange: tools.internal.handleInternalToolChange },
           model: { llmSettings: tools.llmSettings, onSetLLMSettings: tools.onSetLLMSettings, onResetLLMSettings: tools.onResetLLMSettings, selectedModel: tools.model.selectedLlmModel, onSelectModel: tools.model.handleSelectModel, models: tools.model.modelsList, shown: !participantForEditor },
-          ...(tools.orchestrator !== undefined && !isApplicationParticipant(participant.target.participant)
-            ? { orchestrator: { ...tools.orchestrator, disabled: isInputLoading } }
-            : {}),
+          ...(orchestrator !== undefined ? { orchestrator: { ...orchestrator, disabled: isInputLoading } } : {}),
           clearChat: { disabled: shouldDisableClearChat(isStreaming, conversation.messageCount), onClear: composer.actions.handleClear },
           refs: { attachmentButtonRef: refs.attachmentButtonRef, voiceButtonRef: refs.voiceButtonRef, voiceInputRef: chatInputRef },
           voice: readAloud.voicePlayerProps,

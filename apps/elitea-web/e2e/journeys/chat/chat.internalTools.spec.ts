@@ -62,7 +62,9 @@ const CONVERSATION_PATH = `/elitea_core/conversation/prompt_lib/${DEFAULT_PROJEC
  * gate each entry sits behind. Names, not titles: the name is what the row is
  * keyed on and what `meta.internal_tools` stores; the title is only a label.
  */
-const UNGATED_TOOLS = ['data_analysis', 'planner', 'ask_user', 'pyodide', 'swarm', 'subagents', 'lazy_tools_mode'] as const;
+const UNGATED_TOOLS = ['data_analysis', 'planner', 'swarm', 'lazy_tools_mode'] as const;
+/** The Orchestrator, which answers in a new chat, always has these: listed only for the plain model (issue 4109). */
+const ORCHESTRATOR_TOOLS = ['ask_user', 'pyodide', 'subagents'] as const;
 /** Retired separate builder toggles folded into unified `internal_mcp`. */
 const RETIRED_BUILDER_TOOLS = ['skills_builder', 'project_context_builder'] as const;
 /** Offered only when their gate is open — present or absent, never invented. */
@@ -176,6 +178,16 @@ test('the Modules panel offers the chat catalogue, and a switch is a conversatio
     .toEqual([]);
   await expect(toggle).not.toBeChecked();
 
+  // ── the plain model answers: the modules the Orchestrator always has are offered too ──
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Escape');
+  await page.getByTestId('chat-orchestrator-toggle').click();
+  await expect(page.getByTestId('chat-orchestrator-toggle')).toHaveAttribute('aria-pressed', 'false');
+  await openModules(page);
+  for (const tool of ORCHESTRATOR_TOOLS) {
+    await expect(page.locator(`[data-testid="plus-submenu-item"][data-item-key="${tool}"]`), `the plain model's Modules panel must offer ${tool}`).toHaveCount(1);
+  }
+
   await deleteConversation(page.request, conversationId);
 });
 
@@ -238,7 +250,7 @@ test('a module the deployment cannot run is shown disabled with the reason, and 
   const capabilities = await page.request.get(`${API_BASE}/elitea_core/runtime_capabilities`);
   expect(capabilities.status()).toBe(200);
   const body = (await capabilities.json()) as { internal_tools?: Record<string, boolean> };
-  const offeredInChat = new Set<string>([...UNGATED_TOOLS, ...GATED_TOOLS]);
+  const offeredInChat = new Set<string>([...UNGATED_TOOLS, ...ORCHESTRATOR_TOOLS, ...GATED_TOOLS]);
   const unavailable = Object.entries(body.internal_tools ?? {})
     .filter(([name, available]) => !available && offeredInChat.has(name))
     .map(([name]) => name);

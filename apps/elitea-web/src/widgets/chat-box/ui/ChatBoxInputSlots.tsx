@@ -320,6 +320,7 @@ export function buildChatBoxInputSlots({
       onToolChange ? ({ key, value }: { key: string; value: boolean }) => { onToolChange(key, value); } : undefined,
     ),
     internal_tools: internalTools.tools.filter((tool) => tool.enabled).map((tool) => tool.key),
+    offeredModules: internalTools.tools.map((tool) => tool.key),
     ...optField('entitySubmenus', entitySubmenus),
     ...optField('participants', participants ? [...participants] : undefined),
     ...optField('onCreateAgent', onCreateAgent),
@@ -355,8 +356,7 @@ export function buildChatBoxInputSlots({
     // BESIDE the "+" that already contains it. The composition root is what
     // withholds it, exactly as that component's own doc comment specifies.
     internalToolsConfig: isAgentsPage ? <ChatInternalToolsConfigButton {...internalToolsConfigProps} /> : undefined,
-    // The mirror image of the line above, and withheld for the same kind of
-    // reason: the agent/pipeline editor surface already renders a clear
+    // Withheld for the same kind of reason: the agent/pipeline editor surface already renders a clear
     // control of its own beside the panel (`features/pipelines/ui/
     // ChatPanel.tsx`'s `renderClearChatButton`), so supplying one here would
     // put two on the same screen.

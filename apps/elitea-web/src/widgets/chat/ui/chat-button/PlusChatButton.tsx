@@ -58,6 +58,7 @@ import { PlusChatSubmenu } from './PlusChatSubmenu';
  *   - `limits`                       — optional overrides merged onto `ATTACHMENT_LIMITS` (see `AttachmentButton`'s own doc comment)
  *   - `onInternalToolsConfigChange`  — toggles a tool on/off
  *   - `internal_tools`               — currently-enabled tool names
+ *   - `offeredModules`               — the module names the Modules submenu lists; absent: every available one
  *   - `onCreateAgent`                — navigate/create an agent
  *   - `onCreatePipeline`             — navigate/create a pipeline
  *   - `onCreateToolkit`              — navigate/create a toolkit (`isMcp` for the MCPs category's "create new")
@@ -80,6 +81,8 @@ export interface PlusChatButtonProps {
   onError?: ((message: string) => void) | undefined;
   onInternalToolsConfigChange?: (config: { key: string; value: boolean }) => void;
   internal_tools?: string[];
+  /** Issue 4109: while the Orchestrator answers, the modules it always has are not listed. */
+  offeredModules?: readonly string[] | undefined;
   onCreateAgent?: () => void;
   onCreatePipeline?: () => void;
   onCreateToolkit?: (isMcp?: boolean) => void;
@@ -104,6 +107,7 @@ export const PlusChatButton = memo(
     onError,
     onInternalToolsConfigChange,
     internal_tools,
+    offeredModules,
     onCreateAgent,
     onCreatePipeline,
     onCreateToolkit,
@@ -234,6 +238,7 @@ export const PlusChatButton = memo(
       entities: entitySubmenus,
       availableTools,
       enabledToolNames: internal_tools,
+      offeredToolNames: offeredModules,
       onInternalToolsConfigChange,
       onSelect: handleSelectParticipant,
       onToggle: handleToggleParticipant,

@@ -3806,6 +3806,7 @@
   "settings.projectGeneral.defaultModules.chatSwitch": "{{module}} on by default for new chats",
   "settings.projectGeneral.defaultModules.chats": "Chats",
   "settings.projectGeneral.defaultModules.module": "Module",
+  "settings.projectGeneral.defaultModules.orchestratorNote": "The Orchestrator always has Ask User and Python sandbox. In chats, their switches count only when the model answers without the Orchestrator.",
   "settings.projectGeneral.defaultModules.saveFailed": "The default was not saved. Try again.",
   "settings.projectGeneral.defaultModules.section": "Default Modules",
   "settings.projectGeneral.general": "General",

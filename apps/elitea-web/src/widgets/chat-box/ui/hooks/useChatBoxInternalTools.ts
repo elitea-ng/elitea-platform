@@ -124,7 +124,7 @@ export function useChatBoxInternalTools({
   }, [conversationId, projectId, editConversation]);
 
   const queryClient = useQueryClient();
-  // A new chat whose profile is not read yet has no list to send: an empty one would switch off the defaults (issue 4109).
+  // A new chat whose profile is not read yet has no list to send: an empty one would lose the person's defaults (issue 3935).
   const seedPending = useRef({ isPending: false, offered: availableInternalTools });
   seedPending.current = { isPending: isSeedPending, offered: availableInternalTools };
 
