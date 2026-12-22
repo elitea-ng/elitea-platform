@@ -106,6 +106,8 @@ export function EvaluationRunsView(props: EvaluationRunsViewProps): ReactNode {
       {permissions.canStartRuns && (
         <>
           <RunStartForm
+            projectId={projectId}
+            runs={runsQuery.data}
             datasets={datasetsQuery.data ?? []}
             dimensions={runnableDimensions}
             suites={suitesQuery.data ?? []}

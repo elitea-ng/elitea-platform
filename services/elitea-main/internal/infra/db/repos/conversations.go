@@ -1379,6 +1379,9 @@ func (r *ConversationsRepo) Delete(ctx context.Context, projectID, conversationI
 		return nil, legalHoldRefusal()
 	}
 
+	if err := beginAnswerDelete(ctx, transaction, projectID, "conversation_id", []int64{id}); err != nil {
+		return nil, err
+	}
 	attachments, err := deleteConversationInTx(ctx, transaction, projectID, id)
 	if err != nil {
 		return nil, err
@@ -1392,8 +1395,9 @@ func (r *ConversationsRepo) Delete(ctx context.Context, projectID, conversationI
 // deleteConversationInTx is the conversation delete's statement sequence, run
 // inside the caller's transaction: the user's delete (Delete) and the
 // retention sweep (DeleteExpiredConversation) share it, so retention deletes
-// exactly what a user's delete does. It returns the stored attachments the
-// removed rows owned; the caller decides what happens to the bytes.
+// exactly what a user's delete does. The caller calls beginAnswerDelete
+// first. It returns the stored attachments the removed rows owned; the caller
+// decides what happens to the bytes.
 func deleteConversationInTx(ctx context.Context, transaction pgx.Tx, projectID string, id int64) ([]conversations.AttachmentRef, error) {
 	s := schema(projectID)
 
@@ -2766,6 +2770,9 @@ func (r *ConversationsRepo) DeleteMessages(ctx context.Context, projectID, conve
 	if err := refuseIfHeld(ctx, transaction, projectID, id); err != nil {
 		return err
 	}
+	if err := beginAnswerDelete(ctx, transaction, projectID, "conversation_id", []int64{id}); err != nil {
+		return err
+	}
 
 	items := fmt.Sprintf(`DELETE FROM %s.chat_message_items
 		WHERE message_group_id IN (SELECT id FROM %s.chat_message_group WHERE conversation_id = $1)`, s, s)
@@ -2949,6 +2956,9 @@ func (r *ConversationsRepo) DeleteMessage(ctx context.Context, projectID, groupU
 	if pairedID != nil {
 		doomed = append(doomed, *pairedID)
 		deleted = append(deleted, pairedUUID)
+	}
+	if err := beginAnswerDelete(ctx, transaction, projectID, "id", doomed); err != nil {
+		return result, err
 	}
 
 	// Read the attachments BEFORE anything is deleted. `chat_messages_attachment`

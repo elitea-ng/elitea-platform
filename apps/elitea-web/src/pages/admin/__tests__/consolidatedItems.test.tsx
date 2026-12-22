@@ -119,3 +119,43 @@ for (const { name, strip, first, second, navItem } of STRIPS) {
     );
   });
 }
+
+/**
+ * The governed agent records (issue 4133) are tabs of the Agent registry
+ * item, under its gate: the same built-in roles hold the registry and the
+ * agent identity permissions.
+ */
+describe('Agent registry (issue 4133)', () => {
+  const PAGES = [
+    ['/agent-identities', 'identities', 'Agent identities'],
+    ['/credential-grants', 'grants', 'Grants'],
+    ['/agent-mandates', 'mandates', 'Mandates'],
+  ] as const;
+
+  it.each(PAGES)(
+    'opens %s as a tab of the item',
+    async (path, key, heading) => {
+      server.use(
+        http.get('*/admin/agent_identities', () => HttpResponse.json({ rows: [] })),
+        http.get('*/admin/mandates', () => HttpResponse.json({ rows: [] })),
+      );
+      serveOnly(['agent-registry']);
+      mountAdmin(path);
+      expect(await screen.findByRole('heading', { level: 1, name: heading }, { timeout: 15_000 })).toBeInTheDocument();
+      expect(screen.getByTestId(`admin-agents-tab-${key}`)).toHaveAttribute('aria-selected', 'true');
+      expect(screen.getByTestId('admin-agents-tab-registry')).toBeInTheDocument();
+      expect(screen.getByTestId('admin-nav-item-agent-registry')).toHaveAttribute('aria-current', 'page');
+    },
+    testTimeout(30_000),
+  );
+
+  it.each(PAGES)(
+    'refuses %s to a caller whose document does not open the item',
+    async (path) => {
+      serveOnly(['kill-switch']);
+      mountAdmin(path);
+      expect(await screen.findByTestId('admin-item-denied', undefined, { timeout: 15_000 })).toHaveAttribute('data-item-id', 'agent-registry');
+    },
+    testTimeout(30_000),
+  );
+});

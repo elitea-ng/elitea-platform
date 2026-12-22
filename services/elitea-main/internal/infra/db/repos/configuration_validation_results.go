@@ -281,6 +281,7 @@ func (r *RuntimeFailureResultsRepository) ProjectRuntimeFailure(ctx context.Cont
 
 	var outcome outputapp.ProjectionOutcome
 	cancellationWon := false
+	responseMissing := false
 	err = r.projects.WithinProjectTx(ctx, projectID, pgx.TxOptions{IsoLevel: pgx.ReadCommitted, AccessMode: pgx.ReadWrite}, func(tx sqlExecutor) error {
 		existing, err := loadExistingOutput(ctx, tx, record)
 		if err == nil {
@@ -452,7 +453,16 @@ func (r *RuntimeFailureResultsRepository) ProjectRuntimeFailure(ctx context.Cont
 			record,
 			projection.Frame.Failure.Code,
 			projection.Frame.Failure.SafeMessage,
-		); err != nil {
+		); errors.Is(err, errRuntimeTerminalResponseUnavailable) {
+			deleted, lookupErr := responseDeleted(ctx, tx, projectID, record.ExecutionID, record.Generation)
+			if lookupErr != nil {
+				return lookupErr
+			}
+			if !deleted {
+				return err
+			}
+			responseMissing = true
+		} else if err != nil {
 			return err
 		} else if projection.Frame.Failure.Code == CapReachedCode && agentExecutionCapability(projection.CapabilityID) {
 			// The worker stopped the run at a cap; the response names it.
@@ -492,6 +502,9 @@ func (r *RuntimeFailureResultsRepository) ProjectRuntimeFailure(ctx context.Cont
 	}
 	if cancellationWon {
 		return outputapp.ProjectionOutcome{}, outputapp.ErrOutputCancelled
+	}
+	if responseMissing {
+		logResponseMissing(ctx, projection.Frame.Fence.ExecutionID)
 	}
 	return outcome, nil
 }
@@ -557,7 +570,7 @@ WHERE agent.execution_id = $1
 		return nil
 	}
 	if result.RowsAffected() != 1 {
-		return errors.New("current agent terminal response message group is unavailable")
+		return errRuntimeTerminalResponseUnavailable
 	}
 	return nil
 }

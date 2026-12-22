@@ -26,16 +26,29 @@ import { t } from '@/shared/i18n';
 import { EliteaApiError } from '@/shared/api/generated/mutator';
 
 import {
+  TASK_KINDS,
   useAdminTasks,
   useCancelAdminTask,
   type AdminTaskRow,
 } from './api/adminTasksApi';
 import { ADMIN_ITEM } from './adminItemIds';
 import { useAdminWritable } from './adminWriteAccess';
+import { useAdminListUrlState, useClampOffset } from './useAdminListUrlState';
 
 /** The reference polls its Tasks tab; ten seconds — see `Tasks.tsx`. */
 const REFRESH_INTERVAL_MS = 10_000;
-const PAGE_SIZE = 50;
+/** Rows per page when the address names no size. */
+const DEFAULT_PAGE_SIZE = 50;
+
+/** The statuses the three sources use, offered as one flat filter list. */
+export const TASK_STATUSES = [
+  'PENDING', 'DISPATCHED', 'CLAIMED', 'RUNNING', 'SETTLING', 'CANCELLING',
+  'SUCCEEDED', 'FAILED', 'CANCELLED', 'COMPLETED', 'SUPERSEDED',
+  'created', 'running', 'finished', 'errored', 'cancelled',
+] as const;
+
+const LIST_DEFAULTS = { kind: '', status: '' };
+const FILTER_VALUES = { kind: ['', ...TASK_KINDS], status: ['', ...TASK_STATUSES] } as const;
 
 export interface AdminTasksPageState {
   readonly rows: readonly AdminTaskRow[];
@@ -48,12 +61,12 @@ export interface AdminTasksPageState {
   readonly errorMessage: string | undefined;
   readonly kind: string;
   readonly status: string;
-  readonly hasPrevious: boolean;
-  readonly hasNext: boolean;
+  readonly offset: number;
+  readonly pageSize: number;
   readonly setKind: (kind: string) => void;
   readonly setStatus: (status: string) => void;
-  readonly previousPage: () => void;
-  readonly nextPage: () => void;
+  readonly setOffset: (offset: number) => void;
+  readonly setPageSize: (pageSize: number) => void;
   readonly cancel: (row: AdminTaskRow) => void;
 }
 
@@ -103,12 +116,14 @@ export function useAdminTasksPage(
   refetchInterval: number | false | undefined = REFRESH_INTERVAL_MS,
 ): AdminTasksPageState {
   const interval = refetchInterval ?? REFRESH_INTERVAL_MS;
-  const [kind, setKindState] = useState('');
-  const [status, setStatusState] = useState('');
-  const [offset, setOffset] = useState(0);
+  const { filters, setFilter, offset, setOffset, pageSize, setPageSize } = useAdminListUrlState(
+    LIST_DEFAULTS,
+    DEFAULT_PAGE_SIZE,
+    FILTER_VALUES,
+  );
   const [cancelFailed, setCancelFailed] = useState(false);
 
-  const query = useAdminTasks({ kind, status, limit: PAGE_SIZE, offset }, interval);
+  const query = useAdminTasks({ ...filters, limit: pageSize, offset }, interval);
   const access = useAdminWritable(ADMIN_ITEM.schedulesTasks);
   const cancelTask = access.guard(useCancelAdminTask());
 
@@ -116,15 +131,9 @@ export function useAdminTasksPage(
   const rows = page?.rows ?? [];
   const total = page?.total ?? 0;
   const unavailableReason = refusalReason(query.error);
-
-  const setKind = useCallback((next: string) => {
-    setKindState(next);
-    setOffset(0);
-  }, []);
-  const setStatus = useCallback((next: string) => {
-    setStatusState(next);
-    setOffset(0);
-  }, []);
+  // The server counts with the rows, so a page past the end answers a total of
+  // zero: that goes back to the first page.
+  useClampOffset(page !== undefined, { offset, pageSize, shown: rows.length, total }, setOffset);
 
   const cancel = useCallback((row: AdminTaskRow) => {
     setCancelFailed(false);
@@ -142,14 +151,14 @@ export function useAdminTasksPage(
     isCancelling: cancelTask.isPending,
     unavailableReason,
     errorMessage: pageErrorMessage(cancelFailed, query.isError, unavailableReason),
-    kind,
-    status,
-    hasPrevious: offset > 0,
-    hasNext: offset + PAGE_SIZE < total,
-    setKind,
-    setStatus,
-    previousPage: () => setOffset((current) => Math.max(0, current - PAGE_SIZE)),
-    nextPage: () => setOffset((current) => current + PAGE_SIZE),
+    kind: filters.kind,
+    status: filters.status,
+    offset,
+    pageSize,
+    setKind: (kind) => setFilter('kind', kind),
+    setStatus: (status) => setFilter('status', status),
+    setOffset,
+    setPageSize,
     cancel,
   };
 }

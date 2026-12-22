@@ -44,6 +44,7 @@ import {
   type FailModeChoice,
 } from './api/adminBudgetsApi';
 import { useAdminWriteControl } from './adminWriteAccess';
+import { BudgetSpendNote } from './BudgetSpendNote';
 
 /** What the dialog opens on. Every field is the STORED value or its default. */
 export interface BudgetDialogInitialValues {
@@ -52,6 +53,8 @@ export interface BudgetDialogInitialValues {
   readonly softAlertPct: number | null;
   readonly budgetPeriod?: string | undefined;
   readonly natsFailMode?: string | null | undefined;
+  /** Spend of the current period; `undefined` when none is recorded, which is not zero. */
+  readonly spend?: number | undefined;
 }
 
 export interface AdminBudgetDialogProps {
@@ -74,6 +77,12 @@ function parseLimit(raw: string): { value: number | null } | { error: 'nan' | 'n
   if (!Number.isFinite(parsed)) return { error: 'nan' };
   if (parsed < 0) return { error: 'negative' };
   return { value: parsed };
+}
+
+/** The limit the spend can be compared with: none for a blank field or for text Save refuses. */
+function comparableLimit(raw: string): number | undefined {
+  const parsed = parseLimit(raw);
+  return 'error' in parsed ? undefined : (parsed.value ?? undefined);
 }
 
 /** Blank leaves the stored threshold alone; a value must be 1..100. */
@@ -193,6 +202,8 @@ export function AdminBudgetDialog({
           )}
           slotProps={{ htmlInput: { 'data-testid': 'admin-budget-limit' } }}
         />
+
+        <BudgetSpendNote stored={initial} limit={comparableLimit(limit)} enabled={enabled} />
 
         <TextField
           margin="dense"

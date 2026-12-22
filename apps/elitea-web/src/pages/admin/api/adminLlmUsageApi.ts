@@ -27,9 +27,21 @@ import { useQuery, type UseQueryResult } from '@tanstack/react-query';
 import { eliteaFetch } from '@/shared/api/generated/mutator';
 import { unwrapBody } from '@/shared/api/unwrap';
 
-import type { UsageWindow } from './adminLlmProxyApi';
+import type { UsageWindow } from './usageWindow';
+import { keepWhilePaging } from './keepWhilePaging';
 
 const USAGE_URL = '/admin/gateway/usage';
+
+/** The three breakdowns. Each pages on its own, with its name as the parameter prefix. */
+const LLM_USAGE_SECTIONS = ['models', 'projects', 'members'] as const;
+
+export type LlmUsageSection = (typeof LLM_USAGE_SECTIONS)[number];
+
+/** Where each breakdown's page starts. */
+export type LlmUsageOffsets = Readonly<Record<LlmUsageSection, number>>;
+
+/** Rows per page of each breakdown. */
+export const LLM_USAGE_PAGE_SIZE = 25;
 
 /**
  * Its own namespace under the section's. Declared here rather than at the call
@@ -37,7 +49,11 @@ const USAGE_URL = '/admin/gateway/usage';
  * the read/write namespace split that made saved data look absent in #132.
  */
 const usageKeys = {
-  report: (usageWindow: UsageWindow) => ['admin', 'llmProxy', 'usage', usageWindow] as const,
+  report: (usageWindow: UsageWindow, offsets: LlmUsageOffsets) =>
+    [
+      'admin', 'llmProxy', 'usage', usageWindow,
+      LLM_USAGE_SECTIONS.map((section) => ({ section, offset: offsets[section] })),
+    ] as const,
 };
 
 /**
@@ -102,9 +118,10 @@ export interface LlmUsageReport {
   readonly models: readonly LlmUsageSlice[];
   readonly projects: readonly LlmUsageSlice[];
   readonly members: readonly LlmUsageSlice[];
-  readonly models_truncated: boolean;
-  readonly projects_truncated: boolean;
-  readonly members_truncated: boolean;
+  /** How many rows each breakdown has in the window, not on this page. */
+  readonly models_total: number;
+  readonly projects_total: number;
+  readonly members_total: number;
   /** How many days of ledger survive the scheduler's prune. */
   readonly retention_days: number;
   readonly error?: string;
@@ -138,9 +155,9 @@ function emptyUsage(usageWindow: UsageWindow): LlmUsageReport {
     models: [],
     projects: [],
     members: [],
-    models_truncated: false,
-    projects_truncated: false,
-    members_truncated: false,
+    models_total: 0,
+    projects_total: 0,
+    members_total: 0,
     retention_days: 0,
   };
 }
@@ -193,10 +210,24 @@ function totalsOf(raw: Partial<LlmUsageTotals> | undefined): LlmUsageTotals {
   return totals;
 }
 
+/**
+ * The size of each breakdown. A server that sends no total (one older than its
+ * paging) is read as ending at the rows that arrived, so its list has no Next.
+ */
+function sectionTotalsOf(
+  body: Partial<LlmUsageReport>,
+  offsets: LlmUsageOffsets,
+): Pick<LlmUsageReport, `${LlmUsageSection}_total`> {
+  const total = (section: LlmUsageSection): number =>
+    body[`${section}_total`] ?? offsets[section] + (body[section]?.length ?? 0);
+  return { models_total: total('models'), projects_total: total('projects'), members_total: total('members') };
+}
+
 /** Fills in what a partial body leaves out. */
 function normaliseUsage(
   body: LlmUsageReport | undefined,
   usageWindow: UsageWindow,
+  offsets: LlmUsageOffsets,
 ): LlmUsageReport {
   if (body === undefined) return emptyUsage(usageWindow);
   const zero = emptyUsage(body.window ?? usageWindow);
@@ -207,23 +238,30 @@ function normaliseUsage(
     models: body.models ?? zero.models,
     projects: body.projects ?? zero.projects,
     members: body.members ?? zero.members,
-    models_truncated: body.models_truncated ?? false,
-    projects_truncated: body.projects_truncated ?? false,
-    members_truncated: body.members_truncated ?? false,
+    ...sectionTotalsOf(body, offsets),
     retention_days: body.retention_days ?? 0,
     ...usageErrorsOf(body),
   };
 }
 
-/** `GET /admin/gateway/usage?window=`. */
-export function useAdminLlmUsage(usageWindow: UsageWindow): UseQueryResult<LlmUsageReport, Error> {
+/** `GET /admin/gateway/usage?window=`, with the page of each breakdown. */
+export function useAdminLlmUsage(
+  usageWindow: UsageWindow,
+  offsets: LlmUsageOffsets,
+): UseQueryResult<LlmUsageReport, Error> {
+  const queryKey = usageKeys.report(usageWindow, offsets);
   return useQuery({
-    queryKey: usageKeys.report(usageWindow),
+    queryKey,
     queryFn: async (): Promise<LlmUsageReport> => {
       const query = new URLSearchParams({ window: usageWindow });
+      for (const section of LLM_USAGE_SECTIONS) {
+        query.set(`${section}_limit`, String(LLM_USAGE_PAGE_SIZE));
+        query.set(`${section}_offset`, String(offsets[section]));
+      }
       const body = unwrapBody(await eliteaFetch<unknown>(`${USAGE_URL}?${query.toString()}`)) as
         LlmUsageReport | undefined;
-      return normaliseUsage(body, usageWindow);
+      return normaliseUsage(body, usageWindow, offsets);
     },
+    placeholderData: keepWhilePaging(queryKey),
   });
 }

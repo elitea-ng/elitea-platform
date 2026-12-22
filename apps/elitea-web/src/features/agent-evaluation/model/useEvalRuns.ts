@@ -136,6 +136,10 @@ export function useEvalScorecard(
     queryKey: evalRunQueryKeys.scorecard(projectId ?? '', runId ?? ''),
     queryFn: () => fetchScorecard(projectId ?? '', runId ?? ''),
     enabled: enabled(projectId) && runId !== undefined && runId !== '',
+    // Followed like the run itself, so a scorecard opened on a running run ends
+    // with every result and not with the page it happened to be opened on.
+    refetchInterval: (query) =>
+      query.state.data === undefined || isRunTerminal(query.state.data.run.status) ? false : RUN_POLL_INTERVAL_MS,
   });
 }
 

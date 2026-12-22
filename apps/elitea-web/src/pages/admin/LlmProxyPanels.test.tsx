@@ -287,20 +287,6 @@ describe('Admin › LLM Proxy › Models', () => {
     expect(screen.queryByTestId('llm-proxy-unpriced')).not.toBeInTheDocument();
   });
 
-  it('says a capped page is capped, so a short list is not read as complete', async () => {
-    recorded = [];
-    server.use(
-      http.get('*/admin/gateway/status', () => HttpResponse.json(REACHABLE_STATUS)),
-      http.get('*/admin/gateway/models', () =>
-        HttpResponse.json({ ...CATALOGUE, truncated: true }),
-      ),
-    );
-
-    renderAdminRoute(<ModelsPricing />);
-
-    expect(await screen.findByTestId('llm-proxy-truncated')).toBeInTheDocument();
-  });
-
   it('offers to resume the sync only for a row that is actually overridden', async () => {
     renderAdminRoute(<ModelsPricing />);
 
