@@ -185,6 +185,12 @@ Reduced motion shows the still only and downloads nothing else.
 |---|---|
 | Agent Evaluation run detail (issues 4142, 4147, 4149, 4154 and 4163) | Web and the evaluation API only: the app has no Agent Evaluation screen, and the client subset and its lock are unchanged, so only the generated header moves. The evaluation run analytics gain `settlement`, `agent_settlement` and `judge_settlement` (the billed cost and its state) on the run and on each case, and `by_agent` on each case. The result evidence gains `final_answer_ms`, and `evidence.trajectory.items[]` gains `agent_depth`, `agent`, `parent_seq` and `input`. |
 
+## Client contract 1.139
+
+| Area | What |
+|---|---|
+| Paged admin lists (issue 4198) | Admin surface only; the client subset and its lock are unchanged, so the app is untouched. `listAdminConnectorRequests` gains `limit` (default 200, at most 500) and `offset`, and its `total` is now the size of the filtered set; `ConnectorRequestList` gains `limit` and `offset`. The admin LLM gateway lists (models, usage, logs) are not in the contract and page by the same words. |
+
 ## Client contract 1.138
 
 | Area | What |

@@ -58,6 +58,7 @@ type Store interface {
 	Create(ctx context.Context, projectID, requesterID int64, draft connectorapproval.Draft, submit bool) (connectorapproval.Request, error)
 	Get(ctx context.Context, projectID, id int64) (connectorapproval.Request, error)
 	List(ctx context.Context, filter repos.ConnectorRequestFilter) ([]connectorapproval.Request, error)
+	Count(ctx context.Context, filter repos.ConnectorRequestFilter) (int, error)
 	Submit(ctx context.Context, projectID, id, actorID int64) (connectorapproval.Request, error)
 	Withdraw(ctx context.Context, projectID, id, actorID int64, reason string) (connectorapproval.Request, error)
 	Approve(ctx context.Context, id, approverID int64, reason string) (repos.ConnectorApprovalOutcome, error)
@@ -420,7 +421,30 @@ func (h *Handler) requesterMove(w http.ResponseWriter, r *http.Request,
 	writeJSON(w, http.StatusOK, h.responses(r.Context(), []connectorapproval.Request{request})[0])
 }
 
-// AdminList lists every request, optionally of one state or project.
+// Admin list paging. A request that names no limit gets the newest
+// adminListDefault rows, as it always has; adminListMax is the most one page
+// holds and a larger ?limit= is clamped to it.
+const (
+	adminListDefault = 200
+	adminListMax     = 500
+)
+
+// pageParams reads ?limit= and ?offset=. A limit above adminListMax is clamped;
+// a missing, malformed or non-positive one is the default; a bad offset is 0.
+func pageParams(r *http.Request) (limit, offset int) {
+	limit = adminListDefault
+	if n, err := strconv.Atoi(strings.TrimSpace(r.URL.Query().Get("limit"))); err == nil && n > 0 {
+		limit = min(n, adminListMax)
+	}
+	if n, err := strconv.Atoi(strings.TrimSpace(r.URL.Query().Get("offset"))); err == nil && n > 0 {
+		offset = n
+	}
+	return limit, offset
+}
+
+// AdminList lists the requests of every project, newest first, optionally of one
+// state or project, one page at a time. `total` is the size of the filtered
+// set, not of the page.
 func (h *Handler) AdminList(w http.ResponseWriter, r *http.Request) {
 	if !h.ready(w) {
 		return
@@ -438,12 +462,22 @@ func (h *Handler) AdminList(w http.ResponseWriter, r *http.Request) {
 		}
 		projectID = parsed
 	}
-	requests, err := h.store.List(r.Context(), repos.ConnectorRequestFilter{ProjectID: projectID, State: state})
+	filter := repos.ConnectorRequestFilter{ProjectID: projectID, State: state}
+	filter.Limit, filter.Offset = pageParams(r)
+	requests, err := h.store.List(r.Context(), filter)
 	if err != nil {
 		writeError(r.Context(), w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"rows": h.responses(r.Context(), requests), "total": len(requests)})
+	total, err := h.store.Count(r.Context(), filter)
+	if err != nil {
+		writeError(r.Context(), w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"rows": h.responses(r.Context(), requests), "total": total,
+		"limit": filter.Limit, "offset": filter.Offset,
+	})
 }
 
 // AdminGet reads any request.

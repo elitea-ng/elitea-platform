@@ -16,6 +16,7 @@ import { useCallback, useMemo, useState } from 'react';
 import { t } from '@/shared/i18n';
 
 import { useAdminDeepLink } from './adminDeepLink';
+import { useClampOffset } from './useAdminListUrlState';
 import { ADMIN_ACTION, ADMIN_ITEM } from './adminItemIds';
 import { useAdminConsole } from './api/adminConsoleApi';
 import { useAdminWritable } from './adminWriteAccess';
@@ -43,7 +44,7 @@ export interface AdminProjectsPageState {
   readonly activeTab: number;
   readonly projectType: ProjectType;
   readonly search: string;
-  readonly page: number;
+  readonly offset: number;
   readonly sortField: string;
   readonly sortDirection: 'asc' | 'desc';
   readonly errorMessage: string;
@@ -68,8 +69,7 @@ export interface AdminProjectsPageState {
   readonly onTabChange: (event: unknown, next: number) => void;
   readonly onSearchChange: (value: string) => void;
   readonly onSort: (field: string, direction: 'asc' | 'desc') => void;
-  readonly onPreviousPage: () => void;
-  readonly onNextPage: () => void;
+  readonly onOffset: (offset: number) => void;
   readonly onDismissError: () => void;
   readonly onOpenActivity: (project: AdminProjectRow) => void;
   readonly onCloseActivity: () => void;
@@ -110,7 +110,7 @@ function readListing(data: AdminProjectsPage | undefined): {
 export function useAdminProjectsPage(): AdminProjectsPageState {
   const [activeTab, setActiveTab] = useState(0);
   const [search, setSearch] = useState('');
-  const [page, setPage] = useState(0);
+  const [offset, setOffset] = useState(0);
   const [sortField, setSortField] = useState('name');
   const [sortDirection, setSortDirection] = useState<'asc' | 'desc'>('asc');
   const [errorMessage, setErrorMessage] = useState('');
@@ -127,7 +127,7 @@ export function useAdminProjectsPage(): AdminProjectsPageState {
 
   const listQuery = useAdminProjects({
     limit: ADMIN_PROJECTS_PAGE_SIZE,
-    offset: page * ADMIN_PROJECTS_PAGE_SIZE,
+    offset,
     search: search || undefined,
     projectType,
     sortBy: sortField,
@@ -137,6 +137,11 @@ export function useAdminProjectsPage(): AdminProjectsPageState {
   const suspendProject = access.guard(useSuspendAdminProject());
 
   const listing = useMemo(() => readListing(listQuery.data), [listQuery.data]);
+  useClampOffset(
+    listQuery.data !== undefined,
+    { offset, pageSize: ADMIN_PROJECTS_PAGE_SIZE, shown: listing.rows.length, total: listing.total },
+    setOffset,
+  );
 
   const provisioning = useAdminProjectProvisioning(listing.rows);
   const { clearSelection } = provisioning;
@@ -163,7 +168,7 @@ export function useAdminProjectsPage(): AdminProjectsPageState {
   const onTabChange = useCallback(
     (_event: unknown, next: number) => {
       setActiveTab(next);
-      setPage(0);
+      setOffset(0);
       setSearch('');
       setErrorMessage('');
       clearSelection();
@@ -174,7 +179,7 @@ export function useAdminProjectsPage(): AdminProjectsPageState {
   const onSearchChange = useCallback(
     (value: string) => {
       setSearch(value);
-      setPage(0);
+      setOffset(0);
       clearSelection();
     },
     [clearSelection],
@@ -189,7 +194,7 @@ export function useAdminProjectsPage(): AdminProjectsPageState {
     (field: string, direction: 'asc' | 'desc') => {
       setSortField(field);
       setSortDirection(direction);
-      setPage(0);
+      setOffset(0);
       clearSelection();
     },
     [clearSelection],
@@ -273,7 +278,7 @@ export function useAdminProjectsPage(): AdminProjectsPageState {
     activeTab,
     projectType,
     search,
-    page,
+    offset,
     sortField,
     sortDirection,
     errorMessage,
@@ -294,12 +299,8 @@ export function useAdminProjectsPage(): AdminProjectsPageState {
     onTabChange,
     onSearchChange,
     onSort,
-    onPreviousPage: useCallback(() => {
-      setPage((previous) => Math.max(0, previous - 1));
-      clearSelection();
-    }, [clearSelection]),
-    onNextPage: useCallback(() => {
-      setPage((previous) => previous + 1);
+    onOffset: useCallback((next: number) => {
+      setOffset(next);
       clearSelection();
     }, [clearSelection]),
     onDismissError: useCallback(() => setErrorMessage(''), []),

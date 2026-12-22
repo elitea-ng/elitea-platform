@@ -39,6 +39,8 @@ import { unwrapBody } from "@/shared/api/unwrap";
 
 import { reasonFields, reasonHeaders, type AdminReason } from "../adminDangerousAction";
 
+import { keepWhilePaging } from "./keepWhilePaging";
+
 /** A binding is a deployment fact; there is no project-scoped view of it. */
 const ADMIN_MODE = "administration";
 
@@ -138,7 +140,7 @@ export interface AdminScimAdministrationRoles {
 const adminScimGroupBindingKeys = {
   all: ["admin", "scimGroupBindings"] as const,
   list: (offset: number) =>
-    ["admin", "scimGroupBindings", "list", offset] as const,
+    ["admin", "scimGroupBindings", "list", { offset }] as const,
   projectRoles: (projectId: number) =>
     ["admin", "scimGroupBindings", "projectRoles", projectId] as const,
   administrationRoles: ["admin", "scimGroupBindings", "administrationRoles"] as const,
@@ -160,6 +162,7 @@ export function useAdminScimGroupBindings(
 ): UseQueryResult<AdminScimGroupBindingPage, Error> {
   return useQuery({
     queryKey: adminScimGroupBindingKeys.list(offset),
+    placeholderData: keepWhilePaging(adminScimGroupBindingKeys.list(offset)),
     queryFn: async (): Promise<AdminScimGroupBindingPage> => {
       // `eliteaFetch` resolves the transport envelope, not the body. Forgetting
       // to peel the body is the silent empty state #132 shipped.
