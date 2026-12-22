@@ -149,9 +149,12 @@ type Handler struct {
 	// importSecretSealer seals an imported or forked MCP toolkit's header
 	// values into the project vault (import_toolkit_secrets.go).
 	importSecretSealer ImportSecretSealer
-	delegatedAuth      DelegatedAuthToolkitSettingsResolver
-	dcrClients         MCPDCRClients
-	delegatedTokens    MCPDelegatedTokens
+	// toolkitSettings decides what of a toolkit's settings may leave the
+	// project (export_settings.go); nil knows the built-in types only.
+	toolkitSettings ToolkitSettingsExporter
+	delegatedAuth   DelegatedAuthToolkitSettingsResolver
+	dcrClients      MCPDCRClients
+	delegatedTokens MCPDelegatedTokens
 	// Outbound e-mail for project invitations (users_write.go); nil means
 	// the invite result reports no delivery.
 	mailer InviteMailer
@@ -2601,7 +2604,7 @@ func (h *Handler) publicApplicationDetail(w http.ResponseWriter, r *http.Request
 			}
 			var selectedTools any
 			_ = json.Unmarshal([]byte(selectedToolsStr), &selectedTools) // DB jsonb column
-			var settings any
+			var settings map[string]any
 			if tSettings != nil {
 				_ = json.Unmarshal(tSettings, &settings) // DB jsonb column
 			}
@@ -2621,6 +2624,17 @@ func (h *Handler) publicApplicationDetail(w http.ResponseWriter, r *http.Request
 				tool["settings"] = settings
 			}
 			tools = append(tools, tool)
+		}
+		toolRows.Close()
+	}
+	// The same rule as an exported document.
+	export := h.toolkitSettingsExporter()
+	for _, tool := range tools {
+		if settings, ok := tool["settings"].(map[string]any); ok {
+			toolkitType, _ := tool["type"].(string)
+			// On a schema read error every typed value is withheld, and the
+			// agent can still be read.
+			tool["settings"], _ = export(ctx, toolkitType, settings)
 		}
 	}
 
@@ -4381,6 +4395,7 @@ func (h *Handler) Fork(w http.ResponseWriter, r *http.Request) {
 			}
 			settings = map[string]any{}
 		}
+		settings, unbound := forkedToolkitSettings(settings)
 		settingsJSON, settingsErr := importedJSONEncode("settings", settings)
 		if settingsErr != nil {
 			errorToolkits = append(errorToolkits, map[string]any{
@@ -4409,9 +4424,12 @@ func (h *Handler) Fork(w http.ResponseWriter, r *http.Request) {
 		forkedToolkitByID[toolID] = map[string]any{
 			"id": strconv.Itoa(toolID), "name": toolkitName, "type": toolkitType,
 		}
-		resultToolkits = append(resultToolkits, map[string]any{
-			"id": strconv.Itoa(toolID), "name": toolkitName, "type": toolkitType,
-		})
+		forked := map[string]any{"id": strconv.Itoa(toolID), "name": toolkitName, "type": toolkitType}
+		if len(unbound) > 0 {
+			forked["needs_connection"] = true
+			forked["dropped_settings"] = unbound
+		}
+		resultToolkits = append(resultToolkits, forked)
 	}
 
 	for entityIdx, appRaw := range apps {

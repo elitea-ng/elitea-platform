@@ -30,6 +30,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/toolrelation"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/marketplace"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/publicproject"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/toolkitexport"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/toolkitnaming"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/apierr"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/entitylimits"
@@ -1070,21 +1071,27 @@ func (h *Handler) ExportToolkit(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	var settingsObj, envVarsObj, metaObj any
+	var settingsObj map[string]any
+	var envVarsObj, metaObj any
 	// DB columns are stored as valid JSON; Unmarshal into any cannot fail for well-formed rows.
 	_ = json.Unmarshal(settings, &settingsObj)
 	_ = json.Unmarshal(envVars, &envVarsObj)
 	_ = json.Unmarshal(meta, &metaObj)
 
+	exported, err := h.SettingsExporter()(ctx, toolType, settingsObj)
+	if err != nil {
+		writeToolkitInternalError(w, r, "export_toolkit", "failed to export the toolkit", err)
+		return
+	}
 	fork := r.URL.Query().Get("fork") == "true"
 	result := map[string]any{
 		"id":          toolkitID,
 		"name":        name,
 		"type":        toolType,
 		"description": desc,
-		"settings":    redactSettings(settingsObj),
-		"env_vars":    envVarsObj,
-		"meta":        metaObj,
+		"settings":    exported,
+		"env_vars":    toolkitexport.Variables(envVarsObj),
+		"meta":        toolkitexport.Values(metaObj),
 		"forked":      fork,
 	}
 	writeJSON(w, http.StatusOK, result)

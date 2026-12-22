@@ -12,14 +12,18 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
+	"slices"
 	"sort"
 	"strconv"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/evaluation"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/toolkits"
 	configurationapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/configurations"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/credentialshape"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/ownership"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/toolkitexport"
 )
 
 // importCarriedDefinitions writes an agent entry's `evaluation.datasets` and
@@ -118,14 +122,17 @@ func dropPartialDataset(ctx context.Context, q relationQuerier, s string, datase
 //     configuration (`elitea_title`, `configuration_uuid`,
 //     `configuration_project_id`, or the frozen-configuration marker), which
 //     points at a credential of the source project;
+//   - every value an export withheld (toolkitexport.Withheld), under any key:
+//     the person enters it here, and the returned names say where;
 //   - the project-local ids settingsExcludeKeys names (export_markdown.go)
 //     and the retired pgvector block.
 //
-// `selected_tools` and `available_tools` are kept at the top level: the tool
-// selection is not a credential.
+// `selected_tools`, `available_tools` and the cached tool schemas of an MCP
+// server are kept at the top level: tool and argument names are not
+// credentials.
 func unboundToolkitSettings(settings map[string]any) (map[string]any, []string) {
 	dropped := map[string]bool{}
-	kept := stripCredentials(settings, "", dropped)
+	kept := stripCredentials(withoutWithheldSchemas(settings), "", dropped)
 	names := make([]string, 0, len(dropped))
 	for name := range dropped {
 		names = append(names, name)
@@ -134,28 +141,107 @@ func unboundToolkitSettings(settings map[string]any) (map[string]any, []string) 
 	return kept, names
 }
 
+// mcpToolSchemasSetting holds each discovered MCP tool's input schema. Its
+// keys are argument names, so no name rule applies inside it.
+const mcpToolSchemasSetting = "available_mcp_tool_schemas"
+
 func stripCredentials(settings map[string]any, prefix string, dropped map[string]bool) map[string]any {
 	out := make(map[string]any, len(settings))
 	for key, value := range settings {
 		path := prefix + key
-		topLevelSelection := prefix == "" && (key == "selected_tools" || key == "available_tools")
+		topLevelSelection := prefix == "" &&
+			(key == "selected_tools" || key == "available_tools" || key == mcpToolSchemasSetting)
 		switch {
 		case topLevelSelection:
-			out[key] = value
+			out[key] = toolkitexport.DropWithheld(value, path, dropped)
 		case key == configurationapp.RetiredPgvectorToolkitSetting,
 			toolkits.IsSecretSettingKey(key),
 			settingsExcludeKeys[key],
-			isConfigurationReference(value):
+			isConfigurationReference(value),
+			toolkitexport.IsWithheld(value):
 			dropped[path] = true
 		default:
-			if nested, isObject := value.(map[string]any); isObject {
-				out[key] = stripCredentials(nested, path+".", dropped)
-				continue
-			}
-			out[key] = value
+			out[key] = stripCredentialValue(value, path, dropped)
 		}
 	}
 	return out
+}
+
+// stripCredentialValue walks into an object or a list. A withheld list entry
+// is left out, and the list is named once.
+func stripCredentialValue(value any, path string, dropped map[string]bool) any {
+	switch typed := value.(type) {
+	case map[string]any:
+		return stripCredentials(typed, path+".", dropped)
+	case []any:
+		kept := make([]any, 0, len(typed))
+		for _, item := range typed {
+			if toolkitexport.IsWithheld(item) || isConfigurationReference(item) {
+				dropped[path] = true
+				continue
+			}
+			kept = append(kept, stripCredentialValue(item, path, dropped))
+		}
+		return kept
+	default:
+		return value
+	}
+}
+
+// forkedToolkitSettings is a forked toolkit's settings without the values the
+// fork document withheld and without a typed value under a secret name, and
+// the sorted names of what it left out. References are kept, as a fork has
+// always kept them.
+func forkedToolkitSettings(settings map[string]any) (map[string]any, []string) {
+	dropped := map[string]bool{}
+	settings = withoutWithheldSchemas(settings)
+	kept, _ := withoutTypedSecrets(toolkitexport.DropWithheld(settings, "", dropped), "", dropped).(map[string]any)
+	return kept, slices.Sorted(maps.Keys(dropped))
+}
+
+// withoutWithheldSchemas returns settings with the withheld texts taken out of
+// the cached MCP tool schemas. They are no field a person fills in: the next
+// load of the server's tools writes them again.
+func withoutWithheldSchemas(settings map[string]any) map[string]any {
+	schemas, ok := settings[mcpToolSchemasSetting]
+	if !ok {
+		return settings
+	}
+	out := maps.Clone(settings)
+	out[mcpToolSchemasSetting] = toolkitexport.DropWithheld(schemas, "", map[string]bool{})
+	return out
+}
+
+func withoutTypedSecrets(value any, path string, dropped map[string]bool) any {
+	switch typed := value.(type) {
+	case map[string]any:
+		out := make(map[string]any, len(typed))
+		for key, nested := range typed {
+			child := key
+			if path != "" {
+				child = path + "." + key
+			}
+			if key == mcpToolSchemasSetting {
+				out[key] = nested
+				continue
+			}
+			text, isText := nested.(string)
+			if isText && text != "" && toolkits.IsSecretSettingKey(key) && !credentialshape.IsSecretReference(text) {
+				dropped[child] = true
+				continue
+			}
+			out[key] = withoutTypedSecrets(nested, child, dropped)
+		}
+		return out
+	case []any:
+		out := make([]any, 0, len(typed))
+		for _, item := range typed {
+			out = append(out, withoutTypedSecrets(item, path, dropped))
+		}
+		return out
+	default:
+		return value
+	}
 }
 
 // isConfigurationReference reports whether a settings value is an object that
