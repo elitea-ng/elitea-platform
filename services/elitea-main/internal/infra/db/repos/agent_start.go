@@ -821,6 +821,20 @@ func (repository *CurrentAgentStartRepository) resolveCatalogueApplicationSource
 	if err != nil {
 		return nil, nil, err
 	}
+	// #3757: the twin holds no skills; the publisher's clone does. Read in its
+	// own transaction, after the catalogue one has closed.
+	skills, err := repository.readCataloguePublishedSkills(ctx, versionDetails)
+	if err != nil {
+		return nil, nil, err
+	}
+	if skills != nil {
+		if versionDetails, err = setVersionSkills(versionDetails, skills); err != nil {
+			return nil, nil, err
+		}
+		if sourceVersionDetails, err = setVersionSkills(sourceVersionDetails, skills); err != nil {
+			return nil, nil, err
+		}
+	}
 	return versionDetails, sourceVersionDetails, nil
 }
 

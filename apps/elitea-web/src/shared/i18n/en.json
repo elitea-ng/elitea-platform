@@ -5085,6 +5085,7 @@
   "chatInput.more": "More",
   "chatInput.resize": "Resize the message box",
   "features.chatMessages.replyActions.copy": "Copy to clipboard",
+  "features.chatMessages.replyActions.copyText": "Copy as plain text",
   "features.chatMessages.replyActions.delete": "Delete",
   "features.chatMessages.replyActions.edit": "Edit the message and regenerate answer",
   "features.chatMessages.replyActions.more": "More actions",

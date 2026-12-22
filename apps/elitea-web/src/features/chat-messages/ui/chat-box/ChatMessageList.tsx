@@ -305,6 +305,7 @@ export function ChatMessageList({
               ? () => { onDeleteAnswer(messageId); }
               : undefined;
           const handleCopy = onCopyToClipboard ? () => { onCopyToClipboard(message); } : undefined;
+          const handleCopyText = onCopyToClipboard ? () => { onCopyToClipboard(message, 'text'); } : undefined;
           // A fork point must be settled on the server: not streaming, not loading, not waiting for an approval, and stored (not the welcome row).
           const isSettled = !messageIsStreaming && !message.isLoading && !message.isRegenerating && message.hitlInterrupt === undefined && (message.hitlInterrupts?.length ?? 0) === 0 && message.staticPause === undefined;
           const handleFork = onForkFromMessage && isSettled && message.id !== WELCOME_MESSAGE_ID ? () => { onForkFromMessage(messageId); } : undefined;
@@ -349,6 +350,7 @@ export function ChatMessageList({
                   status={{ isLoading: Boolean(message.isLoading), isStreaming: messageIsStreaming }}
                   actions={{
                     onCopy: handleCopy,
+                    onCopyText: handleCopyText,
                     onDelete: handleDelete,
                     onFork: handleFork,
                     onRegenerate:

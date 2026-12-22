@@ -226,7 +226,7 @@ export function noticeOf(blockedNotice: BlockedNotice | undefined): Pick<ChatMes
 /** Result of the handlers hook. `regenerateAnswer`: baseline never emits a separate socket event — the REST call's `sid` links it to the live stream. */
 export interface UseChatBoxHandlersResult {
   readonly sendQuestion: (params: SendQuestionParams) => Promise<SendResult>;
-  readonly copyToClipboard: (message: ChatMessage) => Promise<boolean>;
+  readonly copyToClipboard: (message: ChatMessage, format?: 'markdown' | 'text') => Promise<boolean>;
   readonly regenerateAnswer: (messageId: string, updatedItems?: readonly UpdatedMessageItem[]) => Promise<void>;
   readonly deleteAnswer: (messageId: string) => Promise<void>;
   readonly clearChat: () => Promise<void>;

@@ -109,6 +109,10 @@ type CurrentSkillVersionTrustResolver interface {
 	ResolveSkillVersionTrust(ctx context.Context, projectID int64, versionIDs []int64) (map[int64]CurrentSkillVersionTrust, error)
 }
 
+// CataloguePublishedSkillFlag marks a skill entry that a run from the
+// Marketplace took from the publisher's clone of the published version.
+const CataloguePublishedSkillFlag = "published_with_agent"
+
 // freezeAttachedSkillTrust states the trust of every versioned skill the
 // version attaches (#3966). The worker reads a skill snapshot that names a
 // version and states no trust as untrusted (fail closed), so a version's own
@@ -123,20 +127,39 @@ func (service *CurrentApplicationToolSnapshotService) freezeAttachedSkillTrust(
 	projectID int32,
 	skills []map[string]any,
 ) error {
-	for _, skill := range skills {
+	// A skill the catalogue read added from the publisher's clone (#3757) is
+	// part of the published agent: trusted like the agent's own instructions.
+	// Its ids belong to the publisher's project, so they are never resolved in
+	// this one. The flag is set by that read only (the version document's
+	// skills come from a fixed projection), and it ends here.
+	published := make(map[int]bool, len(skills))
+	for index, skill := range skills {
 		delete(skill, "trust")
 		delete(skill, "publisher_project_id")
+		if skill[CataloguePublishedSkillFlag] == true {
+			published[index] = true
+		}
+		delete(skill, CataloguePublishedSkillFlag)
 	}
 	if service.skillTrust == nil || len(skills) == 0 {
+		for index := range published {
+			skills[index]["trust"] = "trusted"
+		}
 		return nil
 	}
 	versionIDs := make([]int64, 0, len(skills))
-	for _, skill := range skills {
+	for index, skill := range skills {
+		if published[index] {
+			continue
+		}
 		if id, ok := positiveCurrentAgentJSONInteger(skill["skill_version_id"]); ok {
 			versionIDs = append(versionIDs, id)
 		}
 	}
 	if len(versionIDs) == 0 {
+		for index := range published {
+			skills[index]["trust"] = "trusted"
+		}
 		return nil
 	}
 	facts, err := service.skillTrust.ResolveSkillVersionTrust(ctx, int64(projectID), versionIDs)
@@ -146,7 +169,11 @@ func (service *CurrentApplicationToolSnapshotService) freezeAttachedSkillTrust(
 		}
 		return unsupportedStartBecause("skill trust resolution", err)
 	}
-	for _, skill := range skills {
+	for index, skill := range skills {
+		if published[index] {
+			skill["trust"] = "trusted"
+			continue
+		}
 		id, versioned := positiveCurrentAgentJSONInteger(skill["skill_version_id"])
 		if !versioned {
 			continue

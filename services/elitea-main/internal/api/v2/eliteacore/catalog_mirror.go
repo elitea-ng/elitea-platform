@@ -36,8 +36,12 @@ import (
 // dangling ids that resolve to whatever happens to hold the same id in the
 // public schema, which is worse than publishing none. The published agent's
 // own project keeps its full clone with every attachment; the catalogue entry
-// is the stripped snapshot the publish dialog promises ("Internal tool
-// endpoints" are among the components it says are removed).
+// is the stripped snapshot the publish dialog promises
+// ("Internal tool endpoints" are among the components it says are removed).
+// A run from the catalogue reads the skills (the frozen publish texts) from the
+// publisher's own clone, via the source_project_id / source_version_id this
+// twin's meta names (#3757, infra/db/repos/agent_start_catalogue_skills.go);
+// the twin itself stays free of them.
 
 // errCatalogVersionNameTaken reports that the catalogue twin of this agent
 // already carries a version of the requested name. It is a caller error, not a
