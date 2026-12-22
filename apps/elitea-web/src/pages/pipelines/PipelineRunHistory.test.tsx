@@ -93,4 +93,13 @@ describe('PipelineRunHistory', () => {
 
     await waitFor(() => expect(router.state.location.pathname).toBe('/pipelines/all/7'));
   });
+
+  it('goes back to the version the editor had open', async () => {
+    const user = userEvent.setup();
+    const { router } = renderPipelinesRoute(<PipelineRunHistory />, '/pipelines/all/7/history?version=12', { projectId: PROJECT });
+
+    await user.click(await screen.findByTestId('run-history-close'));
+
+    await waitFor(() => expect(router.state.location.pathname).toBe('/pipelines/all/7/12'));
+  });
 });

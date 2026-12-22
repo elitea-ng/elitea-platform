@@ -34,6 +34,11 @@ export interface EditorTestRunTableProps {
   readonly versionName?: string | undefined;
 }
 
+/** The state, and the phase while the run has not reached its end: a draining run is not a finished one. */
+function statusOf(run: EditorTestRun): string {
+  return run.phase === "TERMINAL" ? run.state : `${run.state} · ${run.phase}`;
+}
+
 function columnsOf(props: Pick<EditorTestRunTableProps, "inputOf" | "versionName">): readonly GridTableColumn<EditorTestRun>[] {
   const { inputOf, versionName } = props;
   return [
@@ -47,15 +52,18 @@ function columnsOf(props: Pick<EditorTestRunTableProps, "inputOf" | "versionName
       field: "input",
       label: t("entities.runHistory.table.input", "Input"),
       width: "2fr",
-      hideBelow: 520,
       render: (run) => oneLinePreview(inputOf?.(run)) ?? "—",
     },
-    { field: "state", label: t("entities.runHistory.table.status", "Status"), width: "1fr" },
+    {
+      field: "state",
+      label: t("entities.runHistory.table.status", "Status"),
+      width: "1.2fr",
+      render: (run) => statusOf(run),
+    },
     {
       field: "version",
       label: t("entities.runHistory.table.version", "Version"),
       width: "1fr",
-      hideBelow: 420,
       render: () => versionName ?? "—",
     },
     {

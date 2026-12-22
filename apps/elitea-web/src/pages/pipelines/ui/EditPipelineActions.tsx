@@ -16,6 +16,7 @@ import { DeleteEntityModal } from '@/shared/ui/DeleteEntityModal';
 
 import { EntityLifecycleControls } from '@/features/agent-lifecycle';
 
+import { useEditPipelineAccess } from '../lib/useEditPipelineAccess';
 import { useForkTargetProjects } from '../lib/useForkTargetProjects';
 import { usePipelineEntityActions } from '../lib/usePipelineEntityActions';
 import { ChatWithPipelineButton } from './ChatWithPipelineButton';
@@ -104,11 +105,18 @@ export function EditPipelineActions({ applicationId, detail, activeVersion, proj
   );
 
   const navigate = useNavigate();
+  // A Viewer has no run history, as in the editor itself (`ConfigurationTab`).
+  const access = useEditPipelineAccess(projectId);
   // The Run history page (#3894); the menu entry is omitted while the route's id is unparseable.
   const openRunHistory = useCallback(() => {
     if (applicationId === undefined) return;
-    void navigate({ to: '/pipelines/$tab/$agentId/history', params: { tab: tab ?? 'latest', agentId: applicationId } });
-  }, [navigate, tab, applicationId]);
+    // The open version goes along, so closing the page comes back to it.
+    void navigate({
+      to: '/pipelines/$tab/$agentId/history',
+      params: { tab: tab ?? 'latest', agentId: applicationId },
+      search: { version: activeVersion?.id },
+    });
+  }, [navigate, tab, applicationId, activeVersion]);
 
   const actions = usePipelineEntityActions({
     projectId,
@@ -166,7 +174,7 @@ export function EditPipelineActions({ applicationId, detail, activeVersion, proj
           },
           onRunHistory: openRunHistory,
           canDelete,
-          canOpenHistory: applicationId !== undefined,
+          canOpenHistory: applicationId !== undefined && !access.isReadOnly,
         })}
       />
       <DeleteEntityModal

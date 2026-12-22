@@ -54,6 +54,8 @@ export function SetDefaultRowPin({ version, defaultVersionId, onSetDefaultVersio
     defaultVersionId === undefined ? undefined : String(defaultVersionId),
   );
   if (disabled) return null;
+  // The row's ripple starts on mouse down.
+  const stopRipple = (event: MouseEvent): void => event.stopPropagation();
   const handleClick = (event: MouseEvent): void => {
     // The row's own click would switch to this version.
     event.stopPropagation();
@@ -61,7 +63,7 @@ export function SetDefaultRowPin({ version, defaultVersionId, onSetDefaultVersio
   };
   return (
     <Tooltip title={t('agents.versionSelector.setDefault', 'Set as default')} placement="top">
-      <Box component="span" aria-hidden data-testid="agent-version-row-set-default" onClick={handleClick} sx={rowPinSx}>
+      <Box component="span" aria-hidden data-testid="agent-version-row-set-default" onClick={handleClick} onMouseDown={stopRipple} sx={rowPinSx}>
         <PushPinOutlinedIcon />
       </Box>
     </Tooltip>

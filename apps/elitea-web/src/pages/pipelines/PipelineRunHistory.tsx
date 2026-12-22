@@ -4,7 +4,7 @@ import { useCallback, useMemo } from 'react';
 import Box from '@mui/material/Box';
 import type { SxProps, Theme } from '@mui/material/styles';
 
-import { useNavigate, useParams } from '@tanstack/react-router';
+import { useNavigate, useParams, useSearch } from '@tanstack/react-router';
 
 import { RunHistoryPanel } from '@/entities/run-history';
 import { t } from '@/shared/i18n';
@@ -32,19 +32,21 @@ interface PipelineRunHistoryParams {
 export function PipelineRunHistory(): ReactNode {
   const projectId = useSelectedProjectId();
   const params = useParams({ strict: false }) as PipelineRunHistoryParams;
+  const search = useSearch({ strict: false }) as { readonly version?: string };
   const navigate = useNavigate();
   const applicationId = params.agentId !== undefined && /^\d+$/.test(params.agentId) ? Number(params.agentId) : undefined;
   const { detail, versions, isDetailNotFound } = useEditPipelineData(projectId, applicationId, undefined);
   const tab = params.tab ?? 'latest';
 
-  const editorPath = `/pipelines/${tab}/${params.agentId ?? ''}`;
+  const editorPath = `/pipelines/${tab}/${params.agentId ?? ''}${search.version === undefined ? '' : `/${search.version}`}`;
   const name = detail ? pipelineDetailDisplayName(detail) : t('pages.pipelines.editPipeline.title', 'Pipeline');
   usePageCrumbs([{ label: name, to: editorPath }, { label: t('pages.pipelines.runHistory.title', 'Run history') }]);
 
   const versionNames = useMemo(() => versions.map((version) => ({ id: version.id, name: version.name })), [versions]);
   const handleClose = useCallback(() => {
-    void navigate({ to: '/pipelines/$tab/$agentId', params: { tab, agentId: params.agentId ?? '' } });
-  }, [navigate, tab, params.agentId]);
+    // Back to the version the editor had open, when it was told.
+    void navigate({ to: editorPath });
+  }, [navigate, editorPath]);
 
   if (isDetailNotFound) return <EditPipelineNotFound kind="pipeline" />;
   return (

@@ -115,6 +115,8 @@ function buildTestRouter(
     getParentRoute: () => rootRoute,
     path: '/pipelines/$tab/$agentId',
     validateSearch: (search: Record<string, unknown>) => ({
+      // The Run history page's own key; here the page is rendered by this route, so it must pass through.
+      version: typeof search.version === 'string' || typeof search.version === 'number' ? String(search.version) : undefined,
       isFromCreation: typeof search.isFromCreation === 'string' ? search.isFromCreation : undefined,
       history_run_id: typeof search.history_run_id === 'string' ? search.history_run_id : undefined,
     }),
@@ -139,6 +141,9 @@ function buildTestRouter(
   const historyRoute = createRoute({
     getParentRoute: () => detailRoute,
     path: 'history',
+    validateSearch: (search: Record<string, unknown>) => ({
+      version: typeof search.version === 'string' || typeof search.version === 'number' ? String(search.version) : undefined,
+    }),
   });
 
   const createRoute_ = createRoute({
