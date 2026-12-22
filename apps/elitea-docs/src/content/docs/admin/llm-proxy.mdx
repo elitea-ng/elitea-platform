@@ -55,6 +55,8 @@ Normally an AI provider credential belongs to one project. **Providers and model
 A row imported from an older deployment can still hold its key as plain text rather than sealed in the vault. The panel flags this as `sealed: false` without ever displaying the value; re-saving the credential through this screen seals it.
 </Warning>
 
+A saved key belongs to the address you entered it for. When you change the endpoint, region or location of a provider, enter its key again in the same save; the form shows the message on the key field. A new key for the same address, and a provider with workload identity, need nothing more.
+
 ### When the egress allowlist refuses a provider
 
 The gateway calls a provider host only when the egress allowlist permits it. **Test connection** then fails with a message that names the refused host, for example:
