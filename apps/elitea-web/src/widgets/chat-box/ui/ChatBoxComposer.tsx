@@ -204,7 +204,7 @@ export function ChatBoxComposer(props: ChatBoxComposerProps): ReactNode {
         voice={{ isSpeakingMode: state.isSpeakingMode, onSpeakingModeToggle: () => state.setIsSpeakingMode(!state.isSpeakingMode), isTTSPlaying: readAloud.isPlaying, isRecording: voiceFeedback.isRecording, onError: voiceFeedback.onError }}
         slots={buildChatBoxInputSlots({
           attachments: { attachments: data.attachments.state.attachments, onAttachFiles: data.attachments.state.onAttachFiles, disabled: areAttachmentsDisabled, onError: attachmentFeedback.onError },
-          internalTools: { disabled: isInputLoading, tools: offeredModules(tools.internal.internalToolsButtonTools, orchestrator?.enabled === true), onToolChange: tools.internal.handleInternalToolChange },
+          internalTools: { disabled: isInputLoading, tools: offeredModules(tools.internal.internalToolsButtonTools, orchestrator?.enabled === true), onToolChange: tools.internal.handleInternalToolChange, projectId: conversation.projectIdString },
           model: { llmSettings: tools.llmSettings, onSetLLMSettings: tools.onSetLLMSettings, onResetLLMSettings: tools.onResetLLMSettings, selectedModel: tools.model.selectedLlmModel, onSelectModel: tools.model.handleSelectModel, models: tools.model.modelsList, shown: !participantForEditor },
           ...(orchestrator !== undefined ? { orchestrator: { ...orchestrator, disabled: isInputLoading } } : {}),
           clearChat: { disabled: shouldDisableClearChat(isStreaming, conversation.messageCount), onClear: composer.actions.handleClear },

@@ -294,6 +294,17 @@ export const ChatPanel = forwardRef<ChatPanelHandle, ChatPanelProps>(function Ch
     boxRef.current?.onClear();
   }, [hasRunsInProgress]);
 
+  // Closing the test panel ends a run still streaming into it (#3894): the panel stays mounted behind the
+  // layout, so without this the run would carry on, unseen, until it finished.
+  const panelOnClose = panel?.onClose;
+  const onClosePanel = useMemo(() => {
+    if (panelOnClose === undefined) return undefined;
+    return () => {
+      if (isStreaming) boxRef.current?.stopAll();
+      panelOnClose();
+    };
+  }, [panelOnClose, isStreaming]);
+
   const disableChat = Boolean(settings['disableChat']) || isPipelineDirty;
   const slotProps = useMemo<ChatPanelSlotProps>(
     () => ({ settings, disableChat, ref: boxRef, restore }),
@@ -325,7 +336,7 @@ export const ChatPanel = forwardRef<ChatPanelHandle, ChatPanelProps>(function Ch
           contextBudgetNode={contextBudgetSlotProps ? renderContextBudget?.(contextBudgetSlotProps) : null}
           clearButtonNode={renderClearChatButton?.({ disabled: shouldDisableClear, onClear })}
           onShowHistory={onShowHistory}
-          onClose={panel?.onClose}
+          onClose={onClosePanel}
         />
         {layout.shouldRenderChat && renderChat(slotProps)}
       </Box>

@@ -457,6 +457,32 @@ describe("editor Test receipt History", () => {
       ),
     );
   });
+  it("shows the runs as a table with date, status, version and duration columns (#3894)", async () => {
+    listing();
+    server.use(
+      http.get("/api/v2/elitea_core/conversation/prompt_lib/1/42", () =>
+        HttpResponse.json(detail(42, [run(0)])),
+      ),
+    );
+    renderPanel(
+      <RunHistoryPanel
+        projectId="1"
+        entityName="application"
+        entityId="9"
+        editorTest
+        onClose={vi.fn()}
+        versions={[{ id: "12", name: "v-shallow" }]}
+      />,
+    );
+    const row = await screen.findByTestId("editor-test-run-history-row");
+    const headers = within(screen.getByTestId("editor-test-run-history-list"))
+      .getAllByRole("columnheader")
+      .map((header) => header.textContent);
+    expect(headers).toEqual(["Date", "Input", "Status", "Version", "Duration"]);
+    expect(row).toHaveTextContent("COMPLETED");
+    expect(row).toHaveTextContent("v-shallow");
+    expect(row).toHaveTextContent("1m 4s");
+  });
   it("pages 51 saved Test contexts and discards the prior receipt selection", async () => {
     const user = userEvent.setup();
     const offsets: string[] = [];
@@ -547,5 +573,60 @@ describe("editor Test receipt History", () => {
     await user.click(await screen.findByRole("option", { name: "FAILED" }));
     expect(screen.getAllByTestId("editor-test-run-history-row")).toHaveLength(1);
     expect(screen.getByTestId("editor-test-run-history-row")).toHaveTextContent("second question");
+  });
+
+  // Issue 3941 (client contract 1.147): the filters are the server's, and they come back through the list.
+  it("asks the server for the runs a schedule started, and for one saved version", async () => {
+    configureGeneratedClient({ baseUrl: "/api/v2" });
+    const reads: URL[] = [];
+    const scheduled: ConversationSummary = {
+      ...context(77),
+      name: "Nightly run",
+      meta: {},
+    };
+    server.use(
+      http.get(
+        "/api/v2/elitea_core/conversations/prompt_lib/1",
+        ({ request }) => {
+          const url = new URL(request.url);
+          reads.push(url);
+          const rows = url.searchParams.get("trigger") === "schedule" ? [scheduled] : [context()];
+          return HttpResponse.json({ total: rows.length, rows });
+        },
+      ),
+      http.all("/api/v2/*", () => new HttpResponse(null, { status: 404 })),
+    );
+    renderWithTheme(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <RunHistoryPanel
+          projectId="1"
+          entityName="application"
+          entityId="9"
+          editorTest
+          versions={[{ id: "11", name: "v1" }, { id: "12", name: "v2" }]}
+          onClose={vi.fn()}
+        />
+      </QueryClientProvider>,
+    );
+    await screen.findByTestId("run-history-filters");
+    // The default is the editor's Test contexts, as before: no trigger, no version.
+    expect(reads[0]!.searchParams.get("source")).toBe("editor_test");
+    expect(reads[0]!.searchParams.has("trigger")).toBe(false);
+    expect(reads[0]!.searchParams.has("version_id")).toBe(false);
+
+    const user = userEvent.setup();
+    await user.click(within(screen.getByTestId("run-history-filters")).getAllByRole("combobox")[0]!);
+    await user.click(await screen.findByRole("option", { name: "Schedule" }));
+    await screen.findByText("Nightly run");
+    const last = reads.at(-1)!;
+    expect(last.searchParams.get("trigger")).toBe("schedule");
+    expect(last.searchParams.has("source")).toBe(false);
+    expect(last.searchParams.get("entity_meta_id")).toBe("9");
+    expect(last.searchParams.get("offset")).toBe("0");
+
+    await user.click(within(screen.getByTestId("run-history-filters")).getAllByRole("combobox")[1]!);
+    await user.click(await screen.findByRole("option", { name: "v2" }));
+    await waitFor(() => expect(reads.at(-1)!.searchParams.get("version_id")).toBe("12"));
+    expect(reads.at(-1)!.searchParams.get("trigger")).toBe("schedule");
   });
 });

@@ -5357,5 +5357,13 @@
   "pages.admin.llmProxy.models.filter.overridden": "Cena nadpisana",
   "pages.admin.llmProxy.models.filter.unpriced": "Brak ceny",
   "pages.admin.pager.pageSize": "Wiersze na stronę",
-  "pages.admin.pager.rangeNoTotal": "{{from}}–{{to}}"
+  "pages.admin.pager.rangeNoTotal": "{{from}}–{{to}}",
+  "agents.versionSelector.defaultVersionTooltip": "Wersja domyślna",
+  "entities.runHistory.table.date": "Data",
+  "entities.runHistory.table.duration": "Czas trwania",
+  "entities.runHistory.table.input": "Dane wejściowe",
+  "entities.runHistory.table.status": "Status",
+  "entities.runHistory.table.version": "Wersja",
+  "features.agentLifecycle.menu.runHistory": "Historia uruchomień",
+  "pages.pipelines.runHistory.title": "Historia uruchomień"
 }

@@ -5,15 +5,9 @@ import CloseIcon from "@mui/icons-material/Close";
 import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
 import IconButton from "@mui/material/IconButton";
-import List from "@mui/material/List";
-import ListItemButton from "@mui/material/ListItemButton";
-import ListItemText from "@mui/material/ListItemText";
 import Typography from "@mui/material/Typography";
 
-import {
-  useGetConversation,
-  useListConversations,
-} from "@/shared/api/generated/chat/chat";
+import { useGetConversation } from "@/shared/api/generated/chat/chat";
 import {
   EditorTestContext,
   EditorTestRunsPage,
@@ -26,17 +20,24 @@ import { unwrapBody } from "@/shared/api/unwrap";
 import { t } from "@/shared/i18n";
 import { NoResultsMessage } from "@/shared/ui/NoResultsMessage";
 
-import { EditorTestRunHistoryList, editorTestRunKey } from "./RunHistoryList";
+import { ContextList, contextVersionName } from "./EditorTestContextList";
+import { EditorTestRunTable, editorTestRunKey } from "./EditorTestRunTable";
 import type { RunHistoryPanelProps } from "./RunHistoryPanel.types";
 import { RunHistoryTrace } from "./RunHistoryTrace";
 import { HistoryLoading, PageControls } from "./EditorTestRunHistoryControls";
+import {
+  DEFAULT_RUN_FILTER,
+  RunHistoryFilters,
+  type RunHistoryFilterValue,
+} from "./EditorTestRunHistoryFilters";
+import {
+  HISTORY_QUERY_OPTIONS,
+  HistoryListNotice,
+  PAGE_SIZE,
+  useRunHistoryListing,
+} from "./EditorTestRunHistoryListing";
+import { TriggerRunList } from "./TriggerRunList";
 import { ALL_STATES, EditorTestRunExchange, MESSAGE_WINDOW, messagesOfRun, RunStateFilter } from "./EditorTestRunDetail";
-
-const PAGE_SIZE = 50;
-// Receipts can settle while History is closed. Read each mounted page again.
-const HISTORY_QUERY_OPTIONS = {
-  query: { staleTime: 0, refetchOnMount: "always" },
-} as const;
 
 function testContext(
   meta: unknown,
@@ -118,10 +119,12 @@ function ContextRuns({
   row,
   projectId,
   applicationId,
+  versionName,
 }: {
   readonly row: ConversationSummary;
   readonly projectId: string;
   readonly applicationId: string;
+  readonly versionName: string | undefined;
 }): ReactNode {
   const [offset, setOffset] = useState(0);
   const [selection, setSelection] = useState<string>();
@@ -177,7 +180,8 @@ function ContextRuns({
       <Box sx={{ display: "flex", gap: "1.5rem", minHeight: 0 }}>
         <Box sx={{ flex: 1, minWidth: 0 }}>
           <RunStateFilter runs={page.rows} value={stateFilter} onChange={setStateFilter} />
-          <EditorTestRunHistoryList
+          <EditorTestRunTable
+            versionName={versionName}
             rows={page.rows.filter((run) => stateFilter === ALL_STATES || run.state === stateFilter)}
             inputOf={(run) => messagesOfRun(groups, run).input}
             selectedKey={selection}
@@ -211,49 +215,6 @@ function ContextRuns({
   );
 }
 
-function ContextList({
-  rows,
-  selected,
-  onSelect,
-  versions,
-}: {
-  readonly rows: readonly ConversationSummary[];
-  readonly selected: ConversationSummary | undefined;
-  readonly onSelect: (id: number) => void;
-  readonly versions: RunHistoryPanelProps["versions"];
-}): ReactNode {
-  return (
-    <List dense data-testid="editor-test-contexts">
-      {rows.map((row) => {
-        const identity = EditorTestContext.safeParse(row.meta?.["editor_test"]);
-        const versionId = identity.success
-          ? identity.data.application_version_id
-          : "";
-        const name =
-          versions?.find((version) => String(version.id) === versionId)?.name ??
-          versionId;
-        return (
-          <ListItemButton
-            key={row.id}
-            selected={row.id === selected?.id}
-            onClick={() => onSelect(row.id)}
-            data-testid="editor-test-context"
-          >
-            <ListItemText
-              primary={row.name}
-              secondary={t(
-                "entities.runHistory.savedVersion",
-                "Saved version {{version}}",
-                { version: name },
-              )}
-            />
-          </ListItemButton>
-        );
-      })}
-    </List>
-  );
-}
-
 function contextRows(
   listing: ConversationListing | undefined,
   projectId: string,
@@ -279,59 +240,89 @@ function TestHistoryBody(
 ): ReactNode {
   const [offset, setOffset] = useState(0);
   const [selectedId, setSelectedId] = useState<number>();
-  const query = useListConversations(
+  const [filter, setFilter] = useState<RunHistoryFilterValue>(DEFAULT_RUN_FILTER);
+  const isTest = filter.start === "test";
+  const { query, listing } = useRunHistoryListing(
     props.projectId,
-    {
-      entity_name: "application",
-      entity_meta_id: props.applicationId,
-      source: "editor_test",
-      hidden: "only",
-      mine: true,
-      limit: PAGE_SIZE,
-      offset,
-    },
-    HISTORY_QUERY_OPTIONS,
+    props.applicationId,
+    filter,
+    offset,
   );
-  const listing = query.data?.data as ConversationListing | undefined;
-  const rows = contextRows(listing, props.projectId, props.applicationId);
+  const onFilter = (next: RunHistoryFilterValue): void => {
+    setSelectedId(undefined);
+    setOffset(0);
+    setFilter(next);
+  };
+  const filters = (
+    <RunHistoryFilters value={filter} onChange={onFilter} versions={props.versions} />
+  );
+  const rows = isTest
+    ? contextRows(listing, props.projectId, props.applicationId)
+    : (listing?.rows ?? []);
   const selected = selectedContext(rows, selectedId);
   if (query.isPending) return <HistoryLoading />;
-  if (query.isError)
+  if (query.isError || (rows.length === 0 && offset === 0))
     return (
-      <NoResultsMessage
-        title={t("entities.runHistory.unavailable", "Run history unavailable")}
-        description={t(
-          "entities.runHistory.unavailableDetail",
-          "This Test history could not be loaded.",
-        )}
-      />
-    );
-  if (rows.length === 0 && offset === 0)
-    return (
-      <NoResultsMessage
-        title={t("entities.runHistory.emptyTitle", "No runs yet")}
-        description={t(
-          "entities.runHistory.noTestRuns",
-          "No admitted Test runs yet.",
-        )}
-      />
+      <>
+        {filters}
+        <HistoryListNotice
+          failed={query.isError}
+          filtered={!isTest || filter.versionId !== ""}
+        />
+      </>
     );
   const onPage = (next: number): void => {
     setSelectedId(undefined);
     setOffset(next);
   };
+  const pages = (
+    <PageControls
+      offset={offset}
+      hasMore={(listing?.total ?? 0) > offset + PAGE_SIZE}
+      onPage={onPage}
+    />
+  );
+  const view = isTest ? (
+    <TestContexts
+      {...props}
+      rows={rows}
+      selected={selected}
+      onSelect={setSelectedId}
+    />
+  ) : (
+    <TriggerRunList
+      projectId={props.projectId}
+      rows={rows}
+      selected={selected}
+      onSelect={setSelectedId}
+    />
+  );
+  return (
+    <>
+      {filters}
+      {view}
+      {pages}
+    </>
+  );
+}
+
+function TestContexts(
+  props: RunHistoryPanelProps & {
+    readonly projectId: string;
+    readonly applicationId: string;
+    readonly rows: readonly ConversationSummary[];
+    readonly selected: ConversationSummary | undefined;
+    readonly onSelect: (id: number) => void;
+  },
+): ReactNode {
+  const { selected } = props;
   return (
     <>
       <ContextList
-        rows={rows}
+        rows={props.rows}
         selected={selected}
-        onSelect={setSelectedId}
+        onSelect={props.onSelect}
         versions={props.versions}
-      />
-      <PageControls
-        offset={offset}
-        hasMore={(listing?.total ?? 0) > offset + PAGE_SIZE}
-        onPage={onPage}
       />
       {selected !== undefined && props.onRestoreConversation !== undefined && (
         <Button
@@ -347,6 +338,7 @@ function TestHistoryBody(
           row={selected}
           projectId={props.projectId}
           applicationId={props.applicationId}
+          versionName={contextVersionName(selected, props.versions)}
         />
       )}
     </>

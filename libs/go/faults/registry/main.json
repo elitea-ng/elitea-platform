@@ -1226,6 +1226,54 @@
       "owner": "elitea-main"
     },
     {
+      "code": "admin_mcp.read_rate_limited",
+      "sentence": "This client made too many administration reads in the last hour, so this read was refused.",
+      "action": "Wait the time the answer names, then call the tool again.",
+      "audience": "both",
+      "retryable": "yes",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "admin_mcp.audit_unavailable",
+      "sentence": "The administration step could not be recorded in the audit trail, so nothing was returned.",
+      "action": "Try again; if it repeats, report the support reference to the platform team.",
+      "audience": "both",
+      "retryable": "yes",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "admin_mcp.no_administration_access",
+      "sentence": "No administration permission of this person is covered by the scopes this client was granted, so no tool is available.",
+      "action": "Connect the client again with a scope for an area the person administers.",
+      "audience": "both",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "admin_mcp.step_credential_refused",
+      "sentence": "This credential cannot run an administration step, so it was refused.",
+      "action": "Use an administration MCP client, the assistant or the console.",
+      "audience": "both",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "admin_mcp.arguments_invalid",
+      "sentence": "The tool arguments are not valid for this tool, so nothing was run.",
+      "action": "Send the arguments the tool's input schema describes.",
+      "audience": "both",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "admin_mcp.refusal_not_found",
+      "sentence": "No refused request of yours has that request id, so there is nothing to explain.",
+      "action": "Check the request id of the refused call and ask again.",
+      "audience": "both",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
       "code": "native_auth.invalid_target",
       "sentence": "The sign-in names a resource that is missing, unknown or not the one that was approved.",
       "action": "Connect the client again with the address this deployment publishes.",

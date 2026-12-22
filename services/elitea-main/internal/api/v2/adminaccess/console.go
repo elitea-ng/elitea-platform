@@ -222,31 +222,48 @@ func (h *Handler) Console(w http.ResponseWriter, r *http.Request) {
 		apierr.WriteStatus(w, http.StatusUnauthorized, "authentication required")
 		return
 	}
-	if h.resolver == nil || h.roles == nil {
-		apierr.WriteStatus(w, http.StatusServiceUnavailable, "the console capability document is not configured")
-		return
+	document, err := h.Document(r.Context(), user)
+	var failure *DocumentError
+	switch {
+	case errors.As(err, &failure) && failure.Unconfigured:
+		apierr.WriteStatus(w, http.StatusServiceUnavailable, failure.Message)
+	case err != nil:
+		message := "the console document could not be read"
+		if failure != nil {
+			message = failure.Message
+		}
+		h.fail(w, r, message, err)
+	default:
+		writeJSON(w, document)
 	}
-	body := documentBody{Areas: []areaBody{}, Actions: []string{}, Roles: []roleBody{}}
+}
+
+// Document is the capability document of one caller: the body Console writes.
+// The administration step runner's `capabilities` tool answers this function's
+// result and no copy of it, so the two cannot differ for the same caller
+// (ADR-0064 decision 3). The error is a *DocumentError.
+func (h *Handler) Document(ctx context.Context, user auth.User) (Document, error) {
+	if h.resolver == nil || h.roles == nil {
+		return Document{}, &DocumentError{Message: "the console capability document is not configured", Unconfigured: true}
+	}
+	body := Document{Areas: []areaBody{}, Actions: []string{}, Roles: []roleBody{}}
 	// No administration route gate admits a native device session
 	// (ADR-0059 decision 7), and the gates refuse it before resolving
 	// anything: so does the document, with no role and no elevation, since
 	// a session that opens nothing acts with none.
 	if apimw.AdministrationGatesRefuse(user) {
-		writeJSON(w, body)
-		return
+		return body, nil
 	}
 	// The call the route gates make: the caller's principal, credential
 	// included, in the administration mode, with no project.
-	resolution, err := h.resolver.ResolvePermissions(r.Context(), user, auth.PermissionModeAdministration, "")
+	resolution, err := h.resolver.ResolvePermissions(ctx, user, auth.PermissionModeAdministration, "")
 	if errors.Is(err, auth.ErrPermissionDenied) {
 		// A refused principal holds no administration permission: an
 		// answer, not a failure.
-		writeJSON(w, body)
-		return
+		return body, nil
 	}
 	if err != nil {
-		h.fail(w, r, "permission resolution failed", err)
-		return
+		return Document{}, &DocumentError{Message: "permission resolution failed", Cause: err}
 	}
 	held := registry.SetOf(resolution.Permissions...)
 	for _, area := range registry.ConsoleAccess(held) {
@@ -264,10 +281,9 @@ func (h *Handler) Console(w http.ResponseWriter, r *http.Request) {
 		// (PermissionResolution.Roles), from the same query as the areas: a
 		// personal access token that acts with none lists none, not its
 		// owner's. The role reader only adds the built-in flag.
-		roles, err := h.roles.HeldRoles(r.Context(), resolution.UserID)
+		roles, err := h.roles.HeldRoles(ctx, resolution.UserID)
 		if err != nil {
-			h.fail(w, r, "the roles could not be read", err)
-			return
+			return Document{}, &DocumentError{Message: "the roles could not be read", Cause: err}
 		}
 		roles = slices.DeleteFunc(roles, func(held Role) bool { return !slices.Contains(resolution.Roles, held.Name) })
 		slices.SortFunc(roles, roleOrder)
@@ -284,10 +300,9 @@ func (h *Handler) Console(w http.ResponseWriter, r *http.Request) {
 		// (ElevationRequest, ElevationStart), so no such session has one.
 		if resolution.ElevationSessionRef > 0 {
 			now := h.now().UTC()
-			elevation, err := h.elevations.ActiveElevation(r.Context(), resolution.UserID, resolution.ElevationSessionRef, now)
+			elevation, err := h.elevations.ActiveElevation(ctx, resolution.UserID, resolution.ElevationSessionRef, now)
 			if err != nil {
-				h.fail(w, r, "the elevation could not be read", err)
-				return
+				return Document{}, &DocumentError{Message: "the elevation could not be read", Cause: err}
 			}
 			if elevation != nil {
 				body.Elevation = &elevationBody{
@@ -296,8 +311,29 @@ func (h *Handler) Console(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
-	writeJSON(w, body)
+	return body, nil
 }
+
+// Document is the wire shape of the capability document (v2.yaml
+// AdminConsoleDocument).
+type Document = documentBody
+
+// DocumentError is a failure to build the document. Unconfigured is true when
+// the handler has no resolver or role reader.
+type DocumentError struct {
+	Message      string
+	Cause        error
+	Unconfigured bool
+}
+
+func (e *DocumentError) Error() string {
+	if e.Cause == nil {
+		return e.Message
+	}
+	return e.Message + ": " + e.Cause.Error()
+}
+
+func (e *DocumentError) Unwrap() error { return e.Cause }
 
 /* ── GET /admin/console/items/{item_id} ────────────────────────────────── */
 

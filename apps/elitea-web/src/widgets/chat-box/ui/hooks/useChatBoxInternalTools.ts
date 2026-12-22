@@ -69,7 +69,7 @@ export function useChatBoxInternalTools({
 }: UseChatBoxInternalToolsParams): UseChatBoxInternalToolsResult {
   const { mutateAsync: editConversation } = conversationApi.useEdit();
   const scope = `${String(projectId)}:${String(conversationId)}`;
-  const availableInternalTools = agentEditorHooks.useAvailableInternalTools({ includeAgentOnly: !!isAgentsPage });
+  const availableInternalTools = agentEditorHooks.useAvailableInternalTools({ includeAgentOnly: !!isAgentsPage, projectId });
   const { meta: initialMeta, defaultsKey, isSeedPending } = useNewChatSeed(conversationId, conversationMeta, isAgentsPage, availableInternalTools);
   const state = useRef({ scope, meta: initialMeta, persistedMeta: initialMeta, pending: Promise.resolve(), revision: 0 });
   const [meta, setMeta] = useState(initialMeta);
@@ -88,7 +88,7 @@ export function useChatBoxInternalTools({
     setPendingCount(0);
   }, [scope, conversationMeta, initialMeta, defaultsKey]);
 
-  const capabilities = useRuntimeCapabilities();
+  const capabilities = useRuntimeCapabilities(projectId);
   // Tools this deployment cannot run, once its capabilities are known: never switched on, never sent (issue 3362).
   const unavailable = useRef<ReadonlySet<string>>(new Set());
   unavailable.current = useMemo(

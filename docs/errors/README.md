@@ -36,6 +36,8 @@ Panics and unexpected errors also carry a bounded stack (Go `stack`, Rust `backt
 
 | Code | What happened | What to do | Who sees it | Retry | Raised by |
 |---|---|---|---|---|---|
+| `admin_mcp.arguments_invalid` | The tool arguments are not valid for this tool, so nothing was run. | Send the arguments the tool's input schema describes. | both | no | elitea-main |
+| `admin_mcp.audit_unavailable` | The administration step could not be recorded in the audit trail, so nothing was returned. | Try again; if it repeats, report the support reference to the platform team. | both | yes | elitea-main |
 | `admin_mcp.credential_required` | The administration MCP endpoint needs a bearer token of a signed-in MCP client. | Connect the client again and sign in. | both | no | elitea-main |
 | `admin_mcp.disabled` | Agentic administration is switched off on this deployment. | Ask a global administrator to enable it in Configuration. | both | no | elitea-main |
 | `admin_mcp.elevation_active` | An agent cannot act for a person who holds an active break-glass elevation. | End the elevation in the console, then try again. | both | no | elitea-main |
@@ -43,10 +45,14 @@ Panics and unexpected errors also carry a bounded stack (Go `stack`, Rust `backt
 | `admin_mcp.invalid_request` | The request is not one valid MCP message. | Send one message per request, in the form of the protocol version the client uses. | both | no | elitea-main |
 | `admin_mcp.method_not_allowed` | The administration MCP endpoint answers POST requests only. | Use a client that supports the streamable HTTP transport without a server stream. | both | no | elitea-main |
 | `admin_mcp.method_unknown` | The administration MCP endpoint does not support this method. | Use only the methods the endpoint announces. | both | no | elitea-main |
+| `admin_mcp.no_administration_access` | No administration permission of this person is covered by the scopes this client was granted, so no tool is available. | Connect the client again with a scope for an area the person administers. | both | no | elitea-main |
 | `admin_mcp.origin_refused` | The request came from a web origin this endpoint does not accept, so it was refused. | Register the https redirect address of the hosted client, or connect from a client that runs on your computer. | both | no | elitea-main |
 | `admin_mcp.protocol_version_unsupported` | The client asked for an MCP protocol version this endpoint does not support. | Update the client to a version the answer lists as supported. | both | no | elitea-main |
+| `admin_mcp.read_rate_limited` | This client made too many administration reads in the last hour, so this read was refused. | Wait the time the answer names, then call the tool again. | both | yes | elitea-main |
+| `admin_mcp.refusal_not_found` | No refused request of yours has that request id, so there is nothing to explain. | Check the request id of the refused call and ask again. | both | no | elitea-main |
 | `admin_mcp.reserved_account` | The reserved break-glass account cannot be used by an agent. | Sign in with your own administrator account. | both | no | elitea-main |
 | `admin_mcp.session_ended` | The sign-in of this client has ended, was revoked, or its client is switched off. | Connect the client again and sign in. | both | no | elitea-main |
+| `admin_mcp.step_credential_refused` | This credential cannot run an administration step, so it was refused. | Use an administration MCP client, the assistant or the console. | both | no | elitea-main |
 | `admin_mcp.token_not_accepted` | The credential was not issued for the administration MCP endpoint, so it was refused. | Connect the client to this endpoint and sign in; a personal access token or an app token does not work here. | both | no | elitea-main |
 | `admin_mcp.token_rejected` | The access token is not valid or has expired. | Let the client refresh its token, or connect it again. | both | yes | elitea-main |
 | `admin_mcp.tool_failed` | The administration tool could not complete, so nothing was returned. | Try again; if it repeats, report the support reference to the platform team. | both | yes | elitea-main |

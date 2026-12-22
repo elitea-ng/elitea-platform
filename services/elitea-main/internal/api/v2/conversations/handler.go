@@ -577,16 +577,39 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 		filters += " AND c.source IS DISTINCT FROM '" + LocalWorkSource + "'"
 	}
 
+	// The run history's filters (client contract 1.147). Read before anything
+	// is bound, so a value that is no filter answers 400 and not an empty page.
+	runFilter, runFilterErr := parseRunHistoryFilter(r.URL.Query())
+	if runFilterErr != nil {
+		apierr.Write(w, runFilterErr)
+		return
+	}
+
 	// Filter by entity_meta_id + entity_name via conversation.meta->'single_participant'
+	entityFilters := "TRUE"
+	entityNameArg, entityIDArg := 0, 0
 	if entityMetaID != "" {
-		filters += fmt.Sprintf(" AND c.meta->'single_participant'->'entity_meta'->>'id' = $%d", argIdx)
+		entityFilters += fmt.Sprintf(" AND c.meta->'single_participant'->'entity_meta'->>'id' = $%d", argIdx)
 		args = append(args, entityMetaID)
+		entityIDArg = argIdx
 		argIdx++
 	}
 	if entityName != "" {
-		filters += fmt.Sprintf(" AND c.meta->'single_participant'->>'entity_name' = $%d", argIdx)
+		entityFilters += fmt.Sprintf(" AND c.meta->'single_participant'->>'entity_name' = $%d", argIdx)
 		args = append(args, entityName)
+		entityNameArg = argIdx
 		argIdx++
+	}
+	if runFilter.active() && (entityNameArg != 0 || entityIDArg != 0) {
+		entityFilters = runFilter.widenEntityFilter(s, entityFilters, entityNameArg, entityIDArg)
+	}
+	if entityNameArg != 0 || entityIDArg != 0 {
+		filters += " AND (" + entityFilters + ")"
+	}
+	if runFilter.active() {
+		var clause string
+		clause, args, argIdx = runFilter.clause(s, args, argIdx)
+		filters += clause
 	}
 
 	// The optional mine filter further narrows actor-visible conversations.

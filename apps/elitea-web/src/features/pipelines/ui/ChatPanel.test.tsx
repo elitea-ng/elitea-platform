@@ -275,4 +275,23 @@ describe('ChatPanel', () => {
     await user.click(closeBtn);
     expect(onClose).toHaveBeenCalledTimes(1);
   });
+  it('stops a run that is still streaming when the test panel is closed, and only then (#3894)', async () => {
+    const user = userEvent.setup();
+    const stopAll = vi.fn();
+    const onClose = vi.fn();
+    const renderChat: ChatPanelProps['renderChat'] = ({ ref }) => {
+      (ref as { current: unknown } | undefined)!.current = { stopAll, onClear: vi.fn() };
+      return <div data-testid="chat-slot" />;
+    };
+    const first = renderChatPanel({ panel: { isOpen: true, onClose }, settings: { isStreaming: true }, renderChat });
+    await user.click(await screen.findByTestId('pipeline-test-panel-close'));
+    expect(stopAll).toHaveBeenCalledTimes(1);
+    expect(onClose).toHaveBeenCalledTimes(1);
+    first.unmount();
+
+    stopAll.mockClear();
+    renderChatPanel({ panel: { isOpen: true, onClose }, settings: { isStreaming: false }, renderChat });
+    await user.click(await screen.findByTestId('pipeline-test-panel-close'));
+    expect(stopAll).not.toHaveBeenCalled();
+  });
 });

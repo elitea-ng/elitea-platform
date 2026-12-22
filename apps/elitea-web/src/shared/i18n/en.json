@@ -10370,5 +10370,21 @@
   "widgets.entityFolders.createAndMoveConfirm": "Create and move",
   "widgets.entityFolders.createAndMoveTitle": "New folder for {{name}}",
   "widgets.entityFolders.createdMovedNotice": "Folder \"{{folder}}\" has been created and \"{{name}}\" has been moved to it.",
-  "widgets.entityFolders.createdNotMovedNotice": "Folder \"{{folder}}\" has been created, but \"{{name}}\" has not been moved to it. It is still where it was."
+  "widgets.entityFolders.createdNotMovedNotice": "Folder \"{{folder}}\" has been created, but \"{{name}}\" has not been moved to it. It is still where it was.",
+  "agents.versionSelector.defaultVersionTooltip": "Default version",
+  "entities.runHistory.table.date": "Date",
+  "entities.runHistory.table.duration": "Duration",
+  "entities.runHistory.table.input": "Input",
+  "entities.runHistory.table.status": "Status",
+  "entities.runHistory.table.version": "Version",
+  "features.agentLifecycle.menu.runHistory": "Run history",
+  "pages.pipelines.runHistory.title": "Run history",
+  "entities.runHistory.allVersions": "All versions",
+  "entities.runHistory.noMatchingRuns": "No runs match these filters.",
+  "entities.runHistory.startedBy": "Started by",
+  "entities.runHistory.startedBySchedule": "Schedule",
+  "entities.runHistory.startedByTest": "Test in the editor",
+  "entities.runHistory.startedByWebhook": "Webhook",
+  "entities.runHistory.versionFilter": "Version",
+  "entities.runHistory.triggerRuns": "Runs"
 }

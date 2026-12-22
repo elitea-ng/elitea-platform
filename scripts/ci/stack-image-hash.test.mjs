@@ -136,3 +136,16 @@ test("baseImages reads FROM refs, not stage names or scratch; resolveBase keeps 
   assert.equal(resolveBase("x:1", () => ({ status: 0, stdout: '"sha256:dd"\n' })), "x:1@sha256:dd");
   assert.match(resolveBase("x:1", () => ({ status: 1, stdout: "" })), /^unresolved:x:1:\d+$/);
 });
+
+test("#4397: the Debian archive stamp is part of the address of an image that takes it, and an image given none keeps its address", () => {
+  fixture((dir, rel) => {
+    const none = hashOf(rel);
+    const day1 = hashOf(rel, { args: { DEBIAN_SECURITY_STAMP: "20261222-aaaaaaaaaaaa" } });
+    const day1again = hashOf(rel, { args: { DEBIAN_SECURITY_STAMP: "20261222-aaaaaaaaaaaa" } });
+    const day2 = hashOf(rel, { args: { DEBIAN_SECURITY_STAMP: "20261223-bbbbbbbbbbbb" } });
+    assert.equal(day1, day1again, "Debian published nothing: same address, the published image is reused");
+    assert.notEqual(day1, day2, "Debian published a fix: a new address, the image is built again");
+    assert.notEqual(none, day1, "the stamp is an input, not a comment");
+    assert.equal(hashOf(rel, { args: {} }), none, "a Containerfile that does not declare the stamp is given none: its address does not move");
+  });
+});

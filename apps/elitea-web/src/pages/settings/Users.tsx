@@ -73,6 +73,9 @@ interface UseUsersPageDataResult {
  * UPSERTS — refreshing rows an edit/delete's refetch touches instead of
  * silently going stale.
  */
+/** The longest `search` the contract declares for `userList`. */
+const USER_SEARCH_MAX_LENGTH = 100;
+
 function useUsersPageData(projectId: string, canView: boolean): UseUsersPageDataResult {
   const [page, setPage] = useState(0);
   const [loadedPage, setLoadedPage] = useState(0);
@@ -85,13 +88,11 @@ function useUsersPageData(projectId: string, canView: boolean): UseUsersPageData
   const [accumulatedUsers, setAccumulatedUsers] = useState<UserRecord[]>([]);
   const [serverTotal, setServerTotal] = useState(0);
 
-  // The server searches the whole member list. `search` is not yet declared in
-  // the contract's userList parameters, so it rides in a wider type; the
-  // generated URL builder sends every key. Then this is UserListParams alone.
-  const listParams: UserListParams & { search?: string } = {
+  // The server searches the whole member list; `search` is declared up to 100 characters (client contract 1.147).
+  const listParams: UserListParams = {
     limit: pageSize,
     offset: loadedPage * pageSize,
-    ...(debouncedSearch.trim() ? { search: debouncedSearch.trim() } : {}),
+    ...(debouncedSearch.trim() ? { search: debouncedSearch.trim().slice(0, USER_SEARCH_MAX_LENGTH) } : {}),
   };
   const userListQuery = useUserList(
     projectId,

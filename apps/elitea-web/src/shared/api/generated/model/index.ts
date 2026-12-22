@@ -690,6 +690,7 @@ export * from "./getPushConfigHeaders.zod";
 export * from "./getRecommendationsHeaders.zod";
 export * from "./getRecommendationsParams.zod";
 export * from "./getRunBriefHeaders.zod";
+export * from "./getRuntimeCapabilitiesParams.zod";
 export * from "./getSearchOptionsParams.zod";
 export * from "./getSecuritySignalAggregatesParams.zod";
 export * from "./getSecuritySignalHeaders.zod";

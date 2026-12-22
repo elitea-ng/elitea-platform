@@ -128,7 +128,7 @@ export function ApplicationTools({
   const projectId = useSelectedProjectId();
   const { toolkitTypeSchemas } = useToolkitTypeSchemas(projectId);
   const isMcpVisible = useIsMcpVisible();
-  const availableInternalTools = useAvailableInternalTools({ includeAgentOnly: true });
+  const availableInternalTools = useAvailableInternalTools({ includeAgentOnly: true, projectId });
   const [showAllInternalTools, setShowAllInternalTools] = useState(false);
 
   // The ORDER is decided once, so a row does not jump when its switch is turned.

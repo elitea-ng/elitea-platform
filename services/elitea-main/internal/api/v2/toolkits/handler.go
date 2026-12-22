@@ -143,6 +143,10 @@ type Handler struct {
 	// imageGenerationModel is the deployment's image model (#1969), the same
 	// value the worker's runtime.json carries; empty means none configured.
 	imageGenerationModel string
+	// projectImageModels names the image model a project of its own runs the
+	// image_generation tool on (WithProjectImageModels, issue 4233). Nil: the
+	// deployment's model only.
+	projectImageModels ProjectImageModelSource
 	// codeSandboxLanguages are the languages the deployment's code sandbox
 	// serves (WithCodeSandbox); the pyodide internal tool is available only
 	// when there is at least one.
