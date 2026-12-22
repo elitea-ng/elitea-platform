@@ -203,24 +203,51 @@ func TestAnAgentClientSignsInThroughTheConsentPage(t *testing.T) {
 	}
 }
 
+// The authorization endpoint stores the canonical form of the resource, so a
+// client that writes it with a trailing slash or another case of the host
+// signs in for the same resource and exchanges its code with either spelling.
+func TestTheAuthorizationEndpointStoresTheCanonicalResource(t *testing.T) {
+	f := newConsentFixture(t)
+	read := adminaccess.AgentScopeName(adminaccess.AreaPeopleAccess, adminaccess.ScopeRead)
+	for _, spelling := range []string{agentResource + "/", "HTTPS://ELITEA.example.test/mcp/admin", "https://elitea.example.test:443/mcp/admin/"} {
+		c := f.open(map[string]string{"resource": spelling})
+		if c.page.Code != http.StatusOK || !strings.Contains(c.page.Body.String(), agentResource) {
+			t.Fatalf("%q: the page = %d %s", spelling, c.page.Code, c.page.Body.String())
+		}
+		allowed := redirectValues(t, f.answer(c, "allow", "My laptop", read), agentRedirect)
+		status, grant := f.agentToken(map[string]string{"grant_type": "authorization_code", "code": allowed.Get("code"), "resource": spelling})
+		if status != http.StatusOK {
+			t.Fatalf("%q = %d %+v", spelling, status, grant)
+		}
+		if got := f.sessionRow(grant.DeviceID).resource; got != agentResource {
+			t.Errorf("%q: the session stores %q, want %q", spelling, got, agentResource)
+		}
+	}
+}
+
 func TestAnAgentAuthorizationRequestIsRefused(t *testing.T) {
 	f := newConsentFixture(t)
 	for name, c := range map[string]struct {
 		change map[string]string
 		error  string
 	}{
-		"no resource":            {map[string]string{"resource": ""}, "invalid_target"},
-		"another resource":       {map[string]string{"resource": testOrigin + "/app/1/mcp"}, "invalid_target"},
-		"another deployment":     {map[string]string{"resource": "https://other.example.test/mcp/admin"}, "invalid_target"},
-		"a longer resource":      {map[string]string{"resource": agentResource + "/"}, "invalid_target"},
-		"no challenge":           {map[string]string{"code_challenge": ""}, "invalid_request"},
-		"a plain challenge":      {map[string]string{"code_challenge_method": "plain"}, "invalid_request"},
-		"no challenge method":    {map[string]string{"code_challenge_method": ""}, "invalid_request"},
-		"an unknown scope":       {map[string]string{"scope": "admin:everything:write"}, "invalid_scope"},
-		"a permission as scope":  {map[string]string{"scope": "admin.auth.users.super_admin"}, "invalid_scope"},
-		"an unknown platform":    {map[string]string{"platform": "amiga"}, "invalid_request"},
-		"an implicit grant":      {map[string]string{"response_type": "token"}, "unsupported_response_type"},
-		"a name that is refused": {map[string]string{"device_name": strings.Repeat("x", 65)}, "invalid_request"},
+		"no resource":                 {map[string]string{"resource": ""}, "invalid_target"},
+		"a project that is no number": {map[string]string{"resource": testOrigin + "/app/one/mcp"}, "invalid_target"},
+		"a project of zero":           {map[string]string{"resource": testOrigin + "/app/0/mcp"}, "invalid_target"},
+		"an endpoint of none":         {map[string]string{"resource": testOrigin + "/api/v2"}, "invalid_target"},
+		"a dot segment":               {map[string]string{"resource": testOrigin + "/llm/../mcp/admin"}, "invalid_target"},
+		"an encoded slash":            {map[string]string{"resource": testOrigin + "/mcp%2Fadmin"}, "invalid_target"},
+		"a query":                     {map[string]string{"resource": agentResource + "?x=1"}, "invalid_target"},
+		"another deployment":          {map[string]string{"resource": "https://other.example.test/mcp/admin"}, "invalid_target"},
+		"a longer resource":           {map[string]string{"resource": agentResource + "/more"}, "invalid_target"},
+		"no challenge":                {map[string]string{"code_challenge": ""}, "invalid_request"},
+		"a plain challenge":           {map[string]string{"code_challenge_method": "plain"}, "invalid_request"},
+		"no challenge method":         {map[string]string{"code_challenge_method": ""}, "invalid_request"},
+		"an unknown scope":            {map[string]string{"scope": "admin:everything:write"}, "invalid_scope"},
+		"a permission as scope":       {map[string]string{"scope": "admin.auth.users.super_admin"}, "invalid_scope"},
+		"an unknown platform":         {map[string]string{"platform": "amiga"}, "invalid_request"},
+		"an implicit grant":           {map[string]string{"response_type": "token"}, "unsupported_response_type"},
+		"a name that is refused":      {map[string]string{"device_name": strings.Repeat("x", 65)}, "invalid_request"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			got := redirectValues(t, f.authorizeAgent(c.change), agentRedirect)
