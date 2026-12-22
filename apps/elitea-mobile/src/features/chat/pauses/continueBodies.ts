@@ -23,9 +23,16 @@ import {
  *   string; answer an OBJECT keyed by question id (or a plain string).
  * - A toolkit sign-in Skip: `authorization_request_id` +
  *   `authorization_action: skip` for one request; several go as
- *   `hitl_decisions` with `guardrail_type: mcp_auth`. Mobile never sends
- *   tokens (`mcp_tokens` is left out).
- * - The output-limit Continue: the paused answer's `message_id`.
+ *   `hitl_decisions` with `guardrail_type: mcp_auth`. `mcp_tokens` (always
+ *   empty: mobile never sends tokens), `ignored_mcp_servers` and
+ *   `user_declined_mcp_servers` are required. The last one names exactly the
+ *   skipped servers, or the worker refuses the run (direct_hitl.rs
+ *   `validate_resolved`).
+ * - The output-limit Continue: the paused answer's `message_id` only; Main
+ *   refuses it with a `thread_id`.
+ *
+ * `__fixtures__/client-bodies/continue.json` holds one body of each kind; a Go
+ * test sends them through Main's real route.
  */
 
 export type ChatContinueRequest = components['schemas']['ChatContinueRequest'];
@@ -119,8 +126,17 @@ export function buildHitlContinueBody(target: PauseTarget, decisions: readonly H
 
 /** Skip every pending toolkit sign-in (agent.continue.authorization.v1). */
 export function buildAuthSkipBody(target: PauseTarget, requests: readonly AuthRequest[]): ChatContinueRequest {
-  const base = { ...identity(target), thread_id: target.threadId ?? '' };
   if (requests.length === 0) throw new ContinueBodyError('action');
+  const servers = requests.map((request) => request.serverUrl);
+  // Without its server the skip cannot name what it declines.
+  if (!servers.every((url): url is string => url !== null)) throw new ContinueBodyError('interrupt');
+  const base = {
+    ...identity(target),
+    thread_id: target.threadId ?? '',
+    mcp_tokens: {},
+    ignored_mcp_servers: [],
+    user_declined_mcp_servers: [...new Set(servers)],
+  };
   if (requests.length === 1) {
     return {
       ...base,
@@ -146,7 +162,7 @@ export function buildAuthSkipBody(target: PauseTarget, requests: readonly AuthRe
 
 /** Continue an answer that stopped at the output limit (agent.continue.output-limit.v1). */
 export function buildOutputLimitBody(target: PauseTarget): ChatContinueRequest {
-  return identity(target);
+  return identity({ ...target, threadId: null });
 }
 
 // ---------------------------------------------------------------------------
