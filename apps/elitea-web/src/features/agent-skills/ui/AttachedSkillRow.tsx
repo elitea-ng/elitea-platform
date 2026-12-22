@@ -11,6 +11,7 @@ import { t } from '@/shared/i18n';
 import { OpenNewIcon } from '@/shared/ui/icons/open-new-icon';
 
 import type { AgentSkill } from '../api/agentSkillsApi';
+import { SkillVersionSwitch } from './SkillVersionSwitch';
 
 /**
  * One attached skill, drawn like an attached toolkit (`features/agents`'
@@ -24,9 +25,13 @@ export interface AttachedSkillRowProps {
   readonly onOpen: (() => void) | undefined;
   readonly onDetach: (() => void) | undefined;
   readonly isDetaching: boolean;
+  /** The project the skill lives in; with `onSwitchVersion` it makes the version a menu. */
+  readonly projectId?: string | undefined;
+  /** Absent in a read-only view: the version name is shown but cannot be changed. */
+  readonly onSwitchVersion?: ((toVersionId: number) => void) | undefined;
 }
 
-export function AttachedSkillRow({ skill, onOpen, onDetach, isDetaching }: AttachedSkillRowProps): ReactNode {
+export function AttachedSkillRow({ skill, onOpen, onDetach, isDetaching, projectId, onSwitchVersion }: AttachedSkillRowProps): ReactNode {
   return (
     <Box
       sx={cardSx}
@@ -49,6 +54,14 @@ export function AttachedSkillRow({ skill, onOpen, onDetach, isDetaching }: Attac
           </Typography>
         )}
       </Box>
+      {projectId !== undefined && (
+        <SkillVersionSwitch
+          projectId={projectId}
+          skill={skill}
+          onSwitch={onSwitchVersion}
+          disabled={isDetaching}
+        />
+      )}
       {onOpen !== undefined && (
         <Tooltip
           title={t('features.agentSkills.open', 'Open skill in a new tab')}

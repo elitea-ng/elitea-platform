@@ -41,8 +41,17 @@ export interface AgentSkill {
   readonly versions?: readonly { readonly id: number; readonly name: string }[];
 }
 
+/** The attached-skill half of the list envelope: which version each skill is attached at. */
+interface AttachedVersionRow {
+  readonly skill_id?: number;
+  readonly version_id?: number | null;
+  readonly version_name?: string;
+}
+
 interface SkillListEnvelope {
   readonly items?: readonly AgentSkill[];
+  /** The agent's attachments, one row per skill, with the attached version. */
+  readonly skills?: readonly AttachedVersionRow[];
   readonly total?: number;
 }
 
@@ -61,8 +70,41 @@ interface SkillListEnvelope {
  * not a function` on opening an agent. Callers pass this as `select`.
  */
 export function selectAttachedSkills(envelope: unknown): readonly AgentSkill[] {
-  const items = body<SkillListEnvelope | undefined>(envelope)?.items;
-  return Array.isArray(items) ? (items as readonly AgentSkill[]) : [];
+  const data = body<SkillListEnvelope | undefined>(envelope);
+  const items = data?.items;
+  if (!Array.isArray(items)) return [];
+  // `items` describe the skills; the version each one is attached at is only in
+  // the `skills` half of the same body (#4374).
+  const attachedAt = new Map<number, AttachedVersionRow>();
+  for (const row of Array.isArray(data?.skills) ? data.skills : []) {
+    if (typeof row.skill_id === 'number') attachedAt.set(row.skill_id, row);
+  }
+  return (items as readonly AgentSkill[]).map((item) => {
+    // The server writes the id as a string; the picker and the cards compare it as a number.
+    const row = attachedAt.get(Number(item.id));
+    if (row === undefined) return { ...item, id: Number(item.id) };
+    return {
+      ...item,
+      id: Number(item.id),
+      ...(typeof row.version_id === 'number' ? { version_id: row.version_id } : {}),
+      ...(typeof row.version_name === 'string' ? { version_name: row.version_name } : {}),
+    };
+  });
+}
+
+/** One version of a skill, as the skill's detail lists it. */
+export interface SkillVersionOption {
+  readonly id: number;
+  readonly name: string;
+}
+
+/** The versions a skill has, for the attached card's version list. */
+export async function fetchSkillVersions(projectId: string, skillId: number): Promise<readonly SkillVersionOption[]> {
+  const envelope = await eliteaFetch<Envelope<{ readonly versions?: readonly SkillVersionOption[] }>>(
+    `/elitea_core/skill/prompt_lib/${projectId}/${String(skillId)}`,
+    { method: 'GET' },
+  );
+  return envelope.data.versions ?? [];
 }
 
 /**
@@ -142,6 +184,32 @@ export async function detachSkill(projectId: string, skillId: number, entityVers
       body: JSON.stringify({ has_relation: false, entity_version_id: entityVersionId, entity_type: 'agent' }),
     },
   );
+}
+
+/**
+ * Moves an attached skill to another of its versions.
+ *
+ * The server refuses a second attach of the same skill (409), so a switch is a
+ * detach followed by an attach, the same two calls the old app's version
+ * selector makes. If the attach fails the original attachment is put back, so
+ * a refused switch does not leave the agent without the skill.
+ */
+export async function switchSkillVersion(
+  projectId: string,
+  skillId: number,
+  entityVersionId: number,
+  fromVersionId: number | undefined,
+  toVersionId: number,
+): Promise<void> {
+  await detachSkill(projectId, skillId, entityVersionId);
+  try {
+    await attachSkill(projectId, skillId, entityVersionId, toVersionId);
+  } catch (error) {
+    if (fromVersionId !== undefined) {
+      await attachSkill(projectId, skillId, entityVersionId, fromVersionId).catch(() => undefined);
+    }
+    throw error;
+  }
 }
 
 /**

@@ -9,6 +9,7 @@ import {
   fetchProjectSkills,
   MAX_SKILLS_PER_AGENT,
   selectAttachedSkills,
+  switchSkillVersion,
   type AgentSkill,
 } from '../api/agentSkillsApi';
 
@@ -37,6 +38,12 @@ interface AttachVariables {
   readonly skillVersionId: number;
 }
 
+export interface SwitchVariables {
+  readonly skillId: number;
+  readonly fromVersionId: number | undefined;
+  readonly toVersionId: number;
+}
+
 export interface AgentSkillsState {
   readonly attached: readonly AgentSkill[];
   readonly isLoading: boolean;
@@ -52,6 +59,8 @@ export interface AgentSkillsState {
   readonly isFull: boolean;
   readonly attach: UseMutationResult<unknown, Error, AttachVariables>;
   readonly detach: UseMutationResult<void, Error, number>;
+  /** Pin an attached skill to another of its versions. */
+  readonly switchVersion: UseMutationResult<void, Error, SwitchVariables>;
 }
 
 export function useAgentSkills(projectId: string | undefined, appVersionId: number | undefined): AgentSkillsState {
@@ -82,6 +91,13 @@ export function useAgentSkills(projectId: string | undefined, appVersionId: numb
     onSuccess: invalidate,
   });
 
+  const switchVersion = useMutation<void, Error, SwitchVariables>({
+    mutationFn: ({ skillId, fromVersionId, toVersionId }) =>
+      switchSkillVersion(projectId ?? '', skillId, appVersionId ?? 0, fromVersionId, toVersionId),
+    // Settled, not success: a refused switch restores the old attachment and the card must show it.
+    onSettled: invalidate,
+  });
+
   const attached = attachedQuery.data ?? [];
   return {
     attached,
@@ -92,6 +108,7 @@ export function useAgentSkills(projectId: string | undefined, appVersionId: numb
     isFull: attached.length >= MAX_SKILLS_PER_AGENT,
     attach,
     detach,
+    switchVersion,
   };
 }
 
