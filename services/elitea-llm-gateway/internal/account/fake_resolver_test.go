@@ -54,7 +54,7 @@ func (f *fakeResolver) ResolveCredentials(_ context.Context, refs []CredentialRe
 	}
 	out := make(map[CredentialRef]Resolution, len(refs))
 	for _, ref := range refs {
-		if err := f.refuse[ref]; err != nil {
+		if err := f.refuse[ref.row()]; err != nil {
 			out[ref] = Resolution{Refusal: err}
 			continue
 		}

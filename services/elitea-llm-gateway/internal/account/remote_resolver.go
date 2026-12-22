@@ -3,8 +3,10 @@ package account
 import (
 	"container/list"
 	"context"
+	"crypto/sha256"
 	"crypto/tls"
 	"crypto/x509"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -91,6 +93,38 @@ var (
 type CredentialRef struct {
 	OwnerProjectID  string
 	ConfigurationID string
+	// Version is a digest of the row as the gateway read it for this call
+	// (rowVersion). A cached secret belongs to one version: a changed row asks
+	// elitea-main again. It is never sent.
+	Version string
+}
+
+// row is the reference without its version.
+func (r CredentialRef) row() CredentialRef {
+	r.Version = ""
+	return r
+}
+
+// rowReaderKey is the context key of the call's row reader.
+type rowReaderKey struct{}
+
+// rowReader reads the rows of the call again and returns their references.
+type rowReader func(context.Context) (map[CredentialRef]bool, error)
+
+// unchangedRows reads the rows of the call on ctx again. nil means that the
+// call has no reader (the references carry no version).
+func unchangedRows(ctx context.Context) (map[CredentialRef]bool, error) {
+	read, ok := ctx.Value(rowReaderKey{}).(rowReader)
+	if !ok {
+		return nil, nil
+	}
+	return read(ctx)
+}
+
+// rowVersion digests the stored type and data of a row.
+func rowVersion(configType string, data []byte) string {
+	sum := sha256.Sum256(append([]byte(configType+"\x00"), data...))
+	return hex.EncodeToString(sum[:])
 }
 
 // Resolution is the answer for one row: its material, or why it has none
@@ -321,7 +355,7 @@ func (r *RemoteResolver) fetchShared(ctx context.Context, grant callCredentials,
 func flightKey(scope credentialgrant.Scope, batch []CredentialRef) string {
 	parts := make([]string, 0, len(batch))
 	for _, ref := range batch {
-		parts = append(parts, ref.OwnerProjectID+"/"+ref.ConfigurationID)
+		parts = append(parts, ref.OwnerProjectID+"/"+ref.ConfigurationID+"/"+ref.Version)
 	}
 	slices.Sort(parts)
 	return scope.ProjectID + "|" + scope.Binding + "|" + strings.Join(parts, ",")
@@ -376,8 +410,20 @@ func (r *RemoteResolver) fetch(ctx context.Context, grant callCredentials, scope
 	if scope.NotAfter.Before(expires) {
 		expires = scope.NotAfter
 	}
+	// elitea-main resolves the row as it is now, so its answer belongs to the
+	// version it reads. A row that a save changed meanwhile is read again by
+	// the next call.
+	unchanged, err := unchangedRows(callCtx)
+	if err != nil {
+		return err
+	}
 	for _, ref := range batch {
-		entry, found := answered[ref]
+		if unchanged != nil && !unchanged[ref] {
+			metrics.CredentialRefusals.Inc("row_changed")
+			out[ref] = Resolution{Refusal: fmt.Errorf("%w: the row changed under the call", ErrCredentialSecretUnresolved)}
+			continue
+		}
+		entry, found := answered[ref.row()]
 		if !found {
 			metrics.CredentialRefusals.Inc("unavailable")
 			return fmt.Errorf("%w: elitea-main did not answer every requested credential", ErrCredentialResolverUnavailable)
@@ -498,7 +544,7 @@ func (r *RemoteResolver) Invalidate(ctx context.Context, ref CredentialRef) {
 
 // rowKey is the cache key of one row for the call's grant.
 func rowKey(scope credentialgrant.Scope, ref CredentialRef) cacheKey {
-	return cacheKey{project: scope.ProjectID, binding: scope.Binding, kind: kindRow, a: ref.OwnerProjectID, b: ref.ConfigurationID}
+	return cacheKey{project: scope.ProjectID, binding: scope.Binding, kind: kindRow, a: ref.OwnerProjectID, b: ref.ConfigurationID, version: ref.Version}
 }
 
 // guardrailBinding is the binding a guardrail entry is keyed by.
@@ -527,6 +573,8 @@ type cacheKey struct {
 	binding string
 	kind    cacheKind
 	a, b    string
+	// version is CredentialRef.Version, "" for a guardrail secret.
+	version string
 }
 
 type cacheEntry struct {
