@@ -230,6 +230,8 @@ const (
 	PipelineDbTimeout Code = "pipeline.db.timeout"
 	// The DB node could not reach its database dependency.
 	PipelineDbUnavailable Code = "pipeline.db.unavailable"
+	// The pipeline cannot start because its saved definition has an error.
+	PipelineDefinitionInvalid Code = "pipeline.definition_invalid"
 	// The HTTP Request node was refused by egress or authorization policy.
 	PipelineHttpEgressDenied Code = "pipeline.http.egress_denied"
 	// The HTTP Request node could not complete this call.
@@ -452,12 +454,16 @@ const (
 	RuntimePipelineChildInputTypeInvalid Code = "runtime.pipeline_child_input_type_invalid"
 	// The pipeline stopped at a Code node. Check its source, selected input, and sandbox limits. Later nodes did not run. Share the support reference with your administrator before retrying.
 	RuntimePipelineCodeFailed Code = "runtime.pipeline_code_failed"
+	// The pipeline cannot start because its saved definition has an error, so open the pipeline, correct the error and run it again.
+	RuntimePipelineDefinitionInvalid Code = "runtime.pipeline_definition_invalid"
 	// The pipeline stopped because a tool node has invalid input or a stale approval decision. Check its input mapping and restart only after reviewing completed actions.
 	RuntimePipelineInputInvalid Code = "runtime.pipeline_input_invalid"
 	// The pipeline stopped because a tool node input exceeds its size limit. Reduce the mapped input or use smaller batches. This is not a model context limit.
 	RuntimePipelineInputLimit Code = "runtime.pipeline_input_limit"
 	// This pipeline uses a node type that is not available on this deployment. Open the pipeline to see which node, then remove or replace it.
 	RuntimePipelineNodeTypeNotAvailable Code = "runtime.pipeline_node_type_not_available"
+	// The pipeline stopped because the prompt of a node is larger than its limit, so make the mapped input smaller or process it in parts with a Map node.
+	RuntimePipelinePromptLimit Code = "runtime.pipeline_prompt_limit"
 	// The pipeline stopped because a tool result does not match the node output mapping. Check the required fields and their types. Later nodes did not run.
 	RuntimePipelineResultInvalid Code = "runtime.pipeline_result_invalid"
 	// The pipeline stopped because a tool result exceeds the node state size limit. Use smaller batches or reduce the returned data. Later nodes did not run.
