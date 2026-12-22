@@ -48,6 +48,9 @@ type Handler struct {
 	// audit records a change of "Use project skills" (project_skills.go);
 	// nil records nothing.
 	audit audit.Recorder
+	// toolkitSettings decides what of an attached toolkit's settings a version
+	// read serves (tool_settings.go); nil withholds every typed value.
+	toolkitSettings ToolkitSettingsExporter
 }
 
 func NewHandler(repo applications.Repository, pool ...*pgxpool.Pool) *Handler {
@@ -436,7 +439,7 @@ func (h *Handler) fetchVersionDetails(ctx context.Context, projectID, applicatio
 			var selectedTools any
 			// selectedToolsStr is COALESCE'd DB JSON — cannot fail
 			_ = json.Unmarshal([]byte(selectedToolsStr), &selectedTools)
-			var config any
+			var config map[string]any
 			if tConfig != nil {
 				// tConfig is DB-stored JSON — cannot fail
 				_ = json.Unmarshal(tConfig, &config)
@@ -470,6 +473,7 @@ func (h *Handler) fetchVersionDetails(ctx context.Context, projectID, applicatio
 		return nil, err
 	}
 	tools = append(tools, legacyTools...)
+	h.withholdToolSecrets(ctx, tools)
 
 	variables := make([]map[string]any, 0)
 	varRows, err := h.pool.Query(ctx, fmt.Sprintf(`
