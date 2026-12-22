@@ -10378,5 +10378,13 @@
   "entities.runHistory.table.status": "Status",
   "entities.runHistory.table.version": "Version",
   "features.agentLifecycle.menu.runHistory": "Run history",
-  "pages.pipelines.runHistory.title": "Run history"
+  "pages.pipelines.runHistory.title": "Run history",
+  "entities.runHistory.allVersions": "All versions",
+  "entities.runHistory.noMatchingRuns": "No runs match these filters.",
+  "entities.runHistory.startedBy": "Started by",
+  "entities.runHistory.startedBySchedule": "Schedule",
+  "entities.runHistory.startedByTest": "Test in the editor",
+  "entities.runHistory.startedByWebhook": "Webhook",
+  "entities.runHistory.versionFilter": "Version",
+  "entities.runHistory.triggerRuns": "Runs"
 }

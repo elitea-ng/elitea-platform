@@ -43,14 +43,16 @@ type Tool = ReturnType<typeof agentEditorHooks.useAvailableInternalTools>[number
 export interface DefaultModulesProps {
   /** `PERMISSIONS.projectContext.edit`. */
   readonly canEdit: boolean;
+  /** The project whose Settings these are: the modules offered are the ones it can run, its own image model included. */
+  readonly projectId?: string | undefined;
 }
 
-export const DefaultModules = memo(function DefaultModules({ canEdit }: DefaultModulesProps) {
+export const DefaultModules = memo(function DefaultModules({ canEdit, projectId }: DefaultModulesProps) {
   const queryClient = useQueryClient();
   const author = useAuthorPersonalization();
   const [isSaving, setIsSaving] = useState(false);
   const [saveFailed, setSaveFailed] = useState(false);
-  const offered = agentEditorHooks.useAvailableInternalTools({ includeAgentOnly: false });
+  const offered = agentEditorHooks.useAvailableInternalTools({ includeAgentOnly: false, projectId });
   const rows = useMemo(
     () => DEFAULT_MODULE_ORDER.flatMap((name) => offered.filter((tool) => tool.name === name)),
     [offered],

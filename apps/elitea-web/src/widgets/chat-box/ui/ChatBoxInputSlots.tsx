@@ -68,6 +68,7 @@ interface ChatBoxInputSlotsInternalTools {
   readonly disabled: boolean;
   readonly tools: readonly InternalToolItem[];
   readonly onToolChange: ComponentProps<typeof ChatInternalToolsConfigButton>['onToolChange'] | undefined;
+  readonly projectId?: string | undefined;
 }
 
 interface ChatBoxInputSlotsModel {
@@ -321,11 +322,10 @@ export function buildChatBoxInputSlots({
     ),
     internal_tools: internalTools.tools.filter((tool) => tool.enabled).map((tool) => tool.key),
     offeredModules: internalTools.tools.map((tool) => tool.key),
-    ...optField('entitySubmenus', entitySubmenus),
+    ...optField('projectId', internalTools.projectId), ...optField('entitySubmenus', entitySubmenus),
     ...optField('participants', participants ? [...participants] : undefined),
     ...optField('onCreateAgent', onCreateAgent),
-    ...optField('onCreatePipeline', onCreatePipeline),
-    ...optField('onCreateToolkit', onCreateToolkit),
+    ...optField('onCreatePipeline', onCreatePipeline), ...optField('onCreateToolkit', onCreateToolkit),
     ...optField('skills', skills),
   };
   const webSlots: ChatBoxInputSlotsResult = {
