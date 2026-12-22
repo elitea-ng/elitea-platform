@@ -14,13 +14,13 @@ afterEach(resetGrantsTurnedOff);
 
 describe('useChatBoxUnattended', () => {
   it('sends the default grant on each send, with no grant id (Main derives it) and no sensitive tools', () => {
-    const { result } = renderHook(() => useChatBoxUnattended('conv-default', tools));
+    const { result } = renderHook(() => useChatBoxUnattended({ key: 'conv-default' }, tools));
     expect(result.current.shown).toBe(true);
     expect(result.current.wire()).toEqual({ continue_step_limit: true, continue_output_limit: true, goal_check: true });
   });
 
   it('sends nothing while the person turned it off, and keeps that choice for the conversation', () => {
-    const { result, rerender } = renderHook(({ key }) => useChatBoxUnattended(key, tools), { initialProps: { key: 'conv-off' } });
+    const { result, rerender } = renderHook(({ key }) => useChatBoxUnattended({ key }, tools), { initialProps: { key: 'conv-off' } });
     act(() => result.current.setChoice({ ...defaultChoice(), on: false }));
     expect(result.current.wire()).toBeUndefined();
     rerender({ key: 'conv-new' });
@@ -30,11 +30,11 @@ describe('useChatBoxUnattended', () => {
   });
 
   it('hides and sends nothing when grants are off, or in the Test panel', () => {
-    const { result } = renderHook(() => useChatBoxUnattended('conv-hidden', tools));
+    const { result } = renderHook(() => useChatBoxUnattended({ key: 'conv-hidden' }, tools));
     act(markGrantsTurnedOff);
     expect(result.current.shown).toBe(false);
     expect(result.current.wire()).toBeUndefined();
-    const panel = renderHook(() => useChatBoxUnattended('conv-panel', tools, false));
+    const panel = renderHook(() => useChatBoxUnattended({ key: 'conv-panel' }, tools, false));
     expect(panel.result.current.shown).toBe(false);
   });
 });

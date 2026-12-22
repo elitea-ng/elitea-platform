@@ -18,7 +18,7 @@ const CODED_START_REFUSALS: ReadonlyMap<string, () => string> = new Map([
   // More than five skills in one message, ~skill mentions and picks together (#3711).
   [
     "project_skills_limit",
-    () => t("chatMessages.skills.invocationLimit", "A message can use at most five skills. Remove a ~skill mention or a picked skill, then send."),
+    () => t("chatMessages.skills.invocationLimit", "A message can use at most five skills. Remove a ~skill mention, a picked skill or a pinned skill, then send."),
   ],
 ]);
 

@@ -944,9 +944,11 @@ describe('ChatPage fresh-chat participant reload', () => {
 
       cleanup();
       renderAt(`/chat/${CONVERSATION}`, page);
-      expect(await screen.findByTestId('chat-orchestrator-toggle')).toBeInTheDocument();
+      // The model stays selected from the first render to the loaded conversation: the toggle is never replaced.
+      const toggle = await screen.findByTestId('chat-orchestrator-toggle');
+      expect(await screen.findByTestId('participants-section-Pipelines')).toHaveTextContent('Reload Pipeline');
+      expect(toggle).toBeInTheDocument();
       expect(screen.queryByRole('button', { name: 'Switch to model' })).toBeNull();
-      expect(screen.queryByText('Reload Pipeline')).toBeNull();
     } finally {
       cleanup();
       useSelectedProjectStore.setState({ project: originalProject });

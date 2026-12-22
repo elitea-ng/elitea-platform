@@ -201,6 +201,8 @@ describe('buildChatBoxInputSlots — internal-tools shape translation', () => {
     };
 
     expect(props.internal_tools).toEqual(['planner']);
+    // The menu lists exactly the rows it was given (issue 4109).
+    expect(props).toMatchObject({ offeredModules: ['planner', 'sandbox'] });
 
     props.onInternalToolsConfigChange({ key: 'sandbox', value: true });
     expect(onToolChange).toHaveBeenCalledWith('sandbox', true);

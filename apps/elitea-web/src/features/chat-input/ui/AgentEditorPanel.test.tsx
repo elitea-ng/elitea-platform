@@ -122,6 +122,15 @@ afterEach(() => {
 });
 
 describe('AgentEditorPanel', () => {
+  it('shortens the name and never the version selector or "Switch to model" (issues 4108, 4039)', async () => {
+    server.use(getPermissionListMockHandler([]));
+    renderPanel(<AgentEditorPanel {...baseProps()} />, { projectId: 'proj-1' });
+    const name = await screen.findByRole('button', { name: /My Agent/ });
+    expect(name).toHaveStyle({ 'flex-shrink': '1' });
+    expect(screen.getByRole('button', { name: 'agent settings menu' })).toHaveStyle({ 'flex-shrink': '0' });
+    expect(screen.getByRole('button', { name: 'Switch to model' })).toHaveStyle({ 'flex-shrink': '0' });
+  });
+
   it('shows the loading skeleton while participantDetails has not resolved for this participant', async () => {
     server.use(getPermissionListMockHandler([]));
     renderPanel(

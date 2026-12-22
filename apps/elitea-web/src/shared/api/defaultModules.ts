@@ -21,7 +21,9 @@
  */
 import { useMemo } from 'react';
 
-import { useGetCurrentAuthor } from './generated/social/social';
+import type { QueryClient } from '@tanstack/react-query';
+
+import { getGetCurrentAuthorQueryOptions, useGetCurrentAuthor } from './generated/social/social';
 import { unwrapBody } from './unwrap';
 
 /**
@@ -119,6 +121,16 @@ export function buildDefaultModuleUpdate(
 export function useAuthorPersonalization(enabled = true): AuthorWithPersonalization | undefined {
   const { data } = useGetCurrentAuthor({ query: { enabled } });
   return unwrapBody(data) as AuthorWithPersonalization | undefined;
+}
+
+/** The same defaults for a send that comes before the profile is read; no modules when it cannot be read, as the menu then shows. */
+export async function fetchDefaultModules(queryClient: QueryClient, surface: DefaultModuleSurface): Promise<readonly string[]> {
+  try {
+    const response = await queryClient.query({ ...getGetCurrentAuthorQueryOptions(), staleTime: 'static' });
+    return enabledDefaultModules(unwrapBody(response) as AuthorWithPersonalization | undefined, surface);
+  } catch {
+    return [];
+  }
 }
 
 /**

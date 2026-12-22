@@ -866,7 +866,7 @@ func writeStartRequestError(writer http.ResponseWriter, request *http.Request, e
 		var limit *agentexecutionapp.SkillInvocationLimitError
 		if errors.As(err, &limit) {
 			message = fmt.Sprintf(
-				"This message uses %d skills. A message can use at most %d. Remove a ~skill mention or a picked skill, then send.",
+				"This message uses %d skills. A message can use at most %d. Remove a ~skill mention, a picked skill or a pinned skill, then send.",
 				limit.Count, agentexecutionapp.MaxInvokedSkillsPerMessage)
 		}
 		writeJSON(writer, http.StatusUnprocessableEntity, map[string]string{

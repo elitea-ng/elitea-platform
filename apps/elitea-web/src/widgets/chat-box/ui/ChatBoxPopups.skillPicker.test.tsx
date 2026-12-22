@@ -68,3 +68,43 @@ describe('the skill picker', () => {
     await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('could not be pinned'));
   });
 });
+
+describe('an "@" query with a space (issue 4079)', () => {
+  const mention = (atQuery: string, onClose: () => void): ChatBoxPopupsProps => {
+    const base = props([]);
+    return {
+      ...base,
+      skill: { ...base.skill, isActive: false },
+      userMentions: { ...base.userMentions, isProcessingAtSymbol: true, hasOtherUsers: true, users: [{ id: '1', name: 'Ana Lima' }], atQuery, onClose },
+    };
+  };
+
+  it('stays open while a name holds it, and ends when no name does', () => {
+    const onClose = vi.fn();
+    const { rerender } = renderWithTheme(<ChatBoxPopups {...mention('@ana l', onClose)} />);
+    expect(screen.getByText('Ana Lima')).toBeInTheDocument();
+    expect(onClose).not.toHaveBeenCalled();
+    rerender(<ChatBoxPopups {...mention('@ana please', onClose)} />);
+    expect(onClose).toHaveBeenCalledOnce();
+  });
+
+  it('ends after a complete name, so Enter sends "@Ana " and does not pick "Ana Lima"', () => {
+    const onClose = vi.fn();
+    const both = (atQuery: string): ChatBoxPopupsProps => {
+      const base = mention(atQuery, onClose);
+      return { ...base, userMentions: { ...base.userMentions, users: [{ id: '1', name: 'Ana Lima' }, { id: '2', name: 'Ana' }] } };
+    };
+    const { rerender } = renderWithTheme(<ChatBoxPopups {...both('@ana')} />);
+    expect(onClose).not.toHaveBeenCalled();
+    rerender(<ChatBoxPopups {...both('@ana ')} />);
+    expect(onClose).toHaveBeenCalledOnce();
+  });
+
+  it('ends a "#" query on the chat\'s agents after a complete name too', () => {
+    const onCloseHash = vi.fn();
+    const base = mention('', vi.fn());
+    const agents = { agents: [{ participantId: 2, name: 'Ana Lima' }], names: ['Ana', 'Ana Lima'], hashOpen: true, hashQuery: '#ana ', onSelectHash: vi.fn(), onCloseHash };
+    renderWithTheme(<ChatBoxPopups {...base} userMentions={{ ...base.userMentions, isProcessingAtSymbol: false }} agents={agents} />);
+    expect(onCloseHash).toHaveBeenCalledOnce();
+  });
+});

@@ -46,7 +46,7 @@ function participantId(value: unknown): number {
 }
 
 /** The name an agent participant shows and a mention spells: its persona's name, else the agent's. */
-function agentDisplayName(participant: unknown): string {
+export function agentDisplayName(participant: unknown): string {
   const row = (participant ?? {}) as AgentWire;
   return text(row.persona?.display_name) || text(row.entity_meta?.name) || text(row.entityMeta?.name) || text(row.meta?.name);
 }

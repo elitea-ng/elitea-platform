@@ -10,7 +10,7 @@
  * Only the network is substituted: MSW for REST, the `EventSource` double for
  * the stream, the in-memory socket client.
  */
-import type { ReactElement } from 'react';
+import { useState, type ReactElement } from 'react';
 
 import { ThemeProvider } from '@mui/material/styles';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -141,6 +141,8 @@ it('sends to, attributes the answer to, and gates attachments on the agent the h
 
   // "To:" names B.
   expect(await screen.findByTestId('chat-floor-target')).toHaveTextContent('Agent B');
+  // So does the empty message field (issue 4063).
+  expect(screen.getByTestId('chat-message-input')).toHaveAttribute('placeholder', 'Reply to Agent B…');
 
   // The attachments gate read B's version (attachments on), never A's. The
   // version read, then the gate's re-render, run behind the whole ChatBox
@@ -249,4 +251,66 @@ it('routes explicit null ("Switch to model") to unpinned Orchestrator with Optio
   await waitFor(() => expect(requests).toHaveLength(2));
   expect(requests[1]?.url).toContain('execution_contract=agent.execute.adhoc.v1');
   expect(requests[1]?.body).toMatchObject({ participant_id: 903, orchestrator: { enabled: false } });
+}, INTEGRATION_TIMEOUT_MS);
+
+/** The keys of the rows that + > Modules lists now; closes the menu again. */
+async function moduleRows(user: ReturnType<typeof userEvent.setup>): Promise<{ readonly keys: readonly (string | null)[]; readonly askUserOn: boolean | undefined }> {
+  await user.click(screen.getByTestId('plus-menu-button'));
+  await user.click(await screen.findByTestId('plus-menu-tools'));
+  const rows = await screen.findAllByTestId('plus-submenu-item');
+  const askUser = rows.find((row) => row.getAttribute('data-item-key') === 'ask_user')?.querySelector<HTMLInputElement>('input[type="checkbox"]');
+  const seen = { keys: rows.map((row) => row.getAttribute('data-item-key')), askUserOn: askUser?.checked };
+  await user.keyboard('{Escape}{Escape}');
+  return seen;
+}
+
+it('+ > Modules leaves out what the Orchestrator always has, and lists it for the plain model and for an agent (issue 4109)', async () => {
+  const user = userEvent.setup();
+  const always = ['ask_user', 'pyodide', 'subagents'];
+  const conversation = { ...CONVERSATION, id: 4109, uuid: '00000000-0000-4000-8000-000000004109', meta: { internal_tools: ['ask_user', 'planner'] }, participants: [USER, AGENT_A, AGENT_B, { id: '903', entity_name: 'dummy' }] };
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 }, mutations: { retry: false } } });
+  const socketClient = createTestSocketClient();
+  function Root(): ReactElement {
+    const [active, setActive] = useState<unknown>(null);
+    return (
+      <QueryClientProvider client={queryClient}>
+        <SocketClientContext.Provider value={socketClient}>
+          <ThemeProvider theme={theme} defaultMode={DEFAULT_COLOR_SCHEME}>
+            <button type="button" onClick={() => setActive(AGENT_A)}>pick agent</button>
+            <button type="button" onClick={() => setActive(null)}>pick model</button>
+            <ChatBox projectId="2" conversation={{ active: conversation }} participant={{ active, onChange: setActive }} user={{ id: '6', name: 'Reader', avatar: '' }} />
+          </ThemeProvider>
+        </SocketClientContext.Provider>
+      </QueryClientProvider>
+    );
+  }
+  render(<RouterProvider router={createRouter({
+    routeTree: createRootRoute({ component: Root }),
+    history: createMemoryHistory({ initialEntries: ['/'] }),
+    context: { auth: { getSelectedProjectId: () => '2' } },
+  })} />);
+
+  // The Orchestrator answers.
+  expect(await screen.findByTestId('chat-orchestrator-toggle')).toHaveAttribute('aria-pressed', 'true');
+  const orchestrated = await moduleRows(user);
+  expect(orchestrated.keys).toContain('planner');
+  for (const key of always) expect(orchestrated.keys).not.toContain(key);
+
+  // The plain model: every switch is back, with the value the chat stores.
+  await user.click(screen.getByTestId('chat-orchestrator-toggle'));
+  const plain = await moduleRows(user);
+  expect(plain.keys).toEqual(expect.arrayContaining(['planner', ...always]));
+  expect(plain.askUserOn).toBe(true);
+
+  // The Orchestrator again, then an agent: the agent is not the Orchestrator, so its switches show.
+  await user.click(screen.getByTestId('chat-orchestrator-toggle'));
+  expect((await moduleRows(user)).keys).not.toContain('ask_user');
+  await user.click(screen.getByRole('button', { name: 'pick agent' }));
+  await waitFor(() => expect(screen.queryByTestId('chat-orchestrator-toggle')).not.toBeInTheDocument());
+  expect((await moduleRows(user)).keys).toEqual(expect.arrayContaining(always));
+
+  // Back to the model: the Orchestrator still answers.
+  await user.click(screen.getByRole('button', { name: 'pick model' }));
+  await screen.findByTestId('chat-orchestrator-toggle');
+  expect((await moduleRows(user)).keys).not.toContain('ask_user');
 }, INTEGRATION_TIMEOUT_MS);

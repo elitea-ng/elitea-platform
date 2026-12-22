@@ -74,6 +74,8 @@ describe('Settings › General › Default Modules (#3716)', () => {
     ]);
     expect(screen.getByText('Chats')).toBeInTheDocument();
     expect(screen.getByText('Agents')).toBeInTheDocument();
+    // No promise that these switches change what the Orchestrator has (issue 4109).
+    expect(screen.getByText(/The Orchestrator always has Ask User and Python sandbox/)).toBeInTheDocument();
   });
 
   it('shows the stored defaults: a stored true is on, an absent key is off', async () => {

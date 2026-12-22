@@ -332,6 +332,8 @@ export function resolveActiveSubmenuView(
     readonly entities: PlusChatButtonEntitySubmenus | undefined;
     readonly availableTools: readonly ToolOption[];
     readonly enabledToolNames: readonly string[] | undefined;
+    /** The modules to list; absent: every one of `availableTools`. */
+    readonly offeredToolNames?: readonly string[] | undefined;
     readonly onInternalToolsConfigChange?: ((config: { key: string; value: boolean }) => void) | undefined;
     readonly onSelect: (participant: unknown) => void;
     readonly onToggle: (participant: unknown) => void;
@@ -347,7 +349,7 @@ export function resolveActiveSubmenuView(
     activeSubmenu,
     participants: params.participants ?? [],
     entities: params.entities ?? {},
-    availableTools: params.availableTools,
+    availableTools: params.availableTools.filter((tool) => params.offeredToolNames?.includes(tool.name) !== false),
     enabledToolNames: params.enabledToolNames ?? [],
     onInternalToolsConfigChange: params.onInternalToolsConfigChange,
     onSelect: params.onSelect,

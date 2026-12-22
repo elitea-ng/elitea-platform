@@ -77,6 +77,16 @@ export function useSetConversationModelSkills(projectId: string | undefined, con
   });
 }
 
+/** Pins to a conversation that was just created, before the page has its id (a new chat's first pick, issue 4059). Rejects with the refusal. */
+export function usePinToNewConversation(projectId: string | undefined) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ conversationId, request }: { readonly conversationId: string; readonly request: PinConversationSkillRequest }) =>
+      pinConversationSkill(projectId ?? '', conversationId, request),
+    onSuccess: (_pin, { conversationId }) => queryClient.invalidateQueries({ queryKey: conversationSkillKeys.list(projectId ?? '', conversationId) }),
+  });
+}
+
 /** Pin and unpin; each refreshes the list. A refusal (404, 409 at five) rejects, so the caller can say why. */
 export function useConversationSkillMutations(projectId: string | undefined, conversationId: string | undefined) {
   const queryClient = useQueryClient();

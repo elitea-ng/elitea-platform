@@ -29,6 +29,8 @@
  * Authorization retains browser tokens and batches exact parallel decisions.
  */
 
+import { tryCopyToClipboard } from '@/shared/lib/clipboard';
+
 import { conversationApi } from "@/entities/conversation";
 import type { ChatMessage } from "@/features/chat-messages";
 
@@ -93,12 +95,7 @@ export function useChatBoxHandlers(
       ? JSON.stringify(message.exception)
       : extractCopyableContent(message);
     if (!content) return false;
-    try {
-      await navigator.clipboard.writeText(content);
-      return true;
-    } catch {
-      return false;
-    }
+    return tryCopyToClipboard(content);
   };
   const regenerateAnswer = createRegenerateAnswer(deps);
   const deleteAnswer = createDeleteAnswer(deps);

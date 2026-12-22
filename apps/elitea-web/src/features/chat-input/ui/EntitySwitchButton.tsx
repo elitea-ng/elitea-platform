@@ -40,6 +40,7 @@ export function EntitySwitchButton({
         variant="elitea"
         color="secondary"
         onClick={onClick}
+        sx={styles.nameButton}
       >
         <Box
           component="span"

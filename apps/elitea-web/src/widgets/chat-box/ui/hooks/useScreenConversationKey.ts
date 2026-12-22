@@ -34,10 +34,11 @@ export function useScreenConversationKey<C extends Created>(
   conversationUuid: string | undefined,
   pendingId: string | number | undefined,
   onCreated: (conversation: C) => void,
-): { readonly key: string | undefined; readonly onCreated: (conversation: C) => void } {
+): { readonly key: string | undefined; readonly createdKey: string | undefined; readonly onCreated: (conversation: C) => void } {
   const [created, setCreated] = useState<Created>();
   return {
     key: screenConversationKey(conversationUuid, pendingId, created),
+    createdKey: created?.uuid,
     onCreated: (conversation) => {
       setCreated(conversation);
       onCreated(conversation);

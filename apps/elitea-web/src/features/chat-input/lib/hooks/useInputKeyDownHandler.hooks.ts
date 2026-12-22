@@ -46,6 +46,17 @@ interface InputTarget {
   readonly value: string;
 }
 
+/**
+ * Whether a space ends a picker query. Names hold spaces ("Case Converter",
+ * issue 4079), so a space inside the query is part of it. A space straight
+ * after the trigger or after another space is ordinary text. The picker closes
+ * itself when a query with a space matches nothing, so "issue #12 is fixed"
+ * stays an ordinary message.
+ */
+function spaceEndsQuery(query: string): boolean {
+  return query.length <= 1 || query.endsWith(' ');
+}
+
 function eventTarget(event: KeyboardEvent<HTMLDivElement>): InputTarget {
   return event.target as unknown as InputTarget;
 }
@@ -113,7 +124,7 @@ export function useNewInputKeyDownHandler(
     (event: KeyboardEvent<HTMLDivElement>): void => {
       const target = eventTarget(event);
       if (PRINTABLE_CHARACTER_REGEX.test(event.key)) {
-        if (event.key === ' ') resetAt();
+        if (event.key === ' ' && spaceEndsQuery(atQuery)) resetAt();
         else setAtQuery((prev) => prev + event.key);
       } else if (event.key === 'Backspace' || event.key === 'Delete') {
         const willDeleteAt = resolveDeletion(target, atQuery, event.key === 'Backspace', AT_SYMBOL);
@@ -133,13 +144,13 @@ export function useNewInputKeyDownHandler(
 
   /*
    * "#" opens the agent/pipeline picker. It must never trap the composer
-   * (#6774): a space or Enter ends the picker query, the same way a space
-   * ends an "@" query, so "issue #12 is fixed" stays an ordinary message.
+   * (#6774): Enter ends the picker query, and so does a space that cannot be
+   * part of a name (`spaceEndsQuery`).
    */
   const handleHashSymbolMode = useCallback(
     (event: KeyboardEvent<HTMLDivElement>): void => {
       const target = eventTarget(event);
-      if (event.key === ' ' || event.key === 'Enter') {
+      if (event.key === 'Enter' || (event.key === ' ' && spaceEndsQuery(query))) {
         reset();
       } else if (PRINTABLE_CHARACTER_REGEX.test(event.key)) {
         setQuery((prev) => prev + event.key);

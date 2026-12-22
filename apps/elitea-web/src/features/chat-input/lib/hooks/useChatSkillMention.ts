@@ -200,7 +200,7 @@ export interface UseChatSkillMentionResult {
   readonly resetSkill: () => void;
   /** Pins a listed project skill to the conversation (the picker's "Pin to this conversation"); undefined without a saved conversation. Rejects with the server's refusal. */
   readonly pinSkill: ((item: Pick<SkillMentionItem, 'skillId'>) => Promise<void>) | undefined;
-  /** The project skills the "+" menu's Skills submenu lists, each marked pinned (ADR-0050 amendment 3, decision 9); undefined when nothing can be pinned (no saved conversation, or a participant that takes no skills). */
+  /** The project skills the "+" menu's Skills submenu lists, each marked pinned (ADR-0050 amendment 3, decision 9); undefined for a participant that takes no skills. A new chat lists them too (issue 4059). */
   readonly pinnableSkills: readonly SkillMentionItem[] | undefined;
   /** Removes the conversation's pin of a project skill; undefined without a saved conversation. Rejects with the server's refusal. */
   readonly unpinSkill: ((item: Pick<SkillMentionItem, 'skillId'>) => Promise<void>) | undefined;
@@ -325,10 +325,10 @@ export function useChatSkillMention({ chatInput, activeParticipant, fallbackAppV
   const filteredItems = useMemo(() => markItems(matchingItems, pinnedIds, untrustedIds), [matchingItems, pinnedIds, untrustedIds]);
   const pinnableSkills = useMemo(
     () =>
-      conversationId === undefined || !canUseProjectSkills
+      !canUseProjectSkills
         ? undefined
         : markItems(withProjectSkills(versionItems, invocableEntries(projectEntries, pinnedIds), pinnedIds).filter((item) => item.isProject), pinnedIds, untrustedIds),
-    [conversationId, canUseProjectSkills, versionItems, projectEntries, pinnedIds, untrustedIds],
+    [canUseProjectSkills, versionItems, projectEntries, pinnedIds, untrustedIds],
   );
 
   useEffect(() => {

@@ -185,8 +185,9 @@ export function VersionSelector(props: VersionSelectorProps): ReactNode {
           }
           aria-haspopup="menu"
           onClick={handleMenuClick}
+          sx={versionButtonSx}
         >
-          {isSmallView ? <VersionIcon style={versionIconStyle} /> : selectedVersion?.name}
+          {isSmallView ? <VersionIcon style={versionIconStyle} /> : <Box component="span" sx={versionNameSx}>{selectedVersion?.name}</Box>}
         </Button>
       </Tooltip>
       <Menu
@@ -214,6 +215,9 @@ export function VersionSelector(props: VersionSelectorProps): ReactNode {
   );
 }
 
+/** A long version name ends with an ellipsis; the button's accessible name and the menu give it whole. */
+const versionButtonSx: SxProps<Theme> = { '&&': { flexShrink: 1, minWidth: '2.5rem', maxWidth: '10rem' } };
+const versionNameSx: SxProps<Theme> = { overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' };
 const versionIconStyle = { width: '1rem', height: '1rem' };
 const refreshIconStyle = { width: '.75rem', height: '.75rem' };
 

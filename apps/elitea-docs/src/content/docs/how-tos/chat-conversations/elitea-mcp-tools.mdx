@@ -14,6 +14,10 @@ Agent & Pipeline Builder runs on the platform's agent worker. When it is on, the
 
 Agent & Pipeline Builder (formerly listed in chat as Elitea MCP Tools) connects an agent to Elitea's own MCP server from inside a conversation, so it can discover and call other agents and toolkit tools that have been explicitly exposed, without you pre-wiring every dependency.
 
+## Project context and skills
+
+This one module also holds the skills builder and the project context builder. There is no separate **Project Context builder** in **+** → **Modules**: turn on **Agent & Pipeline Builder**, then ask the chat to draft or change the project context.
+
 ## What becomes callable
 
 - **Other agents**, if they carry the `mcp` tag. Each one becomes a callable that takes a single task description and returns that agent's final response. Agents without the tag are never listed, published or not.
