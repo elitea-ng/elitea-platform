@@ -459,6 +459,7 @@ WITH answers AS MATERIALIZED (
     SELECT CASE
                WHEN bool_or(j.state = 'CANCELLED') THEN 'cancelled'
                WHEN bool_or(j.state IN ('FAILED', 'QUARANTINED')) THEN 'failed'
+               WHEN COALESCE(runs.meta @> '{"is_error": true, "error_code": "CANCELLED"}'::jsonb, FALSE) THEN 'cancelled'
                WHEN COALESCE(runs.meta -> 'is_error' = 'true'::jsonb, FALSE) THEN 'failed'
                WHEN COALESCE(%[2]s, FALSE) THEN 'waiting'
                ELSE 'completed'

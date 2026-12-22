@@ -57,19 +57,19 @@ func TestParseParkedRefusesMalformedPayloads(t *testing.T) {
 	}
 }
 
-func TestParkedWithoutKeepsTheOpenCards(t *testing.T) {
+func TestParkedWaitingOnReplacesTheCards(t *testing.T) {
 	first, second := strings.Repeat("a", 64), strings.Repeat("b", 64)
 	parked, err := ParseParked([]byte(`{"schema":"elitea.pipeline.fanout-parked.v1","decision_revision_seen":3,"pending":[` +
 		`{"interrupt_key":"` + first + `","interrupt_id":"hitl:1"},{"interrupt_key":"` + second + `","interrupt_id":"hitl:2"}]}`))
 	if err != nil {
 		t.Fatal(err)
 	}
-	left, err := parked.Without(map[string]struct{}{first: {}})
+	left, err := parked.WaitingOn(parked.Pending[1:])
 	if err != nil || left.DecisionRevisionSeen != 3 || len(left.Pending) != 1 || left.Pending[0].InterruptKey != second ||
 		strings.Contains(string(left.Canonical), first) {
 		t.Fatalf("left = %+v, %v", left, err)
 	}
-	if _, err := parked.Without(map[string]struct{}{first: {}, second: {}}); !errors.Is(err, ErrInvalidParked) {
+	if _, err := parked.WaitingOn(nil); !errors.Is(err, ErrInvalidParked) {
 		t.Fatalf("a park on no card = %v", err)
 	}
 }

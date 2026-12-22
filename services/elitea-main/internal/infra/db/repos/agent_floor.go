@@ -366,7 +366,7 @@ WHERE execution_id = $1 AND state = 'STARTED'`, executionID); err != nil {
 		if err != nil {
 			return err
 		}
-		view.Paused, view.IsError = facts.Paused, facts.IsError
+		view.Paused, view.IsError, view.Cancelled = facts.Paused, facts.IsError, facts.Cancelled
 		view.StepLimitReached = facts.StepLimitReached
 		view.OutputLimitReached = facts.OutputLimitReached && facts.OutputLimitSequence > 0
 		if err := tx.QueryRow(ctx, `

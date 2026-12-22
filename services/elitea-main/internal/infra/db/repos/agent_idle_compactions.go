@@ -744,7 +744,10 @@ WHERE execution_id = $1 AND NOT idle_compaction`, executionID); err != nil {
 // message never touches the row.
 //
 // The job is locked before the row, as a frame of the idle run does. The
-// conversation lock keeps a QUEUED check from being admitted in between.
+// conversation lock keeps a QUEUED check from being admitted in between. No
+// writer that holds this job waits for the conversation: the frames of an idle
+// run write its row only, and a delete or a Stop finds jobs by the task_id of
+// an answer, which an idle run never is.
 func cancelParticipantIdleCompactions(ctx context.Context, tx sqlExecutor, projectID int64, conversationUUID string, participantID int64) error {
 	if _, err := tx.Exec(ctx, `
 SELECT 1 FROM elitea_runtime.execution_jobs

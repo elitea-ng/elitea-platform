@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"slices"
 	"strings"
 
 	outputapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/output"
@@ -75,7 +76,8 @@ func decodeCurrentAgentFanoutParked(contentJSON, responseMetadata json.RawMessag
 // this response that is open (PENDING or DECIDED), or that a new turn closed
 // while the run was live: the worker does not know about that. The response
 // row keeps the canonical payload of the open cards for Web to reconcile
-// from. With no open card left, the run ends (endSupersededPark).
+// from. With no open card left on the response, the run ends
+// (endSupersededPark).
 func persistCurrentAgentFanoutParked(ctx context.Context, tx sqlExecutor, expected outputapp.ExpectedAgentExecution, messageGroupID int64, existingSkills string, terminal currentAgentTerminal) error {
 	parked := terminal.FanoutParked
 	projectID, err := parseProjectID(expected.ProjectionProjectID)
@@ -86,15 +88,15 @@ func persistCurrentAgentFanoutParked(ctx context.Context, tx sqlExecutor, expect
 	if err != nil {
 		return outputapp.ErrAgentExecutionResultMismatch
 	}
-	closed, err := supersededParkCards(ctx, tx, projectID, expected.ClientMessageID, parked.Parked)
+	open, err := openParkCards(ctx, tx, projectID, expected.ClientMessageID, parked.Parked)
 	if err != nil {
 		return err
 	}
-	if len(closed) == len(parked.Parked.Pending) {
-		return endSupersededPark(ctx, tx, projectID, messageGroupID, expected, terminal, skills)
+	if len(open) == 0 {
+		return endSupersededPark(ctx, tx, messageGroupID, expected, terminal, skills)
 	}
-	if len(closed) > 0 {
-		if parked.Parked, err = parked.Parked.Without(closed); err != nil {
+	if !slices.Equal(open, parked.Parked.Pending) {
+		if parked.Parked, err = parked.Parked.WaitingOn(open); err != nil {
 			return errInvalidParkedTerminal
 		}
 	}
@@ -139,11 +141,17 @@ WHERE id = $1`, messageGroupID, parked.ThreadID, string(parked.Parked.Canonical)
 // parked only on cards that a new turn had closed.
 const parkSupersededMessage = "This answer stopped. It waited for a decision, and a new message in the conversation closed the request."
 
-// supersededParkCards checks the pending cards of a park and returns those
-// that a person's new turn closed. A card that is unknown, that another state
-// or another writer closed (an acknowledgement has a claim and no actor), or
-// that has another id, refuses the frame.
-func supersededParkCards(ctx context.Context, tx sqlExecutor, projectID int64, responseID string, parked domain.Parked) (map[string]struct{}, error) {
+// openParkCards checks the pending cards of a park and returns the cards that
+// the response still waits on. A pending card can also be one that a new turn
+// closed. A card that is unknown, that another state or another writer closed
+// (an acknowledgement has a claim and no actor), or that has another id,
+// refuses the frame.
+//
+// When a new turn closed every card the frame names, the open cards are those
+// of the ledger: the response can have one that the frame does not name, or a
+// decision that the worker did not see. An empty result means that the
+// response has no open card.
+func openParkCards(ctx context.Context, tx sqlExecutor, projectID int64, responseID string, parked domain.Parked) ([]domain.ParkedCard, error) {
 	keys := make([]string, 0, len(parked.Pending))
 	ids := make([]string, 0, len(parked.Pending))
 	for _, card := range parked.Pending {
@@ -168,19 +176,51 @@ WHERE card.root_response_id = $1::uuid AND card.project_id = $2
 	if matched != len(keys) {
 		return nil, errInvalidParkedTerminal
 	}
-	closed := make(map[string]struct{}, len(superseded))
-	for _, key := range superseded {
-		closed[key] = struct{}{}
+	open := make([]domain.ParkedCard, 0, len(parked.Pending))
+	for _, card := range parked.Pending {
+		if !slices.Contains(superseded, card.InterruptKey) {
+			open = append(open, card)
+		}
 	}
-	return closed, nil
+	if len(open) > 0 {
+		return open, nil
+	}
+	// The row that a raise and a decision lock, so the list stays true.
+	var revision int64
+	if err := tx.QueryRow(ctx, `
+SELECT decision_revision FROM elitea_runtime.execution_interrupt_responses
+WHERE root_response_id = $1::uuid AND project_id = $2 FOR UPDATE`, responseID, projectID).Scan(&revision); err != nil {
+		return nil, fmt.Errorf("lock the parked response: %w", err)
+	}
+	if parked.DecisionRevisionSeen > revision {
+		return nil, errInvalidParkedTerminal
+	}
+	rows, err := tx.Query(ctx, `
+SELECT interrupt_key, interrupt_id FROM elitea_runtime.execution_interrupts
+WHERE root_response_id = $1::uuid AND project_id = $2 AND state IN ('PENDING', 'DECIDED')
+ORDER BY interrupt_key`, responseID, projectID)
+	if err != nil {
+		return nil, fmt.Errorf("read the open interrupt cards: %w", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var card domain.ParkedCard
+		if err := rows.Scan(&card.InterruptKey, &card.InterruptID); err != nil {
+			return nil, fmt.Errorf("read the open interrupt cards: %w", err)
+		}
+		open = append(open, card)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("read the open interrupt cards: %w", err)
+	}
+	return open, nil
 }
 
 // endSupersededPark ends a run that parked only on cards a new turn closed.
 // Nothing can continue it, so it records no park and queues no wake. The
-// answer says why it stopped: it is an error for the readers that ask whether
-// the run finished its work, so an unattended chain does not count it as done
-// or continue it next to the new question.
-func endSupersededPark(ctx context.Context, tx sqlExecutor, projectID, messageGroupID int64, expected outputapp.ExpectedAgentExecution, terminal currentAgentTerminal, skills []byte) error {
+// answer says why it stopped. The readers of a finished run read it as
+// cancelled (responseFacts.Cancelled): it did not fail and is not done.
+func endSupersededPark(ctx context.Context, tx sqlExecutor, messageGroupID int64, expected outputapp.ExpectedAgentExecution, terminal currentAgentTerminal, skills []byte) error {
 	tag, err := tx.Exec(ctx, `
 UPDATE chat_message_group
 SET is_streaming = FALSE,
@@ -202,15 +242,6 @@ WHERE id = $1`, messageGroupID, terminal.FanoutParked.ThreadID, parkSupersededMe
 	}
 	if tag.RowsAffected() != 1 {
 		return errors.New("end the superseded fan-out park: response row is unavailable")
-	}
-	var current int64
-	if err := tx.QueryRow(ctx, `
-SELECT decision_revision FROM elitea_runtime.execution_interrupt_responses
-WHERE root_response_id = $1::uuid AND project_id = $2 FOR UPDATE`, expected.ClientMessageID, projectID).Scan(&current); err != nil {
-		return fmt.Errorf("end the superseded fan-out park: %w", err)
-	}
-	if terminal.FanoutParked.Parked.DecisionRevisionSeen > current {
-		return errInvalidParkedTerminal
 	}
 	// The wake this run answered is over (settleParkedResponse).
 	if _, err := tx.Exec(ctx, `UPDATE elitea_runtime.execution_interrupt_wakes

@@ -409,8 +409,8 @@ any other writer is refused (`graph.fanout.wake_without_park`).
   frame is refused as a result mismatch (never stored as a silent park). Main stores the canonical payload on the
   response and settles the park in the same transaction.
   A new turn can close a card while the run is live, and the Worker does not know this. Main accepts a `pending` entry
-  whose card a person's new turn moved to `SUPERSEDED`, and leaves it out of the stored payload. If no open card is
-  left, Main records no park and queues no wake: the response ends with `is_error` and `error_code` `CANCELLED`, and
+  whose card a new turn moved to `SUPERSEDED`, and leaves it out of the stored payload. If that leaves no entry, the
+  payload names the response's other open cards. If the response has none, Main records no park and queues no wake: the response ends with `is_error` and `error_code` `CANCELLED`, and
   the execution settles as usual. A card that an acknowledgement or a cancel closed still refuses the frame.
 - **Wake job (Main wiring).** The wake job is an ordinary agent execution of the parked execution's capability, actor,
   tenant and projects, bound to the same `client_stream_id`, `client_message_id` and `client_execution_generation`, with

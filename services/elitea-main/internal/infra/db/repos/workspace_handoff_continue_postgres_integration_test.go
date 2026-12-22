@@ -274,6 +274,14 @@ UPDATE elitea_runtime.execution_jobs SET state = 'SUCCEEDED', settled_at = $2 WH
 	if run, err := repo.LastCloudRun(ctx, got); err != nil || run == nil || run.Outcome != workspacehandoff.CloudRunFailed {
 		t.Fatalf("last cloud run of an error answer = %+v, %v", run, err)
 	}
+	// A new message stopped the run: cancelled, not failed.
+	if _, err := pool.Exec(ctx, `UPDATE p_1.chat_message_group SET meta = meta || '{"error_code": "CANCELLED"}' WHERE uuid = $1::uuid`,
+		response); err != nil {
+		t.Fatal(err)
+	}
+	if run, err := repo.LastCloudRun(ctx, got); err != nil || run == nil || run.Outcome != workspacehandoff.CloudRunCancelled {
+		t.Fatalf("last cloud run of a superseded answer = %+v, %v", run, err)
+	}
 	// Another epoch has no run yet.
 	other := got
 	other.Epoch++

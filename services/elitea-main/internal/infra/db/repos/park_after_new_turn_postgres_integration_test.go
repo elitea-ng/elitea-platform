@@ -2,9 +2,15 @@ package repos
 
 import (
 	"errors"
+	"strings"
 	"testing"
+	"time"
 
+	"github.com/jackc/pgx/v5"
+
+	executionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/execution"
 	outputapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/output"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/unattended"
 	domain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/executioninterrupt"
 )
 
@@ -86,7 +92,7 @@ func TestARunThatParksOnACardANewTurnClosedEndsWithAReason(t *testing.T) {
 	f.turnRunning(ids)
 	// The readers of a finished run see that it stopped: not done, not waiting.
 	facts, err := readResponseFacts(t.Context(), f.pool, 1, f.response, f.execution)
-	if err != nil || !facts.IsError || facts.Paused {
+	if err != nil || !facts.Cancelled || facts.Paused {
 		t.Fatalf("facts = %+v, %v", facts, err)
 	}
 	if created := f.sweep(); created != 0 {
@@ -116,6 +122,98 @@ WHERE root_response_id = $1::uuid AND parked_execution_id = $2`, f.response, f.e
 	}
 	f.settle(frame.Frame.Settlement, "SUCCEEDED")
 	f.turnRunning(ids)
+}
+
+// The frame names only the closed card, but the answer has another open card.
+// The run is not over for that card: it stays parked, and a decision that came
+// before the frame continues it.
+func TestARunWithAnOpenCardTheFrameDoesNotNameStaysParked(t *testing.T) {
+	for _, decided := range []bool{false, true} {
+		t.Run(map[bool]string{false: "pending", true: "decided"}[decided], func(t *testing.T) {
+			f := newTurnFixture(t)
+			f.answeredLater()
+			ids := f.askNext()
+			open := f.raise(f.response, mapCard)
+			state, wakes, parks := "PENDING", int64(0), int64(1)
+			if decided {
+				if _, err := f.decide(interruptOwner, f.response, open, "unnamed", "answer", "yes"); err != nil {
+					t.Fatal(err)
+				}
+				state, wakes, parks = "DECIDED", 1, 0
+			}
+			if _, err := f.projectSuccess(f.parkedFrame(f.key)); err != nil {
+				t.Fatal(err)
+			}
+			assertPostgresCount(t, t.Context(), f.pool, 1, `SELECT count(*) FROM p_1.chat_message_group
+WHERE uuid = $1::uuid AND NOT is_streaming AND meta -> 'is_error' = 'false'::jsonb
+  AND jsonb_array_length(meta -> 'fanout_parked_v1' -> 'pending') = 1
+  AND meta -> 'fanout_parked_v1' -> 'pending' -> 0 ->> 'interrupt_key' = $2`, f.response, open)
+			if got := f.cardState(f.response, open); got != state {
+				t.Fatalf("open card = %s", got)
+			}
+			assertPostgresCount(t, t.Context(), f.pool, wakes, `SELECT count(*) FROM elitea_runtime.execution_interrupt_wakes
+WHERE root_response_id = $1::uuid AND state = 'QUEUED'`, f.response)
+			assertPostgresCount(t, t.Context(), f.pool, parks, `SELECT count(*) FROM elitea_runtime.execution_interrupt_responses
+WHERE root_response_id = $1::uuid AND parked_execution_id IS NOT NULL`, f.response)
+			f.turnRunning(ids)
+		})
+	}
+}
+
+// A new message stopped the run. Its unattended chain ends as cancelled, as
+// for a Stop: it did not fail, and nothing continues it.
+func TestAChainThatANewTurnStoppedEndsAsCancelled(t *testing.T) {
+	f := newTurnFixture(t)
+	f.answeredLater()
+	f.askNext()
+	frame := f.parkedFrame(f.key)
+	if err := pgx.BeginFunc(t.Context(), f.pool, func(tx pgx.Tx) error {
+		return startRunChain(t.Context(), tx, unattended.ChainStart{
+			RootExecutionID: f.execution, ProjectID: 1, OwnerUserID: interruptOwner, ConversationUUID: f.conversation,
+			Origin: unattended.OriginCloud, TriggerOrigin: "manual", ResponseMessageID: f.response,
+			Grant:  unattended.Grant{GrantID: f.uuid(), GoalCheck: true, Start: &unattended.CloudStart{ParticipantID: f.application}},
+			Limits: unattended.Limits{MaxContinuations: 5, Deadline: time.Hour},
+		})
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.projectSuccess(frame); err != nil {
+		t.Fatal(err)
+	}
+	f.settle(frame.Frame.Settlement, "SUCCEEDED")
+	hook, starts, goals := newParkHook(f.pool)
+	if err := hook.Settle(t.Context(), f.execution, executionapp.SettlementSucceeded); err != nil {
+		t.Fatal(err)
+	}
+	if _, state, _ := chainState(t, f.pool, f.execution); state != unattended.EndCancelled || starts.starts != 0 || goals.checks != 0 {
+		t.Fatalf("chain = %q, starts %d, checks %d", state, starts.starts, goals.checks)
+	}
+}
+
+// A schedule run that a new message stopped writes no notification, as a
+// cancelled run.
+func TestAScheduleRunThatANewTurnStoppedIsNotAnnounced(t *testing.T) {
+	pool := newMigratedPostgresIntegrationPool(t)
+	repo, err := NewRunFinishedRepository(pool)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for execution, want := range map[string]struct {
+		response, code string
+		rows           int
+	}{
+		strings.Repeat("c5", 16): {"9b0c1d2e-3f4a-4b5c-8d6e-7f8a9b0c1d35", "CANCELLED", 0},
+		strings.Repeat("c6", 16): {"9b0c1d2e-3f4a-4b5c-8d6e-7f8a9b0c1d36", "INTERNAL", 1},
+	} {
+		seedSettledAgentRun(t, pool, execution, "schedule", "6f7a8b9c-0d1e-4f2a-8b3c-4d5e6f7a8b9d", want.response)
+		writeResponse(t, pool, want.response, execution, `{"is_error": true, "error_code": "`+want.code+`"}`, false)
+		if err := repo.RecordSettledRun(t.Context(), execution, executionapp.SettlementSucceeded); err != nil {
+			t.Fatal(err)
+		}
+		if rows := runFinishedRows(t, pool, execution); len(rows) != want.rows {
+			t.Fatalf("%s: rows = %+v", want.code, rows)
+		}
+	}
 }
 
 // The run is one that a decision woke. Its wake ends with it, and nothing
