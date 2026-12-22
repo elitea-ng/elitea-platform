@@ -7703,14 +7703,18 @@ deepwiki:
   # elitea.scaling.subappSource):
   #   keda-prometheus  sum(elitea_subapp_invocations_in_flight{app="elitea-deepwiki"})
   #                    from the host's admin /metrics, threshold
-  #                    MAX_PARALLEL_WORKERS. Needs KEDA, scaling.prometheus.
+  #                    MAX_PARALLEL_WORKERS, with a floor: while any
+  #                    invocation runs, at least the replicas that admit work
+  #                    x MAX_PARALLEL_WORKERS, so a busy replica is never
+  #                    scaled in (#3906). Needs KEDA, scaling.prometheus.
   #                    serverAddress and a scrape (metrics below).
   #   keda-postgresql  count(*) FROM invocations WHERE finished_at IS NULL in
   #                    the host's own database (the rows every replica
   #                    shares), threshold MAX_PARALLEL_WORKERS; the KEDA
   #                    operator reads the DSN from the same Secret the host
   #                    does, through a TriggerAuthentication.
-  #   cpu              a CPU HPA (metrics-server).
+  #   cpu              a CPU HPA (metrics-server). It scales out only
+  #                    (autoscaling.cpuScaleIn: false): CPU cannot see a run.
   #   auto             the first of those that is available.
   # The floor stays at 1: KEDA does not scale these to zero, because the
   # facade's descriptor and health calls need a replica to answer.
@@ -7730,7 +7734,9 @@ deepwiki:
     cpuScaleIn: false
     prometheus:
       # Empty: sum(elitea_subapp_invocations_in_flight{app="elitea-deepwiki",
-      # <scaling.prometheus.namespaceLabel>="<release namespace>"}).
+      # <scaling.prometheus.namespaceLabel>="<release namespace>"}), with the
+      # floor that holds a busy fleet (#3906). A query set here replaces all
+      # of it, floor included: a fleet scaled by it can delete a busy replica.
       query: ""
 
   # Rendered only while the floor (autoscaling.minReplicas, else
@@ -8097,11 +8103,15 @@ inventory:
   # (templates/_scaling.tpl, elitea.scaling.subappSource):
   #   keda-prometheus  sum(elitea_subapp_invocations_in_flight{app="elitea-inventory"})
   #                    from the host's admin /metrics, threshold
-  #                    MAX_PARALLEL_WORKERS. Needs KEDA, scaling.prometheus.
-  #                    serverAddress and a scrape (metrics below).
+  #                    MAX_PARALLEL_WORKERS, with a floor: while any
+  #                    invocation runs, at least the replicas that admit work
+  #                    x MAX_PARALLEL_WORKERS (#3906). Needs KEDA,
+  #                    scaling.prometheus.serverAddress and a scrape (metrics
+  #                    below).
   #   keda-postgresql  the unfinished rows of inventory_graph.invocations,
   #                    same threshold. Needs KEDA and the database secret.
-  #   cpu              a CPU HPA (metrics-server).
+  #   cpu              a CPU HPA (metrics-server). It scales out only
+  #                    (autoscaling.cpuScaleIn: false): CPU cannot see a run.
   #   auto             the first of those that is available.
   # Each KEDA source also carries a CPU trigger. The floor stays at 1: KEDA
   # does not scale these to zero, because the facade's descriptor and health
@@ -8122,7 +8132,9 @@ inventory:
     cpuScaleIn: false
     prometheus:
       # Empty: sum(elitea_subapp_invocations_in_flight{app="elitea-inventory",
-      # namespace="<release namespace>"}).
+      # namespace="<release namespace>"}), with the floor that holds a busy
+      # fleet (#3906). A query set here replaces all of it, floor included: a
+      # fleet scaled by it can delete a busy replica.
       query: ""
 
   # Rendered only while the floor (autoscaling.minReplicas, else

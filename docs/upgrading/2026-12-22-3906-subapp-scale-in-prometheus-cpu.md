@@ -2,7 +2,7 @@
 
 **What changed.** Follow-up to #3904, which fixed the `keda-postgresql` source only.
 
-- **`autoscaling.source: keda-prometheus`** (which `auto` picks first when Prometheus is configured): each replica now publishes `elitea_subapp_replica_admitting` (1 while it admits work, 0 once it drains) on its admin `/metrics`. While any invocation of the application runs, the trigger's query reports at least the replicas that admit work times `MAX_PARALLEL_WORKERS`, so the autoscaler never asks for fewer replicas than are running. Idle, it reports the plain demand and the fleet scales in after `autoscaling.cooldownSeconds`. Scale-out is unchanged.
+- **`autoscaling.source: keda-prometheus`** (which `auto` picks first when Prometheus is configured): each replica now publishes `elitea_subapp_replica_admitting` (1 while it admits work, 0 once it drains) on its admin `/metrics`. While any invocation of the application runs, the trigger's query reports at least the replicas that admit work (those that publish `elitea_subapp_invocation_slots`, less those whose admitting gauge is 0, so an older host image is still counted) times `MAX_PARALLEL_WORKERS`, so the autoscaler never asks for fewer replicas than are running. Idle, it reports the plain demand and the fleet scales in after `autoscaling.cooldownSeconds`. Scale-out is unchanged.
 - **`autoscaling.source: cpu`** (also what `auto` picks with neither KEDA nor Prometheus): CPU cannot tell a busy replica from an idle one, so the HPA of DeepWiki and Inventory now only scales out (`behavior.scaleDown.selectPolicy: Disabled`).
 
 **Who is affected.**

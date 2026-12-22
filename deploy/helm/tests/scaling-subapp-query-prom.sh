@@ -19,7 +19,8 @@
 #   draining    a replica that no longer admits work is not held: 2 admit,
 #               1 invocation runs: 4
 #   gone        a replica whose series ended is not held
-#   unscraped   no admitting series at all, 1 invocation: 1, the plain demand
+#   older image no admitting series at all (an older host image): the
+#               replicas are counted from the slots series, so still held
 #   other app   the other app's replicas are not counted
 #
 # The first case returns 1 with the query from before #3906: the regression
@@ -76,10 +77,11 @@ OTHER = "elitea-inventory" if app == "deepwiki" else "elitea-deepwiki"
 
 def s(metric, pod, values, app_name=NAME, **labels):
     extra = "".join(f',{k}="{v}"' for k, v in labels.items())
-    return {"series": f'{metric}{{app="{app_name}",namespace="elitea",pod="{pod}"{extra}}}', "values": values}
+    return {"series": f'{metric}{{app="{app_name}",namespace="elitea",pod="{pod}",instance="{pod}"{extra}}}', "values": values}
 
 def inflight(pod, values, app_name=NAME): return s("elitea_subapp_invocations_in_flight", pod, values, app_name)
 def admitting(pod, values, app_name=NAME): return s("elitea_subapp_replica_admitting", pod, values, app_name)
+def slots(pod, values="2x20", app_name=NAME): return s("elitea_subapp_invocation_slots", pod, values, app_name)
 def refused(pod, values): return s("elitea_subapp_slot_refusals_total", pod, values, reason="fleet_full")
 
 def case(name, series, want):
@@ -94,30 +96,45 @@ def case(name, series, want):
 cases = [
     case("busy fleet is held at its replicas",
          [inflight("a", "1x20"), inflight("b", "0x20"), inflight("c", "0x20"),
+          slots("a"), slots("b"), slots("c"),
           admitting("a", "1x20"), admitting("b", "1x20"), admitting("c", "1x20")], 6),
     case("idle fleet scales in",
          [inflight("a", "0x20"), inflight("b", "0x20"), inflight("c", "0x20"),
+          slots("a"), slots("b"), slots("c"),
           admitting("a", "1x20"), admitting("b", "1x20"), admitting("c", "1x20")], 0),
     case("demand above the floor scales out",
          [inflight("a", "3x20"), inflight("b", "3x20"), inflight("c", "2x20"),
           refused("a", "0x8 4x20"), refused("b", "0x28"),
+          slots("a"), slots("b"), slots("c"),
           admitting("a", "1x20"), admitting("b", "1x20"), admitting("c", "1x20")], 12),
     case("nothing running and nothing refused",
          [inflight("a", "0x20"), inflight("b", "0x20"),
           refused("a", "0x28"), refused("b", "0x28"),
+          slots("a"), slots("b"),
           admitting("a", "1x20"), admitting("b", "1x20")], 0),
     case("a draining replica is not held",
          [inflight("a", "1x20"), inflight("b", "0x20"), inflight("c", "0x20"),
+          slots("a"), slots("b"), slots("c"),
           admitting("a", "1x20"), admitting("b", "1x20"), admitting("c", "0x20")], 4),
     case("a replica whose series ended is not held",
          [inflight("a", "1x20"), inflight("b", "1x20"), inflight("c", "0x4 stale"),
+          slots("a"), slots("b"), slots("c", "2x4 stale"),
           admitting("a", "1x20"), admitting("b", "1x20"), admitting("c", "1x4 stale")], 4),
-    case("without an admitting series the plain demand decides",
-         [inflight("a", "1x20")], 1),
+    case("a fleet of an older host image, with no admitting series, is still held",
+         [inflight("a", "1x20"), inflight("b", "0x20"), inflight("c", "0x20"),
+          slots("a"), slots("b"), slots("c")], 6),
+    case("a half-updated fleet holds the old replicas and the new ones",
+         [inflight("a", "1x20"), inflight("b", "0x20"), inflight("c", "0x20"),
+          slots("a"), slots("b"), slots("c"), admitting("c", "1x20")], 6),
+    case("a pod with two series is counted once",
+         [inflight("a", "1x20"), inflight("b", "0x20"),
+          slots("a"), slots("b"), admitting("a", "1x20"), admitting("b", "1x20"),
+          {"series": f'elitea_subapp_invocation_slots{{app="{NAME}",namespace="elitea",pod="a",instance="a",job="two"}}', "values": "2x20"},
+          {"series": f'elitea_subapp_invocation_slots{{app="{NAME}",namespace="elitea",pod="a",instance="a",job="three"}}', "values": "2x20"}], 4),
     case("the other app's replicas are not counted",
-         [inflight("a", "1x20"), admitting("a", "1x20"),
-          inflight("z", "1x20", OTHER), admitting("z", "1x20", OTHER), admitting("y", "1x20", OTHER),
-          admitting("x", "1x20", OTHER)], 2),
+         [inflight("a", "1x20"), slots("a"), admitting("a", "1x20"),
+          inflight("z", "1x20", OTHER), slots("z", "2x20", OTHER), slots("y", "2x20", OTHER),
+          slots("x", "2x20", OTHER)], 2),
 ]
 yaml.safe_dump({"rule_files": [], "evaluation_interval": "30s", "tests": cases}, open(out, "w"), width=10000)
 PY
