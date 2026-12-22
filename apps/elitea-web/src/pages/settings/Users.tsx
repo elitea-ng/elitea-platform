@@ -8,7 +8,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import { usePermissionList } from '@/shared/api/generated/auth/auth';
 import { useUserList, useRoleList } from '@/shared/api/generated/admin/admin';
-import type { UserRecord } from '@/shared/api/generated/model';
+import type { UserListParams, UserRecord } from '@/shared/api/generated/model';
 import { unwrapList, unwrapListPage } from '@/shared/api/unwrap';
 import { t } from '@/shared/i18n';
 import { PERMISSIONS } from '@/shared/lib/permissions';
@@ -85,9 +85,17 @@ function useUsersPageData(projectId: string, canView: boolean): UseUsersPageData
   const [accumulatedUsers, setAccumulatedUsers] = useState<UserRecord[]>([]);
   const [serverTotal, setServerTotal] = useState(0);
 
+  // The server searches the whole member list. `search` is not yet declared in
+  // the contract's userList parameters, so it rides in a wider type; the
+  // generated URL builder sends every key. Then this is UserListParams alone.
+  const listParams: UserListParams & { search?: string } = {
+    limit: pageSize,
+    offset: loadedPage * pageSize,
+    ...(debouncedSearch.trim() ? { search: debouncedSearch.trim() } : {}),
+  };
   const userListQuery = useUserList(
     projectId,
-    { limit: pageSize, offset: loadedPage * pageSize },
+    listParams,
     { query: { enabled: !!projectId && canView } },
   ) as { isFetching: boolean; isError: boolean; refetch?: () => void; data?: unknown };
 
@@ -96,6 +104,13 @@ function useUsersPageData(projectId: string, canView: boolean): UseUsersPageData
     { limit: 1000, offset: 0 },
     { query: { enabled: !!projectId && canView } },
   ) as { isFetching: boolean; isError: boolean; refetch?: () => void; data?: unknown };
+
+  // A new term empties the rows until its answer arrives, so a row that does
+  // not match is never left to act on. Before the data effect: a cached answer wins.
+  const searchTerm = debouncedSearch.trim();
+  useEffect(() => {
+    setAccumulatedUsers([]);
+  }, [searchTerm]);
 
   useEffect(() => {
     const resp = userListQuery.data;
@@ -140,16 +155,8 @@ function useUsersPageData(projectId: string, canView: boolean): UseUsersPageData
     [rawRoles],
   );
 
-  const filteredUsers = useMemo(() => {
-    if (!debouncedSearch) return rawUsers;
-    const query = debouncedSearch.toLowerCase();
-    return rawUsers.filter(
-      (user) =>
-        user.name.toLowerCase().includes(query) ||
-        user.email.toLowerCase().includes(query) ||
-        user.roles.some((r) => r.toLowerCase().includes(query)),
-    );
-  }, [debouncedSearch, rawUsers]);
+  // The server already filtered: no second client filter to disagree with its total.
+  const filteredUsers = rawUsers;
 
   const sortedUsers = useMemo(() => {
     const sorted = [...filteredUsers];
@@ -217,7 +224,7 @@ export function Users({ projectId }: UsersProps) {
   // ── extracted data ───────────────────────────────────────────────────
   const pageData = useUsersPageData(projectId, canView);
   const {
-    rawUsers, rolesOptions, filteredUsers, pagedUsers, debouncedSearch,
+    rawUsers, rolesOptions, filteredUsers, pagedUsers,
     page, setPage, setLoadedPage, pageSize, setPageSize, serverTotal,
     selectedUsers, setSelectedUsers, sortField, setSortField,
     sortDirection, setSortDirection, searchText, setSearchText,
@@ -354,9 +361,8 @@ export function Users({ projectId }: UsersProps) {
     <UsersPageContent
       data={{
         users: pagedUsers,
-        // Old-app parity (`Users.jsx`: `total={!search ? total : filteredUsers.length}`):
-        // show the real server total while unfiltered, the loaded+matched count while searching.
-        total: debouncedSearch ? filteredUsers.length : serverTotal,
+        // The server filters and counts, so its total is right with and without a search.
+        total: serverTotal,
         filteredUsers,
         selectedUsers,
       }}
