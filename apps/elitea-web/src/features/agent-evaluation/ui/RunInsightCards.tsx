@@ -14,6 +14,7 @@ import type { SxProps, Theme } from '@mui/material/styles';
 import type { AnalyticsEvaluationRun, AnalyticsUsageFigures } from '@/shared/api/generated/model';
 import { t } from '@/shared/i18n';
 
+import { gapText, type AnalyticsGap } from '../lib/analyticsGap';
 import { formatAnswerTime, formatBilled, formatCost, formatCostShort, formatCount, formatMs } from '../lib/insightsFormat';
 import type { Efficiency } from '../lib/runInsights';
 import { costOf, type CostFigure } from '../lib/settledCost';
@@ -80,22 +81,7 @@ export interface ConsumptionCardProps {
   /** `undefined` while loading; a state, not an error, for the gaps below. */
   readonly analytics: AnalyticsEvaluationRun | undefined;
   /** Why there is nothing to show: no permission, or not on this deployment. */
-  readonly gap: 'forbidden' | 'unavailable' | undefined;
-}
-
-function gapText(analytics: AnalyticsEvaluationRun | undefined, gap: ConsumptionCardProps['gap']): string | undefined {
-  if (gap === 'forbidden') {
-    return t('features.agentEvaluation.insights.forbidden', 'Consumption figures need the analytics permission.');
-  }
-  if (gap === 'unavailable') {
-    return t('features.agentEvaluation.insights.unavailable', 'This deployment does not record consumption.');
-  }
-  if (analytics?.available === false) {
-    return analytics.unavailable_reason === 'log_pruned'
-      ? t('features.agentEvaluation.insights.pruned', 'The gateway no longer holds this run’s calls.')
-      : t('features.agentEvaluation.insights.beforeAttribution', 'This run started before consumption was recorded.');
-  }
-  return undefined;
+  readonly gap: AnalyticsGap | undefined;
 }
 
 export function ConsumptionCard({ analytics, gap }: ConsumptionCardProps): ReactNode {

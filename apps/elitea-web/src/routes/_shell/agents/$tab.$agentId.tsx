@@ -12,7 +12,7 @@ import { RouteError, RoutePending } from '../../-ui/RouteStatus';
 import { pickParams } from '../../-search/params';
 
 export const Route = createFileRoute('/_shell/agents/$tab/$agentId')({
-  validateSearch: pickParams('history_run_id', 'review_delegation'),
+  validateSearch: pickParams('history_run_id', 'review_delegation', 'evaluation_view'),
   pendingComponent: RoutePending,
   errorComponent: RouteError,
   component: EditApplicationRoute,
