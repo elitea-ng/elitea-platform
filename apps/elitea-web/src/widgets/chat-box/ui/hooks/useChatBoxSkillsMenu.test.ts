@@ -1,10 +1,23 @@
-import { act, renderHook, waitFor } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { createElement, type ReactNode } from 'react';
 
-import { EliteaApiError } from '@/shared/api/generated/mutator';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { act, renderHook as renderBare, waitFor } from '@testing-library/react';
+import { http, HttpResponse } from 'msw';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { useChatBoxSkillsMenu } from './useChatBoxSkillsMenu';
-import type { ChatBoxPinnableSkills } from './useChatBoxSkillsMenu';
+import { configureGeneratedClient, EliteaApiError, resetGeneratedClient } from '@/shared/api/generated/mutator';
+
+import { server } from '@/test/setup';
+
+import { useChatBoxSkillsMenu as useMenu } from './useChatBoxSkillsMenu';
+import type { ChatBoxPinnableSkills, NewChatConversation } from './useChatBoxSkillsMenu';
+
+const useChatBoxSkillsMenu = (skill: ChatBoxPinnableSkills, onError: (message: string) => void, newChat?: NewChatConversation) => useMenu(skill, onError, { projectId: '5', newChat });
+
+function renderHook<T>(hook: () => T) {
+  const client = new QueryClient({ defaultOptions: { mutations: { retry: false } } });
+  return renderBare(hook, { wrapper: ({ children }: { readonly children: ReactNode }) => createElement(QueryClientProvider, { client }, children) });
+}
 
 function skillState(overrides: Partial<ChatBoxPinnableSkills> = {}): ChatBoxPinnableSkills {
   return {
@@ -18,9 +31,12 @@ function skillState(overrides: Partial<ChatBoxPinnableSkills> = {}): ChatBoxPinn
   };
 }
 
+beforeEach(() => { configureGeneratedClient({ baseUrl: '/api/v2' }); });
+afterEach(() => { resetGeneratedClient(); });
+
 /** ADR-0050 amendment 3, decision 9: a pick in + -> Skills pins the skill to the conversation. */
 describe('useChatBoxSkillsMenu', () => {
-  it('offers nothing when nothing can be pinned (no saved conversation)', () => {
+  it('offers nothing to a participant that takes no skills', () => {
     const { result } = renderHook(() => useChatBoxSkillsMenu(skillState({ pinnableSkills: undefined }), vi.fn()));
     expect(result.current).toBeUndefined();
   });
@@ -63,5 +79,26 @@ describe('useChatBoxSkillsMenu', () => {
     act(() => result.current?.onToggle({ id: '7', name: 'DeployCheck', pinned: false }));
 
     await waitFor(() => expect(onError).toHaveBeenCalledWith('A conversation holds at most five skills. Remove one to add another.'));
+  });
+
+  it('offers nothing while a conversation loads: there is nothing to pin to yet', () => {
+    const { result } = renderHook(() => useChatBoxSkillsMenu(skillState({ pinSkill: undefined, unpinSkill: undefined }), vi.fn()));
+    expect(result.current).toBeUndefined();
+  });
+
+  it('creates the conversation of a new chat, pins the skill to it, then opens it (issue 4059)', async () => {
+    const order: string[] = [];
+    server.use(http.post('*/conversation_skills/prompt_lib/5/new-uuid', async ({ request }) => {
+      order.push(JSON.stringify(await request.json()));
+      return HttpResponse.json({ id: 1, skill_id: 7 }, { status: 201 });
+    }));
+    const newChat = { create: vi.fn(() => Promise.resolve({ id: 9, uuid: 'new-uuid' })), onCreated: vi.fn(() => { order.push('opened'); }) };
+    const { result } = renderHook(() => useChatBoxSkillsMenu(skillState({ pinSkill: undefined, unpinSkill: undefined }), vi.fn(), newChat));
+    expect(result.current?.items).toHaveLength(2);
+
+    act(() => result.current?.onToggle({ id: '7', name: 'DeployCheck', pinned: false }));
+
+    await waitFor(() => expect(newChat.onCreated).toHaveBeenCalledWith({ id: 9, uuid: 'new-uuid' }));
+    expect(order).toEqual(['{"skill_id":7}', 'opened']);
   });
 });

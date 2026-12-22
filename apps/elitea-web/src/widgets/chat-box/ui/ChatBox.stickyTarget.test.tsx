@@ -141,6 +141,8 @@ it('sends to, attributes the answer to, and gates attachments on the agent the h
 
   // "To:" names B.
   expect(await screen.findByTestId('chat-floor-target')).toHaveTextContent('Agent B');
+  // So does the empty message field (issue 4063).
+  expect(screen.getByTestId('chat-message-input')).toHaveAttribute('placeholder', 'Reply to Agent B…');
 
   // The attachments gate read B's version (attachments on), never A's. The
   // version read, then the gate's re-render, run behind the whole ChatBox

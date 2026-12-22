@@ -12,6 +12,7 @@ import { currentNodeRecoveryBinding } from '@/features/chat-messages';
 import { t } from '@/shared/i18n';
 import type { ChatMessage, useDeleteMessageAlert } from '@/features/chat-messages';
 
+import { useCopyNotice, type CopyNotice } from './useCopyNotice';
 import { useStableRef } from './useStableRef';
 import type { useChatBoxData } from './useChatBoxData';
 import type { useChatBoxHandlers } from './useChatBoxHandlers';
@@ -43,6 +44,7 @@ export interface UseChatBoxActionsResult {
   readonly handleSendStarter: (starter: string) => void;
   readonly handleRegenerate: (messageId: string) => void;
   readonly handleCopy: (message: ChatMessage) => void;
+  readonly copyNotice: CopyNotice;
   readonly handleDeleteAnswer: (messageId: string) => void;
   readonly handleSubmitEditedMessage: (messageId: string, updatedItems: readonly { uuid?: string | undefined; content: string; item_type: string }[]) => void;
   readonly handleHitlResume: (payload: { action: 'approve' | 'reject' | 'edit' | 'block_with_comment' | 'answer' | 'continue' | 'authorize' | 'skip'; value?: string | undefined; toolCallId?: string | undefined }) => void;
@@ -152,10 +154,7 @@ export function useChatBoxActions({
     [handlers, readAloudStop],
   );
 
-  const handleCopy = useCallback(
-    (message: ChatMessage) => { void handlers.copyToClipboard(message); },
-    [handlers],
-  );
+  const { handleCopy, copyNotice } = useCopyNotice(handlers.copyToClipboard);
 
   const handleDeleteAnswer = useCallback(
     (messageId: string) => {
@@ -248,6 +247,7 @@ export function useChatBoxActions({
     handleSendStarter,
     handleRegenerate,
     handleCopy,
+    copyNotice,
     handleDeleteAnswer,
     handleSubmitEditedMessage,
     handleHitlResume,

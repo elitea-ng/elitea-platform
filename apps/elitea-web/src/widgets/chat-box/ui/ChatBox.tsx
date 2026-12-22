@@ -23,7 +23,6 @@ import { getAllTokens } from '@/features/mcps';
 import { conversationApi } from '@/entities/conversation';
 import { WELCOME_MESSAGE_ID } from '@/shared/lib/enums';
 import { CONVERSATION_COLUMN } from '@/shared/ui/conversation-column';
-import { ErrorToast } from '@/shared/ui/ErrorToast';
 
 import {
   buildCanvasProps,
@@ -50,6 +49,7 @@ import { useChatBoxVoiceFeedback } from './ChatBoxVoiceFeedback';
 import { ChatBoxWithdrawnNotice } from './ChatBoxWithdrawnNotice';
 import { ChatBoxShareHistoryDialog } from './ChatBoxShareHistoryDialog';
 import { ChatBoxDeleteModal } from './ChatBoxDeleteModal';
+import { ChatBoxNotices } from './ChatBoxNotices';
 import { ChatEmptyGreeting } from './ChatEmptyGreeting';
 import { buildChatBoxSteering, chatColumnSx, chatShellSx } from './ChatBox.layout';
 import { useChatBoxUnattended } from './hooks/useChatBoxUnattended';
@@ -94,7 +94,7 @@ const ChatBoxInner = memo(function ChatBox({
   onDelete,
   extensions,
 }: ChatBoxProps) {
-  const { editorTest, editorCallbacks, entitySubmenus, onAgentEvent, contextIndicator, readOnlyNotice, noRegenerate, onForkFromMessage } = extensions ?? {};
+  const { editorTest, editorCallbacks, entitySubmenus, onAgentEvent, contextIndicator, readOnlyNotice, noRegenerate, onForkFromMessage, onInvitedPeople } = extensions ?? {};
   const isReadOnly = Boolean(readOnlyNotice);
   const chatInputRef = useRef<NewChatInputHandle>(null);
   const attachmentButtonRef = useRef<AttachmentButtonHandle>(null);
@@ -110,7 +110,7 @@ const ChatBoxInner = memo(function ChatBox({
   const data = useChatBoxData(buildChatBoxDataParams({ activeConversation, activeParticipant, projectId, userId, userName, userAvatar, isAgentsPage, screenKey }));
   const messages = data.messageList.messages;
   const hasMessages = messages.some((message) => message.id !== WELCOME_MESSAGE_ID); // the client-only welcome row is not history
-  const invite = useChatBoxInvite({ projectId, conversationId, hasMessages, isAgentsPage, editorTest, participants: conversationParticipants }); // issue 3708
+  const invite = useChatBoxInvite({ projectId, conversationId, hasMessages, isAgentsPage, editorTest, participants: conversationParticipants, onWaiting: onInvitedPeople }); // issue 3708
   const onCreatedWithInvite = invite.wrapCreated(onConversationCreated);
   // ADR-0050 D7c: who an unaddressed message goes to, derived once for the send, the stream identity, the attachments gate and "To:".
   const target = useResolvedTarget(activeParticipant, conversationParticipants, messages, conversationMeta);
@@ -351,7 +351,7 @@ const ChatBoxInner = memo(function ChatBox({
             inputState={{ ...inputState, isStreaming, isStopping: composer.isStopping, areAttachmentsDisabled }}
             media={{ readAloud, voiceFeedback }}
             tools={{ internal: internalTools, model: modelSelection, llmSettings: effectiveLlmSettings, onSetLLMSettings: chatModel.onSetSettings, onResetLLMSettings: chatModel.onReset, onEditLlmSettings: llmSettingsDialog.onEdit, unattended, orchestrator: orchestrator.binding }}
-            extensions={{ contextIndicator, editorCallbacks, entitySubmenus, invite: invite.menu }}
+            extensions={{ contextIndicator, editorCallbacks, entitySubmenus, invite: invite.menu, newChat: { create: createConversationForSend, onCreated: onCreatedWithInvite } }}
           />
         )}
       </Box>
@@ -385,9 +385,8 @@ const ChatBoxInner = memo(function ChatBox({
       <ChatBoxWithdrawnNotice withdrawn={state.isActiveParticipantWithdrawn} />
       <ChatBoxDeleteModal alert={deleteAlert} />
       <ChatBoxShareHistoryDialog question={entityParticipantActions.shareHistory} />
-      <ErrorToast message={entityParticipantActions.selectionError.message} onClose={entityParticipantActions.selectionError.onDismiss} testId="chat-participant-selection-error" />
+      <ChatBoxNotices copy={composer.actions.copyNotice} selectionError={entityParticipantActions.selectionError} model={chatModel} />
       {llmSettingsDialog.dialog}
-      <ErrorToast message={chatModel.error} onClose={() => chatModel.clearError?.()} testId="chat-public-agent-model-error" />
       {voiceFeedback.alert}
       <ChatBoxInvitePicker invite={invite} />
     </Box>
