@@ -36,6 +36,16 @@ describe('useOrchestratorModeState (issue 4089)', () => {
     expect(result.current.enabled).toBe(true);
   });
 
+  it('keeps the choice of the conversation this chat created when a later new chat goes back to it', () => {
+    const { result, rerender } = mount();
+    rerender({ key: 'orch-back', createdKey: 'orch-back' });
+    act(() => result.current.binding?.onToggle());
+    rerender({ createdKey: 'orch-back' });
+    expect(result.current.enabled).toBe(true);
+    rerender({ key: 'orch-back', createdKey: 'orch-back' });
+    expect(result.current.enabled).toBe(false);
+  });
+
   it('is absent on the agents page', () => {
     const { result } = renderHook(() => useOrchestratorModeState({ key: undefined }, true));
     expect(result.current).toEqual({ enabled: undefined, binding: undefined });

@@ -4,7 +4,8 @@
  *
  * A new chat has no key. Its first send creates the conversation, and the
  * choice made before that send goes with it. Opening another conversation
- * from a new chat is a switch, so the choice stays behind.
+ * from a new chat is a switch, so the choice stays behind. So is a return to
+ * the conversation this chat created before: it has its own choice by then.
  */
 import { useCallback, useState } from 'react';
 
@@ -21,7 +22,7 @@ export function useConversationChoice<T>(kept: Map<string, T>, { key, createdKey
   const [shownKey, setShownKey] = useState(key);
   if (key !== shownKey) {
     setShownKey(key);
-    if (shownKey === undefined && key !== undefined && key === createdKey) kept.set(key, choice);
+    if (shownKey === undefined && key !== undefined && key === createdKey && !kept.has(key)) kept.set(key, choice);
     else setChoiceState(read());
   }
   const setChoice = useCallback(
