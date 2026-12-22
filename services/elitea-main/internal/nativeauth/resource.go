@@ -231,10 +231,10 @@ func (r Resources) ByPath(path string) (Resource, bool) {
 		return Resource{}, false
 	}
 	resource := Resource{Path: path}
-	switch {
-	case path == AdminMCPPath:
+	switch path {
+	case AdminMCPPath:
 		resource.Kind = ResourceAdminMCP
-	case path == ModelPath:
+	case ModelPath:
 		resource.Kind = ResourceModel
 	default:
 		project, ok := projectOfPath(path)
