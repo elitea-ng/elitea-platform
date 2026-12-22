@@ -5,7 +5,7 @@ info:
   # The client contract (ADR-0025 decision 6): the major/minor version of the
   # `client`-tagged subset. internal/api/clientcontract pins it to the lock
   # file of the same major and to what discovery serves.
-  x-elitea-client-contract: "1.144"
+  x-elitea-client-contract: "1.145"
   description: |
     External REST API for the Elitea Platform (elitea-main Go service).
     Wire-compatible with the Elitea Python SDK and with the clients built for
@@ -28308,9 +28308,13 @@ components:
           type: string
           description: >-
             invalid_request, invalid_client, invalid_grant,
-            unsupported_grant_type, temporarily_unavailable or not_found.
+            unsupported_grant_type, invalid_target, access_denied,
+            temporarily_unavailable or not_found.
         error_description:
           type: string
+        code:
+          type: string
+          description: The registered fault code of an invalid_target or access_denied refusal. Absent on the others.
     NativeTokenRequest:
       type: object
       description: >-
@@ -28327,6 +28331,12 @@ components:
         code_verifier: { type: string, description: 'The PKCE verifier, 43 to 128 unreserved characters (authorization_code grant).' }
         refresh_token: { type: string, description: The current refresh token (refresh_token grant). }
         client_version: { type: string, description: "The client's version, recorded on the device (refresh_token grant)." }
+        resource:
+          type: string
+          description: >-
+            RFC 8707. Required from a client of the kind `mcp`, on both
+            grants: the exact audience the person approved. A client of the
+            kind `app` must not send it. Either mistake is invalid_target.
     NativeTokenResponse:
       type: object
       description: >-
@@ -28340,10 +28350,12 @@ components:
         refresh_token: { type: string, description: 'Opaque refresh token, prefix elnrt_; rotated on every use.' }
         refresh_token_expires_in: { type: integer, format: int64, description: Seconds of idle time before the device must sign in again. }
         device_id: { type: string, description: The device session (refresh-token family) id. }
+        scope: { type: string, description: 'The granted scopes, separated by spaces. Only for a client of the kind `mcp`, whose response has no client_policy.' }
         client_policy:
           description: >-
             The full native client policy, with `min_client_version` resolved
-            for this client. Present on every token response; absent only if
+            for this client. Present on every token response of an `app`
+            client; absent only if
             the policy could not be read since this server started, in which
             case the client keeps the policy it last received.
           allOf:
@@ -28732,7 +28744,8 @@ components:
           nullable: true
           description: >-
             signed_out, user, admin, refresh_reuse, code_replay,
-            user_deactivated, client_disabled, client_removed or expired.
+            user_deactivated, client_disabled, client_removed, expired or
+            setting_off (the endpoint of an `mcp` session was turned off).
         current: { type: boolean, description: The device whose token authenticated this request. }
     NativeDeviceList:
       type: object
@@ -31930,27 +31943,46 @@ paths:
         `redirect_uri`, or a missing or malformed `state` answers an HTML
         error page and NEVER redirects. Every later error redirects with
         `error`, `error_description`, `state` and `iss`.
-        `scope`, `nonce` and `prompt` are ignored; `prompt=login` and
+        `nonce` and `prompt` are ignored; `prompt=login` and
         `max_age` are not supported. Answers 404 while no native client is
         registered. NOTE(W2): internal/api/nativeauth/authorize.go:36.
+
+        A client of the kind `mcp` (an agent client, not an application) signs
+        in for one protected resource: `resource` is required, `scope` names
+        the permissions it asks for, and `device_name` and `platform` are
+        optional. The person chooses the permissions and the session name on
+        the page. A client of the kind `app` sends `device_name` and
+        `platform`; it is refused with `invalid_target` when it sends
+        `resource`, and with `invalid_scope` when it asks for a permission of a
+        protected resource. Any other `scope` of an `app` client is ignored.
       tags: [auth, client]
       security: []
       parameters:
         - { name: response_type, in: query, required: true, schema: { type: string }, description: Must be `code`. }
-        - { name: client_id, in: query, required: true, schema: { type: string } }
+        - name: client_id
+          in: query
+          required: true
+          description: >-
+            The registered client id. An `mcp` client can send the https URL of
+            its client ID metadata document when an administrator registered
+            that URL.
+          schema: { type: string }
         - name: redirect_uri
           in: query
           required: true
           description: >-
             One of the client's registered URIs: byte-for-byte for a
-            private-use scheme; for a loopback URI any port is accepted.
+            private-use scheme or an https URI; for a loopback URI any port is
+            accepted.
           schema: { type: string }
         - { name: code_challenge, in: query, required: true, schema: { type: string }, description: 'BASE64URL(SHA256(code_verifier)), 43 characters.' }
         - { name: code_challenge_method, in: query, required: true, schema: { type: string }, description: Must be `S256`; plain is refused. }
         - { name: state, in: query, required: true, schema: { type: string }, description: 1 to 512 printable ASCII characters. }
-        - { name: device_name, in: query, required: true, schema: { type: string }, description: "1 to 64 bytes, shown to the user as the app's claim." }
-        - { name: platform, in: query, required: true, schema: { type: string }, description: 'One of: ios, android, macos, windows, linux, other.' }
+        - { name: device_name, in: query, required: false, schema: { type: string }, description: "1 to 64 bytes, shown to the user as the app's claim. Required for an `app` client." }
+        - { name: platform, in: query, required: false, schema: { type: string }, description: 'One of: ios, android, macos, windows, linux, other. Required for an `app` client.' }
         - { name: client_version, in: query, required: false, schema: { type: string }, description: 'Up to 32 characters of letters, digits and . + -' }
+        - { name: resource, in: query, required: false, schema: { type: string }, description: 'RFC 8707: the address of the protected resource. Required for an `mcp` client, refused from an `app` client.' }
+        - { name: scope, in: query, required: false, schema: { type: string }, description: 'Space-separated permissions an `mcp` client asks for. The person decides what is granted.' }
       responses:
         '302':
           description: To the sign-in flow, or an error redirect to the app.
@@ -32005,7 +32037,12 @@ paths:
         `client_version` is used when the header is absent and it parses).
         Below the minimum for `client_id` the endpoint answers 426 BEFORE the
         code or refresh token is consumed, so the same credential works once
-        the app is updated. Every 200 carries the full `client_policy`.
+        the app is updated. Every 200 of an `app` client carries the full
+        `client_policy`.
+
+        A client of the kind `mcp` (ADR-0064) sends `resource` on both grants
+        and gets `scope` back. A refusal of the audience or of the person does
+        not consume the code or the refresh token.
         NOTE(W2): internal/api/nativeauth/token.go:47.
       tags: [auth, client]
       security: []
@@ -32025,7 +32062,13 @@ paths:
               schema:
                 $ref: '#/components/schemas/NativeTokenResponse'
         '400':
-          description: invalid_request (including an X-Client-Version that does not parse), unsupported_grant_type or invalid_grant.
+          description: invalid_request (including an X-Client-Version that does not parse), unsupported_grant_type, invalid_grant or invalid_target.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NativeOAuthError'
+        '403':
+          description: 'access_denied: an `mcp` client may not act for this person now (an active elevation, or the reserved break-glass account).'
           content:
             application/json:
               schema:

@@ -175,6 +175,8 @@ export function EditSkill(): ReactNode {
         // so the new one starts from the form's, not from the defaults (#4372).
         input: {
           name,
+          // A version holds the package files too, so it starts from the one on screen (#4389).
+          ...(params.version && /^[0-9]+$/.test(params.version) ? { source_version_id: params.version } : {}),
           instructions: value.instructions,
           tags: value.tags,
           ...(value.frontmatter_json === undefined ? {} : { frontmatter_json: value.frontmatter_json }),

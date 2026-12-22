@@ -243,6 +243,23 @@ test("publish: an existing skill of that name is not published (the server ignor
   });
 });
 
+test("publish: a skill without an icon says it needs one on the web and gives the address, not the raw error", async () => {
+  await scene([plain], {}, async (s) => {
+    await writeFile(join(s.cwd, "SKILL.md"), SKILL_MD);
+    s.server.validation = "NOICON";
+    s.h.answers.push("yes");
+    await s.h.run("elitea-skill", "publish SKILL.md --public");
+    const note = s.h.notes.at(-1) ?? "";
+    assert.match(note, /needs its own icon, and Pi cannot set one/);
+    assert.match(note, /https?:\/\/[^/ ]+\/app\/\d+\/skills\/all\/\d+ \(project /);
+    assert.match(note, /Also fix there:\ndescription: too short/);
+    assert.doesNotMatch(note, /No custom icon set/);
+    assert.doesNotMatch(note, /Fix SKILL\.md and import again/);
+    assert.equal(s.h.dialogs.length, 1);
+    assert.equal(s.server.published.length, 0);
+  });
+});
+
 test("publish: bad input is refused before anything is sent", async () => {
   await scene([plain], {}, async (s) => {
     await writeFile(join(s.cwd, "bad.md"), "no frontmatter");

@@ -151,6 +151,12 @@ test('a skill is liked, tried, added, trusted, pinned and sent with /skill, and 
     expect(authoredVersionId, 'the created skill must carry its base version').not.toBe('');
     cleanup.push(() => page.request.delete(`${API}/elitea_core/skill/prompt_lib/${projectId}/${authored.id}`));
 
+    // A skill without a custom icon is refused at publish (#4392).
+    const bound = await page.request.put(`${API}/elitea_core/upload_skill_icon/prompt_lib/${projectId}/${authoredVersionId}`, {
+      data: { name: 'e2e-icon.png', url: '/icons/e2e-icon.png' },
+    });
+    expect(bound.status(), `the icon was not bound: ${(await bound.text()).slice(0, 300)}`).toBeLessThan(300);
+
     const published = await page.request.post(`${API}/elitea_core/publish_skill/prompt_lib/${projectId}/${authored.id}/${authoredVersionId}`, {
       data: { version_name: `rel${String(Date.now()).slice(-6)}`, release_notes: 'Published by the skills journey.' },
     });

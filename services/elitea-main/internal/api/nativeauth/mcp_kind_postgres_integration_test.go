@@ -411,7 +411,8 @@ func TestTheKindOfAClientIsFixed(t *testing.T) {
 	}
 }
 
-func TestAnAgentClientGetsNoConsentPageYet(t *testing.T) {
+// A server that composes no consent for the resource signs no agent client in.
+func TestAnAgentClientGetsNoConsentPageWithoutAConsentPolicy(t *testing.T) {
 	s := agentStack(t, nil)
 	response := s.do(http.MethodGet, authorizeQuery(map[string]string{
 		"client_id": agentClientID, "redirect_uri": agentRedirect}), nil)

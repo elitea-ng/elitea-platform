@@ -179,6 +179,12 @@ does not animate WebP: Android builds with `expo.webp.animated=false`, iOS anima
 video state its poster, each with the default motion. An SVG is not drawn (the still, then the old icon).
 Reduced motion shows the still only and downloads nothing else.
 
+## Client contract 1.145
+
+| Area | What |
+|---|---|
+| The `mcp` client kind (ADR-0064, issues 3811 and 3812) | For agent clients only; the app does not change. `exchangeNativeToken` takes an optional `resource` and answers an optional `scope`. New errors `invalid_target` (400) and `access_denied` (403), with an optional `code`. `authorizeNativeClient` takes `resource` and `scope`; `device_name` and `platform` are optional there, and still required for an `app` client. An `app` client that sends `resource` gets `invalid_target`. A device may have the revoke reason `setting_off`. |
+
 ## Client contract 1.144
 
 | Area | What |
