@@ -10001,15 +10001,24 @@ sandboxKubernetes:
     # (NoSchedule|PreferNoSchedule|NoExecute); all strings, so quote values
     # like "true". The chart refuses other types and unknown fields.
     tolerations: []
-    # Receipt database TLS mode: verify-full (default) or verify-ca.
-    # databaseCa is required in both modes.
+    # Receipt database TLS mode: verify-full (default), verify-ca, or require
+    # (encrypts without verifying the server certificate, matching elitea-worker
+    # and values-gke.yaml when no database server CA is mounted). databaseCa is
+    # required for verify-full and verify-ca, and omitted for require.
     # verify-ca checks that the server certificate was issued by databaseCa
     # but NOT that its name matches the host you connect to, so a certificate
     # for another host from that CA is accepted. Use it only when the
     # database is reached by an address its certificate does not name (an IP
     # address, a proxy or a managed-database endpoint) and databaseCa is a CA
-    # that signs for nothing but that database. Otherwise keep verify-full.
+    # that signs for nothing but that database. Otherwise keep verify-full
+    # when a database CA is mounted.
     databaseSslMode: verify-full
+    # When true, project only command-signing-keyring.json and
+    # agent-checkpoint-connection (as database-url) from worker.materialSecretName
+    # instead of requiring a separate supervisor.materialSecret / ExternalSecret.
+    # Requires certManager.enabled=true and databaseSslMode=require. Worker mTLS
+    # keys and spool keys are never mounted into the supervisor Pod.
+    reuseWorkerMaterial: false
     # When true, cert-manager issues per-profile server (and content client)
     # Certificates from certManager.issuers.runtime (or issuerRef below) and
     # projects their CA into the supervisor's private material directory.

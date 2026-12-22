@@ -63,7 +63,8 @@ struct Config {
     private_key_path: PathBuf,
     verification_keyring_path: PathBuf,
     database_url_path: PathBuf,
-    database_ca_path: PathBuf,
+    #[serde(default)]
+    database_ca_path: Option<PathBuf>,
     #[serde(default)]
     database_ssl_mode: DatabaseSslMode,
     database_connections: u32,
@@ -103,6 +104,8 @@ enum DatabaseSslMode {
     VerifyFull,
     #[serde(rename = "verify-ca")]
     VerifyCa,
+    #[serde(rename = "require")]
+    Require,
 }
 
 #[derive(Default, Deserialize)]
@@ -160,6 +163,18 @@ impl Config {
             return Err(StartupError(
                 "select an offline original-owner Code platform profile",
             ));
+        }
+        match (self.database_ssl_mode, &self.database_ca_path) {
+            (DatabaseSslMode::VerifyFull | DatabaseSslMode::VerifyCa, Some(_))
+            | (DatabaseSslMode::Require, None) => {}
+            (DatabaseSslMode::VerifyFull | DatabaseSslMode::VerifyCa, None) => {
+                return Err(StartupError("require database CA certificate"));
+            }
+            (DatabaseSslMode::Require, Some(_)) => {
+                return Err(StartupError(
+                    "omit database CA path when database_ssl_mode is require",
+                ));
+            }
         }
         if self.revision != 1
             || !(1..=64).contains(&self.database_connections)
@@ -696,19 +711,24 @@ async fn connect_receipts(config: &Config) -> Result<sqlx::PgPool, StartupError>
         .trim()
         .parse()
         .map_err(|_| StartupError("parse database configuration"))?;
-    let ssl_mode = match config.database_ssl_mode {
-        DatabaseSslMode::VerifyFull => PgSslMode::VerifyFull,
-        DatabaseSslMode::VerifyCa => PgSslMode::VerifyCa,
-    };
-    let options = options
-        .ssl_mode(ssl_mode)
-        .ssl_root_cert_from_pem(read(
-            &config.database_ca_path,
-            1024 * 1024,
-            false,
-            "sandbox database CA",
-        )?)
-        .disable_statement_logging();
+    let options = match (config.database_ssl_mode, &config.database_ca_path) {
+        (DatabaseSslMode::VerifyFull, Some(ca_path)) => options
+            .ssl_mode(PgSslMode::VerifyFull)
+            .ssl_root_cert_from_pem(read(ca_path, 1024 * 1024, false, "sandbox database CA")?),
+        (DatabaseSslMode::VerifyCa, Some(ca_path)) => options
+            .ssl_mode(PgSslMode::VerifyCa)
+            .ssl_root_cert_from_pem(read(ca_path, 1024 * 1024, false, "sandbox database CA")?),
+        (DatabaseSslMode::Require, None) => options.ssl_mode(PgSslMode::Require),
+        (DatabaseSslMode::VerifyFull | DatabaseSslMode::VerifyCa, None) => {
+            return Err(StartupError("require database CA certificate"));
+        }
+        (DatabaseSslMode::Require, Some(_)) => {
+            return Err(StartupError(
+                "omit database CA path when database_ssl_mode is require",
+            ));
+        }
+    }
+    .disable_statement_logging();
     let pool = PgPoolOptions::new()
         .max_connections(config.database_connections)
         .acquire_timeout(Duration::from_secs(10))
@@ -858,7 +878,44 @@ mod tests {
             DatabaseSslMode::VerifyCa
         ));
 
-        for rejected in ["require", "disable", "prefer"] {
+        let mut missing_ca = input.clone();
+        missing_ca
+            .as_object_mut()
+            .unwrap()
+            .remove("database_ca_path");
+        missing_ca["database_ssl_mode"] = serde_json::json!("verify-full");
+        assert!(
+            serde_json::from_value::<Config>(missing_ca.clone())
+                .unwrap()
+                .validate()
+                .is_err()
+        );
+        missing_ca["database_ssl_mode"] = serde_json::json!("verify-ca");
+        assert!(
+            serde_json::from_value::<Config>(missing_ca.clone())
+                .unwrap()
+                .validate()
+                .is_err()
+        );
+
+        missing_ca["database_ssl_mode"] = serde_json::json!("require");
+        let require_no_ca: Config = serde_json::from_value(missing_ca).unwrap();
+        require_no_ca.validate().unwrap();
+        assert!(matches!(
+            require_no_ca.database_ssl_mode,
+            DatabaseSslMode::Require
+        ));
+
+        let mut require_with_ca = input.clone();
+        require_with_ca["database_ssl_mode"] = serde_json::json!("require");
+        assert!(
+            serde_json::from_value::<Config>(require_with_ca)
+                .unwrap()
+                .validate()
+                .is_err()
+        );
+
+        for rejected in ["disable", "prefer"] {
             input["database_ssl_mode"] = serde_json::json!(rejected);
             assert!(serde_json::from_value::<Config>(input.clone()).is_err());
         }
