@@ -24,15 +24,6 @@ cap="${CAP_MB:?}"
 total() { du -sm "$root" | cut -f1; }
 echo "cap: extracted mounts are $(total) MB (cap ${cap} MB)"
 du -sm "$root"/* 2>/dev/null | sort -rn
-# The Go module mount holds each dependency as a downloaded zip AND as the extracted tree a build reads
-# (scripts/ci/trim-go-cache.mjs says why only the zip can go). Not part of the cap's policy: always.
-if [ -d "$root/go-mod/cache/download" ]; then
-  before="$(total)"
-  find "$root/go-mod/cache/download" -type f -name '*.zip' -delete 2>/dev/null \
-    || sudo find "$root/go-mod/cache/download" -type f -name '*.zip' -delete \
-    || echo "::warning::cap: could not remove the Go module zips"
-  echo "cap: Go module zips removed, $((before - $(total))) MB"
-fi
 while [ "$(total)" -gt "$cap" ]; do
   biggest="$(du -sm "$root"/cargo-target-* 2>/dev/null | sort -rn | head -1 | cut -f2)"
   if [ -z "$biggest" ]; then

@@ -37,14 +37,11 @@ out="$(cd "$out" && pwd)"
 
 export CGO_ENABLED=0 GOWORK=off
 # The Containerfiles retry `go mod download` because a single fetch of the
-# whole graph resets now and then; the same bounded retry here.
+# whole graph resets now and then; the same bounded retry here, but as a load
+# of the packages (scripts/ci/go-modules-ready.mjs): the CI Go cache carries no
+# module zips, which `go mod download` would fetch again on every run.
 mod_download() {
-  for attempt in 1 2 3 4 5; do
-    go mod download && return 0
-    [ "$attempt" = 5 ] && { echo "go mod download failed after 5 attempts" >&2; return 1; }
-    echo "go mod download failed (attempt ${attempt}/5)" >&2
-    sleep $((attempt * 5))
-  done
+  node "$REPO_ROOT/scripts/ci/go-modules-ready.mjs" "$(pwd)"
 }
 
 echo "→ elitea-main, elitea-migrate"
