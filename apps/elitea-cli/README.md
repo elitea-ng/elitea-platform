@@ -51,7 +51,7 @@ tarball into an empty directory and runs it.
 ## Release
 
 The npm package is `@elitea-ng/cli`; the command stays `elitea` and the native
-client id stays `elitea-cli`. A version with a pre-release part (`0.1.0-beta.1`)
+client id stays `elitea-cli`. A version with a pre-release part (`0.2.0-beta.1`)
 goes out under the npm tag `beta`, any other version under `latest`.
 `.github/workflows/publish-elitea-cli.yml` verifies a release and, when started by
 hand from `main` with `publish: true`, publishes it with provenance through npm's

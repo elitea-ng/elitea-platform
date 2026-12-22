@@ -1,7 +1,8 @@
 // The token store with real processes: two terminals, a crash, a live holder.
 import assert from "node:assert/strict";
 import { type ChildProcessByStdio, spawn } from "node:child_process";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { readFileSync } from "node:fs";
+import { mkdtemp, readFile, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -95,6 +96,35 @@ test("a process that crashes while it holds the lock does not block the next one
     const next = worker("acquire", { path, timeoutMs: 15_000 });
     assert.equal(await next.done, 0);
     assert.deepEqual(next.lines, ["acquired"]);
+  });
+});
+
+test("the lock is never there without its owner in it, so a process killed at any moment does not block the next one", async () => {
+  await inTemp(async (dir) => {
+    const path = join(dir, "session.json");
+    const cycling = worker("cycle", { path, times: 1_500 });
+    let exited = false;
+    void cycling.done.then(() => { exited = true; });
+    let seen = 0;
+    let ownerless = 0;
+    while (!exited) {
+      // Synchronous reads in bursts: the state looked for lasts microseconds.
+      for (let i = 0; i < 200; i++) {
+        try {
+          const text = readFileSync(`${path}.lock`, "utf8");
+          seen++;
+          if (!text.endsWith("}")) ownerless++;
+        } catch (error) {
+          assert.equal((error as NodeJS.ErrnoException).code, "ENOENT");
+        }
+      }
+      await new Promise((resolve) => setImmediate(resolve));
+    }
+    assert.equal(await cycling.done, 0);
+    assert.deepEqual(cycling.lines, ["done"]);
+    assert.ok(seen > 0, "the lock was seen at least once");
+    assert.equal(ownerless, 0, `${ownerless} of ${seen} reads found a lock without an owner`);
+    assert.deepEqual(await readdir(dir), [], "no lock and no temporary file is left");
   });
 });
 
