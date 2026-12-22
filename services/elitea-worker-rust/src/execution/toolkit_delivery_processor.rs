@@ -1499,7 +1499,7 @@ where
 
     /// The Office-host authority for a direct call of a `pptx` or `imagegen`
     /// toolkit. `pptx` redeems the claim's PAT for the platform object API,
-    /// with no chat model (a direct call binds none, as in a pipeline node).
+    /// with no chat model (a direct call binds none).
     /// `imagegen` redeems nothing and calls nothing: its tools write
     /// artifacts, this path runs read-only tools only, and the runtime
     /// answers `EffectfulToolUnavailable` before one runs. `None` for any
