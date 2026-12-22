@@ -207,6 +207,7 @@ SELECT $1, application.id,
         ORDER BY version.id LIMIT 1)
 FROM %[1]s.applications AS application
 WHERE application.id = $2
+  AND COALESCE(application.meta->>'system', '') = ''
 ON CONFLICT (tenant_project_id, application_id) DO NOTHING`, schema), projectID, applicationID); err != nil {
 		var pgErr *pgconn.PgError
 		if errors.As(err, &pgErr) && pgErr.Code == "42P01" {

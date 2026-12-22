@@ -9,7 +9,10 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/conversations"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/evaluation"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/applicationcomposition"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/applications"
+	dg "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/delegationgrant"
 )
 
 // The scorer pipeline of a project's code dimensions (issue 4128) against a
@@ -162,6 +165,39 @@ VALUES ('00000000-0000-4000-8000-000000000001', 'chat', TRUE, 7, '{}'::jsonb, 'e
 	own, err := strconv.ParseInt(mine.ID, 10, 64)
 	require.NoError(t, err)
 	require.NoError(t, refuseSystemApplicationTurn(ctx, executor, 1, own, "00000000-0000-4000-8000-000000000001"))
+
+	// The ids that arrive in a body, not a path: an evaluation run of the
+	// scorer, attaching it as a tool, delegating to it, and the router's guard.
+	scorerInt := int(appID)
+	runs := NewEvalRunsRepo(repo.pool)
+	_, err = runs.CreateRun(ctx, testProjectID, evaluation.Run{DatasetID: "1", ApplicationID: &scorerInt})
+	require.Equal(t, 404, apiStatus(err), "an evaluation run of the scorer: %v", err)
+
+	source := NewCompositionSource(repo.pool, "p_1")
+	prefetchID := applicationcomposition.Identity{ApplicationID: appID, VersionID: versionID}
+	_, found, err := source.Version(ctx, prefetchID)
+	require.NoError(t, err)
+	require.False(t, found, "attaching the scorer must find nothing")
+
+	callees := &DelegationCallees{pool: repo.pool}
+	_, err = callees.ApplicationName(ctx, 1, appID)
+	require.ErrorIs(t, err, dg.ErrCalleeNotFound)
+	_, err = callees.Snapshot(ctx, 1, appID, versionID)
+	require.ErrorIs(t, err, dg.ErrCalleeNotFound)
+
+	checker := NewSystemApplications(repo.pool)
+	isSystem, err := checker.IsSystemApplication(ctx, testProjectID, scorer)
+	require.NoError(t, err)
+	require.True(t, isSystem)
+	isSystem, err = checker.IsSystemVersion(ctx, testProjectID, version)
+	require.NoError(t, err)
+	require.True(t, isSystem)
+	isSystem, err = checker.IsSystemApplication(ctx, testProjectID, mine.ID)
+	require.NoError(t, err)
+	require.False(t, isSystem)
+	isSystem, err = checker.IsSystemApplication(ctx, "not-a-project", "x")
+	require.NoError(t, err)
+	require.False(t, isSystem)
 }
 
 func TestEvalCodeScorerStoreRestoresAnEditedVersionAndIgnoresALookAlike(t *testing.T) {

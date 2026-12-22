@@ -174,10 +174,12 @@ func (h *Handler) authorCounts(ctx context.Context, project, author int32) (auth
 	err := h.pool.QueryRow(ctx, fmt.Sprintf(`
 		SELECT
 		 (SELECT COUNT(*) FROM %[1]s.applications a
-		   WHERE EXISTS (SELECT 1 FROM %[1]s.application_versions av WHERE av.application_id = a.id AND av.author_id = $1)
+		   WHERE COALESCE(a.meta->>'system', '') = ''
+		     AND EXISTS (SELECT 1 FROM %[1]s.application_versions av WHERE av.application_id = a.id AND av.author_id = $1)
 		     AND NOT EXISTS (SELECT 1 FROM %[1]s.application_versions v WHERE v.application_id = a.id AND v.agent_type = 'pipeline')),
 		 (SELECT COUNT(*) FROM %[1]s.applications a
-		   WHERE EXISTS (SELECT 1 FROM %[1]s.application_versions av WHERE av.application_id = a.id AND av.author_id = $1)
+		   WHERE COALESCE(a.meta->>'system', '') = ''
+		     AND EXISTS (SELECT 1 FROM %[1]s.application_versions av WHERE av.application_id = a.id AND av.author_id = $1)
 		     AND EXISTS (SELECT 1 FROM %[1]s.application_versions v WHERE v.application_id = a.id AND v.agent_type = 'pipeline')),
 		 (SELECT COUNT(*) FROM %[1]s.elitea_tools WHERE author_id = $1)`, s), author).
 		Scan(&counts.apps, &counts.pipelines, &counts.toolkits)

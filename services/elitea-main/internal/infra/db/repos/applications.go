@@ -2147,3 +2147,63 @@ func refuseSystemVersion(ctx context.Context, q querier, schema, versionID strin
 	}
 	return nil
 }
+
+// SystemApplications answers, for the router's guard, whether an application
+// or a version id belongs to a system application (see systemApplicationSQL).
+type SystemApplications struct {
+	pool *pgxpool.Pool
+}
+
+// NewSystemApplications builds the checker; a nil pool answers "no" to
+// everything, so a router without a database keeps its routes.
+func NewSystemApplications(pool *pgxpool.Pool) *SystemApplications {
+	return &SystemApplications{pool: pool}
+}
+
+// IsSystemApplication reports whether the id is a system application of the
+// project. An id that is not a number, or a project with no tenant, is not.
+func (c *SystemApplications) IsSystemApplication(ctx context.Context, projectID, applicationID string) (bool, error) {
+	if c == nil || c.pool == nil || !isNumericRowID(applicationID) {
+		return false, nil
+	}
+	s, err := tenantSchema(projectID)
+	if err != nil {
+		return false, nil
+	}
+	err = refuseSystemApplication(ctx, c.pool, s, applicationID)
+	return isNotFoundAnswer(err), nonNotFound(err)
+}
+
+// IsSystemVersion is IsSystemApplication for a version id.
+func (c *SystemApplications) IsSystemVersion(ctx context.Context, projectID, versionID string) (bool, error) {
+	if c == nil || c.pool == nil || !isNumericRowID(versionID) {
+		return false, nil
+	}
+	s, err := tenantSchema(projectID)
+	if err != nil {
+		return false, nil
+	}
+	err = refuseSystemVersion(ctx, c.pool, s, versionID)
+	return isNotFoundAnswer(err), nonNotFound(err)
+}
+
+func isNotFoundAnswer(err error) bool {
+	var apiErr *apierr.APIError
+	return errors.As(err, &apiErr) && apiErr.Status == http.StatusNotFound
+}
+
+func nonNotFound(err error) error {
+	if err == nil || isNotFoundAnswer(err) {
+		return nil
+	}
+	return err
+}
+
+// NotSystemApplicationSQL is the predicate for a query that lists, counts,
+// exposes or resolves applications on behalf of a person: true for every
+// application that is not the platform's (see systemApplicationSQL). It reads
+// the key through the row's JSON form, so it also holds on a tenant fixture
+// whose applications table has no meta column.
+func NotSystemApplicationSQL(alias string) string {
+	return "COALESCE(to_jsonb(" + alias + ") -> 'meta' ->> 'system', '') = ''"
+}

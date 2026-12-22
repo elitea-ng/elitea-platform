@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 	"time"
 
@@ -254,6 +255,15 @@ func (r *EvalRunsRepo) CreateRun(
 	datasetID, err := parseEvalID(run.DatasetID, "dataset")
 	if err != nil {
 		return evaluation.Run{}, err
+	}
+	// A run executes the agent it names. The platform's own scorer is nobody's
+	// to evaluate (issue 4128): the one sink every run start reaches (a person,
+	// a release gate, a schedule) answers as for an application that is not
+	// there.
+	if run.ApplicationID != nil {
+		if err := refuseSystemApplication(ctx, r.pool, schema, strconv.Itoa(*run.ApplicationID)); err != nil {
+			return evaluation.Run{}, err
+		}
 	}
 	snapshot, err := json.Marshal(run.Snapshot)
 	if err != nil {

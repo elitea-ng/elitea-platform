@@ -536,7 +536,8 @@ func readInternalVersion(
 		       COALESCE(v.meta::text, '{}'), COALESCE(v.pipeline_settings::text, '{}')
 		FROM %s.application_versions v
 		JOIN %s.applications a ON a.id = v.application_id
-		WHERE v.application_id = $1 AND v.id = $2`, schema, schema)
+		WHERE v.application_id = $1 AND v.id = $2
+		  AND COALESCE(a.meta->>'system', '') = ''`, schema, schema)
 	if lock {
 		query += " FOR UPDATE OF v"
 	}

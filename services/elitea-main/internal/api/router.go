@@ -2096,6 +2096,12 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 	r.Use(apimw.Recover)
 	// The sink of the access refusal signals, before any gate runs.
 	r.Use(accesssignal.Middleware(cfg.AccessRefusals, cfg.AccessRefusalClientKey))
+	// A system application (the evaluation code scorer, issue 4128) is nobody's
+	// to reach by id: every route that names an application or one of its
+	// versions answers 404 for it, as for an id that does not exist.
+	if cfg.Pool != nil {
+		r.Use(apimw.RefuseSystemApplications(r, dbrepos.NewSystemApplications(cfg.Pool)))
+	}
 
 	r.Mount("/", health.RoutesWithDeps(cfg.HealthDeps))
 
