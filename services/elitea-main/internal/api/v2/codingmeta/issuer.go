@@ -2,6 +2,7 @@ package codingmeta
 
 import (
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/codingclients"
 	"strings"
 	"time"
 )
@@ -12,16 +13,17 @@ import (
 // section wins.
 const IssuerEnv = "ELITEA_CODING_CLIENTS_PROJECT_MCP_ISSUER"
 
-// Issuer says whose tokens the project MCP route is meant for.
-type Issuer string
+// Issuer says whose tokens the project MCP route is meant for. It is defined
+// with the settings that choose it (codingclients), so that the settings do not
+// import this package and its handlers.
+type Issuer = codingclients.Issuer
 
-// The two choices.
 const (
 	// IssuerNative names this deployment's own authorization server.
-	IssuerNative Issuer = "native"
+	IssuerNative = codingclients.IssuerNative
 	// IssuerGovernedInbound names the external issuer of governed inbound MCP
-	// (ADR-0039), exactly as before this setting existed.
-	IssuerGovernedInbound Issuer = "governed_inbound"
+	// servers.
+	IssuerGovernedInbound = codingclients.IssuerGovernedInbound
 )
 
 // ResolveIssuer reads the choice. Empty is the default: governed_inbound when

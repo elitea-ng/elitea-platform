@@ -80,6 +80,7 @@ var classifierOutcomes = map[Classifier][]string{
 	ClassifyUserSuspend:      {OutcomeSuspend, OutcomeUnsuspend},
 
 	ClassifyAgenticAdministration: {OutcomeWidenCritical, OutcomeWiden, OutcomeNarrow},
+	ClassifyCodingClients:         {OutcomeWiden, OutcomeNarrow},
 }
 
 // RetentionBounds are the bounds of a retention policy. A nil MaxAgeDays keeps

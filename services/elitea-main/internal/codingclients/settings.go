@@ -37,7 +37,6 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/codingmeta"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/nativeauth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/platformconfig"
 )
@@ -148,7 +147,7 @@ type Boot struct {
 	// section saves a value for them.
 	DefaultOn bool
 	// Issuer is the default of project_mcp_issuer. Empty is native.
-	Issuer codingmeta.Issuer
+	Issuer Issuer
 	// GovernedConfigured says whether the governed inbound issuer is
 	// configured: the issuer may be saved as governed_inbound only then.
 	GovernedConfigured bool
@@ -156,11 +155,11 @@ type Boot struct {
 	ConsentMaxAge time.Duration
 }
 
-func (b Boot) issuer() codingmeta.Issuer {
-	if b.Issuer == codingmeta.IssuerGovernedInbound && b.GovernedConfigured {
-		return codingmeta.IssuerGovernedInbound
+func (b Boot) issuer() Issuer {
+	if b.Issuer == IssuerGovernedInbound && b.GovernedConfigured {
+		return IssuerGovernedInbound
 	}
-	return codingmeta.IssuerNative
+	return IssuerNative
 }
 
 func (b Boot) consentMinutes() int {
@@ -184,7 +183,7 @@ type State struct {
 	ProjectMCP bool
 	Model      bool
 	// Issuer says whose tokens the project MCP route is meant for.
-	Issuer codingmeta.Issuer
+	Issuer Issuer
 	// DynamicRegistration is stored and has no behaviour yet (#4277).
 	DynamicRegistration bool
 	// ConsentMaxAge is how old the browser sign-in can be that approves a
@@ -208,7 +207,7 @@ func (s State) Open(kind nativeauth.ResourceKind) bool {
 	case nativeauth.ResourceModel:
 		return s.Model
 	case nativeauth.ResourceProjectMCP:
-		return s.ProjectMCP && s.Issuer != codingmeta.IssuerGovernedInbound
+		return s.ProjectMCP && s.Issuer != IssuerGovernedInbound
 	}
 	return false
 }
@@ -257,11 +256,11 @@ func Stored(values platformconfig.Values, boot Boot) State {
 		DynamicRegistration: boolFrom(values[KeyDynamicRegistration]),
 	}
 	if raw, ok := values[KeyProjectMCPIssuer].(string); ok {
-		switch codingmeta.Issuer(raw) {
-		case codingmeta.IssuerNative:
-			s.Issuer = codingmeta.IssuerNative
-		case codingmeta.IssuerGovernedInbound:
-			s.Issuer = codingmeta.IssuerGovernedInbound
+		switch Issuer(raw) {
+		case IssuerNative:
+			s.Issuer = IssuerNative
+		case IssuerGovernedInbound:
+			s.Issuer = IssuerGovernedInbound
 		}
 	}
 	s.ConsentMaxAge = time.Duration(ConsentMaxAge.FromValue(values[KeyConsentMaxAge], boot.consentMinutes())) * time.Minute
@@ -407,3 +406,14 @@ func (LifetimeSource) ResourceLifetimes(ctx context.Context, q nativeauth.Querie
 	}
 	return nativeauth.ResourceLifetimes{Idle: set.Idle, Session: set.Session}, true
 }
+
+// Issuer says whose tokens the project MCP route is meant for.
+type Issuer string
+
+const (
+	// IssuerNative names this deployment's own authorization server.
+	IssuerNative Issuer = "native"
+	// IssuerGovernedInbound names the external issuer of governed inbound MCP
+	// servers.
+	IssuerGovernedInbound Issuer = "governed_inbound"
+)

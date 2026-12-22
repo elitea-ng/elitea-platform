@@ -80,48 +80,6 @@ func revokeAdminMCPBeforeSwitchOn(store *nativeauth.Store) agenticadmin.EnableHo
 	}
 }
 
-// revokeCodingOnSwitchOff revokes every session of a coding resource that the
-// coding_clients section just closed (ADR-0064 A2.11): the project MCP
-// sessions of every project, or the model endpoint's. Administration sessions
-// and the other resource are untouched. The resources read the section on every
-// call, so they are closed whether or not this ran; it can fail after the save
-// has committed, and revokeCodingBeforeSwitchOn then removes what is left.
-func revokeCodingOnSwitchOff(store *nativeauth.Store, logger *slog.Logger) codingclients.Hook {
-	return func(ctx context.Context, narrowing codingclients.Narrowing) error {
-		if store == nil {
-			return nil
-		}
-		var errs []error
-		for _, kind := range narrowing.Kinds() {
-			revoked, err := store.RevokeKind(ctx, kind)
-			if err != nil {
-				errs = append(errs, fmt.Errorf("revoke the %s sessions: %w", kind, err))
-				continue
-			}
-			logger.InfoContext(ctx, "a coding resource was switched off; its sessions are revoked",
-				"resource", string(kind), "sessions", revoked)
-		}
-		return errors.Join(errs...)
-	}
-}
-
-// revokeCodingBeforeSwitchOn revokes every session of a resource that a save is
-// about to open, inside that save: no session from before a switch-off ever
-// works again. An error keeps the resource closed.
-func revokeCodingBeforeSwitchOn(store *nativeauth.Store) codingclients.EnableHook {
-	return func(ctx context.Context, tx pgx.Tx, opening codingclients.Opening) error {
-		if store == nil {
-			return nil
-		}
-		for _, kind := range opening.Kinds() {
-			if _, err := store.RevokeKindTx(ctx, tx, kind); err != nil {
-				return err
-			}
-		}
-		return nil
-	}
-}
-
 // errNativeNeedsPublicOrigin is coordinator decision 9: once any native client
 // is registered, the issuer must be the configured public origin, never one
 // derived from a request.

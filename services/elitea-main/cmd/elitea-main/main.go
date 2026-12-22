@@ -971,8 +971,8 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 	}
 	agenticadmin.OnNarrowed(revokeAdminMCPOnSwitchOff(native.store, logger))
 	agenticadmin.BeforeEnabled(revokeAdminMCPBeforeSwitchOn(native.store))
-	codingclients.OnNarrowed(revokeCodingOnSwitchOff(native.store, logger))
-	codingclients.BeforeEnabled(revokeCodingBeforeSwitchOn(native.store))
+	codingclients.OnNarrowed(codingclients.RevokeOnSwitchOff(native.store, logger))
+	codingclients.BeforeEnabled(codingclients.RevokeBeforeSwitchOn(native.store))
 
 	// Outbound e-mail (ADR-0024 WP7, gap G7). The environment is the BOOTSTRAP
 	// DEFAULT; the admin E-mail page's rows lay over it, and the resolver

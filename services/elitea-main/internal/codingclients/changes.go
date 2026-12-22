@@ -15,7 +15,6 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/codingmeta"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/nativeauth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/platformconfig"
 )
@@ -37,15 +36,15 @@ func ValidateSave(prior platformconfig.Values, saved map[string]any, b Boot) str
 	}
 	if raw, present := saved[KeyProjectMCPIssuer]; present {
 		issuer, _ := raw.(string)
-		switch codingmeta.Issuer(issuer) {
-		case codingmeta.IssuerNative:
-		case codingmeta.IssuerGovernedInbound:
+		switch Issuer(issuer) {
+		case IssuerNative:
+		case IssuerGovernedInbound:
 			if !b.GovernedConfigured {
 				return fmt.Sprintf("%q cannot be %q: this deployment has no governed inbound issuer configured",
-					KeyProjectMCPIssuer, codingmeta.IssuerGovernedInbound)
+					KeyProjectMCPIssuer, IssuerGovernedInbound)
 			}
 		default:
-			return fmt.Sprintf("%q must be %q or %q", KeyProjectMCPIssuer, codingmeta.IssuerNative, codingmeta.IssuerGovernedInbound)
+			return fmt.Sprintf("%q must be %q or %q", KeyProjectMCPIssuer, IssuerNative, IssuerGovernedInbound)
 		}
 	}
 	merged := Merge(prior, saved)

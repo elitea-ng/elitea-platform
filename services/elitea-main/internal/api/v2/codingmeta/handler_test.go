@@ -293,7 +293,7 @@ func TestProjectMetadataStaysTheGovernedOneUntilNativeIsServed(t *testing.T) {
 				return tc.served && kind == nativeauth.ResourceProjectMCP
 			}})
 			response := httptest.NewRecorder()
-			h.ProjectMCPDocument(governed, tc.issuer).ServeHTTP(response, httptest.NewRequest(http.MethodGet, projectPRM, nil))
+			h.ProjectMCPDocument(governed, func(context.Context) codingmeta.Issuer { return tc.issuer }).ServeHTTP(response, httptest.NewRequest(http.MethodGet, projectPRM, nil))
 			if got := strings.Contains(response.Body.String(), "governed"); got != (tc.want == "governed") {
 				t.Errorf("%s", response.Body)
 			}
@@ -302,7 +302,7 @@ func TestProjectMetadataStaysTheGovernedOneUntilNativeIsServed(t *testing.T) {
 	// With no governed inbound the document is native: 404 until served.
 	h := handler(codingmeta.Config{})
 	response := httptest.NewRecorder()
-	h.ProjectMCPDocument(nil, codingmeta.IssuerNative).ServeHTTP(response, httptest.NewRequest(http.MethodGet, projectPRM, nil))
+	h.ProjectMCPDocument(nil, func(context.Context) codingmeta.Issuer { return codingmeta.IssuerNative }).ServeHTTP(response, httptest.NewRequest(http.MethodGet, projectPRM, nil))
 	if response.Code != http.StatusNotFound {
 		t.Errorf("%d", response.Code)
 	}

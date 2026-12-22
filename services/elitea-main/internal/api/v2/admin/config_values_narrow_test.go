@@ -27,6 +27,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/admin"
 	v2skills "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/skills"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/codingclients"
 )
 
 const (
@@ -358,7 +359,7 @@ func TestBothAdministratorRolesListEverySection(t *testing.T) {
 			// The agentic administration switchboard is the global
 			// administrator's alone (admin.auth.users.super_admin, which the
 			// admin role does not hold, ADR-0064 section 9).
-			want = slices.DeleteFunc(slices.Clone(sections), func(id string) bool { return id == agenticadmin.Section })
+			want = slices.DeleteFunc(slices.Clone(sections), func(id string) bool { return id == agenticadmin.Section || id == codingclients.Section })
 		}
 		listed, code := listedSections(t, newConfigRouter(role.Set()...))
 		if code != http.StatusOK || !slices.Equal(listed, want) {
