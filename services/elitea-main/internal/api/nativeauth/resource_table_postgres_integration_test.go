@@ -20,12 +20,12 @@ import (
 const (
 	projectOne = 1001
 	projectTwo = 1002
-	// projectNone is a project that does not exist.
-	projectNone = 1999
 
 	projectOneResource = testOrigin + "/app/1001/mcp"
 	projectTwoResource = testOrigin + "/app/1002/mcp"
-	modelResource      = testOrigin + "/llm"
+	// missingProjectResource names a project that does not exist.
+	missingProjectResource = testOrigin + "/app/1999/mcp"
+	modelResource          = testOrigin + "/llm"
 )
 
 // codingStack is the stack with every resource of the table admitted by the
@@ -243,7 +243,7 @@ func TestAProjectSessionIsBoundToThePersonsProjectAndTheRoleIsReadAtEachCall(t *
 	// A project the person does not belong to, and one that does not exist,
 	// are refused the same way, and the code is not spent.
 	var answers []agentTokens
-	for _, resource := range []string{projectTwoResource, testOrigin + "/app/1999/mcp"} {
+	for _, resource := range []string{projectTwoResource, missingProjectResource} {
 		code := s.approve(userID, agentClientID, agentRedirect, resource, agentScope)
 		status, body := s.agentToken(map[string]string{"grant_type": "authorization_code", "code": code, "resource": resource})
 		if status != http.StatusBadRequest || body.Error != "invalid_target" || body.Code != "native_auth.invalid_target" || body.AccessToken != "" {
