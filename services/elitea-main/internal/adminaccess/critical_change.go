@@ -51,6 +51,8 @@ var CriticalChangeAnnounced = map[string]bool{
 	// The global provider writes run the configuration change hook.
 	"POST /api/v2/admin/gateway/providers":                 true,
 	"PUT /api/v2/admin/gateway/providers/{configID} route": true,
+	// The web provider key write runs the same configuration change hook.
+	"PUT /api/v2/admin/web-providers/{provider}": true,
 	// The identity provider and SCIM client stores run the change hook.
 	"PUT /api/v2/admin/identity_providers/administration/{key} disable": true,
 	"PUT /api/v2/admin/identity_providers/administration/{key} trust":   true,

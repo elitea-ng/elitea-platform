@@ -33,6 +33,33 @@ What a routine does is fixed in code and cannot be edited here: only whether it 
 
 The routine `index.schedule.scan.v1` starts the index schedules that are due. Artifact retention, the token expiry notice and the agent media sweeps are registered with it. All of them are on wherever indexing runs. An operator can switch them off with the chart value `main.runtime.indexScheduling.enabled: false`; these routines are then not in the list, a user cannot turn an index schedule on, and buckets keep files that are past their retention.
 
+## Scheduled evaluation
+
+The routine `main.scheduled_evaluation` runs every 5 minutes and pauses in maintenance. It scores the **default version** of an agent, published or not, so that a new or changed agent has a score before a person starts a run. An agent takes part when at least one of its [release gate suites](/admin/enterprise-controls/agent-lifecycle#evaluation-gate) has **Re-evaluate every (days)** set. Only the suites with that setting run.
+
+On each pass the routine sorts the agents:
+
+| Reason | When the agent is scored |
+| --- | --- |
+| New (`evaluation.schedule.new`) | The default version has no scheduled score, and the agent has no release. Also when one suite has no score yet for the version: only that suite runs |
+| Changed (`evaluation.schedule.changed`) | Another version is the default, or the instructions or the model of the default version changed after its last score. Every scheduled suite runs |
+| Stale (`evaluation.schedule.stale`) | The score of a suite is older than the period of that suite. Only the stale suites run |
+| Carried forward | The score is fresh for the same version. No run starts |
+
+A default version with the same instructions and model as the published release is also carried forward. The routine `main.release_gate` scores the release on the same schedule. A run that a person started does not count as a scheduled score.
+
+**The runs cost model calls**, and no person starts them. These limits are fixed:
+
+- A new or changed version must stay the same for 15 minutes before it is scored.
+- An agent has at most one attempt in 24 hours, however often its version changes. An attempt that was refused also waits 24 hours.
+- One attempt starts one run for each scheduled suite that is due: at most 10 suites, with at most 10 cases and 5 dimensions each. That is at most 600 model calls for an agent in 24 hours. A run that continues after a restart of the service can repeat the calls of the case that was interrupted.
+- At most 4 agents in the deployment, and 1 agent in a project, have unfinished scheduled runs at a time. Projects take turns: the project that was served longest ago is next.
+- A run that started and then failed counts as the score. The agent waits for the end of its period or for a change of its version.
+
+The runs are made for the user who last saved a scheduled suite of the agent. The routine checks on each attempt that this user may still start evaluation runs in the project. It reads the project's budget before each run. If the user may not start runs, or was removed, or if the budget is used up or cannot be read, no run starts. The log of the main service then holds "scheduled evaluation: not started" with the code: `evaluation.schedule.budget_exhausted`, `evaluation.schedule.actor_refused`, `evaluation.schedule.not_runnable`, `evaluation.schedule.start_failed` or `evaluation.schedule.interrupted`.
+
+**To turn it off** for all projects, switch `main.scheduled_evaluation` off on this page. To switch it off before its first pass after an upgrade, follow the upgrade note. The scheduled re-evaluation of published releases goes on, because it is a routine of its own. To turn both off for one agent, clear **Re-evaluate every (days)** in its release gate suites.
+
 ## Marketplace snapshot retention
 
 The routine `main.marketplace_retention` runs once a day and pauses in maintenance. It deletes withdrawn Marketplace listing versions, the snapshots, that no project has installed or as a fork origin. It deletes them 30 days after the publisher unpublished them. It also deletes a listing that has no version left. A snapshot that a project holds is never deleted.

@@ -1912,7 +1912,10 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// check_requested_at and external_condition_targets recheck_requested_at,
 	// the two compare-and-set timestamps of the per-minute and per-30-second
 	// limits. No permission.
-	require.EqualValues(t, 400, Head(shared))
+	// 401: shared/0401_scheduled_evaluations.sql, the scheduler's memory and
+	// claim for the evaluation of an agent's default version (issue 4162):
+	// elitea_lifecycle.scheduled_evaluations. No data, no permission.
+	require.EqualValues(t, 401, Head(shared))
 
 	tenant, err := LoadManifest(platformmigrations.Files, ScopeTenant)
 	require.NoError(t, err)

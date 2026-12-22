@@ -370,6 +370,7 @@ const adminRouteTree = rootRoute.addChildren([
   scimRoute,
   clientApplicationsRoute,
   llmProvidersRoute,
+  pageRoute('/models/web-providers', lazyRouteComponent(() => import('./ModelsSpendPages'), 'AdminWebProviders')),
   llmModelsPricingRoute,
   llmToolPricesRoute,
   llmUsageRoute,

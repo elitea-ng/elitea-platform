@@ -4608,6 +4608,12 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 					// platform_default_model.go has the precedence.
 					r.Mount("/default_model", configurationsHandler.PlatformDefaultModelRoutes(catalogueGates))
 				})
+				// PLATFORM-WIDE web search provider keys (#4199): the public
+				// project's shared tavily, firecrawl and brave_search rows,
+				// which the freeze already resolves for every project. Same
+				// catalogue gates as the LLM providers above; see
+				// global_web_providers.go for why this is the same write path.
+				r.Mount("/web-providers", configurationsHandler.WebProviderRoutes(catalogueGates))
 			})
 
 			// === Configurations ===

@@ -126,6 +126,19 @@ Panics and unexpected errors also carry a bounded stack (Go `stack`, Rust `backt
 | `dependency.database_unavailable` | Main lost its database; requests that need it fail and Workers get retryable answers until it is back. | Check PostgreSQL and PgBouncer; Main resumes on its own when the database answers again. | operator | yes | elitea-main |
 | `dependency.nats_unavailable` | Main lost NATS; admitted runs wait in the outbox and claimed runs continue. | Check the NATS server; Main reconnects on its own. | operator | yes | elitea-main |
 
+### evaluation
+
+| Code | What happened | What to do | Who sees it | Retry | Raised by |
+|---|---|---|---|---|---|
+| `evaluation.schedule.actor_refused` | The scheduled evaluation did not start because the user who saved the schedule may not start evaluation runs in the project. | Ask a user who may start evaluation runs to save the gate suite again. | operator | yes | elitea-main |
+| `evaluation.schedule.budget_exhausted` | The scheduled evaluation did not start because the project's budget is used up. | Raise the project's budget or wait for it to reset; the scheduler tries again after one day. | operator | yes | elitea-main |
+| `evaluation.schedule.changed` | The scheduler evaluated the agent because its default version changed after its last score. | No action is needed. | operator | n/a | elitea-main |
+| `evaluation.schedule.interrupted` | The scheduled evaluation did not start because the process stopped while it started the runs. | No action is needed; the scheduler tries again after one day. | operator | yes | elitea-main |
+| `evaluation.schedule.new` | The scheduler evaluated the agent because its default version had no scheduled score. | No action is needed. | operator | n/a | elitea-main |
+| `evaluation.schedule.not_runnable` | The scheduled evaluation did not start because no scheduled suite of the agent can run. | Check that the suite's dataset has an active case and that its dimensions can be scored. | operator | yes | elitea-main |
+| `evaluation.schedule.stale` | The scheduler evaluated the agent because its last score was older than the period of its suite. | No action is needed. | operator | n/a | elitea-main |
+| `evaluation.schedule.start_failed` | The scheduled evaluation did not start because of an unexpected error. | Read the log of the main service; the scheduler tries again after one day. | operator | yes | elitea-main |
+
 ### events
 
 | Code | What happened | What to do | Who sees it | Retry | Raised by |
@@ -402,6 +415,7 @@ Panics and unexpected errors also carry a bounded stack (Go `stack`, Rust `backt
 | `toolkit.oauth_discovery_failed` | The OAuth discovery endpoint could not be read, so the connection check could not find the identity provider. | Use an https discovery endpoint that publishes OAuth metadata; an administrator can allow a private host with ELITEA_MCP_OAUTH_EGRESS_ALLOWLIST. | both | no | elitea-main |
 | `toolkit.operation_failed` | The server failed to complete the toolkit request. | Try again; if it repeats, report the support reference to the platform team. | both | yes | elitea-main |
 | `toolkit.settings_unresolved` | The toolkit's settings could not be resolved, so the request could not run. | Check the toolkit's credentials and configuration, then reload the page. | both | yes | elitea-main |
+| `toolkit.web_provider_not_shareable` | This search provider's terms allow only a project's own key, so its key cannot be set for the whole platform. | Set the key in the project's own credentials instead. | both | no | elitea-main |
 
 ### workload
 
