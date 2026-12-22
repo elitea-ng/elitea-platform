@@ -288,20 +288,13 @@ function UsersPageMain({
 
 function UsersPageToast({ message, toastType }: { message: string; toastType: 'success' | 'error' }) {
   if (!message) return null;
+  // An Alert, not a Box tinted with `error.light` + `error.dark`: in the dark
+  // theme those two resolve to near-identical reds, so a refused invite showed
+  // as a solid bar with no readable text (#4370). Alert owns its contrast.
   return (
-    <Box
-      sx={{
-        padding: '0.5rem 1rem',
-        backgroundColor: toastType === 'success' ? 'success.light' : 'error.light',
-        color: toastType === 'success' ? 'success.dark' : 'error.dark',
-        fontSize: ({ typography }) => typography.headingSmall.fontSize,
-        borderRadius: 'var(--el-shape-radiusSm, 4px)',
-        alignSelf: 'center',
-      }}
-      role="alert"
-    >
+    <Alert severity={toastType} sx={{ alignSelf: 'center' }}>
       {message}
-    </Box>
+    </Alert>
   );
 }
 
