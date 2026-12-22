@@ -232,7 +232,7 @@ type pgSource struct{ q Querier }
 // text item exists.
 const candidatesSQL = `
 SELECT conv.id, conv.uuid::text, q.id, q.uuid::text, r.id, r.uuid::text, r.created_at,
-       (asker.entity_meta ->> 'id')::bigint,
+       CASE WHEN asker.entity_meta ->> 'id' ~ '^[0-9]{1,18}$' THEN (asker.entity_meta ->> 'id')::bigint ELSE 0 END,
        r.answering_version_id, r.answering_release_id,
        COALESCE(r.meta ->> 'is_error', 'false') = 'true' AS is_error
 FROM chat_message_group AS r
@@ -240,13 +240,11 @@ JOIN chat_message_group AS q ON q.id = r.reply_to_id AND q.conversation_id = r.c
 JOIN chat_conversations AS conv ON conv.id = r.conversation_id
 JOIN chat_participants AS agent ON agent.id = r.author_participant_id
  AND agent.entity_name = 'application'
- AND agent.entity_meta ->> 'id' ~ '^[0-9]{1,18}$'
- AND (agent.entity_meta ->> 'id')::bigint = $1::bigint
+ AND agent.entity_meta ->> 'id' = $1::bigint::text
 JOIN chat_participant_mapping AS agent_member
   ON agent_member.conversation_id = conv.id AND agent_member.participant_id = agent.id
 JOIN chat_participants AS asker ON asker.id = q.author_participant_id
  AND asker.entity_name = 'user'
- AND asker.entity_meta ->> 'id' ~ '^[0-9]{1,18}$'
 WHERE r.answering_version_id = $2::integer
   AND NOT r.is_streaming AND NOT q.is_streaming
   AND r.visibility = 'all' AND q.visibility = 'all'

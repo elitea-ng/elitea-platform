@@ -4,4 +4,4 @@ What changed: two tenant migrations run on upgrade (ADR-0040 Amendment 1, issue 
 
 Who is affected: operators. Every tenant schema gets the new columns and tables. Turns written before the upgrade keep empty columns and never count for monitoring.
 
-What to do: nothing. Run the upgrade as usual. The migrations are additive and can run while the service is running.
+What to do: nothing. Run the upgrade as usual. The migrations only add. Migration 0264 builds one index on `chat_message_group`, which blocks writes to that table for the time of the build. Upgrade a tenant with a very large chat history at a quiet time.

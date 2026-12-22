@@ -452,6 +452,9 @@ func TestRationaleIsCappedWithoutHalfAToken(t *testing.T) {
 	if strings.HasSuffix(got, "[em") || strings.HasSuffix(got, "[") || strings.HasSuffix(got, "[email") {
 		t.Fatalf("the cap cut a token: %q", got[len(got)-10:])
 	}
+	if got := maskRationale("ok\x00 fine"); strings.ContainsRune(got, 0) || got == "" {
+		t.Fatalf("a NUL stayed in the rationale: %q", got)
+	}
 	if maskRationale("\xff\xfe") != "" {
 		t.Fatal("an invalid rationale was kept")
 	}

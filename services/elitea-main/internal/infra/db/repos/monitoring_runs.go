@@ -62,6 +62,9 @@ func (r *MonitoringRuns) RecordResults(ctx context.Context, projectID string, ru
 	if err != nil {
 		return err
 	}
+	if err := r.requireRunning(ctx, schema, runID); err != nil {
+		return err
+	}
 	batch := &pgx.Batch{}
 	for _, result := range results {
 		scores, err := json.Marshal(result.DimensionScores)
@@ -131,6 +134,11 @@ func (r *MonitoringRuns) FinishRun(ctx context.Context, projectID string, runID 
 	if err != nil {
 		return err
 	}
+	switch end.Status {
+	case "finished", "errored", "cancelled":
+	default:
+		return fmt.Errorf("monitoring runs: %q is not an end status", end.Status)
+	}
 	tag, err := r.pool.Exec(ctx, fmt.Sprintf(`
 UPDATE %s.monitoring_runs
 SET status = $2, eligible_count = $3, after_conversation_cap = $4, after_user_cap = $5,
@@ -146,6 +154,20 @@ WHERE id = $1 AND status = 'running'`, schema),
 	}
 	if tag.RowsAffected() != 1 {
 		return errors.New("monitoring runs: the run is not running")
+	}
+	return nil
+}
+
+// requireRunning fails unless the run exists and still runs: a late retry
+// cannot add results to a run that has ended.
+func (r *MonitoringRuns) requireRunning(ctx context.Context, schema string, runID int64) error {
+	var running bool
+	err := r.pool.QueryRow(ctx, fmt.Sprintf(`SELECT status = 'running' FROM %s.monitoring_runs WHERE id = $1`, schema), runID).Scan(&running)
+	if errors.Is(err, pgx.ErrNoRows) || (err == nil && !running) {
+		return errors.New("monitoring runs: the run is not running")
+	}
+	if err != nil {
+		return fmt.Errorf("monitoring runs: read the run: %w", err)
 	}
 	return nil
 }

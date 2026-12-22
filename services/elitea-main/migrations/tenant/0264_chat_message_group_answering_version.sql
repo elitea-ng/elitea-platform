@@ -40,7 +40,8 @@ BEGIN
                 ADD CONSTRAINT chat_message_group_answering_ids_check
                 CHECK ((answering_version_id IS NULL OR answering_version_id > 0)
                    AND (answering_release_id IS NULL OR answering_release_id > 0)
-                   AND (answering_release_id IS NULL OR answering_version_id IS NOT NULL));
+                   AND (answering_release_id IS NULL OR answering_version_id IS NOT NULL))
+                NOT VALID;
         END IF;
 
         -- The turn reader reads the answers of one version, newest first.

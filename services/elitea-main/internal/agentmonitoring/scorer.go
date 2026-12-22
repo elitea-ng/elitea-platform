@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"math"
 	"strings"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/faults"
@@ -143,6 +144,17 @@ func parseJudgement(answer string) (score float64, rationale string, ok bool) {
 // text the masker cannot settle becomes the empty string: the model cannot put
 // a value into storage by repeating one that the first pass left in.
 func maskRationale(text string) string {
+	// A control character (a NUL cannot be stored in a text column) becomes a
+	// space before masking.
+	if !utf8.ValidString(text) {
+		return ""
+	}
+	text = strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) && r != '\n' && r != '\t' {
+			return ' '
+		}
+		return r
+	}, text)
 	masked, ok := maskText(text)
 	if !ok {
 		return ""

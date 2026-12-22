@@ -35,17 +35,17 @@ func answeringVersion(admission agentexecutionapp.Admission, turnVersionID int64
 // version). The transaction's search_path is the tenant schema. A version that
 // is not positive records nothing, so the turn stays ineligible.
 func recordAnsweringVersion(ctx context.Context, tx pgx.Tx, responseMessageID string, versionID, releaseID int64) error {
-	if versionID <= 0 {
-		return nil
+	var version, release *int64
+	if versionID > 0 {
+		version = &versionID
 	}
-	var release *int64
-	if releaseID > 0 {
+	if versionID > 0 && releaseID > 0 {
 		release = &releaseID
 	}
 	tag, err := tx.Exec(ctx, `
 UPDATE chat_message_group
 SET answering_version_id = $2::integer, answering_release_id = $3::bigint
-WHERE uuid = $1::uuid`, responseMessageID, versionID, release)
+WHERE uuid = $1::uuid`, responseMessageID, version, release)
 	if err != nil {
 		return fmt.Errorf("record the answering version: %w", err)
 	}
