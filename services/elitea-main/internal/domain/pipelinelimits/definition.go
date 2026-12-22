@@ -12,6 +12,7 @@ package pipelinelimits
 // whose own refusal names the same place.
 
 import (
+	"errors"
 	"fmt"
 	"net/http"
 	"regexp"
@@ -62,12 +63,55 @@ var (
 	llmMappedKeys = map[string]struct{}{"system": {}, "task": {}, "chat_history": {}, "messages": {}}
 )
 
-func definitionRefusal(place, reason string) error {
-	return &apierr.APIError{
-		Status:  http.StatusUnprocessableEntity,
-		Code:    CodeDefinitionInvalid,
-		Message: fmt.Sprintf("%s: %s. Correct the pipeline, save it, and run it again.", place, reason),
+// DefinitionIssue is a refusal of CodeDefinitionInvalid with the place it
+// names kept apart from the sentence: the node (empty for a state variable),
+// the field of that node or the state variable, and the reason. The version
+// validator reports these three; a run reports the sentence.
+type DefinitionIssue struct {
+	Node   string
+	Field  string
+	Reason string
+	api    *apierr.APIError
+}
+
+func (issue *DefinitionIssue) Error() string { return issue.api.Error() }
+func (issue *DefinitionIssue) Unwrap() error { return issue.api }
+
+// IssueOf answers the definition issue err carries (possibly wrapped), or nil.
+func IssueOf(err error) *DefinitionIssue {
+	var issue *DefinitionIssue
+	if errors.As(err, &issue) {
+		return issue
 	}
+	return nil
+}
+
+func definitionRefusal(place, node, field, reason string) error {
+	return &DefinitionIssue{
+		Node: node, Field: field, Reason: reason,
+		api: &apierr.APIError{
+			Status:  http.StatusUnprocessableEntity,
+			Code:    CodeDefinitionInvalid,
+			Message: fmt.Sprintf("%s: %s. Correct the pipeline, save it, and run it again.", place, reason),
+		},
+	}
+}
+
+// nodeIDText is the node's id as text, or "" when it has none a person can
+// read (the same rule nodeLabel applies).
+func nodeIDText(id *yaml.Node) string {
+	if id == nil || id.Kind != yaml.ScalarNode || id.Tag == "!!null" || !displayable(id.Value) {
+		return ""
+	}
+	return id.Value
+}
+
+// fieldText is a field name as text, or "" when it is not short readable text.
+func fieldText(name string) string {
+	if !displayable(name) {
+		return ""
+	}
+	return name
 }
 
 // checkDefinition refuses the first state variable or node field the Worker
@@ -133,7 +177,7 @@ func checkStateDefaults(state *yaml.Node) (map[string]struct{}, bool, error) {
 		if !defaultMismatch(want, valueKind(value)) {
 			continue
 		}
-		return nil, false, definitionRefusal("State variable "+quoted(key), "the default value is not of the type "+want)
+		return nil, false, definitionRefusal("State variable "+quoted(key), "", fieldText(key), "the default value is not of the type "+want)
 	}
 	return keys, readable, nil
 }
@@ -192,25 +236,26 @@ func checkLLMMapping(nodeType string, fields map[string]*yaml.Node) error {
 		if _, known := llmMappedKeys[key]; !ok || known {
 			continue
 		}
-		return definitionRefusal(nodeLabel(fields["id"]),
+		return definitionRefusal(nodeLabel(fields["id"]), nodeIDText(fields["id"]), "input_mapping."+fieldText(key),
 			fmt.Sprintf("an LLM node has no input mapping field %s; it has system, task, chat_history and messages", quoted(key)))
 	}
 	return nil
 }
 
 func checkNodeStateKeys(nodeType string, fields map[string]*yaml.Node, state map[string]struct{}) error {
-	undeclared := func(role, key string) error {
+	undeclared := func(role, field, key string) error {
 		if _, ok := state[key]; ok {
 			return nil
 		}
 		if _, ok := builtinStateKeys[key]; ok {
 			return nil
 		}
-		return definitionRefusal(nodeLabel(fields["id"]), fmt.Sprintf("the %s %s is not declared in the pipeline state", role, quoted(key)))
+		return definitionRefusal(nodeLabel(fields["id"]), nodeIDText(fields["id"]), field,
+			fmt.Sprintf("the %s %s is not declared in the pipeline state", role, quoted(key)))
 	}
 	if _, ok := inputReaders[nodeType]; ok {
 		for _, key := range stringItems(fields["input"]) {
-			if err := undeclared("input", key); err != nil {
+			if err := undeclared("input", "input", key); err != nil {
 				return err
 			}
 		}
@@ -218,9 +263,9 @@ func checkNodeStateKeys(nodeType string, fields map[string]*yaml.Node, state map
 	if _, ok := outputWriters[nodeType]; ok {
 		for _, key := range stringItems(fields["output"]) {
 			if key == "chat_history" {
-				return definitionRefusal(nodeLabel(fields["id"]), `a node can read "chat_history" but cannot write it`)
+				return definitionRefusal(nodeLabel(fields["id"]), nodeIDText(fields["id"]), "output", `a node can read "chat_history" but cannot write it`)
 			}
-			if err := undeclared("output", key); err != nil {
+			if err := undeclared("output", "output", key); err != nil {
 				return err
 			}
 		}
@@ -235,7 +280,7 @@ func checkNodeStateKeys(nodeType string, fields map[string]*yaml.Node, state map
 			continue
 		}
 		if key, ok := stringScalar(mappingValue(entry, "value")); ok && key != "" {
-			if err := undeclared("mapped variable", key); err != nil {
+			if err := undeclared("mapped variable", "input_mapping", key); err != nil {
 				return err
 			}
 		}

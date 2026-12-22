@@ -3652,6 +3652,13 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 	// project with no deployment-wide image model reads it through
 	// GET /elitea_core/runtime_capabilities?project_id=.
 	var projectImageModels v2toolkits.ProjectImageModelSource
+	// The project-own-LLM policy (issue 4234, 4235), stated only when
+	// Configurations is enabled: without it the setting does not exist.
+	var allowProjectOwnLLMs *bool
+	if currentConfigurationsConfig.Enabled {
+		allowed := currentConfigurationsConfig.AllowProjectOwnLLMs
+		allowProjectOwnLLMs = &allowed
+	}
 	if currentConfigurationsRoot != nil {
 		if catalog := currentConfigurationsRoot.ModelCatalog(); catalog != nil {
 			models, modelsErr := configurationapp.NewProjectImageModels(catalog, currentConfigurationsConfig.PublicProjectID)
@@ -3772,6 +3779,7 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		WorkerImplementation:         workerImplementation,
 		ImageGenerationModel:         os.Getenv("ELITEA_IMAGE_GENERATION_MODEL"),
 		ProjectImageModels:           projectImageModels,
+		AllowProjectOwnLLMs:          allowProjectOwnLLMs,
 		CodeSandboxLanguages:         codeSandboxLanguages,
 		// Readiness is the database (every pool), NATS and the runtime
 		// runners (FU-275); see mainReadinessChecks. The Form graph's sign-in

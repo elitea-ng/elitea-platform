@@ -147,6 +147,9 @@ type Handler struct {
 	// image_generation tool on (WithProjectImageModels, issue 4233). Nil: the
 	// deployment's model only.
 	projectImageModels ProjectImageModelSource
+	// allowProjectOwnLLMs is the deployment's project-own-LLM policy, served
+	// by RuntimeCapabilities (WithAllowProjectOwnLLMs). Nil: not stated.
+	allowProjectOwnLLMs *bool
 	// codeSandboxLanguages are the languages the deployment's code sandbox
 	// serves (WithCodeSandbox); the pyodide internal tool is available only
 	// when there is at least one.

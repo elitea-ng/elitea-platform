@@ -52,6 +52,7 @@ import (
 	v2branding "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/branding"
 	v2budgets "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/budgets"
 	v2canvaspresence "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/canvaspresence"
+	v2chattemplates "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/chattemplates"
 	v2configs "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/configurations"
 	v2connectorrequests "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/connectorrequests"
 	v2contextmgr "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/contextmgr"
@@ -459,6 +460,11 @@ type RouterConfig struct {
 	// /elitea_core/runtime_capabilities. Nil answers with the deployment's
 	// model only.
 	ProjectImageModels v2toolkits.ProjectImageModelSource
+	// AllowProjectOwnLLMs is the deployment's project-own-LLM policy
+	// (ELITEA_ALLOW_PROJECT_OWN_LLMS), served by GET
+	// /elitea_core/runtime_capabilities as allow_project_own_llms. Nil leaves
+	// the field out: the deployment states no policy.
+	AllowProjectOwnLLMs *bool
 	// CodeSandboxLanguages are the languages the deployment's code sandbox
 	// serves, from ELITEA_CODE_SANDBOX_LANGUAGES (the chart sets it from the
 	// worker's sandboxRuntimes). Any entry makes the pyodide internal tool
@@ -1873,6 +1879,9 @@ func newToolkitHandler(
 	options = append(options, v2toolkits.WithImageGenerationModel(cfg.ImageGenerationModel))
 	if cfg.ProjectImageModels != nil {
 		options = append(options, v2toolkits.WithProjectImageModels(cfg.ProjectImageModels))
+	}
+	if cfg.AllowProjectOwnLLMs != nil {
+		options = append(options, v2toolkits.WithAllowProjectOwnLLMs(*cfg.AllowProjectOwnLLMs))
 	}
 	options = append(options, v2toolkits.WithCodeSandbox(cfg.CodeSandboxLanguages))
 	if cfg.Pool != nil {
@@ -6528,6 +6537,18 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 					Post("/project_icon/prompt_lib/{projectID}", coreHandler.CreateProjectIcon)
 				r.With(requireProjectSettingsEdit).
 					Delete("/project_icon/prompt_lib/{projectID}/{name}", coreHandler.DeleteProjectIcon)
+				// Chat templates (issue 4237; shared 0408): any member who reads
+				// the project reads them (a new chat of any member may use the
+				// default), and the writes take the project settings
+				// permission, in a personal project too, like the project's
+				// name and icon above.
+				{
+					templates := v2chattemplates.NewHandler(dbrepos.NewChatTemplates(cfg.Pool), int64(apimw.PublicProjectID()))
+					r.With(requireProjectContextView).Get(v2chattemplates.TemplatesPath, templates.List)
+					r.With(requireProjectSettingsEdit).Post(v2chattemplates.TemplatesPath, templates.Create)
+					r.With(requireProjectSettingsEdit).Put(v2chattemplates.TemplatePath, templates.Update)
+					r.With(requireProjectSettingsEdit).Delete(v2chattemplates.TemplatePath, templates.Delete)
+				}
 				// Registered unconditionally: this is the ONLY registration
 				// source for project-context GET/PUT/DELETE in the router every real
 				// deployment reaches (CURRENT_PARITY_EVIDENCE.md,

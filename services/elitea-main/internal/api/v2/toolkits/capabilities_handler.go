@@ -53,6 +53,16 @@ func WithProjectImageModels(source ProjectImageModelSource) Option {
 	return func(h *Handler) { h.projectImageModels = source }
 }
 
+// WithAllowProjectOwnLLMs states the deployment's project-own-LLM policy
+// (ELITEA_ALLOW_PROJECT_OWN_LLMS), which RuntimeCapabilities serves as
+// allow_project_own_llms. Without it the field is absent: a client then keeps
+// what it offers, as it did before the field existed. The composition root
+// passes it only when Configurations is enabled, because only then is the
+// policy a setting of the deployment rather than the zero value of a struct.
+func WithAllowProjectOwnLLMs(allowed bool) Option {
+	return func(h *Handler) { h.allowProjectOwnLLMs = &allowed }
+}
+
 // WithCodeSandbox states the languages the deployment's code sandbox serves
 // (the supervisor profiles the worker's Code node and run_analysis_code use):
 // "python", "javascript", "typescript", "rust". The chart derives the list
@@ -143,6 +153,12 @@ type RuntimeCapabilitiesResponse struct {
 	// serves, the ones the run_code tool offers; empty when pyodide is
 	// unavailable.
 	CodeSandboxLanguages []string `json:"code_sandbox_languages"`
+	// AllowProjectOwnLLMs is the deployment's project-own-LLM policy: false
+	// when a project other than the public one may not define its own models
+	// (the model is then not offered and its card reads "Not usable"). Absent
+	// when the deployment states no policy; a client keeps its "Add model"
+	// button then.
+	AllowProjectOwnLLMs *bool `json:"allow_project_own_llms,omitempty"`
 }
 
 // RuntimeCapabilities serves which worker this deployment runs and what it
@@ -194,6 +210,7 @@ func (h *Handler) RuntimeCapabilities(w http.ResponseWriter, r *http.Request) {
 		InternalTools:        internalTools,
 		HiddenToolkitTypes:   hidden,
 		CodeSandboxLanguages: h.reportedCodeSandboxLanguages(),
+		AllowProjectOwnLLMs:  h.allowProjectOwnLLMs,
 	})
 }
 

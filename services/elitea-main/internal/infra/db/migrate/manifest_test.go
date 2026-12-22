@@ -1929,7 +1929,13 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// and the two permissions models.credential_governance.mode.manage and
 	// .approve, granted to super_admin and admin in the administration mode.
 	// Empty with the flag off.
-	require.EqualValues(t, 404, Head(shared))
+	// 408: shared/0408_chat_templates.sql, a project's chat templates (issue
+	// 4237): elitea_chat.chat_templates (the slot column and its unique key
+	// are the limit of five, a partial unique index the one default) and
+	// chat_template_participants, which store ids, not names. No permission:
+	// the project settings write and the project read already exist. The
+	// numbers 405 to 407 belong to other branches.
+	require.EqualValues(t, 408, Head(shared))
 
 	tenant, err := LoadManifest(platformmigrations.Files, ScopeTenant)
 	require.NoError(t, err)

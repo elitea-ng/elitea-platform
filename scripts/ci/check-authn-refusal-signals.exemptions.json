@@ -247,6 +247,7 @@
     "services/elitea-main/internal/api/v2/budgets/usage.go": 1,
     "services/elitea-main/internal/api/v2/budgets/user_budgets.go": 2,
     "services/elitea-main/internal/api/v2/canvaspresence/presence.go": 1,
+    "services/elitea-main/internal/api/v2/chattemplates/handler.go": 1,
     "services/elitea-main/internal/api/v2/configurations/mutation.go": 3,
     "services/elitea-main/internal/api/v2/connectorrequests/handler.go": 1,
     "services/elitea-main/internal/api/v2/conversations/handler.go": 2,

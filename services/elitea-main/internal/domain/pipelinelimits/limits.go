@@ -117,7 +117,7 @@ func IsSandboxRefusal(err error) bool {
 // refuses it), legacy numeric ids count like any other, and an aliased `nodes`
 // list or entry is followed because the compiler reads it the same way.
 func Check(instructions string) error {
-	return check(instructions, nil)
+	return check(instructions, nil, false)
 }
 
 // CheckStart is the start-time admission of a stored pipeline: everything
@@ -130,10 +130,19 @@ func Check(instructions string) error {
 // and legacy key and never refuses a node the Worker could bind: anything it
 // cannot judge exactly (non-ASCII names) is left to the Worker.
 func CheckStart(instructions string, attached []string) error {
-	return check(instructions, &attached)
+	return check(instructions, &attached, true)
 }
 
-func check(instructions string, attached *[]string) error {
+// CheckDefinition is what the version validator reports: everything CheckStart
+// refuses except the direct tool node whose toolkit is not attached. That one
+// needs the version's frozen toolkit names, which exist only once a run starts
+// (the name of a toolkit is resolved when its tools are frozen), so the
+// validator does not guess it and a run still refuses it by name.
+func CheckDefinition(instructions string) error {
+	return check(instructions, nil, true)
+}
+
+func check(instructions string, attached *[]string, definition bool) error {
 	if len(instructions) > MaxInstructionsBytes {
 		return ErrInstructionsTooLarge
 	}
@@ -194,7 +203,7 @@ func check(instructions string, attached *[]string) error {
 		if err := checkNodeSettings(declared, state); err != nil {
 			return err
 		}
-		if attached != nil {
+		if definition {
 			if err := checkDefinition(declared, state); err != nil {
 				return err
 			}

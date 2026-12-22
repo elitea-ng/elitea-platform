@@ -2536,10 +2536,15 @@ func (h *Handler) VersionValidator(w http.ResponseWriter, r *http.Request) {
 	// toolkit_errors. `valid` keeps meaning "the version exists", and the
 	// answer stays 200, so a reader of `valid` sees no change.
 	toolkitErrors := []map[string]any{}
+	definitionErrors := []map[string]any{}
 	if valid {
 		toolkitErrors = h.versionToolkitErrors(ctx, s, projectID, versionID)
+		// Issue 4245: a pipeline the Worker refuses is not valid. The rules
+		// are the ones a run applies when it starts (pipelinelimits).
+		definitionErrors = h.versionDefinitionErrors(ctx, s, versionID)
+		valid = len(definitionErrors) == 0
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"valid": valid, "toolkit_errors": toolkitErrors})
+	writeJSON(w, http.StatusOK, map[string]any{"valid": valid, "toolkit_errors": toolkitErrors, "definition_errors": definitionErrors})
 }
 
 func (h *Handler) publicApplicationDetail(w http.ResponseWriter, r *http.Request, ctx context.Context, applicationID string) {
