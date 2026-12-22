@@ -140,6 +140,9 @@ type ArtifactBootstrapper interface {
 // workspace writer uses (#3853).
 type WorkspaceStorePurger interface {
 	PurgeProject(ctx context.Context, projectID int64) error
+	// PurgeOrphanedProjects purges the segments of projects that are gone and
+	// whose delete is recorded as completed; it answers the projects it purged.
+	PurgeOrphanedProjects(ctx context.Context, limit int) ([]int64, error)
 }
 
 // ProjectVaultBootstrapper creates and removes a project's secrets vault. It is

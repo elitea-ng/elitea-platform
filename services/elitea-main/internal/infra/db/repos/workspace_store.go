@@ -120,6 +120,48 @@ WHERE project_id = $1 AND bucket_type = 'workspace' AND deleted_at IS NULL`, pro
 	return bucket, true, nil
 }
 
+// WorkspaceBucketIncludingDeleted reads the project's workspace bucket by type, a live row first.
+func (r *WorkspaceStoreRepository) WorkspaceBucketIncludingDeleted(ctx context.Context, projectID int64) (workspacestore.WorkspaceBucket, bool, error) {
+	var bucket workspacestore.WorkspaceBucket
+	err := r.pool.QueryRow(ctx, `
+SELECT id, name FROM elitea_storage.buckets
+WHERE project_id = $1 AND bucket_type = 'workspace'
+ORDER BY (deleted_at IS NULL) DESC, id DESC LIMIT 1`, projectID).Scan(&bucket.ID, &bucket.Name)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return workspacestore.WorkspaceBucket{}, false, nil
+	}
+	if err != nil {
+		return workspacestore.WorkspaceBucket{}, false, fmt.Errorf("workspace store: read workspace bucket: %w", err)
+	}
+	return bucket, true, nil
+}
+
+// ProjectsWithUnpurgedSegments asks for a COMPLETED journal row, not only for
+// a missing project row: a project missing for any other reason (a partial
+// restore, a failed import) keeps its objects.
+func (r *WorkspaceStoreRepository) ProjectsWithUnpurgedSegments(ctx context.Context, limit int) ([]int64, error) {
+	rows, err := r.pool.Query(ctx, `
+SELECT DISTINCT s.project_id FROM elitea_runtime.workspace_segments AS s
+WHERE s.object_deleted_at IS NULL
+  AND NOT EXISTS (SELECT 1 FROM centry.project AS p WHERE p.id = s.project_id)
+  AND EXISTS (SELECT 1 FROM centry.project_deletions AS d WHERE d.project_id = s.project_id AND d.completed_at IS NOT NULL)
+  AND NOT EXISTS (SELECT 1 FROM centry.project_deletions AS d WHERE d.project_id = s.project_id AND d.completed_at IS NULL)
+ORDER BY s.project_id LIMIT $1`, limit)
+	if err != nil {
+		return nil, fmt.Errorf("workspace store: orphaned segments: %w", err)
+	}
+	defer rows.Close()
+	out := []int64{}
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		out = append(out, id)
+	}
+	return out, rows.Err()
+}
+
 const segmentColumns = `id, seq, epoch, kind, sha256, byte_length, prerequisites, refs, writer,
        object_key, physical_bucket, created_at, superseded_at`
 
