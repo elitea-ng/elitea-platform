@@ -14,6 +14,7 @@ import { t } from '@/shared/i18n';
 import type { PipelineSchedule } from '@/shared/api/generated/model';
 import { browserTimeZone, CronField, formatInTimeZone, parseCronExpression, storedTimeZone, TimeZoneField } from '@/shared/ui/cron';
 
+import { ApprovalRuleField, type ApprovalRule } from './ApprovalRuleField';
 import { LastRunOutcome, lastRunText } from './LastRunOutcome';
 
 /** The reference's own default for a pipeline schedule: weekly, Saturday at midnight. */
@@ -96,6 +97,42 @@ function ScheduleStatus(props: {
   );
 }
 
+interface ScheduleActionsProps {
+  readonly canSave: boolean;
+  readonly canRemove: boolean;
+  readonly configured: boolean;
+  readonly onSave: () => void;
+  readonly onRemove: () => void;
+}
+
+function ScheduleActions(props: ScheduleActionsProps): ReactNode {
+  return (
+    <Box sx={actionsSx}>
+      <Button
+        variant="contained"
+        size="small"
+        disabled={!props.canSave}
+        onClick={props.onSave}
+        data-testid="pipeline-schedule-save"
+      >
+        {t('pages.pipelines.editPipeline.triggers.schedule.save', 'Save schedule')}
+      </Button>
+      {props.configured && (
+        <Button
+          variant="outlined"
+          color="error"
+          size="small"
+          disabled={!props.canRemove}
+          onClick={props.onRemove}
+          data-testid="pipeline-schedule-remove"
+        >
+          {t('pages.pipelines.editPipeline.triggers.schedule.remove', 'Remove schedule')}
+        </Button>
+      )}
+    </Box>
+  );
+}
+
 export interface EditPipelineScheduleCardProps {
   /** The project: a `workspace_thread` target links to its thread's conversation. */
   readonly projectId?: string | undefined;
@@ -104,8 +141,8 @@ export interface EditPipelineScheduleCardProps {
   readonly isReadOnly: boolean;
   /** The pipeline holds a HITL/Printer node or an interrupt: a scheduled run would stall at it. Warns; never blocks. */
   readonly hasInteractiveElements?: boolean | undefined;
-  /** `timezone` is the IANA zone the cron runs in (issue 3782). */
-  readonly onSave: (cron: string, active: boolean, timezone: string) => void;
+  /** `timezone` is the IANA zone the cron runs in (issue 3782); `approval` is absent when the person did not choose one. */
+  readonly onSave: (cron: string, active: boolean, timezone: string, approval: ApprovalRule | undefined) => void;
   readonly onRemove: () => void;
 }
 
@@ -135,6 +172,9 @@ export function EditPipelineScheduleCard(props: EditPipelineScheduleCardProps): 
   // A new schedule defaults to the browser's zone; a stored one shows its own,
   // and UTC when it has none (issue 3782).
   const [timezone, setTimezone] = useState(browserTimeZone);
+  // Only a choice made here is saved: without one the stored value, or the
+  // platform default, stays (issue 4082).
+  const [approval, setApproval] = useState<ApprovalRule | undefined>(undefined);
 
   // The stored schedule seeds the editor ONCE it arrives. Without the guard a
   // refetch mid-edit would discard what the person had typed.
@@ -148,7 +188,7 @@ export function EditPipelineScheduleCard(props: EditPipelineScheduleCardProps): 
   }, [storedCron, storedActive, storedZone]);
 
   const parsed = parseCronExpression(cron);
-  const onSaveClick = useCallback(() => onSave(cron, active, timezone), [onSave, cron, active, timezone]);
+  const onSaveClick = useCallback(() => onSave(cron, active, timezone, approval), [onSave, cron, active, timezone, approval]);
 
   const disabled = isBusy || isReadOnly;
   const configured = schedule?.configured === true;
@@ -166,6 +206,8 @@ export function EditPipelineScheduleCard(props: EditPipelineScheduleCardProps): 
       <CronField value={cron} onChange={setCron} disabled={disabled} id="pipeline-schedule-cron" />
 
       <TimeZoneField value={timezone} onChange={setTimezone} disabled={disabled} id="pipeline-schedule-timezone" />
+
+      <ApprovalRuleField value={approval ?? schedule?.on_approval_required} onChange={setApproval} disabled={disabled} />
 
       <FormControlLabel
         control={
@@ -192,29 +234,13 @@ export function EditPipelineScheduleCard(props: EditPipelineScheduleCardProps): 
 
       <ScheduleStatus projectId={props.projectId} schedule={schedule} outcome={outcome} />
 
-      <Box sx={actionsSx}>
-        <Button
-          variant="contained"
-          size="small"
-          disabled={disabled || !parsed.ok}
-          onClick={onSaveClick}
-          data-testid="pipeline-schedule-save"
-        >
-          {t('pages.pipelines.editPipeline.triggers.schedule.save', 'Save schedule')}
-        </Button>
-        {configured && (
-          <Button
-            variant="outlined"
-            color="error"
-            size="small"
-            disabled={disabled}
-            onClick={onRemove}
-            data-testid="pipeline-schedule-remove"
-          >
-            {t('pages.pipelines.editPipeline.triggers.schedule.remove', 'Remove schedule')}
-          </Button>
-        )}
-      </Box>
+      <ScheduleActions
+        canSave={!disabled && parsed.ok}
+        canRemove={!disabled}
+        configured={configured}
+        onSave={onSaveClick}
+        onRemove={onRemove}
+      />
     </Box>
   );
 }
