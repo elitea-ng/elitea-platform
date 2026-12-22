@@ -3,14 +3,19 @@ package api
 import (
 	"context"
 	"net/http"
+	"time"
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agenticadmin"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agenticadmin/steprunner"
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	nativeapi "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/nativeauth"
+	v2adminconsole "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/adminmcp"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/audit"
+	platformauth "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/nativeauth"
 )
 
@@ -45,9 +50,46 @@ func exceptAdminMCP(middleware func(http.Handler) http.Handler) func(http.Handle
 // gate judges the client of an authenticated principal.
 func mountAdminMCP(
 	r chi.Router, cfg RouterConfig, recorder audit.Recorder, clientVersion func(http.Handler) http.Handler,
+	resolver platformauth.PermissionResolver,
 ) {
 	resource, _ := nativeauth.NewResources(cfg.PublicOrigin).ByPath(nativeauth.AdminMCPPath)
-	tools, err := adminmcp.NewTools()
+	roles := cfg.ConsoleRoles
+	if roles == nil && cfg.Pool != nil {
+		roles = v2adminconsole.NewPostgresRoles(cfg.Pool)
+	}
+	elevations := cfg.ConsoleElevations
+	if elevations == nil && cfg.Pool != nil {
+		elevations = v2adminconsole.NewPostgresElevationReader(cfg.Pool)
+	}
+	console := v2adminconsole.NewHandler(resolver, roles, elevations)
+	// The step runner: one admission function, the audit slot and recorder of
+	// the REST routes, and the elevation and read limit asked on every call.
+	runner := steprunner.New(steprunner.Config{
+		Resolver: resolver,
+		Audit:    recorder,
+		Elevation: func(ctx context.Context, userID int64, at time.Time) (bool, error) {
+			return adminaccess.ActiveElevation(ctx, cfg.Pool, userID, at)
+		},
+		ReadsPerHour: func(ctx context.Context) int { return agenticadmin.Settings(ctx).RateLimits.ReadsPerHour },
+	})
+	tools, err := adminmcp.NewTools(adminmcp.HandTools(adminmcp.HandDeps{
+		Runner: runner,
+		Document: func(ctx context.Context, user platformauth.User) (any, error) {
+			return console.Document(ctx, user)
+		},
+		Refusals: adminmcp.NewPostgresRefusals(cfg.Pool),
+		RoleNames: func(ctx context.Context, permissions []string) ([]string, error) {
+			if roles == nil {
+				return nil, nil
+			}
+			granting, err := roles.GrantingRoles(ctx, permissions)
+			names := make([]string, 0, len(granting))
+			for _, role := range granting {
+				names = append(names, role.Name)
+			}
+			return names, err
+		},
+	})...)
 	if err != nil {
 		panic(err) // the catalogue is a constant of this binary
 	}
@@ -62,6 +104,10 @@ func mountAdminMCP(
 		Clients:       cfg.NativeClients,
 		Tools:         tools,
 		Audit:         recorder,
+		ToolAccess: func(ctx context.Context, user platformauth.User) bool {
+			resolution, err := resolver.ResolvePermissions(ctx, user, platformauth.PermissionModeAdministration, "")
+			return err == nil && len(resolution.Permissions) > 0
+		},
 		AuthorizePath: nativeapi.AuthorizePath,
 		TokenPath:     nativeapi.TokenPath,
 		RevokePath:    nativeapi.RevokePath,

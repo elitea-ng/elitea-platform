@@ -288,6 +288,16 @@ func (req AdmissionRequest) administrationSet(entries []Action) *Refusal {
 		access = ScopeRead
 	}
 	for _, entry := range entries {
+		if entry.Permission == "" {
+			// An entry with no permission (the hand-written reads of the
+			// step runner: who am I, the capability document) admits any
+			// session that holds at least one scope, and no session that
+			// holds none.
+			if len(req.Principal.CredentialScopes) > 0 {
+				continue
+			}
+			return &Refusal{Code: CodeScopeMissing, Message: "this client was granted no scope"}
+		}
 		if !AgentScopeOpens(req.Principal.CredentialScopes, entry.Permission, access) {
 			message := "this client was not granted the scope this action needs"
 			if row, ok := registry.Lookup(entry.Permission); ok && row.Token {

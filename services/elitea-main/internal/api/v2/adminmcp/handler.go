@@ -11,19 +11,23 @@
 //  4. the credential is a bearer token that was issued for this endpoint to an
 //     enabled client of an active person: 401. No cookie and no X-API-Key is
 //     ever read, so a browser's ambient credential opens nothing;
-//  5. the person is not the reserved account and holds no elevation: 403;
+//  5. the person is not the reserved account and holds no elevation: 403 (an
+//     elevated person may call whoami, which says why the rest is refused);
 //  6. a client that states its own version is not below its minimum: 426, the
 //     shared gate of the API;
 //  7. the message is one well-formed request of a supported version: 400;
 //  8. for a tool, the session holds its minimum scope: 403.
 //
-// It serves no tool yet.
+// The tools are the hand-written reads of tools_hand.go; each runs through the
+// administration step runner, which decides the call again.
 package adminmcp
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"log/slog"
 	"net/http"
 	"slices"
@@ -93,6 +97,11 @@ type Config struct {
 	Clients       Clients
 	Tools         *Tools
 	Audit         audit.Recorder
+	// ToolAccess says whether a person may be offered any tool: false lists
+	// none. Nil lists by scope alone. Each call is still decided by the step
+	// runner, so this only keeps a client from offering the person tools that
+	// would all be refused.
+	ToolAccess func(ctx context.Context, user auth.User) bool
 	// The paths of the native authorization server, for its metadata.
 	AuthorizePath, TokenPath, RevokePath string
 }
@@ -254,6 +263,11 @@ func (h *Handler) admit(w http.ResponseWriter, r *http.Request, user auth.User) 
 	case errors.Is(err, nativeauth.ErrResourceDisabled):
 		// Switched off between the first check and this one.
 		h.refuse(w, r, http.StatusNotFound, faults.AdminMcpDisabled, nil)
+	case errors.Is(err, nativeauth.ErrElevationActive) && h.isWhoamiCall(r):
+		// The one call a person under an elevation may make: whoami says
+		// why every other is refused. It still runs through the step
+		// runner, which asks for the elevation again on this call.
+		return true
 	case errors.Is(err, nativeauth.ErrElevationActive):
 		h.recordRefusal(r, user, ReasonElevationActive, "")
 		h.refuse(w, r, http.StatusForbidden, faults.AdminMcpElevationActive, nil)
@@ -264,6 +278,25 @@ func (h *Handler) admit(w http.ResponseWriter, r *http.Request, user auth.User) 
 		h.unavailable(w, r, err)
 	}
 	return false
+}
+
+// isWhoamiCall reports whether the request is a single tools/call of whoami,
+// and leaves the body to be read again. It decides nothing else: the call is
+// still validated and run as any other.
+func (h *Handler) isWhoamiCall(r *http.Request) bool {
+	body, err := mcpwire.ReadBody(r)
+	if err != nil {
+		return false
+	}
+	r.Body = io.NopCloser(bytes.NewReader(body))
+	message, err := mcpwire.DecodeMessage(body)
+	if err != nil || message.Method != "tools/call" || message.IsNotification() {
+		return false
+	}
+	var params struct {
+		Name string `json:"name"`
+	}
+	return json.Unmarshal(message.Params, &params) == nil && params.Name == ToolWhoami
 }
 
 /* ── signals and audit ──────────────────────────────────────────────────── */
@@ -365,8 +398,12 @@ func (h *Handler) dispatch(w http.ResponseWriter, r *http.Request, user auth.Use
 	case method == "ping" && !stateless:
 		mcpwire.Write(w, http.StatusOK, c.result(map[string]any{}))
 	case method == "tools/list":
+		scopes := user.CredentialScopes
+		if h.cfg.ToolAccess != nil && !h.cfg.ToolAccess(r.Context(), user) {
+			scopes = nil
+		}
 		mcpwire.Write(w, http.StatusOK, c.result(map[string]any{
-			"tools": h.cfg.Tools.visible(user.CredentialScopes), "cacheScope": "private", "ttlMs": listTTLMillis,
+			"tools": h.cfg.Tools.visible(scopes), "cacheScope": "private", "ttlMs": listTTLMillis,
 		}))
 	case method == "tools/call":
 		h.callTool(w, r, user, c)
@@ -402,9 +439,13 @@ func (h *Handler) callTool(w http.ResponseWriter, r *http.Request, user auth.Use
 		writeRejection(w, c.message.ID, &rejection{status: status, code: mcpwire.CodeInvalidParams, fault: faults.AdminMcpToolUnknown})
 		return
 	}
-	if !slices.Contains(user.CredentialScopes, tool.Scope) {
+	if !tool.openTo(user.CredentialScopes) {
 		h.recordRefusal(r, user, ReasonScopeMissing, tool.Name)
-		w.Header().Set("WWW-Authenticate", h.challenge()+`, error="insufficient_scope", scope="`+tool.Scope+`"`)
+		challenge := h.challenge() + `, error="insufficient_scope"`
+		if tool.Scope != "" {
+			challenge += `, scope="` + tool.Scope + `"`
+		}
+		w.Header().Set("WWW-Authenticate", challenge)
 		writeRejection(w, c.message.ID, &rejection{
 			status: http.StatusForbidden, code: mcpwire.CodeInvalidRequest, fault: faults.AdminScopeMissing,
 			data: map[string]any{"scope": tool.Scope},
@@ -415,6 +456,10 @@ func (h *Handler) callTool(w http.ResponseWriter, r *http.Request, user auth.Use
 	var step *StepRequired
 	if errors.As(err, &step) {
 		mcpwire.Write(w, http.StatusOK, c.personStep(step.Step))
+		return
+	}
+	if result, ok := toolFailure(err); ok {
+		mcpwire.Write(w, http.StatusOK, c.result(result))
 		return
 	}
 	encoded, encodeErr := json.Marshal(content)

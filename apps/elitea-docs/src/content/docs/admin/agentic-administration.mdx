@@ -54,7 +54,7 @@ A request must pass each of these checks. The first one that fails gives the ans
 | The method is `POST`. The endpoint opens no stream and keeps no session. | 405 `admin_mcp.method_not_allowed` |
 | The request has no `Origin`, or its `Origin` is this deployment or the web address of a hosted client that is registered and enabled. | 403 `admin_mcp.origin_refused` |
 | The request carries a bearer token that was issued for this endpoint. Cookies and the `X-API-Key` header are never read. | 401 `admin_mcp.credential_required`, `admin_mcp.token_not_accepted`, `admin_mcp.token_rejected` or `admin_mcp.session_ended` |
-| The person holds no active [break-glass](/admin/break-glass) elevation and is not the reserved break-glass account. | 403 `admin_mcp.elevation_active` or `admin_mcp.reserved_account` |
+| The person holds no active [break-glass](/admin/break-glass) elevation and is not the reserved break-glass account. The one call an elevated person can make is `whoami`, which says why every other call is refused. | 403 `admin_mcp.elevation_active` or `admin_mcp.reserved_account` |
 | The client version is not below the minimum of the client. Only a client that sends `X-Client-Version` is checked. | 426, as on the rest of the API |
 | The message uses a supported protocol version and its headers match its body. | 400 `admin_mcp.protocol_version_unsupported`, `admin_mcp.header_mismatch` or `admin_mcp.invalid_request` |
 
@@ -93,6 +93,30 @@ A sign-in of an MCP client appears in the device lists of the person and of the 
 - *Enable agentic administration* is turned off. Turning it on again does not bring the sign-in back, and the setting stays off if the old sign-ins cannot be ended.
 
 The environment flag below refuses every request while it is set, but it does not end the sign-ins. To end them, turn the setting off.
+
+## The tools
+
+The endpoint serves three hand-written reads. Any session that was granted at least one scope can call them, and each one answers only what the person's own permissions open, cut to the granted scopes. A person whose granted scopes cover none of their permissions, or who holds only the `emergency_access` role, gets no tool at all.
+
+| Tool | What it answers |
+| --- | --- |
+| `whoami` | The person, the credential kind, the client, the granted scopes, the standing administration set and roles, and whether an elevation is active. During an elevation it is the only tool that runs, and its answer says why the others are refused and what to do. |
+| `capabilities` | The console capability document of the person: the areas and items they can open, at read or write, their roles and their actions. It is the document that `GET /api/v2/admin/console` returns, built by the same code. |
+| `explain_refusal` | For the request id that a refusal answered with, the refusal code, its sentence and what would allow the call: the permission, the scope and the names of the roles that hold the permission. It reads your own refused calls only, unless you hold `models.admin.audit_trail.view`. It names roles, never people. A request id that is not yours answers like one that does not exist. |
+
+A tool does not call the REST route over HTTP. Each call is one step of the administration step runner, which builds a real principal with the credential kind `mcp`, asks for an active elevation on every call, and runs the same admission function as the REST middleware: the administration set cut to the scopes, the credential rule, the elevation rule, the reason, the recent sign-in, the route's permission and the classifier. A decision that cannot be made refuses the call. The runner writes the audit row of the step through the same annotation slot and recorder as a REST route.
+
+### What a read leaves in the audit trail
+
+The audit middleware does not record a successful read, so each tool call writes one audit event itself: the client, the tool (`tool`), the credential kind `mcp`, `via` `mcp`, the view that was read, a hash of the arguments and the number of results. The event holds no result and no argument value. A refused call writes one event too, with the refusal code, and the refusal answer carries a request id that you can give to `explain_refusal`. If the audit event cannot be accepted by the recorder, the call answers `admin_mcp.audit_unavailable` and returns nothing.
+
+### The read limit
+
+A person can make 600 reads per hour through one client, the setting *Reads per hour*. Each client of a person has its own count. The count is kept in memory by each Main replica, so the real ceiling of a deployment is the limit times the number of replicas. A read over the limit answers a tool error with `admin_mcp.read_rate_limited` and the seconds to wait, and raises the security signal `resource.rate_limited`.
+
+### Refusals raise a signal
+
+Every refused tool call raises `access.agent_admin_refused`. Its `reason` is one of `scope_missing`, `permission_not_held`, `token_critical_action_refused`, `reason_required`, `reauthentication_required`, `admission_undecidable`, `elevation_active`, `reserved_account`, `credential_refused`, `rate_limited`, `no_administration_access` or `audit_unavailable`.
 
 ## What is recorded
 

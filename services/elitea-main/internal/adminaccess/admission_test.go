@@ -490,3 +490,38 @@ func TestAPlanOfACriticalStepIsAdmittedWithTheReadScope(t *testing.T) {
 		t.Error("an apply with the read scope was admitted")
 	}
 }
+
+// A read that every session may make (the step runner's whoami and
+// capabilities) names an entry with no permission: it is open to an `mcp`
+// session that holds a scope, to none that holds no scope, and it never skips
+// the other gates.
+func TestAnEntryWithNoPermissionIsOpenToAnMCPSessionThatHoldsAScope(t *testing.T) {
+	ctx := context.Background()
+	entry := adminaccess.Action{Method: http.MethodGet, Pattern: "/mcp/admin"}
+	request := func(principal auth.User) adminaccess.AdmissionRequest {
+		return adminaccess.AdmissionRequest{
+			Entries: []adminaccess.Action{entry}, Principal: principal,
+			Resolution:      &auth.PermissionResolution{UserID: 1, Permissions: []string{adminaccess.AdminAuthUsers}},
+			ElevationActive: func(context.Context) (bool, error) { return false, nil },
+		}
+	}
+	scoped := mcpPrincipal(adminaccess.Areas()[0], adminaccess.ScopeRead)
+	if refusal := adminaccess.Admit(ctx, request(scoped)); refusal != nil {
+		t.Fatalf("a scoped session was refused: %v", refusal)
+	}
+	unscoped := scoped
+	unscoped.CredentialScopes = nil
+	if refusal := refusalCode(adminaccess.Admit(ctx, request(unscoped))); refusal != adminaccess.CodeScopeMissing {
+		t.Fatalf("a session with no scope: %q, want %s", refusal, adminaccess.CodeScopeMissing)
+	}
+	noResolution := request(scoped)
+	noResolution.Resolution = nil
+	if refusal := refusalCode(adminaccess.Admit(ctx, noResolution)); refusal != adminaccess.CodeRoutePermissionNotHeld {
+		t.Fatalf("an unread set: %q", refusal)
+	}
+	elevated := request(scoped)
+	elevated.ElevationActive = func(context.Context) (bool, error) { return true, nil }
+	if refusal := refusalCode(adminaccess.Admit(ctx, elevated)); refusal != adminaccess.CodeElevationRestricted {
+		t.Fatalf("an elevated person: %q", refusal)
+	}
+}
