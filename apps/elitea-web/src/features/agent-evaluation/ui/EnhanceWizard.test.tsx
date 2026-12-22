@@ -482,7 +482,7 @@ describe('EnhanceWizard', () => {
     renderWithEvaluationProviders(<EnhanceWithAi projectId="1" scorecard={scorecard} />);
     await toInstructions(user);
 
-    expect(screen.getByTestId('enhance-in-place')).toBeDisabled();
+    expect(screen.getByRole('checkbox', { name: /in place/i })).toBeDisabled();
     expect(screen.getByTestId('enhance-in-place-note')).toHaveTextContent('base is not an unreleased draft (it is published)');
     expect(recorded.updates).toEqual([]);
   });

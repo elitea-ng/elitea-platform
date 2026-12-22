@@ -299,8 +299,9 @@ describe('dataset case exclusion', () => {
       JSON.stringify({ topic: 'Go' }, null, 2),
     );
     expect(within(dialog).getByTestId('dataset-case-details-variables')).toBeDisabled();
-    // No Save and no Cancel: the close control is the only button.
-    expect(within(dialog).queryByRole('button', { name: /save|cancel/i })).not.toBeInTheDocument();
+    // The case text has no Save and no Cancel: the close control is the only
+    // button of it. (The expected tool path has its own, named "Save expected path".)
+    expect(within(dialog).queryByRole('button', { name: /^(save|cancel)$/i })).not.toBeInTheDocument();
 
     await userEvent.keyboard('{Escape}');
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());

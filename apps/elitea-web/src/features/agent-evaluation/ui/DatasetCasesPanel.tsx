@@ -230,6 +230,7 @@ export function DatasetCasesPanel(props: DatasetCasesPanelProps): ReactNode {
   const handleAdd = (): void => {
     const trimmed = input.trim();
     if (trimmed === '') return;
+    const path = formToPath(pathForm);
     mutations.addCase.mutate(
       {
         datasetId,
@@ -238,7 +239,7 @@ export function DatasetCasesPanel(props: DatasetCasesPanelProps): ReactNode {
           variables: {},
           // `null`, not `''`. See the module note.
           expected_output: expected.trim() === '' ? null : expected.trim(),
-          expected_path: formToPath(pathForm),
+          ...(path === null ? {} : { expected_path: path }),
         },
       },
       {
