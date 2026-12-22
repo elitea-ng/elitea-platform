@@ -88,12 +88,13 @@ impl ToolCallError {
                         | tonic::Code::DeadlineExceeded
                         | tonic::Code::Cancelled
                 ) || std::error::Error::source(status)
-                    .is_some_and(|source| source.is::<tonic::transport::Error>())
+                    .is_some_and(<dyn std::error::Error>::is::<tonic::transport::Error>)
             }
             Self::Refused(_) | Self::Protocol(_) => false,
         }
     }
 
+    #[must_use]
     pub fn from_status(status: tonic::Status) -> Self {
         match refusal(&status) {
             Some(refusal) => Self::Refused(refusal),
