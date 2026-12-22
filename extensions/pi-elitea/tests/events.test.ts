@@ -1,13 +1,14 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { SseParser, consumeEventsStream } from "../src/events.ts";
+import { ApiError } from "../src/api.ts";
+import { SseParser, readEvents } from "../src/events.ts";
 
 const SSE = [
-  "id: 1\nevent: execution.node_event\ndata: {\"type\":\"text_delta\",\"content\":\"Hello \"}",
+  "id: 1\nevent: execution.node_event\ndata: {\"type\":\"agent_llm_chunk\",\"content\":\"Hello \"}",
   "",
-  "id: 2\nevent: execution.node_event\ndata: {\"type\":\"text_delta\",\"content\":\"world\"}",
+  "id: 2\nevent: execution.node_event\ndata: {\"type\":\"agent_llm_chunk\",\"content\":\"world\"}",
   "",
-  "id: 3\nevent: execution.node_event\ndata: {\"type\":\"turn_ended\"}",
+  "id: 3\nevent: execution.node_event\ndata: {\"type\":\"agent_response\",\"response_metadata\":{\"finish_reason\":\"stop\"}}",
   "",
 ].join("\n");
 
@@ -24,22 +25,23 @@ test("SseParser dispatches frames across chunks", () => {
   assert.ok(text.some((d) => d.includes("world")));
 });
 
-test("consumeEventsStream: accumulates text and ends on turn_ended", async () => {
+test("readEvents: accumulates text and ends on the final agent_response", async () => {
   const original = globalThis.fetch;
   globalThis.fetch = async () => new Response(SSE, { status: 200, headers: { "content-type": "text/event-stream" } });
   try {
-    const result = await consumeEventsStream("https://elitea.example.com/events", {
+    const result = await readEvents("https://elitea.example.com/events", {
       token: null, timeoutMs: 5000, signal: new AbortController().signal,
     });
-    assert.equal(result.text, "Hello world");
-    assert.equal(result.settled, "turn_ended");
-    assert.equal(result.failure, undefined);
+    assert.equal(result.fold.text, "Hello world");
+    assert.equal(result.stop, "ended");
+    assert.equal(result.fold.end, "answered");
+    assert.equal(result.fold.failure, undefined);
   } finally {
     globalThis.fetch = original;
   }
 });
 
-test("consumeEventsStream: execution.failed ends the stream with the failure", async () => {
+test("readEvents: execution.failed ends the stream with the failure", async () => {
   const original = globalThis.fetch;
   const body = [
     "event: execution.failed\ndata: {\"code\":\"model_gateway.incomplete_stream\",\"safe_message\":\"A model failed\",\"retryable\":true}",
@@ -47,40 +49,38 @@ test("consumeEventsStream: execution.failed ends the stream with the failure", a
   ].join("\n");
   globalThis.fetch = async () => new Response(body, { status: 200 });
   try {
-    const result = await consumeEventsStream("https://elitea.example.com/events", {
+    const result = await readEvents("https://elitea.example.com/events", {
       token: null, timeoutMs: 5000, signal: new AbortController().signal,
     });
-    assert.equal(result.failure?.code, "model_gateway.incomplete_stream");
-    assert.equal(result.settled, "execution.failed");
+    assert.equal(result.fold.failure?.code, "model_gateway.incomplete_stream");
+    assert.equal(result.fold.end, "failed");
   } finally {
     globalThis.fetch = original;
   }
 });
 
-test("consumeEventsStream: a non-OK events response is a server error", async () => {
+test("readEvents: a refused events request is a typed error", async () => {
   const original = globalThis.fetch;
   globalThis.fetch = async () => new Response(JSON.stringify({ error: "not found" }), { status: 404 });
   try {
     await assert.rejects(
-      () => consumeEventsStream("https://elitea.example.com/events", { token: null, timeoutMs: 5000, signal: new AbortController().signal }),
-      /Events request failed/,
+      () => readEvents("https://elitea.example.com/events", { token: null, timeoutMs: 5000, signal: new AbortController().signal }),
+      (error: unknown) => error instanceof ApiError && error.kind === "not-found",
     );
   } finally {
     globalThis.fetch = original;
   }
 });
 
-test("consumeEventsStream: an abort cancels the wait", async () => {
+test("readEvents: an abort cancels the wait", async () => {
   const original = globalThis.fetch;
   const body = new ReadableStream({ start() {} }); // never enqueues — the reader hangs
   globalThis.fetch = async () => new Response(body, { status: 200 });
   const controller = new AbortController();
   setTimeout(() => controller.abort(), 10);
   try {
-    await assert.rejects(
-      () => consumeEventsStream("https://elitea.example.com/events", { token: null, timeoutMs: 200, signal: controller.signal }),
-      /cancelled/,
-    );
+    const result = await readEvents("https://elitea.example.com/events", { token: null, timeoutMs: 200, signal: controller.signal });
+    assert.equal(result.stop, "cancelled");
   } finally {
     globalThis.fetch = original;
   }
@@ -126,18 +126,31 @@ test("SseParser: only one leading space is stripped from a value (was: full trim
   assert.equal(frames[0].data, "  two leading, trailing  \n\nx");
 });
 
-test("consumeEventsStream: a CRLF server's answer is read in full", async () => {
+test("readEvents: a CRLF server's answer is read in full", async () => {
   const original = globalThis.fetch;
   const body = [
-    "id: 1\r\nevent: execution.node_event\r\ndata: {\"type\":\"text_delta\",\"content\":\"Hello \"}\r\n\r\n",
-    "id: 2\r\nevent: execution.node_event\r\ndata: {\"type\":\"text_delta\",\"content\":\"CRLF\"}\r\n\r\n",
-    "id: 3\r\nevent: execution.node_event\r\ndata: {\"type\":\"turn_ended\"}\r\n\r\n",
+    "id: 1\r\nevent: execution.node_event\r\ndata: {\"type\":\"agent_llm_chunk\",\"content\":\"Hello \"}\r\n\r\n",
+    "id: 2\r\nevent: execution.node_event\r\ndata: {\"type\":\"agent_llm_chunk\",\"content\":\"CRLF\"}\r\n\r\n",
+    "id: 3\r\nevent: execution.node_event\r\ndata: {\"type\":\"agent_response\",\"response_metadata\":{\"finish_reason\":\"stop\"}}\r\n\r\n",
   ].join("");
   globalThis.fetch = async () => new Response(body, { status: 200 });
   try {
-    const result = await consumeEventsStream("https://elitea.example.com/events", { token: "t", timeoutMs: 1000 });
-    assert.equal(result.text, "Hello CRLF");
-    assert.equal(result.settled, "turn_ended");
+    const result = await readEvents("https://elitea.example.com/events", { token: "t", timeoutMs: 1000 });
+    assert.equal(result.fold.text, "Hello CRLF");
+    assert.equal(result.stop, "ended");
+    assert.equal(result.fold.end, "answered");
+  } finally {
+    globalThis.fetch = original;
+  }
+});
+
+test("readEvents: a connection without a byte for too long is lost, so the reader can reconnect", async () => {
+  const original = globalThis.fetch;
+  globalThis.fetch = async () => new Response(new ReadableStream({ start() {} }), { status: 200 });
+  try {
+    const result = await readEvents("https://elitea.example.com/events", { token: "t", timeoutMs: 5_000, silenceMs: 20, cursor: "7" });
+    assert.equal(result.stop, "lost");
+    assert.equal(result.cursor, "7");
   } finally {
     globalThis.fetch = original;
   }

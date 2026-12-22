@@ -245,6 +245,16 @@ VALUES (now(), 1, 1, '/llm/v1/chat', 'POST', $1, 10, 'p', 'm')`, status); err !=
 	if failed := pagingGet(t, h, "/logs?window=7d&failed=true&limit=2"); failed["total"] != float64(3) {
 		t.Fatalf("filtered total = %v, want 3", failed["total"])
 	}
+	// The newest row is first, also when the ids have different lengths, and the
+	// client's session label is on its row ("" on a row without one, #4298).
+	if _, err := pool.Exec(t.Context(), `
+UPDATE gateway.llm_request_logs SET client_session = 'pi-session-1' WHERE id = (SELECT max(id) FROM gateway.llm_request_logs)`); err != nil {
+		t.Fatal(err)
+	}
+	newest := pagingGet(t, h, "/logs?window=7d&limit=2")["items"].([]any)
+	if first, second := newest[0].(map[string]any)["client_session"], newest[1].(map[string]any)["client_session"]; first != "pi-session-1" || second != "" {
+		t.Fatalf("client_session = %v and %v, want the label and an empty one", first, second)
+	}
 	// Past the 200 maximum the page is clamped.
 	if clamped := pagingGet(t, h, "/logs?window=7d&limit=100000"); clamped["limit"] != float64(200) {
 		t.Fatalf("limit = %v, want 200", clamped["limit"])

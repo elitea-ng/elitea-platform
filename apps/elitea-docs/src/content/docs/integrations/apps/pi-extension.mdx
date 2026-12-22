@@ -1,9 +1,9 @@
 ---
 title: "Pi extension"
-description: "Use Elitea from the Pi coding agent: browser sign-in, model discovery from the gateway, and read access to toolkits, agents, pipelines, usage and budgets, plus asking an agent a question."
+description: "Use Elitea from the Pi coding agent: browser sign-in, model discovery from the gateway, read access to toolkits, agents, pipelines, usage and budgets, and asking or running agents with approvals in Pi."
 ---
 
-The Pi extension (`pi-elitea-ng`) connects the [Pi](https://pi.dev) coding agent to an Elitea deployment. It signs you in with the browser (a personal access token also works), lists the gateway's models in Pi, gives the agent read tools over your project, and can ask one of your Elitea agents or pipelines a question and bring the answer back.
+The Pi extension (`pi-elitea-ng`) connects the [Pi](https://pi.dev) coding agent to an Elitea deployment. It signs you in with the browser (a personal access token also works), lists the gateway's models in Pi, gives the agent read tools over your project, and can ask your Elitea agents and pipelines questions or run them in the background.
 
 <Note>
 Browser sign-in needs an admin to register the `pi-extension` native client once on the deployment. Without it, use a personal access token.
@@ -22,6 +22,10 @@ Register one native client with these values (the same place the desktop and mob
 
 The redirect URI has no port: the extension picks a free local port for each sign-in. The deployment needs client contract 1.2 or newer.
 
+The sign-in of a Pi user has the project permissions of that user, and no more. It cannot use the administration pages, also when the user is an administrator. When you or the user revoke the device, the server refuses its next request.
+
+To find the model calls of one Pi session, open **Models and spend › Logs**. A call that carries a session label shows it as **Client session**. See [Logs](/admin/llm-proxy#read-status-usage-logs-and-alerts). An extension version that does not send the label shows no line.
+
 ## Install and sign in
 
 <Steps>
@@ -29,7 +33,7 @@ The redirect URI has no port: the extension picks a free local port for each sig
 Run `pi install npm:pi-elitea-ng`.
 </Step>
 <Step title="Point it at your deployment">
-Set `ELITEA_ORIGIN`, or add an `elitea` provider with your gateway `baseUrl` to `~/.pi/agent/models.json`.
+Set `ELITEA_ORIGIN`, or type the address when the sign-in asks for it, or add an `elitea` provider with your gateway `baseUrl` to `~/.pi/agent/models.json`.
 </Step>
 <Step title="Sign in">
 In Pi run `/login elitea` and finish in the browser. If the browser is on another machine, paste the full redirect URL back into Pi.
@@ -40,9 +44,32 @@ To use a personal access token instead, set `ELITEA_API_KEY`, or set `apiKey` on
 
 ## What you get
 
-- **Models.** The gateway's model list appears in Pi automatically.
-- **Tools.** Read-only tools for the discovery document, toolkits, agents, pipelines, usage and the project budget. `elitea_ask` asks an agent or pipeline a question and returns the answer; if it takes too long you get the part that arrived plus a cursor, and `elitea_ask_resume` continues from there.
-- **Footer.** The project the tools act on is shown in Pi's footer.
+- **Models.** The gateway's model list appears in Pi automatically, with the context window, output limit, price and image support of the model catalogue. `/thinking` offers the levels that the model accepts.
+- **Tools.** Read-only tools for the discovery document, toolkits, agents, pipelines, usage and the project budget.
+- **Questions.** `elitea_ask` asks an agent or pipeline and returns the answer. A second question to the same agent continues the same conversation.
+- **Background runs.** `elitea_run` starts an agent and returns at once. A message arrives in Pi when the run ends or needs you.
+- **Footer.** Pi's footer shows the project the tools act on, the background runs and your unread notifications.
+
+## Approve what an agent does
+
+An agent run can wait for you: to approve a tool call, to answer a question, to review a step, or to sign in to an MCP server. Pi then opens a dialog. It shows the agent, the tool, the arguments, the target and the project. You can approve once, reject, reject with a comment, or edit the arguments, if the run offers it.
+
+- **Decide later** is selected first, and Esc does the same. The run keeps waiting, and nothing is approved.
+- A dialog has no time limit.
+- In print and JSON mode Pi cannot ask you, so it decides nothing. The result links to the run in the web app.
+- A request that is too long for the dialog cannot be approved from Pi. Open the run in the web app.
+- To sign in to an MCP server, open the run in the web app and use its card. In Pi you can skip the sign-in.
+- A run that waits for CI needs nothing from you. Pi shows the pull request and the checks.
+
+A run that waits is **parked**, not failed. The result names the reason and the ids for `elitea_ask_resume`, which opens the request again.
+
+The run is on the server, so it continues when you press Esc, when the connection breaks and when Pi restarts. Read the answer with `elitea_ask_resume`, or stop a background run with `/elitea-runs stop <id>`.
+
+## Run agents in the background
+
+Ask Pi to run an agent in the background, for example "run pipeline 12 on this branch and go on". The message about the result never interrupts Pi's work: it comes after the current turn. After a restart with `/resume`, Pi follows the runs again and tells you what ended meanwhile.
+
+Pi follows at most 4 runs at the same time, each for at most 12 hours. It follows the runs of the current project only; switch the project to see the others.
 
 ## Commands
 
@@ -51,6 +78,11 @@ To use a personal access token instead, set `ELITEA_API_KEY`, or set `apiKey` on
 | `/elitea-status` | Deployment, sign-in state, client version check and current project |
 | `/elitea-project [switch <id>]` | List projects or switch the one the tools use |
 | `/elitea-ask <agent-id> <question>` | Ask an agent or pipeline |
+| `/elitea-chats` | Pick a conversation to resume, show or export (Markdown or JSON) |
+| `/elitea-chats new <agent-id>` | Start a new conversation with the next question to this agent |
+| `/elitea-runs` | List the background runs of this session |
+| `/elitea-runs decide <id>` | Open the request of a run that waits for you |
+| `/elitea-runs stop <id>` | Stop a run on the server |
 | `/elitea-devices [revoke <id>]` | List the devices signed in to your account, or sign one out |
 | `/elitea-logout` | Revoke this device's sign-in on the server |
 | `/elitea-whats-new` | What changed in the extension |
@@ -66,3 +98,7 @@ Pi's own `/logout` only removes the stored credential on your machine. `/elitea-
 **"Too old for this deployment" (an update message naming a version).** The deployment requires a newer extension. Run `pi update`.
 
 **"Try again shortly; your sign-in is kept".** The deployment did not answer or is rate limiting. Nothing is lost; retry in a moment.
+
+**"The run is parked".** The run waits for a person or for CI. Decide in Pi or in the web app; the link is in the message.
+
+**A model shows a context window of 128 000 tokens and no price.** The model has no clear entry in the model catalogue, or you may not see prices. The model still works.

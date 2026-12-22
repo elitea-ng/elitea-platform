@@ -98,6 +98,18 @@ func (s *CurrentModelCatalogService) Get(
 		}
 	}
 
+	// A failed read leaves every id absent: a picker without the field is
+	// better than no picker, and an absent id is never a wrong one.
+	if reader, ok := s.candidates.(GatewayModelRowReader); ok && query.Section == CurrentModelSectionLLM {
+		if err := resolveGatewayModelIDs(ctx, reader, query, projectItems, publicSharedItems); err != nil {
+			if contextErr := ctx.Err(); contextErr != nil {
+				return CurrentModelCatalogResponse{}, contextErr
+			}
+			slog.WarnContext(ctx, "the models the gateway lists could not be read; the catalogue states no gateway model id",
+				"project_id", query.ProjectID, "err", err)
+		}
+	}
+
 	defaults, err := s.defaults.Load(ctx, query.ProjectID, query.PublicProjectID, query.Section)
 	if err != nil {
 		return CurrentModelCatalogResponse{}, currentModelCatalogDependencyError(ctx, "load current model defaults", err)

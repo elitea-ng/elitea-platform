@@ -59,6 +59,10 @@ type Store struct {
 	// WITHOUT the trace_id column (ADR-0058 E8.12, shared 0365). Zero means
 	// "write it". See WriteBatch.
 	traceIDUntil atomic.Int64
+	// clientSessionUntil is the unix-nano time before which a batch is
+	// written WITHOUT the client_session column (#4298). Zero means "write
+	// it". See WriteBatch.
+	clientSessionUntil atomic.Int64
 	// verdictEventIDUntil is the same latch for the verdict insert's
 	// event_id and request_event_id columns. See writeVerdicts.
 	verdictEventIDUntil atomic.Int64
@@ -252,7 +256,8 @@ func hasTraceID(records []Record) bool {
 // latch (eventIDUntil): a pod that rolls out before 0302 writes its rows
 // without the id (a NULL event_id, which the reconcile routine skips) and
 // loses no row. The trace id (ADR-0058 E8.12, shared 0365) is one more such
-// group (traceIDUntil): before 0365 a row loses only its trace_id.
+// group (traceIDUntil): before 0365 a row loses only its trace_id. The client
+// session label (#4298, shared 0402) is another (clientSessionUntil).
 func (s *Store) WriteBatch(ctx context.Context, records []Record) error {
 	if s == nil || len(records) == 0 {
 		return nil
@@ -275,10 +280,11 @@ func (s *Store) writeLogRows(ctx context.Context, records []Record) error {
 	// the group that owns the missing column and the batch is tried again
 	// without it, so each skew costs only its own columns.
 	ext := extension{
-		metered: hasMetered(records) && !s.legacyColumns() && !s.latched(&s.meteredUntil),
-		image:   hasImage(records) && !s.legacyColumns() && !s.latched(&s.imageUntil),
-		eventID: hasEventID(records) && !s.legacyColumns() && !s.latched(&s.eventIDUntil),
-		traceID: hasTraceID(records) && !s.legacyColumns() && !s.latched(&s.traceIDUntil),
+		metered:       hasMetered(records) && !s.legacyColumns() && !s.latched(&s.meteredUntil),
+		image:         hasImage(records) && !s.legacyColumns() && !s.latched(&s.imageUntil),
+		eventID:       hasEventID(records) && !s.legacyColumns() && !s.latched(&s.eventIDUntil),
+		traceID:       hasTraceID(records) && !s.legacyColumns() && !s.latched(&s.traceIDUntil),
+		clientSession: hasClientSession(records) && !s.legacyColumns() && !s.latched(&s.clientSessionUntil),
 	}
 	for ext.any() {
 		err := s.writeExtendedBatch(ctx, records, ext)
@@ -318,6 +324,7 @@ func (s *Store) groups(ext *extension) []extensionGroup {
 	return []extensionGroup{
 		{on: &ext.eventID, until: &s.eventIDUntil, missing: func(err error) bool { return isMissingColumn(err, eventIDColumn) }},
 		{on: &ext.traceID, until: &s.traceIDUntil, missing: func(err error) bool { return isMissingColumn(err, traceIDColumn) }},
+		{on: &ext.clientSession, until: &s.clientSessionUntil, missing: func(err error) bool { return isMissingColumn(err, clientSessionColumn) }},
 		{on: &ext.image, until: &s.imageUntil, missing: isMissingImageColumn},
 		{on: &ext.metered, until: &s.meteredUntil, missing: isMissingMeteredColumn},
 	}
@@ -438,14 +445,15 @@ func nullableText(value string) any {
 
 // extension names the column groups a statement appends to the shape's list:
 // the 0174 metered columns, the 0243 image columns, the event id of
-// ADR-0058 E1.1 and the trace id of ADR-0058 E8.12.
+// ADR-0058 E1.1, the trace id of ADR-0058 E8.12 and the client session label
+// of #4298.
 type extension struct {
-	metered, image, eventID, traceID bool
+	metered, image, eventID, traceID, clientSession bool
 }
 
 // any reports whether the statement names any group.
 func (ext extension) any() bool {
-	return ext.metered || ext.image || ext.eventID || ext.traceID
+	return ext.metered || ext.image || ext.eventID || ext.traceID || ext.clientSession
 }
 
 // writeExtendedBatch writes every record with the full column list plus the
@@ -471,6 +479,10 @@ func (s *Store) writeExtendedBatch(ctx context.Context, records []Record, ext ex
 			perRow++
 			columns = strings.TrimSuffix(columns, ")") + ", " + traceIDColumn + ")"
 		}
+		if ext.clientSession {
+			perRow++
+			columns = strings.TrimSuffix(columns, ")") + ", " + clientSessionColumn + ")"
+		}
 		placeholders := make([]string, 0, len(records))
 		args := make([]any, 0, len(records)*perRow)
 		for index, record := range records {
@@ -492,6 +504,9 @@ func (s *Store) writeExtendedBatch(ctx context.Context, records []Record, ext ex
 			}
 			if ext.traceID {
 				args = append(args, traceIDArg(record.TraceID))
+			}
+			if ext.clientSession {
+				args = append(args, clientSessionArg(record.ClientSession))
 			}
 		}
 		return fmt.Sprintf(`INSERT INTO gateway.llm_request_logs %s VALUES %s`,

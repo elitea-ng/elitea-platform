@@ -6,11 +6,13 @@
  * GET /projects/project/default/{public_project_id} (literal segment "1"),
  * then resolve the user's selection -> personal -> first non-suspended.
  * The selection persists in an extension state file scoped by deployment and
- * identity, and is re-validated when the session starts.
+ * identity, and is re-validated when the session starts. Only a selection the
+ * person made is saved, never the default.
  */
 import { readFile, writeFile, mkdir, chmod } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { ApiClient, ApiError } from "./api.ts";
+import { safeLine } from "./safe-text.ts";
 
 export interface ProjectInfo {
   id: number;
@@ -42,7 +44,7 @@ function parseProject(entry: unknown): ProjectInfo | null {
   const id = typeof record.id === "number" ? record.id : typeof record.id === "string" ? Number(record.id) : NaN;
   if (!Number.isSafeInteger(id) || id <= 0) return null;
   const name = typeof record.name === "string" && record.name.trim().length > 0
-    ? record.name
+    ? safeLine(record.name, 120)
     : `Project ${id}`;
   const suspended = record.suspended === true;
   return { id, name, suspended };
@@ -163,13 +165,13 @@ export class ProjectResolver {
     }
     const personal = list.find((p) => p.id === personalProjectId && !p.suspended) ?? null;
     if (personal) {
+      // Not saved: only a choice of the person is. A saved default would hide the
+      // personal project from an account whose project was still being made.
       this.cached = personal;
-      await saveStateFile(this.stateDir, { origin: this.origin, userId: userId ?? "", selectedProjectId: personal.id });
       return this.remember({ project: personal, projects: list, personalProjectId, selected: false }, startedAt, profile !== null);
     }
     const first = list.find((p) => !p.suspended) ?? null;
     this.cached = first;
-    if (first) await saveStateFile(this.stateDir, { origin: this.origin, userId: userId ?? "", selectedProjectId: first.id });
     return this.remember({ project: first, projects: list, personalProjectId, selected: false }, startedAt, profile !== null);
   }
 
@@ -199,7 +201,8 @@ export class ProjectResolver {
     if (!match || match.suspended) return null;
     const profile = await this.fetchProfile(client, signal);
     const userId = isNonEmptyString(profile?.id) ? profile.id : null;
-    await saveStateFile(this.stateDir, { origin: this.origin, userId: userId ?? "", selectedProjectId: match.id });
+    // Without the account id the choice cannot be saved for the right person; it still applies to this session.
+    if (userId !== null) await saveStateFile(this.stateDir, { origin: this.origin, userId, selectedProjectId: match.id });
     this.cached = match;
     this.fresh = null;
     this.generation++;

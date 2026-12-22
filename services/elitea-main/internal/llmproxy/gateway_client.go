@@ -291,6 +291,7 @@ func requestHeaders(h http.Header, keepUpgrade bool) []*gatewayv1.HttpHeader {
 		out = http.Header{}
 	}
 	stripIdentityHeaders(out)
+	keepValidClientSession(out)
 	if !keepUpgrade {
 		for _, v := range out.Values("Connection") {
 			for _, name := range strings.Split(v, ",") {

@@ -3,6 +3,7 @@ import { test } from "node:test";
 import { mkdtemp, writeFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { until } from "./support/pi.ts";
 import { registerTools } from "../src/tools.ts";
 
 function makePi() {
@@ -73,7 +74,7 @@ test("session_start registers the project-scoped elitea MCP server", async () =>
     registerTools(pi, () => dir);
     await fire("session_start", {}, ctx);
     // The registration is fire-and-forget; wait for the background resolution.
-    await new Promise((resolve) => setTimeout(resolve, 50));
+    await until(() => servers.length > 0);
     assert.equal(servers.length, 1);
     assert.equal(servers[0].name, "elitea");
     assert.equal(servers[0].config.url, "https://elitea.example.com/app/7/mcp");
@@ -148,13 +149,13 @@ test("the switch command re-registers the MCP server with the new project URL", 
     for (const e of events.filter((ev) => ev.event === "session_start")) {
       await e.handler({}, ctx);
     }
-    await new Promise((r) => setTimeout(r, 50));
+    await until(() => servers.length > 0);
     assert.equal(servers[0]?.config.url, "https://elitea.example.com/app/7/mcp");
     // switch to project 9
     const cmd = commandList.find((c) => c.name === "elitea-project");
     assert.ok(cmd, "elitea-project command registered");
     await cmd.handler("switch 9", ctx);
-    await new Promise((r) => setTimeout(r, 50));
+    await until(() => servers.length > 1);
     const urls = servers.map((s) => s.config.url);
     assert.ok(urls.includes("https://elitea.example.com/app/9/mcp"), `expected a re-registration with project #9, got ${urls}`);
   } finally {

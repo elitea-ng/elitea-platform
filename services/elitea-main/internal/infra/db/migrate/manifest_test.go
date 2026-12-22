@@ -1915,7 +1915,9 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// 401: shared/0401_scheduled_evaluations.sql, the scheduler's memory and
 	// claim for the evaluation of an agent's default version (issue 4162):
 	// elitea_lifecycle.scheduled_evaluations. No data, no permission.
-	// 402: shared/0402_gateway_request_log_client_session.sql (pull request 4360).
+	// 402: shared/0402_gateway_request_log_client_session.sql, the session
+	// label a client gives its model calls (issue 4298):
+	// gateway.llm_request_logs.client_session, nullable. No permission.
 	// 403: shared/0403_native_client_kind.sql, the `mcp` kind of a registered
 	// native client (issue 3811, ADR-0064 M0.2): native_clients gains kind and
 	// metadata_document_url, native_authorizations and native_sessions gain

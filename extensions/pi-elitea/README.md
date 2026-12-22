@@ -2,7 +2,7 @@
 
 Elitea support for [Pi](https://pi.dev) (the agent harness): native RFC 8252 browser sign-in for development (not only a personal access token), automatic model discovery from the gateway, and the full Elitea resource surface (toolkits, agents, pipelines, usage and budgets, an ask command and a session greeting) — beyond local coding.
 
-> **Status (v0.1.0).** All features marked shipped are implemented and tested (54 tests, typecheck clean, gateway bearer verified live). The one open operator step is the npm publish (tracked in the [pi-elitea milestone](https://github.com/elitea-ng/elitea-platform/milestone/13)). See [ADR-0065](https://github.com/elitea-ng/elitea-docs/blob/main/docs/internal/03-architecture/adrs/adr-0065-native-pi-extension.mdx) for the design.
+See [ADR-0065](https://github.com/elitea-ng/elitea-docs/blob/main/docs/internal/03-architecture/adrs/adr-0065-native-pi-extension.mdx) for the design.
 
 ## Install
 
@@ -41,9 +41,9 @@ The browser sign-in gives up after 5 minutes. If the browser showed "This app is
 
 | Key | Where | Purpose |
 | --- | --- | --- |
-| `ELITEA_ORIGIN` | env | Deployment origin (the extension reads `models.json` for the canonical value) |
+| `ELITEA_ORIGIN` | env | Deployment origin. Else the origin of the `models.json` `baseUrl`, else the address typed at sign-in (kept in `extensions/pi-elitea/deployment.json`) |
 | `ELITEA_API_KEY` | env | PAT fallback (canonical: `models.json` `apiKey`) |
-| `ELITEA_ASK_TIMEOUT_MS` | env | Ask timeout floor (default 60 s, max 10 min) |
+| `ELITEA_ASK_TIMEOUT_MS` | env | Default wait of `elitea_ask` (60 s, max 10 min) |
 | `models.json` `providers.elitea.baseUrl` | file | Gateway base URL (default `${origin}/llm/v1`) |
 
 Every request carries `X-Client-Version`. The deployment registers the **`pi-extension`** native client (the extension signs in with it).
@@ -55,10 +55,11 @@ Every request carries `X-Client-Version`. The deployment registers the **`pi-ext
 - `elitea_get_agent` · `elitea_get_pipeline` — one agent's or pipeline's detail.
 - `elitea_get_usage` — the current-period usage report (spend, monthly limit, models[], daily[], tokens).
 - `elitea_get_budget` — the project's monthly budget (limit source, spend, availability).
-- `elitea_ask` — send a question to an agent or pipeline, stream the answer back (partial answer + cursor resume hint on timeout). The conversation is private and named after the question.
-- `elitea_ask_resume` — continue a timed-out or cut-off answer from its cursor.
+- `elitea_ask` — ask an agent or pipeline and return its answer. A second question to the same agent continues the conversation of this Pi session; `conversationId` names another one, and `"new"` starts a new one.
+- `elitea_ask_resume` — read the answer of an earlier ask by its conversation and answer ids. It never starts a run.
+- `elitea_run` — start an agent or pipeline in the background and return its execution id at once.
 
-All tools are read-only, bounded (truncated past 6000 chars) and typed (401/403/426/429/400/5xx/transport) — never a raw stack.
+The list and read tools do not change anything. An ask or a run starts an agent, which can act through its own toolkits. Output is bounded, errors are typed (401/403/409/426/429/400/5xx/transport), and text from the server is shown without control characters.
 
 ## Commands
 
@@ -66,6 +67,8 @@ All tools are read-only, bounded (truncated past 6000 chars) and typed (401/403/
 - `/elitea-project switch <id>` — persist the selection (scoped by deployment and identity).
 - `/elitea-status` — origin, sign-in state, native auth block and current project, with the same greeting section as session start.
 - `/elitea-ask <agent-id> <question...>` — the shortcut over the `elitea_ask` tool.
+- `/elitea-chats` — pick one of your conversations to resume, show or export. Also `list`, `resume <id> [agent-id]`, `show <id>`, `export <id> [md|json]` (a new file in the current directory) and `new <agent-id>`.
+- `/elitea-runs` — the background runs of this session. Also `check`, `decide <id>` and `stop <id>`.
 - `/elitea-devices` · `/elitea-devices revoke <id>` — list the devices signed in to your account (the current one is marked) or sign one out.
 - `/elitea-logout` — revoke this device's browser sign-in on the server (RFC 7009). Pi's own `/logout` only deletes the stored credential locally, so run it afterwards.
 - `/elitea-whats-new` — the full bundled whats-new list with dates.
@@ -76,9 +79,35 @@ The footer shows `Elitea: <project>` for the project the tools act on (or `signe
 
 Contract 1.2: read `GET /social/author` for the caller's `personal_project_id`, list the accessible projects via `GET /projects/project/default/{public_project_id}` (literal segment `1`), then resolve **selection → personal → first non-suspended**. The selection persists in an extension state file (mode 0600); the resolution is reused for 45 s and then revalidated (re-listed, suspended check) with a single `/social/author` call, a switch in this session applies at once (a switch made in another Pi session is seen after the 45 s), and a 401 or 403 is reported as such rather than as "no usable project". Tools never send a project-scoped request without one.
 
-## Execution resume
+## Runs that wait
 
-`elitea_ask` returns the settled answer (or the partial answer on timeout or a broken connection) with `execution_id`, the events URL and the frame cursor. Call `elitea_ask_resume` with the events URL and cursor to read the rest: it sends `Last-Event-ID` and returns only what came after the cursor. The events URL must be on the configured deployment origin; the bearer token is never sent anywhere else.
+An agent run can stop for a person: an approval, a question, a review step, an MCP sign-in, or the output limit. Pi opens a dialog with the agent, the tool, the arguments, the target and the project.
+
+- "Decide later" is selected first, and Esc means the same. The run keeps waiting; nothing is approved.
+- No dialog has a time limit. The wait time of `elitea_ask` stands still while a dialog is open.
+- A session without dialogs (print and JSON mode) decides nothing. The result links to the run in the web app.
+- A request that does not fit the dialog (8,000 characters or 60 rows for each text), that has no arguments, or that has no id cannot be approved from Pi.
+- Each dialog names the question, the answer id, the conversation and the project, so you can see which run it is about.
+- The extension reads the request again before it sends the decision, and sends the id of the request that you saw. The server refuses the decision when another request waits by then.
+- You sign in to an MCP server on the run's card in the web app. Pi can skip the sign-in, but never sees a token of it.
+- A wait for CI needs nobody. Pi reports the pull request, the checks and the time limit.
+
+| What happens | What the run does | What you do |
+| --- | --- | --- |
+| Esc, or the wait time ends | It continues on the server | `elitea_ask_resume` with the ids in the result |
+| The connection breaks | It continues | Nothing: Pi reads on from the last cursor, then reads the stored answer |
+| Pi restarts | It continues | A background run is followed again; read an ask with `elitea_ask_resume` |
+| You sign out | It continues | Pi asks nothing more; sign in to go on |
+
+## Background runs
+
+The Pi session file is the store. `elitea_run` writes an entry before its first request, with the UUID that both start requests carry. After a restart the extension repeats the same requests, and the server answers with the same run. A message counts as delivered when the session has it, so it is not repeated.
+
+The messages never start or interrupt a turn. Pi follows at most 4 runs, each for at most 12 hours. A running run uses the event stream. A parked run holds no stream: one shared timer reads its answer after 5 s, then with growing steps up to 60 s. The same timer reads the count of unread notifications every 60 s. Nothing is read after a sign-out, or for a run of another project. If Pi stops to follow a run for another reason, a message says so once, with the web link; `/elitea-runs check` tries again.
+
+## Models
+
+The model list comes from the gateway. The limits, prices, image support and thinking levels come from the model catalogue of your personal project. The extension joins them by `gateway_model_id` when the server sends it, else by one equal name. A model without a clear match keeps Pi's defaults (128 000 context, 16 384 output, no price).
 
 ## Development
 

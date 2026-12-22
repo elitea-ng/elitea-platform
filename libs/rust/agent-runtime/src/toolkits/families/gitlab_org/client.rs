@@ -1324,11 +1324,29 @@ impl GitLabOrgClient {
         filters: &[(&str, String)],
         max_items: usize,
     ) -> Result<Vec<Value>, GitLabOrgClientError> {
+        let (output, is_cut) = self
+            .paged_project_array_cut(repository, suffix, filters, max_items)
+            .await?;
+        if is_cut {
+            return Err(resource_exhausted());
+        }
+        Ok(output)
+    }
+
+    /// [`Self::paged_project_array`], with whether GitLab has more pages than
+    /// one listing reads.
+    async fn paged_project_array_cut(
+        &self,
+        repository: &str,
+        suffix: &[&str],
+        filters: &[(&str, String)],
+        max_items: usize,
+    ) -> Result<(Vec<Value>, bool), GitLabOrgClientError> {
         let mut output = Vec::new();
         let mut page = 1usize;
         loop {
             if page > MAX_PAGES {
-                return Err(resource_exhausted());
+                return Ok((output, true));
             }
             let mut query = filters.to_vec();
             query.push(("per_page", "100".to_owned()));
@@ -1358,7 +1376,7 @@ impl GitLabOrgClient {
             }
             page = next;
         }
-        Ok(output)
+        Ok((output, false))
     }
 
     async fn read_provider_file(
@@ -1418,8 +1436,8 @@ impl GitLabOrgClient {
         if !path.is_empty() {
             filters.push(("path", path.to_owned()));
         }
-        let entries = self
-            .paged_project_array(repository, &["repository", "tree"], &filters, MAX_ITEMS)
+        let (entries, is_cut) = self
+            .paged_project_array_cut(repository, &["repository", "tree"], &filters, MAX_ITEMS)
             .await?;
         let mut paths = Vec::new();
         for entry in entries {
@@ -1427,8 +1445,16 @@ impl GitLabOrgClient {
                 paths.push(required_string(&entry, "path")?.to_owned());
             }
         }
+        // A large repository is cut and says so, not refused (#4246).
+        let notice = if is_cut {
+            format!(
+                "\nNotice: the list is cut: it comes from the first {MAX_ITEMS} entries of the repository tree. Do not repeat the call. To get the rest, list one folder at a time: set path to the folder and recursive to false, then do the same for its folders."
+            )
+        } else {
+            String::new()
+        };
         bounded_output(Value::String(format!(
-            "{label}: {}",
+            "{label}: {}{notice}",
             python_string_list(&paths)
         )))
     }

@@ -1,4 +1,5 @@
 [
+  { "date": "2026-12-21", "order": 2, "text": "Answer an agent's approvals in Pi, continue conversations with /elitea-chats, and run agents in the background with elitea_run. Asking an agent now works on every deployment, and models show their real limits and prices." },
   { "date": "2026-12-21", "order": 1, "text": "New: /elitea-logout and /elitea-devices sign out and revoke devices, and the footer shows the active project." },
   { "date": "2026-12-21", "order": 0, "text": "Asking an agent now keeps the partial answer when time runs out or the connection breaks, and elitea_ask_resume continues it. Sign-in and token errors say what to do next." },
   { "date": "2026-12-20", "order": 2, "text": "Your extension now signs in with the browser, not just a token — /login elitea opens the Elitea sign-in flow and mints a native access token." },
