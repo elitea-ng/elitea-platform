@@ -2512,10 +2512,12 @@ mod office_host_need_tests {
         // An empty or absent selection serves every tool, this one included.
         assert!(carries(&json!([artifact(Some(&[]))])));
         assert!(carries(&json!([artifact(None)])));
-        // A selection without it redeems nothing.
+        // `read_file` fetches image, PDF and Office bytes through the same
+        // host (#4229), so it needs the host on its own.
+        assert!(carries(&json!([artifact(Some(&["read_file"]))])));
+        // A selection with neither redeems nothing.
         assert!(!carries(&json!([artifact(Some(&[
             "list_files",
-            "read_file",
             "create_file",
             "delete_file"
         ]))])));
