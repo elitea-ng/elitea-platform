@@ -226,6 +226,14 @@
       "owner": "elitea-main"
     },
     {
+      "code": "pipeline.definition_invalid",
+      "sentence": "The pipeline cannot start because its saved definition has an error.",
+      "action": "Correct the node or state variable that the message names, then save the pipeline and run it again.",
+      "audience": "user",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
       "code": "execution.cancel_not_allowed",
       "sentence": "Message is not active or cannot be stopped by this user.",
       "action": "Refresh the conversation to confirm the run's current status.",

@@ -73,7 +73,7 @@ export function EditPipelineTriggersPanel(props: EditPipelineTriggersPanelProps)
               isBusy={settings.isBusy}
               isReadOnly={isReadOnly}
               hasInteractiveElements={computeHasInteractiveElements(versionInstructions)}
-              onSave={(cron, active, timezone) => void settings.saveSchedule(cron, active, timezone)}
+              onSave={(cron, active, timezone, approval) => void settings.saveSchedule(cron, active, timezone, approval)}
               onRemove={() => void settings.removeSchedule()}
             />
           </Box>

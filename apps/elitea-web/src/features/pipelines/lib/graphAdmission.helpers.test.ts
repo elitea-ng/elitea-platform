@@ -58,6 +58,7 @@ describe('the rule catalogue', () => {
       'state.key',
       'state.type',
       'state.builtin-type',
+      'state.default',
       'state.reducer',
       'node.type',
       'node.id',
@@ -65,6 +66,7 @@ describe('the rule catalogue', () => {
       'node.route-target',
       'node.state-reference',
       'node.structured-output',
+      'node.mapping-field',
     ]);
   });
 
@@ -208,6 +210,23 @@ describe('state rules', () => {
       baseDocument({ state: { input: 'str', messages: 'list', summary: 'str', out: { type: 'json' }, raw: 'json' } }),
     );
     expect(issues.map((issue) => issue.rule)).not.toContain('state.type');
+  });
+
+  // Issue 4245 — the worker refuses a default of another type than the declared one.
+  it.each([
+    ['dict', '', true],
+    ['dict', [], true],
+    ['int', '3', true],
+    ['str', 5, true],
+    ['dict', {}, false],
+    ['dict', null, false],
+    ['float', 1, false],
+    ['list', [], false],
+  ])('state.default: type %s with the default %j refuses: %s', (type, value, refused) => {
+    const issues = collectGraphAdmissionIssues(
+      baseDocument({ state: { input: 'str', messages: 'list', summary: 'str', extra: { type, value } } }),
+    );
+    expect(issues.map((issue) => issue.rule).includes('state.default')).toBe(refused);
   });
 
   it('state.builtin-type: `input` must be declared str (compiler.rs:1391)', () => {
@@ -476,6 +495,21 @@ describe('node rules', () => {
     );
 
     expect(collectGraphAdmissionIssues(document)).toEqual([]);
+  });
+
+  // Issue 4245 — a v1 node may map its own variables; the worker has four fields.
+  it('node.mapping-field: an LLM node maps only the fields the worker has', () => {
+    const issues = issuesForNode(
+      collectGraphAdmissionIssues(withNode({ input_mapping: { task: { type: 'fixed', value: 'hi' }, page_title: { type: 'fixed', value: null } } })),
+      'LLM_1',
+    );
+    expect(issues.map((issue) => [issue.rule, issue.subject])).toEqual([['node.mapping-field', 'page_title']]);
+  });
+
+  it('node.state-reference: chat_history can be read without a declaration and cannot be written', () => {
+    expect(ruleIds(withNode({ input: ['chat_history'] }))).toEqual([]);
+    const issues = collectGraphAdmissionIssues(withNode({ output: ['chat_history'] }));
+    expect(issues.map((issue) => issue.message)).toEqual(['output: a node can read "chat_history" but cannot write it.']);
   });
 
   it('node.structured-output: a structured LLM node must name a data output (llm.rs:186)', () => {

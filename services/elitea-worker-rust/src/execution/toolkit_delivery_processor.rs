@@ -1499,7 +1499,7 @@ where
 
     /// The Office-host authority for a direct call of a `pptx` or `imagegen`
     /// toolkit. `pptx` redeems the claim's PAT for the platform object API,
-    /// with no chat model (a direct call binds none, as in a pipeline node).
+    /// with no chat model (a direct call binds none).
     /// `imagegen` redeems nothing and calls nothing: its tools write
     /// artifacts, this path runs read-only tools only, and the runtime
     /// answers `EffectfulToolUnavailable` before one runs. `None` for any
@@ -2524,6 +2524,12 @@ const fn runtime_failure_code(failure: RuntimeFailureKind) -> &'static str {
         RuntimeFailureKind::ModelProviderFailure => "runtime.model_provider_failure",
         RuntimeFailureKind::PipelineInputInvalid => "pipeline.input_invalid",
         RuntimeFailureKind::PipelineInputLimit => "pipeline.input_limit",
+        RuntimeFailureKind::PipelinePromptLimit => {
+            elitea_faults::codes::RUNTIME_PIPELINE_PROMPT_LIMIT.as_str()
+        }
+        RuntimeFailureKind::PipelineDefinitionInvalid => {
+            elitea_faults::codes::RUNTIME_PIPELINE_DEFINITION_INVALID.as_str()
+        }
         RuntimeFailureKind::PipelineToolUnavailable => "pipeline.tool_unavailable",
         RuntimeFailureKind::PipelineToolFailed => "pipeline.tool_failed",
         RuntimeFailureKind::FanoutMemberFailed => "graph.fanout.member_failed",

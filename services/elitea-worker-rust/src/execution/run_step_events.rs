@@ -179,6 +179,7 @@ const fn cap_name(kind: RuntimeFailureKind) -> Option<&'static str> {
         | RuntimeFailureKind::ExecutionInputFieldLimit(_)
         | RuntimeFailureKind::OutputProjectionLimit
         | RuntimeFailureKind::PipelineInputLimit
+        | RuntimeFailureKind::PipelinePromptLimit
         | RuntimeFailureKind::PipelineResultLimit
         | RuntimeFailureKind::ModelRequestTooLarge
         | RuntimeFailureKind::ApplicationCompositionTooLarge => Some("resource_limit"),

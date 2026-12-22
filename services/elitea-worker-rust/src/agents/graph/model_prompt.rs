@@ -429,7 +429,7 @@ impl PromptBuilder {
 
     fn check(&self, limit: usize) -> Result<(), LlmExecutionError> {
         if self.content_bytes > limit {
-            return Err(LlmExecutionError::ResourceExhausted);
+            return Err(prompt_too_large(self.content_bytes, limit));
         }
         Ok(())
     }
@@ -477,10 +477,19 @@ fn bounded_value_text(value: &Value, limit: usize) -> Result<String, LlmExecutio
             serde_json::to_string(value).map_err(|_| LlmExecutionError::InvalidInputMapping)?
         }
     };
-    if text.len() > limit || text.contains('\0') {
+    if text.contains('\0') {
         return Err(LlmExecutionError::ResourceExhausted);
     }
+    if text.len() > limit {
+        return Err(prompt_too_large(text.len(), limit));
+    }
     Ok(text)
+}
+
+/// A prompt text over its bound (issue #4243). `bytes` is what was measured
+/// when the bound was passed: the whole prompt can be larger.
+pub(super) const fn prompt_too_large(bytes: usize, limit: usize) -> LlmExecutionError {
+    LlmExecutionError::PromptTooLarge { bytes, limit }
 }
 
 /// The prompt view of one graph state: every model-bound text of a pipeline
@@ -614,7 +623,7 @@ impl<'a> PromptView<'a> {
             }
             let over = rendered.content_bytes - self.limit;
             if budget <= 2 {
-                return Err(LlmExecutionError::ResourceExhausted);
+                return Err(prompt_too_large(rendered.content_bytes, self.limit));
             }
             budget = budget.saturating_sub(over.div_ceil(uses).max(1)).max(2);
         }
@@ -681,7 +690,7 @@ impl<'a> PromptView<'a> {
             }
             // A runaway template stops early; the exact bound is the caller's.
             if builder.content_bytes > 4 * self.limit {
-                return Err(LlmExecutionError::ResourceExhausted);
+                return Err(prompt_too_large(builder.content_bytes, self.limit));
             }
         }
         if cursor < template.len() {
@@ -894,7 +903,7 @@ fn message_blocks(value: Option<&Value>) -> Result<Vec<String>, LlmExecutionErro
             .checked_add(text.len())
             .ok_or(LlmExecutionError::ResourceExhausted)?;
         if total > MAX_RENDERED_INPUT_BYTES {
-            return Err(LlmExecutionError::ResourceExhausted);
+            return Err(prompt_too_large(total, MAX_RENDERED_INPUT_BYTES));
         }
         texts.push(text);
     }

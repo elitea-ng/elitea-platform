@@ -286,7 +286,14 @@ function stateReferenceIssues(graph: AdmissionGraph, node: AdmissionNode): reado
         `${ref.field}: "${ref.target}" is not declared in this pipeline's state — declare it in State, or point this field at a key that exists.`,
       ),
     );
-  return [...undeclared, ...malformedListEntries(node), ...hitlEditStateKeyIssues(graph, node)];
+  return [...undeclared, ...contextViewWrites(node), ...malformedListEntries(node), ...hitlEditStateKeyIssues(graph, node)];
+}
+
+/** `compiler.rs` `validate_node_state`: the chat history is read, never written (#1668). */
+function contextViewWrites(node: AdmissionNode): readonly GraphAdmissionIssue[] {
+  return (['output', 'variables_to_clean'] as const)
+    .filter((field) => toStringList(node.raw[field]).includes('chat_history'))
+    .map((field) => admissionIssue('node.state-reference', 'compiler.rs:4640', node.id, field, 'chat_history', `${field}: a node can read "chat_history" but cannot write it.`));
 }
 
 /** A non-string entry in `input`/`output`/`variables_to_clean` fails `Vec<String>` deserialization before any rule runs. */
