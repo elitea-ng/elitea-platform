@@ -31,7 +31,8 @@ import (
 // agentexecutionapp.CataloguePublishedSkillFlag. The flag is set here only; the
 // freeze of the run judges each such skill's trust against the PUBLISHER's
 // project, as that project would for its own agent. The ids in an entry are the
-// publisher's. A skill's package files are not carried: the entry holds no
+// publisher's, so the freeze strips them once the trust is judged
+// (instruction_snapshots.go detachPublishedSkills). A skill's package files are not carried: the entry holds no
 // files manifest, as an agent's attached skills hold none in its own project.
 const cataloguePublishedSkillFlag = agentexecutionapp.CataloguePublishedSkillFlag
 
