@@ -19,6 +19,10 @@ import (
 )
 
 func main() {
+	// "switch" is a command of its own with its own flags (ADR-0068, story 14).
+	if len(os.Args) > 1 && os.Args[1] == "switch" {
+		os.Exit(runSwitch(os.Args[2:], os.Stdout, os.Stderr))
+	}
 	var projectID int64
 	var allTenants bool
 	var agentState bool

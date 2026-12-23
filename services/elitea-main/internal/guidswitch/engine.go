@@ -1,0 +1,322 @@
+package guidswitch
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"runtime"
+	"sort"
+	"sync"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgxpool"
+)
+
+// ErrNotConfirmed refuses a run that was not started with the confirmation.
+var ErrNotConfirmed = errors.New("guidswitch: the switch changes every id in the database and was not confirmed; start it with -confirm-switch after the snapshot and with the servers stopped")
+
+// ErrBusy refuses a second command while one runs.
+var ErrBusy = errors.New("guidswitch: another switch command holds the lock")
+
+const (
+	lockTimeoutSQL = "5s"
+	lockAttempts   = 5
+	defaultLockFor = 15 * time.Second
+	defaultWorkers = 8
+)
+
+// AdvisoryKey is the advisory lock that one switch command holds for its run.
+const AdvisoryKey int64 = 0x6775696473776974 // "guidswit"
+
+// Env is what a unit may use.
+type Env struct {
+	Pool    *pgxpool.Pool
+	Plan    *Plan
+	Options Options
+	Log     *slog.Logger
+}
+
+// Unit is the smallest piece of work: it runs in one transaction that also
+// records it as done.
+type Unit struct {
+	Key string
+	// Group orders the units of a step: all units of group 0 finish before group
+	// 1 starts. Units of one group run in parallel.
+	Group int
+	Run   func(ctx context.Context, tx pgx.Tx) (detail map[string]any, err error)
+}
+
+// Step is a part of the switch.
+type Step interface {
+	Name() string
+	Units(ctx context.Context, env *Env) ([]Unit, error)
+}
+
+// Options are the settings of one run.
+type Options struct {
+	// Confirm must be true to change anything.
+	Confirm bool
+	// Parallel is the number of units that run at once. 0 means 8.
+	Parallel int
+	// LockWait is how long to wait for the advisory lock. 0 means 15 s.
+	LockWait time.Duration
+	// Preflight runs before the first change, after the list was checked. The
+	// command sets it to the GUID check of internal/guids.
+	Preflight func(ctx context.Context, pool *pgxpool.Pool) error
+	// AllowDeferred lets the run go on although some columns of the list are left
+	// to plug-in steps that are not there (keep-number columns, columns with
+	// several kinds and no rule, the agent-state database). Without it the run
+	// refuses, because those numbers would stay. It is for a rehearsal of the
+	// core only.
+	AllowDeferred bool
+	// Rules say what the list cannot say.
+	Rules Rules
+	// Replacements give the definition of a constraint, index, trigger or view
+	// that cannot be created again as it was. The key is "kind:table:name" and
+	// the text may contain {schema}.
+	Replacements map[string]string
+	// Before and After are the plug-in steps of other stories.
+	Before, After []Step
+	// BeforeCommit is called inside a unit, after its work and before the
+	// commit. A test uses it to stop the process at that point.
+	BeforeCommit func(step, unit string)
+	Log          *slog.Logger
+}
+
+// Rules cover what one line of the list leaves open.
+type Rules struct {
+	// Kind picks the object for a column that lists several ("agent|toolkit").
+	// The key is Entry.Key(); the value is a SQL expression that gives the kind
+	// of the row, so it may read other columns.
+	Kind map[string]string
+	// Scope gives the project number of a row, for a table that has no
+	// project_id column. The key is Entry.Key().
+	Scope map[string]string
+	// Text rewrites a text column that holds more than a number.
+	Text map[string]TextRewriter
+}
+
+// TextRewriter rewrites a composed text value ("project-7", an object key). It
+// returns the new value, or the same value when nothing is in it to change.
+type TextRewriter func(old string, resolve func(kind string, project, number int64) (string, bool, error)) (string, error)
+
+// Run converts the database. It returns when every step is done, or at the
+// first error; running it again continues.
+func Run(ctx context.Context, pool *pgxpool.Pool, rawList []byte, options Options) error {
+	if !options.Confirm {
+		return ErrNotConfirmed
+	}
+	if options.Log == nil {
+		options.Log = slog.Default()
+	}
+	if options.Parallel <= 0 {
+		options.Parallel = defaultWorkers
+	}
+	entries, err := LoadList(rawList)
+	if err != nil {
+		return err
+	}
+	plan, report, err := BuildPlan(ctx, pool, entries, options.Rules)
+	if err != nil {
+		return err
+	}
+	if !report.OK() {
+		return fmt.Errorf("guidswitch: the check found %d problems; run it with -check to read them: %w", len(report.Problems), ErrBlocked)
+	}
+	if len(plan.Deferred) > 0 && !options.AllowDeferred {
+		return fmt.Errorf("%w: %d columns are left to other steps, the first is %s: %s", ErrDeferred, len(plan.Deferred), plan.Deferred[0].Key(), plan.Deferred[0].Defer)
+	}
+	if options.Preflight != nil {
+		if err := options.Preflight(ctx, pool); err != nil {
+			return err
+		}
+	}
+	lock, err := acquireLock(ctx, pool, options.LockWait)
+	if err != nil {
+		return err
+	}
+	defer lock()
+	if err := ensureState(ctx, pool, ListHash(rawList)); err != nil {
+		return err
+	}
+	env := &Env{Pool: pool, Plan: plan, Options: options, Log: options.Log}
+	for _, step := range orderSteps(options.Before, options.After) {
+		if err := runStep(ctx, env, step); err != nil {
+			if errors.Is(err, ErrNotRestored) {
+				// Restore is repeated on the next run, now with the replacements
+				// that the person gives. It only touches what is not back yet.
+				if _, resetErr := env.Pool.Exec(context.WithoutCancel(ctx), `DELETE FROM elitea_switch.progress WHERE step IN ('restore', 'verify')`); resetErr != nil {
+					err = errors.Join(err, resetErr)
+				}
+			}
+			return fmt.Errorf("step %s: %w", step.Name(), err)
+		}
+	}
+	return nil
+}
+
+// ErrDeferred refuses a run that would leave columns of the list unconverted.
+var ErrDeferred = errors.New("guidswitch: the list has columns that this command does not convert yet")
+
+// ErrBlocked says that the check found problems.
+var ErrBlocked = errors.New("blocked")
+
+// orderSteps puts the plug-ins around the built-in steps: Before steps run
+// after the map and before drop, After steps run after rename.
+func orderSteps(before, after []Step) []Step {
+	var all []Step
+	all = append(all, mapStep{})
+	all = append(all, before...)
+	all = append(all, dropStep{}, convertStep{}, restoreStep{}, verifyStep{}, renameStep{})
+	return append(all, after...)
+}
+
+// acquireLock takes the advisory lock on its own connection, which stays open
+// until the returned function runs. The session ends with the process, so a
+// killed command never leaves the lock behind.
+func acquireLock(ctx context.Context, pool *pgxpool.Pool, wait time.Duration) (func(), error) {
+	if wait <= 0 {
+		wait = defaultLockFor
+	}
+	conn, err := pool.Acquire(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("guidswitch: take a connection: %w", err)
+	}
+	deadline := time.Now().Add(wait)
+	for {
+		var got bool
+		if err := conn.QueryRow(ctx, `SELECT pg_try_advisory_lock($1)`, AdvisoryKey).Scan(&got); err != nil {
+			conn.Release()
+			return nil, fmt.Errorf("guidswitch: take the lock: %w", err)
+		}
+		if got {
+			return func() {
+				_, _ = conn.Exec(context.WithoutCancel(ctx), `SELECT pg_advisory_unlock($1)`, AdvisoryKey)
+				conn.Release()
+			}, nil
+		}
+		if time.Now().After(deadline) {
+			conn.Release()
+			return nil, ErrBusy
+		}
+		select {
+		case <-ctx.Done():
+			conn.Release()
+			return nil, ctx.Err()
+		case <-time.After(250 * time.Millisecond):
+		}
+	}
+}
+
+func runStep(ctx context.Context, env *Env, step Step) error {
+	units, err := step.Units(ctx, env)
+	if err != nil {
+		return err
+	}
+	finished, err := done(ctx, env.Pool, step.Name())
+	if err != nil {
+		return err
+	}
+	groups := map[int][]Unit{}
+	for _, unit := range units {
+		if !finished[unit.Key] {
+			groups[unit.Group] = append(groups[unit.Group], unit)
+		}
+	}
+	order := make([]int, 0, len(groups))
+	for group := range groups {
+		order = append(order, group)
+	}
+	sort.Ints(order)
+	for _, group := range order {
+		if err := runGroup(ctx, env, step.Name(), groups[group]); err != nil {
+			return err
+		}
+	}
+	env.Log.InfoContext(ctx, "guidswitch: step finished", "step", step.Name(), "units", len(units), "run_now", countUnits(groups))
+	return nil
+}
+
+func countUnits(groups map[int][]Unit) int {
+	n := 0
+	for _, g := range groups {
+		n += len(g)
+	}
+	return n
+}
+
+func runGroup(ctx context.Context, env *Env, step string, units []Unit) error {
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	workers := min(env.Options.Parallel, max(len(units), 1), runtime.NumCPU()*4)
+	queue := make(chan Unit)
+	var wg sync.WaitGroup
+	var once sync.Once
+	var first error
+	for range workers {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for unit := range queue {
+				if err := runUnit(ctx, env, step, unit); err != nil {
+					once.Do(func() { first = fmt.Errorf("unit %s: %w", unit.Key, err); cancel() })
+					return
+				}
+			}
+		}()
+	}
+feed:
+	for _, unit := range units {
+		select {
+		case queue <- unit:
+		case <-ctx.Done():
+			break feed
+		}
+	}
+	close(queue)
+	wg.Wait()
+	return first
+}
+
+// runUnit runs one unit in one transaction with its progress record. A lock
+// timeout or a deadlock repeats the unit.
+func runUnit(ctx context.Context, env *Env, step string, unit Unit) error {
+	var err error
+	for attempt := 1; attempt <= lockAttempts; attempt++ {
+		err = pgx.BeginFunc(ctx, env.Pool, func(tx pgx.Tx) error {
+			if _, err := tx.Exec(ctx, "SET LOCAL lock_timeout = '"+lockTimeoutSQL+"'"); err != nil {
+				return err
+			}
+			if _, err := tx.Exec(ctx, "SET LOCAL search_path = pg_catalog"); err != nil {
+				return err
+			}
+			detail, err := unit.Run(ctx, tx)
+			if err != nil {
+				return err
+			}
+			if detail == nil {
+				detail = map[string]any{}
+			}
+			if _, err := tx.Exec(ctx, `INSERT INTO elitea_switch.progress (step, unit, detail) VALUES ($1, $2, $3)`, step, unit.Key, detail); err != nil {
+				return err
+			}
+			if env.Options.BeforeCommit != nil {
+				env.Options.BeforeCommit(step, unit.Key)
+			}
+			return nil
+		})
+		var pgErr *pgconn.PgError
+		if err == nil || !errors.As(err, &pgErr) || (pgErr.Code != "55P03" && pgErr.Code != "40P01") {
+			return err
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(time.Duration(attempt) * 300 * time.Millisecond):
+		}
+	}
+	return err
+}

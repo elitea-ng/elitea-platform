@@ -1,0 +1,405 @@
+package guidswitch
+
+import (
+	"context"
+	"fmt"
+	"strconv"
+	"strings"
+
+	"github.com/jackc/pgx/v5"
+)
+
+// ErrComposedText stops the switch: a text column holds a value that is more
+// than an id, and no rewriter was given for it.
+var ErrComposedText = fmt.Errorf("%w: a text column holds a key that contains an id and Rules.Text has no rewriter for it", ErrShape)
+
+type convertStep struct{}
+
+func (convertStep) Name() string { return "convert" }
+
+func (convertStep) Units(ctx context.Context, env *Env) ([]Unit, error) {
+	all := func(*Column) bool { return true }
+	return tableUnits(ctx, env, all,
+		func(ctx context.Context, tx pgx.Tx, t *Table) (map[string]any, error) {
+			return convertTable(ctx, tx, env, t, t.Schema, 0)
+		},
+		func(ctx context.Context, tx pgx.Tx, n int64, schema string, tables []*Table) (map[string]any, error) {
+			detail := map[string]any{}
+			for _, t := range tables {
+				d, err := convertTable(ctx, tx, env, t, schema, n)
+				if err != nil {
+					return nil, err
+				}
+				if len(d) > 0 {
+					detail[t.Name] = d
+				}
+			}
+			return detail, nil
+		})
+}
+
+// sqlCtx says how to find the project of a row, in SQL.
+type sqlCtx struct {
+	project int64 // the project of a project table, else 0
+	shared  bool
+}
+
+func (c *Column) kindSQL() string {
+	if c.KindExpr != "" {
+		return "(" + c.KindExpr + ")"
+	}
+	return "'" + c.Kind + "'"
+}
+
+// scopeSQL is the SQL expression for the project number of the row, given the
+// expression that holds the id itself.
+func (c *Column) scopeSQL(ctx sqlCtx, self string) string {
+	switch {
+	case c.Kind == KindProject:
+		return self
+	case !ctx.shared:
+		return strconv.FormatInt(ctx.project, 10)
+	case c.ScopeExpr != "":
+		return "(" + c.ScopeExpr + ")"
+	}
+	return pgx.Identifier{c.ScopeCol}.Sanitize()
+}
+
+func convertTable(ctx context.Context, tx pgx.Tx, env *Env, t *Table, schema string, project int64) (map[string]any, error) {
+	qualified := t.Qualified(schema)
+	if exists, err := tableExists(ctx, tx, qualified); err != nil || !exists {
+		return nil, err
+	}
+	sc := sqlCtx{project: project, shared: t.Scope == ScopeShared}
+	detail := map[string]any{}
+	var alters, sequences, identities []string
+	var own *Column
+	for _, c := range t.Columns {
+		ident := pgx.Identifier{c.Column}.Sanitize()
+		var typeNow string
+		if err := tx.QueryRow(ctx, `SELECT COALESCE((SELECT format_type(atttypid, atttypmod) FROM pg_attribute WHERE attrelid = $1::regclass AND attname = $2 AND NOT attisdropped), '')`,
+			qualified, c.Column).Scan(&typeNow); err != nil {
+			return nil, err
+		}
+		if typeNow == "" {
+			return nil, fmt.Errorf("%s.%s is not in the database", qualified, c.Column)
+		}
+		switch c.Class {
+		case ClassScalar, ClassArray:
+			if typeNow == convertedType(c.Type) {
+				continue
+			}
+			owned, err := ownedSequences(ctx, tx, qualified, c.Column)
+			if err != nil {
+				return nil, err
+			}
+			sequences = append(sequences, owned...)
+			identities = append(identities, ident)
+			if c.Own {
+				own = c
+				alters = append(alters, fmt.Sprintf(`ALTER COLUMN %[1]s DROP DEFAULT, ALTER COLUMN %[1]s TYPE uuid USING "uuid"`, ident))
+				continue
+			}
+			counts, err := handleOrphans(ctx, tx, qualified, c, sc)
+			if err != nil {
+				return nil, err
+			}
+			for k, v := range counts {
+				detail[c.Column+" "+k] = v
+			}
+			fn := "guid_of"
+			if c.Class == ClassArray {
+				fn = "guids_of"
+			}
+			alters = append(alters, fmt.Sprintf(`ALTER COLUMN %[1]s DROP DEFAULT, ALTER COLUMN %[1]s TYPE %[2]s USING elitea_switch.%[3]s(%[4]s, %[5]s, %[1]s)`,
+				ident, convertedType(c.Type), fn, c.kindSQL(), c.scopeSQL(sc, ident)))
+		case ClassJSON:
+			counts, err := rewriteJSON(ctx, tx, qualified, c, sc)
+			if err != nil {
+				return nil, err
+			}
+			for k, v := range counts {
+				detail[c.Column+" "+c.Path.String()+" "+k] = v
+			}
+		case ClassText:
+			counts, err := rewriteText(ctx, tx, env, qualified, c, sc)
+			if err != nil {
+				return nil, err
+			}
+			for k, v := range counts {
+				detail[c.Column+" "+k] = v
+			}
+		}
+	}
+	if len(alters) == 0 {
+		return detail, nil
+	}
+	for _, ident := range identities {
+		if _, err := tx.Exec(ctx, fmt.Sprintf(`ALTER TABLE %s ALTER COLUMN %s DROP IDENTITY IF EXISTS`, qualified, ident)); err != nil {
+			return nil, err
+		}
+	}
+	if _, err := tx.Exec(ctx, fmt.Sprintf(`ALTER TABLE %s %s`, qualified, strings.Join(alters, ", "))); err != nil {
+		return nil, fmt.Errorf("change the types in %s: %w", qualified, err)
+	}
+	for _, sequence := range sequences {
+		if _, err := tx.Exec(ctx, "DROP SEQUENCE IF EXISTS "+sequence); err != nil {
+			return nil, err
+		}
+	}
+	if own != nil {
+		ident := pgx.Identifier{own.Column}.Sanitize()
+		if _, err := tx.Exec(ctx, fmt.Sprintf(`ALTER TABLE %s ALTER COLUMN %s SET DEFAULT gen_random_uuid(), DROP COLUMN "uuid"`, qualified, ident)); err != nil {
+			return nil, fmt.Errorf("drop the uuid column of %s: %w", qualified, err)
+		}
+	}
+	return detail, nil
+}
+
+func ownedSequences(ctx context.Context, tx pgx.Tx, qualified, column string) ([]string, error) {
+	rows, err := tx.Query(ctx, `
+SELECT format('%I.%I', n.nspname, s.relname)
+  FROM pg_depend AS d
+  JOIN pg_class AS s ON s.oid = d.objid AND s.relkind = 'S'
+  JOIN pg_namespace AS n ON n.oid = s.relnamespace
+ WHERE d.classid = 'pg_class'::regclass AND d.refobjid = $1::regclass
+   AND d.refobjsubid = (SELECT attnum FROM pg_attribute WHERE attrelid = $1::regclass AND attname = $2)
+   AND d.deptype IN ('a', 'i')`, qualified, column)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, pgx.RowTo[string])
+}
+
+// handleOrphans applies on_deleted to the numbers of a scalar or array column
+// that name no object. It returns the counts for the detail of the unit.
+func handleOrphans(ctx context.Context, tx pgx.Tx, qualified string, c *Column, sc sqlCtx) (map[string]int64, error) {
+	ident := pgx.Identifier{c.Column}.Sanitize()
+	counts := map[string]int64{}
+	var cond string
+	if c.Class == ClassArray {
+		cond = fmt.Sprintf(`%[1]s IS NOT NULL AND EXISTS (SELECT 1 FROM unnest(%[1]s) AS element WHERE elitea_switch.guid_of(%[2]s, %[3]s, element) IS NULL)`,
+			ident, c.kindSQL(), c.scopeSQL(sc, ident))
+	} else {
+		cond = fmt.Sprintf(`%[1]s IS NOT NULL AND elitea_switch.guid_of(%[2]s, %[3]s, %[1]s) IS NULL`, ident, c.kindSQL(), c.scopeSQL(sc, ident))
+	}
+	var orphans int64
+	if err := tx.QueryRow(ctx, fmt.Sprintf(`SELECT count(*) FROM %s WHERE %s`, qualified, cond)).Scan(&orphans); err != nil {
+		return nil, fmt.Errorf("count the numbers without an object in %s.%s: %w", qualified, c.Column, err)
+	}
+	if orphans == 0 {
+		return counts, nil
+	}
+	var statement string
+	switch c.OnDeleted {
+	case OnRemoveRow:
+		statement, counts["rows removed"] = fmt.Sprintf(`DELETE FROM %s WHERE %s`, qualified, cond), orphans
+	case OnSetEmpty:
+		value := "NULL"
+		if c.Class == ClassArray {
+			value = "'{}'"
+		}
+		statement, counts["set empty"] = fmt.Sprintf(`UPDATE %s SET %s = %s WHERE %s`, qualified, ident, value, cond), orphans
+	case OnRemoveElement:
+		if c.Class != ClassArray {
+			statement, counts["set empty"] = fmt.Sprintf(`UPDATE %s SET %s = NULL WHERE %s`, qualified, ident, cond), orphans
+			break
+		}
+		statement = fmt.Sprintf(`UPDATE %[1]s SET %[2]s = ARRAY(SELECT u.element FROM unnest(%[2]s) WITH ORDINALITY AS u(element, position)
+ WHERE elitea_switch.guid_of(%[3]s, %[4]s, u.element) IS NOT NULL ORDER BY u.position) WHERE %[5]s`, qualified, ident, c.kindSQL(), c.scopeSQL(sc, ident), cond)
+		counts["rows with an element removed"] = orphans
+	default:
+		return nil, fmt.Errorf("%w: %s.%s holds numbers that name no object in %d rows, and the list says %q", ErrNumberLeft, qualified, c.Column, orphans, c.OnDeleted)
+	}
+	if _, err := tx.Exec(ctx, statement); err != nil {
+		return nil, fmt.Errorf("apply %s to %s.%s (%d rows): %w", c.OnDeleted, qualified, c.Column, orphans, err)
+	}
+	return counts, nil
+}
+
+/* ── JSON and text ─────────────────────────────────────────────────────── */
+
+// memo resolves numbers through the map, once for each number.
+type memo struct {
+	tx    pgx.Tx
+	ctx   context.Context
+	cache map[string]*string
+}
+
+func (m *memo) guid(kind string, project, number int64) (string, bool, error) {
+	key := kind + ":" + strconv.FormatInt(project, 10) + ":" + strconv.FormatInt(number, 10)
+	if v, ok := m.cache[key]; ok {
+		if v == nil {
+			return "", false, nil
+		}
+		return *v, true, nil
+	}
+	var guid *string
+	if err := m.tx.QueryRow(m.ctx, `SELECT elitea_switch.guid_of($1, $2, $3)::text`, kind, project, number).Scan(&guid); err != nil {
+		return "", false, err
+	}
+	m.cache[key] = guid
+	if guid == nil {
+		return "", false, nil
+	}
+	return *guid, true, nil
+}
+
+func rewriteJSON(ctx context.Context, tx pgx.Tx, qualified string, c *Column, sc sqlCtx) (map[string]int64, error) {
+	ident := pgx.Identifier{c.Column}.Sanitize()
+	scope := "0::bigint"
+	switch {
+	case c.Kind == KindProject:
+	case !sc.shared:
+		scope = strconv.FormatInt(sc.project, 10) + "::bigint"
+	default:
+		scope = "(" + c.scopeSQL(sc, ident) + ")::bigint"
+	}
+	filter, args := ` WHERE `+ident+` IS NOT NULL`, []any{}
+	if c.Path.Key != "" {
+		filter += ` AND "key" = $1`
+		args = append(args, c.Path.Key)
+	}
+	m := &memo{tx: tx, ctx: ctx, cache: map[string]*string{}}
+	var converted, emptied, removedCount, rows int
+	const cursor = "guid_json"
+	if _, err := tx.Exec(ctx, fmt.Sprintf(`DECLARE %s NO SCROLL CURSOR FOR SELECT ctid::text, %s::text, %s FROM %s%s`, cursor, ident, scope, qualified, filter), args...); err != nil {
+		return nil, fmt.Errorf("read %s.%s: %w", qualified, c.Column, err)
+	}
+	defer func() { _, _ = tx.Exec(context.WithoutCancel(ctx), "CLOSE "+cursor) }()
+	type row struct {
+		ctid, doc string
+		scope     *int64
+	}
+	for {
+		rs, err := tx.Query(ctx, "FETCH 500 FROM "+cursor)
+		if err != nil {
+			return nil, err
+		}
+		batch, err := pgx.CollectRows(rs, func(r pgx.CollectableRow) (row, error) {
+			var v row
+			err := r.Scan(&v.ctid, &v.doc, &v.scope)
+			return v, err
+		})
+		if err != nil {
+			return nil, err
+		}
+		if len(batch) == 0 {
+			break
+		}
+		for _, r := range batch {
+			rows++
+			w := &rewriter{path: c.Path, onDelete: c.OnDeleted, where: fmt.Sprintf("%s.%s %s", qualified, c.Column, c.Path.String())}
+			if c.Kind == KindProject {
+				w.resolve = func(number int64) (string, bool, error) { return m.guid(KindProject, number, number) }
+			} else {
+				w.resolve = func(number int64) (string, bool, error) {
+					if r.scope == nil {
+						return "", false, nil
+					}
+					return m.guid(c.Kind, *r.scope, number)
+				}
+			}
+			out, changed, err := w.rewrite([]byte(r.doc))
+			if err != nil {
+				return nil, err
+			}
+			converted += w.Converted
+			emptied += w.Emptied
+			removedCount += w.Removed
+			if w.DeleteRow {
+				if _, err := tx.Exec(ctx, fmt.Sprintf(`DELETE FROM %s WHERE ctid = $1::tid`, qualified), r.ctid); err != nil {
+					return nil, err
+				}
+				continue
+			}
+			if changed {
+				if _, err := tx.Exec(ctx, fmt.Sprintf(`UPDATE %s SET %s = $1::jsonb WHERE ctid = $2::tid`, qualified, ident), string(out), r.ctid); err != nil {
+					return nil, err
+				}
+			}
+		}
+	}
+	return map[string]int64{"rows read": int64(rows), "ids converted": int64(converted), "set empty": int64(emptied), "removed": int64(removedCount)}, nil
+}
+
+const (
+	digitsSQL = `'^[0-9]{1,19}$'`
+	guidSQL   = `'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'`
+)
+
+// rewriteText converts a text column: a number becomes the GUID as text, a GUID
+// stays, and anything else needs the rewriter of Rules.Text.
+func rewriteText(ctx context.Context, tx pgx.Tx, env *Env, qualified string, c *Column, sc sqlCtx) (map[string]int64, error) {
+	ident := pgx.Identifier{c.Column}.Sanitize()
+	counts := map[string]int64{}
+	number := fmt.Sprintf(`(CASE WHEN %s ~ %s THEN %s::bigint END)`, ident, digitsSQL, ident)
+	isNumber := ident + ` ~ ` + digitsSQL
+	cond := fmt.Sprintf(`%s AND elitea_switch.guid_of(%s, %s, %s) IS NULL`, isNumber, c.kindSQL(), c.scopeSQL(sc, number), number)
+	var orphans int64
+	if err := tx.QueryRow(ctx, fmt.Sprintf(`SELECT count(*) FROM %s WHERE %s`, qualified, cond)).Scan(&orphans); err != nil {
+		return nil, err
+	}
+	if orphans > 0 {
+		var statement string
+		switch c.OnDeleted {
+		case OnRemoveRow:
+			statement, counts["rows removed"] = fmt.Sprintf(`DELETE FROM %s WHERE %s`, qualified, cond), orphans
+		case OnSetEmpty, OnRemoveElement:
+			statement, counts["set empty"] = fmt.Sprintf(`UPDATE %s SET %s = NULL WHERE %s`, qualified, ident, cond), orphans
+		default:
+			return nil, fmt.Errorf("%w: %s.%s holds numbers that name no object in %d rows, and the list says %q", ErrNumberLeft, qualified, c.Column, orphans, c.OnDeleted)
+		}
+		if _, err := tx.Exec(ctx, statement); err != nil {
+			return nil, err
+		}
+	}
+	tag, err := tx.Exec(ctx, fmt.Sprintf(`UPDATE %s SET %s = elitea_switch.guid_of(%s, %s, %s)::text WHERE %s`,
+		qualified, ident, c.kindSQL(), c.scopeSQL(sc, number), number, isNumber))
+	if err != nil {
+		return nil, err
+	}
+	counts["numbers converted"] = tag.RowsAffected()
+
+	// What is neither a number nor a GUID nor empty is a composed key.
+	other := fmt.Sprintf(`%[1]s IS NOT NULL AND %[1]s <> '' AND %[1]s !~ %[2]s AND %[1]s !~ %[3]s`, ident, digitsSQL, guidSQL)
+	var composed int64
+	if err := tx.QueryRow(ctx, fmt.Sprintf(`SELECT count(*) FROM %s WHERE %s`, qualified, other)).Scan(&composed); err != nil {
+		return nil, err
+	}
+	if composed == 0 {
+		return counts, nil
+	}
+	rewrite := env.Options.Rules.Text[c.Key()]
+	if rewrite == nil {
+		return nil, fmt.Errorf("%s.%s, %d rows: %w", qualified, c.Column, composed, ErrComposedText)
+	}
+	m := &memo{tx: tx, ctx: ctx, cache: map[string]*string{}}
+	rows, err := tx.Query(ctx, fmt.Sprintf(`SELECT ctid::text, %s FROM %s WHERE %s`, ident, qualified, other))
+	if err != nil {
+		return nil, err
+	}
+	type textRow struct{ ctid, value string }
+	batch, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (textRow, error) {
+		var v textRow
+		err := r.Scan(&v.ctid, &v.value)
+		return v, err
+	})
+	if err != nil {
+		return nil, err
+	}
+	for _, r := range batch {
+		next, err := rewrite(r.value, m.guid)
+		if err != nil {
+			return nil, fmt.Errorf("%s.%s: %w", qualified, c.Column, err)
+		}
+		if next == r.value {
+			continue
+		}
+		if _, err := tx.Exec(ctx, fmt.Sprintf(`UPDATE %s SET %s = $1 WHERE ctid = $2::tid`, qualified, ident), next, r.ctid); err != nil {
+			return nil, err
+		}
+		counts["keys rewritten"]++
+	}
+	return counts, nil
+}

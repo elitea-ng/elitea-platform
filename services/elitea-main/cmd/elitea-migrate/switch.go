@@ -1,0 +1,170 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"log/slog"
+	"os"
+	"os/signal"
+	"syscall"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/faults/logx"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/guids"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/guidswitch"
+	platformmigrations "github.com/elitea-ng/elitea-platform/services/elitea-main/migrations"
+)
+
+// Exit codes of "elitea-migrate switch".
+const (
+	switchExitFailed    = 1
+	switchExitUsage     = 2
+	switchExitBlocked   = 3 // the check found something that stops the switch
+	switchExitDifferent = 4 // the converted database differs from a fresh install
+)
+
+// runSwitch is "elitea-migrate switch". Without -confirm-switch it changes
+// nothing: -check reads and reports, -compare-url compares two catalogs.
+func runSwitch(args []string, stdout, stderr io.Writer) int {
+	flags := flag.NewFlagSet("switch", flag.ContinueOnError)
+	flags.SetOutput(stderr)
+	var (
+		check      = flags.Bool("check", false, "read the database and print what would stop the switch; change nothing")
+		confirm    = flags.Bool("confirm-switch", false, "convert the database: every id of projects, chats, agents, toolkits and skills becomes a GUID. Take a snapshot and stop all servers first")
+		parallel   = flags.Int("parallel", 8, "units that run at once")
+		compareURL = flags.String("compare-url", "", "URL of a database freshly migrated by this release; the converted database is compared with it")
+		rulesFile  = flags.String("rules", "", `JSON file {"kind": {"<list key>": "<SQL>"}, "scope": {"<list key>": "<SQL>"}}: the object kind and the project of a row, for the columns that the list leaves open (the check names them)`)
+		allowLeft  = flags.Bool("allow-deferred", false, "go on although the check lists columns that other steps convert (rehearsal of the core only; the numbers in those columns stay)")
+		lockWait   = flags.Duration("lock-wait", 15*time.Second, "how long to wait while another switch command runs")
+	)
+	if err := flags.Parse(args); err != nil {
+		return switchExitUsage
+	}
+	dsn := os.Getenv("DATABASE_URL")
+	if dsn == "" {
+		_, _ = fmt.Fprintln(stderr, "DATABASE_URL is required")
+		return switchExitUsage
+	}
+	if !*check && !*confirm && *compareURL == "" {
+		_, _ = fmt.Fprintln(stderr, guidswitch.ErrNotConfirmed)
+		return switchExitUsage
+	}
+	logger := slog.New(logx.Wrap(slog.NewJSONHandler(stderr, nil), nil))
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	defer stop()
+	pool, err := pgxpool.New(ctx, dsn)
+	if err != nil {
+		_, _ = fmt.Fprintln(stderr, "DATABASE_URL is not valid")
+		return switchExitUsage
+	}
+	defer pool.Close()
+	list := platformmigrations.IDColumns
+	var rules guidswitch.Rules
+	if *rulesFile != "" {
+		raw, err := os.ReadFile(*rulesFile)
+		if err == nil {
+			var file struct {
+				Kind  map[string]string `json:"kind"`
+				Scope map[string]string `json:"scope"`
+			}
+			if err = json.Unmarshal(raw, &file); err == nil {
+				rules.Kind, rules.Scope = file.Kind, file.Scope
+			}
+		}
+		if err != nil {
+			_, _ = fmt.Fprintln(stderr, "-rules:", err)
+			return switchExitUsage
+		}
+	}
+
+	switch {
+	case *check:
+		report, err := guidswitch.Check(ctx, pool, list, rules)
+		if err != nil {
+			_, _ = fmt.Fprintln(stderr, err)
+			return switchExitFailed
+		}
+		objects, err := guids.Check(ctx, pool)
+		if err != nil {
+			_, _ = fmt.Fprintln(stderr, err)
+			return switchExitFailed
+		}
+		encoder := json.NewEncoder(stdout)
+		encoder.SetIndent("", "  ")
+		if err := encoder.Encode(struct {
+			Ready bool              `json:"ready"`
+			Check guidswitch.Report `json:"check"`
+			Guids guids.Report      `json:"guids"`
+		}{report.OK() && len(report.Deferred) == 0 && objects.Complete(), report, objects}); err != nil {
+			return switchExitFailed
+		}
+		if !report.OK() || len(report.Deferred) > 0 || !objects.Complete() {
+			return switchExitBlocked
+		}
+		return 0
+	case *confirm:
+		options := guidswitch.Options{
+			Confirm:       true,
+			Parallel:      *parallel,
+			LockWait:      *lockWait,
+			Log:           logger,
+			Rules:         rules,
+			AllowDeferred: *allowLeft,
+			Preflight: func(ctx context.Context, pool *pgxpool.Pool) error {
+				report, err := guids.Check(ctx, pool)
+				if err != nil {
+					return err
+				}
+				if !report.Complete() {
+					return errors.New("the GUIDs of the objects are not complete: run elitea-migrate -guid-status")
+				}
+				return nil
+			},
+		}
+		if err := guidswitch.Run(ctx, pool, list, options); err != nil {
+			_, _ = fmt.Fprintln(stderr, err)
+			if errors.Is(err, guidswitch.ErrBlocked) {
+				return switchExitBlocked
+			}
+			return switchExitFailed
+		}
+		logger.InfoContext(ctx, "the switch is done")
+	}
+	if *compareURL == "" {
+		return 0
+	}
+	fresh, err := pgxpool.New(ctx, *compareURL)
+	if err != nil {
+		_, _ = fmt.Fprintln(stderr, "-compare-url is not valid")
+		return switchExitUsage
+	}
+	defer fresh.Close()
+	have, err := guidswitch.ReadSignature(ctx, pool)
+	if err != nil {
+		_, _ = fmt.Fprintln(stderr, err)
+		return switchExitFailed
+	}
+	want, err := guidswitch.ReadSignature(ctx, fresh)
+	if err != nil {
+		_, _ = fmt.Fprintln(stderr, err)
+		return switchExitFailed
+	}
+	diffs, err := guidswitch.Compare(have, want, list)
+	if err != nil {
+		_, _ = fmt.Fprintln(stderr, err)
+		return switchExitFailed
+	}
+	for _, line := range diffs {
+		_, _ = fmt.Fprintln(stdout, line)
+	}
+	if len(diffs) > 0 {
+		return switchExitDifferent
+	}
+	return 0
+}

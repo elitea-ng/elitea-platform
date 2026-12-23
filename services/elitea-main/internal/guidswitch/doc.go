@@ -1,0 +1,143 @@
+// Package guidswitch converts the database from numeric ids to GUIDs
+// (ADR-0068, story 14). It is the engine behind "elitea-migrate switch".
+//
+// Nothing in a server calls this package. The command refuses to change
+// anything unless it is started with the confirmation flag, and a server of
+// the current release does not understand a database that was converted.
+//
+// # What it reads
+//
+// The list of id columns, services/elitea-main/migrations/id_columns.json, says
+// for every integer id column and every JSON id path whether it "moves" or
+// "stays", and what to do with a number whose object no longer exists
+// (on_deleted). The command does not guess: a column that is not in the list is
+// not touched, and the CI gate keeps the list complete. The GUID of every
+// object is already in its table (shared 0407, tenant 0266), and the command
+// checks that with internal/guids before it starts.
+//
+// # The order of steps
+//
+//  1. Preflight (no change). The GUIDs of all objects are complete, the list
+//     matches the catalog (every column exists and has the listed type), and
+//     every moving column can be handled. See Check.
+//  2. map. One table, elitea_switch.guid_map, holds (kind, project number,
+//     old number, GUID) for every object. It is built once from the object
+//     tables and is the only place the conversion reads numbers from, so the
+//     object tables may change (their own id becomes the GUID) while other
+//     tables are still converted. It is also the number-to-GUID record of
+//     decision 10.
+//  3. Plug-in steps in Options.Before (for example closing paused runs).
+//  4. drop. Every foreign key and check constraint that touches a moving
+//     column, every trigger and index whose definition names one, and every
+//     view that depends on one is written to elitea_switch.saved and dropped.
+//  5. convert. For each table: numbers without an object are handled by the
+//     rule of the list; ids inside JSON and in text are rewritten; the column
+//     types change in one ALTER TABLE; the old number of an object's own id
+//     column is replaced by the value of its uuid column, and the uuid column
+//     goes; defaults and sequences of converted columns go.
+//  6. restore. The saved definitions come back, checks and foreign keys first,
+//     views last. A definition that cannot come back because it computes with
+//     the digits (an operator that does not exist for a GUID) is recorded and
+//     can be replaced through Options.Replacements; the run does not finish
+//     while one is left (step verify).
+//  7. verify. No number is left at any listed JSON path or in any listed text
+//     column, every listed column has its new type, nothing is left unrestored.
+//  8. rename. Each project schema p_<number> becomes p_<32 hex digits of the
+//     GUID> (libs/go/tenantschema.GUIDName).
+//  9. Plug-in steps in Options.After. Functions that expect digits after "p_"
+//     (story 4493) are replaced here, with the sealed secrets, digests, NATS
+//     counters, audit chain and the number-to-GUID file (stories 4478 to 4481).
+//
+// # One transaction per unit, and how it continues
+//
+// A step is a list of units: the shared tables (one unit per table) and then
+// the projects (one unit per project, all its tables). A unit runs in one
+// transaction that also inserts its row into elitea_switch.progress, so a unit
+// is either done and recorded or not done at all. A run that was killed, even
+// with SIGKILL, is started again with the same command: finished units are
+// skipped and the unit that was open is run from its start, because its
+// transaction was rolled back. No row is lost and none is converted twice.
+// elitea_switch.run keeps the SHA-256 of the list; a different list is refused,
+// because half of the work was done by the other one.
+//
+// Units of one group run in parallel (Options.Parallel, 8 by default). The
+// shared tables are a group of their own and finish before the first project.
+// One session holds an advisory lock for the whole run, so a second command
+// waits and then refuses.
+//
+// # Locks and time
+//
+// The command is for the maintenance window: servers are stopped, so it does
+// not try to be gentle. Each unit takes ACCESS EXCLUSIVE locks on the tables it
+// changes. lock_timeout is 5 s per statement, and a unit that hit a lock
+// timeout or a deadlock is repeated (5 times, with a growing pause) before the
+// run stops. ALTER COLUMN TYPE rewrites the table and rebuilds its indexes; the
+// time is about the size of the table (the ADR measured 45 s per GB of rows).
+// The lookup of a GUID is one index probe on the map for each row. A faster
+// join form is a later change, to be decided from the rehearsal.
+//
+// # A number without an object
+//
+// For a column with on_deleted:
+//
+//   - remove-row: the row is deleted;
+//   - set-empty: a scalar becomes NULL (the column must allow it, else the run
+//     stops with the column named), an array becomes empty, a JSON value
+//     becomes null;
+//   - remove-element: the element leaves its array;
+//   - none: the run stops and names the column, the number and the number of
+//     rows. This is the "number left at a known path" rule;
+//   - keep-number: the column is handled by a plug-in step (evidence keeps the
+//     old number beside the GUID). The core does not touch it, and Check lists
+//     it as deferred.
+//
+// The count of every case is stored in the detail of the unit.
+//
+// # Foreign keys, sequences, indexes, views, triggers and functions
+//
+//   - Foreign keys: dropped before and added back after (steps 4 and 6), so the
+//     rows are checked once, against the converted columns.
+//   - Sequences: the default of a converted column is dropped, and the sequence
+//     it owned goes. The own id of an object gets DEFAULT gen_random_uuid().
+//   - Indexes: an index over plain columns is rebuilt by ALTER COLUMN TYPE. An
+//     index with a predicate or an expression on a moving column is saved,
+//     dropped and created again.
+//   - Views: saved with their grants, dropped (also the views that depend on
+//     them) and created again in the same order.
+//   - Triggers that name a moving column in UPDATE OF or WHEN are saved and
+//     created again. A trigger function that expects digits is not touched: it
+//     is replaced by the plug-in step of story 4493, and Check does not see
+//     inside function bodies.
+//   - Anything else that depends on a moving column (a policy, a rule) stops
+//     the ALTER with the PostgreSQL message, and the unit rolls back.
+//
+// # Check mode
+//
+// "elitea-migrate switch -check" changes nothing. It opens read-only sessions,
+// so a bug cannot write, and prints a Report: columns of the list that are not
+// in the database or have another type, columns that cannot be handled and why,
+// deferred columns, the count of numbers without an object for each column,
+// and the GUID check of internal/guids. It exits with 3 when something blocks
+// the switch.
+//
+// # Comparison with a fresh install
+//
+// The fresh install schema changes in later stories, so the comparison does not
+// hold a copy of the expected schema. Compare reads the catalogs of the
+// converted database and of a database that was freshly migrated by the
+// release the switch ships with, and treats the list as the allowed
+// difference: a column of the list that moves has the type uuid after the
+// switch, and in the fresh database either that type or the old integer one
+// (until the stories that change the migrations have landed). Project schema
+// names are compared as one name. Everything else, columns, nullability,
+// defaults, constraint names, index names, functions and triggers, must be
+// equal. The saved definitions that could not be restored are differences too.
+//
+// # The step interface
+//
+// A Step lists Units. A unit is a function that gets a transaction and returns
+// a detail for the progress record. Work outside the database (NATS, object
+// stores, sealed secrets) must be idempotent: a unit that was killed after its
+// effect and before its commit runs again. Options.Before and Options.After
+// take such steps; internal state is available from Env.
+package guidswitch
