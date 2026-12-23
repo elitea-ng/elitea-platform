@@ -60,6 +60,29 @@
 //     elitea_switch.progress stay: they are the record that the switch finished,
 //     and a second run, and -check, read it and do nothing.
 //
+// # Sealed secrets and keys of the vault (story 18)
+//
+// The vault rows (centry.secrets_key and secrets_data, id "project-<n>") and
+// the keys of the credential evidence (credential_last_use and
+// credential_review_state: "<project>:<name>" and "<binding>/<toolkit>/<reference>")
+// are rewritten by the core, with Rules.Text and Rules.TextScoped. The vault
+// row id becomes "project-<GUID>"; "admin" and "project-0" keep theirs. The
+// wrapped project key and the data do not name the row, so they are not touched.
+//
+// SecretsStep (step "seal", in Options.After) seals stored secrets again when
+// the additional data of their seal names an id that moves. A SealTarget holds
+// the store's own vaultseal.Table (the old form, read from the row with the
+// numbers that the map holds for the GUIDs) and the function of the new form.
+// One unit is one table in one transaction, so a kill leaves a table wholly old
+// or wholly new, and each envelope opens with the form that matches. An
+// envelope that opens with the new form is left alone. One that opens with
+// neither stops the switch and changes no row of its table; the message names
+// the table, the column and the key of the row, and nothing of the value. A
+// table that names an id that moves and has no target yet is in the awaiting
+// list: the step stops while it holds a live secret, because nothing would open
+// it afterwards. The stores of sealedSecretTargets in cmd/elitea-migrate join
+// the targets when their form after the switch is written.
+//
 // # One transaction per unit, and how it continues
 //
 // A step is a list of units: the shared tables (one unit per table) and then

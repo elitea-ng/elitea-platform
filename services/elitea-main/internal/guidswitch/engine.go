@@ -112,6 +112,10 @@ type Rules struct {
 	Via map[string]ScopeVia
 	// Text rewrites a text column that holds more than a number.
 	Text map[string]TextRewriter
+	// TextScoped is a Text rewriter that also gets the project number of the row,
+	// for a key that names an object by its number inside that project and has no
+	// project of its own. hasProject is false when the row has none.
+	TextScoped map[string]ScopedTextRewriter
 	// Later names the story that converts a column that no rule here settles. The
 	// check still lists the column as not ready, with this reason.
 	Later map[string]string
@@ -121,6 +125,9 @@ type Rules struct {
 // returns the new value, or the same value when nothing is in it to change. It
 // returns ErrNoObject when a number in the key names no object.
 type TextRewriter func(old string, resolve Resolver) (string, error)
+
+// ScopedTextRewriter is a TextRewriter that is told the project of the row.
+type ScopedTextRewriter func(old string, project int64, hasProject bool, resolve Resolver) (string, error)
 
 // Run converts the database. It returns when every step is done, or at the
 // first error; running it again continues.

@@ -171,6 +171,13 @@ func runSwitch(args []string, stdout, stderr io.Writer) int {
 				return nil
 			},
 		}
+		secrets, release, err := secretsStep(ctx, list, os.LookupEnv)
+		if err != nil {
+			_, _ = fmt.Fprintln(stderr, err)
+			return switchExitFailed
+		}
+		defer release()
+		options.After = append(options.After, secrets)
 		if err := guidswitch.Run(ctx, pool, list, options); err != nil {
 			_, _ = fmt.Fprintln(stderr, err)
 			if errors.Is(err, guidswitch.ErrBlocked) {

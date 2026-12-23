@@ -434,25 +434,43 @@ func rewriteText(ctx context.Context, tx pgx.Tx, env *Env, qualified string, c *
 		return counts, nil
 	}
 	rewrite := env.Options.Rules.Text[c.Key()]
-	if rewrite == nil {
+	scoped := env.Options.Rules.TextScoped[c.Key()]
+	if rewrite == nil && scoped == nil {
 		return nil, fmt.Errorf("%s.%s, %d rows: %w", qualified, c.Column, composed, ErrComposedText)
 	}
 	m := newMemo(ctx, tx)
-	rows, err := tx.Query(ctx, fmt.Sprintf(`SELECT ctid::text, %s FROM %s WHERE %s`, ident, qualified, other))
+	// Only a rewriter that asks for it reads the project of the row.
+	scopeExpr := "NULL::bigint"
+	if scoped != nil {
+		scopeExpr = "(" + c.scopeSQL(sc, "NULL::bigint") + ")::bigint"
+	}
+	rows, err := tx.Query(ctx, fmt.Sprintf(`SELECT ctid::text, %s, %s FROM %s WHERE %s`, ident, scopeExpr, qualified, other))
 	if err != nil {
 		return nil, err
 	}
-	type textRow struct{ ctid, value string }
+	type textRow struct {
+		ctid, value string
+		project     *int64
+	}
 	batch, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (textRow, error) {
 		var v textRow
-		err := r.Scan(&v.ctid, &v.value)
+		err := r.Scan(&v.ctid, &v.value, &v.project)
 		return v, err
 	})
 	if err != nil {
 		return nil, err
 	}
 	for _, r := range batch {
-		next, err := rewrite(r.value, m.guid)
+		var next string
+		if scoped != nil {
+			var project int64
+			if r.project != nil {
+				project = *r.project
+			}
+			next, err = scoped(r.value, project, r.project != nil, m.guid)
+		} else {
+			next, err = rewrite(r.value, m.guid)
+		}
 		if errors.Is(err, ErrNoObject) {
 			// The key names an object that is gone: the rule of the column decides.
 			switch c.OnDeleted {

@@ -114,6 +114,18 @@ INSERT INTO elitea_runtime.execution_jobs (execution_id, generation, command_id,
 INSERT INTO elitea_runtime.agent_execution_jobs (execution_id, generation, capability_id, input_bundle_id, request_entry_id, client_stream_id, client_message_id, client_execution_generation, sio_event, application_id)
   SELECT 'exec-1', 1, 'agent.execute.application.v1', 'bundle', 'e', 's', 'm', '1', 'chat_predict', 1
    WHERE EXISTS (SELECT 1);
+-- The row ids of the vault, and the keys of the credential evidence.
+INSERT INTO centry.secrets_key (id, data) VALUES ('project-1', '\x01'), ('project-2', '\x02'), ('admin', '\x03'), ('project-99', '\x04');
+INSERT INTO centry.secrets_data (id, data) VALUES ('project-1', '\x11'), ('project-2', '\x12'), ('admin', '\x13'), ('project-99', '\x14');
+INSERT INTO elitea_identity.credential_last_use (kind, credential_id, project_id, last_used_at) VALUES
+  ('toolkit_secret', '1:API_KEY', 1, now()),
+  ('toolkit_secret', '99:GONE', NULL, now()),
+  ('pat', '15', NULL, now()),
+  ('credential_grant', '0b0d9d3e-5a53-4a52-9a43-0e7f6c1d8a01/1/9c2f3b44-1d52-4f3b-8d0e-6a8f2c5b7e02', 1, now()),
+  ('credential_grant', '0b0d9d3e-5a53-4a52-9a43-0e7f6c1d8a01/55/9c2f3b44-1d52-4f3b-8d0e-6a8f2c5b7e02', 1, now());
+INSERT INTO elitea_identity.credential_review_state (kind, credential_id, project_id, owner_id) VALUES
+  ('toolkit_secret', '2:TOKEN', 2, 1),
+  ('pat', '15', NULL, 1);
 `
 
 func TestSwitchConvertsADatabaseOfTheRealMigrations(t *testing.T) {
@@ -192,6 +204,16 @@ func TestSwitchConvertsADatabaseOfTheRealMigrations(t *testing.T) {
 	require.JSONEq(t, fmt.Sprintf(`%q`, app1p2), guid(`SELECT value::text FROM centry.platform_config WHERE key = 'support_agent_id'`))
 	require.JSONEq(t, fmt.Sprintf(`%q`, project2), guid(`SELECT value::text FROM centry.platform_config WHERE key = 'support_agent_project_id'`))
 	require.JSONEq(t, fmt.Sprintf(`[%q]`, app2p1), guid(`SELECT value::text FROM centry.platform_config WHERE key = 'scope_agent_ids'`), "agent 99 of project 1 does not exist")
+
+	// The row ids of the vault and the keys of the credential evidence name the
+	// project by its GUID. The platform vault and a personal token keep their id,
+	// and the rows of a project that is gone are removed.
+	require.ElementsMatch(t, []string{"project-" + project1, "project-" + project2, "admin"}, column(t, pool, `SELECT id FROM centry.secrets_key`))
+	require.ElementsMatch(t, []string{"project-" + project1, "project-" + project2, "admin"}, column(t, pool, `SELECT id FROM centry.secrets_data`))
+	require.Equal(t, 1, scalar[int](t, pool, `SELECT count(*) FROM centry.secrets_data WHERE id = $1 AND data = '\x11'`, "project-"+project1))
+	require.ElementsMatch(t, []string{project1 + ":API_KEY", "15", "0b0d9d3e-5a53-4a52-9a43-0e7f6c1d8a01/" + tool1p1 + "/9c2f3b44-1d52-4f3b-8d0e-6a8f2c5b7e02"},
+		column(t, pool, `SELECT credential_id FROM elitea_identity.credential_last_use`), "a key of a project or a toolkit that is gone is removed")
+	require.ElementsMatch(t, []string{project2 + ":TOKEN", "15"}, column(t, pool, `SELECT credential_id FROM elitea_identity.credential_review_state`))
 
 	// A key of the ledger that names a project.
 	require.Positive(t, scalar[int](t, pool, `SELECT count(*) FROM elitea_runtime.schema_migrations WHERE target_kind = 'tenant' AND target_id = $1`, project2))

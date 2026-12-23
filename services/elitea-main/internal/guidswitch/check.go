@@ -86,7 +86,7 @@ func Check(ctx context.Context, pool *pgxpool.Pool, rawList []byte, rules Rules)
 				if c.Class != ClassText || report.Projects == 0 {
 					continue
 				}
-				if rules.Text[c.Key()] != nil {
+				if rules.Text[c.Key()] != nil || rules.TextScoped[c.Key()] != nil {
 					continue
 				}
 				n, err := countComposed(ctx, tx, t, c, projects)

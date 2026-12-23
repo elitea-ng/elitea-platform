@@ -3,6 +3,7 @@ package guidswitch
 import (
 	"errors"
 	"fmt"
+	"regexp"
 	"strconv"
 	"strings"
 )
@@ -119,6 +120,14 @@ func DefaultRules() Rules {
 
 			"shared elitea_runtime.external_condition_rate_budgets.credential_key": noKind,
 			"shared elitea_runtime.external_condition_targets.credential_key":      noKind,
+			// The key of a credential: a plain number is a personal token, which keeps
+			// its id, so only the rewriter reads the key.
+			"shared elitea_identity.credential_last_use.credential_id":     noKind,
+			"shared elitea_identity.credential_review_state.credential_id": noKind,
+		},
+		TextScoped: map[string]ScopedTextRewriter{
+			"shared elitea_identity.credential_last_use.credential_id":     rewriteCredentialUseKey,
+			"shared elitea_identity.credential_review_state.credential_id": rewriteCredentialUseKey,
 		},
 		Text: map[string]TextRewriter{
 			// "shared" and "agentstate" name a part that has no project.
@@ -128,14 +137,15 @@ func DefaultRules() Rules {
 			"shared elitea_runtime.execution_suspensions.scope_key":                func(old string, _ Resolver) (string, error) { return old, nil },
 			"shared elitea_runtime.external_condition_rate_budgets.credential_key": rewriteToolkitCredential,
 			"shared elitea_runtime.external_condition_targets.credential_key":      rewriteToolkitCredential,
+			// The row id of the vault: "project-<n>", or "admin".
+			"shared centry.secrets_data.id":                                        rewriteVaultRowKey,
+			"shared centry.secrets_key.id":                                         rewriteVaultRowKey,
 			"shared elitea_runtime.execution_jobs.idempotency_scope":               rewriteIdempotencyScope,
 			"shared elitea_runtime.agent_admission_reservations.idempotency_scope": rewriteIdempotencyScope,
 		},
 		Later: map[string]string{
-			"shared elitea_identity.credential_last_use.credential_id":     "story #4478 (vault rows and sealed secrets): the key holds a secret name and an agent binding, and the story that renames the vault rows renames it",
-			"shared elitea_identity.credential_review_state.credential_id": "story #4478 (vault rows and sealed secrets): the key holds a secret name and an agent binding, and the story that renames the vault rows renames it",
-			"shared elitea_runtime.security_signal_counters.group_key":     "story #4480 (SIEM version 2): the parts of the key depend on the rule, and the counters cover a short window",
-			"shared centry.notifications.meta $.entity_id":                 "no story yet: the notification kinds that put an entity id in the metadata were not found in the writers, and the kind of the notification decides the object",
+			"shared elitea_runtime.security_signal_counters.group_key": "story #4480 (SIEM version 2): the parts of the key depend on the rule, and the counters cover a short window",
+			"shared centry.notifications.meta $.entity_id":             "no story yet: the notification kinds that put an entity id in the metadata were not found in the writers, and the kind of the notification decides the object",
 		},
 	}
 	// The version of a team listing is a counter from 1 and not an object, so the
@@ -235,6 +245,14 @@ func (r Rules) Merge(other Rules) Rules {
 		text[k] = v
 	}
 	r.Text = text
+	scoped := map[string]ScopedTextRewriter{}
+	for k, v := range r.TextScoped {
+		scoped[k] = v
+	}
+	for k, v := range other.TextScoped {
+		scoped[k] = v
+	}
+	r.TextScoped = scoped
 	return r
 }
 
@@ -260,4 +278,79 @@ func rewriteIdempotencyScope(old string, resolve Resolver) (string, error) {
 		parts[i] = guid
 	}
 	return strings.Join(parts, "/"), nil
+}
+
+// rewriteVaultRowKey rewrites the row id of a vault, "project-<n>", to
+// "project-<guid>". The vault of the platform ("admin") has no project and
+// keeps its id. "project-0" is the id a handler once wrote by mistake for the
+// platform; no project has the number 0, so it stays as it is. The wrapped
+// project key and the encrypted data do not name the row, so nothing else changes.
+func rewriteVaultRowKey(old string, resolve Resolver) (string, error) {
+	digits, ok := strings.CutPrefix(old, "project-")
+	if !ok {
+		return old, nil
+	}
+	number, err := strconv.ParseInt(digits, 10, 64)
+	if err != nil || strconv.FormatInt(number, 10) != digits {
+		return old, nil
+	}
+	if number == 0 {
+		return old, nil
+	}
+	guid, found, err := resolve(KindProject, number, number)
+	if err != nil {
+		return "", err
+	}
+	if !found {
+		return "", fmt.Errorf("%w: project %d", ErrNoObject, number)
+	}
+	return "project-" + guid, nil
+}
+
+var (
+	uuidText      = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
+	secretKeyHead = regexp.MustCompile(`^([0-9]{1,18}):(.+)$`)
+)
+
+// rewriteCredentialUseKey rewrites the credential id of the evidence tables
+// (credential_last_use, credential_review_state):
+//
+//	toolkit_secret   "<project>:<secret name>"                   -> the project becomes a GUID
+//	credential_grant "<binding uuid>/<toolkit>/<reference uuid>" -> the toolkit becomes a GUID
+//
+// The other kinds hold an id that stays (a token number, a uuid). The grant key
+// has no project of its own, so the toolkit is read in the project of the row.
+// A grant key whose row has no project cannot be read, and is treated as a key
+// of an object that is gone.
+func rewriteCredentialUseKey(old string, project int64, hasProject bool, resolve Resolver) (string, error) {
+	if parts := strings.Split(old, "/"); len(parts) == 3 && uuidText.MatchString(parts[0]) && uuidText.MatchString(parts[2]) {
+		toolkit, err := strconv.ParseInt(parts[1], 10, 64)
+		if err != nil {
+			return old, nil
+		}
+		if !hasProject {
+			return "", fmt.Errorf("%w: the grant key %q has no project to read the toolkit in", ErrNoObject, "toolkit "+parts[1])
+		}
+		guid, found, err := resolve(KindToolkit, project, toolkit)
+		if err != nil {
+			return "", err
+		}
+		if !found {
+			return "", fmt.Errorf("%w: toolkit %d of project %d", ErrNoObject, toolkit, project)
+		}
+		parts[1] = guid
+		return strings.Join(parts, "/"), nil
+	}
+	if m := secretKeyHead.FindStringSubmatch(old); m != nil {
+		number, _ := strconv.ParseInt(m[1], 10, 64)
+		guid, found, err := resolve(KindProject, number, number)
+		if err != nil {
+			return "", err
+		}
+		if !found {
+			return "", fmt.Errorf("%w: project %d", ErrNoObject, number)
+		}
+		return guid + ":" + m[2], nil
+	}
+	return old, nil
 }
