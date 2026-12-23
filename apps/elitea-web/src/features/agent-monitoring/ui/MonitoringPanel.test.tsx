@@ -33,6 +33,7 @@ function agent(overrides: Partial<MonitoringAgent> = {}): MonitoringAgent {
       { run_id: 2, mode: 'history', score: 84.4, finished_at: '2026-12-02T10:00:00Z' },
     ],
     last_run_id: 2,
+    last_run_mode: 'history',
     last_run_at: '2026-12-02T10:00:00Z',
     judged_turns: 12,
     updated_at: '2026-12-02T10:00:00Z',
