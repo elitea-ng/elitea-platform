@@ -87,6 +87,9 @@ func (res Result) ActionFailures(table adminaccess.Actions, permissionExceptions
 		}
 		for _, action := range matched {
 			switch {
+			case action.OwnRecord && slices.ContainsFunc(entry.Checks, func(c Check) bool { return c.Kind == KindWholeSet }):
+				// An action on the caller's own record names no permission: any
+				// administrator reaches it, and one of its checks asks for that.
 			case slices.Contains(accepted, action.Permission):
 			case permissionExceptions[action.Key()] != "":
 				usedException[action.Key()] = true

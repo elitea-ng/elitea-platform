@@ -13,6 +13,14 @@ export function isAuditViaFilter(value: string): value is AuditViaFilter {
   return (AUDIT_VIA_FILTERS as readonly string[]).includes(value);
 }
 
+/**
+ * The page of an agent's plan (`router.tsx`), as a plain link: the Audit Trail's
+ * tests mount no router. The page opens for the plan's own person only.
+ */
+export function agentPlanHref(planId: string): string {
+  return `/admin/app/plans/${encodeURIComponent(planId)}`;
+}
+
 /** The word for a `via` value; one this page does not know shows as sent. */
 export function auditViaLabel(via: string): string {
   switch (via) {

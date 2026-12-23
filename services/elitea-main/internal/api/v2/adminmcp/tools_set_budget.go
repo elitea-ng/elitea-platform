@@ -385,12 +385,29 @@ func (d BudgetDeps) makePlan(ctx context.Context, person steprunner.Person, in b
 	}
 	plan, _, err := d.Plans.Create(pinned(ctx), plans.NewPlan{
 		Person: person, Tool: ToolPlanSetBudget, Input: canonicalJSON(arguments),
-		Summary: strings.Join(summary, " "), Steps: steps, Diff: diff,
+		Summary: strings.Join(summary, " "), Steps: steps, Diff: diff, Target: budgetTarget(in),
 	})
 	if err != nil {
 		return plans.Plan{}, planFailureOf(err)
 	}
 	return plan, nil
+}
+
+// budgetTarget is what the plan changes, for its page. The platform-wide alert
+// defaults reach projects nobody counted: their number stays unknown.
+func budgetTarget(in budgetInput) plans.Target {
+	if in.ProjectID == nil {
+		return plans.Target{Name: "budget alert defaults"}
+	}
+	target := plans.Target{Name: fmt.Sprintf("project %d", *in.ProjectID)}
+	if in.AlertDefaults == nil {
+		one := 1
+		target.Projects = &one
+		if in.UserID != nil {
+			target.People = &one
+		}
+	}
+	return target
 }
 
 func canonicalJSON(raw json.RawMessage) json.RawMessage {

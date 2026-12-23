@@ -785,6 +785,17 @@ func TestSeparationMatrixProjectAdministratorIsRefusedOnPlatformAndLLMWrites(t *
 // Security auditor's one way to stored step content.
 const evidenceReferencePattern = "/api/v2/admin/evidence_references/administration/resolve"
 
+// isOwnRecord reports whether the action table marks the route as one on the
+// caller's own record (adminaccess.Action.OwnRecord).
+func isOwnRecord(row matrixRow) bool {
+	for _, action := range adminaccess.ActionTable().Route(row.Method, row.Pattern) {
+		if action.OwnRecord {
+			return true
+		}
+	}
+	return false
+}
+
 // TestSeparationMatrixSecurityAuditorIsRefusedOnEveryWrite: security_auditor
 // is refused on every route that writes or approves (the break-glass review
 // attestation is the exception R2.9 adds with its route) and on every run
@@ -801,6 +812,10 @@ func TestSeparationMatrixSecurityAuditorIsRefusedOnEveryWrite(t *testing.T) {
 			attestations = append(attestations, row)
 		case row.Method == http.MethodPost && row.Pattern == evidenceReferencePattern:
 			evidenceReads = append(evidenceReads, row)
+		case row.isWrite() && isOwnRecord(row):
+			// A decision on a plan the caller's own agent made (ADR-0064). The
+			// route changes nothing by itself: the step runner asks the caller
+			// for the permission of every step, which the auditor does not hold.
 		case row.isWrite():
 			writes = append(writes, row)
 		}

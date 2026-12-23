@@ -197,7 +197,7 @@ func TestARestrictedReadHasAnEntry(t *testing.T) {
 func TestEveryActionPermissionIsRegistered(t *testing.T) {
 	t.Parallel()
 	for _, entry := range adminaccess.ActionTable().Entries() {
-		if _, ok := adminaccess.Lookup(entry.Permission); !ok {
+		if _, ok := adminaccess.Lookup(entry.Permission); !ok && !(entry.OwnRecord && entry.Permission == "") {
 			t.Errorf("%s requires %q, which is not in the permission table", entry.Key(), entry.Permission)
 			continue
 		}

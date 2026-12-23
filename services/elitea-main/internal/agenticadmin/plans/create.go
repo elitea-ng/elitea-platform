@@ -89,6 +89,9 @@ type NewPlan struct {
 	PendingSlots bool
 	// Fingerprints are the keyed fingerprints of the staged values, by slot.
 	Fingerprints map[string]string
+	// Target is what the plan changes, by the name its person types to confirm
+	// it. A plan of any level but none has a name.
+	Target Target
 }
 
 func (in NewPlan) validate(kinds *Kinds) error {
@@ -101,6 +104,8 @@ func (in NewPlan) validate(kinds *Kinds) error {
 		return fmt.Errorf("%w: a plan names its grant and its client", ErrInvalid)
 	case len(in.Steps) == 0 || len(in.Steps) > MaxSteps:
 		return fmt.Errorf("%w: a plan has 1 to %d steps", ErrInvalid, MaxSteps)
+	case len([]rune(in.Target.Name)) > maxTargetLen || strings.TrimSpace(in.Target.Name) != in.Target.Name:
+		return fmt.Errorf("%w: the name of the target is too long or has outer spaces", ErrInvalid)
 	case len(in.Summary) > maxSummaryLen || len(in.Diff) > maxDiffEntries:
 		return fmt.Errorf("%w: the summary or the diff is too long", ErrInvalid)
 	}
@@ -133,7 +138,10 @@ func stepInfo(i int, step StepSpec) StepInfo {
 		if entry.Permission != "" && !slices.Contains(info.Permissions, entry.Permission) {
 			info.Permissions = append(info.Permissions, entry.Permission)
 		}
-		info.ConsoleOnly = info.ConsoleOnly || entry.ConsoleOnly
+		// An agent's token never runs a `token: never` entry, so a plan with one
+		// would fail at its apply: only the person applies it, in the console.
+		info.ConsoleOnly = info.ConsoleOnly || entry.ConsoleOnly ||
+			entry.Token == adminaccess.TokenNever && entry.Danger != adminaccess.DangerCritical
 		if rank(entry.Danger) > rank(info.Danger) {
 			info.Danger = entry.Danger
 		}
@@ -317,6 +325,9 @@ func (s *Service) Create(ctx context.Context, in NewPlan) (Plan, bool, error) {
 	fingerprint := keyedDigest(s.cfg.FingerprintKey, "plan", fmt.Sprint(in.Person.UserID), in.Person.ClientID, in.Person.TokenID, in.Tool,
 		canonical(in.Input), standing, grantHash, strings.Join(stateHashes, ","))
 	level, consoleOnly := levelOf(infos)
+	if (level != LevelNone || consoleOnly) && in.Target.Name == "" {
+		return Plan{}, false, fmt.Errorf("%w: a plan that needs a confirmation names its target", ErrInvalid)
+	}
 	state := StateReady
 	if in.PendingSlots {
 		state = StatePendingSlots
@@ -380,8 +391,10 @@ func (s *Service) Create(ctx context.Context, in NewPlan) (Plan, bool, error) {
 		TTL.Seconds()); err != nil {
 		return Plan{}, false, err
 	}
-	if _, err := tx.Exec(ctx, `INSERT INTO elitea_auth.admin_plan_payloads (plan_id, steps, diff) VALUES ($1, $2, $3)`,
-		id, payloadJSON, openDiff); err != nil {
+	if _, err := tx.Exec(ctx, `
+		INSERT INTO elitea_auth.admin_plan_payloads (plan_id, steps, diff, target_name, people_reached, projects_reached)
+		VALUES ($1, $2, $3, $4, $5, $6)`,
+		id, payloadJSON, openDiff, in.Target.Name, in.Target.People, in.Target.Projects); err != nil {
 		return Plan{}, false, err
 	}
 	plan, err := load(ctx, tx, id, in.Person.UserID)
@@ -391,7 +404,7 @@ func (s *Service) Create(ctx context.Context, in NewPlan) (Plan, bool, error) {
 	if err := tx.Commit(ctx); err != nil {
 		return Plan{}, false, err
 	}
-	plan.Diff = openDiff
+	plan.Diff, plan.Target = openDiff, in.Target
 	return s.finish(plan), true, nil
 }
 

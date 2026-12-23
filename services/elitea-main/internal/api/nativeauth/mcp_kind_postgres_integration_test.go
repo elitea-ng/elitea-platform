@@ -16,7 +16,6 @@ import (
 	"testing"
 	"time"
 
-
 	nativeapi "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/nativeauth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	domain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/nativeauth"

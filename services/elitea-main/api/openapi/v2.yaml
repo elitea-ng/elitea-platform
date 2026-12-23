@@ -419,6 +419,16 @@ components:
         type: string
         format: uuid
 
+    PlanID:
+      name: planID
+      in: path
+      required: true
+      description: The id of a plan an agent made; an id that is not one of the caller's plans answers 404 `admin_mcp.plan_not_found`.
+      schema:
+        type: string
+        pattern: '^pl_[0-9a-f]{32}$'
+        example: pl_4f9c1d2e3a4b5c6d7e8f901234567890
+
     # The filter set of the four Audit Trail reads (ADR-0058 E10.5a, issue
     # 2477): internal/api/v2/eliteacore/audit_query.go parseAuditFilters. A
     # value that does not parse is ignored, as the handler ignores it.
@@ -24910,6 +24920,114 @@ components:
             `admin.auth.users.super_admin` through a standing role, otherwise
             `admin`. The console shows it before the approver confirms.
 
+    AgentPlanRefusal:
+      type: object
+      description: Why a call on an agent's plan was refused, with a stable code.
+      required: [error, code]
+      properties:
+        error: { type: string }
+        code: { type: string }
+    AgentPlanDecisionRequest:
+      type: object
+      description: The caller's decision on a plan, on the content they saw.
+      required: [digest, typed_name, reason_code]
+      additionalProperties: false
+      properties:
+        digest:
+          type: string
+          description: The `digest` of the plan as it was shown.
+        typed_name:
+          type: string
+          description: What the person typed for `target`. The server compares it.
+        reason_code:
+          type: string
+          enum: [incident, request, maintenance, correction, offboarding, other]
+        reason:
+          type: string
+          maxLength: 2000
+          description: Free text for the audit trail. Required with `other`.
+    AgentPlanStep:
+      type: object
+      required: [index, kind, summary, danger, console_only, grants_access, status, error_code, created_id]
+      properties:
+        index: { type: integer }
+        kind: { type: string }
+        summary: { type: string }
+        danger:
+          type: string
+          description: Empty, `dangerous` or `critical`, as in the action table.
+        console_only:
+          type: boolean
+          description: Only a person does this step, in the console.
+        grants_access:
+          type: boolean
+          description: The step gives someone access, or adds an outside endpoint.
+        status:
+          type: string
+          enum: [not_run, committed, failed, outcome_unknown]
+        error_code: { type: string }
+        created_id: { type: string }
+    AgentPlanChange:
+      type: object
+      description: One field of the server's own comparison of now and after.
+      required: [step, field]
+      properties:
+        step: { type: integer }
+        field: { type: string }
+        before:
+          description: The value now; absent for a new or a redacted one.
+          x-elitea-passthrough: >-
+            NOTE(W2): the value of any field a plan tool compares, as JSON
+            (internal/agenticadmin/plans/create.go:39, DiffField): a
+            number, a string, a list. The page shows it as text and reads
+            nothing in it.
+        after:
+          description: The value after the plan; absent for a removed or a redacted one.
+          x-elitea-passthrough: >-
+            NOTE(W2): as `before`
+            (internal/agenticadmin/plans/create.go:39).
+        redacted: { type: string, description: Why the value is not shown. }
+        fingerprint: { type: string }
+    AgentPlan:
+      type: object
+      description: A plan an agent made, for its person's page.
+      required: [id, state, decision, tool, client, via, level, console_only, summary, target, people, projects, steps, diff, digest, confirmation, outcome_code, created_at, expires_at, closed_at]
+      properties:
+        id: { type: string }
+        state:
+          type: string
+          enum: [pending_slots, ready, applying, applied, partially_applied, failed, expired, discarded]
+        decision:
+          type: string
+          enum: [none, confirm, apply]
+          description: What the plan asks of its person now.
+        tool: { type: string }
+        client: { type: string, description: The registered client that made the plan. }
+        via: { type: string, enum: [mcp, assistant] }
+        level: { type: string, enum: [none, access, dangerous, critical] }
+        console_only: { type: boolean }
+        summary: { type: string }
+        target: { type: string, description: The name the person types; empty once the plan is closed. }
+        people: { type: integer, nullable: true, description: How many people the plan reaches; null is unknown. }
+        projects: { type: integer, nullable: true, description: How many projects the plan reaches; null is unknown. }
+        steps:
+          type: array
+          items: { $ref: '#/components/schemas/AgentPlanStep' }
+        diff:
+          type: array
+          items: { $ref: '#/components/schemas/AgentPlanChange' }
+        digest: { type: string, description: The content a decision is about; empty once the plan is closed. }
+        confirmation:
+          type: object
+          nullable: true
+          required: [method, at]
+          properties:
+            method: { type: string, enum: [page, form] }
+            at: { type: string, format: date-time }
+        outcome_code: { type: string }
+        created_at: { type: string, format: date-time }
+        expires_at: { type: string, format: date-time }
+        closed_at: { type: string, format: date-time, nullable: true }
     ElevationRefusal:
       type: object
       required: [error]
@@ -34545,6 +34663,419 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
 
+  /admin/plans/{planID}:
+    get:
+      operationId: getAgentPlan
+      summary: Read a plan an agent made for the caller
+      description: |
+        The plan an agent made with the administration MCP tools, as its page
+        shows it (ADR-0064). The address is a link, not a capability: a browser
+        session only, the caller's own plans only. Reading a plan confirms and
+        applies nothing. A plan that ran out of time, or whose person, sign-in
+        or state changed since it was made, is expired by the read.
+      tags: [admin]
+      parameters:
+        - $ref: '#/components/parameters/PlanID'
+      responses:
+        '200':
+          description: The plan
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentPlan'
+              example:
+                id: pl_4f9c1d2e3a4b5c6d7e8f901234567890
+                state: ready
+                decision: confirm
+                tool: plan_set_budget
+                client: com.example.coding-agent
+                via: mcp
+                level: dangerous
+                console_only: false
+                summary: Set the monthly budget of project 12.
+                target: Team Blue
+                people: null
+                projects: 1
+                steps:
+                  - index: 0
+                    kind: budget_project
+                    summary: Set the budget of project 12.
+                    danger: dangerous
+                    console_only: false
+                    grants_access: false
+                    status: not_run
+                    error_code: ''
+                    created_id: ''
+                diff:
+                  - { step: 0, field: limit_usd, before: 100, after: 250 }
+                digest: 3b1f0a2c9d8e7f6a5b4c3d2e1f0a9b8c7d6e5f4a3b2c1d0e9f8a7b6c5d4e3f2a
+                confirmation: null
+                outcome_code: ''
+                created_at: '2026-12-22T10:00:00Z'
+                expires_at: '2026-12-22T10:30:00Z'
+                closed_at: null
+        '401':
+          description: >-
+            Not signed in.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: >-
+            The credential is not a browser session (`admin_mcp.plan_browser_only`),
+            or the caller holds no administration permission
+            (`admin.permission_not_held`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentPlanRefusal'
+              example:
+                error: The page of a plan takes a signed-in browser session only.
+                code: admin_mcp.plan_browser_only
+        '404':
+          description: No plan of the caller has this id. The plan of another person answers the same.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentPlanRefusal'
+              example:
+                error: No plan of yours has this identifier, or it was removed.
+                code: admin_mcp.plan_not_found
+  /admin/plans/{planID}/confirm:
+    post:
+      operationId: confirmAgentPlan
+      summary: Confirm a plan, so that its client may apply it
+      description: |
+        Records the caller's confirmation of a plan that grants access, adds an
+        outside endpoint or is dangerous. It applies nothing: the client that made
+        the plan applies it with its next call. The confirmation counts for this
+        plan, its client, its sign-in and the content of `digest` only. The server
+        compares `typed_name` with the target. A critical plan is not confirmed;
+        it is applied with the apply operation. Refused under an active
+        break-glass elevation. The reason goes on the audit row of each step.
+      tags: [admin]
+      parameters:
+        - $ref: '#/components/parameters/PlanID'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AgentPlanDecisionRequest'
+            example:
+              digest: 3b1f0a2c9d8e7f6a5b4c3d2e1f0a9b8c7d6e5f4a3b2c1d0e9f8a7b6c5d4e3f2a
+              typed_name: Team Blue
+              reason_code: request
+              reason: Asked for in the weekly review.
+      responses:
+        '200':
+          description: The confirmed plan
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentPlan'
+              example:
+                id: pl_4f9c1d2e3a4b5c6d7e8f901234567890
+                state: ready
+                decision: none
+                tool: plan_set_budget
+                client: com.example.coding-agent
+                via: mcp
+                level: dangerous
+                console_only: false
+                summary: Set the monthly budget of project 12.
+                target: Team Blue
+                people: null
+                projects: 1
+                steps:
+                  - index: 0
+                    kind: budget_project
+                    summary: Set the budget of project 12.
+                    danger: dangerous
+                    console_only: false
+                    grants_access: false
+                    status: not_run
+                    error_code: ''
+                    created_id: ''
+                diff:
+                  - { step: 0, field: limit_usd, before: 100, after: 250 }
+                digest: 3b1f0a2c9d8e7f6a5b4c3d2e1f0a9b8c7d6e5f4a3b2c1d0e9f8a7b6c5d4e3f2a
+                confirmation: { method: page, at: '2026-12-22T10:05:00Z' }
+                outcome_code: ''
+                created_at: '2026-12-22T10:00:00Z'
+                expires_at: '2026-12-22T10:30:00Z'
+                closed_at: null
+        '400':
+          description: >-
+            The reason is missing (`reason_required`) or not valid
+            (`reason_invalid`), or the body cannot be read
+            (`admin_mcp.plan_decision_invalid`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentPlanRefusal'
+              example:
+                error: The confirmation of the plan could not be read, so nothing was confirmed or applied.
+                code: admin_mcp.plan_decision_invalid
+        '401':
+          description: >-
+            Not signed in.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: >-
+            The credential is not a browser session (`admin_mcp.plan_browser_only`),
+            or the caller holds no administration permission
+            (`admin.permission_not_held`),
+            the person holds an active elevation, or a permission of a step is gone.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentPlanRefusal'
+              example:
+                error: The page of a plan takes a signed-in browser session only.
+                code: admin_mcp.plan_browser_only
+        '404':
+          description: No plan of the caller has this id. The plan of another person answers the same.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentPlanRefusal'
+              example:
+                error: No plan of yours has this identifier, or it was removed.
+                code: admin_mcp.plan_not_found
+        '409':
+          description: >-
+            The plan ended, expired, changed since `digest` was read, waits for a value, or is not confirmed this way.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentPlanRefusal'
+              example:
+                error: This plan is not as it was when the page was opened, so nothing was confirmed or applied.
+                code: admin_mcp.plan_changed
+        '422':
+          description: The typed name is not the name of the plan's target (`admin_mcp.plan_name_mismatch`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentPlanRefusal'
+              example:
+                error: The name you typed is not the name of what this plan changes, so nothing was confirmed or applied.
+                code: admin_mcp.plan_name_mismatch
+  /admin/plans/{planID}/apply:
+    post:
+      operationId: applyAgentPlan
+      summary: Apply a critical plan in the console
+      description: |
+        Applies a plan that only a person applies: a critical plan, or one with a
+        step that is done in the console only. Each step runs once, as the caller,
+        under the rules of the console route it stands for: the permission, the
+        reason, a recent sign-in, no elevation. The answer is the plan after the
+        apply; a step that failed is in its `steps`. An applied plan answers what
+        it did and changes nothing.
+      tags: [admin]
+      parameters:
+        - $ref: '#/components/parameters/PlanID'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AgentPlanDecisionRequest'
+            example:
+              digest: 3b1f0a2c9d8e7f6a5b4c3d2e1f0a9b8c7d6e5f4a3b2c1d0e9f8a7b6c5d4e3f2a
+              typed_name: Team Blue
+              reason_code: request
+              reason: Asked for in the weekly review.
+      responses:
+        '200':
+          description: The plan after the apply
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentPlan'
+              example:
+                id: pl_4f9c1d2e3a4b5c6d7e8f901234567890
+                state: applied
+                decision: none
+                tool: plan_set_budget
+                client: com.example.coding-agent
+                via: mcp
+                level: critical
+                console_only: false
+                summary: Set the monthly budget of project 12.
+                target: Team Blue
+                people: null
+                projects: 1
+                steps:
+                  - index: 0
+                    kind: budget_project
+                    summary: Set the budget of project 12.
+                    danger: critical
+                    console_only: false
+                    grants_access: false
+                    status: committed
+                    error_code: ''
+                    created_id: ''
+                diff:
+                  - { step: 0, field: limit_usd, before: 100, after: 250 }
+                digest: 3b1f0a2c9d8e7f6a5b4c3d2e1f0a9b8c7d6e5f4a3b2c1d0e9f8a7b6c5d4e3f2a
+                confirmation: null
+                outcome_code: ''
+                created_at: '2026-12-22T10:00:00Z'
+                expires_at: '2026-12-22T10:30:00Z'
+                closed_at: '2026-12-22T10:06:00Z'
+        '400':
+          description: >-
+            The reason is missing (`reason_required`) or not valid
+            (`reason_invalid`), or the body cannot be read
+            (`admin_mcp.plan_decision_invalid`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentPlanRefusal'
+              example:
+                error: The confirmation of the plan could not be read, so nothing was confirmed or applied.
+                code: admin_mcp.plan_decision_invalid
+        '401':
+          description: >-
+            Not signed in, or the sign-in is older than the limit (`reauthentication_required`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: >-
+            The credential is not a browser session (`admin_mcp.plan_browser_only`),
+            or the caller holds no administration permission
+            (`admin.permission_not_held`),
+            the person holds an active elevation, or a permission of a step is gone.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentPlanRefusal'
+              example:
+                error: The page of a plan takes a signed-in browser session only.
+                code: admin_mcp.plan_browser_only
+        '404':
+          description: No plan of the caller has this id. The plan of another person answers the same.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentPlanRefusal'
+              example:
+                error: No plan of yours has this identifier, or it was removed.
+                code: admin_mcp.plan_not_found
+        '409':
+          description: >-
+            The plan ended, expired, changed since `digest` was read, waits for a value, runs already, or is not applied in the console.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentPlanRefusal'
+              example:
+                error: This plan is not as it was when the page was opened, so nothing was confirmed or applied.
+                code: admin_mcp.plan_changed
+        '422':
+          description: The typed name is not the name of the plan's target (`admin_mcp.plan_name_mismatch`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentPlanRefusal'
+              example:
+                error: The name you typed is not the name of what this plan changes, so nothing was confirmed or applied.
+                code: admin_mcp.plan_name_mismatch
+  /admin/plans/{planID}/discard:
+    post:
+      operationId: discardAgentPlan
+      summary: Discard a plan an agent made for the caller
+      description: |
+        Ends a plan that has not started to apply. Its inputs and its
+        confirmation are deleted. Discarding a plan that waits for the caller is
+        a refusal of what the agent asked, and is reported as a security signal.
+      tags: [admin]
+      parameters:
+        - $ref: '#/components/parameters/PlanID'
+      responses:
+        '200':
+          description: The discarded plan
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentPlan'
+              example:
+                id: pl_4f9c1d2e3a4b5c6d7e8f901234567890
+                state: discarded
+                decision: none
+                tool: plan_set_budget
+                client: com.example.coding-agent
+                via: mcp
+                level: dangerous
+                console_only: false
+                summary: Set the monthly budget of project 12.
+                target: Team Blue
+                people: null
+                projects: 1
+                steps:
+                  - index: 0
+                    kind: budget_project
+                    summary: Set the budget of project 12.
+                    danger: dangerous
+                    console_only: false
+                    grants_access: false
+                    status: not_run
+                    error_code: ''
+                    created_id: ''
+                diff:
+                  - { step: 0, field: limit_usd, before: 100, after: 250 }
+                digest: 3b1f0a2c9d8e7f6a5b4c3d2e1f0a9b8c7d6e5f4a3b2c1d0e9f8a7b6c5d4e3f2a
+                confirmation: null
+                outcome_code: ''
+                created_at: '2026-12-22T10:00:00Z'
+                expires_at: '2026-12-22T10:30:00Z'
+                closed_at: '2026-12-22T10:06:00Z'
+        '401':
+          description: >-
+            Not signed in.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: >-
+            The credential is not a browser session (`admin_mcp.plan_browser_only`),
+            or the caller holds no administration permission
+            (`admin.permission_not_held`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentPlanRefusal'
+              example:
+                error: The page of a plan takes a signed-in browser session only.
+                code: admin_mcp.plan_browser_only
+        '404':
+          description: No plan of the caller has this id. The plan of another person answers the same.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentPlanRefusal'
+              example:
+                error: No plan of yours has this identifier, or it was removed.
+                code: admin_mcp.plan_not_found
+        '409':
+          description: >-
+            The plan ended or runs already.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentPlanRefusal'
+              example:
+                error: This plan is not as it was when the page was opened, so nothing was confirmed or applied.
+                code: admin_mcp.plan_changed
   /admin/access/elevations/{elevationID}/start:
     post:
       operationId: startElevation

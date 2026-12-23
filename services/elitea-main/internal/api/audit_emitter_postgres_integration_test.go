@@ -451,6 +451,8 @@ func newAuditEmitterPool(t *testing.T) *pgxpool.Pool {
 		// (ADR-0058 E11.1b); with no chain here it adds the column only.
 		"0336_audit_events_chain_form_v3.sql",
 		"0269_admin_elevations.sql", "0283_admin_elevation_items.sql",
+		// 0399 adds the columns that say an agent made the change (ADR-0064).
+		"0399_audit_events_chain_form_v4.sql",
 	} {
 		file := filepath.Join("..", "..", "migrations", "shared", migration)
 		sql, err := os.ReadFile(file)

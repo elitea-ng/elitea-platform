@@ -34,6 +34,8 @@
     "POST /api/v2/admin/legal_holds/{id}/release": "critical",
     "POST /api/v2/admin/modes/administration": "critical",
     "POST /api/v2/admin/permissions/{scope}/{mode}": "critical",
+    "POST /api/v2/admin/plans/{planID}/apply": "critical",
+    "POST /api/v2/admin/plans/{planID}/confirm": "dangerous",
     "POST /api/v2/admin/scim_clients/administration": "critical",
     "POST /api/v2/admin/scim_clients/administration/{id}/revoke": "dangerous",
     "POST /api/v2/admin/scim_clients/administration/{id}/rotate": "critical",

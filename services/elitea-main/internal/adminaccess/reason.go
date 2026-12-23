@@ -72,6 +72,8 @@ const (
 var reasonBodies = map[string]ReasonBody{
 	"POST /api/v2/admin/credential_inventory/revoke":            ReasonBodyKeepText,
 	"POST /api/v2/admin/execution_suspensions":                  ReasonBodyKeepText,
+	"POST /api/v2/admin/plans/{planID}/apply":                   ReasonBodyKeepText,
+	"POST /api/v2/admin/plans/{planID}/confirm":                 ReasonBodyKeepText,
 	"POST /api/v2/admin/legal_holds/{id}/release":               ReasonBodyKeepText,
 	"PUT /api/v2/admin/user_project_permissions/administration": ReasonBodyHeadersOnly,
 }

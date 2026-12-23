@@ -111,6 +111,8 @@ const AdminBreakGlass = lazyRouteComponent(() => import('./BreakGlass'), 'AdminB
 const AdminBreakGlassRequest = lazyRouteComponent(() => import('./BreakGlass'), 'AdminBreakGlassRequest');
 // One review after use, since R3.11 (issue 2542).
 const AdminBreakGlassReview = lazyRouteComponent(() => import('./BreakGlassReview'), 'AdminBreakGlassReview');
+// One plan an agent made (ADR-0064, issue 3821); the server builds this link (`adminplans.ConsolePath`).
+const AdminAgentPlan = lazyRouteComponent(() => import('./AgentPlan'), 'AdminAgentPlan');
 // People and access, and Platform, since R3.6 (issue 2537).
 const AdminAccess = lazyRouteComponent(() => import('./Access'), 'AdminAccess');
 const AdminIdentityProviders = lazyRouteComponent(() => import('./IdentityProviders'), 'AdminIdentityProviders');
@@ -214,18 +216,10 @@ const appRequestsRoute = createRoute({
  * gives the page a home, and the Configuration section states the same
  * server-declared reason.
  */
-const serviceDescriptorsRoute = createRoute({
-  getParentRoute: () => rootRoute,
-  path: '/service-descriptors',
-  component: AdminServiceDescriptors,
-});
+const serviceDescriptorsRoute = pageRoute('/service-descriptors', AdminServiceDescriptors);
 
 /** Admin › Toolkits (shared migration 0114): which toolkit TYPES this platform offers, and to which projects. */
-const toolkitTypesRoute = createRoute({
-  getParentRoute: () => rootRoute,
-  path: '/toolkits',
-  component: AdminToolkitTypes,
-});
+const toolkitTypesRoute = pageRoute('/toolkits', AdminToolkitTypes);
 
 /**
  * Admin › LLM Governance (#218). The Configuration page's LLM Governance
@@ -322,6 +316,8 @@ const breakGlassRoute = pageRoute('/security/break-glass', AdminBreakGlass);
 const breakGlassRequestRoute = pageRoute('/break-glass/requests/$requestId', AdminBreakGlassRequest);
 const breakGlassReviewRoute = pageRoute('/break-glass/reviews/$elevationId', AdminBreakGlassReview);
 
+const agentPlanRoute = pageRoute('/plans/$planId', AdminAgentPlan);
+
 // Models and spend (R3.5a): `./ModelsSpendPages.tsx`; `/configuration#llm_proxy` redirects.
 const llmProvidersRoute = pageRoute('/models/providers', AdminLlmProviders);
 const llmModelsPricingRoute = pageRoute('/models/pricing', AdminLlmModelsPricing);
@@ -349,6 +345,7 @@ const adminRouteTree = rootRoute.addChildren([
   breakGlassRoute,
   breakGlassRequestRoute,
   breakGlassReviewRoute,
+  agentPlanRoute,
   appRequestsRoute,
   configurationRoute,
   serviceDescriptorsRoute,

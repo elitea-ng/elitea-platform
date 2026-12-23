@@ -350,14 +350,7 @@ func viewOf(plan plans.Plan, code string) planView {
 		}
 		if receipt, ok := byStep[step.Index]; ok {
 			item.ID = receipt.ID
-			switch receipt.Status {
-			case plans.ReceiptCommitted:
-				item.Status = plans.StepCommitted
-			case plans.ReceiptFailed:
-				item.Status = plans.StepFailed
-			default:
-				item.Status = plans.StepUnknown
-			}
+			item.Status = plans.StepStatus(receipt.Status)
 		}
 		view.Steps = append(view.Steps, item)
 	}
@@ -411,6 +404,12 @@ func planFailureOf(err error) error {
 		return &PlanFailure{Code: faults.AdminMcpPlanConfirmationRequired, Status: http.StatusConflict}
 	case errors.Is(err, plans.ErrNoAccess):
 		return &PlanFailure{Code: faults.AdminPermissionNotHeld, Status: http.StatusForbidden}
+	case errors.Is(err, plans.ErrNameMismatch):
+		return &PlanFailure{Code: faults.AdminMcpPlanNameMismatch, Status: http.StatusBadRequest}
+	case errors.Is(err, plans.ErrChanged):
+		return &PlanFailure{Code: faults.AdminMcpPlanChanged, Status: http.StatusConflict}
+	case errors.Is(err, plans.ErrNotConfirmable):
+		return &PlanFailure{Code: faults.AdminMcpPlanNotConfirmable, Status: http.StatusConflict}
 	case errors.Is(err, plans.ErrInvalid):
 		return &PlanFailure{Code: faults.AdminMcpArgumentsInvalid, Status: http.StatusBadRequest}
 	case errors.As(err, &capErr):

@@ -61,6 +61,7 @@ import type {
   AdministratorRoleSuggestion,
   AgentIdentityBinding,
   AgentIdentityBindingListResponse,
+  AgentPlan,
   AgentRegistryList,
   AgentToolkitPin,
   AuditChainVerification,
@@ -1511,6 +1512,146 @@ export const getDenyElevationRequestResponseMock = (): Elevation => ({
   end_reason: null,
   review_state: null,
   time_left_seconds: 0,
+});
+
+export const getGetAgentPlanResponseMock = (): AgentPlan => ({
+  id: "pl_4f9c1d2e3a4b5c6d7e8f901234567890",
+  state: "ready",
+  decision: "confirm",
+  tool: "plan_set_budget",
+  client: "com.example.coding-agent",
+  via: "mcp",
+  level: "dangerous",
+  console_only: false,
+  summary: "Set the monthly budget of project 12.",
+  target: "Team Blue",
+  people: null,
+  projects: 1,
+  steps: [
+    {
+      index: 0,
+      kind: "budget_project",
+      summary: "Set the budget of project 12.",
+      danger: "dangerous",
+      console_only: false,
+      grants_access: false,
+      status: "not_run",
+      error_code: "",
+      created_id: "",
+    },
+  ],
+  diff: [{ step: 0, field: "limit_usd", before: 100, after: 250 }],
+  digest: "3b1f0a2c9d8e7f6a5b4c3d2e1f0a9b8c7d6e5f4a3b2c1d0e9f8a7b6c5d4e3f2a",
+  confirmation: null,
+  outcome_code: "",
+  created_at: "2026-12-22T10:00:00Z",
+  expires_at: "2026-12-22T10:30:00Z",
+  closed_at: null,
+});
+
+export const getConfirmAgentPlanResponseMock = (): AgentPlan => ({
+  id: "pl_4f9c1d2e3a4b5c6d7e8f901234567890",
+  state: "ready",
+  decision: "none",
+  tool: "plan_set_budget",
+  client: "com.example.coding-agent",
+  via: "mcp",
+  level: "dangerous",
+  console_only: false,
+  summary: "Set the monthly budget of project 12.",
+  target: "Team Blue",
+  people: null,
+  projects: 1,
+  steps: [
+    {
+      index: 0,
+      kind: "budget_project",
+      summary: "Set the budget of project 12.",
+      danger: "dangerous",
+      console_only: false,
+      grants_access: false,
+      status: "not_run",
+      error_code: "",
+      created_id: "",
+    },
+  ],
+  diff: [{ step: 0, field: "limit_usd", before: 100, after: 250 }],
+  digest: "3b1f0a2c9d8e7f6a5b4c3d2e1f0a9b8c7d6e5f4a3b2c1d0e9f8a7b6c5d4e3f2a",
+  confirmation: { method: "page", at: "2026-12-22T10:05:00Z" },
+  outcome_code: "",
+  created_at: "2026-12-22T10:00:00Z",
+  expires_at: "2026-12-22T10:30:00Z",
+  closed_at: null,
+});
+
+export const getApplyAgentPlanResponseMock = (): AgentPlan => ({
+  id: "pl_4f9c1d2e3a4b5c6d7e8f901234567890",
+  state: "applied",
+  decision: "none",
+  tool: "plan_set_budget",
+  client: "com.example.coding-agent",
+  via: "mcp",
+  level: "critical",
+  console_only: false,
+  summary: "Set the monthly budget of project 12.",
+  target: "Team Blue",
+  people: null,
+  projects: 1,
+  steps: [
+    {
+      index: 0,
+      kind: "budget_project",
+      summary: "Set the budget of project 12.",
+      danger: "critical",
+      console_only: false,
+      grants_access: false,
+      status: "committed",
+      error_code: "",
+      created_id: "",
+    },
+  ],
+  diff: [{ step: 0, field: "limit_usd", before: 100, after: 250 }],
+  digest: "3b1f0a2c9d8e7f6a5b4c3d2e1f0a9b8c7d6e5f4a3b2c1d0e9f8a7b6c5d4e3f2a",
+  confirmation: null,
+  outcome_code: "",
+  created_at: "2026-12-22T10:00:00Z",
+  expires_at: "2026-12-22T10:30:00Z",
+  closed_at: "2026-12-22T10:06:00Z",
+});
+
+export const getDiscardAgentPlanResponseMock = (): AgentPlan => ({
+  id: "pl_4f9c1d2e3a4b5c6d7e8f901234567890",
+  state: "discarded",
+  decision: "none",
+  tool: "plan_set_budget",
+  client: "com.example.coding-agent",
+  via: "mcp",
+  level: "dangerous",
+  console_only: false,
+  summary: "Set the monthly budget of project 12.",
+  target: "Team Blue",
+  people: null,
+  projects: 1,
+  steps: [
+    {
+      index: 0,
+      kind: "budget_project",
+      summary: "Set the budget of project 12.",
+      danger: "dangerous",
+      console_only: false,
+      grants_access: false,
+      status: "not_run",
+      error_code: "",
+      created_id: "",
+    },
+  ],
+  diff: [{ step: 0, field: "limit_usd", before: 100, after: 250 }],
+  digest: "3b1f0a2c9d8e7f6a5b4c3d2e1f0a9b8c7d6e5f4a3b2c1d0e9f8a7b6c5d4e3f2a",
+  confirmation: null,
+  outcome_code: "",
+  created_at: "2026-12-22T10:00:00Z",
+  expires_at: "2026-12-22T10:30:00Z",
+  closed_at: "2026-12-22T10:06:00Z",
 });
 
 export const getStartElevationResponseMock = (): Elevation => ({
@@ -7773,6 +7914,110 @@ export const getDenyElevationRequestMockHandler = (
   );
 };
 
+export const getGetAgentPlanMockHandler = (
+  overrideResponse?:
+    | AgentPlan
+    | ((
+        info: Parameters<Parameters<typeof http.get>[1]>[0],
+      ) => Promise<AgentPlan> | AgentPlan),
+  options?: RequestHandlerOptions,
+) => {
+  return http.get(
+    "*/admin/plans/:planID",
+    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+      await delay(0);
+
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === "function"
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getGetAgentPlanResponseMock(),
+        { status: 200 },
+      );
+    },
+    options,
+  );
+};
+
+export const getConfirmAgentPlanMockHandler = (
+  overrideResponse?:
+    | AgentPlan
+    | ((
+        info: Parameters<Parameters<typeof http.post>[1]>[0],
+      ) => Promise<AgentPlan> | AgentPlan),
+  options?: RequestHandlerOptions,
+) => {
+  return http.post(
+    "*/admin/plans/:planID/confirm",
+    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+      await delay(0);
+
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === "function"
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getConfirmAgentPlanResponseMock(),
+        { status: 200 },
+      );
+    },
+    options,
+  );
+};
+
+export const getApplyAgentPlanMockHandler = (
+  overrideResponse?:
+    | AgentPlan
+    | ((
+        info: Parameters<Parameters<typeof http.post>[1]>[0],
+      ) => Promise<AgentPlan> | AgentPlan),
+  options?: RequestHandlerOptions,
+) => {
+  return http.post(
+    "*/admin/plans/:planID/apply",
+    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+      await delay(0);
+
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === "function"
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getApplyAgentPlanResponseMock(),
+        { status: 200 },
+      );
+    },
+    options,
+  );
+};
+
+export const getDiscardAgentPlanMockHandler = (
+  overrideResponse?:
+    | AgentPlan
+    | ((
+        info: Parameters<Parameters<typeof http.post>[1]>[0],
+      ) => Promise<AgentPlan> | AgentPlan),
+  options?: RequestHandlerOptions,
+) => {
+  return http.post(
+    "*/admin/plans/:planID/discard",
+    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+      await delay(0);
+
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === "function"
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getDiscardAgentPlanResponseMock(),
+        { status: 200 },
+      );
+    },
+    options,
+  );
+};
+
 export const getStartElevationMockHandler = (
   overrideResponse?:
     | Elevation
@@ -11926,6 +12171,10 @@ export const getAdminMock = () => [
   getListPendingElevationRequestsMockHandler(),
   getApproveElevationRequestMockHandler(),
   getDenyElevationRequestMockHandler(),
+  getGetAgentPlanMockHandler(),
+  getConfirmAgentPlanMockHandler(),
+  getApplyAgentPlanMockHandler(),
+  getDiscardAgentPlanMockHandler(),
   getStartElevationMockHandler(),
   getEndElevationMockHandler(),
   getGetElevationReviewMockHandler(),

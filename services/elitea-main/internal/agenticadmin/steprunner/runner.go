@@ -253,6 +253,29 @@ func (r *Runner) Run(ctx context.Context, person Person, step Step, do Do) (any,
 	return r.finish(ctx, slot, run, user, outcome, err, started, spanID)
 }
 
+// Check asks the gates of Run for a step and runs nothing: nil means that Run
+// would let the step's function start now. A refusal is audited and raised as a
+// refusal of Run is, and answered; an admitted check leaves no row, because
+// nothing happened.
+func (r *Runner) Check(ctx context.Context, person Person, step Step) error {
+	if r == nil || r.cfg.Resolver == nil || r.cfg.Elevation == nil || r.cfg.ReadsPerHour == nil || !recorderComposed(r.cfg.Audit) {
+		return errors.New("steprunner: the runner is not composed")
+	}
+	if step.Tool == "" || step.Route == "" {
+		return errors.New("steprunner: a step names its tool and its route")
+	}
+	ctx, slot := audit.ContextWithAnnotationSlot(ctx)
+	requestID, spanID := audit.TraceIdentity(ctx)
+	started := r.now()
+	run := &stepRun{runner: r, person: person, step: step, requestID: requestID}
+	user, _, err := run.execute(ctx, func(context.Context, Facts) (Outcome, error) { return Outcome{}, nil })
+	if err == nil {
+		return nil
+	}
+	_, err = r.finish(ctx, slot, run, user, Outcome{}, err, started, spanID)
+	return err
+}
+
 // ReasonAuditUnavailable is the reason of a call refused because its audit row
 // could not be written.
 const ReasonAuditUnavailable = "audit_unavailable"
@@ -331,6 +354,9 @@ func (s *stepRun) execute(ctx context.Context, do Do) (user auth.User, outcome O
 	if resolved == nil {
 		return user, Outcome{}, errors.New("steprunner: admitted with no resolution")
 	}
+	// The chained security events of the step carry the reason code, as those of
+	// a REST request do (the text goes on the audit row only).
+	ctx = audit.ContextWithReasonCode(ctx, s.step.Reason.Code)
 	outcome, err = do(ctx, Facts{User: user, Resolution: *resolved, Elevated: elevated, RequestID: s.requestID})
 	return user, outcome, err
 }
@@ -471,6 +497,11 @@ func (r *Runner) event(
 	if function, present := slot.Read(); present {
 		annotation = rowContext(function)
 		annotation.Action, annotation.EntityType, annotation.EntityName = own.Action, own.EntityType, own.EntityName
+	}
+	// Why the step was made, as the REST route's reason check writes it. A plan
+	// call has none; the step of a plan carries the reason of the confirmation.
+	if annotation.ReasonCode == "" && !run.step.Plan {
+		annotation.ReasonCode, annotation.Reason = run.step.Reason.Code, run.step.Reason.Text
 	}
 	if annotation.ProjectID == nil && run.step.ProjectID > 0 {
 		id := run.step.ProjectID

@@ -360,6 +360,8 @@ The table lists every action whose value is not `allow`, reads included (reading
 | `-` | `DELETE /api/v2/admin/native_devices/administration/{deviceID}` | allowed and flagged (`flag`) |
 | `-` | `POST /api/v2/admin/permissions/{scope}/{mode}` | refused (`deny`) |
 | `-` | `PUT /api/v2/admin/permissions/{scope}/{mode}` | refused (`deny`) |
+| `-` | `POST /api/v2/admin/plans/{planID}/apply` | refused (`deny`) |
+| `-` | `POST /api/v2/admin/plans/{planID}/confirm` | refused (`deny`) |
 | `agentic_administration:narrow` | `PUT /api/v2/admin/plugin_config_values/administration/{plugin}` | refused (`deny`) |
 | `agentic_administration:widen` | `PUT /api/v2/admin/plugin_config_values/administration/{plugin}` | refused (`deny`) |
 | `agentic_administration:widen_critical` | `PUT /api/v2/admin/plugin_config_values/administration/{plugin}` | refused (`deny`) |

@@ -41,7 +41,9 @@ const (
 	bootstrapSchema = "../../infra/db/migrations/001_initial.sql"
 	budgetRoute     = "/api/v2/admin/gateway/budget-alerts"
 	removeRoute     = "/api/v2/admin/gateway/platform_models/{configID}"
+	providerRoute   = "/api/v2/admin/gateway/providers"
 	stepKind        = "test_effect"
+	targetName      = "Team Blue"
 	testTool        = "plan_test_tool"
 	clientID        = "test.plan.client"
 )
@@ -221,6 +223,9 @@ type harness struct {
 	settingsMu sync.Mutex
 	settings   agenticadmin.State
 
+	// elevated is whether the person holds an active elevation in any session.
+	elevated atomic.Bool
+
 	// hooks run inside the test step, by the label of its input.
 	hookMu sync.Mutex
 	hooks  map[string]func(ctx context.Context) error
@@ -263,7 +268,7 @@ func (h *harness) serviceKeyed(pool *pgxpool.Pool, key []byte) *plans.Service {
 	h.t.Helper()
 	runner := steprunner.New(steprunner.Config{
 		Resolver: legacyrbac.NewPostgresResolver(pool), Audit: h.audit,
-		Elevation:    func(context.Context, int64, time.Time) (bool, error) { return false, nil },
+		Elevation:    func(context.Context, int64, time.Time) (bool, error) { return h.elevated.Load(), nil },
 		ReadsPerHour: func(context.Context) int { return 600 },
 	})
 	kinds, err := plans.NewKinds(h.kind())
@@ -464,6 +469,7 @@ func (h *harness) entry(method, pattern string) adminaccess.Action {
 type stepSpec struct {
 	label, watch string
 	dangerous    bool
+	critical     bool
 }
 
 func (h *harness) spec(s stepSpec) plans.StepSpec {
@@ -471,6 +477,9 @@ func (h *harness) spec(s stepSpec) plans.StepSpec {
 	entry := h.entry(http.MethodPut, budgetRoute)
 	if s.dangerous {
 		entry = h.entry(http.MethodDelete, removeRoute)
+	}
+	if s.critical {
+		entry = h.entry(http.MethodPost, providerRoute)
 	}
 	params, _ := json.Marshal(stepInput{Label: s.label, Watch: s.watch})
 	return plans.StepSpec{Kind: stepKind, Entries: []adminaccess.Action{entry}, Params: params, Summary: "Test step " + s.label}
@@ -504,7 +513,7 @@ func (h *harness) newPlan(p person, steps ...stepSpec) plans.NewPlan {
 		input += s.label + "|" + s.watch + ";"
 	}
 	raw, _ := json.Marshal(map[string]string{"steps": input})
-	return plans.NewPlan{Person: p.Person, Tool: testTool, Input: raw, Summary: "A test plan", Steps: specs}
+	return plans.NewPlan{Person: p.Person, Tool: testTool, Input: raw, Summary: "A test plan", Steps: specs, Target: plans.Target{Name: targetName}}
 }
 
 func (h *harness) apply(p person, id string) (plans.Plan, error) {

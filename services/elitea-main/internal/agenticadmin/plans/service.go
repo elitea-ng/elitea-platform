@@ -70,7 +70,7 @@ func NewService(cfg Config) (*Service, error) {
 		cfg.Settings = agenticadmin.Settings
 	}
 	if cfg.ConsoleURL == nil {
-		cfg.ConsoleURL = func(id string) string { return "/admin/plans/" + id }
+		cfg.ConsoleURL = func(id string) string { return "/admin/app/plans/" + id }
 	}
 	if cfg.Signal == nil {
 		cfg.Signal = accesssignal.Emit
@@ -113,10 +113,7 @@ func (s *Service) Show(ctx context.Context, person steprunner.Person, id string)
 		}
 	}
 	if plan.State.Open() {
-		var diff []byte
-		if err := s.cfg.Pool.QueryRow(ctx, `SELECT diff FROM elitea_auth.admin_plan_payloads WHERE plan_id = $1`, plan.ID).Scan(&diff); err == nil {
-			plan.Diff = diff
-		} else if !errors.Is(err, pgx.ErrNoRows) {
+		if err := loadOpen(ctx, s.cfg.Pool, &plan); err != nil {
 			return Plan{}, err
 		}
 	}

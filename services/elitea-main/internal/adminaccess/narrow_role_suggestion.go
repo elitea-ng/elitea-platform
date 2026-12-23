@@ -116,6 +116,9 @@ func ResolveRecordedAction(method, route, action string) []string {
 	}
 	var permissions []string
 	for _, entry := range entries {
+		if entry.OwnRecord {
+			continue // no role grants it: every administrator may do it
+		}
 		permissions = append(permissions, entry.Permission)
 	}
 	slices.Sort(permissions)

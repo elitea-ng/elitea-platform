@@ -143,6 +143,11 @@ func DeriveAccessRefusalSignal(r accesssignal.Refusal) (Input, bool) {
 			// What the refusal burst rule groups by, with the person.
 			in.Target = &Target{Type: TargetTypeMCPClient, ID: r.EntityID}
 		}
+	case accesssignal.KindAgentAdminConfirmationDeclined:
+		if r.EntityKind != accesssignal.EntityMCPClient || r.EntityID == "" {
+			return Input{}, false
+		}
+		in = Input{Type: TypeAgentAdminConfirmationDeclined, Target: &Target{Type: TargetTypeMCPClient, ID: r.EntityID}}
 	case accesssignal.KindResourceRateLimited:
 		in = Input{Type: TypeResourceRateLimited}
 		if r.Reason != "" {
@@ -195,7 +200,7 @@ func DeriveAccessRefusalSignal(r accesssignal.Refusal) (Input, bool) {
 		in.Disposition = DispositionThrottled
 	}
 	switch r.Kind {
-	case accesssignal.KindAgentAdminRefused:
+	case accesssignal.KindAgentAdminRefused, accesssignal.KindAgentAdminConfirmationDeclined:
 		in.Disposition = DispositionBlocked
 	case accesssignal.KindAgentAdminClientAuthorized:
 		in.Disposition = DispositionObserved

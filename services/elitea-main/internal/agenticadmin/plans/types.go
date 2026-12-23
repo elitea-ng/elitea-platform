@@ -99,6 +99,7 @@ const (
 const (
 	MaxSteps       = 50
 	maxSummaryLen  = 2000
+	maxTargetLen   = 200
 	maxDiffEntries = 500
 )
 
@@ -220,12 +221,58 @@ type Plan struct {
 	Receipts     []Receipt
 	// ConsoleURL is the plan's page in the console.
 	ConsoleURL string
+	// Target, Digest and Confirmation are of an open plan only: they go with its
+	// payload.
+	Target Target
+	// Digest covers what a person confirms: the steps with their input, the
+	// state they rest on, the diff and the fingerprints of the staged values.
+	Digest string
+	// Confirmation is the person's confirmation of this content for the plan's
+	// grant, nil for none.
+	Confirmation *Confirmation
 
 	leaseID       string
 	leaseLive     bool
 	applyAttempts int
 	due           bool
 }
+
+// Target is what a plan changes, as its person names it to confirm the plan,
+// and how far it reaches.
+type Target struct {
+	// Name is what the person types. A plan that needs a confirmation has one.
+	Name string
+	// People and Projects are how many the plan reaches; nil is unknown, never
+	// zero.
+	People, Projects *int
+}
+
+// ConfirmationMethod is where a person confirmed a plan.
+type ConfirmationMethod string
+
+// The methods. A form is answered by the client, so it counts for a dangerous
+// plan only (ADR-0064 section 5, branch 4); Main's own page counts for an access
+// plan too.
+const (
+	ConfirmedOnPage ConfirmationMethod = "page"
+	ConfirmedInForm ConfirmationMethod = "form"
+)
+
+// Confirmation is a recorded confirmation.
+type Confirmation struct {
+	Method ConfirmationMethod
+	At     time.Time
+}
+
+// NeedsConfirmation reports whether the plan waits for its person before a
+// client may apply it: an access, an outside-endpoint or a dangerous plan.
+func (p Plan) NeedsConfirmation() bool {
+	return !p.ConsoleApply() && (p.Level == LevelAccess || p.Level == LevelDangerous)
+}
+
+// ConsoleApply reports whether only a person applies the plan, in the console:
+// a critical plan, and one with a `console_only` step.
+func (p Plan) ConsoleApply() bool { return p.ConsoleOnly || p.Level == LevelCritical }
 
 // The errors of the store. They are the refusals of a call; each is mapped to
 // a registered code by the tool that raised the call.
@@ -251,6 +298,13 @@ var (
 	// ErrConfirmationRequired: the plan needs a confirmation that the caller
 	// cannot give.
 	ErrConfirmationRequired = errors.New("plans: the plan needs a confirmation")
+	// ErrNameMismatch: the typed name is not the name of the plan's target.
+	ErrNameMismatch = errors.New("plans: the typed name does not match")
+	// ErrChanged: the plan is not as the person saw it.
+	ErrChanged = errors.New("plans: the plan changed since it was shown")
+	// ErrNotConfirmable: a confirmation of this kind does not count for the
+	// plan, or the plan is not applied in the console.
+	ErrNotConfirmable = errors.New("plans: the plan is not confirmed or applied this way")
 	// ErrInvalid: a plan that is not well formed.
 	ErrInvalid = errors.New("plans: the plan is not valid")
 	// ErrNoAccess: the person holds no administration permission the plan

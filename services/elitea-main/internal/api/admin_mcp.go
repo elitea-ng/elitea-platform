@@ -22,6 +22,7 @@ import (
 	nativeapi "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/nativeauth"
 	v2adminconsole "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/adminmcp"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/adminplans"
 	v2branding "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/branding"
 	v2budgets "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/budgets"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/audit"
@@ -65,7 +66,8 @@ func exceptAgentSignIn(middleware func(http.Handler) http.Handler) func(http.Han
 
 // mountAdminMCP mounts the administration MCP endpoint (ADR-0064) and its two
 // discovery documents, beside the native authorization server that issues its
-// tokens. The endpoint authenticates on its own: it is NOT behind the API
+// tokens, and answers the plan store it built (nil without a database). The
+// endpoint authenticates on its own: it is NOT behind the API
 // group's Auth, whose cookies, API keys and personal access tokens it must not
 // accept, and that middleware refuses this endpoint's tokens everywhere else.
 //
@@ -78,7 +80,8 @@ func exceptAgentSignIn(middleware func(http.Handler) http.Handler) func(http.Han
 func mountAdminMCP(
 	r chi.Router, cfg RouterConfig, recorder audit.Recorder, clientVersion func(http.Handler) http.Handler,
 	resolver auth.PermissionResolver, brand func(context.Context) string,
-) {
+) *plans.Service {
+	var planStore *plans.Service
 	resource, _ := nativeauth.NewResources(cfg.PublicOrigin).ByPath(nativeauth.AdminMCPPath)
 	roles := cfg.ConsoleRoles
 	if roles == nil && cfg.Pool != nil {
@@ -127,9 +130,9 @@ func mountAdminMCP(
 		if err != nil {
 			panic(err) // the kinds are constants of this binary
 		}
-		planStore, err := plans.NewService(plans.Config{
+		planStore, err = plans.NewService(plans.Config{
 			Pool: cfg.Pool, Resolver: resolver, Grants: plans.PostgresGrants{Pool: cfg.Pool}, Runner: runner, Kinds: kinds,
-			ConsoleURL:     func(id string) string { return cfg.PublicOrigin + "/admin/plans/" + id },
+			ConsoleURL:     func(id string) string { return cfg.PublicOrigin + adminplans.ConsolePath(id) },
 			FingerprintKey: planFingerprintKey(cfg.SessionSecret),
 		})
 		if err != nil {
@@ -189,6 +192,17 @@ func mountAdminMCP(
 			r.MethodFunc(method, adminmcp.ProtectedResourceMetadataPath, handler.ServeProtectedResourceMetadata)
 		}
 	})
+	return planStore
+}
+
+// adminPlanPages is the handler of the plan pages over the store of the MCP
+// endpoint: one store, so the page and the agent decide on the same plan. A
+// deployment with no endpoint has no plans, and the routes answer 503.
+func adminPlanPages(store *plans.Service, resolver auth.PermissionResolver) *adminplans.Handler {
+	if store == nil {
+		return adminplans.New(nil, resolver)
+	}
+	return adminplans.New(store, resolver)
 }
 
 // brandProductName is the product name of the deployment's brand, for the text

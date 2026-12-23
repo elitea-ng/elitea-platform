@@ -79,6 +79,8 @@ reason on every write of it.
 | `PUT /api/v2/admin/native_clients/administration/{clientID}` | `widen` | dangerous |
 | `POST /api/v2/admin/permissions/{scope}/{mode}` | whole route | critical |
 | `PUT /api/v2/admin/permissions/{scope}/{mode}` | whole route | critical |
+| `POST /api/v2/admin/plans/{planID}/apply` | whole route | critical |
+| `POST /api/v2/admin/plans/{planID}/confirm` | whole route | dangerous |
 | `PUT /api/v2/admin/plugin_config_values/administration/{plugin}` | `agentic_administration:widen` | dangerous |
 | `PUT /api/v2/admin/plugin_config_values/administration/{plugin}` | `agentic_administration:widen_critical` | critical |
 | `PUT /api/v2/admin/plugin_config_values/administration/{plugin}` | `break_glass` | critical |

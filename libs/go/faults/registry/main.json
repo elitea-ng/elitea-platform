@@ -1538,6 +1538,54 @@
       "owner": "elitea-main"
     },
     {
+      "code": "admin_mcp.plan_name_mismatch",
+      "sentence": "The name you typed is not the name of what this plan changes, so nothing was confirmed or applied.",
+      "action": "Type the name as the plan page shows it.",
+      "audience": "both",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "admin_mcp.plan_changed",
+      "sentence": "This plan is not as it was when the page was opened, so nothing was confirmed or applied.",
+      "action": "Read the plan again, then decide.",
+      "audience": "both",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "admin_mcp.plan_not_confirmable",
+      "sentence": "This plan is not confirmed or applied this way.",
+      "action": "Open the plan page in the console and use the action it offers.",
+      "audience": "both",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "admin_mcp.plan_browser_only",
+      "sentence": "The page of a plan takes a signed-in browser session only.",
+      "action": "Sign in to the console in a browser and open the plan again.",
+      "audience": "both",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "admin_mcp.plan_decision_invalid",
+      "sentence": "The confirmation of the plan could not be read, so nothing was confirmed or applied.",
+      "action": "Reload the plan page and try again.",
+      "audience": "both",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "admin_mcp.plan_page_unavailable",
+      "sentence": "The plan could not be read or changed now.",
+      "action": "Reload the plan page; if it repeats, report the support reference to the platform team.",
+      "audience": "both",
+      "retryable": "yes",
+      "owner": "elitea-main"
+    },
+    {
       "code": "admin_mcp.plan_confirmation_required",
       "sentence": "This plan needs a confirmation that only you can give in the console.",
       "action": "Open the plan page in the console, confirm it there, then call the tool again.",

@@ -70,6 +70,11 @@ const (
 	// raises it. Reason is the scope class, the severity attribute; Scopes are
 	// the granted scopes; EntityID names the client.
 	KindAgentAdminClientAuthorized Kind = "access.agent_admin_client_authorized"
+	// KindAgentAdminConfirmationDeclined is
+	// access.agent_admin_confirmation_declined: a person declined or cancelled
+	// the confirmation of an agent's plan (ADR-0064 section 5, "Security
+	// signals"). EntityID names the client that made the plan.
+	KindAgentAdminConfirmationDeclined Kind = "access.agent_admin_confirmation_declined"
 )
 
 // Check is what the signal's consumer must establish, off the request path,

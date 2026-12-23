@@ -10,12 +10,14 @@ import (
 	"github.com/elitea-ng/elitea-platform/libs/go/faults"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agenticadmin/steprunner"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/audit"
 )
 
-// ApplyInput is a call to apply a plan from a client.
+// ApplyInput is a call to apply a plan, from a client or from the console
+// (ApplyInConsole).
 type ApplyInput struct {
-	// Person is the caller: the `mcp` credential that calls apply_plan.
+	// Person is the caller: the `mcp` credential that calls apply_plan, or the
+	// browser session of the plan page.
 	Person steprunner.Person
 	PlanID string
 	// Reason, SignedInRecently and Via are what the step runner's gates decide
@@ -25,6 +27,10 @@ type ApplyInput struct {
 	Reason           adminaccess.ReasonInput
 	SignedInRecently func() bool
 	Via              string
+	// digest is the content the person of a console apply saw; the lease is given
+	// only while the plan still has it. A client's apply has none: its
+	// confirmation carries it.
+	digest string
 }
 
 // errReceiptTaken is a step another apply started, or already finished.
@@ -34,11 +40,12 @@ var errReceiptTaken = errors.New("plans: the step has a receipt already")
 // lease.
 var errStateMoved = errors.New("plans: the plan moved")
 
-// Apply runs a plan of the person, once. It is the apply of an MCP client:
-// the caller must hold the grant the plan was made under, and the plan must
-// need no confirmation (level `none`, no `console_only` step). The apply of a
-// plan that needs one is the console's, with the confirmation recorded first
-// (story M1.2).
+// Apply runs a plan of the person, once. A client must hold the grant the plan
+// was made under. A plan that needs a confirmation is applied by a client only
+// when the store holds the confirmation of its person, for this grant and this
+// content (confirm.go); the reason given there goes on every step. A critical
+// plan and one with a `console_only` step are never applied by a client: only a
+// browser session gets past beforeLease, and only through ApplyInConsole.
 //
 //  1. It takes the lease of the plan, and counts the apply against the applies
 //     of the hour (once per plan: a retry after a lost lease is not another
@@ -72,7 +79,7 @@ func (s *Service) Apply(ctx context.Context, in ApplyInput) (Plan, error) {
 			return early, err
 		}
 		var lease string
-		lease, err = s.takeLease(ctx, plan)
+		lease, err = s.takeLease(ctx, plan, &in)
 		if errors.Is(err, errStateMoved) {
 			if plan, err = load(ctx, s.cfg.Pool, in.PlanID, in.Person.UserID); err != nil {
 				return Plan{}, err
@@ -100,19 +107,29 @@ func (s *Service) beforeLease(plan Plan, in ApplyInput) (Plan, bool, error) {
 	case StatePendingSlots:
 		return Plan{}, true, ErrNotReady
 	}
-	if in.Person.Kind != auth.CredentialKindMCP || in.Person.TokenID != plan.TokenID || in.Person.ClientID != plan.ClientID {
+	if isConsole(in.Person) {
+		if !plan.ConsoleApply() || in.digest == "" {
+			return Plan{}, true, ErrNotConfirmable
+		}
+		return plan, false, nil
+	}
+	if !madeBy(in.Person, plan) {
 		return Plan{}, true, ErrOtherClient
 	}
-	if plan.Level != LevelNone || plan.ConsoleOnly {
+	if plan.ConsoleApply() {
 		return Plan{}, true, ErrConfirmationRequired
 	}
+	// A plan that needs a confirmation is checked for one under the lock of the
+	// lease (takeLease).
 	return plan, false, nil
 }
 
 // takeLease moves a ready plan to `applying` under a new lease, or takes over
 // the lease of an applying plan whose lease ran out. The row is locked for the
-// decision, so of two applies one gets it.
-func (s *Service) takeLease(ctx context.Context, plan Plan) (string, error) {
+// decision, so of two applies one gets it. The confirmation of the person, or
+// the content they saw on the plan page, is checked under the same lock: a slot
+// that is filled again in between voids it.
+func (s *Service) takeLease(ctx context.Context, plan Plan, in *ApplyInput) (string, error) {
 	lease := newLease()
 	tx, err := s.cfg.Pool.Begin(ctx)
 	if err != nil {
@@ -129,6 +146,11 @@ func (s *Service) takeLease(ctx context.Context, plan Plan) (string, error) {
 		  FROM elitea_auth.admin_plans WHERE id = $1 AND person_id = $2 FOR UPDATE`, plan.ID, plan.PersonID).Scan(&state, &due, &live)
 	if err != nil {
 		return "", err
+	}
+	if state == StateReady && !due || state == StateApplying {
+		if err := authorizeLease(ctx, tx, plan, in); err != nil {
+			return "", err
+		}
 	}
 	switch state {
 	case StateReady:
@@ -173,6 +195,32 @@ func (s *Service) takeLease(ctx context.Context, plan Plan) (string, error) {
 		return "", errStateMoved
 	}
 	return lease, tx.Commit(ctx)
+}
+
+// authorizeLease decides, with the plan row locked, whether the person agreed to
+// what the plan is now. For a client that is the recorded confirmation, whose
+// reason the steps then carry; for the console it is the content the page showed.
+func authorizeLease(ctx context.Context, q querier, plan Plan, in *ApplyInput) error {
+	if !isConsole(in.Person) && !plan.NeedsConfirmation() {
+		return nil
+	}
+	// A slot write locks the plan row before it changes the fingerprints, so what
+	// is read here cannot change before the lease is taken.
+	open, err := readOpen(ctx, q, plan)
+	if err != nil {
+		return err
+	}
+	if isConsole(in.Person) {
+		if in.digest != open.digest {
+			return ErrChanged
+		}
+		return nil
+	}
+	if open.confirmation == nil {
+		return ErrConfirmationRequired
+	}
+	in.Reason = open.reason
+	return nil
 }
 
 // run applies the plan under the lease it holds.
@@ -277,11 +325,7 @@ func (s *Service) beforeStep(ctx context.Context, plan Plan, step payload) (Stat
 // the receipts.
 func (s *Service) runStep(ctx context.Context, in ApplyInput, plan Plan, lease string, i int, step payload) (string, error) {
 	info := plan.Steps[i]
-	kind, ok := s.cfg.Kinds.lookup(info.Kind)
-	if !ok {
-		return string(faults.AdminMcpPlanStepFailed), nil
-	}
-	entries, ok := entriesOf(info)
+	runner, kind, ok := s.runnerStep(in, plan, i, step)
 	if !ok {
 		return string(faults.AdminMcpPlanStepFailed), nil
 	}
@@ -292,17 +336,6 @@ func (s *Service) runStep(ctx context.Context, in ApplyInput, plan Plan, lease s
 		stepErr  error
 		auditRef string
 	)
-	runner := steprunner.Step{
-		Tool: plan.Tool, View: info.Kind, Route: entries[0].Pattern, Method: entries[0].Method, Entries: entries,
-		Reason: in.Reason, SignedInRecently: in.SignedInRecently, Via: in.Via,
-		Ref: &steprunner.PlanRef{ID: plan.ID, Op: steprunner.OpStep, Index: i, Kind: info.Kind},
-	}
-	if kind.Classify != nil {
-		runner.Classify = kind.Classify(step.Params)
-	}
-	if kind.Project != nil {
-		runner.ProjectID = kind.Project(step.Params)
-	}
 	_, runErr := s.cfg.Runner.Run(ctx, in.Person, runner, func(ctx context.Context, facts steprunner.Facts) (steprunner.Outcome, error) {
 		auditRef = facts.RequestID
 		if err := s.startReceipt(ctx, plan.ID, i, lease); err != nil {
@@ -355,6 +388,32 @@ func (s *Service) runStep(ctx context.Context, in ApplyInput, plan Plan, lease s
 		return refusalCode(runErr), nil
 	}
 	return "", nil
+}
+
+// runnerStep is one step of the plan as the step runner takes it. ok is false for
+// a kind or an entry this build does not have.
+func (s *Service) runnerStep(in ApplyInput, plan Plan, i int, step payload) (steprunner.Step, Kind, bool) {
+	info := plan.Steps[i]
+	kind, known := s.cfg.Kinds.lookup(info.Kind)
+	entries, listed := entriesOf(info)
+	if !known || !listed {
+		return steprunner.Step{}, Kind{}, false
+	}
+	ref := &steprunner.PlanRef{ID: plan.ID, Op: steprunner.OpStep, Index: i, Kind: info.Kind}
+	if plan.Level == LevelCritical && isConsole(in.Person) {
+		ref.CriticalApply = audit.CriticalApplyConsole
+	}
+	runner := steprunner.Step{
+		Tool: plan.Tool, View: info.Kind, Route: entries[0].Pattern, Method: entries[0].Method, Entries: entries,
+		Reason: in.Reason, SignedInRecently: in.SignedInRecently, Via: in.Via, Ref: ref,
+	}
+	if kind.Classify != nil {
+		runner.Classify = kind.Classify(step.Params)
+	}
+	if kind.Project != nil {
+		runner.ProjectID = kind.Project(step.Params)
+	}
+	return runner, kind, true
 }
 
 // refusalCode is the registered code of an error of the step runner.
@@ -539,6 +598,18 @@ func endState(state State, list []Receipt) State {
 	return state
 }
 
+// StepStatus is what a receipt says about its step. A step that started and has
+// no end may have run.
+func StepStatus(receipt string) string {
+	switch receipt {
+	case ReceiptCommitted:
+		return StepCommitted
+	case ReceiptFailed:
+		return StepFailed
+	}
+	return StepUnknown
+}
+
 // resultOf is what the apply answers, from the receipts: every step, with what
 // it did.
 func resultOf(plan Plan, state State, code string, list []Receipt) Result {
@@ -550,13 +621,9 @@ func resultOf(plan Plan, state State, code string, list []Receipt) Result {
 	for _, step := range plan.Steps {
 		outcome := StepOutcome{Index: step.Index, Kind: step.Kind, Status: StepNotRun}
 		if receipt, ok := byStep[step.Index]; ok {
-			switch receipt.Status {
-			case ReceiptCommitted:
-				outcome.Status, outcome.ID = StepCommitted, receipt.ID
-			case ReceiptFailed:
-				outcome.Status = StepFailed
-			case ReceiptStarted:
-				outcome.Status = StepUnknown
+			outcome.Status = StepStatus(receipt.Status)
+			if receipt.Status == ReceiptCommitted {
+				outcome.ID = receipt.ID
 			}
 		}
 		result.Steps = append(result.Steps, outcome)

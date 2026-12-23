@@ -422,6 +422,12 @@ func ElevationRequestRoutes() []Route {
 		{Method: http.MethodPost, Pattern: "/api/v2/admin/access/reverts/{itemID}/handled"},
 		// The acknowledgement of an elevation nobody could review (R2.9c).
 		{Method: http.MethodPost, Pattern: "/api/v2/admin/access/elevations/{elevationID}/acknowledge"},
+		// The page of a plan an agent made (ADR-0064) takes a browser session
+		// only, too.
+		{Method: http.MethodGet, Pattern: "/api/v2/admin/plans/{planID}"},
+		{Method: http.MethodPost, Pattern: "/api/v2/admin/plans/{planID}/confirm"},
+		{Method: http.MethodPost, Pattern: "/api/v2/admin/plans/{planID}/apply"},
+		{Method: http.MethodPost, Pattern: "/api/v2/admin/plans/{planID}/discard"},
 	}
 }
 

@@ -74,6 +74,10 @@ var decisionSixFirstList = []decisionItem{
 	// ADR-0064 decision 4 (issue 3814): an agent client can act for a user.
 	{"register, enable or change an MCP client", adminaccess.DangerDangerous, []string{
 		"PUT /api/v2/admin/native_clients/administration/{clientID} widen"}},
+	{"apply a critical plan an agent made", adminaccess.DangerCritical, []string{
+		"POST /api/v2/admin/plans/{planID}/apply"}},
+	{"confirm a dangerous plan an agent made", adminaccess.DangerDangerous, []string{
+		"POST /api/v2/admin/plans/{planID}/confirm"}},
 	{"suspend or delete a user", adminaccess.DangerDangerous, []string{
 		"PUT /api/v2/admin/user_suspend/{mode}/{userID} suspend", users + " delete"}},
 	{"revoke a SCIM client", adminaccess.DangerDangerous, []string{

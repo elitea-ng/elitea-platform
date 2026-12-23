@@ -38,10 +38,20 @@ const (
 	AdminMcpPersonalDataScopeMissing Code = "admin_mcp.personal_data_scope_missing"
 	// Another apply of this plan is still running.
 	AdminMcpPlanApplying Code = "admin_mcp.plan_applying"
+	// The page of a plan takes a signed-in browser session only.
+	AdminMcpPlanBrowserOnly Code = "admin_mcp.plan_browser_only"
 	// There are too many open plans, so no new plan was made.
 	AdminMcpPlanCapReached Code = "admin_mcp.plan_cap_reached"
+	// This plan is not as it was when the page was opened, so nothing was confirmed or applied.
+	AdminMcpPlanChanged Code = "admin_mcp.plan_changed"
 	// This plan needs a confirmation that only you can give in the console.
 	AdminMcpPlanConfirmationRequired Code = "admin_mcp.plan_confirmation_required"
+	// The confirmation of the plan could not be read, so nothing was confirmed or applied.
+	AdminMcpPlanDecisionInvalid Code = "admin_mcp.plan_decision_invalid"
+	// The name you typed is not the name of what this plan changes, so nothing was confirmed or applied.
+	AdminMcpPlanNameMismatch Code = "admin_mcp.plan_name_mismatch"
+	// This plan is not confirmed or applied this way.
+	AdminMcpPlanNotConfirmable Code = "admin_mcp.plan_not_confirmable"
 	// No plan of yours has this identifier, or it was removed.
 	AdminMcpPlanNotFound Code = "admin_mcp.plan_not_found"
 	// This plan still waits for a value that only you can enter on its page in the console.
@@ -50,6 +60,8 @@ const (
 	AdminMcpPlanOtherClient Code = "admin_mcp.plan_other_client"
 	// The apply of this plan was interrupted while a step ran, and it is not known whether that step finished, so the plan stopped.
 	AdminMcpPlanOutcomeUnknown Code = "admin_mcp.plan_outcome_unknown"
+	// The plan could not be read or changed now.
+	AdminMcpPlanPageUnavailable Code = "admin_mcp.plan_page_unavailable"
 	// This client made too many plans or applies in the last hour, so this call was refused.
 	AdminMcpPlanRateLimited Code = "admin_mcp.plan_rate_limited"
 	// This plan is out of date, because who you are or what it would change is no longer as it was when the plan was made, so it was expired.

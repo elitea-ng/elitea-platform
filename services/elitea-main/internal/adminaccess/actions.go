@@ -148,6 +148,13 @@ type Action struct {
 	// a change of identity trust. The person does it in the console. The
 	// admin step runner refuses a step on such an entry.
 	ConsoleOnly bool
+	// OwnRecord marks an action on a record of the caller that requires no
+	// permission of its own: any administrator reaches it, the handler answers
+	// only the caller's records, and what the record does is decided by the
+	// permissions of its parts. The page of an agent's plan is one (ADR-0064
+	// section 5): every step is asked its own permission, by the step runner. Its
+	// Permission is "", and only such an entry has none.
+	OwnRecord bool
 }
 
 // Key answers "METHOD pattern" or "METHOD pattern action".
@@ -235,7 +242,11 @@ func fill(a Action, permissions Table) (Action, error) {
 	if !strings.HasPrefix(a.Pattern, "/") {
 		return a, fmt.Errorf("adminaccess: action %q has no route pattern", key)
 	}
-	if _, ok := permissions.Lookup(a.Permission); !ok {
+	if a.OwnRecord {
+		if a.Permission != "" {
+			return a, fmt.Errorf("adminaccess: action %q is on the caller's own record and requires %q; it requires none", key, a.Permission)
+		}
+	} else if _, ok := permissions.Lookup(a.Permission); !ok {
 		return a, fmt.Errorf("adminaccess: action %q requires %q, which is not in the permission table", key, a.Permission)
 	}
 	switch a.Danger {

@@ -227,7 +227,7 @@ allowed allowed refused refused refused refused allowed    allowed    allowed  r
 allowed allowed refused refused refused refused flagged    flagged    refused  write   POST /api/v2/admin/modes/administration -
 allowed allowed refused refused refused refused allowed    allowed    allowed  read    GET /api/v2/admin/native_clients/administration -
 allowed allowed refused refused refused refused allowed    allowed    allowed  write   DELETE /api/v2/admin/native_clients/administration/{clientID} -
-allowed allowed refused refused refused refused allowed    allowed    allowed  write   PUT /api/v2/admin/native_clients/administration/{clientID} -
+allowed allowed refused refused refused refused allowed    allowed    refused  write   PUT /api/v2/admin/native_clients/administration/{clientID} -
 allowed allowed refused refused refused refused allowed    allowed    allowed  read    GET /api/v2/admin/native_devices/administration -
 allowed allowed refused refused refused refused flagged    flagged    allowed  write   DELETE /api/v2/admin/native_devices/administration/{deviceID} -
 allowed allowed refused refused refused refused allowed    allowed    allowed  read    GET /api/v2/admin/permission_trimming -
@@ -235,6 +235,10 @@ allowed allowed refused refused refused refused allowed    allowed    allowed  w
 allowed allowed refused refused refused refused allowed    allowed    allowed  read    GET /api/v2/admin/permissions/{scope}/{mode} -
 allowed allowed refused refused refused refused restricted restricted refused  write   POST /api/v2/admin/permissions/{scope}/{mode} -
 allowed allowed refused refused refused refused restricted restricted refused  write   PUT /api/v2/admin/permissions/{scope}/{mode} -
+allowed allowed allowed allowed allowed allowed allowed    allowed    refused  read    GET /api/v2/admin/plans/{planID} browser_session
+allowed allowed allowed allowed allowed allowed restricted restricted refused  write   POST /api/v2/admin/plans/{planID}/apply browser_session
+allowed allowed allowed allowed allowed allowed restricted restricted refused  write   POST /api/v2/admin/plans/{planID}/confirm browser_session
+allowed allowed allowed allowed allowed allowed allowed    allowed    refused  write   POST /api/v2/admin/plans/{planID}/discard browser_session
 allowed allowed refused refused refused refused allowed    allowed    allowed  read    GET /api/v2/admin/platform_routines/administration -
 allowed allowed refused refused refused refused allowed    allowed    allowed  write   PUT /api/v2/admin/platform_routines/administration/{id} -
 allowed allowed allowed refused refused refused allowed    allowed    allowed  read    GET /api/v2/admin/plugin_config_schemas/{mode} -

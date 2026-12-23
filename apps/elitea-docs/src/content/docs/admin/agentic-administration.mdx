@@ -283,7 +283,7 @@ A person can make 600 reads per hour through one client, the setting *Reads per 
 
 ### Refusals raise a signal
 
-Every refused tool call raises `access.agent_admin_refused`. Its `reason` is one of `scope_missing`, `permission_not_held`, `token_critical_action_refused`, `reason_required`, `reauthentication_required`, `admission_undecidable`, `elevation_active`, `reserved_account`, `credential_refused`, `rate_limited`, `no_administration_access`, `audit_unavailable` or `writes_disabled`.
+Every refused tool call raises `access.agent_admin_refused`. Its `reason` is one of `scope_missing`, `permission_not_held`, `token_critical_action_refused`, `reason_required`, `reauthentication_required`, `admission_undecidable`, `elevation_active`, `reserved_account`, `credential_refused`, `rate_limited`, `no_administration_access`, `audit_unavailable`, `writes_disabled` or `confirmation_name_mismatch`.
 
 ## Plans
 
@@ -295,7 +295,23 @@ A plan is the way an AI client changes anything: it prepares the change, a perso
 | `discard_plan` | Throws away a plan that has not started to apply. Nothing on the platform changes. |
 | `apply_plan` | Applies a plan, once, step by step, as you. Every answer carries the console link of the plan. |
 
-`apply_plan` answers in this order. A token without the write scope of the area of a step is refused with 403 `insufficient_scope` and the names of the scopes it lacks. A plan that needs no confirmation is applied. A plan that grants access, adds an outside endpoint, or is dangerous or critical, and a plan with a step that only the console may do, is not applied from the client in this release: the answer says so and carries the link of the plan in the console.
+`apply_plan` answers in this order. A token without the write scope of the area of a step is refused with 403 `insufficient_scope` and the names of the scopes it lacks. A plan that needs no confirmation is applied. A plan that grants access, adds an outside endpoint or is dangerous needs your confirmation on [its page](#the-page-of-a-plan); until you give it, the answer says so and carries the link. A plan that is critical, or that has a step only the console may do, is never applied by the client: you apply it on its page.
+
+### The page of a plan
+
+Every plan has a page in the console, at **/admin/app/plans/** and the id of the plan. The agent gives you the link, and the rows of the [Audit Trail](/admin/audit-trail) that name a plan link to it. The link is not a key: the page opens for the person the plan belongs to, in a browser session, and anyone else is told that there is no such plan. **Opening the page changes nothing.**
+
+The page shows what the server knows, not what the agent says: the steps and their danger, the values now and after, what the plan is about, and how many people and projects it reaches (*unknown* when the server did not count). A hidden value shows as a fingerprint.
+
+| The plan | What you do on the page |
+| --- | --- |
+| Needs no confirmation | Nothing. You can discard it. |
+| Grants access, adds an outside endpoint, or is dangerous | **Confirm the plan.** You choose a reason, say why, and type the name of what the plan changes. Your confirmation changes nothing by itself: go back to the agent and ask it to apply the plan. |
+| Critical, or has a step only the console may do | **Apply the plan.** The same dialog, and the console asks you to sign in again when your last sign-in is more than a few minutes old. The steps run as you, in the console. |
+
+The server compares the typed name. A wrong name is refused and raises `access.agent_admin_refused` with the reason `confirmation_name_mismatch`. The confirmation is for the plan you saw, for the client that made it and for its sign-in: if anything in the plan changes, you confirm again. A session under an active [break-glass](/admin/break-glass) elevation can read a plan and cannot confirm or apply one. **Discard the plan** ends it, and a plan you discard while it waits for your decision raises `access.agent_admin_confirmation_declined`.
+
+The audit rows of a console apply carry your reason, the plan, the client that made it and, for a critical plan, that it was applied in the console.
 
 ### The life of a plan
 

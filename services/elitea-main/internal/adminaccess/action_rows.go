@@ -57,6 +57,14 @@ const IdentityProviderSavePattern = adminPrefix + "/identity_providers/administr
 // token and elevation rules itself.
 const NativeClientSavePattern = adminPrefix + "/native_clients/administration/{clientID}"
 
+// The page of a plan an agent made (internal/api/v2/adminplans).
+const (
+	PlanPattern        = adminPrefix + "/plans/{planID}"
+	PlanConfirmPattern = PlanPattern + "/confirm"
+	PlanApplyPattern   = PlanPattern + "/apply"
+	PlanDiscardPattern = PlanPattern + "/discard"
+)
+
 // The routes whose handler classifies the write and applies the token rule
 // itself (TokenRuleInHandler, issue 2993): the gateway governance rows
 // (GovernanceRowAction), the global provider update
@@ -90,6 +98,7 @@ func (a Action) critical(e Elevation) Action  { a.Danger = DangerCritical; a.Ele
 func (a Action) selected(s Selector) Action   { a.Selector = s; a.Name = s.Value; return a }
 func (a Action) tokenNever() Action           { a.Token = TokenNever; return a }
 func (a Action) consoleOnly() Action          { a.ConsoleOnly = true; return a }
+func (a Action) ownRecord() Action            { a.OwnRecord = true; return a }
 
 func (a Action) outcome(c Classifier, outcome string) Action {
 	a.Classifier = c
@@ -195,6 +204,17 @@ func actionRows() []Action {
 		// review (R2.9c): a standing global administrator only, so `deny`
 		// under an elevation (which can supply super_admin), and no token.
 		post(ElevationAcknowledgePattern, SuperAdminPermission).elevation(deny).tokenNever(),
+
+		// The page of a plan an agent made (ADR-0064 section 5). The caller sees
+		// their own plans only, and each step is asked its own permission by the
+		// step runner. The confirmation lets the agent apply a dangerous plan; the
+		// apply runs the critical and console only ones, so it needs a recent
+		// sign-in. Neither is done under an elevation, and no token reaches any
+		// of the four: they take a browser session only.
+		read(PlanPattern, "").ownRecord().tokenNever(),
+		post(PlanConfirmPattern, "").ownRecord().dangerous().elevation(deny).tokenNever(),
+		post(PlanApplyPattern, "").ownRecord().critical(deny),
+		post(PlanDiscardPattern, "").ownRecord().tokenNever(),
 
 		// People and access: users.
 		userAction("delete").dangerous().elevation(flag),
