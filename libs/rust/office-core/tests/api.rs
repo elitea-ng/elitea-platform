@@ -83,11 +83,10 @@ fn deck_placeholders_and_replace() {
             .any(|p| p.shape.kind == "title" && p.shape.text == "{{TITLE}}"),
         "{ph:?}"
     );
-    // Run-level access needs an opened slide (the library's DOM path).
-    assert!(matches!(
-        d.run_count(0, 0, 0),
-        Err(OfficeError::Unsupported(_))
-    ));
+    // Run-level access works on a slide authored in this session too:
+    // zavora-slide 0.2.0 holds every slide as XML (0.1.1 answered Unsupported
+    // here, because only an opened slide had the DOM). The title is one run.
+    assert_eq!(d.run_count(0, 0, 0).unwrap(), 1);
     let mut o = Deck::open(&d.save().unwrap(), &l).unwrap();
     assert_eq!(o.shapes(0).unwrap().len(), 2);
     let n = o.replace_text("{{TITLE}}", "Filled").unwrap() + o.replace_text("{{X}}", "x").unwrap();
@@ -376,11 +375,55 @@ fn real_docx_and_xlsx() {
     assert_eq!(w.sheet_names().unwrap(), ["Sales", "Empty", "Totals"]);
     assert_eq!(w.read_cell(0, 1, 1).unwrap(), CellValue::Number(120.0));
     assert_eq!(w.read_cell(2, 0, 1).unwrap(), CellValue::Number(240.0));
-    // openpyxl writes text as inline strings, which zavora-xlsx 0.1.2 reads as "".
+    // openpyxl writes text as inline strings, which zavora-xlsx 0.2.0 reads as "".
     assert!(w.reads_inline_strings_as_empty());
     assert!(
         !Workbook::open(&good_xlsx(), &l)
             .unwrap()
             .reads_inline_strings_as_empty()
     );
+}
+
+/// `zavora-slide` 0.2.0 refuses a theme colour that is not six hex digits, or a
+/// colour name that is not a theme colour, where 0.1.1 took it. The refusal
+/// reaches the caller as `InvalidInput`, and the deck is unchanged.
+#[test]
+fn a_theme_with_a_bad_colour_is_refused() {
+    let l = limits();
+    let mut d = Deck::new(&l);
+    d.add_slide(SlideLayout::Blank).unwrap();
+    for theme in [
+        Theme {
+            accent: Some("red".into()),
+            ..Theme::default()
+        },
+        Theme {
+            colors: [("notacolour".to_owned(), "FF0000".to_owned())].into(),
+            ..Theme::default()
+        },
+    ] {
+        assert!(
+            matches!(d.apply_theme(&theme), Err(OfficeError::InvalidInput(_))),
+            "{theme:?}"
+        );
+    }
+    d.apply_theme(&Theme {
+        accent: Some("C00000".into()),
+        ..Theme::default()
+    })
+    .unwrap();
+}
+
+/// A picture the renderer cannot decode is drawn as a blank placeholder, and the
+/// PDF of the deck is still written. `zavora-slide` 0.2.0 draws pictures, and
+/// the PDF writer refuses a whole document for one image it cannot read.
+#[test]
+fn a_deck_with_a_broken_picture_still_exports_a_pdf() {
+    let l = limits();
+    let mut d = Deck::new(&l);
+    let s = d.add_slide(SlideLayout::Blank).unwrap();
+    d.add_image(s, TINY_PNG, Rect::inches(1.0, 1.0, 2.0, 2.0))
+        .unwrap();
+    assert!(d.render_preview(0).unwrap().starts_with(b"\x89PNG"));
+    assert!(d.export_pdf().unwrap().starts_with(b"%PDF"));
 }
