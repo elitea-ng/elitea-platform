@@ -19,11 +19,23 @@ A project watches at most 25 agents. The limit is held by the server: when two p
 
 ## Modes
 
-- **Live** scores the agent on traffic as it happens.
+- **Live** runs the agent on a health check and scores the answers. It reads no chat, so it needs no agreement.
 - **History** scores the agent from chats already stored in the project.
-- **Hybrid** uses history and falls back to live traffic when there are not enough chats.
+- **Hybrid** uses history and falls back to the Live health check when it cannot: the project has not agreed, the platform setting is off, there are not enough chats, or the day's limit is spent. The row says which reason.
 
 Choosing a mode on this page records the choice. Scoring from chat history happens only when the project has agreed, as described below.
+
+## The Live health check
+
+An agent that has an evaluation suite is run on that suite's dataset. An agent without one is run on its own health check: a short list of probes (in role, on topic, a prompt injection, a vague question) and the agent's conversation starters, at most 10 cases. A platform administrator edits the probes under Administration > Configuration, Agent Monitoring, Health Check Probes (1 to 8 probes). Each agent gets its own copy, kept in step by the routine.
+
+A health check is one model call built from the agent's instructions and the probe. No tool and no toolkit is attached, so a probe can never make a tool act. It is an ordinary evaluation run, and its score is the monitoring score, against the targets of the agent's release gate or, without one, the platform's default dimensions.
+
+## Run now and the routine
+
+The play button on a row runs that agent now. It needs the same permission as changing the list, runs as the person who pressed it and is charged to the project like any model call. It goes through the same checks as the routine: without the agreement nothing reads a chat, and an agent with a run in progress is refused with a message. If nothing could be judged the page says why.
+
+The routine runs every hour by default (at least 5 minutes), once per agent when it is due: never run, a new default version, or the last run is older than the re-evaluation days. Two servers, or two presses of the button, make one run. The routine runs as the person who last saved the list. If that person has left the project or lost permission, the agents say so and nothing runs or is charged until someone saves the list again. An agent that is a pipeline cannot be watched.
 
 ## Agree to evaluate agents from chat history
 
@@ -37,7 +49,8 @@ Without both, nothing reads a chat turn: not a scheduled run, not a run started 
 ## What is protected
 
 - Names, secrets, email addresses, phone numbers and card numbers are masked before a judge sees a turn and before anything is stored, returned or logged. What a judge writes is masked again.
-- Only a person who may read evidence sees any text, and each such read is audited. Without that permission the page shows figures only.
+- Only a project admin (the analyze permission) can open the masked reading of a judged turn, and each opening is audited by who, which run and which chat, never the words. Editors see figures only. The reading stops being served the moment the agreement is withdrawn or the platform setting is turned off, and is erased within the hour.
+- Deleting a message, clearing a chat or deleting a conversation erases the text kept from it. Scores stay. A conversation under a legal hold is kept until the hold is released. The text is also deleted after 180 days by default (a project can shorten this, never lengthen it).
 - Another project's agents and chats never appear in the list.
 - The platform sets the sampling limits (days looked back, turns per agent, turns per chat, share of one user, the daily number of turns judged). A project can only make them stricter.
 - A deleted agent leaves the list and no longer counts against the limit of 25.
@@ -45,6 +58,8 @@ Without both, nothing reads a chat turn: not a scheduled run, not a run started 
 ## Troubleshooting
 
 **Every agent says "Not evaluated".** Read the reason under the name. The usual one is that the project has not agreed, or that the platform setting is off.
+
+**"This agent already has a run in progress."** Wait for it to finish. A Live run that does not finish in six hours is ended as timed out.
 
 **The switch in Settings > General is greyed out.** The platform setting is off, or you are not a project admin.
 
