@@ -1,9 +1,8 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 
-import { resetConfigForTests } from '@/shared/config/get-config';
 import { PERMISSION_GROUPS } from '@/shared/lib/permissions';
 
-import { computeIsSelectedProjectPublic, navSections, selectedNavItem, visibleNavSections } from '../lib/navSections';
+import { navSections, selectedNavItem, visibleNavSections } from '../lib/navSections';
 
 describe('navSections (SHELL-001..009)', () => {
   it('lists exactly the 10 items across 3 groups, in old-app order', () => {
@@ -74,32 +73,6 @@ describe('visibleNavSections (SHELL-010)', () => {
     const visible = visibleNavSections(navSections(), all);
     const values = visible.flatMap((section) => section.items.map((item) => item.value));
     expect(values).toContain('skills');
-  });
-});
-
-describe('computeIsSelectedProjectPublic (R3)', () => {
-  beforeEach(() => {
-    resetConfigForTests();
-    vi.stubEnv('VITE_SERVER_URL', 'https://elitea.example');
-    vi.stubEnv('VITE_BASE_URI', '/app/');
-    vi.stubEnv('VITE_PUBLIC_PROJECT_ID', '11');
-  });
-
-  afterEach(() => {
-    vi.unstubAllEnvs();
-    resetConfigForTests();
-  });
-
-  it('is true when the selected project id matches the runtime public project id', () => {
-    expect(computeIsSelectedProjectPublic('11')).toBe(true);
-  });
-
-  it('is false when the selected project id differs from the public project id', () => {
-    expect(computeIsSelectedProjectPublic('2')).toBe(false);
-  });
-
-  it('is false when no project is selected', () => {
-    expect(computeIsSelectedProjectPublic(undefined)).toBe(false);
   });
 });
 

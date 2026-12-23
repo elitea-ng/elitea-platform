@@ -1,6 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-
-import { resetConfigForTests } from '@/shared/config/get-config';
+import { describe, expect, it } from 'vitest';
 
 import {
   canEditParticipant,
@@ -9,7 +7,6 @@ import {
   isPipelineParticipant,
   isPublicParticipant,
   isSelectedVersionPublished,
-  resolvePublicProjectId,
   resolveSelectedVersion,
   settingsTooltipTitle,
   showEditLlmSettingsButton,
@@ -87,34 +84,6 @@ describe('settingsTooltipTitle / switchEntityTooltip', () => {
 
     expect(switchEntityTooltip(true)).toBe('Switch Pipeline');
     expect(switchEntityTooltip(false)).toBe('Switch Agent');
-  });
-});
-
-describe('resolvePublicProjectId', () => {
-  const ALL_KEYS = ['VITE_SERVER_URL', 'VITE_BASE_URI', 'VITE_SOCKET_SERVER', 'VITE_SOCKET_PATH', 'VITE_PUBLIC_PROJECT_ID'] as const;
-  const g = globalThis as unknown as Record<string, unknown>;
-  const realProcessEnv = (g['process'] as { env: Record<string, string | undefined> }).env;
-
-  beforeEach(() => {
-    resetConfigForTests();
-    for (const key of ALL_KEYS) delete realProcessEnv[key];
-  });
-  afterEach(() => {
-    vi.unstubAllEnvs();
-    resetConfigForTests();
-  });
-
-  it('returns the resolved config value', () => {
-    vi.stubEnv('VITE_SERVER_URL', '/api/v2');
-    vi.stubEnv('VITE_BASE_URI', '/app/');
-    vi.stubEnv('VITE_SOCKET_SERVER', 'http://localhost');
-    vi.stubEnv('VITE_SOCKET_PATH', '/socket.io');
-    vi.stubEnv('VITE_PUBLIC_PROJECT_ID', 'proj-1');
-    expect(resolvePublicProjectId()).toBe('proj-1');
-  });
-
-  it('falls back to "" when required config is missing', () => {
-    expect(resolvePublicProjectId()).toBe('');
   });
 });
 

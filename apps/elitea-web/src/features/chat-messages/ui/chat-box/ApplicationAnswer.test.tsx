@@ -669,4 +669,22 @@ describe('ApplicationAnswer caption time', () => {
     );
     expect(screen.queryByTestId('run-brief-card')).toBeNull();
   });
+
+  // #4091: a pinned or mentioned skill the run applied shows in the reply's steps.
+  it('shows the skills the run applied as steps, and none for a skill the model loaded itself', () => {
+    const answer = {
+      id: 'answer-skills', role: 'assistant', content: 'Hi! Nice to meet you.',
+      responseMetadata: { invoked_skills: [{ skill_id: 7, name: 'first' }, { skill_id: 8, name: 'by-model', loaded_by_model: true }] },
+    } as unknown as ChatMessage;
+    renderWithTheme(<ApplicationAnswer answer={answer} messageId={answer.id} toolActions={[]} />);
+    expect(screen.getByText('Skill applied:')).toBeInTheDocument();
+    expect(screen.getByText('first')).toBeInTheDocument();
+    expect(screen.queryByText('by-model')).toBeNull();
+  });
+
+  it('shows the same step for a reply read back from the stored message', () => {
+    const answer = { id: 'answer-stored', role: 'assistant', content: 'Hi!', invokedSkills: [{ skill_id: 7, name: 'first' }] } as unknown as ChatMessage;
+    renderWithTheme(<ApplicationAnswer answer={answer} messageId={answer.id} toolActions={[]} />);
+    expect(screen.getByText('Skill applied:')).toBeInTheDocument();
+  });
 });

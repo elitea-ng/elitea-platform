@@ -8,12 +8,12 @@ import { useNavigate, useParams, useSearch } from '@tanstack/react-router';
 import { useListApplications } from '@/shared/api/generated/applications/applications';
 import type { ApplicationList } from '@/shared/api/generated/model';
 import { t } from '@/shared/i18n';
+import { useIsPublicProject } from '@/shared/lib/hooks/usePublicProjectId';
 import { useRailTagSelection } from '@/shared/ui/EntityRail';
 import { EntityFolderScope, folderIdParam, useFolderFilter } from '@/widgets/entity-folders';
 import { useListSearchQuery } from '@/widgets/page-header';
 import { usePermissionSet } from '@/widgets/sidebar';
 
-import { isPublicAgentsProject } from './lib/isPublicAgentsProject';
 import { sortApplicationsByField, type SortOrder } from './lib/sortApplicationsByField';
 import { useSelectedProjectId } from './lib/useSelectedProjectId';
 import { applicationName, matchesApplicationQuery, toApplicationRow } from './lib/applicationRows';
@@ -113,7 +113,8 @@ export function PrivateAgentsList({ cardContentType }: PrivateAgentsListProps): 
   const query = useListSearchQuery();
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
   const { selectedTags } = useRailTagSelection();
-  const folderId = useFolderFilter(isPublicAgentsProject(projectId) ? undefined : projectId, 'agent').folderId;
+  const isPublicProject = useIsPublicProject(projectId);
+  const folderId = useFolderFilter(isPublicProject ? undefined : projectId, 'agent').folderId;
   const permissions = usePermissionSet(projectId);
 
   // A new query restarts the "load more" window; without this, narrowing the
@@ -165,7 +166,7 @@ export function PrivateAgentsList({ cardContentType }: PrivateAgentsListProps): 
       sx={containerSx}
     >
       <EntityFolderScope
-        projectId={isPublicAgentsProject(projectId) ? undefined : projectId}
+        projectId={isPublicProject ? undefined : projectId}
         kind="agent"
         permissions={permissions}
       >

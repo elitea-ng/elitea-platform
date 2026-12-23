@@ -241,3 +241,22 @@ func TestAfterSettleHookFiresOnAnIdempotentReplayToo(t *testing.T) {
 		t.Fatalf("hook fired %d times for one fresh + one replayed settlement, want 2", calls)
 	}
 }
+
+// A run Main settled itself runs the same hooks a worker's settlement does,
+// with the run and its outcome (#4419).
+func TestNotifyMainSettledRunsTheHooks(t *testing.T) {
+	got := make(chan SettlementProposal, 1)
+	service := &SettlementService{hooks: []AfterSettleHook{func(_ context.Context, proposal SettlementProposal, _ SettlementReceipt) {
+		got <- proposal
+	}}}
+	service.NotifyMainSettled(t.Context(), "exec-1", 3, SettlementFailed)
+	select {
+	case proposal := <-got:
+		if proposal.Fence.ExecutionID != "exec-1" || proposal.Fence.Generation != 3 || proposal.Outcome != SettlementFailed ||
+			proposal.TerminalLogicalOutputID != "agent-execution:exec-1" {
+			t.Fatalf("proposal = %+v", proposal)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("the hook did not run")
+	}
+}

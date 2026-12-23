@@ -1148,7 +1148,12 @@ WHERE project_id = 1
 -- switcher had no public-classified project to offer and D5's case
 -- (ELITEA-1024, the Public-project sidebar precondition) could not run.
 --
--- This does NOT touch project 1 or its `ELITEA_AI_PROJECT_ID=1` backend
+-- (Since #3962 project 99 is ALSO the backend's public project:
+-- `ELITEA_AI_PROJECT_ID=99` in the e2e compose files, so the server's
+-- `public_project_id` and the front end's agree. Project 1 is an ordinary
+-- private project. The paragraph below is the history of the front-end half.)
+--
+-- This did NOT touch project 1 or its `ELITEA_AI_PROJECT_ID=1` backend
 -- setting (see that file's own comment on the elitea-main service) — the two
 -- "public project" concepts are independent: the backend's is which project
 -- id `internal/publicproject` resolves (used by the publish/catalogue
@@ -1877,9 +1882,12 @@ ON CONFLICT (project_id, user_id, role_id) DO NOTHING;
 -- is a CROSS-PROJECT operation: the clone stays in the author's own schema and
 -- a TWIN is written into the public project's schema, which is the only schema
 -- ELITEA Catalog reads (internal/api/v2/eliteacore/catalog_mirror.go). On this
--- rig the public project IS project 1 — nothing sets `ELITEA_AI_PROJECT_ID`,
--- so `internal/publicproject` answers its default — and every persona already
--- stands there. A publish issued from project 1 therefore takes the
+-- rig the public project is project 99 (`e2e-public`, `ELITEA_AI_PROJECT_ID=99`,
+-- the same project the web image calls public — #3962). This project is kept
+-- apart from project 1 on purpose: it holds the NON-shared model the refusal
+-- journeys name. It used to be a necessity too: when the public project WAS
+-- project 1 and every persona stood there, a publish issued from project 1
+-- therefore took the
 -- `isPublicProject` short circuit and writes no twin at all, so the two halves
 -- of a publish cannot be told apart from inside it: the author-side clone and
 -- the catalogue row are the same row.
@@ -2704,6 +2712,21 @@ VALUES
 ON CONFLICT (elitea_title) DO UPDATE
     SET data = EXCLUDED.data, section = EXCLUDED.section, type = EXCLUDED.type,
         label = EXCLUDED.label, shared = false, status_ok = true, updated_at = NOW();
+
+-- The PUBLIC project's model catalogue (#3962). The server's public project is
+-- 99, so the catalogue the publish and model-grant journeys read
+-- (`readCatalogueModels`, `/configurations/models/99`) is p_99's. It used to be
+-- project 1's, which served these two rows; project 1 keeps them (the personal
+-- token button and the model picker stand on them) and 99 gets the same two.
+-- Copied rather than restated, so a change to project 1's rows reaches both.
+INSERT INTO p_99.configuration
+    (project_id, elitea_title, label, type, section, data, meta, shared, status_ok, source, created_at, updated_at)
+SELECT 99, elitea_title, label, type, section, data, meta, shared, status_ok, source, NOW(), NOW()
+FROM p_1.configuration
+WHERE elitea_title IN ('e2e-mock-model', 'e2e-mock-model-llm')
+ON CONFLICT (elitea_title) DO UPDATE
+    SET data = EXCLUDED.data, section = EXCLUDED.section, type = EXCLUDED.type,
+        label = EXCLUDED.label, status_ok = true, updated_at = NOW();
 
 -- The project vault the resolver opens to read that row. COPIED from
 -- project-1 for the reason the personal-project clone above gives: the

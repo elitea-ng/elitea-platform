@@ -6,10 +6,10 @@ import Box from '@mui/material/Box';
 import type { SxProps, Theme } from '@mui/material/styles';
 
 import { useIsPersonalProject } from '@/routes/-guards/personalProject';
-import { isPublicProject } from '@/routes/-guards/publicProject';
 import { t } from '@/shared/i18n';
 import { useIsAnalyticsVisible } from '@/shared/lib/hooks/useIsAnalyticsVisible';
 import { useIsUsageVisible } from '@/shared/lib/hooks/useIsUsageVisible';
+import { usePublicProjectStatus } from '@/shared/lib/hooks/usePublicProjectId';
 import { useSelectedProjectStore } from '@/widgets/app-shell';
 import { usePermissionSet, usePermissionSetSettled } from '@/widgets/sidebar';
 import { SETTINGS_LAYOUT } from '@/shared/ui/settings/settings.constants';
@@ -22,6 +22,7 @@ import {
   MONITORING_READ_PERMISSION,
   buildSettingsSections,
   isTabHidden,
+  isTabPending,
 } from './settingsSections';
 import { DEFAULT_SETTINGS_TAB, SettingsRedirect } from '@/shared/ui/settings/SettingsRedirect';
 
@@ -110,8 +111,13 @@ export function SettingsLayout() {
   // and redirected to General before the project was even selected.
   const listSettled = usePermissionSetSettled(permissionProjectId);
   const permissionsSettled = permissionProjectId !== undefined && listSettled;
+  // The server's `public_project_id`, else the build-time copy: the same answer
+  // the Environment and Service Prompts pages use, so the menu cannot offer a
+  // tab whose page then renders nothing (#3962).
+  const publicProject = usePublicProjectStatus(selectedProjectId);
   const gates: SettingsSectionGates = {
-    isPublicProject: isPublicProject(selectedProjectId),
+    isPublicProject: publicProject.isPublic,
+    publicProjectSettled: publicProject.settled,
     isPersonalProject,
     analyticsVisible,
     usageVisible,
@@ -201,7 +207,7 @@ export function SettingsLayout() {
         aria-label={t('shared.ui.settings.drawer.title', 'Settings')}
         sx={styles.mainContent}
       >
-        <Outlet />
+        {isTabPending(currentTab, gates) ? null : <Outlet />}
       </Box>
       <SettingsRedirect />
     </Box>

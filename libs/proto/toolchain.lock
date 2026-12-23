@@ -1,9 +1,9 @@
 {
   "buf": "1.71.0",
-  "grpcio": "1.85.1",
-  "grpcio-tools": "1.85.1",
+  "grpcio": "1.86.1",
+  "grpcio-tools": "1.86.1",
   "grpcio-tools-protoc": "35.1",
-  "protobuf-python": "7.36.2",
+  "protobuf-python": "7.37.1",
   "protoc-gen-go": "1.36.11",
   "protoc-gen-go-grpc": "1.5.1"
 }

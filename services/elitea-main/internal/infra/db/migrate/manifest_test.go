@@ -1930,12 +1930,16 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// .approve, granted to super_admin and admin in the administration mode.
 	// Empty with the flag off.
 	//
+	// 405: shared/0405_native_default_project.sql, the default project of a
+	// model endpoint sign-in (ADR-0064 A2.8, issue 4274): native_authorizations
+	// and native_sessions gain default_project_id, NULL for every existing row.
+	// No permission.
+	//
 	// 406: shared/0406_agent_monitoring.sql, the consent record
 	// (elitea_lifecycle.monitoring_consents, append-only), the watch list
 	// (elitea_lifecycle.monitored_agents) and the four permissions
 	// models.applications.evaluation.monitoring.read, .manage, .consent and
-	// .analyze (ADR-0040 Amendment 1, story 1; issue 4129). 0405 is taken by
-	// another branch.
+	// .analyze (ADR-0040 Amendment 1, story 1; issue 4129). 0405 is the native default project, on main.
 	//
 	// 410: shared/0410_retention_class_monitoring_evidence.sql, the retention
 	// class monitoring_evidence, 180 days by default, a project may only shorten

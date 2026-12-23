@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { stubAuthContext } from '@/app/router-context';
 
 import { routeTree } from '../../../routeTree.gen';
-import { buildSettingsSections, isTabHidden } from './settingsSections';
+import { buildSettingsSections, isTabHidden, isTabPending } from './settingsSections';
 
 const ALL_OPEN = {
   isPublicProject: false,
@@ -175,5 +175,29 @@ describe('buildSettingsSections — every row is a real route', () => {
         }
       }
     }
+  });
+});
+
+describe('public-project answer still loading (#3962)', () => {
+  const PENDING = { ...ALL_OPEN, publicProjectSettled: false };
+
+  it('draws none of the rows the answer decides, and redirects away from none', () => {
+    const ids = projectTabIds({ ...PENDING, isPublicProject: true });
+    for (const id of ['prompts', 'environment', 'project-params']) expect(ids).not.toContain(id);
+    for (const tab of ['prompts', 'environment', 'project-params']) {
+      expect(isTabHidden(tab, PENDING)).toBe(false);
+      expect(isTabPending(tab, PENDING)).toBe(true);
+    }
+  });
+
+  it('keeps the unrelated rows and gates', () => {
+    expect(projectTabIds(PENDING)).toContain('secrets');
+    expect(isTabPending('secrets', PENDING)).toBe(false);
+    expect(isTabHidden('agent-workforce', { ...PENDING, workforceManager: false })).toBe(true);
+  });
+
+  it('decides again as soon as it settles', () => {
+    expect(isTabHidden('environment', { ...ALL_OPEN, publicProjectSettled: true })).toBe(true);
+    expect(isTabHidden('environment', { ...ALL_OPEN, isPublicProject: true, publicProjectSettled: true })).toBe(false);
   });
 });

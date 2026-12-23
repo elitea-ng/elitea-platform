@@ -14,9 +14,9 @@ export { useCreateGate } from './model/useCreateGate';
 export { usePermissionSet, usePermissionSetSettled } from './api/usePermissionSet';
 export { useProjectOptions } from './api/useProjectOptions';
 export type { ProjectOptionsResult } from './api/useProjectOptions';
+export { useIsSelectedProjectPublic } from './model/useIsSelectedProjectPublic';
 export { orderedProjectOptions } from './lib/projectOptions';
 export {
-  computeIsSelectedProjectPublic,
   navSections,
   selectedNavItem,
   visibleNavSections,

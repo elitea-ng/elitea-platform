@@ -76,6 +76,8 @@ const MAX_CACHE_TTL_SECONDS: u64 = 3_600;
 /// is a loop or a login bounce, neither of which is an MCP endpoint.
 const MAX_REDIRECT_HOPS: usize = 3;
 
+mod cause;
+pub use cause::McpFailureCause;
 mod governed;
 #[cfg(test)]
 pub(crate) use governed::declared_names as governed_declared_names_for_test;
@@ -108,9 +110,18 @@ pub struct McpMaterializationError {
     /// The delegation assertion this call requires could not be had
     /// (ADR-0044 decision 4). The code is then `UnsupportedAuthority`.
     assertion: Option<crate::remote_assertion::DelegationAssertionError>,
+    /// Why a `DependencyUnavailable` failure happened, when the transport
+    /// said (#4053). Carries no host, address, certificate or error text.
+    cause: Option<McpFailureCause>,
 }
 
 impl McpMaterializationError {
+    /// Why the server could not be reached or listed, when known (#4053).
+    #[must_use]
+    pub const fn cause(&self) -> Option<McpFailureCause> {
+        self.cause
+    }
+
     #[must_use]
     pub const fn code(&self) -> McpMaterializationErrorCode {
         self.code
@@ -748,7 +759,16 @@ impl McpConnector for AdkHttpMcpConnector {
             Ok(Err(error)) if retired_sse_failure(config.endpoint(), &error) => {
                 return Err(retired_sse_endpoint());
             }
-            Err(_) | Ok(Err(_)) => return Err(dependency_unavailable()),
+            Ok(Err(error)) => {
+                return Err(dependency_unavailable_because(cause::classify_initialize(
+                    &error,
+                )));
+            }
+            Err(_) => {
+                return Err(dependency_unavailable_because(Some(
+                    McpFailureCause::Timeout,
+                )));
+            }
         };
         Ok(McpSession {
             toolset: Arc::new(McpToolset::new(running)),
@@ -785,6 +805,7 @@ const fn assertion_refused(
         code: McpMaterializationErrorCode::UnsupportedAuthority,
         authorization: None,
         assertion: Some(error),
+        cause: None,
     }
 }
 
@@ -1080,7 +1101,7 @@ async fn discover_tools(
         Arc::new(SimpleToolContext::new("elitea_mcp_discovery"));
     let tools = tokio::time::timeout(config.timeout(), session.toolset.tools(context))
         .await
-        .map_err(|_| dependency_unavailable())?
+        .map_err(|_| dependency_unavailable_because(Some(McpFailureCause::Timeout)))?
         .map_err(|_| dependency_unavailable())?;
     let pending = cache
         .filter(|_| tools.len() <= MAX_DISCOVERED_TOOLS)
@@ -1881,6 +1902,7 @@ fn authorization_required(
         )
         .map(Box::new),
         assertion: None,
+        cause: None,
     }
 }
 
@@ -2224,6 +2246,7 @@ const fn invalid_configuration() -> McpMaterializationError {
         code: McpMaterializationErrorCode::InvalidConfiguration,
         authorization: None,
         assertion: None,
+        cause: None,
     }
 }
 
@@ -2232,6 +2255,7 @@ const fn unsupported_authority() -> McpMaterializationError {
         code: McpMaterializationErrorCode::UnsupportedAuthority,
         authorization: None,
         assertion: None,
+        cause: None,
     }
 }
 
@@ -2240,6 +2264,7 @@ const fn resource_exhausted() -> McpMaterializationError {
         code: McpMaterializationErrorCode::ResourceExhausted,
         authorization: None,
         assertion: None,
+        cause: None,
     }
 }
 
@@ -2248,6 +2273,7 @@ const fn saved_toolkit_required() -> McpMaterializationError {
         code: McpMaterializationErrorCode::SavedToolkitRequired,
         authorization: None,
         assertion: None,
+        cause: None,
     }
 }
 
@@ -2256,14 +2282,20 @@ const fn retired_sse_endpoint() -> McpMaterializationError {
         code: McpMaterializationErrorCode::RetiredSseEndpoint,
         authorization: None,
         assertion: None,
+        cause: None,
     }
 }
 
 const fn dependency_unavailable() -> McpMaterializationError {
+    dependency_unavailable_because(None)
+}
+
+const fn dependency_unavailable_because(cause: Option<McpFailureCause>) -> McpMaterializationError {
     McpMaterializationError {
         code: McpMaterializationErrorCode::DependencyUnavailable,
         authorization: None,
         assertion: None,
+        cause,
     }
 }
 

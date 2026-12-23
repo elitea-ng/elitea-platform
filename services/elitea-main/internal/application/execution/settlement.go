@@ -135,6 +135,12 @@ func (s *SettlementService) PrepareSettlement(ctx context.Context, proposal Sett
 	// goroutine, with a recovered panic, so nothing a hook does — slow,
 	// wrong, or crashing — can change the receipt this method is about to
 	// return or delay the caller from receiving it.
+	s.fireHooks(ctx, proposal, receipt)
+	return receipt, nil
+}
+
+// fireHooks starts every registered hook, each on its own goroutine.
+func (s *SettlementService) fireHooks(ctx context.Context, proposal SettlementProposal, receipt SettlementReceipt) {
 	for _, hook := range s.hooks {
 		if hook == nil {
 			continue
@@ -142,7 +148,29 @@ func (s *SettlementService) PrepareSettlement(ctx context.Context, proposal Sett
 		hookCtx := context.WithoutCancel(ctx)
 		go runAfterSettleHook(hookCtx, hook, proposal, receipt)
 	}
-	return receipt, nil
+}
+
+// MainSettledReceiptPrefix starts the receipt id the hooks see for a run that
+// Main settled itself (#4419); no worker prepared that settlement.
+const MainSettledReceiptPrefix = "main-settled:"
+
+// NotifyMainSettled runs the after-settle hooks for an agent run that Main
+// settled without its worker, because the worker abandoned the run's
+// terminal output. The settlement is already committed. The hooks end what
+// hangs on the run: its unattended chain, its floor turn, a cloud turn of a
+// handed-off thread, the pipeline run events, the conversation's activity
+// and the idle compaction check. They carry only what the hooks read: the
+// execution, its generation, the outcome and the agent run's terminal output
+// name. Like every hook call it is safe to repeat.
+func (s *SettlementService) NotifyMainSettled(ctx context.Context, executionID string, generation uint64, outcome SettlementOutcome) {
+	if s == nil || executionID == "" || !outcome.valid() {
+		return
+	}
+	s.fireHooks(ctx, SettlementProposal{
+		Fence:                   runtimedomain.Fence{ExecutionID: executionID, Generation: generation},
+		Outcome:                 outcome,
+		TerminalLogicalOutputID: "agent-execution:" + executionID,
+	}, SettlementReceipt{ID: MainSettledReceiptPrefix + executionID, Outcome: outcome})
 }
 
 // runAfterSettleHook isolates ONE hook invocation so a panic in it cannot

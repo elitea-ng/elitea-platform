@@ -139,7 +139,7 @@ function parseApplicationId(agentId: string | undefined): number | undefined {
  * **Read-only (public-viewer) gating, save-failure feedback and the
  * detail-404 page**: the baseline's `useViewMode()` hides the write
  * affordances whenever the selected project is the public one
- * (`ApplicationTabBar.jsx:65`); `isPublicPipelinesProject` reproduces that
+ * (`ApplicationTabBar.jsx:65`); `useEditPipelineAccess` reproduces that
  * default. A failed save surfaces as an inline `role="alert"` banner (this
  * app has no toast infrastructure). A 404/400 on the detail fetch renders
  * the dedicated not-found page rather than an empty editor shell.

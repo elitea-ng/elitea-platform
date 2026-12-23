@@ -133,6 +133,10 @@ type Repository interface {
 	EnsureWorkspaceBucket(ctx context.Context, projectID int64) (WorkspaceBucket, error)
 	// WorkspaceBucket answers the project's workspace bucket, if any.
 	WorkspaceBucket(ctx context.Context, projectID int64) (WorkspaceBucket, bool, error)
+	// WorkspaceBucketIncludingDeleted is WorkspaceBucket, but a soft-deleted
+	// row answers too (a live one first): a project delete soft-deletes the
+	// bucket, and the purge of its objects still needs the name they are under.
+	WorkspaceBucketIncludingDeleted(ctx context.Context, projectID int64) (WorkspaceBucket, bool, error)
 	// LiveSegment answers the thread's newest live (not superseded) segment
 	// with this digest.
 	LiveSegment(ctx context.Context, thread Thread, sha256 string) (SegmentRow, bool, error)
@@ -164,6 +168,25 @@ type Repository interface {
 	// RetireThreadSegments marks every segment of the thread superseded and
 	// object-deleted and removes its refs (the thread erasure's row half).
 	RetireThreadSegments(ctx context.Context, thread Thread) error
+	// ProjectsWithUnpurgedSegments answers up to limit projects that have a
+	// segment row whose object is not deleted, a COMPLETED delete journal row,
+	// no open one, and no project row: what a delete left when the replica that
+	// ran it did not know the workspace step (a rolling upgrade). A missing
+	// project row alone is no proof of a delete.
+	ProjectsWithUnpurgedSegments(ctx context.Context, limit int) ([]int64, error)
+	// ProjectSegmentsToPurge answers the project's segment rows whose object is
+	// not yet deleted (live or superseded), id above `after`, oldest first, at
+	// most limit. Shared is true when a row of ANOTHER project still needs the
+	// same physical object, so only this project's row is retired. It reads
+	// only the project's rows; a project delete's purge walks it.
+	ProjectSegmentsToPurge(ctx context.Context, projectID, after int64, limit int) ([]ObjectSweep, error)
+	// MarkSegmentsPurged records that the objects of these segment rows of the
+	// project are gone (object_deleted_at, and superseded_at when unset), so a
+	// repeated purge does not list them again.
+	MarkSegmentsPurged(ctx context.Context, projectID int64, ids []int64) error
+	// KeyReferencedByOtherProject reports whether a segment row of a project
+	// other than projectID still needs the object at (physicalBucket, key).
+	KeyReferencedByOtherProject(ctx context.Context, projectID int64, physicalBucket, key string) (bool, error)
 	// WorkspaceProjects answers projects that own a workspace bucket, after
 	// `after`, at most limit.
 	WorkspaceProjects(ctx context.Context, after int64, limit int) ([]int64, error)

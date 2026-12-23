@@ -24,10 +24,9 @@
  */
 import { useCallback, useMemo } from 'react';
 
-import { isPublicProject } from '@/entities/project';
-import { getConfig } from '@/shared/config';
 
 import type { ModelInfo } from '@/entities/credential';
+import { useIsPublicProject } from '@/shared/lib/hooks/usePublicProjectId';
 
 import {
   buildConfigurationData,
@@ -64,18 +63,12 @@ export interface ModelConfigurationLayer {
  * `ConfigurationsPanel` and `OpenAITemplate` apply to the same route, so the
  * three share one react-query cache entry instead of fetching three times.
  */
-function includeSharedFor(projectId: string): boolean {
-  const result = getConfig();
-  if (result.status !== 'ok') return true;
-  return !isPublicProject(projectId, result.config.vite_public_project_id);
-}
-
 export function useModelConfigurationLayer({
   projectId,
   userApiUrl,
   configurationsBySection,
 }: ModelConfigurationLayerParams): ModelConfigurationLayer {
-  const includeShared = useMemo(() => includeSharedFor(projectId), [projectId]);
+  const includeShared = !useIsPublicProject(projectId);
 
   /* The MODEL CATALOGUE, not the configuration list: only the catalogue
      carries the per-model capability flags and the real `default` flag.

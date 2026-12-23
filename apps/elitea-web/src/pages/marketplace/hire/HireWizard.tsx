@@ -29,6 +29,7 @@ import { BaseModal } from '@/shared/ui/BaseModal';
 import { BindingsStep, ModeStep, ReviewStep, VersionStep } from './HireSteps';
 import { hireErrorMessage, type HireMode, type HireProposalPrefill } from './hireModel';
 import { STEPS, useHireWizardState, type HireWizardState, type Step } from './useHireWizardState';
+import { SkillsTruncatedNotice } from './SkillsTruncatedNotice';
 import { useBindingTargets } from './useBindingTargets';
 
 function stepTitle(step: Step): string {
@@ -172,6 +173,7 @@ export function HireWizard({ open, onClose, projectId, detail, initialMode, prop
       content={
         <Box sx={contentSx}>
           <Body state={state} detail={detail} optionsFor={targets.optionsFor} />
+          <SkillsTruncatedNotice show={targets.skillsTruncated} />
         </Box>
       }
     />

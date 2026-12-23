@@ -13,10 +13,16 @@ import { selectPersonalProjectId } from '@/shared/lib/personalProject';
 
 import { canCreate } from '../lib/createGate';
 
+import { useIsSelectedProjectPublic } from './useIsSelectedProjectPublic';
+
 /** Whether the row's "+" (or the new chat) is offered in the selected project. */
 export function useCreateGate(permissions: ReadonlySet<string>, projectId: string | undefined): (value: string) => boolean {
   const routeContext: unknown = useRouteContext({ strict: false });
   const personalProjectId = selectPersonalProjectId(routeContext);
   const creatingChat = useChatSessionStore((state) => state.isCreatingNewConversation);
-  return useCallback((value: string) => canCreate(value, { permissions, projectId, personalProjectId, creatingChat }), [permissions, projectId, personalProjectId, creatingChat]);
+  const isPublicProject = useIsSelectedProjectPublic(projectId);
+  return useCallback(
+    (value: string) => canCreate(value, { permissions, projectId, personalProjectId, creatingChat, isPublicProject }),
+    [permissions, projectId, personalProjectId, creatingChat, isPublicProject],
+  );
 }

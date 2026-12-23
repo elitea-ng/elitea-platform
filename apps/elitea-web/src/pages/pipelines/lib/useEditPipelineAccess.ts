@@ -1,10 +1,10 @@
+import { usePublicProjectStatus } from '@/shared/lib/hooks/usePublicProjectId';
 import { useEditorPageAccess, type EditorPageAccess } from '@/shared/lib/applicationEditAccess';
-
-import { isPublicPipelinesProject } from './isPublicPipelinesProject';
 
 /** The pipeline editor's read-only answer (issue 3509): the public project, or a caller without `application.update`. */
 export function useEditPipelineAccess(projectId: string | undefined): EditorPageAccess {
-  return useEditorPageAccess(projectId, isPublicPipelinesProject(projectId));
+  const { isPublic, settled } = usePublicProjectStatus(projectId);
+  return useEditorPageAccess(projectId, isPublic, settled);
 }
 
 /**

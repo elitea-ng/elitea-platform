@@ -160,8 +160,8 @@ VALUES (gen_random_uuid()::text, NULL, $1, 'api') RETURNING id`, userID).Scan(&t
 	if err := pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM pg_namespace WHERE nspname = $1)`, fmt.Sprintf("p_%d", projectID)).Scan(&schema); err != nil || !schema {
 		t.Fatalf("the tenant schema is gone before the journal ran: exists=%v err=%v", schema, err)
 	}
-	if len(result.Pending) != 2 {
-		t.Fatalf("pending = %v, want the two journal steps", result.Pending)
+	if len(result.Pending) != 3 {
+		t.Fatalf("pending = %v, want the three journal steps", result.Pending)
 	}
 	for _, name := range []string{
 		projectprovisioning.StepProjectSecrets, projectprovisioning.StepSystemToken,

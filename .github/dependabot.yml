@@ -239,6 +239,41 @@ updates:
       - dependency-name: "sqlx-core"
       - dependency-name: "sqlx-postgres"
       - dependency-name: "sqlx-mysql"
+      # adk 3.0.0 (measured on the 2026-12-22 dependency PR) changes the Llm,
+      # Toolset and Agent traits and `compact`, so the patched adk-agent and
+      # adk-runner copies in libs/rust/vendor (2.3.0) no longer compile against
+      # it, and adk-core, -graph, -session and -tool must be one version with
+      # them and with libs/rust/adk-gateway. Ported in the re-vendor, never one
+      # entry at a time. Lift when the vendored copies are on adk 3.
+      - dependency-name: adk-core
+        versions: [">= 3.0.0"]
+      - dependency-name: adk-graph
+        versions: [">= 3.0.0"]
+      - dependency-name: adk-session
+        versions: [">= 3.0.0"]
+      - dependency-name: adk-tool
+        versions: [">= 3.0.0"]
+      - dependency-name: adk-anthropic
+        versions: [">= 3.0.0"]
+      # xberg 1.4.0 and later need calamine ^0.38 and zip >= 9.5 (1.5.5: calamine
+      # ^0.39, zip >= 9.9); the vendored calamine is 0.36.2 on zip =9.1.3 and
+      # its patch would be dropped (the paragraph on calamine above). 1.3.x
+      # is the last line that fits. Lift with the calamine and zip re-vendor.
+      - dependency-name: xberg
+        versions: [">= 1.4.0"]
+      # desktop-control's Linux backend shares zbus with the vendored
+      # agent-desktop-linux, which pins `=5.19.0`. Lift with its re-vendor.
+      - dependency-name: zbus
+        versions: [">= 6.0.0"]
+      # rustls 0.23.48 deprecates `crypto::ring::default_provider()` and 0.23.49
+      # the implicit-provider `builder()` constructors, and these crates build
+      # their TLS on the ring provider on purpose (the workspaces link no
+      # aws-lc outside sqlx). Moving to the aws-lc-rs provider (post-quantum key
+      # exchange, a C build in every image) is its own decision; `allow` is not
+      # the answer. Lift when that decision is made, then bump every rustls pin
+      # together (elitea-vector, elitea-worker-rust).
+      - dependency-name: rustls
+        versions: [">= 0.23.48"]
 
   - package-ecosystem: cargo
     directories:
@@ -289,6 +324,17 @@ updates:
       # PR, as "Moving zip" in libs/rust/vendor/README.md describes. In all
       # three cargo entries: each covers a lockfile that resolves zip.
       - dependency-name: "zip"
+      # adk 3.0.0 is not taken (see the first cargo entry): the engines'
+      # registry adk-* must be the same version as libs/rust/adk-gateway's
+      # adk-core, which stays on the patched 2.3.0 line until the re-vendor.
+      - dependency-name: adk-agent
+        versions: [">= 3.0.0"]
+      - dependency-name: adk-core
+        versions: [">= 3.0.0"]
+      - dependency-name: adk-runner
+        versions: [">= 3.0.0"]
+      - dependency-name: adk-session
+        versions: [">= 3.0.0"]
 
   - package-ecosystem: cargo
     directories:
@@ -354,6 +400,39 @@ updates:
       - dependency-name: "adk-runner"
       - dependency-name: "adk-sandbox"
       - dependency-name: "adk-rust"
+      # adk 3.0.0 (measured on the 2026-12-22 dependency PR) changes the Llm,
+      # Toolset and Agent traits and `compact`, so the patched adk-agent and
+      # adk-runner copies in libs/rust/vendor (2.3.0) no longer compile against
+      # it, and adk-core, -graph, -session and -tool must be one version with
+      # them and with libs/rust/adk-gateway. Ported in the re-vendor, never one
+      # entry at a time. Lift when the vendored copies are on adk 3.
+      - dependency-name: adk-core
+        versions: [">= 3.0.0"]
+      - dependency-name: adk-graph
+        versions: [">= 3.0.0"]
+      - dependency-name: adk-session
+        versions: [">= 3.0.0"]
+      - dependency-name: adk-tool
+        versions: [">= 3.0.0"]
+      - dependency-name: adk-anthropic
+        versions: [">= 3.0.0"]
+      # The desktop host links the vendored agent-desktop adapters, which
+      # depend on `windows` 0.62.2 (Windows) and `zbus =5.19.0` (Linux); one
+      # version of each in the tree. windows 0.101 / zbus 6 move with a
+      # re-vendor of agent-desktop (libs/rust/vendor/README.md). Lift then.
+      - dependency-name: windows
+        versions: [">= 0.63.0"]
+      - dependency-name: windows-core
+        versions: [">= 0.63.0"]
+      # rustls 0.23.48 deprecates `crypto::ring::default_provider()` and 0.23.49
+      # the implicit-provider `builder()` constructors, and these crates build
+      # their TLS on the ring provider on purpose (the workspaces link no
+      # aws-lc outside sqlx). Moving to the aws-lc-rs provider (post-quantum key
+      # exchange, a C build in every image) is its own decision; `allow` is not
+      # the answer. Lift when that decision is made, then bump every rustls pin
+      # together (elitea-vector, elitea-worker-rust).
+      - dependency-name: rustls
+        versions: [">= 0.23.48"]
 
   - package-ecosystem: pip
     directories:
@@ -374,6 +453,8 @@ updates:
       - /extensions/pi-elitea
       # The TypeScript client core that extension is built on.
       - /libs/ts/elitea-client-core
+      # The elitea command line (apps/elitea-cli).
+      - /apps/elitea-cli
     multi-ecosystem-group: nightly
     patterns: ["*"]
     ignore:
@@ -473,6 +554,21 @@ updates:
       # apps/elitea-web/package.json to that version (rtlStyleCache.test.ts
       # checks that the two are equal).
       - dependency-name: stylis
+      # oxlint 1.98.0 with oxlint-tsgolint 7.1.2000 (measured on the 2026-12-22
+      # dependency PR, apps/elitea-web) fails `npm run lint` with 120 new
+      # findings in 91 files, none in code that changed: no-unnecessary-type-
+      # assertion (86, `as` casts the type checker now sees as redundant),
+      # no-deprecated (24: csstype's `WebkitBoxOrient` and `clip`, MUI X's
+      # `getActions`, a deprecated `message` parameter) and
+      # no-meaningless-void-operator (10). 1.93.0 with 7.0.2006 is clean on the
+      # same tree, also with TypeScript 7.1.2. Fixing 91 files at once would
+      # conflict with every open pull request, so it is its own change.
+      # Lift when that change has landed (`npx oxlint` clean on the new pair),
+      # then bump both together; oxlint 1.98 needs tsgolint >= 7.0.2008.
+      - dependency-name: oxlint
+        versions: [">= 1.94.0"]
+      - dependency-name: oxlint-tsgolint
+        versions: [">= 7.0.2007"]
 
   # /apps/elitea-docs is its own npm entry ONLY so that it can carry an ignore
   # the other npm directories must not: an `ignore` holds a package name in

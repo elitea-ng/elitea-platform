@@ -1,0 +1,31 @@
+---
+title: "Set up single sign-on"
+description: "A playbook for connecting an identity provider so people sign in with their work account: what to gather, the order of the steps, and which steps an administrator makes in the console."
+---
+
+This page is the playbook behind the **Set up single sign-on** prompt of the [administration MCP endpoint](/admin/agentic-administration#resources-and-prompts), and it stands on its own for an administrator working in the console. It gathers the order of the steps and points to the page that has the details of each.
+
+## What to gather first
+
+- The kind of identity provider: OpenID Connect or SAML 2.0.
+- For OpenID Connect: the issuer address (a `.well-known/openid-configuration` address is accepted), a client id and a client secret.
+- For SAML 2.0: the identity provider's entity id, its sign-in address and its certificate.
+- The claim or attribute that carries the person's e-mail address.
+- The groups that should map to roles, if you provision groups with SCIM.
+
+## The steps
+
+1. **Register the identity provider** under **People and access › Identity providers**. The form is described in [Configure an identity provider](/admin/authentication#configure-an-identity-provider).
+2. **Test a sign-in** with an account that is not the only global administrator, before anyone relies on it. Keep the form sign-in available until the test passes, as [Form or mixed authentication](/admin/authentication#form-or-mixed-authentication) describes.
+3. **Provision accounts and groups** with SCIM if you want them created and removed by the identity provider, and bind each group to a project role or an administration role, as [Authentication](/admin/authentication) describes.
+4. **Check who can administer**: read [Users and roles](/admin/users-and-roles) and the [access posture](/admin/users-and-roles#access-posture) after the change.
+
+## What stays in the console
+
+An administrator makes these steps in the console, and a client of the administration MCP endpoint cannot make them for the administrator:
+
+- changing who is trusted to sign people in;
+- binding a group to an administration role;
+- assigning or removing an administrator role.
+
+They are marked *console only*, as [Console-only actions](/admin/users-and-roles#console-only-actions) lists.

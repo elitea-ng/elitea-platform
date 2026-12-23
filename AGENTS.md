@@ -29,6 +29,7 @@ prototype shortcuts into new code merely to preserve current behavior.
 | `libs/go/` | Shared Go libraries; keep dependencies narrow and consumer-driven |
 | `libs/ts/client-core/` | `@elitea/client-core`: pure TypeScript that the web, desktop and mobile clients compile from source (brand defaults, chat stream parsing). Its README records what is shared and what is not; `docs/client-feature-parity.md` tracks features across the three clients |
 | `libs/ts/elitea-client-core/` | `elitea-client-core`: the TypeScript core of the coding clients (sign-in, token store with a cross-process lock, API client, project resolver, event stream), no host imports. `extensions/pi-elitea` ships a copy of it (made by `prepack` into `src/core`, ignored by git); its README says how a client uses it |
+| `apps/elitea-cli/` | The `elitea` command line (`login`, `logout`, `whoami`, `token`, `ask`, `resume`): an npm package built on `libs/ts/elitea-client-core` (copied into `src/core` by `scripts/sync-core.mjs`, ignored by git), no runtime dependency. CI is `ci-elitea-cli.yml`; `publish-elitea-cli.yml` is prepared and publishes nothing while the package is private |
 | `libs/proto/` | Versioned cross-language contracts and generated-code inputs |
 | `deploy/` | Local compose and Kubernetes packaging |
 | `docs/` | Prototype-local implementation notes; architecture decisions belong in `elitea-docs` |

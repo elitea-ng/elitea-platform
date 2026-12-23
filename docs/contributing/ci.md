@@ -381,15 +381,15 @@ A change to `ci.yml`, to `tier-paths.json` or to the gate scripts runs every job
   debug binary that `cargo test` built.
 - **Actions cache.** The cache has a 10 GB cap. `ci-image-cleanup.yml` runs
   `scripts/ci/prune-actions-caches.mjs` every night: it keeps one entry per key family, removes pull-request
-  copies, and removes the least recently used entries above 9.5 GiB. It then prints what main's entries hold by
+  copies, and removes the least recently used entries above 9.25 GiB. It then prints what main's entries hold by
   key family, warns when that differs from the plan by more than 1 GiB (update the measured sizes), and fails
-  when main's entries hold more than the 9.25 GiB budget. That failure is a real overrun: the next new entry makes
+  when main's entries hold more than the 9 GiB budget. That failure is a real overrun: the next new entry makes
   GitHub evict the least recently used ones, which are the ones pull requests restore. On 2026-11-23 main held
   8.33 GiB against a plan of 7.71, and a measured plan would have failed the check below.
 - **The cache plan.** `scripts/ci/check-cache-budget.mjs` derives every cache entry from the workflows, sizes it
   from `scripts/ci/cache-budget.json` (measured with `gh api repos/{owner}/{repo}/actions/caches`), and fails
   when:
-  - the plan is over 9.25 GiB;
+  - the plan is over 9 GiB;
   - a cache key has more than one writer (rust-cache and go-cache; every other job restores with
     `save: "false"` or `save-if: false`);
   - a reader's key has no writer on a schedule;
@@ -415,9 +415,42 @@ A change to `ci.yml`, to `tier-paths.json` or to the gate scripts runs every job
     line in the janitor's deletions.
   - The rest was growth of entries every job reads: the workspace Go key 1.33 to 2.14 GiB (the `-race` build cache
     of every module grows with the code), the gateway's 0.56 to 1.06, BuildKit's mounts 1.05 to 1.36. The plan,
-    re-measured, is 9.19 GiB, so the budget is 9.25 and the janitor trims at 9.5 (the cap is 10). The next levers if
-    it fills again: one Go key for the workspace and the gateway (they share the standard library's build cache),
-    and dropping the module zips of the Go cache (a miss then downloads them again).
+    re-measured, was 9.19 GiB. The first answer raised the budget to 9.25 and left 0.06 GiB of margin; the second
+    cut the plan instead (2026-12-23, below), so the budget is 9 (a full budget leaves 1 GiB under GitHub's 10
+    GiB cap) and the janitor trims at 9.25.
+
+  Module zips out of the Go caches (2026-12-23). Main's entries were all live (every one restored the day it
+  was measured), so nothing was stale to prune. The Go module cache holds each dependency twice, the zip
+  `go mod download` fetched and the tree extracted from it; a build reads the tree.
+  A shell `find` step deletes the zips before the save (the nightly writer in `ci-go.yml`, the
+  writer in `ci-gateway.yml`; shell because those jobs have no node on the pool and installing it costs more than the one `find`). The zips are 307 MiB for main's graph (319 modules) and 156 MiB for the
+  gateway's (119): the workspace key 2.14 to about 1.84 GiB, the gateway's 1.06 to about 0.91, the plan 9.19 to 8.74, projections until the first nightly prints the real sizes. Checked on a throwaway cache with the zips
+  removed and `GOPROXY=off`: `go list -deps`, `go build`, `go vet` and `go mod verify` pass;
+  `go mod download` fails ("module lookup disabled"), so it would fetch every zip.
+
+  Who ran `go mod download` against that cache, and what each does now:
+  - the cache action's own step (`go-cache`): only on a miss; it fetches the zips as before;
+  - `ci-deepwiki-engine.yml`, `ci-inventory-engine.yml`, `scripts/e2e/build-native-bin.sh` and
+    `scripts/ci/govulncheck.mjs` (dependency-scanning) ran it unconditionally. They would have fetched 307 MiB on
+    every run. They now run `go list -deps -test ./...` with the retry they had: in shell in the two engine jobs and
+    the build script (the pool's image has no node), through `scripts/ci/go-modules-ready.mjs` in govulncheck. It needs only the extracted trees, fetches only a module that is missing, and still fails on a go.sum
+    entry that is missing or wrong. The load asks for fewer modules than the download (only what the build and
+    its tests import), so these jobs are not slower and fetch less on a miss;
+  - `scripts/e2e/build-native-rust.sh` (the gateway) restores no Go cache and keeps `go mod download`;
+  - the BuildKit Containerfiles (elitea-main, scheduler, gateway, subapp-host, egress-proxy) run it through the
+    BuildKit Go mount, a separate cache. It is not trimmed: the zips there were about 0.11 GiB and every image
+    build would fetch them again. `ci-rust.yml` (egresslib) has no Go cache and is unchanged.
+
+  Cost per job: an exact hit restores about 0.3 GiB less (about 2 to 4 seconds on a hosted runner). A pull
+  request that changes a go.sum restores an older entry, misses, and the cache action's download step fetches the
+  zips (307 MiB, an estimated 10 to 20 seconds). The key family is now `go-v2-`: an exact hit never re-saves, so
+  the old entries would have kept their zips until a go.sum changed; the first nightly restores a go-v1 entry (last
+  `restore-keys` line) and saves a trimmed go-v2 one, and the janitor deletes go-v1 entries once both
+  go-v2 ones (workspace and gateway) exist. One Go key for the workspace and the gateway is the next lever if this is not enough (about 0.5 GiB: the
+  build output is content-addressed and would be shared). It needs one pinned Go patch version for every job
+  (the gateway job uses `check-latest`, so once a newer patch is out its key would differ and it would be cold
+  for good) and the 13 `go-cache` call sites to list the same files. Proof needs two real runs: the nightly on
+  main (the janitor's printed sizes), and a pull request that changes a go.sum (the fallback restore).
 
   `apt-get upgrade` layers and Debian's fixes (#4397). `libs/rust/workspace-runner`, `libs/rust/browser-session`
   and the runner stages of `services/elitea-code-runner` run `apt-get update && apt-get upgrade -y` to take
@@ -593,6 +626,7 @@ These jobs are routed (when `ENG_RUNNER` is on, on our own pull requests):
 | `ci-governed-conformance.yml` | `unit` |
 | `ci-docs.yml`, `ci-mobile.yml` | `docs`, `check` |
 | `ci-pi-elitea.yml` | `pi-elitea` (also runs the shared client core's tests, `libs/ts/elitea-client-core`) |
+| `ci-elitea-cli.yml` | `elitea-cli` (the `elitea` command line, `apps/elitea-cli`) |
 | `ci-build-once.yml` | `model-path-changes` |
 | `image-matrix.yml` | `gate-selftest`, `issue-script` |
 | `no-binaries.yml` | `repo-gates`, `history-gates` |

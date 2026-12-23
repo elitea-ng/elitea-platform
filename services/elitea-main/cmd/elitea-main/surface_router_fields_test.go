@@ -104,6 +104,7 @@ var surfaceRouterUnsetFields = map[string]string{
 	"LegacyVectorDatabases":   reasonProjectDeletion,
 	"MemoryData":              reasonProjectDeletion,
 	"ProjectVectorData":       reasonProjectDeletion,
+	"WorkspaceStore":          reasonProjectDeletion,
 	"OnProjectProvisioner":    "a callback that starts the deletion reconciler with the provisioner; no route",
 	"OnToolkitCleanupJournal": "a callback that starts the toolkit deletion reconciler; no route",
 	"ProjectCleanupContext":   "the lifetime of the deletion reconcilers; no route",

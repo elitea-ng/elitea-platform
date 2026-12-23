@@ -111,6 +111,18 @@
         ".github/actions/npm-cache/**"
       ]
     },
+    "ci-elitea-cli": {
+      "tier": "fast",
+      "paths": [
+        "apps/elitea-cli/**",
+        "libs/ts/elitea-client-core/**",
+        "extensions/pi-elitea/tests/support/**",
+        "testdata/client-frames/**",
+        "scripts/ci/check-pi-elitea-release.mjs",
+        "scripts/ci/check-pi-elitea-release.test.mjs",
+        ".github/workflows/ci-elitea-cli.yml"
+      ]
+    },
     "ci-go": {
       "tier": "fast",
       "paths": [
@@ -481,7 +493,8 @@
         "blueprints/**",
         "scripts/blueprints/**",
         "scripts/ci/apt-install.mjs",
-        "scripts/ci/debian-archive-stamp.mjs"
+        "scripts/ci/debian-archive-stamp.mjs",
+        "scripts/ci/go-modules-ready.mjs"
       ]
     },
     "ci-web-e2e-native": {
@@ -538,7 +551,8 @@
         "scripts/ci/cgroup-cpu-report.mjs",
         ".github/workflows/ci-web-e2e-native.yml",
         "scripts/ci/apt-install.mjs",
-        "scripts/ci/debian-archive-stamp.mjs"
+        "scripts/ci/debian-archive-stamp.mjs",
+        "scripts/ci/go-modules-ready.mjs"
       ]
     },
     "ci-web-coverage": {
@@ -652,7 +666,8 @@
         "services/elitea-subapp-host/internal/apps/deepwiki/**",
         "conformance/provider/fixtures/deepwiki/**",
         ".github/workflows/ci-deepwiki-engine.yml",
-        "scripts/go/declared-skips.txt"
+        "scripts/go/declared-skips.txt",
+        "scripts/ci/go-modules-ready.mjs"
       ]
     },
     "ci-inventory-engine": {
@@ -672,7 +687,8 @@
         "services/elitea-subapp-host/internal/apps/inventory/**",
         "conformance/provider/fixtures/inventory/**",
         ".github/workflows/ci-inventory-engine.yml",
-        "scripts/go/declared-skips.txt"
+        "scripts/go/declared-skips.txt",
+        "scripts/ci/go-modules-ready.mjs"
       ]
     },
     "ci-doc-extractor": {

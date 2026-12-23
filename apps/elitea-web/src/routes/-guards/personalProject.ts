@@ -31,7 +31,7 @@ import { useMemo } from 'react';
 import { useListProjects } from '@/shared/api/generated/applications/applications';
 import type { ProjectWithGroups } from '@/shared/api/generated/model';
 import { isPersonalProjectName } from '@/entities/project';
-import { getConfig } from '@/shared/config';
+import { usePublicProjectId } from '@/shared/lib/hooks/usePublicProjectId';
 
 /**
  * `true` only when the selected project is the addressed personal project AND
@@ -48,8 +48,7 @@ export function useIsPersonalProject(
   selectedProjectId: string | undefined,
   personalProjectId: string | undefined,
 ): boolean {
-  const configResult = getConfig();
-  const publicProjectId = configResult.status === 'ok' ? configResult.config.vite_public_project_id : '';
+  const publicProjectId = usePublicProjectId();
   const numericPublicProjectId = Number(publicProjectId);
   const query = useListProjects(numericPublicProjectId, undefined, {
     query: { enabled: Number.isFinite(numericPublicProjectId) && publicProjectId !== '' },

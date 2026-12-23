@@ -120,6 +120,48 @@ WHERE project_id = $1 AND bucket_type = 'workspace' AND deleted_at IS NULL`, pro
 	return bucket, true, nil
 }
 
+// WorkspaceBucketIncludingDeleted reads the project's workspace bucket by type, a live row first.
+func (r *WorkspaceStoreRepository) WorkspaceBucketIncludingDeleted(ctx context.Context, projectID int64) (workspacestore.WorkspaceBucket, bool, error) {
+	var bucket workspacestore.WorkspaceBucket
+	err := r.pool.QueryRow(ctx, `
+SELECT id, name FROM elitea_storage.buckets
+WHERE project_id = $1 AND bucket_type = 'workspace'
+ORDER BY (deleted_at IS NULL) DESC, id DESC LIMIT 1`, projectID).Scan(&bucket.ID, &bucket.Name)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return workspacestore.WorkspaceBucket{}, false, nil
+	}
+	if err != nil {
+		return workspacestore.WorkspaceBucket{}, false, fmt.Errorf("workspace store: read workspace bucket: %w", err)
+	}
+	return bucket, true, nil
+}
+
+// ProjectsWithUnpurgedSegments asks for a COMPLETED journal row, not only for
+// a missing project row: a project missing for any other reason (a partial
+// restore, a failed import) keeps its objects.
+func (r *WorkspaceStoreRepository) ProjectsWithUnpurgedSegments(ctx context.Context, limit int) ([]int64, error) {
+	rows, err := r.pool.Query(ctx, `
+SELECT DISTINCT s.project_id FROM elitea_runtime.workspace_segments AS s
+WHERE s.object_deleted_at IS NULL
+  AND NOT EXISTS (SELECT 1 FROM centry.project AS p WHERE p.id = s.project_id)
+  AND EXISTS (SELECT 1 FROM centry.project_deletions AS d WHERE d.project_id = s.project_id AND d.completed_at IS NOT NULL)
+  AND NOT EXISTS (SELECT 1 FROM centry.project_deletions AS d WHERE d.project_id = s.project_id AND d.completed_at IS NULL)
+ORDER BY s.project_id LIMIT $1`, limit)
+	if err != nil {
+		return nil, fmt.Errorf("workspace store: orphaned segments: %w", err)
+	}
+	defer rows.Close()
+	out := []int64{}
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		out = append(out, id)
+	}
+	return out, rows.Err()
+}
+
 const segmentColumns = `id, seq, epoch, kind, sha256, byte_length, prerequisites, refs, writer,
        object_key, physical_bucket, created_at, superseded_at`
 
@@ -774,6 +816,57 @@ DELETE FROM elitea_runtime.workspace_refs WHERE project_id = $1 AND conversation
 		return fmt.Errorf("workspace store: retire refs: %w", err)
 	}
 	return tx.Commit(ctx)
+}
+
+func (r *WorkspaceStoreRepository) ProjectSegmentsToPurge(ctx context.Context, projectID, after int64, limit int) ([]workspacestore.ObjectSweep, error) {
+	rows, err := r.pool.Query(ctx, `
+SELECT s.id, s.project_id, s.object_key, s.physical_bucket,
+       EXISTS (SELECT 1 FROM elitea_runtime.workspace_segments AS other
+               WHERE other.project_id <> s.project_id
+                 AND other.physical_bucket = s.physical_bucket AND other.object_key = s.object_key
+                 AND other.object_deleted_at IS NULL)
+FROM elitea_runtime.workspace_segments AS s
+WHERE s.project_id = $1 AND s.object_deleted_at IS NULL AND s.id > $2
+ORDER BY s.id
+LIMIT $3`, projectID, after, limit)
+	if err != nil {
+		return nil, fmt.Errorf("workspace store: list project segments: %w", err)
+	}
+	defer rows.Close()
+	out := []workspacestore.ObjectSweep{}
+	for rows.Next() {
+		var sweep workspacestore.ObjectSweep
+		if err := rows.Scan(&sweep.ID, &sweep.ProjectID, &sweep.ObjectKey, &sweep.PhysicalBucket, &sweep.Shared); err != nil {
+			return nil, err
+		}
+		out = append(out, sweep)
+	}
+	return out, rows.Err()
+}
+
+func (r *WorkspaceStoreRepository) MarkSegmentsPurged(ctx context.Context, projectID int64, ids []int64) error {
+	if len(ids) == 0 {
+		return nil
+	}
+	if _, err := r.pool.Exec(ctx, `
+UPDATE elitea_runtime.workspace_segments
+SET superseded_at = COALESCE(superseded_at, clock_timestamp()),
+    object_deleted_at = COALESCE(object_deleted_at, clock_timestamp())
+WHERE project_id = $1 AND id = ANY($2::bigint[])`, projectID, ids); err != nil {
+		return fmt.Errorf("workspace store: mark segments purged: %w", err)
+	}
+	return nil
+}
+
+func (r *WorkspaceStoreRepository) KeyReferencedByOtherProject(ctx context.Context, projectID int64, physicalBucket, key string) (bool, error) {
+	var referenced bool
+	if err := r.pool.QueryRow(ctx, `
+SELECT EXISTS (SELECT 1 FROM elitea_runtime.workspace_segments
+               WHERE project_id <> $1 AND physical_bucket = $2 AND object_key = $3
+                 AND object_deleted_at IS NULL)`, projectID, physicalBucket, key).Scan(&referenced); err != nil {
+		return false, fmt.Errorf("workspace store: other-project key: %w", err)
+	}
+	return referenced, nil
 }
 
 func (r *WorkspaceStoreRepository) WorkspaceProjects(ctx context.Context, after int64, limit int) ([]int64, error) {

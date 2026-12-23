@@ -64,10 +64,15 @@ export interface EditorPageAccess {
  * stays editable, as it was before this gate, and the server still refuses a
  * write the caller may not make.
  */
-export function useEditorPageAccess(projectId: string | undefined, isPublicView: boolean): EditorPageAccess {
+export function useEditorPageAccess(
+  projectId: string | undefined,
+  isPublicView: boolean,
+  /** The server has said which project is public (`usePublicProjectStatus`); until then nothing is writable. */
+  publicKnown = true,
+): EditorPageAccess {
   const update = useApplicationPermissionState(projectId, PERMISSIONS.applications.update);
   const deniedByAnswer = update.settled && !update.failed && !update.allowed;
   const isReadOnly = isPublicView || deniedByAnswer;
-  const isPending = !isPublicView && projectId !== undefined && !update.settled;
-  return { isPublicView, isReadOnly, settled: isPublicView || update.settled, isPending, writesOff: isReadOnly || isPending };
+  const isPending = !isPublicView && projectId !== undefined && (!update.settled || !publicKnown);
+  return { isPublicView, isReadOnly, settled: isPublicView || (update.settled && publicKnown), isPending, writesOff: isReadOnly || isPending };
 }

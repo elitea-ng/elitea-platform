@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { AuthContext, RouterContext } from '@/app/router-context';
 import { resetConfigForTests } from '@/shared/config/get-config';
+import { useSelectedProjectStore } from '@/widgets/app-shell';
 import { DEFAULT_BRAND_PACK, DEFAULT_COLOR_SCHEME, buildEliteaTheme } from '@/shared/brand';
 
 import { routeTree } from '../../routeTree.gen';
@@ -52,6 +53,9 @@ afterEach(() => {
  * where navigation lands, not just that the isolated function would redirect.
  */
 function mountAt(path: string, auth: AuthContext) {
+  // The page guards read the selected project from the store the shell fills; the router context says the same here.
+  const selected = auth.getSelectedProjectId();
+  useSelectedProjectStore.setState({ project: selected === undefined ? null : { id: selected, name: 'Project' } });
   const history = createMemoryHistory({ initialEntries: [path] });
   const router = createRouter({ routeTree, history, context: { auth } satisfies RouterContext });
   render(

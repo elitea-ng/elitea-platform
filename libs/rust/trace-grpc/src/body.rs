@@ -38,7 +38,7 @@ pub(crate) fn record_status(span: &Span, headers: &http::HeaderMap, server: bool
     let Some((code, name)) = crate::status_name(headers) else {
         return false;
     };
-    span.record("rpc.response.status_code", name);
+    span.record("rpc.status_code", name);
     if (server && crate::server_error(code)) || (!server && code != 0) {
         span.record("otel.status_code", "error");
     }

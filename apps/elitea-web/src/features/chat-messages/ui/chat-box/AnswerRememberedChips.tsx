@@ -15,6 +15,7 @@ import type { ReactNode } from 'react';
 import { RememberedChips, type RememberToolAction } from '@/features/agent-memory';
 import { ProposalCards } from '@/features/agent-proposals';
 
+import type { BuilderEntityOpener } from '../../lib/builderResult';
 import { useTraceStepDetail } from '../../model/traceStepDetail';
 import { BuilderResultChips } from './BuilderResultChips';
 
@@ -23,13 +24,14 @@ export interface AnswerRememberedChipsProps {
   readonly projectId: string | undefined;
   readonly applicationId: number | undefined;
   readonly agentName: string | undefined;
+  readonly onOpenBuilderEntity?: BuilderEntityOpener | undefined;
 }
 
-export function AnswerRememberedChips({ toolActions, projectId, applicationId, agentName }: AnswerRememberedChipsProps): ReactNode {
+export function AnswerRememberedChips({ toolActions, projectId, applicationId, agentName, onOpenBuilderEntity }: AnswerRememberedChipsProps): ReactNode {
   return (
     <>
       <RememberedChips toolActions={toolActions} projectId={projectId} applicationId={applicationId} agentName={agentName} useStepBody={useTraceStepDetail} />
-      <BuilderResultChips toolActions={toolActions} />
+      <BuilderResultChips toolActions={toolActions} onOpenEntity={onOpenBuilderEntity} />
       <ProposalCards toolActions={toolActions} projectId={projectId} agentName={agentName} useStepBody={useTraceStepDetail} />
     </>
   );

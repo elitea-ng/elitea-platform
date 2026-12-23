@@ -23,6 +23,7 @@ import { isVersionNotFound } from '@/entities/version';
 import type { VersionSummary } from '@/entities/version';
 import { chatInputCompositionHooks, mentionHooks } from '@/features/chat-input';
 import type { ChatInputHandle } from '@/features/chat-input';
+import { usePublicProjectId } from '@/shared/lib/hooks/usePublicProjectId';
 
 import { triggerQueryEnd } from './triggerQueryRange';
 
@@ -32,8 +33,6 @@ import { triggerQueryEnd } from './triggerQueryRange';
  */
 const WITHDRAWN_VERSION_MARKER = '-withdrawn-';
 
-/** Mirrors old-app `common/constants:PUBLIC_PROJECT_ID` — not re-exported from `features/chat-participants`'s barrel (§3.5 cap), same env-var read that barrel's own `model/constants.ts` does. */
-const PUBLIC_PROJECT_ID = (import.meta.env['VITE_PUBLIC_PROJECT_ID'] as string | undefined) || '0';
 
 /* ------------------------------------------------------------------ */
 /*  Shared shapes                                                       */
@@ -267,13 +266,14 @@ export function useChatBoxState(params: UseChatBoxStateParams): UseChatBoxStateR
   );
 
   // -- Broken / version-missing active-participant guards (baseline: `ChatBox.jsx:2035-2051`) --
+  const publicProjectId = usePublicProjectId();
   const isActiveParticipantBroken = useMemo(() => {
     if (!activeParticipant) return false;
-    if (activeParticipant.entityMeta?.projectId !== PUBLIC_PROJECT_ID) return false;
+    if (activeParticipant.entityMeta?.projectId !== publicProjectId) return false;
     if (!activeParticipantVersions) return false;
     const versionId = activeParticipant.entitySettings?.versionId;
     return !activeParticipantVersions.some((v) => v.id === String(versionId));
-  }, [activeParticipant, activeParticipantVersions]);
+  }, [activeParticipant, activeParticipantVersions, publicProjectId]);
 
   /**
    * The conversation's agent was PUBLISHED and has since been WITHDRAWN

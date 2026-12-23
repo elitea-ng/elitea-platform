@@ -65,6 +65,7 @@ var authnSignalled = map[string]bool{
 	reasonInternalOBOAudience:            true,
 	reasonInternalOBOScope:               true,
 	reasonInternalOBORejected:            true,
+	reasonResourceScopeMissing:           true,
 	// Principal refusals: the credential was valid, the principal is not.
 	reasonPrincipalInactive: true,
 	reasonValidatorAbsent:   true,

@@ -50,6 +50,62 @@
       "owner": "elitea-main"
     },
     {
+      "code": "toolkit.mcp_host_unreachable",
+      "sentence": "The MCP server's host name does not resolve, or its host or port is not one this deployment connects to, so its tools could not be listed.",
+      "action": "Check the host name and port in the URL; an administrator can allow a private host in the egress rules.",
+      "audience": "both",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "toolkit.mcp_not_tls",
+      "sentence": "The MCP server did not answer the secure connection with TLS, so its tools could not be listed.",
+      "action": "Check the scheme and the port in the URL: an https URL must name a port that serves HTTPS.",
+      "audience": "both",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "toolkit.mcp_tls_untrusted",
+      "sentence": "The MCP server's TLS certificate is not trusted or does not match its host name, so its tools could not be listed.",
+      "action": "Check the URL, or ask an administrator to add the server's certificate authority.",
+      "audience": "both",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "toolkit.mcp_timeout",
+      "sentence": "The MCP server did not answer in time, so its tools could not be listed.",
+      "action": "Check that the server is running and the URL is right, or raise the toolkit's timeout.",
+      "audience": "both",
+      "retryable": "yes",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "toolkit.mcp_connection_refused",
+      "sentence": "The MCP server refused the connection, so its tools could not be listed.",
+      "action": "Check the port in the URL and that the server is running.",
+      "audience": "both",
+      "retryable": "yes",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "toolkit.mcp_connection_closed",
+      "sentence": "The MCP server closed the connection before it answered, so its tools could not be listed.",
+      "action": "Check that the URL names an MCP endpoint.",
+      "audience": "both",
+      "retryable": "yes",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "toolkit.mcp_http_status",
+      "sentence": "The MCP server answered with an HTTP error status, so its tools could not be listed.",
+      "action": "Read the status in the message: check the path and the credentials in the headers, or try again later for a 429 or 5xx.",
+      "audience": "both",
+      "retryable": "yes",
+      "owner": "elitea-main"
+    },
+    {
       "code": "code.registration_failed",
       "sentence": "Main could not complete a Code visit or intent registration because a dependency failed, so it answered it as retryable.",
       "action": "Read stage and cause; check Main's database if it repeats. The Worker tries the same registration again.",
@@ -139,10 +195,18 @@
     },
     {
       "code": "output.response_missing",
-      "sentence": "A run ended after its chat answer was deleted, so Main settled the run and wrote no message.",
-      "action": "No action: a user or the retention sweep deleted the answer while the run was live. Many of these with no deletes point to lost chat rows; find the run by support_ref.",
+      "sentence": "A run ended after its chat answer was deleted or taken by a newer run, so Main settled the run and wrote no message.",
+      "action": "No action: a user or the retention sweep deleted the answer, or a newer run took it (answer=superseded), while the run was live. Many with no deletes or retries point to lost chat rows; find the run by support_ref.",
       "audience": "operator",
       "retryable": "n/a",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "run.abandoned",
+      "sentence": "The run stopped reporting and the platform ended it, so its answer may be incomplete.",
+      "action": "Send the message again. An operator finds the run by its support reference; a worker log line agent_delivery.terminal_abandoned with the same reference shows why the worker gave up.",
+      "audience": "both",
+      "retryable": "yes",
       "owner": "elitea-main"
     },
     {
@@ -1218,6 +1282,22 @@
       "owner": "elitea-main"
     },
     {
+      "code": "admin_mcp.resource_unknown",
+      "sentence": "There is no administration resource with this address for this client.",
+      "action": "List the resources again and use an address from the list.",
+      "audience": "both",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "admin_mcp.prompt_unknown",
+      "sentence": "There is no administration prompt with this name for this client, or its argument is not valid.",
+      "action": "List the prompts again, use a name from the list and send only the arguments it names.",
+      "audience": "both",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
       "code": "admin_mcp.tool_failed",
       "sentence": "The administration tool could not complete, so nothing was returned.",
       "action": "Try again; if it repeats, report the support reference to the platform team.",
@@ -1274,6 +1354,30 @@
       "owner": "elitea-main"
     },
     {
+      "code": "admin_mcp.personal_data_scope_missing",
+      "sentence": "This view returns personal data, and this client was not granted the personal data scope.",
+      "action": "Connect the client again and allow personal data on the consent page.",
+      "audience": "both",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "admin_mcp.personal_data_external_off",
+      "sentence": "This view returns personal data, and this deployment does not allow personal data reads for external clients.",
+      "action": "Ask a global administrator to allow personal data reads for external clients in Configuration, or read a view without personal data.",
+      "audience": "both",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "admin_mcp.read_not_found",
+      "sentence": "The record this read names does not exist, or you may not see it.",
+      "action": "Check the identifier and read a list view to find the right one.",
+      "audience": "both",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
       "code": "native_auth.invalid_target",
       "sentence": "The sign-in names a resource that is missing, unknown or not the one that was approved.",
       "action": "Connect the client again with the address this deployment publishes.",
@@ -1285,6 +1389,22 @@
       "code": "native_auth.resource_disabled",
       "sentence": "The endpoint this client signs in for is switched off, so no token was issued.",
       "action": "Ask a global administrator to enable it, then connect the client again.",
+      "audience": "both",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "native_auth.default_project_unavailable",
+      "sentence": "The project this sign-in bills model calls to is no longer available to you.",
+      "action": "Connect the client again and choose a project you belong to.",
+      "audience": "both",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "native_auth.insufficient_scope",
+      "sentence": "This sign-in does not hold the scope that this request needs.",
+      "action": "Connect the client again and allow the scope named in the WWW-Authenticate header.",
       "audience": "both",
       "retryable": "no",
       "owner": "elitea-main"
@@ -1347,7 +1467,7 @@
     },
     {
       "code": "native_auth.recent_sign_in_required",
-      "sentence": "To approve an MCP client you must have signed in within the last 15 minutes.",
+      "sentence": "To approve an MCP client you must have signed in recently.",
       "action": "Sign in again and return to the page.",
       "audience": "both",
       "retryable": "no",

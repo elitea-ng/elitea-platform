@@ -110,5 +110,14 @@ export const guidesTab: NavTab = {
         { kind: 'page', slug: 'how-tos/entity-management/organizing-entities', title: 'Organize agents, pipelines and toolkits' },
       ],
     },
+    {
+      kind: 'group',
+      title: 'Administration playbooks',
+      pages: [
+        { kind: 'page', slug: 'how-tos/administration/set-up-single-sign-on', title: 'Set up single sign-on' },
+        { kind: 'page', slug: 'how-tos/administration/add-an-llm-provider', title: 'Add an LLM provider' },
+        { kind: 'page', slug: 'how-tos/administration/onboard-a-team', title: 'Onboard a team' },
+      ],
+    },
   ],
 };

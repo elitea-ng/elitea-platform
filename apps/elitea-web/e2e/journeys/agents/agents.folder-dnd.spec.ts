@@ -71,14 +71,28 @@ async function dragCardToFolder(page: Page, agentName: string, folderName: strin
   // Both ends must be on screen and laid out before the pointer is measured: a list still re-rendering from the previous drop moves them.
   await expect(handle).toBeVisible();
   await expect(target).toBeVisible();
-  // The handle first: centring the row last means no later scroll can move it back into a band.
-  await handle.scrollIntoViewIfNeeded();
+  // The handle first: centring the row last means no later scroll can move it back into a band. Centred, not
+  // "if needed": the nearest edge puts a card at the bottom of the list, where the "Folder created" toast (and
+  // any other snackbar) is drawn over it, and a pointer pressed there lands on the toast, not on the handle (#4424).
+  await handle.evaluate((element) => {
+    element.scrollIntoView({ block: 'center' });
+  });
   await target.evaluate((element) => {
     element.scrollIntoView({ block: 'center' });
   });
   await expect(handle).toBeInViewport();
   const from = await centre(handle);
   const start = await centre(target);
+  // Whatever is drawn at that point must be the handle: a raw mouse press does not wait for an obscured target the way a click does.
+  await expect
+    .poll(() =>
+      handle.evaluate((element, point) => {
+        const top = document.elementFromPoint(point.x, point.y);
+        return top !== null && element.contains(top);
+      }, from),
+      { message: `something is drawn over the handle of ${agentName}` },
+    )
+    .toBe(true);
   // Armed before the drag, resolved only by the PUT the drop makes.
   const moved = page.waitForResponse((r) => r.url().includes('/items/') && r.request().method() === 'PUT');
   await page.mouse.move(from.x, from.y);
