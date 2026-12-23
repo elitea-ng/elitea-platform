@@ -748,6 +748,7 @@
         "libs/rust/local-tools/src/handoff/secret_rules.json",
         "libs/go/faults/registry/**",
         "libs/rust/engine-core/**",
+        "libs/rust/object-ids/**",
         "libs/rust/Cargo.toml",
         ".github/workflows/ci-vector.yml"
       ]

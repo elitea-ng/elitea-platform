@@ -63,7 +63,7 @@ export const BLOCKING = {
   column: true,
   schema: true,
   go: false, // the last of #4464, #4465, #4466 and #4467
-  rust: false, // #4468
+  rust: true, // #4468
   ts: false, // #4469
   proto: false, // #4467
   openapi: false, // #4464
@@ -92,6 +92,48 @@ export const CLOSED = [
   'services/elitea-llm-gateway/internal/policy',
   'services/elitea-llm-gateway/internal/preflight',
   'services/elitea-llm-gateway/internal/signalpub',
+];
+
+// The Rust crates whose ids are typed (libs/rust/object-ids, #4468). A crate is a
+// whole tree: its directory and everything below it, test modules and files named
+// *_tests.rs excepted, as for Go. Same rule as CLOSED: any plain integer id in one
+// of its files fails, whether the pull request touched the line or not. The crates
+// that still hold plain ids (agent-runtime, worker, vector, inventory, code
+// runner, deepwiki, ...) are not listed: their ids are on the wire or in the
+// database and shrink by the base-commit rule. A crate joins in the pull request
+// that finishes it.
+export const CLOSED_RUST = [
+  'libs/rust/adk-gateway',
+  'libs/rust/browser-session',
+  'libs/rust/browser-tools',
+  'libs/rust/code-parsers',
+  'libs/rust/content-source',
+  'libs/rust/conversation',
+  'libs/rust/desktop-control',
+  'libs/rust/doc-chunk',
+  'libs/rust/doc-extract',
+  'libs/rust/egress-guard',
+  'libs/rust/engine-core',
+  'libs/rust/engine-sidecar',
+  'libs/rust/faults',
+  'libs/rust/graph-algos',
+  'libs/rust/llm-wire',
+  'libs/rust/local-embed',
+  'libs/rust/local-index',
+  'libs/rust/local-tools',
+  'libs/rust/metrics',
+  'libs/rust/model-client',
+  'libs/rust/model-rpc',
+  'libs/rust/object-ids',
+  'libs/rust/office-core',
+  'libs/rust/pg-migrate',
+  'libs/rust/repo-ingest',
+  'libs/rust/trace-grpc',
+  'libs/rust/untrusted-envelope',
+  'libs/rust/workspace-runner',
+  'services/elitea-doc-extractor',
+  'apps/elitea-desktop/src-tauri',
+  'apps/elitea-desktop/doc-extract-sidecar',
 ];
 
 // A plain id inside a closed package that is allowed on purpose. An entry names
@@ -386,9 +428,9 @@ export function compare(files, listed = new Set()) {
 
 const CLOSED_ADVICE = [
   `The ids of this package are typed, and the check does not accept a number for one, wherever the line is.`,
-  `Use the type of the object from libs/go/objectids (ProjectID, ConversationID, ApplicationID, ...), parse it`,
+  `Use the type of the object from libs/go/objectids (ProjectID, ...) or libs/rust/object-ids (ProjectId, ...), parse it`,
   `once at the edge with its Parse function, and hand it on as that type. Where the code you call still takes a`,
-  `number, convert at the call with Int64(). Do not turn the id into text to pass this check. The method of an`,
+  `number, convert at the call with Int64() (Rust: as_i64()). Do not turn the id into text to pass this check. The method of an`,
   `interface (a port to application or repository code) is not read: it changes with its implementation.`,
 ];
 
@@ -446,7 +488,7 @@ export function render(grown) {
   const out = [];
   for (const group of grown) {
     if (group.closed) {
-      out.push(`FAILS, ${group.kind}: ${group.area} is a closed package and holds ${group.head} integer id(s).`);
+      out.push(`FAILS, ${group.kind}: ${group.area} is a closed package or crate and holds ${group.head} integer id(s).`);
       for (const use of group.added) out.push(`  ${use.file}:${use.line}  ${use.text.slice(0, 160)}`);
       out.push(...CLOSED_ADVICE.map((line) => `    ${line}`), '');
       continue;
@@ -539,27 +581,31 @@ function excepted(file, use, exceptions) {
 }
 
 /**
- * closedUses reads the Go files of each closed package at head and returns what
- * they hold, as one group per package, and the packages that no longer exist.
+ * closedUses reads the files of each closed package or crate at head and returns
+ * what they hold, as one group per directory, and the directories that no longer
+ * exist. A Go package is one directory; a Rust crate is the tree below it.
  */
-export function closedUses(root, head, closed = CLOSED, exceptions = EXCEPTIONS) {
+export function closedUses(root, head, closed = CLOSED, exceptions = EXCEPTIONS, closedRust = CLOSED_RUST) {
   const groups = [];
   const missing = [];
-  for (const dir of closed) {
-    const names = git(root, ['ls-tree', '--name-only', '-z', head, `${dir}/`]).toString().split('\0')
-      .filter((file) => file && languageOf(file) === 'go');
+  const read = (dir, language, recursive) => {
+    const args = recursive ? ['ls-tree', '-r', '--name-only', '-z', head, `${dir}/`] : ['ls-tree', '--name-only', '-z', head, `${dir}/`];
+    const names = git(root, args).toString().split('\0')
+      .filter((file) => file && languageOf(file) === language);
     if (names.length === 0) {
       missing.push(dir);
-      continue;
+      return;
     }
     const blobs = readBlobs(root, names.map((file) => `${head}:${file}`));
     const added = names.flatMap((file) => {
       const text = blobs.get(`${head}:${file}`);
-      const ports = portLines(text);
-      return scan(file, text).filter((use) => use.kind === 'go' && !ports.has(use.line) && !excepted(file, use, exceptions)).map((use) => ({ ...use, file }));
+      const ports = language === 'go' ? portLines(text) : new Set();
+      return scan(file, text).filter((use) => use.kind === language && !ports.has(use.line) && !excepted(file, use, exceptions)).map((use) => ({ ...use, file }));
     });
-    if (added.length > 0) groups.push({ kind: 'go', area: dir, base: 0, head: added.length, added, closed: true });
-  }
+    if (added.length > 0) groups.push({ kind: language, area: dir, base: 0, head: added.length, added, closed: true });
+  };
+  for (const dir of closed) read(dir, 'go', false);
+  for (const dir of closedRust) read(dir, 'rust', true);
   return { groups, missing };
 }
 
@@ -616,7 +662,7 @@ function main() {
   }
   const { files, grown, missing } = check(root, base, head);
   for (const dir of missing) {
-    console.error(`::error::numeric ids: the closed package ${dir} has no Go files at HEAD. If it was renamed or removed, change CLOSED in scripts/ci/check-numeric-ids.mjs.`);
+    console.error(`::error::numeric ids: the closed package ${dir} has no Go or Rust files at HEAD. If it was renamed or removed, change CLOSED or CLOSED_RUST in scripts/ci/check-numeric-ids.mjs.`);
   }
   if (missing.length > 0) return 1;
   if (grown.length === 0) {
