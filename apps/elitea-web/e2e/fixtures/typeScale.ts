@@ -133,6 +133,8 @@ export async function expectTextSpacingSurvives(page: Page, where: string): Prom
     });
     expect(clipped, `${where}: controls clip their label under WCAG 1.4.12 text spacing`).toEqual([]);
   } finally {
-    await handle.evaluate((node) => node.remove());
+    await handle.evaluate((node) => {
+      node.parentNode?.removeChild(node);
+    });
   }
 }

@@ -58,6 +58,7 @@ export interface StoredVersion {
   readonly conversation_starters?: readonly unknown[];
   readonly variables?: readonly { readonly name: string; readonly value?: string }[];
   readonly meta?: Readonly<Record<string, unknown>>;
+  readonly tools?: readonly Readonly<Record<string, unknown>>[];
 }
 
 /** `GET /elitea_core/application/prompt_lib/{project}/{id}`. */

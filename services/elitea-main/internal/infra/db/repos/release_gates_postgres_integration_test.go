@@ -48,6 +48,12 @@ func newReleaseGateFixture(t *testing.T) releaseGateFixture {
 			ADD COLUMN IF NOT EXISTS instructions TEXT`); err != nil {
 		t.Fatalf("widen application_versions: %v", err)
 	}
+	// The run start checks the agent is a row of the project (#3455).
+	if _, err := pool.Exec(ctx, `
+		CREATE TABLE IF NOT EXISTS p_1.applications (id INTEGER PRIMARY KEY);
+		INSERT INTO p_1.applications (id) VALUES (3) ON CONFLICT DO NOTHING`); err != nil {
+		t.Fatalf("seed agent: %v", err)
+	}
 	for _, target := range []struct {
 		id           *int64
 		instructions string
