@@ -4484,11 +4484,8 @@ export interface components {
         ConversationParticipant: {
             /** @description The stable keys are typed below; every other key is the kind's own. For a `user` participant `id` is the USER id — the value a chat send's `user_ids` mention list carries — never the participant row id. */
             entity_meta?: ({
-                /**
-                 * Format: uuid
-                 * @description The entity id (user, application, pipeline or toolkit). Absent for `llm` and `dummy`.
-                 */
-                id?: string;
+                /** @description The entity id. A `user` participant carries the user id (a number); an application, pipeline or toolkit carries a GUID. Absent for `llm` and `dummy`. */
+                id?: number | string;
                 /** @description An `llm` participant's model. */
                 model_name?: string;
                 /**
@@ -4531,11 +4528,8 @@ export interface components {
         /** @description One participant to add (see `addConversationParticipants` for the keys each kind needs). NOTE(W2): internal/api/v2/conversations/participant_settings.go:131 (`Participant.Validate`). */
         ConversationParticipantCreate: {
             entity_meta: {
-                /**
-                 * Format: uuid
-                 * @description The user, application, pipeline or toolkit id.
-                 */
-                id?: string;
+                /** @description The user id (a number) of a `user` participant, or the GUID of an application, pipeline or toolkit. */
+                id?: number | string;
                 /** @description An `llm` participant's model. */
                 model_name?: string;
                 /** @description The display name of an application, pipeline or toolkit. */
@@ -6227,12 +6221,12 @@ export interface components {
          * @description What the signal is about. A person target is named by a subject surrogate.
          * @example {
          *       "type": "application",
-         *       "id": "31",
+         *       "id": "66c32f2a-cf41-4b52-9e60-419965a1015e",
          *       "release_id": "12"
          *     }
          */
         SecuritySignalTarget: {
-            /** @description The agent id, or a subject surrogate for a person. */
+            /** @description The agent id (a GUID) for a type of application, and an opaque subject surrogate for a user (so not a uuid format). */
             id?: string;
             /** @description The agent release. */
             release_id?: string;

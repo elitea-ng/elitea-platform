@@ -42,21 +42,15 @@
  */
 import * as zod from "zod";
 
-export const runCapOverrideRequestConversationUuidMax = 36;
-
-export const runCapOverrideRequestMessageIdMax = 36;
-
 export const RunCapOverrideRequest = zod.object({
   conversation_uuid: zod
     .uuid()
-    .max(runCapOverrideRequestConversationUuidMax)
     .optional()
     .describe(
       "Optional. When set, it must be the conversation of the response.",
     ),
   message_id: zod
     .uuid()
-    .max(runCapOverrideRequestMessageIdMax)
     .describe("The agent response that ended with CAP_REACHED."),
 });
 

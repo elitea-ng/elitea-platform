@@ -51,9 +51,11 @@ export const ConversationParticipantCreate = zod
       ),
     entity_meta: zod.object({
       id: zod
-        .uuid()
+        .union([zod.int(), zod.uuid()])
         .optional()
-        .describe("The user, application, pipeline or toolkit id."),
+        .describe(
+          "The user id (a number) of a `user` participant, or the GUID of an application, pipeline or toolkit.",
+        ),
       project_id: zod
         .uuid()
         .optional()

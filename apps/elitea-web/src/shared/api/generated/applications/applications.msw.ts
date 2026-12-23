@@ -3512,12 +3512,18 @@ export const getGetApplicationReleaseResponseMock =
     withdrawn_at: null,
     withdrawn_by: null,
     definition: {
-      id: 118,
+      id: "66c32f2a-cf41-4b52-9e60-419965a1015e",
       application_id: "66c32f2a-cf41-4b52-9e60-419965a1015e",
       name: "v2",
       status: "published",
       instructions: "Answer briefly and cite sources.",
-      tools: [{ id: 55, type: "github", name: "GitHub" }],
+      tools: [
+        {
+          id: "f68a0eec-df38-4c0e-b654-a1063fdf815c",
+          type: "github",
+          name: "GitHub",
+        },
+      ],
     },
     toolkit_pins: [
       {

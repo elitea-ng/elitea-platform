@@ -753,7 +753,13 @@ export const getCreateConversationResponseMock = (
       entity_meta: faker.helpers.arrayElement([
         faker.helpers.arrayElement([
           {
-            id: faker.helpers.arrayElement([faker.string.uuid(), undefined]),
+            id: faker.helpers.arrayElement([
+              faker.helpers.arrayElement([
+                faker.number.int(),
+                faker.string.uuid(),
+              ]),
+              undefined,
+            ]),
             project_id: faker.helpers.arrayElement([
               faker.string.uuid(),
               undefined,
@@ -1122,7 +1128,13 @@ export const getGetConversationResponseMock = (
     entity_meta: faker.helpers.arrayElement([
       faker.helpers.arrayElement([
         {
-          id: faker.helpers.arrayElement([faker.string.uuid(), undefined]),
+          id: faker.helpers.arrayElement([
+            faker.helpers.arrayElement([
+              faker.number.int(),
+              faker.string.uuid(),
+            ]),
+            undefined,
+          ]),
           project_id: faker.helpers.arrayElement([
             faker.string.uuid(),
             undefined,
@@ -1473,7 +1485,13 @@ export const getAddConversationParticipantsResponseMock =
       entity_meta: faker.helpers.arrayElement([
         faker.helpers.arrayElement([
           {
-            id: faker.helpers.arrayElement([faker.string.uuid(), undefined]),
+            id: faker.helpers.arrayElement([
+              faker.helpers.arrayElement([
+                faker.number.int(),
+                faker.string.uuid(),
+              ]),
+              undefined,
+            ]),
             project_id: faker.helpers.arrayElement([
               faker.string.uuid(),
               undefined,
@@ -3779,7 +3797,13 @@ export const getStartAgentTeamConversationResponseMock = (
       entity_meta: faker.helpers.arrayElement([
         faker.helpers.arrayElement([
           {
-            id: faker.helpers.arrayElement([faker.string.uuid(), undefined]),
+            id: faker.helpers.arrayElement([
+              faker.helpers.arrayElement([
+                faker.number.int(),
+                faker.string.uuid(),
+              ]),
+              undefined,
+            ]),
             project_id: faker.helpers.arrayElement([
               faker.string.uuid(),
               undefined,

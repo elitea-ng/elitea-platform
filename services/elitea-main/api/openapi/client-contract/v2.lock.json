@@ -10666,8 +10666,16 @@
                         "nullable": true,
                         "properties": {
                           "id": {
-                            "type": "string",
-                            "format": "uuid"
+                            "one_of": [
+                              {
+                                "type": "integer",
+                                "format": "int64"
+                              },
+                              {
+                                "type": "string",
+                                "format": "uuid"
+                              }
+                            ]
                           },
                           "model_name": {
                             "type": "string"
@@ -33626,8 +33634,16 @@
                       "nullable": true,
                       "properties": {
                         "id": {
-                          "type": "string",
-                          "format": "uuid"
+                          "one_of": [
+                            {
+                              "type": "integer",
+                              "format": "int64"
+                            },
+                            {
+                              "type": "string",
+                              "format": "uuid"
+                            }
+                          ]
                         },
                         "model_name": {
                           "type": "string"
@@ -34000,8 +34016,16 @@
                         "nullable": true,
                         "properties": {
                           "id": {
-                            "type": "string",
-                            "format": "uuid"
+                            "one_of": [
+                              {
+                                "type": "integer",
+                                "format": "int64"
+                              },
+                              {
+                                "type": "string",
+                                "format": "uuid"
+                              }
+                            ]
                           },
                           "model_name": {
                             "type": "string"
@@ -40823,8 +40847,16 @@
                       "type": "object",
                       "properties": {
                         "id": {
-                          "type": "string",
-                          "format": "uuid"
+                          "one_of": [
+                            {
+                              "type": "integer",
+                              "format": "int64"
+                            },
+                            {
+                              "type": "string",
+                              "format": "uuid"
+                            }
+                          ]
                         },
                         "model_name": {
                           "type": "string"
@@ -40874,8 +40906,16 @@
                     "type": "object",
                     "properties": {
                       "id": {
-                        "type": "string",
-                        "format": "uuid"
+                        "one_of": [
+                          {
+                            "type": "integer",
+                            "format": "int64"
+                          },
+                          {
+                            "type": "string",
+                            "format": "uuid"
+                          }
+                        ]
                       },
                       "model_name": {
                         "type": "string"
@@ -40933,8 +40973,16 @@
                     "nullable": true,
                     "properties": {
                       "id": {
-                        "type": "string",
-                        "format": "uuid"
+                        "one_of": [
+                          {
+                            "type": "integer",
+                            "format": "int64"
+                          },
+                          {
+                            "type": "string",
+                            "format": "uuid"
+                          }
+                        ]
                       },
                       "model_name": {
                         "type": "string"

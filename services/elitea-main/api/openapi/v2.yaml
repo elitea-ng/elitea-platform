@@ -3543,9 +3543,10 @@ components:
             participant row id.
           properties:
             id:
-              type: string
-              format: uuid
-              description: The entity id (user, application, pipeline or toolkit). Absent for `llm` and `dummy`.
+              oneOf:
+                - { type: integer, format: int64 }
+                - { type: string, format: uuid }
+              description: The entity id. A `user` participant carries the user id (a number); an application, pipeline or toolkit carries a GUID. Absent for `llm` and `dummy`.
             project_id:
               type: string
               format: uuid
@@ -4593,9 +4594,10 @@ components:
             ones the server reads.
           properties:
             id:
-              type: string
-              format: uuid
-              description: The user, application, pipeline or toolkit id.
+              oneOf:
+                - { type: integer, format: int64 }
+                - { type: string, format: uuid }
+              description: The user id (a number) of a `user` participant, or the GUID of an application, pipeline or toolkit.
             project_id:
               type: string
               format: uuid
@@ -11800,12 +11802,12 @@ components:
         withdrawn_at: null
         withdrawn_by: null
         definition:
-          id: 118
+          id: "66c32f2a-cf41-4b52-9e60-419965a1015e"
           application_id: "66c32f2a-cf41-4b52-9e60-419965a1015e"
           name: v2
           status: published
           instructions: Answer briefly and cite sources.
-          tools: [{ id: 55, type: github, name: GitHub }]
+          tools: [{ id: "f68a0eec-df38-4c0e-b654-a1063fdf815c", type: github, name: GitHub }]
         toolkit_pins:
           - index: 0
             toolkit_id: "f68a0eec-df38-4c0e-b654-a1063fdf815c"
@@ -14729,11 +14731,11 @@ components:
       description: What the signal is about. A person target is named by a subject surrogate.
       properties:
         type: { type: string, description: 'The target kind, for example application (an agent) or user.' }
-        id: { type: string, description: 'The agent id, or a subject surrogate for a person.' }
+        id: { type: string, description: 'The agent id (a GUID) for a type of application, and an opaque subject surrogate for a user (so not a uuid format).' }
         release_id: { type: string, description: The agent release. }
       example:
         type: application
-        id: '31'
+        id: '66c32f2a-cf41-4b52-9e60-419965a1015e'
         release_id: '12'
 
     SecuritySignalCorrelation:
@@ -18781,12 +18783,10 @@ components:
         conversation_uuid:
           type: string
           format: uuid
-          maxLength: 36
           description: Optional. When set, it must be the conversation of the response.
         message_id:
           type: string
           format: uuid
-          maxLength: 36
           description: The agent response that ended with CAP_REACHED.
 
     RunCapOverride:
