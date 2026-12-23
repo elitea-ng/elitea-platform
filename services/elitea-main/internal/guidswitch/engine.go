@@ -63,8 +63,9 @@ type Options struct {
 	Parallel int
 	// LockWait is how long to wait for the advisory lock. 0 means 15 s.
 	LockWait time.Duration
-	// Preflight runs before the first change, after the list was checked. The
-	// command sets it to the GUID check of internal/guids.
+	// Preflight runs before the first change, after the list was checked. It does
+	// not run when the run goes on after a stop, because the database is then
+	// partly converted. The command sets it to the GUID check of internal/guids.
 	Preflight func(ctx context.Context, pool *pgxpool.Pool) error
 	// AllowDeferred lets the run go on although some columns of the list are left
 	// to plug-in steps that are not there (keep-number columns, columns with
@@ -129,16 +130,23 @@ func Run(ctx context.Context, pool *pgxpool.Pool, rawList []byte, options Option
 	if len(plan.Deferred) > 0 && !options.AllowDeferred {
 		return fmt.Errorf("%w: %d columns are left to other steps, the first is %s: %s", ErrDeferred, len(plan.Deferred), plan.Deferred[0].Key(), plan.Deferred[0].Defer)
 	}
-	if options.Preflight != nil {
-		if err := options.Preflight(ctx, pool); err != nil {
-			return err
-		}
-	}
 	lock, err := acquireLock(ctx, pool, options.LockWait)
 	if err != nil {
 		return err
 	}
 	defer lock()
+	// The preflight asks whether the database is ready for a start. After the
+	// first unit it is not (the columns are converted), so a run that goes on
+	// after a stop must not ask again.
+	started, err := Started(ctx, pool)
+	if err != nil {
+		return err
+	}
+	if options.Preflight != nil && !started {
+		if err := options.Preflight(ctx, pool); err != nil {
+			return err
+		}
+	}
 	if err := ensureState(ctx, pool, ListHash(rawList)); err != nil {
 		return err
 	}

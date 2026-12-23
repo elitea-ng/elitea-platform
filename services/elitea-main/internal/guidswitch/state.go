@@ -82,6 +82,18 @@ ON CONFLICT (only_row) DO UPDATE SET only_row = true RETURNING list_sha256`, lis
 	return nil
 }
 
+// Started says whether a unit of this command was finished before, so that the
+// database is partly converted and a run goes on instead of starting.
+func Started(ctx context.Context, pool *pgxpool.Pool) (bool, error) {
+	var has bool
+	err := pool.QueryRow(ctx, `SELECT to_regclass('elitea_switch.progress') IS NOT NULL`).Scan(&has)
+	if err != nil || !has {
+		return false, err
+	}
+	err = pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM elitea_switch.progress)`).Scan(&has)
+	return has, err
+}
+
 func done(ctx context.Context, pool *pgxpool.Pool, step string) (map[string]bool, error) {
 	rows, err := pool.Query(ctx, `SELECT unit FROM elitea_switch.progress WHERE step = $1`, step)
 	if err != nil {

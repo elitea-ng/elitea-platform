@@ -51,6 +51,10 @@ func runSwitch(args []string, stdout, stderr io.Writer) int {
 		_, _ = fmt.Fprintln(stderr, "DATABASE_URL is required")
 		return switchExitUsage
 	}
+	if *check && *compareURL != "" {
+		_, _ = fmt.Fprintln(stderr, "-check and -compare-url cannot be used together: run the comparison after the switch")
+		return switchExitUsage
+	}
 	if !*check && !*confirm && *compareURL == "" {
 		_, _ = fmt.Fprintln(stderr, guidswitch.ErrNotConfirmed)
 		return switchExitUsage
@@ -90,21 +94,35 @@ func runSwitch(args []string, stdout, stderr io.Writer) int {
 			_, _ = fmt.Fprintln(stderr, err)
 			return switchExitFailed
 		}
-		objects, err := guids.Check(ctx, pool)
+		// After the first unit of a run the columns are converted, so the GUID
+		// check would call a half-converted database not ready. It is asked only
+		// before the run starts.
+		started, err := guidswitch.Started(ctx, pool)
 		if err != nil {
 			_, _ = fmt.Fprintln(stderr, err)
 			return switchExitFailed
 		}
+		var objects *guids.Report
+		if !started {
+			checked, err := guids.Check(ctx, pool)
+			if err != nil {
+				_, _ = fmt.Fprintln(stderr, err)
+				return switchExitFailed
+			}
+			objects = &checked
+		}
+		ready := report.OK() && len(report.Deferred) == 0 && (objects == nil || objects.Complete())
 		encoder := json.NewEncoder(stdout)
 		encoder.SetIndent("", "  ")
 		if err := encoder.Encode(struct {
-			Ready bool              `json:"ready"`
-			Check guidswitch.Report `json:"check"`
-			Guids guids.Report      `json:"guids"`
-		}{report.OK() && len(report.Deferred) == 0 && objects.Complete(), report, objects}); err != nil {
+			Ready   bool              `json:"ready"`
+			Started bool              `json:"started"`
+			Check   guidswitch.Report `json:"check"`
+			Guids   *guids.Report     `json:"guids,omitempty"`
+		}{ready, started, report, objects}); err != nil {
 			return switchExitFailed
 		}
-		if !report.OK() || len(report.Deferred) > 0 || !objects.Complete() {
+		if !ready {
 			return switchExitBlocked
 		}
 		return 0

@@ -19,7 +19,9 @@
 //
 //  1. Preflight (no change). The GUIDs of all objects are complete, the list
 //     matches the catalog (every column exists and has the listed type), and
-//     every moving column can be handled. See Check.
+//     every moving column can be handled. See Check. It runs only at the start:
+//     a run that goes on after a stop skips the GUID check, because the
+//     database is partly converted.
 //  2. map. One table, elitea_switch.guid_map, holds (kind, project number,
 //     old number, GUID) for every object. It is built once from the object
 //     tables and is the only place the conversion reads numbers from, so the
@@ -113,12 +115,16 @@
 //
 // # Check mode
 //
-// "elitea-migrate switch -check" changes nothing. It opens read-only sessions,
-// so a bug cannot write, and prints a Report: columns of the list that are not
+// "elitea-migrate switch -check" changes nothing. It only reads: the catalog
+// and the list of projects are read on the ordinary pool, and the counts of
+// numbers without an object run in a read-only transaction. The column types
+// are read for one project only (the first), so a project schema that differs
+// from it is not seen by the check. It prints a Report: columns of the list that are not
 // in the database or have another type, columns that cannot be handled and why,
 // deferred columns, the count of numbers without an object for each column,
-// and the GUID check of internal/guids. It exits with 3 when something blocks
-// the switch.
+// and the GUID check of internal/guids. The GUID check is left out once a run
+// has started, because the database is then partly converted. It exits with 3
+// when something blocks the switch. It cannot be combined with -compare-url.
 //
 // # Comparison with a fresh install
 //

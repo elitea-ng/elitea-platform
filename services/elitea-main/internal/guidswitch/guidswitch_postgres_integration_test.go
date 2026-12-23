@@ -14,6 +14,7 @@ import (
 	"os"
 	osexec "os/exec"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -396,10 +397,26 @@ func TestOnlyOneSwitchRunsAtATime(t *testing.T) {
 
 /* ── killed in the middle ──────────────────────────────────────────────── */
 
-const childEnv = "GUIDSWITCH_CHILD_DATABASE_URL"
+const (
+	childEnv  = "GUIDSWITCH_CHILD_DATABASE_URL"
+	killAtEnv = "GUIDSWITCH_CHILD_KILL_AT" // "step unit"
+)
+
+// preflight behaves like the GUID check of the command: it passes only on a
+// database that no unit has converted yet (the id of a project is a number).
+func preflight(ctx context.Context, pool *pgxpool.Pool) error {
+	var typ string
+	if err := pool.QueryRow(ctx, `SELECT format_type(atttypid, atttypmod) FROM pg_attribute WHERE attrelid = 'centry.project'::regclass AND attname = 'id'`).Scan(&typ); err != nil {
+		return err
+	}
+	if typ != "bigint" {
+		return fmt.Errorf("not ready: the id of a project is %s", typ)
+	}
+	return nil
+}
 
 // TestSwitchChild is the command that the next test kills. It runs only when
-// the next test starts it, and it stops inside the unit of the second project,
+// the next test starts it, and it stops inside the unit that the next test names,
 // after that unit did its work and before it commits.
 func TestSwitchChild(t *testing.T) {
 	dsn := os.Getenv(childEnv)
@@ -410,8 +427,10 @@ func TestSwitchChild(t *testing.T) {
 	require.NoError(t, err)
 	o := options()
 	o.Parallel = 1
+	o.Preflight = preflight
+	killAt := os.Getenv(killAtEnv)
 	o.BeforeCommit = func(step, unit string) {
-		if step == "convert" && unit == "project:2" {
+		if step+" "+unit == killAt {
 			fmt.Println("STALLED")
 			_ = os.Stdout.Sync()
 			time.Sleep(time.Hour)
@@ -421,6 +440,14 @@ func TestSwitchChild(t *testing.T) {
 }
 
 func TestSwitchIsKilledInTheMiddleAndContinues(t *testing.T) {
+	// Each point is a different state to continue from: a half converted
+	// database, a half restored one and a half renamed one.
+	for _, killAt := range []string{"convert project:2", "restore project:2", "rename project:2"} {
+		t.Run(killAt, func(t *testing.T) { killAndContinue(t, killAt) })
+	}
+}
+
+func killAndContinue(t *testing.T, killAt string) {
 	pool, name := newDatabase(t, true)
 	o := readObjects(t, pool)
 	parsed, err := url.Parse(adminURL(t))
@@ -431,7 +458,7 @@ func TestSwitchIsKilledInTheMiddleAndContinues(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
 	child := osexec.CommandContext(ctx, os.Args[0], "-test.run=^TestSwitchChild$", "-test.count=1")
-	child.Env = append(os.Environ(), childEnv+"="+childURL)
+	child.Env = append(os.Environ(), childEnv+"="+childURL, killAtEnv+"="+killAt)
 	stdout, err := child.StdoutPipe()
 	require.NoError(t, err)
 	var childErr strings.Builder
@@ -445,7 +472,7 @@ func TestSwitchIsKilledInTheMiddleAndContinues(t *testing.T) {
 			break
 		}
 	}
-	require.True(t, stalled, "the command did not reach the second project: %s", childErr.String())
+	require.True(t, stalled, "the command did not reach %s: %s", killAt, childErr.String())
 	require.NoError(t, child.Process.Kill())
 	_ = child.Wait()
 
@@ -457,24 +484,39 @@ func TestSwitchIsKilledInTheMiddleAndContinues(t *testing.T) {
 		done[p.Step+" "+p.Unit] = true
 	}
 	require.True(t, done["map shared"] && done["drop shared:centry.project"] && done["convert project:1"], "%v", done)
-	require.False(t, done["convert project:2"])
-	require.Equal(t, "uuid", scalar[string](t, pool, `SELECT format_type(atttypid, atttypmod) FROM pg_attribute WHERE attrelid = 'p_1.applications'::regclass AND attname = 'id'`))
-	require.Equal(t, "bigint", scalar[string](t, pool, `SELECT format_type(atttypid, atttypmod) FROM pg_attribute WHERE attrelid = 'p_2.applications'::regclass AND attname = 'id'`))
+	require.False(t, done[killAt], "the unit that was open at the kill is not recorded")
+	if strings.HasPrefix(killAt, "convert") {
+		require.Equal(t, "uuid", scalar[string](t, pool, `SELECT format_type(atttypid, atttypmod) FROM pg_attribute WHERE attrelid = 'p_1.applications'::regclass AND attname = 'id'`))
+		require.Equal(t, "bigint", scalar[string](t, pool, `SELECT format_type(atttypid, atttypmod) FROM pg_attribute WHERE attrelid = 'p_2.applications'::regclass AND attname = 'id'`))
+	}
+	if strings.HasPrefix(killAt, "rename") {
+		require.True(t, done["rename project:1"], "the first project was renamed before the kill")
+		require.True(t, scalar[bool](t, pool, `SELECT to_regnamespace('p_2') IS NOT NULL`), "the second project still has its old name")
+	}
 	rowsBefore := scalar[int](t, pool, `SELECT count(*) FROM p_2.application_versions`)
 
-	// The same command continues. No row of the second project was lost.
-	require.NoError(t, guidswitch.Run(ctx, pool, []byte(list), options()))
+	// The same command continues, with the preflight of the command: it does
+	// not ask again, because the database is partly converted. A unit that was
+	// finished before the kill must not start again.
+	var mu sync.Mutex
+	started := map[string]bool{}
+	resume := options()
+	resume.Preflight = preflight
+	resume.BeforeCommit = func(step, unit string) {
+		mu.Lock()
+		defer mu.Unlock()
+		started[step+" "+unit] = true
+	}
+	require.NoError(t, guidswitch.Run(ctx, pool, []byte(list), resume))
 	assertConverted(t, pool, o)
+	for key := range done {
+		require.False(t, started[key], "%s ran again after it was finished", key)
+	}
+	require.True(t, started[killAt], "the open unit ran again: %v", started)
 	p2, err := tenantschema.GUIDName(o.project2)
 	require.NoError(t, err)
 	require.Equal(t, rowsBefore, scalar[int](t, pool, fmt.Sprintf(`SELECT count(*) FROM %s.application_versions`, pgx.Identifier{p2}.Sanitize())))
 
-	// And no unit ran twice.
-	progress, err = guidswitch.ReadProgress(ctx, pool)
-	require.NoError(t, err)
-	seen := map[string]bool{}
-	for _, p := range progress {
-		require.False(t, seen[p.Step+" "+p.Unit], "%s %s", p.Step, p.Unit)
-		seen[p.Step+" "+p.Unit] = true
-	}
+	// A second start of a finished run does not ask the preflight either.
+	require.NoError(t, guidswitch.Run(ctx, pool, []byte(list), resume))
 }
