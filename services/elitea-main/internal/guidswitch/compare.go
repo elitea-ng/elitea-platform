@@ -90,6 +90,7 @@ func ReadSignature(ctx context.Context, pool *pgxpool.Pool) (Signature, error) {
 // the keys and checks on it, is gone from the converted database and may still
 // be in the fresh one.
 func Compare(converted, fresh Signature, rawList []byte) ([]string, error) {
+	converted, fresh = withoutRetypedFunctions(converted), withoutRetypedFunctions(fresh)
 	entries, err := LoadList(rawList)
 	if err != nil {
 		return nil, err
@@ -162,7 +163,7 @@ func Compare(converted, fresh Signature, rawList []byte) ([]string, error) {
 		check(key, have, want)
 	}
 	for key := range converted {
-		if _, ok := fresh[key]; !ok {
+		if _, ok := fresh[key]; !ok && !addedBySwitch[key] {
 			diffs = append(diffs, fmt.Sprintf("%s: only in the converted database", key))
 		}
 	}
@@ -182,4 +183,31 @@ func cutLast(s, sep string) (string, string, bool) {
 		return s, "", false
 	}
 	return s[:i], s[i+len(sep):], true
+}
+
+// addedBySwitch are the columns that the switch adds and a fresh install has
+// not (yet): the counter of a team version, which people keep seeing as the
+// version number. When a fresh install has the column, it is compared like any
+// other.
+var addedBySwitch = map[string]bool{
+	"column " + listingVersionsTable + "." + VersionNumberColumn: true,
+}
+
+// withoutRetypedFunctions gives the functions whose parameter type the switch
+// changes (retypedFunctions) one key whatever the type, so a fresh install that
+// still has the number type and one that has the uuid are both equal to the
+// converted database.
+func withoutRetypedFunctions(s Signature) Signature {
+	out := make(Signature, len(s))
+	for key, value := range s {
+		for name := range retypedFunctions {
+			if rest, ok := strings.CutPrefix(key, "function "+name+"("); ok {
+				argument, _, _ := strings.Cut(rest, " ")
+				key = "function " + name + "(" + argument + " <id>)"
+				break
+			}
+		}
+		out[key] = value
+	}
+	return out
 }

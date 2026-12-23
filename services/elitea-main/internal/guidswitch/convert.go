@@ -67,10 +67,10 @@ func (c *Column) baseScopeSQL(ctx sqlCtx, self string) string {
 	switch {
 	case c.Kind == KindProject:
 		return self
-	case !ctx.shared:
-		return strconv.FormatInt(ctx.project, 10)
 	case c.ScopeExpr != "":
 		return "(" + c.ScopeExpr + ")"
+	case !ctx.shared:
+		return strconv.FormatInt(ctx.project, 10)
 	case c.ScopeVia != nil:
 		return fmt.Sprintf("elitea_switch.scope_via('%s', (%s)::text)", c.ScopeVia.Name, c.ScopeVia.Key)
 	}
@@ -292,10 +292,13 @@ func rewriteJSON(ctx context.Context, tx pgx.Tx, qualified string, c *Column, sc
 	scope := "0::bigint"
 	switch {
 	case c.Kind == KindProject:
-	case !sc.shared:
+	case !sc.shared && c.ScopeExpr == "":
 		scope = strconv.FormatInt(sc.project, 10) + "::bigint"
 	default:
-		scope = "(" + c.scopeSQL(sc, ident) + ")::bigint"
+		// The project of a row, or the listing of a Marketplace version. A column
+		// with a rule for its kind may hold a project in some rows: those are read
+		// through the projects, so their scope is not asked.
+		scope = "(" + c.baseScopeSQL(sc, "NULL::bigint") + ")::bigint"
 	}
 	filter, args := ` WHERE `+ident+` IS NOT NULL`, []any{}
 	if c.Path.Key != "" {

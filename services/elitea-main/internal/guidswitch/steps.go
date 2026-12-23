@@ -49,6 +49,10 @@ func (mapStep) Units(ctx context.Context, env *Env) ([]Unit, error) {
 			return mapProject(ctx, tx, n)
 		}})
 	}
+	// The versions of the listings need the twins of every project in the map.
+	units = append(units, Unit{Key: "marketplace", Group: groupProject + 1, Run: func(ctx context.Context, tx pgx.Tx) (map[string]any, error) {
+		return mapMarketplace(ctx, tx, env.Options.PublicProject)
+	}})
 	return units, nil
 }
 
@@ -130,6 +134,13 @@ func mapProject(ctx context.Context, tx pgx.Tx, n int64) (map[string]any, error)
 			return nil, fmt.Errorf("map %s of project %d: %w", table, n, err)
 		}
 		detail[kind] = tag.RowsAffected()
+	}
+	deleted, err := mapDeletedChats(ctx, tx, schema, n)
+	if err != nil {
+		return nil, err
+	}
+	if deleted > 0 {
+		detail["deleted chats"] = deleted
 	}
 	return detail, nil
 }

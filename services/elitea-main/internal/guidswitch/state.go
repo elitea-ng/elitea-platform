@@ -35,9 +35,12 @@ CREATE TABLE IF NOT EXISTS elitea_switch.guid_map (
     kind       text   NOT NULL,
     project_id bigint NOT NULL,
     old_id     bigint NOT NULL,
-    guid       uuid   NOT NULL UNIQUE,
+    guid       uuid   NOT NULL,
     PRIMARY KEY (kind, project_id, old_id)
 );
+-- One GUID for one object. The versions of listings share the GUID of the twin
+-- they stand for (marketplace.go).
+CREATE UNIQUE INDEX IF NOT EXISTS guid_map_guid ON elitea_switch.guid_map (guid) WHERE kind <> 'listing_version';
 -- The project of a row that has no project column, read before the first column
 -- is converted (ScopeVia).
 CREATE TABLE IF NOT EXISTS elitea_switch.scope_snapshot (

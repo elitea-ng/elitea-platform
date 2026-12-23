@@ -163,35 +163,10 @@ UNION ALL SELECT credential_id, project_id FROM elitea_identity.credential_revie
 		},
 		Later: map[string]string{
 			"shared elitea_runtime.security_signal_counters.group_key": "story #4480 (SIEM version 2): the parts of the key depend on the rule, and the counters cover a short window",
-			"shared centry.notifications.meta $.entity_id":             "no story yet: the notification kinds that put an entity id in the metadata were not found in the writers, and the kind of the notification decides the object",
 		},
 	}
-	// The version of a team listing is a counter from 1 and not an object, so the
-	// columns that hold the version of a listing, and the entity of a listing or
-	// an install (an agent, a skill or a team: the team lives in the shared
-	// schema), need a decision that belongs to no story of the ADR yet: what GUID
-	// does a team version get, and what is the project of a listing's entity.
-	const marketplace = "no story yet: the version of a team listing is a counter without an object, and a listing's entity is an agent, a skill or a team"
-	for _, key := range []string{
-		"shared elitea_lifecycle.change_requests.marketplace_version_id",
-		"shared elitea_marketplace.installs.entity_id",
-		"shared elitea_marketplace.installs.version_id",
-		"shared elitea_marketplace.listing_feedback.version_id",
-		"shared elitea_marketplace.listing_signals_daily.version_id",
-		"shared elitea_marketplace.listing_versions.version_id",
-		"shared elitea_marketplace.listings.entity_id",
-		"shared elitea_marketplace.listings.source_entity_id",
-		"project application_versions.meta $.origin_version_id",
-		// These hold the version of a listing, equal to listing_versions.version_id.
-		// They change in the same story, or the ids of two kinds would be mixed.
-		"project conversation_skills.listing_version_id",
-		"shared elitea_lifecycle.agent_workforce_proposals.listing_version_id",
-		"shared elitea_lifecycle.agent_automatic_actions.evidence $.version_id",
-		"shared elitea_lifecycle.agent_workforce_proposals.applied $..version_id",
-		"shared elitea_lifecycle.agent_workforce_proposals.payload $..version_id",
-	} {
-		rules.Later[key] = marketplace
-	}
+	rules = rules.Merge(marketplaceRules())
+	rules = rules.Merge(chatSyncRules())
 	return rules
 }
 

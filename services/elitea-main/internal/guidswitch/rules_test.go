@@ -104,7 +104,10 @@ func TestComparisonsWithNumbersOnAGUIDColumn(t *testing.T) {
 	}
 }
 
-func TestColumnsThatFollowADeferredColumnAreDeferred(t *testing.T) {
+// The version of a listing is read in one way wherever it is stored: the 14
+// columns of story #4638 have a rule for their kind and for the listing, and
+// none is left to a later story.
+func TestEveryColumnThatHoldsTheVersionOfAListingHasARule(t *testing.T) {
 	var raw []struct {
 		Entry
 		Note   string `json:"note"`
@@ -119,7 +122,43 @@ func TestColumnsThatFollowADeferredColumnAreDeferred(t *testing.T) {
 			continue
 		}
 		checked++
-		require.NotEmpty(t, rules.Later[e.Key()], "%s equals or follows a deferred column and must be deferred with it", e.Key())
+		require.Empty(t, rules.Later[e.Key()], "%s is not left to a later story", e.Key())
+		require.NotEmpty(t, rules.Kind[e.Key()], "%s needs the kind of its object", e.Key())
+		require.NotEmpty(t, rules.Scope[e.Key()], "%s needs the listing or the project of its row", e.Key())
 	}
-	require.Greater(t, checked, 5)
+	require.GreaterOrEqual(t, checked, 10)
+	for _, key := range []string{
+		"shared elitea_marketplace.listings.entity_id",
+		"shared elitea_marketplace.listings.source_entity_id",
+		"shared elitea_marketplace.installs.entity_id",
+	} {
+		require.NotEmpty(t, rules.Kind[key], key)
+		require.Empty(t, rules.Later[key], key)
+	}
+}
+
+func TestEveryMovingColumnIsSettledExceptTheSignalCounters(t *testing.T) {
+	entries, err := LoadList(platformmigrations.IDColumns)
+	require.NoError(t, err)
+	rules := DefaultRules()
+	for _, e := range entries {
+		if !e.Moves() {
+			continue
+		}
+		if reason := rules.Later[e.Key()]; reason != "" {
+			require.Contains(t, reason, "#4480", "%s is left to a story, and only the counters of the SIEM are", e.Key())
+		}
+	}
+}
+
+func TestTheEntityOfANotificationIsACatalogueKeyAndStays(t *testing.T) {
+	entries, err := LoadList(platformmigrations.IDColumns)
+	require.NoError(t, err)
+	for _, e := range entries {
+		if e.Table == "centry.notifications" && e.Path == "$.entity_id" {
+			require.False(t, e.Moves(), "only a moderation decision writes it, and it copies a catalogue key")
+			return
+		}
+	}
+	t.Fatal("the list has no line for the entity of a notification")
 }

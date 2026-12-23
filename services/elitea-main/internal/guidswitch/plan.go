@@ -278,6 +278,11 @@ SELECT n.nspname, c.relname, a.attname, format_type(a.atttypid, a.atttypmod)
 				continue
 			}
 		}
+		if e.Scope == ScopeProject && c.Kind != KindProject && !c.Own && rules.Scope[e.Key()] != "" {
+			// A project table whose row names another scope than its own project: the
+			// listing of a Marketplace version.
+			c.ScopeExpr = rules.Scope[e.Key()]
+		}
 		t := byTable[e.Scope+" "+e.Table]
 		if t == nil {
 			t = &Table{Scope: e.Scope, Name: e.Table}
