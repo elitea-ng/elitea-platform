@@ -1072,7 +1072,7 @@ describe('talking to the agent', () => {
       expect(participantBodies).toHaveLength(1);
     });
     await waitFor(() => {
-      expect(router.state.location.pathname).toBe('/chat/7');
+      expect(router.state.location.pathname).toBe('/9/chat/7');
     });
     const captured = participantBodies[0] as {
       conversationId: string;

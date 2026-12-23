@@ -49,6 +49,7 @@ import { test, expect } from '@playwright/test';
 import { checkA11y } from '../../fixtures/axe';
 import { BASE_URL } from '../../../playwright.config';
 import { API_BASE, AUTOTEST_PREFIX, DEFAULT_PROJECT_ID, fillComposer } from '../../fixtures/api';
+import { expectChatAddress } from '../../fixtures/chatAddress';
 
 /** Every entity this file creates carries this suffix (concurrent-agent hygiene). */
 const SUFFIX = '-conv';
@@ -283,7 +284,7 @@ test('J11: a server-side rename persists and the conversation opens at its deep 
   // sometimes starts while the app's own history push is still in flight and
   // gets aborted as "interrupted by another navigation to the same URL" —
   // the same class `admin.secrets.spec.ts` documents for its own goto.
-  await expect(page).toHaveURL(`${BASE_URL}/app/chat/${conversation.id}`, { timeout: 15_000 });
+  await expectChatAddress(page, conversation.id, { timeout: 15_000 });
 
   // Rename from outside the tab, exactly as a server-side auto-naming pass would.
   const renamed = `${AUTOTEST_PREFIX}renamed-${Date.now()}${SUFFIX}`;
@@ -309,7 +310,7 @@ test('J11: a server-side rename persists and the conversation opens at its deep 
   await page.waitForLoadState('networkidle');
   await expect(page.getByText('Something went wrong.')).toHaveCount(0);
   await expect(page.getByTestId('chat-message-input')).toBeEditable();
-  expect(page.url()).toContain(`/app/chat/${conversation.id}`);
+  await expectChatAddress(page, conversation.id);
 
   await checkA11y(page);
 });

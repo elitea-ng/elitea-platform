@@ -135,6 +135,18 @@ describe('the overlay', () => {
     expect(resolveRowActivity({ id: 'local-thread', uuid: 'U-1' }).state).toBe('running');
   });
 
+  it('marks a row read when the page knows the chat by its GUID and no live frame named it yet (issue 4458)', () => {
+    const unread = row({ uuid: 'U-1', unread: true });
+    const undo = markReadLocally('u-1', NOW);
+    expect(resolveRowActivity(unread).unread).toBe(false);
+    undo();
+    expect(resolveRowActivity(unread).unread).toBe(true);
+    markReadLocally('u-1', NOW);
+    // The server answers with the number.
+    confirmReadLocally('5', at(0));
+    expect(resolveRowActivity(unread).unread).toBe(false);
+  });
+
   it('settles a running overlay to idle on settleActivityLocally even when server refetch keeps the same last_activity_at, while preserving needs_you', () => {
     applyActivityFrame(parseActivityFrame(frame({ state: 'running', last_activity_at: at(10) }))!);
     expect(resolveRowActivity(row({ activity: { state: 'idle', since: at(10) }, lastActivityAt: at(10) })).state).toBe('running');

@@ -54,7 +54,7 @@ describe('the bell row of a run_finished notification', () => {
     const router = mount(row({ outcome: 'completed', origin: 'cloud', conversationUuid: 'c-1', projectId: '9' }, '1'), close);
     fireEvent.click(await screen.findByRole('button', { name: 'Open the conversation' }));
     expect(close).toHaveBeenCalledTimes(1);
-    await waitFor(() => expect(router.state.location.href).toBe('/9/chat?conversation=c-1'));
+    await waitFor(() => expect(router.state.location.href).toBe('/9/chat/c-1'));
   });
 
   it('has no link for a desktop-only thread in a browser', async () => {

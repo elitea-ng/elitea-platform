@@ -136,7 +136,7 @@ function buildTestRouter(
   // nothing there: a test asserts on `router.state.location.pathname` alone.
   const chatRoute = createRoute({
     getParentRoute: () => rootRoute,
-    path: '/chat/$conversationId',
+    path: '/$projectId/chat/$conversationId',
     component: () => null,
   });
 

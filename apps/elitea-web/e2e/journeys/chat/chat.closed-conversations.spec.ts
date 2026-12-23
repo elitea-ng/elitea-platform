@@ -40,6 +40,7 @@ import type { Page } from '@playwright/test';
 
 import { BASE_URL } from '../../../playwright.config';
 import { AUTOTEST_PREFIX, createConversation, deleteConversation } from '../../fixtures/api';
+import { expectChatAddress } from '../../fixtures/chatAddress';
 
 const SUFFIX = '-closed-conv';
 
@@ -106,7 +107,7 @@ test('#6562: duplicating a very long-named conversation succeeds with the suffix
     expect(body.name ?? '').toContain('(copy)');
     expect(body.name ?? '', 'the duplicate keeps the source name up to the suffix').toBe(`${longName.slice(0, 128 - ' (copy)'.length)} (copy)`);
 
-    await expect(page).toHaveURL(new RegExp(`/chat/${duplicateId}$`), { timeout: 15_000 });
+    await expectChatAddress(page, duplicateId, { timeout: 15_000 });
   } finally {
     await deleteConversation(page.request, originalId);
     if (duplicateId !== undefined) await deleteConversation(page.request, duplicateId);
@@ -143,7 +144,7 @@ test('#6133: searching the conversation rail does not reset the currently open c
       .toBe(0);
 
     // The URL — and therefore the open conversation — must be untouched by a sidebar search.
-    await expect(page).toHaveURL(new RegExp(`/chat/${openedId}$`));
+    await expectChatAddress(page, openedId);
     await expect(page.getByTestId('chat-input')).toBeVisible();
   } finally {
     await deleteConversation(page.request, openedId);

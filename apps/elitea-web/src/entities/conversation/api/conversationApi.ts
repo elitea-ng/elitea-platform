@@ -129,9 +129,14 @@ export async function conversationDetails(params: ConversationDetailsParams, sig
   return fetchData<ConversationWire>(url, signal ? { signal } : {});
 }
 
+/** The cache entry of one details read. A chat is read under the id its address names (its GUID), so it is held once. */
+export function conversationDetailsKey(params: ConversationDetailsParams): readonly unknown[] {
+  return ['conversation', 'details', params.projectId, params.id, params.messages_offset, params.messages_limit, params.sort_order, params.editor_test_runs, params.runs_limit, params.runs_offset];
+}
+
 export function useConversationDetailsQuery(params: ConversationDetailsParams, options: { enabled?: boolean } = {}): UseQueryResult<ConversationWire> {
   return useQuery({
-    queryKey: ['conversation', 'details', params.projectId, params.id, params.messages_offset, params.messages_limit, params.sort_order, params.editor_test_runs, params.runs_limit, params.runs_offset],
+    queryKey: conversationDetailsKey(params),
     queryFn: ({ signal }) => conversationDetails(params, signal),
     enabled: options.enabled ?? true,
   });

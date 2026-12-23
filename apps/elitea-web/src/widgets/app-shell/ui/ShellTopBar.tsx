@@ -19,8 +19,9 @@ import type { SxProps, Theme } from '@mui/material/styles';
 import Tooltip from '@mui/material/Tooltip';
 import Typography from '@mui/material/Typography';
 
-import { Link as RouterLink, useRouterState } from '@tanstack/react-router';
+import { Link as RouterLink } from '@tanstack/react-router';
 
+import { useSectionPathname } from '@/shared/lib/chatAddress';
 import { t } from '@/shared/i18n';
 import { useShellCrumbs, type PageCrumb } from '@/shared/ui/page-chrome';
 
@@ -116,7 +117,7 @@ function SidePanelToggle({ host }: { readonly host: WebSidePanelHost }): ReactNo
 }
 
 export function ShellTopBar({ sidePanel }: { readonly sidePanel: WebSidePanelHost }): ReactNode {
-  const pathname = useRouterState({ select: (state) => state.location.pathname });
+  const pathname = useSectionPathname();
   const crumbs = shellCrumbs(pathname, useShellCrumbs());
   return (
     <Box

@@ -18,6 +18,7 @@ import { expect, test, type Page, type Route } from '@playwright/test';
 
 import { BASE_URL } from '../../../playwright.config';
 import { AUTOTEST_PREFIX, createAgent, deleteAgent } from '../../fixtures/api';
+import { chatPath } from '../../fixtures/chatAddress';
 
 /** No tenant holds this id; the reads below are served for it. */
 const CONVERSATION_ID = '990161';
@@ -25,8 +26,8 @@ const APPLICATION_ID = 41;
 const ENTRY_ID = 7101;
 const STEP_ID = 88001;
 
-const routeFor = (resource: string): RegExp =>
-  new RegExp(`/api/v2/elitea_core/${resource}/prompt_lib/[^/?#]+/${CONVERSATION_ID}(?:[/?#]|$)`);
+const CONVERSATION_UUID = '00000000-0000-4000-8000-000000990161';
+const routeFor = (resource: string): RegExp => chatPath({ number: CONVERSATION_ID, guid: CONVERSATION_UUID }, resource);
 const MEMORY_ENTRY = new RegExp(`/api/v2/elitea_core/agent_memory/prompt_lib/[^/?#]+/${APPLICATION_ID}/${ENTRY_ID}(?:[?#]|$)`);
 const MEMORY_LIST = new RegExp(`/api/v2/elitea_core/agent_memory/prompt_lib/[^/?#]+/${APPLICATION_ID}(?:[?#]|$)`);
 
@@ -67,7 +68,7 @@ interface MemoryCalls {
 async function serveTranscript(page: Page): Promise<MemoryCalls> {
   const calls: MemoryCalls = { patches: [], deletes: 0 };
   const onlyGet = (body: () => unknown) => async (route: Route) => (route.request().method() === 'GET' ? json(route, body()) : route.fallback());
-  await page.route(routeFor('conversation'), onlyGet(() => ({ id: Number(CONVERSATION_ID), name: `${AUTOTEST_PREFIX}memory chip`, is_private: true, participants: PARTICIPANTS, meta: {} })));
+  await page.route(routeFor('conversation'), onlyGet(() => ({ id: Number(CONVERSATION_ID), uuid: CONVERSATION_UUID, name: `${AUTOTEST_PREFIX}memory chip`, is_private: true, participants: PARTICIPANTS, meta: {} })));
   await page.route(routeFor('messages'), onlyGet(() => ({ items: messageRows(), total: 2, page: 0, page_size: 50, total_pages: 1 })));
   await page.route(routeFor('message_traces'), onlyGet(() => ({
     rows: [{ id: STEP_ID, message_group_id: 2, kind: 'tool_call', tool_name: 'remember', started_at: '2026-11-01T10:00:00Z', finished_at: '2026-11-01T10:00:01Z', is_error: false, attrs: {} }],
