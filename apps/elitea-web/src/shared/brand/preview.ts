@@ -17,9 +17,12 @@
 import type { Palette, Theme } from '@mui/material/styles';
 
 import { parseColor, type Rgba } from './color';
+import { compositeOver, relativeLuminance } from './contrast';
 import { CSS_VAR_PREFIX } from './constants';
 import type { ThemeScope } from './buildTheme';
 import type { SchemeName } from './toMuiPalette';
+
+export { relativeLuminance };
 
 /**
  * The scope a preview theme is built under. See `ThemeScope` in
@@ -48,27 +51,6 @@ export const PREVIEW_SCHEME_ATTRIBUTE = `data-${CSS_VAR_PREFIX}p-scheme`;
 /** WCAG 2.1 AA minimum for normal-size text (1.4.3). */
 export const WCAG_AA_NORMAL_TEXT = 4.5;
 
-function linearChannel(value: number): number {
-  const c = value / 255;
-  return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
-}
-
-/** WCAG relative luminance of an OPAQUE colour, 0 (black) to 1 (white). */
-export function relativeLuminance({ r, g, b }: Rgba): number {
-  return 0.2126 * linearChannel(r) + 0.7152 * linearChannel(g) + 0.0722 * linearChannel(b);
-}
-
-/** `foreground` composited over an opaque `background` (source-over). */
-function composite(foreground: Rgba, background: Rgba): Rgba {
-  const a = foreground.a;
-  return {
-    r: foreground.r * a + background.r * (1 - a),
-    g: foreground.g * a + background.g * (1 - a),
-    b: foreground.b * a + background.b * (1 - a),
-    a: 1,
-  };
-}
-
 /**
  * WCAG contrast ratio between text and the surface behind it, 1 to 21.
  *
@@ -83,7 +65,7 @@ export function contrastRatio(foreground: string, background: string): number | 
   const bg = parseColor(background);
   if (fg === null || bg === null) return undefined;
   const surface: Rgba = { ...bg, a: 1 };
-  const text = composite(fg, surface);
+  const text = compositeOver(fg, surface);
   const l1 = relativeLuminance(text);
   const l2 = relativeLuminance(surface);
   const [lighter, darker] = l1 > l2 ? [l1, l2] : [l2, l1];

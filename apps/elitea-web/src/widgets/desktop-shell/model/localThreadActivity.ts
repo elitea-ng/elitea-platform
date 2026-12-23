@@ -20,7 +20,8 @@ import { create, type StoreApi, type UseBoundStore } from "zustand";
 
 import { createStorage } from "@/shared/lib/storage";
 import {
-  resolveRowActivity,
+  resolveRowActivityIn,
+  type OverlayState,
   useConversationActivityOverlay,
   type RowActivity,
 } from "@/shared/lib/conversationActivity";
@@ -214,10 +215,11 @@ export function localThreadActivity(
   turns: ActivityFeedState["turns"],
   cloudRuns: Readonly<Record<string, TrackedCloudRun>>,
   mark: ThreadMark | undefined,
+  overlay: OverlayState = useConversationActivityOverlay.getState(),
 ): RowActivity {
   const turn = turnOf(turns, threadId);
   const cloud = uuid === undefined ? undefined : cloudRuns[uuid];
-  const server = resolveRowActivity({
+  const server = resolveRowActivityIn(overlay, {
     id: threadId,
     ...(uuid !== undefined ? { uuid } : {}),
   });
@@ -261,7 +263,7 @@ export function useLocalNeedsYouCount(
   const turns = useActivityFeed((state) => state.turns);
   const cloudRuns = useActivityFeed((state) => state.cloudRuns);
   const marks = useLocalThreadMarks((state) => state.marks);
-  useConversationActivityOverlay((state) => state.entries);
+  const overlay = useConversationActivityOverlay((state) => state);
   const candidates = new Set<string>([
     ...threads.map((thread) => thread.id),
     ...Object.keys(uuids),
@@ -282,6 +284,7 @@ export function useLocalNeedsYouCount(
         turns,
         cloudRuns,
         marks[threadId],
+        overlay,
       ).state === "needs_you",
   ).length;
 }
@@ -294,6 +297,6 @@ export function useLocalThreadActivity(
   const turns = useActivityFeed((state) => state.turns);
   const cloudRuns = useActivityFeed((state) => state.cloudRuns);
   const mark = useLocalThreadMarks((state) => state.marks[threadId]);
-  useConversationActivityOverlay((state) => state.entries);
-  return localThreadActivity(threadId, uuid, turns, cloudRuns, mark);
+  const overlay = useConversationActivityOverlay((state) => state);
+  return localThreadActivity(threadId, uuid, turns, cloudRuns, mark, overlay);
 }

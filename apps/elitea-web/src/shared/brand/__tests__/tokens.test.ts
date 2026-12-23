@@ -24,8 +24,9 @@ describe('the default pack', () => {
     // is why the light/dark equality above still holds. 407 with #6687's
     // `border.artifactDivider` (an addition, see tokens/README.md). 408 with
     // brand guide v3's `focus.ring` (the one keyboard focus colour). 435 with
-    // the 27 brand-guide roles `role.*` (ADR-0062 decision 1, additive).
-    expect(light.length).toBe(435);
+    // the 27 brand-guide roles `role.*` (ADR-0062 decision 1, additive). 436 with
+    // `role.primaryText` (ADR-0062 Amendment 3).
+    expect(light.length).toBe(436);
   });
 
   it('states the mandatory §4.2 roles in both schemes', () => {

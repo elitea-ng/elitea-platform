@@ -23,6 +23,7 @@
       "primary": "#4A4DE8",
       "primaryPressed": "#3336C0",
       "primaryOn": "#FFFFFF",
+      "primaryText": "#4A4DE8",
       "secondary": "#5A6478",
       "secondarySoft": "#E8EBF3",
       "secondarySoftOn": "#0B0B18",
@@ -72,6 +73,7 @@
       "primary": "#4A4DE8",
       "primaryPressed": "#3D40D6",
       "primaryOn": "#FFFFFF",
+      "primaryText": "#7E91FF",
       "secondary": "#9AA3B8",
       "secondarySoft": "#232A45",
       "secondarySoftOn": "#F2F4FA",
@@ -112,7 +114,7 @@
     ["badgeText", "badge"], ["separatorStrong", "surface"], ["separatorStrong", "background"], ["separatorStrong", "surfaceSunken"], ["focus", "background"], ["focus", "backgroundGradient"],
     ["focus", "surface"], ["textSecondary", "surfaceSunken"], ["textTertiary", "surfaceSunken"], ["danger", "dangerSoft"], ["warning", "warningSoft"], ["accent", "surfaceSunken"],
     ["bubbleUserText", "bubbleUserChip"], ["primaryOn", "primary"], ["aiText", "background"], ["aiText", "surface"], ["aiText", "elevated"], ["aiText", "secondarySoft"],
-    ["ai", "background"]
+    ["ai", "background"], ["primaryText", "background"], ["primaryText", "surface"], ["primaryText", "elevated"]
   ],
   "space": { "0": 0, "0.5": 2, "1": 4, "2": 8, "3": 12, "4": 16, "5": 20, "6": 24, "8": 32, "10": 40, "12": 48, "16": 64,
     "aliases": { "screenGutter": 20, "screenGutterCompact": 16, "cardPadding": 16, "cardGap": 12, "sectionGap": 28, "listRowPaddingY": 12, "inlineGap": 8, "composerInset": 12 } },
@@ -208,7 +210,7 @@
     "minSize": 24, "treatment": "never recoloured, tinted with the workspace brand or inverted"
   },
   "branding": {
-    "overridable": ["accent", "accentPressed", "accentOn", "accentSoft", "accentSoftOn", "primary", "primaryPressed", "primaryOn", "bubbleUser", "bubbleUserText", "chipSelected", "chipSelectedText", "logoMark", "logoFull", "productName", "fontFamily (display/title roles)"],
+    "overridable": ["accent", "accentPressed", "accentOn", "accentSoft", "accentSoftOn", "primary", "primaryPressed", "primaryOn", "primaryText", "bubbleUser", "bubbleUserText", "chipSelected", "chipSelectedText", "logoMark", "logoFull", "productName", "fontFamily (display/title roles)"],
     "fixed": ["focus", "background", "surface*", "elevated", "text*", "separator*", "secondary*", "ai", "aiText", "dot", "success*", "warning*", "danger*", "badge*", "bubbleAgent*", "chip", "chipText", "scrim", "skeleton", "spacing", "radius", "elevation", "typography scale", "motion", "haptics", "icons", "mascot"],
     "targets": { "accentOnBackground": 4.5, "accentUiMinimum": 3.0, "accentOnAccent": 4.5, "gradientTintMaxChromaShare": 0.35 }
   }

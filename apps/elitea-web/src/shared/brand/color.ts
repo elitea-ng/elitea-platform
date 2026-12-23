@@ -6,7 +6,8 @@
  * does better and every colour library does at the cost of a pin.
  *
  * The only public entry point is `rehue`. Everything else is exported for
- * its own tests.
+ * its own tests. The readable-colour floor (ADR-0062 Amendment 3) is
+ * `floorContrast` in `contrast.ts`, built on the parsers here.
  *
  * Coverage note: `rehue`'s `if (!parsed) return match` branch (the
  * malformed-but-`COLOR_IN_VALUE_RE`-matching case — e.g. a 5-digit hex,
@@ -82,7 +83,7 @@ export function shortestAngle(from: number, to: number): number {
   return ((((to - from) % 360) + 540) % 360) - 180;
 }
 
-const clamp = (value: number, min: number, max: number): number =>
+export const clamp = (value: number, min: number, max: number): number =>
   value < min ? min : value > max ? max : value;
 
 const HEX_RE = /^#([0-9a-f]{3,8})$/i;
