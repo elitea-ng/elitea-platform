@@ -218,6 +218,7 @@ adminTest('J37b: every one of the admin pages is reachable by CLICKING the nav',
   // registry holds the governed agent records as tabs (issue 4133).
   for (const [item, tab, path, heading] of [
     ['credential-inventory', 'admin-credentials-tab-trimming', '/admin/app/permission-trimming', 'Permission trimming'],
+    ['agent-registry', 'admin-agents-tab-overview', '/admin/app/agent-governance', 'Overview'],
     ['agent-registry', 'admin-agents-tab-identities', '/admin/app/agent-identities', 'Agent identities'],
     ['agent-registry', 'admin-agents-tab-grants', '/admin/app/credential-grants', 'Grants'],
     ['agent-registry', 'admin-agents-tab-mandates', '/admin/app/agent-mandates', 'Mandates'],

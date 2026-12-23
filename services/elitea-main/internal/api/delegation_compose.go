@@ -86,6 +86,12 @@ func composeDelegationGrants(cfg RouterConfig, lifecycle *dbrepos.AgentLifecycle
 		return fail("drift detector", err)
 	}
 	service.WithDriftCheck(detector.CheckCallerQuietly)
+	// The read model says whether a grant needs a second approver. The store
+	// enforces it on every approval; an unreadable setting reads as required.
+	service.WithSecondApprover(func(ctx context.Context, projectID int64) bool {
+		required, err := store.SecondApproverRequired(ctx, projectID)
+		return err != nil || required
+	})
 	edges, err := dbrepos.NewDelegationEdges(store)
 	if err != nil {
 		return fail("edge migration", err)

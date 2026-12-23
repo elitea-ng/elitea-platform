@@ -1287,6 +1287,11 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 	if err != nil {
 		return err
 	}
+	credentialGovernanceAdmin, err := credentialGovernanceModeAdmin(credentialAdmission, credentialRevision, credentialModeBoot,
+		credentialGovernancePrerequisites(os.LookupEnv, pool), pool, securityInvalidations)
+	if err != nil {
+		return err
+	}
 	if agentIdentity.Reconciler != nil {
 		go agentIdentity.Reconciler.Run(ctx)
 	}
@@ -3755,6 +3760,7 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		ElevationStart:                elevationStartControls(browserSessionStore, formGraph.FormSessionStore()),
 		SealedSignIn:                  sealedSignIn,
 		AgentIdentityAdmin:            agentIdentity.Admin,
+		CredentialGovernanceAdmin:     credentialGovernanceAdmin,
 		CredentialGrantsAdmin:         credentialGrantsAdminHandler,
 		CredentialProbe:               credentialProbeHandler,
 		CredentialConsent:             credentialConsentHandler,

@@ -4987,6 +4987,153 @@ components:
           type: string
           description: For a tool or a credential, the key of the toolkit it belongs to.
 
+    CredentialGovernanceChange:
+      type: object
+      description: >
+        Client contract 1.149. One change of the credential governance runtime mode: a
+        request from the console, or the boot change a deployment variable made. The
+        change note is shown here and is never in a security audit event, which holds
+        only its SHA-256.
+      required: [id, seq, to_mode, to_revision_id, note, proposed_by, source, state, proposed_at]
+      properties:
+        id: { type: string, description: "The change id (uuid)." }
+        seq: { type: integer, format: int64, description: "Position in the history; the first row is 1." }
+        from_mode: { type: string, description: "`off`, `audit` or `enforce`. Absent on the first row of a deployment." }
+        to_mode: { type: string, description: "`off`, `audit` or `enforce`." }
+        from_revision_id: { type: string }
+        to_revision_id: { type: string }
+        note: { type: string, description: "The change note, 10 to 1000 characters." }
+        proposed_by: { type: string, description: "The user id that proposed the change, or `system:` for a boot change." }
+        confirmed_by: { type: string, description: "The second person. Absent for a boot change, a cancel, an expiry and Off to Audit only." }
+        source: { type: string, description: "`console` or `boot`." }
+        state: { type: string, description: "`pending`, `applied`, `declined`, `cancelled` or `expired`." }
+        preflight_summary: { type: string }
+        acknowledged_would_deny_count: { type: integer, format: int64 }
+        audit_chain_position: { type: integer, format: int64, description: "The position of the decision's event in the platform audit chain." }
+        proposed_at: { type: string, format: date-time }
+        decided_at: { type: string, format: date-time }
+        expires_at: { type: string, format: date-time, description: "A request expires 24 hours after it was proposed." }
+
+    CredentialGovernanceState:
+      type: object
+      description: Client contract 1.149. The runtime mode of credential governance.
+      required: [mode, stored, version, locked, ignored_environment]
+      properties:
+        mode:
+          type: string
+          description: "The effective mode: `off`, `audit` or `enforce`. A mode that is not stored or cannot be read is `enforce`."
+        stored: { type: boolean }
+        policy_revision_id: { type: string, description: "The revision of the stored state. A revision changes at restart only." }
+        version: { type: integer, format: int64 }
+        last_change_id: { type: string }
+        locked: { type: boolean, description: "True when the deployment refuses a change through the API." }
+        ignored_environment:
+          type: array
+          description: Names of the boot variables a stored mode makes inert. Never their values.
+          items: { type: string }
+        pending:
+          $ref: "#/components/schemas/CredentialGovernanceChange"
+        governed_runs_in_flight: { type: integer, format: int64 }
+        would_deny_recent: { type: integer, format: int64, description: "Would-deny groups seen in the last 7 days." }
+
+    CredentialGovernanceCheck:
+      type: object
+      required: [id, status, blocking]
+      properties:
+        id: { type: string, description: "A check id. A client shows an id it does not know." }
+        status: { type: string, description: "`pass`, `fail`, `warning` or `info`." }
+        blocking: { type: boolean }
+        count: { type: integer, format: int64 }
+        detail: { type: string, description: "A fixed code that says why the check did not pass." }
+
+    CredentialGovernancePreflight:
+      type: object
+      description: >
+        Client contract 1.149. The checks of a move to a target mode. A rise is
+        blocked while a blocking check fails. A move down is never blocked.
+      required: [from_mode, target_mode, blocked, checks, would_deny_count, acknowledgement_required, generated_at]
+      properties:
+        from_mode: { type: string }
+        target_mode: { type: string }
+        blocked: { type: boolean }
+        checks:
+          type: array
+          items: { $ref: "#/components/schemas/CredentialGovernanceCheck" }
+        would_deny_count: { type: integer, format: int64 }
+        acknowledgement_required: { type: boolean, description: "True for a rise to `enforce` while would-deny groups exist: send `acknowledged_would_deny_count` with the change." }
+        generated_at: { type: string, format: date-time }
+
+    CredentialGovernanceChangeRequest:
+      type: object
+      required: [target_mode, note]
+      properties:
+        target_mode: { type: string, description: "`off`, `audit` or `enforce`." }
+        note: { type: string, description: "10 to 1000 characters." }
+        acknowledged_would_deny_count:
+          type: integer
+          format: int64
+          description: The would-deny count the preflight showed. Required for a rise to `enforce` while it is above zero.
+
+    CredentialGovernanceConfirmRequest:
+      type: object
+      properties:
+        acknowledged_would_deny_count: { type: integer, format: int64 }
+
+    CredentialGovernanceProposed:
+      type: object
+      required: [change, preflight]
+      properties:
+        change: { $ref: "#/components/schemas/CredentialGovernanceChange" }
+        preflight: { $ref: "#/components/schemas/CredentialGovernancePreflight" }
+
+    CredentialGovernanceChangeList:
+      type: object
+      required: [changes, total, limit, offset]
+      properties:
+        changes:
+          type: array
+          items: { $ref: "#/components/schemas/CredentialGovernanceChange" }
+        total: { type: integer, format: int64 }
+        limit: { type: integer }
+        offset: { type: integer }
+
+    CredentialGovernanceWouldDeny:
+      type: object
+      description: One thing Enforce would have refused, seen at an Audit only admission.
+      required: [project_id, application_version_id, reasons, first_seen, last_seen, occurrences]
+      properties:
+        project_id: { type: integer, format: int64 }
+        application_version_id: { type: integer, format: int64 }
+        toolkit_id: { type: integer, format: int64 }
+        reasons:
+          type: array
+          items: { type: string }
+        first_seen: { type: string, format: date-time }
+        last_seen: { type: string, format: date-time }
+        occurrences: { type: integer, format: int64 }
+        last_execution_id: { type: string }
+
+    CredentialGovernanceWouldDenyList:
+      type: object
+      required: [would_deny, total, reason_count, limit, offset]
+      properties:
+        would_deny:
+          type: array
+          items: { $ref: "#/components/schemas/CredentialGovernanceWouldDeny" }
+        total: { type: integer, format: int64 }
+        reason_count:
+          type: object
+          description: Rows per reason across the whole filter.
+          additionalProperties: { type: integer, format: int64 }
+        limit: { type: integer }
+        offset: { type: integer }
+
+    AgentDefinitionDigest:
+      type: object
+      required: [digest]
+      properties:
+        digest: { type: string, description: "The SHA-256 of the version's definition, as a binding pins it." }
+
     DelegationGrant:
       type: object
       description: >
@@ -5094,6 +5241,21 @@ components:
           description: The state of that change request.
         drift:
           $ref: "#/components/schemas/DelegationDrift"
+        second_approver_required:
+          type: boolean
+          description: >
+            Client contract 1.149. True when approving this grant needs a person other
+            than its proposer: the platform setting `require_second_approver` was on
+            when the grant was proposed, or is on now for a grant not yet approved.
+            Always false for a governed grant, whose change request has its own
+            maker-checker. The server refuses the proposer's approval whatever a
+            client shows.
+        approve_blocked_reason:
+          type: string
+          description: >
+            Client contract 1.149. Set for the signed-in person when they may not
+            approve this grant, so a client shows Approve disabled with the reason.
+            `second_approver_required`: they proposed it. Absent when they may.
 
     DelegationDrift:
       type: object
@@ -39244,6 +39406,343 @@ paths:
           description: >
             The active policy revision could not be read, or no definition
             digest reader is configured
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+
+  /admin/credential_governance:
+    get:
+      operationId: getCredentialGovernance
+      summary: The runtime mode of credential governance
+      description: >
+        Client contract 1.149. Gated on `models.credential_governance.mode.manage` or
+        `models.credential_governance.mode.approve` in administration mode. Mounted only
+        when the enterprise credential governance flag is on.
+      tags: [admin]
+      responses:
+        '200':
+          description: The mode, the revision, the lock and the waiting change
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CredentialGovernanceState' }
+        '401': { $ref: '#/components/responses/401' }
+        '403':
+          description: The caller lacks the permission, or the rule of the route refuses it. The body carries a registered `code`.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '404':
+          description: Credential governance is off (the route is not mounted), or no such change.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+
+  /admin/credential_governance/preflight:
+    get:
+      operationId: getCredentialGovernancePreflight
+      summary: The checks of a move to a target mode
+      description: Client contract 1.149. Same gate as the state.
+      tags: [admin]
+      parameters:
+        - name: target_mode
+          in: query
+          required: true
+          schema: { type: string, enum: [off, audit, enforce] }
+      responses:
+        '200':
+          description: The checks
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CredentialGovernancePreflight' }
+        '400':
+          description: The target mode is not one of the three.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '401': { $ref: '#/components/responses/401' }
+        '403':
+          description: The caller lacks the permission, or the rule of the route refuses it. The body carries a registered `code`.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '404':
+          description: Credential governance is off (the route is not mounted), or no such change.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+
+  /admin/credential_governance/changes:
+    get:
+      operationId: listCredentialGovernanceChanges
+      summary: The history of the mode, newest first
+      description: Client contract 1.149. Same gate as the state.
+      tags: [admin]
+      parameters:
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 200, default: 50 }
+        - name: offset
+          in: query
+          schema: { type: integer, minimum: 0, default: 0 }
+      responses:
+        '200':
+          description: A page of the history, with its total
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CredentialGovernanceChangeList' }
+        '401': { $ref: '#/components/responses/401' }
+        '403':
+          description: The caller lacks the permission, or the rule of the route refuses it. The body carries a registered `code`.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '404':
+          description: Credential governance is off (the route is not mounted), or no such change.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+
+    post:
+      operationId: proposeCredentialGovernanceChange
+      summary: Propose a change of the mode
+      description: >
+        Client contract 1.149. Gated on `models.credential_governance.mode.manage`. Needs
+        a signed-in console session: a personal access token and an administration MCP
+        session are refused. Off to Audit only is applied at once. Every other move waits
+        up to 24 hours for a second person with `models.credential_governance.mode.approve`.
+        Refused when the deployment locks the mode, when a preflight check blocks a rise,
+        when a rise to `enforce` does not acknowledge the would-deny count, when another
+        change is waiting, and when the target is the current mode.
+      tags: [admin]
+      parameters:
+        - $ref: '#/components/parameters/EliteaReasonCodeRequired'
+        - $ref: '#/components/parameters/EliteaReason'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CredentialGovernanceChangeRequest' }
+      responses:
+        '201':
+          description: The recorded change, and the preflight it was checked with
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CredentialGovernanceProposed' }
+        '400': { $ref: '#/components/responses/ReasonInvalid' }
+        '401': { $ref: '#/components/responses/401' }
+        '403':
+          description: The caller lacks the permission, or the rule of the route refuses it. The body carries a registered `code`.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '404':
+          description: Credential governance is off (the route is not mounted), or no such change.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '409':
+          description: The change is refused by a rule of the mode; the body carries a registered `code`.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+
+  /admin/credential_governance/changes/{id}:confirm:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string }
+    post:
+      operationId: confirmCredentialGovernanceChange
+      summary: Confirm a waiting change of the mode
+      description: >
+        Client contract 1.149. Gated on `models.credential_governance.mode.approve`, from a
+        person other than the proposer. The preflight runs again; a blocking check that
+        changed since the proposal refuses the change. Needs a signed-in console session.
+      tags: [admin]
+      parameters:
+        - $ref: '#/components/parameters/EliteaReasonCodeRequired'
+        - $ref: '#/components/parameters/EliteaReason'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CredentialGovernanceConfirmRequest' }
+      responses:
+        '200':
+          description: The applied change
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CredentialGovernanceChange' }
+        '400': { $ref: '#/components/responses/ReasonInvalid' }
+        '401': { $ref: '#/components/responses/401' }
+        '403':
+          description: The caller lacks the permission, or the rule of the route refuses it. The body carries a registered `code`.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '404':
+          description: Credential governance is off (the route is not mounted), or no such change.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '409':
+          description: The change is refused by a rule of the mode; the body carries a registered `code`.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+
+  /admin/credential_governance/changes/{id}:decline:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string }
+    post:
+      operationId: declineCredentialGovernanceChange
+      summary: Decline a waiting change of the mode
+      description: Client contract 1.149. Gated on `models.credential_governance.mode.approve`, from a person other than the proposer.
+      tags: [admin]
+      parameters:
+        - $ref: '#/components/parameters/EliteaReasonCodeRequired'
+        - $ref: '#/components/parameters/EliteaReason'
+      responses:
+        '200':
+          description: The declined change
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CredentialGovernanceChange' }
+        '400': { $ref: '#/components/responses/ReasonInvalid' }
+        '401': { $ref: '#/components/responses/401' }
+        '403':
+          description: The caller lacks the permission, or the rule of the route refuses it. The body carries a registered `code`.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '404':
+          description: Credential governance is off (the route is not mounted), or no such change.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '409':
+          description: The change is refused by a rule of the mode; the body carries a registered `code`.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+
+  /admin/credential_governance/changes/{id}:cancel:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string }
+    post:
+      operationId: cancelCredentialGovernanceChange
+      summary: Cancel a waiting change of the mode
+      description: Client contract 1.149. Gated on `models.credential_governance.mode.manage`. Only the proposer may cancel.
+      tags: [admin]
+      parameters:
+        - $ref: '#/components/parameters/EliteaReasonCodeRequired'
+        - $ref: '#/components/parameters/EliteaReason'
+      responses:
+        '200':
+          description: The cancelled change
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CredentialGovernanceChange' }
+        '400': { $ref: '#/components/responses/ReasonInvalid' }
+        '401': { $ref: '#/components/responses/401' }
+        '403':
+          description: The caller lacks the permission, or the rule of the route refuses it. The body carries a registered `code`.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '404':
+          description: Credential governance is off (the route is not mounted), or no such change.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '409':
+          description: The change is refused by a rule of the mode; the body carries a registered `code`.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+
+  /admin/credential_governance/would_deny:
+    get:
+      operationId: listCredentialGovernanceWouldDeny
+      summary: What Enforce would have refused, seen in Audit only
+      description: >
+        Client contract 1.149. Same gate as the state. One row per project, agent version,
+        toolkit and set of reasons. The default window is the last 7 days. An empty list is
+        a necessary signal, not a proof: the evaluation covers the checks made at admission
+        and not those made per call.
+      tags: [admin]
+      parameters:
+        - name: reason
+          in: query
+          schema: { type: string }
+        - name: project_id
+          in: query
+          schema: { type: integer, format: int64, minimum: 1 }
+        - name: since
+          in: query
+          schema: { type: string, format: date-time }
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 200, default: 50 }
+        - name: offset
+          in: query
+          schema: { type: integer, minimum: 0, default: 0 }
+      responses:
+        '200':
+          description: A page of rows, with the total and the rows per reason
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CredentialGovernanceWouldDenyList' }
+        '401': { $ref: '#/components/responses/401' }
+        '403':
+          description: The caller lacks the permission, or the rule of the route refuses it. The body carries a registered `code`.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '404':
+          description: Credential governance is off (the route is not mounted), or no such change.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+
+  /admin/agent_identities/definition_digest:
+    get:
+      operationId: getAgentDefinitionDigest
+      summary: The definition digest of an agent version
+      description: >
+        Client contract 1.149. The digest a binding pins, for a version that has no
+        identity yet, so an operator does not type it. Same gate as listing identities.
+      tags: [admin]
+      parameters:
+        - { name: project_id, in: query, required: true, schema: { type: integer, format: int64, minimum: 1 } }
+        - { name: application_id, in: query, required: true, schema: { type: integer, format: int64, minimum: 1 } }
+        - { name: version_id, in: query, required: true, schema: { type: integer, format: int64, minimum: 1 } }
+      responses:
+        '200':
+          description: The digest
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AgentDefinitionDigest' }
+        '400':
+          description: A parameter is missing or not a positive integer.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '401': { $ref: '#/components/responses/401' }
+        '403':
+          description: The caller lacks the permission.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '404':
+          description: No such version in that project, or credential governance is off.
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }

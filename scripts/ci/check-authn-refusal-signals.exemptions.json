@@ -251,6 +251,7 @@
     "services/elitea-main/internal/api/v2/connectorrequests/handler.go": 1,
     "services/elitea-main/internal/api/v2/conversations/handler.go": 2,
     "services/elitea-main/internal/api/v2/credentialconsent/handler.go": 2,
+    "services/elitea-main/internal/api/v2/credentialgovernance/handler.go": 1,
     "services/elitea-main/internal/api/v2/credentialgrants/handler.go": 1,
     "services/elitea-main/internal/api/v2/credentialprobe/handler.go": 1,
     "services/elitea-main/internal/api/v2/credentialreferences/handler.go": 1,

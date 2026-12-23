@@ -1934,7 +1934,15 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// model endpoint sign-in (ADR-0064 A2.8, issue 4274): native_authorizations
 	// and native_sessions gain default_project_id, NULL for every existing row.
 	// No permission.
-	require.EqualValues(t, 405, Head(shared))
+	//
+	// 0406 is claimed by an open pull request (#4448, the administration plan
+	// store); a gap costs nothing.
+	//
+	// 407: shared/0407_credential_would_deny_event_time.sql,
+	// credential_would_deny.last_event_at: when the audit event of a would-deny
+	// group was last written, so a group writes one event per 24 hours
+	// (ADR-0039 Amendment 2, A2.2; issue 4224). No permission.
+	require.EqualValues(t, 407, Head(shared))
 
 	tenant, err := LoadManifest(platformmigrations.Files, ScopeTenant)
 	require.NoError(t, err)
@@ -2341,7 +2349,12 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// and excluded_case_ids: the weight and target of a dimension, and the
 	// cases left out, for runs of one suite only (issues 4140, 4148). No
 	// permission.
-	require.EqualValues(t, 267, Head(tenant))
+	//
+	// 268: tenant/0268_delegation_grants_second_approver.sql,
+	// delegation_grants.second_approver_required and its CHECK that the approver
+	// of such a grant is not its proposer (ADR-0039 Amendment 2, A2.9; issue
+	// 4134). Every existing row reads false. No permission.
+	require.EqualValues(t, 268, Head(tenant))
 
 	// The agentstate scope is this branch's, and it is counted separately: the
 	// native runtime's ADK sessions and graph checkpoints live in their own

@@ -107,6 +107,18 @@ export const DelegationGrant = zod
       .optional()
       .describe("The state of that change request."),
     drift: DelegationDrift.optional(),
+    second_approver_required: zod
+      .boolean()
+      .optional()
+      .describe(
+        "Client contract 1.149. True when approving this grant needs a person other than its proposer: the platform setting `require_second_approver` was on when the grant was proposed, or is on now for a grant not yet approved. Always false for a governed grant, whose change request has its own maker-checker. The server refuses the proposer's approval whatever a client shows.\n",
+      ),
+    approve_blocked_reason: zod
+      .string()
+      .optional()
+      .describe(
+        "Client contract 1.149. Set for the signed-in person when they may not approve this grant, so a client shows Approve disabled with the reason. `second_approver_required`: they proposed it. Absent when they may.\n",
+      ),
   })
   .describe(
     "The grant of one composition edge (ADR-0044 amendment 1). `items` is what the approver approved; `requested_items` is what the callee held when the grant was proposed; `omitted` is the part of the second that is not in the first.\n",

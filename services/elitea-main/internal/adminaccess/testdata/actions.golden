@@ -45,6 +45,10 @@ POST	/api/v2/admin/branding/test_email/administration	-	none	false	allow	allowed
 POST	/api/v2/admin/connector_inventory/requests	-	none	false	allow	allowed	false
 POST	/api/v2/admin/connector_requests/{requestID}/approve	-	none	false	allow	allowed	false
 POST	/api/v2/admin/connector_requests/{requestID}/reject	-	none	false	allow	allowed	false
+POST	/api/v2/admin/credential_governance/changes	-	dangerous	true	deny	never	false
+POST	/api/v2/admin/credential_governance/changes/{id}:cancel	-	dangerous	true	deny	never	false
+POST	/api/v2/admin/credential_governance/changes/{id}:confirm	-	critical	true	deny	never	false
+POST	/api/v2/admin/credential_governance/changes/{id}:decline	-	dangerous	true	deny	never	false
 POST	/api/v2/admin/credential_inventory/revoke	-	dangerous	true	allow	allowed	false
 POST	/api/v2/admin/credential_references	-	none	false	allow	allowed	false
 POST	/api/v2/admin/credential_references/{id}:activate	-	none	false	allow	allowed	false

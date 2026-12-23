@@ -71,6 +71,12 @@ function noticeFor(grant: DelegationGrant, view: GrantView): string | undefined 
   return undefined;
 }
 
+/** Why Approve is off for this caller although the role allows it, from the reason code the server sent. */
+function approveBlockedText(grant: DelegationGrant): string | undefined {
+  if (grant.approve_blocked_reason === undefined || grant.approve_blocked_reason === '') return undefined;
+  return t('agents.delegation.secondApprover', 'This deployment requires a second approver for this delegation. You proposed it, so a different person with the right to approve must approve it.');
+}
+
 async function loadReview(queryClient: ReturnType<typeof useQueryClient>, projectId: string, applicationId: number, grant: DelegationGrant, canAct: boolean): Promise<Review> {
   // A stale grant is re-approved against the version the drift was read from.
   const driftVersion = grant.drift === undefined ? undefined : grant.drift.callee_version_id;
@@ -181,6 +187,7 @@ export function DelegationGrantStatus({ projectId, applicationId, grant, readOnl
           names={review.names}
           confirmLabel={confirmLabel}
           notice={noticeFor(grant, view)}
+          blockedReason={canApprove ? approveBlockedText(grant) : undefined}
           omittedReason={grant.state === 'pending' || (grant.state === 'stale' && canApprove) ? undefined : t('agents.delegation.omittedReason', 'Left out of the approval, so the agent runs without it.')}
           busy={busy}
           error={error}

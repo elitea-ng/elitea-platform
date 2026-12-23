@@ -21,6 +21,12 @@ They are tabs of **Admin › Agents and governance › Agent registry**.
 
 Each list shows the newest 200 records. Enter a project id and select **Show**, or choose a state, to see fewer.
 
+When you create an agent identity, select **Fill from the agent version** to read the definition digest of the version from the platform instead of typing it.
+
+## Overview and the runtime mode
+
+The **Overview** tab shows how new runs are decided: **Off**, **Audit only** or **Enforce**. It shows the policy revision, the change that waits for a second person, the history and the would-deny events. To change the mode you need `models.credential_governance.mode.manage` to propose and `models.credential_governance.mode.approve` to confirm, and a different person confirms every change except **Off** to **Audit only**. The page runs a preflight before a change. Before you switch to **Enforce** it lists what would be refused, and you enter the count to confirm that you read it. See [Change the mode in the console](/deployment/credential-governance#change-the-mode-in-the-console).
+
 ## Agent identities
 
 Each row shows the agent and its version, the kind of identity, the state, and the user ids of the person who proposed it and the person who approved it.

@@ -169,6 +169,7 @@ const EXEMPT = new Map([
   // Issue 4133 (ADR-0039). The three governed agent pages. The test stack runs
   // with credential governance off, so the identities and the mandates show the
   // "not enabled" notice there and the grants ask for a project.
+  ['/admin/app/agent-governance', 'not snapshotted yet — new page (issue 4133). With credential governance off the page shows its notice; add a spec to admin.visual.spec.ts with credential-governance-failure as the landmark and regenerate the baseline through ci-web-e2e workflow_dispatch to remove this entry.'],
   ['/admin/app/agent-identities', 'not snapshotted yet — new page (issue 4133). With credential governance off the page shows its notice; add a spec to admin.visual.spec.ts with agent-identities-off as the landmark and regenerate the baseline through ci-web-e2e workflow_dispatch to remove this entry.'],
   ['/admin/app/credential-grants', 'not snapshotted yet — new page (issue 4133). It asks for a project first; add a spec to admin.visual.spec.ts with credential-grants-choose-project as the landmark and regenerate the baseline through ci-web-e2e workflow_dispatch to remove this entry.'],
   ['/admin/app/agent-mandates', 'not snapshotted yet — new page (issue 4133). With credential governance off the page shows its notice; add a spec to admin.visual.spec.ts with agent-mandates-off as the landmark and regenerate the baseline through ci-web-e2e workflow_dispatch to remove this entry.'],

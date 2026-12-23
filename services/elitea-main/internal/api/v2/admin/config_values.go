@@ -669,6 +669,13 @@ func (h *Handler) storeSectionValues(
 		return err
 	}
 
+	// The delegation section as stored before the save: the second approver
+	// setting is audited when a save changes it.
+	delegationPrior, err := readDelegationPriorTx(ctx, tx, section)
+	if err != nil {
+		return err
+	}
+
 	// The agentic_administration section as stored before the save: its audit
 	// event says what the save widened, and a kill switch turned off runs the
 	// subscribers once the save has committed.
@@ -755,6 +762,11 @@ func (h *Handler) storeSectionValues(
 	}
 	// Every share_links save is one config.changed event.
 	if err := recordShareLinksTx(ctx, tx, section, shareLinksPrior, values, author); err != nil {
+		return err
+	}
+	// A delegation save that changes the second approver setting is one
+	// config.changed event; turning it off raises platform.control_disabled.
+	if err := recordDelegationTx(ctx, tx, section, delegationPrior, values, author); err != nil {
 		return err
 	}
 	// Every agentic_administration save is one config.changed event; a

@@ -148,6 +148,34 @@ const (
 	CodeRegistrationFailed Code = "code.registration_failed"
 	// Main refused a Code visit or intent registration: a claim, permission, source, configuration, input or record check failed closed.
 	CodeRegistrationRefused Code = "code.registration_refused"
+	// Enforce would refuse runs that Audit only recorded, and the count was not acknowledged, so the change was not recorded.
+	CredentialGovernanceAcknowledgementRequired Code = "credential_governance.acknowledgement_required"
+	// The mode change waited longer than 24 hours, so it expired.
+	CredentialGovernanceChangeExpired Code = "credential_governance.change_expired"
+	// No such credential governance mode change exists, so nothing was changed.
+	CredentialGovernanceChangeNotFound Code = "credential_governance.change_not_found"
+	// The mode change is no longer waiting, so it was not changed.
+	CredentialGovernanceChangeNotPending Code = "credential_governance.change_not_pending"
+	// Another credential governance mode change is already waiting for its second person, so this one was not recorded.
+	CredentialGovernanceChangePending Code = "credential_governance.change_pending"
+	// The deployment locks the credential governance mode, so it cannot be changed here.
+	CredentialGovernanceModeLocked Code = "credential_governance.mode_locked"
+	// The credential governance mode is already the one asked for, so nothing was changed.
+	CredentialGovernanceModeUnchanged Code = "credential_governance.mode_unchanged"
+	// The change note is shorter than 10 or longer than 1000 characters, so the change was not recorded.
+	CredentialGovernanceNoteInvalid Code = "credential_governance.note_invalid"
+	// A preflight check blocks this change, so the mode was not changed.
+	CredentialGovernancePreflightBlocked Code = "credential_governance.preflight_blocked"
+	// The preflight result changed after the change was proposed, so it was not applied.
+	CredentialGovernancePreflightChanged Code = "credential_governance.preflight_changed"
+	// Only the person who proposed a mode change can cancel it, so it was refused.
+	CredentialGovernanceProposerOnly Code = "credential_governance.proposer_only"
+	// A mode change needs a second person, and the caller is the one who proposed it, so it was refused.
+	CredentialGovernanceSamePerson Code = "credential_governance.same_person"
+	// The target mode is not one of off, audit_only or enforce, so the request was refused.
+	CredentialGovernanceTargetInvalid Code = "credential_governance.target_invalid"
+	// This delegation grant needs a second approver and the caller proposed it, so it was not approved.
+	DelegationSecondApproverRequired Code = "delegation.second_approver_required"
 	// Main lost its database; requests that need it fail and Workers get retryable answers until it is back.
 	DependencyDatabaseUnavailable Code = "dependency.database_unavailable"
 	// Main lost NATS; admitted runs wait in the outbox and claimed runs continue.

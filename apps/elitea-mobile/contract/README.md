@@ -184,6 +184,7 @@ Reduced motion shows the still only and downloads nothing else.
 | Area | What |
 |---|---|
 | Evaluation suites and expected-path rules of a case (issues 4135, 4140, 4148) | The app does not change and has no evaluation screen. The spec gains `expected_path` on an evaluation case, `dimension_overrides` and `excluded_case_ids` on an evaluation suite, `suite_overrides` on a run snapshot and the `path` binding engine. None of those operations is in the client subset, so the generated file changes only in the contract version it records. |
+| Credential governance mode, second approver of a delegation grant (issues 4133, 4134) | The app does not change and has no administration screen. The spec gains the credential governance mode routes under `/admin/credential_governance`, the agent definition digest read, and `second_approver_required` and `approve_blocked_reason` on a delegation grant. None of those operations is in the client subset, so the generated file changes only in the contract version it records. |
 
 ## Client contract 1.147
 

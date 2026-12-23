@@ -1632,6 +1632,118 @@
       "audience": "operator",
       "retryable": "n/a",
       "owner": "elitea-main"
+    },
+    {
+      "code": "credential_governance.mode_locked",
+      "sentence": "The deployment locks the credential governance mode, so it cannot be changed here.",
+      "action": "Change the mode through the deployment configuration and restart.",
+      "audience": "both",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "credential_governance.mode_unchanged",
+      "sentence": "The credential governance mode is already the one asked for, so nothing was changed.",
+      "action": "Pick a different target mode.",
+      "audience": "user",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "credential_governance.note_invalid",
+      "sentence": "The change note is shorter than 10 or longer than 1000 characters, so the change was not recorded.",
+      "action": "Write a note of 10 to 1000 characters that says why the mode changes.",
+      "audience": "user",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "credential_governance.change_pending",
+      "sentence": "Another credential governance mode change is already waiting for its second person, so this one was not recorded.",
+      "action": "Confirm, decline or cancel the waiting change first.",
+      "audience": "user",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "credential_governance.preflight_blocked",
+      "sentence": "A preflight check blocks this change, so the mode was not changed.",
+      "action": "Fix the failing check shown in the preflight and propose the change again.",
+      "audience": "both",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "credential_governance.preflight_changed",
+      "sentence": "The preflight result changed after the change was proposed, so it was not applied.",
+      "action": "Read the preflight again and propose the change again.",
+      "audience": "user",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "credential_governance.acknowledgement_required",
+      "sentence": "Enforce would refuse runs that Audit only recorded, and the count was not acknowledged, so the change was not recorded.",
+      "action": "Send the would-deny count shown in the preflight with the change.",
+      "audience": "user",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "credential_governance.same_person",
+      "sentence": "A mode change needs a second person, and the caller is the one who proposed it, so it was refused.",
+      "action": "Ask another person with the approve permission to decide it.",
+      "audience": "user",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "credential_governance.change_not_pending",
+      "sentence": "The mode change is no longer waiting, so it was not changed.",
+      "action": "Read the history for how it ended.",
+      "audience": "user",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "credential_governance.change_expired",
+      "sentence": "The mode change waited longer than 24 hours, so it expired.",
+      "action": "Propose the change again.",
+      "audience": "user",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "credential_governance.change_not_found",
+      "sentence": "No such credential governance mode change exists, so nothing was changed.",
+      "action": "Read the history for the change ids.",
+      "audience": "user",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "credential_governance.proposer_only",
+      "sentence": "Only the person who proposed a mode change can cancel it, so it was refused.",
+      "action": "Ask the proposer to cancel it, or decline it as a second person.",
+      "audience": "user",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "credential_governance.target_invalid",
+      "sentence": "The target mode is not one of off, audit_only or enforce, so the request was refused.",
+      "action": "Use one of the three modes.",
+      "audience": "user",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "delegation.second_approver_required",
+      "sentence": "This delegation grant needs a second approver and the caller proposed it, so it was not approved.",
+      "action": "Ask another person who can approve agents in the project to approve it.",
+      "audience": "user",
+      "retryable": "no",
+      "owner": "elitea-main"
     }
   ]
 }

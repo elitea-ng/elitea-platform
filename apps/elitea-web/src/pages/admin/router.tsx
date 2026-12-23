@@ -93,15 +93,13 @@ const AdminGatewayGovernance = lazyRouteComponent(
   'AdminGatewayGovernance',
 );
 const AdminAgentRegistry = lazyRouteComponent(() => import('./AgentRegistry'), 'AdminAgentRegistry');
+const AdminGovernanceOverview = lazyRouteComponent(() => import('./CredentialGovernanceOverview'), 'AdminCredentialGovernanceOverview');
 const AdminAgentIdentities = lazyRouteComponent(() => import('./AgentIdentities'), 'AdminAgentIdentities');
 const AdminCredentialGrants = lazyRouteComponent(() => import('./CredentialGrants'), 'AdminCredentialGrants');
 const AdminAgentMandates = lazyRouteComponent(() => import('./AgentMandates'), 'AdminAgentMandates');
 const AdminConnectorRequests = lazyRouteComponent(() => import('./ConnectorRequests'), 'AdminConnectorRequests');
 const AdminDelegationReview = lazyRouteComponent(() => import('./DelegationReview'), 'AdminDelegationReview');
-const AdminCredentialInventory = lazyRouteComponent(
-  () => import('./CredentialInventory'),
-  'AdminCredentialInventory',
-);
+const AdminCredentialInventory = lazyRouteComponent(() => import('./CredentialInventory'), 'AdminCredentialInventory');
 const AdminPermissionTrimming = lazyRouteComponent(() => import('./PermissionTrimming'), 'AdminPermissionTrimming');
 const AdminBudgets = lazyRouteComponent(() => import('./Budgets'), 'AdminBudgets');
 const AdminBranding = lazyRouteComponent(() => import('./Branding'), 'AdminBranding');
@@ -271,6 +269,7 @@ const permissionTrimmingRoute = pageRoute('/permission-trimming', AdminPermissio
 
 /** Admin › Agent registry (ADR-0040, #1497), and the governed agent records as its tabs (ADR-0039, issue 4133). */
 const agentRegistryRoute = pageRoute('/agent-registry', AdminAgentRegistry);
+const agentGovernanceRoute = pageRoute('/agent-governance', AdminGovernanceOverview);
 const agentIdentitiesRoute = pageRoute('/agent-identities', AdminAgentIdentities);
 const credentialGrantsRoute = pageRoute('/credential-grants', AdminCredentialGrants);
 const agentMandatesRoute = pageRoute('/agent-mandates', AdminAgentMandates);
@@ -357,6 +356,7 @@ const adminRouteTree = rootRoute.addChildren([
   agentPoliciesRoute,
   governanceRoute,
   agentRegistryRoute,
+  agentGovernanceRoute,
   agentIdentitiesRoute,
   credentialGrantsRoute,
   agentMandatesRoute,
