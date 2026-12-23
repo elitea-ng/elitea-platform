@@ -1655,7 +1655,7 @@ func (h *Handler) embedSubAgentsRecursive(ctx context.Context, q pgx.Tx, schema,
 		if err := insertApplicationToolReference(
 			ctx, q, schema, int64(targetVersionID), ref.Name,
 			int64(embeddedAppID), int64(embeddedVerID),
-			ownerProjectID, embeddedAuthorID,
+			int64(ownerProjectID), int64(embeddedAuthorID),
 		); err != nil {
 			return fmt.Errorf("link embedded version %d: %w", embeddedVerID, err)
 		}

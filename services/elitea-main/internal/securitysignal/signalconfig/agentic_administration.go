@@ -38,7 +38,7 @@ func MarkAgenticAdminWidened(event *securityaudit.SecurityEvent) {
 // widens anything is marked agentic_admin_widened. A failed append rolls the
 // save back.
 func RecordAgenticAdministrationConfigChangeTx(ctx context.Context, tx pgx.Tx, prior platformconfig.Values, saved map[string]any, author string) error {
-	changed := make([]string, 0, len(saved)+1)
+	changed := make([]string, 0, len(saved))
 	for key, value := range saved {
 		if old, ok := prior[key]; ok && decodedJSONEqual(old, value) {
 			continue

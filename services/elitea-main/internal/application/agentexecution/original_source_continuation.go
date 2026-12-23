@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"math"
 
 	scope "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/executionchildscope"
 )
@@ -51,7 +52,11 @@ func (service *CurrentApplicationStartService) restoreContinuationSource(ctx con
 	if verified.Instructions != original.Source.Instructions {
 		return nil, unsupportedStart("original source instructions differ from the verified wire")
 	}
-	runtime, err := restoreOriginalApplicationHandles(verified.PreRedemptionVersion, original.ApplicationTools, int32(request.ProjectID), int32(request.ActorID))
+	project, actor := request.ProjectID, request.ActorID
+	if project > math.MaxInt32 || actor > math.MaxInt32 {
+		return nil, unsupportedStart("original source project or actor id is out of range")
+	}
+	runtime, err := restoreOriginalApplicationHandles(verified.PreRedemptionVersion, original.ApplicationTools, int32(project), int32(actor))
 	if err != nil {
 		return nil, err
 	}

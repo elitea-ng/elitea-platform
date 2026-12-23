@@ -68,8 +68,8 @@ type AgentRunRequest struct {
 	// ActorUserID is the run's author: the identity the agent run signs.
 	ActorUserID int
 	// ApplicationID and VersionID pin the agent version the run scores.
-	ApplicationID int
-	VersionID     int
+	ApplicationID int64
+	VersionID     int64
 	// Input is the case input with its variables substituted.
 	Input string
 	// StepLimit and TimeLimit end the run; zero StepLimit is no step limit.
@@ -259,10 +259,10 @@ func (o *Orchestrator) runtimeCase(
 		request.ActorUserID = *run.CreatedBy
 	}
 	if run.ApplicationID != nil {
-		request.ApplicationID = *run.ApplicationID
+		request.ApplicationID = int64(*run.ApplicationID)
 	}
 	if run.ApplicationVersionID != nil {
-		request.VersionID = *run.ApplicationVersionID
+		request.VersionID = int64(*run.ApplicationVersionID)
 	}
 
 	started := time.Now()

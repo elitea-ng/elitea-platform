@@ -645,7 +645,7 @@ func (h *Handler) generateLoop(ctx context.Context, identity llmproxy.Identity, 
 // still apply); the frames already charged are not stored, as before.
 func (h *Handler) loopFrames(ctx context.Context, identity llmproxy.Identity, req GenerateRequest, still []byte, stillMedia agentmedia.Media) ([][]byte, error) {
 	pose := loopStates[req.State]
-	frames := make([][]byte, req.Frames)
+	var frames [agentmedia.MaxLoopFrames][]byte // the request check bounds req.Frames by this
 	group, groupCtx := errgroup.WithContext(ctx)
 	group.SetLimit(maxConcurrentFrameEdits)
 	slot := h.frameSlot(identity.ProjectID)
@@ -680,7 +680,7 @@ func (h *Handler) loopFrames(ctx context.Context, identity llmproxy.Identity, re
 	if err := group.Wait(); err != nil {
 		return nil, err
 	}
-	return frames, nil
+	return frames[:req.Frames], nil
 }
 
 // editForm builds the /images/edits multipart body. The image part names

@@ -144,12 +144,12 @@ func vendorLabel(prefix, name, fallback string) string {
 
 // codePointSpan converts a half-open range of Unicode code points to byte
 // offsets in content. ok is false when the range is outside the content.
-func codePointSpan(content string, start, end int64) (bound, bool) {
+func codePointSpan(content string, start, end int) (bound, bool) {
 	if start < 0 || end < start {
 		return bound{}, false
 	}
 	var b bound
-	idx := int64(0)
+	idx := 0
 	found := false
 	for i := range content {
 		if idx == start {
@@ -173,13 +173,12 @@ func codePointSpan(content string, start, end int64) (bound, bool) {
 
 // byteSpan checks a UTF-8 byte range that a vendor returned. It must be
 // inside content and on character boundaries.
-func byteSpan(content string, start, end int64) (bound, bool) {
-	if start < 0 || end < start || end > int64(len(content)) {
+func byteSpan(content string, start, end int) (bound, bool) {
+	if start < 0 || end < start || end > len(content) {
 		return bound{}, false
 	}
-	s, e := int(start), int(end)
-	if (s < len(content) && !utf8.RuneStart(content[s])) || (e < len(content) && !utf8.RuneStart(content[e])) {
+	if (start < len(content) && !utf8.RuneStart(content[start])) || (end < len(content) && !utf8.RuneStart(content[end])) {
 		return bound{}, false
 	}
-	return bound{start: s, end: e}, true
+	return bound{start: start, end: end}, true
 }

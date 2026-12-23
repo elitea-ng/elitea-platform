@@ -23,10 +23,11 @@ func freezeCurrentModelContextLimits(version map[string]any, model configuration
 		if value == nil {
 			return fallback, nil
 		}
-		if *value <= 0 || uint64(*value) > math.MaxUint32 {
+		tokens := int64(*value)
+		if tokens <= 0 || tokens > math.MaxUint32 {
 			return 0, unsupportedStart("the model catalogue has an invalid context or output limit")
 		}
-		return uint32(*value), nil
+		return uint32(tokens), nil
 	}
 	var err error
 	limits.ContextWindowTokens, err = read(model.ContextWindow, configurationapp.DefaultLLMContextWindow)

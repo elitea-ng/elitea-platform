@@ -3,6 +3,7 @@ package skills
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"math"
 	"regexp"
 	"sort"
@@ -560,10 +561,8 @@ func CommandToSkillDocument(relPath, content string) (ParsedSkillDocument, error
 	if desc == "" {
 		desc = truncateRunes(firstLine, MaxSpecDescriptionLength)
 	}
-	merged := make(map[string]any, len(rawFM)+2)
-	for k, v := range rawFM {
-		merged[k] = v
-	}
+	merged := make(map[string]any, len(rawFM))
+	maps.Copy(merged, rawFM)
 	merged["name"] = name
 	merged["description"] = desc
 	return validateSkillDocument(merged, body)
