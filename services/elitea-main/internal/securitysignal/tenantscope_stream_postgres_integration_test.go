@@ -12,12 +12,14 @@ package securitysignal_test
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"log/slog"
 	"math/rand/v2"
 	"net/http"
 	"strconv"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -131,7 +133,8 @@ func tsLiveFeedProbe(t *testing.T, f *tsFixture, router http.Handler, s *tsSurfa
 // tsStreamSignals ingests one new signal in A, one in B and one in the
 // platform partition, each in its own committed transaction, through an
 // Ingester whose Feed publishes on tsStreamBus; it returns the event ids
-// with their partitions once the frames are published.
+// with their partitions once the frames are published. Each is a ledger row
+// of its own, so each partition has a frame to deliver.
 func tsStreamSignals(t *testing.T, f *tsFixture) map[string]int64 {
 	t.Helper()
 	ctx := context.Background()
@@ -155,6 +158,7 @@ func tsStreamSignals(t *testing.T, f *tsFixture) map[string]int64 {
 		tsBuild(6, 0, f.people[6], r),
 	} {
 		in.in.Time = time.Now().UTC()
+		tsOwnWindow(&in.in)
 		if err := pgx.BeginFunc(ctx, f.pool, func(tx pgx.Tx) error {
 			_, err := ing.Ingest(ctx, tx, in.in)
 			return err
@@ -163,8 +167,6 @@ func tsStreamSignals(t *testing.T, f *tsFixture) map[string]int64 {
 		}
 		out[in.in.EventID] = in.partition
 	}
-	// An input folded into a coalescing window has no row and no frame:
-	// keep the signals the ledger holds.
 	ids := make([]string, 0, len(out))
 	for id := range out {
 		ids = append(ids, id)
@@ -173,9 +175,9 @@ func tsStreamSignals(t *testing.T, f *tsFixture) map[string]int64 {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for id := range out {
+	for id, partition := range out {
 		if !held[id] {
-			delete(out, id)
+			t.Fatalf("seed %d: the stream signal %s of partition %d has no ledger row of its own", f.seed, id, partition)
 		}
 	}
 	feed.Round(ctx)
@@ -183,4 +185,22 @@ func tsStreamSignals(t *testing.T, f *tsFixture) map[string]int64 {
 		t.Fatalf("seed %d: the feed published %d frames for the %d new ledger rows", f.seed, published, len(out))
 	}
 	return out
+}
+
+// tsStreamProbes numbers the stream signals of the test binary.
+var tsStreamProbes atomic.Int64
+
+// tsOwnWindow gives the signal a coalescing key no other signal has, so it is
+// a ledger row of its own. Without it the signal folds into a window the
+// fixture or an earlier principal's probe left open: a folded input has no row
+// and, by design, no frame, and a sound stream then has nothing to send. The
+// key holds the target agent; a sign-in whose target is the person can name no
+// agent, but has no subject either, so its key holds the client address.
+func tsOwnWindow(in *securitysignal.Input) {
+	n := tsStreamProbes.Add(1)
+	if in.AccountIsTarget {
+		in.ClientKey = fmt.Sprintf("10.0.%d.%d", n/256%256, n%256)
+		return
+	}
+	in.Target = &securitysignal.Target{Type: "application", ID: strconv.FormatInt(1_000_000_000+n, 10)}
 }
