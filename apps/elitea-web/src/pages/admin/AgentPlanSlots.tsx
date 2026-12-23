@@ -35,7 +35,7 @@ export function AgentPlanSlots({ plan }: { readonly plan: AgentPlan }) {
               {slot.fingerprint}
             </Typography>
           ) : null}
-          <Link component={RouterLink} to={`/plans/${plan.id}/slots/${String(slot.step)}`}>
+          <Link component={RouterLink} color="inherit" to={`/plans/${plan.id}/slots/${String(slot.step)}`}>
             {slot.filled ? t('pages.admin.agentPlan.slot.change', 'Change') : t('pages.admin.agentPlan.slot.enter', 'Enter the secret')}
           </Link>
         </Box>

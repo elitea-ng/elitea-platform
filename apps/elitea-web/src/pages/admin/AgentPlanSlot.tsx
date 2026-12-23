@@ -196,11 +196,11 @@ function SlotNext({ planId, page }: SlotFormProps) {
         </Alert>
       ) : null}
       {next === undefined || !page.slot.filled ? null : (
-        <Link component={RouterLink} to={`/plans/${planId}/slots/${String(next)}`} data-testid="agent-slot-next">
+        <Link component={RouterLink} color="inherit" to={`/plans/${planId}/slots/${String(next)}`} data-testid="agent-slot-next">
           {t('pages.admin.agentPlanSlot.next', 'Enter the secret of step {{step}}', { step: next + 1 })}
         </Link>
       )}
-      <Link component={RouterLink} to={`/plans/${planId}`} data-testid="agent-slot-plan">
+      <Link component={RouterLink} color="inherit" to={`/plans/${planId}`} data-testid="agent-slot-plan">
         {t('pages.admin.agentPlanSlot.plan', 'Open the plan')}
       </Link>
     </Stack>

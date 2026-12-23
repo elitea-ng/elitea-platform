@@ -58,7 +58,7 @@ export function AuditAgentDetails({ row }: { readonly row: AgentRow }) {
         </Typography>
       ))}
       {row.plan_id === null ? null : (
-        <Link href={agentPlanHref(row.plan_id)} variant="bodySmall" data-testid="audit-agent-plan">
+        <Link href={agentPlanHref(row.plan_id)} color="inherit" variant="bodySmall" data-testid="audit-agent-plan">
           {t('pages.admin.audit.agent.plan', 'Plan: {{plan}}', { plan: row.plan_id })}
         </Link>
       )}

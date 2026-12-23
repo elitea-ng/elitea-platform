@@ -50,6 +50,7 @@ const (
 // internal/api/adminsurface/composed.go, or listed here with a reason a
 // reviewer can check against router.go.
 var surfaceRouterUnsetFields = map[string]string{
+	"PlanSlots": "seals the secrets that wait for a plan; the slot routes are mounted without it and answer 503",
 	"SealedSignIn": "the sealed break-glass sign-in page (ADR-0059 R2.7b): a public page under /auth, outside " +
 		"the authentication middleware, that makes no administration decision",
 	"MCPInternalOBO": reasonMCP,
