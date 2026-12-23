@@ -58,7 +58,7 @@ export const FromFailedRequest: Story = {
   },
 };
 
-/** Tab, Tab, Enter copies the whole reference. The clipboard is a stub: a CI runner may have none. */
+/** Tab from the open summary, then Enter, copies the whole reference. The clipboard is a stub: a CI runner may have none. */
 export const CopiesByKeyboard: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);

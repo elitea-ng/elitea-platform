@@ -9,7 +9,7 @@ const page = window as unknown as Record<string, unknown>;
 
 /** The artwork of a client's own pack, small enough to live in the story. */
 const CLIENT_LOGO = `data:image/svg+xml,${encodeURIComponent(
-  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><circle cx="16" cy="16" r="14" fill="currentColor"/></svg>',
+  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><circle cx="16" cy="16" r="14" fill="orange"/></svg>',
 )}`;
 
 /** A deployment that serves its own pack: another product name, another logo. */
