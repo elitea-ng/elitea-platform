@@ -161,7 +161,12 @@ func runSwitch(args []string, stdout, stderr io.Writer) int {
 				_, _ = fmt.Fprintln(stderr, err)
 				return switchExitFailed
 			}
-			if err := errors.Join(guidswitch.CheckAwaiting(ctx, pool, awaiting), guidswitch.CheckDigests(ctx, pool)); err != nil {
+			readers, err := digestReaders(pool)
+			if err != nil {
+				_, _ = fmt.Fprintln(stderr, err)
+				return switchExitFailed
+			}
+			if err := errors.Join(guidswitch.CheckAwaiting(ctx, pool, awaiting), guidswitch.CheckDigests(ctx, pool, readers)); err != nil {
 				sealing = append(sealing, strings.Split(err.Error(), "\n")...)
 			}
 		}
@@ -208,6 +213,17 @@ func runSwitch(args []string, stdout, stderr io.Writer) int {
 		} else {
 			logger.WarnContext(ctx, "AGENTSTATE_DATABASE_URL is not set: the sessions of the agent worker are not deleted (rehearsal)")
 		}
+		readers, err := digestReaders(pool)
+		if err != nil {
+			_, _ = fmt.Fprintln(stderr, err)
+			return switchExitFailed
+		}
+		secrets, release, err := secretsStep(ctx, list, os.LookupEnv)
+		if err != nil {
+			_, _ = fmt.Fprintln(stderr, err)
+			return switchExitFailed
+		}
+		defer release()
 		options := guidswitch.Options{
 			Confirm:       true,
 			Parallel:      *parallel,
@@ -219,7 +235,6 @@ func runSwitch(args []string, stdout, stderr io.Writer) int {
 			AllowDeferred: *allowLeft,
 			MappingFile:   *mapping,
 			NoMappingFile: *noMapping,
-			Before:        guidswitch.RuntimeSteps(runtime),
 			Preflight: func(ctx context.Context, pool *pgxpool.Pool) error {
 				if err := guidswitch.QueuesDrained(ctx, pool, streams); err != nil {
 					return err
@@ -238,16 +253,19 @@ func runSwitch(args []string, stdout, stderr io.Writer) int {
 					return err
 				}
 				_, fitErr := guidswitch.CheckPublicProject(ctx, pool, publicProject)
-				return errors.Join(guidswitch.CheckAwaiting(ctx, pool, awaiting), guidswitch.CheckDigests(ctx, pool), fitErr)
+				return errors.Join(
+					guidswitch.CheckAwaiting(ctx, pool, awaiting),
+					guidswitch.CheckDigests(ctx, pool, readers),
+					fitErr,
+					// Every live secret opens with the form it has now, or nothing
+					// is changed.
+					secrets.CheckOpen(ctx, pool),
+				)
 			},
 		}
-		secrets, release, err := secretsStep(ctx, list, os.LookupEnv)
-		if err != nil {
-			_, _ = fmt.Fprintln(stderr, err)
-			return switchExitFailed
-		}
-		defer release()
-		options.After = append(options.After, secrets, guidswitch.DigestsGuard{})
+		digestBefore, digestAfter := guidswitch.DigestSteps(readers)
+		options.Before = append(guidswitch.RuntimeSteps(runtime), digestBefore)
+		options.After = append(options.After, secrets, digestAfter, guidswitch.ServiceAccountsStep{})
 		summary, err := guidswitch.RunWithSummary(ctx, pool, list, options)
 		if err != nil {
 			_, _ = fmt.Fprintln(stderr, err)

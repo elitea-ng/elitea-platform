@@ -266,6 +266,7 @@ func TestRunRefusesToLeaveAColumnUnconverted(t *testing.T) {
 	pool, _ := newDatabase(t, true)
 	o := options()
 	o.AllowDeferred = false
+	o.After = nil // no plug-in step names the column
 	err := guidswitch.Run(context.Background(), pool, []byte(list), o)
 	require.ErrorIs(t, err, guidswitch.ErrDeferred)
 	require.Contains(t, err.Error(), "public.evidence.project_id")

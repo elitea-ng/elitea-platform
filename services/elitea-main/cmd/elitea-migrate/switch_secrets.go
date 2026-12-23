@@ -31,10 +31,10 @@ func sealingPlan(list []byte) ([]guidswitch.SealTarget, []guidswitch.AwaitingFor
 // table holds a secret to seal again, so a database with no sealed secret needs
 // no key. No server runs during the switch, so the rule that keeps an older LLM
 // gateway able to open project vaults does not apply here.
-func secretsStep(ctx context.Context, list []byte, lookup func(string) (string, bool)) (guidswitch.Step, func(), error) {
+func secretsStep(ctx context.Context, list []byte, lookup func(string) (string, bool)) (guidswitch.SecretsStep, func(), error) {
 	targets, awaiting, err := sealingPlan(list)
 	if err != nil {
-		return nil, nil, err
+		return guidswitch.SecretsStep{}, nil, err
 	}
 	var (
 		once   sync.Once

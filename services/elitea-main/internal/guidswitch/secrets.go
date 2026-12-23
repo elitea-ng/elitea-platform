@@ -166,20 +166,92 @@ type sealRow struct {
 	columns [][]byte
 }
 
+// sealPageRows is how many rows one read of a table holds. A table of sealed
+// secrets can be very large, so the step reads it by key in pages and keeps
+// only one page in memory. The pages are still one transaction, so a kill
+// leaves the table wholly old or wholly new.
+const sealPageRows = 500
+
 func (s SecretsStep) sealTable(ctx context.Context, tx pgx.Tx, t SealTarget) (map[string]any, error) {
 	detail := map[string]any{"rows": 0, "sealed again": 0, "already done": 0, "not live and left": 0}
 	if exists, err := tableExists(ctx, tx, t.Table.Relation); err != nil || !exists {
 		return detail, err
 	}
-	rows, err := tx.Query(ctx, sealSelect(t))
+	var (
+		sealer *vaultseal.Sealer
+		after  any
+		paged  bool
+		memo   = map[string]int64{}
+		update = sealUpdate(t)
+	)
+	for {
+		batch, err := readSealPage(ctx, tx, t, after, paged, true, true)
+		if err != nil {
+			return nil, err
+		}
+		if len(batch) == 0 {
+			// No secret in the table (or no more): no key is needed for nothing.
+			return detail, nil
+		}
+		if sealer == nil {
+			sealer, err = s.sealerFor(t)
+			if err != nil {
+				return nil, err
+			}
+		}
+		for _, row := range batch {
+			changed, err := s.sealRowAgain(ctx, tx, t, sealer, row, memo, detail)
+			if err != nil {
+				return nil, err
+			}
+			if !changed {
+				continue
+			}
+			args := []any{row.key}
+			for _, c := range row.columns {
+				args = append(args, c)
+			}
+			if _, err := tx.Exec(ctx, update, args...); err != nil {
+				return nil, fmt.Errorf("guidswitch: write %s, row %s: %w", t.Table.Name, row.keyText, err)
+			}
+		}
+		after, paged = batch[len(batch)-1].key, true
+		if len(batch) < sealPageRows {
+			return detail, nil
+		}
+	}
+}
+
+func (s SecretsStep) sealerFor(t SealTarget) (*vaultseal.Sealer, error) {
+	sealer, err := s.Sealers(t.Table.Label)
+	if err != nil {
+		return nil, fmt.Errorf("guidswitch: the sealer of %s: %w", t.Table.Name, err)
+	}
+	if sealer == nil || sealer.Label() != t.Table.Label {
+		return nil, fmt.Errorf("guidswitch: %s needs the sealer of its own label", t.Table.Name)
+	}
+	return sealer, nil
+}
+
+// pageQuerier is what a pool and a transaction both give.
+type pageQuerier interface {
+	Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error)
+}
+
+// readSealPage reads one page of rows that hold an envelope, after the key of
+// the last row of the page before (paged says there was one). lock takes the
+// rows for update; movedAsText reads a moving field as the text of its GUID
+// (after the conversion), and else as it is (a number, before it).
+func readSealPage(ctx context.Context, db pageQuerier, t SealTarget, after any, paged, lock, movedAsText bool) ([]sealRow, error) {
+	rows, err := db.Query(ctx, sealSelect(t, paged, lock, movedAsText), pageArgs(after, paged)...)
 	if err != nil {
 		return nil, fmt.Errorf("guidswitch: read %s: %w", t.Table.Name, err)
 	}
+	defer rows.Close()
 	var batch []sealRow
 	for rows.Next() {
 		values, err := rows.Values()
 		if err != nil {
-			rows.Close()
 			return nil, fmt.Errorf("guidswitch: read %s: %w", t.Table.Name, err)
 		}
 		row := sealRow{key: values[0], keyText: fmt.Sprint(values[1])}
@@ -191,92 +263,76 @@ func (s SecretsStep) sealTable(ctx context.Context, tx pgx.Tx, t SealTarget) (ma
 		}
 		batch = append(batch, row)
 	}
-	rows.Close()
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("guidswitch: read %s: %w", t.Table.Name, err)
 	}
-	if len(batch) == 0 {
-		// No secret in the table: no key is needed.
-		return detail, nil
+	return batch, nil
+}
+
+func pageArgs(after any, paged bool) []any {
+	if !paged {
+		return nil
 	}
-	sealer, err := s.Sealers(t.Table.Label)
+	return []any{after}
+}
+
+// sealRowAgain seals the envelopes of one row again and reports whether the row
+// changed (its columns then hold the new envelopes).
+func (s SecretsStep) sealRowAgain(ctx context.Context, tx pgx.Tx, t SealTarget, sealer *vaultseal.Sealer, row sealRow, memo map[string]int64, detail map[string]any) (bool, error) {
+	detail["rows"] = detail["rows"].(int) + 1
+	left := func() { detail["not live and left"] = detail["not live and left"].(int) + 1 }
+	oldFields, err := s.oldFields(ctx, tx, t, row, memo)
 	if err != nil {
-		return nil, fmt.Errorf("guidswitch: the sealer of %s: %w", t.Table.Name, err)
+		if !row.live {
+			left()
+			return false, nil
+		}
+		return false, err
 	}
-	if sealer == nil || sealer.Label() != t.Table.Label {
-		return nil, fmt.Errorf("guidswitch: %s needs the sealer of its own label", t.Table.Name)
-	}
-	memo := map[string]int64{}
-	var changed []sealRow
-	for _, row := range batch {
-		detail["rows"] = detail["rows"].(int) + 1
-		oldFields, err := s.oldFields(ctx, tx, t, row, memo)
+	moved := false
+	for i, column := range t.Table.Columns {
+		envelope := row.columns[i]
+		if envelope == nil {
+			continue
+		}
+		// A row that is not live (revoked, expired) is the store's to prune.
+		// It is sealed again when it opens, and left as it is when it does
+		// not, so that it can never stop the switch.
+		newAAD, err := t.New(column, row.next)
 		if err != nil {
 			if !row.live {
-				detail["not live and left"] = detail["not live and left"].(int) + 1
+				left()
 				continue
 			}
-			return nil, err
+			return false, fmt.Errorf("guidswitch: %s, row %s: the form after the switch cannot be built: %w", t.Table.Name, row.keyText, err)
 		}
-		moved := false
-		for i, column := range t.Table.Columns {
-			envelope := row.columns[i]
-			if envelope == nil {
-				continue
-			}
-			// A row that is not live (revoked, expired) is the store's to prune.
-			// It is sealed again when it opens, and left as it is when it does
-			// not, so that it can never stop the switch.
-			left := func() { detail["not live and left"] = detail["not live and left"].(int) + 1 }
-			newAAD, err := t.New(column, row.next)
-			if err != nil {
-				if !row.live {
-					left()
-					continue
-				}
-				return nil, fmt.Errorf("guidswitch: %s, row %s: the form after the switch cannot be built: %w", t.Table.Name, row.keyText, err)
-			}
-			if plain, err := sealer.Open(envelope, newAAD); err == nil {
-				clear(plain)
-				detail["already done"] = detail["already done"].(int) + 1
-				continue
-			}
-			oldAAD, err := t.Table.AAD(column, oldFields)
-			if err != nil {
-				if !row.live {
-					left()
-					continue
-				}
-				return nil, fmt.Errorf("guidswitch: %s, row %s: the old form cannot be built: %w", t.Table.Name, row.keyText, err)
-			}
-			plain, err := sealer.Open(envelope, oldAAD)
-			if err != nil {
-				if !row.live {
-					left()
-					continue
-				}
-				return nil, fmt.Errorf("%w: %s, column %s, row %s", ErrSecretDoesNotOpen, t.Table.Name, column, row.keyText)
-			}
-			row.columns[i] = sealer.Seal(plain, newAAD)
+		if plain, err := sealer.Open(envelope, newAAD); err == nil {
 			clear(plain)
-			moved = true
-			detail["sealed again"] = detail["sealed again"].(int) + 1
+			detail["already done"] = detail["already done"].(int) + 1
+			continue
 		}
-		if moved {
-			changed = append(changed, row)
+		oldAAD, err := t.Table.AAD(column, oldFields)
+		if err != nil {
+			if !row.live {
+				left()
+				continue
+			}
+			return false, fmt.Errorf("guidswitch: %s, row %s: the old form cannot be built: %w", t.Table.Name, row.keyText, err)
 		}
+		plain, err := sealer.Open(envelope, oldAAD)
+		if err != nil {
+			if !row.live {
+				left()
+				continue
+			}
+			return false, fmt.Errorf("%w: %s, column %s, row %s", ErrSecretDoesNotOpen, t.Table.Name, column, row.keyText)
+		}
+		row.columns[i] = sealer.Seal(plain, newAAD)
+		clear(plain)
+		moved = true
+		detail["sealed again"] = detail["sealed again"].(int) + 1
 	}
-	update := sealUpdate(t)
-	for _, row := range changed {
-		args := []any{row.key}
-		for _, c := range row.columns {
-			args = append(args, c)
-		}
-		if _, err := tx.Exec(ctx, update, args...); err != nil {
-			return nil, fmt.Errorf("guidswitch: write %s, row %s: %w", t.Table.Name, row.keyText, err)
-		}
-	}
-	return detail, nil
+	return moved, nil
 }
 
 // nilGUIDText is the nil GUID as the text of a read column.
@@ -316,16 +372,17 @@ func (s SecretsStep) oldFields(ctx context.Context, tx pgx.Tx, t SealTarget, row
 }
 
 // sealSelect reads the key (as it is and as text), whether the row is live, the
-// fields (a moving one as text) and the envelope columns, locking the rows.
-// Every row that holds an envelope is read, live or not.
-func sealSelect(t SealTarget) string {
+// fields and the envelope columns of one page, in the order of the key. Every
+// row that holds an envelope is read, live or not. A moving field is read as
+// text when movedAsText (after the conversion it is a GUID).
+func sealSelect(t SealTarget, paged, lock, movedAsText bool) string {
 	live := "true"
 	if t.Table.Live != "" {
 		live = t.Table.Live
 	}
 	selected := []string{t.Table.Key, t.Table.Key + "::text", "COALESCE((" + live + "), false)"}
 	for i, field := range t.Table.Fields {
-		if _, moving := t.Moving[i]; moving {
+		if _, moving := t.Moving[i]; moving && movedAsText {
 			field = "(" + field + ")::text"
 		}
 		selected = append(selected, field)
@@ -335,8 +392,16 @@ func sealSelect(t SealTarget) string {
 	for _, column := range t.Table.Columns {
 		present = append(present, column+" IS NOT NULL")
 	}
-	return fmt.Sprintf(`SELECT %s FROM %s WHERE (%s) ORDER BY %s::text FOR UPDATE`,
-		strings.Join(selected, ", "), t.Table.Relation, strings.Join(present, " OR "), t.Table.Key)
+	where := "(" + strings.Join(present, " OR ") + ")"
+	if paged {
+		where += " AND " + t.Table.Key + " > $1"
+	}
+	query := fmt.Sprintf(`SELECT %s FROM %s WHERE %s ORDER BY %s LIMIT %d`,
+		strings.Join(selected, ", "), t.Table.Relation, where, t.Table.Relation+"."+t.Table.Key, sealPageRows)
+	if lock {
+		query += " FOR UPDATE"
+	}
+	return query
 }
 
 func sealUpdate(t SealTarget) string {

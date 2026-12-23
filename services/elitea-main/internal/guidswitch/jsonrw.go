@@ -31,7 +31,7 @@ type rewriter struct {
 	resolve  resolver
 	where    string // for messages
 	// Counts, for the detail of the unit.
-	Converted, Emptied, Removed int
+	Converted, Emptied, Removed, Kept int
 	// DeleteRow is set when a value without an object asks for the whole row to
 	// go (remove-row).
 	DeleteRow bool
@@ -186,7 +186,7 @@ func (w *rewriter) leaf(value any) (any, error) {
 		if err != nil {
 			return nil, fmt.Errorf("%s: %w: %s", w.where, ErrShape, typed)
 		}
-		return w.convert(number, typed.String())
+		return w.convert(number, typed.String(), typed)
 	case string:
 		if guidText.MatchString(typed) {
 			return typed, nil
@@ -198,12 +198,12 @@ func (w *rewriter) leaf(value any) (any, error) {
 		if _, err := fmt.Sscan(typed, &number); err != nil {
 			return nil, fmt.Errorf("%s: %w", w.where, ErrShape)
 		}
-		return w.convert(number, typed)
+		return w.convert(number, typed, typed)
 	}
 	return nil, fmt.Errorf("%s: %w", w.where, ErrShape)
 }
 
-func (w *rewriter) convert(number int64, shown string) (any, error) {
+func (w *rewriter) convert(number int64, shown string, original any) (any, error) {
 	guid, ok, err := w.resolve(number)
 	if err != nil {
 		return nil, err
@@ -223,6 +223,12 @@ func (w *rewriter) convert(number int64, shown string) (any, error) {
 		w.DeleteRow = true
 		w.Removed++
 		return nil, nil
+	case OnKeepNumber:
+		// The value stays as it was written (a number stays a number, a digit
+		// string stays a string); it names no object, and no reader
+		// resolves it (frozen definitions of releases).
+		w.Kept++
+		return original, nil
 	}
 	return nil, fmt.Errorf("%w: %s holds the number %s and no object has it", ErrNumberLeft, w.where, shown)
 }

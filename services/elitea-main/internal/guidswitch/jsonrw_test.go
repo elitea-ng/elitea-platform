@@ -79,3 +79,14 @@ func TestParsePath(t *testing.T) {
 		}
 	}
 }
+
+func TestKeepNumberKeepsTheTypeOfTheValue(t *testing.T) {
+	out, err := rewriteWith(t, "$..toolkit_id", OnKeepNumber, `{"a":{"toolkit_id":"123"},"b":{"toolkit_id":456},"c":{"toolkit_id":1}}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := `{"a":{"toolkit_id":"123"},"b":{"toolkit_id":456},"c":{"toolkit_id":"` + guidOne + `"}}`
+	if out != want {
+		t.Fatalf("got %s, want %s", out, want)
+	}
+}
