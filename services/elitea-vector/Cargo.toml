@@ -13,6 +13,8 @@ async-trait = "=0.1.92"
 # Process tracing (JSON log lines on stderr, ADR-0058 E8.11b) and OTLP span
 # export, shared with the engines.
 elitea-engine-sidecar = { path = "../../libs/rust/engine-sidecar", default-features = false, features = ["telemetry", "telemetry-grpc"] }
+# The ids of the objects that become GUIDs (ADR-0068): one type per object.
+elitea-object-ids = { path = "../../libs/rust/object-ids" }
 # The Prometheus registry and encoder of GET /metrics, and the gRPC server
 # series layer (ADR-0058 E8.10): no HTTP stack.
 elitea-metrics = { path = "../../libs/rust/metrics", features = ["grpc"] }

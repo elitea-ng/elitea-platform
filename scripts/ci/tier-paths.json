@@ -428,6 +428,7 @@
         "libs/rust/engine-sidecar/**",
         "libs/rust/trace-grpc/**",
         "libs/rust/engine-core/**",
+        "libs/rust/object-ids/**",
         "libs/rust/Cargo.toml",
         "services/elitea-doc-extractor/**",
         "libs/proto/elitea/extract/**",
