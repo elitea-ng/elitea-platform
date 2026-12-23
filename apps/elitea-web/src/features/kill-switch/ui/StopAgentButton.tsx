@@ -103,7 +103,6 @@ export function StopAgentButton({ projectId, applicationId, onError }: StopAgent
         size="small"
         color="error"
         variant="outlined"
-        sx={stopButtonSx}
         data-testid="stop-agent-button"
         disabled={suspensions.isLoading}
         onClick={() => setOpen(true)}
@@ -151,19 +150,13 @@ export function StopAgentButton({ projectId, applicationId, onError }: StopAgent
 }
 
 /*
- * #2026: both read as barely-there in the light theme (the chip's text was a
- * pale tint on white, the button dark on dark). The colours are set from the
- * error token on a transparent ground so they hold on either theme.
+ * #2026: the chip read as barely-there in the light theme (its text was a pale
+ * tint on white). `role.danger` is the red of a text and holds on either theme.
+ * The Stop button takes the same red from the theme (`MuiButton.builtIn.ts`).
  */
 const stoppedChipSx: SxProps<Theme> = (theme: Theme) => ({
-  color: theme.vars.palette.error.main,
-  borderColor: theme.vars.palette.error.main,
+  color: theme.vars.palette.role.danger,
+  borderColor: theme.vars.palette.role.danger,
   backgroundColor: 'transparent',
   fontWeight: 600,
-});
-
-const stopButtonSx: SxProps<Theme> = (theme: Theme) => ({
-  color: theme.vars.palette.error.main,
-  borderColor: theme.vars.palette.error.main,
-  backgroundColor: 'transparent',
 });

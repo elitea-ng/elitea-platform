@@ -44,26 +44,21 @@ publish = false
 [patch.crates-io]
 adk-agent = { path = "vendor/adk-agent" }
 adk-runner = { path = "vendor/adk-runner" }
-# Zavora-slide fixes (vendor/README.md): tables added to an opened slide
-# survive a save, and renders and PDFs use the bundled fonts only (ADR-0032
-# Risks).
-# Exact version kept (=0.1.1): the office-core isolation test asserts it.
+# Zavora-slide 0.2.0 fixes (vendor/README.md): a table cell keeps one paragraph
+# per line, table sizes use saturating arithmetic, and renders and
+# PDFs use the bundled fonts only (ADR-0032 Risks).
+# Exact version kept (=0.2.0): the office-core isolation test asserts it.
 zavora-slide = { path = "vendor/zavora-slide" }
 zavora-slide-render = { path = "vendor/zavora-slide-render" }
 zavora-slide-pdf = { path = "vendor/zavora-slide-pdf" }
-# Zip 9 security fixes (vendor/README.md). The published crates require zip 2
-# or zip 8. Those ranges resolve zip 2.4.2 and zip 8.6.0, which carry
-# CVE-2026-115905, CVE-2026-115907, CVE-2026-115908 and CVE-2026-115909. Each
-# copy moves to zip 9.10.1, the version every direct declaration here pins.
-# Keep the versions. The office-core isolation test asserts the zavora-*
-# versions only. `calamine` is 0.36.2, which stays inside the `^0.36.1` range
-# that xberg requires; scripts/ci/check-zip-pin.sh is what fails when a lock
-# resolves another calamine than this copy.
+# Zip 9 security fix (vendor/README.md). The published calamine 0.36 requires
+# zip 8, which resolves zip 8.6.0 and carries CVE-2026-115905, CVE-2026-115907,
+# CVE-2026-115908 and CVE-2026-115909. The copy moves to zip 9.10.1, the
+# version every direct declaration here pins. `calamine` is 0.36.2, which
+# stays inside the `^0.36.1` range that xberg requires;
+# scripts/ci/check-zip-pin.sh is what fails when a lock resolves another
+# calamine than this copy.
 calamine = { path = "vendor/calamine" }
-zavora-xlsx = { path = "vendor/zavora-xlsx" }
-zavora-docx-opc = { path = "vendor/zavora-docx-opc" }
-zavora-slide-opc = { path = "vendor/zavora-slide-opc" }
-zavora-slide-xlsx = { path = "vendor/zavora-slide-xlsx" }
 # SQLx 0.9.0 guarded dial + TLS hostname separation and environment-free
 # PostgreSQL options (vendor/README.md): pins the TCP dial target to the
 # egress-checked IP while verifying TLS against the original hostname, and

@@ -43,19 +43,27 @@ pub struct ShapedLine {
 
 /// Text shaper using rustybuzz for glyph measurement.
 pub struct TextShaper {
-    db: Database,
+    db: std::sync::Arc<Database>,
 }
 
 impl TextShaper {
     /// Create a new text shaper with bundled fonts loaded.
+    ///
+    /// The font database is built once per process and shared: scanning the
+    /// system's fonts costs far more than shaping a slide, and every slide drawn
+    /// would otherwise pay for it again.
     pub fn new() -> Self {
-        let mut db = Database::new();
-        // Load bundled fonts.
-        db.load_font_data(include_bytes!("../fonts/LiberationSans-Regular.ttf").to_vec());
-        db.load_font_data(include_bytes!("../fonts/LiberationSans-Bold.ttf").to_vec());
-        // Elitea patch (libs/rust/vendor/README.md): no system fonts, so
-        // measurement is the same on every host.
-        Self { db }
+        static FONTS: std::sync::OnceLock<std::sync::Arc<Database>> = std::sync::OnceLock::new();
+        let db = FONTS.get_or_init(|| {
+            let mut db = Database::new();
+            // Load bundled fonts.
+            db.load_font_data(include_bytes!("../fonts/LiberationSans-Regular.ttf").to_vec());
+            db.load_font_data(include_bytes!("../fonts/LiberationSans-Bold.ttf").to_vec());
+            // Elitea patch (libs/rust/vendor/README.md): no system fonts, so
+            // measurement is the same on every host.
+            std::sync::Arc::new(db)
+        });
+        Self { db: db.clone() }
     }
 
     /// Find the best font face ID for the given family/bold/italic combination.

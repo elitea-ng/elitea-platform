@@ -7,10 +7,11 @@
 # GHSA-x8fh-wpvh-5g8w (9.9.0). The pin is read from the manifests, not from here.
 # zip 2.x and zip 8.6.0 carry CVE-2026-115905 (CRITICAL, fixed in 9.0.5) and
 # CVE-2026-115907, CVE-2026-115908 and CVE-2026-115909 (HIGH, fixed in 9.0.0).
-# The published `calamine`, `zavora-xlsx`, `zavora-docx-opc`,
-# `zavora-slide-opc` and `zavora-slide-xlsx` crates all request zip 2 or zip 8,
-# so each one is vendored under libs/rust/vendor/ on zip 9 and applied with a
-# `[patch.crates-io]` path entry in every host manifest.
+# The published `calamine` 0.36 requests zip 8, so it is vendored under
+# libs/rust/vendor/ on zip 9 and applied with a `[patch.crates-io]` path entry
+# in every host manifest that links it. (`zavora-xlsx`, `zavora-docx-opc`,
+# `zavora-slide-opc` and `zavora-slide-xlsx` were vendored the same way until
+# their 0.2.0 releases took zip 9 and came back from the registry.)
 #
 # WHY A GATE AT ALL. The whole fix rests on those patch entries APPLYING.
 # Cargo drops a patch that no dependant accepts and only prints
@@ -56,12 +57,12 @@
 #       disagreed" is the shape this repository keeps mistaking for a pass
 #       (issue #423; check-rust-toolchain.sh point (d)).
 #
-# THE REAL COUNTS TODAY (2026-10-31). 12 tracked Cargo.lock files; 6 of them
-# hold `zip`, all at 9.1.3 then, at 9.10.1 since 2026-12-23 (libs/rust, services/elitea-worker-rust,
+# THE REAL COUNTS TODAY (2026-12-23). 12 tracked Cargo.lock files; 6 of them
+# hold `zip`, all at 9.10.1 (libs/rust, services/elitea-worker-rust,
 # services/elitea-doc-extractor, services/elitea-inventory-engine,
 # apps/elitea-desktop/doc-extract-sidecar, apps/elitea-desktop/src-tauri); the
-# other 6 hold no `zip`. 12 patched package entries in all. 8 manifests state
-# the pin. `find . -name Cargo.lock -not -path '*/target/*'` reports 11: it
+# other 6 hold no `zip`. 4 patched package entries in all (`calamine`). 5
+# manifests state the pin. `find . -name Cargo.lock -not -path '*/target/*'` reports 11: it
 # does not match the tracked
 # services/elitea-code-runner/adapters/rust/platform-v1.Cargo.lock, which this
 # gate does read.
@@ -71,10 +72,10 @@
 # `services/elitea-doc-extractor` declares `zip` exactly there, for the tests'
 # own fixtures. A dev-dependency of a PATH dependency is never resolved
 # (libs/rust/vendor/README.md), so a vendored crate's dev-dependencies reach no
-# lock and no image, and the gate skips them. That is why
-# `libs/rust/vendor/zavora-slide/Cargo.toml`, which requests `zip` 8.1 as a
-# dev-dependency of upstream's own test suite, is not in scope: it resolves
-# nowhere, and no lock in this repository holds zip 8.
+# lock and no image, and the gate skips them. That is why the vendored
+# `zavora-slide` 0.1.1, which requested `zip` 8.1 as a dev-dependency of
+# upstream's own test suite, was never in scope: it resolved nowhere, and no
+# lock in this repository holds zip 8. (0.2.0 states no `zip` at all.)
 #
 # WORKSPACE INHERITANCE. No manifest in this repository has a
 # `[workspace.dependencies]` table, so no crate writes
@@ -104,29 +105,27 @@ set -euo pipefail
 cd "${ZIP_PIN_ROOT:-"$(dirname "$0")/../.."}"
 
 # (a) Every manifest that declares `zip`. The host manifests state the pin for
-# their own workspace; the five vendored crates state it for every workspace
+# their own workspace; the vendored crates state it for every workspace
 # that takes zip only through them.
 ZIP_PIN_MANIFESTS="
 libs/rust/agent-runtime/Cargo.toml
 libs/rust/office-core/Cargo.toml
 libs/rust/vendor/calamine/Cargo.toml
-libs/rust/vendor/zavora-docx-opc/Cargo.toml
-libs/rust/vendor/zavora-slide-opc/Cargo.toml
-libs/rust/vendor/zavora-slide-xlsx/Cargo.toml
-libs/rust/vendor/zavora-xlsx/Cargo.toml
 services/elitea-doc-extractor/Cargo.toml
 services/elitea-worker-rust/Cargo.toml
 "
 
 # (c) The vendored crates whose patch entry carries the zip-9 fix. Each one
-# must resolve to its path copy in every lock that holds it.
-PATCHED_CRATES="calamine zavora-docx-opc zavora-slide-opc zavora-slide-xlsx zavora-xlsx"
+# must resolve to its path copy in every lock that holds it. (The patched
+# `zavora-slide`, `-render` and `-pdf` carry no zip fix; office-core's
+# tests/vendor_patches.rs holds their patch entries.)
+PATCHED_CRATES="calamine"
 
 # (d) Floors. Real counts are in the header; a floor below the real count
 # still turns a pattern that stopped matching into a red run.
 MIN_LOCKFILES=12
 MIN_ZIP_LOCKS=5
-MIN_PATCHED_ENTRIES=10
+MIN_PATCHED_ENTRIES=4
 
 fail=0
 note() { printf 'ERROR: %s\n' "$1" >&2; fail=1; }

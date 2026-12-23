@@ -26,9 +26,11 @@ the matching vendored crate when upstream publishes the fix.
 | --- | --- | --- |
 | `xberg/` | `xberg-io/xberg` | Admit `calamine` 0.37, which uses `zip` 9 |
 | `calamine/` | `tafia/calamine` | Correct 36 doc tests that fail from the published archive |
-| `zavora-xlsx/` | `zavora-ai/zavora-xlsx` | Move `zavora-xlsx` from `zip` 2 to `zip` 9. Create `output/` in four test suites |
-| `zavora-docx/` | `zavora-ai/zavora-docx` | Move `zavora-docx-opc` from `zip` 8 to `zip` 9 |
-| `zavora-slide/` | `zavora-ai/zavora-slide` | Move `zavora-slide-opc` and `zavora-slide-xlsx` from `zip` 8 to `zip` 9 |
+
+The three zavora submissions that stood in this table (`zavora-xlsx`,
+`zavora-docx`, `zavora-slide`) were merged and released as 0.2.0 on 2026-12-07,
+so their directories are gone (see Status). What is still ours to send for the
+zavora slide crates is in `docs/upstream-patches/zavora-slide/`.
 
 `calamine` needs no `zip` submission. Upstream corrected that in 0.37.0. Its
 submission here reports a separate defect, which every release holds.
@@ -48,9 +50,9 @@ submission here reports a separate defect, which every release holds.
 | `xberg-io/xberg` | No | — |
 | `tafia/calamine` (doc-test issue) | No | — |
 | `tafia/calamine` (skip an entry whose name does not decode) | Yes, PR | https://github.com/tafia/calamine/pull/772 |
-| `zavora-ai/zavora-xlsx` (zip 9, name handling, test directories) | Yes, PR | https://github.com/zavora-ai/zavora-xlsx/pull/2 |
-| `zavora-ai/zavora-docx` | Yes, PR | https://github.com/zavora-ai/zavora-docx/pull/3 |
-| `zavora-ai/zavora-slide` | Yes, PR | https://github.com/zavora-ai/zavora-slide/pull/3 |
+| `zavora-ai/zavora-xlsx` (zip 9, name handling, test directories) | Yes, PR, merged 2026-12-07 and released in 0.2.0; the copy here is deleted | https://github.com/zavora-ai/zavora-xlsx/pull/2 |
+| `zavora-ai/zavora-docx` | Yes, PR, merged 2026-12-06 and released in 0.2.0; the copy here is deleted | https://github.com/zavora-ai/zavora-docx/pull/3 |
+| `zavora-ai/zavora-slide` | Yes, PR, merged 2026-11-03 and released in 0.2.0; the copies here are deleted | https://github.com/zavora-ai/zavora-slide/pull/3 |
 
 The calamine PR is not a `zip` version change: master is already on `zip` 9.
 It restores the zip 8 behaviour, in which one entry whose name does not decode
@@ -66,7 +68,7 @@ owns that step.
 
 ## Note on the two defect reports
 
-Two submissions report a defect that is not a `zip` version. Both came out of
+Two submissions reported a defect that is not a `zip` version. Both came out of
 the verification of this upgrade.
 
 `tafia/calamine` excludes `tests/**/*` from the published archive, and 36 doc
@@ -76,6 +78,7 @@ the fixtures, which are binary files that `no-binaries.yml` refuses, or 36 edits
 to vendored source. Each edit makes the `diff -r` review of the vendored copy
 harder. The vendored copy keeps the upstream text.
 
-`zavora-ai/zavora-xlsx` has four test suites that write to a relative `output/`
-directory, and no test creates it. This repository corrects that in the vendored
-copy, because the correction is small and the vendor README records it.
+`zavora-ai/zavora-xlsx` had four test suites that wrote to a relative `output/`
+directory, and no test created it. The vendored copy corrected that. Upstream
+took the same correction (pull request 2) and 0.2.0 carries it, so the copy and
+its submission note are gone.
