@@ -7,6 +7,8 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/faults"
 )
 
 // Redirect URI rules (RFC 8252 §7), applied by both registration layers, the
@@ -18,7 +20,14 @@ import (
 //     dot (`elitea:`) is refused, as the ADR requires.
 //  2. Loopback: `http://127.0.0.1/path` or `http://[::1]/path`, registered
 //     WITHOUT a port; the port is free at authorize time (RFC 8252 §7.3).
-//     `localhost`, https and any other host are refused (§8.3).
+//     https and any other host are refused (§8.3). So is `localhost`, with
+//     one exception (ADR-0064 Amendment 2, A2.6): an `mcp` client whose entry
+//     in the client registry file sets `allow_localhost_redirect` may register
+//     `http://localhost/path` under the same rules (no port, any port at
+//     authorize, exact path). `localhost` never matches 127.0.0.1 or the
+//     reverse, and no other spelling of loopback is admitted. A client
+//     registered through the admin API or by dynamic registration cannot set
+//     the flag.
 //  3. HTTPS: `https://host[:port]/path`, matched byte for byte, for a hosted
 //     agent client. Only a client of the kind `mcp` has one (ADR-0064 decision
 //     4), and an `mcp` client has no private-use scheme: ValidateRedirectURIFor
@@ -50,6 +59,9 @@ type RedirectKind int
 const (
 	RedirectPrivateUse RedirectKind = iota + 1
 	RedirectLoopback
+	// RedirectLocalhost is `http://localhost/path`: admitted only for an
+	// `mcp` client whose registry entry allows it.
+	RedirectLocalhost
 	// RedirectHTTPS is the callback of a hosted client, `mcp` only.
 	RedirectHTTPS
 )
@@ -62,10 +74,28 @@ func redirectError(reason string) error {
 	return &redirectURIError{reason: reason}
 }
 
-type redirectURIError struct{ reason string }
+// hostRefused is the refusal of a host that this client may not use.
+func hostRefused(reason string) error {
+	return &redirectURIError{reason: reason, code: faults.NativeAuthRedirectHostRefused}
+}
+
+type redirectURIError struct {
+	reason string
+	code   faults.Code
+}
 
 func (e *redirectURIError) Error() string { return ErrRedirectURI.Error() + ": " + e.reason }
 func (e *redirectURIError) Unwrap() error { return ErrRedirectURI }
+
+// RedirectRefusalCode is the registered fault code of a refusal that has one,
+// "" otherwise.
+func RedirectRefusalCode(err error) faults.Code {
+	var typed *redirectURIError
+	if errors.As(err, &typed) {
+		return typed.code
+	}
+	return ""
+}
 
 // RedirectReason extracts the human reason from a ValidateRedirectURI error.
 func RedirectReason(err error) string {
@@ -88,11 +118,21 @@ func ValidateRedirectURI(raw string) (RedirectKind, error) {
 // client of the kind and reports the URI's kind. An unknown client kind admits
 // no URI.
 func ValidateRedirectURIFor(clientKind, raw string) (RedirectKind, error) {
+	return ValidateRedirectURIWith(clientKind, raw, false)
+}
+
+// ValidateRedirectURIWith is ValidateRedirectURIFor for a client whose registry
+// entry may allow `localhost` (Client.AllowLocalhostRedirect). The allowance
+// admits `localhost` for the kind `mcp` only.
+func ValidateRedirectURIWith(clientKind, raw string, allowLocalhost bool) (RedirectKind, error) {
 	kind, err := classifyRedirectURI(raw)
 	if err != nil {
 		return 0, err
 	}
 	switch {
+	case kind == RedirectLocalhost && clientKind == KindMCP && allowLocalhost:
+	case kind == RedirectLocalhost:
+		return 0, hostRefused("localhost is not allowed for this client: use http://127.0.0.1/path or http://[::1]/path")
 	case kind == RedirectLoopback && (clientKind == KindApp || clientKind == KindMCP):
 	case kind == RedirectPrivateUse && clientKind == KindApp:
 	case kind == RedirectHTTPS && clientKind == KindMCP:
@@ -158,14 +198,19 @@ func validateLoopback(raw string) (RedirectKind, error) {
 	if parsed.Port() != "" || strings.HasSuffix(parsed.Host, ":") {
 		return 0, redirectError("register a loopback redirect URI without a port; any port is accepted at sign-in")
 	}
-	if parsed.Host != "127.0.0.1" && parsed.Host != "[::1]" {
-		return 0, redirectError("only the loopback addresses 127.0.0.1 and [::1] are allowed for http; " +
-			"localhost and other hosts are refused")
+	kind := RedirectLoopback
+	switch parsed.Host {
+	case "127.0.0.1", "[::1]":
+	case "localhost":
+		kind = RedirectLocalhost
+	default:
+		return 0, hostRefused("only the loopback addresses 127.0.0.1 and [::1] are allowed for http; " +
+			"other hosts are refused")
 	}
 	if !redirectPathPattern.MatchString(parsed.EscapedPath()) || parsed.EscapedPath() != parsed.Path {
 		return 0, redirectError("the path must start with / and use only letters, digits and . _ ~ - /")
 	}
-	return RedirectLoopback, nil
+	return kind, nil
 }
 
 var httpsRedirectHostPattern = regexp.MustCompile(`^[a-z0-9]([a-z0-9.-]*[a-z0-9])?(:[1-9][0-9]{0,4})?$`)
@@ -206,16 +251,22 @@ func HTTPSRedirectOrigin(redirectURI string) string {
 	return "https://" + parsed.Host
 }
 
-// RedirectMatches reports whether a redirect_uri presented at /authorize or
-// /token matches one registered URI: byte for byte for a private-use or an
-// https URI; on
-// scheme, host and path with any port (or none) for a loopback URI.
-func RedirectMatches(registered, presented string) bool {
+// RedirectMatches reports whether a redirect_uri presented at /authorize
+// matches one registered URI: byte for byte for a private-use or an https
+// URI; on scheme, host and path with any port (or none) for a loopback URI.
+// The host is compared as spelled, so `localhost`, 127.0.0.1 and [::1] never
+// match one another. A registered `localhost` URI matches only when
+// allowLocalhost is set (the client's entry allows it). The token exchange
+// does not call this: it compares the exact redirect_uri stored at authorize.
+func RedirectMatches(registered, presented string, allowLocalhost bool) bool {
 	kind, err := classifyRedirectURI(registered)
 	if err != nil {
 		return false
 	}
-	if kind != RedirectLoopback {
+	if kind == RedirectLocalhost && !allowLocalhost {
+		return false
+	}
+	if kind != RedirectLoopback && kind != RedirectLocalhost {
 		return registered == presented
 	}
 	if len(presented) > MaxRedirectURIBytes || strings.ContainsAny(presented, "?#%\\ ") {
@@ -242,9 +293,9 @@ func RedirectMatches(registered, presented string) bool {
 }
 
 // MatchingRedirect returns the registered URI a presented one matches.
-func MatchingRedirect(registered []string, presented string) (string, bool) {
+func MatchingRedirect(registered []string, presented string, allowLocalhost bool) (string, bool) {
 	for _, candidate := range registered {
-		if RedirectMatches(candidate, presented) {
+		if RedirectMatches(candidate, presented, allowLocalhost) {
 			return candidate, true
 		}
 	}
@@ -252,8 +303,8 @@ func MatchingRedirect(registered []string, presented string) (string, bool) {
 }
 
 // FormActionSource is the CSP `form-action` source that admits a redirect to
-// this URI: `scheme:` for a private-use URI, its origin for an https URI, both loopback hosts on any port
-// for a loopback URI. The consent POST answers with a 302 to the app, and
+// this URI: `scheme:` for a private-use URI, its origin for an https URI, both loopback addresses on any port
+// for a loopback URI, `localhost` on any port for a localhost URI. The consent POST answers with a 302 to the app, and
 // browsers enforce form-action on the redirect.
 func FormActionSource(redirectURI string) string {
 	kind, err := classifyRedirectURI(redirectURIWithoutPort(redirectURI))
@@ -265,6 +316,9 @@ func FormActionSource(redirectURI string) string {
 	}
 	if kind == RedirectLoopback {
 		return "http://127.0.0.1:* http://[::1]:*"
+	}
+	if kind == RedirectLocalhost {
+		return "http://localhost:*"
 	}
 	scheme, _, _ := strings.Cut(redirectURI, ":")
 	return scheme + ":"

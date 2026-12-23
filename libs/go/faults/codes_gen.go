@@ -334,6 +334,10 @@ const (
 	NativeAuthMetadataDocumentRefused Code = "native_auth.metadata_document_refused"
 	// To approve an MCP client you must have signed in recently.
 	NativeAuthRecentSignInRequired Code = "native_auth.recent_sign_in_required"
+	// This client may not use the host localhost as its return address.
+	NativeAuthRedirectHostRefused Code = "native_auth.redirect_host_refused"
+	// The app's return address is not registered with this server.
+	NativeAuthRedirectNotRegistered Code = "native_auth.redirect_not_registered"
 	// The endpoint this client signs in for is switched off, so no token was issued.
 	NativeAuthResourceDisabled Code = "native_auth.resource_disabled"
 	// The sign-in asks for a permission that does not exist or that the person does not hold.
