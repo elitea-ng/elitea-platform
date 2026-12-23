@@ -63,6 +63,38 @@ func Name(projectID string) (string, error) {
 	return prefix + projectID, nil
 }
 
+// ErrInvalidGUID is the refusal of a GUID that is not 36 characters of
+// hexadecimal digits and hyphens in the usual places.
+var ErrInvalidGUID = errors.New("invalid project GUID")
+
+// GUIDName returns the UNQUOTED schema name a project has after the switch to
+// GUIDs (ADR-0068, decision 4): "p_" and the 32 hexadecimal digits of the
+// GUID, in lower case. The name follows from the GUID, so no table maps one to
+// the other. It is only for the command that renames the schemas; no other
+// code builds this name.
+func GUIDName(guid string) (string, error) {
+	if len(guid) != 36 {
+		return "", ErrInvalidGUID
+	}
+	digits := make([]byte, 0, 32)
+	for i := 0; i < len(guid); i++ {
+		c := guid[i]
+		switch {
+		case i == 8 || i == 13 || i == 18 || i == 23:
+			if c != '-' {
+				return "", ErrInvalidGUID
+			}
+		case c >= '0' && c <= '9', c >= 'a' && c <= 'f':
+			digits = append(digits, c)
+		case c >= 'A' && c <= 'F':
+			digits = append(digits, c+'a'-'A')
+		default:
+			return "", ErrInvalidGUID
+		}
+	}
+	return prefix + string(digits), nil
+}
+
 // NameInt is Name for a project id that is already an integer.
 func NameInt(projectID int64) (string, error) {
 	return Name(strconv.FormatInt(projectID, 10))
