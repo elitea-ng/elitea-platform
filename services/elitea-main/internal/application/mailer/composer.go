@@ -214,12 +214,20 @@ type ModerationDecision struct {
 func (c *Composer) SendInvitation(ctx context.Context, invitation Invitation) error {
 	send := c.resolve(ctx)
 	brand := c.brandView(ctx, send.baseURL)
+	// A project name is free text: in the text part a line break in it would
+	// read as a paragraph of the message.
+	invitation.Name = oneLine(invitation.Name)
+	invitation.InvitedBy = oneLine(invitation.InvitedBy)
+	invitation.ProjectName = oneLine(invitation.ProjectName)
 	brand.Invitation = invitation
 	brand.Subject = "You've been invited to " + brand.ProductName
 	brand.ActionLabel = "Sign in to " + brand.ProductName
 	brand.ActionURL = absolute(send.baseURL, "/")
 	return c.send(ctx, send, "invitation", invitation.Email, invitation.Name, brand)
 }
+
+// oneLine is value with every run of white space as one space.
+func oneLine(value string) string { return strings.Join(strings.Fields(value), " ") }
 
 // SendModerationDecision mails the pre-rendered decision sentence the
 // notification row already carries.

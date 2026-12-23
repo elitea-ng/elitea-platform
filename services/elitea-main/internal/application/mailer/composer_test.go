@@ -102,6 +102,22 @@ func TestSendInvitation_IsBrandedAndEscaped(t *testing.T) {
 	}
 }
 
+func TestSendInvitation_KeepsFreeTextOnOneLine(t *testing.T) {
+	sink := &recordingTransport{}
+	composer, err := New(Config{Transport: sink, PublicBaseURL: "https://ai.acme.example/"})
+	if err != nil {
+		t.Fatalf("New: %v", err)
+	}
+	if err := composer.SendInvitation(context.Background(), Invitation{
+		Email: "ada@example.com", InvitedBy: "grace@example.com", ProjectName: "Alpha\r\n\r\nSecond paragraph\u2028third",
+	}); err != nil {
+		t.Fatalf("SendInvitation: %v", err)
+	}
+	if want := `to the project "Alpha Second paragraph third".`; !strings.Contains(sink.sent[0].Text, want) {
+		t.Fatalf("text part lacks %q:\n%s", want, sink.sent[0].Text)
+	}
+}
+
 func TestSend_DefaultBrandAndHostileValues(t *testing.T) {
 	sink := &recordingTransport{}
 	composer, _ := New(Config{Transport: sink, Brand: brandStub{nil}, PublicBaseURL: "https://x.example"})
