@@ -241,7 +241,7 @@ describe('§4.6 check 7 — brand-pack round trip', () => {
     // The hostile pack states nothing, so each of these is derived and floored: the brand hue
     // is not the default's, and its text colour, links and status colours still read.
     const defaults = buildEliteaTheme(DEFAULT_BRAND_PACK);
-    const hostile = buildEliteaTheme(hostilePack);
+    const hostile = buildEliteaTheme(HOSTILE_BRAND_PACK);
     for (const scheme of SCHEMES) {
       const roles = (theme: ThemeLike): Record<string, string> => {
         const colorScheme = theme.colorSchemes[scheme];
