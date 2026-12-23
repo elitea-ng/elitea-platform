@@ -145,7 +145,7 @@ describe('choosing a view', () => {
     await mount('/users');
     await userEvent.click(screen.getByTestId('admin-nav-collapse-toggle'));
     expect(within(screen.getByTestId('admin-nav')).queryByText('Models and spend')).toBeNull();
-    expect(screen.getByRole('link', { name: 'Models and spend' })).toBe(view('models_spend'));
+    expect(screen.getByRole('link', { name: /^Models and spend, \d+ pages?$/ })).toBe(view('models_spend'));
   }, testTimeout(30_000));
 });
 
@@ -164,7 +164,7 @@ describe('a person with one view', () => {
     expect(screen.queryByTestId('admin-nav-item-home')).toBeNull();
   }, testTimeout(30_000));
 
-  it('with Emergency access only, sees no menu', async () => {
+  it('with Emergency access only, still has the menu footer with sign out and the way back', async () => {
     serve('emergency_access');
     window.history.replaceState(null, '', '/admin/app/');
     render(
@@ -175,8 +175,12 @@ describe('a person with one view', () => {
       </QueryClientProvider>,
     );
     expect(await screen.findByTestId('admin-home')).toBeInTheDocument();
-    expect(screen.queryByTestId('admin-nav')).toBeNull();
+    expect(screen.getByTestId('admin-nav')).toBeInTheDocument();
     expect(screen.queryByTestId('admin-nav-views')).toBeNull();
+    expect(screen.queryByTestId('admin-nav-item-home')).toBeNull();
+    await userEvent.click(screen.getByTestId('admin-nav-user-button'));
+    expect(await screen.findByTestId('admin-nav-back-to-app')).toBeInTheDocument();
+    expect(screen.getByTestId('admin-nav-logout')).toBeInTheDocument();
   }, testTimeout(30_000));
 });
 
@@ -194,13 +198,25 @@ describe('the pinned Open Kill switch link', () => {
     }, testTimeout(30_000));
   }
 
-  for (const role of ['llm_manager', 'project_administrator', 'security_auditor']) {
+  for (const role of ['llm_manager', 'project_administrator', 'security_auditor', 'emergency_access']) {
     it(`does not show for ${role}`, async () => {
       serve(role);
       await mount('/');
       expect(screen.queryByTestId('admin-nav-open-kill-switch')).toBeNull();
     }, testTimeout(30_000));
   }
+
+  it('shows for a person who can only read Kill switch, as a way to the page', async () => {
+    const document = JSON.parse(
+      readFileSync(join(GOLDEN_DIR, 'admin.golden.json'), 'utf8').replace(
+        /("id": "kill-switch",\s*"label_key": "[^"]*",\s*"level": )"write"/g,
+        '$1"read"',
+      ),
+    ) as ConsoleDocument;
+    server.use(getGetAdminConsoleDocumentMockHandler(document));
+    await mount('/users');
+    expect(screen.getByTestId('admin-nav-open-kill-switch')).toHaveAttribute('href', '/admin/app/kill-switch');
+  }, testTimeout(30_000));
 
   it('is a red icon with a tooltip name and an accessible name when the menu is collapsed', async () => {
     await mount('/users');

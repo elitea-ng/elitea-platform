@@ -25,6 +25,7 @@
  */
 import { test, expect } from '@playwright/test';
 
+import { clickNavItem } from '../../fixtures/adminNavViews';
 import { API_BASE } from '../../fixtures/api';
 import { acquireNamedLock } from '../../fixtures/mutex';
 import { expectForbidden } from '../../fixtures/personaRefusal';
@@ -59,7 +60,7 @@ test('the platform administrator reaches Home and changes an Agent rules section
     const changed = restore === DEFAULT_STALE_AFTER_DAYS ? DEFAULT_STALE_AFTER_DAYS + 1 : DEFAULT_STALE_AFTER_DAYS;
 
     await page.getByTestId('admin-home-view-link-agents').click();
-    await page.getByTestId('admin-nav-item-agent-policies').click();
+    await clickNavItem(page, 'agent-policies');
     await expect(page).toHaveURL(/\/admin\/app\/agent-policies/);
     // Credential Review is a section of the "content" group of Agent rules
     // (#4201): its field, and the group's one Save, are scoped to them.

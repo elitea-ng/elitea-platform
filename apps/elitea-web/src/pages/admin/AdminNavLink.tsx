@@ -16,6 +16,8 @@ import Typography from '@mui/material/Typography';
 import type { SvgIconProps } from '@mui/material/SvgIcon';
 import type { Theme } from '@mui/material/styles';
 
+import { t } from '@/shared/i18n';
+
 import { focusRing } from './AdminNavChrome';
 
 export interface AdminNavLinkProps {
@@ -32,6 +34,15 @@ export interface AdminNavLinkProps {
   readonly tag?: string | undefined;
   /** A number at the end of the row, such as the pages a view holds. */
   readonly count?: number;
+}
+
+/** The number is a count of pages: the name says so, and the tooltip shows it when collapsed. */
+function pageCountLabel(count: number | undefined): string | undefined {
+  return count === undefined ? undefined : t('pages.admin.home.view.pages', '{{count}} pages', { count });
+}
+
+function rowName(label: string, tag: string | undefined, countLabel: string | undefined): string {
+  return [tag === undefined ? label : `${label} (${tag})`, countLabel].filter(Boolean).join(', ');
 }
 
 export function AdminNavLink({
@@ -60,14 +71,15 @@ export function AdminNavLink({
           },
         }
       : { component: Link, to };
-  const accessibleName = tag === undefined ? label : `${label} (${tag})`;
+  const countLabel = pageCountLabel(count);
+  const accessibleName = rowName(label, tag, countLabel);
   return (
     <Tooltip title={collapsed ? accessibleName : ''} placement="right" enterDelay={500} enterNextDelay={500}>
       <ListItemButton
         {...target}
         data-testid={`admin-nav-${name}`}
         selected={active}
-        aria-label={collapsed ? accessibleName : undefined}
+        aria-label={collapsed || countLabel !== undefined ? accessibleName : undefined}
         // Announced, not merely tinted. The reference conveys "active" through
         // colour alone.
         aria-current={active ? current : undefined}
@@ -122,6 +134,7 @@ export function AdminNavLink({
               <Typography
                 variant="labelSmall"
                 data-testid={`admin-nav-count-${name}`}
+                aria-hidden
                 sx={(theme: Theme) => ({ color: theme.vars.palette.text.metrics, marginLeft: '0.5rem' })}
               >
                 {count}

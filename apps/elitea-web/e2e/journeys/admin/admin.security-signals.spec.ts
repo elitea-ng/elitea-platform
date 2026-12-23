@@ -31,6 +31,7 @@
  */
 import { test, expect } from '@playwright/test';
 
+import { clickNavItem } from '../../fixtures/adminNavViews';
 import { BASE_URL, STORAGE_STATE } from '../../../playwright.config';
 import { SECURITY_RESPONSES_EXAMPLE } from '../../fixtures/securityResponsesExample';
 import { SECURITY_SIGNAL_DETAIL_EXAMPLE, SECURITY_SIGNAL_LIST_EXAMPLE } from '../../fixtures/securitySignalListExample';
@@ -53,7 +54,7 @@ test('the overview opens for an administrator and shows the counts and the postu
     (r) => r.url().includes('/api/v2/admin/security_signals/posture') && r.request().method() === 'GET',
   );
   await page.goto(`${BASE_URL}/admin/app/audit`, { waitUntil: 'domcontentloaded' });
-  await page.getByTestId('admin-nav-item-security-signals').click();
+  await clickNavItem(page, 'security-signals');
   await expect(page).toHaveURL(/\/admin\/app\/security\/signals$/);
   await expect(page.getByTestId('admin-nav-item-security-signals')).toHaveAttribute('aria-current', 'page');
   await expect(page.getByTestId('admin-security-signals-tab-overview')).toHaveAttribute('aria-selected', 'true');

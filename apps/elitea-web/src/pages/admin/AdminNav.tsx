@@ -140,7 +140,7 @@ export function AdminNav({ areas, itemLevel, onOpenSearch }: AdminNavProps): Rea
     },
   });
 
-  const { views, current, holdsKillSwitch } = useCurrentWorkView(
+  const { views, current, killSwitchPath } = useCurrentWorkView(
     areas,
     itemLevel,
     activeId === HOME_ITEM_ID ? undefined : activeId,
@@ -233,8 +233,8 @@ export function AdminNav({ areas, itemLevel, onOpenSearch }: AdminNavProps): Rea
         )}
       </Box>
 
-      {holdsKillSwitch ? (
-        <AdminNavKillSwitch collapsed={collapsed} active={activeId === ADMIN_ITEM.killSwitch} />
+      {killSwitchPath !== undefined ? (
+        <AdminNavKillSwitch to={killSwitchPath} collapsed={collapsed} active={activeId === ADMIN_ITEM.killSwitch} />
       ) : null}
       <AdminNavDivider />
       <AdminNavFooter collapsed={collapsed} />

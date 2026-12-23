@@ -33,6 +33,7 @@ import { randomBytes } from 'node:crypto';
 
 import { expect, request as playwrightRequest, test, type APIRequestContext, type Page } from '@playwright/test';
 
+import { clickNavItem } from '../../fixtures/adminNavViews';
 import { API_BASE, AUTOTEST_PREFIX } from '../../fixtures/api';
 import { API_REASON_HEADERS, confirmDangerousAction } from '../../fixtures/dangerousAction';
 import { BASE_URL, STORAGE_STATE } from '../../../playwright.config';
@@ -104,7 +105,7 @@ async function readBudget(request: APIRequestContext, projectId: number): Promis
 
 /** Opens a page of the console by clicking its navigation item, and waits for its address. */
 async function openItem(page: Page, itemId: string, path: string): Promise<void> {
-  await page.getByTestId(`admin-nav-item-${itemId}`).click();
+  await clickNavItem(page, itemId);
   await page.waitForURL((url) => url.pathname === `/admin/app${path}`, { timeout: 20_000 });
 }
 

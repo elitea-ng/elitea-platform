@@ -23,6 +23,7 @@
  */
 import { test, expect } from '@playwright/test';
 
+import { clickNavItem } from '../../fixtures/adminNavViews';
 import { API_BASE } from '../../fixtures/api';
 import { acquireNamedLock } from '../../fixtures/mutex';
 import { expectForbidden, expectTypedUrlRefused } from '../../fixtures/personaRefusal';
@@ -53,7 +54,7 @@ test('the security auditor reads the audit trail and the access history, and rev
     (r) => r.url().includes('/elitea_core/audit_traces/administration') && r.request().method() === 'GET',
   );
   await page.getByTestId('admin-home-view-link-security').click();
-  await page.getByTestId('admin-nav-item-audit-trail').click();
+  await clickNavItem(page, 'audit-trail');
   await expect(page).toHaveURL(/\/admin\/app\/audit/);
   expect((await traces).status(), 'the audit trail is the auditor’s to read').toBe(200);
   await expect(page.getByTestId('admin-audit-search')).toBeVisible({ timeout: 20_000 });

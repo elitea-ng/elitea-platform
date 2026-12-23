@@ -24,6 +24,7 @@
  */
 import { test, expect } from '@playwright/test';
 
+import { clickNavItem } from '../../fixtures/adminNavViews';
 import { API_BASE } from '../../fixtures/api';
 import { expectForbidden, expectTypedUrlRefused } from '../../fixtures/personaRefusal';
 import { createScratchProject, deleteScratchProject, type ScratchProject } from '../../fixtures/scratchProject';
@@ -74,7 +75,7 @@ test('the project administrator adds a member and changes a guarded setting of a
 
   /* ── the member ────────────────────────────────────────────────────── */
   await page.getByTestId('admin-home-view-link-people_projects').click();
-  await page.getByTestId('admin-nav-item-projects').click();
+  await clickNavItem(page, 'projects');
   await expect(page).toHaveURL(/\/admin\/app\/projects/);
   // The search is applied by the server, and while the filtered page loads the
   // grid is replaced by its empty state: a row seen before the answer is a row

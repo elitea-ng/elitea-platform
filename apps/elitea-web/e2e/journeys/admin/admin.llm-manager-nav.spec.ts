@@ -28,6 +28,7 @@ import { test as adminTest, expect, type APIRequestContext } from '@playwright/t
 import { API_BASE, AUTOTEST_PREFIX } from '../../fixtures/api';
 import { signInThroughOidc } from '../../fixtures/session';
 import { API_REASON_HEADERS, confirmDangerousAction } from '../../fixtures/dangerousAction';
+import { clickNavItem, walkNavViews } from '../../fixtures/adminNavViews';
 import { BASE_URL, STORAGE_STATE } from '../../../playwright.config';
 
 adminTest.use({ storageState: STORAGE_STATE.admin });
@@ -91,32 +92,31 @@ adminTest('an LLM manager reaches Providers and models through the navigation an
     // The navigation shows the pages the role opens, and no other.
     const nav = page.getByTestId('admin-nav');
     await expect(nav).toBeVisible({ timeout: 30_000 });
-    const expected = [
-      // Home, for a caller with more than one area (R3.3a, issue 2533).
-      'admin-nav-item-home',
-      'admin-nav-item-projects',
-      'admin-nav-item-providers-models',
-      'admin-nav-item-models-pricing',
-      'admin-nav-item-tool-prices',
-      'admin-nav-item-usage',
-      'admin-nav-item-logs',
-      'admin-nav-item-llm-governance',
-      'admin-nav-item-budgets-alerts',
-    ];
-    await expect(nav.getByRole('link')).toHaveCount(expected.length);
-    const ids = await nav.getByRole('link').evaluateAll((anchors) => anchors.map((anchor) => anchor.getAttribute('data-testid')));
-    expect(ids).toEqual(expected);
-    for (const area of ['projects', 'models_spend']) {
-      await expect(nav.getByTestId(`admin-nav-area-${area}`)).toBeVisible();
-    }
+    // Home comes first for a caller with more than one view; each view is then opened in turn.
+    await expect(nav.getByTestId('admin-nav-item-home')).toBeVisible();
     // The index is Home (R3.3a, issue 2533): a card for each of its two work views,
     // and no queue, since the role decides none.
     await expect(page.getByTestId('admin-home')).toBeVisible({ timeout: 20_000 });
     await expect(page.getByTestId('admin-home-view-models_spend')).toBeVisible();
     await expect(page.getByTestId('admin-home-queues')).toHaveCount(0);
 
+    // Each view is then opened in turn: the menu holds one view's pages at a time.
+    expect(await walkNavViews(page)).toEqual({
+      people_projects: ['projects'],
+      models_spend: [
+        'providers-models',
+        'models-pricing',
+        'tool-prices',
+        'usage',
+        'logs',
+        'llm-governance',
+        'budgets-alerts',
+      ],
+    });
+    await expect(page.getByTestId('admin-nav-open-kill-switch')).toHaveCount(0);
+
     // Models and spend → Providers and models, by clicking.
-    await page.getByTestId('admin-nav-item-providers-models').click();
+    await clickNavItem(page, 'providers-models');
     await page.waitForURL((url) => url.pathname === '/admin/app/models/providers', { timeout: 20_000 });
     await expect(page.getByTestId('llm-providers-table').or(page.getByTestId('llm-providers-empty'))).toBeVisible({
       timeout: 20_000,

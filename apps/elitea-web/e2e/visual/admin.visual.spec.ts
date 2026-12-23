@@ -1416,6 +1416,10 @@ test.describe('short window', () => {
       el.scrollTop = el.scrollHeight;
     });
     await expect(page.getByTestId('admin-nav-user-button')).toBeInViewport();
+    // The pinned link stays in view and outside the scrolling region.
+    const killSwitch = page.getByTestId('admin-nav-open-kill-switch');
+    await expect(killSwitch).toBeInViewport();
+    await expect(region.getByTestId('admin-nav-open-kill-switch')).toHaveCount(0);
     await shootAdmin(page, 'admin-nav-short-viewport');
   });
 });

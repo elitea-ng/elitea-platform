@@ -227,6 +227,32 @@ describe('opening the palette', () => {
     await waitFor(() => expect(router.state.location.pathname).toBe('/audit'));
   });
 
+  it('opens a clicked option in a new tab with Cmd, and in the same tab with a plain click', async () => {
+    const opened: string[] = [];
+    const open = vi.spyOn(window, 'open').mockImplementation((url?: string | URL) => {
+      opened.push(String(url));
+      return null;
+    });
+    try {
+      const { router } = await mountAdmin(consoleGolden('super_admin'), '/users');
+      const input = await openPalette();
+      await userEvent.type(input, 'audit');
+      const option = (await screen.findAllByRole('option'))[0]!;
+      fireEvent.click(option, { metaKey: true });
+      expect(opened).toHaveLength(1);
+      expect(opened[0]).toMatch(/\/audit$/);
+      expect(router.state.location.pathname).toBe('/users');
+
+      const again = await openPalette();
+      await userEvent.type(again, 'audit');
+      await userEvent.click((await screen.findAllByRole('option'))[0]!);
+      await waitFor(() => expect(router.state.location.pathname).toBe('/audit'));
+      expect(opened).toHaveLength(1);
+    } finally {
+      open.mockRestore();
+    }
+  });
+
   it('returns the focus to the button that opened it', async () => {
     await mountAdmin(consoleGolden('super_admin'));
     const button = screen.getByTestId('admin-nav-search');

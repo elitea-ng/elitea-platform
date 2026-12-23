@@ -619,8 +619,9 @@ describe('the six labelled areas', () => {
   }
 
   // Its one name opens Break-glass (R3.10a, issue 2541): one item, and every
-  // other page answers with the denied page (issue 2533). There is no menu.
-  it('shows the emergency_access persona no menu, and Break-glass alone', async () => {
+  // other page answers with the denied page (issue 2533). The menu has no switcher, so
+  // the way back to the app and sign out stay.
+  it('shows the emergency_access persona no switcher, and Break-glass alone', async () => {
     serveDocument(goldenDocument('emergency_access'));
     window.history.replaceState(null, '', '/admin/app/projects');
     render(
@@ -631,7 +632,8 @@ describe('the six labelled areas', () => {
       </QueryClientProvider>,
     );
     expect(await screen.findByTestId('admin-item-denied')).toHaveAttribute('data-item-id', 'projects');
-    expect(screen.queryByTestId('admin-nav')).toBeNull();
+    expect(screen.getByTestId('admin-nav')).toBeInTheDocument();
+    expect(screen.queryByTestId('admin-nav-views')).toBeNull();
   }, testTimeout(30_000));
 
   // The request e-mail links `/admin/app/break-glass/requests/<id>`

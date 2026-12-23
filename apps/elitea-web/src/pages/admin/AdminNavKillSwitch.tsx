@@ -20,20 +20,20 @@ import { t } from '@/shared/i18n';
 
 import { focusRing } from './AdminNavChrome';
 
-export const KILL_SWITCH_PATH = '/kill-switch';
-
 export interface AdminNavKillSwitchProps {
+  /** The address of the page, from the page table. */
+  readonly to: string;
   readonly collapsed: boolean;
   readonly active: boolean;
 }
 
-export function AdminNavKillSwitch({ collapsed, active }: AdminNavKillSwitchProps): ReactNode {
+export function AdminNavKillSwitch({ to, collapsed, active }: AdminNavKillSwitchProps): ReactNode {
   const label = t('pages.admin.nav.openKillSwitch', 'Open Kill switch');
   return (
     <Tooltip title={collapsed ? label : ''} placement="right" enterDelay={500} enterNextDelay={500}>
       <ListItemButton
         component={Link}
-        to={KILL_SWITCH_PATH}
+        to={to}
         data-testid="admin-nav-open-kill-switch"
         aria-label={label}
         aria-current={active ? 'page' : undefined}

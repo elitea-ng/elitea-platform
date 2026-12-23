@@ -13,8 +13,8 @@ import { chooseWorkView, visibleWorkViews, type OpenWorkView } from './adminWork
 export interface CurrentWorkView {
   readonly views: readonly OpenWorkView[];
   readonly current: OpenWorkView | undefined;
-  /** The document opens Kill switch: the pinned link applies. */
-  readonly holdsKillSwitch: boolean;
+  /** The address of Kill switch when the document opens it: the pinned link applies. */
+  readonly killSwitchPath: string | undefined;
 }
 
 /** `pageId` is the item of the address, `undefined` on Home, a plan page or an unknown address. */
@@ -26,14 +26,16 @@ export function useCurrentWorkView(
   const views = visibleWorkViews(areas);
   const current = chooseWorkView(views, { pageId, remembered: readRememberedWorkView(), level });
   // Only a page the caller can open counts as used: a denied address is not remembered.
-  const held = current?.items.some((entry) => entry.id === pageId) === true ? current : undefined;
+  const heldId = current?.items.some((entry) => entry.id === pageId) === true ? current.id : undefined;
 
   useEffect(() => {
-    if (held === undefined || pageId === undefined) return;
-    rememberWorkView(held.id);
-    rememberPageOfWorkView(held.id, pageId);
-  }, [held, pageId]);
+    if (heldId === undefined || pageId === undefined) return;
+    rememberWorkView(heldId);
+    rememberPageOfWorkView(heldId, pageId);
+  }, [heldId, pageId]);
 
-  const holdsKillSwitch = views.some((view) => view.items.some((entry) => entry.id === ADMIN_ITEM.killSwitch));
-  return { views, current, holdsKillSwitch };
+  const killSwitchPath = views
+    .flatMap((view) => view.items)
+    .find((entry) => entry.id === ADMIN_ITEM.killSwitch)?.path;
+  return { views, current, killSwitchPath };
 }
