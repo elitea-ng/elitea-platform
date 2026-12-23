@@ -9,3 +9,4 @@ The **Import skill** dialog now shows the instructions of the skill before you i
 After you pick a skill with `~` or from **+** and **Skills**, the message box shows the skill's argument hint after its name until you type an argument. The hint is never sent.
 
 An agent file with a toolkit of an unknown type no longer creates that toolkit. The import summary names the toolkit and its type, and the agent still imports without it.
+- In a message with a mention, the text and the cursor stay together on every line, and the last lines of a long message are visible.

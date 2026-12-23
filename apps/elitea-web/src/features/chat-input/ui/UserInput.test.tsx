@@ -415,7 +415,7 @@ describe('voice recording and the send path', () => {
       renderWithTheme(
         <UserInput
           slots={{}}
-          slotProps={{ field: { argumentHintFor: hintFor } }}
+          slotProps={{ field: { argumentHintFor: hintFor }, highlight: { ranges: [{ start: 0, end: 7 }] } }}
           callbacks={{ onSend }}
         />,
       );
@@ -436,7 +436,7 @@ describe('voice recording and the send path', () => {
       renderWithTheme(
         <UserInput
           slots={{}}
-          slotProps={{ field: { argumentHintFor: hintFor } }}
+          slotProps={{ field: { argumentHintFor: hintFor }, highlight: { ranges: [{ start: 0, end: 7 }] } }}
         />,
       );
       const textarea = getTextarea();
@@ -444,6 +444,25 @@ describe('voice recording and the send path', () => {
       fireEvent.change(textarea, { target: { value: '~review src/a.ts' } });
       expect(screen.queryByTestId('chat-input-argument-hint')).not.toBeInTheDocument();
       expect(textarea).not.toHaveAccessibleDescription();
+    });
+
+    it('draws the hint in the mirror that follows the width and the scroll of the textarea', () => {
+      renderWithTheme(
+        <UserInput
+          slots={{}}
+          slotProps={{ field: { argumentHintFor: hintFor }, highlight: { ranges: [{ start: 0, end: 7 }] } }}
+        />,
+      );
+      const textarea = getTextarea();
+      Object.defineProperty(textarea, 'clientWidth', { value: 320, configurable: true });
+      textarea.scrollTop = 40;
+      fireEvent.change(textarea, { target: { value: '~review ' } });
+      const mirror = screen.getByTestId('chat-input-argument-hint').parentElement;
+      expect(mirror?.style.width).toBe('320px');
+      expect(mirror?.scrollTop).toBe(40);
+      textarea.scrollTop = 12;
+      fireEvent.scroll(textarea);
+      expect(mirror?.scrollTop).toBe(12);
     });
   });
 });

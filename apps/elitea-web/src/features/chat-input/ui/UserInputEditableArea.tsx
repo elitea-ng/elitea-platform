@@ -44,7 +44,12 @@ export interface UserInputEditableAreaProps {
   readonly styles: UserInputStyles;
 }
 
-function renderHighlightOverlay(props: UserInputEditableAreaProps): ReactNode {
+/**
+ * The mirror draws the text while a mention is highlighted; the textarea's own text is then transparent. A picked
+ * skill's argument hint (#4501) follows the text in the same mirror, so it wraps and scrolls with it. It is never part
+ * of the field's value, so it is not in the draft or the send; the field points to it with `aria-describedby`.
+ */
+function renderHighlightOverlay(props: UserInputEditableAreaProps, hint: string | undefined, hintId: string): ReactNode {
   const { refs, content, highlightOverlay, styles } = props;
   if (!content.hasHighlights) return null;
   const overlayProps: UserInputHighlightOverlaySlotProps = { text: content.value, ranges: content.ranges };
@@ -57,25 +62,16 @@ function renderHighlightOverlay(props: UserInputEditableAreaProps): ReactNode {
       sx={styles.mirrorDiv}
     >
       {highlightOverlay?.(overlayProps)}
-    </Typography>
-  );
-}
-
-/**
- * The hint after the text (#4501): a copy of the text laid out invisibly, then the hint in the muted colour, so the
- * hint starts where the caret is. It is a sibling of the field, never part of its value, so it is not in the draft
- * or the send. Hidden from the reading order; the field points to it with `aria-describedby` instead.
- */
-function ArgumentHint({ text, hint, id, styles }: { readonly text: string; readonly hint: string; readonly id: string; readonly styles: UserInputStyles }): ReactNode {
-  return (
-    <Typography
-      aria-hidden="true"
-      component="div"
-      sx={combineSx(styles.mirrorDiv, argumentHintSx)}
-      data-testid="chat-input-argument-hint"
-    >
-      <span style={{ visibility: 'hidden' }}>{text}</span>
-      <span id={id}>{hint}</span>
+      {hint !== undefined && (
+        <Box
+          component="span"
+          id={hintId}
+          sx={argumentHintSx}
+          data-testid="chat-input-argument-hint"
+        >
+          {hint}
+        </Box>
+      )}
     </Typography>
   );
 }
@@ -113,19 +109,11 @@ function ExpandAdornment({
 export function UserInputEditableArea(props: UserInputEditableAreaProps): ReactNode {
   const { refs, content, focusState, rowState, handlers, field, disabled, styles } = props;
   const hintId = useId();
-  const hint = field.argumentHintFor?.(content.value);
+  const hint = content.hasHighlights ? field.argumentHintFor?.(content.value) : undefined;
 
   return (
     <Box sx={styles.textFieldWrapper}>
-      {renderHighlightOverlay(props)}
-      {hint !== undefined && (
-        <ArgumentHint
-          text={content.value}
-          hint={hint}
-          id={hintId}
-          styles={styles}
-        />
-      )}
+      {renderHighlightOverlay(props, hint, hintId)}
       <TextField
         data-testid="chat-input"
         value={content.value}

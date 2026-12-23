@@ -52,7 +52,9 @@ export function HighlightedText({ text, ranges }: HighlightedTextProps): ReactNo
             backgroundColor: 'rgba(255, 255, 0, 0.25)',
             // eslint-disable-next-line elitea/ad-hoc-radius — highlight border radius
             borderRadius: '2px',
+            // The margin takes the padding back: the text must stay exactly over the textarea's.
             px: 0.25,
+            mx: -0.25,
           }}
         >
           {text.slice(start, end)}
