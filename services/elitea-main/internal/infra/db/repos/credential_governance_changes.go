@@ -17,7 +17,6 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/credentialgovernance/modechange"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/credentialgovernance/profile"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal"
 )
 
 // The actions of the security audit events of a mode change (ADR-0039
@@ -389,7 +388,7 @@ func (s *CredentialGovernanceChanges) appendEvent(ctx context.Context, tx pgx.Tx
 		ResourceType: "credential_governance_change", ResourceID: change.ID, PolicyRevisionID: change.ToRevisionID,
 	}
 	if weakening {
-		securityaudit.MarkControlDisabled(&event, securitysignal.ChangeCredentialGovernanceWeakened)
+		securityaudit.MarkControlDisabled(&event, changeCredentialGovernanceWeakened)
 	}
 	record, err := s.records.AppendRecord(ctx, tx, event)
 	if err != nil {
