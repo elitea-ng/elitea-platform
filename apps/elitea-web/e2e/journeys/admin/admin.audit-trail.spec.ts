@@ -539,10 +539,18 @@ adminTest('J29h: the "Made by" filter keeps the rows an agent made, with what th
   await expect(row).toContainText('Plan: e2e-plan');
   await expect(page.getByTestId('audit-span-row').filter({ hasText: '/e2e' })).toHaveCount(0);
 
-  // Removing the chip brings the rows of people back.
-  // By MUI's class: the icon's own test id exists in development builds only.
+  // Removing the chip brings the rows of people back. Which of them stand on
+  // the first page depends on the journeys that ran before (the search also
+  // matches the test users' addresses), so any row the agent did not make will do.
+  // The icon goes by MUI's class: its own test id exists in development builds only.
+  const unfiltered = page.waitForResponse(
+    (r) =>
+      r.url().includes('/elitea_core/audit/administration') && !new URL(r.url()).searchParams.has('via'),
+  );
   await page.getByTestId('audit-via-chip').locator('.MuiChip-deleteIcon').click();
-  await expect(page.getByTestId('audit-span-row').filter({ hasText: 'legal_hold.create/e2e' })).toBeVisible({
+  expect((await unfiltered).status()).toBe(200);
+  await expect(page.getByTestId('audit-via-chip')).toHaveCount(0);
+  await expect(page.getByTestId('audit-span-row').filter({ hasNotText: 'e2e-agent-row' }).first()).toBeVisible({
     timeout: 15_000,
   });
 });

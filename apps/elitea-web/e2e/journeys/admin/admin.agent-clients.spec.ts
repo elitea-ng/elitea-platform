@@ -66,8 +66,11 @@ test('MCP client: register, sign in, see the session and revoke it', async ({ pa
 
   /* ── the client signs in ────────────────────────────────────────────── */
   const verifier = randomBytes(32).toString('base64url');
-  await page.route('http://127.0.0.1/**', (route) => route.fulfill({ status: 200, body: 'signed in' }));
-  const callback = page.waitForRequest((request) => request.url().startsWith(`${REDIRECT_URI}?`), { timeout: 60_000 });
+  // In a tab of its own: the consent ends in a redirect to the client's loopback
+  // address, where nothing listens (a route does not see a redirect). In the
+  // test's own tab, the error page of that redirect can interrupt the next goto.
+  const clientTab = await page.context().newPage();
+  const callback = clientTab.waitForRequest((request) => request.url().startsWith(`${REDIRECT_URI}?`), { timeout: 60_000 });
   const authorize = new URL(`${API_BASE}/auth/native/authorize`);
   authorize.search = new URLSearchParams({
     response_type: 'code',
@@ -78,11 +81,11 @@ test('MCP client: register, sign in, see the session and revoke it', async ({ pa
     code_challenge_method: 'S256',
     resource: RESOURCE,
   }).toString();
-  await page.goto(authorize.toString());
-  await expect(page.getByTestId('native-consent-summary')).toContainText(clientName, { timeout: 20_000 });
+  await clientTab.goto(authorize.toString());
+  await expect(clientTab.getByTestId('native-consent-summary')).toContainText(clientName, { timeout: 20_000 });
   const sessionName = `Session ${suffix}`;
-  await page.getByLabel('Session name').fill(sessionName);
-  await page.getByTestId('native-consent-allow').click();
+  await clientTab.getByLabel('Session name').fill(sessionName);
+  await clientTab.getByTestId('native-consent-allow').click();
   const token = await page.request.post(`${API_BASE}/auth/native/token`, {
     form: {
       grant_type: 'authorization_code',
@@ -93,6 +96,7 @@ test('MCP client: register, sign in, see the session and revoke it', async ({ pa
       resource: RESOURCE,
     },
   });
+  await clientTab.close();
   expect(token.status(), 'the token exchange').toBe(200);
   const grant = (await token.json()) as { access_token: string; device_id: string };
   const call = () =>
