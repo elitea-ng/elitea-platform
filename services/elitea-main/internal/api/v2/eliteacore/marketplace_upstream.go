@@ -334,6 +334,13 @@ func (h *Handler) MarketplaceUpstream(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	// The review shows the version the fork came from and the versions a
+	// project can use. Any other version answers as the merge does, and
+	// carries no content.
+	if fork.target.VersionID != fork.base && !fork.target.Hireable() {
+		hireError(w, http.StatusConflict, "version_not_hireable", "This version was yanked, withdrawn or delisted. Choose another version.")
+		return
+	}
 	ours, err := loadOurs(ctx, h.pool, schema, appID)
 	if err != nil {
 		slog.ErrorContext(ctx, "marketplace upstream: read the fork failed", "application_id", appID, "error", err)

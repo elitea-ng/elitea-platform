@@ -38,10 +38,12 @@ The token gives the same access as your account. Do not commit a client configur
 Open the agent or pipeline you want to expose.
 </Step>
 <Step title="Add the mcp tag">
-Add the tag `mcp` to it. Elitea exposes one tool per tagged agent/pipeline, taking a single free-form `task` string as input.
+Add the tag `mcp` to the version you want to expose. Elitea exposes one tool per tagged version, taking a single free-form `task` string as input.
 </Step>
-<Step title="Pick which version is served">
-If the agent has several tagged versions, the newest tagged one is the one served — not necessarily the version marked "latest" in the UI. Retag or delete older tagged versions if you need a specific one served.
+<Step title="Know which versions are served">
+Every tagged version is a tool. The newest tagged version keeps the plain tool name (the agent name, with each character other than a letter, digit, `_` or `-` replaced by `_`), so a client that is already set up sees no change. Each older tagged version is a second tool named `<agent>__<version>`, for example `Release_Notes__v1`. The description of each tool says which version it runs. To stop serving a version, remove its `mcp` tag.
+
+If two names would be the same after this replacement, or a name would pass 64 characters, the tool gets a short code from the agent name and the version name: `Release_Notes__v1_9bc254`. The code is the same on every request. It is never a number from the database, and a long name is never cut without it. A tool call runs exactly the version that `tools/list` shows under the name, and it is refused when the version no longer carries the tag. Renaming an agent or a version changes the tool name.
 </Step>
 </Steps>
 
@@ -145,7 +147,7 @@ A toolkit tool called through this MCP server runs on the platform's agent worke
 </Note>
 
 <Note>
-Two agents that sanitize to the same tool name collapse into one entry in `tools/list` — whichever the database returns first wins, silently. Give MCP-tagged agents and pipelines unique names.
+Two agents that sanitize to the same plain tool name collapse into one entry in `tools/list` — whichever the database returns first wins, silently. Give MCP-tagged agents and pipelines unique names. The names of older versions do not collapse: they get a short code instead.
 </Note>
 
 <Note>

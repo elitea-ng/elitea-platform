@@ -9,6 +9,7 @@ package eliteacore_test
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"strconv"
 	"strings"
@@ -551,4 +552,83 @@ VALUES ($1, 'base', 'draft', 7, 'our own instructions', 'agent', 'hello',
 	if origin["mode"] != "forked" || origin["base_known"] != true || origin["version_id"] == "" {
 		t.Errorf("origin after the first merge = %v, want a recorded origin version", origin)
 	}
+}
+
+// TestReviewsShowOnlyVersionsTheProjectCanUse proves the read side of the
+// version rule: a fork's upstream review and an install's upgrade plan answer a
+// version that is yanked, withdrawn or delisted as the merge and the upgrade do
+// (409 version_not_hireable) and carry no content, while the version the agent
+// came from stays readable.
+func TestReviewsShowOnlyVersionsTheProjectCanUse(t *testing.T) {
+	h := newMarketplaceHarness(t)
+	agent := h.seedAgent(2, "Review Writer", nil)
+	h.setInstructions(agent, "first text")
+	h.publish(agent, "v1", "")
+	id := h.listingID("Review Writer")
+	v1 := h.currentVersionID(id)
+	status, body := h.do(h.router, http.MethodPost, "/elitea_core/marketplace_hire/prompt_lib/2", hireBody(id, v1, "fork"))
+	if status != http.StatusCreated {
+		t.Fatalf("fork = %d %v", status, body)
+	}
+	forkID := mustInt(t, body["application_id"].(string))
+	status, body = h.do(h.router, http.MethodPost, "/elitea_core/marketplace_hire/prompt_lib/2", hireBody(id, v1, "install"))
+	if status != http.StatusCreated {
+		t.Fatalf("install = %d %v", status, body)
+	}
+	installID := mustInt(t, body["application_id"].(string))
+	h.setInstructions(agent, "secret second text")
+	h.publish(agent, "v2", "")
+	v2 := h.versionIDByName(id, "v2")
+	h.setInstructions(agent, "third text")
+	h.publish(agent, "v3", "")
+	v3 := h.versionIDByName(id, "v3")
+	upstream := "/elitea_core/marketplace_upstream/prompt_lib/2/" + strconv.FormatInt(forkID, 10)
+	withVersion := func(url, version string) string { return url + "?version_id=" + version }
+	setState := func(version, state string) {
+		t.Helper()
+		url := "/elitea_core/marketplace_listing_version/prompt_lib/2/" + id + "/" + version
+		if status, _ := h.do(h.router, http.MethodPost, url, map[string]any{"state": state, "reason": "test"}); status != http.StatusOK {
+			t.Fatalf("set %s to %s = %d", version, state, status)
+		}
+	}
+
+	// A version the project can use reads as before.
+	if status, body = h.do(h.router, http.MethodGet, withVersion(upstream, v2), nil); status != http.StatusOK {
+		t.Fatalf("review of a hireable version = %d %v", status, body)
+	}
+	setState(v2, "yanked")
+	for _, url := range []string{withVersion(upstream, v2), withVersion(upgradeURL(installID), v2)} {
+		status, body = h.do(h.router, http.MethodGet, url, nil)
+		if status != http.StatusConflict || body["error"] != "version_not_hireable" {
+			t.Errorf("GET %s of a yanked version = %d %v, want 409 version_not_hireable", url, status, body)
+		}
+		if _, leaked := body["fields"]; leaked || strings.Contains(strings.ToLower(toJSON(t, body)), "secret second text") {
+			t.Errorf("GET %s of a yanked version carries content: %v", url, body)
+		}
+	}
+	// The base the fork came from stays readable after it is yanked, and so does
+	// the version the install holds.
+	setState(v1, "yanked")
+	if status, body = h.do(h.router, http.MethodGet, withVersion(upstream, v1), nil); status != http.StatusOK || body["mode"] != "three_way" {
+		t.Errorf("review of the fork's own base = %d %v, want 200 three_way", status, body)
+	}
+	if status, body = h.do(h.router, http.MethodGet, upstream, nil); status != http.StatusOK && body["error"] == "version_not_hireable" {
+		t.Errorf("the default review of a fork whose base was yanked = %d %v", status, body)
+	}
+	// The listing delisted: every version but the base answers the same way.
+	if _, err := h.pool.Exec(context.Background(), `UPDATE elitea_marketplace.listing_versions SET withdrawn_at = now() WHERE listing_id = $1 AND version_id = $2`, mustInt(t, id), mustInt(t, v3)); err != nil {
+		t.Fatalf("withdraw v3: %v", err)
+	}
+	if status, body = h.do(h.router, http.MethodGet, withVersion(upstream, v3), nil); status != http.StatusConflict || body["error"] != "version_not_hireable" {
+		t.Errorf("review of a withdrawn version = %d %v, want 409", status, body)
+	}
+}
+
+func toJSON(t *testing.T, v any) string {
+	t.Helper()
+	raw, err := json.Marshal(v)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(raw)
 }
