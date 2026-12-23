@@ -11,6 +11,8 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/faults"
 )
 
 // querier is what the store needs of a pool or of a transaction.
@@ -177,15 +179,27 @@ func CloseDue(ctx context.Context, q querier, limit int) (int64, error) {
 // applying plan whose lease ran out, and deletes their payloads: what
 // `enabled` turned off does to the plans (ADR-0064 section 11). A plan whose
 // apply is running keeps its lease and stops at its next step, where the
-// settings are read again. The count is the plans expired.
+// settings are read again. An applying plan whose lease ran out and that has a
+// receipt is closed as the apply would have closed it, `partially_applied`
+// (with the unknown-outcome code when a step never finished), not as `expired`,
+// which would say that nothing ran. The count is the plans closed.
 func ExpireOpen(ctx context.Context, q querier, code string) (int64, error) {
 	tag, err := q.Exec(ctx, `
-		WITH expired AS (
-		    UPDATE elitea_auth.admin_plans
-		       SET state = 'expired', outcome = 'expired', outcome_code = $1, closed_at = now(),
-		           lease_id = NULL, lease_until = NULL
-		     WHERE state IN ('pending_slots', 'ready') OR (state = 'applying' AND lease_until <= now())
-		    RETURNING id
+		WITH due AS (
+		    SELECT p.id,
+		           EXISTS (SELECT 1 FROM elitea_auth.admin_plan_receipts r WHERE r.plan_id = p.id AND r.status = 'started') AS unfinished,
+		           EXISTS (SELECT 1 FROM elitea_auth.admin_plan_receipts r WHERE r.plan_id = p.id AND r.status = 'committed') AS committed
+		      FROM elitea_auth.admin_plans p
+		     WHERE p.state IN ('pending_slots', 'ready') OR (p.state = 'applying' AND p.lease_until <= now())
+		       FOR UPDATE OF p
+		), expired AS (
+		    UPDATE elitea_auth.admin_plans p
+		       SET state = CASE WHEN due.committed OR due.unfinished THEN 'partially_applied' ELSE 'expired' END,
+		           outcome = CASE WHEN due.committed OR due.unfinished THEN 'partially_applied' ELSE 'expired' END,
+		           outcome_code = CASE WHEN due.unfinished THEN '`+string(faults.AdminMcpPlanOutcomeUnknown)+`' ELSE $1 END,
+		           closed_at = now(), lease_id = NULL, lease_until = NULL
+		      FROM due WHERE p.id = due.id
+		    RETURNING p.id
 		)
 		DELETE FROM elitea_auth.admin_plan_payloads d USING expired WHERE d.plan_id = expired.id`, code)
 	if err != nil {

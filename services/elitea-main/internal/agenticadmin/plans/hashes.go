@@ -2,6 +2,7 @@ package plans
 
 import (
 	"context"
+	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
@@ -43,6 +44,22 @@ func digest(parts ...string) string {
 		sum.Write([]byte(part))
 	}
 	return hex.EncodeToString(sum.Sum(nil))
+}
+
+// keyedDigest is the HMAC-SHA256 of the parts under a server key, framed as
+// digest frames them. The fingerprint of a plan is one: it is kept in the plan's
+// redacted record for as long as the audit rows are, and its input can hold a
+// value that has little entropy (an address, a name). A plain hash of that could
+// be guessed offline from a copy of the table; a keyed one cannot without the
+// key.
+func keyedDigest(key []byte, parts ...string) string {
+	mac := hmac.New(sha256.New, key)
+	for _, part := range parts {
+		mac.Write([]byte(strconv.Itoa(len(part))))
+		mac.Write([]byte{':'})
+		mac.Write([]byte(part))
+	}
+	return hex.EncodeToString(mac.Sum(nil))
 }
 
 // StandingHash is the hash of a person's standing administration set: their

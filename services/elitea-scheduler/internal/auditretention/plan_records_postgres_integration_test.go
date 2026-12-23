@@ -275,3 +275,35 @@ func TestAKeepForeverPolicyStillDeletesTheInputsOfExpiredPlans(t *testing.T) {
 		t.Fatalf("rows %v payloads %d", rows, payloadCount(t, pool))
 	}
 }
+
+// On a large audit table the migration does not build the plan_id index (a
+// plain build would block the audit writers). Without it the sweep must not
+// delete a record: it could not tell, without a scan per record, whether an
+// audit row still names it. The records stay until the index exists.
+func TestPlanRecordsAreKeptWhileTheAuditPlanIndexIsMissing(t *testing.T) {
+	t.Parallel()
+	pool := newPlanPool(t, true)
+	now := time.Now().UTC()
+	orphan := planID(8)
+	insertPlan(t, pool, orphan, 7, "applied", 200*24*time.Hour)
+	ctx := context.Background()
+	if _, err := pool.Exec(ctx, `DROP INDEX centry.audit_events_plan_id_idx`); err != nil {
+		t.Fatal(err)
+	}
+	sweeper := newTestSweeper(t, pool, openGate, Config{RetentionDays: 90, BatchSize: 100, MaxBatchesPerPass: 10}, now)
+	if _, err := sweeper.Pass(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := planRows(t, pool)[orphan]; !ok {
+		t.Fatal("a record was deleted while its audit rows could not be looked up")
+	}
+	if _, err := pool.Exec(ctx, `CREATE INDEX audit_events_plan_id_idx ON centry.audit_events (plan_id) WHERE plan_id IS NOT NULL`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := sweeper.Pass(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := planRows(t, pool)[orphan]; ok {
+		t.Fatal("the record stays after the index was built")
+	}
+}

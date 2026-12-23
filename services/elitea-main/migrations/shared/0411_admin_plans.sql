@@ -61,8 +61,9 @@
 -- only when no audit row names it and no active legal hold names its person.
 -- The receipts go with it.
 --
--- centry.audit_events.plan_id has no index of its own until this file: the
--- sweep asks, for each closed plan, whether an audit row still names it.
+-- centry.audit_events.plan_id has no index of its own until this file (below,
+-- on a table that is not large): the sweep asks, for each closed plan, whether
+-- an audit row still names it.
 --
 -- Additive and idempotent. A downgrade leaves the tables unused. No
 -- BEGIN/COMMIT: the ledgered runner wraps the file.
@@ -161,7 +162,21 @@ CREATE TABLE IF NOT EXISTS elitea_auth.admin_plan_receipts (
 
 -- centry.audit_events.plan_id names a plan on every row an agent's plan step
 -- or plan call wrote (shared 0399). The partial index is small: most rows have
--- none.
+-- none. But a plain CREATE INDEX reads the whole table under a SHARE lock that
+-- blocks every audit insert for the scan, and the audit recorder drops events
+-- when its queue fills, so on a large table it is not built here (the ledgered
+-- runner applies a file in one transaction: CONCURRENTLY is impossible; see
+-- 0206 and 0365). Below 256 MB the build takes seconds and is made, with
+-- lock_timeout bounding the wait for the writers that hold the table. Above it
+-- the file only says so: the retention sweep of elitea-scheduler deletes no plan
+-- record while the index is missing (it would have to scan the audit table for
+-- each record) and says so in its log, and an operator builds it, outside any
+-- transaction and without blocking a write:
+--
+--   CREATE INDEX CONCURRENTLY IF NOT EXISTS audit_events_plan_id_idx
+--       ON centry.audit_events (plan_id) WHERE plan_id IS NOT NULL;
+--
+-- A plan record is kept longer than its audit rows meanwhile, never shorter.
 DO $$
 BEGIN
 IF to_regclass('centry.audit_events') IS NULL THEN
@@ -173,6 +188,14 @@ IF NOT EXISTS (SELECT 1 FROM information_schema.columns
     RAISE NOTICE '0411: centry.audit_events has no plan_id column, no index';
     RETURN;
 END IF;
+IF to_regclass('centry.audit_events_plan_id_idx') IS NOT NULL THEN
+    RETURN;
+END IF;
+IF pg_total_relation_size('centry.audit_events') > 268435456 THEN
+    RAISE WARNING '0411: centry.audit_events is large; the plan_id index is not built here. Build it with CREATE INDEX CONCURRENTLY IF NOT EXISTS audit_events_plan_id_idx ON centry.audit_events (plan_id) WHERE plan_id IS NOT NULL; plan records are not deleted until it exists';
+    RETURN;
+END IF;
+PERFORM set_config('lock_timeout', '10s', true);
 CREATE INDEX IF NOT EXISTS audit_events_plan_id_idx
     ON centry.audit_events (plan_id) WHERE plan_id IS NOT NULL;
 END

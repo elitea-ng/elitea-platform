@@ -314,7 +314,7 @@ func (s *Service) Create(ctx context.Context, in NewPlan) (Plan, bool, error) {
 	if err != nil {
 		return Plan{}, false, err
 	}
-	fingerprint := digest("plan", fmt.Sprint(in.Person.UserID), in.Person.ClientID, in.Person.TokenID, in.Tool,
+	fingerprint := keyedDigest(s.cfg.FingerprintKey, "plan", fmt.Sprint(in.Person.UserID), in.Person.ClientID, in.Person.TokenID, in.Tool,
 		canonical(in.Input), standing, grantHash, strings.Join(stateHashes, ","))
 	level, consoleOnly := levelOf(infos)
 	state := StateReady

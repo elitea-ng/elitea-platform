@@ -324,6 +324,16 @@ func (s *Service) runStep(ctx context.Context, in ApplyInput, plan Plan, lease s
 		// the step: nothing ran, and the registered code of the refusal ends the
 		// plan.
 		return refusalCode(runErr), nil
+	case ran && stepErr != nil && ctx.Err() != nil:
+		// The step was cut short by its context (the client went away, or the
+		// lease was lost) and an error that follows a cut-off says nothing about
+		// whether the step's own commit got through. The receipt stays `started`:
+		// an outcome nobody knows, never `failed`, which would tell the person
+		// that nothing changed and invite a second plan for the same change.
+		if errors.Is(context.Cause(ctx), ErrApplying) {
+			return "", ErrApplying
+		}
+		return string(faults.AdminMcpPlanOutcomeUnknown), nil
 	case ran && stepErr != nil:
 		code := stepErrorCode(stepErr)
 		s.cfg.Log.ErrorContext(ctx, "a plan step failed", "plan", plan.ID, "step", i, "kind", info.Kind, "code", code,

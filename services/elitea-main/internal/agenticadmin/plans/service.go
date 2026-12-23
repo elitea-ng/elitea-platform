@@ -2,6 +2,7 @@ package plans
 
 import (
 	"context"
+	"crypto/rand"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -40,6 +41,12 @@ type Config struct {
 	Log    *slog.Logger
 	// LeaseTTL is how long a lease holds without renewal; zero is LeaseTTL.
 	LeaseTTL time.Duration
+	// FingerprintKey keys the fingerprint of a plan, which the record keeps. Every
+	// server of a deployment must hold the same key, or two servers would not
+	// find each other's plan for the same input. Empty is a random key of this
+	// process: the idempotency then holds per server only, and nothing weaker is
+	// ever stored.
+	FingerprintKey []byte
 }
 
 // Service is the plan store with its rules.
@@ -73,6 +80,12 @@ func NewService(cfg Config) (*Service, error) {
 	}
 	if cfg.LeaseTTL <= 0 {
 		cfg.LeaseTTL = LeaseTTL
+	}
+	if len(cfg.FingerprintKey) == 0 {
+		cfg.FingerprintKey = make([]byte, 32)
+		if _, err := rand.Read(cfg.FingerprintKey); err != nil {
+			return nil, fmt.Errorf("plans: make a fingerprint key: %w", err)
+		}
 	}
 	return &Service{cfg: cfg}, nil
 }

@@ -281,11 +281,11 @@ Each person and client may make 30 plans and apply 10 an hour, the settings *Pla
 
 While a plan is open, Main keeps the input of its steps, so that it can run them. It deletes them when the plan is applied, fails, is discarded or expires, including a plan nobody looks at again, which `elitea-scheduler` closes. A value of a secret field, such as a key or a password, is never stored: the diff says that the field changes and shows a fingerprint of the new value. Personal values, such as an address, are shown while the plan is open and are not in the record that stays.
 
-What stays is a redacted record: the steps, their danger, the redacted diff, a receipt per step and the outcome. The record is removed only together with the audit rows that name the plan, once they are past the audit retention window, and never while a legal hold covers the person. The error text of a failed step is never stored or shown: the plan records a registered code.
+What stays is a redacted record: the steps, their danger, the redacted diff, a receipt per step and the outcome. The record is removed only together with the audit rows that name the plan, once they are past the audit retention window, and never while a legal hold covers the person. The error text of a failed step is never stored or shown: the plan records a registered code. The fingerprint that makes a plan idempotent is keyed with a server secret, so the record cannot be used to test a guess of a plan's input. If the client goes away while a step runs, the step is recorded as an unknown outcome, not as failed.
 
 ### Kill switches
 
-Turning *Enable agentic administration* off expires every open plan at once and deletes its input. Turning *Allow plans* off hides the three verbs, refuses the next `apply_plan`, and stops an apply that is under way before its next step, which then ends as `partially_applied`.
+Turning *Enable agentic administration* off expires every open plan at once and deletes its input. A plan whose apply was cut off half way and that has a receipt is closed as `partially_applied`, not `expired`, so the record never says that nothing ran. Turning *Allow plans* off hides the three verbs, refuses the next `apply_plan`, and stops an apply that is under way before its next step, which then ends as `partially_applied`.
 
 ## Resources and prompts
 

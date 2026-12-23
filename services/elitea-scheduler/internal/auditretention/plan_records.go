@@ -56,7 +56,8 @@ SELECT to_regclass('elitea_auth.admin_plans') IS NOT NULL,
        to_regclass('elitea_auth.admin_plan_payloads') IS NOT NULL,
        EXISTS (SELECT 1 FROM information_schema.columns
                 WHERE table_schema = 'centry' AND table_name = 'audit_events' AND column_name = 'plan_id'),
-       to_regclass('elitea_runtime.legal_holds') IS NOT NULL`
+       to_regclass('elitea_runtime.legal_holds') IS NOT NULL,
+       EXISTS (SELECT 1 FROM pg_index i WHERE i.indexrelid = to_regclass('centry.audit_events_plan_id_idx') AND i.indisvalid)`
 
 // planCloseDueSQL is the closing of plans that ran out of time, as
 // elitea-main's plans.CloseDue does it: an open plan past its time is expired,
@@ -113,11 +114,11 @@ WITH gone AS (
 DELETE FROM elitea_auth.admin_plans p USING gone WHERE p.id = gone.id`
 )
 
-type planSchema struct{ records, payloads, auditColumn, holds bool }
+type planSchema struct{ records, payloads, auditColumn, holds, auditIndex bool }
 
 func (s *Sweeper) planSchema(ctx context.Context) (planSchema, error) {
 	var sc planSchema
-	if err := s.store.QueryRow(ctx, planTablesSQL).Scan(&sc.records, &sc.payloads, &sc.auditColumn, &sc.holds); err != nil {
+	if err := s.store.QueryRow(ctx, planTablesSQL).Scan(&sc.records, &sc.payloads, &sc.auditColumn, &sc.holds, &sc.auditIndex); err != nil {
 		return sc, fmt.Errorf("check the plan tables: %w", err)
 	}
 	return sc, nil
@@ -153,6 +154,14 @@ func (s *Sweeper) DeletePlanRecords(ctx context.Context, cutoff time.Time) (int6
 	sc, err := s.planSchema(ctx)
 	if err != nil || !sc.records {
 		return 0, err
+	}
+	if sc.auditColumn && !sc.auditIndex {
+		// Without the index each record would cost a scan of the audit table, and
+		// deleting without the check would leave audit rows that name nothing.
+		// Keeping the records is the safe side; the migration says how to build it.
+		s.logger.Warn("auditretention: plan records are kept: centry.audit_events has no valid plan_id index; " +
+			"build it with CREATE INDEX CONCURRENTLY IF NOT EXISTS audit_events_plan_id_idx ON centry.audit_events (plan_id) WHERE plan_id IS NOT NULL")
+		return 0, nil
 	}
 	statement := planDeleteHead
 	if sc.auditColumn {

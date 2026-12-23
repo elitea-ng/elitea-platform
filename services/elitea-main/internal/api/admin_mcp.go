@@ -2,6 +2,8 @@ package api
 
 import (
 	"context"
+	"crypto/hmac"
+	"crypto/sha256"
 	"errors"
 	"net/http"
 	"strings"
@@ -116,7 +118,8 @@ func mountAdminMCP(
 	if cfg.Pool != nil {
 		planStore, err := plans.NewService(plans.Config{
 			Pool: cfg.Pool, Resolver: resolver, Grants: plans.PostgresGrants{Pool: cfg.Pool}, Runner: runner,
-			ConsoleURL: func(id string) string { return cfg.PublicOrigin + "/admin/plans/" + id },
+			ConsoleURL:     func(id string) string { return cfg.PublicOrigin + "/admin/plans/" + id },
+			FingerprintKey: planFingerprintKey(cfg.SessionSecret),
 		})
 		if err != nil {
 			panic(err) // the dependencies are those of this function
@@ -203,4 +206,17 @@ func refusalReader(pool *pgxpool.Pool) adminmcp.RefusalSource {
 		return nil
 	}
 	return adminmcp.NewPostgresRefusals(pool)
+}
+
+// planFingerprintKey derives the key of the plan fingerprints from the
+// deployment's session secret, which every replica shares, for this purpose
+// only. No secret (a test) is no key: the store then holds a key of its own
+// process.
+func planFingerprintKey(secret string) []byte {
+	if secret == "" {
+		return nil
+	}
+	mac := hmac.New(sha256.New, []byte(secret))
+	mac.Write([]byte("elitea.admin_plans.fingerprint.v1"))
+	return mac.Sum(nil)
 }

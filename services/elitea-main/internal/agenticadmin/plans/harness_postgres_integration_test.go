@@ -255,6 +255,12 @@ func newHarness(t *testing.T) *harness {
 // second server.
 func (h *harness) service(pool *pgxpool.Pool) *plans.Service {
 	h.t.Helper()
+	return h.serviceKeyed(pool, []byte("a-fingerprint-key-that-every-server-shares"))
+}
+
+// serviceKeyed is a server whose plan fingerprints are keyed by key.
+func (h *harness) serviceKeyed(pool *pgxpool.Pool, key []byte) *plans.Service {
+	h.t.Helper()
 	runner := steprunner.New(steprunner.Config{
 		Resolver: legacyrbac.NewPostgresResolver(pool), Audit: h.audit,
 		Elevation:    func(context.Context, int64, time.Time) (bool, error) { return false, nil },
@@ -269,7 +275,7 @@ func (h *harness) service(pool *pgxpool.Pool) *plans.Service {
 		Runner: runner, Kinds: kinds, Settings: h.state, Signal: h.signals.emit,
 		Log:        slog.New(slog.NewTextHandler(h.logs, &slog.HandlerOptions{Level: slog.LevelDebug})),
 		ConsoleURL: func(id string) string { return "https://console.test/admin/plans/" + id },
-		LeaseTTL:   2 * time.Second,
+		LeaseTTL:   2 * time.Second, FingerprintKey: key,
 	})
 	if err != nil {
 		h.t.Fatal(err)
