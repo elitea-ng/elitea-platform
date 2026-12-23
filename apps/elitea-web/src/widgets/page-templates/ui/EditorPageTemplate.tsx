@@ -11,15 +11,19 @@ import { tabPanelProps } from '../lib/tabPanelProps';
 export interface EditorPageTemplateProps {
   /** The parts of the editor, in the toolbar: a toolkit's Configuration and Indexes. */
   readonly tabs?: PageToolbarTabsConfig | undefined;
-  /** The controls of the editor, in the toolbar: the version, export, Save and Discard. */
+  /** The controls of the editor, in the toolbar: the version, export, Save and Discard. With no tabs and no controls there is no toolbar. */
   readonly actions?: ReactNode;
   /** Lines above the form that do not scroll with it: a refused save, where the entity came from. */
   readonly notices?: ReactNode;
   /** The form, or what the page shows in its place: loading, not found. */
   readonly children: ReactNode;
-  /** Where the person tries what they edit: a test chat, a tool run. Absent when there is nothing to run or no right to run it. */
+  /**
+   * Where the person tries what they edit: a test chat, a tool run. The page passes nothing (`canRun && …`) when there
+   * is nothing to run or no right to run it: the width of the form depends on it, so a component that draws nothing
+   * leaves an empty column.
+   */
   readonly testPane?: ReactNode;
-  /** `half`: as wide as the form, as the agent's chat. `wide`: twice the form, as a toolkit's tool run. */
+  /** `half`: as wide as the form, as the agent's chat. `wide`: twice the form, as a toolkit's tool run. One value for a page, also while it has no pane. */
   readonly testPaneSize?: 'half' | 'wide';
   /** The dialogs and messages the page opens. */
   readonly overlays?: ReactNode;
@@ -35,8 +39,8 @@ export interface EditorPageTemplateProps {
  * narrow window the pane stands under the form and the page scrolls. The title
  * is the shell's. No screen uses it yet: screens move in stage 5.
  *
- * The form has one place in the tree, so it keeps unsaved text when the pane
- * comes or goes.
+ * The form has one place in the tree and one scroll box, so it keeps unsaved
+ * text and its place when the pane comes or goes.
  */
 export function EditorPageTemplate({
   tabs,
@@ -49,14 +53,15 @@ export function EditorPageTemplate({
 }: EditorPageTemplateProps): ReactNode {
   const hasToolbar = tabs !== undefined || !isEmptyNode(actions);
   const hasPane = !isEmptyNode(testPane);
-  const layout = hasPane ? SPLIT[testPaneSize] : ALONE;
+  const { pane: paneSx, ...layout } = LAYOUTS[testPaneSize];
+  const { body: bodySx, form: formSx } = hasPane ? layout.split : layout.alone;
   return (
     <Box sx={pageSx}>
       {hasToolbar ? <PageToolbar {...(tabs === undefined ? {} : { tabs })} secondaryActions={actions} /> : null}
       <Box sx={noticesSx}>{notices}</Box>
-      <Box sx={layout.body} {...tabPanelProps(tabs)}>
-        <Box sx={layout.form}>{children}</Box>
-        {hasPane ? <Box sx={layout.pane}>{testPane}</Box> : null}
+      <Box sx={bodySx} {...tabPanelProps(tabs)}>
+        <Box sx={formSx}>{children}</Box>
+        {hasPane ? <Box sx={paneSx}>{testPane}</Box> : null}
       </Box>
       {overlays}
     </Box>
@@ -67,35 +72,37 @@ export function EditorPageTemplate({
 // (`EditApplicationNotices.tsx`), and with nothing to say that component draws nothing.
 const noticesSx: SxProps<Theme> = { flexShrink: 0, paddingX: 3, paddingTop: 2, '&:empty': { display: 'none' } };
 
-const bodySx = { flex: 1, minHeight: 0, display: 'grid' } as const satisfies SxProps<Theme>;
-
 // As high as the free space at least, so a loading circle or "not found" can stand in the middle of it.
 const FORM_ROW = 'minmax(min-content, 1fr)';
 
-const formSx = { minWidth: 0, boxSizing: 'border-box', padding: 3 } as const satisfies SxProps<Theme>;
-
-const ALONE = {
-  body: { ...bodySx, overflowY: 'auto', gridTemplateColumns: 'minmax(0, 1fr)', gridTemplateRows: FORM_ROW },
-  form: formSx,
-  pane: {},
-} as const satisfies Record<'body' | 'form' | 'pane', SxProps<Theme>>;
-
-/** Side by side from the breakpoint up; under it one column that scrolls as one, with a pane of a fixed height. */
-function split(from: 'md' | 'lg', columns: string) {
+/**
+ * From the breakpoint up the form and the pane stand side by side and each scrolls; under it they are one column
+ * that scrolls as one, with a pane of a fixed height. With no pane the same element scrolls, so a long form stays
+ * where the person left it when the pane comes or goes.
+ */
+function layouts(from: 'md' | 'lg', columns: string) {
+  const body = {
+    flex: 1,
+    minHeight: 0,
+    display: 'grid',
+    overflowY: { xs: 'auto', [from]: 'hidden' },
+    gridTemplateColumns: 'minmax(0, 1fr)',
+    gridTemplateRows: { xs: `${FORM_ROW} auto`, [from]: 'minmax(0, 1fr)' },
+  } as const satisfies SxProps<Theme>;
+  // The space around the form and the pane is inside their scroll boxes, so a box does not cut a focus ring or a
+  // label on a field's edge.
+  const form = {
+    minWidth: 0,
+    boxSizing: 'border-box',
+    padding: 3,
+    overflowY: { xs: 'visible', [from]: 'auto' },
+  } as const satisfies SxProps<Theme>;
   return {
-    body: {
-      ...bodySx,
-      overflowY: { xs: 'auto', [from]: 'hidden' },
-      gridTemplateColumns: { xs: 'minmax(0, 1fr)', [from]: columns },
-      gridTemplateRows: { xs: `${FORM_ROW} auto`, [from]: 'minmax(0, 1fr)' },
-    },
-    // The space around the form and the pane is inside their scroll boxes, so a box does not cut a focus ring or a
-    // label on a field's edge. Each takes half of the space between them, so `half` gives both the same width.
-    form: {
-      ...formSx,
-      overflowY: { xs: 'visible', [from]: 'auto' },
-      paddingBottom: { xs: 1.5, [from]: 3 },
-      paddingInlineEnd: { xs: 3, [from]: 1.5 },
+    alone: { body, form },
+    // Each takes half of the space between them, so `half` gives both the same width.
+    split: {
+      body: { ...body, gridTemplateColumns: { xs: 'minmax(0, 1fr)', [from]: columns } },
+      form: { ...form, paddingBottom: { xs: 1.5, [from]: 3 }, paddingInlineEnd: { xs: 3, [from]: 1.5 } },
     },
     pane: {
       minWidth: 0,
@@ -108,10 +115,10 @@ function split(from: 'md' | 'lg', columns: string) {
       paddingInlineStart: { xs: 3, [from]: 1.5 },
       paddingInlineEnd: 3,
     },
-  } as const satisfies Record<'body' | 'form' | 'pane', SxProps<Theme>>;
+  } as const;
 }
 
-const SPLIT = {
-  half: split('md', 'minmax(0, 1fr) minmax(0, 1fr)'),
-  wide: split('lg', 'minmax(0, 1fr) minmax(0, 2fr)'),
+const LAYOUTS = {
+  half: layouts('md', 'minmax(0, 1fr) minmax(0, 1fr)'),
+  wide: layouts('lg', 'minmax(0, 1fr) minmax(0, 2fr)'),
 } as const;

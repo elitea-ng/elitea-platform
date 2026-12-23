@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 
 import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
@@ -9,7 +9,7 @@ import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { expect, waitFor, within } from 'storybook/test';
+import { expect, userEvent, waitFor, within } from 'storybook/test';
 
 import { CreateApplicationTabBar } from '@/entities/application-form';
 import { AgentPipelineVersionSelector } from '@/features/agents';
@@ -199,11 +199,13 @@ const agentPage = {
   children: <AgentSections><AgentForm /></AgentSections>,
 } satisfies EditorPageTemplateProps;
 
+const TOOL_OPTIONS = [{ value: 'list_branches', label: 'list_branches' }];
+
 /** The frame of a toolkit's tool run (`features/toolkits/ui/test-tools/TestToolPane.tsx`), after a run. */
 const toolRun = (
   <Box component="section" aria-label="Tool run" sx={paneSx}>
     <Box sx={{ ...fieldsSx, padding: 2 }}>
-      <SingleSelect label="Tool" value="list_branches" options={[{ value: 'list_branches', label: 'list_branches' }]} onChange={noop} />
+      <SingleSelect label="Tool" value="list_branches" options={TOOL_OPTIONS} onChange={noop} />
       <Box>
         <BaseBtn variant="special">Run tool</BaseBtn>
       </Box>
@@ -413,6 +415,29 @@ async function expectWidePaneUnderForm(canvasElement: HTMLElement): Promise<void
   await expect(rectOf(pane).top).toBeGreaterThan(rectOf(field(canvasElement, /^Description/)).bottom);
 }
 
+/** The page gets its test pane later: a person's rights, or the entity, load after the form. The button stands for that moment. */
+function PaneComes({ testPane, ...page }: EditorPageTemplateProps): ReactNode {
+  const [hasPane, setHasPane] = useState(false);
+  return (
+    <EditorPageTemplate {...page} actions={<Button onClick={() => setHasPane((has) => !has)}>Test pane</Button>} testPane={hasPane && testPane} />
+  );
+}
+
+/** A long form stays where the person scrolled it when the pane comes and when it goes. */
+async function expectFormKeepsPlace(canvasElement: HTMLElement): Promise<void> {
+  const canvas = within(canvasElement);
+  const section = canvas.getByRole('heading', { name: 'Run caps 4' });
+  section.scrollIntoView({ block: 'center' });
+  const inView = (): boolean => rectOf(section).top > rectOf(toolbar(canvasElement)).bottom && rectOf(section).bottom < window.innerHeight;
+  await expect(inView()).toBe(true);
+  await userEvent.click(canvas.getByRole('button', { name: 'Test pane' }));
+  await expect(chat(canvasElement)).toBeInTheDocument();
+  await expect(inView()).toBe(true);
+  await userEvent.click(canvas.getByRole('button', { name: 'Test pane' }));
+  await expect(canvas.queryByRole('region', { name: 'Chat with this agent' })).toBeNull();
+  await expect(inView()).toBe(true);
+}
+
 const meta = {
   title: 'widgets/page-templates/EditorPageTemplate',
   component: EditorPageTemplate,
@@ -491,6 +516,14 @@ export const ReadOnlyRightToLeft = story('readOnly', 'rtl');
 export const ReadOnlyCompact = story('readOnly', 'compact');
 
 export const LongDark = story('long', 'dark');
+
+export const LongPaneComes: Story = { ...story('long', 'dark', expectFormKeepsPlace), render: (args) => <PaneComes {...args} /> };
+
+export const LongPaneComesNarrowWindow: Story = {
+  ...LongPaneComes,
+  globals: { ...STORY_VARIANTS.dark, viewport: { value: 'narrow' } },
+  parameters: { viewport: { options: WINDOWS } },
+};
 
 export const DataNarrowWindow: Story = {
   ...story('data', 'dark', expectPaneUnderForm),
