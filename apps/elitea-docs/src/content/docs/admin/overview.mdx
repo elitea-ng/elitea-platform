@@ -69,7 +69,7 @@ The views and pages in the menu come from the [capability document](#what-the-co
 
 The Security auditor does not see **Data retention**. **Agent credentials** is not in this area. It is in **Agents and governance**, one item with two tabs: **Credential inventory** and **Permission trimming**. Each tab keeps its own permission. The old addresses, `/admin/app/credential-inventory` and `/admin/app/permission-trimming`, open the tabs.
 
-A person whose roles open only the Security area lands on its first item. The Security auditor also reads **Access** in **People and access**. So the auditor lands on **Home**, with one card for each of the two areas.
+A person whose roles open only the Security area lands on its first item. The Security auditor also reads **Access** in **People and access**. So the auditor lands on **Home**, with one card for each of the two views.
 
 ## Search the console (Cmd/Ctrl+K)
 
@@ -92,18 +92,17 @@ The search shows only what your roles open. A page, tab or setting that the [cap
 | Key | Does |
 | --- | --- |
 | **Up** and **Down** | Move through the results, and wrap at the ends |
-| **Tab** and **Shift+Tab** | Move to the first result of the next or the previous group |
 | **Enter** | Opens the highlighted result |
 | **Cmd/Ctrl+Enter** | Opens it in a new browser tab |
 | **Esc** | Closes the search |
 
-When your words also match pages that your roles do not open, the list ends with "N more pages need another role". A screen reader hears the number of results, and **Esc** returns the focus to the button that opened it.
+When your words also match pages that your roles do not open, the list ends with "N more pages need another role". The search is one combobox: the box and the results list are announced as such, a screen reader hears the highlighted result and the number of results, and **Esc** returns the focus to the button that opened it. Each page result names its [work view](#five-work-views) on its second line, and typing the name of a view, such as "models and spend", finds its pages.
 
-With nothing typed, the search lists the last eight results you chose, then every page your roles open. They are kept in your browser for your account only, hold a result's name and not the second line of its row (an email, an owner), and are cleared when you sign out.
+With nothing typed, the search lists the last eight results you chose, then every page your roles open, grouped by work view. They are kept in your browser for your account only, hold a result's name and not the second line of its row (an email, an owner), and are cleared when you sign out.
 
 ## Home
 
-The console opens on **Home**, at `/admin/app`, and **Home** at the top of the sidebar returns to it. Home has one card for each area your roles open, listing the items you can open there, and a **Waiting for you** section with the queues you decide:
+The console opens on **Home**, at `/admin/app`, and **Home** at the top of the sidebar returns to it. Home has one card for each work view your roles open something in. A card gives the view's name, one line about it and the number of pages you can open there, and it opens the page you last used in that view, or else its first page. Home also has a **Waiting for you** section with the queues you decide:
 
 | Queue | Shown when your roles |
 | --- | --- |
@@ -119,7 +118,7 @@ Each queue shows how many requests wait in it and links to its page. A queue of 
 
 Below the cards, Home answers "why can I not see this page?":
 
-- **Some pages need another role (N)** gives the number of pages your roles do not open. **Show the pages** lists them by area. If your roles open **Access**, a link **Who holds admin roles** opens its **Administrators** tab. If not, Home shows your deployment's IT support contact. It never names a person. If you cannot open **Kill switch**, it adds: "To stop an agent, ask an administrator who can open Kill switch."
+- **Some pages need another role (N)** gives the number of pages your roles do not open. **Show the pages** lists them by work view. If your roles open **Access**, a link **Who holds admin roles** opens its **Administrators** tab. If not, Home shows your deployment's IT support contact. It never names a person. If you cannot open **Kill switch**, it adds: "To stop an agent, ask an administrator who can open Kill switch."
 - **First steps** lists five things a new installation needs: set up e-mail, add a model provider, set a budget, invite a user and set branding. A step shows only when your roles can change its page. **Hide** removes the list, and the choice is kept in this browser for you, not for other people who use it. The console cannot tell which steps are done, so the list shows until you hide it.
 
 Home also shows the elevation of your browser session and, when you may ask for one, your own break-glass request (see [Break-glass access](/admin/break-glass#on-home)).

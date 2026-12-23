@@ -67,13 +67,14 @@ test('the project administrator adds a member and changes a guarded setting of a
   /* ── Home ──────────────────────────────────────────────────────────── */
   await page.goto(`${BASE_URL}/admin/app/`, { waitUntil: 'domcontentloaded' });
   await expect(page.getByTestId('admin-home')).toBeVisible({ timeout: 30_000 });
-  for (const area of ['people_access', 'projects', 'models_spend']) {
-    await expect(page.getByTestId(`admin-home-area-${area}`)).toBeVisible();
+  for (const view of ['people_projects', 'models_spend']) {
+    await expect(page.getByTestId(`admin-home-view-${view}`)).toBeVisible();
   }
-  await expect(page.getByTestId('admin-home-area-platform')).toHaveCount(0);
+  await expect(page.getByTestId('admin-home-view-platform')).toHaveCount(0);
 
   /* ── the member ────────────────────────────────────────────────────── */
-  await page.getByTestId('admin-home-item-projects').click();
+  await page.getByTestId('admin-home-view-link-people_projects').click();
+  await page.getByTestId('admin-nav-item-projects').click();
   await expect(page).toHaveURL(/\/admin\/app\/projects/);
   // The search is applied by the server, and while the filtered page loads the
   // grid is replaced by its empty state: a row seen before the answer is a row

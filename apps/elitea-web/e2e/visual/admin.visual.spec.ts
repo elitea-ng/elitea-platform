@@ -222,7 +222,7 @@ const ADMIN_ROUTES: readonly AdminVisualRoute[] = [
     // (`admin-screenshot.css`); the cards and their layout are compared.
     name: 'admin-home',
     path: '/admin/app/',
-    landmark: (page) => page.getByTestId('admin-home-area-platform'),
+    landmark: (page) => page.getByTestId('admin-home-view-platform'),
     light: true,
   },
   {
@@ -792,7 +792,7 @@ test('@visual admin-command-palette', async ({ page }) => {
   const dialog = page.getByRole('dialog', { name: 'Search the console' });
   await expect(dialog).toBeVisible({ timeout: 10_000 });
   await dialog.getByTestId('admin-palette-input').fill('audit');
-  await expect(dialog.getByTestId('admin-palette-results').getByRole('button', { name: /Access history/ })).toBeVisible();
+  await expect(dialog.getByTestId('admin-palette-results').getByRole('option', { name: /Access history/ })).toBeVisible();
   await expect(dialog.getByTestId('admin-palette-status')).toHaveText(/^\d+ results?$/, { timeout: 15_000 });
   await shootAdmin(page, 'admin-command-palette');
 });
@@ -1376,11 +1376,11 @@ for (const scheme of ['dark', 'light'] as const) {
  * waits until none still reads "Counting…", whose width differs from a count.
  */
 const PERSONA_HOMES = [
-  { role: 'super_admin', shot: 'admin-home-global-admin', firstArea: 'people_access', navLabel: 'Schedules and tasks' },
-  { role: 'admin', shot: 'admin-home-platform-admin', firstArea: 'people_access', navLabel: 'Schedules and tasks' },
-  { role: 'llm_manager', shot: 'admin-home-llm-manager', firstArea: 'projects', navLabel: 'Tool prices' },
-  { role: 'project_administrator', shot: 'admin-home-project-administrator', firstArea: 'people_access', navLabel: 'App and project requests' },
-  { role: 'security_auditor', shot: 'admin-home-security-auditor', firstArea: 'people_access', navLabel: 'Audit' },
+  { role: 'super_admin', shot: 'admin-home-global-admin', firstView: 'people_projects', navLabel: 'Users' },
+  { role: 'admin', shot: 'admin-home-platform-admin', firstView: 'people_projects', navLabel: 'Users' },
+  { role: 'llm_manager', shot: 'admin-home-llm-manager', firstView: 'people_projects', navLabel: 'Tool prices' },
+  { role: 'project_administrator', shot: 'admin-home-project-administrator', firstView: 'people_projects', navLabel: 'App and project requests' },
+  { role: 'security_auditor', shot: 'admin-home-security-auditor', firstView: 'people_projects', navLabel: 'Audit' },
 ] as const;
 
 for (const persona of PERSONA_HOMES) {
@@ -1392,7 +1392,7 @@ for (const persona of PERSONA_HOMES) {
       await page.goto(BASE_URL + '/admin/app/', { waitUntil: 'domcontentloaded' });
       await adminShellSettled(page, persona.navLabel);
       await expect(page.getByTestId('admin-home')).toBeVisible({ timeout: 20_000 });
-      await expect(page.getByTestId(`admin-home-area-${persona.firstArea}`)).toBeVisible({ timeout: 20_000 });
+      await expect(page.getByTestId(`admin-home-view-${persona.firstView}`)).toBeVisible({ timeout: 20_000 });
       await expect(page.locator('[data-testid^="admin-home-queue-count-"]', { hasText: 'Counting' })).toHaveCount(0, {
         timeout: 20_000,
       });

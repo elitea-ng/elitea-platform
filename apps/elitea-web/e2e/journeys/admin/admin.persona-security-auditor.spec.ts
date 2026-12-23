@@ -45,14 +45,15 @@ test('the security auditor reads the audit trail and the access history, and rev
   /* ── Home ──────────────────────────────────────────────────────────── */
   await page.goto(`${BASE_URL}/admin/app/`, { waitUntil: 'domcontentloaded' });
   await expect(page.getByTestId('admin-home')).toBeVisible({ timeout: 30_000 });
-  await expect(page.getByTestId('admin-home-area-people_access')).toBeVisible();
-  await expect(page.getByTestId('admin-home-area-security')).toBeVisible();
+  await expect(page.getByTestId('admin-home-view-people_projects')).toBeVisible();
+  await expect(page.getByTestId('admin-home-view-security')).toBeVisible();
 
   /* ── the audit trail ───────────────────────────────────────────────── */
   const traces = page.waitForResponse(
     (r) => r.url().includes('/elitea_core/audit_traces/administration') && r.request().method() === 'GET',
   );
-  await page.getByTestId('admin-home-item-audit-trail').click();
+  await page.getByTestId('admin-home-view-link-security').click();
+  await page.getByTestId('admin-nav-item-audit-trail').click();
   await expect(page).toHaveURL(/\/admin\/app\/audit/);
   expect((await traces).status(), 'the audit trail is the auditor’s to read').toBe(200);
   await expect(page.getByTestId('admin-audit-search')).toBeVisible({ timeout: 20_000 });
