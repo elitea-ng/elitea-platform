@@ -13,6 +13,7 @@ import {
 } from '@tanstack/react-router';
 
 import { SidePanelSlotProvider } from '@/shared/desktop/inspectorSlot';
+import { createStorage } from '@/shared/lib/storage';
 import { PageChromeProvider } from '@/shared/ui/page-chrome';
 import { useWebSidePanelHost } from '@/widgets/app-shell/model/useWebSidePanelHost';
 import { ShellTopBar } from '@/widgets/app-shell/ui/ShellTopBar';
@@ -31,15 +32,26 @@ const PageContext = createContext<Omit<StoryShellProps, 'path'>>({ children: nul
 /**
  * The web shell around a page story: the real title row and right panel of
  * `widgets/app-shell`, in the layout of its `AppShell.tsx`, on a memory router.
- * It has no sidebar and no banners, because those read the server.
+ * It has no sidebar and no banners, because those read the server. The shell
+ * remembers its panel in the browser; a story that ends forgets it, so the next
+ * one starts as on a first visit.
  */
 export function StoryShell({ path, ...page }: StoryShellProps): ReactNode {
   const [router] = useState(() => createStoryRouter(path));
+  useEffect(() => forgetSidePanel, []);
   return (
     <PageContext.Provider value={page}>
       <RouterProvider router={router} />
     </PageContext.Provider>
   );
+}
+
+function forgetSidePanel(): void {
+  const storage = createStorage('local');
+  storage
+    .keys()
+    .filter((key) => key.startsWith('sidePanel.open'))
+    .forEach((key) => storage.remove(key));
 }
 
 function createStoryRouter(path: string) {
@@ -73,5 +85,13 @@ function ShellFrame(): ReactNode {
 }
 
 const rowSx: SxProps<Theme> = { display: 'flex' };
-const mainSx: SxProps<Theme> = { display: 'flex', flexDirection: 'column', flex: 1, minWidth: 0, height: '100vh' };
+const mainSx: SxProps<Theme> = {
+  display: 'flex',
+  flexDirection: 'column',
+  flex: 1,
+  minWidth: 0,
+  height: '100vh',
+  boxSizing: 'border-box',
+  position: 'relative',
+};
 const pageSlotSx: SxProps<Theme> = { flex: 1, minHeight: 0, overflow: 'auto', position: 'relative' };

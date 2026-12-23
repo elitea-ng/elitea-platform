@@ -44,6 +44,7 @@ export function SettingsLayoutTemplate({
 
 const frameSx: SxProps<Theme> = { display: 'flex', height: '100%' };
 
+// `SettingsDrawer` draws the menu's fill and the rule at its edge, so the frame gives it only its place.
 const nativeMenuSx: SxProps<Theme> = { flexShrink: 0, height: '100%' };
 
 const menuSx: SxProps<Theme> = { ...nativeMenuSx, width: SETTINGS_LAYOUT.DRAWER_WIDTH };

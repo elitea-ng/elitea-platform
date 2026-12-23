@@ -1,4 +1,4 @@
-import { useEffect, useMemo, type ReactNode } from 'react';
+import { useLayoutEffect, useMemo, type ReactNode } from 'react';
 
 import type { Decorator, Preview } from '@storybook/react-vite';
 
@@ -69,8 +69,13 @@ function ThemeFrame({
 }): ReactNode {
   const { scheme, brand, dir } = variant;
   const theme = useMemo(() => buildEliteaTheme(BRAND_PACKS[brand], undefined, dir), [brand, dir]);
+  // In render, because the children read the brand in their first render; and in the effect, because a cleanup that
+  // React runs before a second mount has put the defaults back.
   serveDocument(variant);
-  useEffect(() => () => serveDocument(DEFAULT_STORY_VARIANT), []);
+  useLayoutEffect(() => {
+    serveDocument({ scheme, brand, dir });
+    return () => serveDocument(DEFAULT_STORY_VARIANT);
+  }, [scheme, brand, dir]);
   const themed = (
     <ThemeProvider key={`${scheme}-${brand}-${dir}`} theme={theme} defaultMode={scheme} storageManager={null}>
       <CssBaseline enableColorScheme />
