@@ -13,7 +13,7 @@ export const BRAND_TOKENS = {
     "indigo": {
       "value": "#4A4DE8",
       "name": "Base Indigo",
-      "job": "The one primary action colour, both themes."
+      "job": "The one primary action colour, both themes. As text, an icon or a thin edge on a surface it is primaryText: the same hue, made readable."
     },
     "cyan": {
       "value": "#00BFE6",
@@ -54,6 +54,7 @@ export const BRAND_TOKENS = {
       "primary": "#4A4DE8",
       "primaryHover": "#5D60F0",
       "primaryPressed": "#3D40D6",
+      "primaryText": "#7E91FF",
       "onPrimary": "#FFFFFF",
       "signal": "#00BFE6",
       "onSignal": "#0B0B18",
@@ -83,6 +84,7 @@ export const BRAND_TOKENS = {
       "primary": "#4A4DE8",
       "primaryHover": "#3D40D6",
       "primaryPressed": "#3336C0",
+      "primaryText": "#4A4DE8",
       "onPrimary": "#FFFFFF",
       "signal": "#4A4DE8",
       "onSignal": "#FFFFFF",
@@ -332,6 +334,33 @@ export const BRAND_TOKENS = {
     {
       "fg": "onPrimary",
       "bg": "primaryPressed",
+      "min": 4.5,
+      "schemes": [
+        "dark",
+        "light"
+      ]
+    },
+    {
+      "fg": "primaryText",
+      "bg": "bg",
+      "min": 4.5,
+      "schemes": [
+        "dark",
+        "light"
+      ]
+    },
+    {
+      "fg": "primaryText",
+      "bg": "surface",
+      "min": 4.5,
+      "schemes": [
+        "dark",
+        "light"
+      ]
+    },
+    {
+      "fg": "primaryText",
+      "bg": "elevated",
       "min": 4.5,
       "schemes": [
         "dark",

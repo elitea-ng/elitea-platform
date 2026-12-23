@@ -1,7 +1,11 @@
 import type { PaletteOptions } from '@mui/material/styles';
 
+import { BRAND_TOKENS } from '@elitea/client-core/brand';
+
 import type { DeriveContext } from './color';
+import type { ContrastDirection } from './contrast';
 import { hueOf, rehue } from './color';
+import { floorContrast, washOver } from './contrast';
 import type { BrandInput, SchemeRecord } from './schema';
 import { BRAND_ANCHOR_TOKEN, DEFAULT_BRAND_PACK, LEGACY_ROLES, ROLE_GROUP } from './tokens';
 
@@ -35,6 +39,42 @@ function anchorHueFor(scheme: SchemeName): number {
  */
 export function hueDeltaFor(scheme: SchemeName, brand: BrandInput): number {
   return hueOf(brand.hue) - anchorHueFor(scheme);
+}
+
+/**
+ * The token that paints the outlined button's hover fill: the wash that a
+ * brand colour used as a label or an edge has to stay readable on.
+ */
+const HOVER_FILL_TOKEN = 'background.button.secondary.default';
+
+/** WCAG AA for normal text: the floor of `role.primaryText`. */
+const PRIMARY_TEXT_MIN = 4.5;
+
+/**
+ * The roles that hold a contract pair in `tokens.json` and are read as text, an
+ * icon or an edge, with the pairs the floor holds them to. Not here: a role
+ * that is only a fill or a label on a fill (`onPrimary`, `onSignal`), the
+ * neutrals, and the non-text `ai`.
+ */
+const FLOORED_ROLES: readonly string[] = ['signal', 'aiText', 'danger', 'success', 'warning', 'borderStrong'];
+
+interface Floor {
+  role: string;
+  /** The surface roles the role is held against, without the group. */
+  surfaces: string[];
+  min: number;
+}
+
+/** The contract pairs of `FLOORED_ROLES` in `scheme`, one entry per role and minimum. */
+function floorsFor(scheme: SchemeName): Floor[] {
+  const floors: Floor[] = [];
+  for (const pair of BRAND_TOKENS.contrast) {
+    if (!FLOORED_ROLES.includes(pair.fg) || !(pair.schemes as readonly string[]).includes(scheme)) continue;
+    const entry = floors.find((f) => f.role === pair.fg && f.min === pair.min);
+    if (entry === undefined) floors.push({ role: pair.fg, surfaces: [pair.bg], min: pair.min });
+    else entry.surfaces.push(pair.bg);
+  }
+  return floors;
 }
 
 /** Everything one scheme's derivation needs, computed once per build. */
@@ -91,11 +131,61 @@ export function resolveScheme(
     const source = [roleId, ...legacyIds].find(tunes);
     if (source !== undefined) resolved[roleId] = record[source] as string;
   }
+  const own = (id: string): string => record[id] ?? rehue(reference[id] as string, context);
+  applyFloors(resolved, scheme, tunes, own);
   if (brand.onBrand !== undefined) giveOnBrand(resolved, brand.onBrand, scheme, tunes);
   for (const [id, value] of Object.entries(record)) {
     resolved[id] ??= value;
   }
   return resolved;
+}
+
+/**
+ * The readable floor (ADR-0062 Amendment 3). Only a DERIVED value is moved: a
+ * role that the pack tunes (itself or its legacy id) is its owner's choice
+ * and keeps its colour, as ADR-0024 says of contrast warnings.
+ *
+ *  - `role.primaryText` is the resolved `role.primary` as text, icon or thin
+ *    edge, moved just far enough to reach 4.5:1 on `bg`, `surface` and
+ *    `elevated`, each also under the outlined button's hover fill.
+ *  - Each role of `FLOORED_ROLES` is held to exactly its contract pairs of
+ *    `tokens.json`, at their minimum. A role on the legacy map gives its
+ *    legacy id the same colour, as it does when tuned, so the screens that
+ *    still read the legacy id (links, status text) change with it.
+ *
+ * It runs before `giveOnBrand`: a label follows a fill that still resolves to
+ * the brand anchor, and a floored fill no longer does.
+ */
+function applyFloors(
+  resolved: Record<string, string>,
+  scheme: SchemeName,
+  tunes: (id: string) => boolean,
+  own: (id: string) => string,
+): void {
+  const direction: ContrastDirection = scheme === 'dark' ? 'lighter' : 'darker';
+  const rootId = (name: string): string => `${ROLE_GROUP}.${name}`;
+  const pinned = (name: string): boolean => [rootId(name), ...(LEGACY_ROLES[name] ?? [])].some(tunes);
+  /** The floored colour, spelled as the id already has it when that is the same colour. */
+  const settle = (id: string, floored: string): string => (sameColour(own(id), floored) ? own(id) : floored);
+
+  if (!pinned('primaryText')) {
+    const bases = ['bg', 'surface', 'elevated'].map((name) => resolved[rootId(name)] as string);
+    const fill = resolved[HOVER_FILL_TOKEN] as string;
+    const surfaces = bases.flatMap((base) => [base, washOver(fill, base)]);
+    const id = rootId('primaryText');
+    resolved[id] = settle(id, floorContrast(resolved[rootId('primary')] as string, surfaces, PRIMARY_TEXT_MIN, direction));
+  }
+  for (const { role, surfaces, min } of floorsFor(scheme)) {
+    if (pinned(role)) continue;
+    const id = rootId(role);
+    const before = resolved[id] as string;
+    const grounds = surfaces.map((name) => resolved[rootId(name)] as string);
+    const floored = settle(id, floorContrast(before, grounds, min, direction));
+    resolved[id] = floored;
+    if (floored !== before) {
+      for (const legacyId of LEGACY_ROLES[role] ?? []) resolved[legacyId] = floored;
+    }
+  }
 }
 
 /**
