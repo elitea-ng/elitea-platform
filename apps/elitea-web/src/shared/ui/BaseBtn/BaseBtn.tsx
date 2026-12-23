@@ -17,8 +17,8 @@ import MuiButton, { type ButtonProps } from '@mui/material/Button';
  * stock shape showed through underneath every variant — uppercase text, a
  * 4px radius, the wrong font and padding. See
  * `shared/brand/mui-overrides/MuiButton.root.ts`. `variant="outlined"` is
- * the one value with no `variants` entry of its own; it now at least
- * inherits the correct root geometry.
+ * MUI's own look, not a baseline one: its label and edge colours are in
+ * `shared/brand/mui-overrides/MuiButton.builtIn.ts`.
  *
  * @public Documents the full vocabulary declared in `theme.augment.d.ts`,
  * for consumers built in a later unit — not referenced by name inside this
