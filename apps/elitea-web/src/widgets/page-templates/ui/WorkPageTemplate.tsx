@@ -28,11 +28,15 @@ export interface WorkPageTemplateProps {
 
 /**
  * The working screen (ADR-0062 stage 3): a conversation and its composer in
- * one reading column. It is the frame the web chat spreads over four files
- * today: `processes/chat/ui/ChatWithEditors.tsx` (the page's space and the
- * editor), `pages/chat/index.tsx` (the notice), and `ChatBox.tsx` with
- * `TranscriptWorkbenchShell.tsx` (the messages and the composer). The title is
- * the shell's. No screen uses it yet: screens move in stage 5.
+ * one reading column. It is the frame the web chat spreads over five files
+ * today: `processes/chat/ui/ChatWithEditors.tsx` (the page's space) and
+ * `ChatEditorColumn.tsx` (the editor), `pages/chat/index.tsx` (the notice), and
+ * `ChatBox.tsx` with `TranscriptWorkbenchShell.tsx` (the messages and the
+ * composer). The title is the shell's. No screen uses it yet: screens move in
+ * stage 5.
+ *
+ * The composer has one place in the tree, so it keeps its draft and its focus
+ * when the first message ends `centered` and when the editor opens.
  */
 export function WorkPageTemplate({
   notice,
@@ -45,29 +49,27 @@ export function WorkPageTemplate({
   scrollRef,
 }: WorkPageTemplateProps): ReactNode {
   const hasEditor = !isEmptyNode(editor);
-  const composerZone = isEmptyNode(composer) ? null : <Box sx={composerSx}>{composer}</Box>;
   return (
     <Box sx={pageSx}>
       {/* Hidden, not unmounted, under a narrow window's editor: the draft and the scroll position stay. */}
       <Box sx={hasEditor ? besideEditorSx : conversationSx}>
         {notice}
-        {centered ? (
-          <Box sx={centeredSx}>
-            <Box sx={centeredBlockSx}>
-              {children}
-              {composerZone}
-            </Box>
-          </Box>
-        ) : (
-          <>
+        <Box sx={centered ? centeredSx : threadSx}>
+          {centered ? (
+            <Box sx={greetingSx}>{children}</Box>
+          ) : (
             <Box sx={messagesSx}>
               <ScrollableContainer {...(scrollRef === undefined ? {} : { ref: scrollRef })}>
                 <Box sx={messagesColumnSx}>{children}</Box>
               </ScrollableContainer>
             </Box>
-            {composerZone === null ? null : <Box sx={composerRowSx}>{composerZone}</Box>}
-          </>
-        )}
+          )}
+          {isEmptyNode(composer) ? null : (
+            <Box sx={centered ? centeredComposerRowSx : composerRowSx}>
+              <Box sx={composerSx}>{composer}</Box>
+            </Box>
+          )}
+        </Box>
       </Box>
       {hasEditor ? <Box sx={editorSx}>{editor}</Box> : null}
       {sidePanel}
@@ -96,16 +98,31 @@ const conversationSx = {
 
 const besideEditorSx: SxProps<Theme> = { ...conversationSx, display: { xs: 'none', md: 'flex' } };
 
+const threadSx = {
+  flex: 1,
+  minHeight: 0,
+  minWidth: 0,
+  display: 'flex',
+  flexDirection: 'column',
+} as const satisfies SxProps<Theme>;
+
 const messagesSx: SxProps<Theme> = { flex: 1, minHeight: 0, minWidth: 0, paddingX: 2 };
 const messagesColumnSx: SxProps<Theme> = { ...CONVERSATION_COLUMN, paddingTop: 2, paddingBottom: 1.5 };
 
-const composerRowSx: SxProps<Theme> = { flexShrink: 0, minWidth: 0, paddingX: 2 };
+const centeredComposerRowSx = { flexShrink: 0, minWidth: 0 } as const satisfies SxProps<Theme>;
+const composerRowSx: SxProps<Theme> = { ...centeredComposerRowSx, paddingX: 2 };
 const composerSx: SxProps<Theme> = { ...CONVERSATION_COLUMN, paddingTop: 1, paddingBottom: 2 };
 
-// The auto margin centres the block and, unlike `justifyContent: 'center'`,
-// keeps its top in reach when the window is lower than the block.
-const centeredSx: SxProps<Theme> = { flex: 1, minHeight: 0, overflow: 'auto', display: 'flex', flexDirection: 'column' };
-const centeredBlockSx: SxProps<Theme> = { flexShrink: 0, marginY: 'auto', paddingTop: 4 };
+// The auto margins centre the greeting and the composer as one block and, unlike
+// `justifyContent: 'center'`, keep its top in reach when the window is lower
+// than the block.
+const centeredSx: SxProps<Theme> = {
+  ...threadSx,
+  overflow: 'auto',
+  '& > :first-of-type': { marginTop: 'auto' },
+  '& > :last-of-type': { marginBottom: 'auto' },
+};
+const greetingSx: SxProps<Theme> = { flexShrink: 0, paddingX: 2, paddingY: 4 };
 
 const editorSx: SxProps<Theme> = {
   flex: '0 0 auto',
@@ -113,7 +130,8 @@ const editorSx: SxProps<Theme> = {
   maxWidth: '100%',
   height: '100%',
   minHeight: 0,
-  marginX: 2,
+  // Alone in a narrow window it takes the whole width, with no room for margins.
+  marginX: { xs: 0, md: 2 },
   display: 'flex',
   flexDirection: 'column',
   boxSizing: 'border-box',

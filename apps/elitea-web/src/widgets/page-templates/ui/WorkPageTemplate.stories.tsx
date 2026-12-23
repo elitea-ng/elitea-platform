@@ -129,7 +129,7 @@ const inputSlots: InputProps['slots'] = {
   ),
 };
 
-/** `ready`: the person can type. While the conversation loads or after it failed, the input is off. */
+/** `ready`: the person can type. While the conversation loads, the input is off. */
 function composer({ ready }: { readonly ready: boolean } = { ready: true }): ReactNode {
   return (
     <NewChatInput
@@ -153,6 +153,15 @@ const greeting = (
     </Typography>
   </Box>
 );
+
+/** Why a chat cannot be opened (`processes/chat/ui/ChatAddressGate.tsx`). */
+function ChatNotice({ title, description, action }: { readonly title: string; readonly description: string; readonly action: ReactNode }): ReactNode {
+  return (
+    <Box role="alert">
+      <EmptyState title={title} description={description} actions={action} />
+    </Box>
+  );
+}
 
 const PARTICIPANTS = [
   { name: 'Report writer', role: 'Agent' },
@@ -239,7 +248,7 @@ const STATES = {
     page: {
       sidePanel: conversationPanel,
       notice: (
-        <Typography variant="bodySmall" sx={{ paddingX: 2, color: 'role.text' }}>
+        <Typography variant="bodySmall" sx={{ paddingX: 2, paddingTop: 1, color: 'role.text' }}>
           Forked from Quarterly report, first draft
         </Typography>
       ),
@@ -270,11 +279,13 @@ const STATES = {
     shell: CHAT,
     heading: 'Chats',
     page: {
-      composer: composer({ ready: false }),
+      centered: true,
       children: (
-        <Alert severity="error" action={<BaseBtn variant="secondary">Try again</BaseBtn>}>
-          The conversation could not be loaded.
-        </Alert>
+        <ChatNotice
+          title="The chat could not be opened"
+          description="Check your connection and try again."
+          action={<BaseBtn variant="secondary">Try again</BaseBtn>}
+        />
       ),
     },
   },
@@ -284,21 +295,30 @@ const STATES = {
     page: {
       centered: true,
       children: (
-        <EmptyState
-          size="page"
-          title="No access to this conversation"
-          description="Ask its owner to add you to the conversation."
-          actions={<BaseBtn variant="special">New chat</BaseBtn>}
+        <ChatNotice
+          title="This chat is not available"
+          description="It was deleted, it is in another project, or you do not have access to it."
+          action={<BaseBtn variant="secondary">New chat</BaseBtn>}
         />
       ),
     },
   },
 } satisfies Record<string, PageState>;
 
+/** Windows where the page has another layout, or less room than its content. */
+const WINDOWS = {
+  low: { name: 'Low window', styles: { width: '1200px', height: '320px' } },
+  narrow: { name: 'Narrow window', styles: { width: '600px', height: '900px' } },
+};
+
 type StateName = keyof typeof STATES;
 type VariantName = keyof typeof STORY_VARIANTS;
 
 const input = (canvasElement: HTMLElement): HTMLElement => within(canvasElement).getByPlaceholderText('Type your message...');
+
+/** Where the page starts: under the shell's title row. */
+const titleRowBottom = (canvasElement: HTMLElement): number =>
+  within(canvasElement).getByRole('main').firstElementChild?.getBoundingClientRect().bottom ?? 0;
 
 /** The messages and the input take the same column, so the input starts and ends where they do. */
 async function expectOneColumn(canvasElement: HTMLElement): Promise<void> {
@@ -319,6 +339,18 @@ async function expectInputAtBottom(canvasElement: HTMLElement): Promise<void> {
   await expect(bottom).toBeGreaterThan(window.innerHeight * 0.75);
 }
 
+/** In place of the conversation, in the middle of the page: the reason and a way out, and no input. */
+async function expectNotice(canvasElement: HTMLElement, title: string, action: string): Promise<void> {
+  const canvas = within(canvasElement);
+  const notice = canvas.getByRole('alert');
+  await expect(notice).toHaveTextContent(title);
+  await expect(within(notice).getByRole('button', { name: action })).toBeInTheDocument();
+  await expect(canvas.queryByPlaceholderText('Type your message...')).toBeNull();
+  const { top, bottom } = notice.getBoundingClientRect();
+  const above = top - titleRowBottom(canvasElement);
+  await expect(Math.abs(above - (window.innerHeight - bottom))).toBeLessThanOrEqual(2);
+}
+
 /** What each state shows, so a story fails when its zone is lost. */
 const SHOWN: Record<StateName, (canvasElement: HTMLElement) => Promise<void>> = {
   data: async (canvasElement) => {
@@ -329,10 +361,10 @@ const SHOWN: Record<StateName, (canvasElement: HTMLElement) => Promise<void>> = 
     await expect(canvas.getByRole('button', { name: 'Show side panel' })).toBeInTheDocument();
   },
   newChat: async (canvasElement) => {
-    const hello = within(canvasElement).getByText('Hello, Aisha!').getBoundingClientRect();
+    const greetingBlock = within(canvasElement).getByText('Hello, Aisha!').parentElement?.getBoundingClientRect();
     const field = input(canvasElement).getBoundingClientRect();
-    // One block in the middle: the input is right under the greeting, not at the bottom of the window.
-    await expect(field.top).toBeGreaterThan(hello.bottom);
+    // One block in the middle: the input is under the greeting, with today's space between them (4 steps and 1), not at the bottom of the window.
+    await expect(field.top - (greetingBlock?.bottom ?? 0)).toBeGreaterThanOrEqual(5 * 6);
     await expect(field.bottom).toBeLessThan(window.innerHeight * 0.75);
   },
   sidePanelOpen: async (canvasElement) => {
@@ -345,9 +377,9 @@ const SHOWN: Record<StateName, (canvasElement: HTMLElement) => Promise<void>> = 
     const editor = canvas.getByRole('region', { name: 'Report writer' }).getBoundingClientRect();
     await expect(editor.width).toBeGreaterThan(0);
     await expect(editor.bottom).toBeLessThanOrEqual(window.innerHeight);
-    // Beside the conversation on a wide window; alone on a narrow one.
-    const messages = canvas.queryByRole('list', { name: 'Messages' });
-    await expect(messages !== null).toBe(window.matchMedia('(min-width: 900px)').matches);
+    const messages = canvas.getByRole('list', { name: 'Messages' }).getBoundingClientRect();
+    await expect(messages.width).toBeGreaterThan(0);
+    await expect(messages.right <= editor.left || editor.right <= messages.left).toBe(true);
   },
   readOnly: async (canvasElement) => {
     const canvas = within(canvasElement);
@@ -369,15 +401,10 @@ const SHOWN: Record<StateName, (canvasElement: HTMLElement) => Promise<void>> = 
     await expectInputAtBottom(canvasElement);
   },
   error: async (canvasElement) => {
-    await expect(within(canvasElement).getByRole('alert')).toHaveTextContent('The conversation could not be loaded.');
-    await expect(within(canvasElement).getByRole('button', { name: 'Try again' })).toBeInTheDocument();
-    await expect(input(canvasElement)).toBeDisabled();
-    await expectInputAtBottom(canvasElement);
+    await expectNotice(canvasElement, 'The chat could not be opened', 'Try again');
   },
   noAccess: async (canvasElement) => {
-    const canvas = within(canvasElement);
-    await expect(canvas.getByText('No access to this conversation')).toBeInTheDocument();
-    await expect(canvas.queryByPlaceholderText('Type your message...')).toBeNull();
+    await expectNotice(canvasElement, 'This chat is not available', 'New chat');
   },
 };
 
@@ -390,7 +417,27 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-function story(state: StateName, variant: VariantName): Story {
+/** A new chat in a window lower than the greeting and the input: the page scrolls from the one to the other. */
+async function expectNewChatScrolls(canvasElement: HTMLElement): Promise<void> {
+  const greetingBlock = within(canvasElement).getByText('Hello, Aisha!').parentElement;
+  await expect(greetingBlock?.getBoundingClientRect().top).toBeGreaterThanOrEqual(titleRowBottom(canvasElement));
+  // The model picker is the last row of the input.
+  const lastRow = within(canvasElement).getByText(MODEL.display_name);
+  await expect(lastRow.getBoundingClientRect().bottom).toBeGreaterThan(window.innerHeight);
+  lastRow.scrollIntoView({ block: 'end' });
+  await waitFor(() => expect(lastRow.getBoundingClientRect().bottom).toBeLessThanOrEqual(window.innerHeight));
+  await expect(greetingBlock?.getBoundingClientRect().top).toBeLessThan(titleRowBottom(canvasElement));
+}
+
+/** A narrow window shows the editor alone, with the same space on both sides. */
+async function expectEditorAlone(canvasElement: HTMLElement): Promise<void> {
+  const canvas = within(canvasElement);
+  const { left, right } = canvas.getByRole('region', { name: 'Report writer' }).getBoundingClientRect();
+  await expect(Math.abs(left - (window.innerWidth - right))).toBeLessThanOrEqual(1);
+  await expect(canvas.queryByRole('list', { name: 'Messages' })).toBeNull();
+}
+
+function story(state: StateName, variant: VariantName, shown = SHOWN[state]): Story {
   const { page, shell, heading }: PageState = STATES[state];
   return {
     args: page,
@@ -408,7 +455,7 @@ function story(state: StateName, variant: VariantName): Story {
       const canvas = within(canvasElement);
       // The shell names the page; the template draws no heading of its own.
       await waitFor(() => expect(canvas.getByRole('heading', { level: 1 })).toHaveTextContent(new RegExp(`^${heading}$`)));
-      await SHOWN[state](canvasElement);
+      await shown(canvasElement);
       await expectVariant(canvasElement, STORY_VARIANTS[variant]);
     },
   };
@@ -463,3 +510,10 @@ export const NoAccessRightToLeft = story('noAccess', 'rtl');
 export const NoAccessCompact = story('noAccess', 'compact');
 
 export const LongDark = story('long', 'dark');
+
+function inWindow(name: keyof typeof WINDOWS, base: Story): Story {
+  return { ...base, globals: { ...base.globals, viewport: { value: name } }, parameters: { viewport: { options: WINDOWS } } };
+}
+
+export const NewChatLowWindow = inWindow('low', story('newChat', 'dark', expectNewChatScrolls));
+export const EditorOpenNarrowWindow = inWindow('narrow', story('editorOpen', 'dark', expectEditorAlone));

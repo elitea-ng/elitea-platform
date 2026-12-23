@@ -1,12 +1,13 @@
 import { createRef } from 'react';
 
 import { screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
 import { renderWithTheme } from '@/shared/ui/lib/testTheme';
 import type { SimpleBarInstance } from '@/shared/ui/ScrollableContainer';
 
-import { WorkPageTemplate } from '..';
+import { WorkPageTemplate, type WorkPageTemplateProps } from '..';
 
 describe('WorkPageTemplate', () => {
   it('puts the zones in the order of a working screen', () => {
@@ -36,17 +37,25 @@ describe('WorkPageTemplate', () => {
     expect(scroller).not.toContainElement(screen.getByText('Composer'));
   });
 
-  it('keeps the greeting and the composer in one block in a new conversation', () => {
-    renderWithTheme(
-      <WorkPageTemplate centered composer={<p>Composer</p>}>
-        <p>Greeting</p>
-      </WorkPageTemplate>,
+  it('keeps the composer, with its draft and focus, when the first message comes and when the editor opens', async () => {
+    const page = (props: Partial<WorkPageTemplateProps>) => (
+      <WorkPageTemplate composer={<input aria-label="Message" />} {...props}>
+        <p>Content</p>
+      </WorkPageTemplate>
     );
-    const block = screen.getByText('Greeting').parentElement;
-    expect(block).toContainElement(screen.getByText('Composer'));
+    const { rerender } = renderWithTheme(page({ centered: true }));
+    const composer = screen.getByRole('textbox', { name: 'Message' });
+    await userEvent.type(composer, 'Draft');
+
+    for (const props of [{ centered: false }, { editor: <p>Editor</p> }]) {
+      rerender(page(props));
+      expect(screen.getByRole('textbox', { name: 'Message' })).toBe(composer);
+      expect(composer).toHaveValue('Draft');
+      expect(composer).toHaveFocus();
+    }
   });
 
-  it.each([undefined, null, false])('leaves no empty zone for a composer and an editor that are %j', (nothing) => {
+  it.each([undefined, null, false, ''])('leaves no empty zone for a composer and an editor that are %j', (nothing) => {
     const { container } = renderWithTheme(
       <WorkPageTemplate composer={nothing} editor={nothing}>
         <p>Messages</p>
