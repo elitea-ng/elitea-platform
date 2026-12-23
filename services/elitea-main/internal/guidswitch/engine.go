@@ -170,8 +170,9 @@ func Run(ctx context.Context, pool *pgxpool.Pool, rawList []byte, options Option
 	if !report.OK() {
 		return fmt.Errorf("guidswitch: the check found %d problems; run it with -check to read them: %w", len(report.Problems), ErrBlocked)
 	}
-	if len(plan.Deferred) > 0 && !options.AllowDeferred {
-		return fmt.Errorf("%w: %d columns are left to other steps, the first is %s: %s", ErrDeferred, len(plan.Deferred), plan.Deferred[0].Key(), plan.Deferred[0].Defer)
+	// A column that a plug-in step converts (Converter) is not left over.
+	if left := remainingDeferred(plan, options.Before, options.After); len(left) > 0 && !options.AllowDeferred {
+		return fmt.Errorf("%w: %d columns are left to other steps, the first is %s: %s", ErrDeferred, len(left), left[0].Key(), left[0].Defer)
 	}
 	lock, err := acquireLock(ctx, pool, options.LockWait)
 	if err != nil {

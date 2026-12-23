@@ -88,11 +88,53 @@
 // number 0 that became the nil GUID is read back as 0. The key ring is read
 // only when a table holds a secret.
 //
-// The definition digests of bindings and releases are not computed again here:
-// DigestsGuard (and CheckDigests before the first change) stops the switch while
-// one exists, until the step that computes them is written.
+// Before the first change the preflight opens every live secret with the form
+// it has now (SecretsStep.CheckOpen), so a secret that does not open stops the
+// switch while the database is still all numbers. The step reads a table in
+// pages of 500 rows by key and holds one page in memory; the pages are still one
+// transaction, so a very large table is not loaded whole and a kill still leaves
+// it wholly old or wholly new.
 //
-// # One transaction per unit, and how it continues
+// # Definition digests, service accounts, run tokens
+//
+// A binding of an agent identity and a release hold a digest of the stored
+// definition of their version, over the project, agent and version numbers
+// (agentidentity.VersionDefinitionDigest). DigestSteps gives two steps.
+//
+//   - "digests-audit" (Options.Before, numbers still exist): reads every row of
+//     elitea_identity.agent_identity_bindings and
+//     elitea_lifecycle.application_releases, reads the version with the
+//     server's own reader (DigestReaders.Old), and records in
+//     elitea_switch.digest_audit whether the stored digest is the digest of the
+//     version now. It also lifts the guard trigger of the releases
+//     (application_releases_immutable), because the conversion changes ids
+//     inside the pins and the frozen definition of a row that the guard refuses
+//     to change.
+//   - "digests" (Options.After, ids are GUIDs): for a row that was valid, reads
+//     the version under its GUIDs (DigestReaders.New) and writes
+//     agentidentity.VersionDefinitionDigestGUID. A row that was not valid keeps
+//     its old digest, which no version of the new form has, so it stays not
+//     matching. A valid row whose version cannot be read stops the step and
+//     names the row (ErrDigestLost); nothing of the table is written, and the
+//     run goes on after the cause is removed. The step also writes the ids of
+//     the frozen definition of each release (the five paths that the list
+//     leaves to it as keep-number: a number that names no object stays as it
+//     is), and as the last unit puts the guard back and drops the audit.
+//
+// DigestReaders.New is the reader of the converted database. The queries of the
+// server still read numbers, so the command gives none: CheckDigests then
+// refuses, before the first change, a database that holds a valid digest, and a
+// database with no valid digest passes. The reader of a later story must read
+// the same bytes that the server reads for the version then, because the digest
+// covers them.
+//
+// ServiceAccountsStep renames system_user_<number>@centry.user to
+// system_user_<GUID>@centry.user (GUID as lower-case text with hyphens). Run
+// tokens are not stored: they carry the project in a claim and expire, no run is
+// active during the switch, so an old token is simply not accepted by the server
+// of the new form, which reads a GUID there (the story of the runtime).
+//
+// // # One transaction per unit, and how it continues
 //
 // A step is a list of units: the shared tables (one unit per table) and then
 // the projects (one unit per project, all its tables). A unit runs in one

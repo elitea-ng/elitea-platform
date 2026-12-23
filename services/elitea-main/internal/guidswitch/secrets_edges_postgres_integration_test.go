@@ -83,21 +83,3 @@ func TestAStoreWithoutAFormIsRefusedBeforeTheFirstChange(t *testing.T) {
 	exec(t, pool, `DELETE FROM public.vault_b`)
 	require.NoError(t, guidswitch.CheckAwaiting(context.Background(), pool, awaiting))
 }
-
-func TestTheSwitchIsRefusedWhileDefinitionDigestsExistThatNothingSettles(t *testing.T) {
-	pool, _ := newEmptyDatabase(t)
-	exec(t, pool, `
-CREATE SCHEMA elitea_identity; CREATE SCHEMA elitea_lifecycle;
-CREATE TABLE elitea_identity.agent_identity_bindings (id uuid PRIMARY KEY);
-CREATE TABLE elitea_lifecycle.agent_releases (id uuid PRIMARY KEY);`)
-	require.NoError(t, guidswitch.CheckDigests(context.Background(), pool), "no digest, nothing to settle")
-
-	exec(t, pool, `INSERT INTO elitea_identity.agent_identity_bindings VALUES (gen_random_uuid())`)
-	err := guidswitch.CheckDigests(context.Background(), pool)
-	require.ErrorIs(t, err, guidswitch.ErrDigestsNotSettled)
-	require.Contains(t, err.Error(), "agent_identity_bindings")
-	require.NotContains(t, err.Error(), "agent_releases")
-
-	exec(t, pool, `INSERT INTO elitea_lifecycle.agent_releases VALUES (gen_random_uuid())`)
-	require.Contains(t, guidswitch.CheckDigests(context.Background(), pool).Error(), "agent_releases")
-}

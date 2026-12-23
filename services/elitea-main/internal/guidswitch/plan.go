@@ -321,7 +321,7 @@ func deferral(e Entry, c *Column) string {
 	case e.Scope == ScopeAgentState:
 		return "the agent-state database has its own URL, and its sessions are deleted at the switch: story #4481 (paused runs and agent sessions)"
 	case e.OnDeleted == OnKeepNumber:
-		return "keep-number: the old number stays beside the GUID, done by the plug-in step of story #4480 (audit and legal holds)"
+		return "keep-number: the old number stays beside the GUID, done by a plug-in step (the frozen definition of releases: DigestSteps; audit and legal holds: story #4480)"
 	}
 	return ""
 }

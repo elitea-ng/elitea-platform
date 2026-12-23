@@ -31,7 +31,7 @@ type rewriter struct {
 	resolve  resolver
 	where    string // for messages
 	// Counts, for the detail of the unit.
-	Converted, Emptied, Removed int
+	Converted, Emptied, Removed, Kept int
 	// DeleteRow is set when a value without an object asks for the whole row to
 	// go (remove-row).
 	DeleteRow bool
@@ -223,6 +223,11 @@ func (w *rewriter) convert(number int64, shown string) (any, error) {
 		w.DeleteRow = true
 		w.Removed++
 		return nil, nil
+	case OnKeepNumber:
+		// The number stays as it was written; it names no object, and no reader
+		// resolves it (frozen definitions of releases).
+		w.Kept++
+		return json.Number(shown), nil
 	}
 	return nil, fmt.Errorf("%w: %s holds the number %s and no object has it", ErrNumberLeft, w.where, shown)
 }
