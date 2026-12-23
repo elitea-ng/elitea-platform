@@ -9781,6 +9781,14 @@ sandboxImageWarmup:
 # Only one release per namespace may enable this (Deployment and NetworkPolicy
 # names are fixed). PriorityClass.value is immutable in Kubernetes on upgrade:
 # change priorityClass.name or recreate the PriorityClass to adjust it.
+# The pod does not copy sandboxKubernetes.code: keep nodeSelector, tolerations,
+# imagePullSecrets and the image digests the same as the Code pods use, or the
+# warm node and the pre-pulled images are not the ones Code pods land on.
+# The pod can stay Pending (no gVisor node, missing RuntimeClass). Helm --wait
+# and Argo CD then keep waiting; see the Kubernetes sandboxes page.
+# Cost: replicas x (balloonResources + secondaryResources per extra image),
+# billed around the clock. The default is about 1.05 vCPU and 1.06 GiB for
+# one replica with two images.
 sandboxAutopilotWarmup:
   enabled: false
   replicas: 1
@@ -9794,10 +9802,11 @@ sandboxAutopilotWarmup:
   runtimeClassName: ""
   # Empty is allowed on GKE Autopilot (runtimeClassName selects sandbox nodes).
   nodeSelector: {}
-  # Maps only (key, operator, value, effect), all strings; max 16 entries.
+  # Maps only (key, operator, value, effect, tolerationSeconds); max 16 entries.
+  # tolerationSeconds is an integer and needs effect: NoExecute.
   # operator: Exists requires a non-empty key and forbids value.
   tolerations: []
-  # Up to 8 Secret names (string list of DNS labels, e.g. ["reg-creds"]).
+  # Up to 8 Secret names (Secret names, e.g. ["reg-creds"]).
   # Merged and deduplicated with global image.pullSecrets; all referenced
   # Secrets must exist in the warmup namespace.
   imagePullSecrets: []
@@ -9805,6 +9814,9 @@ sandboxAutopilotWarmup:
     create: true
     # Defaults to elitea-sandbox-warmup-<release-namespace> (or truncated with
     # an 8-char SHA-256 suffix when longer than 63 chars). system-* is refused.
+    # A PriorityClass is cluster-wide: one release may create it. Other
+    # releases must set create: false with the same name; uninstalling the
+    # owner deletes it.
     # When create is false, operators must ensure the referenced PriorityClass
     # has a negative value and preemptionPolicy: Never.
     name: ""

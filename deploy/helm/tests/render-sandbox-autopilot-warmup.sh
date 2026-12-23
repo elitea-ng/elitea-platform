@@ -9,6 +9,23 @@ base=(-f "$chart/values-standalone.yaml" -f deploy/helm/tests/fixtures/network-p
   --set llmGateway.env.GATEWAY_SELF_LLM_ORIGINS=https://elitea.invalid/llm/v1
   --set llmGateway.egressPosture=public-unrestricted --set networkPolicies.main.noExternalIngress=true)
 
+# kubeconform validates every enabled render against the Kubernetes 1.30 schemas.
+# KUBECONFORM names the binary; with NATS_REQUIRE_KUBECONFORM=1 (CI) a missing
+# binary is a failure, not a skip.
+kc="${KUBECONFORM:-}"
+if [ -z "$kc" ] && command -v kubeconform >/dev/null 2>&1; then kc=kubeconform; fi
+if [ -z "$kc" ] && [ "${NATS_REQUIRE_KUBECONFORM:-0}" = "1" ]; then
+  echo "kubeconform is required (NATS_REQUIRE_KUBECONFORM=1) but is not installed" >&2
+  exit 1
+fi
+validate() {
+  if [ -n "$kc" ]; then
+    "$kc" -strict -kubernetes-version 1.30.0 "$1"
+  else
+    echo "kubeconform skipped for $1 (set KUBECONFORM to validate)"
+  fi
+}
+
 img_py="registry.example/elitea-code-runner@sha256:$(printf 'a%.0s' {1..64})"
 img_rs="registry.example/elitea-code-runner-rust@sha256:$(printf 'b%.0s' {1..64})"
 
@@ -110,11 +127,7 @@ assert np["spec"]["ingress"] == []
 assert np["spec"]["egress"] == []
 PY
 
-if command -v kubeconform >/dev/null 2>&1; then
-  kubeconform -strict -kubernetes-version 1.30.0 "$work/enabled-out.yaml"
-else
-  echo "kubeconform skipped (kubeconform not on PATH)"
-fi
+validate "$work/enabled-out.yaml"
 
 # 3. Coexists cleanly with sandboxImageWarmup.enabled=true (zero name or label collisions).
 cat > "$work/coexist.yaml" <<YAML
@@ -169,6 +182,7 @@ assert set(by_kind) == {"Deployment", "NetworkPolicy"}, by_kind.keys()
 dep = by_kind["Deployment"]
 assert dep["spec"]["template"]["spec"]["priorityClassName"] == "custom-low-priority"
 PY
+validate "$work/existing-pc-out.yaml"
 
 # 5. Custom namespace, dotted runtimeClassName, deduplicated pullSecrets, resources, per-image override, tolerations, nodeSelector.
 cat > "$work/custom.yaml" <<YAML
@@ -242,6 +256,59 @@ assert c1["resources"] == {"requests": {"cpu": "0.05", "memory": "53248Ki"}, "li
 assert c2["resources"] == {"requests": {"cpu": "250m", "memory": "256Mi"}, "limits": {"cpu": "250m", "memory": "256Mi"}}
 assert by_kind["NetworkPolicy"]["metadata"]["namespace"] == "warmup-ns"
 PY
+validate "$work/custom-out.yaml"
+
+# 5b. Names that start with a digit, a dotted Secret name, tolerationSeconds and SI or decimal memory.
+cat > "$work/legal.yaml" <<YAML
+sandboxAutopilotWarmup:
+  enabled: true
+  namespace: 7-warmup
+  imagePullSecrets:
+    - ghcr.io-creds
+  priorityClass:
+    create: true
+    name: 3-warm.low
+  tolerations:
+    - key: node.kubernetes.io/unreachable
+      operator: Exists
+      effect: NoExecute
+      tolerationSeconds: 300
+  balloonResources:
+    cpu: "1"
+    memory: "1.5Gi"
+  secondaryResources:
+    cpu: "50m"
+    memory: "512M"
+  images:
+    - name: 3d
+      image: ${img_py}
+    - name: 9-rust
+      image: ${img_rs}
+      resources:
+        cpu: "100m"
+        memory: "200M"
+YAML
+helm template --api-versions cert-manager.io/v1 warm "$chart" "${base[@]}" -f "$work/legal.yaml" \
+  --show-only templates/sandbox/autopilot-warmup.yaml > "$work/legal-out.yaml"
+python3 - "$work/legal-out.yaml" <<'PY'
+import sys, yaml
+docs = [d for d in yaml.safe_load_all(open(sys.argv[1])) if d]
+by_kind = {d["kind"]: d for d in docs}
+assert by_kind["PriorityClass"]["metadata"]["name"] == "3-warm.low"
+dep = by_kind["Deployment"]
+assert dep["metadata"]["namespace"] == "7-warmup"
+pod = dep["spec"]["template"]["spec"]
+assert pod["priorityClassName"] == "3-warm.low"
+assert pod["imagePullSecrets"] == [{"name": "ghcr.io-creds"}]
+assert pod["tolerations"] == [
+    {"key": "node.kubernetes.io/unreachable", "operator": "Exists", "effect": "NoExecute", "tolerationSeconds": 300}
+]
+assert isinstance(pod["tolerations"][0]["tolerationSeconds"], int)
+assert [c["name"] for c in pod["containers"]] == ["3d", "9-rust"]
+assert pod["containers"][0]["resources"]["requests"]["memory"] == "1.5Gi"
+assert pod["containers"][1]["resources"]["requests"]["memory"] == "200M"
+PY
+validate "$work/legal-out.yaml"
 
 # 6. Long namespaces differing only at the end get distinct hashed PriorityClass names <= 63 chars.
 long_ns_a="$(printf 'a%.0s' {1..50})01"
@@ -326,11 +393,20 @@ refuse "cpu with Gi unit" "cores (<= 3 decimals) or millicores" --set-string san
 refuse "cpu 0.0001" "cores (<= 3 decimals) or millicores" --set-string sandboxAutopilotWarmup.balloonResources.cpu=0.0001
 refuse "cpu 1m" "between 50m and 64" --set-string sandboxAutopilotWarmup.balloonResources.cpu=1m
 refuse "cpu 1000000" "cores (<= 3 decimals) or millicores" --set-string sandboxAutopilotWarmup.balloonResources.cpu=1000000
-refuse "memory with m unit" "integer Ki/Mi/Gi/Ti quantity" --set-string sandboxAutopilotWarmup.balloonResources.memory=100m
+refuse "memory with m unit" "must be a memory quantity" --set-string sandboxAutopilotWarmup.balloonResources.memory=100m
 refuse "memory 1Ki" "between 52Mi and 256Gi" --set-string sandboxAutopilotWarmup.balloonResources.memory=1Ki
-refuse "memory 1000Ei" "integer Ki/Mi/Gi/Ti quantity" --set-string sandboxAutopilotWarmup.balloonResources.memory=1000Ei
-refuse "memory 0.00001Mi" "integer Ki/Mi/Gi/Ti quantity" --set-string sandboxAutopilotWarmup.balloonResources.memory=0.00001Mi
+refuse "memory 1000Ei" "must be a memory quantity" --set-string sandboxAutopilotWarmup.balloonResources.memory=1000Ei
+refuse "memory 0.00001Mi" "must be a memory quantity" --set-string sandboxAutopilotWarmup.balloonResources.memory=0.00001Mi
 refuse "memory 1Ti" "between 52Mi and 256Gi" --set-string sandboxAutopilotWarmup.balloonResources.memory=1Ti
+refuse "memory 1M below minimum" "between 52Mi and 256Gi" --set-string sandboxAutopilotWarmup.balloonResources.memory=1M
+refuse "memory 300G above maximum" "between 52Mi and 256Gi" --set-string sandboxAutopilotWarmup.balloonResources.memory=300G
+refuse "memory 1.5Zi" "must be a memory quantity" --set-string sandboxAutopilotWarmup.balloonResources.memory=1.5Zi
+refuse "toleration tolerationSeconds without NoExecute" "tolerationSeconds is only valid with effect NoExecute" --set-json 'sandboxAutopilotWarmup.tolerations=[{"key":"k","operator":"Exists","effect":"NoSchedule","tolerationSeconds":10}]'
+refuse "toleration tolerationSeconds string" "tolerationSeconds must be an integer" --set-json 'sandboxAutopilotWarmup.tolerations=[{"key":"k","operator":"Exists","effect":"NoExecute","tolerationSeconds":"10"}]'
+refuse "toleration tolerationSeconds fractional" "tolerationSeconds must be an integer" --set-json 'sandboxAutopilotWarmup.tolerations=[{"key":"k","operator":"Exists","effect":"NoExecute","tolerationSeconds":1.5}]'
+refuse "namespace with a dot" "must be a DNS label" --set-string sandboxAutopilotWarmup.namespace=a.b
+refuse "pull secret with a capital" "must be a DNS subdomain" --set-json 'sandboxAutopilotWarmup.imagePullSecrets=["Reg"]'
+refuse "container name with a dot" "must be a DNS label" --set-json "sandboxAutopilotWarmup.images=[{\"name\":\"a.b\",\"image\":\"${img_py}\"}]"
 refuse "image unknown field" "unknown field \"extra\"" --set-json "sandboxAutopilotWarmup.images=[{\"name\":\"python\",\"image\":\"${img_py}\",\"extra\":\"x\"}]"
 
 echo "Sandbox Autopilot warmup rendering checks passed"

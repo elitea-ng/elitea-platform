@@ -626,6 +626,18 @@ jobs:
           python3 -c 'import yaml' 2>/dev/null \
             || python3 -m pip install --quiet --disable-pip-version-check pyyaml
           bash deploy/helm/tests/render-nats-security.sh
+
+      # The optional sandboxAutopilotWarmup Deployment: nothing renders by
+      # default, the enabled renders pass kubeconform (a missing binary is a
+      # failure here), and each refusal still fires.
+      - name: Sandbox Autopilot warmup — default-off, enabled renders, schema check and refusals
+        if: ${{ !cancelled() }}
+        env:
+          KUBECONFORM: kubeconform
+          NATS_REQUIRE_KUBECONFORM: "1"
+        run: |
+          python3 -c 'import yaml' 2>/dev/null \
+            || python3 -m pip install --quiet --disable-pip-version-check pyyaml
           bash deploy/helm/tests/render-sandbox-autopilot-warmup.sh
 
       # The gateway's security-signal stream (ADR-0058 E1.2, #2343): the

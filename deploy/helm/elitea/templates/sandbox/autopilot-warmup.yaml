@@ -29,7 +29,7 @@
 {{- fail "sandboxAutopilotWarmup.namespace must be a string" }}
 {{- end }}
 {{- $ns := $nsRaw | default .Release.Namespace }}
-{{- if not (regexMatch "^[a-z]([a-z0-9-]{0,61}[a-z0-9])?$" $ns) }}
+{{- if not (regexMatch "^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$" $ns) }}
 {{- fail (printf "sandboxAutopilotWarmup.namespace %q must be a DNS label" $ns) }}
 {{- end }}
 {{- $execNs := toString ((.Values.sandboxKubernetes | default dict).executionNamespace | default "") }}
@@ -92,13 +92,20 @@
 {{- end }}
 {{- range $tolerations }}
 {{- if not (kindIs "map" .) }}
-{{- fail "sandboxAutopilotWarmup.tolerations entries must be maps with key, operator, value, effect" }}
+{{- fail "sandboxAutopilotWarmup.tolerations entries must be maps with key, operator, value, effect, tolerationSeconds" }}
 {{- end }}
 {{- range $field, $v := . }}
-{{- if not (has $field (list "key" "operator" "value" "effect")) }}
-{{- fail (printf "sandboxAutopilotWarmup.tolerations entry has unknown field %q (allowed: key, operator, value, effect)" $field) }}
+{{- if not (has $field (list "key" "operator" "value" "effect" "tolerationSeconds")) }}
+{{- fail (printf "sandboxAutopilotWarmup.tolerations entry has unknown field %q (allowed: key, operator, value, effect, tolerationSeconds)" $field) }}
 {{- end }}
-{{- if not (kindIs "string" $v) }}
+{{- if eq $field "tolerationSeconds" }}
+{{- if not (or (kindIs "int" $v) (kindIs "int64" $v) (kindIs "float64" $v)) }}
+{{- fail (printf "sandboxAutopilotWarmup.tolerations tolerationSeconds must be an integer, not %s" (kindOf $v)) }}
+{{- end }}
+{{- if ne (float64 $v) (floor (float64 $v)) }}
+{{- fail (printf "sandboxAutopilotWarmup.tolerations tolerationSeconds must be an integer, got %v" $v) }}
+{{- end }}
+{{- else if not (kindIs "string" $v) }}
 {{- fail (printf "sandboxAutopilotWarmup.tolerations %s must be a string, not %s (quote values such as \"true\" or \"1\")" $field (kindOf $v)) }}
 {{- end }}
 {{- end }}
@@ -113,6 +120,12 @@
 {{- if not (has .effect (list "NoSchedule" "PreferNoSchedule" "NoExecute")) }}
 {{- fail (printf "sandboxAutopilotWarmup.tolerations effect must be NoSchedule, PreferNoSchedule or NoExecute, not %q" .effect) }}
 {{- end }}
+{{- end }}
+{{- if hasKey . "tolerationSeconds" }}
+{{- if ne (get . "effect") "NoExecute" }}
+{{- fail "sandboxAutopilotWarmup.tolerations: tolerationSeconds is only valid with effect NoExecute" }}
+{{- end }}
+{{- $_ := set . "tolerationSeconds" (int64 (get . "tolerationSeconds")) }}
 {{- end }}
 {{- if eq $op "Exists" }}
 {{- if not .key }}
@@ -136,8 +149,8 @@
 {{- $mergedPullSecrets := list }}
 {{- $seenPullSecrets := dict }}
 {{- range $secret := $pullSecrets }}
-{{- if or (not (kindIs "string" $secret)) (not (regexMatch "^[a-z]([a-z0-9-]{0,61}[a-z0-9])?$" $secret)) }}
-{{- fail (printf "sandboxAutopilotWarmup.imagePullSecrets entry %q must be a DNS label" (toString $secret)) }}
+{{- if or (not (kindIs "string" $secret)) (not (regexMatch "^[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?$" $secret)) }}
+{{- fail (printf "sandboxAutopilotWarmup.imagePullSecrets entry %q must be a DNS subdomain (a Secret name)" (toString $secret)) }}
 {{- end }}
 {{- if not (hasKey $seenPullSecrets $secret) }}
 {{- $_ := set $seenPullSecrets $secret true }}
@@ -188,8 +201,8 @@
 {{- if hasPrefix "system-" $pcName }}
 {{- fail (printf "sandboxAutopilotWarmup.priorityClass.name %q must not use the reserved system- prefix" $pcName) }}
 {{- end }}
-{{- if not (regexMatch "^[a-z]([a-z0-9-]{0,61}[a-z0-9])?$" $pcName) }}
-{{- fail (printf "sandboxAutopilotWarmup.priorityClass.name %q must be a DNS label" $pcName) }}
+{{- if not (regexMatch "^[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?$" $pcName) }}
+{{- fail (printf "sandboxAutopilotWarmup.priorityClass.name %q must be a DNS subdomain" $pcName) }}
 {{- end }}
 {{- $pcValue := int64 -10 }}
 {{- if or $pcCreate (and (hasKey $pc "value") (ne $pc.value nil)) }}
@@ -222,7 +235,7 @@
 {{- fail (printf "sandboxAutopilotWarmup.images[%d] has unknown field %q (allowed: name, image, resources)" $idx $field) }}
 {{- end }}
 {{- end }}
-{{- if or (not (hasKey $img "name")) (not (kindIs "string" $img.name)) (not (regexMatch "^[a-z]([a-z0-9-]{0,61}[a-z0-9])?$" $img.name)) }}
+{{- if or (not (hasKey $img "name")) (not (kindIs "string" $img.name)) (not (regexMatch "^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$" $img.name)) }}
 {{- fail (printf "sandboxAutopilotWarmup.images[%d].name must be a DNS label" $idx) }}
 {{- end }}
 {{- if hasKey $seen $img.name }}
@@ -271,18 +284,14 @@
 {{- if or (not (hasKey $res "memory")) (not (kindIs "string" $mem)) }}
 {{- fail (printf "sandboxAutopilotWarmup.%s.memory must be a valid memory quantity string between 52Mi and 256Gi" $chk.label) }}
 {{- end }}
-{{- if not (regexMatch "^[1-9][0-9]{0,8}(Ki|Mi|Gi|Ti)$" $mem) }}
-{{- fail (printf "sandboxAutopilotWarmup.%s.memory %q must be an integer Ki/Mi/Gi/Ti quantity between 52Mi and 256Gi" $chk.label $mem) }}
+{{- if not (regexMatch "^([0-9]{1,12})(\\.[0-9]{1,3})?(k|M|G|T|Ki|Mi|Gi|Ti)?$" $mem) }}
+{{- fail (printf "sandboxAutopilotWarmup.%s.memory %q must be a memory quantity such as 512Mi, 1.5Gi or 512M, between 52Mi and 256Gi" $chk.label $mem) }}
 {{- end }}
-{{- $memUnit := substr (int (sub (len $mem) 2)) (len $mem) $mem }}
-{{- $memNum := int64 (trimSuffix $memUnit $mem | atoi) }}
-{{- if eq $memUnit "Ti" }}
-{{- fail (printf "sandboxAutopilotWarmup.%s.memory %q must be between 52Mi and 256Gi" $chk.label $mem) }}
-{{- end }}
-{{- $memFactor := int64 1 }}
-{{- if eq $memUnit "Mi" }}{{ $memFactor = int64 1024 }}{{- else if eq $memUnit "Gi" }}{{ $memFactor = int64 1048576 }}{{- end }}
-{{- $memKi := mul $memNum $memFactor }}
-{{- if or (lt $memKi (int64 53248)) (gt $memKi (int64 268435456)) }}
+{{- $memNumStr := regexFind "^[0-9.]+" $mem }}
+{{- $memUnit := trimPrefix $memNumStr $mem }}
+{{- $memFactors := dict "" 1.0 "k" 1000.0 "M" 1000000.0 "G" 1000000000.0 "T" 1000000000000.0 "Ki" 1024.0 "Mi" 1048576.0 "Gi" 1073741824.0 "Ti" 1099511627776.0 }}
+{{- $memBytes := mulf (float64 $memNumStr) (get $memFactors $memUnit) }}
+{{- if or (lt $memBytes 54525952.0) (gt $memBytes 274877906944.0) }}
 {{- fail (printf "sandboxAutopilotWarmup.%s.memory %q must be between 52Mi and 256Gi" $chk.label $mem) }}
 {{- end }}
 {{- end }}
