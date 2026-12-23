@@ -8,6 +8,13 @@ import (
 	configurationapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/configurations"
 )
 
+// currentModelSupportsVisionKey names the catalogue's "this model can see
+// images" flag in the frozen version (#4229). A worker reads it from
+// version_details: `read_file` shows an image to a model that can see one and
+// says why when it cannot. It is a key of the version, not the input's
+// `supports_vision` field, which a worker from before this change refuses.
+const currentModelSupportsVisionKey = "supports_vision"
+
 // freezeCurrentModelContextLimits replaces any authored limits with the
 // authorized catalogue values. It never changes the saved configuration.
 func freezeCurrentModelContextLimits(version map[string]any, model configurationapp.CurrentModelCatalogItem) error {
@@ -43,6 +50,8 @@ func freezeCurrentModelContextLimits(version map[string]any, model configuration
 		return unsupportedStart("the model output limit leaves no input context")
 	}
 	version["model_context_limits"] = limits
+	// The catalogue reads an unset flag as true (normalizeCurrentModelItem).
+	version[currentModelSupportsVisionKey] = model.SupportsVision == nil || *model.SupportsVision
 	return nil
 }
 

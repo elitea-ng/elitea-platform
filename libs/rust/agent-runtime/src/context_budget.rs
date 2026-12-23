@@ -260,7 +260,50 @@ impl RequestContextBudget {
 
 fn estimate_provider_request(encoded: &[u8]) -> adk_core::Result<u64> {
     std::str::from_utf8(encoded).map_err(|_| budget_error())?;
-    Ok(estimate_tokens(encoded.len()))
+    let (images, payload) = inline_image_payload(encoded);
+    Ok(estimate_tokens(encoded.len() - payload) + images * crate::image_result::TOKEN_ESTIMATE)
+}
+
+/// The shortest base64 run counted as an inline image: far longer than any
+/// signature, id or digest a request carries.
+const MIN_IMAGE_PAYLOAD_BYTES: usize = 4_096;
+/// What introduces an inline image's base64 in a provider body: a data URL
+/// (the `OpenAI` forms) or the `data` member of a base64 source (Anthropic).
+const IMAGE_PAYLOAD_MARKERS: [&[u8]; 2] = [b";base64,", b"\"data\":\""];
+
+/// How many inline images the body holds and how many of its bytes are their
+/// base64. A provider bills an image by its dimensions (about
+/// [`crate::image_result::TOKEN_ESTIMATE`] tokens), not by the length of its
+/// encoding, so the estimate counts the image once at that cost instead of
+/// its bytes divided by four: a 100 KiB picture is not 35,000 tokens.
+fn inline_image_payload(encoded: &[u8]) -> (u64, usize) {
+    let is_base64 = |byte: u8| byte.is_ascii_alphanumeric() || matches!(byte, b'+' | b'/' | b'=');
+    let (mut images, mut bytes, mut at) = (0_u64, 0_usize, 0_usize);
+    while at < encoded.len() {
+        let Some((start, marker)) = IMAGE_PAYLOAD_MARKERS
+            .iter()
+            .filter_map(|marker| {
+                encoded[at..]
+                    .windows(marker.len())
+                    .position(|window| window == *marker)
+                    .map(|found| (at + found, marker.len()))
+            })
+            .min_by_key(|(start, _)| *start)
+        else {
+            break;
+        };
+        let begin = start + marker;
+        let run = encoded[begin..]
+            .iter()
+            .take_while(|byte| is_base64(**byte))
+            .count();
+        if run >= MIN_IMAGE_PAYLOAD_BYTES {
+            images += 1;
+            bytes += run;
+        }
+        at = begin + run.max(1);
+    }
+    (images, bytes)
 }
 
 fn invalid_budget() -> NativeAgentAssemblyError {
@@ -306,6 +349,31 @@ mod tests {
             );
             assert_eq!(estimate_provider_request(text.as_bytes()).ok(), Some(ours));
         }
+    }
+
+    #[test]
+    fn an_inline_image_counts_once_not_by_the_length_of_its_encoding() {
+        let picture = "A".repeat(100_000);
+        let openai = format!(
+            r#"{{"messages":[{{"image_url":{{"url":"data:image/png;base64,{picture}"}}}}]}}"#
+        );
+        let anthropic = format!(
+            r#"{{"messages":[{{"source":{{"type":"base64","media_type":"image/png","data":"{picture}"}}}}]}}"#
+        );
+        for body in [openai, anthropic] {
+            let rest = body.len() - picture.len();
+            assert_eq!(
+                estimate_provider_request(body.as_bytes()).ok(),
+                Some(estimate_tokens(rest) + crate::image_result::TOKEN_ESTIMATE),
+                "{body:.80}"
+            );
+        }
+        // A short value after the marker is not an image: its bytes count.
+        let short = r#"{"data":"abc"}"#;
+        assert_eq!(
+            estimate_provider_request(short.as_bytes()).ok(),
+            Some(estimate_tokens(short.len()))
+        );
     }
 
     pub fn limits(window: u32, output: u32) -> ModelContextLimits {
