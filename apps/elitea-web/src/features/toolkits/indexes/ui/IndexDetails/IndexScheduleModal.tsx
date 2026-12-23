@@ -111,7 +111,7 @@ export interface IndexScheduleModalProps {
   readonly renderCredentialsSelect?: ((props: CredentialsSelectSlotProps) => ReactNode) | undefined;
 }
 
-const contentWrapperSx: SxProps<Theme> = { display: 'flex', flexDirection: 'column', gap: '1.75rem', minWidth: '25rem' };
+const contentWrapperSx: SxProps<Theme> = { display: 'flex', flexDirection: 'column', gap: '1.75rem' };
 const cronWrapperSx: SxProps<Theme> = { display: 'flex', flexDirection: 'column', justifyContent: 'center', gap: '0.5rem' };
 const descriptionContainerSx: SxProps<Theme> = { display: 'flex', justifyContent: 'center', alignItems: 'center', marginTop: '0.25rem', gap: '0.25rem' };
 /** `fontSize` is not repeated here (R-T11): `variant="bodySmall"` at the call site already renders at 0.75rem — see `shared/brand/typography.ts`'s `-1` step. */
