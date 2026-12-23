@@ -2471,6 +2471,7 @@
   "skills.import.confirm": "درون‌ریزی",
   "skills.import.file": "فایل",
   "skills.import.invalid": "فایل مهارت نامعتبر است.",
+  "skills.import.instructions": "دستورالعمل‌ها",
   "skills.import.onlyMarkdown": "فقط فایل‌های .md را می‌توان درون‌ریزی کرد.",
   "skills.import.title": "درون‌ریزی مهارت",
   "skills.list.delete": "حذف",

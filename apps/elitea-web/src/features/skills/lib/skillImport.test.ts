@@ -55,6 +55,7 @@ describe('inspectSkillImportFile', () => {
       name: 'zip-skill',
       description: 'Packaged skill',
       fileCount: 1,
+      instructions: 'Body',
     });
 
     const pluginZip = new JSZip();

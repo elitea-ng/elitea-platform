@@ -2471,6 +2471,7 @@
   "skills.import.confirm": "Importar",
   "skills.import.file": "Archivo",
   "skills.import.invalid": "Archivo de habilidad no válido.",
+  "skills.import.instructions": "Instrucciones",
   "skills.import.onlyMarkdown": "Solo se pueden importar archivos .md.",
   "skills.import.title": "Importar habilidad",
   "skills.list.delete": "Eliminar",
