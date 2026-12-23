@@ -554,6 +554,19 @@ jobs:
           case "$image" in *@sha256:*) ;; *) echo "::error::no digest for the runner image: $image"; exit 1 ;; esac
           echo "ELITEA_WORKSPACE_RUNNER_TEST_IMAGE=$image" >> "$GITHUB_ENV"
 
+      # #3879: the build-tools runner image. The builder stage is the runner's
+      # own (same instructions, same context), so on this daemon its layers
+      # are reused and only the toolchain copies and the pnpm download are
+      # new. The smoke runs it as the executor does (read-only root, uid
+      # 10001, /tmp tmpfs, no network) and compiles a Go and a Rust program.
+      - name: Build the build-tools runner image and smoke-test it
+        working-directory: .
+        run: |
+          set -euo pipefail
+          docker build -f libs/rust/workspace-runner/Containerfile.factory \
+            -t elitea-workspace-runner-factory:ci .
+          node scripts/ci/factory-runner-smoke.mjs elitea-workspace-runner-factory:ci
+
       - name: Create the workspace egress network
         working-directory: .
         run: |

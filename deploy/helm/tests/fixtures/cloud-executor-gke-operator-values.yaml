@@ -1,0 +1,14 @@
+# The values an operator layers over deploy/helm/elitea/values-cloud-executor-gke.yaml:
+# one value for every <...> placeholder in it (the chart refuses to render a
+# placeholder). Example values only. Layered over values-gke.yaml and
+# gke-operator-values.yaml by deploy/helm/tests/render-cloud-executor-gke.sh.
+sandboxKubernetes:
+  workspaceRuns:
+    profile:
+      image: registry.example.com/elitea-workspace-runner-factory@sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc
+  supervisor:
+    image: registry.example.com/elitea-sandbox-supervisor@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+egressProxy:
+  networkPolicy:
+    podCidrs: ["10.8.0.0/14"]
+    serviceCidrs: ["34.118.224.0/20"]

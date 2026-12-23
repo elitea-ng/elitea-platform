@@ -520,6 +520,9 @@ jobs:
           bash deploy/helm/tests/render-sandbox-code.sh
           bash deploy/helm/tests/render-workspace-egress.sh
           bash deploy/helm/tests/render-cloud-executor.sh
+          # The documented staging values (docs: deployment/cloud-executor-staging):
+          # deploy/helm/elitea/values-cloud-executor-gke.yaml over values-gke.yaml.
+          bash deploy/helm/tests/render-cloud-executor-gke.sh
           bash deploy/helm/tests/render-browser-sessions.sh
           bash deploy/helm/tests/render-browser-view.sh
 

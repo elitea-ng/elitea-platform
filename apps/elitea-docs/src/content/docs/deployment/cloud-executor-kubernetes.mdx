@@ -341,6 +341,27 @@ egressProxy:
 
 Take the digests from the release you install: `crane digest ghcr.io/elitea-ng/elitea-sandbox-supervisor:<version>`, and the same for `elitea-workspace-runner`. From these values the chart renders the supervisor's `workspace` profile into a ConfigMap, projects it beside the material Secret, and creates the `elitea-sandbox-workspace` Service. It also gives the worker its scratch volume and tells Main that an executor exists (`ELITEA_CLOUD_EXECUTOR_CONFIGURED`). The render fails if workspace runs are only partly enabled: without the supervisor, without `worker.runtime.workspaceRuns`, without a RuntimeClass, or with an audience or target that does not match.
 
+### A runner with build tools
+
+The runner image of the chart's default, `elitea-workspace-runner`, has Debian 13, git, a C toolchain and Python. It has no Go, Rust or Node, so an agent in it cannot build or test a project written in them. For that, each release also publishes `elitea-workspace-runner-factory`: the same runner with Go, Rust, Node, npm and pnpm. Use it by setting `sandboxKubernetes.workspaceRuns.profile.image` to its digest, as for the plain runner. Nothing changes for an install that keeps the default. There is no upgrade step.
+
+| Tool | Where its version comes from |
+|---|---|
+| Go | The `go` line of `go.work` |
+| Rust | `rust-toolchain.toml`: `cargo` and `rustc`, with the components that file lists (`clippy` and `rustfmt`) |
+| Node and npm | The `node` major the repository's workflows use |
+| pnpm | The pin in `Containerfile.factory`: no repository file pins pnpm, so the version and its checksums are set there |
+
+A change to one of the first three files moves the image: `scripts/ci/check-image-pins.mjs` fails a pull request when the image's tag and the file disagree. Every base image is pinned by digest, and the pnpm download is checked against a SHA-256 for each architecture. The image is published for `linux/amd64` and `linux/arm64`, runs as uid 10001 and holds no credential.
+
+**It runs as the executor starts it.** The supervisor starts a run Pod with a read-only root file system, every capability dropped, a disk-backed `/workspace` and a memory-backed `/tmp`. Release builds run a smoke test on both architectures in exactly that shape, with no network. It runs the four version commands (`go version`, `rustc --version`, `node --version`, `pnpm --version`), then builds and runs a small Go program and a small Rust program (with a build script), and runs `go test`, `go run`, `cargo clippy` and `cargo fmt --check` on them, because a toolchain that prints its version can still lack a linker or a writable cache. The builds run under the environment the runner itself gives a command (`elitea-workspace-runner env` prints it), not a copy of it. The toolchains sit read-only under `/usr/local`, and `PATH` leads to them.
+
+**Where the caches live.** The root file system is read-only, so the home directory cannot hold caches. In a run, the runner puts the build caches on the workspace volume, in `.git/elitea-cache` of the workspace: the Go build and module caches, Go's temporary directory, `CARGO_HOME` (crates and git checkouts only; the toolchain's own programs are on `PATH`, not under it), the npm cache, the pnpm store and the `XDG_*` directories. That place is on disk, not in the 512 MiB memory-backed `/tmp`, so a large Go build fits. It is not in the checkout (`git status` does not show it) and is not in the archive the run hands back (`.git` is never packed). It counts against the workspace size cap like any other file, so a build that downloads a great deal can fill the cap. The caches live as long as the run's volume: they are shared by the turns of one run and are gone when it ends, so each run starts cold. Nothing is cached between runs.
+
+**Why `/tmp` stays `noexec`.** On the Docker backend `/tmp` is mounted `noexec`, and `go run` and `go test` execute what they build from Go's temporary directory. The runner points `GOTMPDIR` at the workspace volume, so they work; `noexec` is not removed. Cargo runs build scripts from the project's `target` directory, which is on the volume too. A tool of another language that executes files from `TMPDIR` is not covered.
+
+Unlike the plain runner, this image has no entry in the register of images that the release scan may not fail on. Its Debian base carries findings with no published fix, so its first release scan can fail on them until that is decided. Check that a release published it before you pin its digest.
+
 ## Step 5: turn it on
 
 Send to cloud needs four switches, all on. If one is off, the desktop says which one.

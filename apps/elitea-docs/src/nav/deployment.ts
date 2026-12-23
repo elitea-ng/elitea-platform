@@ -24,6 +24,7 @@ export const deploymentTab: NavTab = {
         { kind: 'page', slug: 'deployment/helm-install', title: 'Install with Helm' },
         { kind: 'page', slug: 'deployment/argocd', title: 'GitOps with ArgoCD' },
         { kind: 'page', slug: 'deployment/cloud-executor-kubernetes', title: 'Cloud executor on Kubernetes' },
+        { kind: 'page', slug: 'deployment/cloud-executor-staging', title: 'Cloud executor on GKE: staging runbook' },
         { kind: 'page', slug: 'deployment/cloud-browser-kubernetes', title: 'Cloud browser on Kubernetes' },
         { kind: 'page', slug: 'deployment/code-sandboxes-kubernetes', title: 'Code sandboxes on Kubernetes' },
       ],
