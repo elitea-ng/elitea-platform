@@ -35420,9 +35420,7 @@ paths:
           content:
             application/json:
               schema:
-                oneOf:
-                  - { $ref: '#/components/schemas/AgentPlanRefusal' }
-                  - { $ref: '#/components/schemas/ReasonRefusal' }
+                $ref: '#/components/schemas/AgentPlanRefusal'
               examples:
                 plan_decision_invalid:
                   summary: A body that cannot be read
@@ -35561,9 +35559,7 @@ paths:
           content:
             application/json:
               schema:
-                oneOf:
-                  - { $ref: '#/components/schemas/AgentPlanRefusal' }
-                  - { $ref: '#/components/schemas/ReasonRefusal' }
+                $ref: '#/components/schemas/AgentPlanRefusal'
               examples:
                 plan_decision_invalid:
                   summary: A body that cannot be read

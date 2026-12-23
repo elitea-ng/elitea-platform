@@ -21,6 +21,7 @@ import { readFileSync } from 'node:fs';
 import { test as adminTest, expect, type Page } from '@playwright/test';
 
 import { checkA11y } from '../../fixtures/axe';
+import { openMuiSelect } from '../../fixtures/muiSelect';
 import { signInThroughOidc } from '../../fixtures/session';
 import { AUDIT_FIXTURE_ANCHOR, BASE_URL, E2E_TIMEZONE, STORAGE_STATE } from '../../../playwright.config';
 
@@ -521,7 +522,7 @@ adminTest('J29e: the export holds exactly the filtered rows, and is itself a row
 adminTest('J29h: the "Made by" filter keeps the rows an agent made, with what the agent recorded', async ({ page }) => {
   await openAuditTrail(page, 'e2e');
   await page.getByRole('tab', { name: 'Spans' }).click();
-  await page.getByRole('combobox', { name: 'Made by' }).click();
+  await openMuiSelect(page.getByRole('combobox', { name: 'Made by' }));
   await page.getByRole('option', { name: 'Any agent' }).click();
   const filtered = page.waitForResponse(
     (r) =>

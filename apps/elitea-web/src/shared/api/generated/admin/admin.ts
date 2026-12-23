@@ -7779,7 +7779,7 @@ export type confirmAgentPlanResponse200 = {
 };
 
 export type confirmAgentPlanResponse400 = {
-  data: AgentPlanRefusal | ReasonRefusal;
+  data: AgentPlanRefusal;
   status: 400;
 };
 
@@ -7889,7 +7889,7 @@ export const getConfirmAgentPlanQueryKey = (
 
 export const getConfirmAgentPlanQueryOptions = <
   TData = Awaited<ReturnType<typeof confirmAgentPlan>>,
-  TError = AgentPlanRefusal | ReasonRefusal | ErrorResponse,
+  TError = AgentPlanRefusal | ErrorResponse,
 >(
   planID: string,
   agentPlanDecisionRequest: AgentPlanDecisionRequest,
@@ -7933,12 +7933,11 @@ export const getConfirmAgentPlanQueryOptions = <
 export type ConfirmAgentPlanQueryResult = NonNullable<
   Awaited<ReturnType<typeof confirmAgentPlan>>
 >;
-export type ConfirmAgentPlanQueryError =
-  AgentPlanRefusal | ReasonRefusal | ErrorResponse;
+export type ConfirmAgentPlanQueryError = AgentPlanRefusal | ErrorResponse;
 
 export function useConfirmAgentPlan<
   TData = Awaited<ReturnType<typeof confirmAgentPlan>>,
-  TError = AgentPlanRefusal | ReasonRefusal | ErrorResponse,
+  TError = AgentPlanRefusal | ErrorResponse,
 >(
   planID: string,
   agentPlanDecisionRequest: AgentPlanDecisionRequest,
@@ -7966,7 +7965,7 @@ export function useConfirmAgentPlan<
 };
 export function useConfirmAgentPlan<
   TData = Awaited<ReturnType<typeof confirmAgentPlan>>,
-  TError = AgentPlanRefusal | ReasonRefusal | ErrorResponse,
+  TError = AgentPlanRefusal | ErrorResponse,
 >(
   planID: string,
   agentPlanDecisionRequest: AgentPlanDecisionRequest,
@@ -7994,7 +7993,7 @@ export function useConfirmAgentPlan<
 };
 export function useConfirmAgentPlan<
   TData = Awaited<ReturnType<typeof confirmAgentPlan>>,
-  TError = AgentPlanRefusal | ReasonRefusal | ErrorResponse,
+  TError = AgentPlanRefusal | ErrorResponse,
 >(
   planID: string,
   agentPlanDecisionRequest: AgentPlanDecisionRequest,
@@ -8018,7 +8017,7 @@ export function useConfirmAgentPlan<
 
 export function useConfirmAgentPlan<
   TData = Awaited<ReturnType<typeof confirmAgentPlan>>,
-  TError = AgentPlanRefusal | ReasonRefusal | ErrorResponse,
+  TError = AgentPlanRefusal | ErrorResponse,
 >(
   planID: string,
   agentPlanDecisionRequest: AgentPlanDecisionRequest,
@@ -8056,7 +8055,7 @@ export type applyAgentPlanResponse200 = {
 };
 
 export type applyAgentPlanResponse400 = {
-  data: AgentPlanRefusal | ReasonRefusal;
+  data: AgentPlanRefusal;
   status: 400;
 };
 
@@ -8165,7 +8164,7 @@ export const getApplyAgentPlanQueryKey = (
 
 export const getApplyAgentPlanQueryOptions = <
   TData = Awaited<ReturnType<typeof applyAgentPlan>>,
-  TError = AgentPlanRefusal | ReasonRefusal | ErrorResponse,
+  TError = AgentPlanRefusal | ErrorResponse,
 >(
   planID: string,
   agentPlanDecisionRequest: AgentPlanDecisionRequest,
@@ -8205,12 +8204,11 @@ export const getApplyAgentPlanQueryOptions = <
 export type ApplyAgentPlanQueryResult = NonNullable<
   Awaited<ReturnType<typeof applyAgentPlan>>
 >;
-export type ApplyAgentPlanQueryError =
-  AgentPlanRefusal | ReasonRefusal | ErrorResponse;
+export type ApplyAgentPlanQueryError = AgentPlanRefusal | ErrorResponse;
 
 export function useApplyAgentPlan<
   TData = Awaited<ReturnType<typeof applyAgentPlan>>,
-  TError = AgentPlanRefusal | ReasonRefusal | ErrorResponse,
+  TError = AgentPlanRefusal | ErrorResponse,
 >(
   planID: string,
   agentPlanDecisionRequest: AgentPlanDecisionRequest,
@@ -8234,7 +8232,7 @@ export function useApplyAgentPlan<
 };
 export function useApplyAgentPlan<
   TData = Awaited<ReturnType<typeof applyAgentPlan>>,
-  TError = AgentPlanRefusal | ReasonRefusal | ErrorResponse,
+  TError = AgentPlanRefusal | ErrorResponse,
 >(
   planID: string,
   agentPlanDecisionRequest: AgentPlanDecisionRequest,
@@ -8258,7 +8256,7 @@ export function useApplyAgentPlan<
 };
 export function useApplyAgentPlan<
   TData = Awaited<ReturnType<typeof applyAgentPlan>>,
-  TError = AgentPlanRefusal | ReasonRefusal | ErrorResponse,
+  TError = AgentPlanRefusal | ErrorResponse,
 >(
   planID: string,
   agentPlanDecisionRequest: AgentPlanDecisionRequest,
@@ -8278,7 +8276,7 @@ export function useApplyAgentPlan<
 
 export function useApplyAgentPlan<
   TData = Awaited<ReturnType<typeof applyAgentPlan>>,
-  TError = AgentPlanRefusal | ReasonRefusal | ErrorResponse,
+  TError = AgentPlanRefusal | ErrorResponse,
 >(
   planID: string,
   agentPlanDecisionRequest: AgentPlanDecisionRequest,

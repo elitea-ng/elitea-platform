@@ -15,6 +15,7 @@ import { test, expect } from '@playwright/test';
 import { checkA11y } from '../../fixtures/axe';
 import { API_BASE } from '../../fixtures/api';
 import { confirmDangerousAction } from '../../fixtures/dangerousAction';
+import { openMuiSelect } from '../../fixtures/muiSelect';
 import { signInThroughOidc } from '../../fixtures/session';
 import { BASE_URL, STORAGE_STATE } from '../../../playwright.config';
 
@@ -50,7 +51,7 @@ test('MCP client: register, sign in, see the session and revoke it', async ({ pa
   await page.goto(`${BASE_URL}/admin/app/client-applications`, { waitUntil: 'domcontentloaded' });
   await page.getByTestId('admin-native-clients-add').click();
   const dialog = page.getByTestId('native-client-dialog');
-  await dialog.getByRole('combobox', { name: 'Kind' }).click();
+  await openMuiSelect(dialog.getByRole('combobox', { name: 'Kind' }));
   await page.getByRole('option', { name: 'MCP client' }).click();
   await dialog.getByTestId('native-client-id').fill(clientId);
   await dialog.getByTestId('native-client-display-name').fill(clientName);
