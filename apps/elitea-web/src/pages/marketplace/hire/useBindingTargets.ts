@@ -8,7 +8,7 @@ import { useCallback, useMemo } from 'react';
 import type { MarketplaceRequirement } from '@/shared/api/generated/model';
 import { useListToolkits } from '@/shared/api/generated/toolkits/toolkits';
 import { unwrapList } from '@/shared/api/unwrap';
-import { useSkills } from '@/features/skills';
+import { useAllSkills } from '@/features/skills';
 
 export interface BindingOption {
   readonly value: string;
@@ -28,6 +28,8 @@ export interface BindingTargets {
   readonly optionsFor: (requirement: MarketplaceRequirement) => readonly BindingOption[];
   /** The toolkit and skill lists are both still loading. */
   readonly isPending: boolean;
+  /** The project has more skills than the list holds: the skill choices stop at the bound. */
+  readonly skillsTruncated: boolean;
 }
 
 /** `application` rows are agents used as tools, not toolkits. */
@@ -36,7 +38,7 @@ const isToolkit = (row: NamedRow): boolean => row.type !== 'application';
 export function useBindingTargets(projectId: string | undefined, open: boolean): BindingTargets {
   const enabled = open && projectId !== undefined;
   const toolkits = useListToolkits(projectId ?? '', { query: { enabled } });
-  const skills = useSkills(enabled ? projectId : undefined, '');
+  const skills = useAllSkills(enabled ? projectId : undefined);
   const toolkitRows = unwrapList<NamedRow>(toolkits.data?.data, 'listToolkits(marketplace-hire)');
   const skillRows = useMemo<readonly NamedRow[]>(() => skills.data?.items ?? [], [skills.data]);
 
@@ -53,5 +55,5 @@ export function useBindingTargets(projectId: string | undefined, open: boolean):
     },
     [toolkitRows, skillRows],
   );
-  return { optionsFor, isPending: toolkits.isPending || skills.isPending };
+  return { optionsFor, isPending: toolkits.isPending || skills.isPending, skillsTruncated: skills.data?.truncated === true };
 }

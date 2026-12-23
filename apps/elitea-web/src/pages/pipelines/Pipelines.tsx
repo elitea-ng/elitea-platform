@@ -5,10 +5,10 @@ import Box from '@mui/material/Box';
 import { useNavigate, useParams } from '@tanstack/react-router';
 
 import { t } from '@/shared/i18n';
+import { usePublicProjectStatus } from '@/shared/lib/hooks/usePublicProjectId';
 import { EntityListFilters, useRailTagSelection } from '@/shared/ui/EntityRail';
 import { ListViewToggle, PageToolbar, pageBodySx, pageSx } from '@/widgets/page-header';
 
-import { isPublicPipelinesProject } from './lib/isPublicPipelinesProject';
 import { useHasAdminPermission } from './lib/useHasAdminPermission';
 import { useSelectedProjectId } from './lib/useSelectedProjectId';
 import { PipelinesWorkshop } from './PipelinesWorkshop';
@@ -32,8 +32,10 @@ interface PipelinesRouteParams {
  */
 export function Pipelines(): ReactNode {
   const projectId = useSelectedProjectId();
-  if (!isPublicPipelinesProject(projectId)) return <PipelinesWorkshop />;
-  return <PublicPipelines />;
+  const { isPublic, settled } = usePublicProjectStatus(projectId);
+  // Neither view is drawn until the server has said which project is public.
+  if (!settled) return null;
+  return isPublic ? <PublicPipelines /> : <PipelinesWorkshop />;
 }
 
 /** The public project's feed: `Latest` (and `Admin` for a person who may list every pipeline), a read-only catalogue. */

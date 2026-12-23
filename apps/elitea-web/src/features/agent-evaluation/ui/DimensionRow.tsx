@@ -29,7 +29,7 @@ import type { SxProps, Theme } from '@mui/material/styles';
 import { t } from '@/shared/i18n';
 import { TypographyWithConditionalTooltip } from '@/shared/ui/TypographyWithConditionalTooltip';
 
-import { codeOnlyReason, isScorableByThisRelease } from '../lib/dimensionScoring';
+import { codeOnlyReason, isScorable, useCodeScoringAvailable } from '../lib/dimensionScoring';
 import { EVAL_ENGINE, EVAL_POLARITY, EVAL_TIER, type EvalDimension, type EvalEngine } from '../model/types';
 
 /** The tag tooltips wait this long, so a pointer that crosses the row does not open them. */
@@ -174,6 +174,7 @@ export interface DimensionRowProps {
 export function DimensionRow(props: DimensionRowProps): ReactNode {
   const { dimension, canEdit, canDelete, onEdit, onDelete } = props;
   const isReadOnly = dimension.tier === EVAL_TIER.platform;
+  const codeAvailable = useCodeScoringAvailable();
 
   return (
     <Box
@@ -193,7 +194,7 @@ export function DimensionRow(props: DimensionRowProps): ReactNode {
           </TypographyWithConditionalTooltip>
         </Box>
         <DimensionTags dimension={dimension} />
-        {!isScorableByThisRelease(dimension) && (
+        {!isScorable(dimension, codeAvailable) && (
           <Typography variant="bodySmall" sx={cannotScoreSx} data-testid={`evaluation-dimension-unscorable-${dimension.id}`}>
             {codeOnlyReason()}
           </Typography>

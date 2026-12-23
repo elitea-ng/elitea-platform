@@ -24,7 +24,6 @@ import (
 	"net/http"
 	"regexp"
 	"slices"
-	"strconv"
 	"time"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/faults"
@@ -143,7 +142,7 @@ func (d HandDeps) capabilities() Tool {
 		InputSchema: json.RawMessage(`{"type":"object","additionalProperties":false}`),
 		OutputSchema: json.RawMessage(`{"type":"object","properties":{"areas":{"type":"array"},` +
 			`"actions":{"type":"array","items":{"type":"string"}},"roles":{"type":"array"},"elevation":{}},"required":["areas"]}`),
-		Annotations: readOnly(), AnyScope: true,
+		Annotations: readOnly(), AnyScope: true, Reaches: []string{http.MethodGet + " " + ConsoleRoute},
 		Run: func(ctx context.Context, user auth.User, arguments json.RawMessage) (any, error) {
 			return d.run(ctx, user, steprunner.Step{
 				Tool: ToolCapabilities, View: "console", Route: ConsoleRoute,
@@ -334,30 +333,33 @@ func toolFailure(err error) (map[string]any, bool) {
 	var refused *steprunner.Refused
 	var invalid *ArgumentError
 	var missing *RefusalNotFound
+	var absent *ReadNotFound
 	switch {
 	case errors.As(err, &refused):
-		data := map[string]any{"code": refused.Code, "reason": refused.Reason}
-		text := refused.Message + " (" + refused.Code + ")"
+		data := map[string]any{"code": refused.Code, "message": refused.Message, "reason": refused.Reason}
 		if refused.RequestID != "" {
 			data["request_id"] = refused.RequestID
-			text += " Request id: " + refused.RequestID + "."
 		}
 		if refused.RetryAfter > 0 {
-			seconds := int(math.Ceil(refused.RetryAfter.Seconds()))
-			data["retry_after_seconds"] = seconds
-			text += " Retry after " + strconv.Itoa(seconds) + " seconds."
+			data["retry_after_seconds"] = int(math.Ceil(refused.RetryAfter.Seconds()))
 		}
-		encoded, _ := json.Marshal(data)
-		return toolResult(text, encoded, true), true
+		return structuredResult(data, true), true
 	case errors.As(err, &invalid):
 		return codedFailure(faults.AdminMcpArgumentsInvalid), true
 	case errors.As(err, &missing):
 		return codedFailure(faults.AdminMcpRefusalNotFound), true
+	case errors.As(err, &absent):
+		return codedFailure(faults.AdminMcpReadNotFound), true
 	}
 	return nil, false
 }
 
+// structuredResult is a result whose text block is its structured content.
+func structuredResult(data any, failed bool) map[string]any {
+	encoded, _ := json.Marshal(data)
+	return toolResult(string(encoded), encoded, failed)
+}
+
 func codedFailure(code faults.Code) map[string]any {
-	encoded, _ := json.Marshal(map[string]any{"code": string(code)})
-	return toolResult(code.Sentence()+" ("+string(code)+")", encoded, true)
+	return structuredResult(map[string]any{"code": string(code), "message": code.Sentence()}, true)
 }

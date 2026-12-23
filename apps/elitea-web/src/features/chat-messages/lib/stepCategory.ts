@@ -1,5 +1,6 @@
 import { t } from '@/shared/i18n';
 
+import { appliedSkillPresentation, SKILL_APPLIED_STEP } from './appliedSkills';
 import { contextLabel, isInstructionNotFound, skillLabel } from './instructionStep';
 import { savedChildCallPresentation } from './savedChildCall';
 
@@ -14,6 +15,7 @@ const ORCHESTRATOR_PLUMBING_TOOL_NAMES = new Set([
 
 const CONTEXT_TOOL_NAMES = new Set(['read_project_context', 'load_project_context', 'search_project_context', 'list_project_context']);
 const SKILL_TOOL_NAMES = new Set([
+  SKILL_APPLIED_STEP,
   'load_skill',
   'read_skill_file',
   'run_skill_script',
@@ -233,6 +235,8 @@ export function resolveSemanticStepPresentation(
       target: firstText(inputs, ['path', 'file', 'file_path', 'resource_path']) || firstText(outputs, ['path', 'file_path']) || firstText(inputs, ['skill', 'skill_name']) || metaTarget || loadedSkill || rawArgText || 'Skill file',
     };
   }
+  // #4091: a pinned or mentioned skill the run applied (`invoked_skills`); see `./appliedSkills`.
+  if (lower === SKILL_APPLIED_STEP) return appliedSkillPresentation(firstText(inputs, ['name']));
   if (lower === 'load_skill' || rawName.toLowerCase() === 'load_skill') {
     // ADR-0050 amendment 3, decision 7: a skill the model loaded from the
     // project's catalogue says so.

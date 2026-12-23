@@ -133,8 +133,8 @@ export { DEFAULT_PROJECT_ID };
  *
  * Publishing is cross-project: the clone stays in the author's schema and a
  * twin is written into the public project's, which is the only schema the
- * catalogue reads. Project 1 is the public project on this rig, so a publish
- * issued from it never writes a twin and the two halves cannot be told apart.
+ * catalogue reads. The public project on this rig is 99 (`e2e-public`), so a publish
+ * issued from project 99 never writes a twin and the two halves could not be told apart.
  * This project is the author side of that pair.
  *
  * NAMED, NOT NUMBERED, and resolved through the product's own project listing
@@ -293,7 +293,7 @@ export async function resolveCatalogueProjectId(request: APIRequestContext): Pro
 /**
  * The catalogue project's MODELS, read the way a caller outside it can.
  *
- * On the rig every persona belongs to the catalogue project, so its own model
+ * On the rig every persona has a role in the catalogue project (99), so its own model
  * list is readable directly. On a deployment where the personas work in
  * another project, that read is a 403 — the catalogue's models are then what
  * the working project sees SHARED from it, which is also exactly what an agent

@@ -8,6 +8,7 @@ import { create } from 'zustand';
 import { createHttpClient } from '@/shared/api/http';
 import { clientTraceContextEnabled, getConfig } from '@/shared/config';
 import { t } from '@/shared/i18n';
+import { usePublicProjectScope } from '@/shared/lib/hooks/usePublicProjectId';
 import { writePersistedProject } from '@/shared/lib/selectedProjectPersistence';
 
 import { NotFoundPage } from './__404';
@@ -152,12 +153,12 @@ export interface ProjectListItem {
 
 export const PROJECT_LIST_QUERY_KEY = ['project-switcher', 'project-list'] as const;
 
-async function fetchProjectList(): Promise<readonly ProjectListItem[]> {
+async function fetchProjectList(publicProjectId: string): Promise<readonly ProjectListItem[]> {
   const configResult = getConfig();
   if (configResult.status !== 'ok') return [];
   const http = createHttpClient({ baseUrl: configResult.config.vite_server_url, tracingEnabled: clientTraceContextEnabled() });
   const result = await http.get<ProjectListItem[]>(
-    `/projects/project/default/${configResult.config.vite_public_project_id}`,
+    `/projects/project/default/${publicProjectId}`,
     { query: { check_public_role: true } },
   );
   return result.ok ? result.data : [];
@@ -331,20 +332,22 @@ function switchToFoundProject(
 export function ProjectSwitcherView({ projectId }: { projectId: string }) {
   const queryClient = useQueryClient();
   const [projectAvailable, setProjectAvailable] = useState(true);
+  // The list is read under the server's public project, so wait for its answer: a read under the build-time copy could 404 a project the server lists.
+  const { publicProjectId, settled } = usePublicProjectScope();
 
   const { data: projectList, isLoading } = useQuery({
-    queryKey: PROJECT_LIST_QUERY_KEY,
-    queryFn: fetchProjectList,
+    queryKey: [...PROJECT_LIST_QUERY_KEY, publicProjectId],
+    queryFn: () => fetchProjectList(publicProjectId),
     // ProjectSwitcher.jsx:17-19 parity (see isNumericProjectId's doc comment):
     // no network request at all for a non-numeric projectId. `isFetching`
     // never becomes true while disabled, so `isLoading` (isPending &&
     // isFetching) is false immediately — same "no loading flash" the old
     // app's skip produced, not just the same eventual 404.
-    enabled: isNumericProjectId(projectId),
+    enabled: isNumericProjectId(projectId) && settled && publicProjectId !== '',
   });
 
   useEffect(() => {
-    if (isLoading) return;
+    if (isLoading || !settled) return;
     // `projectList` is undefined in two cases: the query is disabled
     // (non-numeric projectId, never fetches) or — per fetchProjectList's
     // Result discipline (§3.6), which converts every failure into `{ok:
@@ -356,7 +359,7 @@ export function ProjectSwitcherView({ projectId }: { projectId: string }) {
       return;
     }
     switchToFoundProject(project, projectId, queryClient);
-  }, [projectId, isLoading, projectList, queryClient]);
+  }, [projectId, isLoading, settled, projectList, queryClient]);
 
   if (!projectAvailable) {
     return <NotFoundPage />;

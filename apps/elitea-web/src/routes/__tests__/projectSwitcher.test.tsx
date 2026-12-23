@@ -527,7 +527,9 @@ describe('PROJECT_LIST_QUERY_KEY — the cache-reset special case actually holds
       </QueryClientProvider>,
     );
 
-    await waitFor(() => expect(queryClient.getQueryData(PROJECT_LIST_QUERY_KEY)).toBeDefined());
-    expect(queryClient.getQueryData(PROJECT_LIST_QUERY_KEY)).toEqual([{ id: 29, name: 'Demo' }]);
+    // The list is read under the public project's id, so the key carries it (here the build-time copy, '1').
+    const key = [...PROJECT_LIST_QUERY_KEY, '1'];
+    await waitFor(() => expect(queryClient.getQueryData(key)).toBeDefined());
+    expect(queryClient.getQueryData(key)).toEqual([{ id: 29, name: 'Demo' }]);
   });
 });

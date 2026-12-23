@@ -695,6 +695,11 @@ type RouterConfig struct {
 	// namespace (v2/toolkits/toolkit_data.go), so elitea-vector needs no
 	// per-toolkit remover here.
 	ProjectVectorData projectprovisioning.ApplicationDataRemover
+	// WorkspaceStore purges a deleted project's workspace segments from the
+	// store the workspace writer uses, default or dedicated (#3853): the
+	// `workspace_store` cleanup-journal step. Unassigned, a delete leaves that
+	// step pending for a project that holds segment objects.
+	WorkspaceStore projectprovisioning.WorkspaceStorePurger
 	// MemoryData pays a memory toolkit's cleanup (the toolkit's namespace in
 	// elitea-vector) and a user's personal-memory cleanup; MemoryDataRecorded
 	// says whether a toolkit delete decided here owes the vector store a
@@ -1345,6 +1350,9 @@ func newProjectProvisioner(cfg RouterConfig, auditRecorder audit.Recorder) (*pro
 	}
 	if cfg.LegacyVectorDatabasesRetired {
 		options = append(options, projectprovisioning.WithLegacyVectorDatabasesRetired())
+	}
+	if cfg.WorkspaceStore != nil {
+		options = append(options, projectprovisioning.WithWorkspaceStore(cfg.WorkspaceStore))
 	}
 	if cfg.ObjectStore != nil {
 		bucketsRepo, bucketsErr := dbrepos.NewArtifactBucketsRepository(cfg.Pool)
@@ -2600,6 +2608,21 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 		}),
 		clientVersionGate,
 	}
+	// A system application (the evaluation code scorer, issue 4128) is nobody's
+	// to reach by id: every route that names an application or one of its
+	// versions answers 404 for it, as for an id that does not exist. After
+	// authentication and the project membership gate, so a non-member is
+	// refused as before and reads nothing of the tenant.
+	if cfg.Pool != nil {
+		// Read through a local, as the project gate below does: this decides
+		// the answer, never which routes are registered.
+		systemAccessQuerier := cfg.ProjectAccessQuerier
+		systemAccess := apimw.RequireProjectAccess(cfg.Pool)
+		if systemAccessQuerier != nil {
+			systemAccess = apimw.RequireProjectAccessWith(systemAccessQuerier)
+		}
+		apiGates = append(apiGates, apimw.RefuseSystemApplications(r, dbrepos.NewSystemApplications(cfg.Pool), systemAccess))
+	}
 	mountArtifactRoutes(r, ArtifactDeps{
 		Handler:      artifactHandler,
 		Authenticate: authenticate,
@@ -2610,7 +2633,7 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 		RunTokenAuthenticate: apimw.Auth(withRunTokens(runTokenScope(cfg.RunTokens, runtoken.AudienceArtifacts, artifactRouteProject))),
 	})
 	if cfg.NativeClients != nil && cfg.NativeStore != nil {
-		mountAdminMCP(r, cfg, auditRecorder, clientVersionGate, permissionResolver)
+		mountAdminMCP(r, cfg, auditRecorder, clientVersionGate, permissionResolver, brandProductName(brandingResolver))
 	}
 	// Construct these collaborators before either route family is mounted.
 	// The REST toolkit surface, the internal MCP toolkit builder and the MCP

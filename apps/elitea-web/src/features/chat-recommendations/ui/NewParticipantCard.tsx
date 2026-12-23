@@ -4,6 +4,7 @@ import type { ReactNode } from 'react';
 import { Box, Tooltip, Typography } from '@mui/material';
 
 import { t } from '@/shared/i18n';
+import { usePublicProjectId } from '@/shared/lib/hooks/usePublicProjectId';
 
 import { EntityIcon } from './EntityIcon';
 
@@ -15,14 +16,6 @@ import { EntityIcon } from './EntityIcon';
  */
 const APPLICATIONS_TYPE = 'applications';
 const PIPELINES_TYPE = 'pipelines';
-
-/**
- * Mirrors `features/chat-participants/model/constants.ts`'s env-derived
- * `PUBLIC_PROJECT_ID` (itself mirroring old-app `common/constants.js:14,61`)
- * — same `no-sideways-features` constraint as above.
- */
-const VITE_PUBLIC_PROJECT_ID = (import.meta.env.VITE_PUBLIC_PROJECT_ID as string | undefined) ?? '';
-const PUBLIC_PROJECT_ID = VITE_PUBLIC_PROJECT_ID || '0';
 
 export type NewParticipantCardProps = {
   participant: {
@@ -52,9 +45,10 @@ function deriveTypeLabel(participant: NewParticipantCardProps['participant']): s
 }
 
 /** Ported from `NewParticipantCard.jsx:99-101`. */
-function isPublicBadgeVisible(participant: NewParticipantCardProps['participant']): boolean {
+function isPublicBadgeVisible(participant: NewParticipantCardProps['participant'], publicProjectId: string): boolean {
   return (
-    participant.project_id === PUBLIC_PROJECT_ID &&
+    publicProjectId !== '' &&
+    participant.project_id === publicProjectId &&
     (participant.participantType === APPLICATIONS_TYPE || participant.participantType === PIPELINES_TYPE)
   );
 }
@@ -68,6 +62,7 @@ function deriveEntityIconType(participant: NewParticipantCardProps['participant'
 }
 
 const NewParticipantCard = memo(({ participant, onClick, alreadyExists = false, isActive = false }: NewParticipantCardProps) => {
+  const publicProjectId = usePublicProjectId();
   const onClickHandler = useCallback(
     (e: React.MouseEvent) => {
       e.stopPropagation();
@@ -126,7 +121,7 @@ const NewParticipantCard = memo(({ participant, onClick, alreadyExists = false, 
             {deriveTypeLabel(participant)}
           </Typography>
         </Box>
-        {isPublicBadgeVisible(participant) && (
+        {isPublicBadgeVisible(participant, publicProjectId) && (
           <Box
             sx={(theme) => ({
               boxSizing: 'border-box',

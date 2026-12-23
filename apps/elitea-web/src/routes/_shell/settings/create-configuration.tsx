@@ -1,18 +1,17 @@
 /**
  * ROUTE-063 `/settings/create-configuration` -> `CreateCredentialFromMain`
  * (title "New Configuration", `showCategory=false`, `forceShowTitle` —
- * spec §8.1), wrapped in `IntegrationGuard` (PERM-059). Pattern-A parent of
- * `create-configuration/:credentialType` (ROUTE-064): `beforeLoad` cascades
- * to the child the same way `skillsGuardBeforeLoad` does for the skills
- * family.
+ * spec §8.1), wrapped in `IntegrationProjectGuard` (PERM-059). Pattern-A parent of
+ * `create-configuration/:credentialType` (ROUTE-064): the guard wraps the
+ * outlet, so it covers the child too.
  */
 import { createFileRoute, Outlet, useNavigate, useParams } from '@tanstack/react-router';
 import { useCallback } from 'react';
 
 import { CreateCredential } from '@/pages/credentials/CreateCredential';
-import { integrationGuardBeforeLoad } from '@/routes/-guards/integrationGuard';
 import { useCredentialFormContext } from '@/routes/-lib/useCredentialFormContext';
 import { pickParams } from '@/routes/-search/params';
+import { IntegrationProjectGuard } from '@/routes/-ui/PublicProjectGuards';
 import { RouteError, RoutePending } from '@/routes/-ui/RouteStatus';
 
 /**
@@ -64,7 +63,7 @@ function CreateConfigurationRoute() {
   );
 
   return (
-    <>
+    <IntegrationProjectGuard>
       <CreateCredential
         context={context}
         {...(credentialType !== undefined ? { credentialType } : {})}
@@ -77,13 +76,12 @@ function CreateConfigurationRoute() {
         onTypeChosen={chooseType}
       />
       <Outlet />
-    </>
+    </IntegrationProjectGuard>
   );
 }
 
 export const Route = createFileRoute('/_shell/settings/create-configuration')({
   validateSearch: pickParams('forceCustom', 'from', 'prefill_id', 'prefill_name', 'section'),
-  beforeLoad: integrationGuardBeforeLoad,
   pendingComponent: RoutePending,
   errorComponent: RouteError,
   component: CreateConfigurationRoute,

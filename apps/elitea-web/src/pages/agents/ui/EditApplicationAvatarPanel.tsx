@@ -28,10 +28,10 @@ import { AgentAvatar } from '@/features/chat-messages';
 import { aiConfigurationFeature } from '@/features/settings';
 import type { AgentMediaObject } from '@/shared/api/generated/model';
 import { t } from '@/shared/i18n';
+import { useIsPublicProject } from '@/shared/lib/hooks/usePublicProjectId';
 
 import { agentMediaErrorMessage, useUploadAgentMedia } from '../lib/agentMediaApi';
 import { withAvatarSlot } from '../lib/avatarPackDraft';
-import { isPublicAgentsProject } from '../lib/isPublicAgentsProject';
 import type { EditApplicationVersionFieldsState } from '../lib/useEditApplicationVersionFields';
 import { EditApplicationAvatarGenerate } from './EditApplicationAvatarGenerate';
 
@@ -70,11 +70,8 @@ function slotLabel(name: AvatarSlotName): string {
 
 /** The project's image generation models as select options (the gateway takes the model name); none hides Generate. */
 function useImageModels(projectId: string | undefined): readonly { readonly value: string; readonly label: string }[] {
-  const models = aiConfigurationFeature.useModelsQuery(
-    projectId ?? '',
-    'image_generation',
-    !isPublicAgentsProject(projectId),
-  ).data;
+  const isPublic = useIsPublicProject(projectId);
+  const models = aiConfigurationFeature.useModelsQuery(projectId ?? '', 'image_generation', !isPublic).data;
   return useMemo(
     () =>
       [...new Set((models?.items ?? []).map((model) => model.name))].map((name) => ({

@@ -26,6 +26,14 @@ type fakeStore struct {
 	stepCount int
 	prepared  []string
 	discarded []string
+	forgotten []string
+}
+
+// ForgetConversation is the optional deletion of a finished validation.
+func (f *fakeStore) ForgetConversation(_ context.Context, _ int64, conversationUUID string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.forgotten = append(f.forgotten, conversationUUID)
 }
 
 func (f *fakeStore) PrepareConversation(_ context.Context, _, _, applicationID, versionID int64, _ string) (string, int64, error) {

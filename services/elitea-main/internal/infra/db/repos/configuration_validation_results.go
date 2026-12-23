@@ -281,7 +281,7 @@ func (r *RuntimeFailureResultsRepository) ProjectRuntimeFailure(ctx context.Cont
 
 	var outcome outputapp.ProjectionOutcome
 	cancellationWon := false
-	responseMissing := false
+	responseMissing := ""
 	err = r.projects.WithinProjectTx(ctx, projectID, pgx.TxOptions{IsoLevel: pgx.ReadCommitted, AccessMode: pgx.ReadWrite}, func(tx sqlExecutor) error {
 		existing, err := loadExistingOutput(ctx, tx, record)
 		if err == nil {
@@ -454,14 +454,13 @@ func (r *RuntimeFailureResultsRepository) ProjectRuntimeFailure(ctx context.Cont
 			projection.Frame.Failure.Code,
 			projection.Frame.Failure.SafeMessage,
 		); errors.Is(err, errRuntimeTerminalResponseUnavailable) {
-			deleted, lookupErr := responseDeleted(ctx, tx, projectID, record.ExecutionID, record.Generation)
-			if lookupErr != nil {
+			var lookupErr error
+			if responseMissing, lookupErr = responseGone(ctx, tx, projectID, record.ExecutionID, record.Generation); lookupErr != nil {
 				return lookupErr
 			}
-			if !deleted {
+			if responseMissing == "" {
 				return err
 			}
-			responseMissing = true
 		} else if err != nil {
 			return err
 		} else if projection.Frame.Failure.Code == CapReachedCode && agentExecutionCapability(projection.CapabilityID) {
@@ -503,8 +502,8 @@ func (r *RuntimeFailureResultsRepository) ProjectRuntimeFailure(ctx context.Cont
 	if cancellationWon {
 		return outputapp.ProjectionOutcome{}, outputapp.ErrOutputCancelled
 	}
-	if responseMissing {
-		logResponseMissing(ctx, projection.Frame.Fence.ExecutionID)
+	if responseMissing != "" {
+		logResponseMissing(ctx, projection.Frame.Fence.ExecutionID, responseMissing)
 	}
 	return outcome, nil
 }

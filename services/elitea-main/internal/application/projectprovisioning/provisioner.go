@@ -134,6 +134,17 @@ type ArtifactBootstrapper interface {
 	TeardownProjectBuckets(ctx context.Context, projectID string) error
 }
 
+// WorkspaceStorePurger deletes the objects of a project's workspace segments,
+// from the physical store each lives in, and marks their rows purged. It is
+// satisfied by internal/application/workspacestore.Service, the store the
+// workspace writer uses (#3853).
+type WorkspaceStorePurger interface {
+	PurgeProject(ctx context.Context, projectID int64) error
+	// PurgeOrphanedProjects purges the segments of projects that are gone and
+	// whose delete is recorded as completed; it answers the projects it purged.
+	PurgeOrphanedProjects(ctx context.Context, limit int) ([]int64, error)
+}
+
 // ProjectVaultBootstrapper creates and removes a project's secrets vault. It is
 // satisfied by internal/api/v2/secrets.Handler.
 //
@@ -177,6 +188,9 @@ type Provisioner struct {
 	migrator TenantMigrator
 	buckets  ArtifactBootstrapper
 	vault    ProjectVaultBootstrapper
+	// workspace purges the project's workspace segments on delete; nil where
+	// no workspace store is composed (cleanupWorkspaceStore).
+	workspace WorkspaceStorePurger
 	// commit ends the deciding transaction of a delete. Nil is tx.Commit; a test
 	// replaces it to simulate a commit that reports an error.
 	commit        func(context.Context, pgx.Tx) error
@@ -229,6 +243,13 @@ type Option func(*Provisioner)
 // artifact_buckets step is inert — see createArtifactBuckets.
 func WithArtifactBuckets(buckets ArtifactBootstrapper) Option {
 	return func(p *Provisioner) { p.buckets = buckets }
+}
+
+// WithWorkspaceStore supplies the store that purges a deleted project's
+// workspace segments. Without it a delete of a project that holds segment
+// objects leaves the workspace_store step pending (#3853).
+func WithWorkspaceStore(purger WorkspaceStorePurger) Option {
+	return func(p *Provisioner) { p.workspace = purger }
 }
 
 // WithProjectVault supplies the secrets-vault bootstrapper (#373). It is an

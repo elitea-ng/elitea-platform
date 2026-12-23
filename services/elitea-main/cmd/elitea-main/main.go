@@ -51,6 +51,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/eliteacore"
 	v2entityfolders "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/entityfolders"
 	v2evaluation "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/evaluation"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/evaluation/runtimeplane"
 	v2events "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/events"
 	v2folders "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/folders"
 	v2httpactions "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/httpactions"
@@ -2138,6 +2139,12 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 	if err != nil {
 		return fmt.Errorf("compose workspace handoff routes: %w", err)
 	}
+	// Assigned only from a composed store, never a typed nil: the delete's
+	// workspace step purges through the store the writer uses (#3853).
+	var workspaceStorePurger projectprovisioning.WorkspaceStorePurger
+	if workspaceHandoff.Store != nil {
+		workspaceStorePurger = workspaceHandoff.Store
+	}
 	workspaceExecutor, err := composeWorkspaceExecutor(pool, workspaceHandoff, workspaceInputs.Resources, logger)
 	if err != nil {
 		return fmt.Errorf("compose the cloud executor adapters: %w", err)
@@ -3368,6 +3375,14 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		if runner := composeEvalAgentRunner(pool, objectStore, evalAgentStart, evalAgentCancel,
 			dbrepos.NewAnalyticsRepo(pool), legacyrbac.NewPostgresResolver(pool), logger); runner != nil {
 			orchestrator.WithAgentRunner(runner)
+			// Code dimensions (issue 4128) run their validation in the code
+			// sandbox as runs of a one-node pipeline, through this same runner.
+			if scorerStore, storeErr := dbrepos.NewEvalCodeScorerStore(pool); storeErr == nil {
+				orchestrator.WithCodeExecutor(runtimeplane.NewCodeRunner(runner, scorerStore),
+					v2evaluation.DefaultCodeConcurrency, v2evaluation.DefaultCodeTimeLimit)
+			} else {
+				logger.Warn("evaluation: the code scorer store is not composed; Code dimensions are refused", "error", storeErr)
+			}
 		}
 		// Started with the PROCESS context, so the workers and the recovery
 		// sweep stop on SIGTERM. A run in flight then hands its row back to
@@ -3763,6 +3778,7 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		ProjectDeleteBudget:           projectDeleteBudget,
 		ApplicationData:               applicationData,
 		ProjectVectorData:             projectVectorData,
+		WorkspaceStore:                workspaceStorePurger,
 		MemoryData:                    memoryData,
 		MemoryDataRecorded:            runtimeConfig.RustIndexing(),
 		ProjectVectorDataRecorded:     vectorStepRecorded,

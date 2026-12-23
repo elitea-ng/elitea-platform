@@ -50,6 +50,62 @@
       "owner": "elitea-main"
     },
     {
+      "code": "toolkit.mcp_host_unreachable",
+      "sentence": "The MCP server's host name does not resolve, or its host or port is not one this deployment connects to, so its tools could not be listed.",
+      "action": "Check the host name and port in the URL; an administrator can allow a private host in the egress rules.",
+      "audience": "both",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "toolkit.mcp_not_tls",
+      "sentence": "The MCP server did not answer the secure connection with TLS, so its tools could not be listed.",
+      "action": "Check the scheme and the port in the URL: an https URL must name a port that serves HTTPS.",
+      "audience": "both",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "toolkit.mcp_tls_untrusted",
+      "sentence": "The MCP server's TLS certificate is not trusted or does not match its host name, so its tools could not be listed.",
+      "action": "Check the URL, or ask an administrator to add the server's certificate authority.",
+      "audience": "both",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "toolkit.mcp_timeout",
+      "sentence": "The MCP server did not answer in time, so its tools could not be listed.",
+      "action": "Check that the server is running and the URL is right, or raise the toolkit's timeout.",
+      "audience": "both",
+      "retryable": "yes",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "toolkit.mcp_connection_refused",
+      "sentence": "The MCP server refused the connection, so its tools could not be listed.",
+      "action": "Check the port in the URL and that the server is running.",
+      "audience": "both",
+      "retryable": "yes",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "toolkit.mcp_connection_closed",
+      "sentence": "The MCP server closed the connection before it answered, so its tools could not be listed.",
+      "action": "Check that the URL names an MCP endpoint.",
+      "audience": "both",
+      "retryable": "yes",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "toolkit.mcp_http_status",
+      "sentence": "The MCP server answered with an HTTP error status, so its tools could not be listed.",
+      "action": "Read the status in the message: check the path and the credentials in the headers, or try again later for a 429 or 5xx.",
+      "audience": "both",
+      "retryable": "yes",
+      "owner": "elitea-main"
+    },
+    {
       "code": "code.registration_failed",
       "sentence": "Main could not complete a Code visit or intent registration because a dependency failed, so it answered it as retryable.",
       "action": "Read stage and cause; check Main's database if it repeats. The Worker tries the same registration again.",
@@ -139,10 +195,18 @@
     },
     {
       "code": "output.response_missing",
-      "sentence": "A run ended after its chat answer was deleted, so Main settled the run and wrote no message.",
-      "action": "No action: a user or the retention sweep deleted the answer while the run was live. Many of these with no deletes point to lost chat rows; find the run by support_ref.",
+      "sentence": "A run ended after its chat answer was deleted or taken by a newer run, so Main settled the run and wrote no message.",
+      "action": "No action: a user or the retention sweep deleted the answer, or a newer run took it (answer=superseded), while the run was live. Many with no deletes or retries point to lost chat rows; find the run by support_ref.",
       "audience": "operator",
       "retryable": "n/a",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "run.abandoned",
+      "sentence": "The run stopped reporting and the platform ended it, so its answer may be incomplete.",
+      "action": "Send the message again. An operator finds the run by its support reference; a worker log line agent_delivery.terminal_abandoned with the same reference shows why the worker gave up.",
+      "audience": "both",
+      "retryable": "yes",
       "owner": "elitea-main"
     },
     {
@@ -930,6 +994,70 @@
       "owner": "elitea-main"
     },
     {
+      "code": "evaluation.code_sandbox_unavailable",
+      "sentence": "This deployment has no code sandbox, so a dimension scored by code cannot be scored.",
+      "action": "Ask an administrator to enable the code sandbox, or score the dimension with the AI or human engine.",
+      "audience": "both",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "evaluation.code_raised",
+      "sentence": "The dimension's validation code raised an error for this case.",
+      "action": "Read the error shown with the result, fix the validation code in the library, and run the evaluation again.",
+      "audience": "user",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "evaluation.code_timeout",
+      "sentence": "The dimension's validation code did not finish within its time limit for this case.",
+      "action": "Make the validation code faster or simpler, then run the evaluation again.",
+      "audience": "user",
+      "retryable": "yes",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "evaluation.code_result_missing",
+      "sentence": "The dimension's validation code finished without setting result.",
+      "action": "Set the variable result in the validation code, then run the evaluation again.",
+      "audience": "user",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "evaluation.code_result_invalid",
+      "sentence": "The dimension's validation code set a result that is not a number or a boolean, or is not a finite number.",
+      "action": "Set result to a number or a boolean in the validation code, then run the evaluation again.",
+      "audience": "user",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "evaluation.code_result_out_of_scale",
+      "sentence": "The dimension's validation code set a result outside the dimension's scale.",
+      "action": "Keep result between the scale's minimum and maximum, or change the scale, then run the evaluation again.",
+      "audience": "user",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "evaluation.code_execution_failed",
+      "sentence": "The code sandbox could not run the dimension's validation code for this case.",
+      "action": "Run the evaluation again; if it repeats, ask an administrator to check the code sandbox.",
+      "audience": "both",
+      "retryable": "yes",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "evaluation.code_data_too_large",
+      "sentence": "The case's input, output and expected output are too large to hand to validation code.",
+      "action": "Shorten the case, or score the dimension with the AI or human engine.",
+      "audience": "user",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
       "code": "evaluation.verdict_passed",
       "sentence": "The evaluation run is complete, its score is 50 or more, and no result missed its target.",
       "action": "Nothing to do.",
@@ -1218,6 +1346,22 @@
       "owner": "elitea-main"
     },
     {
+      "code": "admin_mcp.resource_unknown",
+      "sentence": "There is no administration resource with this address for this client.",
+      "action": "List the resources again and use an address from the list.",
+      "audience": "both",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "admin_mcp.prompt_unknown",
+      "sentence": "There is no administration prompt with this name for this client, or its argument is not valid.",
+      "action": "List the prompts again, use a name from the list and send only the arguments it names.",
+      "audience": "both",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
       "code": "admin_mcp.tool_failed",
       "sentence": "The administration tool could not complete, so nothing was returned.",
       "action": "Try again; if it repeats, report the support reference to the platform team.",
@@ -1269,6 +1413,30 @@
       "code": "admin_mcp.refusal_not_found",
       "sentence": "No refused request of yours has that request id, so there is nothing to explain.",
       "action": "Check the request id of the refused call and ask again.",
+      "audience": "both",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "admin_mcp.personal_data_scope_missing",
+      "sentence": "This view returns personal data, and this client was not granted the personal data scope.",
+      "action": "Connect the client again and allow personal data on the consent page.",
+      "audience": "both",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "admin_mcp.personal_data_external_off",
+      "sentence": "This view returns personal data, and this deployment does not allow personal data reads for external clients.",
+      "action": "Ask a global administrator to allow personal data reads for external clients in Configuration, or read a view without personal data.",
+      "audience": "both",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "admin_mcp.read_not_found",
+      "sentence": "The record this read names does not exist, or you may not see it.",
+      "action": "Check the identifier and read a list view to find the right one.",
       "audience": "both",
       "retryable": "no",
       "owner": "elitea-main"

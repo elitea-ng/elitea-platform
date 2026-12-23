@@ -47,10 +47,15 @@ Panics and unexpected errors also carry a bounded stack (Go `stack`, Rust `backt
 | `admin_mcp.method_unknown` | The administration MCP endpoint does not support this method. | Use only the methods the endpoint announces. | both | no | elitea-main |
 | `admin_mcp.no_administration_access` | No administration permission of this person is covered by the scopes this client was granted, so no tool is available. | Connect the client again with a scope for an area the person administers. | both | no | elitea-main |
 | `admin_mcp.origin_refused` | The request came from a web origin this endpoint does not accept, so it was refused. | Register the https redirect address of the hosted client, or connect from a client that runs on your computer. | both | no | elitea-main |
+| `admin_mcp.personal_data_external_off` | This view returns personal data, and this deployment does not allow personal data reads for external clients. | Ask a global administrator to allow personal data reads for external clients in Configuration, or read a view without personal data. | both | no | elitea-main |
+| `admin_mcp.personal_data_scope_missing` | This view returns personal data, and this client was not granted the personal data scope. | Connect the client again and allow personal data on the consent page. | both | no | elitea-main |
+| `admin_mcp.prompt_unknown` | There is no administration prompt with this name for this client, or its argument is not valid. | List the prompts again, use a name from the list and send only the arguments it names. | both | no | elitea-main |
 | `admin_mcp.protocol_version_unsupported` | The client asked for an MCP protocol version this endpoint does not support. | Update the client to a version the answer lists as supported. | both | no | elitea-main |
+| `admin_mcp.read_not_found` | The record this read names does not exist, or you may not see it. | Check the identifier and read a list view to find the right one. | both | no | elitea-main |
 | `admin_mcp.read_rate_limited` | This client made too many administration reads in the last hour, so this read was refused. | Wait the time the answer names, then call the tool again. | both | yes | elitea-main |
 | `admin_mcp.refusal_not_found` | No refused request of yours has that request id, so there is nothing to explain. | Check the request id of the refused call and ask again. | both | no | elitea-main |
 | `admin_mcp.reserved_account` | The reserved break-glass account cannot be used by an agent. | Sign in with your own administrator account. | both | no | elitea-main |
+| `admin_mcp.resource_unknown` | There is no administration resource with this address for this client. | List the resources again and use an address from the list. | both | no | elitea-main |
 | `admin_mcp.session_ended` | The sign-in of this client has ended, was revoked, or its client is switched off. | Connect the client again and sign in. | both | no | elitea-main |
 | `admin_mcp.step_credential_refused` | This credential cannot run an administration step, so it was refused. | Use an administration MCP client, the assistant or the console. | both | no | elitea-main |
 | `admin_mcp.token_not_accepted` | The credential was not issued for the administration MCP endpoint, so it was refused. | Connect the client to this endpoint and sign in; a personal access token or an app token does not work here. | both | no | elitea-main |
@@ -70,6 +75,7 @@ Panics and unexpected errors also carry a bounded stack (Go `stack`, Rust `backt
 | Code | What happened | What to do | Who sees it | Retry | Raised by |
 |---|---|---|---|---|---|
 | `agent_delivery.retained_no_ack` | The Worker left this run's command unacknowledged, so the command bus delivers it again after a delay and the run continues from its last checkpoint. | Nothing while it settles; if the same run repeats this line, read result_code and the lines before it. | operator | yes | elitea-worker-rust |
+| `agent_delivery.terminal_abandoned` | The Worker stopped redelivering an agent command because Main kept refusing its terminal output with an answer that cannot succeed. | Find the run by support_ref and read the Main lines for it: the run is not settled by the Worker, so stop or retry it. The command is dead-lettered and counted in elitea_worker_terminal_recoveries_abandoned_total. | operator | no | elitea-worker-rust |
 
 ### agent_output
 
@@ -156,6 +162,14 @@ Panics and unexpected errors also carry a bounded stack (Go `stack`, Rust `backt
 
 | Code | What happened | What to do | Who sees it | Retry | Raised by |
 |---|---|---|---|---|---|
+| `evaluation.code_data_too_large` | The case's input, output and expected output are too large to hand to validation code. | Shorten the case, or score the dimension with the AI or human engine. | user | no | elitea-main |
+| `evaluation.code_execution_failed` | The code sandbox could not run the dimension's validation code for this case. | Run the evaluation again; if it repeats, ask an administrator to check the code sandbox. | both | yes | elitea-main |
+| `evaluation.code_raised` | The dimension's validation code raised an error for this case. | Read the error shown with the result, fix the validation code in the library, and run the evaluation again. | user | no | elitea-main |
+| `evaluation.code_result_invalid` | The dimension's validation code set a result that is not a number or a boolean, or is not a finite number. | Set result to a number or a boolean in the validation code, then run the evaluation again. | user | no | elitea-main |
+| `evaluation.code_result_missing` | The dimension's validation code finished without setting result. | Set the variable result in the validation code, then run the evaluation again. | user | no | elitea-main |
+| `evaluation.code_result_out_of_scale` | The dimension's validation code set a result outside the dimension's scale. | Keep result between the scale's minimum and maximum, or change the scale, then run the evaluation again. | user | no | elitea-main |
+| `evaluation.code_sandbox_unavailable` | This deployment has no code sandbox, so a dimension scored by code cannot be scored. | Ask an administrator to enable the code sandbox, or score the dimension with the AI or human engine. | both | no | elitea-main |
+| `evaluation.code_timeout` | The dimension's validation code did not finish within its time limit for this case. | Make the validation code faster or simpler, then run the evaluation again. | user | yes | elitea-main |
 | `evaluation.cost_calls_missing` | The run recorded model calls that the gateway request log does not hold, so the cost of the evaluation run is unknown. | Check the request log of the LLM gateway: it dropped calls while the run was going. | both | no | elitea-main |
 | `evaluation.cost_ledger_unavailable` | This database has no usage ledger, so the evaluation run's billed cost cannot be read. | Run the shared database migrations of the platform. | both | no | elitea-main |
 | `evaluation.cost_rows_missing` | At least one model call of the evaluation run was still not in the usage ledger 15 minutes after the run ended, so its cost is unknown. | Check the usage write-back of the LLM gateway and the scheduler; the cost settles if the missing rows arrive later. | both | yes | elitea-main |
@@ -307,7 +321,7 @@ Panics and unexpected errors also carry a bounded stack (Go `stack`, Rust `backt
 |---|---|---|---|---|---|
 | `output.authorization_failed` | Main refused a Worker output stream because its workload session could not be authorized. | Check the Worker workload identity and session state, then inspect Main logs around the run. | operator | no | elitea-main |
 | `output.frame_rejected` | Main rejected an execution output frame from a Worker. | Read error_code and cause; retryable rejections heal within the Worker lease, while protocol or binding mismatches require checking Main and Worker versions. | operator | n/a | elitea-main |
-| `output.response_missing` | A run ended after its chat answer was deleted, so Main settled the run and wrote no message. | No action: a user or the retention sweep deleted the answer while the run was live. Many of these with no deletes point to lost chat rows; find the run by support_ref. | operator | n/a | elitea-main |
+| `output.response_missing` | A run ended after its chat answer was deleted or taken by a newer run, so Main settled the run and wrote no message. | No action: a user or the retention sweep deleted the answer, or a newer run took it (answer=superseded), while the run was live. Many with no deletes or retries point to lost chat rows; find the run by support_ref. | operator | n/a | elitea-main |
 | `output.runtime_failure_recorded` | A Worker reported a terminal runtime failure for an execution, and Main recorded it. | Read runtime_code and search Worker logs by support_ref to inspect the execution failure. | operator | n/a | elitea-main |
 
 ### pipeline
@@ -372,6 +386,7 @@ Panics and unexpected errors also carry a bounded stack (Go `stack`, Rust `backt
 
 | Code | What happened | What to do | Who sees it | Retry | Raised by |
 |---|---|---|---|---|---|
+| `run.abandoned` | The run stopped reporting and the platform ended it, so its answer may be incomplete. | Send the message again. An operator finds the run by its support reference; a worker log line agent_delivery.terminal_abandoned with the same reference shows why the worker gave up. | both | yes | elitea-main |
 | `run.external_wait.actor_not_allowed` | The person who started the run can no longer continue it, so the run did not continue after CI. | Ask a member of the project with access to the conversation to continue it. | user | no | elitea-main |
 | `run.external_wait.admission_refused` | The run could not continue after waiting for CI, so its wait was closed. | Start the run again; if it repeats, report the support reference to the platform team. | both | no | elitea-main |
 | `run.external_wait.chain_deadline` | The run's unattended deadline came before CI finished, so the wait ended and the run will not continue by itself. | Start the run again, with a longer deadline if CI needs more time. | user | no | elitea-main |
@@ -494,6 +509,13 @@ Panics and unexpected errors also carry a bounded stack (Go `stack`, Rust `backt
 |---|---|---|---|---|---|
 | `toolkit.always_draft_invalid` | The GitHub toolkit's Always Draft Pull Requests setting must be on or off, so the toolkit was not saved. | Turn the setting on or off in the toolkit form, then save again. | user | no | elitea-main |
 | `toolkit.credential_unavailable` | The credential this toolkit uses was deleted or is not shared with you, so the turn ran without the toolkit. | Select an available credential in the toolkit, then save it again. | user | no | all |
+| `toolkit.mcp_connection_closed` | The MCP server closed the connection before it answered, so its tools could not be listed. | Check that the URL names an MCP endpoint. | both | yes | elitea-main |
+| `toolkit.mcp_connection_refused` | The MCP server refused the connection, so its tools could not be listed. | Check the port in the URL and that the server is running. | both | yes | elitea-main |
+| `toolkit.mcp_host_unreachable` | The MCP server's host name does not resolve, or its host or port is not one this deployment connects to, so its tools could not be listed. | Check the host name and port in the URL; an administrator can allow a private host in the egress rules. | both | no | elitea-main |
+| `toolkit.mcp_http_status` | The MCP server answered with an HTTP error status, so its tools could not be listed. | Read the status in the message: check the path and the credentials in the headers, or try again later for a 429 or 5xx. | both | yes | elitea-main |
+| `toolkit.mcp_not_tls` | The MCP server did not answer the secure connection with TLS, so its tools could not be listed. | Check the scheme and the port in the URL: an https URL must name a port that serves HTTPS. | both | no | elitea-main |
+| `toolkit.mcp_timeout` | The MCP server did not answer in time, so its tools could not be listed. | Check that the server is running and the URL is right, or raise the toolkit's timeout. | both | yes | elitea-main |
+| `toolkit.mcp_tls_untrusted` | The MCP server's TLS certificate is not trusted or does not match its host name, so its tools could not be listed. | Check the URL, or ask an administrator to add the server's certificate authority. | both | no | elitea-main |
 | `toolkit.oauth_discovery_failed` | The OAuth discovery endpoint could not be read, so the connection check could not find the identity provider. | Use an https discovery endpoint that publishes OAuth metadata; an administrator can allow a private host with ELITEA_MCP_OAUTH_EGRESS_ALLOWLIST. | both | no | elitea-main |
 | `toolkit.operation_failed` | The server failed to complete the toolkit request. | Try again; if it repeats, report the support reference to the platform team. | both | yes | elitea-main |
 | `toolkit.settings_unresolved` | The toolkit's settings could not be resolved, so the request could not run. | Check the toolkit's credentials and configuration, then reload the page. | both | yes | elitea-main |

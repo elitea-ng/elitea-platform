@@ -391,13 +391,23 @@ spec:
               mountPath: {{ $x.socketDir }}
             - name: extractor-tmp
               mountPath: /tmp
-            # No OTLP client certificate here on purpose: this build has no gRPC
-            # exporter (it exports no spans with collector mTLS on), and the
-            # container that parses untrusted documents holds no private key.
+            {{- if include "elitea.otelMtlsClients" . }}
+            # The extractor's OWN OTLP client certificate (#3899): the collector
+            # requires one on its gRPC port, and this image is built with the
+            # gRPC exporter. It is not the worker's: this container parses
+            # untrusted documents, so a stolen key names only the extractor
+            # (commonName elitea-doc-extractor, no DNS or URI name, so no other
+            # mTLS service accepts it), and it is replaced alone. The worker
+            # container does not mount it, and this one does not mount the worker's.
+            {{- include "elitea.otelClientVolumeMount" (dict "ctx" . "component" "docExtractor" "volume" "otel-client-tls-extractor") | nindent 12 }}
+            {{- end }}
         {{- end }}
       volumes:
         {{- if include "elitea.otelMtlsClients" . }}
         {{- include "elitea.otelClientVolume" (dict "ctx" . "component" "worker") | nindent 8 }}
+        {{- if include "elitea.extractorEnabled" . }}
+        {{- include "elitea.otelClientVolume" (dict "ctx" . "component" "docExtractor" "volume" "otel-client-tls-extractor") | nindent 8 }}
+        {{- end }}
         {{- end }}
         - name: runtime-config
           configMap:

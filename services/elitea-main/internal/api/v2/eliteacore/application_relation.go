@@ -314,6 +314,7 @@ func (h *Handler) UpdateApplicationRelation(w http.ResponseWriter, r *http.Reque
 			FROM %s.applications AS app
 			JOIN %s.application_versions AS version ON version.application_id = app.id
 			WHERE app.id = $1 AND version.id = $2
+			  AND COALESCE(app.meta->>'system', '') = ''
 			FOR SHARE OF version`, repos.SwarmModeSQL("version.meta"), s, s),
 			childAppID, childVersionID).Scan(&childName, &childAuthorID, &childHasSwarm)
 		if err != nil {

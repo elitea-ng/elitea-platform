@@ -105,6 +105,12 @@ type SnapshotDimension struct {
 	// with the rest: a run scored against one rubric must not be explained by a
 	// different one later.
 	Description string `json:"description"`
+	// Code and ReturnContract are a code dimension's validation script and
+	// how its result is read (issue 4128). They are frozen like the rubric: a
+	// run scored by one script is not re-explained by an edited one. Code never
+	// leaves the server in a run's response (withoutFrozenAgent).
+	Code           string `json:"code,omitempty"`
+	ReturnContract string `json:"return_contract,omitempty"`
 }
 
 // SnapshotBinding is what the suite table will hold when it exists. In this

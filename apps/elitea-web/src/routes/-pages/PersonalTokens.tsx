@@ -58,8 +58,7 @@ import { useListTokensQuery } from '@/entities/token/api/tokenApi';
 import { TokenListStatus } from '@/routes/-ui/TokenListStatus';
 import { useSelectedProjectStore } from '@/widgets/app-shell';
 import { useProjectOptions } from '@/widgets/sidebar';
-import { getConfig } from '@/shared/config';
-import { isPublicProject } from '@/entities/project';
+import { useIsPublicProject, usePublicProjectId } from '@/shared/lib/hooks/usePublicProjectId';
 
 /**
  * `personal_project_id` from the TanStack Router root context's
@@ -107,19 +106,6 @@ function selectDefaultModel(
   );
 }
 
-/** old-app: `selectedProjectId !== PUBLIC_PROJECT_ID` (Warning #5), extracted for the same complexity reason as `selectDefaultModel` above. */
-function selectIsPublicProject(projectId: string): boolean {
-  const config = getConfig();
-  if (config.status !== 'ok') return false;
-  return isPublicProject(projectId, config.config.vite_public_project_id);
-}
-
-/** The configured public project id, or `''` when config has not resolved. */
-function selectPublicProjectId(): string {
-  const config = getConfig();
-  return config.status === 'ok' ? config.config.vite_public_project_id : '';
-}
-
 export function PersonalTokensPage() {
   const navigate = useNavigate();
   const projectId = useSelectedProjectStore((s) => s.project?.id ?? '');
@@ -137,7 +123,7 @@ export function PersonalTokensPage() {
     [modelsData?.items],
   );
 
-  const isPublicProjectSelected = useMemo(() => selectIsPublicProject(projectId), [projectId]);
+  const isPublicProjectSelected = useIsPublicProject(projectId);
 
   /*
    * Names for the token table's binding column. The app's EXISTING projects
@@ -147,7 +133,8 @@ export function PersonalTokensPage() {
    * `features/` and may not import `widgets/` (R-L1), which is why the map is
    * built here and passed down.
    */
-  const { projects } = useProjectOptions(selectPublicProjectId(), personalProjectId);
+  const publicProjectId = usePublicProjectId();
+  const { projects } = useProjectOptions(publicProjectId, personalProjectId);
   const projectNames = useMemo(
     () => new Map(projects.map((project) => [String(project.id), project.name])),
     [projects],

@@ -173,7 +173,8 @@ SELECT version.application_id, version.id, COALESCE(application.name, version.na
        )::text
   FROM %[1]s.application_versions AS version
   JOIN %[1]s.applications AS application ON application.id = version.application_id
- WHERE version.id = $1`, schema), versionID,
+ WHERE version.id = $1
+   AND COALESCE(application.meta->>'system', '') = ''`, schema), versionID,
 	).Scan(&target.ApplicationID, &target.VersionID, &target.Name, &target.IsPipeline, &variables)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {

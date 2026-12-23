@@ -67,7 +67,7 @@ Built-in modules — attachments, image creation, data analysis, planner, Ask Us
 
 ### Instructions, variables, and mentions
 
-The Instructions field has **Preview mode** and **Edit mode** buttons. A new agent opens in Edit mode; a saved agent opens in Preview mode, which shows the instructions as formatted Markdown. Select **Edit mode** to change them. In Edit mode the field starts compact and grows with what you type, the copy button copies the instructions, and the expand button opens them full screen. Type `/` in Instructions to mention a toolkit, MCP, agent, or pipeline already attached to the agent, and `~` to mention an attached skill. A `{{variable_name}}` placeholder in Instructions automatically adds a matching input field to the **Variables** section.
+The Instructions field has **Preview mode** and **Edit mode** buttons. A new agent opens in Edit mode; a saved agent opens in Preview mode, which shows the instructions as formatted Markdown. Select **Edit mode** to change them. In Edit mode the field starts compact and grows with what you type, the copy button copies the instructions, and the expand button opens them full screen (what you type there is applied to the agent when you close the full-screen view, with Esc or the close button). Type `/` in Instructions to mention a toolkit, MCP, agent, or pipeline already attached to the agent, and `~` to mention an attached skill. A `{{variable_name}}` placeholder in Instructions automatically adds a matching input field to the **Variables** section.
 
 ### Editor notes
 
@@ -145,10 +145,30 @@ See [Import/export](/how-tos/agents-pipelines/import-export) and [Forking](/how-
 A saved agent's editor includes an **Evaluation** tab to define what "good" looks like for that agent, run it against test cases, and see how it scored.
 
 <Tabs>
-  <Tab title="Library">Define scoring dimensions — the criteria a run is judged against, such as accuracy or tone — building up a reusable set of judging criteria before running anything. Type a dimension with **+**, or let [Build with AI](#build-dimensions-with-ai) draft them. A dimension scoped to **This agent only** belongs to this agent: its runs can score against it, and other agents do not see it. A dimension that allows only the **Code** engine (validation code) cannot be scored yet, because this release does not run validation code: the Library marks it with that warning, and the Runs tab names it and leaves it out of **Score against**. To have a run score it, allow the **AI** or **Human** engine as well.</Tab>
+  <Tab title="Library">Define scoring dimensions — the criteria a run is judged against, such as accuracy or tone — building up a reusable set of judging criteria before running anything. Type a dimension with **+**, or let [Build with AI](#build-dimensions-with-ai) draft them. A dimension scoped to **This agent only** belongs to this agent: its runs can score against it, and other agents do not see it. A dimension that allows only the **Code** engine is scored by its validation code, see [Code dimensions](#code-dimensions). On a deployment with no code sandbox enabled the Library marks such a dimension with a warning, and the Runs tab names it and leaves it out of **Score against**. To have a run score it there, allow the **AI** or **Human** engine as well.</Tab>
   <Tab title="Datasets">Create a dataset of test cases: inputs paired with what you expect the agent to do with them. Type a case, [import a file](#import-cases-from-a-file) or [copy a chat turn](#add-a-case-from-chats-and-runs). Each case shows its source: **Manual**, **Import** or **Chats**. A dataset holds at most 10 cases, excluded cases included. A run executes against a dataset.</Tab>
   <Tab title="Runs">Start a run against a dataset and your dimensions. Runs poll for progress while this tab stays open — leaving it pauses polling until you return — and produce a scorecard with one score per dimension per case when they finish. Each run says how it started: **On demand** for a run a person started, **Scheduled** (tooltip "Started by the scheduled evaluation") for a run the scheduler started. The scheduler scores the published release and the default version of an agent whose dataset is a release gate suite with **Re-evaluate every (days)** set. You do not have to publish the agent. See [Scheduled evaluation](/admin/schedules-and-tasks#scheduled-evaluation).</Tab>
 </Tabs>
+
+### Code dimensions
+
+A dimension that allows only the **Code** engine is scored by Python validation code that you write in the dimension's form. The code runs once for every case, in the platform's code sandbox: the same sandbox the **Code sandbox** switch of an agent (the `run_code` tool) and the pipeline Code node use, so it has no network, no credentials and no project files, it can import only the Python standard library, and it is bound by the sandbox's time, memory and output limits. Starting a run that has a Code dimension needs the permission to start evaluation runs, and the code runs as the person who started the run.
+
+The code sees three variables: `input` (the case input, with its variables filled in), `output` (the agent's answer) and `expected_output` (the case's expected answer, or `None` when the case has none). It sets the variable `result`:
+
+- A number is the score, on the dimension's own scale. With the **Number (score)** return contract any number from the scale's minimum to its maximum is a score. With **Boolean (pass / fail)** only 0 and 1 are accepted.
+- `True` is the best end of the scale and `False` the worst.
+- Anything else is an error of that case and that dimension, never a silent 0. A missing `result`, a text, `None`, `NaN` or infinity, and a number outside the scale each give an error with the reason. A number outside the scale is not clamped to it.
+
+```python
+result = 100.0 if "Ref: EVL4-1" in str(output) else 0.0
+```
+
+A case whose code raises or runs out of time shows the error, the traceback and what the code printed (each cut at 4 KB) on its result. The other dimensions of the same case, and the other cases, still score. **Stop** on the run stops the validations that are waiting or running. At most two validations run at the same time in each server process, so an evaluation does not take the sandbox slots that chats need. A case whose input, answer and expected answer together are over 192 KB is not sent to the code, and that dimension shows an error for it.
+
+A deployment with no code sandbox refuses a run that has a Code dimension, with the reason, and the run form says why the dimension is not offered. The scorecard, the targets, the run comparison and the Excel export treat these scores like any other.
+
+Each case of a Code dimension is one run of a small pipeline that the platform keeps for this purpose, one version for each version of your code. It is not an agent of yours: it does not appear in the agent or pipeline lists, pickers, counts, exports or the Marketplace, and nobody can open, edit, run or delete it. It is created for the first run that needs it by the platform itself, so a person who may run evaluations but may not create agents can still score a Code dimension; it runs only your dimension's code. The conversation of each validation is hidden from every chat list and is deleted as soon as the result is stored, so a large run leaves no conversations behind.
 
 ### Build dimensions with AI
 
@@ -159,7 +179,7 @@ A saved agent's editor includes an **Evaluation** tab to define what "good" look
 3. Review the drafts, usually about five. Each has a rubric, an engine, a target and a weight. Select **Edit** to change a draft in the full dimension form.
 4. Select the drafts to keep, then **Save selected**.
 
-Nothing is stored before you save. A saved draft is a normal dimension; it starts with the scope **This agent only**, which you can change in the form. A proposal that does not follow the dimension rules is left out, and the dialog says how many were. Drafts never use the **Code** engine, because this release does not score it. The model reads at most the first 24000 characters of the instructions.
+Nothing is stored before you save. A saved draft is a normal dimension; it starts with the scope **This agent only**, which you can change in the form. A proposal that does not follow the dimension rules is left out, and the dialog says how many were. Drafts never use the **Code** engine, because it needs validation code you write. The model reads at most the first 24000 characters of the instructions.
 
 The draft is one model call. It uses the project's default model and counts toward the project's budget. Build with AI needs the permissions to create dimensions and to read agent versions.
 

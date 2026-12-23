@@ -16,9 +16,6 @@
  * for this fix, which only corrects the wrong values in place.
  */
 
-/** Public/shared project id — mirrors old-app `common/constants:PUBLIC_PROJECT_ID`. */
-const VITE_PUBLIC_PROJECT_ID = import.meta.env.VITE_PUBLIC_PROJECT_ID ?? '';
-export const PUBLIC_PROJECT_ID = VITE_PUBLIC_PROJECT_ID || '0';
 
 /**
  * Wire values ported from old-app `common/constants.js:950-958`

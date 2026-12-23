@@ -152,6 +152,20 @@ func (r *Runner) WithAuthorizer(authorizer Authorizer) *Runner {
 	return r
 }
 
+// conversationForgetter is the optional part of a Store that deletes a
+// finished validation's conversation.
+type conversationForgetter interface {
+	ForgetConversation(ctx context.Context, projectID int64, conversationUUID string)
+}
+
+// forget deletes the conversation of a finished code validation, when the
+// store can. It never fails the case.
+func (r *Runner) forget(ctx context.Context, project int64, conversation string) {
+	if forgetter, ok := r.store.(conversationForgetter); ok && conversation != "" {
+		forgetter.ForgetConversation(ctx, project, conversation)
+	}
+}
+
 // ErrNotComposed is returned when the runner was built without a starter.
 var ErrNotComposed = errors.New("the agent runtime is not composed")
 

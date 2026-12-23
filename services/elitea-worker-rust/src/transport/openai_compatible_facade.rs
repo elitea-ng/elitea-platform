@@ -935,6 +935,9 @@ fn encode_request_body(
     stream: bool,
     invocation: &ModelFacadeInvocation,
 ) -> Result<Vec<u8>, AdkError> {
+    // #4229: a tool's image is sent as a picture after the tool messages.
+    let rendered = super::tool_images::rendered(request);
+    let request: &LlmRequest = &rendered;
     let contents = validate_llm_request(request, stream, invocation)?;
     let mut body = serde_json::Map::new();
     body.insert(
@@ -2383,6 +2386,9 @@ fn encode_responses_request_body(
     stream: bool,
     invocation: &ModelFacadeInvocation,
 ) -> Result<Vec<u8>, AdkError> {
+    // #4229: a tool's image is sent as a picture after the tool messages.
+    let rendered = super::tool_images::rendered(request);
+    let request: &LlmRequest = &rendered;
     let contents = validate_llm_request(request, stream, invocation)?;
     let instructions = leading_system_text(
         invocation.preamble.as_deref(),

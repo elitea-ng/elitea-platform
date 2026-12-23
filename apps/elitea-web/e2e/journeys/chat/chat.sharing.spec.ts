@@ -51,7 +51,7 @@
  * every name carries `autotest_` and this file's own `-share` tag.
  */
 import { test, expect } from '@playwright/test';
-import type { APIRequestContext, Page } from '@playwright/test';
+import type { APIRequestContext, Page, Response } from '@playwright/test';
 
 import { BASE_URL } from '../../../playwright.config';
 import {
@@ -179,12 +179,64 @@ async function closeRowMenu(page: Page): Promise<void> {
   await expect(page.getByRole('menu')).toHaveCount(0, { timeout: 10_000 });
 }
 
-/** Opens the chat surface with the sidebar's Today group expanded. */
-async function openChat(page: Page, projectName?: string): Promise<void> {
+/**
+ * Narrows the sidebar to the one conversation the test made.
+ *
+ * THE ROW IS FOUND BY SEARCH, not by paging (#3076). Today is a date bucket the
+ * server cuts into pages, and journeys on other workers create and delete rows
+ * in it while this one runs: on a busy run the new row sat past the first page
+ * behind "Show more", and the list re-ordered under the menu this file drives.
+ * The rail's search sends the name to the listing, so the list holds this row
+ * and nothing else, and there is nothing left to page or to re-order.
+ */
+async function narrowRailTo(page: Page, name: string, conversationId: string): Promise<void> {
+  const input = page.getByTestId('shell-chats-search-input');
+  if ((await input.count()) === 0) await page.getByTestId('shell-chats-search').click();
+  await expect(input).toBeVisible({ timeout: 10_000 });
+  await input.fill(name);
+  // The query is debounced and then travels to the server. Wait for the listing
+  // that answers it: this row alone, so nothing moves from here on.
+  await expect(page.locator(`[data-conversation-id="${conversationId}"]`)).toBeVisible({ timeout: 20_000 });
+  await expect(page.locator('[data-conversation-id]')).toHaveCount(1, { timeout: 20_000 });
+}
+
+/** Opens the chat surface with the sidebar narrowed to one conversation, its group expanded. */
+async function openChat(page: Page, found: { readonly name: string; readonly id: string }, projectName?: string): Promise<void> {
   await page.goto(BASE_URL + '/app/chat');
   if (projectName !== undefined) await ensureProjectSelected(page, projectName);
   await expect(page.getByTestId('chat-input')).toBeVisible({ timeout: 20_000 });
   await openTodayGroup(page);
+  await narrowRailTo(page, found.name, found.id);
+}
+
+/**
+ * Picks one export format from the row menu and returns the answer of the
+ * export route that this pick made.
+ *
+ * THE WAIT STARTS WITH THE CLICK, in one `Promise.all` (#3076): the wait is
+ * created before the gesture that triggers the request and is consumed with it,
+ * so a failed click does not leave a wait behind to time out on its own later,
+ * and the wait names the format it is for, so it cannot be answered by the
+ * other format's request. The format entry is shown before it is clicked, so a
+ * menu that did not open fails there, with its own name, and not as a 30 s
+ * silence about a response.
+ */
+async function exportAs(page: Page, conversationId: string, option: string, format: 'md' | 'json'): Promise<Response> {
+  await page.getByRole('menuitem', { name: 'Export' }).click();
+  const entry = page.getByRole('menuitem', { name: option });
+  await expect(entry).toBeVisible({ timeout: 10_000 });
+  const [response] = await Promise.all([
+    page.waitForResponse(
+      (candidate) => {
+        if (candidate.request().method() !== 'GET') return false;
+        const url = new URL(candidate.url());
+        return url.pathname.includes('/elitea_core/conversation_export/prompt_lib/') && url.pathname.includes(conversationId) && url.searchParams.get('format') === format;
+      },
+      { timeout: 30_000 },
+    ),
+    entry.click(),
+  ]);
+  return response;
 }
 
 async function removeConversation(request: APIRequestContext, id: string): Promise<void> {
@@ -205,11 +257,12 @@ test('S1: "Make public" publishes the conversation on the server, and the menu s
    */
   test.setTimeout(120_000);
   const projectId = await resolvePublishAuthorProjectId(page.request);
-  const conversationId = await createConversation(page.request, uniqueName('public'), projectId);
+  const name = uniqueName('public');
+  const conversationId = await createConversation(page.request, name, projectId);
   try {
     expect(await readIsPrivate(page, conversationId, projectId), 'a new conversation must start private').toBe(true);
 
-    await openChat(page, PUBLISH_AUTHOR_PROJECT_NAME);
+    await openChat(page, { name, id: conversationId }, PUBLISH_AUTHOR_PROJECT_NAME);
     await openRowMenu(page, conversationId);
 
     // The item, then its confirmation dialog.
@@ -231,7 +284,7 @@ test('S1: "Make public" publishes the conversation on the server, and the menu s
     // what tells the menu this conversation is already public, so the control
     // that publishes it is no longer offered. This fails if the listing does
     // not carry `is_private`, which is where the second half of the defect was.
-    await openChat(page, PUBLISH_AUTHOR_PROJECT_NAME);
+    await openChat(page, { name, id: conversationId }, PUBLISH_AUTHOR_PROJECT_NAME);
     await openRowMenu(page, conversationId);
     await expect(
       page.getByRole('menuitem', { name: 'Make public' }),
@@ -254,7 +307,7 @@ test('S2: a share link opens for a reader with no session, and dies when it is r
   const name = uniqueName('link');
   const conversationId = await createConversation(page.request, name);
   try {
-    await openChat(page);
+    await openChat(page, { name, id: conversationId });
     await openRowMenu(page, conversationId);
     await page.getByRole('menuitem', { name: 'Share by link' }).click();
 
@@ -346,11 +399,12 @@ test('S3: pin moves the conversation into the sidebar\'s pinned group on the ser
   // The same arithmetic S1 states: a chat page load and two 20 s server polls
   // do not fit in the 30 s default.
   test.setTimeout(120_000);
-  const conversationId = await createConversation(page.request, uniqueName('pin'));
+  const name = uniqueName('pin');
+  const conversationId = await createConversation(page.request, name);
   try {
     expect(await readPinnedIds(page)).not.toContain(conversationId);
 
-    await openChat(page);
+    await openChat(page, { name, id: conversationId });
     await openRowMenu(page, conversationId);
     await page.getByRole('menuitem', { name: 'Pin', exact: true }).click();
 
@@ -399,7 +453,7 @@ test('S4: the row menu exports the conversation, in the format the entry names',
   const name = uniqueName('export');
   const conversationId = await createConversation(page.request, name);
   try {
-    await openChat(page);
+    await openChat(page, { name, id: conversationId });
     await openRowMenu(page, conversationId);
 
     const exportItem = page.getByRole('menuitem', { name: 'Export' });
@@ -408,20 +462,7 @@ test('S4: the row menu exports the conversation, in the format the entry names',
       'aria-disabled',
       'true',
     );
-    await exportItem.click();
-
-    // Armed BEFORE the click, so the answer cannot be missed between the
-    // gesture and the wait.
-    const exported = page.waitForResponse(
-      (response) =>
-        response.request().method() === 'GET' &&
-        response.url().includes(`/elitea_core/conversation_export/prompt_lib/`) &&
-        response.url().includes(conversationId),
-      { timeout: 30_000 },
-    );
-    await page.getByRole('menuitem', { name: 'Markdown (.md)' }).click();
-
-    const response = await exported;
+    const response = await exportAs(page, conversationId, 'Markdown (.md)', 'md');
     expect(response.status(), `the export route must serve the document: ${response.statusText()}`).toBe(200);
     expect(
       response.headers()['content-disposition'] ?? '',
@@ -443,20 +484,9 @@ test('S5: the JSON export carries the conversation as data', async ({ page }) =>
   const name = uniqueName('exportjson');
   const conversationId = await createConversation(page.request, name);
   try {
-    await openChat(page);
+    await openChat(page, { name, id: conversationId });
     await openRowMenu(page, conversationId);
-    await page.getByRole('menuitem', { name: 'Export' }).click();
-
-    const exported = page.waitForResponse(
-      (response) =>
-        response.request().method() === 'GET' &&
-        response.url().includes(`/elitea_core/conversation_export/prompt_lib/`) &&
-        response.url().includes(conversationId),
-      { timeout: 30_000 },
-    );
-    await page.getByRole('menuitem', { name: 'JSON (.json)' }).click();
-
-    const response = await exported;
+    const response = await exportAs(page, conversationId, 'JSON (.json)', 'json');
     expect(response.status(), `the JSON export must be served: ${response.statusText()}`).toBe(200);
     const document = (await response.json()) as { readonly name?: string; readonly messages?: readonly unknown[] };
     expect(document.name, 'the document must name the conversation it exported').toBe(name);

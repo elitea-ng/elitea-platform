@@ -163,12 +163,17 @@ jobs:
       # INTERNAL_ERROR; received from peer") and `go test` failed in setup,
       # before any test ran. A transient proxy fault now costs a retry, and
       # a real one still fails here, under a name that says it was the fetch.
-      - name: Download the Go host's modules (bounded retry)
+      # `go list -deps` rather than `go mod download`: the restored cache has no
+      # module zips (the zip-trim step of ci-go.yml and ci-gateway.yml), which the download would fetch
+      # again; the load needs only the extracted trees.
+      - name: Load the Go host's modules (bounded retry; no module zips needed)
         working-directory: services/elitea-subapp-host
         run: |
+          # Shell, as before: this job has no node on the pool. The same load and
+          # retry as scripts/ci/go-modules-ready.mjs.
           for attempt in 1 2 3 4; do
-            go mod download && exit 0
-            echo "::warning::go mod download failed (attempt ${attempt}/4); retrying"
+            go list -deps -test ./... > /dev/null && exit 0
+            echo "::warning::loading the Go modules failed (attempt ${attempt}/4); retrying"
             sleep $(( attempt * 10 ))
           done
           exit 1

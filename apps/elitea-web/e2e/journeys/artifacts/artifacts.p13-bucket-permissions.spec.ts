@@ -603,13 +603,21 @@ test.describe('bucket permission exceptions: edit/remove/enforcement (ELITEA-247
 
     const memberCtx = await browser.newContext({ storageState: STORAGE_STATE.member });
     const memberPage = await memberCtx.newPage();
-    await openArtifacts(memberPage);
 
-    // Visible in the sidebar — the default-access half no exception row can restrict.
-    await expect(memberPage.getByText(bucket, { exact: true })).toBeVisible({ timeout: 15_000 });
-
-    await memberPage.goto(`${ARTIFACTS_URL}?bucket=${bucket}`);
+    /* ONE navigation, straight to the bucket (#3659). This used to open `/app/artifacts` and then
+     * `goto` the `?bucket=` URL. The first page picks a bucket of its own and writes it into the
+     * address bar by a client-side navigation once the bucket list has loaded (the trace of a passing
+     * run shows `?bucket=autotest-j20-acl-art` appear between the two gotos), so the second `goto` was
+     * issued while the page was changing its own URL. In one webkit run that failed with
+     * "page.goto: WebKit encountered an internal error" and the page behind it was the app's error
+     * screen. Nothing here needs the first page: the bucket is named in the one URL. */
+    const response = await memberPage.goto(`${ARTIFACTS_URL}?bucket=${bucket}`);
+    expect(response?.status(), 'the artifacts page must be served at /app/artifacts').toBeLessThan(400);
     await memberPage.waitForURL('**/artifacts**', { timeout: 15_000 });
+
+    // Visible in the sidebar — the default-access half no exception row can restrict. `first()`: the
+    // selected bucket's name is also shown outside the list.
+    await expect(memberPage.getByText(bucket, { exact: true }).first()).toBeVisible({ timeout: 15_000 });
     await expect(memberPage.getByRole('row').filter({ hasText: fileName })).toBeVisible({ timeout: 15_000 });
 
     const read = await memberCtx.request.get(`/api/v2/artifacts/objects/${projectId}/${bucket}/${fileName}`);

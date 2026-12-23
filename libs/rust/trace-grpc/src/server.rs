@@ -117,7 +117,7 @@ where
             otel.name = name,
             otel.kind = "server",
             rpc.method = name,
-            rpc.response.status_code = tracing::field::Empty,
+            rpc.status_code = tracing::field::Empty,
             otel.status_code = tracing::field::Empty,
         );
         if trusted && let Some(parent) = crate::extract(request.headers()) {
