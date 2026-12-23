@@ -66,6 +66,12 @@ impl BitbucketSource {
         if !http.permits(config.base_url()) {
             return Err(Failure::refused_at(config.base_url()).into_source_error(PROVIDER, None));
         }
+        if !config.has_repository() {
+            return Err(Failure::Client(
+                "the toolkit has no repository configured, so there is nothing to index".to_owned(),
+            )
+            .into_source_error(PROVIDER, None));
+        }
         let branch = config.branch().to_owned();
         Ok(Self {
             rest: BitbucketRest::new(config, http.transport()),
@@ -689,6 +695,36 @@ mod tests {
 
         let (_, source) = cloud_at("nope", |_, _| Reply::status(StatusCode::NOT_FOUND));
         assert!(source.list().await.is_err(), "no branch, tag or commit");
+    }
+
+    #[test]
+    fn a_toolkit_with_no_repository_has_nothing_to_index_and_is_not_retryable() {
+        for settings in [
+            json!({}),
+            json!({"project": "PRJ"}),
+            json!({"repository": "repo"}),
+        ] {
+            let mut settings = settings;
+            settings["bitbucket_configuration"] =
+                json!({"url": "https://api.bitbucket.org", "username": "u", "password": "p"});
+            settings["cloud"] = json!(true);
+            let config = BitbucketToolkitConfig::parse(settings.as_object().expect("settings"))
+                .expect("a toolkit without a repository parses");
+            let transport = Scripted::new(|_, _| panic!("no request may be sent"));
+            let Err(error) = BitbucketSource::new(
+                config,
+                HostAllowlist::parse(Some("api.bitbucket.org")),
+                transport,
+            ) else {
+                panic!("a source needs a repository");
+            };
+            // A rate limit or an unreachable host would be worth another try; this is not.
+            assert!(!matches!(error, SourceError::RateLimited(_)), "{error}");
+            assert!(
+                error.to_string().contains("no repository configured"),
+                "{error}"
+            );
+        }
     }
 
     #[tokio::test]

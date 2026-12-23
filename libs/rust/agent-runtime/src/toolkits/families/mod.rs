@@ -392,12 +392,40 @@ fn rust_only_overrides() -> serde_json::Value {
     serde_json::Value::Object(overrides)
 }
 
+/// The settings forms the pinned catalogue has with a setting that upstream
+/// made optional since: Bitbucket's `project` and `repository` (S10-f,
+/// #2283). A call then names its own repository; the toolkit's own
+/// `BitbucketToolkitConfig` accepts both left out.
+#[cfg(all(test, feature = "toolkit-office"))]
+fn rust_only_settings_overrides() -> serde_json::Value {
+    serde_json::json!({
+        "bitbucket": {
+            "properties": {
+                "project": {
+                    "anyOf": [{"type": "string"}, {"type": "null"}],
+                    "default": null,
+                    "description": "Project/Workspace. Optional: leave it empty and every call names its own project and repository.",
+                    "title": "Project"
+                },
+                "repository": {
+                    "anyOf": [{"type": "string"}, {"type": "null"}],
+                    "default": null,
+                    "description": "Repository. Optional: leave it empty and every call names its own project and repository.",
+                    "title": "Repository"
+                }
+            },
+            "required": ["bitbucket_configuration"]
+        }
+    })
+}
+
 #[cfg(all(test, feature = "toolkit-office"))]
 pub(crate) fn rust_only_catalogue_document() -> serde_json::Value {
     serde_json::json!({
         "schema_version": "elitea.rust-only-toolkit-tools.v1",
         "types": rust_only_types(),
         "overrides": rust_only_overrides(),
+        "settings_overrides": rust_only_settings_overrides(),
         "new_types": {
             "docx": docx::schema::type_entry(),
             "xlsx": xlsx::schema::type_entry(),

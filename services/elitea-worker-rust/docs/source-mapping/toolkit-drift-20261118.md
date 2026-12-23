@@ -35,7 +35,7 @@ family serves the same capabilities as named tools.
 
 | Type | Drift | Affects | Status |
 |---|---|---|---|
-| `bitbucket` | every tool takes per-call `project` and `repository` (multi-repository toolkit) | all 16 + `delete_file` | ported (S10-a), config still requires a repository |
+| `bitbucket` | every tool takes per-call `project` and `repository` (multi-repository toolkit) | all 16 + `delete_file` | ported (S10-a); project and repository are optional settings (S10-f, #2283): a call that names none gets the SDK's sentence, and a toolkit without a repository is refused for indexing |
 | `github` | per-call `repo_name` on 16 tools; `get_issue.comments_offset`; `get_workflow_logs.{include_logs,include_artifacts,failed_only}`; `search_code.repo_name`; `generic_github_api_call.repo_name` | 20 tools | open (S10-c) |
 | `gitlab` | `get_issues` gained 10 filters (`state`, `labels`, `author_username`, `created_*`, `updated_*`, `page`, `per_page`, `fetch_all`), now returns a list of compact dicts, and `get_issue` comments carry `created_at` | 2 tools | ported (S10-b) |
 | `ado_boards`, `ado_repos`, `ado_wiki` | per-call `project` (and `repository_id` on repos): a toolkit with no configured project | 8 + 16 + 8 tools | open (S10-e) |
