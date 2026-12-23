@@ -49,6 +49,17 @@ Panics and unexpected errors also carry a bounded stack (Go `stack`, Rust `backt
 | `admin_mcp.origin_refused` | The request came from a web origin this endpoint does not accept, so it was refused. | Register the https redirect address of the hosted client, or connect from a client that runs on your computer. | both | no | elitea-main |
 | `admin_mcp.personal_data_external_off` | This view returns personal data, and this deployment does not allow personal data reads for external clients. | Ask a global administrator to allow personal data reads for external clients in Configuration, or read a view without personal data. | both | no | elitea-main |
 | `admin_mcp.personal_data_scope_missing` | This view returns personal data, and this client was not granted the personal data scope. | Connect the client again and allow personal data on the consent page. | both | no | elitea-main |
+| `admin_mcp.plan_applying` | Another apply of this plan is still running. | Wait a minute, then call the tool again. | both | yes | elitea-main |
+| `admin_mcp.plan_cap_reached` | There are too many open plans, so no new plan was made. | Discard plans you no longer need, or wait for them to expire. | both | no | elitea-main |
+| `admin_mcp.plan_confirmation_required` | This plan needs a confirmation that only you can give in the console. | Open the plan page in the console, confirm it there, then call the tool again. | both | no | elitea-main |
+| `admin_mcp.plan_not_found` | No plan of yours has this identifier, or it was removed. | Check the identifier, or make a new plan. | both | no | elitea-main |
+| `admin_mcp.plan_not_ready` | This plan still waits for a value that only you can enter on its page in the console. | Open the plan page in the console and fill in what is missing. | both | no | elitea-main |
+| `admin_mcp.plan_other_client` | This plan was made by another client or another sign-in, so this client cannot apply it. | Apply it from the console, or make a new plan with this client. | both | no | elitea-main |
+| `admin_mcp.plan_outcome_unknown` | The apply of this plan was interrupted while a step ran, and it is not known whether that step finished, so the plan stopped. | Check the console for that change, then make a new plan from the current state. | both | no | elitea-main |
+| `admin_mcp.plan_rate_limited` | This client made too many plans or applies in the last hour, so this call was refused. | Wait the time the answer names, then call the tool again. | both | yes | elitea-main |
+| `admin_mcp.plan_stale` | This plan is out of date, because who you are or what it would change is no longer as it was when the plan was made, so it was expired. | Make a new plan from the current state. | both | no | elitea-main |
+| `admin_mcp.plan_step_failed` | A step of this plan failed, so the plan stopped and the steps after it did not run. | Read the plan to see what ran, then make a new plan from the current state. | both | no | elitea-main |
+| `admin_mcp.plan_terminal` | This plan has ended and cannot be applied again. | Read the plan to see what ran, then make a new plan from the current state. | both | no | elitea-main |
 | `admin_mcp.prompt_unknown` | There is no administration prompt with this name for this client, or its argument is not valid. | List the prompts again, use a name from the list and send only the arguments it names. | both | no | elitea-main |
 | `admin_mcp.protocol_version_unsupported` | The client asked for an MCP protocol version this endpoint does not support. | Update the client to a version the answer lists as supported. | both | no | elitea-main |
 | `admin_mcp.read_not_found` | The record this read names does not exist, or you may not see it. | Check the identifier and read a list view to find the right one. | both | no | elitea-main |
@@ -62,6 +73,7 @@ Panics and unexpected errors also carry a bounded stack (Go `stack`, Rust `backt
 | `admin_mcp.token_rejected` | The access token is not valid or has expired. | Let the client refresh its token, or connect it again. | both | yes | elitea-main |
 | `admin_mcp.tool_failed` | The administration tool could not complete, so nothing was returned. | Try again; if it repeats, report the support reference to the platform team. | both | yes | elitea-main |
 | `admin_mcp.tool_unknown` | There is no administration tool with this name for this client. | List the tools again and use a name from the list. | both | no | elitea-main |
+| `admin_mcp.writes_disabled` | Changes through the administration endpoint are switched off on this deployment, so the plan was not touched. | Ask a global administrator to turn on writes in the agentic administration settings, or make the change in the console. | both | no | elitea-main |
 
 ### agent
 

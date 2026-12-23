@@ -38,6 +38,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/libs/go/faults/httperr"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/accesssignal"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agenticadmin/reads"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agenticadmin/steprunner"
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/mcpwire"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/audit"
@@ -109,6 +110,11 @@ type Config struct {
 	// runner, so this only keeps a client from offering the person tools that
 	// would all be refused.
 	ToolAccess func(ctx context.Context, user auth.User) bool
+	// WritesEnabled says whether the deployment's writes are on now
+	// (agenticadmin.Settings(ctx).WritesEnabled): the plan tools are listed only
+	// then. Nil is off. Each plan tool is refused by its own step as well, so a
+	// list that was cached is no way round the switch.
+	WritesEnabled func(ctx context.Context) bool
 	// The paths of the native authorization server, for its metadata.
 	AuthorizePath, TokenPath, RevokePath string
 }
@@ -118,6 +124,10 @@ type Handler struct{ cfg Config }
 
 // New builds the handler.
 func New(cfg Config) *Handler { return &Handler{cfg: cfg} }
+
+func (h *Handler) writesEnabled(ctx context.Context) bool {
+	return h.cfg.WritesEnabled != nil && h.cfg.WritesEnabled(ctx)
+}
 
 func (h *Handler) enabled(ctx context.Context) bool {
 	return h.cfg.PublicOrigin != "" && h.cfg.Enabled != nil && h.cfg.Enabled(ctx)
@@ -406,7 +416,7 @@ func (h *Handler) dispatch(w http.ResponseWriter, r *http.Request, user auth.Use
 		mcpwire.Write(w, http.StatusOK, c.result(map[string]any{}))
 	case method == "tools/list":
 		mcpwire.Write(w, http.StatusOK, c.result(map[string]any{
-			"tools": h.cfg.Tools.visible(h.listScopes(r.Context(), user)), "cacheScope": "private", "ttlMs": listTTLMillis,
+			"tools": h.cfg.Tools.listed(h.listScopes(r.Context(), user), h.writesEnabled(r.Context())), "cacheScope": "private", "ttlMs": listTTLMillis,
 		}))
 	case method == "resources/list":
 		mcpwire.Write(w, http.StatusOK, c.result(map[string]any{
@@ -478,6 +488,18 @@ func (h *Handler) callTool(w http.ResponseWriter, r *http.Request, user auth.Use
 		return
 	}
 	content, err := tool.Run(r.Context(), user, c.params.Arguments)
+	var refused *steprunner.Refused
+	if errors.As(err, &refused) && refused.Code == string(faults.AdminScopeMissing) && len(refused.Scopes) > 0 {
+		// A plan tool found that the token lacks the write scope of a step's
+		// area: 403 insufficient_scope naming the scopes, as for a tool that the
+		// token's scopes do not open.
+		w.Header().Set("WWW-Authenticate", h.challenge()+`, error="insufficient_scope", scope="`+strings.Join(refused.Scopes, " ")+`"`)
+		writeRejection(w, c.message.ID, &rejection{
+			status: http.StatusForbidden, code: mcpwire.CodeInvalidRequest, fault: faults.AdminScopeMissing,
+			data: map[string]any{"scopes": refused.Scopes, "request_id": refused.RequestID},
+		})
+		return
+	}
 	var step *StepRequired
 	if errors.As(err, &step) {
 		mcpwire.Write(w, http.StatusOK, c.personStep(step.Step))
