@@ -22,7 +22,20 @@ type ClaimsRepository struct {
 	store      sharedStore
 	newClaimID func() (string, error)
 	newToken   func() (runtimedomain.FenceToken, error)
+	// publicationWait and publicationPoll bound the wait for a command whose
+	// delivery overtook its publication record (ClaimValidation).
+	publicationWait time.Duration
+	publicationPoll time.Duration
 }
+
+// The bus can deliver a command before the publisher's transaction that records
+// the publication commits. That takes milliseconds, while a retry-later answer
+// costs the run a whole commandbus.RetryDelay, so the claim waits for the record
+// first. The wait is far below the worker's claim deadline.
+const (
+	claimPublicationWait = 2 * time.Second
+	claimPublicationPoll = 25 * time.Millisecond
+)
 
 func NewClaimsRepository(pool *pgxpool.Pool) (*ClaimsRepository, error) {
 	store, err := newPostgresSharedStore(pool)
@@ -36,12 +49,35 @@ func newClaimsRepository(store sharedStore, newClaimID func() (string, error), n
 	if store == nil || newClaimID == nil || newToken == nil {
 		return nil, errors.New("claim database and generators are required")
 	}
-	return &ClaimsRepository{store: store, newClaimID: newClaimID, newToken: newToken}, nil
+	return &ClaimsRepository{
+		store: store, newClaimID: newClaimID, newToken: newToken,
+		publicationWait: claimPublicationWait, publicationPoll: claimPublicationPoll,
+	}, nil
 }
 
+// ClaimValidation claims an execution for a worker. A command that arrives
+// before its publication is recorded is asked again for publicationWait, each
+// time in a transaction of its own so that the publisher can commit in between.
 func (r *ClaimsRepository) ClaimValidation(ctx context.Context, request executionapp.ClaimRequest, leaseTTL executionapp.ClaimLeaseTTLMillis) (executionapp.ClaimDecision, error) {
+	deadline := time.Now().Add(r.publicationWait)
+	for {
+		decision, unpublished, err := r.claimOnce(ctx, request, leaseTTL)
+		if err != nil || !unpublished || !time.Now().Before(deadline) {
+			return decision, err
+		}
+		select {
+		case <-ctx.Done():
+			return decision, nil
+		case <-time.After(r.publicationPoll):
+		}
+	}
+}
+
+// claimOnce is one claim attempt. unpublished reports a retry-later decision
+// whose only reason is that the command's publication is not recorded yet.
+func (r *ClaimsRepository) claimOnce(ctx context.Context, request executionapp.ClaimRequest, leaseTTL executionapp.ClaimLeaseTTLMillis) (_ executionapp.ClaimDecision, unpublished bool, _ error) {
 	if (request.NodeRecovery && (request.AgentModelCheckpointRecovery || (request.CapabilityID != executiondomain.AgentApplicationCapability && request.CapabilityID != executiondomain.AgentAdhocCapability))) || request.CommandID == "" || request.OutboxID == "" || request.ExecutionID == "" || request.Generation == 0 || !claimCapabilityAllowed(request.CapabilityID) || request.SignedEnvelopeDigest.IsZero() || request.WorkloadIdentity == "" || request.WorkloadSessionID == "" || request.ProducerID == "" || !leaseTTL.Valid() {
-		return executionapp.ClaimDecision{}, executionapp.ErrInvalidClaim
+		return executionapp.ClaimDecision{}, false, executionapp.ErrInvalidClaim
 	}
 	var decision executionapp.ClaimDecision
 	err := r.store.WithinTx(ctx, pgx.TxOptions{IsoLevel: pgx.ReadCommitted, AccessMode: pgx.ReadWrite}, func(tx sqlExecutor) error {
@@ -163,6 +199,7 @@ FOR UPDATE OF j, o`, request.ExecutionID, int64(request.Generation), request.Cap
 			return nil
 		}
 		if !published || len(publishedEnvelopeDigest) == 0 {
+			unpublished = true
 			decision = executionapp.ClaimDecision{
 				Disposition:  executionapp.ClaimRetryLaterNoACK,
 				DesiredState: desired,
@@ -558,11 +595,11 @@ WHERE claim_id = $1 AND released_at IS NULL`, lease.ClaimID)
 	})
 	if err != nil {
 		if errors.Is(err, executionapp.ErrInvalidClaim) || errors.Is(err, runtimedomain.ErrStaleFence) || errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
-			return executionapp.ClaimDecision{}, err
+			return executionapp.ClaimDecision{}, false, err
 		}
-		return executionapp.ClaimDecision{}, fmt.Errorf("%w: %w", executionapp.ErrClaimDependencyUnavailable, err)
+		return executionapp.ClaimDecision{}, false, fmt.Errorf("%w: %w", executionapp.ErrClaimDependencyUnavailable, err)
 	}
-	return decision, nil
+	return decision, unpublished, nil
 }
 
 func (r *ClaimsRepository) BeginExecution(ctx context.Context, fence runtimedomain.Fence) (executionapp.BeginExecutionDisposition, error) {
