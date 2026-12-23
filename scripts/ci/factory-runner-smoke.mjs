@@ -80,9 +80,10 @@ export const CACHE_VARIABLES = ["GOCACHE", "GOMODCACHE", "GOTMPDIR", "CARGO_HOME
 export function smokeScript() {
   const inner = [
     "set -eu",
-    // The runner made these before a command; a smoke of its own creates the
-    // directory the executor's session creates (TMPDIR) and nothing else.
-    "mkdir -p \"$TMPDIR\"",
+    // `env` only prints. A session creates these two directories before its
+    // first command (libs/rust/local-tools/src/shell.rs: temp_dir, and GOTMPDIR
+    // because `go` does not create it), so the smoke creates the same two.
+    "mkdir -p \"$TMPDIR\" \"$GOTMPDIR\"",
     "for name in " + CACHE_VARIABLES.join(" ") + "; do",
     "  eval \"value=\\${$name}\"",
     "  case \"$value\" in",
