@@ -388,8 +388,19 @@ type AgentExecutionInputV1 struct {
 	// not from zero. Absent for every other continuation kind, which starts at
 	// zero as before.
 	RunCapsCarried *RunCapsCarriedV1 `protobuf:"bytes,81,opt,name=run_caps_carried,json=runCapsCarried,proto3" json:"run_caps_carried,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	// The image model the `image_generation` internal tool asks the gateway for
+	// on this run, a registry name the gateway addresses from the run's project
+	// (the project's own model, or a shared one the project holds a grant for).
+	// Main stamps it at admission, only for a run that has the tool on, and only
+	// when the deployment names no image model of its own (the worker's
+	// `image_generation_model` setting): a deployment-wide model is not replaced
+	// by a project's. ABSENT: the worker keeps its own setting, and with neither
+	// it does not offer the tool. A caller never supplies it; Main overwrites
+	// whatever the input carried. Workers are upgraded before Main, because a
+	// worker from an earlier release refuses this tag.
+	ImageGenerationModel *string `protobuf:"bytes,82,opt,name=image_generation_model,json=imageGenerationModel,proto3,oneof" json:"image_generation_model,omitempty"`
+	unknownFields        protoimpl.UnknownFields
+	sizeCache            protoimpl.SizeCache
 }
 
 func (x *AgentExecutionInputV1) Reset() {
@@ -819,6 +830,13 @@ func (x *AgentExecutionInputV1) GetRunCapsCarried() *RunCapsCarriedV1 {
 		return x.RunCapsCarried
 	}
 	return nil
+}
+
+func (x *AgentExecutionInputV1) GetImageGenerationModel() string {
+	if x != nil && x.ImageGenerationModel != nil {
+		return *x.ImageGenerationModel
+	}
+	return ""
 }
 
 // RunCapsCarriedV1 is the parked run's counters, carried across one wait.
@@ -2982,7 +3000,7 @@ const file_elitea_runtime_v1_agent_proto_rawDesc = "" +
 	"\x10request_entry_id\x18\x01 \x01(\tR\x0erequestEntryId\x12(\n" +
 	"\x10client_stream_id\x18\x02 \x01(\tR\x0eclientStreamId\x12*\n" +
 	"\x11client_message_id\x18\x03 \x01(\tR\x0fclientMessageId\x12\x1b\n" +
-	"\tsio_event\x18\x04 \x01(\tR\bsioEventJ\x04\b\x05\x10\x10\"\x91\x19\n" +
+	"\tsio_event\x18\x04 \x01(\tR\bsioEventJ\x04\b\x05\x10\x10\"\xe7\x19\n" +
 	"\x15AgentExecutionInputV1\x12'\n" +
 	"\x0fschema_revision\x18\x01 \x01(\tR\x0eschemaRevision\x12\x10\n" +
 	"\x03llm\x18\x02 \x01(\fR\x03llm\x12!\n" +
@@ -3050,7 +3068,8 @@ const file_elitea_runtime_v1_agent_proto_rawDesc = "" +
 	"\x13orchestrator_config\x18O \x01(\v2'.elitea.runtime.v1.OrchestratorConfigV1R\x12orchestratorConfig\x12H\n" +
 	"\vskill_items\x18P \x03(\v2'.elitea.runtime.v1.SkillExecutionItemV1R\n" +
 	"skillItems\x12M\n" +
-	"\x10run_caps_carried\x18Q \x01(\v2#.elitea.runtime.v1.RunCapsCarriedV1R\x0erunCapsCarriedB\f\n" +
+	"\x10run_caps_carried\x18Q \x01(\v2#.elitea.runtime.v1.RunCapsCarriedV1R\x0erunCapsCarried\x129\n" +
+	"\x16image_generation_model\x18R \x01(\tH\vR\x14imageGenerationModel\x88\x01\x01B\f\n" +
 	"\n" +
 	"_thread_idB\x10\n" +
 	"\x0e_checkpoint_idB\x0e\n" +
@@ -3062,7 +3081,8 @@ const file_elitea_runtime_v1_agent_proto_rawDesc = "" +
 	"\x1b_exception_handling_enabledB\r\n" +
 	"\v_debug_modeB\x15\n" +
 	"\x13_current_message_idB\x16\n" +
-	"\x14_recalled_memory_tagJ\x04\b(\x10@\"{\n" +
+	"\x14_recalled_memory_tagB\x19\n" +
+	"\x17_image_generation_modelJ\x04\b(\x10@\"{\n" +
 	"\x10RunCapsCarriedV1\x12\x1d\n" +
 	"\n" +
 	"tool_calls\x18\x01 \x01(\rR\ttoolCalls\x12\x1f\n" +

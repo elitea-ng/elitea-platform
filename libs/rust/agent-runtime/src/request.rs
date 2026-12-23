@@ -166,6 +166,11 @@ pub struct AgentExecutionPayload {
     /// (ADR-0045 Amendment 1, A1.2; `AgentExecutionInputV1.run_caps_carried`).
     /// `None` for every other continuation kind: the run caps start at zero.
     pub run_caps_carried: Option<RunCapsCarried>,
+    /// The image model the `image_generation` internal tool asks the gateway
+    /// for on this run (`AgentExecutionInputV1.image_generation_model`), a
+    /// project's own model that Main named because the deployment names none.
+    /// `None`: the worker's own `image_generation_model` setting, if any.
+    pub image_generation_model: Option<String>,
 }
 
 /// The per-run cap counters of the run a wait parked, carried across it.

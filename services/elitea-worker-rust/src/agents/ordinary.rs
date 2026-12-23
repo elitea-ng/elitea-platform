@@ -968,7 +968,12 @@ impl OrdinaryNativeAgentAssembler {
             if wants_image_generation {
                 image_generation_authority = Some(ImageGenerationAuthority::new(
                     Arc::clone(&office),
-                    self.image_generation_model.as_deref(),
+                    // The deployment's own model wins; Main's per-run model (a
+                    // project's own, named only when Main's deployment setting
+                    // is empty) applies when the worker has none.
+                    self.image_generation_model
+                        .as_deref()
+                        .or(profile.image_generation_model()),
                     Arc::new(super::attachments::ClaimAttachmentBucket::new(
                         Arc::clone(&self.platform),
                         Arc::clone(runtime_context),

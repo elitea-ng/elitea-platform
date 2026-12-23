@@ -69,6 +69,10 @@ pub(crate) struct OrdinaryNoToolProfile {
     step_compaction: Option<super::context_management::CompactionPolicy>,
     context_budget: Option<super::context_budget::RequestContextBudget>,
     summary_model: Option<Arc<SummaryModelProfile>>,
+    /// The image model Main named for this run (`image_generation_model` of
+    /// the input), a project's own model when the deployment names none. A
+    /// nested agent inherits its root's.
+    image_generation_model: Option<String>,
     internal_tools: InternalToolCatalog,
     /// Whether the run's model can see images (the catalogue's
     /// `supports_vision`, frozen by Main). Only the root agent's model is
@@ -325,6 +329,7 @@ impl OrdinaryNoToolProfile {
         check_temperature(&model, request.payload.model_reasoning)?;
         let internal_tools = application_internal_tools(request)?;
         Ok(Self {
+            image_generation_model: request.payload.image_generation_model.clone(),
             summary_model: request
                 .payload
                 .summary_model
@@ -411,6 +416,7 @@ impl OrdinaryNoToolProfile {
             }
         };
         Ok(Self {
+            image_generation_model: request.payload.image_generation_model.clone(),
             summary_model,
             context_budget: super::context_budget::RequestContextBudget::resolve(
                 request.payload.model_context_limits,
@@ -509,6 +515,7 @@ impl OrdinaryNoToolProfile {
         let model_reasoning = nested_model_reasoning(version, fallback, &model)?;
         check_temperature(&model, model_reasoning)?;
         Ok(Self {
+            image_generation_model: fallback.image_generation_model.clone(),
             summary_model: fallback.summary_model.clone(),
             context_budget: {
                 let limits = match version.get("model_context_limits") {
@@ -763,6 +770,12 @@ impl OrdinaryNoToolProfile {
             ContextManagementPlan::Disabled => None,
             ContextManagementPlan::Summarize(_) => self.summary_model.as_deref(),
         }
+    }
+
+    /// The image model Main named for this run, if it did (see the field).
+    #[must_use]
+    pub(crate) fn image_generation_model(&self) -> Option<&str> {
+        self.image_generation_model.as_deref()
     }
 
     #[must_use]

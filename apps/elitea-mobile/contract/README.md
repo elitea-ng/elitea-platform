@@ -179,6 +179,12 @@ does not animate WebP: Android builds with `expo.webp.animated=false`, iOS anima
 video state its poster, each with the default motion. An SVG is not drawn (the still, then the old icon).
 Reduced motion shows the still only and downloads nothing else.
 
+## Client contract 1.147
+
+| Area | What |
+|---|---|
+| Project image model, run history filters, declared user search (issues 4233, 3941) | The app does not change. `getRuntimeCapabilities` takes an optional `project_id`; `userList` declares `search`; `listConversations` takes `trigger` (`chat_message`, `schedule`, `webhook`) and `version_id`, both optional, and answers 400 for any other value. Only `listConversations` is in the client subset, so the generated file gains those two parameters and the lock follows. The app has no run history screen. |
+
 ## Client contract 1.146
 
 | Area | What |

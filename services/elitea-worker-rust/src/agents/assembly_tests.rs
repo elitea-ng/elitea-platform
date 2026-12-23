@@ -58,6 +58,31 @@ fn frozen_native_auto_marker_preserves_selection_for_both_entry_points() {
     }
 }
 
+/// Issue 4233: a project that has an image model of its own, and a deployment
+/// that names none. Main stamps the project's model on the input; the run's
+/// profile carries it to where the `image_generation` tool is built
+/// (`OrdinaryRuntime::materialize_runtime`), for a saved agent and for a chat.
+#[test]
+fn the_image_model_main_named_reaches_the_profile_of_both_entry_points() {
+    for kind in [AgentExecutionKind::Application, AgentExecutionKind::Adhoc] {
+        let mut input = ordinary_request(kind);
+        assert_eq!(
+            OrdinaryNoToolProfile::validate(&input)
+                .unwrap()
+                .image_generation_model(),
+            None,
+            "an input without one leaves the worker's own setting to decide"
+        );
+        input.payload.image_generation_model = Some("project-image-model".to_owned());
+        assert_eq!(
+            OrdinaryNoToolProfile::validate(&input)
+                .unwrap()
+                .image_generation_model(),
+            Some("project-image-model")
+        );
+    }
+}
+
 #[test]
 fn summary_model_admission_keeps_limits_separate_and_rejects_authored_controls() {
     use super::request::{ModelContextLimits, SummaryModelSnapshot};
@@ -250,6 +275,7 @@ pub(crate) fn ordinary_request(kind: AgentExecutionKind) -> AgentExecutionReques
             recalled_memory: Vec::new(),
             recalled_memory_tag: None,
             run_caps_carried: None,
+            image_generation_model: None,
         },
     }
 }

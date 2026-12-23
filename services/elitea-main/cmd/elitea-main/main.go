@@ -2776,6 +2776,7 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 			ApprovalPolicySettings:           runSafetySections.approvalPolicy,
 			ContentControlsSettings:          runSafetySections.contentControls,
 			AgentToolSettings:                runSafetySections.agentTools,
+			ImageGenerationModel:             os.Getenv("ELITEA_IMAGE_GENERATION_MODEL"),
 			RunCapsSettings:                  runSafetySections.runCaps,
 			IndexScheduleMandates:            governedTriggers.IndexMandates,
 			IndexScheduleMandateGate:         governedTriggers.IndexGate,
@@ -3688,6 +3689,19 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 	// sandbox name from a version's internal_tools however the write arrives.
 	codeSandboxLanguages := strings.Split(os.Getenv("ELITEA_CODE_SANDBOX_LANGUAGES"), ",")
 	internaltools.SetSandboxAvailable(internaltools.SandboxAvailable(workerImplementation, codeSandboxLanguages))
+	// A project's own image model (issue 4233): the Modules toggle of a
+	// project with no deployment-wide image model reads it through
+	// GET /elitea_core/runtime_capabilities?project_id=.
+	var projectImageModels v2toolkits.ProjectImageModelSource
+	if currentConfigurationsRoot != nil {
+		if catalog := currentConfigurationsRoot.ModelCatalog(); catalog != nil {
+			models, modelsErr := configurationapp.NewProjectImageModels(catalog, currentConfigurationsConfig.PublicProjectID)
+			if modelsErr != nil {
+				return fmt.Errorf("compose the project image models: %w", modelsErr)
+			}
+			projectImageModels = models
+		}
+	}
 	r := api.NewRouter(api.RouterConfig{
 		// The security signal read API (ADR-0058 E5.2a): the ledger reader.
 		SecuritySignalStore: v2security.NewPostgresStore(pool),
@@ -3802,6 +3816,7 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		DelegatedAuthToolkitSettings: delegatedAuthToolkitSettings,
 		WorkerImplementation:         workerImplementation,
 		ImageGenerationModel:         os.Getenv("ELITEA_IMAGE_GENERATION_MODEL"),
+		ProjectImageModels:           projectImageModels,
 		CodeSandboxLanguages:         codeSandboxLanguages,
 		// Readiness is the database (every pool), NATS and the runtime
 		// runners (FU-275); see mainReadinessChecks. The Form graph's sign-in
