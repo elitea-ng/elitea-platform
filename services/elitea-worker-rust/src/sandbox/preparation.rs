@@ -80,38 +80,7 @@ pub fn canonical_dependency_spec(
         }
         match language {
             Language::Python => {
-                if trimmed.len() > 256 || !trimmed.bytes().all(|b| (0x20..=0x7e).contains(&b)) {
-                    return Err(InvalidRequest);
-                }
-                let end = trimmed
-                    .find(|c: char| !(c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.')))
-                    .unwrap_or(trimmed.len());
-                if end == 0 {
-                    return Err(InvalidRequest);
-                }
-                let mut name = String::with_capacity(end);
-                let mut sep = false;
-                for c in trimmed[..end].chars() {
-                    if matches!(c, '-' | '_' | '.') {
-                        sep = true;
-                    } else {
-                        if sep && !name.is_empty() {
-                            name.push('-');
-                        }
-                        sep = false;
-                        name.push(c.to_ascii_lowercase());
-                    }
-                }
-                let rest: String = trimmed[end..]
-                    .chars()
-                    .filter(|c| !c.is_ascii_whitespace())
-                    .collect();
-                let entry = if rest.is_empty() {
-                    name
-                } else {
-                    format!("{name}{rest}")
-                };
-                normalized.insert(entry);
+                normalized.insert(canonical_python_requirement(trimmed)?);
             }
             Language::JavaScript | Language::TypeScript => {
                 if trimmed.len() > 512 || !trimmed.bytes().all(|b| (0x20..=0x7e).contains(&b)) {
@@ -120,15 +89,17 @@ pub fn canonical_dependency_spec(
                 normalized.insert(trimmed.to_owned());
             }
             Language::Rust => {
-                let declared =
-                    super::code_packages::declared_crates(trimmed).ok_or(InvalidRequest)?;
-                for item in declared {
-                    let name = item.name.to_ascii_lowercase().replace('-', "_");
-                    let entry = match item.spec {
-                        Some(spec) => format!("{name}@{spec}"),
-                        None => name,
-                    };
-                    normalized.insert(entry);
+                let manifest: toml::Table = trimmed.parse().map_err(|_| InvalidRequest)?;
+                let dependencies = manifest
+                    .get("dependencies")
+                    .and_then(toml::Value::as_table)
+                    .ok_or(InvalidRequest)?;
+                for (key, value) in dependencies {
+                    let norm_key = key.to_ascii_lowercase().replace('-', "_");
+                    let canon_val = canonical_cargo_dep(value)?;
+                    let canon_json =
+                        serde_json::to_string(&canon_val).map_err(|_| InvalidRequest)?;
+                    normalized.insert(format!("{norm_key}={canon_json}"));
                 }
             }
         }
@@ -155,6 +126,98 @@ pub fn canonical_dependency_spec(
     let mut out = [0_u8; 32];
     out.copy_from_slice(hash.finish().as_ref());
     Ok(out)
+}
+
+fn canonical_python_requirement(trimmed: &str) -> Result<String, InvalidRequest> {
+    if trimmed.len() > 256 || !trimmed.bytes().all(|b| (0x20..=0x7e).contains(&b)) {
+        return Err(InvalidRequest);
+    }
+    let end = trimmed
+        .find(|c: char| !(c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.')))
+        .unwrap_or(trimmed.len());
+    if end == 0 {
+        return Err(InvalidRequest);
+    }
+    let mut name = String::with_capacity(end);
+    let mut sep = false;
+    for c in trimmed[..end].chars() {
+        if matches!(c, '-' | '_' | '.') {
+            sep = true;
+        } else {
+            if sep && !name.is_empty() {
+                name.push('-');
+            }
+            sep = false;
+            name.push(c.to_ascii_lowercase());
+        }
+    }
+    let rest: String = trimmed[end..]
+        .chars()
+        .filter(|c| !c.is_ascii_whitespace())
+        .collect();
+    if rest.is_empty() {
+        Ok(name)
+    } else {
+        Ok(format!("{name}{rest}"))
+    }
+}
+
+fn canonical_cargo_dep(value: &toml::Value) -> Result<serde_json::Value, InvalidRequest> {
+    match value {
+        toml::Value::String(version) => {
+            let mut map = serde_json::Map::new();
+            map.insert(
+                "version".to_owned(),
+                serde_json::Value::String(version.clone()),
+            );
+            Ok(serde_json::Value::Object(map))
+        }
+        toml::Value::Table(table) => {
+            let mut sorted: BTreeMap<String, serde_json::Value> = BTreeMap::new();
+            for (k, v) in table {
+                let canon = if k == "features" {
+                    let arr = v.as_array().ok_or(InvalidRequest)?;
+                    let mut features = std::collections::BTreeSet::new();
+                    for item in arr {
+                        let feat = item.as_str().ok_or(InvalidRequest)?;
+                        features.insert(feat.to_owned());
+                    }
+                    serde_json::Value::Array(
+                        features
+                            .into_iter()
+                            .map(serde_json::Value::String)
+                            .collect(),
+                    )
+                } else {
+                    canonical_toml_value(v)?
+                };
+                sorted.insert(k.clone(), canon);
+            }
+            Ok(serde_json::Value::Object(sorted.into_iter().collect()))
+        }
+        _ => Err(InvalidRequest),
+    }
+}
+
+fn canonical_toml_value(value: &toml::Value) -> Result<serde_json::Value, InvalidRequest> {
+    match value {
+        toml::Value::String(s) => Ok(serde_json::Value::String(s.clone())),
+        toml::Value::Integer(i) => Ok(serde_json::Value::Number((*i).into())),
+        toml::Value::Boolean(b) => Ok(serde_json::Value::Bool(*b)),
+        toml::Value::Array(arr) => arr
+            .iter()
+            .map(canonical_toml_value)
+            .collect::<Result<Vec<_>, _>>()
+            .map(serde_json::Value::Array),
+        toml::Value::Table(table) => {
+            let mut sorted: BTreeMap<String, serde_json::Value> = BTreeMap::new();
+            for (k, v) in table {
+                sorted.insert(k.clone(), canonical_toml_value(v)?);
+            }
+            Ok(serde_json::Value::Object(sorted.into_iter().collect()))
+        }
+        toml::Value::Float(_) | toml::Value::Datetime(_) => Err(InvalidRequest),
+    }
 }
 
 /// Literal source and deployment-selected preparation policy, without execution state.
@@ -565,6 +628,7 @@ impl PreparationJob {
                     self.language == Language::Python && !bundle.is_skill_wheels()
                 }
             }
+            (Some(_), None) if self.revision == 3 => bundle.is_skill_wheels(),
             (Some(p), Some(b)) => {
                 *p == b.record.platform
                     && self.language == b.record.language
@@ -586,6 +650,27 @@ impl PreparationJob {
             }
             _ => false,
         }
+    }
+    /// Cross-check a rev-3 job's explicit `platform` against the `platform`
+    /// metadata carried inside `elitea-python-lock.json` (`bundle.json`).
+    /// Returns `true` when the job has no platform pinned; fails closed when a
+    /// platform is pinned and the lock omits or mismatches it.
+    #[must_use]
+    pub fn matches_bundle_platform(&self, lock_bytes: &[u8]) -> bool {
+        #[derive(Deserialize)]
+        struct LockHeader {
+            platform: Option<NativePlatform>,
+        }
+        let Some(expected) = self.platform.as_ref() else {
+            return true;
+        };
+        if self.revision != 3 || lock_bytes.len() > 4 * 1024 * 1024 {
+            return false;
+        }
+        let Ok(header) = serde_json::from_slice::<LockHeader>(lock_bytes) else {
+            return false;
+        };
+        header.platform.as_ref() == Some(expected)
     }
     fn apply_transport_registries(
         self,
@@ -1210,6 +1295,98 @@ mod tests {
     }
 
     #[test]
+    fn skill_python_matches_bundle_and_platform() {
+        let platform = NativePlatform {
+            os: "linux".into(),
+            arch: "arm64".into(),
+            abi: "gnu".into(),
+        };
+        let built = PreparationJob::new_skill_python(
+            r#"{"requirements":["pyyaml>=6.0"]}"#.to_owned(),
+            format!("sha256:{}", "a".repeat(64)),
+            PYTHON_NATIVE_PREPARATION_POLICY_REVISION.to_owned(),
+            60,
+        )
+        .unwrap()
+        .with_platform(platform)
+        .unwrap();
+
+        let wheel_files = vec![
+            crate::sandbox::dependency_bundle::DependencyBundleFile {
+                name: "elitea-python-lock.json".to_owned(),
+                bytes: 2,
+                sha256: "b".repeat(64),
+            },
+            crate::sandbox::dependency_bundle::DependencyBundleFile {
+                name: "skill-wheels.tar".to_owned(),
+                bytes: 10,
+                sha256: "c".repeat(64),
+            },
+        ];
+        let reqs = vec!["pyyaml>=6.0".to_owned()];
+        let wheel_content = serde_json::to_vec(&crate::sandbox::dependency_bundle::BundleContent {
+            revision: 1,
+            runtime: "cpython-3.12-skill-wheels",
+            requirements: &reqs,
+            files: &wheel_files,
+        })
+        .unwrap();
+        let wheel_digest = hex(digest::digest(&digest::SHA256, &wheel_content).as_ref());
+        let wheel_bytes = serde_json::to_vec(&serde_json::json!({
+            "revision": 1,
+            "runtime": "cpython-3.12-skill-wheels",
+            "requirements": reqs,
+            "files": wheel_files,
+            "digest": wheel_digest,
+        }))
+        .unwrap();
+        let wheels_bundle = DependencyBundle::parse(&wheel_bytes, &wheel_digest).unwrap();
+        assert!(built.matches_bundle(&wheels_bundle));
+        assert!(
+            built.matches_bundle_platform(
+                &serde_json::to_vec(&serde_json::json!({
+                    "platform": {"os": "linux", "arch": "arm64", "abi": "gnu"}
+                }))
+                .unwrap()
+            )
+        );
+        assert!(
+            !built.matches_bundle_platform(
+                &serde_json::to_vec(&serde_json::json!({
+                    "platform": {"os": "linux", "arch": "amd64", "abi": "gnu"}
+                }))
+                .unwrap()
+            )
+        );
+        assert!(!built.matches_bundle_platform(br"{}"));
+
+        let pyodide_files = vec![crate::sandbox::dependency_bundle::DependencyBundleFile {
+            name: "elitea-python-lock.json".to_owned(),
+            bytes: 2,
+            sha256: "b".repeat(64),
+        }];
+        let pyodide_content =
+            serde_json::to_vec(&crate::sandbox::dependency_bundle::BundleContent {
+                revision: 1,
+                runtime: "pyodide-0.29.0",
+                requirements: &reqs,
+                files: &pyodide_files,
+            })
+            .unwrap();
+        let pyodide_digest = hex(digest::digest(&digest::SHA256, &pyodide_content).as_ref());
+        let pyodide_bytes = serde_json::to_vec(&serde_json::json!({
+            "revision": 1,
+            "runtime": "pyodide-0.29.0",
+            "requirements": reqs,
+            "files": pyodide_files,
+            "digest": pyodide_digest,
+        }))
+        .unwrap();
+        let pyodide_bundle = DependencyBundle::parse(&pyodide_bytes, &pyodide_digest).unwrap();
+        assert!(!built.matches_bundle(&pyodide_bundle));
+    }
+
+    #[test]
     fn canonical_dependency_spec_normalizes_and_excludes_source_and_timeout() {
         let pypi_only = crate::sandbox::code_packages::CodePackagePolicy::from_proto(Some(
             &crate::protocol::elitea::runtime::v1::WorkerCodePackagesV1 {
@@ -1287,6 +1464,49 @@ mod tests {
         .unwrap();
         assert_ne!(k_js, k_rust);
         assert_eq!(k_rust, k_rust_reordered);
+    }
+
+    #[test]
+    fn canonical_dependency_spec_normalizes_cargo_features() {
+        let k_rust_feat_a = canonical_dependency_spec(
+            Language::Rust,
+            "cargo-1.99",
+            "rust-preparation-v1",
+            None,
+            None,
+            &["[dependencies]\nserde = { version = \"1\", features = [\"derive\", \"rc\"] }\n"],
+        )
+        .unwrap();
+        let k_rust_feat_a_reordered = canonical_dependency_spec(
+            Language::Rust,
+            "cargo-1.99",
+            "rust-preparation-v1",
+            None,
+            None,
+            &["[dependencies]\nserde = { features = [\"rc\", \"derive\", \"rc\"], version = \"1\" }\n"],
+        )
+        .unwrap();
+        let k_rust_feat_b = canonical_dependency_spec(
+            Language::Rust,
+            "cargo-1.99",
+            "rust-preparation-v1",
+            None,
+            None,
+            &["[dependencies]\nserde = { version = \"1\", features = [\"derive\"] }\n"],
+        )
+        .unwrap();
+        let k_rust_no_default = canonical_dependency_spec(
+            Language::Rust,
+            "cargo-1.99",
+            "rust-preparation-v1",
+            None,
+            None,
+            &["[dependencies]\nserde = { version = \"1\", default-features = false, features = [\"derive\"] }\n"],
+        )
+        .unwrap();
+        assert_eq!(k_rust_feat_a, k_rust_feat_a_reordered);
+        assert_ne!(k_rust_feat_a, k_rust_feat_b);
+        assert_ne!(k_rust_feat_b, k_rust_no_default);
     }
 
     /// #3493: the author lock is part of the request bytes, so of the

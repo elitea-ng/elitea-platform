@@ -431,13 +431,12 @@ pub(crate) fn verify_wheels_bundle_dir(
     {
         return Err("invalid wheels bundle metadata".to_owned());
     }
-    if let Some(platform) = &manifest.platform {
-        let valid_part = |s: &str| {
-            !s.is_empty() && s.len() <= 64 && s.bytes().all(|b| (0x21..=0x7e).contains(&b))
-        };
-        if !valid_part(&platform.os) || !valid_part(&platform.arch) || !valid_part(&platform.abi) {
-            return Err("invalid wheels bundle platform".to_owned());
-        }
+    if let Some(platform) = &manifest.platform
+        && (platform.os != "linux"
+            || !matches!(platform.arch.as_str(), "amd64" | "arm64")
+            || platform.abi != "gnu")
+    {
+        return Err("invalid wheels bundle platform".to_owned());
     }
     if let Some(packages) = &manifest.resolved_packages {
         if packages.len() > MAX_WHEELS_BUNDLE_FILES {
@@ -446,6 +445,7 @@ pub(crate) fn verify_wheels_bundle_dir(
         let valid_token = |s: &str, max: usize| {
             !s.is_empty() && s.len() <= max && s.bytes().all(|b| (0x21..=0x7e).contains(&b))
         };
+        let mut prev: Option<(&str, &str, &str)> = None;
         for pkg in packages {
             if !valid_token(&pkg.name, 256)
                 || !valid_token(&pkg.version, 128)
@@ -453,6 +453,15 @@ pub(crate) fn verify_wheels_bundle_dir(
             {
                 return Err("invalid wheels bundle resolved package".to_owned());
             }
+            let cur = (
+                pkg.name.as_str(),
+                pkg.version.as_str(),
+                pkg.wheel_sha256.as_str(),
+            );
+            if prev.is_some_and(|p| cur <= p) {
+                return Err("unsorted or duplicate wheels bundle resolved package".to_owned());
+            }
+            prev = Some(cur);
         }
     }
     if let Some(expected) = expected_manifest_sha

@@ -224,6 +224,8 @@ impl DockerClient {
                 .write()
                 .await
                 .remove(&identity.container_name());
+            // Remove any leftover wheels volume idempotently (404 is ignored).
+            self.remove_code_wheels_volume(identity).await?;
             return Ok(());
         };
         if job.running {
@@ -231,18 +233,15 @@ impl DockerClient {
                 "Code job is still running; termination must be confirmed before cleanup".into(),
             ));
         }
-        let (is_skill_script, has_code_wheels) = self
+        let is_skill_script = self
             .client
             .inspect_container(&job.container_id, None)
             .await
             .ok()
             .and_then(|info| info.config)
             .and_then(|cfg| cfg.labels)
-            .map_or((false, false), |labels| {
-                (
-                    labels.get("io.elitea.skill.mode").map(String::as_str) == Some("skill-script"),
-                    labels.get("io.elitea.code.wheels").map(String::as_str) == Some("true"),
-                )
+            .is_some_and(|labels| {
+                labels.get("io.elitea.skill.mode").map(String::as_str) == Some("skill-script")
             });
         let removed = tokio::time::timeout(
             Duration::from_secs(10),
@@ -273,9 +272,8 @@ impl DockerClient {
                 if is_skill_script {
                     self.remove_skill_script_volumes(identity).await?;
                 }
-                if has_code_wheels {
-                    self.remove_code_wheels_volume(identity).await?;
-                }
+                // Always attempt wheels volume cleanup regardless of inspect outcome.
+                self.remove_code_wheels_volume(identity).await?;
                 Ok(())
             }
             Err(_) => Err(SandboxError::ExecutionFailed(
@@ -803,14 +801,23 @@ impl DockerClient {
         {
             Ok(hydrator) => hydrator,
             Err(e) => {
-                let _ = self.remove_code_wheels_volume(identity).await;
+                if let Err(cleanup_err) = self.remove_code_wheels_volume(identity).await {
+                    tracing::warn!(
+                        volume = %wheels_vol,
+                        error = %cleanup_err,
+                        "failed to remove code wheels volume after hydrator create error"
+                    );
+                    return Err(SandboxError::ExecutionFailed(format!(
+                        "Code wheels hydrator creation failed: {e}; volume cleanup also failed"
+                    )));
+                }
                 return Err(SandboxError::ExecutionFailed(format!(
                     "Code wheels hydrator creation failed: {e}"
                 )));
             }
         };
         let hydrator_id = hydrator.id;
-        let hydrate_res = async {
+        let hydrate_res = tokio::time::timeout(self.command_timeout, async {
             self.client
                 .start_container::<String>(&hydrator_id, None)
                 .await
@@ -859,9 +866,14 @@ impl DockerClient {
                 ));
             }
             Ok::<(), SandboxError>(())
-        }
-        .await;
-        let _ = self
+        })
+        .await
+        .unwrap_or_else(|_| {
+            Err(SandboxError::ExecutionFailed(
+                "Code wheels hydration timed out".into(),
+            ))
+        });
+        if let Err(rm_err) = self
             .client
             .remove_container(
                 &hydrator_id,
@@ -870,14 +882,37 @@ impl DockerClient {
                     ..Default::default()
                 }),
             )
-            .await;
+            .await
+            && !matches!(
+                rm_err,
+                bollard::errors::Error::DockerResponseServerError {
+                    status_code: 404,
+                    ..
+                }
+            )
+        {
+            tracing::warn!(
+                hydrator = %hydrator_name,
+                error = %rm_err,
+                "failed to remove code wheels hydrator container"
+            );
+        }
         if let Err(err) = hydrate_res {
-            let _ = self.remove_code_wheels_volume(identity).await;
+            if let Err(cleanup_err) = self.remove_code_wheels_volume(identity).await {
+                tracing::warn!(
+                    volume = %wheels_vol,
+                    error = %cleanup_err,
+                    "failed to remove code wheels volume after hydration failure"
+                );
+                return Err(SandboxError::ExecutionFailed(format!(
+                    "{err}; volume cleanup also failed"
+                )));
+            }
             return Err(err);
         }
 
         let mut host_config = self.build_host_config();
-        host_config.mounts = Some(vec![code_wheels_execution_mount(wheels_vol)]);
+        host_config.mounts = Some(vec![code_wheels_execution_mount(wheels_vol.clone())]);
         host_config.log_config = Some(bollard::models::HostConfigLogConfig {
             typ: Some("local".into()),
             config: Some(HashMap::from([
@@ -920,7 +955,16 @@ impl DockerClient {
         {
             Ok(container) => container,
             Err(e) => {
-                let _ = self.remove_code_wheels_volume(identity).await;
+                if let Err(cleanup_err) = self.remove_code_wheels_volume(identity).await {
+                    tracing::warn!(
+                        volume = %wheels_vol,
+                        error = %cleanup_err,
+                        "failed to remove code wheels volume after container create error"
+                    );
+                    return Err(SandboxError::ExecutionFailed(format!(
+                        "Code container creation failed: {e}; volume cleanup also failed"
+                    )));
+                }
                 return Err(SandboxError::ExecutionFailed(format!(
                     "Code container creation failed: {e}"
                 )));

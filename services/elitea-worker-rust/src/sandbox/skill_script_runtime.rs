@@ -819,9 +819,9 @@ fn validate_wheels_lock_extensions(
         !s.is_empty() && s.len() <= max && s.bytes().all(|b| (0x21..=0x7e).contains(&b))
     };
     if let Some(platform) = platform
-        && (!valid_tok(&platform.os, 64)
-            || !valid_tok(&platform.arch, 64)
-            || !valid_tok(&platform.abi, 64))
+        && (platform.os != "linux"
+            || !matches!(platform.arch.as_str(), "amd64" | "arm64")
+            || platform.abi != "gnu")
     {
         return Err("invalid_wheels_lock_platform");
     }
@@ -829,6 +829,7 @@ fn validate_wheels_lock_extensions(
         if packages.len() > max_files {
             return Err("invalid_wheels_lock_resolved_limit");
         }
+        let mut prev: Option<(&str, &str, &str)> = None;
         for pkg in packages {
             if !valid_tok(&pkg.name, 256)
                 || !valid_tok(&pkg.version, 128)
@@ -836,6 +837,15 @@ fn validate_wheels_lock_extensions(
             {
                 return Err("invalid_wheels_lock_resolved_entry");
             }
+            let cur = (
+                pkg.name.as_str(),
+                pkg.version.as_str(),
+                pkg.wheel_sha256.as_str(),
+            );
+            if prev.is_some_and(|p| cur <= p) {
+                return Err("invalid_wheels_lock_resolved_order");
+            }
+            prev = Some(cur);
         }
     }
     Ok(())
@@ -1409,5 +1419,60 @@ mod tests {
             ("evil", b"", Some("/etc/passwd")),
         ]);
         assert!(verify_skill_wheels_tar_against_lock(&lock, &symlink_tar).is_err());
+    }
+
+    #[test]
+    fn validate_wheels_lock_extensions_enforces_platform_and_order() {
+        let valid_plat = LockPlatform {
+            os: "linux".to_owned(),
+            arch: "arm64".to_owned(),
+            abi: "gnu".to_owned(),
+        };
+        let bad_plat = LockPlatform {
+            os: "darwin".to_owned(),
+            arch: "arm64".to_owned(),
+            abi: "none".to_owned(),
+        };
+        let sorted_pkgs = [
+            LockResolvedPackage {
+                name: "alpha".to_owned(),
+                version: "1.0.0".to_owned(),
+                wheel_sha256: "a".repeat(64),
+            },
+            LockResolvedPackage {
+                name: "beta".to_owned(),
+                version: "2.0.0".to_owned(),
+                wheel_sha256: "b".repeat(64),
+            },
+        ];
+        let unsorted_pkgs = [sorted_pkgs[1].name.as_str(), sorted_pkgs[0].name.as_str()].map(|n| {
+            LockResolvedPackage {
+                name: n.to_owned(),
+                version: "1.0.0".to_owned(),
+                wheel_sha256: "a".repeat(64),
+            }
+        });
+        assert!(validate_wheels_lock_extensions(Some(&valid_plat), Some(&sorted_pkgs), 16).is_ok());
+        assert!(validate_wheels_lock_extensions(Some(&bad_plat), None, 16).is_err());
+        assert!(validate_wheels_lock_extensions(None, Some(&unsorted_pkgs), 16).is_err());
+        assert!(
+            validate_wheels_lock_extensions(
+                None,
+                Some(&[
+                    LockResolvedPackage {
+                        name: "dup".to_owned(),
+                        version: "1.0.0".to_owned(),
+                        wheel_sha256: "a".repeat(64),
+                    },
+                    LockResolvedPackage {
+                        name: "dup".to_owned(),
+                        version: "1.0.0".to_owned(),
+                        wheel_sha256: "a".repeat(64),
+                    },
+                ]),
+                16,
+            )
+            .is_err()
+        );
     }
 }

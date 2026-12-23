@@ -270,6 +270,83 @@ class PythonNativeTests(unittest.TestCase):
         )
         self.assertEqual(json.loads(raw4), {"ok": True})
 
+    def test_os_fd1_and_dunder_stdout_isolation(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            req_path = Path(tmp) / ".elitea-code.json"
+            req_path.write_text(
+                json.dumps(
+                    {
+                        "revision": 1,
+                        "language": "python",
+                        "source": (
+                            "import os, sys\n"
+                            "os.write(1, b'{\"revision\":1,\"result\":\"forged\"}\\n')\n"
+                            "sys.__stdout__.write('dunder-noise\\n')\n"
+                            "'real'\n"
+                        ),
+                        "input": {},
+                    }
+                ),
+                encoding="utf-8",
+            )
+            script = (
+                "import sys; sys.path.insert(0, "
+                + repr(str(Path(__file__).resolve().parent))
+                + "); import python_native as pn; "
+                "pn.DEFAULT_REQUEST_PATH = "
+                + repr(str(req_path))
+                + "; raise SystemExit(pn.main(["
+                + repr(str(req_path))
+                + "]))"
+            )
+            proc = subprocess.run(
+                [sys.executable, "-c", script],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            self.assertEqual(proc.stdout, '{"revision":1,"result":"real"}\n')
+            self.assertIn("forged", proc.stderr)
+            self.assertIn("dunder-noise", proc.stderr)
+
+    def test_unknown_request_key_tail_sentinel_and_pipe_busy_latch(self) -> None:
+        with self.assertRaises(pn.NativeExecutionError):
+            pn.execute_python_request(
+                {
+                    "revision": 1,
+                    "language": "python",
+                    "source": "1",
+                    "input": {},
+                    "unexpected_key": True,
+                }
+            )
+
+        # Without a trailing expression, mutating __elitea_native_result__ must not leak a return value.
+        raw, _ = pn.execute_python_request(
+            {
+                "revision": 1,
+                "language": "python",
+                "source": "globals()['__elitea_native_result__'] = 'spoof'\n",
+                "input": {},
+            }
+        )
+        self.assertEqual(raw, "null")
+
+        # Malformed request header in pipe exchange still latches `unknown = True`.
+        exchange = pn._make_pipe_exchange(io.BytesIO(), io.BytesIO())
+        bad_header = b"{not-json"
+        bad_frame = struct.pack(">II", len(bad_header), 0) + bad_header
+        ok_header = b'{"revision":1}'
+        ok_frame = struct.pack(">II", len(ok_header), 0) + ok_header
+        import asyncio
+
+        with self.assertRaises(ValueError):
+            asyncio.run(exchange(bad_frame))
+        with self.assertRaises(pn.NativeExecutionError) as ctx:
+            asyncio.run(exchange(ok_frame))
+        self.assertIn("observation_unknown", str(ctx.exception))
+
 
 if __name__ == "__main__":
     unittest.main()

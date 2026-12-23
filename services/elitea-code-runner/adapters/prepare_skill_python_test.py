@@ -501,6 +501,262 @@ class PrepareSkillPythonTests(unittest.TestCase):
             with self.assertRaises(psp.SkillPreparationError):
                 psp._decode_job_json(json.dumps(bad).encode("utf-8"))
 
+    def test_wheel_metadata_strict_validation_and_zip_bounds(self) -> None:
+        import zipfile
+        from unittest.mock import patch
+
+        def make_whl(path: Path, entries: list[tuple[str, bytes, int]]) -> None:
+            with zipfile.ZipFile(path, "w") as zf:
+                for name, data, ext_attr in entries:
+                    zi = zipfile.ZipInfo(name)
+                    zi.external_attr = ext_attr
+                    zf.writestr(zi, data)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            whl = root / "demo_pkg-1.0.0-py3-none-any.whl"
+
+            # Missing METADATA.
+            make_whl(whl, [("demo_pkg/__init__.py", b"", 0o100644 << 16)])
+            with self.assertRaises(psp.SkillPreparationError) as ctx:
+                psp._extract_wheel_identity(whl)
+            self.assertEqual(ctx.exception.code, "invalid_wheel")
+
+            # Duplicate .dist-info/METADATA.
+            meta = b"Name: demo-pkg\nVersion: 1.0.0\n\n"
+            make_whl(
+                whl,
+                [
+                    ("demo_pkg-1.0.0.dist-info/METADATA", meta, 0o100644 << 16),
+                    ("other-1.0.0.dist-info/METADATA", meta, 0o100644 << 16),
+                ],
+            )
+            with self.assertRaises(psp.SkillPreparationError):
+                psp._extract_wheel_identity(whl)
+
+            # Missing Name or Version header.
+            for bad_meta in (b"Version: 1.0.0\n\n", b"Name: demo-pkg\n\n", b"Name: demo-pkg\nVersion: 2.0.0\n\n"):
+                make_whl(whl, [("demo_pkg-1.0.0.dist-info/METADATA", bad_meta, 0o100644 << 16)])
+                with self.assertRaises(psp.SkillPreparationError):
+                    psp._extract_wheel_identity(whl)
+
+            # Oversized METADATA (> 64 KiB).
+            big_meta = b"Name: demo-pkg\nVersion: 1.0.0\nSummary: " + (b"x" * (psp.MAX_WHEEL_METADATA_BYTES + 10))
+            make_whl(whl, [("demo_pkg-1.0.0.dist-info/METADATA", big_meta, 0o100644 << 16)])
+            with self.assertRaises(psp.SkillPreparationError):
+                psp._extract_wheel_identity(whl)
+
+            # Symlink member, traversal, absolute path, duplicate normalized path.
+            for unsafe_entries in (
+                [("demo_pkg-1.0.0.dist-info/METADATA", meta, 0o100644 << 16), ("demo_pkg/link", b"target", 0o120777 << 16)],
+                [("demo_pkg-1.0.0.dist-info/METADATA", meta, 0o100644 << 16), ("../evil.py", b"x", 0o100644 << 16)],
+                [("demo_pkg-1.0.0.dist-info/METADATA", meta, 0o100644 << 16), ("/etc/passwd", b"x", 0o100644 << 16)],
+                [
+                    ("demo_pkg-1.0.0.dist-info/METADATA", meta, 0o100644 << 16),
+                    ("demo_pkg/A.py", b"1", 0o100644 << 16),
+                    ("demo_pkg/a.py", b"2", 0o100644 << 16),
+                ],
+            ):
+                make_whl(whl, unsafe_entries)
+                with self.assertRaises(psp.SkillPreparationError):
+                    psp._extract_wheel_identity(whl)
+
+            # Entry count bound.
+            make_whl(
+                whl,
+                [
+                    ("demo_pkg-1.0.0.dist-info/METADATA", meta, 0o100644 << 16),
+                    ("demo_pkg/a.py", b"1", 0o100644 << 16),
+                    ("demo_pkg/b.py", b"2", 0o100644 << 16),
+                ],
+            )
+            with patch.object(psp, "MAX_BUNDLE_FILES", 2):
+                with self.assertRaises(psp.SkillPreparationError) as ctx:
+                    psp._extract_wheel_identity(whl)
+                self.assertEqual(ctx.exception.code, "bundle_file_limit_exceeded")
+
+            # Uncompressed size bound.
+            with patch.object(psp, "MAX_BUNDLE_UNPACKED_BYTES", 10):
+                with self.assertRaises(psp.SkillPreparationError) as ctx:
+                    psp._extract_wheel_identity(whl)
+                self.assertEqual(ctx.exception.code, "bundle_size_limit_exceeded")
+
+    def test_pip_isolated_timeout_and_mirror_proxy_blocks_redirects(self) -> None:
+        import urllib.error
+        import urllib.request
+        import zipfile
+        from unittest.mock import patch
+
+        # Both download and install commands carry --isolated.
+        with tempfile.TemporaryDirectory() as tmp:
+            seen: list[list[str]] = []
+
+            def fake_pip(cmd: list[str], target: Path) -> None:
+                seen.append(cmd)
+                if "download" in cmd:
+                    whl = target / "demo-1.0.0-py3-none-any.whl"
+                    with zipfile.ZipFile(whl, "w") as zf:
+                        zf.writestr("demo-1.0.0.dist-info/METADATA", "Name: demo\nVersion: 1.0.0\n\n")
+                else:
+                    (target / "demo").mkdir(parents=True, exist_ok=True)
+                    (target / "demo" / "__init__.py").write_text("", encoding="utf-8")
+
+            psp.install_wheels(["demo==1.0.0"], Path(tmp) / "w", pip_runner=fake_pip)
+            self.assertEqual(len(seen), 2)
+            self.assertIn("--isolated", seen[0])
+            self.assertIn("--isolated", seen[1])
+
+            # TimeoutExpired maps to deadline_exceeded.
+            with patch.object(
+                psp.subprocess,
+                "run",
+                side_effect=subprocess.TimeoutExpired(cmd=["pip"], timeout=1),
+            ):
+                with self.assertRaises(psp.SkillPreparationError) as ctx:
+                    psp._run_pip(["pip"], tmp, 1, "pip_download_failed")
+                self.assertEqual(ctx.exception.code, "deadline_exceeded")
+
+        # Mirror proxy blocks off-host / non-HTTPS / path-escaping redirects and allows same-host HTTPS.
+        class FakeResp:
+            def __init__(self, status: int, headers: dict[str, str], body: bytes) -> None:
+                self.status = status
+                self._headers = headers
+                self._buf = body
+                self._pos = 0
+
+            def getheader(self, name: str, default: str | None = None) -> str | None:
+                return self._headers.get(name, default)
+
+            def read(self, n: int = -1) -> bytes:
+                if n < 0:
+                    out = self._buf[self._pos :]
+                    self._pos = len(self._buf)
+                    return out
+                out = self._buf[self._pos : self._pos + n]
+                self._pos += len(out)
+                return out
+
+        class FakeConn:
+            def __init__(self, script: list[FakeResp], seen_paths: list[str]) -> None:
+                self._script = script
+                self._seen = seen_paths
+
+            def request(self, _method: str, path: str, headers: dict[str, str] | None = None) -> None:
+                del headers
+                self._seen.append(path)
+
+            def getresponse(self) -> FakeResp:
+                return self._script.pop(0)
+
+            def close(self) -> None:
+                return None
+
+        for location in (
+            "https://evil.example/simple/demo/",
+            "http://pypi.mirror.example/simple/demo/",
+            "https://pypi.mirror.example/other/demo/",
+        ):
+            responses = [FakeResp(302, {"Location": location}, b"")]
+            seen_paths: list[str] = []
+            with psp._MirrorProxy(
+                "https://pypi.mirror.example/simple/",
+                connection_factory=lambda _h, _p, _t, r=responses, s=seen_paths: FakeConn(r, s),
+            ) as proxy:
+                with self.assertRaises(urllib.error.HTTPError) as http_err:
+                    urllib.request.urlopen(f"{proxy.local_index_url}demo/", timeout=5)
+                self.assertEqual(http_err.exception.code, 403)
+                self.assertTrue(proxy.blocked_redirect)
+
+        ok_responses = [
+            FakeResp(302, {"Location": "https://pypi.mirror.example/simple/demo-canonical/"}, b""),
+            FakeResp(
+                200,
+                {"Content-Type": "text/html"},
+                b'<a href="https://pypi.mirror.example/simple/pkg/demo-1.0.0.whl">demo</a>',
+            ),
+        ]
+        ok_paths: list[str] = []
+        with psp._MirrorProxy(
+            "https://pypi.mirror.example/simple/",
+            connection_factory=lambda _h, _p, _t: FakeConn(ok_responses, ok_paths),
+        ) as proxy:
+            with urllib.request.urlopen(f"{proxy.local_index_url}demo/", timeout=5) as resp:
+                body = resp.read().decode("utf-8")
+            self.assertFalse(proxy.blocked_redirect)
+            self.assertEqual(ok_paths, ["/simple/demo/", "/simple/demo-canonical/"])
+            self.assertIn(proxy.local_index_url, body)
+            self.assertNotIn("https://pypi.mirror.example/simple/", body)
+
+    def test_reuse_policy_sidecar_and_low_polish_helpers(self) -> None:
+        from unittest.mock import patch
+
+        self.assertEqual(psp.normalize_package_name("_Foo__Bar.-"), "foo-bar")
+
+        with self.assertRaises(psp.SkillPreparationError) as ctx:
+            psp.discover_code_requirements("import micropip\nawait micropip.install(**opts)\n")
+        self.assertEqual(ctx.exception.code, "invalid_micropip_spec")
+
+        # Both PEP 723 and micropip.install specifiers for the same package are retained.
+        with patch.object(
+            psp,
+            "_is_preinstalled_module",
+            side_effect=lambda mod, _=None: mod in sys.stdlib_module_names,
+        ):
+            combined = psp._discover_job_requirements(
+                "# /// script\n"
+                '# dependencies = ["pydantic>=2.0"]\n'
+                "# ///\n"
+                "import micropip\n"
+                "await micropip.install('pydantic<3.0')\n"
+                "import pydantic\n"
+            )
+            self.assertEqual(combined, ["pydantic>=2.0", "pydantic<3.0"])
+
+            # A Python dict literal without script_path must not be treated as a skill manifest.
+            dict_literal = '{"files":{"scripts/run.py":"import fake_literal_mod_w7b\\n"}}'
+            reqs = psp._discover_job_requirements(dict_literal)
+            self.assertNotIn("fake_literal_mod_w7b", reqs)
+
+        # Policy sidecar missing or mismatched refuses reuse.
+        with tempfile.TemporaryDirectory() as tmp:
+            ws = Path(tmp)
+            job = {
+                "revision": 3,
+                "language": "python",
+                "source": "import json\n",
+                "preparer_image_digest": "sha256:" + ("a" * 64),
+                "policy_revision": "python-native-preparation-v1",
+                "timeout_seconds": 30,
+                "packages": ["pypi:demo"],
+                "registries": {"pypi": "https://pypi.mirror.example/simple/"},
+            }
+            (ws / ".elitea-code.json").write_text(json.dumps(job), encoding="utf-8")
+
+            def release_later() -> None:
+                deadline = time.monotonic() + 5.0
+                while time.monotonic() < deadline:
+                    if (ws / ".elitea-python-preparation.json").exists():
+                        (ws / ".elitea-python-preparation-release").write_bytes(b"")
+                        return
+                    time.sleep(0.02)
+
+            t = threading.Thread(target=release_later, daemon=True)
+            t.start()
+            psp.run_preparation_job(workspace=ws)
+            t.join(timeout=5.0)
+
+            changed = {**job, "packages": ["pypi:other"]}
+            (ws / ".elitea-code.json").write_text(json.dumps(changed), encoding="utf-8")
+            with self.assertRaises(psp.SkillPreparationError) as ctx:
+                psp.run_preparation_job(workspace=ws)
+            self.assertEqual(ctx.exception.code, "invalid_reuse")
+
+            (ws / ".elitea-code.json").write_text(json.dumps(job), encoding="utf-8")
+            (ws / psp.POLICY_SIDECAR_NAME).unlink()
+            with self.assertRaises(psp.SkillPreparationError) as ctx:
+                psp.run_preparation_job(workspace=ws)
+            self.assertEqual(ctx.exception.code, "invalid_reuse")
+
 
 if __name__ == "__main__":
     unittest.main()

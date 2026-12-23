@@ -360,22 +360,18 @@ impl KubernetesClient {
                 .status
                 .as_ref()
                 .and_then(|s| s.init_container_statuses.as_ref());
-            let init_done = statuses.is_some_and(|states| {
-                states.iter().any(|st| {
-                    st.name == container
-                        && st.state.as_ref().is_some_and(|s| s.terminated.is_some())
-                })
-            });
-            if init_done {
-                return Ok(true);
-            }
-            let init_running = statuses.is_some_and(|states| {
-                states.iter().any(|st| {
-                    st.name == container && st.state.as_ref().is_some_and(|s| s.running.is_some())
-                })
-            });
-            if init_running {
-                return Ok(false);
+            if let Some(st) =
+                statuses.and_then(|states| states.iter().find(|s| s.name == container))
+            {
+                if let Some(terminated) = st.state.as_ref().and_then(|s| s.terminated.as_ref()) {
+                    if terminated.exit_code == 0 {
+                        return Ok(true);
+                    }
+                    return Err(ControlError::Helper);
+                }
+                if st.state.as_ref().is_some_and(|s| s.running.is_some()) {
+                    return Ok(false);
+                }
             }
             tokio::time::sleep(Duration::from_millis(250)).await;
         }
@@ -1840,6 +1836,57 @@ mod tests {
                 .await
                 .is_err()
         );
+    }
+
+    #[tokio::test]
+    async fn wait_for_hydrator_init_requires_zero_exit_code() {
+        for (state, expected) in [
+            (
+                json!({"terminated":{"exitCode":1}}),
+                Err(ControlError::Helper),
+            ),
+            (json!({"terminated":{"exitCode":0}}), Ok(true)),
+            (json!({"running":{}}), Ok(false)),
+        ] {
+            let identity = PodIdentity::new(&[3; 32], &[4; 32]);
+            let pod = json!({
+                "apiVersion":"v1",
+                "kind":"Pod",
+                "metadata":{
+                    "name":identity.name,
+                    "namespace":"execution",
+                    "uid":"hydrator-uid",
+                    "annotations":{
+                        "sandbox.elitea.ai/job":identity.job,
+                        "sandbox.elitea.ai/request":identity.request
+                    }
+                },
+                "status":{
+                    "initContainerStatuses":[{"name":"wheels-hydrator","state":state}]
+                }
+            });
+            let hits = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+            let hits_cb = hits.clone();
+            let client = Client::new(
+                tower::service_fn(move |request: http::Request<kube::client::Body>| {
+                    assert_eq!(request.method(), http::Method::GET);
+                    hits_cb.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                    let pod = pod.clone();
+                    async move { Ok::<_, std::convert::Infallible>(response(200, &pod)) }
+                }),
+                "execution",
+            );
+            let control = KubernetesClient::new(client, "execution".into());
+            let actual = control
+                .wait_for_hydrator_init(&identity, "hydrator-uid", "wheels-hydrator")
+                .await;
+            assert_eq!(hits.load(std::sync::atomic::Ordering::SeqCst), 1);
+            match (expected, actual) {
+                (Ok(exp), Ok(act)) => assert_eq!(act, exp),
+                (Err(ControlError::Helper), Err(ControlError::Helper)) => {}
+                other => panic!("unexpected result: {other:?}"),
+            }
+        }
     }
 }
 

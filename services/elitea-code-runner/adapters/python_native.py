@@ -11,6 +11,7 @@ import ast
 import asyncio
 import importlib.machinery
 import inspect
+import io
 import json
 import os
 from pathlib import Path
@@ -37,6 +38,20 @@ _HEX_COMMIT_RE = re.compile(r"^(?:[a-f0-9]{40}|[a-f0-9]{64})$")
 _REPO_ID_RE = re.compile(r"^[\x21-\x7e]{1,128}$")
 _WS_PART_RE = re.compile(r"^[A-Za-z0-9._+@-]+$")
 _RESULT_SENTINEL = "__elitea_native_result__"
+_ALLOWED_REQUEST_KEYS = frozenset(
+    {
+        "revision",
+        "language",
+        "source",
+        "input",
+        "image_digest",
+        "policy_revision",
+        "timeout_seconds",
+        "dependency_bundle_sha256",
+        "workspace",
+        "platform_client",
+    }
+)
 
 
 class NativeExecutionError(Exception):
@@ -108,6 +123,8 @@ def _validate_workspace(value: Any) -> None:
 def _validate_request(request: Any) -> dict[str, Any] | None:
     if not isinstance(request, dict):
         raise NativeExecutionError("Code request must be a JSON object")
+    if not set(request.keys()).issubset(_ALLOWED_REQUEST_KEYS):
+        raise NativeExecutionError("Code request contains unknown fields")
     revision = request.get("revision")
     if type(revision) is not int or revision not in (1, 2, 4, 5):
         raise NativeExecutionError("Code request revision is invalid for Python")
@@ -207,10 +224,12 @@ def _make_pipe_exchange(reader: Any, writer: Any) -> Any:
         if len(frame) != 8 + head_len + body_len:
             unknown = True
             raise NativeExecutionError("observation_unknown")
-        req_header = json.loads(frame[8 : 8 + head_len].decode("utf-8"))
-        seq = req_header.get("sequence")
         busy = True
         try:
+            req_header = json.loads(frame[8 : 8 + head_len].decode("utf-8"))
+            if not isinstance(req_header, dict):
+                raise NativeExecutionError("observation_unknown")
+            seq = req_header.get("sequence")
             _write_exact(writer, bytes(frame))
             prefix = _read_exact(reader, 8)
             reply_head, reply_body = struct.unpack(">II", prefix)
@@ -218,7 +237,7 @@ def _make_pipe_exchange(reader: Any, writer: Any) -> Any:
                 raise NativeExecutionError("observation_unknown")
             payload = _read_exact(reader, reply_head + reply_body)
             reply_header = json.loads(payload[:reply_head].decode("utf-8"))
-            if reply_header.get("sequence") != seq:
+            if not isinstance(reply_header, dict) or reply_header.get("sequence") != seq:
                 raise NativeExecutionError("observation_unknown")
             return prefix + payload
         except BaseException:
@@ -260,24 +279,26 @@ def _load_platform_client(
     return mod.SandboxClient(exchange, max_calls)
 
 
-def _compile_source(source: str) -> Any:
-    """Compile source with top-level await and capture a trailing expression if present."""
+def _compile_source(source: str) -> tuple[Any, bool]:
+    """Compile source with top-level await and track whether a trailing expression exists."""
     tree = ast.parse(source, filename="<code_node>", mode="exec")
-    if tree.body and isinstance(tree.body[-1], ast.Expr):
+    has_tail = bool(tree.body and isinstance(tree.body[-1], ast.Expr))
+    if has_tail:
         tail = tree.body[-1]
         assign = ast.Assign(
             targets=[ast.Name(id=_RESULT_SENTINEL, ctx=ast.Store())],
-            value=tail.value,
+            value=tail.value,  # type: ignore[attr-defined]
         )
         ast.copy_location(assign, tail)
         tree.body[-1] = assign
         ast.fix_missing_locations(tree)
-    return compile(
+    code_obj = compile(
         tree,
         filename="<code_node>",
         mode="exec",
         flags=ast.PyCF_ALLOW_TOP_LEVEL_AWAIT,
     )
+    return code_obj, has_tail
 
 
 def _serialize_result(result: Any) -> str:
@@ -345,27 +366,36 @@ def execute_python(
     }
 
     old_stdout = sys.stdout
+    old_dunder_stdout = sys.__stdout__
+    old_stdin = sys.stdin
+    old_dunder_stdin = sys.__stdin__
     old_micropip = sys.modules.get("micropip")
     old_platform = sys.modules.get("elitea_platform")
     try:
         sys.stdout = sys.stderr
+        sys.__stdout__ = sys.stderr
+        sys.stdin = io.StringIO("")
+        sys.__stdin__ = None  # type: ignore[assignment]
         _install_micropip_shim()
         if broker is not None:
-            reader = pipe_reader if pipe_reader is not None else old_stdin_buffer()
+            reader = pipe_reader if pipe_reader is not None else old_stdin.buffer
             writer = pipe_writer if pipe_writer is not None else old_stdout.buffer
             exchange = _make_pipe_exchange(reader, writer)
             client = _load_platform_client(platform_client_path, exchange, broker["max_calls"])
             namespace["elitea_client"] = client
             namespace["alita_client"] = client
 
-        code_obj = _compile_source(source)
+        code_obj, has_tail = _compile_source(source)
         outcome = eval(code_obj, namespace, namespace)  # noqa: S307
         if inspect.iscoroutine(outcome):
             asyncio.run(outcome)
-        result = namespace.pop(_RESULT_SENTINEL, None)
+        result = namespace.pop(_RESULT_SENTINEL, None) if has_tail else None
         return _serialize_result(result)
     finally:
         sys.stdout = old_stdout
+        sys.__stdout__ = old_dunder_stdout
+        sys.stdin = old_stdin
+        sys.__stdin__ = old_dunder_stdin
         if old_micropip is None:
             sys.modules.pop("micropip", None)
         else:
@@ -374,10 +404,6 @@ def execute_python(
             sys.modules.pop("elitea_platform", None)
         else:
             sys.modules["elitea_platform"] = old_platform
-
-
-def old_stdin_buffer() -> Any:
-    return sys.stdin.buffer
 
 
 def execute_python_request(
@@ -405,19 +431,32 @@ def main(argv: list[str] | None = None) -> int:
     if len(args) != 1 or args[0] != DEFAULT_REQUEST_PATH:
         sys.stderr.write("Code launcher accepts only the fixed prepared request path\n")
         return 2
-    real_stdout = sys.stdout
+    sys.stdout.flush()
+    sys.stderr.flush()
+    saved_out_fd = os.dup(1)
+    saved_in_fd = os.dup(0)
+    os.set_inheritable(saved_out_fd, False)
+    os.set_inheritable(saved_in_fd, False)
+    private_out = os.fdopen(saved_out_fd, "wb", buffering=0, closefd=False)
+    private_in = os.fdopen(saved_in_fd, "rb", buffering=0, closefd=False)
+    devnull_fd = os.open(os.devnull, os.O_RDONLY | os.O_CLOEXEC)
     try:
+        # Isolate OS fd 1 -> stderr and fd 0 -> /dev/null so user code cannot forge
+        # envelopes or corrupt rev-5 frames via os.write(1, ...) or sys.__stdout__.
+        os.dup2(2, 1)
+        os.dup2(devnull_fd, 0)
+        os.close(devnull_fd)
+        devnull_fd = -1
         request = _read_request_file(Path(args[0]))
         result_json, is_brokered = execute_python_request(
             request,
-            pipe_reader=sys.stdin.buffer,
-            pipe_writer=real_stdout.buffer,
+            pipe_reader=private_in,
+            pipe_writer=private_out,
         )
         if is_brokered:
             _write_result_file(Path(DEFAULT_RESULT_PATH), result_json)
         else:
-            real_stdout.write(f'{{"revision":1,"result":{result_json}}}\n')
-            real_stdout.flush()
+            _write_exact(private_out, f'{{"revision":1,"result":{result_json}}}\n'.encode("utf-8"))
         return 0
     except NativeExecutionError as exc:
         sys.stderr.write(f"{exc}\n")
@@ -425,6 +464,18 @@ def main(argv: list[str] | None = None) -> int:
     except Exception:
         sys.stderr.write("Native Python execution failed\n")
         return 1
+    finally:
+        if devnull_fd >= 0:
+            os.close(devnull_fd)
+        try:
+            os.dup2(saved_out_fd, 1)
+            os.dup2(saved_in_fd, 0)
+        except OSError:
+            pass
+        private_out.close()
+        private_in.close()
+        os.close(saved_out_fd)
+        os.close(saved_in_fd)
 
 
 if __name__ == "__main__":

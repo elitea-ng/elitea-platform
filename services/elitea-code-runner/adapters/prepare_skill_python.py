@@ -9,6 +9,8 @@ from __future__ import annotations
 import argparse
 import ast
 import hashlib
+import http.client
+import http.server
 import importlib.machinery
 import io
 import json
@@ -17,14 +19,17 @@ from pathlib import Path, PurePosixPath
 import platform as sys_platform
 import re
 import shutil
+import ssl
 import stat
 import subprocess
 import sys
 import tarfile
 import tempfile
+import threading
 import time
 import tomllib
 from typing import Any
+import urllib.parse
 import zipfile
 
 MAX_FILE_BYTES = 256 * 1024
@@ -37,6 +42,10 @@ MAX_TAR_BYTES = 128 * 1024 * 1024
 MAX_BUNDLE_JSON_BYTES = 4 * 1024 * 1024
 MAX_JOB_BYTES = 1024 * 1024
 MAX_MARKER_BYTES = 256 * 1024
+MAX_POLICY_SIDECAR_BYTES = 4096
+MAX_WHEEL_METADATA_BYTES = 64 * 1024
+MAX_MIRROR_INDEX_BYTES = 16 * 1024 * 1024
+MAX_MIRROR_REDIRECTS = 3
 MAX_SKILL_FILES = 256
 MAX_ALLOWLIST_ENTRIES = 256
 MAX_AUTHOR_LOCK_ENTRIES = 2048
@@ -44,6 +53,7 @@ MAX_REGISTRY_URL_BYTES = 256
 BUNDLE_JSON_NAME = "bundle.json"
 LOCK_FILE_NAME = "elitea-python-lock.json"
 WHEELS_TAR_NAME = "skill-wheels.tar"
+POLICY_SIDECAR_NAME = ".elitea-python-preparation-policy.json"
 SKILL_WHEELS_RUNTIME = "cpython-3.12-skill-wheels"
 JOB_REQUIRED_FIELDS = (
     "revision",
@@ -119,7 +129,7 @@ class SkillPreparationError(Exception):
 
 def normalize_package_name(name: str) -> str:
     """Normalize package distribution name per PEP 503."""
-    return re.sub(r"[-_.]+", "-", name).lower()
+    return re.sub(r"[-_.]+", "-", name).lower().strip("-")
 
 
 def validate_rel_path(rel_path: str) -> str:
@@ -560,6 +570,11 @@ def extract_ast_imports_and_micropip(content: str, filename: str) -> tuple[list[
         if not is_install:
             continue
         for kw in node.keywords:
+            if kw.arg is None:
+                raise SkillPreparationError(
+                    "invalid_micropip_spec",
+                    "micropip.install **kwargs unpacking is forbidden",
+                )
             if kw.arg == "index_urls":
                 raise SkillPreparationError(
                     "invalid_micropip_spec",
@@ -590,6 +605,31 @@ def extract_ast_imports(content: str, filename: str) -> list[str]:
     return roots
 
 
+def _add_unique_requirement(
+    requirements: list[str],
+    seen_specs: set[str],
+    declared_pkgs: set[str],
+    spec: str,
+    limit_label: str,
+    *,
+    is_ast_fallback: bool = False,
+) -> None:
+    key, ver_spec = _split_requirement_name_spec(spec)
+    if is_ast_fallback and key in declared_pkgs:
+        return
+    canon = f"{key}{re.sub(r'[ \t\r\n]+', '', ver_spec or '')}"
+    if canon in seen_specs:
+        return
+    seen_specs.add(canon)
+    declared_pkgs.add(key)
+    requirements.append(spec)
+    if len(requirements) > MAX_REQUIREMENTS:
+        raise SkillPreparationError(
+            "requirements_limit_exceeded",
+            f"{limit_label} exceeds {MAX_REQUIREMENTS} requirements",
+        )
+
+
 def discover_code_requirements(
     source: str,
     *,
@@ -598,25 +638,15 @@ def discover_code_requirements(
     """Discover requirements for a single-script Python Code node (PEP 723, micropip, AST)."""
     text = _decode_utf8_bounded(source, "<code_node>")
     requirements: list[str] = []
+    seen_specs: set[str] = set()
     declared_pkgs: set[str] = set()
 
-    def add_req(spec: str) -> None:
-        key = _requirement_pkg_key(spec)
-        if key not in declared_pkgs:
-            declared_pkgs.add(key)
-            requirements.append(spec)
-            if len(requirements) > MAX_REQUIREMENTS:
-                raise SkillPreparationError(
-                    "requirements_limit_exceeded",
-                    f"script exceeds {MAX_REQUIREMENTS} requirements",
-                )
-
     for req in parse_pep723_dependencies(text):
-        add_req(req)
+        _add_unique_requirement(requirements, seen_specs, declared_pkgs, req, "script")
 
     roots, micropip_specs = extract_ast_imports_and_micropip(text, "<code_node>")
     for req in micropip_specs:
-        add_req(req)
+        _add_unique_requirement(requirements, seen_specs, declared_pkgs, req, "script")
 
     for root_mod in roots:
         if _is_preinstalled_module(root_mod, excluded_sys_paths):
@@ -625,7 +655,14 @@ def discover_code_requirements(
         req = validate_requirement(mapped)
         if normalize_package_name(root_mod) in declared_pkgs:
             continue
-        add_req(req)
+        _add_unique_requirement(
+            requirements,
+            seen_specs,
+            declared_pkgs,
+            req,
+            "script",
+            is_ast_fallback=True,
+        )
 
     return requirements
 
@@ -679,18 +716,18 @@ def discover_skill_requirements_from_files(
         script_path = validate_rel_path(script_path)
 
     requirements: list[str] = []
+    seen_specs: set[str] = set()
     declared_pkgs: set[str] = set()
 
-    def add_req(spec: str) -> None:
-        key = _requirement_pkg_key(spec)
-        if key not in declared_pkgs:
-            declared_pkgs.add(key)
-            requirements.append(spec)
-            if len(requirements) > MAX_REQUIREMENTS:
-                raise SkillPreparationError(
-                    "requirements_limit_exceeded",
-                    f"skill exceeds {MAX_REQUIREMENTS} requirements",
-                )
+    def add_req(spec: str, *, is_ast_fallback: bool = False) -> None:
+        _add_unique_requirement(
+            requirements,
+            seen_specs,
+            declared_pkgs,
+            spec,
+            "skill",
+            is_ast_fallback=is_ast_fallback,
+        )
 
     # Tier 1: requirements.txt and pyproject.toml
     if "requirements.txt" in normalized_files:
@@ -741,7 +778,7 @@ def discover_skill_requirements_from_files(
             # Also avoid duplicating if unaliased or aliased name is already declared by Tier 1/2
             if normalize_package_name(root_mod) in declared_pkgs:
                 continue
-            add_req(req)
+            add_req(req, is_ast_fallback=True)
 
     return requirements
 
@@ -1004,8 +1041,60 @@ def verify_wheels_dir(wheels_dir: Path, expected_digest: str) -> dict[str, Any]:
     return manifest
 
 
+def _canonical_pep440_version(version: str) -> str:
+    try:
+        from packaging.version import InvalidVersion, Version
+    except ImportError:
+        return version.replace("-", "_").lower()
+    try:
+        return str(Version(version))
+    except InvalidVersion as exc:
+        raise SkillPreparationError("invalid_wheel", f"invalid wheel version {version}") from exc
+
+
+def _validate_wheel_zip_members(zf: zipfile.ZipFile) -> list[str]:
+    """Validate ZIP central directory bounds, symlinks, paths, and duplicates before unpack."""
+    infos = zf.infolist()
+    if len(infos) > MAX_BUNDLE_FILES:
+        raise SkillPreparationError("bundle_file_limit_exceeded", "wheel has too many entries")
+    total_uncompressed = 0
+    seen_members: set[str] = set()
+    meta_names: list[str] = []
+    for info in infos:
+        member = info.filename
+        if (
+            not member
+            or "\x00" in member
+            or "\\" in member
+            or member.startswith("/")
+            or re.match(r"^[A-Za-z]:", member) is not None
+        ):
+            raise SkillPreparationError("invalid_wheel", "unsafe member path in wheel")
+        mode = info.external_attr >> 16
+        if stat.S_ISLNK(mode):
+            raise SkillPreparationError("invalid_wheel", "symlink entry rejected in wheel")
+        is_dir = member.endswith("/")
+        trimmed = member.rstrip("/")
+        if not trimmed:
+            continue
+        parts = trimmed.split("/")
+        if any(part in ("", ".", "..") for part in parts):
+            raise SkillPreparationError("invalid_wheel", "path traversal entry in wheel")
+        canonical = PurePosixPath(*parts).as_posix().lower()
+        if not is_dir:
+            if canonical in seen_members:
+                raise SkillPreparationError("invalid_wheel", "duplicate member path in wheel")
+            seen_members.add(canonical)
+        total_uncompressed += info.file_size
+        if info.file_size < 0 or total_uncompressed > MAX_BUNDLE_UNPACKED_BYTES:
+            raise SkillPreparationError("bundle_size_limit_exceeded", "wheel uncompressed size exceeded")
+        if not is_dir and len(parts) == 2 and parts[0].endswith(".dist-info") and parts[1] == "METADATA":
+            meta_names.append(member)
+    return meta_names
+
+
 def _extract_wheel_identity(wheel_path: Path) -> tuple[str, str, str]:
-    """Extract normalized (name, version, wheel_sha256) from a downloaded wheel file."""
+    """Extract normalized (name, version, wheel_sha256) and strictly validate wheel ZIP/METADATA."""
     match = _WHEEL_FILENAME_RE.fullmatch(wheel_path.name)
     if not match:
         raise SkillPreparationError("invalid_wheel", f"unexpected wheel filename {wheel_path.name}")
@@ -1016,29 +1105,214 @@ def _extract_wheel_identity(wheel_path: Path) -> tuple[str, str, str]:
         raise SkillPreparationError("bundle_size_limit_exceeded", "wheel exceeds 256 MiB")
     try:
         with zipfile.ZipFile(wheel_path, "r") as zf:
-            meta_names = [
-                n for n in zf.namelist()
-                if n.count("/") == 1 and n.endswith(".dist-info/METADATA")
-            ]
-            if meta_names:
-                meta_text = zf.read(meta_names[0])[:65536].decode("utf-8", errors="replace")
-                meta_name = None
-                meta_ver = None
-                for line in meta_text.splitlines():
-                    if not line:
-                        break
-                    if line.startswith("Name:") and meta_name is None:
-                        meta_name = normalize_package_name(line[5:].strip())
-                    elif line.startswith("Version:") and meta_ver is None:
-                        meta_ver = line[8:].strip()
-                if meta_name is not None and meta_name != fname_name:
-                    raise SkillPreparationError("invalid_wheel", "wheel METADATA name mismatch")
-                if meta_ver is not None and meta_ver != fname_ver:
-                    if meta_ver.replace("-", "_") != fname_ver:
-                        raise SkillPreparationError("invalid_wheel", "wheel METADATA version mismatch")
+            meta_names = _validate_wheel_zip_members(zf)
+            if len(meta_names) != 1:
+                raise SkillPreparationError("invalid_wheel", "wheel must contain exactly one dist-info/METADATA")
+            with zf.open(meta_names[0], "r") as handle:
+                raw_meta = handle.read(MAX_WHEEL_METADATA_BYTES + 1)
+            if len(raw_meta) > MAX_WHEEL_METADATA_BYTES:
+                raise SkillPreparationError("invalid_wheel", "wheel METADATA exceeds 64 KiB")
+            try:
+                meta_text = raw_meta.decode("utf-8")
+            except UnicodeDecodeError as exc:
+                raise SkillPreparationError("invalid_wheel", "wheel METADATA is not valid UTF-8") from exc
+            meta_name: str | None = None
+            meta_ver: str | None = None
+            for line in meta_text.splitlines():
+                if not line:
+                    break
+                if line.startswith("Name:") and meta_name is None:
+                    meta_name = normalize_package_name(line[5:].strip())
+                elif line.startswith("Version:") and meta_ver is None:
+                    meta_ver = line[8:].strip()
+            if not meta_name or not meta_ver:
+                raise SkillPreparationError("invalid_wheel", "wheel METADATA missing Name or Version")
+            if meta_name != fname_name:
+                raise SkillPreparationError("invalid_wheel", "wheel METADATA name mismatch")
+            if _canonical_pep440_version(meta_ver) != _canonical_pep440_version(fname_ver):
+                raise SkillPreparationError("invalid_wheel", "wheel METADATA version mismatch")
     except zipfile.BadZipFile as exc:
         raise SkillPreparationError("invalid_wheel", f"corrupt wheel {wheel_path.name}") from exc
     return fname_name, fname_ver, wheel_sha
+
+
+class _MirrorProxy:
+    """Loopback HTTPS-only forwarder that blocks off-host and path-escaping redirects."""
+
+    def __init__(
+        self,
+        index_url: str,
+        *,
+        timeout_seconds: int = 60,
+        connection_factory: Any | None = None,
+    ) -> None:
+        parsed = urllib.parse.urlsplit(index_url)
+        if (
+            parsed.scheme != "https"
+            or not parsed.hostname
+            or parsed.port not in (None, 443)
+            or parsed.username is not None
+            or parsed.password is not None
+            or parsed.query
+            or parsed.fragment
+        ):
+            raise SkillPreparationError("invalid_preparation", "invalid pypi mirror URL")
+        self.allowed_host = parsed.hostname
+        self.allowed_prefix = parsed.path if parsed.path.endswith("/") else parsed.path + "/"
+        self.timeout_seconds = max(1, timeout_seconds)
+        self.connection_factory = connection_factory
+        self.blocked_redirect = False
+        self._server: http.server.ThreadingHTTPServer | None = None
+        self._thread: threading.Thread | None = None
+        self.port = 0
+
+    @property
+    def local_index_url(self) -> str:
+        return f"http://127.0.0.1:{self.port}{self.allowed_prefix}"
+
+    def _open_conn(self, host: str) -> http.client.HTTPSConnection:
+        if self.connection_factory is not None:
+            return self.connection_factory(host, 443, self.timeout_seconds)
+        return http.client.HTTPSConnection(
+            host,
+            443,
+            timeout=self.timeout_seconds,
+            context=ssl.create_default_context(),
+        )
+
+    def _is_allowed_target(self, raw_url: str) -> str | None:
+        parts = urllib.parse.urlsplit(raw_url)
+        if (
+            parts.scheme != "https"
+            or parts.hostname != self.allowed_host
+            or parts.port not in (None, 443)
+            or parts.username is not None
+            or parts.password is not None
+            or not parts.path.startswith(self.allowed_prefix)
+            or any(seg == ".." for seg in parts.path.split("/"))
+        ):
+            return None
+        path = parts.path + (f"?{parts.query}" if parts.query else "")
+        return path
+
+    def __enter__(self) -> _MirrorProxy:
+        proxy = self
+
+        class Handler(http.server.BaseHTTPRequestHandler):
+            protocol_version = "HTTP/1.1"
+
+            def log_message(self, format: str, *args: Any) -> None:  # noqa: A002
+                del format, args
+
+            def _forward(self, method: str) -> None:
+                if not self.path.startswith(proxy.allowed_prefix) or ".." in self.path.split("/"):
+                    proxy.blocked_redirect = True
+                    self.send_response(403)
+                    self.send_header("Content-Length", "0")
+                    self.end_headers()
+                    return
+                current_url = f"https://{proxy.allowed_host}{self.path}"
+                for _ in range(MAX_MIRROR_REDIRECTS + 1):
+                    target_path = proxy._is_allowed_target(current_url)
+                    if target_path is None:
+                        proxy.blocked_redirect = True
+                        self.send_response(403)
+                        self.send_header("Content-Length", "0")
+                        self.end_headers()
+                        return
+                    conn = proxy._open_conn(proxy.allowed_host)
+                    try:
+                        headers = {"Host": proxy.allowed_host, "Connection": "close"}
+                        accept = self.headers.get("Accept")
+                        if accept:
+                            headers["Accept"] = accept
+                        conn.request(method, target_path, headers=headers)
+                        resp = conn.getresponse()
+                        if resp.status in (301, 302, 303, 307, 308):
+                            location = resp.getheader("Location")
+                            resp.read(1024)
+                            if not location:
+                                proxy.blocked_redirect = True
+                                self.send_response(403)
+                                self.send_header("Content-Length", "0")
+                                self.end_headers()
+                                return
+                            next_url = urllib.parse.urljoin(current_url, location)
+                            if proxy._is_allowed_target(next_url) is None:
+                                proxy.blocked_redirect = True
+                                self.send_response(403)
+                                self.send_header("Content-Length", "0")
+                                self.end_headers()
+                                return
+                            current_url = next_url
+                            continue
+                        content_type = resp.getheader("Content-Type", "application/octet-stream")
+                        is_index = content_type.startswith("text/html") or "pypi.simple" in content_type
+                        if is_index and method == "GET":
+                            body = resp.read(MAX_MIRROR_INDEX_BYTES + 1)
+                            if len(body) > MAX_MIRROR_INDEX_BYTES:
+                                self.send_response(502)
+                                self.send_header("Content-Length", "0")
+                                self.end_headers()
+                                return
+                            origin_a = f"https://{proxy.allowed_host}{proxy.allowed_prefix}".encode("ascii")
+                            origin_b = f"https://{proxy.allowed_host}:443{proxy.allowed_prefix}".encode("ascii")
+                            local_pfx = proxy.local_index_url.encode("ascii")
+                            body = body.replace(origin_a, local_pfx).replace(origin_b, local_pfx)
+                            self.send_response(resp.status)
+                            self.send_header("Content-Type", content_type)
+                            self.send_header("Content-Length", str(len(body)))
+                            self.send_header("Connection", "close")
+                            self.end_headers()
+                            self.wfile.write(body)
+                            return
+                        self.send_response(resp.status)
+                        self.send_header("Content-Type", content_type)
+                        cl = resp.getheader("Content-Length")
+                        if cl is not None and cl.isdigit():
+                            self.send_header("Content-Length", cl)
+                        self.send_header("Connection", "close")
+                        self.end_headers()
+                        if method == "HEAD":
+                            return
+                        total = 0
+                        while True:
+                            chunk = resp.read(65536)
+                            if not chunk:
+                                break
+                            total += len(chunk)
+                            if total > MAX_BUNDLE_UNPACKED_BYTES:
+                                return
+                            self.wfile.write(chunk)
+                        return
+                    finally:
+                        conn.close()
+                proxy.blocked_redirect = True
+                self.send_response(403)
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+
+            def do_GET(self) -> None:  # noqa: N802
+                self._forward("GET")
+
+            def do_HEAD(self) -> None:  # noqa: N802
+                self._forward("HEAD")
+
+        self._server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        self.port = self._server.server_address[1]
+        self._thread = threading.Thread(target=self._server.serve_forever, daemon=True)
+        self._thread.start()
+        return self
+
+    def __exit__(self, *args: Any) -> None:
+        del args
+        if self._server is not None:
+            self._server.shutdown()
+            self._server.server_close()
+            self._server = None
+        if self._thread is not None:
+            self._thread.join(timeout=2.0)
+            self._thread = None
 
 
 def _run_pip(cmd: list[str], scratch_dir: str, timeout_seconds: int, error_code: str) -> None:
@@ -1049,14 +1323,17 @@ def _run_pip(cmd: list[str], scratch_dir: str, timeout_seconds: int, error_code:
         "PIP_DISABLE_PIP_VERSION_CHECK": "1",
         "PYTHONDONTWRITEBYTECODE": "1",
     }
-    proc = subprocess.run(
-        cmd,
-        env=env,
-        capture_output=True,
-        text=True,
-        timeout=timeout_seconds,
-        check=False,
-    )
+    try:
+        proc = subprocess.run(
+            cmd,
+            env=env,
+            capture_output=True,
+            text=True,
+            timeout=timeout_seconds,
+            check=False,
+        )
+    except subprocess.TimeoutExpired as exc:
+        raise SkillPreparationError("deadline_exceeded", "pip timed out") from exc
     if proc.returncode != 0:
         raise SkillPreparationError(error_code, f"pip exited with status {proc.returncode}")
 
@@ -1073,7 +1350,7 @@ def install_wheels(
     author_lock: dict[str, str] | None = None,
     target_platform: dict[str, str] | None = None,
 ) -> dict[str, Any]:
-    """Two-step verified install: download -> allowlist & author_lock -> offline install."""
+    """Two-step verified install: download -> allowlist, zip bounds & author_lock -> offline install."""
     clean_reqs = [validate_requirement(req) for req in requirements]
     if len(clean_reqs) > MAX_REQUIREMENTS:
         raise SkillPreparationError("requirements_limit_exceeded", "too many requirements")
@@ -1089,11 +1366,12 @@ def install_wheels(
         with tempfile.TemporaryDirectory(prefix="elitea-pip-") as scratch_dir:
             dl_dir = Path(scratch_dir) / "downloads"
             dl_dir.mkdir(mode=0o700)
-            dl_cmd = [
+            base_dl_cmd = [
                 python_bin,
                 "-m",
                 "pip",
                 "download",
+                "--isolated",
                 "--only-binary=:all:",
                 "--no-cache-dir",
                 "--disable-pip-version-check",
@@ -1101,13 +1379,32 @@ def install_wheels(
                 "--dest",
                 str(dl_dir),
             ]
-            if pypi_url is not None:
-                dl_cmd.extend(["--index-url", pypi_url])
-            dl_cmd.extend(clean_reqs)
             if pip_runner is not None:
+                dl_cmd = [*base_dl_cmd]
+                if pypi_url is not None:
+                    dl_cmd.extend(["--index-url", pypi_url])
+                dl_cmd.extend(clean_reqs)
                 pip_runner(dl_cmd, dl_dir)
+            elif pypi_url is not None:
+                with _MirrorProxy(pypi_url, timeout_seconds=timeout_seconds) as proxy:
+                    dl_cmd = [
+                        *base_dl_cmd,
+                        "--index-url",
+                        proxy.local_index_url,
+                        "--trusted-host",
+                        "127.0.0.1",
+                        *clean_reqs,
+                    ]
+                    try:
+                        _run_pip(dl_cmd, scratch_dir, timeout_seconds, "pip_download_failed")
+                    finally:
+                        if proxy.blocked_redirect:
+                            raise SkillPreparationError(
+                                "mirror_redirect_blocked",
+                                "mirror redirected outside allowed host or path",
+                            )
             else:
-                _run_pip(dl_cmd, scratch_dir, timeout_seconds, "pip_download_failed")
+                _run_pip([*base_dl_cmd, *clean_reqs], scratch_dir, timeout_seconds, "pip_download_failed")
 
             wheel_paths: list[Path] = []
             for entry in sorted(dl_dir.iterdir(), key=lambda p: p.name):
@@ -1133,6 +1430,7 @@ def install_wheels(
                 "-m",
                 "pip",
                 "install",
+                "--isolated",
                 "--no-index",
                 "--find-links",
                 str(dl_dir),
@@ -1270,8 +1568,12 @@ def _discover_job_requirements(source: str) -> list[str]:
         candidate = json.loads(source, object_pairs_hook=_no_dup_object_pairs_hook)
         if (
             isinstance(candidate, dict)
-            and set(candidate.keys()).issubset({"files", "script_path"})
+            and set(candidate.keys()) == {"files", "script_path"}
             and isinstance(candidate.get("files"), dict)
+            and isinstance(candidate.get("script_path"), str)
+            and candidate["script_path"].startswith("scripts/")
+            and candidate["script_path"].endswith(".py")
+            and candidate["script_path"] in candidate["files"]
         ):
             source_payload = candidate
     except (json.JSONDecodeError, SkillPreparationError):
@@ -1340,11 +1642,24 @@ def _validate_transport_bundle(bundle: Any) -> dict[str, Any]:
     return bundle
 
 
+def _compute_policy_binding(job: dict[str, Any]) -> str:
+    """Compute canonical SHA-256 over optional policy inputs for private local reuse binding."""
+    payload = {
+        "author_lock": job.get("author_lock"),
+        "packages": job.get("packages"),
+        "platform": job.get("platform"),
+        "registries": job.get("registries"),
+    }
+    encoded = json.dumps(payload, separators=(",", ":"), sort_keys=True, ensure_ascii=True).encode("utf-8")
+    return hashlib.sha256(encoded).hexdigest()
+
+
 def _validate_reuse_marker(
     workspace: Path,
     deps_dir: Path,
     marker_path: Path,
     tmp_marker: Path,
+    sidecar_path: Path,
     job: dict[str, Any],
     source_sha: str,
     started_ms: int,
@@ -1353,6 +1668,20 @@ def _validate_reuse_marker(
         raise SkillPreparationError("invalid_reuse", "invalid reuse directory state")
     if (deps_dir.lstat().st_mode & 0o077) != 0:
         raise SkillPreparationError("invalid_reuse", "dependencies directory must be mode 0700")
+    if sidecar_path.is_symlink() or not sidecar_path.is_file():
+        raise SkillPreparationError("invalid_reuse", "missing preparation policy sidecar")
+    if sidecar_path.lstat().st_size > MAX_POLICY_SIDECAR_BYTES:
+        raise SkillPreparationError("invalid_reuse", "policy sidecar exceeds bound")
+    sidecar = json.loads(sidecar_path.read_bytes().decode("utf-8"), object_pairs_hook=_no_dup_object_pairs_hook)
+    expected_policy_sha = _compute_policy_binding(job)
+    if (
+        not isinstance(sidecar, dict)
+        or set(sidecar.keys()) != {"revision", "policy_sha256"}
+        or type(sidecar["revision"]) is not int
+        or sidecar["revision"] != 1
+        or sidecar["policy_sha256"] != expected_policy_sha
+    ):
+        raise SkillPreparationError("invalid_reuse", "preparation policy binding mismatch")
     if marker_path.is_symlink() or not marker_path.is_file():
         raise SkillPreparationError("invalid_reuse", "invalid marker file")
     mstat = marker_path.lstat()
@@ -1431,18 +1760,27 @@ def run_preparation_job(
     deps_dir = workspace / "python-dependencies"
     marker_path = workspace / ".elitea-python-preparation.json"
     tmp_marker = workspace / ".elitea-python-preparation.json.tmp"
+    sidecar_path = workspace / POLICY_SIDECAR_NAME
+    tmp_sidecar = workspace / f"{POLICY_SIDECAR_NAME}.tmp"
     release_path = workspace / ".elitea-python-preparation-release"
     staging_dir = workspace / "wheels-staging"
     source_sha = hashlib.sha256(job["source"].encode("utf-8")).hexdigest()
 
     if marker_path.exists() or marker_path.is_symlink():
         marker = _validate_reuse_marker(
-            workspace, deps_dir, marker_path, tmp_marker, job, source_sha, started_ms
+            workspace, deps_dir, marker_path, tmp_marker, sidecar_path, job, source_sha, started_ms
         )
         deadline_mono = min(deadline_mono, mono_start + (marker["deadline_unix_ms"] - started_ms) / 1000.0)
         check_deadline()
     else:
-        if deps_dir.exists() or staging_dir.exists() or tmp_marker.exists() or release_path.exists():
+        if (
+            deps_dir.exists()
+            or staging_dir.exists()
+            or tmp_marker.exists()
+            or sidecar_path.exists()
+            or tmp_sidecar.exists()
+            or release_path.exists()
+        ):
             raise SkillPreparationError("invalid_reuse", "unexpected leftover preparation state")
         requirements = _discover_job_requirements(job["source"])
         check_deadline()
@@ -1511,6 +1849,18 @@ def run_preparation_job(
         marker_bytes = json.dumps(marker, separators=(",", ":"), ensure_ascii=True).encode("utf-8")
         if len(marker_bytes) > MAX_MARKER_BYTES:
             raise SkillPreparationError("invalid_bundle", "marker exceeds 256 KiB")
+
+        sidecar_bytes = json.dumps(
+            {"revision": 1, "policy_sha256": _compute_policy_binding(job)},
+            separators=(",", ":"),
+            sort_keys=True,
+            ensure_ascii=True,
+        ).encode("utf-8")
+        with os.fdopen(os.open(tmp_sidecar, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "wb") as handle:
+            handle.write(sidecar_bytes)
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(tmp_sidecar, sidecar_path)
 
         with os.fdopen(os.open(tmp_marker, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "wb") as handle:
             handle.write(marker_bytes)
