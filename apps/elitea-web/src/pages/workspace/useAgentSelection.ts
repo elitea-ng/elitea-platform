@@ -47,17 +47,18 @@ interface LastUsed {
 
 const lastUsedKey = (workspaceId: string): string => `desktop.workspace.${workspaceId}.agent`;
 
-function isLastUsed(raw: unknown): LastUsed | undefined {
+export function isLastUsed(raw: unknown): LastUsed | undefined {
   if (typeof raw !== 'object' || raw === null) return undefined;
   const { projectId, agentId, versionId } = raw as Record<string, unknown>;
-  return typeof projectId === 'number' && typeof agentId === 'string' && typeof versionId === 'string' ? { projectId, agentId, versionId } : undefined;
+  const project = parseObjectId(projectId);
+  return project !== null && typeof agentId === 'string' && typeof versionId === 'string' ? { projectId: project, agentId, versionId } : undefined;
 }
 
 function readLastUsed(workspaceId: string, projectId: ProjectId | null): LastUsed | null {
   try {
     // `getJSON` treats a validator's `undefined` as absent (`null`).
     const stored = createStorage('local').getJSON<LastUsed>(lastUsedKey(workspaceId), isLastUsed as (raw: unknown) => LastUsed);
-    return stored !== null && stored.projectId === projectId ? stored : null;
+    return stored !== null && sameId(stored.projectId, projectId) ? stored : null;
   } catch {
     return null;
   }

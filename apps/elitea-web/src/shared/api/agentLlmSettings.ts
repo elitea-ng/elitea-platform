@@ -1,5 +1,5 @@
 import type { LlmSettings } from '@/shared/api/generated/model';
-import type { ProjectId } from '@elitea/client-core/ids';
+import { parseObjectId, type ProjectId } from '@elitea/client-core/ids';
 
 /**
  * `version_details.llm_settings` — the model an agent or pipeline version
@@ -162,7 +162,7 @@ export function toAgentLlmSettings(raw: unknown): AgentLlmSettings | undefined {
   if (raw === null || typeof raw !== 'object') return undefined;
   const record = raw as Record<string, unknown>;
   const modelName = record['model_name'];
-  const projectId = readNumber(record['model_project_id']);
+  const projectId = parseObjectId(record['model_project_id']) ?? undefined;
   if (typeof modelName !== 'string' || modelName === '' || projectId === undefined) return undefined;
   const maxTokens = readNumber(record['max_tokens']);
   return {

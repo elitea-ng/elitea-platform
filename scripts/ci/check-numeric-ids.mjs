@@ -169,6 +169,10 @@ const PROTO_TYPED =
 const ID_WORD = new RegExp(`(?:^|_|[a-z0-9])${OBJECT}_?ids?$`, 'i');
 const CONVERSION = /(?<![\w.$])(?:Number\.(?:parseInt|parseFloat|isInteger|isSafeInteger|isFinite|isNaN)|Number|parseInt|parseFloat|isNaN|isFinite)\s*\(/g;
 const MAP_CONVERSION = /\b([A-Za-z_]\w*)\s*\.\s*(?:map|flatMap)\(\s*(?:Number|parseInt|parseFloat)\s*\)/g;
+// typeof id === 'number' keeps only the old form of an id; a GUID fails it.
+const TYPEOF_NUMBER = /\btypeof\s+([\w.?$\[\]'"]+)\s*[!=]==?\s*['"]number['"]/g;
+// A local helper that asks "is this a positive number" of an id: asPositiveNumber(x.application_id), readNumber(r['project_id']).
+const GUARD_CALL = /(?<![\w.$])(\w*(?:positive|integer|readnumber|asnumber|tonumber)\w*)\s*\(/gi;
 const ID = String.raw`\b([A-Za-z_]\w*)`;
 const ARITHMETIC = [
   new RegExp(`${ID}\\s*(?:\\+\\+|--)`, 'g'),
@@ -200,6 +204,18 @@ export function scanTsParse(text) {
     const argument = argumentOf(text, match.index + match[0].length - 1);
     // Number(a === b) and Number(set.has(id)) turn a yes or no into 1 or 0: no id is parsed.
     if (/===|!==|==|!=|&&|\|\||\.(?:has|includes|some|every)\(/.test(argument)) continue;
+    const name = (argument.match(/[A-Za-z_]\w*/g) ?? []).find((word) => isObjectID(word));
+    if (name) add(match.index, name);
+  }
+  for (const match of text.matchAll(TYPEOF_NUMBER)) {
+    // typeof x === 'string' || typeof x === 'number' takes both forms of an id: that is the goal.
+    const around = text.slice(Math.max(0, match.index - 160), match.index + match[0].length + 160);
+    if (new RegExp(`typeof\\s+${match[1].replace(/[.?$\[\]]/g, '\\$&')}\\s*[!=]==?\\s*['"]string['"]`).test(around)) continue;
+    const name = (match[1].match(/[A-Za-z_]\w*/g) ?? []).find((word) => isObjectID(word));
+    if (name) add(match.index, name);
+  }
+  for (const match of text.matchAll(GUARD_CALL)) {
+    const argument = argumentOf(text, match.index + match[0].length - 1);
     const name = (argument.match(/[A-Za-z_]\w*/g) ?? []).find((word) => isObjectID(word));
     if (name) add(match.index, name);
   }

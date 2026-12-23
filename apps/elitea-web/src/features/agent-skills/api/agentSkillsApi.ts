@@ -1,5 +1,5 @@
 import { eliteaFetch } from '@/shared/api/generated/mutator';
-import { wireId, type SkillId, type VersionId, parseObjectId, type ObjectId } from '@elitea/client-core/ids';
+import { idOrNone, wireId, type SkillId, type VersionId, parseObjectId, type ObjectId } from '@elitea/client-core/ids';
 
 /**
  * The agent↔skill link, as the Go service already serves it.
@@ -88,10 +88,11 @@ export function selectAttachedSkills(envelope: unknown): readonly AgentSkill[] {
     if (id === null) return item;
     const row = attachedAt.get(id);
     if (row === undefined) return { ...item, id };
+    const versionId = idOrNone(row.version_id);
     return {
       ...item,
       id,
-      ...(typeof row.version_id === 'number' ? { version_id: row.version_id } : {}),
+      ...(versionId !== undefined ? { version_id: versionId } : {}),
       ...(typeof row.version_name === 'string' ? { version_name: row.version_name } : {}),
     };
   });

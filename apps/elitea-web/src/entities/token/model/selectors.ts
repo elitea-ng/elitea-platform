@@ -1,5 +1,5 @@
 import type { PersonalAccessToken } from './types';
-import { wireIdOrNone, type ProjectId } from '@elitea/client-core/ids';
+import { idOrNone, wireIdOrNone, type ProjectId } from '@elitea/client-core/ids';
 
 const DAY_IN_MILLISECONDS = 24 * 3600 * 1000;
 
@@ -161,7 +161,7 @@ export function tokenMintRefusal(error: unknown): TokenMintRefusal | null {
   const code = TOKEN_MINT_REFUSAL_CODES.find((known) => known === readObject(nested, 'code'));
   if (code === undefined) return null;
   const projectId = readObject(nested, 'project_id');
-  return { code, projectId: typeof projectId === 'number' ? projectId : null };
+  return { code, projectId: idOrNone(projectId) ?? null };
 }
 
 /**
