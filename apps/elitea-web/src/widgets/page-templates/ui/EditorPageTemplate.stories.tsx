@@ -20,6 +20,7 @@ import { BaseTabs } from '@/shared/ui/BaseTabs';
 import { EmptyState } from '@/shared/ui/empty-state';
 import { FormFields, FormSection } from '@/shared/ui/form-section';
 import { usePageCrumbs } from '@/shared/ui/page-chrome';
+import { SingleSelect } from '@/shared/ui/SingleSelect';
 import { StoryChatInput } from '@/test/StoryChatInput';
 import { STORY_VARIANTS, expectVariant } from '@/test/storyVariants';
 import { StoryShell, type StoryShellProps } from '@/test/StoryShell';
@@ -150,7 +151,7 @@ function message(id: string, role: 'user' | 'assistant', content: string): ChatM
 }
 
 const QUESTION = message('1', 'user', 'Write the notes for release 7.6.');
-const ANSWER = message('2', 'assistant', '**Chat**\n\n- You can fork a chat from any message.\n- The model picker shows the default model first.');
+const ANSWER = message('2', 'assistant', '**What you can do now**\n\n- Fork a chat from any message.\n- See the default model first in the model picker.');
 
 /** The frame of the agent's test chat (`pages/agents/ui/AgentTestChat.tsx`). */
 const testChat = (
@@ -201,7 +202,7 @@ const agentPage = {
 const toolRun = (
   <Box component="section" aria-label="Tool run" sx={paneSx}>
     <Box sx={{ ...fieldsSx, padding: 2 }}>
-      <TextField size="small" label="Tool" defaultValue="list_branches" />
+      <SingleSelect label="Tool" value="list_branches" options={[{ value: 'list_branches', label: 'list_branches' }]} onChange={noop} />
       <Box>
         <BaseBtn variant="special">Run tool</BaseBtn>
       </Box>
@@ -290,7 +291,7 @@ const STATES = {
       children: (
         <Named name="Agent">
           <Box sx={centreSx}>
-            <EmptyState size="page" title="Agent not found" description="This agent no longer exists." />
+            <EmptyState title="Agent not found" description="This agent no longer exists." />
           </Box>
         </Named>
       ),
@@ -366,10 +367,10 @@ const SHOWN: Record<StateName, (canvasElement: HTMLElement) => Promise<void>> = 
     const canvas = within(canvasElement);
     await expect(canvas.queryByTestId('page-toolbar')).toBeNull();
     await expect(canvas.getByText('This agent no longer exists.')).toBeInTheDocument();
-    const block = rectOf(canvas.getByText('Agent not found'));
-    // In the middle part of the page, not under the title row.
-    await expect(block.top).toBeGreaterThan(window.innerHeight * 0.25);
-    await expect(block.bottom).toBeLessThan(window.innerHeight * 0.75);
+    const top = rectOf(canvas.getByText('Agent not found')).top - (canvas.getByRole('main').firstElementChild?.getBoundingClientRect().bottom ?? 0);
+    const bottom = window.innerHeight - rectOf(canvas.getByText('This agent no longer exists.')).bottom;
+    // In the middle of the page, up to the space inside the block.
+    await expect(Math.abs(top - bottom)).toBeLessThan(24);
   },
   readOnly: async (canvasElement) => {
     const canvas = within(canvasElement);

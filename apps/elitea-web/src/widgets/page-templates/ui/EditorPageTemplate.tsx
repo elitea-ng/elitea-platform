@@ -63,7 +63,8 @@ export function EditorPageTemplate({
   );
 }
 
-const noticesSx: SxProps<Theme> = { flexShrink: 0, paddingX: 3, paddingY: 1 };
+// The form under it brings its own space on top.
+const noticesSx: SxProps<Theme> = { flexShrink: 0, paddingX: 3, paddingTop: 2 };
 
 const bodySx = { flex: 1, minHeight: 0, display: 'grid' } as const satisfies SxProps<Theme>;
 
