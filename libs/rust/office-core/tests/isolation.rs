@@ -117,7 +117,7 @@ fn error_and_limit_enums_carry_no_vendor_error() {
 ///
 /// The header of a dependency table is collected with the lines inside it,
 /// because a subtable carries the crate name in the header and nowhere else:
-/// `[dependencies.zavora-xlsx]` holds only `version = "=0.1.2"` in its body.
+/// `[dependencies.zavora-xlsx]` holds only `version = "=0.2.0"` in its body.
 /// A plain header, like `[dependencies]` or `[target.'cfg(unix)'.dependencies]`,
 /// names no crate, so it can match no crate name.
 ///
@@ -375,9 +375,9 @@ fn the_three_libraries_are_pinned_exactly_with_no_features() {
         .collect::<Vec<_>>()
         .join("\n");
     for (name, version) in [
-        ("zavora-slide", "0.1.1"),
-        ("zavora-docx", "0.1.4"),
-        ("zavora-xlsx", "0.1.2"),
+        ("zavora-slide", "0.2.0"),
+        ("zavora-docx", "0.2.0"),
+        ("zavora-xlsx", "0.2.0"),
     ] {
         let line = toml
             .lines()
@@ -444,20 +444,20 @@ fn every_locked_zavora_package_is_at_the_pinned_version() {
     }
     found.sort();
     let expected: Vec<(String, String)> = [
-        ("zavora-docx", "0.1.4"),
-        ("zavora-docx-html", "0.1.4"),
-        ("zavora-docx-layout", "0.1.4"),
-        ("zavora-docx-opc", "0.1.4"),
-        ("zavora-docx-oxml", "0.1.4"),
-        ("zavora-docx-pdf", "0.1.4"),
-        ("zavora-slide", "0.1.1"),
-        ("zavora-slide-layout", "0.1.1"),
-        ("zavora-slide-opc", "0.1.1"),
-        ("zavora-slide-oxml", "0.1.1"),
-        ("zavora-slide-pdf", "0.1.1"),
-        ("zavora-slide-render", "0.1.1"),
-        ("zavora-slide-xlsx", "0.1.1"),
-        ("zavora-xlsx", "0.1.2"),
+        ("zavora-docx", "0.2.0"),
+        ("zavora-docx-html", "0.2.0"),
+        ("zavora-docx-layout", "0.2.0"),
+        ("zavora-docx-opc", "0.2.0"),
+        ("zavora-docx-oxml", "0.2.0"),
+        ("zavora-docx-pdf", "0.2.0"),
+        ("zavora-slide", "0.2.0"),
+        ("zavora-slide-layout", "0.2.0"),
+        ("zavora-slide-opc", "0.2.0"),
+        ("zavora-slide-oxml", "0.2.0"),
+        ("zavora-slide-pdf", "0.2.0"),
+        ("zavora-slide-render", "0.2.0"),
+        ("zavora-slide-xlsx", "0.2.0"),
+        ("zavora-xlsx", "0.2.0"),
     ]
     .iter()
     .map(|(n, v)| ((*n).to_owned(), (*v).to_owned()))

@@ -23,21 +23,30 @@ pub struct SlideOutline {
     pub number: usize,
     /// Slide title text (from the title placeholder), if any.
     pub title: Option<String>,
+    /// The shape index of the title placeholder, if any.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title_shape_idx: Option<usize>,
     /// Content elements in reading order.
     pub elements: Vec<OutlineElement>,
     /// Speaker notes text, if any.
     pub notes: Option<String>,
 }
 
-/// An individual content element extracted from a slide.
+/// An individual content element extracted from a slide. `shape_idx` is the index the editing
+/// calls take for the shape the element came from.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "type")]
 pub enum OutlineElement {
-    /// A body paragraph with its indent level.
+    /// A paragraph of a body, subtitle or other content placeholder, with its indent level.
     Paragraph {
         text: String,
         /// Indent level (0 = top-level).
         level: u8,
+        #[serde(default)]
+        shape_idx: usize,
+        /// The paragraph's index within its shape.
+        #[serde(default)]
+        para_idx: usize,
     },
     /// A table represented as a grid of cell strings (row-major).
     Table {
@@ -45,108 +54,159 @@ pub enum OutlineElement {
         cols: usize,
         /// Cell contents in row-major order (`rows * cols` entries).
         cells: Vec<String>,
+        #[serde(default)]
+        shape_idx: usize,
     },
-    /// Text from a non-placeholder shape (text box or auto-shape).
+    /// Text from a non-placeholder shape (text box or auto-shape), or from a footer.
     ShapeText {
-        /// Shape name or kind descriptor.
+        /// "textbox", "shape" or "footer".
         kind: String,
         text: String,
+        #[serde(default)]
+        shape_idx: usize,
     },
-    /// Alt-text (description) associated with a shape or image.
-    AltText { text: String },
+    /// Alt-text (description) of a picture or other shape.
+    AltText {
+        text: String,
+        #[serde(default)]
+        shape_idx: usize,
+    },
+    /// A chart, with the values it caches.
+    Chart {
+        /// The chart type element: "barChart", "lineChart", "pieChart", ...
+        kind: String,
+        title: Option<String>,
+        categories: Vec<String>,
+        series: Vec<OutlineSeries>,
+        #[serde(default)]
+        shape_idx: usize,
+    },
+}
+
+/// One series of a chart.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct OutlineSeries {
+    pub name: String,
+    pub values: Vec<f64>,
 }
 
 /// Extract a structured [`DeckOutline`] from a presentation.
 ///
-/// Walks each slide in order, collecting:
-/// - Title (from the title placeholder)
-/// - Body paragraphs with indent level
-/// - Tables as grids
-/// - Shape text from non-placeholder shapes
-/// - Alt-text (currently from shape names that suggest descriptions)
-/// - Speaker notes
+/// Walks each slide's shapes in z-order (reading order), collecting the title, the paragraphs
+/// of content placeholders with their levels, text boxes and shapes, footers, tables as grids,
+/// charts with their values, alt text, and speaker notes. Every element carries the shape index
+/// the editing calls take.
 pub fn to_outline(presentation: &Presentation) -> DeckOutline {
     let slides_data = presentation.slides_for_test();
     let mut slides = Vec::with_capacity(slides_data.len());
 
     for (i, slide_data) in slides_data.iter().enumerate() {
         let mut title: Option<String> = None;
+        let mut title_shape_idx = None;
         let mut elements: Vec<OutlineElement> = Vec::new();
+        let frames = slide_data.dom.all_shapes();
 
-        // Walk shapes in document order (reading order).
-        for shape in &slide_data.shapes {
-            let is_title = shape
-                .placeholder
-                .as_ref()
-                .map(|ph| ph.ph_type == "title" || ph.ph_type == "ctrTitle")
-                .unwrap_or(false);
-
-            let is_body = shape
-                .placeholder
-                .as_ref()
-                .map(|ph| ph.ph_type == "body" || ph.ph_type == "subTitle")
-                .unwrap_or(false);
-
-            if is_title {
-                // Extract title text (all paragraphs joined).
-                let text: String = shape
-                    .body
-                    .paragraphs
-                    .iter()
-                    .map(|p| p.text())
-                    .collect::<Vec<_>>()
-                    .join("\n");
-                if !text.is_empty() {
-                    title = Some(text);
-                }
-            } else if is_body {
-                // Extract body paragraphs with level.
-                for para in &shape.body.paragraphs {
-                    let text = para.text();
-                    if !text.is_empty() {
-                        elements.push(OutlineElement::Paragraph {
-                            text,
-                            level: para.level.unwrap_or(0),
+        for shape in slide_data.shapes() {
+            let shape_idx = shape.index;
+            match shape.kind.as_str() {
+                "title" | "ctrTitle" => {
+                    if title.is_none() && !shape.text.is_empty() {
+                        title = Some(shape.text.clone());
+                        title_shape_idx = Some(shape_idx);
+                    } else if !shape.text.is_empty() {
+                        elements.push(OutlineElement::ShapeText {
+                            kind: shape.kind.clone(),
+                            text: shape.text.clone(),
+                            shape_idx,
                         });
                     }
                 }
-            } else {
-                // Non-placeholder shape: extract as ShapeText if it has content.
-                let text: String = shape
-                    .body
-                    .paragraphs
-                    .iter()
-                    .map(|p| p.text())
-                    .collect::<Vec<_>>()
-                    .join("\n");
-                if !text.is_empty() {
-                    let kind = if shape.text_box {
-                        "textbox".to_string()
-                    } else {
-                        "shape".to_string()
-                    };
-                    elements.push(OutlineElement::ShapeText { kind, text });
+                // Slide-number and date placeholders hold generated text, not content.
+                "sldNum" | "dt" => {}
+                "ftr" => {
+                    if !shape.text.is_empty() {
+                        elements.push(OutlineElement::ShapeText {
+                            kind: "footer".into(),
+                            text: shape.text.clone(),
+                            shape_idx,
+                        });
+                    }
+                }
+                "textbox" | "shape" => {
+                    if !shape.text.is_empty() {
+                        elements.push(OutlineElement::ShapeText {
+                            kind: shape.kind.clone(),
+                            text: shape.text.clone(),
+                            shape_idx,
+                        });
+                    }
+                }
+                "table" => {
+                    let (rows, cols) = shape.table.unwrap_or((0, 0));
+                    let mut cells: Vec<String> = Vec::with_capacity(rows * cols);
+                    for line in shape.text.split('\n').take(rows) {
+                        let mut row: Vec<String> = line.split('\t').map(String::from).collect();
+                        row.resize(cols, String::new());
+                        cells.extend(row);
+                    }
+                    cells.resize(rows * cols, String::new());
+                    elements.push(OutlineElement::Table {
+                        rows,
+                        cols,
+                        cells,
+                        shape_idx,
+                    });
+                }
+                "chart" => {
+                    let summary = frames
+                        .get(shape_idx)
+                        .and_then(|frame| frame.find_descendant(b"chart"))
+                        .and_then(|chart| chart.attr(b"r:id"))
+                        .and_then(|id| slide_data.media.get(&*String::from_utf8_lossy(id)))
+                        .and_then(|xml| crate::from_dom::chart_summary(xml));
+                    if let Some(summary) = summary {
+                        elements.push(OutlineElement::Chart {
+                            kind: summary.kind,
+                            title: summary.title,
+                            categories: summary.categories,
+                            series: summary
+                                .series
+                                .into_iter()
+                                .map(|(name, values)| OutlineSeries { name, values })
+                                .collect(),
+                            shape_idx,
+                        });
+                    }
+                }
+                "picture" | "connector" | "group" | "graphic" => {}
+                // A body, subtitle, object or other content placeholder.
+                _ => {
+                    for (para_idx, para) in shape.paragraphs.iter().enumerate() {
+                        if !para.text.is_empty() {
+                            elements.push(OutlineElement::Paragraph {
+                                text: para.text.clone(),
+                                level: para.level,
+                                shape_idx,
+                                para_idx,
+                            });
+                        }
+                    }
                 }
             }
+            if let Some(alt) = &shape.alt_text {
+                elements.push(OutlineElement::AltText {
+                    text: alt.clone(),
+                    shape_idx,
+                });
+            }
         }
-
-        // Extract tables as grids.
-        for table in &slide_data.tables {
-            elements.push(OutlineElement::Table {
-                rows: table.rows,
-                cols: table.cols,
-                cells: table.cells.clone(),
-            });
-        }
-
-        // Notes.
-        let notes = slide_data.notes.clone();
 
         slides.push(SlideOutline {
             number: i + 1,
             title,
+            title_shape_idx,
             elements,
-            notes,
+            notes: slide_data.notes.clone(),
         });
     }
 
@@ -182,11 +242,15 @@ pub fn to_markdown(presentation: &Presentation) -> String {
         // Content elements
         for element in &slide.elements {
             match element {
-                OutlineElement::Paragraph { text, level } => {
+                OutlineElement::Paragraph { text, level, .. } => {
                     let indent = "  ".repeat(*level as usize);
+                    // A line break inside a paragraph continues the same bullet.
+                    let text = text.replace('\n', &format!("\n{indent}  "));
                     out.push_str(&format!("{indent}- {text}\n"));
                 }
-                OutlineElement::Table { rows, cols, cells } => {
+                OutlineElement::Table {
+                    rows, cols, cells, ..
+                } => {
                     if *rows == 0 || *cols == 0 {
                         continue;
                     }
@@ -194,7 +258,7 @@ pub fn to_markdown(presentation: &Presentation) -> String {
                     out.push('|');
                     for c in 0..*cols {
                         let cell = cells.get(c).map(String::as_str).unwrap_or("");
-                        out.push_str(&format!(" {} |", cell));
+                        out.push_str(&format!(" {} |", table_cell(cell)));
                     }
                     out.push('\n');
                     // Separator row
@@ -208,28 +272,74 @@ pub fn to_markdown(presentation: &Presentation) -> String {
                         out.push('|');
                         for c in 0..*cols {
                             let cell = cells.get(r * cols + c).map(String::as_str).unwrap_or("");
-                            out.push_str(&format!(" {} |", cell));
+                            out.push_str(&format!(" {} |", table_cell(cell)));
                         }
                         out.push('\n');
                     }
                     out.push('\n');
                 }
-                OutlineElement::ShapeText { kind, text } => {
+                OutlineElement::ShapeText { kind, text, .. } => {
                     out.push_str(&format!("**{kind}:** {text}\n\n"));
                 }
-                OutlineElement::AltText { text } => {
+                OutlineElement::AltText { text, .. } => {
                     out.push_str(&format!("[Alt: {text}]\n\n"));
+                }
+                OutlineElement::Chart {
+                    kind,
+                    title,
+                    categories,
+                    series,
+                    ..
+                } => {
+                    let name = title.as_deref().unwrap_or("untitled");
+                    out.push_str(&format!("**chart ({kind}):** {name}\n\n"));
+                    // A scatter chart has no categories; its columns are point numbers.
+                    let columns = series
+                        .iter()
+                        .map(|one| one.values.len())
+                        .chain([categories.len()])
+                        .max()
+                        .unwrap_or(0);
+                    out.push_str("| Series |");
+                    for c in 0..columns {
+                        match categories.get(c) {
+                            Some(category) => out.push_str(&format!(" {} |", table_cell(category))),
+                            None => out.push_str(&format!(" {} |", c + 1)),
+                        }
+                    }
+                    out.push_str("\n| --- |");
+                    for _ in 0..columns {
+                        out.push_str(" --- |");
+                    }
+                    out.push('\n');
+                    for one in series {
+                        out.push_str(&format!("| {} |", table_cell(&one.name)));
+                        for c in 0..columns {
+                            match one.values.get(c) {
+                                Some(value) => out.push_str(&format!(" {value} |")),
+                                None => out.push_str("  |"),
+                            }
+                        }
+                        out.push('\n');
+                    }
+                    out.push('\n');
                 }
             }
         }
 
         // Speaker notes as blockquote
         if let Some(notes) = &slide.notes {
+            let notes = notes.replace('\n', "\n> ");
             out.push_str(&format!("> **Note:** {notes}\n\n"));
         }
     }
 
     out
+}
+
+/// Escape a value for a Markdown table cell: pipes and line breaks would end the cell or row.
+fn table_cell(text: &str) -> String {
+    text.replace('|', "\\|").replace('\n', "<br>")
 }
 
 #[cfg(test)]
@@ -275,21 +385,27 @@ mod tests {
             slide.elements[0],
             OutlineElement::Paragraph {
                 text: "First point".into(),
-                level: 0
+                level: 0,
+                shape_idx: 1,
+                para_idx: 0,
             }
         );
         assert_eq!(
             slide.elements[1],
             OutlineElement::Paragraph {
                 text: "Sub point".into(),
-                level: 1
+                level: 1,
+                shape_idx: 1,
+                para_idx: 1,
             }
         );
         assert_eq!(
             slide.elements[2],
             OutlineElement::Paragraph {
                 text: "Second point".into(),
-                level: 0
+                level: 0,
+                shape_idx: 1,
+                para_idx: 2,
             }
         );
     }
@@ -334,7 +450,9 @@ mod tests {
             .find(|e| matches!(e, OutlineElement::Table { .. }));
         assert!(table_el.is_some());
         match table_el.unwrap() {
-            OutlineElement::Table { rows, cols, cells } => {
+            OutlineElement::Table {
+                rows, cols, cells, ..
+            } => {
                 assert_eq!(*rows, 2);
                 assert_eq!(*cols, 3);
                 assert_eq!(cells, &["A1", "B1", "C1", "A2", "B2", "C2"]);
@@ -366,7 +484,7 @@ mod tests {
             .find(|e| matches!(e, OutlineElement::ShapeText { .. }));
         assert!(shape_text.is_some());
         match shape_text.unwrap() {
-            OutlineElement::ShapeText { kind, text } => {
+            OutlineElement::ShapeText { kind, text, .. } => {
                 assert_eq!(kind, "textbox");
                 assert_eq!(text, "Extra info");
             }
@@ -565,6 +683,40 @@ mod tests {
             md.contains("**textbox:** Extra info"),
             "shape text with label"
         );
+    }
+
+    #[test]
+    fn markdown_keeps_breaks_notes_and_scatter_charts_well_formed() {
+        use crate::chart::{ChartKind, ChartSpec};
+
+        let mut p = Presentation::new();
+        p.add_slide(Layout::TitleContent);
+        let index = p.next_chart_index();
+        {
+            let mut s = p.slide_mut(0).unwrap();
+            s.add_bullets(&[Bullet::new("First line")]).unwrap();
+            s.add_line_break(0, 0, None).unwrap();
+            s.add_run(0, 0, "second line").unwrap();
+            s.set_notes("Line one\nLine two");
+            let spec = ChartSpec {
+                kind: ChartKind::Scatter,
+                categories: vec!["1".into(), "2".into(), "3".into()],
+                series: vec![("Price | volume".into(), vec![3.0, 5.0, 4.0])],
+                title: Some("Spread".into()),
+                legend_position: None,
+                data_labels: false,
+            };
+            s.add_chart(&spec, Emu(0), Emu(0), Emu(4_000_000), Emu(3_000_000), index)
+                .unwrap();
+        }
+        let md = to_markdown(&p);
+        assert!(md.contains("- First line\n  second line\n"), "{md}");
+        assert!(md.contains("> **Note:** Line one\n> Line two\n"), "{md}");
+        assert!(md.contains("| Price \\| volume | 3 | 5 | 4 |"), "{md}");
+        // Every row of the chart table has as many cells as its header.
+        let rows: Vec<&str> = md.lines().filter(|l| l.starts_with("| ")).collect();
+        let cells = |row: &str| row.replace("\\|", "").matches('|').count();
+        assert!(rows.iter().all(|row| cells(row) == cells(rows[0])), "{md}");
     }
 
     #[test]
