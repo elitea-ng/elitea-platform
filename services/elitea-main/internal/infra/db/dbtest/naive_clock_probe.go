@@ -31,7 +31,9 @@ func InstallNaiveClockProbe(ctx context.Context, pool *pgxpool.Pool) error {
 // value sits within a few minutes of the session-local clock and the UTC
 // offset away from the UTC clock. That is the one signature the trigger
 // refuses; a value deliberately dated in the past or the future is neither
-// close to "now" in the session zone nor refused. On UPDATE only a column
+// close to "now" in the session zone nor refused. A whole hour is not
+// refused either: it is a computed UTC time (the hour a job is due), which the
+// session-local clock passes once a day. On UPDATE only a column
 // that changed is checked, so carrying an old value forward passes.
 //
 // The probe is a behavioural guard over every writer the suite drives, not a
@@ -70,6 +72,8 @@ BEGIN
     FOREACH column_name IN ARRAY TG_ARGV LOOP
         EXECUTE format('SELECT ($1).%I::timestamp', column_name) INTO new_value USING NEW;
         CONTINUE WHEN new_value IS NULL;
+        -- A whole hour is a computed time (the hour a job is due), not a clock reading.
+        CONTINUE WHEN new_value = date_trunc('hour', new_value);
         IF TG_OP = 'UPDATE' THEN
             EXECUTE format('SELECT ($1).%I::timestamp', column_name) INTO old_value USING OLD;
             CONTINUE WHEN old_value IS NOT DISTINCT FROM new_value;

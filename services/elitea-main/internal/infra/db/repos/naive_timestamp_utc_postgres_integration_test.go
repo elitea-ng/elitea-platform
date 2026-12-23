@@ -417,6 +417,37 @@ func TestPostgresNaiveClockProbeWatchesTablesCreatedAfterTheInstall(t *testing.T
 	}
 }
 
+// A job stores the whole UTC hour it is due at. Once a day the session-local
+// clock passes that same hour, and the probe took the value for a local stamp.
+// The session zone of this test is chosen so that this is the case now.
+func TestPostgresNaiveClockProbeAcceptsAWholeHour(t *testing.T) {
+	pool := newMigratedPostgresIntegrationPool(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	tx, err := pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	now := time.Now().UTC()
+	hour := now.Truncate(time.Hour).Add(5 * time.Hour)
+	offset := hour.Sub(now).Truncate(time.Minute)
+	// A POSIX zone: the sign is of the way to UTC, so minus is ahead of it.
+	zone := fmt.Sprintf("<probe>-%d:%02d", int(offset.Hours()), int(offset.Minutes())%60)
+	if _, err := tx.Exec(ctx, `SELECT set_config('TimeZone', $1, true)`, zone); err != nil {
+		t.Fatalf("session zone %s: %v", zone, err)
+	}
+	if _, err := tx.Exec(ctx, `CREATE TABLE public.due_probe (due_at timestamp)`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tx.Exec(ctx, `INSERT INTO public.due_probe VALUES ($1::text::timestamp)`, hour.Format(time.DateTime)); err != nil {
+		t.Errorf("the whole hour %s was refused: %v", hour.Format(time.DateTime), err)
+	}
+	if _, err := tx.Exec(ctx, `INSERT INTO public.due_probe VALUES (clock_timestamp())`); err == nil {
+		t.Error("the session-local clock was accepted in the same zone")
+	}
+}
+
 // skipWhenSessionHasNoOffset skips a probe test on a session zone with no UTC
 // offset (ELITEA_TEST_SESSION_TIMEZONE=UTC): the probe cannot tell the two
 // clocks apart there and accepts by design. The default zone always has one,
