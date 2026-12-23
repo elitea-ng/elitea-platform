@@ -19,7 +19,7 @@ export function isObjectId(value: unknown): value is ObjectId {
 }
 
 /** Schema for an id read from the wire or from saved state: the old number or a GUID string. */
-export const objectIdSchema = z.union([z.number().int().nonnegative(), z.string().regex(GUID)]);
+export const objectIdSchema = z.union([z.number().int().positive(), z.string().regex(GUID).transform((text) => text.toLowerCase())]);
 
 /**
  * Reads an id from a value that came as a number, as text (a link, a stored string) or as a GUID.

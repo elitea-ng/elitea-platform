@@ -152,6 +152,6 @@ export async function syncScope<Row>(
 }
 
 /** Tombstone ids, for `apply` implementations. */
-export function tombstoneIds(tombstones: readonly Tombstone[]): number[] {
+export function tombstoneIds(tombstones: readonly Tombstone[]): ObjectId[] {
   return tombstones.map((t) => t.id);
 }

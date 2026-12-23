@@ -59,7 +59,7 @@ export async function hasSynced(db: Db, scope: string): Promise<boolean> {
 
 /** Deletes conversations matching `where`, with their transcripts and transcript cursors. */
 export async function deleteConversations(tx: SqlExecutor, where: string, params: readonly SqlValue[]): Promise<number> {
-  const doomed = await tx.all<{ project_id: ObjectId; id: number }>(
+  const doomed = await tx.all<{ project_id: ObjectId; id: ObjectId }>(
     `SELECT project_id, id FROM conversations WHERE ${where}`,
     params,
   );
@@ -207,7 +207,7 @@ export async function readConversationRows(
 ): Promise<{ rows: ConversationSummary[]; total: number }> {
   const rows = await db.all<{ row_json: string }>(
     `SELECT row_json FROM conversations WHERE project_id = ? AND row_json IS NOT NULL AND list_kind = ? AND ${notArchivedSql()}
-     ORDER BY COALESCE(updated_ms, 0) DESC, id DESC LIMIT ? OFFSET ?`,
+     ORDER BY COALESCE(updated_ms, 0) DESC, rowid DESC LIMIT ? OFFSET ?`,
     [projectId, kind, limit, offset],
   );
   const total = await db.get<{ n: number }>(
@@ -218,7 +218,7 @@ export async function readConversationRows(
 }
 
 export interface ConversationRecord {
-  id: number;
+  id: ObjectId;
   row: ConversationSummary | null;
   /** The last full read, without its message groups. */
   detail: ConversationDetail | null;
@@ -227,11 +227,12 @@ export interface ConversationRecord {
 /** A conversation by numeric id or uuid. */
 export async function readConversation(db: Db, projectId: ObjectId, ref: string): Promise<ConversationRecord | null> {
   const byId = /^[1-9]\d{0,15}$/.test(ref);
-  const found = await db.get<{ id: number; row_json: string | null; detail_json: string | null }>(
+  // A GUID id is written like a uuid, so a non-number ref may be either column.
+  const found = await db.get<{ id: ObjectId; row_json: string | null; detail_json: string | null }>(
     byId
       ? 'SELECT id, row_json, detail_json FROM conversations WHERE project_id = ? AND id = ?'
-      : 'SELECT id, row_json, detail_json FROM conversations WHERE project_id = ? AND uuid = ?',
-    [projectId, byId ? Number(ref) : ref.toLowerCase()],
+      : 'SELECT id, row_json, detail_json FROM conversations WHERE project_id = ? AND (uuid = ? OR id = ?)',
+    byId ? [projectId, Number(ref)] : [projectId, ref.toLowerCase(), ref.toLowerCase()],
   );
   if (found === null) return null;
   return {
@@ -242,8 +243,8 @@ export async function readConversation(db: Db, projectId: ObjectId, ref: string)
 }
 
 /** Conversations whose transcript should be synced next, most recently updated first. */
-export async function dirtyConversations(db: Db, projectId: ObjectId, limit: number): Promise<number[]> {
-  const rows = await db.all<{ id: number }>(
+export async function dirtyConversations(db: Db, projectId: ObjectId, limit: number): Promise<ObjectId[]> {
+  const rows = await db.all<{ id: ObjectId }>(
     `SELECT id FROM conversations WHERE project_id = ? AND messages_dirty = 1 AND row_json IS NOT NULL
      ORDER BY COALESCE(updated_ms, 0) DESC LIMIT ?`,
     [projectId, limit],

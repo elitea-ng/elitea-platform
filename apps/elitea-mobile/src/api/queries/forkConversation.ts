@@ -8,7 +8,7 @@ import { isOfflineError } from '@/features/chats/offlineEmpty';
 import { network } from '@/lib/network';
 import { getSession } from '@/state/session';
 import { syncManager } from '@/sync/appSync';
-import type { ObjectId } from '@/api/ids';
+import { isObjectId, type ObjectId } from '@/api/ids';
 
 /**
  * Fork a conversation into a new one (client contract 1.11, `forkConversation`), as the web app
@@ -106,7 +106,7 @@ export async function runFork(
   } catch (error) {
     return { ok: false, message: forkErrorText(error) };
   }
-  if (!Number.isSafeInteger(row?.id) || row.id <= 0) return { ok: false, message: FORK_COPY.failed };
+  if (!isObjectId(row?.id)) return { ok: false, message: FORK_COPY.failed };
   client.setQueryData<InfiniteData<ConversationPage, number>>(queryKeys.conversations(projectId), (data) => {
     if (!data || data.pages.length === 0 || data.pages.some((page) => page.rows.some((r) => r.id === row.id))) return data;
     const [first, ...rest] = data.pages;

@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { sessionApiClient, type ApiClient } from '@/api/client';
 import { unwrap } from '@/api/errors';
 import { queryKeys } from '@/api/queries/keys';
-import { type ObjectId, wireId } from '@/api/ids';
+import { isObjectId, type ObjectId, wireId } from '@/api/ids';
 
 /**
  * The caller's projects (`listProjects`). The contract mounts the list at
@@ -30,7 +30,7 @@ export async function fetchProjects(
   );
   if (!Array.isArray(rows)) return [];
   return rows
-    .filter((p) => Number.isSafeInteger(p.id) && p.id > 0)
+    .filter((p) => isObjectId(p.id))
     .map((p) => ({ id: p.id, name: typeof p.name === 'string' ? p.name : `Project ${p.id}`, suspended: p.suspended === true }));
 }
 

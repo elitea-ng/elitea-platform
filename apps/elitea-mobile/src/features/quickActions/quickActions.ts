@@ -4,7 +4,7 @@ import { Platform } from 'react-native';
 import { log } from '@/lib/log';
 import { registerWipeHook } from '@/security/endSession';
 import { maySurfaceWorkspace } from '@/features/surfaces/surfaceGate';
-import type { ObjectId } from '@/api/ids';
+import { isObjectId, type ObjectId } from '@/api/ids';
 
 /**
  * Home-screen quick actions (long-press the app icon), for the ACTIVE
@@ -69,7 +69,7 @@ export function buildQuickActions(input: QuickActionInput): EliteaAction[] {
       params: { href: '/notifications', workspace },
     },
   ];
-  const project = typeof input.projectId === 'number' ? String(input.projectId) : null;
+  const project = isObjectId(input.projectId) ? String(input.projectId) : null;
   if (!input.allowTitles || !titlesCanBeCleared() || project === null) return actions;
   for (const chat of input.recent) {
     if (actions.length >= 2 + MAX_RECENT_CHATS) break;

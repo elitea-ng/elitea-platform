@@ -146,7 +146,7 @@ async function listChats(client: ApiClient, projectId: ObjectId, signal?: AbortS
     params: { mine: true, limit: LIST_LIMIT }, signal,
   });
   return (Array.isArray(listing?.rows) ? listing.rows : []).map(asRecord)
-    .filter((row): row is Record<string, unknown> => row !== null && Number.isSafeInteger(row.id))
+    .filter((row): row is Record<string, unknown> => row !== null && parseObjectId(row.id) !== null)
     .map((row) => {
       const id = String(row.id);
       const name = safeLine(row.name, 80) || "(no name)";
@@ -214,7 +214,7 @@ export function registerChats(pi: ExtensionAPI, session: EliteaSession): void {
       params: { format }, signal: ctx.signal, timeoutMs: 60_000, text: true,
     });
     // The name comes from the server's ids only, never from the conversation's title.
-    const file = join(ctx.cwd, `elitea-chat-${project.id}-${/^\d+$/.test(chat.id) ? chat.id : "export"}-${new Date().toISOString().replace(/[:.]/g, "-")}.${format}`);
+    const file = join(ctx.cwd, `elitea-chat-${project.id}-${parseObjectId(chat.id) !== null ? chat.id : "export"}-${new Date().toISOString().replace(/[:.]/g, "-")}.${format}`);
     // "wx": an existing file is never overwritten. The transcript is private to the person.
     await writeFile(file, document, { encoding: "utf8", flag: "wx", mode: 0o600 });
     ctx.ui.notify(`Exported "${chat.name}" to ${file}`, "info");
@@ -258,7 +258,7 @@ export function registerChats(pi: ExtensionAPI, session: EliteaSession): void {
           remember(pi, { origin: deps.origin, projectId: project.id, agentId: parseObjectId(id) as ObjectId, conversation: null });
           return ctx.ui.notify(`The next question to agent #${id} starts a new conversation.`, "info");
         }
-        if (verb === "resume" && id && (extra === "" || /^[1-9]\d*$/.test(extra))) return await resume(ctx, id, extra === "" ? undefined : Number(extra));
+        if (verb === "resume" && id && (extra === "" || parseObjectId(extra) !== null)) return await resume(ctx, id, extra === "" ? undefined : (parseObjectId(extra) as ObjectId));
         if (verb === "show" && id) return await show(ctx, id);
         if (verb === "export" && id && ["", "md", "json"].includes(extra)) return await exportChat(ctx, id, extra || "md");
         ctx.ui.notify(USAGE, "warning");

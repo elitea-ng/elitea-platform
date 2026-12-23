@@ -38,7 +38,7 @@ export function buildChatRows({
   const merged = [...loaded, ...savedPinned.filter((row) => !byId.has(row.id))];
   const visible = applyOverlay(merged, overlay).filter((row) => !hidden?.has(row.id) && row.is_archived !== true);
   const pinned = visible.filter((row) => row.is_pinned === true);
-  pinned.sort((a, b) => (parseServerTime(b.updated_at) ?? 0) - (parseServerTime(a.updated_at) ?? 0) || b.id - a.id);
+  pinned.sort((a, b) => (parseServerTime(b.updated_at) ?? 0) - (parseServerTime(a.updated_at) ?? 0));
   const rest = visible.filter((row) => row.is_pinned !== true);
   return [...pinned, ...rest].map((row) => toItem(row, now, null, localWork));
 }

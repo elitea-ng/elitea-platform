@@ -101,7 +101,7 @@ export async function searchConversations(db: Db, projectId: ObjectId, input: st
     `SELECT c.id, c.name, c.updated_ms, c.row_json
        FROM conversation_search s JOIN conversations c ON c.rowid = s.rowid
       WHERE conversation_search MATCH ? AND c.project_id = ? AND c.list_kind = ? AND ${notArchivedSql('c')}
-      ORDER BY COALESCE(c.updated_ms, 0) DESC, c.id DESC
+      ORDER BY COALESCE(c.updated_ms, 0) DESC, c.rowid DESC
       LIMIT ?`,
     [query, projectId, kind, limit],
   );
@@ -144,7 +144,7 @@ export async function searchConversations(db: Db, projectId: ObjectId, input: st
     seen.add(row.id);
     byMessage.push({ hit: toHit(row, row.snip ? snippetParts(row.snip) : null), updated: row.updated_ms ?? 0 });
   }
-  byMessage.sort((a, b) => b.updated - a.updated || b.hit.id - a.hit.id);
+  byMessage.sort((a, b) => b.updated - a.updated);
   return [...hits, ...byMessage.map((entry) => entry.hit)].slice(0, limit);
 }
 
@@ -154,7 +154,7 @@ export async function readPinnedConversationRows(db: Db, projectId: ObjectId): P
     `SELECT row_json FROM conversations
       WHERE project_id = ? AND row_json IS NOT NULL AND json_valid(row_json)
         AND list_kind = 'chat' AND json_extract(row_json, '$.is_pinned') = 1 AND ${notArchivedSql()}
-      ORDER BY COALESCE(updated_ms, 0) DESC, id DESC`,
+      ORDER BY COALESCE(updated_ms, 0) DESC, rowid DESC`,
     [projectId],
   );
   return rows.map((r) => JSON.parse(r.row_json) as ConversationSummary);

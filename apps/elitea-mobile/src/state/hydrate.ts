@@ -162,7 +162,7 @@ export async function restoreWorkspace(
   setSession({
     serverOrigin: parsed.origin,
     workspaceId,
-    projectId: Number.isSafeInteger(projectId) ? projectId : null,
+    projectId,
   });
 
   if (kind === 'oauth') {

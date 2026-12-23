@@ -16,7 +16,7 @@ import { dirname, join } from "node:path";
 import { ApiError } from "./api.ts";
 import { prepareDestination, writeStreamTo } from "./safe-fs.ts";
 import { Readable } from "node:stream";
-import { isObjectId, type ObjectId } from "./ids.ts";
+import { isObjectId, parseObjectId, type ObjectId } from "./ids.ts";
 
 /** The code of an error that is about the flag or the binding file, so the footer can tell it from a failing server. */
 export const OVERRIDE_CODE = "project_override";
@@ -57,8 +57,9 @@ export function parseBinding(text: string): ObjectId {
   const record = value as Record<string, unknown>;
   if (record.version !== 1) throw unusable('must have "version": 1');
   const id = record.project_id;
-  if (!isObjectId(id)) throw unusable('"project_id" must be a project id: a positive whole number or a GUID');
-  return id;
+  const parsed = isObjectId(id) ? parseObjectId(id) : null;
+  if (parsed === null) throw unusable('"project_id" must be a project id: a positive whole number or a GUID');
+  return parsed;
 }
 
 /**

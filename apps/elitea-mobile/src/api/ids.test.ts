@@ -20,6 +20,8 @@ describe('object ids', () => {
     expect(objectIdSchema.safeParse(42).success).toBe(true);
     expect(objectIdSchema.safeParse(GUID).success).toBe(true);
     expect(objectIdSchema.safeParse('42').success).toBe(false);
+    expect(objectIdSchema.safeParse(0).success).toBe(false);
+    expect(objectIdSchema.parse(GUID.toUpperCase())).toBe(GUID);
   });
 
   it('passes an id to the generated client unchanged', () => {
