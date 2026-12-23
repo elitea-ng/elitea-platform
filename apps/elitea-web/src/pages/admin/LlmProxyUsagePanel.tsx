@@ -173,7 +173,7 @@ export function LlmProxyUsagePanel(): ReactNode {
       <Typography variant="bodySmall" color="text.secondary">
         {t(
           'pages.admin.llmProxy.usage.intro',
-          'Every billed LLM request across the platform. This is a report over the usage ledger, not the counters that enforce budgets — budgets are authored under LLM Governance.',
+          'Every billed LLM request across the platform. This is a report over the usage ledger, not the counters that enforce budgets — budgets are authored under Model limits and rules.',
         )}
       </Typography>
 

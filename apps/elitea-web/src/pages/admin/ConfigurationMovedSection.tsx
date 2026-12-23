@@ -14,7 +14,7 @@
  *
  * The LLM gateway editor (`llm_proxy`) moved the same way (R3.5a, issue
  * 2535): its tabs are the pages of Models and spend, and its row opens the
- * first of them. LLM Governance and Service Descriptors point at their pages
+ * first of them. Model limits and rules and Service Descriptors point at their pages
  * the same way, by a `managed_surface` word the server declares.
  */
 import { Link } from '@tanstack/react-router';
@@ -73,6 +73,22 @@ export function movedSectionPath(section: Section): MovedPath | undefined {
   return surface === undefined ? undefined : MOVED_SURFACES[surface];
 }
 
+/** The console item that opens each page a section moved to. */
+const MOVED_PAGE_ITEM: Readonly<Record<MovedPath, string>> = {
+  '/identity-providers': ADMIN_ITEM.identityProviders,
+  '/client-applications': ADMIN_ITEM.clientApplications,
+  '/models/providers': ADMIN_ITEM.providersModels,
+  '/governance': ADMIN_ITEM.llmGovernance,
+  '/service-descriptors': ADMIN_ITEM.serviceDescriptors,
+  '/email': ADMIN_ITEM.email,
+  '/branding': ADMIN_ITEM.branding,
+  '/security/break-glass': ADMIN_ITEM.breakGlass,
+};
+
+export function movedPageItem(path: MovedPath): string {
+  return MOVED_PAGE_ITEM[path];
+}
+
 /**
  * Whether the caller's document opens the page a section moved to. Unknown
  * (still loading, or the document failed) reads as open: the page itself
@@ -92,11 +108,11 @@ export function useMovedSectionReach(): (path: MovedPath | undefined) => boolean
   return (path) => path === undefined || levels[path] !== 'none';
 }
 
-function pageNames(): Readonly<Record<MovedPath, string>> {
+export function movedPageNames(): Readonly<Record<MovedPath, string>> {
   return {
     '/identity-providers': t('pages.admin.nav.identityProviders', 'Identity providers'),
     '/models/providers': t('pages.admin.console.item.providers-models', 'Providers and models'),
-    '/governance': t('pages.admin.nav.governance', 'LLM Governance'),
+    '/governance': t('pages.admin.nav.governance', 'Model limits and rules'),
     '/service-descriptors': t('pages.admin.nav.serviceDescriptors', 'Service Descriptors'),
     '/client-applications': t('pages.admin.nav.clientApplications', 'Client applications'),
     '/email': t('pages.admin.nav.email', 'E-mail'),
@@ -108,7 +124,7 @@ function pageNames(): Readonly<Record<MovedPath, string>> {
 /** The card a moved section shows in place of its editor. */
 export function ConfigurationMovedSection({ path }: { readonly path: MovedPath }) {
   const reaches = useMovedSectionReach();
-  return <AdminLinkOutCard page={pageNames()[path]} to={path} reachable={reaches(path)} />;
+  return <AdminLinkOutCard page={movedPageNames()[path]} to={path} reachable={reaches(path)} />;
 }
 
 /**

@@ -9,7 +9,7 @@
  * routing rules. One row is one definition, with a `scope` saying which requests
  * it applies to.
  *
- * The admin Configuration page does NOT author these, and its LLM Governance
+ * The admin Configuration page does NOT author these, and its Model limits and rules
  * section says so. That page is a flat form over one value document; a
  * governance corpus is a list of scoped rows, and the row editor is the only
  * shape that can express it.

@@ -1,7 +1,8 @@
 /**
  * The rows the palette draws (issue 4202), from what its sources hold and what
- * was typed: the recent results while nothing is typed, else the pages, tabs
- * and settings that match, then one group per entity list that answered, each
+ * was typed. Nothing typed: the recent results, then every page the caller can
+ * open (never capped, issue 4615). Something typed: the pages, tabs and
+ * settings that match, then one group per entity list that answered, each
  * capped, with its "all results" row.
  */
 import { t } from '@/shared/i18n';
@@ -37,11 +38,13 @@ function entryRows(entries: readonly PaletteEntry[]): PaletteRow[] {
   return entries.map((entry) => ({ kind: 'entry', entry }));
 }
 
+/** The entries that match, best first, uncapped. */
+export function matchedEntries(query: string, entries: readonly PaletteEntry[]): PaletteEntry[] {
+  return rankMatches(query, entries, (entry) => ({ title: entry.label, extras: [entry.detail ?? '', ...(entry.extras ?? [])] }));
+}
+
 function matched(query: string, entries: readonly PaletteEntry[]): PaletteEntry[] {
-  return rankMatches(query, entries, (entry) => ({ title: entry.label, extras: [entry.detail ?? '', ...(entry.extras ?? [])] })).slice(
-    0,
-    STATIC_ROWS,
-  );
+  return matchedEntries(query, entries).slice(0, STATIC_ROWS);
 }
 
 function staticSection(group: 'pages' | 'tabs' | 'settings', query: string, entries: readonly PaletteEntry[]): PaletteSection[] {
@@ -64,12 +67,24 @@ function entitySection(result: EntityGroupResult, query: string): PaletteSection
   return [{ id: result.group, label: paletteGroupLabel(result.group), rows: [...entryRows(result.entries), all] }];
 }
 
+/** Nothing typed: the recent rows, then every page not already among them. */
+function untypedSections(sources: PaletteSources): PaletteSection[] {
+  const recent: PaletteSection[] =
+    sources.recent.length === 0
+      ? []
+      : [{ id: 'recent', label: t('pages.admin.palette.group.recent', 'Recent'), rows: entryRows(sources.recent) }];
+  // A page in the recent group is listed there once: one row per page, so the
+  // highlighted row is never ambiguous.
+  const recentKeys = new Set(sources.recent.map((entry) => entry.key));
+  const pages = sources.pages.filter((entry) => !recentKeys.has(entry.key));
+  const all: PaletteSection[] =
+    pages.length === 0 ? [] : [{ id: 'pages', label: paletteGroupLabel('pages'), rows: entryRows(pages) }];
+  return [...recent, ...all];
+}
+
 export function buildSections(sources: PaletteSources): PaletteSection[] {
   const { query } = sources;
-  if (query === '') {
-    if (sources.recent.length === 0) return [];
-    return [{ id: 'recent', label: t('pages.admin.palette.group.recent', 'Recent'), rows: entryRows(sources.recent) }];
-  }
+  if (query === '') return untypedSections(sources);
   return [
     ...staticSection('pages', query, sources.pages),
     ...staticSection('tabs', query, sources.tabs),
