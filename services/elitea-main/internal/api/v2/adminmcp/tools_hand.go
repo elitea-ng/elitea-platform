@@ -334,7 +334,10 @@ func toolFailure(err error) (map[string]any, bool) {
 	var invalid *ArgumentError
 	var missing *RefusalNotFound
 	var absent *ReadNotFound
+	var planFailed *PlanFailure
 	switch {
+	case errors.As(err, &planFailed):
+		return planFailureResult(planFailed), true
 	case errors.As(err, &refused):
 		data := map[string]any{"code": refused.Code, "message": refused.Message, "reason": refused.Reason}
 		if refused.RequestID != "" {

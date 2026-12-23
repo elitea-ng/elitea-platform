@@ -1,0 +1,571 @@
+{
+  "granted_scopes": [
+    "admin:models_spend:read",
+    "admin:personal_data",
+    "admin:projects:read"
+  ],
+  "role": "llm_manager",
+  "tools/list": {
+    "cacheScope": "private",
+    "resultType": "complete",
+    "tools": [
+      {
+        "annotations": {
+          "destructiveHint": true,
+          "idempotentHint": true,
+          "openWorldHint": false,
+          "readOnlyHint": false
+        },
+        "description": "Applies a plan you made, once, step by step, as you. A plan that needs your confirmation (it grants access, adds an outside endpoint, or is dangerous or critical) answers with the link where you confirm it; call this tool again after you did. A plan that already ran answers what it did and changes nothing. A step that fails stops the plan: the steps before it stay done, there is no undo, and you make a new plan from the current state.",
+        "inputSchema": {
+          "additionalProperties": false,
+          "properties": {
+            "plan_id": {
+              "description": "The id a plan tool answered.",
+              "pattern": "^pl_[0-9a-f]{32}$",
+              "type": "string"
+            }
+          },
+          "required": [
+            "plan_id"
+          ],
+          "type": "object"
+        },
+        "name": "apply_plan",
+        "outputSchema": {
+          "properties": {
+            "console_only": {
+              "type": "boolean"
+            },
+            "console_url": {
+              "type": "string"
+            },
+            "diff": {
+              "type": "array"
+            },
+            "expires_at": {
+              "type": "string"
+            },
+            "level": {
+              "type": "string"
+            },
+            "message": {
+              "type": "string"
+            },
+            "outcome": {
+              "type": "string"
+            },
+            "outcome_code": {
+              "type": "string"
+            },
+            "plan_id": {
+              "type": "string"
+            },
+            "receipts": {
+              "type": "array"
+            },
+            "result": {
+              "type": "object"
+            },
+            "state": {
+              "type": "string"
+            },
+            "status": {
+              "type": "string"
+            },
+            "steps": {
+              "type": "array"
+            },
+            "summary": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "plan_id",
+            "state",
+            "console_url"
+          ],
+          "type": "object"
+        },
+        "title": "Apply a plan"
+      },
+      {
+        "annotations": {
+          "destructiveHint": false,
+          "idempotentHint": true,
+          "openWorldHint": false,
+          "readOnlyHint": true
+        },
+        "description": "The console capability document of this person: the areas and items they can open, at read or write, their administration roles and their actions. It is the document of GET /api/v2/admin/console, unchanged.",
+        "inputSchema": {
+          "additionalProperties": false,
+          "type": "object"
+        },
+        "name": "capabilities",
+        "outputSchema": {
+          "properties": {
+            "actions": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "areas": {
+              "type": "array"
+            },
+            "elevation": {},
+            "roles": {
+              "type": "array"
+            }
+          },
+          "required": [
+            "areas"
+          ],
+          "type": "object"
+        },
+        "title": "Console capabilities"
+      },
+      {
+        "annotations": {
+          "destructiveHint": false,
+          "idempotentHint": true,
+          "openWorldHint": false,
+          "readOnlyHint": false
+        },
+        "description": "Throws away a plan you made that has not started to apply. Nothing on the platform changes. Its inputs are deleted; a record of the plan stays in the audit trail.",
+        "inputSchema": {
+          "additionalProperties": false,
+          "properties": {
+            "plan_id": {
+              "description": "The id a plan tool answered.",
+              "pattern": "^pl_[0-9a-f]{32}$",
+              "type": "string"
+            }
+          },
+          "required": [
+            "plan_id"
+          ],
+          "type": "object"
+        },
+        "name": "discard_plan",
+        "outputSchema": {
+          "properties": {
+            "console_only": {
+              "type": "boolean"
+            },
+            "console_url": {
+              "type": "string"
+            },
+            "diff": {
+              "type": "array"
+            },
+            "expires_at": {
+              "type": "string"
+            },
+            "level": {
+              "type": "string"
+            },
+            "message": {
+              "type": "string"
+            },
+            "outcome": {
+              "type": "string"
+            },
+            "outcome_code": {
+              "type": "string"
+            },
+            "plan_id": {
+              "type": "string"
+            },
+            "receipts": {
+              "type": "array"
+            },
+            "result": {
+              "type": "object"
+            },
+            "state": {
+              "type": "string"
+            },
+            "status": {
+              "type": "string"
+            },
+            "steps": {
+              "type": "array"
+            },
+            "summary": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "plan_id",
+            "state",
+            "console_url"
+          ],
+          "type": "object"
+        },
+        "title": "Discard a plan"
+      },
+      {
+        "annotations": {
+          "destructiveHint": false,
+          "idempotentHint": true,
+          "openWorldHint": false,
+          "readOnlyHint": true
+        },
+        "description": "Explains a refused call from its audit row: the refusal code and what would allow it (the permission, the scope and the roles that hold the permission). Takes the request id the refusal answered with. It reads your own refused calls only, unless you may view the audit trail.",
+        "inputSchema": {
+          "additionalProperties": false,
+          "properties": {
+            "request_id": {
+              "description": "The request id of the refused call.",
+              "pattern": "^[0-9a-f]{32}$",
+              "type": "string"
+            }
+          },
+          "required": [
+            "request_id"
+          ],
+          "type": "object"
+        },
+        "name": "explain_refusal",
+        "outputSchema": {
+          "properties": {
+            "code": {
+              "type": "string"
+            },
+            "refused": {
+              "type": "boolean"
+            },
+            "request_id": {
+              "type": "string"
+            },
+            "what_would_allow": {
+              "type": "object"
+            }
+          },
+          "required": [
+            "request_id"
+          ],
+          "type": "object"
+        },
+        "title": "Explain a refusal"
+      },
+      {
+        "annotations": {
+          "destructiveHint": false,
+          "idempotentHint": true,
+          "openWorldHint": false,
+          "readOnlyHint": true
+        },
+        "description": "Reads the spending budgets of projects. Pick one view. project_budgets: A page of the budgets of projects, with their spend (personal data).",
+        "inputSchema": {
+          "additionalProperties": false,
+          "properties": {
+            "cursor": {
+              "description": "The next_cursor of the earlier answer.",
+              "maxLength": 512,
+              "type": "string"
+            },
+            "include": {
+              "description": "E-mail addresses and IP addresses are left out unless you ask here. Personal data views only.",
+              "items": {
+                "enum": [
+                  "email",
+                  "ip"
+                ],
+                "type": "string"
+              },
+              "maxItems": 2,
+              "type": "array",
+              "uniqueItems": true
+            },
+            "limit": {
+              "description": "The page size of a paged view.",
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer"
+            },
+            "search": {
+              "description": "Part of a project name.",
+              "maxLength": 100,
+              "type": "string"
+            },
+            "view": {
+              "description": "The view to read.",
+              "enum": [
+                "project_budgets"
+              ],
+              "type": "string"
+            }
+          },
+          "required": [
+            "view"
+          ],
+          "type": "object"
+        },
+        "name": "read_budgets",
+        "outputSchema": {
+          "properties": {
+            "data": {
+              "properties": {
+                "counts": {
+                  "items": {
+                    "properties": {
+                      "key": {
+                        "type": "string"
+                      },
+                      "value": {
+                        "type": "integer"
+                      }
+                    },
+                    "type": "object"
+                  },
+                  "type": "array"
+                },
+                "rows": {
+                  "items": {
+                    "properties": {
+                      "can_see_amounts": {
+                        "type": "boolean"
+                      },
+                      "currency": {
+                        "type": "string"
+                      },
+                      "display_name": {
+                        "type": "string"
+                      },
+                      "effective_limit": {
+                        "type": "number"
+                      },
+                      "enabled": {
+                        "type": "boolean"
+                      },
+                      "is_personal": {
+                        "type": "boolean"
+                      },
+                      "limit_source": {
+                        "type": "string"
+                      },
+                      "monthly_limit": {
+                        "type": "number"
+                      },
+                      "name": {
+                        "type": "string"
+                      },
+                      "owner_email": {
+                        "type": "string"
+                      },
+                      "owner_name": {
+                        "type": "string"
+                      },
+                      "percent_used": {
+                        "type": "number"
+                      },
+                      "period": {
+                        "type": "string"
+                      },
+                      "period_end": {
+                        "type": "string"
+                      },
+                      "period_start": {
+                        "type": "string"
+                      },
+                      "project_id": {
+                        "type": "integer"
+                      },
+                      "remaining": {
+                        "type": "number"
+                      },
+                      "resets_at": {
+                        "type": "string"
+                      },
+                      "spend": {
+                        "type": "number"
+                      },
+                      "spend_available": {
+                        "type": "boolean"
+                      },
+                      "warning_active": {
+                        "type": "boolean"
+                      },
+                      "warning_pct": {
+                        "type": "integer"
+                      }
+                    },
+                    "type": "object"
+                  },
+                  "type": "array"
+                },
+                "total": {
+                  "type": "integer"
+                }
+              },
+              "type": "object"
+            },
+            "next_cursor": {
+              "description": "Send it as cursor to read on.",
+              "type": "string"
+            },
+            "personal_data": {
+              "description": "True when the view returns personal data.",
+              "type": "boolean"
+            },
+            "truncated": {
+              "description": "True when the answer holds less than the route gave.",
+              "type": "boolean"
+            },
+            "view": {
+              "enum": [
+                "project_budgets"
+              ],
+              "type": "string"
+            }
+          },
+          "required": [
+            "view",
+            "data",
+            "truncated"
+          ],
+          "type": "object"
+        },
+        "title": "Read budgets"
+      },
+      {
+        "annotations": {
+          "destructiveHint": false,
+          "idempotentHint": true,
+          "openWorldHint": false,
+          "readOnlyHint": true
+        },
+        "description": "Shows a plan you made: its state, its steps with their danger, the diff of what would change, what ran so far, and the link to its page in the console. A plan that ran out of time, or that was made before your roles or this sign-in changed, is expired when you look at it.",
+        "inputSchema": {
+          "additionalProperties": false,
+          "properties": {
+            "plan_id": {
+              "description": "The id a plan tool answered.",
+              "pattern": "^pl_[0-9a-f]{32}$",
+              "type": "string"
+            }
+          },
+          "required": [
+            "plan_id"
+          ],
+          "type": "object"
+        },
+        "name": "show_plan",
+        "outputSchema": {
+          "properties": {
+            "console_only": {
+              "type": "boolean"
+            },
+            "console_url": {
+              "type": "string"
+            },
+            "diff": {
+              "type": "array"
+            },
+            "expires_at": {
+              "type": "string"
+            },
+            "level": {
+              "type": "string"
+            },
+            "message": {
+              "type": "string"
+            },
+            "outcome": {
+              "type": "string"
+            },
+            "outcome_code": {
+              "type": "string"
+            },
+            "plan_id": {
+              "type": "string"
+            },
+            "receipts": {
+              "type": "array"
+            },
+            "result": {
+              "type": "object"
+            },
+            "state": {
+              "type": "string"
+            },
+            "status": {
+              "type": "string"
+            },
+            "steps": {
+              "type": "array"
+            },
+            "summary": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "plan_id",
+            "state",
+            "console_url"
+          ],
+          "type": "object"
+        },
+        "title": "Show a plan"
+      },
+      {
+        "annotations": {
+          "destructiveHint": false,
+          "idempotentHint": true,
+          "openWorldHint": false,
+          "readOnlyHint": true
+        },
+        "description": "Says who this session acts for: the person, the credential kind, the client, the granted scopes, the standing administration set and whether an elevation is active. During an elevation every other tool is refused, and this one says why.",
+        "inputSchema": {
+          "additionalProperties": false,
+          "type": "object"
+        },
+        "name": "whoami",
+        "outputSchema": {
+          "properties": {
+            "administration_set": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "client": {
+              "type": "object"
+            },
+            "credential_kind": {
+              "type": "string"
+            },
+            "elevation": {
+              "type": "object"
+            },
+            "person": {
+              "type": "object"
+            },
+            "roles": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "scopes": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "credential_kind",
+            "scopes",
+            "elevation"
+          ],
+          "type": "object"
+        },
+        "title": "Who am I"
+      }
+    ],
+    "ttlMs": 60000
+  }
+}

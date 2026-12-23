@@ -12,6 +12,7 @@ import (
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agenticadmin"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agenticadmin/plans"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agenticadmin/reads"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agenticadmin/steprunner"
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
@@ -108,7 +109,24 @@ func mountAdminMCP(
 		Getter:               routerGetter{root: r, catalogue: catalogue},
 		PersonalDataExternal: func(ctx context.Context) bool { return agenticadmin.Settings(ctx).PersonalDataExternal },
 	})
-	tools, err := adminmcp.NewTools(append(adminmcp.HandTools(adminmcp.HandDeps{
+	// The plan store and the three plan verbs. The step kinds are those of the
+	// write tools; there are none yet, so no plan can be made, and the verbs
+	// answer what a client may still ask of a plan that exists.
+	var verbTools []adminmcp.Tool
+	if cfg.Pool != nil {
+		planStore, err := plans.NewService(plans.Config{
+			Pool: cfg.Pool, Resolver: resolver, Grants: plans.PostgresGrants{Pool: cfg.Pool}, Runner: runner,
+			ConsoleURL: func(id string) string { return cfg.PublicOrigin + "/admin/plans/" + id },
+		})
+		if err != nil {
+			panic(err) // the dependencies are those of this function
+		}
+		verbTools = adminmcp.PlanVerbTools(adminmcp.PlanDeps{
+			Runner: runner, Plans: planStore,
+			Writes: func(ctx context.Context) bool { return agenticadmin.Settings(ctx).WritesEnabled },
+		})
+	}
+	tools, err := adminmcp.NewTools(append(append(adminmcp.HandTools(adminmcp.HandDeps{
 		Runner: runner,
 		Document: func(ctx context.Context, user auth.User) (any, error) {
 			return console.Document(ctx, user)
@@ -125,7 +143,7 @@ func mountAdminMCP(
 			}
 			return names, err
 		},
-	}), readTools...)...)
+	}), readTools...), verbTools...)...)
 	if err != nil {
 		panic(err) // the catalogue is a constant of this binary
 	}
@@ -142,6 +160,7 @@ func mountAdminMCP(
 		Reads:         catalogue,
 		ProductName:   brand,
 		Audit:         recorder,
+		WritesEnabled: func(ctx context.Context) bool { return agenticadmin.Settings(ctx).WritesEnabled },
 		ToolAccess: func(ctx context.Context, user auth.User) bool {
 			resolution, err := resolver.ResolvePermissions(ctx, user, auth.PermissionModeAdministration, "")
 			return err == nil && len(resolution.Permissions) > 0

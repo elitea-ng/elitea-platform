@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"github.com/elitea-ng/elitea-platform/libs/go/vaultkey"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agenticadmin"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agenticadmin/plans"
 	browserapi "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/browserauth"
 	v2branding "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/branding"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/brandpackage"
@@ -971,6 +972,12 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 	}
 	agenticadmin.OnNarrowed(revokeAdminMCPOnSwitchOff(native.store, logger))
 	agenticadmin.BeforeEnabled(revokeAdminMCPBeforeSwitchOn(native.store))
+	// Turning agentic administration off expires every open plan and deletes its
+	// inputs (ADR-0064 section 11); turning it on again expires what a failed
+	// switch-off left. Every apply reads the settings again, so these are the
+	// cleanup and never the only guard.
+	agenticadmin.OnNarrowed(plans.ExpireOnSwitchOff(pool, logger))
+	agenticadmin.BeforeEnabled(plans.ExpireOnSwitchOn)
 
 	// Outbound e-mail (ADR-0024 WP7, gap G7). The environment is the BOOTSTRAP
 	// DEFAULT; the admin E-mail page's rows lay over it, and the resolver
