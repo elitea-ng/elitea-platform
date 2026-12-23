@@ -36,9 +36,6 @@ import { WorkPageTemplate, type WorkPageTemplateProps } from '..';
  */
 const noop = (): void => undefined;
 
-/** The chat's parts ask for a query client. This one sends nothing. */
-const queryClient = new QueryClient({ defaultOptions: { queries: { enabled: false, retry: false } } });
-
 const messagesSx: SxProps<Theme> = { display: 'flex', flexDirection: 'column', gap: 2, margin: 0, padding: 0, listStyle: 'none' };
 const greetingSx: SxProps<Theme> = { display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 1.5, paddingBottom: 3 };
 const editorPanelSx: SxProps<Theme> = (theme: Theme) => ({
@@ -324,7 +321,8 @@ const titleRowBottom = (canvasElement: HTMLElement): number =>
 async function expectOneColumn(canvasElement: HTMLElement): Promise<void> {
   const messages = within(canvasElement).getByRole('list', { name: 'Messages' }).getBoundingClientRect();
   const field = input(canvasElement).getBoundingClientRect();
-  await expect(messages.width).toBeLessThanOrEqual(Number.parseFloat(CONVERSATION_COLUMN.maxWidth) * 16);
+  const rem = Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
+  await expect(messages.width).toBeLessThanOrEqual(Number.parseFloat(CONVERSATION_COLUMN.maxWidth) * rem);
   for (const inset of [field.left - messages.left, messages.right - field.right]) {
     await expect(inset).toBeGreaterThanOrEqual(0);
     // The input's own border and padding.
@@ -439,6 +437,8 @@ async function expectEditorAlone(canvasElement: HTMLElement): Promise<void> {
 
 function story(state: StateName, variant: VariantName, shown = SHOWN[state]): Story {
   const { page, shell, heading }: PageState = STATES[state];
+  // The chat's parts ask for a query client. This one sends nothing, and each story has its own.
+  const queryClient = new QueryClient({ defaultOptions: { queries: { enabled: false, retry: false } } });
   return {
     args: page,
     decorators: [

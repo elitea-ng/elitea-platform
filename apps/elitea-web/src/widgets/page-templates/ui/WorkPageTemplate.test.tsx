@@ -68,6 +68,9 @@ describe('WorkPageTemplate', () => {
     );
     const page = container.firstElementChild;
     expect(page?.children).toHaveLength(1);
-    expect(page?.firstElementChild?.children).toHaveLength(1);
+    const conversation = page?.firstElementChild;
+    expect(conversation?.children).toHaveLength(1);
+    // The messages alone: no empty row for the composer under them.
+    expect(conversation?.firstElementChild?.children).toHaveLength(1);
   });
 });
