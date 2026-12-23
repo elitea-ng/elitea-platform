@@ -21,6 +21,7 @@ import Typography from '@mui/material/Typography';
 
 import { useForkConversation } from '@/features/chat-conversation-list';
 import { t } from '@/shared/i18n';
+import { chatRoute } from '@/shared/lib/chatAddress';
 
 import type { ForkedFromLinkData } from './forkedFrom';
 
@@ -40,10 +41,10 @@ export function useChatFork(projectId: string | undefined, conversationId: strin
     (messageId: string) => {
       if (conversationId === undefined) return;
       void fork(conversationId, { messageId }).then((made) => {
-        if (made !== undefined) void navigate({ to: '/chat/$conversationId', params: { conversationId: made.id } });
+        if (made !== undefined) void navigate(chatRoute(projectId, made));
       });
     },
-    [conversationId, fork, navigate],
+    [conversationId, fork, navigate, projectId],
   );
   const dismissError = useCallback(() => setError(undefined), []);
   return { onForkFromMessage: conversationId === undefined ? undefined : onForkFromMessage, error, dismissError };
@@ -53,7 +54,7 @@ export function ForkErrorSnackbar({ fork }: { readonly fork: ChatFork }): React.
   return <Snackbar open={fork.error !== undefined} message={fork.error} autoHideDuration={6000} onClose={fork.dismissError} />;
 }
 
-export function ForkedFromLink({ forkedFrom }: { readonly forkedFrom: ForkedFromLinkData | undefined }): React.JSX.Element | null {
+export function ForkedFromLink({ forkedFrom, projectId }: { readonly forkedFrom: ForkedFromLinkData | undefined; readonly projectId: string | undefined }): React.JSX.Element | null {
   const navigate = useNavigate();
   if (forkedFrom === undefined) return null;
   return (
@@ -65,7 +66,7 @@ export function ForkedFromLink({ forkedFrom }: { readonly forkedFrom: ForkedFrom
           component="button"
           type="button"
           variant="bodySmall"
-          onClick={() => void navigate({ to: '/chat/$conversationId', params: { conversationId: forkedFrom.conversationId } })}
+          onClick={() => void navigate(chatRoute(projectId, forkedFrom.conversationId))}
         >
           {forkedFrom.name === '' ? t('pages.chat.fork.untitled', 'an untitled chat') : forkedFrom.name}
         </Link>

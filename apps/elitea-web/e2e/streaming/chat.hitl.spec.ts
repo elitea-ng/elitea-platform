@@ -72,6 +72,7 @@ import {
   readStoredTranscript,
   fillComposer,
 } from '../fixtures/api';
+import { expectChatAddress } from '../fixtures/chatAddress';
 
 /** Matched WITHOUT a project id: the chat persona works inside its own personal project (#290). */
 const START_RE = /\/elitea_core\/messages\/prompt_lib\/(\d+)\/[0-9a-f-]+/;
@@ -183,7 +184,7 @@ test('an ask_user pause renders answerable controls, and the answer finishes the
   const conversation = (await (await conversationCreated).json()) as { id?: string | number; uuid?: string };
   const conversationId = String(conversation.id ?? '');
   expect(conversationId, 'the Chat button must create a conversation').not.toBe('');
-  await page.waitForURL(new RegExp(`/app/chat/${conversationId}(?:[/?#]|$)`), { timeout: 45_000 });
+  await expectChatAddress(page, conversationId, { timeout: 45_000 });
 
   // ── 4. Ask something the agent must clarify ────────────────────────────
   const send = await fillComposer(page, `${ASK_USER_MARKER} pick the environment`);

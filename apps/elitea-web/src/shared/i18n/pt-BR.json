@@ -5459,5 +5459,20 @@
   "shared.ui.publishingTerms.title": "Termos de publicação",
   "shared.ui.publishingTerms.unpublish": "Você mesmo pode cancelar a publicação.",
   "shared.ui.publishingTerms.usage": "Dados de uso podem ser coletados.",
-  "skills.publish.continueNeeds": "Continuar fica disponível depois que você informar um nome de versão, escolher uma categoria e concordar com os Termos de publicação."
+  "skills.publish.continueNeeds": "Continuar fica disponível depois que você informar um nome de versão, escolher uma categoria e concordar com os Termos de publicação.",
+  "chat-participants.modal.more": "Há mais pessoas neste projeto. Pesquise por nome ou endereço de e-mail para encontrá-las.",
+  "chat-participants.modal.wholeTeamAll": "Equipe inteira",
+  "chat-participants.modal.wholeTeamFailed": "Equipe inteira: não foi possível ler a lista. Selecione para tentar novamente.",
+  "chat-participants.modal.wholeTeamReading": "Equipe inteira: lendo a lista…",
+  "chat.address.failed.retry": "Tentar novamente",
+  "chat.address.failed.text": "Verifique sua conexão e tente novamente.",
+  "chat.address.failed.title": "Não foi possível abrir o chat",
+  "chat.address.newChat": "Novo chat",
+  "chat.address.noChat.text": "Ele foi excluído, está em outro projeto ou você não tem acesso a ele.",
+  "chat.address.noChat.title": "Este chat não está disponível",
+  "chat.address.noProject.text": "Este chat está em um projeto do qual você não é membro ou que está suspenso. Peça à pessoa que enviou o link para adicionar você ao projeto.",
+  "chat.address.noProject.title": "Você não tem acesso a este projeto",
+  "chat.address.opening": "Abrindo o chat…",
+  "widgets.chatBox.toolkitDeleted": "Excluídos do projeto: {{names}}. Os agentes respondem sem os toolkits excluídos. Você pode removê-los em Participantes.",
+  "widgets.chatBox.toolkitDeleted.unnamed": "um toolkit sem nome"
 }

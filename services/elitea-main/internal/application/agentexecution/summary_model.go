@@ -403,11 +403,11 @@ func currentFrozenSummaryModel(version map[string]any) (*runtimev1.SummaryModelS
 	}
 	encoded, err := json.Marshal(value)
 	if err != nil {
-		return nil, ErrUnsupportedCurrentAgentStart
+		return nil, UnsupportedStartRefused(RefusalModelSnapshotInvalid)
 	}
 	var snapshot runtimev1.SummaryModelSnapshotV1
 	if json.Unmarshal(encoded, &snapshot) != nil || !validFrozenModel(snapshot.LlmSettings, snapshot.ModelContextLimits) {
-		return nil, ErrUnsupportedCurrentAgentStart
+		return nil, UnsupportedStartRefused(RefusalModelSnapshotInvalid)
 	}
 	return &snapshot, nil
 }

@@ -2,6 +2,7 @@ import { useEffect, useMemo } from 'react';
 
 import { useRouterState } from '@tanstack/react-router';
 
+import { useSectionPathname } from '@/shared/lib/chatAddress';
 import { productFullName } from '@/shared/brand';
 
 import { derivePageTitle } from '../lib/pageTitle';
@@ -32,7 +33,7 @@ export interface PageTitleSetterProps {
  * bundle evaluates).
  */
 export function PageTitleSetter({ projectName }: PageTitleSetterProps): null {
-  const pathname = useRouterState({ select: (routerState) => routerState.location.pathname });
+  const pathname = useSectionPathname();
   const searchName = useRouterState({
     select: (routerState) => {
       const search = routerState.location.search as Record<string, unknown> | undefined;

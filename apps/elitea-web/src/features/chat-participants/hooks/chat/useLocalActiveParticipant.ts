@@ -107,6 +107,21 @@ export function useLocalActiveParticipant() {
     [getLocalActiveParticipantMap, projectId],
   );
 
+  /** Moves what is kept under one id of a chat to another id of it. An entry already under `to` wins; nothing is written when `from` has none. */
+  const moveLocalActiveParticipant = useCallback(
+    (from: string, to: string) => {
+      const map = getLocalActiveParticipantMap();
+      const list = map[projectId] || [];
+      const old = list.find((item) => String(item.cid) === from);
+      if (from === to || !old) return;
+      const left = list.filter((item) => String(item.cid) !== from);
+      const kept = left.some((item) => item.cid === to) ? left : [{ cid: to, pid: old.pid }, ...left];
+      // eslint-disable-next-line no-restricted-globals
+      localStorage.setItem(ACTIVE_CONVERSATION_PARTICIPANT_KEY, JSON.stringify({ ...map, [projectId]: kept }));
+    },
+    [getLocalActiveParticipantMap, projectId],
+  );
+
   const setLocalModelSelected = useCallback(
     (conversationId: string) => {
       setLocalActiveParticipant(conversationId, LOCAL_MODEL_PARTICIPANT_ID);
@@ -118,6 +133,7 @@ export function useLocalActiveParticipant() {
     getLocalActiveParticipant,
     setLocalActiveParticipant,
     setLocalModelSelected,
+    moveLocalActiveParticipant,
     clearLocalActiveParticipant,
   };
 }

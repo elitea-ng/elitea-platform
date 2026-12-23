@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 
@@ -19,12 +20,20 @@ import (
 // Same capture component and exact bytes/frame owner as saved descendants.
 // The root row contains only a protected source-selection receipt, not a second
 // definition cache or consumer grant. Main's producer never accepts Worker bytes.
+//
+// READ COMMITTED, not SERIALIZABLE (#4491): chats with the same settings store
+// one definition row between them. When their first messages arrive together,
+// the later INSERT waits for the earlier one and then finds the row. Under
+// SERIALIZABLE that row is outside the later transaction's snapshot, so
+// PostgreSQL fails the INSERT (40001) and the message was refused. Both rows
+// are immutable and named by their content, and every write is read back and
+// compared, so the capture needs no snapshot over several statements.
 func (repo *ExecutionChildScopesRepository) CaptureOriginalRootSource(ctx context.Context, request app.RootSourceCaptureRequest) (scope.SourceReference, error) {
 	if repo == nil || repo.store == nil {
 		return scope.SourceReference{}, scope.ErrUnavailable
 	}
 	var reference scope.SourceReference
-	err := repo.store.WithinTx(ctx, pgx.TxOptions{IsoLevel: pgx.Serializable}, func(tx sqlExecutor) error {
+	err := repo.store.WithinTx(ctx, pgx.TxOptions{IsoLevel: pgx.ReadCommitted}, func(tx sqlExecutor) error {
 		var err error
 		reference, err = captureMainSourceReference(ctx, tx, request.ProjectID, request.ActorID, request.ApplicationID, request.VersionID, request.VersionDetails)
 		return err
@@ -41,8 +50,11 @@ func captureMainSourceReference(ctx context.Context, tx sqlExecutor, project, ac
 		return scope.SourceReference{}, err
 	}
 	ref := wire.Reference()
-	if _, err = tx.Exec(ctx, `INSERT INTO elitea_runtime.execution_definition_source_refs(source_id,revision,digest_sha256,resource_project_id,actor_id,application_id,version_id,definition_sha256,canonical_wire) VALUES($1,1,$2,$3,$4,$5,$6,$7,$8) ON CONFLICT(source_id) DO NOTHING`, ref.SourceID, ref.DigestSHA256, project, actor, application, version, wire.SourceDefinitionSHA256, wire.CanonicalBytes()); err != nil {
-		return scope.SourceReference{}, scope.ErrUnavailable
+	// No conflict target: the row has three unique keys, and a concurrent insert
+	// of the same receipt can meet any of them first. A named target turns the
+	// other two into an error. The read below proves the stored receipt is this one.
+	if _, err = tx.Exec(ctx, `INSERT INTO elitea_runtime.execution_definition_source_refs(source_id,revision,digest_sha256,resource_project_id,actor_id,application_id,version_id,definition_sha256,canonical_wire) VALUES($1,1,$2,$3,$4,$5,$6,$7,$8) ON CONFLICT DO NOTHING`, ref.SourceID, ref.DigestSHA256, project, actor, application, version, wire.SourceDefinitionSHA256, wire.CanonicalBytes()); err != nil {
+		return scope.SourceReference{}, fmt.Errorf("%w: store the source receipt: %w", scope.ErrUnavailable, err)
 	}
 	if _, err = readCapturedRootSource(ctx, tx, ref, project, actor); err != nil {
 		return scope.SourceReference{}, err

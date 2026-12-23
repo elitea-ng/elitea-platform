@@ -78,6 +78,7 @@ import { expect, test } from '@playwright/test';
 
 import { BASE_URL } from '../../playwright.config';
 import { AUTOTEST_PREFIX, expectStoredAssistantAnswer, fillComposer } from '../fixtures/api';
+import { expectChatAddress } from '../fixtures/chatAddress';
 
 const APPLICATIONS_RE = /\/elitea_core\/applications\/prompt_lib\/(\d+)/;
 /** Matched WITHOUT a project id: the chat persona works inside its own personal project (#290). */
@@ -248,7 +249,7 @@ test('a pipeline authored on the pipelines create page runs its graph and answer
   const conversation = (await (await conversationCreated).json()) as { id?: string | number };
   const conversationId = String(conversation.id ?? '');
   expect(conversationId, 'the Chat button must create a conversation').not.toBe('');
-  await page.waitForURL(new RegExp(`/app/chat/${conversationId}$`), { timeout: 30_000 });
+  await expectChatAddress(page, conversationId, { timeout: 30_000 });
 
   // Through the CONVERSATION detail, because `.../participants/prompt_lib/...`
   // is write-only and answers 405 to a GET; the participant list is a member

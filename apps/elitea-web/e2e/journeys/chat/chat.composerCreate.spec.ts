@@ -18,6 +18,7 @@ import type { APIRequestContext, Page } from '@playwright/test';
 
 import { BASE_URL } from '../../../playwright.config';
 import { API_BASE, AUTOTEST_PREFIX, DEFAULT_PROJECT_ID, addConversationParticipant, createAgentWithVersion, createConversation, deleteAgent, deleteConversation, fillComposer, readCallerIdentity } from '../../fixtures/api';
+import { openChatNumber } from '../../fixtures/chatAddress';
 
 function uniqueName(tag: string): string {
   return `${AUTOTEST_PREFIX}${tag}-${Date.now()}`;
@@ -187,9 +188,7 @@ test('issue 3395: an agent created from a new, unsent chat is attached to the co
     await createAgentFromPlusMenu(page, agentName);
 
     // The draft chat becomes a real conversation, once, with the created agent on it.
-    await expect(page).toHaveURL(/\/app\/chat\/[^/?#]+/, { timeout: 20_000 });
-    conversationId = /\/app\/chat\/([^/?#]+)/.exec(page.url())?.[1];
-    expect(conversationId).toBeDefined();
+    conversationId = await openChatNumber(page);
     createdAgentId = await findCreatedAgentId(page.request, agentName);
     expect(createdAgentId, 'the created agent must be findable server-side by name').toBeDefined();
     await expect

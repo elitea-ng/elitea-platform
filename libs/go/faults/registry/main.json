@@ -1976,6 +1976,150 @@
       "audience": "user",
       "retryable": "no",
       "owner": "elitea-main"
+    },
+    {
+      "code": "start.adhoc_unavailable",
+      "sentence": "This deployment cannot start a chat without an agent, so the message was refused.",
+      "action": "Check that the agent runtime is configured on Main.",
+      "audience": "operator",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "start.target_invalid",
+      "sentence": "The saved data of the chat's responder is not in the form a turn needs, so the message was refused.",
+      "action": "Look at the chat and its participants in the database; report the support reference if they look healthy.",
+      "audience": "operator",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "start.history_invalid",
+      "sentence": "The chat history and its message references do not agree, so the message was refused.",
+      "action": "Look at the chat's messages in the database; report the support reference.",
+      "audience": "operator",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "start.document_invalid",
+      "sentence": "A stored settings document of the turn is not one valid JSON value, so the message was refused.",
+      "action": "Save the agent or the chat settings again; report the support reference if it repeats.",
+      "audience": "operator",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "start.snapshot_invalid",
+      "sentence": "The frozen settings of the turn miss a required part, so the message was refused.",
+      "action": "Report the support reference to the platform team.",
+      "audience": "operator",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "start.model_snapshot_invalid",
+      "sentence": "The frozen model settings of the turn are not valid, so the message was refused.",
+      "action": "Check the model, its limits and its reasoning settings in the model catalogue.",
+      "audience": "operator",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "start.project_context_invalid",
+      "sentence": "The frozen project context of the turn is not valid, so the message was refused.",
+      "action": "Save the project context again; report the support reference if it repeats.",
+      "audience": "operator",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "start.source_refused",
+      "sentence": "The definition of the turn could not be stored as an unchanged source, so the message was refused.",
+      "action": "Report the support reference; the stored definition or its receipt does not match this turn.",
+      "audience": "operator",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "start.internal_tools_invalid",
+      "sentence": "The chat or the agent names an internal tool the platform does not have, so the message was refused.",
+      "action": "Correct the internal tools of the chat or the agent.",
+      "audience": "operator",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "start.step_limit_invalid",
+      "sentence": "The step limit of the agent is outside the allowed range, so the message was refused.",
+      "action": "Correct the step limit of the agent and save it.",
+      "audience": "operator",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "start.skills_invalid",
+      "sentence": "The skills of the turn could not be read, so the message was refused.",
+      "action": "Save the skills of the agent again; report the support reference if it repeats.",
+      "audience": "operator",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "start.http_action_invalid",
+      "sentence": "The HTTP actions of the pipeline could not be frozen, so the message was refused.",
+      "action": "Check the HTTP nodes of the pipeline and save it.",
+      "audience": "operator",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "start.db_action_invalid",
+      "sentence": "The database actions of the pipeline could not be authorized and frozen, so the message was refused.",
+      "action": "Check the database nodes of the pipeline, their rules and the person's access.",
+      "audience": "operator",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "start.nested_agent_invalid",
+      "sentence": "An agent or a skill that the agent uses is missing or cannot be used from this project, so the message was refused.",
+      "action": "Open the agent and remove or replace the agents and skills that no longer exist.",
+      "audience": "operator",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "start.catalogue_unavailable",
+      "sentence": "This deployment has no project for published agents, so the published agent could not start.",
+      "action": "Check that the public project is configured on Main.",
+      "audience": "operator",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "start.conversation_gone",
+      "sentence": "The chat was deleted before the message was stored, so the message was refused.",
+      "action": "No action is needed; the person can start a new chat.",
+      "audience": "operator",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "start.turn_not_stored",
+      "sentence": "The chat changed between the check and the store of the message, so the message was refused.",
+      "action": "The person can send the message again; report the support reference if it repeats.",
+      "audience": "operator",
+      "retryable": "yes",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "start.sender_not_participant",
+      "sentence": "The sender is not a participant of the chat, so the message was refused.",
+      "action": "Add the person to the chat if access is intended.",
+      "audience": "operator",
+      "retryable": "no",
+      "owner": "elitea-main"
     }
   ]
 }

@@ -26,11 +26,10 @@
  * app yet (the sibling two endpoints above are the only handwritten chat-
  * domain entries so far, and neither is `conversationDetails`), so there is
  * `entities/conversation` now owns the corresponding details query. Mutations
- * invalidate its real prefix (`['conversation', 'details', projectId,
- * conversationId]`) so saved participant settings are visible after a
+ * invalidate it (`conversationDetailsOf`) so saved participant settings are visible after a
  * refetch instead of remaining trapped in a stale cache entry.
  */
-import { useMutation, useQueryClient, type UseMutationResult } from '@tanstack/react-query';
+import { useMutation, useQueryClient, type QueryFilters, type UseMutationResult } from '@tanstack/react-query';
 
 import { eliteaFetch } from '@/shared/api/generated/mutator';
 
@@ -43,8 +42,20 @@ async function fetchData<T>(url: string, options?: RequestInit): Promise<T> {
   return envelope.data;
 }
 
-function conversationDetailsQueryKey(projectId: string, conversationId: string) {
-  return ['conversation', 'details', projectId, conversationId] as const;
+/**
+ * The details reads of one conversation. A caller names it by its number or by
+ * its GUID, and the page may have read it under the other one (issue 4458), so
+ * an entry is matched by the row it holds as well as by its key. An entry with
+ * no row yet is matched too: its request may have started before the change.
+ */
+function conversationDetailsOf(projectId: string, conversationId: string): QueryFilters {
+  return {
+    queryKey: ['conversation', 'details', projectId],
+    predicate: ({ queryKey, state }) => {
+      const row = state.data as { readonly id?: string | number; readonly uuid?: string } | undefined;
+      return row === undefined || queryKey[3] === conversationId || String(row.id) === conversationId || row.uuid === conversationId;
+    },
+  };
 }
 
 /* ── addParticipantIntoConversation — POST elitea_core/participants/prompt_lib/{projectId}/{conversationId} ── */
@@ -115,9 +126,7 @@ export function useAddParticipantMutation(): UseMutationResult<Participant[], Er
     mutationFn: addParticipantIntoConversation,
     // Settled, not success: a failed later batch still leaves the earlier ones in the conversation.
     onSettled: (_data, _error, variables) =>
-      void queryClient.invalidateQueries({
-        queryKey: conversationDetailsQueryKey(String(variables.projectId), variables.conversationId),
-      }),
+      void queryClient.invalidateQueries(conversationDetailsOf(String(variables.projectId), variables.conversationId)),
   });
 }
 
@@ -143,9 +152,7 @@ export function useDeleteParticipantMutation(): UseMutationResult<void, Error, D
   return useMutation({
     mutationFn: deleteParticipantFromConversation,
     onSuccess: (_data, variables) =>
-      void queryClient.invalidateQueries({
-        queryKey: conversationDetailsQueryKey(String(variables.projectId), variables.conversationId),
-      }),
+      void queryClient.invalidateQueries(conversationDetailsOf(String(variables.projectId), variables.conversationId)),
   });
 }
 
@@ -187,9 +194,7 @@ export function useUpdateParticipantSettingsMutation(): UseMutationResult<
   return useMutation({
     mutationFn: updateParticipantSettings,
     onSuccess: (_data, variables) =>
-      void queryClient.invalidateQueries({
-        queryKey: conversationDetailsQueryKey(String(variables.projectId), variables.conversationId),
-      }),
+      void queryClient.invalidateQueries(conversationDetailsOf(String(variables.projectId), variables.conversationId)),
   });
 }
 
@@ -273,8 +278,6 @@ export function useUpdateParticipantLlmSettingsMutation(): UseMutationResult<
   return useMutation({
     mutationFn: updateParticipantLlmSettings,
     onSuccess: (_data, variables) =>
-      void queryClient.invalidateQueries({
-        queryKey: conversationDetailsQueryKey(String(variables.projectId), variables.conversationId),
-      }),
+      void queryClient.invalidateQueries(conversationDetailsOf(String(variables.projectId), variables.conversationId)),
   });
 }

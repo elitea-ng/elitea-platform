@@ -135,7 +135,7 @@ function mount(initial = '/marketplace'): void {
       }),
       createRoute({
         getParentRoute: () => rootRoute,
-        path: '/chat/$conversationId',
+        path: '/$projectId/chat/$conversationId',
         component: () => <p data-testid="chat-page" />,
       }),
     ]),

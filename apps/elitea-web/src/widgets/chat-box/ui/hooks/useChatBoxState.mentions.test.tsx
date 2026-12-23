@@ -23,11 +23,11 @@ function wrapper({ children }: { readonly children: ReactNode }): ReactNode {
   return <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>{children}</QueryClientProvider>;
 }
 
-function useMainMentions(participants: readonly unknown[]) {
+function useMainMentions(participants: readonly unknown[], waitingPeople?: readonly Readonly<Record<string, unknown>>[]) {
   return useChatBoxState({
     activeParticipant: undefined, participants: toParticipants(participants), userId: '2',
     conversationStarters: [], isAgentsPage: false, chatInput: { current: null },
-    projectId: '1', activeParticipantVersions: undefined,
+    projectId: '1', activeParticipantVersions: undefined, waitingPeople,
   });
 }
 
@@ -73,5 +73,17 @@ describe('user mentions from Main numeric participant identities', () => {
 
     expect(result.current.hasOtherUsers).toBe(false);
     expect(result.current.users.map((user) => user.id)).toEqual(['@everyone']);
+  });
+
+  it('offers the people who join with the first message, by their user id (issue 4456)', () => {
+    const invited = [{ id: 3, name: 'Ada', email: 'ada@example.test' }, { id: 9, name: '', email: 'no-name@example.test' }];
+    const { result } = renderHook(() => useMainMentions([], invited), { wrapper });
+
+    expect(result.current.hasOtherUsers).toBe(true);
+    expect(result.current.users.map(({ name, userId }) => ({ name, userId }))).toEqual([
+      { name: 'Ada', userId: '3' },
+      { name: 'no-name@example.test', userId: '9' },
+      { name: 'Everyone', userId: undefined },
+    ]);
   });
 });

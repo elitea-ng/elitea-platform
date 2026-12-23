@@ -99,6 +99,7 @@ import {
   settleStoredTurn,
 } from '../fixtures/api';
 import { readsPlatformFlags } from '../fixtures/platformFlags';
+import { expectChatAddress } from '../fixtures/chatAddress';
 
 /** Matched WITHOUT a project id: the chat persona works inside its own personal project (#290). */
 const START_RE = /\/elitea_core\/messages\/prompt_lib\/(\d+)\/[0-9a-f-]+/;
@@ -217,7 +218,7 @@ async function chatWithOpenAgent(
   expect(conversationId, 'the Chat button must create a conversation to attach to').not.toBe('');
   // Reported at once, so a failure after the send still lets the caller settle the turn.
   onConversation(conversationId);
-  await page.waitForURL(new RegExp(`/app/chat/${conversationId}$`), { timeout: 30_000 });
+  await expectChatAddress(page, conversationId, { timeout: 30_000 });
 
   // One retried unit, not fill-then-click: the pane can discard a fill after
   // Send enabled, and a click on the vanished control sends nothing (see

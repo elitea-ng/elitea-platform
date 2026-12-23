@@ -318,7 +318,7 @@ describe('AgentsWorkshop (ADR-0051 M1)', () => {
     // A double-click makes one conversation, not two.
     await user.dblClick(chat);
 
-    await waitFor(() => expect(router.state.location.pathname).toBe('/chat/77'));
+    await waitFor(() => expect(router.state.location.pathname).toBe('/9/chat/77'));
     expect(creates).toBe(1);
     expect(JSON.stringify(participants)).toContain('"version_id":"11"');
   });

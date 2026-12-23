@@ -5459,5 +5459,20 @@
   "shared.ui.publishingTerms.title": "发布条款",
   "shared.ui.publishingTerms.unpublish": "您可以自行取消发布。",
   "shared.ui.publishingTerms.usage": "可能会收集使用数据。",
-  "skills.publish.continueNeeds": "输入版本名称、选择类别并同意发布条款后，才能继续。"
+  "skills.publish.continueNeeds": "输入版本名称、选择类别并同意发布条款后，才能继续。",
+  "chat-participants.modal.more": "此项目中还有更多成员。请按姓名或电子邮件地址搜索。",
+  "chat-participants.modal.wholeTeamAll": "整个团队",
+  "chat-participants.modal.wholeTeamFailed": "整个团队：无法读取列表。选择此项可重试。",
+  "chat-participants.modal.wholeTeamReading": "整个团队：正在读取列表…",
+  "chat.address.failed.retry": "重试",
+  "chat.address.failed.text": "请检查网络连接，然后重试。",
+  "chat.address.failed.title": "无法打开聊天",
+  "chat.address.newChat": "新建聊天",
+  "chat.address.noChat.text": "它已被删除、位于其他项目中，或者您无权访问。",
+  "chat.address.noChat.title": "此聊天不可用",
+  "chat.address.noProject.text": "此聊天位于您不是成员或已暂停的项目中。请让发送链接的人将您添加到该项目。",
+  "chat.address.noProject.title": "您无权访问此项目",
+  "chat.address.opening": "正在打开聊天…",
+  "widgets.chatBox.toolkitDeleted": "已从项目中删除：{{names}}。智能体在没有这些工具包的情况下回答。您可以在“参与者”中移除它们。",
+  "widgets.chatBox.toolkitDeleted.unnamed": "未命名的工具包"
 }

@@ -27,6 +27,7 @@ import { test, expect } from '@playwright/test';
 import type { APIRequestContext, Page } from '@playwright/test';
 
 import { BASE_URL } from '../../../playwright.config';
+import { chatIds } from '../../fixtures/chatAddress';
 import { openParticipants } from '../../fixtures/sidePanel';
 import {
   API_BASE,
@@ -192,6 +193,7 @@ test('L3: the selected agent participant survives a page reload', async ({ page 
     await expect(section).toBeVisible({ timeout: 20_000 });
     await section.getByText(agentName, { exact: true }).click();
 
+    const { guid } = await chatIds(page.request, conversationId);
     async function isRecordedActive(): Promise<boolean> {
       return page.evaluate(
         ([cid, pid]) => {
@@ -200,12 +202,12 @@ test('L3: the selected agent participant survives a page reload', async ({ page 
           const map = JSON.parse(raw) as Record<string, { cid: string; pid: string | number }[]>;
           return Object.values(map).some((list) => list.some((e) => e.cid === cid && String(e.pid) === String(pid)));
         },
-        [conversationId, participantId] as const,
+        [guid, participantId] as const,
       );
     }
 
     // Selecting sets `ActiveConversationParticipantKey` in localStorage keyed
-    // by this conversation's id — assert it landed before reloading, so a
+    // by this conversation's GUID — assert it landed before reloading, so a
     // failure here is legible as "selection never persisted" rather than
     // conflated with "the reload lost it".
     await expect.poll(isRecordedActive, { timeout: 15_000 }).toBe(true);
@@ -222,6 +224,18 @@ test('L3: the selected agent participant survives a page reload', async ({ page 
       await isRecordedActive(),
       'the selected agent participant must still be recorded as active after reload',
     ).toBe(true);
+
+    // Chosen before the address held the GUID: the browser kept it under the
+    // chat's number. The next load moves it to the GUID.
+    await page.evaluate(
+      ([number, pid, projectId]) => {
+        window.localStorage.setItem('ActiveConversationParticipantKey', JSON.stringify({ [projectId]: [{ cid: number, pid }] }));
+      },
+      [conversationId, String(participantId), DEFAULT_PROJECT_ID] as const,
+    );
+    await page.reload();
+    await expect(page.getByTestId('chat-message-input')).toBeEditable({ timeout: 20_000 });
+    await expect.poll(isRecordedActive, { timeout: 15_000, message: 'a choice kept under the number must be found under the GUID' }).toBe(true);
   } finally {
     await deleteConversation(page.request, conversationId);
     await deleteAgent(page.request, agent.id);

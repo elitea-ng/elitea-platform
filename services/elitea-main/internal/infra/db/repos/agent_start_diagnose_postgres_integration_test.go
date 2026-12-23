@@ -64,16 +64,17 @@ func TestPostgresDiagnoseCurrentApplicationTurnNamesTheFailedCondition(t *testin
 			conversation: healthyConversation, actor: 11, target: 21, want: "was summarized",
 		},
 		// #3535: a toolkit participant no longer refuses an agent turn; one
-		// whose toolkit is gone (or of another project) does, by name.
+		// of another project does, by name. A deleted toolkit refuses nothing
+		// (#4081), so the diagnosis must not blame it.
 		{
 			name:         "toolkit participant whose toolkit is gone",
 			mutate:       `DELETE FROM p_1.elitea_tools WHERE id = 51`,
-			conversation: toolkitConversation, actor: 11, target: 30, want: "a toolkit participant in this conversation is missing",
+			conversation: toolkitConversation, actor: 11, target: 30, want: "could not be matched",
 		},
 		{
 			name:         "toolkit participant of another project",
 			mutate:       `UPDATE p_1.chat_participants SET entity_meta = '{"id":51,"project_id":7}'::jsonb WHERE id = 24`,
-			conversation: toolkitConversation, actor: 11, target: 30, want: "belongs to another project",
+			conversation: toolkitConversation, actor: 11, target: 30, want: "is not a toolkit of this project",
 		},
 		{name: "nothing failing", conversation: healthyConversation, actor: 11, target: 21, want: "could not be matched"},
 	}

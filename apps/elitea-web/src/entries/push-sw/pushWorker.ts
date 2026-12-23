@@ -164,11 +164,11 @@ function securityTag(payload: PushPayload): string {
   return link === undefined ? 'security-signal' : `security-signal-${link.slice(link.indexOf('=') + 1)}`;
 }
 
-// `/<project>/chat?conversation=<uuid>` selects the project, then opens the conversation (ROUTE-070).
+// `/<project>/chat/<uuid>`, the address of a chat (`shared/lib/chatAddress.ts`), which selects the project itself.
 function targetUrl(scope: string, payload: PushPayload): string {
   if (isSecuritySignal(payload)) return `${scope}${(securitySignalLink(payload) ?? '/settings/notifications').slice(1)}`;
   if (!present(payload.project_id) || !present(payload.conversation_uuid)) return scope;
-  return `${scope}${encodeURIComponent(String(payload.project_id))}/chat?conversation=${encodeURIComponent(payload.conversation_uuid)}`;
+  return `${scope}${encodeURIComponent(String(payload.project_id))}/chat/${encodeURIComponent(payload.conversation_uuid)}`;
 }
 
 function showsConversation(clientUrl: string, conversationUuid: string | undefined): boolean {
