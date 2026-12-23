@@ -625,6 +625,25 @@ WHERE l.project_id = $1
   AND NOT elitea_runtime.approval_ledger_held(l.project_id, l.execution_id, l.actor_user_id)`,
 		},
 		{
+			// The project's consent to score agents from chat history (shared
+			// 0406, ADR-0040 Amendment 1, issue 4129). The table is
+			// append-only; its trigger admits a delete only when the
+			// transaction names this project, as the approval ledger does. A row
+			// left behind would be the "granted" newest row of any project
+			// later created with this id. Who decided and when stays in the
+			// project's security audit chain.
+			table:     "elitea_lifecycle.monitoring_consents",
+			admit:     `SELECT set_config('elitea.monitoring_consent_delete', 'project:' || ($1::bigint)::text, true)`,
+			statement: `DELETE FROM elitea_lifecycle.monitoring_consents WHERE tenant_project_id = $1`,
+		},
+		{
+			// The watch list of the project (shared 0406). Its application ids
+			// belong to the tenant schema that is dropped; a row left behind
+			// would name another agent if the id came back.
+			table:     "elitea_lifecycle.monitored_agents",
+			statement: `DELETE FROM elitea_lifecycle.monitored_agents WHERE tenant_project_id = $1`,
+		},
+		{
 			// The project's export dead letters (shared 0310, issue 2483):
 			// refused copies of its events, not their history; the events
 			// themselves stay in their source tables.

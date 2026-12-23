@@ -34,7 +34,9 @@ export function MonitoringConsentCard({ projectId }: MonitoringConsentCardProps)
   const [refusal, setRefusal] = useState<string | undefined>(undefined);
   if (overview.isPending || overview.isError) return null;
   const data = overview.data;
-  const granted = data.consent.state === 'granted';
+  // On means "chat history is being read under this consent now". A grant given before the platform setting was last
+  // turned on still stands as the newest decision but counts for nothing, so it shows as off and can be given again.
+  const granted = data.consent.active;
   const canTurnOn = data.platform_enabled;
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1 }} data-testid="agent-monitoring-consent">

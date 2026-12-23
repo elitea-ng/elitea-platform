@@ -176,6 +176,15 @@ describe('MonitoringConsentCard', () => {
     await waitFor(() => expect(record.consent).toEqual([{ granted: true }]));
   });
 
+  it('shows a grant that the platform setting made void as off, and sends a new grant when it is turned on', async () => {
+    const record = mock(overview({ consent: { state: 'granted', active: false, inactive_reason: 'consent_missing', decided_at: '2026-12-01T10:00:00Z' } }));
+    renderWithQueryAndTheme(<MonitoringConsentCard projectId="7" />);
+    const input = (await screen.findByTestId('agent-monitoring-consent-switch')).querySelector('input') as HTMLInputElement;
+    expect(input.checked).toBe(false);
+    await userEvent.click(input);
+    await waitFor(() => expect(record.consent).toEqual([{ granted: true }]));
+  });
+
   it('cannot be turned on while the platform setting is off, and is read-only for an editor', async () => {
     mock(overview({ platform_enabled: false, can_consent: false, consent: { state: 'none', active: false, inactive_reason: 'platform_disabled', decided_at: null } }));
     renderWithQueryAndTheme(<MonitoringConsentCard projectId="7" />);

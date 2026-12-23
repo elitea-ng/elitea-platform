@@ -178,14 +178,14 @@ func TestConsentRecordIsAppendOnlyAndIdempotent(t *testing.T) {
 	if _, found, err := store.LatestConsent(t.Context(), 1); err != nil || found {
 		t.Fatalf("a project that never decided: found = %v, err = %v", found, err)
 	}
-	if _, changed, err := store.AppendConsent(t.Context(), 1, "revoked", 7, ""); err != nil || changed {
+	if _, changed, err := store.AppendConsent(t.Context(), 1, "revoked", 7, "", time.Time{}); err != nil || changed {
 		t.Fatalf("revoking what was never granted wrote a row: changed = %v, err = %v", changed, err)
 	}
-	granted, changed, err := store.AppendConsent(t.Context(), 1, "granted", 7, "agreed in the steering group")
+	granted, changed, err := store.AppendConsent(t.Context(), 1, "granted", 7, "agreed in the steering group", time.Time{})
 	if err != nil || !changed || !granted.Granted() {
 		t.Fatalf("grant: %+v changed = %v err = %v", granted, changed, err)
 	}
-	if again, changed, err := store.AppendConsent(t.Context(), 1, "granted", 8, ""); err != nil || changed || again.ID != granted.ID {
+	if again, changed, err := store.AppendConsent(t.Context(), 1, "granted", 8, "", time.Time{}); err != nil || changed || again.ID != granted.ID {
 		t.Fatalf("a second grant wrote a row: %+v changed = %v err = %v", again, changed, err)
 	}
 	if _, err := f.pool.Exec(t.Context(), `UPDATE elitea_lifecycle.monitoring_consents SET state = 'revoked'`); err == nil {
@@ -194,7 +194,7 @@ func TestConsentRecordIsAppendOnlyAndIdempotent(t *testing.T) {
 	if _, err := f.pool.Exec(t.Context(), `DELETE FROM elitea_lifecycle.monitoring_consents`); err == nil {
 		t.Fatal("a consent row was deleted")
 	}
-	revoked, changed, err := store.AppendConsent(t.Context(), 1, "revoked", 7, "")
+	revoked, changed, err := store.AppendConsent(t.Context(), 1, "revoked", 7, "", time.Time{})
 	if err != nil || !changed || revoked.Granted() || revoked.ID <= granted.ID {
 		t.Fatalf("revoke: %+v changed = %v err = %v", revoked, changed, err)
 	}
@@ -245,7 +245,7 @@ VALUES (1, 'granted', 7, now() - interval '3 hours')`)
 		t.Fatalf("with the consent: rows = %d, err = %v", rows, err)
 	}
 
-	if _, changed, err := store.AppendConsent(t.Context(), 1, "revoked", 7, ""); err != nil || !changed {
+	if _, changed, err := store.AppendConsent(t.Context(), 1, "revoked", 7, "", time.Time{}); err != nil || !changed {
 		t.Fatalf("revoke: changed = %v err = %v", changed, err)
 	}
 	rows, err := read()

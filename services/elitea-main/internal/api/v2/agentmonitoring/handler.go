@@ -56,11 +56,11 @@ const maxBody = 4 << 10
 
 // Store is *repos.MonitoringWatch.
 type Store interface {
-	ListWatched(ctx context.Context, tenantProjectID int64) ([]agentmonitoring.Watched, error)
+	ListWatchedFor(ctx context.Context, tenantProjectID, viewer int64) ([]agentmonitoring.Watched, error)
 	RecentRuns(ctx context.Context, tenantProjectID int64, applicationIDs []int64, limit int) (map[int64][]agentmonitoring.RunSummary, error)
 	SaveAgent(ctx context.Context, tenantProjectID, applicationID int64, mode string, by int64, limit int) (agentmonitoring.Watched, bool, error)
-	RemoveAgent(ctx context.Context, tenantProjectID, applicationID int64) (bool, error)
-	AppendConsent(ctx context.Context, tenantProjectID int64, state string, decidedBy int64, note string) (agentmonitoring.ConsentRecord, bool, error)
+	RemoveAgent(ctx context.Context, tenantProjectID, applicationID, by int64) (bool, error)
+	AppendConsent(ctx context.Context, tenantProjectID int64, state string, decidedBy int64, note string, since time.Time) (agentmonitoring.ConsentRecord, bool, error)
 }
 
 // Gate is *agentmonitoring.Gate.
@@ -208,7 +208,12 @@ func (h *Handler) Overview(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	caps := effectiveCaps(platform)
-	watched, err := h.store.ListWatched(ctx, projectID)
+	viewer, ok := userID(r)
+	if !ok {
+		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "no signed-in user"})
+		return
+	}
+	watched, err := h.store.ListWatchedFor(ctx, projectID, viewer)
 	if err != nil {
 		h.internal(ctx, w, err)
 		return
@@ -366,7 +371,12 @@ func (h *Handler) DeleteAgent(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "bad agent id"})
 		return
 	}
-	removed, err := h.store.RemoveAgent(r.Context(), projectID, applicationID)
+	user, ok := userID(r)
+	if !ok {
+		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "no signed-in user"})
+		return
+	}
+	removed, err := h.store.RemoveAgent(r.Context(), projectID, applicationID, user)
 	if err != nil {
 		h.internal(r.Context(), w, err)
 		return
@@ -407,6 +417,9 @@ func (h *Handler) PutConsent(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	state := "revoked"
+	// since is when the platform switch was last turned on: a grant older than
+	// it no longer counts, so the next grant is a new row.
+	var since time.Time
 	if body.Granted {
 		state = "granted"
 		// A grant needs the platform switch on (409 otherwise). A revoke does
@@ -416,8 +429,9 @@ func (h *Handler) PutConsent(w http.ResponseWriter, r *http.Request) {
 			writeCode(w, http.StatusConflict, faults.MonitoringDisabledByPlatform)
 			return
 		}
+		since = platform.EnabledSince
 	}
-	if _, _, err := h.store.AppendConsent(r.Context(), projectID, state, user, body.Note); err != nil {
+	if _, _, err := h.store.AppendConsent(r.Context(), projectID, state, user, body.Note, since); err != nil {
 		h.internal(r.Context(), w, err)
 		return
 	}
