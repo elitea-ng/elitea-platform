@@ -234,7 +234,9 @@ const SHOWN: Record<StateName, (canvasElement: HTMLElement) => Promise<void>> = 
   },
   empty: async (canvasElement) => {
     const canvas = within(canvasElement);
-    await expect(canvas.getByText('No tokens yet')).toBeInTheDocument();
+    // The empty state takes the free height and stands in its middle, not under the header row.
+    const page = canvas.getByRole('region', { name: 'Settings' }).getBoundingClientRect();
+    await expect(canvas.getByText('No tokens yet').getBoundingClientRect().top).toBeGreaterThan(page.top + page.height / 4);
     await expect(canvas.getByRole('button', { name: 'Create token' })).toBeInTheDocument();
   },
   error: async (canvasElement) => {
