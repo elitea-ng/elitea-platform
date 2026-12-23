@@ -1442,6 +1442,102 @@
       "owner": "elitea-main"
     },
     {
+      "code": "admin_mcp.writes_disabled",
+      "sentence": "Changes through the administration endpoint are switched off on this deployment, so the plan was not touched.",
+      "action": "Ask a global administrator to turn on writes in the agentic administration settings, or make the change in the console.",
+      "audience": "both",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "admin_mcp.plan_not_found",
+      "sentence": "No plan of yours has this identifier, or it was removed.",
+      "action": "Check the identifier, or make a new plan.",
+      "audience": "both",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "admin_mcp.plan_stale",
+      "sentence": "This plan is out of date, because who you are or what it would change is no longer as it was when the plan was made, so it was expired.",
+      "action": "Make a new plan from the current state.",
+      "audience": "both",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "admin_mcp.plan_terminal",
+      "sentence": "This plan has ended and cannot be applied again.",
+      "action": "Read the plan to see what ran, then make a new plan from the current state.",
+      "audience": "both",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "admin_mcp.plan_applying",
+      "sentence": "Another apply of this plan is still running.",
+      "action": "Wait a minute, then call the tool again.",
+      "audience": "both",
+      "retryable": "yes",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "admin_mcp.plan_not_ready",
+      "sentence": "This plan still waits for a value that only you can enter on its page in the console.",
+      "action": "Open the plan page in the console and fill in what is missing.",
+      "audience": "both",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "admin_mcp.plan_other_client",
+      "sentence": "This plan was made by another client or another sign-in, so this client cannot apply it.",
+      "action": "Apply it from the console, or make a new plan with this client.",
+      "audience": "both",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "admin_mcp.plan_cap_reached",
+      "sentence": "There are too many open plans, so no new plan was made.",
+      "action": "Discard plans you no longer need, or wait for them to expire.",
+      "audience": "both",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "admin_mcp.plan_rate_limited",
+      "sentence": "This client made too many plans or applies in the last hour, so this call was refused.",
+      "action": "Wait the time the answer names, then call the tool again.",
+      "audience": "both",
+      "retryable": "yes",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "admin_mcp.plan_step_failed",
+      "sentence": "A step of this plan failed, so the plan stopped and the steps after it did not run.",
+      "action": "Read the plan to see what ran, then make a new plan from the current state.",
+      "audience": "both",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "admin_mcp.plan_outcome_unknown",
+      "sentence": "The apply of this plan was interrupted while a step ran, and it is not known whether that step finished, so the plan stopped.",
+      "action": "Check the console for that change, then make a new plan from the current state.",
+      "audience": "both",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "admin_mcp.plan_confirmation_required",
+      "sentence": "This plan needs a confirmation that only you can give in the console.",
+      "action": "Open the plan page in the console, confirm it there, then call the tool again.",
+      "audience": "both",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
       "code": "native_auth.invalid_target",
       "sentence": "The sign-in names a resource that is missing, unknown or not the one that was approved.",
       "action": "Connect the client again with the address this deployment publishes.",

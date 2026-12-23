@@ -27,6 +27,7 @@ import Typography from '@mui/material/Typography';
 import { t } from '@/shared/i18n';
 import { BaseBtn } from '@/shared/ui/BaseBtn';
 import { BaseModal } from '@/shared/ui/BaseModal';
+import { PublishingTerms } from '@/shared/ui/PublishingTerms';
 
 import { publishIssueText } from '../lib/publishIssueText';
 import type { SkillPublishingState } from '../model/useSkillPublishing';
@@ -97,8 +98,23 @@ function ValidationReport({ state }: { readonly state: SkillPublishingState }): 
   );
 }
 
+/** Why Continue is off, in words, until the three things it waits for are set. */
+function ContinueReason({ state }: { readonly state: SkillPublishingState }): ReactNode {
+  if (state.step !== 'preparation' && state.report !== undefined) return null;
+  if (state.versionName.trim().length > 0 && state.category !== '' && state.agreed) return null;
+  return (
+    <Typography variant="bodySmall" color="role.textMuted" data-testid="skill-publish-continue-reason">
+      {t(
+        'skills.publish.continueNeeds',
+        'Continue is available once you have entered a version name, chosen a category and agreed with the Publishing Terms.',
+      )}
+    </Typography>
+  );
+}
+
 function PublishActions({ state }: { readonly state: SkillPublishingState }): ReactNode {
   const nameReady = state.versionName.trim().length > 0 && state.versionNameError === undefined;
+  const readyToContinue = nameReady && state.category !== '' && state.agreed;
   const failed = state.report?.status === 'FAIL';
   return (
     <>
@@ -106,7 +122,7 @@ function PublishActions({ state }: { readonly state: SkillPublishingState }): Re
         {t('shared.ui.baseModal.cancel', 'Cancel')}
       </BaseBtn>
       {state.step === 'preparation' || state.report === undefined ? (
-        <BaseBtn variant="contained" disabled={!nameReady || state.isValidating} onClick={() => void state.validate()}>
+        <BaseBtn variant="contained" disabled={!readyToContinue || state.isValidating} onClick={() => void state.validate()}>
           {t('skills.publish.continue', 'Continue')}
         </BaseBtn>
       ) : (
@@ -135,7 +151,7 @@ export function PublishSkillModal({ state }: { readonly state: SkillPublishingSt
       data-testid="skill-publish-modal"
       actions={{ node: <PublishActions state={state} /> }}
       content={
-        <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 420 }}>
+        <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0 }}>
           <Typography variant="bodySmall" color="text.secondary">
             {t(
               'skills.publish.explain',
@@ -177,6 +193,8 @@ export function PublishSkillModal({ state }: { readonly state: SkillPublishingSt
             slotProps={{ htmlInput: { maxLength: 4000, 'aria-label': 'Release notes' } }}
             data-testid="skill-publish-release-notes"
           />
+          <PublishingTerms kind="skill" agreed={state.agreed} onAgreedChange={state.setAgreed} />
+          <ContinueReason state={state} />
           {state.error !== undefined && (
             <Alert severity="error" data-testid="skill-publish-error">
               {state.error}

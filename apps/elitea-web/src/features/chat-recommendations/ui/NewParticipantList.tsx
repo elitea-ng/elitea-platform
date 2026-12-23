@@ -1,9 +1,11 @@
 import { useCallback } from 'react';
+import type { Ref } from 'react';
 
 import { Box, ClickAwayListener, Skeleton, Typography } from '@mui/material';
 import { useTheme } from '@mui/material/styles';
 
 import { t } from '@/shared/i18n';
+import { pickListProps } from '@/shared/lib/hooks/useListKeyboardPick';
 
 import NewParticipantCard from './NewParticipantCard';
 
@@ -19,7 +21,10 @@ export type NewParticipantListProps = {
   existingParticipantUids?: string[];
   onClose?: () => void;
   title?: string;
+  /** The row that Enter picks. Set it (0 or more) and the cards become a listbox; leave it out for a plain set of cards. */
   activeIndex?: number;
+  /** The scrolling container. */
+  listRef?: Ref<HTMLDivElement>;
 };
 
 /** Pulled out of the component body to keep NewParticipantList's own cyclomatic complexity in budget. */
@@ -36,8 +41,10 @@ const NewParticipantList = ({
   onClose = () => {},
   title = 'Frequently used',
   activeIndex = -1,
+  listRef,
 }: NewParticipantListProps) => {
   const theme = useTheme();
+  const isListbox = activeIndex >= 0;
 
   const onClickParticipant = useCallback(
     (participant: unknown) => {
@@ -49,6 +56,7 @@ const NewParticipantList = ({
   return (
     <ClickAwayListener onClickAway={onClose}>
       <Box
+        ref={listRef}
         sx={{
           border: '1px solid',
           borderColor: 'border.lines',
@@ -79,6 +87,7 @@ const NewParticipantList = ({
           </Typography>
         </Box>
         <Box
+          {...(isListbox ? pickListProps(title) : {})}
           sx={{
             display: 'flex',
             flexDirection: 'row',
@@ -117,6 +126,7 @@ const NewParticipantList = ({
                   onClick={onClickParticipant}
                   alreadyExists={existingParticipantUids.includes(participantId)}
                   isActive={idx === activeIndex}
+                  isOption={isListbox}
                 />
               );
             })}

@@ -126,7 +126,9 @@ describe('AgentEditorPanel', () => {
     server.use(getPermissionListMockHandler([]));
     renderPanel(<AgentEditorPanel {...baseProps()} />, { projectId: 'proj-1' });
     const name = await screen.findByRole('button', { name: /My Agent/ });
-    expect(name).toHaveStyle({ 'flex-shrink': '1' });
+    // The name takes the whole shortage before the version loses any.
+    expect(Number(getComputedStyle(name).flexShrink)).toBeGreaterThan(1000);
+    expect(screen.getByRole('button', { name: 'version selector menu: base' })).toHaveStyle({ 'flex-shrink': '0' });
     expect(screen.getByRole('button', { name: 'agent settings menu' })).toHaveStyle({ 'flex-shrink': '0' });
     expect(screen.getByRole('button', { name: 'Switch to model' })).toHaveStyle({ 'flex-shrink': '0' });
   });

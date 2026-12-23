@@ -4,6 +4,7 @@ import type { ReactNode } from 'react';
 import { Box, Tooltip, Typography } from '@mui/material';
 
 import { t } from '@/shared/i18n';
+import { pickRowProps } from '@/shared/lib/hooks/useListKeyboardPick';
 import { usePublicProjectId } from '@/shared/lib/hooks/usePublicProjectId';
 
 import { EntityIcon } from './EntityIcon';
@@ -31,6 +32,8 @@ export type NewParticipantCardProps = {
   onClick: (participant: NewParticipantCardProps['participant']) => void;
   alreadyExists?: boolean;
   isActive?: boolean;
+  /** The card is a row of a keyboard list (`role="option"`), where `isActive` marks the row Enter picks. */
+  isOption?: boolean;
 };
 
 /** Ported from `NewParticipantCard.jsx:90-97`. */
@@ -61,7 +64,7 @@ function deriveEntityIconType(participant: NewParticipantCardProps['participant'
   return 'agent';
 }
 
-const NewParticipantCard = memo(({ participant, onClick, alreadyExists = false, isActive = false }: NewParticipantCardProps) => {
+const NewParticipantCard = memo(({ participant, onClick, alreadyExists = false, isActive = false, isOption = false }: NewParticipantCardProps) => {
   const publicProjectId = usePublicProjectId();
   const onClickHandler = useCallback(
     (e: React.MouseEvent) => {
@@ -84,6 +87,7 @@ const NewParticipantCard = memo(({ participant, onClick, alreadyExists = false, 
       }
     >
       <Box
+        {...(isOption ? pickRowProps(isActive) : {})}
         onClick={onClickHandler}
         sx={(theme) => ({
           display: 'flex',
@@ -93,11 +97,15 @@ const NewParticipantCard = memo(({ participant, onClick, alreadyExists = false, 
           padding: '0.5rem 0.75rem',
           height: '3.5rem',
           cursor: alreadyExists ? 'default' : 'pointer',
-          background: isActive ? 'background.userInputBackgroundActive' : 'background.userInputBackground',
+          // The active row looks as in the "#" list of the chat's own agents (`UserMentionList`, issue 3931). An outline
+          // takes no room, so the cards do not move as the highlight does.
+          backgroundColor: isActive ? theme.vars.palette.role.selected : 'transparent',
+          outline: isActive ? `0.0625rem solid ${theme.vars.palette.role.primary}` : 'none',
+          outlineOffset: '-0.0625rem',
           border: alreadyExists ? '1px solid' : 'none',
           borderColor: 'border.userMessageEditor',
           '&:hover': {
-            background: 'background.userInputBackgroundActive',
+            backgroundColor: isActive ? theme.vars.palette.role.selected : theme.vars.palette.role.hover,
           },
         })}
       >
