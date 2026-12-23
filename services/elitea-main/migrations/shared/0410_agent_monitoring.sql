@@ -76,6 +76,9 @@ CREATE TABLE IF NOT EXISTS elitea_lifecycle.monitored_agents (
     not_evaluated_reason  text CHECK (not_evaluated_reason IS NULL OR not_evaluated_reason IN (
                               'consent_missing', 'platform_disabled', 'history_too_thin', 'daily_cap',
                               'no_live_source', 'actor_lost_access', 'never_run')),
+    -- When the reason was recorded: a run that finishes with a score clears only
+    -- a reason that is older than its own start.
+    not_evaluated_at      timestamptz,
     PRIMARY KEY (tenant_project_id, application_id)
 );
 

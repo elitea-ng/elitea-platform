@@ -310,6 +310,32 @@ describe('MonitoringConsentCard', () => {
     await waitFor(() => expect(record.consent).toEqual([{ granted: true }]));
   });
 
+  it('shows and removes the chat notice as soon as the agreement is given and withdrawn', async () => {
+    let active = false;
+    const consent = () => ({ state: active ? 'granted' : 'revoked', active, decided_at: null }) as const;
+    server.use(
+      http.get(ROOT, () => HttpResponse.json(overview({ consent: consent() }))),
+      http.get(`${ROOT}/notice`, () => HttpResponse.json({ chat_history_scored: active })),
+      http.put(`${ROOT}/consent`, async ({ request }) => {
+        active = ((await request.json()) as { granted: boolean }).granted;
+        return HttpResponse.json({ platform_enabled: true, consent: consent() });
+      }),
+    );
+    renderWithQueryAndTheme(
+      <>
+        <MonitoringConsentCard projectId="7" />
+        <MonitoringChatNotice projectId="7" />
+      </>,
+    );
+    const toggle = (await screen.findByTestId('agent-monitoring-consent-switch')).querySelector('input') as HTMLInputElement;
+    expect(screen.queryByTestId('chat-monitoring-notice')).toBeNull();
+    await userEvent.click(toggle);
+    expect(await screen.findByTestId('chat-monitoring-notice')).toBeInTheDocument();
+    await waitFor(() => expect(toggle).toBeEnabled());
+    await userEvent.click(toggle);
+    await waitFor(() => expect(screen.queryByTestId('chat-monitoring-notice')).toBeNull());
+  });
+
   it('cannot be turned on while the platform setting is off, and is read-only for an editor', async () => {
     mock(overview({ platform_enabled: false, can_consent: false, consent: { state: 'none', active: false, inactive_reason: 'platform_disabled', decided_at: null } }));
     renderWithQueryAndTheme(<MonitoringConsentCard projectId="7" />);

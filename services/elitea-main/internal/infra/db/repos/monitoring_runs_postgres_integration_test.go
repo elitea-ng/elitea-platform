@@ -136,6 +136,13 @@ func TestMonitoringRunReadsOnlyUnderConsentAndStoresNoRawValue(t *testing.T) {
 		t.Fatalf("run row: %s %s judged %d, results %d", status, outcome, judgedCount, count("monitoring_turn_results"))
 	}
 
+	// The scored run makes the agent evaluated: the reason of the refused
+	// attempts before it is gone, so the list shows its outcome.
+	listed, err := watch.ListWatched(t.Context(), 1)
+	if err != nil || len(listed) != 1 || listed[0].NotEvaluatedReason != "" {
+		t.Fatalf("after a scored run the watch row still holds a reason: %+v err = %v", listed, err)
+	}
+
 	// Withdrawn: the next run reads nothing, on either path, and writes no row.
 	if _, _, err := watch.AppendConsent(t.Context(), 1, "revoked", 7, "", time.Time{}); err != nil {
 		t.Fatal(err)
@@ -207,6 +214,53 @@ func TestMonitoringRunStoreReadsMissingTablesAsEmpty(t *testing.T) {
 func grantedBeforeTheTurns(f *monitoringFixture) {
 	f.exec(`INSERT INTO elitea_lifecycle.monitoring_consents (tenant_project_id, state, decided_by, decided_at)
 VALUES (1, 'granted', 7, now() - interval '1 hour')`)
+}
+
+// hookJudge scores every turn and calls hook with the number of the call.
+type hookJudge struct {
+	calls int
+	hook  func(call int)
+}
+
+func (j *hookJudge) Complete(context.Context, string) (string, error) {
+	j.calls++
+	j.hook(j.calls)
+	return `{"score": 85, "reason": "Fine."}`, nil
+}
+
+// A reason that another attempt records while a run is judging is newer than
+// the run: finishing it does not clear the reason, also when the same reason
+// was already there before the run began.
+func TestAFinishedRunKeepsAReasonRecordedSinceItStarted(t *testing.T) {
+	f := newMonitoringFixture(t)
+	f.legacyTables()
+	f.exec(`INSERT INTO p_1.applications (id, name) VALUES (3, 'Triage') ON CONFLICT (id) DO NOTHING`)
+	f.seedEligible(func(i int) string { return fmt.Sprintf("Answer %d", i) })
+	judge := &hookJudge{}
+	runner, watch, _ := runnerOverDatabase(t, f, judge, 500)
+	if _, _, err := watch.SaveAgent(t.Context(), 1, 3, agentmonitoring.ModeHistory, 7, 25); err != nil {
+		t.Fatal(err)
+	}
+	grantedBeforeTheTurns(f)
+	record := func() {
+		if err := watch.SetNotEvaluatedReason(t.Context(), 1, 3, agentmonitoring.ReasonConsentMissing); err != nil {
+			t.Fatal(err)
+		}
+	}
+	record()
+	judge.hook = func(call int) {
+		if call == 4 {
+			record()
+		}
+	}
+	result, err := runner.Run(t.Context(), monitoringRunRequest(agentmonitoring.TriggerScheduled))
+	if err != nil || result.Status != agentmonitoring.RunFinished || result.Judged != 4 {
+		t.Fatalf("result = %+v err = %v", result, err)
+	}
+	listed, err := watch.ListWatched(t.Context(), 1)
+	if err != nil || len(listed) != 1 || listed[0].NotEvaluatedReason != agentmonitoring.ReasonConsentMissing {
+		t.Fatalf("the newer reason was cleared: %+v err = %v", listed, err)
+	}
 }
 
 // Several starts at the same time (two servers, a second click) take the day's

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -187,6 +188,11 @@ type MonitoringRunEnd struct {
 
 // FinishRun ends a run that is still running. It answers an error when the run
 // is not running (already ended, or not found).
+//
+// A run that finished with a score makes the agent evaluated: in the same
+// transaction it clears the reason of an attempt before it. A reason recorded
+// since the run started (the consent was withdrawn, another start was refused)
+// is newer than this run and stays.
 func (r *MonitoringRuns) FinishRun(ctx context.Context, projectID string, runID int64, end MonitoringRunEnd) error {
 	schema, err := tenantSchema(projectID)
 	if err != nil {
@@ -197,23 +203,39 @@ func (r *MonitoringRuns) FinishRun(ctx context.Context, projectID string, runID 
 	default:
 		return fmt.Errorf("monitoring runs: %q is not an end status", end.Status)
 	}
-	tag, err := r.pool.Exec(ctx, fmt.Sprintf(`
+	tx, err := r.pool.Begin(ctx)
+	if err != nil {
+		return fmt.Errorf("monitoring runs: finish the run: %w", err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	var applicationID int64
+	var began time.Time
+	err = tx.QueryRow(ctx, fmt.Sprintf(`
 UPDATE %s.monitoring_runs
 SET status = $2, eligible_count = $3, after_conversation_cap = $4, after_user_cap = $5,
     sampled_count = $6, unmaskable_count = $7, guardrail_blocked_count = $8, judged_count = $9,
     headline_score = $10, fallback = COALESCE(NULLIF($11, ''), fallback), reason = COALESCE(NULLIF($12, ''), reason),
     error_code = NULLIF($13, ''), outcome = NULLIF($14, ''), finished_at = now()
-WHERE id = $1 AND status = 'running'`, schema),
+WHERE id = $1 AND status = 'running'
+RETURNING application_id, COALESCE(started_at, created_at)`, schema),
 		runID, end.Status, end.Counts.Eligible, end.Counts.AfterConversationCap, end.Counts.AfterUserCap,
 		end.Counts.Sampled, end.Counts.Unmaskable, end.GuardrailHeld, end.Judged,
-		end.Headline, end.Fallback, end.Reason, end.ErrorCode, end.Outcome)
+		end.Headline, end.Fallback, end.Reason, end.ErrorCode, end.Outcome).Scan(&applicationID, &began)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return fmt.Errorf("monitoring runs: %w", agentmonitoring.ErrRunNotRunning)
+	}
 	if err != nil {
 		return fmt.Errorf("monitoring runs: finish the run: %w", err)
 	}
-	if tag.RowsAffected() != 1 {
-		return fmt.Errorf("monitoring runs: %w", agentmonitoring.ErrRunNotRunning)
+	if end.Status == "finished" && end.Headline != nil {
+		if _, err := tx.Exec(ctx, `
+UPDATE elitea_lifecycle.monitored_agents SET not_evaluated_reason = NULL, not_evaluated_at = NULL
+WHERE tenant_project_id = $1::bigint AND application_id = $2
+  AND (not_evaluated_at IS NULL OR not_evaluated_at < $3)`, projectID, applicationID, began); err != nil {
+			return fmt.Errorf("monitoring runs: clear the reason of an earlier attempt: %w", err)
+		}
 	}
-	return nil
+	return tx.Commit(ctx)
 }
 
 // requireRunning fails unless the run exists and still runs: a late retry

@@ -350,7 +350,7 @@ WHERE tenant_project_id = $1 AND application_id = $2`, tenantProjectID, applicat
 	return tag.RowsAffected() == 1, nil
 }
 
-// SetNotEvaluatedReason records why the last attempt made no run, or clears it
+// SetNotEvaluatedReason records why the last attempt made no run and when, or clears it
 // with "". The run starter calls it (story 3); the list reads it.
 func (m *MonitoringWatch) SetNotEvaluatedReason(ctx context.Context, tenantProjectID, applicationID int64, reason string) error {
 	if reason != "" && !agentmonitoring.ValidReason(reason) {
@@ -360,7 +360,8 @@ func (m *MonitoringWatch) SetNotEvaluatedReason(ctx context.Context, tenantProje
 	if reason != "" {
 		arg = &reason
 	}
-	_, err := m.pool.Exec(ctx, `UPDATE elitea_lifecycle.monitored_agents SET not_evaluated_reason = $3
+	_, err := m.pool.Exec(ctx, `UPDATE elitea_lifecycle.monitored_agents SET not_evaluated_reason = $3,
+       not_evaluated_at = CASE WHEN $3::text IS NULL THEN NULL ELSE clock_timestamp() END
 WHERE tenant_project_id = $1 AND application_id = $2`, tenantProjectID, applicationID, arg)
 	return err
 }

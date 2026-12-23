@@ -25,7 +25,7 @@ When you create an agent identity, select **Fill from the agent version** to rea
 
 ## Overview and the runtime mode
 
-The **Overview** tab shows how new runs are decided: **Off**, **Audit only** or **Enforce**. It shows the policy revision, the change that waits for a second person, the history and the would-deny events. To change the mode you need `models.credential_governance.mode.manage` to propose and `models.credential_governance.mode.approve` to confirm, and a different person confirms every change except **Off** to **Audit only**. The page runs a preflight before a change. Before you switch to **Enforce** it lists what would be refused, and you enter the count to confirm that you read it. See [Change the mode in the console](/deployment/credential-governance#change-the-mode-in-the-console).
+The **Overview** tab shows how new runs are decided: **Off**, **Audit only** or **Enforce**. It shows the policy revision, the change that waits for a second person, the history and the would-deny events. To change the mode you need `models.credential_governance.mode.manage` to propose and `models.credential_governance.mode.approve` to confirm, and a different person confirms every change except **Off** to **Audit only**. A button that your roles do not let you use is off, with the reason. The page runs a preflight before a change. Before you switch to **Enforce** it lists what would be refused, and you enter the count to confirm that you read it. See [Change the mode in the console](/deployment/credential-governance#change-the-mode-in-the-console).
 
 ## Agent identities
 

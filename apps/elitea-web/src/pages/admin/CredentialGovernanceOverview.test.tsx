@@ -1,5 +1,5 @@
 /** Admin › Agent registry › Overview: the runtime mode of credential governance (ADR-0039 Amendment 2, issue 4133). */
-import { screen, within } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { HttpResponse, http } from 'msw';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -10,7 +10,7 @@ import { server } from '@/test/setup';
 import { AdminCredentialGovernanceOverview } from './CredentialGovernanceOverview';
 import { recordWrites, setField, signInAs } from './__tests__/agentGovernance';
 import { renderAdminRoute } from './__tests__/testRouter';
-import { serveConsoleLevel } from './__tests__/viewOnly';
+import { serveConsoleLevel, serveConsoleLevelActions } from './__tests__/viewOnly';
 
 const BASE = '*/admin/credential_governance';
 const CHECKS = [
@@ -179,6 +179,42 @@ describe('AdminCredentialGovernanceOverview', () => {
     renderAdminRoute(<AdminCredentialGovernanceOverview />);
     expect(await screen.findByTestId('credential-governance-change')).toBeDisabled();
     expect(screen.getByTestId('credential-governance-change-blocked')).toHaveTextContent('fixes the mode');
+  }, 30_000);
+
+  it('lets nobody confirm a waiting change while the deployment fixes the mode, and still lets it end', async () => {
+    serve(state({ locked: true, pending: PENDING }));
+    renderAdminRoute(<AdminCredentialGovernanceOverview />);
+    expect(await screen.findByTestId('credential-governance-pending-confirm')).toBeDisabled();
+    expect(screen.getByTestId('credential-governance-pending-reasons')).toHaveTextContent('fixes the mode');
+    expect(screen.getByTestId('credential-governance-pending-decline')).toBeEnabled();
+  }, 30_000);
+
+  it('gives a person without the propose permission no Change the mode, with the reason', async () => {
+    serveConsoleLevelActions('write', ['agent-registry'], ['credential_governance_mode_approve']);
+    serve(state());
+    renderAdminRoute(<AdminCredentialGovernanceOverview />);
+    expect(await screen.findByTestId('credential-governance-change-blocked')).toHaveTextContent('do not let you propose');
+    expect(screen.getByTestId('credential-governance-change')).toBeDisabled();
+  }, 30_000);
+
+  it('gives a person without the approve permission no Confirm and no Decline, with the reason', async () => {
+    serveConsoleLevelActions('write', ['agent-registry'], ['credential_governance_mode_manage']);
+    serve(state({ pending: PENDING }));
+    renderAdminRoute(<AdminCredentialGovernanceOverview />);
+    await waitFor(() =>
+      expect(screen.getByTestId('credential-governance-pending-reasons')).toHaveTextContent('do not let you confirm'),
+    );
+    expect(screen.getByTestId('credential-governance-pending-confirm')).toBeDisabled();
+    expect(screen.getByTestId('credential-governance-pending-decline')).toBeDisabled();
+  }, 30_000);
+
+  it('lets an approver who only reads the registry confirm: the item does not carry the permission', async () => {
+    serveConsoleLevelActions('read', ['agent-registry'], ['credential_governance_mode_approve']);
+    serve(state({ pending: PENDING }));
+    renderAdminRoute(<AdminCredentialGovernanceOverview />);
+    expect(await screen.findByTestId('credential-governance-change')).toBeDisabled();
+    expect(screen.getByTestId('credential-governance-pending-confirm')).toBeEnabled();
+    expect(screen.getByTestId('credential-governance-pending-decline')).toBeEnabled();
   }, 30_000);
 
   it('says when credential governance is not switched on', async () => {

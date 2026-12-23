@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/faults"
 )
 
 // fakeSession is a reader over a fixed sample. It counts reads; a refused path
@@ -19,6 +21,9 @@ func (s fakeSession) Read(_ context.Context, consent Consent, _ Request) (Sample
 	s.store.reads++
 	if err := consent.Allows(); err != nil {
 		return Sample{}, err
+	}
+	if s.store.refuse != "" {
+		return Sample{Counts: s.store.refusedCounts}, &Refusal{Code: s.store.refuse}
 	}
 	return Sample{Turns: s.store.turns, Counts: Counts{Eligible: len(s.store.turns), AfterConversationCap: len(s.store.turns), AfterUserCap: len(s.store.turns), Sampled: len(s.store.turns)}}, nil
 }
@@ -46,6 +51,9 @@ type fakeStore struct {
 	ends       []RunEnd
 	reasons    []string
 	onResults  func() // runs after a batch is stored
+	// refuse makes the read answer this refusal with refusedCounts.
+	refuse        faults.Code
+	refusedCounts Counts
 }
 
 func (s *fakeStore) OpenReader(context.Context, int64) (ReaderSession, error) {
@@ -328,6 +336,47 @@ func TestAThinSampleIsNotEvaluatedAndMakesNoRun(t *testing.T) {
 	}
 	if len(f.store.ends) != 1 || f.store.ends[0].Reason != ReasonHistoryTooThin || f.store.ends[0].Judged != 0 {
 		t.Fatalf("a thin sample ends its run with the reason and nothing judged: %+v", f.store.ends)
+	}
+}
+
+// Masking can leave too few turns although enough were sampled. That is a thin
+// history, with its numbers, and not a failure of the judge.
+func TestAHistoryThatMaskingMadeTooThinKeepsItsCounts(t *testing.T) {
+	f := newRunnerFixture(t, 12)
+	f.store.refuse = faults.MonitoringHistoryTooThin
+	f.store.refusedCounts = Counts{Eligible: 12, AfterConversationCap: 9, AfterUserCap: 8, Sampled: 8, Unmaskable: 7}
+	result, err := f.runner.Run(t.Context(), runRequest(ModeHistory, TriggerScheduled))
+	if err != nil || result.NotEvaluated != ReasonHistoryTooThin || len(f.judge.prompts) != 0 {
+		t.Fatalf("result = %+v err = %v", result, err)
+	}
+	if len(f.store.ends) != 1 {
+		t.Fatalf("ends = %+v", f.store.ends)
+	}
+	end := f.store.ends[0]
+	if end.Status != RunFinished || end.Reason != ReasonHistoryTooThin || end.ErrorCode != "" || end.Counts != f.store.refusedCounts {
+		t.Fatalf("end = %+v, want finished, history_too_thin and the counts of the read", end)
+	}
+}
+
+// The platform switch that goes off is a refusal, at the read and between two
+// batches: the run is cancelled with its own code.
+func TestThePlatformSwitchedOffDuringARunIsARefusal(t *testing.T) {
+	for name, arrange := range map[string]func(*runnerFixture){
+		"at the read": func(f *runnerFixture) { f.store.refuse = faults.MonitoringPlatformDisabled },
+		"between batches": func(f *runnerFixture) {
+			f.store.onResults = func() { f.settings.settings.Enabled = false }
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newRunnerFixture(t, 4*BatchSize)
+			arrange(f)
+			if _, err := f.runner.Run(t.Context(), runRequest(ModeHistory, TriggerScheduled)); err != nil {
+				t.Fatal(err)
+			}
+			if len(f.store.ends) != 1 || f.store.ends[0].Status != RunCancelled || f.store.ends[0].ErrorCode != ErrorPlatformDisabled {
+				t.Fatalf("ends = %+v, want cancelled with platform_disabled", f.store.ends)
+			}
+		})
 	}
 }
 

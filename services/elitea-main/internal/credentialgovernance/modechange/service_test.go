@@ -266,6 +266,31 @@ func TestALockedDeploymentRefusesEveryProposal(t *testing.T) {
 	}
 }
 
+// A change proposed before the lock was switched on cannot be applied under it;
+// it can still be declined or cancelled.
+func TestTheLockRefusesTheConfirmationOfAnEarlierProposal(t *testing.T) {
+	for name, end := range map[string]func(*Service, string) error{
+		"decline": func(s *Service, id string) error { _, err := s.Decline(context.Background(), "bob", id); return err },
+		"cancel":  func(s *Service, id string) error { _, err := s.Cancel(context.Background(), "alice", id); return err },
+	} {
+		store := newFakeStore(profile.ModeAudit)
+		change, _, err := service(t, store, healthy(), false).Propose(context.Background(), "alice", ProposeRequest{Target: profile.ModeEnforce, Note: note})
+		if err != nil {
+			t.Fatal(err)
+		}
+		locked := service(t, store, healthy(), true)
+		if _, err := locked.Confirm(context.Background(), "bob", change.ID, nil); !errors.Is(err, ErrLocked) {
+			t.Fatalf("a confirmation under the lock = %v, want ErrLocked", err)
+		}
+		if store.state.Mode != profile.ModeAudit {
+			t.Fatalf("the mode moved to %q under the lock", store.state.Mode)
+		}
+		if err := end(locked, change.ID); err != nil {
+			t.Fatalf("%s under the lock = %v, want it allowed", name, err)
+		}
+	}
+}
+
 func TestAnUnknownTargetAndTheSameModeAreRefused(t *testing.T) {
 	store := newFakeStore(profile.ModeAudit)
 	s := service(t, store, healthy(), false)

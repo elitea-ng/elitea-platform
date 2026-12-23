@@ -10643,5 +10643,7 @@
   "shared.ui.publishingTerms.unpublish": "You can unpublish it yourself.",
   "shared.ui.publishingTerms.usage": "Usage data can be collected.",
   "skills.publish.continueNeeds": "Continue is available once you have entered a version name, chosen a category and agreed with the Publishing Terms.",
-  "chatInput.versionSelector.tooltipNamed": "Version selector: {{name}}"
+  "chatInput.versionSelector.tooltipNamed": "Version selector: {{name}}",
+  "pages.admin.credentialGovernance.needsApprove": "Your roles do not let you confirm or decline a change of the mode.",
+  "pages.admin.credentialGovernance.needsManage": "Your roles do not let you propose or cancel a change of the mode."
 }

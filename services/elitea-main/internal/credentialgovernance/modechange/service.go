@@ -278,7 +278,13 @@ func checkAcknowledged(preflight Preflight, acknowledged *int64) error {
 
 // Confirm applies the waiting change. The preflight runs again; a result that
 // differs from the one the change was proposed with is refused.
+//
+// The lock is checked here too: a change proposed before the deployment switched
+// it on is still a change through the API. Decline and Cancel stay open.
 func (s *Service) Confirm(ctx context.Context, actor, id string, acknowledged *int64) (Change, error) {
+	if s.lock {
+		return Change{}, ErrLocked
+	}
 	change, err := s.waiting(ctx, id)
 	if err != nil {
 		return Change{}, err

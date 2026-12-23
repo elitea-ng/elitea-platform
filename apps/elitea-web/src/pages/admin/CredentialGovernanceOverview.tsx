@@ -21,7 +21,6 @@ import { BaseModal } from '@/shared/ui/BaseModal/BaseModal';
 import { AdminDangerousActionDialog } from './AdminDangerousActionDialog';
 import { AdminViewOnlyNotice, AdminWritable } from './AdminWritable';
 import { ADMIN_ITEM } from './adminItemIds';
-import { useAdminWritable } from './adminWriteAccess';
 import { governanceFailure } from './api/adminAgentGovernanceApi';
 import {
   useCredentialGovernancePreflight,
@@ -35,6 +34,7 @@ import { CredentialGovernanceChangeDialog, type ChangeDraft } from './Credential
 import { CredentialGovernanceHistory, CredentialGovernanceWouldDeny } from './CredentialGovernanceHistory';
 import { CredentialGovernancePreflight, acknowledgedCount } from './CredentialGovernancePreflight';
 import { CredentialGovernanceStatePanel, PendingChangePanel } from './CredentialGovernanceState';
+import { holdsAny, modeWriteAccess, useModeAccess, type ModeAccess } from './credentialGovernanceAccess';
 import { modeLabel } from './credentialGovernanceCopy';
 
 const STEM = 'credential-governance';
@@ -238,11 +238,16 @@ function StateFailure({ failure }: { readonly failure: ReturnType<typeof governa
   );
 }
 
+/** "View only" is true here only of a person who can act on the mode in no way. */
+function ReaderNotice({ access }: { readonly access: ModeAccess }): ReactNode {
+  return holdsAny(access) ? null : <AdminViewOnlyNotice />;
+}
+
 function OverviewPage(): ReactNode {
   const state = useCredentialGovernanceState();
-  const access = useAdminWritable(ADMIN_ITEM.agentRegistry);
-  const propose = access.guard(useProposeCredentialGovernanceChange());
-  const decide = access.guard(useDecideCredentialGovernanceChange());
+  const access = useModeAccess();
+  const propose = modeWriteAccess(access.manage).guard(useProposeCredentialGovernanceChange());
+  const decide = modeWriteAccess(holdsAny(access)).guard(useDecideCredentialGovernanceChange());
   const [step, setStep] = useState<Step>();
   const [historyOffset, setHistoryOffset] = useState(0);
   const [denyOffset, setDenyOffset] = useState(0);
@@ -260,17 +265,19 @@ function OverviewPage(): ReactNode {
           'The runtime mode of credential governance: Off, Audit only or Enforce. Audit only records what Enforce would refuse, and refuses nothing.',
         )}
       />
-      <AdminViewOnlyNotice />
+      <ReaderNotice access={access} />
       {state.isLoading ? (
         <LinearProgress aria-label={t('pages.admin.credentialGovernance.loading', 'Loading the mode')} />
       ) : null}
       <StateFailure failure={failure} />
       {data === undefined ? null : (
         <>
-          <CredentialGovernanceStatePanel state={data} onChange={() => setStep({ kind: 'propose' })} />
+          <CredentialGovernanceStatePanel state={data} access={access} onChange={() => setStep({ kind: 'propose' })} />
           {pending === undefined ? null : (
             <PendingChangePanel
               change={pending}
+              locked={data.locked}
+              access={access}
               onDecide={(decision) => {
                 decide.reset();
                 setStep(

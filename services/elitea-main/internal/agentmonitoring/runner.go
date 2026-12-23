@@ -28,6 +28,9 @@ const (
 const (
 	// ErrorConsentRevoked ends a running History run at its next batch (A1.2).
 	ErrorConsentRevoked = "consent_revoked"
+	// ErrorPlatformDisabled ends a running History run when the platform switch
+	// goes off: like a withdrawal it is a refusal, not a failure of the judge.
+	ErrorPlatformDisabled = "platform_disabled"
 	// ErrorConsentCheckFailed ends a run whose consent could not be read
 	// between two batches (a database error): it stops, as it would for a
 	// withdrawal, but the code says the reason was the read.
@@ -256,6 +259,14 @@ func reasonOf(err error) string {
 	return ReasonPlatformOff
 }
 
+// refusalError is the error code of a run that a refusal stopped.
+func refusalError(reason string) string {
+	if reason == ReasonPlatformOff {
+		return ErrorPlatformDisabled
+	}
+	return ErrorConsentRevoked
+}
+
 // Run makes one monitoring run. It opens the gate itself, before anything is
 // read, whatever started it: the schedule, a person's start and a retry take
 // the same path. It opens the gate again before each batch of turns, so a
@@ -333,14 +344,17 @@ func (r *Runner) Run(ctx context.Context, req RunRequest) (Result, error) {
 	_ = session.Close(ctx)
 	if err != nil {
 		if code, ok := RefusalCode(err); ok {
-			end := RunEnd{Status: RunCancelled, ErrorCode: ErrorConsentRevoked}
-			if reason := reasonOf(&Refusal{Code: code}); reason != ReasonConsentMissing {
-				end = RunEnd{Status: RunErrored, ErrorCode: ErrorJudgeFailed}
+			reason := reasonOf(&Refusal{Code: code})
+			end := RunEnd{Status: RunCancelled, ErrorCode: refusalError(reason)}
+			if reason == ReasonHistoryTooThin {
+				// Too few turns were left after masking: the same end as too
+				// few before it, with the numbers of the read.
+				end = RunEnd{Status: RunFinished, Reason: reason, Counts: sample.Counts}
 			}
 			if _, err := r.endRun(ctx, req, runID, end); err != nil {
 				return Result{}, err
 			}
-			return r.notEvaluated(ctx, req, reasonOf(&Refusal{Code: code}))
+			return r.notEvaluated(ctx, req, reason)
 		}
 		_, _ = r.endRun(ctx, req, runID, RunEnd{Status: RunErrored, ErrorCode: ErrorJudgeFailed})
 		return Result{}, err
@@ -384,7 +398,7 @@ func (r *Runner) scoreTurns(ctx context.Context, req RunRequest, runID int64, tu
 		if _, _, err := r.recheck(ctx, req.ProjectID); err != nil {
 			var refusal *Refusal
 			if errors.As(err, &refusal) {
-				return end(RunCancelled, ErrorConsentRevoked)
+				return end(RunCancelled, refusalError(reasonOf(refusal)))
 			}
 			return end(RunErrored, ErrorConsentCheckFailed)
 		}

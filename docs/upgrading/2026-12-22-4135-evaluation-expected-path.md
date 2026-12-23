@@ -4,4 +4,6 @@ What changed: an evaluation case (`GET`, `POST` and `PUT` on `eval_dataset_case`
 
 Who is affected: API clients that read `engine` of a snapshot binding with a closed list of values, and clients that write whole cases and want to keep the rules (omit `expected_path`). Tenant migration 0267 adds the `expected_path` column and the `path` engine to the dimension constraint. No shared migration.
 
+During a rolling upgrade an older replica cannot score the `path` engine. It refuses to start a run that selects "Expected path". If it takes over a run that a newer replica started, it stores a `skipped` result for that dimension, never a score, and the newer replica does not score it again: start the run again after the upgrade.
+
 What to do: nothing for clients that never state rules. Send `expected_path` to state them, and select the "Expected path" dimension in a runtime_plane run.

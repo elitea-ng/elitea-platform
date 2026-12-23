@@ -83,7 +83,13 @@ export function useMonitoringActions(projectId: string) {
   });
   const consent = useMutation<MonitoringConsentResult, Error, boolean>({
     mutationFn: (granted) => decideConsent(projectId, granted),
-    onSuccess: invalidate,
+    // The chat says whether answers may be scored: that answer just changed.
+    onSuccess: async () => {
+      await Promise.all([
+        invalidate(),
+        client.invalidateQueries({ queryKey: getGetMonitoringNoticeQueryKey(projectId) }),
+      ]);
+    },
   });
   const run = useMutation<MonitoringRunStarted, Error, number>({
     mutationFn: (applicationId) => runNow(projectId, applicationId),

@@ -9,18 +9,19 @@ import type { ReactNode } from 'react';
 import Alert from '@mui/material/Alert';
 import Button from '@mui/material/Button';
 import Stack from '@mui/material/Stack';
+import Tooltip from '@mui/material/Tooltip';
 import Typography from '@mui/material/Typography';
 
 import { t } from '@/shared/i18n';
 import { StatusChip } from '@/shared/ui/status-chip';
 
-import { AdminWriteControl } from './AdminWritable';
-import { ownProposalReason, governanceTime } from './agentGovernanceModel';
+import { governanceTime } from './agentGovernanceModel';
 import type {
   CredentialGovernanceChange,
   CredentialGovernanceState,
   PendingDecision,
 } from './api/credentialGovernanceApi';
+import { changeBlockedReason, decisionBlockedReasons, type ModeAccess } from './credentialGovernanceAccess';
 import { modeLabel, modeTone } from './credentialGovernanceCopy';
 import { SecurityPanel } from './SecurityPanel';
 
@@ -49,17 +50,14 @@ function Fact({
 
 export function CredentialGovernanceStatePanel({
   state,
+  access,
   onChange,
 }: {
   readonly state: CredentialGovernanceState;
+  readonly access: ModeAccess;
   readonly onChange: () => void;
 }): ReactNode {
-  const label = t('pages.admin.credentialGovernance.change.open', 'Change the mode');
-  const blocked = state.locked
-    ? t('pages.admin.credentialGovernance.locked', 'The deployment fixes the mode, so it cannot be changed here.')
-    : state.pending === undefined
-      ? undefined
-      : t('pages.admin.credentialGovernance.pendingExists', 'A change is waiting. Decide on it first.');
+  const blocked = changeBlockedReason(state, access);
   return (
     <SecurityPanel title={t('pages.admin.credentialGovernance.state.title', 'Runtime mode')} testId={`${STEM}-state`}>
       <Stack direction="row" spacing={3} useFlexGap sx={{ flexWrap: 'wrap', alignItems: 'flex-start' }}>
@@ -102,19 +100,13 @@ export function CredentialGovernanceStatePanel({
         </Alert>
       )}
       <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
-        <AdminWriteControl label={label}>
-          {(disabled) => (
-            <Button
-              variant="contained"
-              aria-label={label}
-              disabled={disabled || blocked !== undefined}
-              data-testid={`${STEM}-change`}
-              onClick={onChange}
-            >
-              {label}
-            </Button>
-          )}
-        </AdminWriteControl>
+        <ModeButton
+          label={t('pages.admin.credentialGovernance.change.open', 'Change the mode')}
+          blockedReason={blocked}
+          variant="contained"
+          testId={`${STEM}-change`}
+          onClick={onChange}
+        />
         {blocked === undefined ? null : (
           <Typography variant="bodySmall" data-testid={`${STEM}-change-blocked`} sx={{ color: 'role.textMuted' }}>
             {blocked}
@@ -127,41 +119,40 @@ export function CredentialGovernanceStatePanel({
 
 export interface PendingChangePanelProps {
   readonly change: CredentialGovernanceChange;
+  /** The deployment fixes the mode: nobody can confirm, the change can still end. */
+  readonly locked: boolean;
+  readonly access: ModeAccess;
   readonly onDecide: (decision: PendingDecision) => void;
 }
 
-interface DecisionButtonProps {
-  readonly decision: PendingDecision;
+interface ModeButtonProps {
   readonly label: string;
-  /** Why the person may not decide this way; the button is off while it is set. */
+  /** Why the control is off; it is on while this is `undefined`. */
   readonly blockedReason: string | undefined;
   readonly variant: 'contained' | 'secondary';
-  readonly onDecide: (decision: PendingDecision) => void;
+  readonly testId: string;
+  readonly onClick: () => void;
 }
 
-function DecisionButton({ decision, label, blockedReason, variant, onDecide }: DecisionButtonProps): ReactNode {
+/** A disabled button fires no pointer events, so the tooltip sits on a wrapping span. */
+function ModeButton({ label, blockedReason, variant, testId, onClick }: ModeButtonProps): ReactNode {
   return (
-    <AdminWriteControl label={label}>
-      {(disabled) => (
-        <Button
-          variant={variant}
-          aria-label={label}
-          title={blockedReason}
-          disabled={disabled || blockedReason !== undefined}
-          data-testid={`${STEM}-pending-${decision}`}
-          onClick={() => onDecide(decision)}
-        >
+    <Tooltip title={blockedReason ?? ''}>
+      <span>
+        <Button variant={variant} disabled={blockedReason !== undefined} data-testid={testId} onClick={onClick}>
           {label}
         </Button>
-      )}
-    </AdminWriteControl>
+      </span>
+    </Tooltip>
   );
 }
 
 /** The change that waits: who proposed it, and what each person may do with it. */
-export function PendingChangePanel({ change, onDecide }: PendingChangePanelProps): ReactNode {
-  const ownReason = ownProposalReason(change.proposed_by);
-  const own = ownReason !== undefined;
+export function PendingChangePanel({ change, locked, access, onDecide }: PendingChangePanelProps): ReactNode {
+  const blocked = decisionBlockedReasons(change.proposed_by, locked, access);
+  const reasons = [...new Set([blocked.confirm, blocked.decline, blocked.cancel])].filter(
+    (reason) => reason !== undefined,
+  );
   const move =
     change.from_mode === undefined || change.from_mode === ''
       ? modeLabel(change.to_mode)
@@ -191,36 +182,36 @@ export function PendingChangePanel({ change, onDecide }: PendingChangePanelProps
       <Typography variant="bodySmall" sx={{ overflowWrap: 'anywhere' }} data-testid={`${STEM}-pending-note`}>
         {change.note}
       </Typography>
-      {ownReason !== undefined ? (
-        <Typography variant="bodySmall" data-testid={`${STEM}-pending-own`} sx={{ color: 'role.textMuted' }}>
-          {ownReason}
-        </Typography>
-      ) : null}
+      {reasons.length === 0 ? null : (
+        <Stack spacing={0.5} data-testid={`${STEM}-pending-reasons`}>
+          {reasons.map((reason) => (
+            <Typography key={reason} variant="bodySmall" sx={{ color: 'role.textMuted' }}>
+              {reason}
+            </Typography>
+          ))}
+        </Stack>
+      )}
       <Stack direction="row" spacing={1}>
-        <DecisionButton
-          decision="confirm"
+        <ModeButton
           label={t('pages.admin.credentialGovernance.pending.confirm', 'Confirm')}
-          blockedReason={ownReason}
+          blockedReason={blocked.confirm}
           variant="contained"
-          onDecide={onDecide}
+          testId={`${STEM}-pending-confirm`}
+          onClick={() => onDecide('confirm')}
         />
-        <DecisionButton
-          decision="decline"
+        <ModeButton
           label={t('pages.admin.credentialGovernance.pending.decline', 'Decline')}
-          blockedReason={ownReason}
+          blockedReason={blocked.decline}
           variant="secondary"
-          onDecide={onDecide}
+          testId={`${STEM}-pending-decline`}
+          onClick={() => onDecide('decline')}
         />
-        <DecisionButton
-          decision="cancel"
+        <ModeButton
           label={t('pages.admin.credentialGovernance.pending.cancel', 'Cancel the change')}
-          blockedReason={
-            own
-              ? undefined
-              : t('pages.admin.credentialGovernance.pending.proposerOnly', 'Only the proposer can cancel.')
-          }
+          blockedReason={blocked.cancel}
           variant="secondary"
-          onDecide={onDecide}
+          testId={`${STEM}-pending-cancel`}
+          onClick={() => onDecide('cancel')}
         />
       </Stack>
     </SecurityPanel>
