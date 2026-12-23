@@ -419,3 +419,35 @@ func newImportCorpusPool(t *testing.T) *pgxpool.Pool {
 	}
 	return pool
 }
+
+// An imported Inventory toolkit starts with automatic refresh off (issue 4213,
+// review round 1): the export carries the switch, and nobody confirmed it in
+// the project it lands in.
+func TestAnImportedInventoryToolkitStartsWithAutoRefreshOff(t *testing.T) {
+	pool := newImportCorpusPool(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+	provisionTenantProject(t, pool, importProjectID)
+
+	body := importToolkits(t, pool, []any{map[string]any{
+		"entity": "toolkits", "name": "kg", "type": "inventory", "import_uuid": "tk-inv",
+		"settings": map[string]any{"sources": []any{41}, "source_configs": map[string]any{
+			"41": map[string]any{"auto_refresh": true, "branch": "dev"}}},
+	}})
+	toolkitID := onlyImportedToolkitID(t, body)
+
+	var raw string
+	if err := pool.QueryRow(ctx, fmt.Sprintf(`SELECT settings::text FROM %s.elitea_tools WHERE id = $1`,
+		tenantSchema(importProjectID)), toolkitID).Scan(&raw); err != nil {
+		t.Fatal(err)
+	}
+	var settings map[string]any
+	if err := json.Unmarshal([]byte(raw), &settings); err != nil {
+		t.Fatal(err)
+	}
+	configs, _ := settings["source_configs"].(map[string]any)
+	entry, _ := configs["41"].(map[string]any)
+	if entry["auto_refresh"] != nil || entry["branch"] != "dev" {
+		t.Fatalf("an imported toolkit kept the switch or lost its scope: %v", entry)
+	}
+}

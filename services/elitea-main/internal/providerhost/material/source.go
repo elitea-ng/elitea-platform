@@ -85,6 +85,10 @@ type Expander struct {
 	// cannot be allowed by configuration: allowing it would mean projecting
 	// fields nobody enumerated.
 	Allowed []string
+	// Confirm, when set, is asked once both rows are read and before the
+	// source is admitted or any credential is decrypted. An error refuses the
+	// expansion. It sees the exact rows the expansion will use.
+	Confirm func(ctx context.Context, sourceID int32, owner map[string]any, source repos.CurrentToolkit) error
 	// SourcesField is the key in the INVOKING toolkit's settings holding the
 	// ids it may expand.
 	SourcesField string
@@ -118,6 +122,11 @@ func (e Expander) Expand(
 	if err != nil {
 		return nil, nil, toolkitError(err, sourceID)
 	}
+	if e.Confirm != nil {
+		if err := e.Confirm(ctx, sourceID, ownerSettings, sourceRow); err != nil {
+			return nil, nil, err
+		}
+	}
 	source, err = e.expandRow(ctx, project, user, sourceID, sourceRow)
 	return source, ownerSettings, err
 }
@@ -132,30 +141,9 @@ func (e Expander) expandRow(
 	if e.Settings == nil {
 		return nil, ErrSourceUnavailable
 	}
-	kind, known := e.Kinds[strings.ToLower(sourceRow.Type)]
-	if !known || !allowed(e.Allowed, sourceRow.Type) {
-		return nil, fmt.Errorf(
-			"%w: toolkit %d is a %q toolkit, which %s does not allow as a source",
-			ErrSourceRefused, sourceID, sourceRow.Type, e.AllowlistEnv)
-	}
-
-	// REFERENCE mode first, and it is not a duplicate read: it expands the
-	// source's configuration reference with its secrets still SEALED — no
-	// vault is opened — and it exists so the host can be read before the
-	// claim-mode call decrypts. A refused host returns having decrypted
-	// nothing, which is only true because of the order of these two calls.
-	request := configurationapp.CurrentToolkitSettingsRequest{
-		ToolkitType: sourceRow.Type,
-		ProjectID:   project,
-		UserID:      user,
-		Settings:    ObjectOf(sourceRow.Settings),
-		Mode:        configurationapp.CurrentToolkitSettingsReferenceMode,
-	}
-	sealed, err := e.Settings.Resolve(ctx, request)
+	kind := e.Kinds[strings.ToLower(sourceRow.Type)]
+	request, err := e.admitRow(ctx, project, user, sourceID, sourceRow)
 	if err != nil {
-		return nil, fmt.Errorf("%w: %s", ErrSourceUnavailable, err)
-	}
-	if err := e.Egress.Allow(hostOf(sealed, kind)); err != nil {
 		return nil, err
 	}
 
@@ -311,6 +299,57 @@ func allowed(list []string, toolkitType string) bool {
 		}
 	}
 	return false
+}
+
+// Admit is the first half of expandRow, for a caller that reads a source for
+// its own purpose (the Inventory auto-refresh poller): the type check, then
+// the sealed host check against the deployment's fail-closed allowlist. It
+// answers before any vault is opened, so a host nobody allowed never causes a
+// credential to be read. ErrSourceRefused and ErrEgressRefused are the
+// refusals.
+func (e Expander) Admit(
+	ctx context.Context, project, user, sourceID int32, sourceRow repos.CurrentToolkit,
+) error {
+	_, err := e.admitRow(ctx, project, user, sourceID, sourceRow)
+	return err
+}
+
+// admitRow runs the type check and the sealed host check and answers the
+// request the claim-mode read is made with.
+func (e Expander) admitRow(
+	ctx context.Context, project, user, sourceID int32, sourceRow repos.CurrentToolkit,
+) (configurationapp.CurrentToolkitSettingsRequest, error) {
+	var request configurationapp.CurrentToolkitSettingsRequest
+	if e.Settings == nil {
+		return request, ErrSourceUnavailable
+	}
+	kind, known := e.Kinds[strings.ToLower(sourceRow.Type)]
+	if !known || !allowed(e.Allowed, sourceRow.Type) {
+		return request, fmt.Errorf(
+			"%w: toolkit %d is a %q toolkit, which %s does not allow as a source",
+			ErrSourceRefused, sourceID, sourceRow.Type, e.AllowlistEnv)
+	}
+
+	// REFERENCE mode first, and it is not a duplicate read: it expands the
+	// source's configuration reference with its secrets still SEALED — no
+	// vault is opened — and it exists so the host can be read before the
+	// claim-mode call decrypts. A refused host returns having decrypted
+	// nothing, which is only true because of the order of these two calls.
+	request = configurationapp.CurrentToolkitSettingsRequest{
+		ToolkitType: sourceRow.Type,
+		ProjectID:   project,
+		UserID:      user,
+		Settings:    ObjectOf(sourceRow.Settings),
+		Mode:        configurationapp.CurrentToolkitSettingsReferenceMode,
+	}
+	sealed, err := e.Settings.Resolve(ctx, request)
+	if err != nil {
+		return request, fmt.Errorf("%w: %w", ErrSourceUnavailable, err)
+	}
+	if err := e.Egress.Allow(hostOf(sealed, kind)); err != nil {
+		return request, err
+	}
+	return request, nil
 }
 
 // hostOf reads the host a clone would reach, from settings whose secrets are

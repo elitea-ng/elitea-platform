@@ -246,6 +246,36 @@ export function readSourceStatuses(document: Doc): readonly SourceStatusRow[] {
   return statuses;
 }
 
+/** One row of `get_index_status`: the commit and time of a source's last completed run. */
+export interface IndexStatusRow {
+  /** The source toolkit id, as text. */
+  readonly toolkitId: string;
+  readonly commitSha: string;
+  readonly indexedAt: string;
+  readonly indexedBranch: string;
+}
+
+/**
+ * `get_index_status` (issue 4210): one row per source, with the commit,
+ * branch and time of its last COMPLETED run, all empty until one completes.
+ * The graph describes that commit, not the branch as it is today.
+ */
+export function readIndexStatuses(document: Doc): readonly IndexStatusRow[] {
+  const rows: IndexStatusRow[] = [];
+  for (const row of rowsUnder(document, ['sources'])) {
+    if (!isRecord(row)) continue;
+    const toolkitId = text(row['toolkit_id']);
+    if (toolkitId === '') continue;
+    rows.push({
+      toolkitId,
+      commitSha: text(row['commit_sha']),
+      indexedAt: text(row['indexed_at']),
+      indexedBranch: text(row['indexed_branch']),
+    });
+  }
+  return rows;
+}
+
 /**
  * `get_ingestion_status`.
  *

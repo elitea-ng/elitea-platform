@@ -23,6 +23,25 @@ export interface SourceScope {
   readonly include: string;
   /** One pattern per line. */
   readonly exclude: string;
+  /** The graph follows the source's branch (issue 4214). */
+  readonly autoRefresh: boolean;
+  /**
+   * The minimum minutes between two automatic runs, as typed: '' keeps the
+   * job's default. The job holds it to its own limits.
+   */
+  readonly minIntervalMinutes: string;
+}
+
+/** The job's limits on the minimum interval, in minutes (a constant of the job). */
+const MIN_INTERVAL_MINUTES = { least: 15, most: 1440, default: 60 } as const;
+
+/** Whether the typed minimum interval is empty or a whole number of minutes in the job's range. */
+export function validInterval(text: string): boolean {
+  const trimmed = text.trim();
+  if (trimmed === '') return true;
+  if (!/^\d{1,5}$/.test(trimmed)) return false;
+  const minutes = Number(trimmed);
+  return minutes >= MIN_INTERVAL_MINUTES.least && minutes <= MIN_INTERVAL_MINUTES.most;
 }
 
 /** The stored patterns, separated by commas or line breaks, as lines. */
@@ -54,6 +73,8 @@ export function storedScope(settings: InventorySettings, toolkitId: string): Sou
     branch: config.branch,
     include: patternLines(config.filePatterns),
     exclude: patternLines(config.excludePatterns),
+    autoRefresh: config.autoRefresh,
+    minIntervalMinutes: config.minIntervalMinutes,
   };
 }
 
@@ -98,8 +119,20 @@ export function settingsWithScope(
     ['file_patterns', patternsOf(scope.include).join(',')],
     ['exclude_patterns', patternsOf(scope.exclude).join(',')],
   ];
-  const kept = Object.entries(copyOf(all[toolkitId])).filter(([key]) => !fields.some(([field]) => field === key));
-  const entry = Object.fromEntries([...kept, ...fields.filter(([, value]) => value !== '')]);
+  // The refresh setting is JSON `true` or absent: the job honours only that.
+  // The interval is a number and stays when the switch goes off, so switching
+  // off and on keeps what a person chose. Switched off, the job's last note
+  // goes too, since it described a refresh that no longer happens.
+  const refresh: ReadonlyArray<readonly [string, unknown]> = [
+    ...(scope.autoRefresh ? ([['auto_refresh', true]] as const) : []),
+    ...(scope.minIntervalMinutes.trim() === ''
+      ? []
+      : ([['min_interval_minutes', Number(scope.minIntervalMinutes.trim())]] as const)),
+  ];
+  const owned = [...fields.map(([key]) => key), 'auto_refresh', 'min_interval_minutes'];
+  const dropped = scope.autoRefresh ? owned : [...owned, 'auto_refresh_reason', 'auto_refresh_checked_at'];
+  const kept = Object.entries(copyOf(all[toolkitId])).filter(([key]) => !dropped.includes(key));
+  const entry = Object.fromEntries([...kept, ...fields.filter(([, value]) => value !== ''), ...refresh]);
   const others = Object.fromEntries(Object.entries(all).filter(([id]) => id !== toolkitId));
   // The legacy alias goes: its entries are carried over above, and the
   // facade reads only `source_configs` (`mergeSourceConfig`).

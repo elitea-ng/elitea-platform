@@ -26,6 +26,7 @@ package inventory
 // this file: WHICH ids may be expanded, which types, and which fields cross.
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -34,6 +35,8 @@ import (
 	"slices"
 	"strconv"
 
+	refreshapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/inventoryrefresh"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/providerhost/material"
 )
 
@@ -105,6 +108,36 @@ var SourceKinds = map[string]material.Kind{
 	},
 }
 
+// Expander is the expander the facade expands a source with. The Inventory
+// auto-refresh poller asks the same one (Admit) before it reads a credential,
+// so the two cannot disagree about the git allowlist or the source types.
+func (cfg SourcesConfig) Expander(toolkits material.ToolkitReader, settings material.SettingsResolver) material.Expander {
+	return material.Expander{
+		Toolkits:     toolkits,
+		Settings:     settings,
+		Egress:       cfg.GitEgress,
+		Kinds:        SourceKinds,
+		Allowed:      cfg.SourceTypes,
+		SourcesField: "sources",
+		AllowlistEnv: SourceTypesEnv,
+		Confirm:      confirmRefresh,
+	}
+}
+
+// confirmRefresh holds an automatic refresh to what a person confirmed. Only
+// the poller, in this process, can put a Confirmation on the context
+// (refreshapp.WithConfirmation); a call without one, a person's own run, is
+// not held to anything here. It compares the exact rows the expansion has
+// read, so a change made after the poll read them is caught, and it runs
+// before the credential is decrypted.
+func confirmRefresh(ctx context.Context, sourceID int32, owner map[string]any, source repos.CurrentToolkit) error {
+	confirmation, ok := refreshapp.ConfirmationFrom(ctx)
+	if !ok {
+		return nil
+	}
+	return confirmation.Check(int64(sourceID), owner, source.Type, material.ObjectOf(source.Settings))
+}
+
 // Sources rewrites an Inventory invoke body.
 type Sources struct{ material.SourceRewriter }
 
@@ -124,16 +157,8 @@ func NewSources(
 			material.ErrSourceUnavailable)
 	}
 	return &Sources{SourceRewriter: material.SourceRewriter{
-		Provider: "inventory",
-		Expander: material.Expander{
-			Toolkits:     toolkits,
-			Settings:     settings,
-			Egress:       cfg.GitEgress,
-			Kinds:        SourceKinds,
-			Allowed:      cfg.SourceTypes,
-			SourcesField: "sources",
-			AllowlistEnv: SourceTypesEnv,
-		},
+		Provider:     "inventory",
+		Expander:     cfg.Expander(toolkits, settings),
 		Minter:       minter,
 		CallbackBase: material.PlatformRouteBase,
 		Lifetime:     cfg.CallbackTokenTTL,
@@ -184,6 +209,10 @@ func mergeSourceConfig(
 // sourcesError maps a refusal to a status a caller can act on.
 func sourcesError(err error) (int, string) {
 	switch {
+	case errors.Is(err, refreshapp.ErrSourceChanged):
+		return http.StatusConflict, "The source toolkit changed after automatic refresh was confirmed."
+	case errors.Is(err, refreshapp.ErrNotConfirmed):
+		return http.StatusConflict, "The source's settings changed after automatic refresh was confirmed."
 	case errors.Is(err, material.ErrSourceNotAdmitted):
 		return http.StatusForbidden,
 			"That toolkit is not one of this Inventory toolkit's configured sources."
@@ -207,7 +236,7 @@ func (s *Sources) invoke(forward material.Forwarder, logger *slog.Logger) http.H
 	if s == nil {
 		return nil
 	}
-	return material.Invocation{
+	return s.refuseUnconfiguredSearch(material.Invocation{
 		Provider: "Inventory",
 		Rewrite:  s.Rewrite,
 		// The grant-only tools get the callback block alone, as DeepWiki's
@@ -225,5 +254,5 @@ func (s *Sources) invoke(forward material.Forwarder, logger *slog.Logger) http.H
 		Logger:      logger,
 		Tools:       slices.Concat(ExpandingTools, GrantTools),
 		FamilyTools: SearchFamilyReadTools,
-	}.Handler()
+	}.Handler())
 }

@@ -75,6 +75,22 @@ export interface SourceConfig {
   readonly filePatterns: string;
   readonly excludePatterns: string;
   readonly preset: string;
+  /**
+   * Whether the graph follows the source's branch (issue 4214): true only when
+   * the stored value is the JSON `true`, which is the only value the refresh
+   * job honours. Off unless someone switched it on.
+   */
+  readonly autoRefresh: boolean;
+  /** The minimum minutes between two automatic runs, as saved, or ''. */
+  readonly minIntervalMinutes: string;
+  /**
+   * What the refresh job last decided, written by it and never by a person: a
+   * registered fault code (`inventory.refresh_*`) or one of `up_to_date`,
+   * `running`, `admitted`. '' before its first look.
+   */
+  readonly refreshReason: string;
+  /** When the job last decided it (an RFC 3339 time), or ''. */
+  readonly refreshCheckedAt: string;
 }
 
 const EMPTY_SOURCE_CONFIG: SourceConfig = {
@@ -82,6 +98,10 @@ const EMPTY_SOURCE_CONFIG: SourceConfig = {
   filePatterns: '',
   excludePatterns: '',
   preset: '',
+  autoRefresh: false,
+  minIntervalMinutes: '',
+  refreshReason: '',
+  refreshCheckedAt: '',
 };
 
 /**
@@ -107,5 +127,9 @@ export function inventorySourceConfig(
     filePatterns: asText(config['file_patterns']),
     excludePatterns: asText(config['exclude_patterns']),
     preset: asText(config['preset']),
+    autoRefresh: config['auto_refresh'] === true,
+    minIntervalMinutes: asText(config['min_interval_minutes']),
+    refreshReason: asText(config['auto_refresh_reason']),
+    refreshCheckedAt: asText(config['auto_refresh_checked_at']),
   };
 }
