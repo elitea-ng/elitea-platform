@@ -67,7 +67,7 @@ export function fingerprint(results) {
 }
 
 export function renderBody(language, results, { runUrl }) {
-  const rows = results.slice(0, MAX_ROWS).map((r) => `| \`${r.rule}\` | ${r.level} | \`${r.where}\` | ${r.message.replace(/\|/g, "\\|")} |`);
+  const rows = results.slice(0, MAX_ROWS).map((r) => `| \`${r.rule}\` | ${r.level} | \`${r.where}\` | ${r.message.replace(/[\\|]/g, "\\$&")} |`);
   const cut = results.length > MAX_ROWS ? `\n\n${results.length - MAX_ROWS} more result(s) are in the run's SARIF.` : "";
   return [
     `The nightly CodeQL analysis of \`main\` (${language}) reports ${results.length} result(s).`,

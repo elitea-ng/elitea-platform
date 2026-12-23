@@ -287,9 +287,10 @@ function caseColon(line) {
 
 /** The name a file imports a package under ("." for a dot import). */
 export function importName(src, importPath, fallback) {
-  const escaped = importPath.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&");
-  const m = new RegExp(`^\\s*(?:import\\s+)?([A-Za-z_]\\w*|\\.)?\\s*"${escaped}"\\s*$`, "m").exec(src);
-  return m?.[1] ?? fallback;
+  for (const [, name, imported] of src.matchAll(/^[ \t]*(?:import[ \t]+)?([A-Za-z_]\w*|\.)?[ \t]*"([^"\n]+)"[ \t]*$/gm)) {
+    if (imported === importPath) return name ?? fallback;
+  }
+  return fallback;
 }
 
 const qualified = (name, ident) => (name === "." ? `(?<![.\\w])${ident}\\b` : `\\b${name}\\.${ident}\\b`);
