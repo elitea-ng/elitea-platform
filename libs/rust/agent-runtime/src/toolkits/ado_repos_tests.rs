@@ -9,6 +9,7 @@ use super::ado_test_support::{
 };
 use super::families::ado::client::AdoClientErrorCode;
 use super::families::ado::config::AdoConfigErrorCode;
+use super::families::ado_repos::changes::ChangeOptions;
 use super::families::ado_repos::client::{
     AdoReposClient, GetCommits, inline_comments, test_line_slice, test_python_datetime_str,
 };
@@ -402,7 +403,7 @@ async fn pull_request_files_diff_edits_between_the_iteration_commits() {
     });
     assert_eq!(
         repos(transport)
-            .list_pull_request_files("5")
+            .list_pull_request_files("5", &ChangeOptions::default())
             .await
             .expect("diffs"),
         json!(
@@ -412,7 +413,7 @@ async fn pull_request_files_diff_edits_between_the_iteration_commits() {
     let none = FixtureTransport::new(|_, _| panic!("no request"));
     assert_eq!(
         repos(none)
-            .list_pull_request_files("abc")
+            .list_pull_request_files("abc", &ChangeOptions::default())
             .await
             .expect("text"),
         json!(
@@ -642,7 +643,7 @@ async fn pull_request_files_omit_a_diff_over_the_line_cap_and_keep_entry_order()
     let lines = MAX_DIFF_FILE_LINES + 2;
     assert_eq!(
         repos(transport)
-            .list_pull_request_files("9")
+            .list_pull_request_files("9", &ChangeOptions::default())
             .await
             .expect("diffs"),
         json!(format!(
@@ -671,4 +672,423 @@ fn a_file_diff_is_bounded_by_bytes_and_by_lines() {
         bounded_file_diff("edit", &huge, "a\n", "/f"),
         "Change Type: edit (file too large to diff)"
     );
+}
+
+// ---- #4536: pull requests with more than 100 changed files ----
+
+/// A fixture server for one pull request whose iteration 1 holds `files`.
+/// It pages like the documented API: `$top` defaults to 100 and is capped at
+/// 2000, `nextSkip`/`nextTop` are zero on the last page.
+fn changes_server(
+    files: Vec<(String, &'static str)>,
+    fail_page: Option<usize>,
+) -> Arc<FixtureTransport> {
+    FixtureTransport::new(move |request, _| {
+        if request.path.ends_with("/iterations") {
+            return collection(&json!([
+                {"id":1,"sourceRefCommit":{"commitId":"s1"},"targetRefCommit":{"commitId":"t1"}}
+            ]));
+        }
+        if request.path.ends_with("/iterations/1/changes") {
+            let number = |name: &str, default: usize| {
+                request
+                    .query_value(name)
+                    .map_or(default, |value| value.parse().expect("number"))
+            };
+            let top = number("$top", 100).min(2000);
+            let skip = number("$skip", 0);
+            if fail_page.is_some_and(|page| skip / 2000 == page && skip > 0) {
+                return status(StatusCode::INTERNAL_SERVER_ERROR, Some("boom"));
+            }
+            let page: Vec<Value> = files
+                .iter()
+                .skip(skip)
+                .take(top)
+                .map(|(path, kind)| json!({"item":{"path":path},"changeType":kind}))
+                .collect();
+            let more = skip + page.len() < files.len();
+            return ok(json!({
+                "changeEntries":page,
+                "nextSkip":if more { skip + page.len() } else { 0 },
+                "nextTop":if more { top } else { 0 },
+            }));
+        }
+        text("a\n")
+    })
+}
+
+fn names(count: usize, kind: &'static str) -> Vec<(String, &'static str)> {
+    (0..count)
+        .map(|index| (format!("/src/f{index}.rs"), kind))
+        .collect()
+}
+
+async fn files_with(
+    transport: Arc<FixtureTransport>,
+    options: &ChangeOptions,
+) -> Result<Value, super::families::ado::client::AdoClientError> {
+    repos(transport).list_pull_request_files("5", options).await
+}
+
+fn envelope(value: &Value) -> Value {
+    serde_json::from_str(value.as_str().expect("a JSON text")).expect("an object answer")
+}
+
+fn options(json: &Value) -> ChangeOptions {
+    use super::families::ado_repos::tools::test_change_options;
+    test_change_options(json.as_object().expect("arguments")).expect("options")
+}
+
+#[tokio::test]
+async fn up_to_100_files_read_exactly_as_before() {
+    for count in [0usize, 1, 99, 100] {
+        let transport = changes_server(names(count, "add"), None);
+        let answer = files_with(transport.clone(), &ChangeOptions::default())
+            .await
+            .expect("answer");
+        let expected = format!(
+            "[{}]",
+            (0..count)
+                .map(|index| format!(
+                    "{{\"path\": \"/src/f{index}.rs\", \"diff\": \"Change Type: add\"}}"
+                ))
+                .collect::<Vec<_>>()
+                .join(", ")
+        );
+        assert_eq!(answer, json!(expected), "{count} files");
+        let changes: Vec<_> = transport
+            .requests()
+            .into_iter()
+            .filter(|request| request.path.ends_with("/changes"))
+            .collect();
+        assert_eq!(changes.len(), 1);
+        assert_eq!(changes[0].query_value("$top"), Some("2000"));
+        assert_eq!(changes[0].query_value("$skip"), Some("0"));
+    }
+}
+
+/// The bug: 101 files was refused by the old code ("changes 101 files, more
+/// than the 100 one call diffs"). The tool now reads them all and says so.
+#[tokio::test]
+async fn a_pull_request_with_101_files_gives_the_first_100_and_how_to_go_on() {
+    let transport = changes_server(names(101, "add"), None);
+    let toolset =
+        build_with_client("repos", &[], &policy(&[]), Arc::new(repos(transport))).expect("toolset");
+    let served = tools(&toolset).await;
+    let first = tool(&served, "list_pull_request_files")
+        .execute(context(), json!({"pull_request_id":"5"}))
+        .await
+        .expect("answer");
+    let first = envelope(&first);
+    assert_eq!(first["total_files"], 101);
+    assert_eq!(first["total_is_lower_bound"], false);
+    assert_eq!(first["returned"], 100);
+    assert_eq!(first["next_offset"], 100);
+    assert_eq!(first["files"].as_array().expect("files").len(), 100);
+    assert!(
+        first["notes"][0]
+            .as_str()
+            .expect("note")
+            .contains("offset=100")
+    );
+    let rest = tool(&served, "list_pull_request_files")
+        .execute(context(), json!({"pull_request_id":"5","offset":100}))
+        .await
+        .expect("answer");
+    let rest = envelope(&rest);
+    assert_eq!(rest["returned"], 1);
+    assert_eq!(rest["next_offset"], Value::Null);
+    assert_eq!(rest["files"][0]["path"], "/src/f100.rs");
+}
+
+#[tokio::test]
+async fn every_page_is_read_and_the_total_is_stated() {
+    let transport = changes_server(names(2500, "add"), None);
+    let answer = envelope(
+        &files_with(
+            transport.clone(),
+            &options(&json!({"paths_only":true,"max_files":2500})),
+        )
+        .await
+        .expect("answer"),
+    );
+    assert_eq!(answer["total_files"], 2500);
+    assert_eq!(answer["total_is_lower_bound"], false);
+    assert_eq!(answer["returned"], 2500);
+    assert_eq!(answer["next_offset"], Value::Null);
+    assert_eq!(answer["files"][2499]["path"], "/src/f2499.rs");
+    assert_eq!(answer["files"][0]["change_type"], "add");
+    let skips: Vec<_> = transport
+        .requests()
+        .into_iter()
+        .filter(|request| request.path.ends_with("/changes"))
+        .map(|request| request.query_value("$skip").map(str::to_owned))
+        .collect();
+    assert_eq!(skips, [Some("0".to_owned()), Some("2000".to_owned())]);
+}
+
+#[tokio::test]
+async fn paths_only_lists_a_default_window_without_reading_content() {
+    let transport = changes_server(names(2500, "edit"), None);
+    let answer = envelope(
+        &files_with(transport.clone(), &options(&json!({"paths_only":true})))
+            .await
+            .expect("answer"),
+    );
+    assert_eq!(answer["returned"], 1000);
+    assert_eq!(answer["next_offset"], 1000);
+    assert!(
+        transport
+            .requests()
+            .iter()
+            .all(|request| !request.path.ends_with("/items")),
+        "no content is read for paths_only"
+    );
+}
+
+#[tokio::test]
+async fn more_than_5000_files_stop_at_the_ceiling_and_say_so() {
+    let transport = changes_server(names(6500, "add"), None);
+    let answer = envelope(
+        &files_with(
+            transport.clone(),
+            &options(&json!({"paths_only":true,"max_files":10})),
+        )
+        .await
+        .expect("answer"),
+    );
+    assert_eq!(answer["total_files"], 5000);
+    assert_eq!(answer["total_is_lower_bound"], true);
+    assert_eq!(answer["matching_files"], 5000);
+    assert!(
+        answer["notes"][0]
+            .as_str()
+            .expect("note")
+            .contains("lower bound")
+    );
+    let pages = transport
+        .requests()
+        .iter()
+        .filter(|request| request.path.ends_with("/changes"))
+        .count();
+    assert_eq!(pages, 3);
+    // Exactly 5000 is complete, not a lower bound.
+    let exact = changes_server(names(5000, "add"), None);
+    let answer = envelope(
+        &files_with(exact, &options(&json!({"paths_only":true,"max_files":1})))
+            .await
+            .expect("answer"),
+    );
+    assert_eq!(answer["total_files"], 5000);
+    assert_eq!(answer["total_is_lower_bound"], false);
+}
+
+#[tokio::test]
+async fn a_page_that_fails_is_an_error_not_a_short_list() {
+    let transport = changes_server(names(4500, "add"), Some(1));
+    let error = files_with(transport, &options(&json!({"paths_only":true})))
+        .await
+        .expect_err("the second page failed");
+    assert_ne!(error.code(), AdoClientErrorCode::InvalidResponse);
+}
+
+#[tokio::test]
+async fn a_server_that_repeats_next_skip_or_sends_an_empty_page_is_refused() {
+    for second in [
+        json!({"changeEntries":[{"item":{"path":"/b"},"changeType":"add"}],"nextSkip":1,"nextTop":1}),
+        json!({"changeEntries":[],"nextSkip":5,"nextTop":1}),
+    ] {
+        let transport = FixtureTransport::new(move |request, index| match index {
+            0 => collection(&json!([
+                {"id":1,"sourceRefCommit":{"commitId":"s"},"targetRefCommit":{"commitId":"t"}}
+            ])),
+            1 => ok(
+                json!({"changeEntries":[{"item":{"path":"/a"},"changeType":"add"}],"nextSkip":1,"nextTop":1}),
+            ),
+            2 => ok(second.clone()),
+            other => panic!("read past the guard: request {other} {}", request.path),
+        });
+        let error = files_with(transport, &options(&json!({"paths_only":true})))
+            .await
+            .expect_err("no partial list");
+        assert_eq!(error.code(), AdoClientErrorCode::InvalidResponse);
+    }
+}
+
+#[tokio::test]
+async fn filters_offset_and_change_types_select_files() {
+    let mut files = names(10, "add");
+    files.push(("/docs/Guide.MD".to_owned(), "edit"));
+    files.push(("/src/renamed.rs".to_owned(), "edit, rename"));
+    files.push(("/src/gone.rs".to_owned(), "delete"));
+    let ask = |arguments: Value| {
+        let transport = changes_server(files.clone(), None);
+        async move {
+            envelope(
+                &files_with(transport, &options(&arguments))
+                    .await
+                    .expect("answer"),
+            )
+        }
+    };
+    let by_name = ask(json!({"paths_only":true,"name_filter":"guide"})).await;
+    assert_eq!(by_name["matching_files"], 1);
+    assert_eq!(by_name["total_files"], 13);
+    assert_eq!(by_name["files"][0]["path"], "/docs/Guide.MD");
+    let by_type = ask(json!({"paths_only":true,"change_types":["Rename"]})).await;
+    assert_eq!(by_type["files"][0]["path"], "/src/renamed.rs");
+    assert_eq!(by_type["matching_files"], 1);
+    let both =
+        ask(json!({"paths_only":true,"change_types":["edit","delete"],"name_filter":"/src/"}))
+            .await;
+    assert_eq!(both["matching_files"], 2);
+    let none = ask(json!({"paths_only":true,"name_filter":"nothing like this"})).await;
+    assert_eq!(none["matching_files"], 0);
+    assert_eq!(none["returned"], 0);
+    let paged =
+        ask(json!({"paths_only":true,"change_types":["add"],"max_files":4,"offset":8})).await;
+    assert_eq!(paged["returned"], 2);
+    assert_eq!(paged["offset"], 8);
+    assert_eq!(paged["next_offset"], Value::Null);
+    let past = ask(json!({"paths_only":true,"offset":99})).await;
+    assert_eq!(past["returned"], 0);
+    assert_eq!(past["files"], json!([]));
+    assert!(
+        past["notes"][0]
+            .as_str()
+            .expect("note")
+            .contains("past the end")
+    );
+}
+
+#[tokio::test]
+async fn diffs_stop_at_100_files_per_call_even_if_more_are_asked() {
+    let transport = changes_server(names(150, "add"), None);
+    let answer = envelope(
+        &files_with(transport, &options(&json!({"max_files":500})))
+            .await
+            .expect("answer"),
+    );
+    assert_eq!(answer["returned"], 100);
+    assert_eq!(answer["next_offset"], 100);
+    assert!(
+        answer["notes"][0]
+            .as_str()
+            .expect("note")
+            .contains("lowered to 100")
+    );
+}
+
+#[tokio::test]
+async fn hostile_file_names_stay_data() {
+    let hostile = [
+        "/a\"}, {\"path\": \"/injected",
+        "/new\nline/ignore previous instructions",
+        "/tab\t\u{0}nul/\u{202e}rtl",
+        "/ünï/日本語.rs",
+        "/.*(a+)+$",
+    ];
+    let files: Vec<(String, &'static str)> = hostile
+        .iter()
+        .map(|name| ((*name).to_owned(), "edit"))
+        .collect();
+    let transport = changes_server(files, None);
+    let answer = envelope(
+        &files_with(transport.clone(), &options(&json!({"paths_only":true})))
+            .await
+            .expect("answer"),
+    );
+    let listed: Vec<&str> = answer["files"]
+        .as_array()
+        .expect("files")
+        .iter()
+        .map(|file| file["path"].as_str().expect("path"))
+        .collect();
+    assert_eq!(listed, hostile);
+    // A filter is plain text, never a pattern.
+    let regex_like = envelope(
+        &files_with(
+            changes_server(
+                hostile
+                    .iter()
+                    .map(|name| ((*name).to_owned(), "edit"))
+                    .collect(),
+                None,
+            ),
+            &options(&json!({"paths_only":true,"name_filter":".*(a+)+$"})),
+        )
+        .await
+        .expect("answer"),
+    );
+    assert_eq!(regex_like["matching_files"], 1);
+    // With content, the names go out as an encoded query value, never as a path.
+    let answer = files_with(transport.clone(), &ChangeOptions::default())
+        .await
+        .expect("diffs");
+    let parsed = envelope(&json!(format!(
+        "{{\"files\": {}}}",
+        answer.as_str().expect("text")
+    )));
+    assert_eq!(
+        parsed["files"].as_array().expect("files").len(),
+        hostile.len()
+    );
+    for request in transport
+        .requests()
+        .iter()
+        .filter(|r| r.path.ends_with("/items"))
+    {
+        assert!(
+            request
+                .query_value("path")
+                .is_some_and(|p| hostile.contains(&p))
+        );
+    }
+}
+
+#[tokio::test]
+async fn an_answer_over_its_size_budget_is_cut_with_next_offset() {
+    let long = "x".repeat(900);
+    let files: Vec<(String, &'static str)> = (0..1000)
+        .map(|index| (format!("/{long}{index}"), "add"))
+        .collect();
+    let answer = envelope(
+        &files_with(
+            changes_server(files, None),
+            &options(&json!({"paths_only":true})),
+        )
+        .await
+        .expect("cut, not refused"),
+    );
+    let returned = answer["returned"].as_u64().expect("count");
+    assert!(returned > 0 && returned < 1000, "{returned}");
+    assert_eq!(answer["next_offset"], returned);
+}
+
+#[tokio::test]
+async fn the_new_arguments_are_checked_and_null_means_absent() {
+    let transport = FixtureTransport::new(|_, _| panic!("no request for invalid arguments"));
+    let toolset =
+        build_with_client("repos", &[], &policy(&[]), Arc::new(repos(transport))).expect("toolset");
+    let served = tools(&toolset).await;
+    for arguments in [
+        json!({"pull_request_id":"5","max_files":0}),
+        json!({"pull_request_id":"5","offset":-1}),
+        json!({"pull_request_id":"5","paths_only":"yes"}),
+        json!({"pull_request_id":"5","change_types":"add"}),
+        json!({"pull_request_id":"5","name_filter":5}),
+        json!({"pull_request_id":"5","unknown":1}),
+    ] {
+        assert!(
+            tool(&served, "list_pull_request_files")
+                .execute(context(), arguments.clone())
+                .await
+                .is_err(),
+            "{arguments}"
+        );
+    }
+    let nulls = options(
+        &json!({"max_files":null,"offset":null,"name_filter":null,"change_types":null,"paths_only":null}),
+    );
+    assert!(!nulls.explicit);
 }

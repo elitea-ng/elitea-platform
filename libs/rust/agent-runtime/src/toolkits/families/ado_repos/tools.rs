@@ -7,11 +7,12 @@ use serde_json::{Map, Value, json};
 use crate::toolkits::families::ado::client::{AdoClientError, IntoAdk};
 use crate::toolkits::families::ado::toolset::{
     AdoToolExecutor, AdoToolKind, AdoToolsetError, MAX_IDENTIFIER_BYTES, MAX_TEXT_BYTES,
-    build_toolset, invalid_arguments, optional_i64, optional_id, optional_str, reject_unknown_keys,
-    required_id, required_id_text, required_str, schema,
+    build_toolset, invalid_arguments, optional_bool, optional_i64, optional_id, optional_str,
+    optional_string_list, reject_unknown_keys, required_id, required_id_text, required_str, schema,
 };
 use crate::toolkits::policy::ToolAdmissionPolicy;
 
+use super::changes::{ChangeOptions, normalized_change_types};
 use super::client::{AdoReposClient, GetCommits, inline_comments};
 use super::config::AdoReposToolkitConfig;
 
@@ -99,7 +100,7 @@ impl AdoToolKind for AdoReposToolKind {
                 "Fetches particular pull request from the Azure DevOps repository by id, with its commits and comments."
             }
             Self::ListPullRequestFiles => {
-                "Fetches the files and their diffs included in a pull request: a JSON list of {path, diff} where edited files carry a unified diff."
+                "Fetches the files and their diffs included in a pull request: a JSON list of {path, diff} where edited files carry a unified diff. A pull request with more than 100 files, or a call with paths_only, max_files, offset, name_filter or change_types, answers an object with total_files, matching_files, returned, next_offset and notes before its files; read the next part with offset."
             }
             Self::CreateBranch => {
                 "Create a new branch in Azure DevOps from the active branch, and set it as the active bot branch. Equivalent to `git switch -c branch_name`."
@@ -156,11 +157,54 @@ impl AdoToolKind for AdoReposToolKind {
                 ],
                 &[],
             ),
-            Self::GetPullRequest | Self::ListPullRequestFiles => schema::object(
+            Self::GetPullRequest => schema::object(
                 &[(
                     "pull_request_id",
                     schema::string("The PR number as a string, e.g. `12`"),
                 )],
+                &["pull_request_id"],
+            ),
+            Self::ListPullRequestFiles => schema::object(
+                &[
+                    (
+                        "pull_request_id",
+                        schema::string("The PR number as a string, e.g. `12`"),
+                    ),
+                    (
+                        "paths_only",
+                        schema::optional_bool(
+                            "If true, list only each file's path and change type and read no file content. Use it first on a large pull request.",
+                            false,
+                        ),
+                    ),
+                    (
+                        "max_files",
+                        json!({
+                            "type":["integer","null"],"minimum":1,"default":null,
+                            "description":"Maximum number of files to return. Default 100 with diffs (also the most), 1000 with paths_only (at most 5000)."
+                        }),
+                    ),
+                    (
+                        "offset",
+                        json!({
+                            "type":["integer","null"],"minimum":0,"default":null,
+                            "description":"Number of matching files to skip (0-indexed). The answer's next_offset says what to pass to read the next part."
+                        }),
+                    ),
+                    (
+                        "name_filter",
+                        schema::optional_string(
+                            "Return only files whose path contains this text, ignoring case, e.g. `src/api/` or `.test.ts`.",
+                            None,
+                        ),
+                    ),
+                    (
+                        "change_types",
+                        schema::optional_string_array(
+                            "Return only files with one of these change types: add, edit, delete, rename, e.g. ['add', 'edit'].",
+                        ),
+                    ),
+                ],
                 &["pull_request_id"],
             ),
             Self::ReadFile => schema::object(
@@ -397,6 +441,57 @@ fn pull_request_text(arguments: &Map<String, Value>) -> adk_core::Result<String>
     Ok(value.trim().to_owned())
 }
 
+/// Test seam for the argument parser.
+#[cfg(test)]
+pub(crate) fn test_change_options(
+    arguments: &Map<String, Value>,
+) -> adk_core::Result<ChangeOptions> {
+    change_options(arguments)
+}
+
+/// The options of `list_pull_request_files`; a `null` is an absent argument.
+fn change_options(arguments: &Map<String, Value>) -> adk_core::Result<ChangeOptions> {
+    let present: Map<String, Value> = arguments
+        .iter()
+        .filter(|(_, value)| !value.is_null())
+        .map(|(key, value)| (key.clone(), value.clone()))
+        .collect();
+    let count = |key: &str, least: i64| -> adk_core::Result<Option<usize>> {
+        optional_i64(&present, key)?
+            .map(|value| {
+                if value < least {
+                    return Err(invalid_arguments());
+                }
+                usize::try_from(value).map_err(|_| invalid_arguments())
+            })
+            .transpose()
+    };
+    let name_filter =
+        optional_str(&present, "name_filter", MAX_IDENTIFIER_BYTES)?.map(ToOwned::to_owned);
+    let change_types = optional_string_list(&present, "change_types")?
+        .map(|values| normalized_change_types(values).ok_or_else(invalid_arguments))
+        .transpose()?;
+    let max_files = count("max_files", 1)?;
+    let offset = count("offset", 0)?;
+    let paths_only = optional_bool(&present, "paths_only", false)?;
+    Ok(ChangeOptions {
+        explicit: [
+            "paths_only",
+            "max_files",
+            "offset",
+            "name_filter",
+            "change_types",
+        ]
+        .iter()
+        .any(|key| present.contains_key(*key)),
+        paths_only,
+        max_files,
+        offset: offset.unwrap_or(0),
+        name_filter,
+        change_types: change_types.unwrap_or_default(),
+    })
+}
+
 #[allow(clippy::too_many_lines)] // One source-ordered argument ledger per tool.
 async fn dispatch(
     client: &AdoReposClient,
@@ -438,9 +533,20 @@ async fn dispatch(
             client.get_pull_request(&id).await
         }
         AdoReposToolKind::ListPullRequestFiles => {
-            reject_unknown_keys(arguments, &["pull_request_id"])?;
+            reject_unknown_keys(
+                arguments,
+                &[
+                    "pull_request_id",
+                    "paths_only",
+                    "max_files",
+                    "offset",
+                    "name_filter",
+                    "change_types",
+                ],
+            )?;
+            let options = change_options(arguments)?;
             client
-                .list_pull_request_files(&pull_request_text(arguments)?)
+                .list_pull_request_files(&pull_request_text(arguments)?, &options)
                 .await
         }
         AdoReposToolKind::CreateBranch => {
