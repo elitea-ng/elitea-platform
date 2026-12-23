@@ -8259,8 +8259,8 @@ async fn a_model_that_cannot_reason_gets_no_effort_and_keeps_the_temperature() {
 
 // ---- Image input (#1229) ----
 
-/// A 1x1 PNG.
-const PIXEL_PNG: &str = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
+/// A 1x1 PNG with no transparent pixel (one would be put on white, #4087).
+const PIXEL_PNG: &str = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP438DwHwAGgAJ/EEwb4QAAAABJRU5ErkJggg==";
 
 /// The platform with `gpt-test` marked as seeing images (or not), and the
 /// model answering with `script`.

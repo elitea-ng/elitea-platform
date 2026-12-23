@@ -8,6 +8,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 )
@@ -126,40 +127,151 @@ func TestAPinnedListingVersionIsFrozenUntrusted(t *testing.T) {
 	}
 }
 
-func TestPinsAndPicksTogetherAreHeldToFiveSkills(t *testing.T) {
-	skills := map[int64]CurrentProjectSkill{}
-	for id := int64(1); id <= 5; id++ {
-		skills[id] = projectSkill(id, "Skill"+string(rune('A'+id)), "steps")
+// projectSkillsNamed are project skills 1..count, named Skill-1 and so on.
+func projectSkillsNamed(count int64, instructions string) map[int64]CurrentProjectSkill {
+	skills := make(map[int64]CurrentProjectSkill, count)
+	for id := int64(1); id <= count; id++ {
+		skills[id] = projectSkill(id, fmt.Sprintf("Skill-%d", id), instructions)
 	}
-	service, admissions := adhocSkillsService(t, &projectSkillResolverStub{project: 1, skills: skills})
-	request := adhocRequestWithPicks("go", 3, 4)
+	return skills
+}
+
+func invokedNames(t *testing.T, raw []byte) []string {
+	t.Helper()
+	var names []string
+	for _, skill := range skillObjects(t, raw) {
+		name, _ := skill["name"].(string)
+		names = append(names, name)
+	}
+	return names
+}
+
+// #4090: five pins do not block a skill the message names; five pins and five
+// named skills all reach the worker, and the sixth named skill is refused.
+func TestFivePinsAndFiveNamedSkillsAreApplied(t *testing.T) {
+	service, admissions := adhocSkillsService(t, &projectSkillResolverStub{project: 1, skills: projectSkillsNamed(11, "steps")})
+	request := adhocRequestWithPicks("~Skill-6 say hello", 6)
 	request.ProjectID = 1
 	service.WithConversationSkills(pinnedConversation(request, ConversationSkills{
-		ProjectSkillIDs: []int64{1, 2},
+		ProjectSkillIDs: []int64{1, 2, 3, 4},
 		Listing:         []CurrentListingSkill{listingSkill(9, 12, "Reviewer", "Review steps")},
 	}))
-
-	// Three pins and two picks make five: allowed.
 	if _, err := service.StartCurrentAdhoc(context.Background(), request); err != nil {
-		t.Fatalf("five skills: error = %v", err)
+		t.Fatalf("five pins and one named skill: error = %v", err)
 	}
-	// A pick a pin already holds is not another skill: still five.
-	request.ProjectSkillIDs = []int64{2, 3, 4}
+	if got := invokedNames(t, admissions.requests[0].Input.GetInvokedSkills()); len(got) != 6 || got[0] != "Skill-6" {
+		t.Fatalf("invoked = %v", got)
+	}
+
+	request.ProjectSkillIDs = []int64{6, 7, 8, 9, 10}
 	request.QuestionID = "00000000-0000-4000-8000-0000000000b2"
 	if _, err := service.StartCurrentAdhoc(context.Background(), request); err != nil {
-		t.Fatalf("a pinned skill picked again is not a sixth: error = %v", err)
+		t.Fatalf("five pins and five named skills: error = %v", err)
 	}
-	if len(admissions.requests) != 2 {
-		t.Fatalf("admitted = %d, want 2", len(admissions.requests))
+	if got := invokedNames(t, admissions.requests[1].Input.GetInvokedSkills()); len(got) != 10 {
+		t.Fatalf("invoked = %v, want all ten", got)
 	}
-	// Three distinct picks over three pins make six: refused, not cut.
-	request.ProjectSkillIDs = []int64{3, 4, 5}
+
+	// `~Reviewer` names a pinned listing: with five picks it is the sixth
+	// named skill.
+	request.UserInput = "~Reviewer look"
 	request.QuestionID = "00000000-0000-4000-8000-0000000000b3"
-	if _, err := service.StartCurrentAdhoc(context.Background(), request); !errors.Is(err, ErrProjectSkillsTooMany) {
-		t.Fatalf("six skills: error = %v", err)
+	_, err := service.StartCurrentAdhoc(context.Background(), request)
+	var limit *SkillInvocationLimitError
+	if !errors.As(err, &limit) || limit.Count != 6 || limit.Pinned {
+		t.Fatalf("six named skills: error = %v", err)
 	}
 	if len(admissions.requests) != 2 {
 		t.Fatal("nothing more may be admitted over the limit")
+	}
+}
+
+// A skill that is pinned and named counts once, as named, and is held to the
+// rules of a named skill: one the caller cannot read refuses the message.
+func TestAPinThatIsAlsoNamedCountsAsNamed(t *testing.T) {
+	service, admissions := adhocSkillsService(t, &projectSkillResolverStub{project: 1, skills: projectSkillsNamed(9, "steps")})
+	request := adhocRequestWithPicks("go", 5, 6, 7, 8, 9)
+	request.ProjectID = 1
+	pins := pinnedConversation(request, ConversationSkills{ProjectSkillIDs: []int64{1, 2, 3, 4, 5}})
+	service.WithConversationSkills(pins)
+	if _, err := service.StartCurrentAdhoc(context.Background(), request); err != nil {
+		t.Fatalf("error = %v", err)
+	}
+	if got := invokedNames(t, admissions.requests[0].Input.GetInvokedSkills()); len(got) != 9 {
+		t.Fatalf("invoked = %v, want nine skills, each once", got)
+	}
+
+	request.ProjectSkillIDs = []int64{77}
+	request.QuestionID = "00000000-0000-4000-8000-0000000000b2"
+	pins.pinned[request.ConversationUUID] = ConversationSkills{ProjectSkillIDs: []int64{77}}
+	if _, err := service.StartCurrentAdhoc(context.Background(), request); !errors.Is(err, ErrProjectSkillUnknown) {
+		t.Fatalf("a named skill the caller cannot read: error = %v", err)
+	}
+}
+
+// The runtime holds one skill per name: the named one is applied, not the pin.
+func TestAPinGivesWayToANamedSkillOfItsName(t *testing.T) {
+	service, admissions := adhocSkillsService(t, &projectSkillResolverStub{project: 1, skills: map[int64]CurrentProjectSkill{
+		4: projectSkill(4, "reviewer", "Project steps"),
+	}})
+	request := adhocRequestWithPicks("~reviewer go", 4)
+	request.ProjectID = 1
+	service.WithConversationSkills(pinnedConversation(request, ConversationSkills{
+		Listing: []CurrentListingSkill{listingSkill(9, 12, "Reviewer", "Listing steps")},
+	}))
+	if _, err := service.StartCurrentAdhoc(context.Background(), request); err != nil {
+		t.Fatalf("error = %v", err)
+	}
+	invoked := skillObjects(t, admissions.requests[0].Input.GetInvokedSkills())
+	if len(invoked) != 1 || invoked[0]["instructions"] != "Project steps" {
+		t.Fatalf("invoked = %#v", invoked)
+	}
+}
+
+// Pinned and named skills share 64 KiB of text. Over it the turn is refused,
+// never cut, and the refusal names the largest skill.
+func TestPinnedAndNamedSkillsShareTheTextLimit(t *testing.T) {
+	skills := projectSkillsNamed(10, strings.Repeat("x", 6*1024))
+	skills[3] = projectSkill(3, "Skill-3", strings.Repeat("x", 20*1024))
+	service, admissions := adhocSkillsService(t, &projectSkillResolverStub{project: 1, skills: skills})
+	request := adhocRequestWithPicks("go", 6, 7, 8, 9, 10)
+	request.ProjectID = 1
+	service.WithConversationSkills(pinnedConversation(request, ConversationSkills{ProjectSkillIDs: []int64{1, 2, 3, 4, 5}}))
+	_, err := service.StartCurrentAdhoc(context.Background(), request)
+	var limit *SkillTextLimitError
+	if !errors.As(err, &limit) || !errors.Is(err, ErrProjectSkillsTooLarge) || limit.Bytes != 74*1024 ||
+		limit.Largest != "Skill-3" || limit.LargestBytes != 20*1024 || !limit.LargestPinned {
+		t.Fatalf("error = %#v", err)
+	}
+	if len(admissions.requests) != 0 {
+		t.Fatal("nothing may be admitted")
+	}
+}
+
+// A pin of the agent's own skill is still only a pin: it leaves room for five
+// named skills on an agent turn.
+func TestAPinOfTheAgentsOwnSkillDoesNotCountAsNamed(t *testing.T) {
+	picks := make([]CurrentProjectSkill, 0, 5)
+	for id := int64(10); id < 15; id++ {
+		picks = append(picks, projectSkill(id, fmt.Sprintf("Pick-%d", id), "steps"))
+	}
+	pin := map[string]any{
+		"skill_id": 1, "skill_version_id": 11, "id": "skill:1:version:11", "name": "Release",
+		"instructions": "Release steps", "revision": "r", "scope": "project:7", "pinned": true,
+	}
+	skills := append([]map[string]any{pin}, frozenSnapshot(t, context.Background(), picks...)...)
+	projection, err := projectCurrentApplicationSkills("hello", []byte(versionWithOneSkill), skills)
+	if err != nil {
+		t.Fatalf("error = %v", err)
+	}
+	if invoked := decodeCurrentSkillList(t, projection.invoked); len(invoked) != 6 {
+		t.Fatalf("invoked = %#v", invoked)
+	}
+	if strings.Contains(string(projection.invoked)+string(projection.attached), "pinned") {
+		t.Fatal("the internal pin marker must not reach the worker")
+	}
+	if _, err := projectCurrentApplicationSkills("~Release hello", []byte(versionWithOneSkill), skills); !errors.Is(err, ErrProjectSkillsTooMany) {
+		t.Fatalf("six named skills: error = %v", err)
 	}
 }
 
