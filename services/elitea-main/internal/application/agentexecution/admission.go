@@ -576,7 +576,7 @@ func agentRequestDigest(request SubmitRequest, content []byte) runtimedomain.Dig
 		[]byte(request.SIOEvent),
 		content,
 	}
-	material := make([]byte, 0, len(content)+512)
+	material := make([]byte, 0, len(content))
 	material = append(material, agentRequestDigestDomain...)
 	for _, value := range values {
 		var length [8]byte

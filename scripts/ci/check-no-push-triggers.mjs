@@ -43,8 +43,13 @@ export const MINIMUM_WORKFLOW_COUNT = 10;
 
 // `on:` (or the quoted "on":) at the top level, and what follows on its line.
 const ON_LINE = /^["']?on["']?:[ \t]*(?<inline>[^\n#]*)/m;
-// The indented body under a block-form `on:`.
-const ON_BLOCK = /^["']?on["']?:[ \t]*(?:#.*)?\n(?<body>(?:(?:[ \t]+.*)?\n)*?)(?=^\S|(?![\s\S]))/m;
+
+/** The lines under a block-form `on:`, to the next line that starts in the first column. */
+function onBlockBody(text, line) {
+  const below = text.slice(line.index + line[0].length).split("\n").slice(1);
+  const end = below.findIndex((l) => /^\S/.test(l));
+  return (end === -1 ? below : below.slice(0, end)).join("\n");
+}
 
 /**
  * The event names of a workflow's `on:`, or null when the file has none.
@@ -61,13 +66,12 @@ export function triggerEvents(text) {
     const items = list ? list[1].split(",") : [inline];
     return items.map((i) => i.trim().replace(/^["']|["']$/g, "")).filter(Boolean);
   }
-  const block = ON_BLOCK.exec(text);
-  if (block === null) return [];
-  const indents = [...block.groups.body.matchAll(/^([ \t]+)[^\s#]/gm)].map((m) => m[1].length);
+  const body = onBlockBody(text, line);
+  const indents = [...body.matchAll(/^([ \t]+)[^\s#]/gm)].map((m) => m[1].length);
   if (!indents.length) return [];
   const top = Math.min(...indents);
   const key = new RegExp(`^[ \\t]{${top}}["']?([A-Za-z_]+)["']?:`, "gm");
-  return [...block.groups.body.matchAll(key)].map((m) => m[1]);
+  return [...body.matchAll(key)].map((m) => m[1]);
 }
 
 export function main({ root = REPOSITORY_ROOT, out = console.log, err = console.error } = {}) {

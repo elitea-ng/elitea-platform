@@ -39,7 +39,7 @@ export const SEEDED = {
 } as const;
 
 export const ERROR_BOUNDARY_TEXT = /something went wrong|unexpected error/i;
-/** 404 as a word: a timestamp in a question can hold these digits. */
+// 404 as a whole number: a test's own text can hold a timestamp with these digits.
 export const NOT_FOUND_TEXT = /not found|\b404\b/i;
 
 /** Opens a DeepWiki route with project 90200 selected, and asserts the shell did not fall over. */

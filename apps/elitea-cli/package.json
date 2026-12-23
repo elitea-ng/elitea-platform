@@ -1,6 +1,6 @@
 {
   "name": "@elitea-ng/cli",
-  "version": "0.2.0-beta.1",
+  "version": "0.2.0-beta.2",
   "description": "The elitea command line: sign in to an Elitea deployment, print a fresh access token for tools that take a static key, show who you are and ask an agent.",
   "type": "module",
   "bin": {

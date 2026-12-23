@@ -46,6 +46,12 @@ test("no SARIF, unreadable SARIF and a SARIF without runs are refused", () => {
   assert.throws(() => loadResults(dirWith({ "a.sarif": { runs: [] } })), /no runs/);
 });
 
+test("a message stays in its table cell, whatever it holds", () => {
+  const results = loadResults(dirWith({ "a.sarif": sarif([result("go/x", "a.go", 1, "a \\| b | c \\")]) }));
+  const row = renderBody("go", results, { runUrl: "u" }).split("\n").find((line) => line.includes("go/x"));
+  assert.equal(row, "| `go/x` | error | `a.go:1` | a \\\\\\| b \\| c \\\\ |");
+});
+
 test("findings and no issue open one; the same findings again change nothing", async () => {
   const results = loadResults(dirWith({ "a.sarif": sarif([result("go/x", "a.go", 1)]) }));
   const gh = fakeGithub();

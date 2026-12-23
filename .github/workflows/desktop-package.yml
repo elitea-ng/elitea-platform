@@ -67,11 +67,6 @@ name: Desktop — package for device management
 on:
   workflow_call:
     inputs:
-      ref:
-        description: The git ref to build. publish.yml passes the release commit (github.sha, where the tag points), not the tag name, because rollback can delete the tag while a leg waits for a runner. Empty builds the caller's own ref (ci.yml).
-        type: string
-        required: false
-        default: ""
       version:
         description: The full release version to stamp (X.Y.Z or X.Y.Z-pre); empty on a pull request (a dry run).
         type: string
@@ -126,8 +121,10 @@ on:
         type: boolean
         default: false
 
+# Every caller builds its own commit (the checkout default, github.sha). A
+# release gets a group of its own, so a second one never waits for it.
 concurrency:
-  group: desktop-package-${{ github.event_name }}-${{ inputs.ref || github.ref }}
+  group: desktop-package-${{ github.event_name }}-${{ inputs.upload_release_assets && github.sha || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
@@ -161,7 +158,6 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
         with:
-          ref: ${{ inputs.ref }}
           persist-credentials: false
 
       - uses: actions/setup-node@v7
@@ -317,7 +313,6 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
         with:
-          ref: ${{ inputs.ref }}
           persist-credentials: false
 
       # No npm cache: on Windows `npm config get cache` answers a backslash path,
@@ -430,7 +425,6 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
         with:
-          ref: ${{ inputs.ref }}
           persist-credentials: false
 
       # eng-runner: caches and TMPDIR on the work volume, and rustup (none in
