@@ -129,7 +129,7 @@ func Widenings(before, after State) Widening {
 // Merge is the section as stored after a per-key save: the prior rows with
 // the saved keys on top.
 func Merge(prior platformconfig.Values, saved map[string]any) platformconfig.Values {
-	merged := make(platformconfig.Values, len(prior)+len(saved))
+	merged := make(platformconfig.Values, len(prior))
 	for key, value := range prior {
 		merged[key] = value
 	}

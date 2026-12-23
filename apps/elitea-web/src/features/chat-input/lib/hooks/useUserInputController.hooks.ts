@@ -65,22 +65,34 @@ export function useUserInputMentions(params: UseUserInputMentionsParams): readon
   return mentions;
 }
 
-/** Baseline's scroll-sync effect (effect 1/3): mirrors the textarea's scroll position onto the highlight overlay. */
+/**
+ * Keeps the mirror on top of the textarea: the same scroll position and the same text width. The textarea is narrower
+ * when the expand button stands beside it, and a mirror that wraps elsewhere draws the text away from the caret.
+ * `text` is a dependency because new text changes the mirror's height after the textarea has already scrolled.
+ */
 export function useUserInputScrollSync(
   inputRef: RefObject<HTMLTextAreaElement | null>,
   mirrorRef: RefObject<HTMLDivElement | null>,
   hasHighlights: boolean,
+  text: string,
 ): void {
-  useEffect(() => {
+  useLayoutEffect(() => {
     const textarea = inputRef.current;
     const mirror = mirrorRef.current;
     if (!textarea || !mirror || !hasHighlights) return;
     const sync = (): void => {
+      if (textarea.clientWidth > 0) mirror.style.width = `${textarea.clientWidth}px`;
       mirror.scrollTop = textarea.scrollTop;
     };
+    sync();
     textarea.addEventListener('scroll', sync);
-    return () => textarea.removeEventListener('scroll', sync);
-  }, [hasHighlights, inputRef, mirrorRef]);
+    const observer = typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(sync);
+    observer?.observe(textarea);
+    return () => {
+      textarea.removeEventListener('scroll', sync);
+      observer?.disconnect();
+    };
+  }, [hasHighlights, inputRef, mirrorRef, text]);
 }
 
 /** Baseline's expand-icon-collapse effect (effect 3/3): resets to `MAX_ROWS` once the expand affordance disappears. */

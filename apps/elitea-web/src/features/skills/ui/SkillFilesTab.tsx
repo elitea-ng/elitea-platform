@@ -5,6 +5,7 @@ import Box from '@mui/material/Box';
 import Typography from '@mui/material/Typography';
 import type { SxProps, Theme } from '@mui/material/styles';
 
+import { serverErrorMessage } from '@/shared/api/serverErrorMessage';
 import { t } from '@/shared/i18n';
 import { triggerBlobDownload } from '@/shared/lib/download';
 import { DeleteEntityModal } from '@/shared/ui/DeleteEntityModal';
@@ -70,7 +71,7 @@ export function SkillFilesTab({
       try {
         await filesHook.put.mutateAsync({ path: `${uploadFolder}/${file.name}`, payload: file });
       } catch (cause) {
-        setError(cause instanceof Error ? cause.message : t('skills.files.uploadError', 'Failed to upload package file.'));
+        setError(serverErrorMessage(cause, t('skills.files.uploadError', 'Failed to upload package file.')));
         break;
       }
     }
@@ -88,7 +89,7 @@ export function SkillFilesTab({
       setEditorState({ mode: 'view', file, initialText: new TextDecoder().decode(res.data), loading: false });
     } catch (cause) {
       setEditorState(undefined);
-      setError(cause instanceof Error ? cause.message : t('skills.files.readError', 'Failed to read package file.'));
+      setError(serverErrorMessage(cause, t('skills.files.readError', 'Failed to read package file.')));
     }
   };
 
@@ -163,7 +164,7 @@ export function SkillFilesTab({
             .mutateAsync({ oldPath: renaming.file.path, newPath: renaming.nextPath })
             .then(() => setRenaming(undefined))
             .catch((cause: unknown) => {
-              setError(cause instanceof Error ? cause.message : t('skills.files.renameError', 'Failed to rename file.'));
+              setError(serverErrorMessage(cause, t('skills.files.renameError', 'Failed to rename file.')));
             });
         }}
       />
@@ -179,7 +180,7 @@ export function SkillFilesTab({
             .mutateAsync(deleting.path)
             .then(() => setDeleting(undefined))
             .catch((cause: unknown) => {
-              setError(cause instanceof Error ? cause.message : t('skills.files.deleteError', 'Failed to delete file.'));
+              setError(serverErrorMessage(cause, t('skills.files.deleteError', 'Failed to delete file.')));
             });
         }}
       />

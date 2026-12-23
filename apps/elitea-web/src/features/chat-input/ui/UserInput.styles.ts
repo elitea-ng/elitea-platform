@@ -60,6 +60,12 @@ function nativeContainer(theme: Theme, isFocused: boolean, isDragOver: boolean, 
   };
 }
 
+/**
+ * One line height for the textarea and the mirror that draws its text while a mention is highlighted. When they
+ * differ, the drawn text drifts from the caret by the difference on every line.
+ */
+const COMPOSER_LINE_HEIGHT = '1.25rem';
+
 export function userInputStyles(isFocused: boolean, isDragOver: boolean, isRecording: boolean, native = false) {
   const base = webUserInputStyles(isFocused, isDragOver, isRecording);
   if (!native) return base;
@@ -67,8 +73,6 @@ export function userInputStyles(isFocused: boolean, isDragOver: boolean, isRecor
     ...base,
     gradientBorder: (theme: Theme) => ({ width: '100%', padding: '0', borderRadius: theme.vars.shape.radiusMd, background: 'transparent' }),
     container: (theme: Theme) => nativeContainer(theme, isFocused, isDragOver, isRecording),
-    mirrorDiv: { ...base.mirrorDiv, lineHeight: '1.25rem' },
-    textField: { ...base.textField, lineHeight: '1.25rem' },
     footer: { ...base.footer, minHeight: '1.75rem' },
   };
 }
@@ -142,7 +146,7 @@ function webUserInputStyles(isFocused: boolean, isDragOver: boolean, isRecording
       padding: 0,
       fontStyle: 'normal',
       fontWeight: 500,
-      lineHeight: '1.5rem',
+      lineHeight: COMPOSER_LINE_HEIGHT,
       fontFamily: 'inherit',
       fontKerning: 'none',
       '&::-webkit-scrollbar': { display: 'none' },
@@ -153,12 +157,12 @@ function webUserInputStyles(isFocused: boolean, isDragOver: boolean, isRecording
       flex: '1 0 0',
       fontStyle: 'normal',
       fontWeight: 500,
-      lineHeight: '1.5rem',
+      lineHeight: COMPOSER_LINE_HEIGHT,
       position: 'relative',
       zIndex: 1,
       '&::-webkit-scrollbar': { display: 'none' },
       scrollbarWidth: 'none',
-      '& textarea': { marginBottom: 0, '&::-webkit-scrollbar': { display: 'none' } },
+      '& textarea': { marginBottom: 0, lineHeight: COMPOSER_LINE_HEIGHT, '&::-webkit-scrollbar': { display: 'none' } },
     },
     textFieldInput: (color: string | undefined) => (theme: Theme) => ({
       color: color ?? theme.vars.palette.text.secondary,

@@ -184,6 +184,7 @@ describe('V4 immediate Stopping... state and pipeline composer zero-steering gua
             onSelectSkill: vi.fn(),
             filteredSkills: [],
           },
+          skill: { argumentHintFor: vi.fn() },
           drafts: { reset: vi.fn(), save: vi.fn() },
         } as never,
         data: {

@@ -5,7 +5,9 @@ import UploadFileOutlinedIcon from '@mui/icons-material/UploadFileOutlined';
 import Box from '@mui/material/Box';
 import Chip from '@mui/material/Chip';
 import Typography from '@mui/material/Typography';
+import type { SxProps, Theme } from '@mui/material/styles';
 
+import { serverErrorMessage } from '@/shared/api/serverErrorMessage';
 import { t } from '@/shared/i18n';
 import { BaseBtn } from '@/shared/ui/BaseBtn';
 import { BaseModal } from '@/shared/ui/BaseModal';
@@ -59,7 +61,7 @@ export function SkillImportButton({ isImporting, onImport }: SkillImportButtonPr
       })
       .catch((cause: unknown) => {
         setPending(undefined);
-        setError(cause instanceof Error ? cause.message : t('skills.import.failed', 'Failed to import skill.'));
+        setError(serverErrorMessage(cause, t('skills.import.failed', 'Failed to import skill.')));
       });
   };
 
@@ -109,6 +111,29 @@ export function SkillImportButton({ isImporting, onImport }: SkillImportButtonPr
                   })}
                 </Typography>
               )}
+              {pending.preview.instructions !== undefined && pending.preview.instructions !== '' && (
+                <Box
+                  component="section"
+                  aria-labelledby="skill-import-instructions-label"
+                  sx={{ display: 'flex', flexDirection: 'column', gap: 0.5 }}
+                >
+                  <Typography
+                    id="skill-import-instructions-label"
+                    variant="bodySmall"
+                  >
+                    {t('skills.import.instructions', 'Instructions')}
+                  </Typography>
+                  <Box
+                    component="pre"
+                    tabIndex={0}
+                    aria-labelledby="skill-import-instructions-label"
+                    data-testid="skill-import-preview-instructions"
+                    sx={instructionsSx}
+                  >
+                    {pending.preview.instructions}
+                  </Box>
+                </Box>
+              )}
               {pending.preview.pluginSkills && pending.preview.pluginSkills.length > 0 && (
                 <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, mt: 0.5 }}>
                   {pending.preview.pluginSkills.map((skillName) => (
@@ -123,3 +148,18 @@ export function SkillImportButton({ isImporting, onImport }: SkillImportButtonPr
     </>
   );
 }
+
+const instructionsSx: SxProps<Theme> = (theme) => ({
+  m: 0,
+  p: 1,
+  maxHeight: 240,
+  overflow: 'auto',
+  whiteSpace: 'pre-wrap',
+  overflowWrap: 'anywhere',
+  fontFamily: theme.typography.fontFamily,
+  fontSize: 'inherit',
+  color: theme.vars.palette.role.codeText,
+  backgroundColor: theme.vars.palette.role.codeBg,
+  border: `1px solid ${theme.vars.palette.role.border}`,
+  borderRadius: theme.vars.shape.radiusMd,
+});
