@@ -5373,5 +5373,8 @@
   "skills.form.exportNameFallback": "اسم التصدير: skill. أضف حرفًا لاتينيًا أو رقمًا إلى الاسم ليحصل التصدير على اسم خاص به.",
   "marketplace.hire.bindings.skillsTruncated": "في هذا المشروع مهارات أكثر مما تعرضه هذه القائمة، لذلك بعضها غائب عن خيارات المهارات.",
   "skills.list.loadMoreFailed": "تعذر تحميل المهارات التالية. اختر «تحميل المزيد» للمحاولة مرة أخرى.",
-  "skills.list.loadMore": "تحميل المزيد"
+  "skills.list.loadMore": "تحميل المزيد",
+  "processes.chat.entityConfig.loadError": "تعذر تحميل الإعدادات. أغلق المحرر وافتحه من جديد.",
+  "processes.chat.entityConfig.noRight": "لا يحق لك تغيير الوكلاء وخطوط المعالجة في هذا المشروع، لذا فإن الحفظ غير متاح.",
+  "processes.chat.entityConfig.publicReadOnly": "هذا إدخال منشور في الفهرس. هو للقراءة فقط هنا، لذا فإن الحفظ غير متاح."
 }

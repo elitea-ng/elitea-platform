@@ -5373,5 +5373,8 @@
   "skills.form.exportNameFallback": "Nazwa eksportu: skill. Dodaj do nazwy literę łacińską lub cyfrę, a eksport otrzyma własną nazwę.",
   "marketplace.hire.bindings.skillsTruncated": "Ten projekt ma więcej umiejętności, niż ta lista może pokazać, więc części brakuje w wyborze.",
   "skills.list.loadMoreFailed": "Nie udało się wczytać kolejnych umiejętności. Wybierz „Wczytaj więcej”, aby spróbować ponownie.",
-  "skills.list.loadMore": "Wczytaj więcej"
+  "skills.list.loadMore": "Wczytaj więcej",
+  "processes.chat.entityConfig.loadError": "Nie udało się wczytać konfiguracji. Zamknij edytor i otwórz go ponownie.",
+  "processes.chat.entityConfig.noRight": "Nie możesz zmieniać agentów i potoków w tym projekcie, więc Zapisz jest niedostępne.",
+  "processes.chat.entityConfig.publicReadOnly": "To opublikowany wpis katalogu. Jest tu tylko do odczytu, więc Zapisz jest niedostępne."
 }
