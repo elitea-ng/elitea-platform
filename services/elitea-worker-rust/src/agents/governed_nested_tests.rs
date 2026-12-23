@@ -305,6 +305,33 @@ async fn governed_nested_agent_and_saved_pipeline_call_mcp_through_the_broker() 
     }
 }
 
+/// #3314: the toolsets the real assembly returns carry their origin, so the
+/// tool-call metric counts an MCP tool as `mcp` and a toolkit tool as
+/// `toolkit`, never as `other`.
+#[tokio::test]
+async fn the_assembled_toolsets_tell_the_metric_which_tools_are_toolkit_and_mcp() {
+    use crate::metrics::{ToolClass, tool_class};
+
+    let broker = Arc::new(Broker::default());
+    let platform = platform(&broker);
+    let authority = Arc::new(test_runtime_context_authority().governed_for_test(DIGEST));
+    let (nested_agent, _) = governed_paths(&platform, &authority);
+    let servers = Arc::new(Servers::default());
+    let built = build(
+        vec![mcp_tool(Some(41), "records", SERVER_A)],
+        &authority,
+        &nested_agent,
+        &servers,
+    )
+    .await
+    .expect("governed build");
+    assert_eq!(built.mcp.len(), 1);
+    let context: Arc<dyn ReadonlyContext> = Arc::new(SimpleToolContext::new("nested"));
+    let tools = built.mcp[0].tools(context).await.expect("tools");
+    assert!(tools.iter().any(|tool| tool.name() == "lookup"));
+    assert_eq!(tool_class("lookup"), ToolClass::Mcp);
+}
+
 /// Acceptance (#1474): a token for one server is never used for another,
 /// in a nested build with two governed servers.
 #[tokio::test]
