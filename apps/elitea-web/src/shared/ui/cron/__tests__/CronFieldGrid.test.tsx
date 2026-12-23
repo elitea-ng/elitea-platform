@@ -49,10 +49,8 @@ describe('CronFieldGrid', () => {
 
   it('takes its columns from the width of its container, not of the window', () => {
     renderWithTheme(<CronFieldGrid state={DEFAULT_EXPRESSION_STATE} onFieldChange={vi.fn()} />);
-    const grid = screen.getByRole('group', { name: 'Minute' }).parentElement?.parentElement;
-    if (!grid) throw new Error('the grid is not rendered');
     // jsdom may report the rem inside a track list as px: the pattern takes either form.
-    expect(getComputedStyle(grid).gridTemplateColumns).toMatch(
+    expect(getComputedStyle(screen.getByTestId('cron-field-grid')).gridTemplateColumns).toMatch(
       /^repeat\(auto-fit, minmax\(min\(100%, (16rem|256px)\), 1fr\)\)$/,
     );
   });

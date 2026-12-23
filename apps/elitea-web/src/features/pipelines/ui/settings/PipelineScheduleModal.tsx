@@ -35,7 +35,7 @@ export interface PipelineScheduleModalProps {
   readonly target?: StoredThreadTarget | undefined;
 }
 
-const contentWrapperSx: SxProps<Theme> = { display: 'flex', flexDirection: 'column', gap: '1.75rem', minWidth: 'min(100%, 25rem)' };
+const contentWrapperSx: SxProps<Theme> = { display: 'flex', flexDirection: 'column', gap: '1.75rem' };
 const cronWrapperSx: SxProps<Theme> = { display: 'flex', flexDirection: 'column', justifyContent: 'center', gap: '0.5rem' };
 const descriptionContainerSx: SxProps<Theme> = { display: 'flex', justifyContent: 'center', alignItems: 'center', marginTop: '0.25rem', gap: '0.25rem' };
 const cronDescriptionSx: SxProps<Theme> = { color: 'text.secondary', textAlign: 'center' };

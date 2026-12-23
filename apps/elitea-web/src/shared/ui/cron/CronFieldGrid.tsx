@@ -36,6 +36,7 @@ export function CronFieldGrid(props: CronFieldGridProps): JSX.Element {
 
   return (
     <Box
+      data-testid="cron-field-grid"
       sx={{
         display: 'grid',
         // Columns by the width of the container (a 600px dialog, a page panel), not of the window. 16rem gives the
