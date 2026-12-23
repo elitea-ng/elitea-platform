@@ -25,8 +25,8 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-/** The first diagram on a page also loads the engine, which is a large file. */
-const LOAD = { timeout: 15_000 };
+/** The first diagram on a page also loads the engine, which is a large file. The limit is less than the one of the test (15 s). */
+const LOAD = { timeout: 10_000 };
 
 export const Flowchart: Story = {
   play: async ({ canvasElement, args }) => {

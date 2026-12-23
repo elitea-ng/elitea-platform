@@ -9,6 +9,8 @@ import { IsolatedHtmlPreview } from '.';
 const report = `<h1>Weekly report</h1><p>Two services have no owner.</p>
 <script>parent.postMessage({ preview: document.querySelector('h1').textContent, origin: self.origin }, '*')</script>`;
 
+const tooLarge = 'a'.repeat(2 * 1024 * 1024 + 1);
+
 const said: unknown[] = [];
 
 /** The web server gives the host page of the sandbox. Storybook has no such server, so the frame gets the same file as data. */
@@ -37,6 +39,7 @@ function serveHostPage(): () => void {
 const meta = {
   title: 'shared/ui/IsolatedHtmlPreview',
   component: IsolatedHtmlPreview,
+  beforeEach: serveHostPage,
   parameters: { a11y: { test: 'error' } },
   args: {
     html: report,
@@ -50,7 +53,6 @@ type Story = StoryObj<typeof meta>;
 
 /** The file runs in a frame with no origin: it can draw itself, but it cannot reach the page. */
 export const Default: Story = {
-  beforeEach: serveHostPage,
   play: async ({ canvasElement }) => {
     const frame = within(canvasElement).getByTitle('Weekly report');
     await expect(frame).toHaveAttribute('sandbox', 'allow-scripts');
@@ -60,7 +62,8 @@ export const Default: Story = {
 
 /** Over the limit of 2 MiB: no preview. The download is the way to the file, also by keyboard. */
 export const TooLarge: Story = {
-  args: { html: 'a'.repeat(2 * 1024 * 1024 + 1) },
+  // Not in `args`: the Controls panel would show all of the text.
+  render: (args) => <IsolatedHtmlPreview {...args} html={tooLarge} />,
   play: async ({ canvasElement, args }) => {
     const canvas = within(canvasElement);
     await expect(canvas.getByText(/^HTML preview is limited to 2 MiB\./)).toBeVisible();

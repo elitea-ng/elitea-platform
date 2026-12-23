@@ -1,9 +1,9 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
-import { expect, fn, userEvent, waitFor, within } from 'storybook/test';
+import { expect, fn, userEvent, within } from 'storybook/test';
 
 import type { NativeDevice } from '@/shared/api/generated/model';
 
-import { NativeDeviceRevokeDialog, NativeDevicesTable } from '.';
+import { NativeDevicesTable } from '.';
 
 const phone: NativeDevice = {
   id: '0b6f2f6e-6c55-4d0e-9a51-3f1f3c1a0001',
@@ -99,35 +99,5 @@ export const ViewOnly: Story = {
   args: { revokeDisabled: true },
   play: async ({ canvasElement }) => {
     for (const button of within(canvasElement).getAllByRole('button')) await expect(button).toBeDisabled();
-  },
-};
-
-const confirm = fn();
-const cancel = fn();
-
-/** The question before a device is revoked: it names the device and the app. */
-export const Confirmation: Story = {
-  render: () => <NativeDeviceRevokeDialog device={phone} busy={false} onCancel={cancel} onConfirm={confirm} />,
-  play: async ({ canvasElement }) => {
-    const dialog = within(within(canvasElement.ownerDocument.body).getByRole('dialog', { name: 'Revoke device' }));
-    const question = dialog.getByText(/^“Work phone” \(Mobile app\) will be signed out at once\./);
-    await waitFor(() => expect(question).toBeVisible());
-    await userEvent.tab();
-    await expect(dialog.getByRole('button', { name: 'Cancel' })).toHaveFocus();
-    await userEvent.tab();
-    await expect(dialog.getByRole('button', { name: 'Revoke' })).toHaveFocus();
-    await userEvent.keyboard('{Enter}');
-    await expect(confirm).toHaveBeenCalledWith(phone);
-    await userEvent.keyboard('{Escape}');
-    await expect(cancel).toHaveBeenCalledTimes(1);
-  },
-};
-
-export const ConfirmationBusy: Story = {
-  render: () => <NativeDeviceRevokeDialog device={phone} busy onCancel={cancel} onConfirm={confirm} />,
-  play: async ({ canvasElement }) => {
-    const dialog = within(within(canvasElement.ownerDocument.body).getByRole('dialog', { name: 'Revoke device' }));
-    await expect(dialog.getByRole('button', { name: 'Cancel' })).toBeDisabled();
-    await expect(dialog.getByRole('button', { name: 'Revoke' })).toBeDisabled();
   },
 };

@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { createContext, useContext, useState, type ReactNode } from 'react';
 
 import Box from '@mui/material/Box';
 import type { Meta, StoryObj } from '@storybook/react-vite';
@@ -33,18 +33,29 @@ const sections: SettingsSection[] = [
   },
 ];
 
+const Content = createContext<ReactNode>(null);
+
+/** The router stays the same when a control of the story changes, so the page reads its content each time. */
+function Page() {
+  return useContext(Content);
+}
+
 /** The menu reads the open tab from the address, so each story has a router in memory. */
 function AtAddress({ path, children }: { readonly path: string; readonly children: ReactNode }) {
   const [router] = useState(() => {
     const root = createRootRoute();
-    const settings = createRoute({ getParentRoute: () => root, path: '/settings/$', component: () => children });
+    const settings = createRoute({ getParentRoute: () => root, path: '/settings/$', component: Page });
     return createRouter({
       routeTree: root.addChildren([settings]),
       history: createMemoryHistory({ initialEntries: [path] }),
     });
   });
   // The router of the app is registered as the type, and this is another one.
-  return <RouterProvider router={router as never} />;
+  return (
+    <Content value={children}>
+      <RouterProvider router={router as never} />
+    </Content>
+  );
 }
 
 const meta = {
