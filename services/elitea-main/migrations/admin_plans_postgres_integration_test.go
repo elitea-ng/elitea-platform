@@ -1,6 +1,6 @@
 package migrations_test
 
-// Shared 0411 (issue 3820, ADR-0064 section 5): the plan store. The tables are
+// Shared 0406 (issue 3820, ADR-0064 section 5): the plan store. The tables are
 // there after the corpus, a second apply changes nothing, and the database
 // itself refuses what the plan store's rules forbid: a plan in two states at
 // once, a lease on a plan that is not applying, two open plans for one
@@ -14,7 +14,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-const adminPlansMigration = "shared/0411_admin_plans.sql"
+const adminPlansMigration = "shared/0406_admin_plans.sql"
 
 func planRow(id, fingerprint, state, extra string) string {
 	columns, values := "", ""
