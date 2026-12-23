@@ -43,6 +43,7 @@ import (
 	"github.com/maximhq/bifrost/core/schemas"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/guardrailoutcome"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/guardrail"
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/requestlog"
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/signalpub"
@@ -127,7 +128,7 @@ func verdictSignal(v guardrail.Verdict, src verdictSignalSource) (signalpub.Sign
 	}
 	s.Detector = signalDetector(m.Detector, v.DetectorType)
 	s.Labels = signalLabels(v.Labels)
-	s.ProjectID = positiveID(src.identity.projectID)
+	s.ProjectID = objectids.ProjectIDFromInt64(positiveID(src.identity.projectID))
 	s.UserID = positiveID(src.identity.userID)
 	if e, err := signalpub.ParseExecutionID(src.identity.executionID); err == nil {
 		s.ExecutionID = e

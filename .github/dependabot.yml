@@ -138,6 +138,7 @@ updates:
       - /libs/go/faults
       - /libs/go/guardrailoutcome
       - /libs/go/natsconn
+      - /libs/go/objectids
       - /libs/go/observability
       - /libs/go/routines
       - /libs/go/rpclib
@@ -188,6 +189,9 @@ updates:
       # exactly, and its sub-crates move only with them (ADR-0032 decision 5):
       # a bump is a reviewed PR that reruns the hostile corpus, never a scanner
       # PR. tests/isolation.rs asserts the locked version of every zavora-*.
+      # zavora-slide, zavora-slide-render and zavora-slide-pdf are also patched
+      # copies in libs/rust/vendor (libs/rust/vendor/README.md): cargo drops a
+      # patch whose version no dependant accepts, and only warns.
       # Repeated in all three cargo entries: every workspace that path-depends
       # on libs/rust carries zavora-* in its own lock.
       - dependency-name: "zavora-*"
@@ -307,6 +311,9 @@ updates:
       # exactly, and its sub-crates move only with them (ADR-0032 decision 5):
       # a bump is a reviewed PR that reruns the hostile corpus, never a scanner
       # PR. tests/isolation.rs asserts the locked version of every zavora-*.
+      # zavora-slide, zavora-slide-render and zavora-slide-pdf are also patched
+      # copies in libs/rust/vendor (libs/rust/vendor/README.md): cargo drops a
+      # patch whose version no dependant accepts, and only warns.
       # Repeated in all three cargo entries: every workspace that path-depends
       # on libs/rust carries zavora-* in its own lock.
       - dependency-name: "zavora-*"
@@ -372,6 +379,9 @@ updates:
       # exactly, and its sub-crates move only with them (ADR-0032 decision 5):
       # a bump is a reviewed PR that reruns the hostile corpus, never a scanner
       # PR. tests/isolation.rs asserts the locked version of every zavora-*.
+      # zavora-slide, zavora-slide-render and zavora-slide-pdf are also patched
+      # copies in libs/rust/vendor (libs/rust/vendor/README.md): cargo drops a
+      # patch whose version no dependant accepts, and only warns.
       # Repeated in all three cargo entries: every workspace that path-depends
       # on libs/rust carries zavora-* in its own lock.
       - dependency-name: "zavora-*"

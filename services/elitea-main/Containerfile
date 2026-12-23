@@ -82,6 +82,7 @@ COPY libs/go/natsconn ./libs/go/natsconn
 COPY libs/go/routines ./libs/go/routines
 # The shared error registry and fault convention (FU-299).
 COPY libs/go/faults ./libs/go/faults
+COPY libs/go/objectids ./libs/go/objectids
 # The start-up check of the signing secrets.
 COPY libs/go/secretstrength ./libs/go/secretstrength
 # The vault master key ring (issue 2956).

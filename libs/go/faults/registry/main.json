@@ -1058,6 +1058,22 @@
       "owner": "elitea-main"
     },
     {
+      "code": "evaluation.agent_not_in_project",
+      "sentence": "The evaluation run names an agent that is not in this project.",
+      "action": "Pick an agent of this project, then start the run again.",
+      "audience": "user",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "evaluation.version_not_of_agent",
+      "sentence": "The evaluation run names a version that does not belong to the agent it names.",
+      "action": "Pick a version of that agent, then start the run again.",
+      "audience": "user",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
       "code": "evaluation.code_data_too_large",
       "sentence": "The case's input, output and expected output are too large to hand to validation code.",
       "action": "Shorten the case, or score the dimension with the AI or human engine.",

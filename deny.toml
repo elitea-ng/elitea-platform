@@ -29,17 +29,17 @@ yanked = "warn"
 # that outlives its reason is a hole. scripts/ci/cargo-deny.mjs
 # fails once an `expires` date below has passed.
 ignore = [
-  { id = "RUSTSEC-2026-0459", reason = "libsqlite3-sys bundled SQLite CVE-2026-119375; first-enablement finding, tracked by #2313 (expires 2026-12-31)" },
-  { id = "RUSTSEC-2026-0543", reason = "chrono unmaintained; first-enablement finding, tracked by #2313 (expires 2026-12-31)" },
-  { id = "RUSTSEC-2026-0555", reason = "chrono-tz unmaintained (the chrono announcement behind RUSTSEC-2026-0543); arrow-array and delta_kernel of the delta_lake family (#2262), no maintained replacement; tracked by #2313 (expires 2026-12-31)" },
-  { id = "RUSTSEC-2026-0542", reason = "humantime unmaintained (wraps chrono, RUSTSEC-2026-0543); object_store of the delta_lake family (#2262), no maintained replacement; tracked by #2313 (expires 2026-12-31)" },
-  { id = "RUSTSEC-2024-0436", reason = "paste unmaintained; first-enablement finding, tracked by #2313 (expires 2026-12-31)" },
-  { id = "RUSTSEC-2024-0449", reason = "unsafe-libyaml unmaintained; first-enablement finding, tracked by #2313 (expires 2026-12-31)" },
-  { id = "RUSTSEC-2026-0371", reason = "zbus_names unmaintained; first-enablement finding, tracked by #2313 (expires 2026-12-31)" },
-  { id = "RUSTSEC-2026-0370", reason = "zvariant unmaintained; first-enablement finding, tracked by #2313 (expires 2026-12-31)" },
-  { id = "RUSTSEC-2026-0372", reason = "zvariant_derive unmaintained; first-enablement finding, tracked by #2313 (expires 2026-12-31)" },
-  { id = "RUSTSEC-2026-0206", reason = "rustybuzz unmaintained; first-enablement finding, tracked by #2313 (expires 2026-12-31)" },
-  { id = "RUSTSEC-2026-0192", reason = "ttf-parser unmaintained; first-enablement finding, tracked by #2313 (expires 2026-12-31)" },
+  { id = "RUSTSEC-2026-0459", reason = "libsqlite3-sys 0.30.1 (bundled SQLite) via rusqlite 0.32 in elitea-desktop and elitea-local-index. Fix is rusqlite 0.41 with libsqlite3-sys 0.39, which needs sqlx 0.9.1 and a re-vendor of vendor/sqlx-postgres and vendor/sqlx-mysql (31 files differ from 0.9.0); done together with the planned sqlx move; tracked by #2313 (expires 2027-03-15)" },
+  { id = "RUSTSEC-2026-0543", reason = "chrono unmaintained notice, no patch; needed by adk-core, sqlx, arrow, delta_kernel and our own crates, so it is in every lock. Goes when adk and sqlx stop using it (adk 3.x still uses it); tracked by #2313 (expires 2027-03-15)" },
+  { id = "RUSTSEC-2026-0555", reason = "chrono-tz unmaintained notice, no patch; arrow-array via delta_kernel 0.32 of the delta_lake family (#2262), worker and libs/rust only. Goes when arrow or delta_kernel move off it; tracked by #2313 (expires 2027-03-15)" },
+  { id = "RUSTSEC-2026-0542", reason = "humantime unmaintained notice, no patch; object_store 0.14 via delta_kernel of the delta_lake family (#2262), worker and libs/rust only. Goes when object_store drops it; tracked by #2313 (expires 2027-03-15)" },
+  { id = "RUSTSEC-2024-0436", reason = "paste unmaintained notice, no patch; build-time macro crate, pulled by biblatex 0.12 (xberg office) in the doc extractor, inventory engine and desktop sidecar, and by gemm 0.19 (candle) in the desktop; every parent is on its latest release. Goes when biblatex and gemm move to pastey; tracked by #2313 (expires 2027-03-15)" },
+  { id = "RUSTSEC-2024-0449", reason = "unsafe-libyaml unmaintained notice, no patch; serde_yaml_ng 0.10 (its latest) in agent-runtime, worker and desktop, parses user pipeline YAML. Goes with a port of the YAML layer to another parser, which needs its own tests; tracked by #2313 (expires 2027-03-15)" },
+  { id = "RUSTSEC-2026-0371", reason = "zbus_names unmaintained notice (merged into zbus 6), no patch; zbus 5.19 pinned by desktop-control and agent-desktop-linux, and zbus 5 also required by keepawake and tauri-plugin-notification; Linux desktop only. Goes when those two release for zbus 6; tracked by #2313 (expires 2027-03-15)" },
+  { id = "RUSTSEC-2026-0370", reason = "zvariant unmaintained notice (merged into zbus 6), no patch; same zbus 5 parents as RUSTSEC-2026-0371; Linux desktop only. Goes with the zbus 6 move; tracked by #2313 (expires 2027-03-15)" },
+  { id = "RUSTSEC-2026-0372", reason = "zvariant_derive unmaintained notice (merged into zbus 6), no patch; same zbus 5 parents as RUSTSEC-2026-0371; build-time macro, Linux desktop only. Goes with the zbus 6 move; tracked by #2313 (expires 2027-03-15)" },
+  { id = "RUSTSEC-2026-0206", reason = "rustybuzz unmaintained notice, no patch; zavora-slide-render and zavora-docx-layout (also 0.2.0) and svg2pdf 0.13 via usvg 0.45, in the worker (toolkit-office) and libs/rust. Goes when zavora-ai and svg2pdf move to harfrust; tracked by #2313 (expires 2027-03-15)" },
+  { id = "RUSTSEC-2026-0192", reason = "ttf-parser unmaintained notice, no patch; zavora docx crates, svg2pdf 0.13, fontdb 0.23 and rustybuzz, in the worker (toolkit-office) and libs/rust. Goes with the rustybuzz fix (same parents); tracked by #2313 (expires 2027-03-15)" },
 ]
 
 [licenses]

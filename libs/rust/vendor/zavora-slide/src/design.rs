@@ -260,8 +260,7 @@ pub fn apply_design_theme(
     spec.heading_font = Some(pairing.heading.into());
     spec.body_font = Some(pairing.body.into());
 
-    presentation.apply_theme(&spec);
-    Ok(())
+    presentation.apply_theme(&spec)
 }
 
 // ---------------------------------------------------------------------------
@@ -417,7 +416,7 @@ fn emit_two_column(slide: &mut crate::slide::Slide<'_>, params: &PatternParams, 
     // Title (if provided)
     if let Some(title) = &params.title {
         let title_h = Emu::points(ctx.title_size).0 * 2; // ~2 lines height
-        let sp = slide.add_text_box(
+        let mut sp = slide.add_text_box(
             title,
             Emu(ctx.margin_x),
             Emu(y_cursor),
@@ -441,7 +440,7 @@ fn emit_two_column(slide: &mut crate::slide::Slide<'_>, params: &PatternParams, 
     let left_items: Vec<&str> = params.items.iter().step_by(2).map(|s| s.as_str()).collect();
     let left_text = left_items.join("\n");
     if !left_text.is_empty() {
-        let sp = slide.add_text_box(
+        let mut sp = slide.add_text_box(
             &left_text,
             Emu(ctx.margin_x),
             Emu(y_cursor),
@@ -465,7 +464,7 @@ fn emit_two_column(slide: &mut crate::slide::Slide<'_>, params: &PatternParams, 
     let right_text = right_items.join("\n");
     if !right_text.is_empty() {
         let right_x = ctx.margin_x + col_w + gap;
-        let sp = slide.add_text_box(
+        let mut sp = slide.add_text_box(
             &right_text,
             Emu(right_x),
             Emu(y_cursor),
@@ -489,7 +488,7 @@ fn emit_icon_rows(slide: &mut crate::slide::Slide<'_>, params: &PatternParams, c
     // Title
     if let Some(title) = &params.title {
         let title_h = Emu::points(ctx.title_size).0 * 2;
-        let sp = slide.add_text_box(
+        let mut sp = slide.add_text_box(
             title,
             Emu(ctx.margin_x),
             Emu(y_cursor),
@@ -518,7 +517,7 @@ fn emit_icon_rows(slide: &mut crate::slide::Slide<'_>, params: &PatternParams, c
         // Icon marker (a small colored square as visual element)
         let icon_size = row_h.min(icon_w) * 60 / 100;
         let icon_y = row_y + (row_h - icon_size) / 2;
-        let sp = slide.add_shape(
+        let mut sp = slide.add_shape(
             crate::units::ShapePreset::RoundRect,
             Emu(ctx.margin_x),
             Emu(icon_y),
@@ -528,7 +527,7 @@ fn emit_icon_rows(slide: &mut crate::slide::Slide<'_>, params: &PatternParams, c
         sp.set_fill(&ctx.accent_color);
 
         // Text beside the icon
-        let sp = slide.add_text_box(item, Emu(text_x), Emu(row_y), Emu(text_w), Emu(row_h));
+        let mut sp = slide.add_text_box(item, Emu(text_x), Emu(row_y), Emu(text_w), Emu(row_h));
         sp.size(ctx.body_size)
             .font(&ctx.body_font)
             .color(&ctx.body_color)
@@ -546,7 +545,7 @@ fn emit_stat_callout(slide: &mut crate::slide::Slide<'_>, params: &PatternParams
     // Title (if provided)
     if let Some(title) = &params.title {
         let title_h = Emu::points(ctx.title_size).0 * 2;
-        let sp = slide.add_text_box(
+        let mut sp = slide.add_text_box(
             title,
             Emu(ctx.margin_x),
             Emu(y_cursor),
@@ -567,7 +566,7 @@ fn emit_stat_callout(slide: &mut crate::slide::Slide<'_>, params: &PatternParams
     let stat_text = params.items.first().map(|s| s.as_str()).unwrap_or("0");
     let stat_h = remaining_h * 60 / 100;
     let stat_size = 72.0; // Very large for the stat number
-    let sp = slide.add_text_box(
+    let mut sp = slide.add_text_box(
         stat_text,
         Emu(ctx.margin_x),
         Emu(y_cursor),
@@ -586,7 +585,7 @@ fn emit_stat_callout(slide: &mut crate::slide::Slide<'_>, params: &PatternParams
     let support_text = params.items.get(1).map(|s| s.as_str()).unwrap_or("");
     if !support_text.is_empty() {
         let support_h = remaining_h - stat_h;
-        let sp = slide.add_text_box(
+        let mut sp = slide.add_text_box(
             support_text,
             Emu(ctx.margin_x),
             Emu(y_cursor),
@@ -615,7 +614,7 @@ fn emit_quote(slide: &mut crate::slide::Slide<'_>, params: &PatternParams, ctx: 
 
     if !quote_text.is_empty() {
         let display_text = format!("\u{201C}{quote_text}\u{201D}");
-        let sp = slide.add_text_box(
+        let mut sp = slide.add_text_box(
             &display_text,
             Emu(quote_x),
             Emu(ctx.margin_y),
@@ -635,7 +634,7 @@ fn emit_quote(slide: &mut crate::slide::Slide<'_>, params: &PatternParams, ctx: 
         let attr_y = ctx.margin_y + quote_h + ctx.margin_y / 4;
         let attr_h = ctx.content_h - quote_h - ctx.margin_y / 4;
         let display_attr = format!("\u{2014} {attribution}");
-        let sp = slide.add_text_box(
+        let mut sp = slide.add_text_box(
             &display_attr,
             Emu(quote_x),
             Emu(attr_y),
@@ -664,7 +663,7 @@ fn emit_section_divider(
     let title_h = ctx.content_h * 50 / 100;
     let title_y = ctx.margin_y + (ctx.content_h - title_h) / 3; // Upper third
 
-    let sp = slide.add_text_box(
+    let mut sp = slide.add_text_box(
         title_text,
         Emu(ctx.margin_x),
         Emu(title_y),
@@ -682,7 +681,7 @@ fn emit_section_divider(
     if !subtitle.is_empty() {
         let sub_y = title_y + title_h + ctx.margin_y / 4;
         let sub_h = ctx.content_h - (sub_y - ctx.margin_y);
-        let sp = slide.add_text_box(
+        let mut sp = slide.add_text_box(
             subtitle,
             Emu(ctx.margin_x),
             Emu(sub_y),
@@ -710,7 +709,7 @@ fn emit_image_caption(
     // Title (if provided)
     if let Some(title) = &params.title {
         let title_h = Emu::points(ctx.title_size).0 * 2;
-        let sp = slide.add_text_box(
+        let mut sp = slide.add_text_box(
             title,
             Emu(ctx.margin_x),
             Emu(y_cursor),
@@ -729,7 +728,7 @@ fn emit_image_caption(
 
     // Image placeholder area (a light-filled rectangle representing where the image goes)
     let image_h = remaining_h * 75 / 100;
-    let sp = slide.add_shape(
+    let mut sp = slide.add_shape(
         crate::units::ShapePreset::Rect,
         Emu(ctx.margin_x),
         Emu(y_cursor),
@@ -743,7 +742,7 @@ fn emit_image_caption(
     let caption = params.items.first().map(|s| s.as_str()).unwrap_or("");
     if !caption.is_empty() {
         let caption_h = remaining_h - image_h - ctx.margin_y / 4;
-        let sp = slide.add_text_box(
+        let mut sp = slide.add_text_box(
             caption,
             Emu(ctx.margin_x),
             Emu(y_cursor),
@@ -1060,6 +1059,7 @@ mod tests {
                     zavora_slide_layout::Item::Rect { rect, .. } => rect,
                     zavora_slide_layout::Item::Image { rect, .. } => rect,
                     zavora_slide_layout::Item::Shape { rect, .. } => rect,
+                    zavora_slide_layout::Item::Path { .. } => &item.bounds(),
                 };
                 // Left margin
                 assert!(
@@ -1161,28 +1161,16 @@ mod tests {
 
             // Check that body text shapes (non-bold, non-title) have left alignment
             // by inspecting the underlying shapes' alignment
-            let data = &pres.slides_for_test()[0];
-            for sp in &data.shapes {
-                // Skip shapes that are title-like (bold) or non-text
-                let is_title_shape = sp
-                    .body
-                    .paragraphs
-                    .iter()
-                    .all(|p| p.runs.iter().all(|r| r.props.bold == Some(true)));
-                if is_title_shape {
+            let xml = String::from_utf8(pres.slides_for_test()[0].to_xml()).unwrap();
+            for shape in xml.split("<p:sp>").skip(1) {
+                // Title-like shapes are bold; body text should not be centered.
+                if shape.contains(" b=\"1\"") {
                     continue;
                 }
-                // Body text paragraphs should be left-aligned
-                for p in &sp.body.paragraphs {
-                    if let Some(align) = p.align {
-                        assert_ne!(
-                            align,
-                            zavora_slide_oxml::Align::Center,
-                            "{pattern:?}: body text should not be centered"
-                        );
-                    }
-                    // None alignment defaults to left, which is fine
-                }
+                assert!(
+                    !shape.contains("algn=\"ctr\""),
+                    "{pattern:?}: body text should not be centered"
+                );
             }
         }
     }
@@ -1204,15 +1192,12 @@ mod tests {
         }
 
         // Verify the ocean palette's primary color is used for title
-        let data = &pres.slides_for_test()[0];
+        let xml = String::from_utf8(pres.slides_for_test()[0].to_xml()).unwrap();
         let ocean = palette_by_id("ocean").unwrap();
-        let has_palette_color = data.shapes.iter().any(|sp| {
-            sp.body.paragraphs.iter().any(|p| {
-                p.runs
-                    .iter()
-                    .any(|r| r.props.color.as_deref() == Some(ocean.primary))
-            })
-        });
+        let has_palette_color = xml.contains(&format!(
+            "<a:srgbClr val=\"{}\"/>",
+            ocean.primary.trim_start_matches('#').to_uppercase()
+        ));
         assert!(
             has_palette_color,
             "Pattern should use the specified palette colors"
@@ -1220,13 +1205,7 @@ mod tests {
 
         // Verify the elegant font pairing is used
         let elegant = font_pairing_by_id("elegant").unwrap();
-        let has_font = data.shapes.iter().any(|sp| {
-            sp.body.paragraphs.iter().any(|p| {
-                p.runs
-                    .iter()
-                    .any(|r| r.props.font.as_deref() == Some(elegant.heading))
-            })
-        });
+        let has_font = xml.contains(&format!("typeface=\"{}\"", elegant.heading));
         assert!(has_font, "Pattern should use the specified font pairing");
     }
 }

@@ -254,7 +254,7 @@ var connectionCheckMessages = map[string]string{
 // address is not echoed (egressDisplayHost), so a gateway defect cannot put
 // provider text into the message. An empty host gives the message without it.
 func egressNotAllowedMessage(host string) string {
-	const remedy = "An administrator can add it in the admin console: open LLM Governance, " +
+	const remedy = "An administrator can add it in the admin console: open Model limits and rules, " +
 		"select New entry and the type \"Egress allowlist\". " +
 		"The deployment-wide floor is the GATEWAY_EGRESS_ALLOWLIST setting of the LLM gateway."
 	if host = egressDisplayHost(host); host == "" {

@@ -29,6 +29,7 @@ import (
 
 	"github.com/elitea-ng/elitea-platform/libs/go/guardrailoutcome"
 	"github.com/elitea-ng/elitea-platform/libs/go/natsconn"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // WireVersion is the version of the wire type, the "v" field.
@@ -459,24 +460,24 @@ type Locator struct {
 // Signal is one security signal as the gateway publishes it. The field
 // order is the JSON order; the exact encoded bytes are signed.
 type Signal struct {
-	Version     int         `json:"v"`
-	EventID     EventID     `json:"event_id"`
-	Type        Type        `json:"type"`
-	Disposition Disposition `json:"disposition"`
-	Confidence  Confidence  `json:"confidence,omitempty"`
-	Detector    *Detector   `json:"detector,omitempty"`
-	Labels      Labels      `json:"labels,omitempty"`
-	ProjectID   int64       `json:"project_id,omitempty"`
-	UserID      int64       `json:"user_id,omitempty"`
-	ExecutionID ExecutionID `json:"execution_id,omitempty"`
+	Version     int                 `json:"v"`
+	EventID     EventID             `json:"event_id"`
+	Type        Type                `json:"type"`
+	Disposition Disposition         `json:"disposition"`
+	Confidence  Confidence          `json:"confidence,omitempty"`
+	Detector    *Detector           `json:"detector,omitempty"`
+	Labels      Labels              `json:"labels,omitempty"`
+	ProjectID   objectids.ProjectID `json:"project_id,omitempty"`
+	UserID      int64               `json:"user_id,omitempty"`
+	ExecutionID ExecutionID         `json:"execution_id,omitempty"`
 	// ApplicationID is the agent of the execution, filled by the publisher
 	// off the request path (policy.AgentResolver); 0 when it is not known.
-	ApplicationID int64         `json:"application_id,omitempty"`
-	Stage         Stage         `json:"stage,omitempty"`
-	Route         RouteTemplate `json:"route,omitempty"`
-	Time          time.Time     `json:"time"`
-	Origin        Origin        `json:"origin"`
-	Locator       *Locator      `json:"locator,omitempty"`
+	ApplicationID objectids.ApplicationID `json:"application_id,omitempty"`
+	Stage         Stage                   `json:"stage,omitempty"`
+	Route         RouteTemplate           `json:"route,omitempty"`
+	Time          time.Time               `json:"time"`
+	Origin        Origin                  `json:"origin"`
+	Locator       *Locator                `json:"locator,omitempty"`
 	// ActorRole is the role of the user: empty is subject (E1.6b).
 	ActorRole ActorRole `json:"actor_role,omitempty"`
 	// Provenance is set on content.prompt_injection only (E1.6b).

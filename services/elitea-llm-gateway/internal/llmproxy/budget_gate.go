@@ -23,6 +23,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/maximhq/bifrost/core/schemas"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/requestlog"
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/signalpub"
 
@@ -149,12 +150,12 @@ func billingPeriodEnd(now time.Time) int64 {
 // parseProjectID converts the string project ID from the identity headers into
 // an int required by GovernanceStore. Returns -1 if the value is empty or
 // non-numeric.
-func parseProjectID(s string) int {
+func parseProjectID(s string) objectids.ProjectID {
 	if s == "" {
 		return -1
 	}
-	n, err := strconv.Atoi(s)
-	if err != nil || n <= 0 {
+	n, err := objectids.ParseProjectID(s)
+	if err != nil || !n.Valid() {
 		return -1
 	}
 	return n
@@ -459,7 +460,7 @@ func (h *Handler) admissionVerdictEstimate(ctx context.Context, model string, mo
 		// No resolvable project — treat as unlimited (no row = no cap).
 		return budgetAllowed
 	}
-	scopeID := strconv.Itoa(pid)
+	scopeID := pid.String()
 
 	now := time.Now()
 	periodStart := billingPeriodStart(now)
@@ -589,7 +590,7 @@ func (h *Handler) admissionVerdictEstimate(ctx context.Context, model string, mo
 func (h *Handler) memberVerdict(
 	ctx context.Context,
 	gate BudgetChecker,
-	projectID int,
+	projectID objectids.ProjectID,
 	periodStart int64,
 	estimateNano int64,
 ) budgetVerdict {
@@ -1199,7 +1200,7 @@ func (h *Handler) updateUsageDirectWith(
 // and priced the request (budget_plane.go).
 func (h *Handler) spawnBillingGoroutine(
 	bp *budgetPlane,
-	pid int,
+	pid objectids.ProjectID,
 	userIDStr string,
 	periodStart, periodEnd int64,
 	costNano int64,
@@ -1207,7 +1208,7 @@ func (h *Handler) spawnBillingGoroutine(
 	unpin func(),
 	callerEventID string,
 ) bool {
-	scopeID := strconv.Itoa(pid)
+	scopeID := pid.String()
 	eventID, memberEventID := billingEventIDs(callerEventID)
 	uid := parseUserID(userIDStr)
 
@@ -1402,7 +1403,7 @@ func billingEventIDs(callerEventID string) (project, member string) {
 func (h *Handler) trySoftAlert(
 	ctx context.Context,
 	bp *budgetPlane,
-	pid int,
+	pid objectids.ProjectID,
 	scope, scopeID string,
 	periodStart, costJustBilled int64,
 	preDec failmode.Decision,
@@ -1537,14 +1538,14 @@ const softAlertEventType = "budget.soft_alert"
 func (h *Handler) publishSoftAlertEvent(
 	ctx context.Context,
 	pub AlertEventPublisher,
-	pid int,
+	pid objectids.ProjectID,
 	scope, scopeID string,
 	costJustBilled, periodStart int64,
 ) {
 	if pub == nil {
 		return
 	}
-	projectID := strconv.Itoa(pid)
+	projectID := pid.String()
 	body := softAlertPayload{
 		ProjectID:          projectID,
 		Scope:              scope,

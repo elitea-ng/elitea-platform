@@ -523,6 +523,47 @@ for case in no-api proxy-off monitor-off no-peer; do
 done
 [ "$(monitors "$work/no-api.yaml")" = 0 ] || fail "without the operator API a PodMonitor rendered"
 
+echo "== traces (ADR-0058 E8.5): the proxy gets the collector endpoint"
+# otel_env <file> <name>: the proxy container's value for one env name.
+otel_env() {
+  yq -r 'select(.kind == "Deployment" and .metadata.name == "elitea-egress-proxy")
+    | .spec.template.spec.containers[0].env[] | select(.name == "'"$2"'") | .value' "$1"
+}
+for mtls in false true; do
+  helm template --api-versions cert-manager.io/v1 t "$chart" "${base[@]}" -f "$fixture" \
+    --set otelCollector.enabled=true --set otelCollector.mtls.enabled="$mtls" > "$work/otel-$mtls.yaml"
+  got=$(otel_env "$work/otel-$mtls.yaml" OTEL_EXPORTER_OTLP_ENDPOINT)
+  case "$got" in
+    http*://*) note "otelCollector.mtls=$mtls: endpoint $got" ;;
+    *) fail "otelCollector.mtls=$mtls: the proxy has no collector endpoint (got '$got')" ;;
+  esac
+done
+helm template --api-versions cert-manager.io/v1 t "$chart" "${base[@]}" -f "$fixture" \
+  --set otelCollector.enabled=true --set otelCollector.mtls.enabled=true > "$work/otel-cert.yaml"
+[ -n "$(otel_env "$work/otel-cert.yaml" OTEL_EXPORTER_OTLP_CLIENT_CERTIFICATE)" ] \
+  || fail "mTLS on: the proxy has no OTLP client certificate"
+helm template --api-versions cert-manager.io/v1 t "$chart" "${base[@]}" -f "$fixture" \
+  --set otelCollector.enabled=false --set otelCollector.mtls.enabled=false > "$work/otel-none.yaml"
+[ "$(otel_env "$work/otel-none.yaml" OTEL_SDK_DISABLED)" = true ] \
+  || fail "no collector: the proxy exporter is not switched off"
+
+echo "== traces (ADR-0058 E8.5): the network policies let the proxy reach the collector"
+# Egress: the proxy's policy names the collector's gRPC port. Ingress: the
+# collector's policy admits the proxy on it. Both with and without mTLS.
+for mtls in false true; do
+  helm template --api-versions cert-manager.io/v1 t "$chart" "${base[@]}" -f "$fixture" \
+    --set otelCollector.enabled=true --set otelCollector.mtls.enabled="$mtls" > "$work/otel-np-$mtls.yaml"
+  egress=$(yq -r 'select(.kind == "NetworkPolicy" and .metadata.name == "elitea-egress-proxy-netpol")
+    | .spec.egress[] | select(.to[0].podSelector.matchLabels."app.kubernetes.io/name" == "otel-collector") | .ports[].port' \
+    "$work/otel-np-$mtls.yaml" | tr '\n' ' ')
+  ingress=$(yq -r 'select(.kind == "NetworkPolicy" and .metadata.name == "elitea-otel-collector-netpol")
+    | .spec.ingress[] | select(.from[].podSelector.matchLabels."app.kubernetes.io/name" == "elitea-egress-proxy") | .ports[].port' \
+    "$work/otel-np-$mtls.yaml" | tr '\n' ' ')
+  [ -n "$egress" ] || fail "otelCollector.mtls=$mtls: the proxy's policy has no egress to the collector"
+  [ -n "$ingress" ] || fail "otelCollector.mtls=$mtls: the collector's policy does not admit the proxy"
+  note "otelCollector.mtls=$mtls: proxy egress ports [$egress], collector admits on [$ingress]"
+done
+
 if [ "$failures" -ne 0 ]; then
   printf '%d failure(s)\n' "$failures" >&2
   exit 1

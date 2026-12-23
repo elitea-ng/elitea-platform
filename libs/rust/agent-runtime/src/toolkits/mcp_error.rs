@@ -236,6 +236,20 @@ pub(crate) fn family_visible_error_coded(
     error
 }
 
+/// A family's own error (its category, stable code and retry hint) with its
+/// sentence made model-visible: bounded, with the toolkit's credential values
+/// and the usual secret patterns replaced. An error of another component (a
+/// delegated authorization request) passes through as it is.
+pub(crate) fn family_visible_from(error: AdkError, redaction: &McpErrorRedaction) -> AdkError {
+    if error.component != ErrorComponent::Tool {
+        return error;
+    }
+    let mut visible =
+        family_visible_error_coded(error.category, error.code, &error.message, redaction);
+    visible.retry = error.retry;
+    visible
+}
+
 /// True when `error` was built by [`family_visible_error`] or
 /// [`family_visible_error_coded`].
 pub(crate) fn is_family_visible_error(error: &AdkError) -> bool {

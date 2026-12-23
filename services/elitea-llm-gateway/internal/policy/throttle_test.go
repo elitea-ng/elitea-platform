@@ -9,6 +9,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 func throttleRow(name string, scope map[string]any, rpm float64) Row {
@@ -247,8 +249,8 @@ func TestBucketKeysKeepTheClassesApart(t *testing.T) {
 	keys := map[string]bool{}
 	for _, def := range []RateLimitDef{
 		{Name: "r", Class: RateClassProject},
-		{Name: "r", Class: RateClassAgent, Scope: Scope{AgentIDs: []int64{3}}},
-		{Name: "r", Class: RateClassAgent, Scope: Scope{AgentIDs: []int64{3}, UserIDs: []int64{11}}},
+		{Name: "r", Class: RateClassAgent, Scope: Scope{AgentIDs: []objectids.ApplicationID{3}}},
+		{Name: "r", Class: RateClassAgent, Scope: Scope{AgentIDs: []objectids.ApplicationID{3}, UserIDs: []int64{11}}},
 		{Name: "r", Class: RateClassUser, Scope: Scope{UserIDs: []int64{11}}},
 	} {
 		k := BucketKey(def, sub)

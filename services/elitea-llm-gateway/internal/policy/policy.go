@@ -44,6 +44,8 @@ import (
 	"sort"
 	"strings"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // Row types written by the admin surface. These strings are the contract with
@@ -113,7 +115,7 @@ func ValidRatePolicy(s string) bool {
 type Subject struct {
 	// ProjectID is the numeric Elitea project from X-Elitea-Project-Id. It is
 	// negative when the request carries no resolvable project.
-	ProjectID int
+	ProjectID objectids.ProjectID
 	// TenantID is the forwarded X-Elitea-Tenant-Id. It is the CEL
 	// `customer_id`. Empty when the edge resolved no tenant.
 	TenantID string
@@ -137,9 +139,9 @@ type Subject struct {
 type AgentRef struct {
 	// ProjectID is the project that owns the agent (the run's
 	// resource_project_id).
-	ProjectID int
+	ProjectID objectids.ProjectID
 	// ApplicationID is the agent's application id in that project.
-	ApplicationID int64
+	ApplicationID objectids.ApplicationID
 }
 
 // Known reports whether the ref names an agent.
@@ -155,9 +157,9 @@ func (a AgentRef) Known() bool { return a.ApplicationID > 0 && a.ProjectID > 0 }
 type Scope struct {
 	Providers  []string
 	Models     []string
-	ProjectIDs []int
-	TeamIDs    []int
-	AgentIDs   []int64
+	ProjectIDs []objectids.ProjectID
+	TeamIDs    []objectids.AgentTeamID
+	AgentIDs   []objectids.ApplicationID
 	UserIDs    []int64
 }
 
@@ -196,7 +198,7 @@ func (s Scope) selectsProject(sub Subject) bool {
 	if !s.evaluable() {
 		return false
 	}
-	if len(s.ProjectIDs) > 0 && !containsInt(s.ProjectIDs, sub.ProjectID) {
+	if len(s.ProjectIDs) > 0 && !containsID(s.ProjectIDs, sub.ProjectID) {
 		return false
 	}
 	return true
@@ -219,13 +221,13 @@ func (s Scope) selects(sub Subject) bool {
 		if !s.evaluable() || !sub.Agent.Known() {
 			return false
 		}
-		if !containsInt(s.ProjectIDs, sub.Agent.ProjectID) || !containsInt64(s.AgentIDs, sub.Agent.ApplicationID) {
+		if !containsID(s.ProjectIDs, sub.Agent.ProjectID) || !containsID(s.AgentIDs, sub.Agent.ApplicationID) {
 			return false
 		}
 	} else if !s.selectsProject(sub) {
 		return false
 	}
-	if len(s.UserIDs) > 0 && (sub.UserID <= 0 || !containsInt64(s.UserIDs, sub.UserID)) {
+	if len(s.UserIDs) > 0 && (sub.UserID <= 0 || !containsID(s.UserIDs, sub.UserID)) {
 		return false
 	}
 	if len(s.Providers) > 0 && !containsFold(s.Providers, sub.Provider) {
@@ -439,7 +441,7 @@ func (s *Snapshot) Budget(sub Subject) (BudgetDef, bool) {
 // has not resolved a provider, and applying a provider-scoped ceiling to a
 // request whose provider is unknown would enforce a limit the operator did not
 // author.
-func (s *Snapshot) DefaultBudget(projectID int) (BudgetDef, bool) {
+func (s *Snapshot) DefaultBudget(projectID objectids.ProjectID) (BudgetDef, bool) {
 	def, ok := s.Budget(Subject{ProjectID: projectID})
 	if !ok || def.IsUnlimited || def.LimitUSD == nil {
 		return BudgetDef{}, false
@@ -741,16 +743,7 @@ func sortRouting(rules []RoutingRuleDef) {
 	})
 }
 
-func containsInt64(haystack []int64, needle int64) bool {
-	for _, v := range haystack {
-		if v == needle {
-			return true
-		}
-	}
-	return false
-}
-
-func containsInt(haystack []int, needle int) bool {
+func containsID[T comparable](haystack []T, needle T) bool {
 	for _, v := range haystack {
 		if v == needle {
 			return true
@@ -774,7 +767,7 @@ func containsFold(haystack []string, needle string) bool {
 }
 
 // inertTeamScope is the reason string for a row scoped to teams.
-func inertTeamScope(ids []int) string {
+func inertTeamScope(ids []objectids.AgentTeamID) string {
 	return fmt.Sprintf("scope.team_ids names %d team(s), but this platform has no teams: no teams table exists "+
 		"and no request carries a team, so the row can never match. Remove the team scope to make it enforceable.", len(ids))
 }

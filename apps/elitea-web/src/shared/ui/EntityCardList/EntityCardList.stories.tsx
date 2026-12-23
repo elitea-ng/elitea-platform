@@ -124,7 +124,7 @@ export const Cards: Story = {
 
 /**
  * `stringToColor` can give a light colour, and the initials on it are light too: 2.95:1 for this name (4.5:1 is
- * necessary). The fix is in the component, so the check is relaxed for this story only.
+ * necessary). The fix is in the component, so the check is relaxed for this story only (#4623).
  */
 export const InitialsOnLightColours: Story = {
   args: { items: [agent('notes', 'Release notes', { authors: [{ name: 'Maria Novak' }] })] },

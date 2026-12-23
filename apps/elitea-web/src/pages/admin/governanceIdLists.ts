@@ -1,5 +1,5 @@
 /**
- * The id lists of the LLM Governance dialog: parsing and the strict check that
+ * The id lists of the Model limits and rules dialog: parsing and the strict check that
  * blocks a save (ADR-0041 decision 4).
  *
  * Kept out of `useGatewayGovernancePage.ts` so that file stays the draft ↔

@@ -46,12 +46,24 @@ function Hints(): ReactNode {
 function Status({ query, rowCount, pending }: { readonly query: string; readonly rowCount: number; readonly pending: boolean }): ReactNode {
   let text = '';
   if (pending) text = t('pages.admin.palette.searching', 'Searching…');
+  // The count is announced as the list settles.
+  else if (rowCount > 0) text = t('pages.admin.palette.count', '{{count}} results', { count: rowCount });
   else if (query === '' && rowCount === 0) text = t('pages.admin.palette.hint', 'Type to search pages, settings, users, projects and models.');
   else if (query !== '' && rowCount === 0) text = t('pages.admin.palette.empty', 'No results for “{{query}}”.', { query });
   // The live region is always mounted: one that appears with its text is not announced.
   return (
     <Typography component="output" variant="bodySmall" sx={{ color: 'role.textMuted', paddingX: 1 }} data-testid="admin-palette-status">
       {text}
+    </Typography>
+  );
+}
+
+/** The pages the query also matches, which the caller's roles do not open. */
+function ClosedMatches({ count }: { readonly count: number }): ReactNode {
+  if (count === 0) return null;
+  return (
+    <Typography variant="bodySmall" sx={{ color: 'role.textMuted', paddingX: 1 }} data-testid="admin-palette-closed">
+      {t('pages.admin.palette.needRole', '{{count}} more pages need another role', { count })}
     </Typography>
   );
 }
@@ -93,6 +105,7 @@ export function AdminPalette(props: AdminPaletteArgs): ReactNode {
               onChoose={model.choose}
             />
           ) : null}
+          <ClosedMatches count={model.closedMatches} />
           <Status query={model.query.trim()} rowCount={model.rowCount} pending={model.pending} />
         </Box>
       }

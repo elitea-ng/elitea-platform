@@ -14,8 +14,8 @@ use serde_json::{Map, Value, json};
 use tokio::sync::Mutex;
 
 use elitea_connectors::bitbucket::client::{
-    BitbucketRest, Body, CLIENT_POLICY, invalid_configuration, invalid_input, invalid_response,
-    map_http_status, resource_exhausted, unknown_outcome,
+    BitbucketRest, Body, CLIENT_POLICY, NO_REPOSITORY_MESSAGE, invalid_configuration,
+    invalid_input, invalid_response, map_http_status, resource_exhausted, unknown_outcome,
 };
 // The suites build fixtures from these; the ledger itself uses a subset.
 #[allow(unused_imports)]
@@ -103,6 +103,11 @@ impl IntoAdk for BitbucketClientError {
                 "bitbucket.egress.refused",
                 "the Bitbucket host is not on the egress allowlist",
             ),
+            BitbucketClientErrorCode::NoRepository => (
+                ErrorCategory::InvalidInput,
+                "bitbucket.repository.not_specified",
+                NO_REPOSITORY_MESSAGE,
+            ),
             BitbucketClientErrorCode::UnknownOutcome => (
                 ErrorCategory::Internal,
                 "bitbucket.effect.unknown_outcome",
@@ -115,6 +120,10 @@ impl IntoAdk for BitbucketClientError {
             max_attempts: None,
         })
     }
+}
+
+fn no_repository() -> BitbucketClientError {
+    BitbucketClientError::fixture(BitbucketClientErrorCode::NoRepository)
 }
 
 /// The SDK's `bitbucket_constants.create_pr_data`, quoted in its guidance.
@@ -298,17 +307,24 @@ impl BitbucketClient {
     ) -> Result<Option<(String, String)>, BitbucketClientError> {
         let project = normalize_target(target.project.as_deref());
         let repository = normalize_target(target.repository.as_deref());
+        let configured = self.rest.config();
         if project.is_none() && repository.is_none() {
-            return Ok(None);
+            return if configured.has_repository() {
+                Ok(None)
+            } else {
+                Err(no_repository())
+            };
         }
         for value in [&project, &repository].into_iter().flatten() {
             if !valid_target_segment(value) {
                 return Err(invalid_input());
             }
         }
-        let configured = self.rest.config();
         let project = project.unwrap_or_else(|| configured.project().to_owned());
         let repository = repository.unwrap_or_else(|| configured.repository().to_owned());
+        if project.is_empty() || repository.is_empty() {
+            return Err(no_repository());
+        }
         if project.eq_ignore_ascii_case(configured.project())
             && repository.eq_ignore_ascii_case(configured.repository())
         {

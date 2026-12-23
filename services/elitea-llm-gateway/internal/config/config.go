@@ -14,6 +14,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 const (
@@ -378,7 +380,7 @@ type Config struct {
 	// a header: the value selects a second schema to read, so a request-supplied
 	// value would let a caller name any project and read its rows. See
 	// DECISIONS.md ("Shared/public project scope").
-	PublicProjectID int
+	PublicProjectID objectids.ProjectID
 
 	// RealtimeBudgetRecheck is how often a live realtime session re-asks the
 	// budget gate (LLM_REALTIME_BUDGET_RECHECK_SEC). See
@@ -590,7 +592,7 @@ func fromEnvDefaults() Config {
 		LoopBreakerThreshold: signedIntOr("LLM_LOOP_BREAKER_THRESHOLD", 0),
 		LoopBreakerWindow:    plainMillisOr("LLM_LOOP_BREAKER_WINDOW_MS", 0),
 		LoopBreakerOpenFor:   secondsOr("LLM_LOOP_BREAKER_OPEN_SEC", 0),
-		PublicProjectID:      intOr("ELITEA_AI_PROJECT_ID", 0),
+		PublicProjectID:      objectids.ProjectIDFromInt64(int64(intOr("ELITEA_AI_PROJECT_ID", 0))),
 
 		RealtimeBudgetRecheck:  secondsOr("LLM_REALTIME_BUDGET_RECHECK_SEC", DefaultRealtimeBudgetRecheck),
 		GovernanceRefresh:      secondsOr("LLM_GOVERNANCE_REFRESH_SEC", DefaultGovernanceRefresh),
@@ -645,10 +647,10 @@ func strictBoolOr(key string, def bool) bool {
 // rejects a non-numeric or non-positive value, so the result is always either
 // "" or a positive decimal integer.
 func (c Config) PublicProjectIDString() string {
-	if c.PublicProjectID <= 0 {
+	if !c.PublicProjectID.Valid() {
 		return ""
 	}
-	return strconv.Itoa(c.PublicProjectID)
+	return c.PublicProjectID.String()
 }
 
 // millisOr reads an integer number of milliseconds from key and clamps it to

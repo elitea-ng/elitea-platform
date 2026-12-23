@@ -51,4 +51,16 @@ describe('the palette entries a persona is offered', () => {
     expect(settingEntries(SECTIONS, levelOf('security_auditor'))).toEqual([]);
     expect(settingEntries(undefined, everything)).toEqual([]);
   });
+
+  it('finds a setting whose editor moved on its own page, once (issue 4617)', () => {
+    const moved: readonly AdminConfigSection[] = [
+      { id: 'email', title: 'E-mail', managed_surface: 'email', fields: [{ key: 'smtp_host', type: 'string', title: 'Server' }] },
+    ];
+    const found = settingEntries(moved, levelOf('super_admin'));
+    // The page is its own hit (`pageEntries`): the section is not a second one, and a field opens the page.
+    expect(found.map((entry) => entry.key)).toEqual(['setting:email:smtp_host']);
+    expect(found[0]).toMatchObject({ detail: 'E-mail › E-mail', gate: 'email', target: { to: '/email' } });
+    // A caller whose roles do not open the page is offered nothing.
+    expect(settingEntries(moved, levelOf('security_auditor'))).toEqual([]);
+  });
 });
