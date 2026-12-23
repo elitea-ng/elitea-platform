@@ -1,11 +1,10 @@
 import type { PaletteOptions } from '@mui/material/styles';
 
-import { BRAND_TOKENS } from '@elitea/client-core/brand';
-
 import type { DeriveContext } from './color';
 import type { ContrastDirection } from './contrast';
 import { hueOf, rehue } from './color';
 import { floorContrast, washOver } from './contrast';
+import { CONTRAST_FLOORS } from './contrastFloors';
 import type { BrandInput, SchemeRecord } from './schema';
 import { BRAND_ANCHOR_TOKEN, DEFAULT_BRAND_PACK, LEGACY_ROLES, ROLE_GROUP } from './tokens';
 
@@ -49,33 +48,6 @@ const HOVER_FILL_TOKEN = 'background.button.secondary.default';
 
 /** WCAG AA for normal text: the floor of `role.primaryText`. */
 const PRIMARY_TEXT_MIN = 4.5;
-
-/**
- * The roles that hold a contract pair in `tokens.json` and are read as text, an
- * icon or an edge, with the pairs the floor holds them to. Not here: a role
- * that is only a fill or a label on a fill (`onPrimary`, `onSignal`), the
- * neutrals, and the non-text `ai`.
- */
-const FLOORED_ROLES: readonly string[] = ['signal', 'aiText', 'danger', 'success', 'warning', 'borderStrong'];
-
-interface Floor {
-  role: string;
-  /** The surface roles the role is held against, without the group. */
-  surfaces: string[];
-  min: number;
-}
-
-/** The contract pairs of `FLOORED_ROLES` in `scheme`, one entry per role and minimum. */
-function floorsFor(scheme: SchemeName): Floor[] {
-  const floors: Floor[] = [];
-  for (const pair of BRAND_TOKENS.contrast) {
-    if (!FLOORED_ROLES.includes(pair.fg) || !(pair.schemes as readonly string[]).includes(scheme)) continue;
-    const entry = floors.find((f) => f.role === pair.fg && f.min === pair.min);
-    if (entry === undefined) floors.push({ role: pair.fg, surfaces: [pair.bg], min: pair.min });
-    else entry.surfaces.push(pair.bg);
-  }
-  return floors;
-}
 
 /** Everything one scheme's derivation needs, computed once per build. */
 function deriveContextFor(scheme: SchemeName, brand: BrandInput): DeriveContext {
@@ -148,7 +120,7 @@ export function resolveScheme(
  *  - `role.primaryText` is the resolved `role.primary` as text, icon or thin
  *    edge, moved just far enough to reach 4.5:1 on `bg`, `surface` and
  *    `elevated`, each also under the outlined button's hover fill.
- *  - Each role of `FLOORED_ROLES` is held to exactly its contract pairs of
+ *  - Each role of `CONTRAST_FLOORS` is held to exactly its contract pairs of
  *    `tokens.json`, at their minimum. A role on the legacy map gives its
  *    legacy id the same colour, as it does when tuned, so the screens that
  *    still read the legacy id (links, status text) change with it.
@@ -175,7 +147,7 @@ function applyFloors(
     const id = rootId('primaryText');
     resolved[id] = settle(id, floorContrast(resolved[rootId('primary')] as string, surfaces, PRIMARY_TEXT_MIN, direction));
   }
-  for (const { role, surfaces, min } of floorsFor(scheme)) {
+  for (const { role, surfaces, min } of CONTRAST_FLOORS) {
     if (pinned(role)) continue;
     const id = rootId(role);
     const before = resolved[id] as string;

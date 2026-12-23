@@ -5,6 +5,7 @@ import { BRAND_TOKENS } from '@elitea/client-core/brand';
 import { buildEliteaTheme } from '../buildTheme';
 import { formatHex, hslaToRgba } from '../color';
 import { floorContrast, washOver } from '../contrast';
+import { CONTRAST_FLOORS } from '../contrastFloors';
 import { contrastRatio } from '../preview';
 import type { BrandInput, SchemeRecord } from '../schema';
 import { DEFAULT_BRAND_PACK, LEGACY_ROLES, ROLE_GROUP } from '../tokens';
@@ -41,6 +42,19 @@ function primaryTextSurfaces(resolved: Record<string, string>): string[] {
 
 const worst = (color: string, surfaces: readonly string[]): number =>
   Math.min(...surfaces.map((surface) => contrastRatio(color, surface) as number));
+
+describe('the floors the page ships', () => {
+  it('are the contract pairs of tokens.json for the floored roles, in every scheme', () => {
+    const roles: readonly string[] = FLOORED;
+    const shipped = CONTRAST_FLOORS.flatMap(({ role, surfaces, min }) => surfaces.map((bg) => `${role} on ${bg} ${min}`));
+    for (const scheme of SCHEMES) {
+      const stated = BRAND_TOKENS.contrast
+        .filter((pair) => roles.includes(pair.fg) && (pair.schemes as readonly string[]).includes(scheme))
+        .map((pair) => `${pair.fg} on ${pair.bg} ${pair.min}`);
+      expect([...shipped].sort(), scheme).toEqual(stated.sort());
+    }
+  });
+});
 
 describe('role.primaryText in the default pack', () => {
   it('is the brand colour as text: unchanged indigo in light, the same hue made lighter in dark', () => {
