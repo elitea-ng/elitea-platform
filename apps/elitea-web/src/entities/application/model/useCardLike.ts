@@ -146,7 +146,7 @@ export function useCardLike({
     try {
       if (!hasId(applicationId)) {
         throw new TypeError(
-          `useCardLike: applicationId "${applicationId}" is not numeric — /social/like/prompt_lib requires a numeric path segment`,
+          `useCardLike: applicationId "${String(applicationId)}" is not an id — /social/like/prompt_lib requires a numeric path segment`,
         );
       }
       if (entityType === 'skill') {

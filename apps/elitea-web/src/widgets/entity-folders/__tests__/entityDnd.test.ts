@@ -15,6 +15,8 @@ describe('entity drag ids', () => {
   it('round-trips an entity id and refuses any other id', () => {
     expect(entityIdOfDragId(entityDragId(42))).toBe(42);
     expect(entityIdOfDragId('folder-drop-3')).toBeUndefined();
+    expect(entityIdOfDragId('entity-0F8FAD5B-D9CB-469F-A165-70867728950E')).toBe('0f8fad5b-d9cb-469f-a165-70867728950e');
+    expect(entityIdOfDragId('entity-abc')).toBeUndefined();
     expect(entityIdOfDragId('entity-x')).toBeUndefined();
     expect(entityIdOfDragId(7)).toBeUndefined();
   });

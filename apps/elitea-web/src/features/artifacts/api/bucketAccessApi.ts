@@ -14,7 +14,7 @@ import {
 } from '@/shared/api/generated/artifacts/artifacts';
 import type { BucketPermissionMap } from '@/shared/api/generated/model';
 import { unwrapListPage } from '@/shared/api/unwrap';
-import { wireId, hasId } from '@elitea/client-core/ids';
+import { wireId, parseObjectId } from '@elitea/client-core/ids';
 
 /** One member's exceptions, as the route serves them. */
 export interface BucketPermissionRow {
@@ -25,8 +25,9 @@ export interface BucketPermissionRow {
 }
 
 function toProjectID(projectId: string): number {
-  if (!hasId(projectId)) throw new Error(`Project id "${projectId}" is not set.`);
-  return wireId(projectId);
+  const id = parseObjectId(projectId);
+  if (id === null) throw new Error(`Project id "${projectId}" is not numeric.`);
+  return wireId(id);
 }
 
 export async function fetchBucketPermissions(projectId: string): Promise<readonly BucketPermissionRow[]> {

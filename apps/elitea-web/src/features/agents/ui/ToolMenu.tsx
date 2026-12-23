@@ -34,7 +34,7 @@ import type { AgentToolAssociation } from '../lib/types';
 import { DelegationReviewDialog } from './DelegationReviewDialog';
 import { useToolMenuEntityDetail } from './useToolMenuEntityDetail';
 import { EntityAddSection, InstanceAddSection, useEntityAssociationItems } from './ToolMenuSections';
-import { wireId, type AgentId, type ToolkitId, type VersionId, hasId } from '@elitea/client-core/ids';
+import { wireId, type AgentId, type ToolkitId, type VersionId, parseObjectId } from '@elitea/client-core/ids';
 
 /**
  * Ported from
@@ -229,7 +229,8 @@ export function ToolMenu({ applicationId, versionId: pinnedVersionId, currentToo
     if (processedReturnedToolkitIds.current.has(newToolkitId)) return;
     processedReturnedToolkitIds.current.add(newToolkitId);
 
-    const resolved = hasId(newToolkitId) ? getToolkit(projectId, wireId(newToolkitId)).then((response) => unwrapBody(response) as Toolkit) : Promise.resolve(undefined);
+    const toolId = parseObjectId(newToolkitId);
+    const resolved = toolId !== null ? getToolkit(projectId, wireId(toolId)).then((response) => unwrapBody(response) as Toolkit) : Promise.resolve(undefined);
     void resolved
       .catch(() => undefined)
       .then((toolkit) => {
