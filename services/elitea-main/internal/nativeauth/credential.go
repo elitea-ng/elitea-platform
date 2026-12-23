@@ -97,6 +97,10 @@ type Config struct {
 	// Admission decides on the person of a grant that names an audience.
 	// Nil refuses every such grant.
 	Admission ResourceAdmission
+	// Lifetimes, when set, answers the idle time and the cap of the sessions
+	// of a coding resource at the moment a session is made (ADR-0064 A2.5). Nil
+	// keeps the lifetimes of Resources.
+	Lifetimes LifetimeSource
 }
 
 // DefaultConfig is the policy with no environment set.

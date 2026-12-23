@@ -21,48 +21,24 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/adminmcp"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/codingmeta"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/codingclients"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/llmproxy"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/nativeauth"
 )
 
-// CodingClients is the boot state of the project MCP server and the model
-// endpoint as resources of an `mcp` sign-in. The zero value is CLOSED: no
-// token is issued for either and neither route reads one (the route refuses
-// it as it always did). One switch opens both; the project MCP server also
-// needs this deployment's own authorization server to be the issuer it names
-// (codingmeta.IssuerNative), because a deployment that names the governed
-// inbound issuer keeps that route for it.
-type CodingClients struct {
-	// Enabled is codingmeta.EnabledEnv.
-	Enabled bool
-	// Issuer is codingmeta.IssuerEnv, resolved. Empty is native.
-	Issuer codingmeta.Issuer
-}
-
-// Open says whether the server of a coding resource accepts tokens of its
-// own resource now. The administration endpoint is not decided here.
-func (c CodingClients) Open(kind nativeauth.ResourceKind) bool {
-	switch kind {
-	case nativeauth.ResourceModel:
-		return c.Enabled
-	case nativeauth.ResourceProjectMCP:
-		return c.Enabled && c.Issuer != codingmeta.IssuerGovernedInbound
-	}
-	return false
-}
-
 // CodingAdmission is the ResourceAdmission of the composition root: the
 // administration endpoint's own rules (adminmcp.AdmitResource), and for the
-// two coding resources the switch and the reserved break-glass account. The
-// membership of the person in the project of a project MCP resource is checked
-// by the store after this (nativeauth.Config.admitResource), at consent, at
-// refresh and, as live roles, at every call.
+// two coding resources the switch of the coding_clients section and the
+// reserved break-glass account. The membership of the person in the project of
+// a project MCP resource is checked by the store after this
+// (nativeauth.Config.admitResource), at consent, at refresh and, as live roles,
+// at every call.
 //
-// coding is read at each call, so the composition root fills in the issuer once
-// it is resolved; a nil pointer is closed.
-func CodingAdmission(coding *CodingClients) nativeauth.ResourceAdmission {
+// The section is read inside the transaction that asks, at every ask, so a
+// switch-off is the next refusal on every replica. An unwired section is
+// closed.
+func CodingAdmission() nativeauth.ResourceAdmission {
 	return nativeauth.ResourceAdmissionFunc(func(
 		ctx context.Context, q nativeauth.Querier, resource nativeauth.Resource, person nativeauth.ResourcePerson,
 	) error {
@@ -70,7 +46,7 @@ func CodingAdmission(coding *CodingClients) nativeauth.ResourceAdmission {
 		case nativeauth.ResourceAdminMCP:
 			return adminmcp.AdmitResource(ctx, q, resource, person)
 		case nativeauth.ResourceProjectMCP, nativeauth.ResourceModel:
-			if coding == nil || !coding.Open(resource.Kind) {
+			if !codingclients.SettingsIn(ctx, q).Open(resource.Kind) {
 				return nativeauth.ErrResourceDisabled
 			}
 			if adminaccess.IsReservedBreakGlassEmail(person.Email) {
@@ -78,18 +54,22 @@ func CodingAdmission(coding *CodingClients) nativeauth.ResourceAdmission {
 			}
 			return nil
 		}
-		return nativeauth.ErrResourceDisabled
+		return nativeauth.ErrResourceNotAllowed
 	})
 }
 
 // codingResourceTokens makes a route group read the tokens of the resource
 // kind names, and no other. pool and clients are what the validators read; a
 // group composed without either reads none.
+//
+// Whether the resource is open is read at every request, on every replica, so
+// a switch-off refuses the next call at once (a closed resource answers
+// native_auth.resource_disabled to a token of its own), and a switch-on needs
+// no restart.
 func codingResourceTokens(
-	kind nativeauth.ResourceKind, coding CodingClients, pool *pgxpool.Pool, clients *nativeauth.Registry,
-	publicOrigin string,
+	kind nativeauth.ResourceKind, pool *pgxpool.Pool, clients *nativeauth.Registry, publicOrigin string,
 ) *apimw.ResourceTokens {
-	if pool == nil || clients == nil || !coding.Open(kind) {
+	if pool == nil || clients == nil {
 		return nil
 	}
 	resources := nativeauth.NewResources(publicOrigin)
@@ -119,6 +99,11 @@ func codingResourceTokens(
 					user, err := validator.Authenticate(r.Context(), token)
 					switch {
 					case err == nil:
+						// The token is of this resource and is live. Whether
+						// the resource is open is read now, not at start.
+						if !codingclients.Settings(r.Context()).Open(kind) {
+							return auth.User{}, false, auth.ErrMCPResourceDisabled
+						}
 						return user, false, nil
 					case errors.Is(err, nativeauth.ErrNoAudience):
 						return auth.User{}, true, nil

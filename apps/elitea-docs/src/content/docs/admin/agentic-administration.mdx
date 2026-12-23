@@ -79,7 +79,7 @@ An MCP client is a [native client](/admin/brand-apps#register-the-clients) of th
 
 | | Apps (kind `app`) | MCP clients (kind `mcp`) |
 | --- | --- | --- |
-| Redirect addresses | A private-use scheme, or loopback | An exact `https` address, or loopback |
+| Redirect addresses | A private-use scheme, or loopback | An exact `https` address, or loopback (`localhost` only if the file entry allows it) |
 | What a token opens | The application API | The administration MCP endpoint only |
 | Access token | 15 minutes by default | 10 minutes |
 | Longest sign-in | As configured for the deployment | 8 hours, then the person signs in again |
@@ -94,11 +94,24 @@ An MCP client signs in for one protected resource, which it names with the `reso
 | Project MCP server of one project | `/app/{project}/mcp`, with the numeric project id | Access token 15 minutes, 14 days without use, 30 days at most |
 | Model endpoint | `/llm` | Access token 15 minutes, 14 days without use, 30 days at most |
 
-The lifetimes in this table are fixed in this release; they are not settings yet. The program already caps what a later setting may ask for: at most 90 days for the time without use and for the session, never a time without use longer than the session, and a value above a cap is refused with a message instead of being shortened. The administration endpoint will have no setting. The sessions of an application (kind `app`) are not part of this table and do not change.
+The lifetimes of the two coding endpoints in this table are the defaults of the Configuration section *Coding clients*. The section caps what you may ask for: at most 90 days for the time without use and for the session, never a time without use longer than the session, and a value above a cap is refused with a message instead of being shortened. The administration endpoint has no setting. The sessions of an application (kind `app`) are not part of this table and do not change.
 
 A token is accepted only at the address it names. A token for the administration endpoint is refused at the project MCP server and at the model endpoint, and the other way round; none of them is accepted on the application API. The address is compared in one form: the case of the scheme and the host, a default port and a trailing slash do not matter. An address with `.` or `..` in the path, an escaped `/`, a query, a fragment or a user name names nothing and is refused as `invalid_target`. A sign-in for a project is bound to that project. It is refused when the person is not a member of the project, and the answer is the same for a project that does not exist. The person's role in the project is read at every call. A refresh keeps the resource, the project and the end of the session, and cannot change them.
 
-**The project MCP server and the model endpoint are off by default.** Until you turn them on, only the administration endpoint can be signed in to. They still accept the tokens they accepted before and no MCP client token, a sign-in for either of them is refused as `native_auth.resource_disabled`, and the two discovery documents answer `404`. One start-up setting turns both on together: `ELITEA_CODING_CLIENTS_ENABLED=true`. It is off when it is empty or `false`, and a value that is not a boolean stops elitea-main at start. The project MCP server also needs `ELITEA_CODING_CLIENTS_PROJECT_MCP_ISSUER` to be `native` (see [governed inbound MCP](/deployment/credential-governance)); a deployment that names `governed_inbound` keeps that route for its own issuer. A later release moves the switch into the Configuration section for coding clients, with a switch for each endpoint. A second start-up setting, `ELITEA_CODING_CLIENTS_CONSENT_MAX_AGE`, is how recently you must have signed in to approve a client of either endpoint. It is a duration such as `8h` or `90m`; empty is 8 hours, and a value below 15 minutes or above 24 hours stops elitea-main at start. The administration endpoint keeps its 15 minutes whatever this is set to.
+**The project MCP server and the model endpoint are off by default, and you switch each one in the Configuration section *Coding clients*.** Only a global administrator can open or change that section, and no administration tool can. Until you turn an endpoint on, only the administration endpoint can be signed in to. They still accept the tokens they accepted before and no MCP client token: a sign-in for an endpoint that is off is refused as `native_auth.resource_disabled`, and its discovery document answers `404`. A change applies on every replica at the next request, with no restart.
+
+| Setting | What it does |
+| --- | --- |
+| *Project MCP server sign-in* | Lets a client sign in to the MCP server of a project. |
+| *Model endpoint sign-in* | Lets a client sign in to the model endpoint. |
+| *Project MCP issuer* | Whose sign-in the project MCP server accepts: `native` (this deployment's) or `governed_inbound` (see [governed inbound MCP](/deployment/credential-governance)). Choosing `governed_inbound` closes the native sign-in for that server. |
+| *Dynamic client registration* | Stored for a later release; turning it on changes nothing today. |
+| *Consent window* | How recently you must have signed in to the browser to approve a client of either endpoint, from 15 minutes to 24 hours. The administration endpoint keeps its 15 minutes. |
+| Time without use and longest session, for each endpoint | The lifetimes in the table above, from 1 to 90 days. The time without use may not be longer than the longest session. A sign-in already made keeps the lifetimes it was made with. |
+
+Turning an endpoint off ends its sign-ins at once and refuses the next call. The administration endpoint and the other endpoint are not touched. Turning it on again does not bring the ended sign-ins back. A change that widens access is recorded as a security signal and asks for a reason: turning an endpoint or registration on, changing the issuer, or raising a lifetime or the consent window. A change that only narrows asks for none.
+
+Two start-up settings stay as boot flags that can keep things closed or give a default, and they never open more than the section allows. `ELITEA_CODING_CLIENTS_ENABLED`: empty leaves the decision to the section, which starts off; `true` makes both switches read as on until a value is saved in the section, so a deployment that already set it keeps working; `false` keeps both endpoints closed whatever is saved, and the section says so. A value that is not a boolean stops elitea-main at start. `ELITEA_CODING_CLIENTS_PROJECT_MCP_ISSUER` is the default of the issuer setting (`native` or `governed_inbound`; empty is `governed_inbound` when the inbound issuer is configured). `ELITEA_CODING_CLIENTS_CONSENT_MAX_AGE` is the default of the consent window: a duration such as `8h` or `90m`, empty is 8 hours, and a value below 15 minutes or above 24 hours stops elitea-main at start.
 
 With the setting on, a sign-in for either endpoint is a token of kind `mcp` that the endpoint reads as follows.
 
@@ -120,7 +133,9 @@ These sign-ins end at the next call when the session is revoked, the client is d
 
 In this release you can register an MCP client in the [clients file](/admin/brand-apps#register-the-clients) only, with `kind: mcp` and, if the client has one, `metadata_document_url`. The console can disable or delete such a client, and nothing else.
 
-A sign-in of an MCP client appears in the device lists of the person and of the administrator, and you can revoke it there. It also ends when:
+A sign-in of an MCP client appears in the device lists of the person and of the administrator, with the endpoint it is for and, for the model endpoint, the project it bills (the project's name is shown only to a member of that project), and you can revoke it there. It also ends when:
+
+- an administrator turns its endpoint off in *Coding clients*;
 
 - the client is disabled or deleted;
 - the person is suspended or deleted;
@@ -143,9 +158,28 @@ These steps are the same for each MCP client that supports sign-in with OAuth an
        - http://127.0.0.1/callback
    ```
 
-   A client on your computer uses a loopback address; any port is accepted. `localhost` is not accepted, so set the client to use `127.0.0.1`. A hosted client uses its exact `https` address. A client that runs only in a web page, without a server of its own, is not supported: it cannot read the token answer.
+   A client on your computer uses a loopback address; any port is accepted. `localhost` is not accepted unless the entry allows it (see [Clients that send `localhost`](#clients-that-send-localhost)), so set the client to use `127.0.0.1` when it can. A hosted client uses its exact `https` address. A client that runs only in a web page, without a server of its own, is not supported: it cannot read the token answer.
 3. In the client, add an MCP server with the address `https://<your deployment>/mcp/admin` and the client id `claude-code`. The client opens your browser.
 4. Sign in, choose the permissions, and select **Continue**.
+
+### Clients that send `localhost`
+
+Some clients, Claude Code and Gemini CLI among them, build their return address as `http://localhost:PORT/...` and cannot be set to an IP address. For such a client, set `allow_localhost_redirect: true` on its entry in the [clients file](/admin/brand-apps#register-the-clients):
+
+```yaml
+- client_id: claude-code
+  display_name: Claude Code
+  kind: mcp
+  allow_localhost_redirect: true
+  redirect_uris:
+    - http://localhost/callback
+```
+
+The entry then registers `http://localhost/callback` (no port, no query, no fragment) and the client may use any port at sign-in; the path must match exactly. The setting is off by default and works only in the clients file, only for the kind `mcp`: an app, an entry saved in the admin console and a client that registers itself cannot use `localhost`. Only that exact host is accepted. `localhost.`, `localhost.example.com`, `127.0.0.2`, numeric spellings of `127.0.0.1` and IPv6 forms other than `[::1]` are refused, and a registered `localhost` does not match `127.0.0.1` or the reverse: register each address the client sends.
+
+Turn it on only for a client that cannot send an IP address. The name `localhost` is resolved on the machine that runs the client; on a machine whose name resolution or hosts file has been changed, the sign-in code can reach another host. The code is single-use and lives 60 seconds, it is useless without the client's PKCE verifier, the person approves it on the consent page, and the path must match, but an intercepted redirect is still possible where an IP address would have prevented it.
+
+When the return address of a sign-in is refused, the page names `native_auth.redirect_not_registered` (the address is not registered) or `native_auth.redirect_host_refused` (it uses `localhost` and the client may not).
 
 ### The page you approve on
 

@@ -309,8 +309,23 @@ export const MAINTENANCE_ON_ACTION: DangerousActionKey =
 /** The action table keys of a save of the Agentic Administration section that widens it. */
 export const AGENTIC_WIDEN_ACTION: DangerousActionKey =
   'PUT /api/v2/admin/plugin_config_values/administration/{plugin} agentic_administration:widen';
+/** The action table key of a save of the Coding clients section that widens it. */
+export const CODING_CLIENTS_WIDEN_ACTION: DangerousActionKey =
+  'PUT /api/v2/admin/plugin_config_values/administration/{plugin} coding_clients:widen';
 export const AGENTIC_WIDEN_CRITICAL_ACTION: DangerousActionKey =
   'PUT /api/v2/admin/plugin_config_values/administration/{plugin} agentic_administration:widen_critical';
+
+/** The action a section's reason is given for. */
+function reasonActionOf(sectionId: string): DangerousActionKey {
+  switch (sectionId) {
+    case 'agentic_administration':
+      return AGENTIC_WIDEN_ACTION;
+    case 'coding_clients':
+      return CODING_CLIENTS_WIDEN_ACTION;
+    default:
+      return MAINTENANCE_ON_ACTION;
+  }
+}
 
 /**
  * `PUT /admin/plugin_config_values/administration/{section}`.
@@ -327,9 +342,7 @@ export function useSaveAdminConfigValues(): UseMutationResult<void, Error, Admin
       putSectionValues(
         sectionId,
         values,
-        reason === undefined
-          ? {}
-          : reasonFields(sectionId === 'agentic_administration' ? AGENTIC_WIDEN_ACTION : MAINTENANCE_ON_ACTION, reason),
+        reason === undefined ? {} : reasonFields(reasonActionOf(sectionId), reason),
       ),
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: adminConfigKeys.all });

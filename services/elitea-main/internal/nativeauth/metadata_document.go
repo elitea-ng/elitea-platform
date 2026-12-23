@@ -53,9 +53,9 @@ type MetadataDocument struct {
 
 // AdmitsRedirect reports whether the document lists the presented URI. A
 // loopback URI matches on any port, as in the registry.
-func (d MetadataDocument) AdmitsRedirect(presented string) bool {
+func (d MetadataDocument) AdmitsRedirect(presented string, allowLocalhost bool) bool {
 	return slices.ContainsFunc(d.RedirectURIs, func(listed string) bool {
-		return listed == presented || RedirectMatches(listed, presented)
+		return listed == presented || RedirectMatches(listed, presented, allowLocalhost)
 	})
 }
 

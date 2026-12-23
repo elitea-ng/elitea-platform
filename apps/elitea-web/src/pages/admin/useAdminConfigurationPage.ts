@@ -24,6 +24,7 @@ import { useCallback, useMemo, useState } from 'react';
 
 import type { AdminReason } from './adminDangerousAction';
 import { useAdminDeepLink } from './adminDeepLink';
+import { codingClientsWidens } from './codingClientsSave';
 import { ADMIN_ITEM } from './adminItemIds';
 import { useAdminWritable } from './adminWriteAccess';
 import { withoutBlankLinks, type ConfigLink } from './ConfigurationLinksEditor';
@@ -80,6 +81,12 @@ export interface AdminConfigurationPageState {
    * reason of exactly these saves; one that only narrows has none.
    */
   readonly agenticSave: 'widen' | 'widen_critical' | undefined;
+  /**
+   * True when a save of the Coding clients section widens it (a switch turned
+   * on, the issuer changed, a lifetime or the consent window raised): the
+   * server asks a reason of exactly these saves.
+   */
+  readonly codingClientsSave: boolean;
   readonly onDiscard: () => void;
   readonly saveError: string | undefined;
   readonly savedAt: number | undefined;
@@ -329,6 +336,7 @@ function useAdminConfigSectionsPage(
     onSave,
     maintenanceSave: maintenanceSave(activeSection, serverValues, draft),
     agenticSave: agenticSave(activeSection, serverValues, draft),
+    codingClientsSave: codingClientsWidens(activeSection, serverValues, draft),
     onDiscard,
     saveError,
     savedAt,

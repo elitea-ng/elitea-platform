@@ -6,6 +6,7 @@ package nativeauth
 // this file, except to be refused when it asks for an audience or a scope.
 
 import (
+	"context"
 	"crypto/hmac"
 	"crypto/sha256"
 	"crypto/subtle"
@@ -41,11 +42,14 @@ const consentSignInMaxAge = 15 * time.Minute
 // endpoint, the deployment's consent_max_age for the project MCP server and
 // the model endpoint. The deployment's value is held to the range the
 // amendment allows, whatever was composed.
-func (h *Handler) consentMaxAgeFor(kind domain.ResourceKind) time.Duration {
+func (h *Handler) consentMaxAgeFor(ctx context.Context, kind domain.ResourceKind) time.Duration {
 	if kind == domain.ResourceAdminMCP {
 		return consentSignInMaxAge
 	}
-	maxAge := h.cfg.CodingConsentMaxAge
+	var maxAge time.Duration
+	if h.cfg.CodingConsentMaxAge != nil {
+		maxAge = h.cfg.CodingConsentMaxAge(ctx)
+	}
 	if maxAge <= 0 {
 		return domain.DefaultCodingConsentMaxAge
 	}
@@ -114,7 +118,7 @@ func (h *Handler) describedRedirect(w http.ResponseWriter, r *http.Request, clie
 		return true
 	}
 	document, err := h.cfg.MetadataDocuments.Read(r.Context(), client.MetadataDocumentURL)
-	if err == nil && document.AdmitsRedirect(redirectURI) {
+	if err == nil && document.AdmitsRedirect(redirectURI, client.AllowLocalhostRedirect) {
 		return true
 	}
 	slog.WarnContext(r.Context(), "native authorization refused: client ID metadata document",
@@ -217,6 +221,9 @@ func (h *Handler) resourceConsent(
 	case errors.Is(err, domain.ErrResourceDisabled):
 		h.faultPage(w, r, http.StatusForbidden, faults.NativeAuthResourceDisabled)
 		return client, stop, false
+	case errors.Is(err, domain.ErrResourceNotAllowed):
+		h.faultPage(w, r, http.StatusForbidden, faults.NativeAuthResourceNotAllowed)
+		return client, stop, false
 	case errors.Is(err, domain.ErrInvalidTarget):
 		// A project the person does not belong to reads as one that does not
 		// exist (ADR-0064 A2.1).
@@ -249,7 +256,7 @@ func (h *Handler) resourceConsent(
 		h.refuseConsent(w, r, authorization, userID, ConsentReasonSessionKind, faults.NativeAuthBrowserSessionRefused)
 		return client, stop, false
 	}
-	maxAge := h.consentMaxAgeFor(resource.Kind)
+	maxAge := h.consentMaxAgeFor(r.Context(), resource.Kind)
 	recent := apimw.RecentAuthentication{MaxAge: maxAge, Now: h.now}
 	if _, ok := recent.Check(r); !ok {
 		// Not a refusal of the person: they sign in again and come back.

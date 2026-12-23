@@ -167,4 +167,5 @@ func ReasonGate(entries []Action, reason ReasonInput) ReasonVerdict {
 // release of the section: there is no warning period for a new action.
 var ReasonInHandler = map[Classifier]bool{
 	ClassifyAgenticAdministration: true,
+	ClassifyCodingClients:         true,
 }

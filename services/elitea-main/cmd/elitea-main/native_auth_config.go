@@ -12,6 +12,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agenticadmin"
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/nativepolicy"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/codingclients"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/nativeauth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/publicorigin"
 )
@@ -109,6 +110,9 @@ func nativeAuthFromEnv(
 	// public origin.
 	cfg.Resources = nativeauth.NewResources(publicOrigin)
 	cfg.Admission = admission
+	// The idle time and the cap of a coding session are the section's, at
+	// the moment the session is made.
+	cfg.Lifetimes = codingclients.LifetimeSource{}
 	fileClients, err := nativeauth.LoadClientsFile(getenv(nativeauth.NativeClientsPathEnv))
 	if err != nil {
 		return nativeAuthComposition{}, err
