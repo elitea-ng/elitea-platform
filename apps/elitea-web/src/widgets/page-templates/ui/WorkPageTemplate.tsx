@@ -1,0 +1,120 @@
+import type { ReactNode, Ref } from 'react';
+
+import Box from '@mui/material/Box';
+import type { SxProps, Theme } from '@mui/material/styles';
+
+import { CONVERSATION_COLUMN } from '@/shared/ui/conversation-column';
+import { isEmptyNode } from '@/shared/ui/lib/isEmptyNode';
+import { ScrollableContainer, type SimpleBarInstance } from '@/shared/ui/ScrollableContainer';
+
+export interface WorkPageTemplateProps {
+  /** A line above the conversation that does not scroll with it: "Forked from …". */
+  readonly notice?: ReactNode;
+  /** The messages, or what the page shows in their place: a greeting, loading, an error. */
+  readonly children: ReactNode;
+  /** The message input, or the notice that stands in its place when the conversation is read-only. */
+  readonly composer?: ReactNode;
+  /** A conversation with no messages yet: the greeting and the composer stand together in the middle. */
+  readonly centered?: boolean;
+  /** The editor opened from the conversation. It stands beside it; a narrow window shows the editor alone. */
+  readonly editor?: ReactNode;
+  /** What the page puts in the shell's right panel: one `SidePanelTab` or more. */
+  readonly sidePanel?: ReactNode;
+  /** The dialogs and messages the page opens. */
+  readonly overlays?: ReactNode;
+  /** The scroll container of the messages: a page follows a growing answer with it. */
+  readonly scrollRef?: Ref<SimpleBarInstance | null>;
+}
+
+/**
+ * The working screen (ADR-0062 stage 3): a conversation and its composer in
+ * one reading column. It is the frame the web chat spreads over four files
+ * today: `processes/chat/ui/ChatWithEditors.tsx` (the page's space and the
+ * editor), `pages/chat/index.tsx` (the notice), and `ChatBox.tsx` with
+ * `TranscriptWorkbenchShell.tsx` (the messages and the composer). The title is
+ * the shell's. No screen uses it yet: screens move in stage 5.
+ */
+export function WorkPageTemplate({
+  notice,
+  children,
+  composer,
+  centered = false,
+  editor,
+  sidePanel,
+  overlays,
+  scrollRef,
+}: WorkPageTemplateProps): ReactNode {
+  const hasEditor = !isEmptyNode(editor);
+  const composerZone = isEmptyNode(composer) ? null : <Box sx={composerSx}>{composer}</Box>;
+  return (
+    <Box sx={pageSx}>
+      {/* Hidden, not unmounted, under a narrow window's editor: the draft and the scroll position stay. */}
+      <Box sx={hasEditor ? besideEditorSx : conversationSx}>
+        {notice}
+        {centered ? (
+          <Box sx={centeredSx}>
+            <Box sx={centeredBlockSx}>
+              {children}
+              {composerZone}
+            </Box>
+          </Box>
+        ) : (
+          <>
+            <Box sx={messagesSx}>
+              <ScrollableContainer {...(scrollRef === undefined ? {} : { ref: scrollRef })}>
+                <Box sx={messagesColumnSx}>{children}</Box>
+              </ScrollableContainer>
+            </Box>
+            {composerZone === null ? null : <Box sx={composerRowSx}>{composerZone}</Box>}
+          </>
+        )}
+      </Box>
+      {hasEditor ? <Box sx={editorSx}>{editor}</Box> : null}
+      {sidePanel}
+      {overlays}
+    </Box>
+  );
+}
+
+const pageSx: SxProps<Theme> = {
+  display: 'flex',
+  height: '100%',
+  minHeight: 0,
+  width: '100%',
+  boxSizing: 'border-box',
+  paddingY: 2,
+  paddingX: 3,
+};
+
+const conversationSx = {
+  display: 'flex',
+  flexDirection: 'column',
+  flexGrow: 1,
+  minWidth: 0,
+  height: '100%',
+} as const satisfies SxProps<Theme>;
+
+const besideEditorSx: SxProps<Theme> = { ...conversationSx, display: { xs: 'none', md: 'flex' } };
+
+const messagesSx: SxProps<Theme> = { flex: 1, minHeight: 0, minWidth: 0, paddingX: 2 };
+const messagesColumnSx: SxProps<Theme> = { ...CONVERSATION_COLUMN, paddingTop: 2, paddingBottom: 1.5 };
+
+const composerRowSx: SxProps<Theme> = { flexShrink: 0, minWidth: 0, paddingX: 2 };
+const composerSx: SxProps<Theme> = { ...CONVERSATION_COLUMN, paddingTop: 1, paddingBottom: 2 };
+
+// The auto margin centres the block and, unlike `justifyContent: 'center'`,
+// keeps its top in reach when the window is lower than the block.
+const centeredSx: SxProps<Theme> = { flex: 1, minHeight: 0, overflow: 'auto', display: 'flex', flexDirection: 'column' };
+const centeredBlockSx: SxProps<Theme> = { flexShrink: 0, marginY: 'auto', paddingTop: 4 };
+
+const editorSx: SxProps<Theme> = {
+  flex: '0 0 auto',
+  width: { xs: '100%', md: '40rem' },
+  maxWidth: '100%',
+  height: '100%',
+  minHeight: 0,
+  marginX: 2,
+  display: 'flex',
+  flexDirection: 'column',
+  boxSizing: 'border-box',
+};

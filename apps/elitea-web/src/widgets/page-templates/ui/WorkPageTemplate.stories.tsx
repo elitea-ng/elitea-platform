@@ -1,0 +1,449 @@
+import type { ComponentProps, ReactNode } from 'react';
+
+import Alert from '@mui/material/Alert';
+import Box from '@mui/material/Box';
+import Skeleton from '@mui/material/Skeleton';
+import type { SxProps, Theme } from '@mui/material/styles';
+import TextField from '@mui/material/TextField';
+import Typography from '@mui/material/Typography';
+import type { Meta, StoryObj } from '@storybook/react-vite';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { expect, waitFor, within } from 'storybook/test';
+
+import { NewChatInput } from '@/features/chat-input';
+import { ApplicationAnswer, UserMessage, type ChatMessage } from '@/features/chat-messages';
+import { BaseBtn } from '@/shared/ui/BaseBtn';
+import { BrandLogoMark } from '@/shared/ui/brand-logo';
+import { CONVERSATION_COLUMN } from '@/shared/ui/conversation-column';
+import { EmptyState } from '@/shared/ui/empty-state';
+import { FormSection } from '@/shared/ui/form-section';
+import { ListRow, ListRows } from '@/shared/ui/list-row';
+import { usePageCrumbs } from '@/shared/ui/page-chrome';
+import { SidePanelTab } from '@/shared/ui/side-panel';
+import { STORY_VARIANTS, expectVariant } from '@/test/storyVariants';
+import { StoryShell, type StoryShellProps } from '@/test/StoryShell';
+import { PlusChatButton, SendButton } from '@/widgets/chat';
+import { LLMModelSelector } from '@/widgets/llm-model-selector';
+
+import { WorkPageTemplate, type WorkPageTemplateProps } from '..';
+
+/*
+ * The data is props: no mocked server. The messages and the message input are
+ * the chat's own components (`features/chat-messages`, `features/chat-input`),
+ * and the visible copy is the one of today's chat (`src/shared/i18n/en.json`).
+ */
+const noop = (): void => undefined;
+
+/** The chat's parts ask for a query client. This one sends nothing. */
+const queryClient = new QueryClient({ defaultOptions: { queries: { enabled: false, retry: false } } });
+
+const messagesSx: SxProps<Theme> = { display: 'flex', flexDirection: 'column', gap: 2, margin: 0, padding: 0, listStyle: 'none' };
+const greetingSx: SxProps<Theme> = { display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 1.5, paddingBottom: 3 };
+const editorPanelSx: SxProps<Theme> = (theme: Theme) => ({
+  display: 'flex',
+  flexDirection: 'column',
+  height: '100%',
+  overflow: 'hidden',
+  border: `1px solid ${theme.vars.palette.role.border}`,
+  borderRadius: theme.vars.shape.radiusLg,
+});
+// The top space is for the label on the first field's edge.
+const editorFieldsSx: SxProps<Theme> = { display: 'flex', flexDirection: 'column', gap: 2, paddingTop: 1 };
+const editorHeaderSx: SxProps<Theme> = (theme: Theme) => ({
+  display: 'flex',
+  alignItems: 'center',
+  justifyContent: 'space-between',
+  paddingY: 1,
+  paddingX: 2,
+  borderBottom: `1px solid ${theme.vars.palette.role.border}`,
+});
+
+const CONVERSATION = 'Quarterly report outline';
+
+function message(id: string, role: 'user' | 'assistant', content: string): ChatMessage {
+  return { id, role, name: role === 'user' ? 'Aisha Rahman' : 'Report writer', content, createdAt: '2026-12-01T09:30:00Z' };
+}
+
+const MESSAGES: readonly ChatMessage[] = [
+  message('1', 'user', 'Draft an outline for the quarterly report. The readers are the delivery leads.'),
+  message(
+    '2',
+    'assistant',
+    'Here is an outline in four parts:\n\n1. **Results of the quarter** against the plan\n2. **Delivery**: what shipped and what moved\n3. **Risks** and who works on each one\n4. **Next quarter**: goals and the people they need',
+  ),
+  message('3', 'user', 'Make the risks part shorter and add a table of the open risks.'),
+  message(
+    '4',
+    'assistant',
+    'The risks part is now one paragraph and a table:\n\n| Risk | Owner | Due |\n| --- | --- | --- |\n| Late access to the test data | Mei Lin | 12 January |\n| Two open positions in the team | Tomás Herrera | 20 January |',
+  ),
+];
+
+/** More messages than the page is high. */
+const MANY = Array.from({ length: 30 }, (_, index) =>
+  message(String(index), index % 2 === 0 ? 'user' : 'assistant', `Message ${index + 1}`),
+);
+
+function Messages({ items }: { readonly items: readonly ChatMessage[] }): ReactNode {
+  return (
+    <Box component="ul" aria-label="Messages" sx={messagesSx}>
+      {items.map((item) => (
+        <Box component="li" key={item.id}>
+          {item.role === 'user' ? (
+            <UserMessage message={item} messageId={item.id} isOwn />
+          ) : (
+            <ApplicationAnswer answer={item} messageId={item.id} author={{ participantName: 'Report writer' }} />
+          )}
+        </Box>
+      ))}
+    </Box>
+  );
+}
+
+/** An open conversation names itself in the shell's title row (`ChatParticipantsPanel.tsx`). */
+function Conversation({ children }: { readonly children: ReactNode }): ReactNode {
+  usePageCrumbs([{ label: CONVERSATION }]);
+  return children;
+}
+
+const MODEL = { id: '1', name: 'claude-sonnet', display_name: 'Claude Sonnet' };
+
+type InputProps = ComponentProps<typeof NewChatInput>;
+
+const agentEditor: InputProps['agentEditor'] = {
+  activeParticipant: undefined,
+  activeParticipantDetails: undefined,
+  onSelectVersion: noop,
+  variables: [],
+  onChangeVariables: noop,
+};
+
+const inputSlots: InputProps['slots'] = {
+  attachmentButton: <PlusChatButton />,
+  modelSelector: <LLMModelSelector models={[MODEL]} selectedModel={MODEL} onSelectModel={noop} />,
+  sendControl: ({ question, disabledSend, onSend }) => (
+    <SendButton question={question} disabledSend={disabledSend} onSend={onSend} />
+  ),
+};
+
+/** `ready`: the person can type. While the conversation loads or after it failed, the input is off. */
+function composer({ ready }: { readonly ready: boolean } = { ready: true }): ReactNode {
+  return (
+    <NewChatInput
+      agentEditor={agentEditor}
+      slots={inputSlots}
+      state={{ disabledInput: !ready, disabledSend: !ready }}
+      content={{ placeholder: 'Type your message...' }}
+    />
+  );
+}
+
+/** What a new chat shows above its input (`ChatEmptyGreeting.tsx`). */
+const greeting = (
+  <Box sx={greetingSx}>
+    <BrandLogoMark style={{ width: '3.5rem', height: '3.5rem' }} />
+    <Typography component="p" variant="headingLarge" sx={{ color: 'role.text', textAlign: 'center' }}>
+      Hello, Aisha!
+    </Typography>
+    <Typography component="p" variant="headingMedium" sx={{ color: 'role.textMuted', textAlign: 'center' }}>
+      What can I do for you today?
+    </Typography>
+  </Box>
+);
+
+const PARTICIPANTS = [
+  { name: 'Report writer', role: 'Agent' },
+  { name: 'Aisha Rahman', role: 'Person' },
+  { name: 'Mei Lin', role: 'Person' },
+] as const;
+
+/** The Conversation tab the chat puts in the shell's panel. */
+const conversationPanel = (
+  <SidePanelTab id="conversation" title="Conversation" subject={CONVERSATION}>
+    <Box sx={{ padding: 2 }}>
+      <ListRows aria-label="Participants">
+        {PARTICIPANTS.map(({ name, role }) => (
+          <ListRow key={name} primary={name} secondary={role} />
+        ))}
+      </ListRows>
+    </Box>
+  </SidePanelTab>
+);
+
+/** The frame of the editor the chat opens beside itself (`processes/chat/ui/EditorShell.tsx`). */
+const agentPanel = (
+  <Box component="section" aria-label="Report writer" sx={editorPanelSx}>
+    <Box sx={editorHeaderSx}>
+      <Typography component="h2" variant="headingSmall" sx={{ color: 'role.text' }}>
+        Report writer
+      </Typography>
+      <BaseBtn variant="special">Save</BaseBtn>
+    </Box>
+    <Box sx={{ padding: 2, overflow: 'auto' }}>
+      <FormSection title="General" headingLevel={3}>
+        <Box sx={editorFieldsSx}>
+          <TextField size="small" label="Name" defaultValue="Report writer" />
+          <TextField
+            size="small"
+            label="Instructions"
+            multiline
+            minRows={6}
+            defaultValue="Write short reports for delivery leads. Start with the result, then the risks."
+          />
+        </Box>
+      </FormSection>
+    </Box>
+  </Box>
+);
+
+const conversationPage = { composer: composer(), sidePanel: conversationPanel } satisfies Partial<WorkPageTemplateProps>;
+
+interface PageState {
+  readonly page: WorkPageTemplateProps;
+  readonly shell: Omit<StoryShellProps, 'children'>;
+  readonly heading: string;
+}
+
+const CHAT = { path: '/chat/12' } as const;
+const OPEN_CHAT = { shell: CHAT, heading: CONVERSATION } as const;
+
+/** What the page gives each zone, per state. */
+const STATES = {
+  data: {
+    ...OPEN_CHAT,
+    page: { ...conversationPage, children: <Conversation><Messages items={MESSAGES} /></Conversation> },
+  },
+  newChat: { shell: { path: '/chat' }, heading: 'Chats', page: { centered: true, composer: composer(), children: greeting } },
+  sidePanelOpen: {
+    ...OPEN_CHAT,
+    shell: { ...CHAT, sidePanelOpen: true },
+    page: { ...conversationPage, children: <Conversation><Messages items={MESSAGES} /></Conversation> },
+  },
+  editorOpen: {
+    ...OPEN_CHAT,
+    page: { ...conversationPage, editor: agentPanel, children: <Conversation><Messages items={MESSAGES} /></Conversation> },
+  },
+  readOnly: {
+    ...OPEN_CHAT,
+    page: {
+      sidePanel: conversationPanel,
+      notice: (
+        <Typography variant="bodySmall" sx={{ paddingX: 2, color: 'role.text' }}>
+          Forked from Supplier comparison
+        </Typography>
+      ),
+      composer: (
+        <Alert severity="info">
+          This thread works on files on your computer. To continue it, open the thread in the ELITEA desktop app on that computer.
+        </Alert>
+      ),
+      children: <Conversation><Messages items={MESSAGES} /></Conversation>,
+    },
+  },
+  long: { ...OPEN_CHAT, page: { ...conversationPage, children: <Conversation><Messages items={MANY} /></Conversation> } },
+  loading: {
+    shell: CHAT,
+    heading: 'Chats',
+    page: {
+      composer: composer({ ready: false }),
+      children: (
+        <Box component="output" aria-label="Loading messages" sx={messagesSx}>
+          {[1, 2, 3].map((row) => (
+            <Skeleton key={row} animation="wave" variant="rounded" sx={{ width: '100%', height: '3rem' }} />
+          ))}
+        </Box>
+      ),
+    },
+  },
+  error: {
+    shell: CHAT,
+    heading: 'Chats',
+    page: {
+      composer: composer({ ready: false }),
+      children: <Alert severity="error">The conversation could not be loaded.</Alert>,
+    },
+  },
+  noAccess: {
+    shell: CHAT,
+    heading: 'Chats',
+    page: {
+      centered: true,
+      children: (
+        <EmptyState
+          size="page"
+          title="No access to this conversation"
+          description="Ask its owner to add you to the conversation."
+          actions={<BaseBtn variant="special">New chat</BaseBtn>}
+        />
+      ),
+    },
+  },
+} satisfies Record<string, PageState>;
+
+type StateName = keyof typeof STATES;
+type VariantName = keyof typeof STORY_VARIANTS;
+
+const input = (canvasElement: HTMLElement): HTMLElement => within(canvasElement).getByPlaceholderText('Type your message...');
+
+/** The messages and the input take the same column, so the input starts and ends where they do. */
+async function expectOneColumn(canvasElement: HTMLElement): Promise<void> {
+  const messages = within(canvasElement).getByRole('list', { name: 'Messages' }).getBoundingClientRect();
+  const field = input(canvasElement).getBoundingClientRect();
+  await expect(messages.width).toBeLessThanOrEqual(Number.parseFloat(CONVERSATION_COLUMN.maxWidth) * 16);
+  for (const inset of [field.left - messages.left, messages.right - field.right]) {
+    await expect(inset).toBeGreaterThanOrEqual(0);
+    // The input's own border and padding.
+    await expect(inset).toBeLessThan(64);
+  }
+}
+
+/** The input is at the bottom of the window. */
+async function expectInputAtBottom(canvasElement: HTMLElement): Promise<void> {
+  const { bottom } = input(canvasElement).getBoundingClientRect();
+  await expect(bottom).toBeLessThanOrEqual(window.innerHeight);
+  await expect(bottom).toBeGreaterThan(window.innerHeight * 0.75);
+}
+
+/** What each state shows, so a story fails when its zone is lost. */
+const SHOWN: Record<StateName, (canvasElement: HTMLElement) => Promise<void>> = {
+  data: async (canvasElement) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByRole('table')).toBeInTheDocument();
+    await expectOneColumn(canvasElement);
+    await expectInputAtBottom(canvasElement);
+    await expect(canvas.getByRole('button', { name: 'Show side panel' })).toBeInTheDocument();
+  },
+  newChat: async (canvasElement) => {
+    const hello = within(canvasElement).getByText('Hello, Aisha!').getBoundingClientRect();
+    const field = input(canvasElement).getBoundingClientRect();
+    // One block in the middle: the input is right under the greeting, not at the bottom of the window.
+    await expect(field.top).toBeGreaterThan(hello.bottom);
+    await expect(field.bottom).toBeLessThan(window.innerHeight * 0.75);
+  },
+  sidePanelOpen: async (canvasElement) => {
+    const panel = within(await within(canvasElement).findByRole('complementary', { name: 'Side panel' }));
+    await expect(within(panel.getByRole('list', { name: 'Participants' })).getAllByRole('listitem')).toHaveLength(3);
+    await expectOneColumn(canvasElement);
+  },
+  editorOpen: async (canvasElement) => {
+    const canvas = within(canvasElement);
+    const editor = canvas.getByRole('region', { name: 'Report writer' }).getBoundingClientRect();
+    await expect(editor.width).toBeGreaterThan(0);
+    await expect(editor.bottom).toBeLessThanOrEqual(window.innerHeight);
+    // Beside the conversation on a wide window; alone on a narrow one.
+    const messages = canvas.queryByRole('list', { name: 'Messages' });
+    await expect(messages !== null).toBe(window.matchMedia('(min-width: 900px)').matches);
+  },
+  readOnly: async (canvasElement) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByText('Forked from Supplier comparison')).toBeInTheDocument();
+    await expect(canvas.getByRole('alert')).toHaveTextContent('open the thread in the ELITEA desktop app');
+    await expect(canvas.queryByPlaceholderText('Type your message...')).toBeNull();
+  },
+  long: async (canvasElement) => {
+    const last = within(canvasElement).getByText('Message 30');
+    await expect(last.getBoundingClientRect().top).toBeGreaterThan(window.innerHeight);
+    last.scrollIntoView({ block: 'end' });
+    await waitFor(() => expect(last.getBoundingClientRect().bottom).toBeLessThanOrEqual(input(canvasElement).getBoundingClientRect().top));
+    // The messages scrolled above the input: the input did not move.
+    await expectInputAtBottom(canvasElement);
+  },
+  loading: async (canvasElement) => {
+    await expect(within(canvasElement).getByRole('status', { name: 'Loading messages' })).toBeInTheDocument();
+    await expect(input(canvasElement)).toBeDisabled();
+    await expectInputAtBottom(canvasElement);
+  },
+  error: async (canvasElement) => {
+    await expect(within(canvasElement).getByRole('alert')).toHaveTextContent('The conversation could not be loaded.');
+    await expect(input(canvasElement)).toBeDisabled();
+    await expectInputAtBottom(canvasElement);
+  },
+  noAccess: async (canvasElement) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByText('No access to this conversation')).toBeInTheDocument();
+    await expect(canvas.queryByPlaceholderText('Type your message...')).toBeNull();
+  },
+};
+
+const meta = {
+  title: 'widgets/page-templates/WorkPageTemplate',
+  component: WorkPageTemplate,
+  parameters: { a11y: { test: 'error' }, layout: 'fullscreen' },
+} satisfies Meta<typeof WorkPageTemplate>;
+
+export default meta;
+type Story = StoryObj<typeof meta>;
+
+function story(state: StateName, variant: VariantName): Story {
+  const { page, shell, heading }: PageState = STATES[state];
+  return {
+    args: page,
+    decorators: [
+      (Page) => (
+        <QueryClientProvider client={queryClient}>
+          <StoryShell {...shell}>
+            <Page />
+          </StoryShell>
+        </QueryClientProvider>
+      ),
+    ],
+    globals: { ...STORY_VARIANTS[variant] },
+    play: async ({ canvasElement }) => {
+      const canvas = within(canvasElement);
+      // The shell names the page; the template draws no heading of its own.
+      await waitFor(() => expect(canvas.getByRole('heading', { level: 1 })).toHaveTextContent(new RegExp(`^${heading}$`)));
+      await SHOWN[state](canvasElement);
+      await expectVariant(canvasElement, STORY_VARIANTS[variant]);
+    },
+  };
+}
+
+export const DataDark = story('data', 'dark');
+export const DataLight = story('data', 'light');
+export const DataForeignBrand = story('data', 'foreign');
+export const DataRightToLeft = story('data', 'rtl');
+export const DataCompact = story('data', 'compact');
+
+export const NewChatDark = story('newChat', 'dark');
+export const NewChatLight = story('newChat', 'light');
+export const NewChatForeignBrand = story('newChat', 'foreign');
+export const NewChatRightToLeft = story('newChat', 'rtl');
+export const NewChatCompact = story('newChat', 'compact');
+
+export const SidePanelOpenDark = story('sidePanelOpen', 'dark');
+export const SidePanelOpenLight = story('sidePanelOpen', 'light');
+export const SidePanelOpenForeignBrand = story('sidePanelOpen', 'foreign');
+export const SidePanelOpenRightToLeft = story('sidePanelOpen', 'rtl');
+export const SidePanelOpenCompact = story('sidePanelOpen', 'compact');
+
+export const EditorOpenDark = story('editorOpen', 'dark');
+export const EditorOpenLight = story('editorOpen', 'light');
+export const EditorOpenForeignBrand = story('editorOpen', 'foreign');
+export const EditorOpenRightToLeft = story('editorOpen', 'rtl');
+export const EditorOpenCompact = story('editorOpen', 'compact');
+
+export const ReadOnlyDark = story('readOnly', 'dark');
+export const ReadOnlyLight = story('readOnly', 'light');
+export const ReadOnlyForeignBrand = story('readOnly', 'foreign');
+export const ReadOnlyRightToLeft = story('readOnly', 'rtl');
+export const ReadOnlyCompact = story('readOnly', 'compact');
+
+export const LoadingDark = story('loading', 'dark');
+export const LoadingLight = story('loading', 'light');
+export const LoadingForeignBrand = story('loading', 'foreign');
+export const LoadingRightToLeft = story('loading', 'rtl');
+export const LoadingCompact = story('loading', 'compact');
+
+export const ErrorDark = story('error', 'dark');
+export const ErrorLight = story('error', 'light');
+export const ErrorForeignBrand = story('error', 'foreign');
+export const ErrorRightToLeft = story('error', 'rtl');
+export const ErrorCompact = story('error', 'compact');
+
+export const NoAccessDark = story('noAccess', 'dark');
+export const NoAccessLight = story('noAccess', 'light');
+export const NoAccessForeignBrand = story('noAccess', 'foreign');
+export const NoAccessRightToLeft = story('noAccess', 'rtl');
+export const NoAccessCompact = story('noAccess', 'compact');
+
+export const LongDark = story('long', 'dark');
