@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 
 	"github.com/jackc/pgx/v5"
@@ -405,7 +406,14 @@ func positiveChecks(ctx context.Context, tx pgx.Tx, schema, table, ddl string) (
 	if err := rows.Err(); err != nil {
 		return "", false, err
 	}
-	out := comparisonWithNumber.ReplaceAllStringFunc(ddl, func(match string) string {
+	out := rewriteComparisons(ddl, notNull)
+	return out, out != ddl, nil
+}
+
+// rewriteComparisons is the text part of positiveChecks. notNull has the uuid
+// columns of the table, and whether each is NOT NULL.
+func rewriteComparisons(ddl string, notNull map[string]bool) string {
+	return comparisonWithNumber.ReplaceAllStringFunc(ddl, func(match string) string {
 		parts := comparisonWithNumber.FindStringSubmatch(match)
 		column, op, number := parts[1], parts[2], parts[3]
 		flag, isGUID := notNull[column]
@@ -420,10 +428,24 @@ func positiveChecks(ctx context.Context, tx pgx.Tx, schema, table, ddl string) (
 			return column + " = " + nilGUID
 		case op == "=" && number == "0":
 			return column + " IS NULL"
-		case (op == ">=" && number == "0") || op == "<=" || op == "<":
+		case (op == "<=" && number == "0") || (op == "<" && number == "1"):
+			// "not an object" as a limit: no GUID is the empty one, or the value is empty.
+			if flag {
+				return column + " = " + nilGUID
+			}
+			return column + " IS NULL"
+		case op == ">=" && number == "0":
+			return fmt.Sprintf(always, column)
+		case (op == "<=" || op == "<") && isUpperBound(number):
 			return fmt.Sprintf(always, column)
 		}
 		return match
 	})
-	return out, out != ddl, nil
+}
+
+// isUpperBound says that a number is a limit on the size of an id (a bound such
+// as 2147483647), and not a small number that means "no object".
+func isUpperBound(number string) bool {
+	n, err := strconv.ParseInt(number, 10, 64)
+	return err == nil && n >= 1<<20
 }

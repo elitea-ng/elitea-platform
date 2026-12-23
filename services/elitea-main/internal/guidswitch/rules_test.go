@@ -1,7 +1,9 @@
 package guidswitch
 
 import (
+	"encoding/json"
 	"errors"
+	"regexp"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -82,4 +84,42 @@ func TestEveryRuleOfTheDefaultsNamesAColumnOfTheList(t *testing.T) {
 	for key := range rules.Later {
 		require.True(t, keys[key], "Later: %s", key)
 	}
+}
+
+func TestComparisonsWithNumbersOnAGUIDColumn(t *testing.T) {
+	notNull := map[string]bool{"id": true, "ref": false}
+	for in, want := range map[string]string{
+		"CHECK (id > 0)":           "CHECK (id <> " + nilGUID + ")",
+		"CHECK (id <= 0)":          "CHECK (id = " + nilGUID + ")",
+		"CHECK (id < 1)":           "CHECK (id = " + nilGUID + ")",
+		"CHECK (ref <= 0)":         "CHECK (ref IS NULL)",
+		"CHECK (ref < 1)":          "CHECK (ref IS NULL)",
+		"CHECK (id <= 2147483647)": "CHECK ((id IS NULL OR id IS NOT NULL))",
+		"CHECK (id >= 0)":          "CHECK ((id IS NULL OR id IS NOT NULL))",
+		"CHECK (id < 100)":         "CHECK (id < 100)",
+		"CHECK (id <= 5)":          "CHECK (id <= 5)",
+		"CHECK (other <= 0)":       "CHECK (other <= 0)",
+	} {
+		require.Equal(t, want, rewriteComparisons(in, notNull), in)
+	}
+}
+
+func TestColumnsThatFollowADeferredColumnAreDeferred(t *testing.T) {
+	var raw []struct {
+		Entry
+		Note   string `json:"note"`
+		Unsure string `json:"unsure"`
+	}
+	require.NoError(t, json.Unmarshal(platformmigrations.IDColumns, &raw))
+	rules := DefaultRules()
+	follows := regexp.MustCompile(`(?i)listing_versions\.version_id|version of a listing|NextTeamVersionID|counter of the team version`)
+	checked := 0
+	for _, e := range raw {
+		if !e.Moves() || !follows.MatchString(e.Note+" "+e.Unsure) {
+			continue
+		}
+		checked++
+		require.NotEmpty(t, rules.Later[e.Key()], "%s equals or follows a deferred column and must be deferred with it", e.Key())
+	}
+	require.Greater(t, checked, 5)
 }

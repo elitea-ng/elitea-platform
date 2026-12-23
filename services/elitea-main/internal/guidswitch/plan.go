@@ -213,7 +213,13 @@ SELECT n.nspname, c.relname, a.attname, format_type(a.atttypid, a.atttypmod)
 		if e.Path != "" {
 			c.Path, _ = ParsePath(e.Path)
 		}
-		if reason := deferral(e, c); reason != "" {
+		reason := deferral(e, c)
+		if reason == "" {
+			// A column that belongs with a deferred one is deferred too, also when
+			// its own kind is clear: both must change in the same story.
+			reason = rules.Later[e.Key()]
+		}
+		if reason != "" {
 			c.Defer = reason
 			plan.Deferred = append(plan.Deferred, c)
 			report.Deferred = append(report.Deferred, Finding{Column: e.Key(), Problem: reason})

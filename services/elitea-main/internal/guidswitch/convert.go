@@ -406,6 +406,9 @@ func rewriteText(ctx context.Context, tx pgx.Tx, env *Env, qualified string, c *
 		case OnRemoveRow:
 			statement, counts["rows removed"] = fmt.Sprintf(`DELETE FROM %s WHERE %s`, qualified, cond), orphans
 		case OnSetEmpty, OnRemoveElement:
+			if err := requireNullable(ctx, tx, qualified, c.Column); err != nil {
+				return nil, err
+			}
 			statement, counts["set empty"] = fmt.Sprintf(`UPDATE %s SET %s = NULL WHERE %s`, qualified, ident, cond), orphans
 		default:
 			return nil, fmt.Errorf("%w: %s.%s holds numbers that name no object in %d rows, and the list says %q", ErrNumberLeft, qualified, c.Column, orphans, c.OnDeleted)
@@ -459,6 +462,9 @@ func rewriteText(ctx context.Context, tx pgx.Tx, env *Env, qualified string, c *
 				}
 				counts["rows removed"]++
 			case OnSetEmpty, OnRemoveElement:
+				if err := requireNullable(ctx, tx, qualified, c.Column); err != nil {
+					return nil, err
+				}
 				if _, err := tx.Exec(ctx, fmt.Sprintf(`UPDATE %s SET %s = NULL WHERE ctid = $1::tid`, qualified, ident), r.ctid); err != nil {
 					return nil, err
 				}
@@ -480,4 +486,19 @@ func rewriteText(ctx context.Context, tx pgx.Tx, env *Env, qualified string, c *
 		counts["keys rewritten"]++
 	}
 	return counts, nil
+}
+
+// requireNullable refuses to set a NOT NULL column empty. The list should say
+// remove-row for such a column; a clear error is better than a failed UPDATE
+// in the middle of a unit.
+func requireNullable(ctx context.Context, tx pgx.Tx, qualified, column string) error {
+	var notNull bool
+	if err := tx.QueryRow(ctx, `SELECT COALESCE((SELECT attnotnull FROM pg_attribute WHERE attrelid = $1::regclass AND attname = $2 AND NOT attisdropped), false)`,
+		qualified, column).Scan(&notNull); err != nil {
+		return err
+	}
+	if notNull {
+		return fmt.Errorf("%w: %s.%s is NOT NULL, so a key that names no object cannot be set empty; the list should say remove-row", ErrNumberLeft, qualified, column)
+	}
+	return nil
 }

@@ -13,6 +13,7 @@ import (
 	"net/url"
 	"os"
 	osexec "os/exec"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -163,8 +164,59 @@ func scalar[T any](t *testing.T, pool *pgxpool.Pool, sql string, args ...any) T 
 	return v
 }
 
+// claimStep is a plug-in step that says it converts some columns and does
+// nothing. It stands for the steps of the other stories.
+type claimStep struct{ keys []string }
+
+func (claimStep) Name() string                                                      { return "claim" }
+func (claimStep) Units(context.Context, *guidswitch.Env) ([]guidswitch.Unit, error) { return nil, nil }
+func (c claimStep) Converts() []string                                              { return c.keys }
+
 func options() guidswitch.Options {
-	return guidswitch.Options{Confirm: true, Parallel: 4, Replacements: replacements, LockWait: 20 * time.Second, AllowDeferred: true, NoMappingFile: true}
+	return guidswitch.Options{Confirm: true, Parallel: 4, Replacements: replacements, LockWait: 20 * time.Second, AllowDeferred: true, NoMappingFile: true,
+		After: []guidswitch.Step{claimStep{keys: []string{"shared public.evidence.project_id"}}}}
+}
+
+// A run that leaves a column as a number keeps the only map of numbers to GUIDs
+// and does not call itself finished.
+func TestRunWithADeferredColumnKeepsTheHelperTables(t *testing.T) {
+	pool, _ := newDatabase(t, true)
+	ctx := context.Background()
+	o := options()
+	o.After = nil
+	o.MappingFile = filepath.Join(t.TempDir(), "map.csv")
+	require.NoError(t, guidswitch.Run(ctx, pool, []byte(list), o))
+	require.True(t, scalar[bool](t, pool, `SELECT to_regclass('elitea_switch.guid_map') IS NOT NULL`), "the map stays")
+	finished, err := guidswitch.Finished(ctx, pool)
+	require.NoError(t, err)
+	require.False(t, finished)
+	_, err = os.Stat(o.MappingFile)
+	require.NoError(t, err, "the file of numbers is written anyway")
+
+	// A plug-in that converts the column lets the run finish.
+	require.NoError(t, guidswitch.Run(ctx, pool, []byte(list), func() guidswitch.Options {
+		o := options()
+		o.MappingFile = filepath.Join(t.TempDir(), "map2.csv")
+		return o
+	}()))
+	finished, err = guidswitch.Finished(ctx, pool)
+	require.NoError(t, err)
+	require.True(t, finished)
+	require.False(t, scalar[bool](t, pool, `SELECT to_regclass('elitea_switch.guid_map') IS NOT NULL`))
+	// A finished switch does not accept another list.
+	changed := strings.Replace(list, `"column":"agent_id","type":"bigint","object":"agent","decision":"moves"`, `"column":"agent_id","type":"bigint","object":"agent","decision":"stays"`, 1)
+	require.ErrorIs(t, guidswitch.Run(ctx, pool, []byte(changed), options()), guidswitch.ErrListChanged)
+}
+
+func TestRunRefusesAMappingPathThatCannotBeWritten(t *testing.T) {
+	pool, _ := newDatabase(t, true)
+	o := options()
+	o.NoMappingFile = false
+	o.MappingFile = filepath.Join(t.TempDir(), "missing", "map.csv")
+	err := guidswitch.Run(context.Background(), pool, []byte(list), o)
+	require.Error(t, err)
+	require.Contains(t, err.Error(), "cannot be written")
+	require.False(t, scalar[bool](t, pool, `SELECT to_regnamespace('elitea_switch') IS NOT NULL`), "nothing was started")
 }
 
 func TestRunRefusesWithoutAFileForTheOldNumbers(t *testing.T) {
@@ -536,4 +588,26 @@ func killAndContinue(t *testing.T, killAt string) {
 
 	// A second start of a finished run does not ask the preflight either.
 	require.NoError(t, guidswitch.Run(ctx, pool, []byte(list), resume))
+}
+
+// A key that names no object cannot be set empty in a NOT NULL column: the run
+// says so, and does not fail on an UPDATE.
+func TestAKeyWithoutAnObjectInANotNullColumnIsNamed(t *testing.T) {
+	pool, _ := newEmptyDatabase(t)
+	exec(t, pool, `CREATE SCHEMA centry;
+CREATE TABLE centry.project (id bigserial PRIMARY KEY, uuid uuid NOT NULL DEFAULT gen_random_uuid() UNIQUE);
+CREATE TABLE public.keyed (id serial PRIMARY KEY, k text NOT NULL);
+INSERT INTO centry.project DEFAULT VALUES;
+INSERT INTO public.keyed (k) VALUES ('gone:9');`)
+	small := `[
+ {"scope":"shared","table":"centry.project","column":"id","type":"bigint","object":"project","decision":"moves","on_deleted":"none"},
+ {"scope":"shared","table":"public.keyed","column":"k","type":"text","object":"project","decision":"moves","on_deleted":"set-empty"}]`
+	o := options()
+	o.After = nil
+	o.Rules = guidswitch.Rules{Text: map[string]guidswitch.TextRewriter{
+		"shared public.keyed.k": func(string, guidswitch.Resolver) (string, error) { return "", guidswitch.ErrNoObject },
+	}}
+	err := guidswitch.Run(context.Background(), pool, []byte(small), o)
+	require.ErrorIs(t, err, guidswitch.ErrNumberLeft)
+	require.Contains(t, err.Error(), "NOT NULL")
 }

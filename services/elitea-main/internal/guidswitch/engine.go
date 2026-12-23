@@ -5,6 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"os"
+	"path/filepath"
 	"runtime"
 	"sort"
 	"sync"
@@ -135,6 +137,12 @@ func Run(ctx context.Context, pool *pgxpool.Pool, rawList []byte, options Option
 	if options.MappingFile == "" && !options.NoMappingFile {
 		return ErrNoMappingFile
 	}
+	if options.MappingFile != "" {
+		// Find a path that cannot be written now, and not after hours of work.
+		if err := checkWritable(options.MappingFile); err != nil {
+			return err
+		}
+	}
 	entries, err := LoadList(rawList)
 	if err != nil {
 		return err
@@ -142,6 +150,9 @@ func Run(ctx context.Context, pool *pgxpool.Pool, rawList []byte, options Option
 	if finished, err := Finished(ctx, pool); err != nil {
 		return err
 	} else if finished {
+		if err := sameList(ctx, pool, ListHash(rawList)); err != nil {
+			return err
+		}
 		options.Log.InfoContext(ctx, "guidswitch: the switch was finished before; nothing to do")
 		return nil
 	}
@@ -176,7 +187,12 @@ func Run(ctx context.Context, pool *pgxpool.Pool, rawList []byte, options Option
 		return err
 	}
 	env := &Env{Pool: pool, Plan: plan, Options: options, Log: options.Log}
-	for _, step := range orderSteps(options.Before, options.After) {
+	kept := remainingDeferred(plan, options.Before, options.After)
+	if len(kept) > 0 {
+		options.Log.WarnContext(ctx, "guidswitch: columns are still numbers, so the helper tables stay and the switch is not finished",
+			"columns", len(kept), "first", kept[0].Key())
+	}
+	for _, step := range orderSteps(options.Before, options.After, len(kept) == 0) {
 		if err := runStep(ctx, env, step); err != nil {
 			if errors.Is(err, ErrNotRestored) {
 				// Restore is repeated on the next run, now with the replacements
@@ -199,13 +215,67 @@ var ErrBlocked = errors.New("blocked")
 
 // orderSteps puts the plug-ins around the built-in steps: Before steps run
 // after the map and before drop, After steps run after rename and before the file and the clean-up.
-func orderSteps(before, after []Step) []Step {
+func orderSteps(before, after []Step, cleanup bool) []Step {
 	var all []Step
 	all = append(all, mapStep{})
 	all = append(all, before...)
 	all = append(all, dropStep{}, convertStep{}, restoreStep{}, verifyStep{}, renameStep{})
 	all = append(all, after...)
-	return append(all, exportStep{}, cleanupStep{})
+	all = append(all, exportStep{})
+	if cleanup {
+		all = append(all, cleanupStep{})
+	}
+	return all
+}
+
+// Converter is a plug-in step that converts columns the core leaves deferred.
+// The helper tables, and with them the only map of numbers to GUIDs, go only
+// when every deferred column is named by a step.
+type Converter interface {
+	// Converts lists the keys (Entry.Key()) of the columns the step converts.
+	Converts() []string
+}
+
+// remainingDeferred lists the deferred columns that no plug-in step converts.
+func remainingDeferred(plan *Plan, before, after []Step) []*Column {
+	covered := map[string]bool{}
+	for _, step := range append(append([]Step{}, before...), after...) {
+		if c, ok := step.(Converter); ok {
+			for _, key := range c.Converts() {
+				covered[key] = true
+			}
+		}
+	}
+	var left []*Column
+	for _, c := range plan.Deferred {
+		if !covered[c.Key()] {
+			left = append(left, c)
+		}
+	}
+	return left
+}
+
+// checkWritable proves that a file can be made next to the mapping path.
+func checkWritable(path string) error {
+	probe, err := os.CreateTemp(filepath.Dir(path), ".guid-mapping-probe-*")
+	if err != nil {
+		return fmt.Errorf("guidswitch: the file for the old numbers cannot be written at %s: %w", path, err)
+	}
+	name := probe.Name()
+	_ = probe.Close()
+	return os.Remove(name)
+}
+
+// sameList refuses a finished switch that another list is asked about.
+func sameList(ctx context.Context, pool *pgxpool.Pool, hash string) error {
+	var have string
+	if err := pool.QueryRow(ctx, `SELECT list_sha256 FROM elitea_switch.run`).Scan(&have); err != nil {
+		return err
+	}
+	if have != hash {
+		return ErrListChanged
+	}
+	return nil
 }
 
 // acquireLock takes the advisory lock on its own connection, which stays open

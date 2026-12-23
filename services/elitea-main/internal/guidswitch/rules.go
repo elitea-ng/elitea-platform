@@ -154,6 +154,13 @@ func DefaultRules() Rules {
 		"shared elitea_marketplace.listings.entity_id",
 		"shared elitea_marketplace.listings.source_entity_id",
 		"project application_versions.meta $.origin_version_id",
+		// These hold the version of a listing, equal to listing_versions.version_id.
+		// They change in the same story, or the ids of two kinds would be mixed.
+		"project conversation_skills.listing_version_id",
+		"shared elitea_lifecycle.agent_workforce_proposals.listing_version_id",
+		"shared elitea_lifecycle.agent_automatic_actions.evidence $.version_id",
+		"shared elitea_lifecycle.agent_workforce_proposals.applied $..version_id",
+		"shared elitea_lifecycle.agent_workforce_proposals.payload $..version_id",
 	} {
 		rules.Later[key] = marketplace
 	}

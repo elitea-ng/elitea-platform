@@ -147,6 +147,18 @@ func TestSwitchConvertsADatabaseOfTheRealMigrations(t *testing.T) {
 	require.NotEmpty(t, otherLedger)
 	options := guidswitch.Options{Confirm: true, Parallel: 4, AllowDeferred: true, Rules: guidswitch.DefaultRules(), Replacements: guidswitch.DefaultReplacements(),
 		MappingFile: filepath.Join(t.TempDir(), "guid-mapping.csv")}
+	// Without a step for the deferred columns the helper tables stay.
+	require.NoError(t, guidswitch.Run(ctx, pool, platformmigrations.IDColumns, options))
+	require.True(t, scalar[bool](t, pool, `SELECT to_regclass('elitea_switch.guid_map') IS NOT NULL`), "the map of numbers stays while columns are numbers")
+	kept, err := guidswitch.Finished(ctx, pool)
+	require.NoError(t, err)
+	require.False(t, kept)
+	// The steps of the other stories are claimed here, so the run can finish.
+	var keys []string
+	for name := range deferred {
+		keys = append(keys, name)
+	}
+	options.After = []guidswitch.Step{claimStep{keys: keys}}
 	require.NoError(t, guidswitch.Run(ctx, pool, platformmigrations.IDColumns, options))
 
 	// The same number in two projects went to two objects.
@@ -197,9 +209,14 @@ func TestSwitchConvertsADatabaseOfTheRealMigrations(t *testing.T) {
 	for _, d := range differences {
 		key, _, _ := strings.Cut(d, ": ")
 		require.Truef(t, strings.HasPrefix(d, "column "), "only a column can differ: %s", d)
+		// The difference names "schema.table.column"; a deferred key is
+		// "<scope> <table>.<column>[ <path>]". Compare the exact table and column.
+		wanted := strings.TrimPrefix(key, "column ")
 		found := false
 		for name := range deferred {
-			if strings.Contains(name, " "+strings.TrimPrefix(key, "column ")+" ") || strings.HasSuffix(name, " "+strings.TrimPrefix(key, "column ")) {
+			_, rest, _ := strings.Cut(name, " ")
+			rest, _, _ = strings.Cut(rest, " ")
+			if rest == wanted || strings.HasSuffix(wanted, "."+rest) {
 				found = true
 			}
 		}
