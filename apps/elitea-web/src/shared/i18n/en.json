@@ -10404,5 +10404,7 @@
   "entities.runHistory.triggerRuns": "Runs",
   "processes.chat.entityConfig.loadError": "The configuration could not be loaded. Close the editor and open it again.",
   "processes.chat.entityConfig.noRight": "You may not change agents and pipelines in this project, so Save is not available.",
-  "processes.chat.entityConfig.publicReadOnly": "This is a published catalogue entry. It is read-only here, so Save is not available."
+  "processes.chat.entityConfig.publicReadOnly": "This is a published catalogue entry. It is read-only here, so Save is not available.",
+  "widgets.chatBox.toolkitDeleted": "Deleted from the project: {{names}}. Agents answer without the deleted toolkits. You can remove them in Participants.",
+  "widgets.chatBox.toolkitDeleted.unnamed": "a toolkit without a name"
 }

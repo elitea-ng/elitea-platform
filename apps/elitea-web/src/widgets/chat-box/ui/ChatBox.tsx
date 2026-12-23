@@ -385,7 +385,7 @@ const ChatBoxInner = memo(function ChatBox({
       <ChatBoxWithdrawnNotice withdrawn={state.isActiveParticipantWithdrawn} />
       <ChatBoxDeleteModal alert={deleteAlert} />
       <ChatBoxShareHistoryDialog question={entityParticipantActions.shareHistory} />
-      <ChatBoxNotices copy={composer.actions.copyNotice} selectionError={entityParticipantActions.selectionError} model={chatModel} />
+      <ChatBoxNotices participants={normalisedParticipants} copy={composer.actions.copyNotice} selectionError={entityParticipantActions.selectionError} model={chatModel} />
       {llmSettingsDialog.dialog}
       {voiceFeedback.alert}
       <ChatBoxInvitePicker invite={invite} />

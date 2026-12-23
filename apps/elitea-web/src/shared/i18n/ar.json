@@ -5381,5 +5381,7 @@
   "skills.publish.continueNeeds": "يصبح «متابعة» متاحًا بعد إدخال اسم الإصدار واختيار فئة والموافقة على شروط النشر.",
   "processes.chat.entityConfig.loadError": "تعذر تحميل الإعدادات. أغلق المحرر وافتحه من جديد.",
   "processes.chat.entityConfig.noRight": "لا يحق لك تغيير الوكلاء وخطوط المعالجة في هذا المشروع، لذا فإن الحفظ غير متاح.",
-  "processes.chat.entityConfig.publicReadOnly": "هذا إدخال منشور في الفهرس. هو للقراءة فقط هنا، لذا فإن الحفظ غير متاح."
+  "processes.chat.entityConfig.publicReadOnly": "هذا إدخال منشور في الفهرس. هو للقراءة فقط هنا، لذا فإن الحفظ غير متاح.",
+  "widgets.chatBox.toolkitDeleted": "حُذفت من المشروع: {{names}}. يجيب الوكلاء من دون مجموعات الأدوات المحذوفة. يمكنك إزالتها من «المشاركون».",
+  "widgets.chatBox.toolkitDeleted.unnamed": "مجموعة أدوات بلا اسم"
 }

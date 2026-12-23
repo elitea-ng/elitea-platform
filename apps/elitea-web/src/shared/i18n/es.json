@@ -5381,5 +5381,7 @@
   "skills.publish.continueNeeds": "Continuar estará disponible cuando haya introducido un nombre de versión, elegido una categoría y aceptado los términos de publicación.",
   "processes.chat.entityConfig.loadError": "No se pudo cargar la configuración. Cierre el editor y ábralo de nuevo.",
   "processes.chat.entityConfig.noRight": "No puede modificar agentes ni pipelines en este proyecto, por lo que Guardar no está disponible.",
-  "processes.chat.entityConfig.publicReadOnly": "Esta es una entrada publicada del catálogo. Aquí es de solo lectura, por lo que Guardar no está disponible."
+  "processes.chat.entityConfig.publicReadOnly": "Esta es una entrada publicada del catálogo. Aquí es de solo lectura, por lo que Guardar no está disponible.",
+  "widgets.chatBox.toolkitDeleted": "Eliminados del proyecto: {{names}}. Los agentes responden sin los kits de herramientas eliminados. Puede quitarlos en Participantes.",
+  "widgets.chatBox.toolkitDeleted.unnamed": "un kit de herramientas sin nombre"
 }

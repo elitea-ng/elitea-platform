@@ -90,7 +90,7 @@ function buildMeta(metaWire: Record<string, unknown> | null | undefined): Partic
     ...optField('userAvatar', readStr(metaWire, 'user_avatar')),
     ...optField('isContainer', typeof metaWire['is_container'] === 'boolean' ? metaWire['is_container'] : undefined), ...optField('mcp', typeof metaWire['mcp'] === 'boolean' ? metaWire['mcp'] : undefined),
     // #972 — the server's publication answer; `optField` keeps an absent key absent rather than folding it to `false`, because "not resolved" and "resolved, not withdrawn" are different states and only the second may silence the notice.
-    ...optField('versionWithdrawn', typeof metaWire['version_withdrawn'] === 'boolean' ? metaWire['version_withdrawn'] : undefined), ...optField('versionStatus', readStr(metaWire, 'version_status')),
+    ...optField('versionWithdrawn', typeof metaWire['version_withdrawn'] === 'boolean' ? metaWire['version_withdrawn'] : undefined), ...optField('versionStatus', readStr(metaWire, 'version_status')), ...optField('toolkitDeleted', metaWire['toolkit_deleted'] === true ? true : undefined),
   };
 }
 

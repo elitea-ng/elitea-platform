@@ -1,5 +1,5 @@
 import { CAP_ASK_ADMIN, blockedNoticeLines } from '@/features/chat/blockedNotice';
-import { agentParticipant, agentsCanJoin, chatTarget, groupText, participantName, participantUserId, toChatMessages } from '@/features/chat/messageModel';
+import { agentParticipant, agentsCanJoin, chatTarget, deletedToolkitsNotice, groupText, participantName, participantUserId, toChatMessages } from '@/features/chat/messageModel';
 
 const participants = [
   { id: 1, entity_name: 'user', entity_meta: { id: 9 } },
@@ -306,6 +306,23 @@ describe('failed answers', () => {
     const [other] = toChatMessages({ participants, message_groups: [{ ...failed, task_id: 'run-3' }] });
     expect(other.failure).toBeUndefined();
     expect(other.runId).toBeUndefined();
+  });
+});
+
+describe('a deleted toolkit (issue 4081)', () => {
+  const user = { id: 1, entity_name: 'user', entity_meta: { id: 7 } };
+  const agent = { id: 6, entity_name: 'application', entity_meta: { id: 9, project_id: 7 }, entity_settings: { version_id: 3 }, meta: { name: 'Helper' } };
+  const deleted = { id: 5, entity_name: 'toolkit', entity_meta: { id: 31 }, entity_settings: {}, meta: { name: 'Jira', toolkit_deleted: true } };
+
+  it('does not lock a chat with an agent, and is named', () => {
+    const detail = { participants: [user, agent, deleted] };
+    expect(chatTarget(detail)).toMatchObject({ ok: true, kind: 'agent', participantId: 6 });
+    expect(agentsCanJoin(detail)).toBe(true);
+    expect(deletedToolkitsNotice(detail)).toBe('Deleted from the project: Jira. Agents answer without the deleted toolkits.');
+  });
+
+  it('is not claimed for a toolkit that exists', () => {
+    expect(deletedToolkitsNotice({ participants: [user, { ...deleted, meta: { name: 'Jira' } }] })).toBeNull();
   });
 });
 

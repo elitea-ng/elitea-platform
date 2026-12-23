@@ -5381,5 +5381,7 @@
   "skills.publish.continueNeeds": "Weiter ist möglich, sobald Sie einen Versionsnamen eingegeben, eine Kategorie gewählt und den Veröffentlichungsbedingungen zugestimmt haben.",
   "processes.chat.entityConfig.loadError": "Die Konfiguration konnte nicht geladen werden. Schließen Sie den Editor und öffnen Sie ihn erneut.",
   "processes.chat.entityConfig.noRight": "Sie dürfen Agenten und Pipelines in diesem Projekt nicht ändern, deshalb ist Speichern nicht verfügbar.",
-  "processes.chat.entityConfig.publicReadOnly": "Dies ist ein veröffentlichter Katalogeintrag. Er ist hier schreibgeschützt, deshalb ist Speichern nicht verfügbar."
+  "processes.chat.entityConfig.publicReadOnly": "Dies ist ein veröffentlichter Katalogeintrag. Er ist hier schreibgeschützt, deshalb ist Speichern nicht verfügbar.",
+  "widgets.chatBox.toolkitDeleted": "Aus dem Projekt gelöscht: {{names}}. Agents antworten ohne die gelöschten Toolkits. Sie können sie unter „Teilnehmer“ entfernen.",
+  "widgets.chatBox.toolkitDeleted.unnamed": "ein Toolkit ohne Namen"
 }

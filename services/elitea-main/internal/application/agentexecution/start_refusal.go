@@ -80,7 +80,7 @@ var startRefusalSentences = map[StartRefusal]string{
 	RefusalRegenerationActor:       "only the conversation owner or the original question author can regenerate this response",
 	RefusalRegenerationItems:       "this message contains attachments or items that cannot be regenerated on this path",
 	RefusalContinuationMismatch:    "the paused turn's model or execution state does not match its original checkpoint",
-	RefusalToolkitInvalid:          "a toolkit participant in this conversation is missing or belongs to another project",
+	RefusalToolkitInvalid:          "a toolkit participant in this conversation is not a toolkit of this project",
 	RefusalNestedAgentInvalid:      "an agent participant in this conversation is missing, belongs to another project, or has an unsupported configuration",
 	RefusalModelParticipant:        "this conversation was started with a model as a participant, which cannot answer here; start a new chat and pick the model in the composer",
 }

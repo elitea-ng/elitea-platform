@@ -70,6 +70,8 @@ export interface ParticipantMeta {
    * rendered as "still published".
    */
   readonly versionWithdrawn?: boolean;
+  /** The toolkit was deleted from the project after it joined this chat (issue 4081). */
+  readonly toolkitDeleted?: boolean;
   /** #972 — the raw `application_versions.status` beside the flag above. */
   readonly versionStatus?: string;
 }

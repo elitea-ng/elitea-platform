@@ -40,6 +40,7 @@ import {
   chatTarget,
   agentOptions,
   agentsCanJoin,
+  deletedToolkitsNotice,
   participantName,
   participantUserId,
   toChatMessages,
@@ -339,6 +340,7 @@ export function ThreadView({
   });
   // Before client contract 1.1 a model (adhoc) chat dropped mentions silently.
   const mentionHint =
+  const deletedToolkits = deletedToolkitsNotice(detail);
     people.length > 0 && target.ok && target.kind === 'model' && !contractAtLeast1_1 ? 'Mentions notify only in agent chats.' : null;
   const outbox = useOutboxItems(projectId, conversationUuid);
 
@@ -1170,7 +1172,7 @@ export function ThreadView({
                 ? 'The agent reads your message at its next step.'
                 : turn.busy && live?.steeringUnsupported === true
                   ? STEERING_NOT_SUPPORTED_TEXT
-                  : mentionHint)
+                  : (deletedToolkits ?? mentionHint))
             }
             externalTriggers={externalTriggers}
             onTriggerChange={setTrigger}

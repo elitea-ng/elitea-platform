@@ -934,9 +934,13 @@ WHERE conversation.uuid = sqlc.arg(conversation_uuid)::uuid
   --
   -- #3535: a toolkit participant used to refuse every agent and pipeline turn
   -- here (toolkit_participant). The turn now carries those toolkits
-  -- (participant_tools above), so only a participant that names no usable
-  -- toolkit of this project refuses, as it does for a model chat
-  -- (ResolveCurrentAdhocTurn): never a silent drop.
+  -- (participant_tools above), so only a participant that names no toolkit of
+  -- this project refuses, as it does for a model chat
+  -- (ResolveCurrentAdhocTurn).
+  --
+  -- #4081: a toolkit of this project that was deleted after it joined does not
+  -- refuse. It adds no tools (participant_tools joins the toolkit), and the
+  -- conversation read marks the participant, so the chat names it.
   AND NOT EXISTS (
       SELECT 1
       FROM chat_participant_mapping AS invalid_toolkit_mapping
@@ -949,7 +953,7 @@ WHERE conversation.uuid = sqlc.arg(conversation_uuid)::uuid
         AND (
             invalid_toolkit_participant.entity_meta ->> 'project_id'
                 IS DISTINCT FROM (sqlc.arg(project_id)::integer)::text
-            OR invalid_toolkit.id IS NULL
+            OR COALESCE(invalid_toolkit_participant.entity_meta ->> 'id', '') !~ '^[0-9]+$'
             OR invalid_toolkit.type = 'application'
         )
   )
@@ -2014,7 +2018,7 @@ WHERE conversation.uuid = sqlc.arg(conversation_uuid)::uuid
         AND (
             invalid_toolkit_participant.entity_meta ->> 'project_id'
                 IS DISTINCT FROM (sqlc.arg(project_id)::integer)::text
-            OR invalid_toolkit.id IS NULL
+            OR COALESCE(invalid_toolkit_participant.entity_meta ->> 'id', '') !~ '^[0-9]+$'
             OR invalid_toolkit.type = 'application'
         )
   )
@@ -3305,8 +3309,9 @@ WITH resolved AS MATERIALIZED (
       -- nothing left to protect and is a refusal with no cause.
       --
       -- #3535: the same invalid-toolkit rule as ResolveCurrentApplicationTurn
-      -- (a toolkit participant no longer refuses the turn; one that names no
-      -- usable toolkit of this project does).
+      -- (a toolkit participant no longer refuses the turn, and neither does one
+      -- whose toolkit was deleted, #4081; one that names no toolkit of this
+      -- project does).
       AND NOT EXISTS (
           SELECT 1
           FROM chat_participant_mapping AS invalid_toolkit_mapping
@@ -3319,7 +3324,7 @@ WITH resolved AS MATERIALIZED (
             AND (
                 invalid_toolkit_participant.entity_meta ->> 'project_id'
                     IS DISTINCT FROM (sqlc.arg(project_id)::integer)::text
-                OR invalid_toolkit.id IS NULL
+                OR COALESCE(invalid_toolkit_participant.entity_meta ->> 'id', '') !~ '^[0-9]+$'
                 OR invalid_toolkit.type = 'application'
             )
       )
@@ -3662,7 +3667,7 @@ WITH resolved AS MATERIALIZED (
             AND (
                 invalid_toolkit_participant.entity_meta ->> 'project_id'
                     IS DISTINCT FROM (sqlc.arg(project_id)::integer)::text
-                OR invalid_toolkit.id IS NULL
+                OR COALESCE(invalid_toolkit_participant.entity_meta ->> 'id', '') !~ '^[0-9]+$'
                 OR invalid_toolkit.type = 'application'
             )
       )

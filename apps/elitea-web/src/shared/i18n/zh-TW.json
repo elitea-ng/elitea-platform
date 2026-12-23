@@ -5381,5 +5381,7 @@
   "skills.publish.continueNeeds": "輸入版本名稱、選擇類別並同意釋出條款後，才能繼續。",
   "processes.chat.entityConfig.loadError": "無法載入設定。請關閉編輯器後重新開啟。",
   "processes.chat.entityConfig.noRight": "您無權變更此專案中的代理與管線，因此無法儲存。",
-  "processes.chat.entityConfig.publicReadOnly": "這是已發布的目錄項目。在此處為唯讀，因此無法儲存。"
+  "processes.chat.entityConfig.publicReadOnly": "這是已發布的目錄項目。在此處為唯讀，因此無法儲存。",
+  "widgets.chatBox.toolkitDeleted": "已從專案中刪除：{{names}}。代理會在沒有這些工具組的情況下回答。您可以在「參與者」中移除它們。",
+  "widgets.chatBox.toolkitDeleted.unnamed": "未命名的工具組"
 }

@@ -5381,5 +5381,7 @@
   "skills.publish.continueNeeds": "Dalej będzie dostępne po wpisaniu nazwy wersji, wybraniu kategorii i zaakceptowaniu Warunków publikowania.",
   "processes.chat.entityConfig.loadError": "Nie udało się wczytać konfiguracji. Zamknij edytor i otwórz go ponownie.",
   "processes.chat.entityConfig.noRight": "Nie możesz zmieniać agentów i potoków w tym projekcie, więc Zapisz jest niedostępne.",
-  "processes.chat.entityConfig.publicReadOnly": "To opublikowany wpis katalogu. Jest tu tylko do odczytu, więc Zapisz jest niedostępne."
+  "processes.chat.entityConfig.publicReadOnly": "To opublikowany wpis katalogu. Jest tu tylko do odczytu, więc Zapisz jest niedostępne.",
+  "widgets.chatBox.toolkitDeleted": "Usunięte z projektu: {{names}}. Agenci odpowiadają bez usuniętych zestawów narzędzi. Możesz je usunąć w sekcji Uczestnicy.",
+  "widgets.chatBox.toolkitDeleted.unnamed": "zestaw narzędzi bez nazwy"
 }

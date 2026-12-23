@@ -5381,5 +5381,7 @@
   "skills.publish.continueNeeds": "Doorgaan is beschikbaar zodra je een versienaam hebt ingevuld, een categorie hebt gekozen en akkoord bent gegaan met de Publicatievoorwaarden.",
   "processes.chat.entityConfig.loadError": "De configuratie kon niet worden geladen. Sluit de editor en open hem opnieuw.",
   "processes.chat.entityConfig.noRight": "Je mag agents en pipelines in dit project niet wijzigen, dus Opslaan is niet beschikbaar.",
-  "processes.chat.entityConfig.publicReadOnly": "Dit is een gepubliceerd catalogusitem. Het is hier alleen-lezen, dus Opslaan is niet beschikbaar."
+  "processes.chat.entityConfig.publicReadOnly": "Dit is een gepubliceerd catalogusitem. Het is hier alleen-lezen, dus Opslaan is niet beschikbaar.",
+  "widgets.chatBox.toolkitDeleted": "Verwijderd uit het project: {{names}}. Agents antwoorden zonder de verwijderde toolkits. U kunt ze verwijderen bij Deelnemers.",
+  "widgets.chatBox.toolkitDeleted.unnamed": "een toolkit zonder naam"
 }

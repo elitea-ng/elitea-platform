@@ -381,14 +381,15 @@ WHERE id = 41`,
 			restore: `UPDATE application_versions SET meta = meta - 'internal_tools' WHERE id = 41`,
 		},
 		{
-			// #3535: a toolkit participant is admitted (above); one whose
-			// toolkit row is gone still refuses (toolkit_invalid).
-			name: "conversation toolkit that no longer exists",
+			// #3535: a toolkit participant is admitted (above), also when its
+			// toolkit was deleted (#4081); one of another project still
+			// refuses (toolkit_invalid).
+			name: "conversation toolkit of another project",
 			apply: `WITH toolkit AS (
     INSERT INTO chat_participants (id, uuid, entity_name, entity_meta)
     VALUES (
         25, '70000000-0000-4000-8000-000000000039', 'toolkit',
-        '{"id":999,"project_id":1}'::jsonb
+        '{"id":999,"project_id":7}'::jsonb
     )
     RETURNING id
 )

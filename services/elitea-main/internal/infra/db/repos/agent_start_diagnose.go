@@ -24,7 +24,7 @@ const invalidToolkitNamesSQL = `ARRAY(
       ON p.id = m.participant_id AND p.entity_name = 'toolkit'
     LEFT JOIN elitea_tools AS t ON t.id::text = p.entity_meta ->> 'id'
     WHERE p.entity_meta ->> 'project_id' IS DISTINCT FROM ($4::integer)::text
-       OR t.id IS NULL
+       OR COALESCE(p.entity_meta ->> 'id', '') !~ '^[0-9]+$'
        OR t.type = 'application'
     ORDER BY p.id
     LIMIT 3
@@ -147,7 +147,7 @@ SELECT CASE
           ON p.id = m.participant_id AND p.entity_name = 'toolkit'
         LEFT JOIN elitea_tools AS t ON t.id::text = p.entity_meta ->> 'id'
         WHERE p.entity_meta ->> 'project_id' IS DISTINCT FROM ($4::integer)::text
-           OR t.id IS NULL
+           OR COALESCE(p.entity_meta ->> 'id', '') !~ '^[0-9]+$'
            OR t.type = 'application'
     ) THEN 'toolkit_invalid'
     WHEN EXISTS (
@@ -288,7 +288,7 @@ SELECT CASE
           ON p.id = m.participant_id AND p.entity_name = 'toolkit'
         LEFT JOIN elitea_tools AS t ON t.id::text = p.entity_meta ->> 'id'
         WHERE p.entity_meta ->> 'project_id' IS DISTINCT FROM ($4::integer)::text
-           OR t.id IS NULL
+           OR COALESCE(p.entity_meta ->> 'id', '') !~ '^[0-9]+$'
            OR t.type = 'application'
     ) THEN 'toolkit_invalid'
     WHEN EXISTS (

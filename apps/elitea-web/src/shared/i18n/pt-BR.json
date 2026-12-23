@@ -5381,5 +5381,7 @@
   "skills.publish.continueNeeds": "Continuar fica disponível depois que você informar um nome de versão, escolher uma categoria e concordar com os Termos de publicação.",
   "processes.chat.entityConfig.loadError": "Não foi possível carregar a configuração. Feche o editor e abra-o novamente.",
   "processes.chat.entityConfig.noRight": "Você não pode alterar agentes e pipelines neste projeto, então Salvar não está disponível.",
-  "processes.chat.entityConfig.publicReadOnly": "Este é um item publicado do catálogo. Aqui ele é somente leitura, então Salvar não está disponível."
+  "processes.chat.entityConfig.publicReadOnly": "Este é um item publicado do catálogo. Aqui ele é somente leitura, então Salvar não está disponível.",
+  "widgets.chatBox.toolkitDeleted": "Excluídos do projeto: {{names}}. Os agentes respondem sem os toolkits excluídos. Você pode removê-los em Participantes.",
+  "widgets.chatBox.toolkitDeleted.unnamed": "um toolkit sem nome"
 }
