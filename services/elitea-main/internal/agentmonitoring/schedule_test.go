@@ -44,7 +44,10 @@ func newSchedulerFixture(t *testing.T, mode string) *schedulerFixture {
 	}
 	f.scheduler, err = NewScheduler(gate, fakeRoster{[]Target{{ProjectID: 1, ApplicationID: 3, Mode: mode, Actor: 7}}}, f.planner, f.runner,
 		func(context.Context, int64, int64) (bool, error) { f.checked++; return f.allowed, nil },
-		func(_ context.Context, _, user int64) (map[int64]bool, error) { f.hiddenCalls++; return f.hidden[user], nil }, f.store.SetReason, nil)
+		func(_ context.Context, _, user int64) (map[int64]bool, error) {
+			f.hiddenCalls++
+			return f.hidden[user], nil
+		}, f.store.SetReason, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
