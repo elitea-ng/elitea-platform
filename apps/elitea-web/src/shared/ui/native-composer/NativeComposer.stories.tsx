@@ -129,6 +129,7 @@ export const ModelByKeyboard: Story = {
     const body = within(canvasElement.ownerDocument.body);
     const picker = body.getByRole('button', { name: 'Model: Claude Opus' });
     await userEvent.tab();
+    await expect(body.getByRole('button', { name: 'Attach a file' })).toHaveFocus();
     await userEvent.tab();
     await expect(picker).toHaveFocus();
     await userEvent.keyboard('{Enter}');

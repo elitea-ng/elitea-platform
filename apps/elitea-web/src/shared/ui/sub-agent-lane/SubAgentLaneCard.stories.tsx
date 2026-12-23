@@ -101,6 +101,7 @@ export const OpensTheTranscript: Story = {
     const canvas = within(canvasElement);
     await expect(canvas.getByText('Subagent')).toBeVisible();
     await userEvent.tab();
+    await expect(canvas.getByRole('button', { name: /^Researcher/ })).toHaveFocus();
     await userEvent.tab();
     await expect(canvas.getByRole('button', { name: /^Open transcript for Researcher/ })).toHaveFocus();
     await userEvent.keyboard('{Enter}');
