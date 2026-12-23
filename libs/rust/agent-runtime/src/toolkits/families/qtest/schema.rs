@@ -111,7 +111,7 @@ impl QtestToolKind {
             Self::CreateTestCases => "Create a test case in qTest.",
             Self::UpdateTestCase => "Update, change or replace data in the test case.",
             Self::UpdateTestRunStatus => {
-                "Update a manual test run's execution result (status) in QTest.\n\nUse this after manually executing a test to record Pass/Fail/etc. It creates a\nnew manual execution log so the existing execution history remains unchanged.\n\nParameters:\n- test_run_id: Test run ID in format TR-123 or QTest numeric ID\n- status: One of 'Passed', 'Failed', 'Skipped', 'Blocked', 'Broken', 'No Result', 'Pending', 'Unknown', 'Incomplete' (must match project's configured status names)\n- note: Optional execution note\n- testcase_version_id: Optional numeric version ID (not the name - resolve it with get_test_case_versions). Omit to keep the run's current version.\n\nExamples:\n- Mark passed: test_run_id='TR-39', status='Passed'\n- Mark failed with note: test_run_id='TR-39', status='Failed', note='Login button unresponsive'\n- With a version: test_run_id='TR-39', status='Passed', testcase_version_id=4626964\n"
+                "Update a manual test run's execution result (status) in QTest.\n\nUse this after manually executing a test to record Pass/Fail/etc. It creates a\nnew manual execution log so the existing execution history remains unchanged.\n\nParameters:\n- test_run_id: Test run ID in format TR-123 or QTest numeric ID\n- status: One of 'Passed', 'Failed', 'Blocked', 'Unexecuted', 'Incomplete' (must match project's configured status names)\n- note: Optional execution note\n- testcase_version_id: Optional numeric version ID or decimal version name (for example '2.0'). Decimal names are resolved to qTest's internal ID. Omit to keep the run's current version.\n\nExamples:\n- Mark passed: test_run_id='TR-39', status='Passed'\n- Mark failed with note: test_run_id='TR-39', status='Failed', note='Login button unresponsive'\n- With a version name: test_run_id='TR-39', status='Passed', testcase_version_id='2.0'\n- With a version ID: test_run_id='TR-39', status='Passed', testcase_version_id='4626964'\n"
             }
             Self::GetTestCaseVersions => {
                 "List the versions of a QTest test case with their numeric version IDs.\n\nUse this to resolve a version name (e.g. '2.0') to the numeric version ID that\nupdate_test_run_status expects in its testcase_version_id parameter.\n\nParameters:\n- test_case_id: Test case ID in format TC-123 or QTest numeric ID\n- version_name: Optional version name to look up (e.g. '2.0'). Omit to list every available version.\n\nReturns: test_case_id, qtest_test_case_id, total, and versions with version_id, version and name.\n\nNOTE: QTest returns approved major versions plus the latest unapproved minor\nversion, so intermediate minor versions (1.1, 2.1) are not listed.\n\nExamples:\n- List all versions: test_case_id='TC-123'\n- Resolve one version: test_case_id='TC-123', version_name='2.0'\n"
@@ -201,6 +201,16 @@ pub(super) fn schema(kind: QtestToolKind) -> Value {
         }
         _ => effect_properties(kind),
     };
+    let mut properties = properties;
+    if let Some(properties) = properties.as_object_mut() {
+        properties.insert(
+            "project_id".to_owned(),
+            json!({
+                "type":["integer","null"], "default":null,
+                "description":"QTest project id; leave empty to use the toolkit's configured project"
+            }),
+        );
+    }
     json!({
         "type":"object",
         "properties":properties,
@@ -311,11 +321,11 @@ fn effect_properties(kind: QtestToolKind) -> (Value, &'static [&'static str]) {
         QtestToolKind::UpdateTestRunStatus => (
             json!({
                 "test_run_id":id("Test run ID in format TR-123 or QTest numeric ID"),
-                "status":id("Manual test run status. Standard values: 'Passed', 'Failed', 'Skipped', 'Blocked', 'Broken', 'No Result', 'Pending', 'Unknown', 'Incomplete'. Must match a status name configured in the project's Field Settings."),
+                "status":id("Manual test run status. Standard values: 'Passed', 'Failed', 'Blocked', 'Unexecuted', 'Incomplete'. Must match a status name configured in the project's Field Settings."),
                 "note":optional_text("Optional execution note/comment to attach to the test log."),
                 "testcase_version_id":{
-                    "type":["integer","null"], "default":null,
-                    "description":"Optional numeric test case version ID, not the version name. Use get_test_case_versions to resolve a name like '2.0'. If omitted, the test run's current version is used."
+                    "type":["string","null"], "default":null, "maxLength":10, "pattern":"^\\d+(?:\\.\\d+)?$",
+                    "description":"Optional numeric test case version ID or decimal version name such as '2.0'. Decimal names are resolved to qTest's internal ID before submission. If omitted, the test run's current version is used."
                 }
             }),
             &["test_run_id", "status"],

@@ -6,6 +6,7 @@ use adk_tool::BasicToolset;
 use async_trait::async_trait;
 use serde_json::{Map, Value, json};
 
+use crate::toolkits::families::gitlab_changes::{option_properties, parse_options};
 use crate::toolkits::families::vcs_text::{MAX_BATCH_FILES, MAX_CONTEXT_LINES, MAX_PATTERN_BYTES};
 use crate::toolkits::invocation::{MaterializedToolsetError, admit_materialized_toolset};
 use crate::toolkits::policy::ToolAdmissionPolicy;
@@ -347,7 +348,7 @@ impl GitLabToolKind {
                 "Set the active branch used as create_branch's source and by listings when branch is omitted. This does not modify GitLab."
             }
             Self::GetPrChanges => {
-                "Get a merge request's title, description and every change as a git diff."
+                "Get a merge request's title, description and every change as a git diff. A merge request with more than 100 files, one GitLab did not send whole, or a call with paths_only, max_files, offset, name_filter or change_types answers with a note before the files that says how many files there are, how many came back, what is missing and what offset reads the next part."
             }
             Self::CreatePrChangeComment => {
                 "Add an inline comment to a merge request. line_number is the 0-based line index within that file's diff as shown by get_pr_changes, not the file line number. This is a remote write."
@@ -555,9 +556,20 @@ impl Tool for GitLabTool {
                 }
             }
             GitLabToolKind::GetPrChanges => {
-                allow(arguments, &["pr_number"])?;
+                allow(
+                    arguments,
+                    &[
+                        "pr_number",
+                        "paths_only",
+                        "max_files",
+                        "offset",
+                        "name_filter",
+                        "change_types",
+                    ],
+                )?;
                 GitLabOperation::GetPrChanges {
                     pr_number: required_u64(arguments, "pr_number")?,
+                    options: parse_options(arguments).ok_or_else(invalid_arguments)?,
                 }
             }
             GitLabToolKind::CreatePrChangeComment => {
@@ -881,14 +893,14 @@ fn schema_for(kind: GitLabToolKind) -> Value {
             )],
             &["branch_name"],
         ),
-        GitLabToolKind::GetPrChanges => object(
-            "GetPRChangesModel",
-            &[(
+        GitLabToolKind::GetPrChanges => {
+            let mut properties = vec![(
                 "pr_number",
                 integer("Pr Number", "GitLab Merge Request (Pull Request) number", 1),
-            )],
-            &["pr_number"],
-        ),
+            )];
+            properties.extend(option_properties());
+            object("GetPRChangesModel", &properties, &["pr_number"])
+        }
         GitLabToolKind::CreatePrChangeComment => object(
             "CreatePRChangeCommentModel",
             &[

@@ -9,6 +9,7 @@ use async_trait::async_trait;
 use serde_json::{Map, Value};
 
 use crate::toolkits::invocation::{MaterializedToolsetError, admit_materialized_toolset};
+use crate::toolkits::mcp_error::{McpErrorRedaction, family_visible_from};
 use crate::toolkits::policy::ToolAdmissionPolicy;
 
 use super::client::AdoClientError;
@@ -116,6 +117,12 @@ pub(crate) trait AdoToolKind: Copy + Send + Sync + 'static {
 #[async_trait]
 pub(crate) trait AdoToolExecutor<K: AdoToolKind>: Send + Sync {
     async fn execute(&self, kind: K, arguments: &Map<String, Value>) -> adk_core::Result<Value>;
+
+    /// The credential values an error sentence must never carry. An executor
+    /// that holds none (a fixture) redacts by pattern only.
+    fn redaction(&self) -> McpErrorRedaction {
+        McpErrorRedaction::default()
+    }
 }
 
 struct AdoTool<K: AdoToolKind> {
@@ -155,7 +162,13 @@ impl<K: AdoToolKind> Tool for AdoTool<K> {
             return Err(invalid_arguments());
         };
         arguments.retain(|_, value| !value.is_null());
-        self.executor.execute(self.kind, &arguments).await
+        // A failure keeps its sentence for the model: the runtime reduces a
+        // raised tool error to its category, which would hide the provider's
+        // rule. The sentence is bounded and the token is redacted.
+        self.executor
+            .execute(self.kind, &arguments)
+            .await
+            .map_err(|error| family_visible_from(error, &self.executor.redaction()))
     }
 }
 

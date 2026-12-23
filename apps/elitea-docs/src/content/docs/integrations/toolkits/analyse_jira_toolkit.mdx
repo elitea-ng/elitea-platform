@@ -75,7 +75,7 @@ The category of a tool decides when a run needs human approval to call it. See [
 
 ## The datasets
 
-`get_jira_issues` writes two files to the bucket, named after the projects, for example `data_work_items_alp.csv` and `map_statuses_alp.csv`. A file is never replaced: a second run writes `data_work_items_alp-2.csv`.
+`get_jira_issues` writes two files to the bucket, named after the projects, for example `data_work_items_alp.csv` and `map_statuses_alp.csv`. When an issue has changes of the Sprint or Story Points field, it writes a third file, `data_sprint_changes_alp.csv` (`issue_key`, `issue_id`, `field`, `changed_at`, `from_value`, `to_value`), for the sprint metric. A file is never replaced: a second run writes `data_work_items_alp-2.csv`.
 
 **The work-items file** has one row per issue, request type and status interval. Its columns are `issue_key`, `issue_id`, `project_name`, `project_key`, `issue_type`, `total_time_spent`, `priority`, `resolution`, `summary`, `status`, `labels`, `created_date`, `resolved_date`, `last_updated_date`, `start_date`, `components`, `subtasks`, `linked_issues`, `fix_versions`, your custom columns, then `request_type`, `status_history`, `from_date`, `to_date` and `time_in_status` (days).
 
@@ -105,6 +105,18 @@ All times are in days. A metric is calculated per group, by default per project,
 | `open_items` | Life time and number of open issues per status. |
 | `queue` | Lead time, throughput and `WIP` (throughput times lead time) per month. |
 | `flow` | Flow efficiency, load, time (lead time) and velocity (number of closed issues) per month. |
+| `sprint` | Per sprint, the issues and story points committed, added, removed and completed. See below. |
+
+### Sprint metric
+
+`sprint` is calculated per sprint, not per group, so `group_by` and `aggregate_by` do not apply. It needs three files: the work-items file, the sprints file `get_jira_sprints` wrote (`sprints_file`) and the sprint-changes file `get_jira_issues` wrote (`sprint_changes_file`). The result has one row per sprint with `issues_committed`, `points_committed`, `issues_added`, `points_added`, `issues_removed`, `points_removed`, `issues_completed` and `points_completed`.
+
+- A sprint runs from its start date to its complete date, or its planned end date if it was not completed. A sprint with no start or no end is left out.
+- `sprint_buffer_hours` (default 24, at most 720) is a time after the start in which changes still count as the plan. An issue in the sprint when the buffer ends is **committed**.
+- An issue that joins the sprint after the buffer and before the end is **added**. One that leaves in that time is **removed**. Each counts once per sprint. A change at or after the end is not counted, so the open issues Jira carries over when a sprint is completed are not removals.
+- An issue in the sprint at its end and resolved by then is **completed**.
+- Story points are the points at the time that counts, from the Story Points changelog. An issue whose points never changed uses the `story_points` column of the work-items file if you have one (a custom column), else 0.
+- The sprint of an issue is read from its changelog only. An issue put in a sprint when it was created, with no changelog entry, is in no sprint here.
 
 `group_by` names other columns to group by. `aggregate_by` adds `median`, `min`, `max`, `sum`, `count` or `std` of the per-issue values next to the mean. An issue with no value in a group column is its own group with an empty name.
 
@@ -139,7 +151,6 @@ The upstream SDK lists `analyse_jira` (a Jira analysis toolkit), but the code be
 
 ### Deliberately not reproduced
 
-- The library's sprint commitment metrics (committed, added, removed and completed issues and story points per sprint). The sprint dataset is extracted; the metrics are not calculated yet.
 - Dropping issues with no team (or any other empty group value) from a grouped metric. They are their own group here.
 - The library's second "per issue type" field statistic, which overwrote the first; the fields overview shows one statistic per project, with the percentage of that project's issues.
 - The inward label of a link on an outward link; the outward label is used.

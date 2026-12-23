@@ -97,6 +97,11 @@ pub(crate) struct AdoPlansClient {
 }
 
 impl AdoPlansClient {
+    /// The credential this client sends, for redaction only.
+    pub(super) fn credential(&self) -> &str {
+        self.ado.credential_for_redaction()
+    }
+
     pub(crate) fn new(config: AdoToolkitConfig) -> Result<Self, AdoClientError> {
         let (connection, _) = config.into_parts();
         Ok(Self::with_client(
@@ -115,7 +120,7 @@ impl AdoPlansClient {
         let body = match model_body(params, &TEST_PLAN_CREATE_PARAMS, "TestPlanCreateParams") {
             Ok(body) => body,
             Err(message) => {
-                return Ok(Value::String(format!(
+                return Err(AdoClientError::refused(format!(
                     "Error creating test plan: {message}"
                 )));
             }
@@ -181,7 +186,7 @@ impl AdoPlansClient {
         let body = match model_body(params, &TEST_SUITE_CREATE_PARAMS, "TestSuiteCreateParams") {
             Ok(body) => body,
             Err(message) => {
-                return Ok(Value::String(format!(
+                return Err(AdoClientError::refused(format!(
                     "Error creating test suite: {message}"
                 )));
             }
@@ -257,7 +262,9 @@ impl AdoPlansClient {
         let body = match suite_test_case_body(parameters) {
             Ok(body) => body,
             Err(message) => {
-                return Ok(Value::String(format!("Error adding test case: {message}")));
+                return Err(AdoClientError::refused(format!(
+                    "Error adding test case: {message}"
+                )));
             }
         };
         match self.add_test_cases(body, plan_id, suite_id).await {
@@ -360,11 +367,11 @@ impl AdoPlansClient {
                 };
                 let message = format!("Error creating work item: {message}");
                 if message.contains("TF401320") || message.to_lowercase().contains("validation") {
-                    return Ok(Value::String(format!(
+                    return Err(AdoClientError::refused(format!(
                         "{message}\n\n💡 To discover all required fields for Test Case work items in your project:\n   • Use the get_all_test_case_fields_for_project() tool\n   • Provide missing required fields via the additional_fields parameter\n   • Example: additional_fields='{{\"Custom.SDLC\": \"Development\"}}'"
                     )));
                 }
-                return Ok(Value::String(message));
+                return Err(AdoClientError::refused(message));
             }
         };
         let id = created.get("id").cloned().ok_or_else(invalid_response)?;
@@ -517,12 +524,15 @@ impl AdoPlansClient {
     }
 }
 
-/// The SDK returns a provider 400/422 message as `<prefix>: <message>`.
+/// The SDK hands a provider 400/422 message to the model as
+/// `<prefix>: <message>`. Here it stays an error that carries the same
+/// sentence.
 fn visible(error: AdoClientError, prefix: &str) -> Result<Value, AdoClientError> {
-    match error.model_visible_message() {
-        Some(message) => Ok(Value::String(format!("{prefix}: {message}"))),
-        None => Err(error),
-    }
+    let provider = error.model_visible_message().map(str::to_owned);
+    Err(match provider {
+        Some(message) => AdoClientError::refused(format!("{prefix}: {message}")),
+        None => error,
+    })
 }
 
 /// `Model(**json.loads(params))` serialized to REST JSON: known Python

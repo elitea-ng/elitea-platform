@@ -1115,12 +1115,26 @@
         "title": "Embedding Model"
       },
       "project": {
-        "title": "Project",
-        "type": "string"
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "Project"
       },
       "repository": {
-        "title": "Repository",
-        "type": "string"
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "Repository"
       },
       "selected_tools": {
         "args_schemas": {
@@ -1159,8 +1173,6 @@
       }
     },
     "required": [
-      "project",
-      "repository",
       "bitbucket_configuration"
     ],
     "title": "bitbucket",

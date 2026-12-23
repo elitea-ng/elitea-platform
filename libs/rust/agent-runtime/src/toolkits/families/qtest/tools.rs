@@ -14,6 +14,7 @@ use crate::toolkits::policy::ToolAdmissionPolicy;
 use super::client::{QtestApi, QtestCall, QtestClient, QtestClientError};
 use super::config::{QtestConfigError, QtestConfigErrorCode, QtestToolkitConfig};
 use super::fields::FieldDefinitions;
+use super::project::call_project;
 use super::schema::{QtestToolKind, schema};
 
 const MAX_OUTPUT_BYTES: usize = 512 * 1_024;
@@ -308,15 +309,36 @@ impl Tool for QtestTool {
         {
             return Err(invalid_arguments());
         }
-        let arguments = arguments.as_object().ok_or_else(invalid_arguments)?;
+        let requested = arguments.as_object().ok_or_else(invalid_arguments)?;
         let schema = schema(self.kind);
         let allowed = schema["properties"]
             .as_object()
             .ok_or_else(invalid_arguments)?;
-        if arguments.keys().any(|key| !allowed.contains_key(key)) {
+        if requested.keys().any(|key| !allowed.contains_key(key)) {
             return Err(invalid_arguments());
         }
-        let output = match self.state.run(self.kind, arguments).await {
+        // The optional `project_id` moves the call to another project; the
+        // handlers never see it.
+        let stripped;
+        let arguments = if requested.contains_key("project_id") {
+            let mut without = requested.clone();
+            without.remove("project_id");
+            stripped = without;
+            &stripped
+        } else {
+            requested
+        };
+        let outcome = match call_project(requested) {
+            Err(failure) => Err(failure),
+            Ok(Some(project)) if project != self.state.project_id => {
+                self.state
+                    .in_project(project)
+                    .run(self.kind, arguments)
+                    .await
+            }
+            Ok(_) => self.state.run(self.kind, arguments).await,
+        };
+        let output = match outcome {
             Ok(output) => output,
             Err(Failure::Message(message)) => Value::String(message),
             Err(Failure::Adk(error)) => return Err(error),

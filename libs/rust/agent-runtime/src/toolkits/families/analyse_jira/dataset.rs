@@ -86,6 +86,9 @@ pub(super) struct Rules<'a> {
 pub(super) struct Built {
     pub(super) work_items: Table,
     pub(super) statuses: Table,
+    /// The Sprint and Story Points changes of the issues in the work-items
+    /// table, for the sprint metric.
+    pub(super) sprint_changes: Table,
     pub(super) issues: usize,
     pub(super) rows: usize,
     pub(super) closed: usize,
@@ -141,6 +144,14 @@ pub(super) fn build(
             "status_type",
             "add_to_cycle_time",
         ]),
+        sprint_changes: Table::new(&[
+            "issue_key",
+            "issue_id",
+            "field",
+            "changed_at",
+            "from_value",
+            "to_value",
+        ]),
         issues: 0,
         rows: 0,
         closed: 0,
@@ -165,6 +176,16 @@ pub(super) fn build(
             }
         }
         built.issues += 1;
+        for change in &issue.field_changes {
+            built.sprint_changes.push(vec![
+                issue.key.clone(),
+                issue.id.clone(),
+                change.field.to_owned(),
+                stamp(Some(change.when)),
+                change.from.clone(),
+                change.to.clone(),
+            ]);
+        }
         built.incomplete_changelogs += usize::from(!issue.changelog_complete);
         let is_defect = rules.defect_types.iter().any(|name| name == &issue.kind)
             && issue
@@ -310,7 +331,7 @@ mod tests {
 
     use crate::toolkits::families::analysis_core::history::Transition;
 
-    use super::super::records::{Issue, RequestType};
+    use super::super::records::{FieldChange, Issue, RequestType};
     use super::{Built, ClosedBasedOn, Rules, TooManyRows, build, is_reserved_column};
 
     fn at(month: u32, day: u32) -> NaiveDateTime {
@@ -343,6 +364,7 @@ mod tests {
             latest_release: None,
             custom: vec!["red".to_owned()],
             transitions: Vec::new(),
+            field_changes: Vec::new(),
             changelog_complete: true,
         }
     }
@@ -514,6 +536,59 @@ mod tests {
             .map(|row| (row[0].as_str(), row[1].as_str()))
             .collect();
         assert_eq!(mapped, [("To Do", "0"), ("In Progress", "1")]);
+    }
+
+    #[test]
+    fn the_sprint_and_points_changes_of_counted_issues_are_kept() {
+        let mut planned = issue("ALP-8", RequestType::Open, "To Do", "Story");
+        planned.field_changes = vec![
+            FieldChange {
+                when: at(1, 4),
+                field: "Sprint",
+                from: String::new(),
+                to: "70".to_owned(),
+            },
+            FieldChange {
+                when: at(1, 6),
+                field: "Story Points",
+                from: "3".to_owned(),
+                to: "5".to_owned(),
+            },
+        ];
+        let mut left_out = issue("ALP-9", RequestType::Closed, "Done", "Story");
+        left_out.transitions = vec![moved(1, 3, "To Do")];
+        left_out.field_changes = planned.field_changes.clone();
+        let custom = ["team".to_owned()];
+        let mut window = rules(&[], &custom);
+        window.closed_based_on = ClosedBasedOn::Status;
+        window.resolved_after = NaiveDate::from_ymd_opt(2026, 1, 10).expect("a date");
+        let built = build(&[planned, left_out], &window, at(1, 9)).expect("built");
+        assert_eq!(built.before_window, 1);
+        assert_eq!(
+            built.sprint_changes.columns,
+            [
+                "issue_key",
+                "issue_id",
+                "field",
+                "changed_at",
+                "from_value",
+                "to_value"
+            ]
+        );
+        assert_eq!(
+            built.sprint_changes.rows,
+            [
+                ["ALP-8", "1008", "Sprint", "2026-01-04 00:00:00", "", "70"],
+                [
+                    "ALP-8",
+                    "1008",
+                    "Story Points",
+                    "2026-01-06 00:00:00",
+                    "3",
+                    "5"
+                ],
+            ]
+        );
     }
 
     #[test]

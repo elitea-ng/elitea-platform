@@ -59,6 +59,11 @@ pub(crate) struct AdoReposClient {
 }
 
 impl AdoReposClient {
+    /// The credential this client sends, for redaction only.
+    pub(super) fn credential(&self) -> &str {
+        self.ado.credential_for_redaction()
+    }
+
     pub(crate) fn new(
         connection: AdoConnection,
         repository: AdoRepository,
