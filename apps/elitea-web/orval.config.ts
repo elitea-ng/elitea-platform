@@ -153,6 +153,9 @@ export default defineConfig({
       target: '../../services/elitea-main/api/openapi/v2.yaml',
     },
     output: {
+      // Do not set `docs` here. orval renders it with typedoc 0.28, which calls
+      // `matchOne` of minimatch 10; package.json overrides minimatch to 11 for its
+      // security fixes, and 11 removed that method. orval 8.34 no longer uses typedoc.
       mode: 'tags-split',
       target: path.join(OUT_DIR, 'endpoints.ts'),
       schemas: { path: path.join(OUT_DIR, 'model'), type: 'zod' },
