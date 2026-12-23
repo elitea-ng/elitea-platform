@@ -5,7 +5,7 @@
  */
 
 import { threadInstructionsCommands, type ThreadInstructionsCommands } from './threadInstructionsIpc';
-import type { ProjectId, SkillId } from '@elitea/client-core/ids';
+import { wireId, type ProjectId, type SkillId } from '@elitea/client-core/ids';
 
 /** One project skill pinned to a thread. */
 interface ThreadSkillPin {
@@ -50,8 +50,8 @@ export function threadSkillCommands(invoke: Invoke): ThreadSkillCommands {
         available: pin.available,
       })),
     pinThreadSkill: (workspaceId, conversationId, pin) =>
-      invoke<void>('thread_skill_pin', { workspace_id: workspaceId, conversation_id: conversationId, project_id: pin.projectId, skill_id: pin.skillId }),
+      invoke<void>('thread_skill_pin', { workspace_id: workspaceId, conversation_id: conversationId, project_id: wireId(pin.projectId), skill_id: wireId(pin.skillId) }),
     unpinThreadSkill: (workspaceId, conversationId, skillId) =>
-      invoke<boolean>('thread_skill_unpin', { workspace_id: workspaceId, conversation_id: conversationId, skill_id: skillId }),
+      invoke<boolean>('thread_skill_unpin', { workspace_id: workspaceId, conversation_id: conversationId, skill_id: wireId(skillId) }),
   };
 }

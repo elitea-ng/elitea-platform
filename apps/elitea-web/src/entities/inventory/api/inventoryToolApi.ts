@@ -32,7 +32,7 @@ import { invocationIdFrom, isTerminalPoll, terminalOutcome, type InvocationPoll 
 
 import { toolErrorText, toolResultDocument, toolResultText } from '../lib/toolResult';
 import type { InventorySettings } from '../model/types';
-import { wireId, hasId } from '@elitea/client-core/ids';
+import { wireIdOrNone } from '@elitea/client-core/ids';
 
 /**
  * The two toolkit families the descriptor advertises.
@@ -89,9 +89,7 @@ function invocationPath(
 function buildInventoryRequest(target: InventoryTarget, params: ToolParams) {
   return {
     configuration: {
-      ...(hasId(target.toolkitId)
-        ? { application_id: wireId(target.toolkitId) }
-        : {}),
+      ...(wireIdOrNone(target.toolkitId) === undefined ? {} : { application_id: wireIdOrNone(target.toolkitId) }),
       parameters: { ...target.settings },
     },
     parameters: { ...params },

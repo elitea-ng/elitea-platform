@@ -11,7 +11,7 @@ import { describeWorkspaceError } from '@/features/workspace';
 import type { WorkspaceIpc } from '@/shared/desktop/workspaceIpc';
 
 import type { ComposerSkill } from './useAgentSkills';
-import { wireId, type ProjectId } from '@elitea/client-core/ids';
+import { sameId, wireId, type ProjectId } from '@elitea/client-core/ids';
 
 /** What the "/" menu needs to pin and unpin. The actions reject with the host's refusal. */
 export interface SkillPinControls {
@@ -45,7 +45,7 @@ export function useThreadSkillPins(ipc: WorkspaceIpc, workspaceId: string, proje
   const read = useQuery({
     queryKey: key,
     queryFn: async (): Promise<Held> => {
-      const mine = (await ipc.threadSkills(workspaceId, conversationId)).filter((pin) => pin.projectId === projectId);
+      const mine = (await ipc.threadSkills(workspaceId, conversationId)).filter((pin) => sameId(pin.projectId, projectId));
       return { ids: mine.map((pin) => String(pin.skillId)), stale: mine.filter((pin) => !pin.available).map((pin) => String(pin.skillId)) };
     },
     enabled: on,

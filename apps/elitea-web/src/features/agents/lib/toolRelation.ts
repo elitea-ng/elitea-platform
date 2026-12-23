@@ -1,7 +1,7 @@
 import { eliteaFetch } from '@/shared/api/generated/mutator';
 
 import type { AgentToolAssociation } from './types';
-import type { AgentId, ToolkitId, VersionId } from '@elitea/client-core/ids';
+import { wireId, type AgentId, type ToolkitId, type VersionId } from '@elitea/client-core/ids';
 
 /**
  * The ONE real "attach/detach a toolkit instance to a version" call, shared
@@ -62,8 +62,8 @@ export async function setToolkitRelation({
     method: 'PATCH',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
-      entity_version_id: versionId,
-      entity_id: applicationId,
+      entity_version_id: wireId(versionId),
+      entity_id: wireId(applicationId),
       // Hardcoded to 'agent' for both agents and pipelines, exactly as the
       // baseline's own `useAssociateToolkit`/`useDisassociateToolkit` did
       // (verified against `apps/elitea-ui/src/hooks/application/

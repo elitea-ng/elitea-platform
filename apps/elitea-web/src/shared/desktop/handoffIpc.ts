@@ -10,7 +10,7 @@ import type { WorkspaceHandoffContinued, WorkspaceHandoffState } from '@/shared/
 
 import type { HostInvoke } from './hostBridge';
 import { tauriListen, WorkspaceIpcError, type ChangedFile, type ListenFn, type TauriEventInternals } from './workspaceIpc';
-import type { ProjectId } from '@elitea/client-core/ids';
+import { wireId, type ProjectId } from '@elitea/client-core/ids';
 
 /**
  * Why a path is not sent: the platform's or the project's exclusions, the
@@ -348,7 +348,7 @@ export function createHandoffIpc(hostInvoke: HostInvoke, listen: ListenFn): Hand
       throw toHandoffIpcError(error);
     });
   const withProject = (uuid: string, projectId: ProjectId | undefined): Record<string, unknown> =>
-    projectId === undefined ? { conversation_uuid: uuid } : { conversation_uuid: uuid, project_id: projectId };
+    projectId === undefined ? { conversation_uuid: uuid } : { conversation_uuid: uuid, project_id: wireId(projectId) };
   return {
     allowed: async () => handoffAllowedBy((await invoke<{ policy: Record<string, unknown> | null }>('host_state')).policy),
     preview: (workspaceId, uuid, leave) =>

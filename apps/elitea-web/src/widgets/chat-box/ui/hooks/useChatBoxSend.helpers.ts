@@ -6,7 +6,7 @@ import { markGrantsTurnedOff } from '@/features/unattended';
 
 import type { StreamStartOutcome } from './useChatBoxHandlers.helpers';
 import { addressedField, type ResolvedTarget } from './useChatBoxSend.floor';
-import { hasId, wireId, type ProjectId } from '@elitea/client-core/ids';
+import { wireId, wireIdOrNone, type ProjectId } from '@elitea/client-core/ids';
 
 // Derive these types through the public entity API; avoid a cross-slice deep import.
 type UploadAttachments = ReturnType<typeof useUploadAttachments>['uploadAttachments'];
@@ -135,8 +135,10 @@ function withModelProject(
   settings: Readonly<Record<string, unknown>> | undefined,
   projectId: ProjectId | undefined,
 ): Readonly<Record<string, unknown>> | undefined {
-  if (projectId === undefined || !hasId(projectId)) return settings;
-  return { ...settings, model_project_id: projectId };
+  // The server still reads a number here: text that is not a whole number above zero never goes out.
+  const id = wireIdOrNone(projectId);
+  if (id === undefined) return settings;
+  return { ...settings, model_project_id: id };
 }
 
 /** Returns the validated loop bound that belongs in conversation metadata. */
@@ -309,8 +311,8 @@ export function buildRegenerateBody(params: { readonly mcpTokens?: Readonly<Reco
   const edited = editedQuestionText(params.updatedItems);
   const userInput = edited ?? params.question;
   if (userInput === '' || params.questionId === '' || params.responseMessageId === '') return undefined;
-  const numericProjectID = wireId(params.projectId);
-  if (!hasId(params.projectId)) return undefined;
+  const numericProjectID = wireIdOrNone(params.projectId);
+  if (numericProjectID === undefined) return undefined;
   return {
     payload: {
       user_input: userInput,

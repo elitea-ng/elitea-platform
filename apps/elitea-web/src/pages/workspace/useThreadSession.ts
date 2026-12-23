@@ -37,7 +37,7 @@ import { useBindableProjects } from './useBindableProjects';
 import { useSendPrompt, type SendPrompt, type SentImages } from './useSendPrompt';
 import { useSessionCommands, type SessionCommands } from './useSessionCommands';
 import { useThreadHistory, type ThreadHistory } from './useThreadHistory';
-import type { ProjectId } from '@elitea/client-core/ids';
+import { sameId, type ProjectId } from '@elitea/client-core/ids';
 
 const LIST_KEY = ['workspace', 'list'] as const;
 
@@ -68,7 +68,7 @@ function useFolderProject(projectId: ProjectId): ReturnType<typeof useBindablePr
   const { project: selected, selectProject } = useSelectedProject();
   const selectedId = selected?.id;
   useEffect(() => {
-    const bound = projects.find((p) => p.id === projectId);
+    const bound = projects.find((p) => sameId(p.id, projectId));
     if (bound !== undefined && selectedId !== String(bound.id)) selectProject(String(bound.id), bound.name);
   }, [projects, projectId, selectedId, selectProject]);
   return projects;
@@ -274,7 +274,7 @@ export function useThreadSession({ ipc, workspace, projectId, conversationId, on
 
   const createAgent = (): void => {
     // The agent editor creates in the app's selected project: make it the bound one first.
-    const bound = projects.find((p) => p.id === projectId);
+    const bound = projects.find((p) => sameId(p.id, projectId));
     if (bound !== undefined) selectProject(String(bound.id), bound.name);
     void navigate({ to: '/agents/create' });
   };

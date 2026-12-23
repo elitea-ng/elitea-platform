@@ -33,7 +33,7 @@ import { useMemo } from 'react';
 import { useSectionPathname } from '@/shared/lib/chatAddress';
 
 import type { TSupportAssistantContext } from '../vendor/lib/types';
-import { hasId, wireId, type EntityId } from '@elitea/client-core/ids';
+import { parseObjectId, wireId, type EntityId } from '@elitea/client-core/ids';
 
 /** The project the shell has selected, passed in rather than read here — see below. */
 export interface AssistantContextProject {
@@ -105,7 +105,8 @@ export function useAssistantContext(project?: AssistantContextProject): TSupport
 
   return useMemo(() => {
     // Today's number stays a number on the wire; a GUID goes on as it is.
-    const contextProjectId = hasId(projectId) ? wireId(projectId) : undefined;
+    const parsedProjectId = parseObjectId(projectId);
+    const contextProjectId = parsedProjectId === null ? undefined : wireId(parsedProjectId);
     return {
       ...deriveAssistantPageContext(pathname),
       ...(contextProjectId !== undefined ? { project_id: contextProjectId } : {}),

@@ -31,7 +31,7 @@ import type { SocialAuthorProfile } from '@/shared/api/generated/model';
 import { useGetCurrentAuthor } from '@/shared/api/generated/social/social';
 import { unwrapBody } from '@/shared/api/unwrap';
 import { LOCAL_WORK_SOURCE, localWorkMeta } from '@/shared/lib/localWork';
-import { parseObjectId, type AgentId, type ProjectId, type VersionId } from '@elitea/client-core/ids';
+import { parseObjectId, wireId, type AgentId, type ProjectId, type VersionId } from '@elitea/client-core/ids';
 
 const MAX_NAME = 80;
 
@@ -161,9 +161,9 @@ export interface EnsureConversationInput extends ConversationAgent {
 export function companionParticipant(projectId: ProjectId, companion: CompanionAgent) {
   return {
     entity_name: 'application',
-    entity_meta: { id: companion.applicationId, name: companion.applicationName, project_id: projectId },
+    entity_meta: { id: wireId(companion.applicationId), name: companion.applicationName, project_id: wireId(projectId) },
     entity_settings: {
-      version_id: companion.versionId,
+      version_id: wireId(companion.versionId),
       // A team's member is added as Teams → Start adds it: its type is the version's own, not written here.
       ...(companion.agentType === '' ? {} : { agent_type: companion.agentType }),
       variables: [],
@@ -179,8 +179,8 @@ export function agentParticipants(userId: string | number, agent: ConversationAg
     { entity_name: 'user', entity_meta: { id: Number(userId) } },
     {
       entity_name: 'application',
-      entity_meta: { id: agent.applicationId, name: agent.applicationName, project_id: agent.projectId },
-      entity_settings: { version_id: agent.versionId, agent_type: agent.agentType, variables: [], icon_meta: {} },
+      entity_meta: { id: wireId(agent.applicationId), name: agent.applicationName, project_id: wireId(agent.projectId) },
+      entity_settings: { version_id: wireId(agent.versionId), agent_type: agent.agentType, variables: [], icon_meta: {} },
     },
   ];
 }

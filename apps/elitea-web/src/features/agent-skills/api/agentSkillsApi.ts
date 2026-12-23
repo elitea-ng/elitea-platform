@@ -100,19 +100,21 @@ export function selectAttachedSkills(envelope: unknown): readonly AgentSkill[] {
 
 /** One version of a skill, as the skill's detail lists it. */
 export interface SkillVersionOption {
-  readonly id: number;
+  readonly id: VersionId;
   readonly name: string;
 }
 
 /** The versions a skill has, for the attached card's version list. */
 export async function fetchSkillVersions(projectId: string, skillId: SkillId): Promise<readonly SkillVersionOption[]> {
-  // The server writes a version's id as a string; the attached row's version id is a number.
+  // The server writes a version's id as a string; the attached row's version id has one form.
   const envelope = await eliteaFetch<
     Envelope<{ readonly versions?: readonly { readonly id: number | string; readonly name: string }[] }>
   >(`/elitea_core/skill/prompt_lib/${projectId}/${String(skillId)}`, { method: 'GET' });
   return (envelope.data.versions ?? [])
-    .map((version) => ({ id: wireId(version.id), name: version.name }))
-    .filter((version) => Number.isFinite(version.id));
+    .flatMap((version) => {
+      const id = parseObjectId(version.id);
+      return id === null ? [] : [{ id, name: version.name }];
+    });
 }
 
 /**
@@ -171,9 +173,9 @@ export async function attachSkill(
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         has_relation: true,
-        entity_version_id: entityVersionId,
+        entity_version_id: wireId(entityVersionId),
         entity_type: 'agent',
-        skill_version_id: skillVersionId,
+        skill_version_id: wireId(skillVersionId),
       }),
     },
   );
@@ -189,7 +191,7 @@ export async function detachSkill(projectId: string, skillId: SkillId, entityVer
       // `entity_type` rides along on the detach too: it is part of the row's
       // key `(entity_version_id, skill_id, entity_type)`, so omitting it
       // deletes nothing while answering 200.
-      body: JSON.stringify({ has_relation: false, entity_version_id: entityVersionId, entity_type: 'agent' }),
+      body: JSON.stringify({ has_relation: false, entity_version_id: wireId(entityVersionId), entity_type: 'agent' }),
     },
   );
 }

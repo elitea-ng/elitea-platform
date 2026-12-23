@@ -20,7 +20,14 @@ import {
 } from '../api/agentProposalsApi';
 import { AgentMadeError } from '../lib/proposalErrors';
 import { createRequestOf, type ReviewDraft } from '../lib/proposalDraft';
-import type { AgentId } from '@elitea/client-core/ids';
+import { parseObjectId, type AgentId } from '@elitea/client-core/ids';
+
+/** The created agent's id in its one normal form: text that spells a number becomes the number. */
+function readAgentId(id: unknown): AgentId {
+  const parsed = parseObjectId(id);
+  if (parsed === null) throw new Error('The server did not return an id for the new agent.');
+  return parsed;
+}
 
 /** The inbox shows at most this many open proposals at once (3 per proposing agent). */
 const INBOX_PAGE_SIZE = 50;
@@ -73,7 +80,7 @@ export function useProposalDecisions(projectId: string) {
   const invalidate = useCallback(() => queryClient.invalidateQueries({ queryKey: proposalsKey(projectId) }), [queryClient, projectId]);
   const create = useMutation<CreatedAgent, Error, CreateVariables>({
     mutationFn: async ({ proposal, review, seeds, existingApplicationId }) => {
-      const applicationId = existingApplicationId ?? (await createProposedAgent(projectId, createRequestOf(review))).id;
+      const applicationId = existingApplicationId ?? readAgentId((await createProposedAgent(projectId, createRequestOf(review))).id);
       try {
         const marked = await markProposalCreated(projectId, proposal.id, applicationId, seeds);
         return { applicationId, memorySeeded: marked.memory_seeded };

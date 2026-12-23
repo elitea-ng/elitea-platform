@@ -17,7 +17,7 @@ import type { ProjectWithGroups as GeneratedProject } from '@/shared/api/generat
 import type { Project } from '@/entities/project';
 
 import { orderedProjectOptions } from '../lib/projectOptions';
-import { wireId, hasId } from '@elitea/client-core/ids';
+import { parseObjectId, wireId } from '@elitea/client-core/ids';
 
 export interface ProjectOptionsResult {
   readonly projects: readonly Project[];
@@ -48,9 +48,11 @@ function toEntityProject(project: GeneratedProject): Project {
 }
 
 export function useProjectOptions(publicProjectId: string, personalProjectId?: string): ProjectOptionsResult {
-  const numericPublicProjectId = wireId(publicProjectId);
-  const query = useListProjects(numericPublicProjectId, undefined, {
-    query: { enabled: hasId(publicProjectId) },
+  // Before the public project is known (''), the list is asked for with 0, as it always was; text that
+  // is not an id is never sent.
+  const publicId = publicProjectId === '' ? 0 : parseObjectId(publicProjectId);
+  const query = useListProjects(publicId === null ? 0 : wireId(publicId), undefined, {
+    query: { enabled: publicId !== null },
   });
 
   const projects = useMemo(() => {

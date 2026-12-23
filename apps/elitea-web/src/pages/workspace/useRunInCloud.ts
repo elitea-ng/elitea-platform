@@ -78,7 +78,7 @@ export function useRunInCloud(projectId: ProjectId, selection: AgentSelection): 
           conversationUuid: uuid,
           contract: conversationApi.contracts.application,
           body: {
-            project_id: projectId,
+            project_id: wireId(projectId),
             conversation_uuid: uuid,
             question_id: crypto.randomUUID(),
             interaction_uuid: crypto.randomUUID(),

@@ -208,7 +208,7 @@ const NO_PICK: SelectionSeed = { projectId: -1, agentId: '', versionId: '', comp
 
 /** What the session starts with: the seed, when it is of this project; else nothing picked. */
 function initialPick(seed: SelectionSeed | undefined, projectId: ProjectId | null): { pick: SelectionSeed; seeded: boolean } {
-  return seed !== undefined && seed.projectId === projectId ? { pick: seed, seeded: true } : { pick: NO_PICK, seeded: false };
+  return seed !== undefined && sameId(seed.projectId, projectId) ? { pick: seed, seeded: true } : { pick: NO_PICK, seeded: false };
 }
 
 /** The agent a session picks when nothing is remembered: the folder's default Local agent when the project has it, else the first. */

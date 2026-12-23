@@ -21,7 +21,7 @@ import {
   type EvalPolarity,
   type EvalTargetOperator,
 } from '../model/types';
-import type { AgentId } from '@elitea/client-core/ids';
+import { wireId, type AgentId } from '@elitea/client-core/ids';
 
 /** The name length the column and the server both cap at. */
 export const MAX_DIMENSION_NAME_LENGTH = 128;
@@ -177,7 +177,7 @@ export function toWriteInput(
     name: form.name.trim(),
     description: form.description.trim(),
     tier: form.tier,
-    application_id: isAdhoc && applicationId !== undefined ? applicationId : null,
+    application_id: isAdhoc && applicationId !== undefined ? wireId(applicationId) : null,
     allowed_engines: form.allowed_engines,
     scale_type: form.scale_type,
     scale_min: Number(form.scale_min),
