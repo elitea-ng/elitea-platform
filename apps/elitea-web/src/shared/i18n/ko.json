@@ -2471,6 +2471,7 @@
   "skills.import.confirm": "가져오기",
   "skills.import.file": "파일",
   "skills.import.invalid": "잘못된 스킬 파일입니다.",
+  "skills.import.instructions": "지침",
   "skills.import.onlyMarkdown": ".md 파일만 가져올 수 있습니다.",
   "skills.import.title": "스킬 가져오기",
   "skills.list.delete": "삭제",

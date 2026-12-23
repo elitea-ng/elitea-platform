@@ -204,6 +204,11 @@ func (h *Handler) buildUpgradePlan(ctx context.Context, projectID, appID int64, 
 	if errors.Is(err, marketplace.ErrNotFound) {
 		return fail(http.StatusNotFound, "not_found", "The listing version does not exist.")
 	}
+	// The plan shows the version the agent holds and the versions a project can
+	// use; any other version answers as the upgrade does, with no content.
+	if err == nil && targetID != held.VersionID && !target.Hireable() {
+		return fail(http.StatusConflict, "version_not_hireable", "This version was yanked, withdrawn or delisted. Choose another version.")
+	}
 	prev, prevErr := marketplace.LoadVersion(ctx, h.pool, held.ListingID, held.VersionID)
 	currentInfo, curErr := marketplace.LoadVersionInfo(ctx, h.pool, held.ListingID, held.VersionID)
 	targetInfo, tgtErr := marketplace.LoadVersionInfo(ctx, h.pool, held.ListingID, targetID)

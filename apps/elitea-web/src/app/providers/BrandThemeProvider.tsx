@@ -15,6 +15,7 @@ import {
 } from '@/shared/brand';
 
 import { BrandDocumentHead } from './BrandDocumentHead';
+import { MIRRORED_ICON_STYLES } from './mirroredIconStyles';
 
 export interface BrandThemeProviderProps {
   children: ReactNode;
@@ -67,15 +68,6 @@ export interface BrandThemeProviderProps {
  */
 let rtlCache: EmotionCache | undefined;
 
-/**
- * Icons whose meaning is a direction (back/forward, a disclosure, the next
- * page) point the other way in RTL. MUI names each icon in `data-testid`.
- * Brands, clocks, media controls and text are never mirrored.
- */
-const MIRRORED_ICONS = ['ChevronRight', 'ChevronLeft', 'ArrowBack', 'ArrowForward', 'ArrowBackIos', 'ArrowForwardIos', 'KeyboardArrowRight', 'KeyboardArrowLeft', 'NavigateNext', 'NavigateBefore', 'FirstPage', 'LastPage', 'Undo', 'Redo', 'Logout', 'Login', 'OpenInNew']
-  .map((name) => `[dir='rtl'] [data-testid='${name}Icon'], [dir='rtl'] [data-testid='${name}OutlinedIcon']`)
-  .join(', ');
-
 export function installRtlStyleCache(cache: EmotionCache): void {
   rtlCache = cache;
 }
@@ -97,8 +89,7 @@ export function BrandThemeProvider({ children, pack = DEFAULT_BRAND_PACK }: Bran
   );
   return rtl && rtlCache !== undefined ? (
     <CacheProvider value={rtlCache}>
-      {/* `scale`, not `transform`: it composes with an icon's own rotation (an expanded disclosure). */}
-      <GlobalStyles styles={{ [MIRRORED_ICONS]: { scale: '-1 1' } }} />
+      <GlobalStyles styles={MIRRORED_ICON_STYLES} />
       {themed}
     </CacheProvider>
   ) : (

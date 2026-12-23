@@ -62,6 +62,8 @@ const MIN_RELEASE_LITERALS = 6;
 const RUST_IMAGE_FILES = {
   "libs/rust/browser-session/Containerfile": 1,
   "libs/rust/workspace-runner/Containerfile": 1,
+  // The factory image (#3879): the runner build and the toolchain source.
+  "libs/rust/workspace-runner/Containerfile.factory": 2,
   "services/elitea-code-runner/Containerfile": 2,
   "services/elitea-deepwiki-engine/Containerfile": 2,
   "services/elitea-doc-extractor/Containerfile": 2,

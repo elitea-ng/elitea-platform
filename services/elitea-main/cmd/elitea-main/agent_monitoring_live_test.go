@@ -149,3 +149,23 @@ func TestALiveEvaluationRunHasNoToolsAndIsMadeForTheActor(t *testing.T) {
 		t.Fatal("a stale version started")
 	}
 }
+
+// An id outside the 32-bit id columns is refused, never cut to another row's id.
+func TestALiveRunRefusesAnIDOutsideTheColumn(t *testing.T) {
+	for _, id := range []int64{0, -3, 1 << 31, 1<<32 + 3} {
+		if got, err := rowID("agent", id); err == nil {
+			t.Errorf("rowID(%d) = %d, want an error", id, got)
+		}
+	}
+	if got, err := rowID("agent", 1<<31-1); err != nil || got != 1<<31-1 {
+		t.Fatalf("the largest id = %d, err = %v", got, err)
+	}
+	start := &fakeStart{}
+	version := scheduledeval.Version{ID: 9}
+	evals := monitoringEvaluations{suites: fakeSuites{versions: map[int64]scheduledeval.Version{3: version}}, starter: start}
+	if _, err := evals.Start(t.Context(), agentmonitoring.LiveStart{
+		ProjectID: 1, ApplicationID: 3, VersionID: 9, DatasetID: "30", DimensionIDs: []string{"1"}, Actor: 1<<32 + 7,
+	}); err == nil || len(start.inputs) != 0 {
+		t.Fatalf("started %d runs for an actor that does not exist, err = %v", len(start.inputs), err)
+	}
+}

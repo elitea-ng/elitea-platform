@@ -1,0 +1,106 @@
+# values-cloud-executor-gke.yaml — an EXAMPLE overlay that turns the cloud
+# executor (desktop threads sent to the cloud, ADR-0034) on over values-gke.yaml,
+# on a GKE cluster with a GKE Sandbox (gVisor) node pool. Layer it over
+# values-gke.yaml and your own values, and replace each <...> placeholder:
+#
+#   helm upgrade --install elitea deploy/helm/elitea -n elitea \
+#     -f deploy/helm/elitea/values-gke.yaml \
+#     -f deploy/helm/elitea/values-cloud-executor-gke.yaml \
+#     -f my-values.yaml
+#
+# The chart refuses to render while a <...> placeholder is left. The runbook
+# "Enable the cloud executor on a staging cluster (GKE)" in the docs
+# (deployment/cloud-executor-staging) explains every value and holds the
+# steps before and after this file; CI renders it with
+# deploy/helm/tests/render-cloud-executor-gke.sh.
+#
+# WHAT IT ASSUMES EXISTS FIRST
+#   * a GKE Sandbox node pool (`--sandbox type=gvisor`); GKE creates the
+#     `gvisor` RuntimeClass and taints the pool itself, so sandboxRuntime (the
+#     privileged installer) stays off;
+#   * the Secrets elitea-sandbox-material, elitea-egress-token-signing and
+#     elitea-egress-proxy-keys, created as the docs' "Step 3" shows;
+#   * for the runner image, the digest of the build-tools image
+#     (elitea-workspace-runner-factory) or of the plain runner
+#     (elitea-workspace-runner) of the release you install.
+#
+# Not proven yet on a real cluster: see the "Not verified" section of the
+# runbook (#3863).
+
+main:
+  runtime:
+    # Main signs workspace-run grants for this audience.
+    sandboxAudiences: ["dns:elitea-sandbox-workspace"]
+
+worker:
+  runtime:
+    workspaceRuns:
+      target: elitea-sandbox-workspace:9470        # the profile's Service
+      audience: dns:elitea-sandbox-workspace
+      scratch_root: /var/lib/elitea-worker/workspace-scratch
+      cpu_millis: 2000
+      memory_bytes: 4294967296
+      max_disk_bytes: 10737418240
+      turn_wall_seconds: 3600
+    # The worker's own disk for scratch_root (an emptyDir of this size).
+    workspaceScratchSizeLimit: 30Gi
+
+sandboxKubernetes:
+  enabled: true
+  executionNamespace: elitea-code-execution
+  runtimeClass:
+    name: gvisor
+  workspaceRuns:
+    enabled: true
+    # GKE Sandbox labels its nodes; the gvisor RuntimeClass adds the
+    # matching toleration, so tolerations stay empty.
+    nodeSelector:
+      sandbox.gke.io/runtime: gvisor
+    tolerations: []
+    profile:
+      # By digest. The build-tools image (Go, Rust, Node, pnpm) or the plain
+      # runner; the chart's own default is the plain runner.
+      image: ghcr.io/elitea-ng/elitea-workspace-runner-factory@sha256:<runner-image-digest>
+    # Direct internet stays off: a project reaches only the hosts of its
+    # allowlist, through the egress proxy below.
+    egress:
+      enabled: false
+  supervisor:
+    enabled: true
+    image: ghcr.io/elitea-ng/elitea-sandbox-supervisor@sha256:<supervisor-image-digest>
+    materialSecret: elitea-sandbox-material
+    profiles: []                       # the cloud executor only
+
+# values-gke.yaml reads Secrets from Secret Manager through External Secrets,
+# which must list the keys of Secrets whose key names are the operator's. These
+# three are the ones "Step 3" of the docs creates. {} takes the default
+# remote reference of the shared remote secret; set remoteKey for each when
+# you keep them in separate Secret Manager secrets.
+externalSecrets:
+  secrets:
+    elitea-egress-proxy-keys:
+      keys:
+        2026-10.pem: {}
+    elitea-egress-token-signing:
+      keys:
+        signing.pem: {}
+    elitea-sandbox-material:
+      keys:
+        workspace-client-ca.pem: {}
+        workspace-server.crt: {}
+        workspace-server.key: {}
+        workspace-grant-keyring.json: {}
+
+# The egress proxy: the run's host allowlist is enforced here, by name.
+egressProxy:
+  enabled: true
+  signingKey:
+    existingSecret: elitea-egress-token-signing
+  publicKeys:
+    existingSecret: elitea-egress-proxy-keys
+  networkPolicy:
+    # The cluster's own ranges, which the proxy must never reach: from
+    # gcloud container clusters describe <cluster> --format="value(clusterIpv4Cidr,servicesIpv4Cidr)"
+    # (the same two ranges as networkPolicies.clusterCIDRs in values-gke.yaml).
+    podCidrs: ["<pod CIDR>"]
+    serviceCidrs: ["<service CIDR>"]

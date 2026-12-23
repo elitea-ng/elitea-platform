@@ -3,6 +3,8 @@ import userEvent from '@testing-library/user-event';
 import JSZip from 'jszip';
 import { describe, expect, it, vi } from 'vitest';
 
+import { EliteaApiError } from '@/shared/api/generated/mutator';
+
 import { renderWithProviders } from '../__tests__/testUtils';
 import { MAX_IMPORT_FILE_BYTES } from '../lib/skillImport';
 import { SkillImportButton } from './SkillImportButton';
@@ -67,7 +69,9 @@ describe('SkillImportButton', () => {
 
   it('rejects oversized files pre-flight and surfaces errors when onImport rejects', async () => {
     const user = userEvent.setup();
-    const onImport = vi.fn().mockRejectedValue(new Error('Server rejected import'));
+    const onImport = vi.fn().mockRejectedValue(
+      new EliteaApiError({ kind: 'http', status: 400, url: 'https://x.test/api/v2/elitea_core/skill_import/prompt_lib/1', body: { error: 'Field "disable-model-invocation" must be true or false' } }),
+    );
     renderWithProviders(<SkillImportButton isImporting={false} onImport={onImport} />);
 
     const input = document.querySelector('input[type="file"]') as HTMLInputElement;
@@ -85,7 +89,65 @@ describe('SkillImportButton', () => {
     expect(await screen.findByText('Reviewer')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Import' }));
 
-    expect(await screen.findByRole('alert')).toHaveTextContent('Server rejected import');
+    // #4500: the server's sentence, never the `eliteaFetch: 400 from <url>` line.
+    expect(await screen.findByRole('alert')).toHaveTextContent('Field "disable-model-invocation" must be true or false');
+    expect(screen.getByRole('alert')).not.toHaveTextContent('eliteaFetch');
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  });
+
+  it('falls back to a plain sentence when the refusal carries none', async () => {
+    const user = userEvent.setup();
+    const onImport = vi.fn().mockRejectedValue(new EliteaApiError({ kind: 'http', status: 400, url: 'https://x.test/api/v2/skill_import', body: undefined }));
+    renderWithProviders(<SkillImportButton isImporting={false} onImport={onImport} />);
+    const input = document.querySelector('input[type="file"]') as HTMLInputElement;
+    const file = new File(['x'], 'skill.md', { type: 'text/markdown' });
+    Object.defineProperty(file, 'text', { value: () => Promise.resolve('---\nname: Reviewer\ndescription: Review code\n---\nBody') });
+    await user.upload(input, file);
+    await user.click(await screen.findByRole('button', { name: 'Import' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Failed to import skill.');
+    expect(screen.getByRole('alert')).not.toHaveTextContent('eliteaFetch');
+  });
+
+  it('shows the instructions of a Markdown skill as plain text in a keyboard-reachable read-only block (#4507)', async () => {
+    const user = userEvent.setup();
+    renderWithProviders(<SkillImportButton isImporting={false} onImport={vi.fn()} />);
+    const input = document.querySelector('input[type="file"]') as HTMLInputElement;
+    const file = new File(['x'], 'skill.md', { type: 'text/markdown' });
+    Object.defineProperty(file, 'text', {
+      value: () => Promise.resolve('---\nname: Reviewer\ndescription: Review code\n---\nBe careful <b>now</b>\nSecond line'),
+    });
+    await user.upload(input, file);
+    const block = await screen.findByTestId('skill-import-preview-instructions');
+    expect(block).toHaveTextContent('Be careful <b>now</b>');
+    expect(block.querySelector('b')).toBeNull();
+    expect(block).toHaveAttribute('tabindex', '0');
+    expect(block).toHaveAccessibleName('Instructions');
+    expect(block).not.toHaveAttribute('contenteditable');
+  });
+
+  it('shows the instructions of the SKILL.md of an archive, and none for a plugin with several skills', async () => {
+    const user = userEvent.setup();
+    renderWithProviders(<SkillImportButton isImporting={false} onImport={vi.fn()} />);
+    const input = document.querySelector('input[type="file"]') as HTMLInputElement;
+
+    const archive = new JSZip();
+    archive.file('SKILL.md', '---\nname: pkg-skill\ndescription: Packaged skill\n---\nPackage instructions');
+    const archiveBytes = await archive.generateAsync({ type: 'arraybuffer' });
+    const archiveFile = new File([archiveBytes], 'pkg.skill', { type: 'application/zip' });
+    Object.defineProperty(archiveFile, 'arrayBuffer', { value: () => Promise.resolve(archiveBytes) });
+    await user.upload(input, archiveFile);
+    expect(await screen.findByTestId('skill-import-preview-instructions')).toHaveTextContent('Package instructions');
+    await user.click(screen.getByRole('button', { name: 'Cancel' }));
+
+    const plugin = new JSZip();
+    plugin.file('.claude-plugin/plugin.json', '{}');
+    plugin.file('skills/one/SKILL.md', '---\nname: one\ndescription: d\n---\nOne body');
+    plugin.file('skills/two/SKILL.md', '---\nname: two\ndescription: d\n---\nTwo body');
+    const pluginBytes = await plugin.generateAsync({ type: 'arraybuffer' });
+    const pluginFile = new File([pluginBytes], 'plug.zip', { type: 'application/zip' });
+    Object.defineProperty(pluginFile, 'arrayBuffer', { value: () => Promise.resolve(pluginBytes) });
+    await user.upload(input, pluginFile);
+    expect(await screen.findByText('one')).toBeInTheDocument();
+    expect(screen.queryByTestId('skill-import-preview-instructions')).not.toBeInTheDocument();
   });
 });
