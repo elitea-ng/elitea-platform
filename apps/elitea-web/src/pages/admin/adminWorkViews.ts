@@ -98,23 +98,41 @@ function viewLabel(id: WorkViewId): string {
   }
 }
 
+/** The one line under a view's name on Home. */
+function viewLine(id: WorkViewId): string {
+  switch (id) {
+    case 'people_projects':
+      return t('pages.admin.home.view.people_projects', 'Who can sign in, who holds which role, and the projects.');
+    case 'models_spend':
+      return t('pages.admin.home.view.models_spend', 'Providers, prices, usage, logs and budgets.');
+    case 'agents':
+      return t('pages.admin.home.view.agents', 'What agents may use, who reviews them, and how to stop one.');
+    case 'security':
+      return t('pages.admin.home.view.security', 'Signals, audit trail, break-glass and retention.');
+    case 'platform':
+      return t('pages.admin.home.view.platform', 'Settings, branding, e-mail, schedules and secrets.');
+  }
+}
+
 /** A view of this build, with its translated name. */
 export interface AdminWorkView {
   readonly id: WorkViewId;
   readonly label: string;
+  readonly line: string;
   readonly icon: ComponentType<SvgIconProps>;
   readonly pages: readonly string[];
 }
 
 /** The five views, in menu order, each with every page it holds (open or not). */
 export function adminWorkViews(): readonly AdminWorkView[] {
-  return WORK_VIEWS.map((entry) => ({ ...entry, label: viewLabel(entry.id) }));
+  return WORK_VIEWS.map((entry) => ({ ...entry, label: viewLabel(entry.id), line: viewLine(entry.id) }));
 }
 
 /** A view with the pages the capability document opens to the caller, in menu order. */
 export interface OpenWorkView {
   readonly id: WorkViewId;
   readonly label: string;
+  readonly line: string;
   readonly icon: ComponentType<SvgIconProps>;
   readonly items: readonly AdminConsoleNavItem[];
 }
@@ -131,9 +149,10 @@ export function workViewOfPage(pageId: string): WorkViewId | undefined {
 export function visibleWorkViews(areas: readonly AdminConsoleNavArea[]): readonly OpenWorkView[] {
   const open = new Map(areas.flatMap((area) => area.items).map((entry) => [entry.id, entry] as const));
   return adminWorkViews()
-    .map(({ id, label, icon, pages }) => ({
+    .map(({ id, label, line, icon, pages }) => ({
       id,
       label,
+      line,
       icon,
       items: pages.flatMap((page) => {
         const entry = open.get(page);

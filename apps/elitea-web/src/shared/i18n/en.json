@@ -10832,5 +10832,12 @@
   "pages.admin.home.firstSteps.budget": "Set a budget",
   "pages.admin.home.firstSteps.user": "Invite a user",
   "pages.admin.home.firstSteps.branding": "Set branding",
-  "pages.admin.configuration.agentRulesNote": "The rules for agents are not set here. They are on the page:"
+  "pages.admin.configuration.agentRulesNote": "The rules for agents are not set here. They are on the page:",
+  "pages.admin.home.view.agents": "What agents may use, who reviews them, and how to stop one.",
+  "pages.admin.home.view.models_spend": "Providers, prices, usage, logs and budgets.",
+  "pages.admin.home.view.pages_one": "{{count}} page",
+  "pages.admin.home.view.pages": "{{count}} pages",
+  "pages.admin.home.view.people_projects": "Who can sign in, who holds which role, and the projects.",
+  "pages.admin.home.view.platform": "Settings, branding, e-mail, schedules and secrets.",
+  "pages.admin.home.view.security": "Signals, audit trail, break-glass and retention."
 }

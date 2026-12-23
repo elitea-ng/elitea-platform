@@ -9,35 +9,43 @@
  * `./adminConsoleAreas`, so a new page is listed here with no change.
  */
 import { adminConsoleNavAreas, type AdminConsoleNavArea } from './adminConsoleAreas';
+import { adminWorkViews } from './adminWorkViews';
 
 interface MissingPage {
   readonly id: string;
   readonly label: string;
 }
 
-export interface MissingPagesOfArea {
+export interface MissingPagesOfView {
   readonly id: string;
   readonly label: string;
   readonly pages: readonly MissingPage[];
 }
 
-/** The pages of `table` that `open` (the areas the document opens) leaves out, by area. */
-export function missingPagesByArea(
+/** The pages of `table` that `open` (the areas the document opens) leaves out, by work view. */
+export function missingPagesByView(
   open: readonly AdminConsoleNavArea[],
   table: readonly AdminConsoleNavArea[] = adminConsoleNavAreas(),
-): readonly MissingPagesOfArea[] {
+): readonly MissingPagesOfView[] {
   const openIds = new Set(open.flatMap((area) => area.items.map((entry) => entry.id)));
-  return table
-    .map((area) => ({
-      id: area.id,
-      label: area.label,
-      pages: area.items
-        .filter((entry) => entry.available && !openIds.has(entry.id))
-        .map((entry) => ({ id: entry.id, label: entry.label })),
+  const missing = new Map(
+    table
+      .flatMap((area) => area.items)
+      .filter((entry) => entry.available && !openIds.has(entry.id))
+      .map((entry) => [entry.id, entry] as const),
+  );
+  return adminWorkViews()
+    .map((view) => ({
+      id: view.id,
+      label: view.label,
+      pages: view.pages.flatMap((id) => {
+        const entry = missing.get(id);
+        return entry === undefined ? [] : [{ id: entry.id, label: entry.label }];
+      }),
     }))
-    .filter((area) => area.pages.length > 0);
+    .filter((view) => view.pages.length > 0);
 }
 
-export function missingPageCount(byArea: readonly MissingPagesOfArea[]): number {
-  return byArea.reduce((total, area) => total + area.pages.length, 0);
+export function missingPageCount(byView: readonly MissingPagesOfView[]): number {
+  return byView.reduce((total, view) => total + view.pages.length, 0);
 }
