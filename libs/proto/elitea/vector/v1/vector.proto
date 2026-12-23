@@ -87,9 +87,10 @@ service VectorService {
   // it, in every collection. Only an administrator caller can use it: a toolkit
   // delete.
   rpc DeleteMemoryToolkit(DeleteMemoryToolkitRequest) returns (DeleteMemoryToolkitResponse);
-  // ListGuidKeyWork lists the groups of points of one project that lack the
-  // GUID keys (ADR-0068, story 12): the project's `project_guid`, and for a
-  // source that has an owner object, the owner's GUID. It reads only. Only an
+  // ListGuidKeyWork lists the groups of points of one project, every group
+  // that holds a point (ADR-0068, story 12), with the number of points of each
+  // that lack a GUID key or hold a wrong one. A group is the points of one
+  // source and namespace (memory: one toolkit). It reads only. Only an
   // administrator caller can use it.
   rpc ListGuidKeyWork(ListGuidKeyWorkRequest) returns (ListGuidKeyWorkResponse);
   // StampGuidKeys writes the GUID keys onto the points of one group. It sets
@@ -554,15 +555,14 @@ message DeleteMemoryToolkitResponse {
 }
 
 // GuidKeyGroup is the points of one project, source and namespace (or, for
-// memory, one memory toolkit) that lack a GUID key.
+// memory, one memory toolkit).
 message GuidKeyGroup {
   Source source = 1;
   // namespace_id is set for every source but memory.
   string namespace_id = 2;
   // toolkit_id is the memory toolkit's number, set for memory only.
   int64 toolkit_id = 3;
-  // points counts the points of the group that lack a key or hold another
-  // project's GUID.
+  // points counts all points of the group.
   uint64 points = 4;
 }
 
@@ -574,6 +574,10 @@ message ListGuidKeyWorkRequest {
 
 message ListGuidKeyWorkResponse {
   repeated GuidKeyGroup groups = 1;
+  // truncated is true when the service stopped listing at its bound (10,000
+  // groups per collection and source). The list is then not the whole project:
+  // a caller must not treat it as complete.
+  bool truncated = 2;
 }
 
 message StampGuidKeysRequest {
@@ -588,14 +592,21 @@ message StampGuidKeysRequest {
   // limit bounds the points one call changes; 0 means the service's default.
   // The service lowers a larger value to its own bound.
   uint32 limit = 5;
+  // check_only counts and writes nothing: the response holds only remaining and
+  // conflicts, so a caller can compare a group without changing it.
+  bool check_only = 6;
 }
 
 message StampGuidKeysResponse {
   // stamped is the number of points the call selected and wrote.
   uint64 stamped = 1;
-  // remaining is the number of points of the group that still lack a key or
-  // hold another value, after the call.
+  // remaining is the number of points of the group that the call may write
+  // and that still lack a key or hold another owner GUID, after the call.
   uint64 remaining = 2;
+  // conflicts is the number of points of the group that hold a project_guid
+  // other than the one sent. They are never overwritten: a number that was
+  // used by another project leaves such points, and they need a person.
+  uint64 conflicts = 3;
 }
 
 message ListUnstampedProjectsRequest {}
@@ -607,4 +618,7 @@ message UnstampedProject {
 
 message ListUnstampedProjectsResponse {
   repeated UnstampedProject projects = 1;
+  // truncated is true when the list stopped at the service's bound: a caller
+  // must then compare every project.
+  bool truncated = 2;
 }

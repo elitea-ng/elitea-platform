@@ -123,9 +123,10 @@ type VectorServiceClient interface {
 	// it, in every collection. Only an administrator caller can use it: a toolkit
 	// delete.
 	DeleteMemoryToolkit(ctx context.Context, in *DeleteMemoryToolkitRequest, opts ...grpc.CallOption) (*DeleteMemoryToolkitResponse, error)
-	// ListGuidKeyWork lists the groups of points of one project that lack the
-	// GUID keys (ADR-0068, story 12): the project's `project_guid`, and for a
-	// source that has an owner object, the owner's GUID. It reads only. Only an
+	// ListGuidKeyWork lists the groups of points of one project, every group
+	// that holds a point (ADR-0068, story 12), with the number of points of each
+	// that lack a GUID key or hold a wrong one. A group is the points of one
+	// source and namespace (memory: one toolkit). It reads only. Only an
 	// administrator caller can use it.
 	ListGuidKeyWork(ctx context.Context, in *ListGuidKeyWorkRequest, opts ...grpc.CallOption) (*ListGuidKeyWorkResponse, error)
 	// StampGuidKeys writes the GUID keys onto the points of one group. It sets
@@ -359,9 +360,10 @@ type VectorServiceServer interface {
 	// it, in every collection. Only an administrator caller can use it: a toolkit
 	// delete.
 	DeleteMemoryToolkit(context.Context, *DeleteMemoryToolkitRequest) (*DeleteMemoryToolkitResponse, error)
-	// ListGuidKeyWork lists the groups of points of one project that lack the
-	// GUID keys (ADR-0068, story 12): the project's `project_guid`, and for a
-	// source that has an owner object, the owner's GUID. It reads only. Only an
+	// ListGuidKeyWork lists the groups of points of one project, every group
+	// that holds a point (ADR-0068, story 12), with the number of points of each
+	// that lack a GUID key or hold a wrong one. A group is the points of one
+	// source and namespace (memory: one toolkit). It reads only. Only an
 	// administrator caller can use it.
 	ListGuidKeyWork(context.Context, *ListGuidKeyWorkRequest) (*ListGuidKeyWorkResponse, error)
 	// StampGuidKeys writes the GUID keys onto the points of one group. It sets

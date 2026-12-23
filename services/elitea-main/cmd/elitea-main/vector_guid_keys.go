@@ -6,8 +6,13 @@ package main
 // stopped, or to look at once.
 //
 // It reads DATABASE_URL and the elitea-vector client settings the service reads
-// (ELITEA_VECTOR_GRPC_*), so it runs where the service runs. Exit code 0: every
-// project is complete. 3: it is not.
+// (ELITEA_VECTOR_GRPC_*), so it runs where the service runs.
+//
+// Exit code 0 on its own proves that every project was compared completely
+// once, and no more: a server of the previous release may still write points
+// without keys. With --since <time the last such server stopped> it proves that
+// every project was compared after that time. 3: it is not so. 1: failure.
+// 2: usage.
 
 import (
 	"context"
@@ -80,8 +85,18 @@ func runVectorGUIDKeys(ctx context.Context, args []string, lookup func(string) (
 	flags := flag.NewFlagSet(vectorGUIDKeysCommand, flag.ContinueOnError)
 	flags.SetOutput(stderr)
 	run := flags.Bool("run", false, "run one pass before the status is printed (needs the ELITEA_VECTOR_GRPC_* settings)")
+	sinceText := flags.String("since", "", "the time (RFC 3339) the last server of the previous release stopped writing: exit 0 only for a comparison of every project that started after it; with --run, the pass compares again every project last compared before it")
 	if err := flags.Parse(args); err != nil || flags.NArg() != 0 {
 		return vectorGUIDKeysExitUsage
+	}
+	var since time.Time
+	if *sinceText != "" {
+		parsed, err := time.Parse(time.RFC3339, *sinceText)
+		if err != nil {
+			_, _ = fmt.Fprintf(stderr, "--since: %v\n", err)
+			return vectorGUIDKeysExitUsage
+		}
+		since = parsed
 	}
 	dsn, _ := lookup("DATABASE_URL")
 	if dsn == "" {
@@ -106,7 +121,7 @@ func runVectorGUIDKeys(ctx context.Context, args []string, lookup func(string) (
 			return fail("open the elitea-vector client", err)
 		}
 		defer func() { _ = client.Close() }()
-		if err := vectorguids.New(pool, client.Vectors(), slog.New(slog.NewTextHandler(stderr, nil))).Pass(ctx); err != nil {
+		if err := vectorguids.New(pool, client.Vectors(), slog.New(slog.NewTextHandler(stderr, nil))).PassWith(ctx, vectorguids.Options{Since: since}); err != nil {
 			return fail("pass", err)
 		}
 	}
@@ -114,12 +129,16 @@ func runVectorGUIDKeys(ctx context.Context, args []string, lookup func(string) (
 	if err != nil {
 		return fail("read the status", err)
 	}
+	complete := status.Equal
+	if !since.IsZero() {
+		complete = status.Ask(since)
+	}
 	encoder := json.NewEncoder(stdout)
 	encoder.SetIndent("", "  ")
 	if err := encoder.Encode(status); err != nil {
 		return fail("print the status", err)
 	}
-	if !status.Equal {
+	if !complete {
 		return vectorGUIDKeysExitNotEqual
 	}
 	return vectorGUIDKeysExitEqual

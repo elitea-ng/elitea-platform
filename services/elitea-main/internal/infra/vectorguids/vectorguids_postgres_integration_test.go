@@ -48,6 +48,12 @@ type store struct {
 	calls  int
 	lists  map[int64]int // ListGuidKeyWork calls per project
 	stamps int
+	// checks counts the calls that write nothing, cheap counts the calls of
+	// the one cheap check per pass.
+	checks, cheap int
+	// truncList and truncCheap make the store answer as if it had stopped at
+	// its bound.
+	truncList, truncCheap bool
 }
 
 func newStore() *store { return &store{lists: map[int64]int{}} }
@@ -68,10 +74,6 @@ func (s *store) remove(match func(*point) bool) {
 
 func hasOwner(source vectorv1.Source) bool { return OwnerOf(source) != NoOwner }
 
-func (p *point) lacks(projectGUID string) bool {
-	return p.projectGUID != projectGUID || (hasOwner(p.source) && p.ownerGUID == "")
-}
-
 type groupKey struct {
 	source    vectorv1.Source
 	namespace string
@@ -86,7 +88,7 @@ func (s *store) ListGuidKeyWork(_ context.Context, in *vectorv1.ListGuidKeyWorkR
 	s.lists[in.GetProjectId()]++
 	counts := map[groupKey]uint64{}
 	for _, p := range s.points {
-		if p.project == in.GetProjectId() && p.lacks(in.GetProjectGuid()) {
+		if p.project == in.GetProjectId() {
 			counts[keyOf(p)]++
 		}
 	}
@@ -98,13 +100,20 @@ func (s *store) ListGuidKeyWork(_ context.Context, in *vectorv1.ListGuidKeyWorkR
 		return fmt.Sprint(groups[i].GetSource(), groups[i].GetNamespaceId(), groups[i].GetToolkitId()) <
 			fmt.Sprint(groups[j].GetSource(), groups[j].GetNamespaceId(), groups[j].GetToolkitId())
 	})
-	return &vectorv1.ListGuidKeyWorkResponse{Groups: groups}, nil
+	return &vectorv1.ListGuidKeyWorkResponse{Groups: groups, Truncated: s.truncList}, nil
 }
 
+// StampGuidKeys follows the service: a point needs a write when it does not
+// hold exactly the GUIDs sent, and may be written when it holds no project
+// GUID or this one. A point with another project GUID is a conflict, and is
+// never written.
 func (s *store) StampGuidKeys(_ context.Context, in *vectorv1.StampGuidKeysRequest, _ ...grpc.CallOption) (*vectorv1.StampGuidKeysResponse, error) {
 	s.mu.Lock()
 	s.calls++
 	call, before := s.calls, s.before
+	if in.GetCheckOnly() {
+		s.checks++
+	}
 	s.mu.Unlock()
 	if before != nil {
 		before(call)
@@ -112,16 +121,22 @@ func (s *store) StampGuidKeys(_ context.Context, in *vectorv1.StampGuidKeysReque
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	g := in.GetGroup()
+	inGroup := func(p *point) bool {
+		return p.project == in.GetProjectId() && p.source == g.GetSource() && p.namespace == g.GetNamespaceId() && p.toolkit == g.GetToolkitId()
+	}
 	needs := func(p *point) bool {
-		if p.project != in.GetProjectId() || p.source != g.GetSource() || p.namespace != g.GetNamespaceId() || p.toolkit != g.GetToolkitId() {
+		if !inGroup(p) || (p.projectGUID != "" && p.projectGUID != in.GetProjectGuid()) {
 			return false
 		}
 		return p.projectGUID != in.GetProjectGuid() || (in.GetOwnerGuid() != "" && p.ownerGUID != in.GetOwnerGuid())
 	}
 	var done uint64
 	limit := uint64(in.GetLimit())
+	if limit == 0 {
+		limit = 1000
+	}
 	for _, p := range s.points {
-		if done < limit && needs(p) {
+		if !in.GetCheckOnly() && done < limit && needs(p) {
 			p.projectGUID = in.GetProjectGuid()
 			if in.GetOwnerGuid() != "" {
 				p.ownerGUID = in.GetOwnerGuid()
@@ -130,18 +145,22 @@ func (s *store) StampGuidKeys(_ context.Context, in *vectorv1.StampGuidKeysReque
 			s.stamps++
 		}
 	}
-	var remaining uint64
+	var remaining, conflicts uint64
 	for _, p := range s.points {
 		if needs(p) {
 			remaining++
 		}
+		if inGroup(p) && p.projectGUID != "" && p.projectGUID != in.GetProjectGuid() {
+			conflicts++
+		}
 	}
-	return &vectorv1.StampGuidKeysResponse{Stamped: done, Remaining: remaining}, nil
+	return &vectorv1.StampGuidKeysResponse{Stamped: done, Remaining: remaining, Conflicts: conflicts}, nil
 }
 
 func (s *store) ListUnstampedProjects(context.Context, *vectorv1.ListUnstampedProjectsRequest, ...grpc.CallOption) (*vectorv1.ListUnstampedProjectsResponse, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s.cheap++
 	counts := map[int64]uint64{}
 	for _, p := range s.points {
 		if p.projectGUID == "" {
@@ -152,7 +171,7 @@ func (s *store) ListUnstampedProjects(context.Context, *vectorv1.ListUnstampedPr
 	for id, n := range counts {
 		out = append(out, &vectorv1.UnstampedProject{ProjectId: id, Points: n})
 	}
-	return &vectorv1.ListUnstampedProjectsResponse{Projects: out}, nil
+	return &vectorv1.ListUnstampedProjectsResponse{Projects: out, Truncated: s.truncCheap}, nil
 }
 
 /* ── the database ──────────────────────────────────────────────────────── */
@@ -193,6 +212,7 @@ func database(t *testing.T) *pgxpool.Pool {
 	require.NoError(t, err)
 	_, err = pool.Exec(ctx, `CREATE SCHEMA centry; CREATE SCHEMA elitea_runtime;
 CREATE TABLE centry.project (id serial PRIMARY KEY, uuid uuid NOT NULL UNIQUE DEFAULT gen_random_uuid());
+CREATE TABLE centry.project_deletions (project_id bigint PRIMARY KEY, completed_at timestamptz);
 CREATE TABLE elitea_runtime.index_registry (index_id uuid PRIMARY KEY DEFAULT gen_random_uuid(), project_id integer NOT NULL, toolkit_id integer NOT NULL);`+string(migration))
 	require.NoError(t, err)
 	return pool
@@ -305,25 +325,156 @@ func TestAPassGivesEveryPointItsKeysAndASearchByGUIDFindsWhatTheNumberFinds(t *t
 	}
 }
 
-func TestAPointNeverGetsAnotherProjectsGUIDNorAGUIDFromItsPayload(t *testing.T) {
+func TestAWrongOwnerKeyIsReplacedFromTheDatabaseAndAGhostProjectGetsNothing(t *testing.T) {
 	w := newWorld(t)
-	// A point of project 7 that holds project 8's GUID and toolkit GUID, as a
-	// wrong write or a forged payload would leave it; and a point of a
-	// project that does not exist.
+	// A point of project 7 with project 8's toolkit GUID in its owner key,
+	// right project key; and points of a project that does not exist.
 	wrong := w.store.add(point{project: 7, source: sourceIndex, namespace: w.indexID,
-		projectGUID: w.guid[8], ownerGUID: w.toolkit[[2]int64{8, 11}]})
+		projectGUID: w.guid[7], ownerGUID: w.toolkit[[2]int64{8, 11}]})
 	ghost := w.store.add(point{project: 99, source: sourceWiki, namespace: uuid.NewString()})
 	w.store.add(point{project: 99, source: sourceWiki, namespace: uuid.NewString()})
 
 	require.NoError(t, w.job.Pass(context.Background()))
 
-	require.Equal(t, w.guid[7], wrong.projectGUID)
-	require.Equal(t, w.toolkit[[2]int64{7, 11}], wrong.ownerGUID)
+	require.Equal(t, w.toolkit[[2]int64{7, 11}], wrong.ownerGUID, "a key that is present is not a key that is right")
 	require.Empty(t, ghost.projectGUID, "a project that does not exist gets no GUID")
 	status := w.status(t)
 	require.True(t, status.Equal, "a project that is gone is reported, and does not block")
 	require.EqualValues(t, 1, status.OrphanProjects)
 	require.EqualValues(t, 2, status.OrphanPoints)
+}
+
+func TestAPointWithAnotherProjectsGUIDIsNeverOverwrittenAndBlocksComplete(t *testing.T) {
+	w := newWorld(t)
+	// The number 7 was another project's: its points hold that project's GUID.
+	stale := w.store.add(point{project: 7, source: sourceWiki, namespace: uuid.NewString(), projectGUID: uuid.NewString()})
+	w.store.add(point{project: 7, source: sourceWiki, namespace: stale.namespace})
+
+	err := w.job.Pass(context.Background())
+
+	require.Error(t, err)
+	require.NotEqual(t, w.guid[7], stale.projectGUID, "the other GUID stays")
+	status := w.status(t)
+	require.False(t, status.Equal)
+	require.Len(t, status.Errors, 1)
+	require.Contains(t, status.Errors[0].Error, "another project")
+}
+
+func TestAProjectNumberWithAnUnfinishedDeletionGetsNoGUIDOnItsPoints(t *testing.T) {
+	w := newWorld(t)
+	w.seed(1)
+	_, err := w.pool.Exec(context.Background(), `INSERT INTO centry.project_deletions (project_id) VALUES (8)`)
+	require.NoError(t, err)
+
+	require.Error(t, w.job.Pass(context.Background()))
+
+	for _, p := range w.store.points {
+		if p.project == 8 {
+			require.Empty(t, p.projectGUID, "points of a number whose deletion is owed are not stamped")
+		} else {
+			require.Equal(t, w.guid[7], p.projectGUID)
+		}
+	}
+	require.False(t, w.status(t).Equal)
+	// Once the deletion is done, the project is compared.
+	_, err = w.pool.Exec(context.Background(), `UPDATE centry.project_deletions SET completed_at = now()`)
+	require.NoError(t, err)
+	require.NoError(t, w.job.Pass(context.Background()))
+	require.True(t, w.status(t).Equal)
+}
+
+func TestAListThatWasCutIsNeverTakenForClean(t *testing.T) {
+	w := newWorld(t)
+	w.seed(1)
+	w.store.truncList = true
+	require.Error(t, w.job.Pass(context.Background()))
+	status := w.status(t)
+	require.False(t, status.Equal)
+	require.Contains(t, status.Errors[0].Error, "more groups")
+	w.store.truncList = false
+	require.NoError(t, w.job.Pass(context.Background()))
+	require.True(t, w.status(t).Equal)
+}
+
+func TestAToolkitCreatedDuringThePassIsNotCountedAsGone(t *testing.T) {
+	w := newWorld(t)
+	// Toolkit 13 does not exist when the pass starts; it is created while the
+	// pass works on its points.
+	w.store.add(point{project: 7, source: sourceInventory, namespace: vectorclient.InventoryGraphNamespace(7, 13)})
+	toolkit := uuid.NewString()
+	var once sync.Once
+	w.store.before = func(int) {
+		once.Do(func() {
+			_, err := w.pool.Exec(context.Background(), `INSERT INTO p_7.elitea_tools (id, uuid) VALUES (13, $1)`, toolkit)
+			require.NoError(t, err)
+		})
+	}
+	require.NoError(t, w.job.Pass(context.Background()))
+	require.Equal(t, toolkit, w.store.points[0].ownerGUID)
+	status := w.status(t)
+	require.True(t, status.Equal)
+	require.Zero(t, status.UnresolvedPoints)
+}
+
+func TestAnOwnerThatAppearsAfterTheLastComparisonIsFoundByTheNextOne(t *testing.T) {
+	w := newWorld(t)
+	gone := w.store.add(point{project: 7, source: sourceInventory, namespace: vectorclient.InventoryGraphNamespace(7, 13)})
+	require.NoError(t, w.job.Pass(context.Background()))
+	require.Empty(t, gone.ownerGUID)
+	require.EqualValues(t, 1, w.status(t).UnresolvedPoints)
+
+	toolkit := uuid.NewString()
+	_, err := w.pool.Exec(context.Background(), `INSERT INTO p_7.elitea_tools (id, uuid) VALUES (13, $1)`, toolkit)
+	require.NoError(t, err)
+	// The idle pass does not look: a comparison is asked for.
+	require.NoError(t, w.job.PassWith(context.Background(), Options{Since: time.Now()}))
+	require.Equal(t, toolkit, gone.ownerGUID)
+	require.Zero(t, w.status(t).UnresolvedPoints)
+}
+
+func TestAnIdlePassMakesOneCheapCallAndComparesNothing(t *testing.T) {
+	w := newWorld(t)
+	w.seed(3)
+	require.NoError(t, w.job.Pass(context.Background()))
+	listsBefore, callsBefore, cheapBefore := total(w.store.lists), w.store.calls, w.store.cheap
+	require.Positive(t, listsBefore)
+
+	// Nothing changed: no listing, no comparison, one cheap call.
+	require.NoError(t, w.job.Pass(context.Background()))
+	require.Equal(t, listsBefore, total(w.store.lists))
+	require.Equal(t, callsBefore, w.store.calls)
+	require.Equal(t, cheapBefore+1, w.store.cheap)
+
+	// A point of an older server has no project key: the cheap call finds it,
+	// and only its project is compared.
+	w.store.add(point{project: 8, source: sourceAgent, namespace: vectorclient.AgentMemoryNamespace(8, 21)})
+	require.NoError(t, w.job.Pass(context.Background()))
+	require.Positive(t, w.store.lists[8])
+	require.Equal(t, w.store.lists[8], total(w.store.lists)-w.store.lists[7], "project 7 was not compared again")
+
+	// A comparison a day old is made again, and so is one the caller asks for.
+	_, err := w.pool.Exec(context.Background(), `UPDATE elitea_runtime.vector_guid_projects SET verified_started_at = now() - interval '3 days' WHERE project_id = 7`)
+	require.NoError(t, err)
+	seven := w.store.lists[7]
+	require.NoError(t, w.job.Pass(context.Background()))
+	require.Greater(t, w.store.lists[7], seven)
+	seven = w.store.lists[7]
+	require.NoError(t, w.job.PassWith(context.Background(), Options{Since: time.Now()}))
+	require.Greater(t, w.store.lists[7], seven)
+
+	// A cut answer of the cheap call means every project is compared.
+	w.store.truncCheap = true
+	seven = w.store.lists[7]
+	require.NoError(t, w.job.Pass(context.Background()))
+	require.Greater(t, w.store.lists[7], seven)
+}
+
+func total(m map[int64]int) int {
+	n := 0
+	for _, v := range m {
+		n += v
+	}
+	return n
 }
 
 func TestAPointOfADeletedToolkitHoldsTheProjectGUIDAndIsCounted(t *testing.T) {

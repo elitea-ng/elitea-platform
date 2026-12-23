@@ -3136,7 +3136,7 @@ func (x *DeleteMemoryToolkitResponse) GetCollections() uint32 {
 }
 
 // GuidKeyGroup is the points of one project, source and namespace (or, for
-// memory, one memory toolkit) that lack a GUID key.
+// memory, one memory toolkit).
 type GuidKeyGroup struct {
 	state  protoimpl.MessageState `protogen:"open.v1"`
 	Source Source                 `protobuf:"varint,1,opt,name=source,proto3,enum=elitea.vector.v1.Source" json:"source,omitempty"`
@@ -3144,8 +3144,7 @@ type GuidKeyGroup struct {
 	NamespaceId string `protobuf:"bytes,2,opt,name=namespace_id,json=namespaceId,proto3" json:"namespace_id,omitempty"`
 	// toolkit_id is the memory toolkit's number, set for memory only.
 	ToolkitId int64 `protobuf:"varint,3,opt,name=toolkit_id,json=toolkitId,proto3" json:"toolkit_id,omitempty"`
-	// points counts the points of the group that lack a key or hold another
-	// project's GUID.
+	// points counts all points of the group.
 	Points        uint64 `protobuf:"varint,4,opt,name=points,proto3" json:"points,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -3263,8 +3262,12 @@ func (x *ListGuidKeyWorkRequest) GetProjectGuid() string {
 }
 
 type ListGuidKeyWorkResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Groups        []*GuidKeyGroup        `protobuf:"bytes,1,rep,name=groups,proto3" json:"groups,omitempty"`
+	state  protoimpl.MessageState `protogen:"open.v1"`
+	Groups []*GuidKeyGroup        `protobuf:"bytes,1,rep,name=groups,proto3" json:"groups,omitempty"`
+	// truncated is true when the service stopped listing at its bound (10,000
+	// groups per collection and source). The list is then not the whole project:
+	// a caller must not treat it as complete.
+	Truncated     bool `protobuf:"varint,2,opt,name=truncated,proto3" json:"truncated,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -3306,6 +3309,13 @@ func (x *ListGuidKeyWorkResponse) GetGroups() []*GuidKeyGroup {
 	return nil
 }
 
+func (x *ListGuidKeyWorkResponse) GetTruncated() bool {
+	if x != nil {
+		return x.Truncated
+	}
+	return false
+}
+
 type StampGuidKeysRequest struct {
 	state       protoimpl.MessageState `protogen:"open.v1"`
 	ProjectId   int64                  `protobuf:"varint,1,opt,name=project_id,json=projectId,proto3" json:"project_id,omitempty"`
@@ -3318,7 +3328,10 @@ type StampGuidKeysRequest struct {
 	OwnerGuid string `protobuf:"bytes,4,opt,name=owner_guid,json=ownerGuid,proto3" json:"owner_guid,omitempty"`
 	// limit bounds the points one call changes; 0 means the service's default.
 	// The service lowers a larger value to its own bound.
-	Limit         uint32 `protobuf:"varint,5,opt,name=limit,proto3" json:"limit,omitempty"`
+	Limit uint32 `protobuf:"varint,5,opt,name=limit,proto3" json:"limit,omitempty"`
+	// check_only counts and writes nothing: the response holds only remaining and
+	// conflicts, so a caller can compare a group without changing it.
+	CheckOnly     bool `protobuf:"varint,6,opt,name=check_only,json=checkOnly,proto3" json:"check_only,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -3388,13 +3401,24 @@ func (x *StampGuidKeysRequest) GetLimit() uint32 {
 	return 0
 }
 
+func (x *StampGuidKeysRequest) GetCheckOnly() bool {
+	if x != nil {
+		return x.CheckOnly
+	}
+	return false
+}
+
 type StampGuidKeysResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// stamped is the number of points the call selected and wrote.
 	Stamped uint64 `protobuf:"varint,1,opt,name=stamped,proto3" json:"stamped,omitempty"`
-	// remaining is the number of points of the group that still lack a key or
-	// hold another value, after the call.
-	Remaining     uint64 `protobuf:"varint,2,opt,name=remaining,proto3" json:"remaining,omitempty"`
+	// remaining is the number of points of the group that the call may write
+	// and that still lack a key or hold another owner GUID, after the call.
+	Remaining uint64 `protobuf:"varint,2,opt,name=remaining,proto3" json:"remaining,omitempty"`
+	// conflicts is the number of points of the group that hold a project_guid
+	// other than the one sent. They are never overwritten: a number that was
+	// used by another project leaves such points, and they need a person.
+	Conflicts     uint64 `protobuf:"varint,3,opt,name=conflicts,proto3" json:"conflicts,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -3439,6 +3463,13 @@ func (x *StampGuidKeysResponse) GetStamped() uint64 {
 func (x *StampGuidKeysResponse) GetRemaining() uint64 {
 	if x != nil {
 		return x.Remaining
+	}
+	return 0
+}
+
+func (x *StampGuidKeysResponse) GetConflicts() uint64 {
+	if x != nil {
+		return x.Conflicts
 	}
 	return 0
 }
@@ -3532,8 +3563,11 @@ func (x *UnstampedProject) GetPoints() uint64 {
 }
 
 type ListUnstampedProjectsResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Projects      []*UnstampedProject    `protobuf:"bytes,1,rep,name=projects,proto3" json:"projects,omitempty"`
+	state    protoimpl.MessageState `protogen:"open.v1"`
+	Projects []*UnstampedProject    `protobuf:"bytes,1,rep,name=projects,proto3" json:"projects,omitempty"`
+	// truncated is true when the list stopped at the service's bound: a caller
+	// must then compare every project.
+	Truncated     bool `protobuf:"varint,2,opt,name=truncated,proto3" json:"truncated,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -3573,6 +3607,13 @@ func (x *ListUnstampedProjectsResponse) GetProjects() []*UnstampedProject {
 		return x.Projects
 	}
 	return nil
+}
+
+func (x *ListUnstampedProjectsResponse) GetTruncated() bool {
+	if x != nil {
+		return x.Truncated
+	}
+	return false
 }
 
 var File_elitea_vector_v1_vector_proto protoreflect.FileDescriptor
@@ -3811,9 +3852,10 @@ const file_elitea_vector_v1_vector_proto_rawDesc = "" +
 	"\x16ListGuidKeyWorkRequest\x12\x1d\n" +
 	"\n" +
 	"project_id\x18\x01 \x01(\x03R\tprojectId\x12!\n" +
-	"\fproject_guid\x18\x02 \x01(\tR\vprojectGuid\"Q\n" +
+	"\fproject_guid\x18\x02 \x01(\tR\vprojectGuid\"o\n" +
 	"\x17ListGuidKeyWorkResponse\x126\n" +
-	"\x06groups\x18\x01 \x03(\v2\x1e.elitea.vector.v1.GuidKeyGroupR\x06groups\"\xc3\x01\n" +
+	"\x06groups\x18\x01 \x03(\v2\x1e.elitea.vector.v1.GuidKeyGroupR\x06groups\x12\x1c\n" +
+	"\ttruncated\x18\x02 \x01(\bR\ttruncated\"\xe2\x01\n" +
 	"\x14StampGuidKeysRequest\x12\x1d\n" +
 	"\n" +
 	"project_id\x18\x01 \x01(\x03R\tprojectId\x12!\n" +
@@ -3821,17 +3863,21 @@ const file_elitea_vector_v1_vector_proto_rawDesc = "" +
 	"\x05group\x18\x03 \x01(\v2\x1e.elitea.vector.v1.GuidKeyGroupR\x05group\x12\x1d\n" +
 	"\n" +
 	"owner_guid\x18\x04 \x01(\tR\townerGuid\x12\x14\n" +
-	"\x05limit\x18\x05 \x01(\rR\x05limit\"O\n" +
+	"\x05limit\x18\x05 \x01(\rR\x05limit\x12\x1d\n" +
+	"\n" +
+	"check_only\x18\x06 \x01(\bR\tcheckOnly\"m\n" +
 	"\x15StampGuidKeysResponse\x12\x18\n" +
 	"\astamped\x18\x01 \x01(\x04R\astamped\x12\x1c\n" +
-	"\tremaining\x18\x02 \x01(\x04R\tremaining\"\x1e\n" +
+	"\tremaining\x18\x02 \x01(\x04R\tremaining\x12\x1c\n" +
+	"\tconflicts\x18\x03 \x01(\x04R\tconflicts\"\x1e\n" +
 	"\x1cListUnstampedProjectsRequest\"I\n" +
 	"\x10UnstampedProject\x12\x1d\n" +
 	"\n" +
 	"project_id\x18\x01 \x01(\x03R\tprojectId\x12\x16\n" +
-	"\x06points\x18\x02 \x01(\x04R\x06points\"_\n" +
+	"\x06points\x18\x02 \x01(\x04R\x06points\"}\n" +
 	"\x1dListUnstampedProjectsResponse\x12>\n" +
-	"\bprojects\x18\x01 \x03(\v2\".elitea.vector.v1.UnstampedProjectR\bprojects*\x91\x01\n" +
+	"\bprojects\x18\x01 \x03(\v2\".elitea.vector.v1.UnstampedProjectR\bprojects\x12\x1c\n" +
+	"\ttruncated\x18\x02 \x01(\bR\ttruncated*\x91\x01\n" +
 	"\x06Source\x12\x16\n" +
 	"\x12SOURCE_UNSPECIFIED\x10\x00\x12\x18\n" +
 	"\x14SOURCE_TOOLKIT_INDEX\x10\x01\x12\x13\n" +

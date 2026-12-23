@@ -37,6 +37,37 @@ type Status struct {
 	OrphanPoints   int64 `json:"orphan_points"`
 	// Errors holds the last error of up to 20 projects.
 	Errors []ProjectError `json:"errors"`
+	// Proves says in words what Equal rests on and what it does not cover.
+	Proves string `json:"proves"`
+	// Since and EqualSinceAsked are set when the caller asked about a moment:
+	// every project compared completely, with a comparison that started after
+	// Since.
+	Since           *time.Time `json:"since,omitempty"`
+	EqualSinceAsked *bool      `json:"equal_since,omitempty"`
+}
+
+// Words for Proves.
+const (
+	provesNothing = "not complete: at least one project has no clean comparison yet, or the last pass did not end. Read errors and equal_projects."
+	provesEqual   = "every project was compared completely, the oldest comparison starting at verified_since. Points that a server of the previous release wrote after that time are not covered. Ask with --since <time the last such server stopped> before the switch."
+	provesSince   = "every project was compared completely in a comparison that started after since, so no server that stopped before then can have written a point that is missing its keys."
+	provesTooOld  = "not complete for since: at least one project was last compared before it. Run --run --since with the same time."
+)
+
+// Ask records that the caller needs a comparison after t, and says whether it
+// has one.
+func (s *Status) Ask(t time.Time) bool {
+	ok := s.EqualSince(t)
+	s.Since, s.EqualSinceAsked = &t, &ok
+	switch {
+	case ok:
+		s.Proves = provesSince
+	case s.Equal:
+		s.Proves = provesTooOld
+	default:
+		s.Proves = provesNothing
+	}
+	return ok
 }
 
 // EqualSince reports that every project was compared and found complete after t.
@@ -72,6 +103,10 @@ SELECT pass.started_at, pass.finished_at, COALESCE(pass.stamped, 0), COALESCE(pa
 		return status, fmt.Errorf("vector guids: read the status: %w", err)
 	}
 	status.Equal = status.PassFinishedAt != nil && status.EqualProjects == status.Projects
+	status.Proves = provesNothing
+	if status.Equal {
+		status.Proves = provesEqual
+	}
 	rows, err := pool.Query(ctx, `
 SELECT project_id, last_error FROM elitea_runtime.vector_guid_projects
  WHERE last_error <> '' AND EXISTS (SELECT 1 FROM centry.project WHERE id = project_id)

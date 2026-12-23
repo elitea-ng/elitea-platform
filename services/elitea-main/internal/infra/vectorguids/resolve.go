@@ -76,7 +76,8 @@ type Resolver struct {
 func NewResolver(pool *pgxpool.Pool) *Resolver { return &Resolver{pool: pool} }
 
 // Project is what one project's namespaces are resolved against. It reads each
-// table at most once. It is not safe for concurrent use.
+// table once and remembers it until Refresh: a toolkit or agent created later
+// is not seen before then. It is not safe for concurrent use.
 type Project struct {
 	r        *Resolver
 	ID       int64
@@ -104,6 +105,12 @@ func (r *Resolver) Project(ctx context.Context, projectID int64) (p *Project, ok
 		return nil, false, fmt.Errorf("vector guids: read the project %d: %w", projectID, err)
 	}
 	return &Project{r: r, ID: projectID, GUID: guid.String()}, true, nil
+}
+
+// Refresh forgets what was read, so the next question reads the database again.
+func (p *Project) Refresh() {
+	p.toolkits, p.agents = nil, nil
+	p.inventory, p.agentMem, p.registry = nil, nil, nil
 }
 
 // Resolve answers the GUIDs for the points of one namespace (or, for memory,
@@ -149,7 +156,11 @@ SELECT toolkit_id FROM elitea_runtime.index_registry WHERE project_id = $1 AND i
 			} else if err != nil {
 				return "", fmt.Errorf("vector guids: read the index %s: %w", namespaceID, err)
 			}
-			p.registry[namespaceID] = toolkitID
+			if toolkitID > 0 {
+				// Only a found index is remembered: one that is registered
+				// a moment later is found by the next question.
+				p.registry[namespaceID] = toolkitID
+			}
 		}
 		if toolkitID <= 0 {
 			return "", nil

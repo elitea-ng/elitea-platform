@@ -25,10 +25,17 @@ const (
 	pause = 100 * time.Millisecond
 	// callTimeout bounds one call.
 	callTimeout = 2 * time.Minute
-	// rounds is how often a project's groups are listed and written again
+	// rounds is how often a project's groups are compared and written again
 	// before it is reported as not done: a point written by a server of the
-	// previous release while the pass runs is found by the next listing.
+	// previous release while the pass runs is found by the next round.
 	rounds = 3
+	// fullEvery is how often a project is compared in full, with nothing known
+	// to be missing: every group, with the owner read again from the database.
+	// Between two comparisons a project is looked at only when the cheap check
+	// finds a point without a project key. A project's comparison is moved by
+	// up to two hours, from its number, so a store that was filled at once is
+	// not compared at once every day.
+	fullEvery = 24 * time.Hour
 	// lockKey is the advisory lock that keeps two passes apart, whoever starts
 	// them (the routine, `--run`).
 	lockKey = 0x4a47554944 // "JGUID"
@@ -54,6 +61,8 @@ type Job struct {
 	// batch and wait are the bounds on the load; the tests lower them.
 	batch uint32
 	wait  time.Duration
+	// full is how often a project is compared in full.
+	full time.Duration
 }
 
 // New builds the job. It writes nothing until Pass runs.
@@ -61,7 +70,7 @@ func New(pool *pgxpool.Pool, vectors Vectors, logger *slog.Logger) *Job {
 	if logger == nil {
 		logger = slog.Default()
 	}
-	return &Job{pool: pool, vectors: vectors, resolver: NewResolver(pool), logger: logger, batch: stampBatch, wait: pause}
+	return &Job{pool: pool, vectors: vectors, resolver: NewResolver(pool), logger: logger, batch: stampBatch, wait: pause, full: fullEvery}
 }
 
 type live struct {
@@ -69,15 +78,32 @@ type live struct {
 	guid string
 }
 
-// Pass brings every point of every project to hold the GUID keys, and ends
-// with a comparison: for each project it lists what still lacks a key, and that
-// list is empty, or holds only points whose owner no longer exists.
+// Options change one pass.
+type Options struct {
+	// Since asks for a comparison that started at Since or later of every
+	// project: a project whose last comparison is older is compared again,
+	// whatever else is known. The switch passes the moment the last server of
+	// the previous release stopped.
+	Since time.Time
+}
+
+// Pass is PassWith with no options: what the routine runs.
+func (j *Job) Pass(ctx context.Context) error { return j.PassWith(ctx, Options{}) }
+
+// PassWith brings every point of every project to hold the right GUID keys,
+// and ends with a comparison: for each project it compares every group of
+// points with the GUIDs of the database, and finds nothing to write, or only
+// points whose toolkit or agent no longer exists.
+//
+// Cost when nothing changed: one cheap check per collection (the projects that
+// hold a point without a project key), and a full comparison of a project once
+// in a day. A point written by a server of the previous release has no project
+// key, so the cheap check finds it.
 //
 // It can be stopped at any point and run again, also on another replica: the
-// vector store shows what is left. A pass that was stopped is continued, and
-// skips the projects it had already checked. A failure of one project does not
-// stop the others.
-func (j *Job) Pass(ctx context.Context) error {
+// vector store shows what is left, and the state tables the projects that are
+// done. A failure of one project does not stop the others.
+func (j *Job) PassWith(ctx context.Context, options Options) error {
 	conn, err := j.pool.Acquire(ctx)
 	if err != nil {
 		return fmt.Errorf("vector guids: %w", err)
@@ -98,15 +124,11 @@ func (j *Job) Pass(ctx context.Context) error {
 		_, _ = conn.Exec(unlock, `SELECT pg_advisory_unlock($1)`, int64(lockKey))
 	}()
 
-	// A pass that did not end is continued: its start stays, and the projects
-	// it had checked since then are skipped.
-	var since time.Time
-	if err := j.pool.QueryRow(ctx, `
+	if _, err := j.pool.Exec(ctx, `
 INSERT INTO elitea_runtime.vector_guid_pass AS p (singleton, started_at) VALUES (true, clock_timestamp())
 ON CONFLICT (singleton) DO UPDATE
    SET started_at = CASE WHEN p.finished_at IS NULL OR p.finished_at < p.started_at THEN p.started_at ELSE clock_timestamp() END,
-       updated_at = clock_timestamp()
-RETURNING started_at`).Scan(&since); err != nil {
+       updated_at = clock_timestamp()`); err != nil {
 		return fmt.Errorf("vector guids: start the pass: %w", err)
 	}
 	// The state of a project that is gone means nothing now.
@@ -116,11 +138,33 @@ DELETE FROM elitea_runtime.vector_guid_projects AS s
 		return fmt.Errorf("vector guids: %w", err)
 	}
 
+	var failures []error
+	// The cheap check: which projects hold a point without a project key. If it
+	// cannot be answered whole, every project is compared.
+	unstamped, all, err := j.unstamped(ctx)
+	if err != nil {
+		if ctx.Err() != nil {
+			return context.Cause(ctx)
+		}
+		failures = append(failures, err)
+		all = true
+	}
+	var wanted []int64
+	for id := range unstamped {
+		wanted = append(wanted, id)
+	}
+	var since *time.Time
+	if !options.Since.IsZero() {
+		since = &options.Since
+	}
 	rows, err := j.pool.Query(ctx, `
 SELECT p.id::bigint, p.uuid::text FROM centry.project AS p
   LEFT JOIN elitea_runtime.vector_guid_projects AS s ON s.project_id = p.id
- WHERE s.project_id IS NULL OR s.guid <> p.uuid OR s.last_error <> '' OR s.verified_started_at IS NULL OR s.verified_started_at < $1
- ORDER BY p.id`, since)
+ WHERE $1::boolean OR p.id = ANY($2::bigint[])
+    OR s.project_id IS NULL OR s.guid <> p.uuid OR s.last_error <> '' OR s.verified_started_at IS NULL
+    OR s.verified_started_at < clock_timestamp() - $3::interval - (p.id % 120) * interval '1 minute'
+    OR ($4::timestamptz IS NOT NULL AND s.verified_started_at < $4::timestamptz)
+ ORDER BY p.id`, all, wanted, j.full, since)
 	if err != nil {
 		return fmt.Errorf("vector guids: list the projects: %w", err)
 	}
@@ -131,7 +175,6 @@ SELECT p.id::bigint, p.uuid::text FROM centry.project AS p
 	if err != nil {
 		return fmt.Errorf("vector guids: list the projects: %w", err)
 	}
-	var failures []error
 	for _, project := range projects {
 		if err := ctx.Err(); err != nil {
 			return context.Cause(ctx)
@@ -143,7 +186,7 @@ SELECT p.id::bigint, p.uuid::text FROM centry.project AS p
 			failures = append(failures, fmt.Errorf("project %d: %w", project.id, err))
 		}
 	}
-	if err := j.orphans(ctx); err != nil {
+	if err := j.orphans(ctx, unstamped); err != nil {
 		if ctx.Err() != nil {
 			return context.Cause(ctx)
 		}
@@ -195,48 +238,56 @@ ON CONFLICT (project_id) DO UPDATE
 	}
 	// The GUID this pass writes is the one the database holds now.
 	p.guid = project.GUID
+	// A number whose deletion is still owed may hold the points of the project
+	// that was deleted: they are not this project's, and must not get its GUID.
+	if owed, err := j.deletionOwed(ctx, p.id); err != nil {
+		return err
+	} else if owed {
+		return fmt.Errorf("the project number %d belongs to a deletion that has not finished: its points are not given this project's GUID", p.id)
+	}
 
-	var pending int
 	for round := 1; round <= rounds; round++ {
-		groups, err := j.list(ctx, p)
+		// Each round reads the owners again: a toolkit or agent created while
+		// the pass ran is one now.
+		project.Refresh()
+		groups, truncated, err := j.list(ctx, p)
 		if err != nil {
 			return err
 		}
-		pending, unresolved = 0, 0
+		if truncated {
+			return errors.New("the project has more groups of points than elitea-vector lists; it cannot be compared whole")
+		}
+		var pending, conflicts int
+		unresolved = 0
 		for _, group := range groups {
-			owner, err := project.Owner(ctx, group.GetSource(), group.GetNamespaceId(), group.GetToolkitId())
+			owner, err := j.owner(ctx, project, group)
 			if err != nil {
 				return err
 			}
-			// An owner that is gone gets no GUID: the points get the
-			// project's key and no other.
-			n, remaining, err := j.stamp(ctx, p, group, owner)
+			check, err := j.check(ctx, p, group, owner)
 			if err != nil {
 				return err
 			}
-			stamped += n
+			remaining, groupConflicts := check.GetRemaining(), check.GetConflicts()
 			if remaining > 0 {
+				// A group that needed a write is compared again next round.
 				pending++
+				n, left, again, err := j.stamp(ctx, p, group, owner)
+				if err != nil {
+					return err
+				}
+				stamped += n
+				remaining, groupConflicts = left, again
 			}
-		}
-		// The comparison: what is listed now holds only points that cannot be
-		// filled, because their toolkit or agent is gone.
-		rest, err := j.list(ctx, p)
-		if err != nil {
-			return err
-		}
-		for _, group := range rest {
-			owner, err := project.Owner(ctx, group.GetSource(), group.GetNamespaceId(), group.GetToolkitId())
-			if err != nil {
-				return err
+			conflicts += int(groupConflicts)
+			if owner == "" && OwnerOf(group.GetSource()) != NoOwner {
+				unresolved += int64(group.GetPoints())
 			}
-			if owner != "" || OwnerOf(group.GetSource()) == NoOwner {
-				pending++
-				continue
-			}
-			unresolved += int64(group.GetPoints())
 		}
 		if pending == 0 {
+			if conflicts > 0 {
+				return fmt.Errorf("%d points hold the GUID of another project; they are not overwritten", conflicts)
+			}
 			return nil
 		}
 		if round < rounds {
@@ -244,22 +295,62 @@ ON CONFLICT (project_id) DO UPDATE
 				"project_id", p.id, "groups", pending, "round", round)
 		}
 	}
-	return fmt.Errorf("%d groups of points still lack their GUID keys after %d rounds", pending, rounds)
+	return fmt.Errorf("points of the project still lack their GUID keys after %d rounds", rounds)
 }
 
-func (j *Job) list(ctx context.Context, p live) ([]*vectorv1.GuidKeyGroup, error) {
+// owner is the GUID of the owner of a group, read from the database. A group
+// whose owner is not found is looked up once more with nothing remembered
+// before it counts as one whose owner is gone.
+func (j *Job) owner(ctx context.Context, project *Project, group *vectorv1.GuidKeyGroup) (string, error) {
+	owner, err := project.Owner(ctx, group.GetSource(), group.GetNamespaceId(), group.GetToolkitId())
+	if err != nil || owner != "" || OwnerOf(group.GetSource()) == NoOwner {
+		return owner, err
+	}
+	project.Refresh()
+	return project.Owner(ctx, group.GetSource(), group.GetNamespaceId(), group.GetToolkitId())
+}
+
+// deletionOwed reports that the journal of project deletions holds an
+// unfinished deletion of this number.
+func (j *Job) deletionOwed(ctx context.Context, projectID int64) (bool, error) {
+	var owed bool
+	err := j.pool.QueryRow(ctx, `
+SELECT EXISTS (SELECT 1 FROM centry.project_deletions WHERE project_id = $1 AND completed_at IS NULL)`, projectID).Scan(&owed)
+	if err != nil {
+		if isMissing(err) {
+			return false, nil
+		}
+		return false, fmt.Errorf("vector guids: read the deletion journal: %w", err)
+	}
+	return owed, nil
+}
+
+func (j *Job) list(ctx context.Context, p live) (groups []*vectorv1.GuidKeyGroup, truncated bool, err error) {
 	callCtx, cancel := context.WithTimeout(ctx, callTimeout)
 	defer cancel()
 	response, err := j.vectors.ListGuidKeyWork(callCtx, &vectorv1.ListGuidKeyWorkRequest{ProjectId: p.id, ProjectGuid: p.guid})
 	if err != nil {
-		return nil, fmt.Errorf("list the points without GUID keys: %w", err)
+		return nil, false, fmt.Errorf("list the groups of points: %w", err)
 	}
-	return response.GetGroups(), nil
+	return response.GetGroups(), response.GetTruncated(), nil
+}
+
+// check compares one group with the GUIDs and writes nothing.
+func (j *Job) check(ctx context.Context, p live, group *vectorv1.GuidKeyGroup, owner string) (*vectorv1.StampGuidKeysResponse, error) {
+	callCtx, cancel := context.WithTimeout(ctx, callTimeout)
+	defer cancel()
+	response, err := j.vectors.StampGuidKeys(callCtx, &vectorv1.StampGuidKeysRequest{
+		ProjectId: p.id, ProjectGuid: p.guid, Group: group, OwnerGuid: owner, CheckOnly: true,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("compare the GUID keys: %w", err)
+	}
+	return response, nil
 }
 
 // stamp writes one group until the service says nothing is left, in batches
 // with a pause between them.
-func (j *Job) stamp(ctx context.Context, p live, group *vectorv1.GuidKeyGroup, owner string) (written int64, remaining uint64, err error) {
+func (j *Job) stamp(ctx context.Context, p live, group *vectorv1.GuidKeyGroup, owner string) (written int64, remaining, conflicts uint64, err error) {
 	for {
 		callCtx, cancel := context.WithTimeout(ctx, callTimeout)
 		response, err := j.vectors.StampGuidKeys(callCtx, &vectorv1.StampGuidKeysRequest{
@@ -267,35 +358,46 @@ func (j *Job) stamp(ctx context.Context, p live, group *vectorv1.GuidKeyGroup, o
 		})
 		cancel()
 		if err != nil {
-			return written, 0, fmt.Errorf("write the GUID keys: %w", err)
+			return written, 0, 0, fmt.Errorf("write the GUID keys: %w", err)
 		}
 		written += int64(response.GetStamped())
 		// Stopped when the group needs nothing more, or when a call wrote
 		// nothing (a point that keeps coming back would loop for ever).
 		if response.GetRemaining() == 0 || response.GetStamped() == 0 {
-			return written, response.GetRemaining(), nil
+			return written, response.GetRemaining(), response.GetConflicts(), nil
 		}
 		select {
 		case <-ctx.Done():
-			return written, response.GetRemaining(), context.Cause(ctx)
+			return written, response.GetRemaining(), response.GetConflicts(), context.Cause(ctx)
 		case <-time.After(j.wait):
 		}
 	}
 }
 
-// orphans counts the points of projects that do not exist. They get no GUID.
-func (j *Job) orphans(ctx context.Context) error {
+// unstamped is the cheap check: the projects that hold points without a
+// project key, with the number of points. all is true when the answer is cut
+// and every project has to be compared.
+func (j *Job) unstamped(ctx context.Context) (points map[int64]int64, all bool, err error) {
 	callCtx, cancel := context.WithTimeout(ctx, callTimeout)
 	defer cancel()
 	response, err := j.vectors.ListUnstampedProjects(callCtx, &vectorv1.ListUnstampedProjectsRequest{})
 	if err != nil {
-		return fmt.Errorf("list the projects with unstamped points: %w", err)
+		return nil, true, fmt.Errorf("list the projects with unstamped points: %w", err)
 	}
-	numbers := make([]int64, 0, len(response.GetProjects()))
-	points := map[int64]int64{}
+	points = map[int64]int64{}
 	for _, one := range response.GetProjects() {
-		numbers = append(numbers, one.GetProjectId())
 		points[one.GetProjectId()] = int64(one.GetPoints())
+	}
+	return points, response.GetTruncated(), nil
+}
+
+// orphans counts the points of projects that do not exist. They get no GUID.
+func (j *Job) orphans(ctx context.Context, unstamped map[int64]int64) error {
+	numbers := make([]int64, 0, len(unstamped))
+	points := map[int64]int64{}
+	for id, n := range unstamped {
+		numbers = append(numbers, id)
+		points[id] = n
 	}
 	rows, err := j.pool.Query(ctx, `SELECT id::bigint FROM centry.project WHERE id = ANY($1::bigint[])`, numbers)
 	if err != nil {

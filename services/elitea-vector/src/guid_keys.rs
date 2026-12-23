@@ -38,45 +38,22 @@ pub fn sources_of(family: layout::Family) -> &'static [pb::Source] {
     }
 }
 
-/// The points of `source` in `project_id` that lack a key or hold another
-/// GUID: no `project_guid`, or another one; and, for a source with an owner,
-/// no owner GUID.
-///
-/// A point whose owner no longer exists never gets an owner GUID, so it stays
-/// in this set for ever. The caller counts those apart.
+/// Every point of `source` in `project_id`: what a listing of the project's
+/// groups reads. It filters on the project's NUMBER, as every read does.
 #[must_use]
-pub fn lacking(project_id: i64, project_guid: &str, source: pb::Source) -> Filter {
-    let mut complete = vec![Condition::matches(
-        key::PROJECT_GUID,
-        project_guid.to_owned(),
-    )];
-    if let Some(owner) = owner_guid_key(source) {
-        complete.push(Condition::from(Filter::must_not([Condition::is_empty(
-            owner,
-        )])));
-    }
+pub fn project_points(project_id: i64, source: pb::Source) -> Filter {
     Filter::must([
         Condition::matches(key::PROJECT_ID, project_id.to_string()),
         Condition::matches(key::SOURCE, source_name(source)),
-        Condition::from(Filter::must_not([Condition::from(Filter::must(complete))])),
     ])
 }
 
-/// The points of one group that the call would change: the group's points,
-/// except those that already hold exactly the GUIDs the call writes.
-///
-/// `owner_guid` is empty for a group whose owner is gone, and then only the
-/// project's key is checked.
-///
-/// # Errors
-/// `INVALID_ARGUMENT` for a group that does not name its points the way its
-/// source needs.
-pub fn group_needs(
+/// The conditions that choose one group: the project's number, the source and
+/// the namespace (or, for memory, the toolkit's number). Never a GUID.
+fn group_selector(
     project_id: i64,
-    project_guid: &str,
-    owner_guid: &str,
     group: &pb::GuidKeyGroup,
-) -> Result<Filter, Status> {
+) -> Result<(pb::Source, Vec<Condition>), Status> {
     let source = pb::Source::try_from(group.source)
         .ok()
         .filter(|source| *source != pb::Source::Unspecified)
@@ -107,6 +84,27 @@ pub fn group_needs(
             group.namespace_id.clone(),
         ));
     }
+    Ok((source, must))
+}
+
+/// The points of one group that the call would change: those that do not hold
+/// exactly the GUIDs the call writes, and that it may write. A point that holds
+/// another `project_guid` is not one of them (see [`group_conflicts`]).
+///
+/// `owner_guid` is empty for a group whose owner is gone, and then only the
+/// project's key is checked. A wrong owner GUID is not "present": it is
+/// replaced.
+///
+/// # Errors
+/// `INVALID_ARGUMENT` for a group that does not name its points the way its
+/// source needs.
+pub fn group_needs(
+    project_id: i64,
+    project_guid: &str,
+    owner_guid: &str,
+    group: &pb::GuidKeyGroup,
+) -> Result<Filter, Status> {
+    let (source, mut must) = group_selector(project_id, group)?;
     let mut complete = vec![Condition::matches(
         key::PROJECT_GUID,
         project_guid.to_owned(),
@@ -120,6 +118,30 @@ pub fn group_needs(
     must.push(Condition::from(Filter::must_not([Condition::from(
         Filter::must(complete),
     )])));
+    // Only a point without a project GUID, or with this one, is written.
+    must.push(Condition::from(Filter::should([
+        Condition::is_empty(key::PROJECT_GUID),
+        Condition::matches(key::PROJECT_GUID, project_guid.to_owned()),
+    ])));
+    Ok(Filter::must(must))
+}
+
+/// The points of one group that hold a `project_guid` other than
+/// `project_guid`. A project number that was used by another project leaves
+/// such points; they are never overwritten, only counted.
+///
+/// # Errors
+/// As [`group_needs`].
+pub fn group_conflicts(
+    project_id: i64,
+    project_guid: &str,
+    group: &pb::GuidKeyGroup,
+) -> Result<Filter, Status> {
+    let (_, mut must) = group_selector(project_id, group)?;
+    must.push(Condition::from(Filter::must_not([
+        Condition::is_empty(key::PROJECT_GUID),
+        Condition::matches(key::PROJECT_GUID, project_guid.to_owned()),
+    ])));
     Ok(Filter::must(must))
 }
 
@@ -193,6 +215,45 @@ impl GuidResolver for crate::auth::GrpcIntrospector {
             project_guid: answer.project_guid,
             owner_guid: answer.owner_guid,
         })
+    }
+}
+
+/// How long a write waits before asking for its GUIDs again.
+pub const RESOLVE_RETRY_DELAYS: [Duration; 2] =
+    [Duration::from_millis(100), Duration::from_millis(400)];
+
+/// The GUIDs of a new point's namespace, asked up to three times.
+///
+/// `Ok(None)`: the caller's elitea-main does not know the question
+/// (`UNIMPLEMENTED`, an older server during a rolling upgrade). The write goes
+/// on without the keys, and the next pass adds them: the status is complete
+/// only for a comparison made after that rollout (see `--since`).
+///
+/// # Errors
+/// `UNAVAILABLE` for any other failure after the last try. The write fails and
+/// its caller retries it: a write must never replace a point that holds its
+/// keys with one that does not.
+pub async fn resolve_for_write(
+    resolver: &dyn GuidResolver,
+    question: &GuidQuestion,
+    delays: &[Duration],
+) -> Result<Option<ObjectGuids>, Status> {
+    let mut tries = 0;
+    loop {
+        match resolver.resolve(question).await {
+            Ok(guids) => return Ok(Some(guids)),
+            Err(status) if status.code() == tonic::Code::Unimplemented => return Ok(None),
+            Err(status) => {
+                let Some(delay) = delays.get(tries) else {
+                    return Err(Status::unavailable(format!(
+                        "the GUIDs of the new points could not be read from the platform: {}",
+                        status.message()
+                    )));
+                };
+                tries += 1;
+                tokio::time::sleep(*delay).await;
+            }
+        }
     }
 }
 
@@ -339,27 +400,35 @@ mod tests {
     }
 
     #[test]
-    fn the_work_filter_always_names_the_project_number_and_the_source() {
-        for source in [
-            pb::Source::ToolkitIndex,
-            pb::Source::Deepwiki,
-            pb::Source::Inventory,
-            pb::Source::Memory,
-            pb::Source::AgentMemory,
-        ] {
-            let filter = lacking(7, PROJECT, source);
-            assert_eq!(filter.must.len(), 3, "{source:?}");
-            let text = format!("{filter:?}");
-            assert!(
-                text.contains("project_id") && text.contains("source"),
-                "{text}"
-            );
-            assert_eq!(
-                text.contains("toolkit_guid") || text.contains("agent_guid"),
-                owner_guid_key(source).is_some(),
-                "{source:?}: only a source with an owner asks for an owner key"
-            );
-        }
+    fn a_wrong_guid_is_replaced_but_another_projects_guid_is_only_counted() {
+        let one = group(pb::Source::ToolkitIndex, NAMESPACE, 0);
+        let needs = format!(
+            "{:?}",
+            group_needs(7, PROJECT, TOOLKIT, &one).expect("valid")
+        );
+        // The owner must MATCH the GUID that is sent: a present but wrong key is
+        // work. The write is limited to a point with no project GUID or this one.
+        assert!(
+            needs.contains(TOOLKIT) && needs.contains(PROJECT),
+            "{needs}"
+        );
+        let conflicts = format!("{:?}", group_conflicts(7, PROJECT, &one).expect("valid"));
+        assert!(
+            conflicts.contains("project_guid") && conflicts.contains(PROJECT),
+            "{conflicts}"
+        );
+        assert!(group_conflicts(7, PROJECT, &group(pb::Source::Memory, "", 0)).is_err());
+    }
+
+    #[test]
+    fn the_listing_filter_names_the_project_number_and_the_source() {
+        let filter = project_points(7, pb::Source::Inventory);
+        assert_eq!(filter.must.len(), 2);
+        let text = format!("{filter:?}");
+        assert!(
+            text.contains("project_id") && text.contains("source"),
+            "{text}"
+        );
     }
 
     #[test]
@@ -389,6 +458,51 @@ mod tests {
             namespace_id: NAMESPACE.to_owned(),
             toolkit_id: 0,
         }
+    }
+
+    #[tokio::test]
+    async fn a_write_retries_a_short_while_then_fails_and_only_an_old_server_goes_on() {
+        let delays = [Duration::from_millis(1), Duration::from_millis(1)];
+        let down = Counting {
+            calls: AtomicUsize::new(0),
+            answer: Err(Status::unavailable("down")),
+        };
+        let error = resolve_for_write(&down, &question(), &delays)
+            .await
+            .expect_err("a failure fails the write");
+        assert_eq!(error.code(), tonic::Code::Unavailable);
+        assert_eq!(down.calls.load(Ordering::SeqCst), 3, "three tries");
+
+        let old = Counting {
+            calls: AtomicUsize::new(0),
+            answer: Err(Status::unimplemented("old main")),
+        };
+        assert_eq!(
+            resolve_for_write(&old, &question(), &delays)
+                .await
+                .expect("goes on"),
+            None
+        );
+        assert_eq!(
+            old.calls.load(Ordering::SeqCst),
+            1,
+            "no retry for an old server"
+        );
+
+        let full = ObjectGuids {
+            project_guid: PROJECT.to_owned(),
+            owner_guid: String::new(),
+        };
+        let fine = Counting {
+            calls: AtomicUsize::new(0),
+            answer: Ok(full.clone()),
+        };
+        assert_eq!(
+            resolve_for_write(&fine, &question(), &delays)
+                .await
+                .expect("ok"),
+            Some(full)
+        );
     }
 
     #[tokio::test]

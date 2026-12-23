@@ -78,6 +78,19 @@ INSERT INTO elitea_runtime.vector_guid_pass (singleton, started_at, finished_at)
 	require.Equal(t, true, status["equal"])
 	require.EqualValues(t, 1, status["equal_projects"])
 
+	// Plain 0 does not cover a server of the previous release that wrote after
+	// the comparison: --since does. A moment before the comparison is covered, a
+	// moment after it is not.
+	code, status = run("--since", time.Now().Add(-time.Hour).UTC().Format(time.RFC3339))
+	require.Equal(t, vectorGUIDKeysExitEqual, code)
+	require.Equal(t, true, status["equal_since"])
+	code, status = run("--since", time.Now().Add(time.Hour).UTC().Format(time.RFC3339))
+	require.Equal(t, vectorGUIDKeysExitNotEqual, code)
+	require.Equal(t, false, status["equal_since"])
+	require.Contains(t, status["proves"], "--run --since")
+	code, _ = run("--since", "yesterday")
+	require.Equal(t, vectorGUIDKeysExitUsage, code)
+
 	// A project with an error is not complete.
 	_, err = pool.Exec(ctx, `UPDATE elitea_runtime.vector_guid_projects SET last_error = 'the vector store is unavailable'`)
 	require.NoError(t, err)

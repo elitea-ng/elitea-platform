@@ -54,9 +54,13 @@ pub mod key {
     pub const AGENT_GUID: &str = "agent_guid";
 }
 
-/// The tenant keys: the number and the GUID of the project. Both carry the
-/// per-tenant graph, so a search by either is as fast as one by the other.
-pub const TENANT_KEYS: [&str; 2] = [key::PROJECT_ID, key::PROJECT_GUID];
+/// The tenant key: the project's number. `project_guid` is a plain keyword
+/// index for now: Qdrant's documentation does not say what two tenant indexes
+/// on one collection do to the order of storage (its source keeps a set of
+/// them for defragmentation, without saying which one wins). The switch to
+/// GUIDs (#4474) drops the number's index first and may make this one the
+/// tenant index.
+pub const TENANT_KEYS: [&str; 1] = [key::PROJECT_ID];
 
 /// The payload key of the GUID of the object that owns the points of a source,
 /// or `None` for a source whose points belong to the project alone (`DeepWiki`:
@@ -74,7 +78,8 @@ pub const fn owner_guid_key(source: pb::Source) -> Option<&'static str> {
 
 /// The keyword-indexed payload keys, the tenant keys ([`TENANT_KEYS`])
 /// excluded.
-pub const KEYWORD_INDEXES: [&str; 12] = [
+pub const KEYWORD_INDEXES: [&str; 13] = [
+    key::PROJECT_GUID,
     key::SOURCE,
     key::NAMESPACE_ID,
     key::GENERATION,

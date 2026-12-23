@@ -290,14 +290,21 @@ impl VectorService {
 
 impl VectorService {
     /// The GUID keys a new point of this stream gets, from elitea-main's
-    /// database. A failure to ask is not a failure to write: the point is
-    /// written without the keys, and the next GUID pass adds them.
+    /// database.
+    ///
+    /// An upsert replaces the whole point, so a write without the keys could
+    /// remove keys a point already holds, after the comparison that said it was
+    /// complete. A failure to ask therefore fails the write (`UNAVAILABLE`,
+    /// after a short bounded retry), the same as a token check that cannot reach
+    /// elitea-main. Only an elitea-main that does not know the question
+    /// (`UNIMPLEMENTED`, during a rolling upgrade) lets the write go on without
+    /// keys; the next pass adds them.
     async fn guid_keys_of(
         &self,
         project_id: i64,
         namespace: &pb::Namespace,
         binding: Option<&MemoryBinding>,
-    ) -> Vec<(&'static str, String)> {
+    ) -> Result<Vec<(&'static str, String)>, Status> {
         let source = pb::Source::try_from(namespace.source).unwrap_or(pb::Source::Unspecified);
         let question = GuidQuestion {
             project_id,
@@ -309,19 +316,21 @@ impl VectorService {
             },
             toolkit_id: binding.map_or(0, |binding| binding.toolkit_id),
         };
-        let ObjectGuids {
+        let Some(ObjectGuids {
             project_guid,
             owner_guid,
-        } = match self.guids.resolve(&question).await {
-            Ok(guids) => guids,
-            Err(status) => {
-                tracing::warn!(
-                    project_id,
-                    code = ?status.code(),
-                    "the GUIDs of new points could not be resolved; the GUID pass adds them"
-                );
-                return Vec::new();
-            }
+        }) = guid_keys::resolve_for_write(
+            self.guids.as_ref(),
+            &question,
+            &guid_keys::RESOLVE_RETRY_DELAYS,
+        )
+        .await?
+        else {
+            tracing::warn!(
+                project_id,
+                "elitea-main does not answer GUID questions yet; the point is written without GUID keys and the next pass adds them"
+            );
+            return Ok(Vec::new());
         };
         let mut keys = Vec::new();
         // Only a GUID of the canonical form is ever written.
@@ -334,7 +343,69 @@ impl VectorService {
         ) {
             keys.push((name, guid));
         }
-        keys
+        Ok(keys)
+    }
+
+    /// Writes `payload` onto up to `budget` points of `collection` that match
+    /// `needs`; the number written. The write re-applies `needs` to the chosen
+    /// ids, so a point deleted or rewritten with its keys in between is skipped.
+    async fn stamp_collection(
+        &self,
+        collection: &str,
+        needs: &Filter,
+        payload: &Payload,
+        budget: u64,
+    ) -> Result<u64, Status> {
+        let page = crate::metrics::qdrant(
+            "scroll",
+            self.store.client().scroll(
+                ScrollPointsBuilder::new(collection)
+                    .filter(needs.clone())
+                    .limit(u32::try_from(budget).unwrap_or(u32::MAX))
+                    .with_payload(false)
+                    .with_vectors(false),
+            ),
+        )
+        .await
+        .map_err(|error| unavailable("scroll", &error))?;
+        let ids: Vec<PointId> = page
+            .result
+            .into_iter()
+            .filter_map(|point| point.id)
+            .collect();
+        if ids.is_empty() {
+            return Ok(0);
+        }
+        let count = ids.len() as u64;
+        crate::metrics::qdrant(
+            "set_payload",
+            self.store.client().set_payload(
+                SetPayloadPointsBuilder::new(collection, payload.clone())
+                    .points_selector(Filter::must([
+                        Condition::from(needs.clone()),
+                        Condition::has_id(ids),
+                    ]))
+                    .wait(true),
+            ),
+        )
+        .await
+        .map_err(|error| unavailable("set_payload", &error))?;
+        Ok(count)
+    }
+
+    /// The exact number of points of `collection` that match `filter`.
+    async fn count_where(&self, collection: &str, filter: &Filter) -> Result<u64, Status> {
+        let counted = crate::metrics::qdrant(
+            "count",
+            self.store.client().count(
+                CountPointsBuilder::new(collection)
+                    .filter(filter.clone())
+                    .exact(true),
+            ),
+        )
+        .await
+        .map_err(|error| unavailable("count", &error))?;
+        Ok(counted.result.map_or(0, |result| result.count))
     }
 
     /// Write one batch of `points` into `collection`; the number written.
@@ -412,7 +483,7 @@ impl pb::vector_service_server::VectorService for VectorService {
         let family = Family::of_raw(namespace.source)?;
         let guids = self
             .guid_keys_of(project_id, namespace, binding.as_ref())
-            .await;
+            .await?;
         let target = UpsertTarget {
             project_id,
             guids,
@@ -1243,8 +1314,11 @@ impl pb::vector_service_server::VectorService for VectorService {
         caller.require_admin()?;
         let request = request.into_inner();
         let project_id = caller.project(request.project_id)?;
-        let project_guid = layout::guid(&request.project_guid, "project_guid")?;
+        // The listing names the project by its number; the GUID is checked so
+        // that a caller that has none is refused.
+        layout::guid(&request.project_guid, "project_guid")?;
         let mut groups: BTreeMap<(i32, String, i64), u64> = BTreeMap::new();
+        let mut truncated = false;
         for family in Family::ALL {
             let collections = self.store.ready_targets(family).await?;
             let queries: Vec<(String, pb::Source)> = collections
@@ -1256,7 +1330,6 @@ impl pb::vector_service_server::VectorService for VectorService {
                 })
                 .collect();
             let found = fan_out(queries, |(collection, source): (String, pb::Source)| {
-                let project_guid = project_guid.clone();
                 async move {
                     // Memory points are grouped by their toolkit, every other
                     // source by its namespace.
@@ -1266,13 +1339,16 @@ impl pb::vector_service_server::VectorService for VectorService {
                         key::NAMESPACE_ID
                     };
                     let facet = FacetCountsBuilder::new(&collection, by)
-                        .filter(guid_keys::lacking(project_id, &project_guid, source))
+                        .filter(guid_keys::project_points(project_id, source))
                         .limit(MAX_LISTED_NAMESPACES)
                         .exact(true);
                     let response =
                         crate::metrics::qdrant("facet", self.store.client().facet(facet))
                             .await
                             .map_err(|error| unavailable("facet", &error))?;
+                    // A full answer may be a cut one: the caller must not read
+                    // it as the whole project.
+                    let truncated = response.hits.len() as u64 >= MAX_LISTED_NAMESPACES;
                     let mut found = Vec::new();
                     for hit in response.hits {
                         let Some(qdrant_client::qdrant::facet_value::Variant::StringValue(value)) =
@@ -1292,12 +1368,15 @@ impl pb::vector_service_server::VectorService for VectorService {
                         };
                         found.push((entry, hit.count));
                     }
-                    Ok(found)
+                    Ok((found, truncated))
                 }
             })
             .await?;
-            for (entry, count) in found.into_iter().flatten() {
-                *groups.entry(entry).or_default() += count;
+            for (entries, cut) in found {
+                truncated |= cut;
+                for (entry, count) in entries {
+                    *groups.entry(entry).or_default() += count;
+                }
             }
         }
         let groups = groups
@@ -1311,7 +1390,10 @@ impl pb::vector_service_server::VectorService for VectorService {
                 },
             )
             .collect();
-        Ok(Response::new(pb::ListGuidKeyWorkResponse { groups }))
+        Ok(Response::new(pb::ListGuidKeyWorkResponse {
+            groups,
+            truncated,
+        }))
     }
 
     async fn list_unstamped_projects(
@@ -1332,6 +1414,7 @@ impl pb::vector_service_server::VectorService for VectorService {
             let response = crate::metrics::qdrant("facet", self.store.client().facet(facet))
                 .await
                 .map_err(|error| unavailable("facet", &error))?;
+            let truncated = response.hits.len() as u64 >= MAX_LISTED_NAMESPACES;
             let mut found = Vec::new();
             for hit in response.hits {
                 if let Some(qdrant_client::qdrant::facet_value::Variant::StringValue(value)) =
@@ -1342,18 +1425,23 @@ impl pb::vector_service_server::VectorService for VectorService {
                     found.push((project_id, hit.count));
                 }
             }
-            Ok(found)
+            Ok((found, truncated))
         })
         .await?;
         let mut projects: BTreeMap<i64, u64> = BTreeMap::new();
-        for (project_id, count) in found.into_iter().flatten() {
-            *projects.entry(project_id).or_default() += count;
+        let mut truncated = false;
+        for (entries, cut) in found {
+            truncated |= cut;
+            for (project_id, count) in entries {
+                *projects.entry(project_id).or_default() += count;
+            }
         }
         Ok(Response::new(pb::ListUnstampedProjectsResponse {
             projects: projects
                 .into_iter()
                 .map(|(project_id, points)| pb::UnstampedProject { project_id, points })
                 .collect(),
+            truncated,
         }))
     }
 
@@ -1378,6 +1466,7 @@ impl pb::vector_service_server::VectorService for VectorService {
         // as they are now: a point that was deleted, or written again with
         // the keys, is not among them.
         let needs = guid_keys::group_needs(project_id, &project_guid, &owner_guid, &group)?;
+        let conflicting = guid_keys::group_conflicts(project_id, &project_guid, &group)?;
         let source = pb::Source::try_from(group.source).unwrap_or(pb::Source::Unspecified);
         let family = Family::of(source)
             .ok_or_else(|| Status::invalid_argument("group.source is required"))?;
@@ -1386,69 +1475,40 @@ impl pb::vector_service_server::VectorService for VectorService {
         if let Some(name) = layout::owner_guid_key(source).filter(|_| !owner_guid.is_empty()) {
             payload.insert(name, owner_guid.clone());
         }
-        let mut budget = u64::from(guid_keys::stamp_limit(request.limit));
+        let mut budget = if request.check_only {
+            0
+        } else {
+            u64::from(guid_keys::stamp_limit(request.limit))
+        };
         let mut stamped = 0_u64;
         let mut remaining = 0_u64;
+        let mut conflicts = 0_u64;
         for collection in self.store.ready_targets(family).await? {
-            if budget > 0 {
-                let page = crate::metrics::qdrant(
-                    "scroll",
-                    self.store.client().scroll(
-                        ScrollPointsBuilder::new(&collection)
-                            .filter(needs.clone())
-                            .limit(u32::try_from(budget).unwrap_or(u32::MAX))
-                            .with_payload(false)
-                            .with_vectors(false),
-                    ),
-                )
-                .await
-                .map_err(|error| unavailable("scroll", &error))?;
-                let ids: Vec<PointId> = page
-                    .result
-                    .into_iter()
-                    .filter_map(|point| point.id)
-                    .collect();
-                if !ids.is_empty() {
-                    let count = ids.len() as u64;
-                    crate::metrics::qdrant(
-                        "set_payload",
-                        self.store.client().set_payload(
-                            SetPayloadPointsBuilder::new(&collection, payload.clone())
-                                .points_selector(Filter::must([
-                                    Condition::from(needs.clone()),
-                                    Condition::has_id(ids),
-                                ]))
-                                .wait(true),
-                        ),
-                    )
-                    .await
-                    .map_err(|error| unavailable("set_payload", &error))?;
-                    stamped += count;
-                    budget = budget.saturating_sub(count);
-                }
-            }
-            let counted = crate::metrics::qdrant(
-                "count",
-                self.store.client().count(
-                    CountPointsBuilder::new(&collection)
-                        .filter(needs.clone())
-                        .exact(true),
-                ),
-            )
-            .await
-            .map_err(|error| unavailable("count", &error))?;
-            remaining += counted.result.map_or(0, |result| result.count);
+            let written = if budget > 0 {
+                self.stamp_collection(&collection, &needs, &payload, budget)
+                    .await?
+            } else {
+                0
+            };
+            stamped += written;
+            budget = budget.saturating_sub(written);
+            remaining += self.count_where(&collection, &needs).await?;
+            conflicts += self.count_where(&collection, &conflicting).await?;
         }
-        tracing::info!(
-            project_id,
-            identity,
-            stamped,
-            remaining,
-            "GUID keys stamped"
-        );
+        if stamped > 0 {
+            tracing::info!(
+                project_id,
+                identity,
+                stamped,
+                remaining,
+                conflicts,
+                "GUID keys stamped"
+            );
+        }
         Ok(Response::new(pb::StampGuidKeysResponse {
             stamped,
             remaining,
+            conflicts,
         }))
     }
 }

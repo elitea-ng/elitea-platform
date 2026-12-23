@@ -619,7 +619,6 @@ mod tests {
         let names: HashSet<_> = indexes.iter().map(|index| index.name).collect();
         assert_eq!(names.len(), indexes.len());
         assert_eq!(indexes[0].name, key::PROJECT_ID);
-        assert_eq!(indexes[1].name, key::PROJECT_GUID);
         for name in [key::PROJECT_GUID, key::TOOLKIT_GUID, key::AGENT_GUID] {
             assert!(names.contains(name), "{name} is indexed");
         }
