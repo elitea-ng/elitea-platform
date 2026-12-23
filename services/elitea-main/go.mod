@@ -28,6 +28,7 @@ require (
 	github.com/elitea-ng/elitea-platform/libs/go/observability v0.0.0
 	github.com/elitea-ng/elitea-platform/libs/go/routines v0.0.0-00010101000000-000000000000
 	github.com/elitea-ng/elitea-platform/libs/go/secretstrength v0.0.0-00010101000000-000000000000
+	github.com/elitea-ng/elitea-platform/libs/go/tenantschema v0.0.0-00010101000000-000000000000
 	github.com/elitea-ng/elitea-platform/libs/go/vaultkey v0.0.0-00010101000000-000000000000
 	github.com/elitea-ng/elitea-platform/libs/proto/gen/go v0.0.0
 	github.com/getkin/kin-openapi v0.154.0
@@ -170,3 +171,5 @@ replace github.com/elitea-ng/elitea-platform/libs/go/secretstrength => ../../lib
 replace github.com/elitea-ng/elitea-platform/libs/go/vaultkey => ../../libs/go/vaultkey
 
 replace github.com/elitea-ng/elitea-platform/libs/go/guardrailoutcome => ../../libs/go/guardrailoutcome
+
+replace github.com/elitea-ng/elitea-platform/libs/go/tenantschema => ../../libs/go/tenantschema

@@ -11,6 +11,7 @@ import (
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/evaluation"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/analytics"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenantschema"
 )
 
 // caseEvaluationScope selects the calls of ONE case of a run: the AGENT turn
@@ -65,7 +66,7 @@ func (r *AnalyticsRepo) EvaluationUsage(ctx context.Context, projectIDRaw, runID
 	createdAt, finishedAt := meta.createdAt, (*time.Time)(nil)
 	sources := figuresSources{prices: meta.prices}
 
-	schema := pgx.Identifier{"p_" + strconv.FormatInt(id, 10)}.Sanitize()
+	schema := tenantschema.QuoteIntOrInvalid(id)
 	runScope, caseRunSources, err := evaluationScopeFor(ctx, tx, schema, run)
 	if err != nil {
 		return evaluation.Usage{}, err
@@ -130,7 +131,7 @@ func (c *evalUsageMetaCache) get(ctx context.Context, q analyticsQuerier, projec
 	if ok {
 		return meta, nil
 	}
-	schema := pgx.Identifier{"p_" + strconv.FormatInt(project, 10)}.Sanitize()
+	schema := tenantschema.QuoteIntOrInvalid(project)
 	present, err := checkRelations(ctx, q, "gateway.llm_request_logs", schema+".eval_runs")
 	if err != nil {
 		return evalUsageMeta{}, err

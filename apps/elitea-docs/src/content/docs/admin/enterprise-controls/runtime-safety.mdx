@@ -666,6 +666,8 @@ Each continued question and answer has `meta.continued_automatically` true and `
 
 Main validates the brief and cuts each field to its bound. Main removes control characters. Main stores the brief once, and nobody changes it after that. A request with nothing to check (a greeting or a short question) gets no conditions. Such a chain has no goal check.
 
+In a chat with several agents, an agent can hand the floor to another agent. Main does not check the goal while the message still waits for an agent's turn. The floor returns to the agent that asked, and Main checks the goal after its final answer. Each of these turns counts as one continuation of the chain.
+
 Main uses the project's low-tier default model. When the project has none, Main uses the project's default model. Each call has a timeout of 20 seconds. The gateway meters each call under the chain owner's project. The call counts against the chain's spend limit. A brief that fails or times out leaves the chain with no check. The chain then ends as before.
 
 When a turn would end the chain as `completed`, and the brief has conditions, the small model checks each condition against the end of the transcript (32 KiB, newest content kept). The model has no tools. It answers `met`, `not_met` or `impossible` for each condition, with a reason.

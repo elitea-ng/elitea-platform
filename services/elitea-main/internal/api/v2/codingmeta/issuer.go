@@ -4,24 +4,27 @@ import (
 	"fmt"
 	"strings"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/codingclients"
 )
 
 // IssuerEnv is the boot choice of the authorization server the project MCP
 // metadata names (ADR-0064 Amendment 2, A2.2: coding_clients.project_mcp_issuer).
-// The Configuration section that will hold it as a setting comes with the
-// settings story; until then this variable is the one place it is read.
+// It is the default of that setting: an issuer saved in the Configuration
+// section wins.
 const IssuerEnv = "ELITEA_CODING_CLIENTS_PROJECT_MCP_ISSUER"
 
-// Issuer says whose tokens the project MCP route is meant for.
-type Issuer string
+// Issuer says whose tokens the project MCP route is meant for. It is defined
+// with the settings that choose it (codingclients), so that the settings do not
+// import this package and its handlers.
+type Issuer = codingclients.Issuer
 
-// The two choices.
 const (
 	// IssuerNative names this deployment's own authorization server.
-	IssuerNative Issuer = "native"
+	IssuerNative = codingclients.IssuerNative
 	// IssuerGovernedInbound names the external issuer of governed inbound MCP
-	// (ADR-0039), exactly as before this setting existed.
-	IssuerGovernedInbound Issuer = "governed_inbound"
+	// servers.
+	IssuerGovernedInbound = codingclients.IssuerGovernedInbound
 )
 
 // ResolveIssuer reads the choice. Empty is the default: governed_inbound when
@@ -49,33 +52,50 @@ func ResolveIssuer(raw string, governedConfigured bool) (Issuer, error) {
 		IssuerEnv, raw, IssuerNative, IssuerGovernedInbound, IssuerGovernedInbound, IssuerNative)
 }
 
-// EnabledEnv is the boot switch of the coding resources (ADR-0064 Amendment 2,
-// A2.11): the project MCP server and the model endpoint accept the tokens of
-// an `mcp` sign-in only while it is on. It is one switch for both, and it is
-// OFF unless it is set to a true value. The Configuration section that will
-// hold the two settings comes with the settings story (#4275); until then this
-// variable is the one place that opens them, and when that section exists this
-// variable stays as the boot flag that can only keep them closed.
+// EnabledEnv is the boot flag of the coding resources (ADR-0064 Amendment 2,
+// A2.11). The project MCP server and the model endpoint are switched by the
+// coding_clients Configuration section, one switch each; this variable can
+// only keep them closed or give their default:
+//
+//   - a false word (false, 0, no, off) closes both whatever the section says;
+//   - a true word (true, 1, yes, on) makes both switches read as on until the
+//     section saves a value, which is how a deployment that already set it
+//     keeps its resources open;
+//   - empty has no opinion: the section decides and its switches default to
+//     off.
 const EnabledEnv = "ELITEA_CODING_CLIENTS_ENABLED"
 
-// ResolveEnabled reads the switch. Empty is off. A value that is not a boolean
-// is an error the process reports at start, so a typo never reads as "off" or
-// "on" by chance.
-func ResolveEnabled(raw string) (bool, error) {
+// EnabledMode is what EnabledEnv says.
+type EnabledMode int
+
+// The three readings of the boot flag.
+const (
+	// EnabledNoOpinion: the variable is empty.
+	EnabledNoOpinion EnabledMode = iota
+	// EnabledByDefault: a true word.
+	EnabledByDefault
+	// EnabledForcedOff: a false word.
+	EnabledForcedOff
+)
+
+// ResolveEnabled reads the flag. A value that is not a boolean is an error the
+// process reports at start, so a typo never reads as "off" or "on" by chance.
+func ResolveEnabled(raw string) (EnabledMode, error) {
 	switch strings.ToLower(raw) {
-	case "", "0", "false", "no", "off":
-		return false, nil
+	case "":
+		return EnabledNoOpinion, nil
+	case "0", "false", "no", "off":
+		return EnabledForcedOff, nil
 	case "1", "true", "yes", "on":
-		return true, nil
+		return EnabledByDefault, nil
 	}
-	return false, fmt.Errorf("%s: %.40q is not a boolean; use true or false (empty is false)", EnabledEnv, raw)
+	return EnabledNoOpinion, fmt.Errorf("%s: %.40q is not a boolean; use true or false (empty leaves the settings in charge)", EnabledEnv, raw)
 }
 
 // ConsentMaxAgeEnv is the boot choice of how old the browser sign-in can be
 // that approves a client of the project MCP server or the model endpoint
-// (ADR-0064 Amendment 2, A2.4: coding_clients.consent_max_age). Like the other
-// coding settings it is read from here until the settings story brings the
-// Configuration section.
+// (ADR-0064 Amendment 2, A2.4: coding_clients.consent_max_age). It is the
+// default of that setting: a window saved in the Configuration section wins.
 const ConsentMaxAgeEnv = "ELITEA_CODING_CLIENTS_CONSENT_MAX_AGE"
 
 // The default and the limits of the window. The floor is the administration

@@ -21,6 +21,20 @@ export interface NativeDevice {
   lastSeenAt: string;
   /** The device whose token authenticated the request: this one. */
   current: boolean;
+  /** What a coding sign-in is for ("Model endpoint", "Project MCP server", "Administration"); null for an app. */
+  endpoint: string | null;
+  /** "Bills Team Alpha" (the server names the project only to a member) or "Bills project 7"; null without one. */
+  billing: string | null;
+}
+
+/** The endpoint an `mcp` sign-in is for, in words, from the address the server names. */
+export function endpointOf(resource: string | null | undefined): string | null {
+  if (!resource) return null;
+  const path = (/^[a-z][a-z0-9+.-]*:\/\/[^/]*(\/[^?#]*)?/i.exec(resource)?.[1] ?? resource).replace(/\/+$/, '');
+  if (path === '/mcp/admin') return 'Administration';
+  if (path === '/llm') return 'Model endpoint';
+  if (/^\/app\/[1-9][0-9]*\/mcp$/.test(path)) return 'Project MCP server';
+  return 'Other endpoint';
 }
 
 export type DeviceFailure = 'offline' | 'not_available' | 'failed';
@@ -49,6 +63,10 @@ const Row = z.looseObject({
   last_seen_at: z.string().max(64).nullish(),
   revoked_at: z.string().max(64).nullish(),
   current: z.boolean().optional(),
+  // Display-only: a value that does not fit is dropped, never the row.
+  resource: z.string().max(512).nullish().catch(null),
+  default_project_id: z.number().int().positive().nullish().catch(null),
+  default_project_name: line(80).nullish().catch(null),
 });
 const Envelope = z.looseObject({ devices: z.array(z.unknown()).max(500) });
 
@@ -69,6 +87,12 @@ export function devicesOf(data: unknown): NativeDevice[] {
       createdAt: row.data.created_at ?? '',
       lastSeenAt: row.data.last_seen_at ?? '',
       current: row.data.current === true,
+      endpoint: endpointOf(row.data.resource),
+      billing: row.data.default_project_name
+        ? `Bills ${row.data.default_project_name}`
+        : row.data.default_project_id
+          ? `Bills project ${row.data.default_project_id}`
+          : null,
     });
   }
   return [...out.filter((d) => d.current), ...out.filter((d) => !d.current)];

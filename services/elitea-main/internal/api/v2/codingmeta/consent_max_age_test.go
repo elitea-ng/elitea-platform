@@ -22,3 +22,21 @@ func TestResolveConsentMaxAge(t *testing.T) {
 		}
 	}
 }
+
+// The boot flag has three readings: empty leaves the settings in charge, a true
+// word gives the switches their default, a false word closes both resources.
+func TestResolveEnabledReadsThreeStates(t *testing.T) {
+	for raw, want := range map[string]EnabledMode{
+		"": EnabledNoOpinion, "true": EnabledByDefault, "ON": EnabledByDefault,
+		"1": EnabledByDefault, "false": EnabledForcedOff, "0": EnabledForcedOff,
+		"no": EnabledForcedOff, "off": EnabledForcedOff,
+	} {
+		got, err := ResolveEnabled(raw)
+		if err != nil || got != want {
+			t.Errorf("ResolveEnabled(%q) = %v, %v; want %v", raw, got, err, want)
+		}
+	}
+	if _, err := ResolveEnabled("maybe"); err == nil {
+		t.Error("a value that is not a boolean was accepted")
+	}
+}

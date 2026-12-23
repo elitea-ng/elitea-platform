@@ -61,6 +61,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/workspacestore"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/audit"
 	dbrepos "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenantschema"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/storage"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/storage/s3"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/platformconfig"
@@ -145,7 +146,7 @@ WHERE project_id = $1 AND conversation_uuid = $2::uuid AND deleted_at IS NULL`, 
 	}
 	var meta map[string]any
 	var raw []byte
-	if err := pool.QueryRow(ctx, fmt.Sprintf(`SELECT meta FROM p_%d.chat_message_group WHERE uuid = $1::uuid`, project),
+	if err := pool.QueryRow(ctx, fmt.Sprintf(`SELECT meta FROM %s.chat_message_group WHERE uuid = $1::uuid`, tenantschema.QuoteIntOrInvalid(project)),
 		answer).Scan(&raw); err != nil {
 		return fmt.Errorf("read the answer's meta: %w", err)
 	}
@@ -394,7 +395,7 @@ func (r *byteReader) Read(p []byte) (int, error) {
 // participant, paired by reply_to_id, the answer's task_id empty. It returns
 // the answer's uuid.
 func writeQuestionAndAnswer(ctx context.Context, pool *pgxpool.Pool, project int64, conversation string) (string, error) {
-	schema := fmt.Sprintf("p_%d", project)
+	schema := tenantschema.QuoteIntOrInvalid(project)
 	tx, err := pool.Begin(ctx)
 	if err != nil {
 		return "", err

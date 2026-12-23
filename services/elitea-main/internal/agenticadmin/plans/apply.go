@@ -300,6 +300,9 @@ func (s *Service) runStep(ctx context.Context, in ApplyInput, plan Plan, lease s
 	if kind.Classify != nil {
 		runner.Classify = kind.Classify(step.Params)
 	}
+	if kind.Project != nil {
+		runner.ProjectID = kind.Project(step.Params)
+	}
 	_, runErr := s.cfg.Runner.Run(ctx, in.Person, runner, func(ctx context.Context, facts steprunner.Facts) (steprunner.Outcome, error) {
 		auditRef = facts.RequestID
 		if err := s.startReceipt(ctx, plan.ID, i, lease); err != nil {

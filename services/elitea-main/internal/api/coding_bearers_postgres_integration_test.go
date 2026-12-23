@@ -37,6 +37,7 @@ import (
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth/runtoken"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/codingclients"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/llmproxy"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/llmproxy/gatewaytest"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/nativeauth"
@@ -64,10 +65,14 @@ func newCodingRig(t *testing.T, open bool) *codingRig {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if open {
+		openCodingSettings(t)
+	} else {
+		wireCodingSettings(t, codingclients.Boot{}, nil)
+	}
 	rig.adminMCPFixture = newAdminMCPFixture(t, func(cfg *RouterConfig) {
 		rig.pats.inner = cfg.AuthValidator
 		cfg.AuthValidator = rig.pats
-		cfg.CodingClientsEnabled = open
 		cfg.GatewayProxy = proxy
 		cfg.GatewayProjectResolver = personalProject{id: codingProjectB}
 		cfg.RunTokens = runValidator
@@ -159,12 +164,13 @@ func (f *codingRig) credentials() map[string]func(*http.Request) {
 
 // The outcomes the matrix names.
 const (
-	outAllow   = "allow"    // authentication admits it: the request reaches the route
-	outNotMine = "not_mine" // 403 auth.mcp_token_not_accepted, before any handler
-	outScope   = "scope"    // 403 native_auth.insufficient_scope naming the scope
-	outUnauth  = "unauth"   // 401
-	outRefused = "refused"  // any refusal (>= 400): the route's own rules decide which
-	outRunAud  = "run_aud"  // 403 run_token_audience
+	outAllow    = "allow"    // authentication admits it: the request reaches the route
+	outNotMine  = "not_mine" // 403 auth.mcp_token_not_accepted, before any handler
+	outDisabled = "disabled" // 403 native_auth.resource_disabled: the token's own resource is switched off
+	outScope    = "scope"    // 403 native_auth.insufficient_scope naming the scope
+	outUnauth   = "unauth"   // 401
+	outRefused  = "refused"  // any refusal (>= 400): the route's own rules decide which
+	outRunAud   = "run_aud"  // 403 run_token_audience
 )
 
 func probes() []probe {
@@ -244,7 +250,18 @@ func expected(credential string, p probe, open bool) string {
 		return outNotMine
 	}
 	if strings.Contains(credential, "X-API-Key") || strings.Contains(credential, "Basic") ||
-		strings.Contains(credential, "another origin") || strings.Contains(credential, "not canon") || !open {
+		strings.Contains(credential, "another origin") || strings.Contains(credential, "not canon") {
+		return outNotMine
+	}
+	if !open {
+		// A live token at the route of its own resource, which is switched
+		// off: the resource says so. Anywhere else it is not the token's.
+		own := (strings.HasPrefix(credential, "mcp project A") && strings.HasPrefix(group, "project MCP of A")) ||
+			(strings.HasPrefix(credential, "mcp project B") && strings.HasPrefix(group, "project MCP of B")) ||
+			(strings.HasPrefix(credential, "mcp model") && isLLM)
+		if own {
+			return outDisabled
+		}
 		return outNotMine
 	}
 	switch credential {
@@ -276,13 +293,15 @@ func expected(credential string, p probe, open bool) string {
 func holds(t *testing.T, outcome string, response *httptest.ResponseRecorder) bool {
 	t.Helper()
 	code := codeOf(t, response)
-	authRefusal := code == "auth.mcp_token_not_accepted" || code == "native_auth.insufficient_scope" ||
+	authRefusal := code == "auth.mcp_token_not_accepted" || code == "native_auth.insufficient_scope" || code == "native_auth.resource_disabled" ||
 		code == "run_token_audience" || code == "run_token_scope"
 	switch outcome {
 	case outAllow:
 		return response.Code != http.StatusUnauthorized && !authRefusal
 	case outNotMine:
 		return response.Code == http.StatusForbidden && code == "auth.mcp_token_not_accepted"
+	case outDisabled:
+		return response.Code == http.StatusForbidden && code == "native_auth.resource_disabled"
 	case outScope:
 		return response.Code == http.StatusForbidden && code == "native_auth.insufficient_scope" &&
 			strings.HasPrefix(response.Header().Get("WWW-Authenticate"), `Bearer error="insufficient_scope", scope="`)

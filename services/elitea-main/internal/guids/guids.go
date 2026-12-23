@@ -204,8 +204,8 @@ func objectTables(ctx context.Context, pool *pgxpool.Pool) ([]objectTable, error
 WITH wanted AS (
     SELECT 'centry' AS schema_name, 'project' AS table_name, 0::bigint AS project_id
     UNION ALL SELECT 'elitea_chat', 'agent_teams', 0
-    UNION ALL SELECT $1 || project.id::text, t.name, project.id
-      FROM centry.project AS project CROSS JOIN unnest($2::text[]) AS t(name)
+    UNION ALL SELECT `+tenantschema.SQLName("project.id")+`, t.name, project.id
+      FROM centry.project AS project CROSS JOIN unnest($1::text[]) AS t(name)
      WHERE project.create_success
 )
 SELECT wanted.schema_name, wanted.table_name, wanted.project_id, guid.attnum IS NOT NULL, COALESCE(guid.attnotnull, false),
@@ -217,7 +217,7 @@ SELECT wanted.schema_name, wanted.table_name, wanted.project_id, guid.attnum IS 
   JOIN pg_namespace AS n ON n.nspname = wanted.schema_name
   JOIN pg_class AS c ON c.relnamespace = n.oid AND c.relname = wanted.table_name AND c.relkind = 'r'
   LEFT JOIN pg_attribute AS guid ON guid.attrelid = c.oid AND guid.attname = 'uuid' AND guid.attnum > 0 AND NOT guid.attisdropped
- ORDER BY wanted.project_id, wanted.table_name`, tenantschema.Prefix, names)
+ ORDER BY wanted.project_id, wanted.table_name`, names)
 	if err != nil {
 		return nil, fmt.Errorf("guids: list the tables: %w", err)
 	}
@@ -479,7 +479,7 @@ SELECT n.nspname, c.relname, a.attname, a.atttypid = 'uuid'::regtype,
   JOIN pg_namespace AS n ON n.oid = c.relnamespace
   JOIN pg_attribute AS a ON a.attrelid = c.oid AND a.attnum > 0 AND NOT a.attisdropped
  WHERE c.relkind IN ('r', 'p') AND NOT c.relispartition
-   AND (n.nspname = $1 OR (n.nspname !~ '^p_[0-9]+$' AND n.nspname !~ '^pg_' AND n.nspname <> 'information_schema'))
+   AND (n.nspname = $1 OR (NOT (`+tenantschema.SQLIsSchema("n.nspname")+`) AND n.nspname !~ '^pg_' AND n.nspname <> 'information_schema'))
    AND a.atttypid = ANY(ARRAY['uuid', 'uuid[]', 'text', 'text[]', 'varchar', 'varchar[]', 'json', 'jsonb']::regtype[])
    AND NOT (a.attname = 'uuid' AND (c.relname = ANY($3::text[]) OR (n.nspname, c.relname) IN (('centry', 'project'), ('elitea_chat', 'agent_teams'))))
    AND (n.nspname, c.relname) NOT IN (('elitea_runtime', 'guid_check'), ('elitea_storage', 'guid_projects'), ('elitea_storage', 'guid_copies'))

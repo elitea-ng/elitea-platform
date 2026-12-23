@@ -31,9 +31,11 @@ import (
 	"log/slog"
 	"time"
 
-	"github.com/elitea-ng/elitea-platform/libs/go/routines"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/routines"
+	"github.com/elitea-ng/elitea-platform/libs/go/tenantschema"
 )
 
 // MinimumRetentionDays mirrors elitea-main's changesync.TombstoneRetention
@@ -49,15 +51,14 @@ const (
 )
 
 // tenantTablesSQL lists the tenant schemas that carry the tombstone table. The
-// `^p_[0-9]+$` match is the tenant naming every other scan in the platform
-// uses; a schema that never ran tenant 0144 simply is not listed.
-const tenantTablesSQL = `
+// name match is the one every other scan in the platform uses; a schema that never ran tenant 0144 simply is not listed.
+var tenantTablesSQL = `
 	SELECT namespace.nspname
 	  FROM pg_class AS relation
 	  JOIN pg_namespace AS namespace ON namespace.oid = relation.relnamespace
 	 WHERE relation.relname = 'chat_sync_tombstones'
 	   AND relation.relkind = 'r'
-	   AND namespace.nspname ~ '^p_[0-9]+$'
+	   AND ` + tenantschema.SQLIsSchema("namespace.nspname") + `
 	 ORDER BY namespace.nspname`
 
 // deleteBatchSQL removes at most $2 rows older than $1 from one table, the

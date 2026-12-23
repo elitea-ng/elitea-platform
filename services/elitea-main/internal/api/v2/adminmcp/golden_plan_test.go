@@ -27,6 +27,7 @@ func TestToolsListGoldenWithWritesOn(t *testing.T) {
 		all = append(all, tool)
 	}
 	all = append(all, PlanVerbTools(PlanDeps{})...)
+	all = append(all, BudgetTools(BudgetDeps{})...)
 	cfg, _ := testConfig(t, all...)
 	cfg.Authenticator = fakeAuthenticator{user: person(scopes...)}
 	cfg.ToolAccess = func(_ context.Context, _ auth.User) bool { return true }
@@ -38,7 +39,7 @@ func TestToolsListGoldenWithWritesOn(t *testing.T) {
 	}
 	result := decode(t, response).Result
 	goldenJSON(t, "writes_on_role_llm_manager", map[string]any{"role": role.Name, "granted_scopes": scopes, "tools/list": result})
-	for _, name := range []string{ToolShowPlan, ToolDiscardPlan, ToolApplyPlan} {
+	for _, name := range []string{ToolShowPlan, ToolDiscardPlan, ToolApplyPlan, ToolPlanSetBudget} {
 		if !slices.Contains(listedNames(result), name) {
 			t.Errorf("writes on does not list %s", name)
 		}
@@ -46,7 +47,7 @@ func TestToolsListGoldenWithWritesOn(t *testing.T) {
 
 	cfg.WritesEnabled = func(context.Context) bool { return false }
 	off := decode(t, post(cfg, &recorder{}, body, headers)).Result
-	for _, name := range []string{ToolShowPlan, ToolDiscardPlan, ToolApplyPlan} {
+	for _, name := range []string{ToolShowPlan, ToolDiscardPlan, ToolApplyPlan, ToolPlanSetBudget} {
 		if slices.Contains(listedNames(off), name) {
 			t.Errorf("writes off lists %s", name)
 		}

@@ -4,7 +4,7 @@
  * Types derived from services/elitea-main/api/openapi/v2.yaml (this repository), pruned to
  * contract/client-operations.json. scripts/check-generated-client.mjs fails when it is stale.
  *
- * client contract:    1.147
+ * client contract:    1.148
  * operations sha256:  761eda6c8726c8db0bf513d796168902a207af77c75763e760e1fda078ce689f
  */
 export interface paths {
@@ -5562,6 +5562,13 @@ export interface components {
             created_at: string;
             /** @description The device whose token authenticated this request. */
             current: boolean;
+            /**
+             * Format: int64
+             * @description Client contract 1.148. The project a model endpoint sign-in bills. Null for every other session.
+             */
+            default_project_id: number | null;
+            /** @description Client contract 1.148. The name of that project, given only to a viewer who belongs to it. Null when there is no default project or the viewer is not a member: the id is then all a client has. */
+            default_project_name: string | null;
             /** @description The name the app claimed at sign-in. */
             device_name: string;
             /** Format: uuid */
@@ -5570,6 +5577,8 @@ export interface components {
             last_seen_at: string;
             /** @description ios, android, macos, windows, linux or other. */
             platform: string;
+            /** @description Client contract 1.148. The endpoint an `mcp` sign-in is for (the administration endpoint, a project's MCP server, or the model endpoint), as the address it was signed in for. Null for an application session. */
+            resource: string | null;
             /** @description signed_out, user, admin, refresh_reuse, code_replay, user_deactivated, client_disabled, client_removed, expired or setting_off (the endpoint of an `mcp` session was turned off). */
             revoke_reason: string | null;
             /** Format: date-time */

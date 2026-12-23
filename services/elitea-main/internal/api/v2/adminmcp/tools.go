@@ -62,6 +62,11 @@ type Tool struct {
 	// while the deployment's writes are on, and refused by its own step when they
 	// are off (ADR-0064 section 9, `writes_enabled`).
 	Writes bool
+	// Declaration is the declaration of a plan tool: the action-table entries its
+	// steps can reach and the confirmation each asks for (tooldecl.go). A tool
+	// whose name starts with `plan_` has one, and its Reaches are the
+	// declaration's.
+	Declaration *WriteDecl
 	// Run answers the structured content.
 	Run func(ctx context.Context, user auth.User, arguments json.RawMessage) (any, error)
 }
@@ -116,6 +121,11 @@ func (t Tool) validate() error {
 		return errors.New("no known minimum scope")
 	case t.Run == nil:
 		return errors.New("no handler")
+	case strings.HasPrefix(t.Name, "plan_") && (t.Declaration == nil || !t.Writes):
+		return errors.New("a plan tool is a writes tool with a declaration of the entries it reaches")
+	case t.Declaration != nil && (t.Declaration.Tool != t.Name || !t.Writes ||
+		!slices.Equal(slices.Sorted(slices.Values(t.Reaches)), t.Declaration.Reaches())):
+		return errors.New("the declaration names another tool, or the routes the tool reaches are not its declaration's")
 	}
 	for _, route := range t.Reaches {
 		if method, pattern, ok := strings.Cut(route, " "); !ok || !slices.Contains(routeMethods, method) ||

@@ -115,6 +115,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agenticadmin"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/codingclients"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/platformconfig"
 )
@@ -415,7 +416,12 @@ func (h *Handler) AdministrationPluginConfigValuesSave(w http.ResponseWriter, r 
 	}
 
 	if err := h.storeSectionValues(r, section.id, body.Values, author, beforeWrite); err != nil {
-		if errors.Is(err, errAgenticReasonRequired) {
+		var invalid *codingClientsInvalid
+		if errors.As(err, &invalid) {
+			writeJSON(w, http.StatusBadRequest, map[string]any{"error": invalid.reason})
+			return
+		}
+		if errors.Is(err, errAgenticReasonRequired) || errors.Is(err, errCodingClientsReasonRequired) {
 			writeJSON(w, http.StatusBadRequest, map[string]any{
 				"error": "this administration action needs a reason_code", "code": adminaccess.CodeReasonRequired,
 			})
@@ -670,6 +676,26 @@ func (h *Handler) storeSectionValues(
 	if err != nil {
 		return err
 	}
+	// The coding_clients section as stored before the save: its audit event
+	// says what the save widened, a resource closed runs the subscribers once
+	// the save has committed, and one opened first clears what an earlier
+	// switch-off left.
+	codingPrior, err := readCodingClientsPriorTx(ctx, tx, section)
+	if err != nil {
+		return err
+	}
+	if err := validateCodingClientsValues(section, codingPrior, values); err != nil {
+		return err
+	}
+	if err := requireCodingClientsReason(ctx, section, codingPrior, values); err != nil {
+		return err
+	}
+	if section == codingclients.Section {
+		if err := codingclients.RunBeforeEnabled(ctx, tx,
+			codingclients.OpeningOfSave(codingPrior, values, codingclients.BootState())); err != nil {
+			return err
+		}
+	}
 	// A save that widens needs a reason code (ADR-0059 decision 6): the
 	// middleware cannot tell without the stored row, so it is asked here.
 	if err := requireAgenticReason(ctx, section, agenticPrior, values); err != nil {
@@ -736,8 +762,15 @@ func (h *Handler) storeSectionValues(
 	if err := recordAgenticAdministrationTx(ctx, tx, section, agenticPrior, values, author); err != nil {
 		return err
 	}
+	if err := recordCodingClientsTx(ctx, tx, section, codingPrior, values, author); err != nil {
+		return err
+	}
 	if err := tx.Commit(ctx); err != nil {
 		return err
+	}
+	if section == codingclients.Section {
+		_ = codingclients.NotifyNarrowed(context.WithoutCancel(ctx),
+			codingclients.NarrowingOfSave(codingPrior, values, codingclients.BootState()), slog.Default())
 	}
 	if section == agenticadmin.Section {
 		// The surface reads the section on every call, so it is closed at the

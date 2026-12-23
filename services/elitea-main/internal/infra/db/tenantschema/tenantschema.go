@@ -29,6 +29,10 @@
 //
 // # How to use this package
 //
+// The name itself is built by libs/go/tenantschema, which the scheduler and the
+// LLM gateway import too. This package adds the API error, so that a handler
+// can return the refusal as it is, and OwnerID.
+//
 // Call Quote and interpolate the result with %s. Do not interpolate the result
 // with %q: the value is already quoted, and %q would quote it a second time.
 // Quote refuses a project id that is not a plain decimal number, so hostile
@@ -36,72 +40,63 @@
 package tenantschema
 
 import (
-	"strconv"
-
-	"github.com/jackc/pgx/v5"
+	shared "github.com/elitea-ng/elitea-platform/libs/go/tenantschema"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/apierr"
 )
 
-// Prefix starts every tenant schema name. It agrees with create_tenant_schema
-// in migrations/001_initial.sql.
-const Prefix = "p_"
+// InvalidQuoted is a quoted identifier that no tenant schema can have. See
+// QuoteIntOrInvalid.
+const InvalidQuoted = shared.InvalidQuoted
 
-// MaxProjectIDDigits bounds a project id above any real BIGSERIAL value and
-// refuses pathological input outright.
-const MaxProjectIDDigits = 19
-
-// ErrInvalidProjectID is the answer to a project id that is not a plain
-// decimal number. It is an *apierr.APIError, so apierr.Write answers 400 and
-// discloses nothing about the database.
+// ErrInvalidProjectID is the answer to a project id that names no project. It
+// is an *apierr.APIError, so apierr.Write answers 400 and discloses nothing
+// about the database.
 var ErrInvalidProjectID = apierr.BadRequest("invalid project id")
 
-// Valid reports whether projectID is a plain decimal project id.
-//
-// A tenant schema is named after centry.project.id, a BIGSERIAL that starts at
-// 1. A project id is therefore a run of ASCII digits that starts with a
-// non-zero digit: "0" identifies no project, and a leading zero would give two
-// spellings ("7" and "07") of one schema name. Nothing else is a project id,
-// so anything else identifies no schema and must stop the request.
-func Valid(projectID string) bool {
-	if projectID == "" || len(projectID) > MaxProjectIDDigits {
-		return false
-	}
-	if projectID[0] < '1' || projectID[0] > '9' {
-		return false
-	}
-	for i := 1; i < len(projectID); i++ {
-		if projectID[i] < '0' || projectID[i] > '9' {
-			return false
-		}
-	}
-	return true
-}
+// Valid reports whether projectID is a project id. Nothing else identifies a
+// schema, so anything else must stop the request.
+func Valid(projectID string) bool { return shared.Valid(projectID) }
 
 // Name returns the UNQUOTED schema name, for a caller that must compare the
 // name against a catalogue column such as information_schema.schemata
 // .schema_name. Bind the result as a parameter. Do not interpolate it.
-func Name(projectID string) (string, error) {
-	if !Valid(projectID) {
-		return "", ErrInvalidProjectID
-	}
-	return Prefix + projectID, nil
-}
+func Name(projectID string) (string, error) { return refuse(shared.Name(projectID)) }
+
+// NameInt is Name for a project id that is already an integer.
+func NameInt(projectID int64) (string, error) { return refuse(shared.NameInt(projectID)) }
 
 // Quote returns the schema as a quoted PostgreSQL identifier, for example
 // `"p_1"`. Interpolate the result with %s.
-func Quote(projectID string) (string, error) {
-	name, err := Name(projectID)
-	if err != nil {
-		return "", err
-	}
-	return pgx.Identifier{name}.Sanitize(), nil
-}
+func Quote(projectID string) (string, error) { return refuse(shared.Quote(projectID)) }
 
 // QuoteInt is Quote for a project id that is already an integer.
-func QuoteInt(projectID int64) (string, error) {
-	if projectID <= 0 {
+func QuoteInt(projectID int64) (string, error) { return refuse(shared.QuoteInt(projectID)) }
+
+// QuoteIntOrInvalid is QuoteInt for a caller without an error path. An id that
+// names no project gives InvalidQuoted, so the statement fails with "does not
+// exist" and reads no tenant. New code uses QuoteInt.
+func QuoteIntOrInvalid(projectID int64) string { return shared.QuoteIntOrInvalid(projectID) }
+
+// ProjectID reads the project id back from a schema name, quoted or not. It is
+// false for every text that Name and Quote do not return.
+func ProjectID(schema string) (int64, bool) { return shared.ProjectID(schema) }
+
+// SQLIsSchema is the SQL predicate "column holds a tenant schema name".
+// column is program text, never input.
+func SQLIsSchema(column string) string { return shared.SQLIsSchema(column) }
+
+// SQLProjectID is the SQL expression for the project id in column, which must
+// hold a name that SQLIsSchema accepts. column is program text, never input.
+func SQLProjectID(column string) string { return shared.SQLProjectID(column) }
+
+// SQLName is the SQL expression for the schema name of the project id in
+// column. column is program text, never input.
+func SQLName(column string) string { return shared.SQLName(column) }
+
+func refuse(name string, err error) (string, error) {
+	if err != nil {
 		return "", ErrInvalidProjectID
 	}
-	return Quote(strconv.FormatInt(projectID, 10))
+	return name, nil
 }

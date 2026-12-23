@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"strconv"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -14,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/httpaction"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenantschema"
 )
 
 // HTTP action rule store failures. None of the messages carries a submitted
@@ -261,7 +261,7 @@ func checkHTTPActionRuleConfiguration(ctx context.Context, tx sqlExecutor, proje
 	if projectID <= 0 || projectID > 2147483647 || actorID <= 0 || configurationID <= 0 {
 		return ErrHTTPActionRuleConfigurationInvalid
 	}
-	table := pgx.Identifier{"p_" + strconv.FormatInt(projectID, 10), "configuration"}.Sanitize()
+	table := tenantschema.QuoteIntOrInvalid(projectID) + ".configuration"
 	var (
 		kind   string
 		shared bool

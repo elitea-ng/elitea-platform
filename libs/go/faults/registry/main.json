@@ -1554,6 +1554,38 @@
       "owner": "elitea-main"
     },
     {
+      "code": "native_auth.resource_not_allowed",
+      "sentence": "This deployment does not allow a sign-in for that resource, so no token was issued.",
+      "action": "Connect the client to an endpoint this deployment publishes.",
+      "audience": "both",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "native_auth.registration_disabled",
+      "sentence": "This deployment does not accept new client registrations, so the client was not registered.",
+      "action": "Ask a global administrator to enable a preset for the client, or to allow registration.",
+      "audience": "both",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "native_auth.registration_rate_limited",
+      "sentence": "Too many clients registered from this address lately, so the client was not registered.",
+      "action": "Wait an hour and register the client again.",
+      "audience": "both",
+      "retryable": "yes",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "native_auth.registration_invalid",
+      "sentence": "The registration asks for something this deployment never allows for a client, so it was refused.",
+      "action": "Register a public client with a loopback or https redirect and only the coding scopes.",
+      "audience": "both",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
       "code": "native_auth.default_project_unavailable",
       "sentence": "The project this sign-in bills model calls to is no longer available to you.",
       "action": "Connect the client again and choose a project you belong to.",

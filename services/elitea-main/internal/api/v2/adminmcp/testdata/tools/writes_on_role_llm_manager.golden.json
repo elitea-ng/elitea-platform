@@ -255,6 +255,122 @@
           "destructiveHint": false,
           "idempotentHint": true,
           "openWorldHint": false,
+          "readOnlyHint": false
+        },
+        "description": "Plans a change to the monthly budget of a project or of one member of it, and to the soft-alert thresholds: the percent at which a scope is warned, and the platform-wide default. Changes nothing yet: it reads what is stored, shows the difference and answers a plan id and the console link. A field you leave out keeps its stored value. Call apply_plan with the plan id to apply it. The plan is stale if the budget changes before you apply it.",
+        "inputSchema": {
+          "additionalProperties": false,
+          "properties": {
+            "alert_defaults": {
+              "additionalProperties": false,
+              "description": "The platform-wide soft-alert switch and default threshold, for scopes that name none of their own.",
+              "minProperties": 1,
+              "properties": {
+                "enabled": {
+                  "type": "boolean"
+                },
+                "threshold_pct": {
+                  "maximum": 100,
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              },
+              "type": "object"
+            },
+            "enabled": {
+              "description": "false exempts the scope from its limit on purpose. Left out, the stored value stays.",
+              "type": "boolean"
+            },
+            "monthly_limit": {
+              "description": "The ceiling in USD a month, at most two decimals. null removes the ceiling. Left out, the stored limit stays.",
+              "minimum": 0,
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "project_id": {
+              "description": "The project whose budget to set.",
+              "minimum": 1,
+              "type": "integer"
+            },
+            "soft_alert_pct": {
+              "description": "The percent of the limit at which the soft alert fires. Left out, the stored value stays.",
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer"
+            },
+            "user_id": {
+              "description": "Set the budget of this member inside the project, not the project's own. Needs project_id.",
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          "type": "object"
+        },
+        "name": "plan_set_budget",
+        "outputSchema": {
+          "properties": {
+            "console_only": {
+              "type": "boolean"
+            },
+            "console_url": {
+              "type": "string"
+            },
+            "diff": {
+              "type": "array"
+            },
+            "expires_at": {
+              "type": "string"
+            },
+            "level": {
+              "type": "string"
+            },
+            "message": {
+              "type": "string"
+            },
+            "outcome": {
+              "type": "string"
+            },
+            "outcome_code": {
+              "type": "string"
+            },
+            "plan_id": {
+              "type": "string"
+            },
+            "receipts": {
+              "type": "array"
+            },
+            "result": {
+              "type": "object"
+            },
+            "state": {
+              "type": "string"
+            },
+            "status": {
+              "type": "string"
+            },
+            "steps": {
+              "type": "array"
+            },
+            "summary": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "plan_id",
+            "state",
+            "console_url"
+          ],
+          "type": "object"
+        },
+        "title": "Plan a budget change"
+      },
+      {
+        "annotations": {
+          "destructiveHint": false,
+          "idempotentHint": true,
+          "openWorldHint": false,
           "readOnlyHint": true
         },
         "description": "Reads the spending budgets of projects. Pick one view. project_budgets: A page of the budgets of projects, with their spend (personal data).",

@@ -14,6 +14,8 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenantschema"
 )
 
 // Runner applies the embedded histories to one database.
@@ -42,7 +44,10 @@ func (r *Runner) ApplyTenant(ctx context.Context, projectID int64) error {
 	if projectID <= 0 {
 		return fmt.Errorf("migrate: project ID must be positive")
 	}
-	schema := "p_" + strconv.FormatInt(projectID, 10)
+	schema, err := tenantschema.NameInt(projectID)
+	if err != nil {
+		return fmt.Errorf("migrate: %w", err)
+	}
 	var projectExists, schemaExists bool
 	if err := r.pool.QueryRow(ctx, `
 SELECT

@@ -168,6 +168,9 @@ func (h *Handler) resourceRefusal(
 	case errors.Is(err, domain.ErrResourceDisabled):
 		signalFailed(r, SignalReasonResourceDisabled)
 		writeOAuthFault(w, r, http.StatusBadRequest, "invalid_target", faults.NativeAuthResourceDisabled)
+	case errors.Is(err, domain.ErrResourceNotAllowed):
+		signalFailed(r, SignalReasonInvalidTarget)
+		writeOAuthFault(w, r, http.StatusBadRequest, "invalid_target", faults.NativeAuthResourceNotAllowed)
 	case errors.Is(err, domain.ErrElevationActive):
 		person("elevation_active", faults.AdminMcpElevationActive)
 	case errors.Is(err, domain.ErrReservedAccount):

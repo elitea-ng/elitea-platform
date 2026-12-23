@@ -17,11 +17,13 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agenticadmin/plans"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agenticadmin/reads"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agenticadmin/steprunner"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/gateway"
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	nativeapi "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/nativeauth"
 	v2adminconsole "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/adminmcp"
 	v2branding "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/branding"
+	v2budgets "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/budgets"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/audit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/egress"
@@ -111,23 +113,31 @@ func mountAdminMCP(
 		Getter:               routerGetter{root: r, catalogue: catalogue},
 		PersonalDataExternal: func(ctx context.Context) bool { return agenticadmin.Settings(ctx).PersonalDataExternal },
 	})
-	// The plan store and the three plan verbs. The step kinds are those of the
-	// write tools; there are none yet, so no plan can be made, and the verbs
-	// answer what a client may still ask of a plan that exists.
+	// The plan store, the three plan verbs and the write tools (plan_set_budget so
+	// far). The step kinds are those of the write tools.
 	var verbTools []adminmcp.Tool
 	if cfg.Pool != nil {
+		writes := func(ctx context.Context) bool { return agenticadmin.Settings(ctx).WritesEnabled }
+		// The step kinds of the write tools. They write through the functions the
+		// REST routes use (the budgets handler, the budget alert store).
+		budgetDeps := adminmcp.BudgetDeps{
+			Runner: runner, Budgets: v2budgets.NewHandler(cfg.Pool), Alerts: gateway.NewBudgetAlertStore(cfg.Pool), Writes: writes,
+		}
+		kinds, err := plans.NewKinds(adminmcp.BudgetKinds(budgetDeps)...)
+		if err != nil {
+			panic(err) // the kinds are constants of this binary
+		}
 		planStore, err := plans.NewService(plans.Config{
-			Pool: cfg.Pool, Resolver: resolver, Grants: plans.PostgresGrants{Pool: cfg.Pool}, Runner: runner,
+			Pool: cfg.Pool, Resolver: resolver, Grants: plans.PostgresGrants{Pool: cfg.Pool}, Runner: runner, Kinds: kinds,
 			ConsoleURL:     func(id string) string { return cfg.PublicOrigin + "/admin/plans/" + id },
 			FingerprintKey: planFingerprintKey(cfg.SessionSecret),
 		})
 		if err != nil {
 			panic(err) // the dependencies are those of this function
 		}
-		verbTools = adminmcp.PlanVerbTools(adminmcp.PlanDeps{
-			Runner: runner, Plans: planStore,
-			Writes: func(ctx context.Context) bool { return agenticadmin.Settings(ctx).WritesEnabled },
-		})
+		budgetDeps.Plans = planStore
+		verbTools = append(adminmcp.PlanVerbTools(adminmcp.PlanDeps{Runner: runner, Plans: planStore, Writes: writes}),
+			adminmcp.BudgetTools(budgetDeps)...)
 	}
 	tools, err := adminmcp.NewTools(append(append(adminmcp.HandTools(adminmcp.HandDeps{
 		Runner: runner,

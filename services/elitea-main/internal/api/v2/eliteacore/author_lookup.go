@@ -14,6 +14,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenantschema"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/apierr"
 )
 
@@ -170,7 +171,7 @@ type authorEntityCounts struct{ apps, pipelines, toolkits, collections int }
 // not a count.
 func (h *Handler) authorCounts(ctx context.Context, project, author int32) (authorEntityCounts, error) {
 	var counts authorEntityCounts
-	s := catalogueSchema("p_" + strconv.Itoa(int(project)))
+	s := tenantschema.QuoteIntOrInvalid(int64(project))
 	err := h.pool.QueryRow(ctx, fmt.Sprintf(`
 		SELECT
 		 (SELECT COUNT(*) FROM %[1]s.applications a

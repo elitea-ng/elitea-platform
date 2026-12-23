@@ -27,6 +27,11 @@ type Device struct {
 	LastSeenAt    time.Time  `json:"last_seen_at"`
 	RevokedAt     *time.Time `json:"revoked_at"`
 	RevokeReason  *string    `json:"revoke_reason"`
+	// Resource is the audience of an `mcp` session ("" for an `app` one).
+	Resource string `json:"resource,omitempty"`
+	// DefaultProjectID is the project a model endpoint session bills to when
+	// a call names none; 0 for every other session.
+	DefaultProjectID int64 `json:"default_project_id,omitempty"`
 	// anchor is the live auth_core__token id; it decides `current`.
 	anchor *int64
 }
@@ -42,7 +47,8 @@ func (d Device) IsAnchor(tokenID string) bool {
 var ErrDeviceNotFound = errors.New("nativeauth: device not found")
 
 const deviceColumns = `s.id::text, s.user_id, COALESCE(owner.email, ''), s.client_id, s.device_name, s.platform,
-	s.client_version, s.created_at, s.last_seen_at, s.revoked_at, s.revoke_reason, s.token_id`
+	s.client_version, s.created_at, s.last_seen_at, s.revoked_at, s.revoke_reason, s.token_id,
+	COALESCE(s.resource, ''), COALESCE(s.default_project_id, 0)`
 
 func scanDevices(rows pgx.Rows) ([]Device, error) {
 	defer rows.Close()
@@ -51,7 +57,7 @@ func scanDevices(rows pgx.Rows) ([]Device, error) {
 		var device Device
 		if err := rows.Scan(&device.ID, &device.UserID, &device.Email, &device.ClientID, &device.DeviceName,
 			&device.Platform, &device.ClientVersion, &device.CreatedAt, &device.LastSeenAt, &device.RevokedAt,
-			&device.RevokeReason, &device.anchor); err != nil {
+			&device.RevokeReason, &device.anchor, &device.Resource, &device.DefaultProjectID); err != nil {
 			return nil, err
 		}
 		devices = append(devices, device)
@@ -201,4 +207,39 @@ func validUUID(value string) bool {
 		}
 	}
 	return true
+}
+
+// VisibleProjectNames answers the names of the projects among ids that viewer
+// belongs to, and no other: the name of a project is shown to a person who may
+// see the project, so a device row names the project of a sign-in only to a
+// viewer who belongs to it. A project the viewer does not belong to, or that
+// does not exist, or that is suspended or not yet created, is absent from the answer.
+func (s *Store) VisibleProjectNames(ctx context.Context, viewer int64, ids []int64) (map[int64]string, error) {
+	names := map[int64]string{}
+	if len(ids) == 0 || viewer <= 0 {
+		return names, nil
+	}
+	rows, err := s.pool.Query(ctx, `
+		SELECT project.id, project.name
+		FROM centry.project AS project
+		WHERE project.id = ANY($1::bigint[])
+		  AND project.suspended IS FALSE AND project.create_success IS TRUE
+		  AND EXISTS (SELECT 1 FROM public.auth_core__project_user_role AS assignment
+		              WHERE assignment.project_id = project.id AND assignment.user_id = $2)`, ids, viewer)
+	if err != nil {
+		return nil, unavailable("read project names", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id int64
+		var name string
+		if err := rows.Scan(&id, &name); err != nil {
+			return nil, unavailable("read project names", err)
+		}
+		names[id] = name
+	}
+	if err := rows.Err(); err != nil {
+		return nil, unavailable("read project names", err)
+	}
+	return names, nil
 }

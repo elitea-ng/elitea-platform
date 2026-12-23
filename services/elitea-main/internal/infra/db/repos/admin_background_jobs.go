@@ -50,11 +50,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"strconv"
 	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenantschema"
 )
 
 // backgroundJobScanCap is the per-source row window. See this file's header.
@@ -199,15 +200,15 @@ LIMIT %d`
 //
 // It reads the CATALOGUE rather than the project table: a project row whose
 // schema was never created would produce a leg over a relation that does not
-// exist, and one failed leg fails the whole listing. The `^p_[0-9]+$` predicate
-// is applied in SQL and again in Go before the name is quoted.
+// exist, and one failed leg fails the whole listing. The name is
+// checked in SQL and again in Go before it is quoted.
 func (r *AdminBackgroundJobsRepository) evalRunSchemas(ctx context.Context) ([]int64, error) {
 	rows, err := r.pool.Query(ctx, `
 SELECT table_schema
 FROM information_schema.tables
 WHERE table_name = 'eval_runs'
-  AND table_schema ~ '^p_[0-9]+$'
-ORDER BY (substring(table_schema FROM 3))::bigint`)
+  AND `+tenantschema.SQLIsSchema("table_schema")+`
+ORDER BY `+tenantschema.SQLProjectID("table_schema"))
 	if err != nil {
 		return nil, fmt.Errorf("list evaluation tenant schemas: %w", err)
 	}
@@ -219,8 +220,8 @@ ORDER BY (substring(table_schema FROM 3))::bigint`)
 		if err := rows.Scan(&schema); err != nil {
 			return nil, fmt.Errorf("scan evaluation tenant schema: %w", err)
 		}
-		projectID, err := strconv.ParseInt(strings.TrimPrefix(schema, "p_"), 10, 64)
-		if err != nil || projectID <= 0 {
+		projectID, ok := tenantschema.ProjectID(schema)
+		if !ok {
 			continue
 		}
 		projectIDs = append(projectIDs, projectID)
@@ -248,7 +249,7 @@ func (r *AdminBackgroundJobsRepository) ListBackgroundJobs(
 	}
 	for _, projectID := range evalProjects {
 		legs = append(legs, "("+fmt.Sprintf(
-			evalRunsLeg, projectID, quotedTenantSchema(projectID), backgroundJobScanCap,
+			evalRunsLeg, projectID, tenantschema.QuoteIntOrInvalid(projectID), backgroundJobScanCap,
 		)+")")
 	}
 
@@ -311,12 +312,6 @@ LIMIT $4 OFFSET $5`, strings.Join(legs, "\nUNION ALL\n"))
 	// of it", not "which table was busy".
 	page.Truncated = scanned >= backgroundJobScanCap
 	return page, nil
-}
-
-// quotedTenantSchema renders `p_<id>` as a quoted identifier. The id is an
-// int64 read from the catalogue, so it cannot carry a quote.
-func quotedTenantSchema(projectID int64) string {
-	return fmt.Sprintf(`"p_%d"`, projectID)
 }
 
 // ErrBackgroundJobNotCancellable is what a cancel answers for a job that has

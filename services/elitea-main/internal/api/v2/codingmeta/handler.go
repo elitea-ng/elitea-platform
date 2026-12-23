@@ -301,10 +301,10 @@ func (c *challengeWriter) Unwrap() http.ResponseWriter { return c.ResponseWriter
 // are not yet accepted at the route, the answer is the governed handler's,
 // unchanged. Otherwise it is the document of this package, which answers 404
 // when the project MCP server is not served.
-func (h *Handler) ProjectMCPDocument(governed http.Handler, issuer Issuer) http.Handler {
+func (h *Handler) ProjectMCPDocument(governed http.Handler, issuer func(context.Context) Issuer) http.Handler {
 	native := http.HandlerFunc(h.ServeProjectMCP)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if governed != nil && (issuer == IssuerGovernedInbound || !h.served(r.Context(), nativeauth.ResourceProjectMCP)) {
+		if governed != nil && (issuer(r.Context()) == IssuerGovernedInbound || !h.served(r.Context(), nativeauth.ResourceProjectMCP)) {
 			governed.ServeHTTP(w, r)
 			return
 		}

@@ -366,11 +366,15 @@ func narrowPublicTwins(ctx context.Context, tx pgx.Tx, projectID, versionID int6
 	if err != nil {
 		return nil
 	}
+	schemaName, err := tenantschema.NameInt(public)
+	if err != nil {
+		return nil
+	}
 	var hasTwins bool
 	if err := tx.QueryRow(ctx, `
 SELECT EXISTS (SELECT 1 FROM information_schema.columns
                WHERE table_schema = $1 AND table_name = 'application_versions' AND column_name = 'shared_owner_id')`,
-		"p_"+strconv.FormatInt(public, 10)).Scan(&hasTwins); err != nil {
+		schemaName).Scan(&hasTwins); err != nil {
 		return fmt.Errorf("agent workforce: probe the catalogue: %w", err)
 	}
 	if !hasTwins {
@@ -820,11 +824,15 @@ func removePublicTwins(ctx context.Context, tx pgx.Tx, projectID int64, versionI
 	if err != nil {
 		return none, nil
 	}
+	schemaName, err := tenantschema.NameInt(public)
+	if err != nil {
+		return none, nil
+	}
 	var hasTwins bool
 	if err := tx.QueryRow(ctx, `
 SELECT EXISTS (SELECT 1 FROM information_schema.columns
                WHERE table_schema = $1 AND table_name = 'application_versions' AND column_name = 'shared_owner_id')`,
-		"p_"+strconv.FormatInt(public, 10)).Scan(&hasTwins); err != nil {
+		schemaName).Scan(&hasTwins); err != nil {
 		return none, fmt.Errorf("agent workforce: probe the catalogue: %w", err)
 	}
 	if !hasTwins {

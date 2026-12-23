@@ -230,7 +230,9 @@
         "scripts/ci/brand-output-scan.mjs",
         ".github/workflows/ci-web.yml",
         "blueprints/**",
-        "scripts/blueprints/**"
+        "scripts/blueprints/**",
+        "scripts/ci/npm-ci.mjs",
+        "scripts/ci/py-compat.mjs"
       ]
     },
     "ci-contract": {
@@ -259,6 +261,7 @@
         "conformance/llm-caller/contract.json",
         "libs/go/natsconn/**",
         "libs/go/secretstrength/**",
+        "libs/go/tenantschema/**",
         "libs/go/guardrailoutcome/**",
         "deploy/helm/elitea/values.yaml",
         "deploy/helm/elitea/values-nats-ha.yaml",
@@ -501,7 +504,8 @@
         "scripts/blueprints/**",
         "scripts/ci/apt-install.mjs",
         "scripts/ci/debian-archive-stamp.mjs",
-        "scripts/ci/go-modules-ready.mjs"
+        "scripts/ci/go-modules-ready.mjs",
+        "scripts/ci/npm-ci.mjs"
       ]
     },
     "ci-web-e2e-native": {
@@ -559,7 +563,8 @@
         ".github/workflows/ci-web-e2e-native.yml",
         "scripts/ci/apt-install.mjs",
         "scripts/ci/debian-archive-stamp.mjs",
-        "scripts/ci/go-modules-ready.mjs"
+        "scripts/ci/go-modules-ready.mjs",
+        "scripts/ci/npm-ci.mjs"
       ]
     },
     "ci-web-coverage": {
@@ -573,7 +578,9 @@
         "brand/sample/**",
         "scripts/brand/**",
         "scripts/ci/brand-output-scan.mjs",
-        ".github/workflows/ci-web-coverage.yml"
+        ".github/workflows/ci-web-coverage.yml",
+        "scripts/ci/npm-ci.mjs",
+        "scripts/ci/py-compat.mjs"
       ]
     },
     "ci-rust": {

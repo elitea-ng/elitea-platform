@@ -243,9 +243,9 @@ func (h *Handler) adminPublish(ctx context.Context, w http.ResponseWriter, schem
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 
-	projectID := strings.TrimPrefix(schema, "p_")
+	projectID, _ := tenantschema.ProjectID(schema)
 	publishedID, err := insertVersion(ctx, tx, schema, row.SkillID, body.VersionName, row.Instructions,
-		userID, "published", publishedMeta(projectID, row, userID),
+		userID, "published", publishedMeta(strconv.FormatInt(projectID, 10), row, userID),
 		applyCategoryToTags(activeCategories, row.Tags, body.Category))
 	if err != nil {
 		if isUniqueViolation(err) {
