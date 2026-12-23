@@ -58,9 +58,11 @@ function fakeStream(script: (socket: FakeBrowserViewSocket) => unknown, failure:
     diagnose: () => Promise.resolve({ failure, retryable: false }),
     socketFactory: (url) => {
       const socket = factory(url);
+      // `last()` is this socket only now: the script must not go to the socket of a second mount.
+      const own = last();
       // The view attaches its handlers after this call returns.
       queueMicrotask(() => {
-        script(last());
+        script(own);
       });
       return socket;
     },

@@ -57,7 +57,8 @@ export const RunningInAnAnswer: Story = {
     const header = canvas.getByRole('button', { name: 'Researcher · Find the owners of the services' });
     await expect(header).toHaveAttribute('aria-expanded', 'true');
     await expect(canvas.getByText('Read the list of services')).toBeVisible();
-    await expect(canvas.getByText('3 steps · 1,540 tokens')).toBeVisible();
+    // The separator of thousands follows the language of the browser.
+    await expect(canvas.getByText(/^3 steps · 1\D?540 tokens$/)).toBeVisible();
     await expect(canvas.getByTestId('cloud-subagent-status')).toHaveTextContent('Running');
     await expect(canvas.getByRole('progressbar')).toBeInTheDocument();
   },
