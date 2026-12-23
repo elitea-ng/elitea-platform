@@ -33,6 +33,15 @@ describe('EditorPageTemplate', () => {
     expect(screen.getByRole('tabpanel', { name: 'Indexes' })).toHaveTextContent('Form');
   });
 
+  it('keeps the notices out of the body, which scrolls', () => {
+    renderWithTheme(
+      <EditorPageTemplate tabs={TABS} notices={<p role="alert">Not saved</p>}>
+        <p>Form</p>
+      </EditorPageTemplate>,
+    );
+    expect(screen.getByRole('tabpanel')).not.toContainElement(screen.getByRole('alert'));
+  });
+
   it('keeps the form, with its unsaved text and focus, when the test pane comes, changes its size and goes', async () => {
     const page = (props: Partial<EditorPageTemplateProps>) => (
       <EditorPageTemplate {...props}>
