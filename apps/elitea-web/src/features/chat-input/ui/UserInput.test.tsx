@@ -406,4 +406,63 @@ describe('voice recording and the send path', () => {
     });
     expect(ref.current?.getLastEditPosition()).toBe('Hello world'.length);
   });
+
+  describe('argument hint of a picked skill (#4501)', () => {
+    const hintFor = (text: string): string | undefined => (/^~review[ \t]*$/.test(text) ? '[file] [focus]' : undefined);
+
+    it('shows the hint after the inserted token, announces it, and keeps it out of the text and the send', () => {
+      const onSend = vi.fn();
+      renderWithTheme(
+        <UserInput
+          slots={{}}
+          slotProps={{ field: { argumentHintFor: hintFor }, highlight: { ranges: [{ start: 0, end: 7 }] } }}
+          callbacks={{ onSend }}
+        />,
+      );
+      const textarea = getTextarea();
+      expect(screen.queryByTestId('chat-input-argument-hint')).not.toBeInTheDocument();
+      expect(textarea).not.toHaveAccessibleDescription();
+
+      fireEvent.change(textarea, { target: { value: '~review ' } });
+      expect(screen.getByTestId('chat-input-argument-hint')).toHaveTextContent('[file] [focus]');
+      expect(textarea).toHaveAccessibleDescription('[file] [focus]');
+      expect(textarea).toHaveValue('~review ');
+
+      fireEvent.keyDown(textarea, { key: 'Enter' });
+      expect(onSend).toHaveBeenCalledWith('~review ', '~review ');
+    });
+
+    it('goes away once an argument is typed', () => {
+      renderWithTheme(
+        <UserInput
+          slots={{}}
+          slotProps={{ field: { argumentHintFor: hintFor }, highlight: { ranges: [{ start: 0, end: 7 }] } }}
+        />,
+      );
+      const textarea = getTextarea();
+      fireEvent.change(textarea, { target: { value: '~review ' } });
+      fireEvent.change(textarea, { target: { value: '~review src/a.ts' } });
+      expect(screen.queryByTestId('chat-input-argument-hint')).not.toBeInTheDocument();
+      expect(textarea).not.toHaveAccessibleDescription();
+    });
+
+    it('draws the hint in the mirror that follows the width and the scroll of the textarea', () => {
+      renderWithTheme(
+        <UserInput
+          slots={{}}
+          slotProps={{ field: { argumentHintFor: hintFor }, highlight: { ranges: [{ start: 0, end: 7 }] } }}
+        />,
+      );
+      const textarea = getTextarea();
+      Object.defineProperty(textarea, 'clientWidth', { value: 320, configurable: true });
+      textarea.scrollTop = 40;
+      fireEvent.change(textarea, { target: { value: '~review ' } });
+      const mirror = screen.getByTestId('chat-input-argument-hint').parentElement;
+      expect(mirror?.style.width).toBe('320px');
+      expect(mirror?.scrollTop).toBe(40);
+      textarea.scrollTop = 12;
+      fireEvent.scroll(textarea);
+      expect(mirror?.scrollTop).toBe(12);
+    });
+  });
 });

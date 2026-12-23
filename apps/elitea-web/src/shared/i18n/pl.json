@@ -2471,6 +2471,7 @@
   "skills.import.confirm": "Importuj",
   "skills.import.file": "Plik",
   "skills.import.invalid": "Nieprawidłowy plik umiejętności.",
+  "skills.import.instructions": "Instrukcje",
   "skills.import.onlyMarkdown": "Można importować tylko pliki .md.",
   "skills.import.title": "Importuj umiejętność",
   "skills.list.delete": "Usuń",

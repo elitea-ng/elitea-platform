@@ -231,6 +231,8 @@ export interface SkillImportPreview {
   readonly name: string;
   readonly description: string;
   readonly fileCount: number;
+  /** The Instructions the file carries (a SKILL.md body); undefined for a plugin, which holds several skills. */
+  readonly instructions?: string;
   readonly pluginSkills?: readonly string[];
 }
 
@@ -267,6 +269,7 @@ export async function inspectSkillImportFile(file: File): Promise<SkillImportPre
       name: draft.name,
       description: draft.description,
       fileCount: 0,
+      instructions: draft.instructions,
     };
   }
   if (!lower.endsWith('.zip') && !lower.endsWith('.skill')) {
@@ -310,5 +313,6 @@ export async function inspectSkillImportFile(file: File): Promise<SkillImportPre
     name: draft.name,
     description: draft.description,
     fileCount: packageFiles.length,
+    instructions: draft.instructions,
   };
 }

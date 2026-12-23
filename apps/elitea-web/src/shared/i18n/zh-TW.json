@@ -2471,6 +2471,7 @@
   "skills.import.confirm": "匯入",
   "skills.import.file": "檔案",
   "skills.import.invalid": "技能檔案無效。",
+  "skills.import.instructions": "指令",
   "skills.import.onlyMarkdown": "只能匯入 .md 檔案。",
   "skills.import.title": "匯入技能",
   "skills.list.delete": "刪除",
