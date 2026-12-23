@@ -1,7 +1,7 @@
 import { eliteaFetch } from '@/shared/api/generated/mutator';
 import type { MessageTraceStep } from '@/shared/api/generated/model';
 import { unwrapList } from '@/shared/api/unwrap';
-import type { ChatId, ProjectId } from '@elitea/client-core/ids';
+import { type ChatId, type ProjectId, parseObjectId } from '@elitea/client-core/ids';
 
 function record(value: unknown): Record<string, unknown> | undefined {
   return typeof value === 'object' && value !== null ? value as Record<string, unknown> : undefined;
@@ -22,11 +22,11 @@ async function fetchTracePage(projectId: ProjectId, conversationId: ChatId, grou
 }
 
 // Message routes accept UUIDs; trace routes require the numeric database ID.
-function traceConversationIdentity(rows: readonly unknown[], requested: string | number): number | undefined {
-  const ids = [...new Set(rows.map(row => record(row)?.['conversation_id']).filter(id => id != null).map(Number))];
+function traceConversationIdentity(rows: readonly unknown[], requested: string | number): ChatId | undefined {
+  const parsed = rows.map(row => record(row)?.['conversation_id']).filter(id => id != null).map(parseObjectId);
+  const ids = [...new Set(parsed)];
   if (ids.length > 1) return undefined;
-  const id = ids.length === 1 ? Number(ids[0]) : Number(requested);
-  return Number.isSafeInteger(id) && id > 0 ? id : undefined;
+  return (ids.length === 1 ? ids[0] : parseObjectId(requested)) ?? undefined;
 }
 
 /** Read light summaries for this message page. Heavy detail stays behind the step endpoint. */

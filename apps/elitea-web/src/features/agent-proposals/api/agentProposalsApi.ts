@@ -33,7 +33,7 @@ import type {
   ListAgentProposalsParams,
   MarkAgentProposalCreated200,
 } from '@/shared/api/generated/model';
-import { wireId, type AgentId, type ProjectId } from '@elitea/client-core/ids';
+import { wireId, type AgentId, type ProjectId, parseObjectId } from '@elitea/client-core/ids';
 
 function bodyOf<T>(envelope: unknown): T {
   return (envelope as { readonly data: T }).data;
@@ -82,7 +82,7 @@ export async function fetchCopyableMemory(projectId: string, applicationId: Agen
  * the target, exactly as the editor's Fork does.
  */
 /* manifest: applications.exportApplication, applications.forkAgent */
-export async function forkAgentInto(sourceProjectId: string, applicationId: AgentId, targetProjectId: string): Promise<number | undefined> {
+export async function forkAgentInto(sourceProjectId: string, applicationId: AgentId, targetProjectId: string): Promise<AgentId | undefined> {
   const document = bodyOf<{ readonly applications?: readonly unknown[]; readonly skills?: readonly unknown[] }>(
     await exportApplication(sourceProjectId, wireId(applicationId), { fork: true }),
   );
@@ -91,8 +91,7 @@ export async function forkAgentInto(sourceProjectId: string, applicationId: Agen
     ...(document.skills === undefined ? {} : { skills: document.skills }),
   } as ForkRequest;
   const outcome = bodyOf<{ readonly result?: { readonly agents?: readonly { readonly id?: unknown }[] } }>(await forkAgent(targetProjectId, request));
-  const id = Number(outcome.result?.agents?.[0]?.id);
-  return Number.isInteger(id) && id > 0 ? id : undefined;
+  return parseObjectId(outcome.result?.agents?.[0]?.id) ?? undefined;
 }
 
 /* manifest: agentProposals.copyMemory */

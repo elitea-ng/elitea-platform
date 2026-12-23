@@ -37,7 +37,7 @@ import { useAgentTeamList, useTeamAbilities } from '@/features/agent-teams';
 
 import { defaultLocalAgent, localAgentName } from './useLocalCodingAgent';
 import { teamChoice, type TeamChoice, type WorkTeam } from './workTeams';
-import { wireId, type ProjectId, type VersionId } from '@elitea/client-core/ids';
+import { wireId, type ProjectId, type VersionId, parseObjectId, sameId, type TeamId } from '@elitea/client-core/ids';
 
 interface LastUsed {
   projectId: ProjectId;
@@ -78,7 +78,7 @@ interface ConversationChoice {
 }
 
 interface VersionChoice {
-  id: number;
+  id: VersionId;
   name: string;
   agentType: string;
 }
@@ -135,7 +135,7 @@ export interface AgentSelection {
   /** The team the thread is run by (a new thread, or the one its first send created); absent = none. */
   team?: WorkTeam;
   /** Run a new thread by the team `id` (a runnable one of `teams`). */
-  selectTeam?: (id: number) => void;
+  selectTeam?: (id: TeamId) => void;
   /** A send created thread `id` for the new thread: selecting it keeps the team and the companions. */
   markCreated?: (id: string) => void;
 }
@@ -245,7 +245,10 @@ export function useAgentSelection(workspaceId: string, projectId: ProjectId | nu
   const detailQuery = useGetApplication(project, wireId(agentId), { query: { enabled: enabled && agentId !== '' } });
   const versions = useMemo<VersionChoice[]>(() => {
     const detail = unwrapBody(detailQuery.data) as ApplicationDetail | undefined;
-    return (detail?.versions ?? []).map((v) => ({ id: Number(v.id), name: v.name, agentType: v.agent_type }));
+    return (detail?.versions ?? []).flatMap((v) => {
+      const id = parseObjectId(v.id);
+      return id === null ? [] : [{ id, name: v.name, agentType: v.agent_type }];
+    });
   }, [detailQuery.data]);
 
   const { canList: canListTeams } = useTeamAbilities(enabled ? project : undefined);
@@ -327,8 +330,8 @@ export function useAgentSelection(workspaceId: string, projectId: ProjectId | nu
   );
   // A team always starts a new thread (chat cannot add a team to a conversation either).
   const selectTeam = useCallback(
-    (id: number) => {
-      const choice = teams.find((row) => row.id === id);
+    (id: TeamId) => {
+      const choice = teams.find((row) => sameId(row.id, id));
       if (choice === undefined || !('team' in choice)) return;
       setTeam(choice.team);
       setAgentId(String(choice.team.primary.applicationId));

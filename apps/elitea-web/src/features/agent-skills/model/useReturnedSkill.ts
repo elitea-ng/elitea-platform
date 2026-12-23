@@ -4,7 +4,7 @@ import { getSkill } from '@/shared/api/generated/skills/skills';
 import { unwrapBody } from '@/shared/api/unwrap';
 
 import type { AgentSkillsState } from './useAgentSkills';
-import { wireId, type SkillId, type VersionId } from '@elitea/client-core/ids';
+import { wireId, type SkillId, type VersionId, parseObjectId } from '@elitea/client-core/ids';
 
 export interface ReturnedSkillInput {
   readonly projectId: string | undefined;
@@ -24,10 +24,10 @@ export type ReturnedSkillProblem = 'full' | 'failed';
 class NoVersionError extends Error {}
 
 /** The version an attachment carries: the skill's `base`, which the server lists first. */
-async function baseVersionId(projectId: string, skillId: SkillId): Promise<number> {
+async function baseVersionId(projectId: string, skillId: SkillId): Promise<VersionId> {
   const skill = unwrapBody(await getSkill(projectId, wireId(skillId))) as { readonly versions?: readonly { readonly id?: string | number }[] } | undefined;
-  const id = Number(skill?.versions?.[0]?.id);
-  if (!Number.isInteger(id) || id <= 0) throw new NoVersionError();
+  const id = parseObjectId(skill?.versions?.[0]?.id);
+  if (id === null) throw new NoVersionError();
   return id;
 }
 

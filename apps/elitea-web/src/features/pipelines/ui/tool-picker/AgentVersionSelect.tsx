@@ -14,7 +14,7 @@ import { SingleSelect, type SingleSelectOption } from '@/shared/ui/SingleSelect'
 import { useSelectedProjectId } from '../../lib/flow-editor/hooks/useSelectedProjectId';
 import type { PickerToolEntry } from '../../lib/tool-picker/toolPicker.types';
 import { useIsVersionLocked } from '../../lib/tool-picker/useIsVersionLocked';
-import { hasId, wireId, type AgentId, type VersionId } from '@elitea/client-core/ids';
+import { hasId, wireId, type AgentId, type VersionId, sameId } from '@elitea/client-core/ids';
 
 interface ApplicationVersionEntry {
   readonly id?: number | string | undefined;
@@ -36,7 +36,7 @@ export interface AgentVersionSelectProps {
   readonly onVersionChange?: (
     applicationId: AgentId,
     versionDetails: {
-      readonly id: number;
+      readonly id: VersionId;
       readonly icon_meta?: Readonly<Record<string, unknown>> | undefined;
     },
   ) => void;
@@ -143,10 +143,9 @@ export const AgentVersionSelect = memo(function AgentVersionSelect({
   const handleChange = useCallback(
     (newVersionValue: string) => {
       if (!applicationId) return;
-      const numericId = Number(newVersionValue);
-      const matched = versionEntries.find((entry) => Number(entry.id) === numericId);
-      if (matched) {
-        onVersionChange?.(applicationId, { id: numericId, icon_meta: matched.icon_meta });
+      const matched = versionEntries.find((entry) => sameId(entry.id, newVersionValue));
+      if (matched && hasId(matched.id)) {
+        onVersionChange?.(applicationId, { id: matched.id, icon_meta: matched.icon_meta });
       }
     },
     [applicationId, onVersionChange, versionEntries],

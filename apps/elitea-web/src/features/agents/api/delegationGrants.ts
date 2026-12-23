@@ -12,7 +12,7 @@ import type { ApplicationDetail, DelegationGrant, DelegationItem, DelegationPrev
 import { t } from '@/shared/i18n';
 
 import { edgeKindFor, toolkitNames } from '../lib/delegationReview';
-import { wireId, type AgentId, type VersionId } from '@elitea/client-core/ids';
+import { wireId, type AgentId, type VersionId, sameId } from '@elitea/client-core/ids';
 
 /**
  * The delegation grant calls of the attach review (ADR-0044 amendment 1,
@@ -34,7 +34,7 @@ function bodyOf<T>(response: unknown): T {
 }
 
 export interface DelegationReviewRequest {
-  readonly calleeId: number;
+  readonly calleeId: AgentId;
   readonly calleeName: string;
   readonly calleeVersionId: VersionId;
   readonly preview: DelegationPreview;
@@ -47,7 +47,7 @@ interface FetchReviewParams {
   readonly projectId: string;
   /** The PARENT (caller) application. */
   readonly applicationId: AgentId;
-  readonly calleeId: number;
+  readonly calleeId: AgentId;
   readonly calleeName: string;
   readonly calleeVersionId: VersionId | undefined;
   readonly edgeKind: string;
@@ -58,12 +58,12 @@ interface FetchReviewParams {
  * read fails. `calleeVersionId` undefined reads the callee's default version.
  */
 export async function fetchDelegationReview({ queryClient, projectId, applicationId, calleeId, calleeName, calleeVersionId, edgeKind }: FetchReviewParams): Promise<DelegationReviewRequest | null> {
-  const detail = bodyOf<ApplicationDetail>(await queryClient.query(getGetApplicationQueryOptions(projectId, calleeId)));
+  const detail = bodyOf<ApplicationDetail>(await queryClient.query(getGetApplicationQueryOptions(projectId, wireId(calleeId))));
   const version = detail.version_details;
   const versionId = calleeVersionId ?? (version?.id === undefined ? undefined : wireId(version.id));
   if (versionId === undefined) return null;
   const preview = bodyOf<DelegationPreview>(
-    await previewDelegationGrant(projectId, wireId(applicationId), { callee_application_id: calleeId, callee_version_id: wireId(versionId), edge_kind: edgeKind }),
+    await previewDelegationGrant(projectId, wireId(applicationId), { callee_application_id: wireId(calleeId), callee_version_id: wireId(versionId), edge_kind: edgeKind }),
   );
   return {
     calleeId,
@@ -79,7 +79,7 @@ interface LoadReviewParams {
   readonly projectId: string;
   /** The PARENT (caller) application. */
   readonly applicationId: AgentId;
-  readonly candidate: { readonly id: number; readonly name: string };
+  readonly candidate: { readonly id: AgentId; readonly name: string };
   readonly parentIsPipeline: boolean;
 }
 
@@ -126,14 +126,14 @@ function isGovernedRefusal(error: unknown): boolean {
 }
 
 /** The grant the attach proposed for the callee: the edge's one open grant. */
-function pendingGrantFor(grants: readonly DelegationGrant[], calleeId: number): DelegationGrant | undefined {
-  return grants.find((grant) => grant.callee_application_id === calleeId && (grant.state === 'pending' || grant.state === 'stale'));
+function pendingGrantFor(grants: readonly DelegationGrant[], calleeId: AgentId): DelegationGrant | undefined {
+  return grants.find((grant) => sameId(grant.callee_application_id, calleeId) && (grant.state === 'pending' || grant.state === 'stale'));
 }
 
 interface SettleParams {
   readonly projectId: string;
   readonly applicationId: AgentId;
-  readonly calleeId: number;
+  readonly calleeId: AgentId;
   /** The items to keep, or `undefined` for everything the approver holds access to. */
   readonly items: readonly DelegationItem[] | undefined;
 }

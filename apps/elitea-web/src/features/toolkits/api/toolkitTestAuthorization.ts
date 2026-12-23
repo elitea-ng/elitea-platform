@@ -1,4 +1,4 @@
-import type { ToolkitId } from '@elitea/client-core/ids';
+import { idOrNone, sameId, type ToolkitId } from '@elitea/client-core/ids';
 /** Credential-free challenge for one saved toolkit. */
 export interface ToolkitTestAuthorization {
   readonly toolkit_id: ToolkitId;
@@ -10,9 +10,7 @@ export interface ToolkitTestAuthorization {
 }
 
 function matchesToolkit(identity: unknown, toolkitId: ToolkitId | undefined): boolean {
-  const numeric = typeof identity === 'number' && Number.isSafeInteger(identity);
-  const decimal = typeof identity === 'string' && /^[1-9][0-9]*$/.test(identity);
-  return (numeric || decimal) && Number(identity) > 0 && Number(identity) <= 2147483647 && String(identity) === String(toolkitId);
+  return idOrNone(identity) !== undefined && sameId(identity as ToolkitId, toolkitId);
 }
 
 function validResource(value: unknown): value is string {
@@ -39,7 +37,7 @@ export function readToolkitTestAuthorization(raw: unknown, toolkitId: ToolkitId 
   const metadata = metadataObject(value['resource_metadata']);
   if (metadata === undefined) return undefined;
   return {
-    toolkit_id: Number(value['toolkit_id']), toolkit_name: value['toolkit_name'],
+    toolkit_id: value['toolkit_id'] as ToolkitId, toolkit_name: value['toolkit_name'],
     toolkit_type: value['toolkit_type'], server_url: value['server_url'], resource_metadata: metadata,
     ...(typeof value['resource_metadata_url'] === 'string' ? { resource_metadata_url: value['resource_metadata_url'] } : {}),
   };

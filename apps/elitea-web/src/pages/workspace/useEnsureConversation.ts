@@ -31,7 +31,7 @@ import type { SocialAuthorProfile } from '@/shared/api/generated/model';
 import { useGetCurrentAuthor } from '@/shared/api/generated/social/social';
 import { unwrapBody } from '@/shared/api/unwrap';
 import { LOCAL_WORK_SOURCE, localWorkMeta } from '@/shared/lib/localWork';
-import type { AgentId, ProjectId, VersionId } from '@elitea/client-core/ids';
+import { parseObjectId, type AgentId, type ProjectId, type VersionId } from '@elitea/client-core/ids';
 
 const MAX_NAME = 80;
 
@@ -73,10 +73,10 @@ interface DetailParticipant {
 }
 
 /** A participant's pinned version: 0 when unpinned (no `version_id`, or null, #1926); `undefined` when unreadable. */
-function pinnedVersionOf(participant: DetailParticipant): number | undefined {
+function pinnedVersionOf(participant: DetailParticipant): VersionId | undefined {
   const pin = participant.entity_settings?.['version_id'];
-  const versionId = pin === undefined || pin === null ? 0 : Number(pin);
-  return Number.isSafeInteger(versionId) && versionId >= 0 ? versionId : undefined;
+  if (pin === undefined || pin === null || pin === 0 || pin === '0') return 0;
+  return parseObjectId(pin) ?? undefined;
 }
 
 const positiveId = (n: number): boolean => Number.isSafeInteger(n) && n > 0;
@@ -91,10 +91,10 @@ function participantNameOf(participant: DetailParticipant): string {
 export function threadAgentsOf(participants: readonly DetailParticipant[] | undefined): ThreadAgent[] {
   return (participants ?? []).flatMap((participant): ThreadAgent[] => {
     const participantId = Number(participant.id);
-    const applicationId = Number(participant.entity_meta?.id);
+    const applicationId = parseObjectId(participant.entity_meta?.id);
     // An unpinned participant is an agent of the thread too: version 0.
     const versionId = pinnedVersionOf(participant);
-    if (participant.entity_name !== 'application' || !positiveId(participantId) || !positiveId(applicationId) || versionId === undefined) return [];
+    if (participant.entity_name !== 'application' || !positiveId(participantId) || applicationId === null || versionId === undefined) return [];
     return [{ participantId, applicationId, name: participantNameOf(participant), versionId, cloud: participant.entity_settings?.['executor'] === 'cloud' }];
   });
 }

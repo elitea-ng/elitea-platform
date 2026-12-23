@@ -3,7 +3,7 @@ import { useMemo } from 'react';
 import { useNavigate, useRouter, useRouterState, useSearch } from '@tanstack/react-router';
 
 import { SearchParams } from '@/shared/lib/params';
-import type { AgentId, SkillId } from '@elitea/client-core/ids';
+import { type AgentId, type SkillId, parseObjectId } from '@elitea/client-core/ids';
 
 interface SkillNav {
   readonly createNew: () => void;
@@ -16,10 +16,9 @@ interface SkillNav {
 
 const NEW_SKILL_ID_PARAM = 'newSkillId';
 
-/** A positive integer id, or undefined. A route without a `text()` schema hands a numeric id over as a number. */
-function readSkillId(raw: unknown): number | undefined {
-  const id = typeof raw === 'string' || typeof raw === 'number' ? Number(raw) : Number.NaN;
-  return Number.isInteger(id) && id > 0 ? id : undefined;
+/** A skill id, or undefined. A route without a `text()` schema hands a numeric id over as a number. */
+function readSkillId(raw: unknown): SkillId | undefined {
+  return parseObjectId(raw) ?? undefined;
 }
 
 /**

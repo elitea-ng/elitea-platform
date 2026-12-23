@@ -15,7 +15,7 @@ import type {
 } from '@/shared/api/generated/model';
 import { EliteaApiError } from '@/shared/api/generated/mutator';
 import { serverErrorSentence } from '@/shared/api/serverErrorMessage';
-import { wireId, type AgentId, type EntityId, type VersionId } from '@elitea/client-core/ids';
+import { wireId, type AgentId, type EntityId, type VersionId, idOrNone, parseObjectId } from '@elitea/client-core/ids';
 
 /**
  * The lifecycle plane, as the generated client already serves it.
@@ -137,15 +137,14 @@ export async function fetchForkDocument(
   entityId: EntityId,
   versionId?: VersionId | string,
 ): Promise<EntityExportDocument> {
-  // The server wants a number. Coerce, and omit the key for anything that is
-  // not one (NaN from a bad route param) rather than sending `follow_version_ids=NaN`.
-  const followId = versionId === undefined ? Number.NaN : wireId(versionId);
+  // Omit the key for an id that is not set rather than sending `follow_version_ids=NaN`.
+  const followId = idOrNone(versionId);
   // `follow_version_ids` names the version the fork copies (#1993). Without it
   // the server keeps the newest, so forking the version an author had open
   // copied a different one.
   const envelope = await exportApplication(projectId, wireId(entityId), {
     fork: true,
-    ...(Number.isInteger(followId) && followId > 0 ? { follow_version_ids: [followId] } : {}),
+    ...(followId !== undefined ? { follow_version_ids: [wireId(followId)] } : {}),
   });
   return body<EntityExportDocument>(envelope);
 }
@@ -189,20 +188,15 @@ interface NestedAgentRef {
   readonly versionId?: VersionId;
 }
 
-function positiveInteger(value: unknown): number | undefined {
-  const parsed = typeof value === 'number' || typeof value === 'string' ? Number(value) : Number.NaN;
-  return Number.isInteger(parsed) && parsed > 0 ? parsed : undefined;
-}
-
 /** The sub-agents a fork document names: its `type: application` toolkit entries, which carry the source agent's id pair. */
 function nestedAgentRefs(document: EntityExportDocument): NestedAgentRef[] {
   const refs: NestedAgentRef[] = [];
   for (const entry of document.toolkits ?? []) {
     const toolkit = entry as { type?: unknown; settings?: { application_id?: unknown; application_version_id?: unknown } };
     if (toolkit.type !== 'application') continue;
-    const applicationId = positiveInteger(toolkit.settings?.application_id);
+    const applicationId = parseObjectId(toolkit.settings?.application_id) ?? undefined;
     if (applicationId === undefined) continue;
-    const versionId = positiveInteger(toolkit.settings?.application_version_id);
+    const versionId = parseObjectId(toolkit.settings?.application_version_id) ?? undefined;
     refs.push(versionId === undefined ? { applicationId } : { applicationId, versionId });
   }
   return refs;
@@ -220,7 +214,7 @@ function channelEntries(channel: unknown, key: 'agents' | 'toolkits' | 'skills')
 
 function firstForkedAgent(outcome: ForkOutcome): ForkedAgent {
   const agent = channelEntries(outcome.result, 'agents')[0] as Record<string, unknown> | undefined;
-  return { applicationId: positiveInteger(agent?.['id']), versionId: positiveInteger(agent?.['version_id']) };
+  return { applicationId: parseObjectId(agent?.['id']) ?? undefined, versionId: parseObjectId(agent?.['version_id']) ?? undefined };
 }
 
 type Channels = Record<'agents' | 'toolkits' | 'skills', unknown[]>;
@@ -293,15 +287,15 @@ function relationRefusal(cause: unknown): string {
   return cause instanceof Error ? cause.message : 'unknown error';
 }
 
-function sourceApplicationId(document: EntityExportDocument): number | undefined {
-  return positiveInteger((document.applications?.[0] as { id?: unknown } | undefined)?.id);
+function sourceApplicationId(document: EntityExportDocument): AgentId | undefined {
+  return parseObjectId((document.applications?.[0] as { id?: unknown } | undefined)?.id) ?? undefined;
 }
 
 /** Records the agent a fork created under the source agent's id, and returns it. */
 function rememberCreated(created: Map<number, ForkedAgent>, document: EntityExportDocument, outcome: ForkOutcome): ForkedAgent {
   const agent = firstForkedAgent(outcome);
   const sourceId = sourceApplicationId(document);
-  if (sourceId !== undefined && agent.applicationId !== undefined) created.set(sourceId, agent);
+  if (sourceId !== undefined && agent.applicationId !== undefined) created.set(wireId(sourceId), agent);
   return agent;
 }
 

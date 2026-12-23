@@ -15,7 +15,7 @@ import type {
 
 import { toVersionOptions, toVersionWriteBody, type EditApplicationVersionOption } from './editApplicationMappers';
 import type { EditApplicationVersionFields } from './useEditApplicationVersionFields';
-import { wireId, type AgentId, type VersionId } from '@elitea/client-core/ids';
+import { wireId, type AgentId, type VersionId, parseObjectId } from '@elitea/client-core/ids';
 
 export interface EditApplicationVersionControlsArgs {
   readonly projectId: string | undefined;
@@ -171,7 +171,8 @@ export function useEditApplicationVersionControls(
        * same pair of calls for the same reason.
        */
       disarmUnsavedChangesNavBlocker();
-      goToVersion(Number(created.id));
+      const createdId = parseObjectId(created.id);
+      if (createdId !== null) goToVersion(createdId);
     },
     [queryClient, projectId, applicationId, goToVersion],
   );

@@ -30,11 +30,11 @@ import { SingleSelect } from '@/shared/ui/SingleSelect';
 
 import { SchemaField } from '@/features/credentials';
 import type { ConfigSchemaNode, ConfigSchemaSubsection } from '@/features/credentials';
-import { wireId } from '@elitea/client-core/ids';
+import { wireId, parseObjectId } from '@elitea/client-core/ids';
 
 function numericProjectId(projectId: string): number | undefined {
-  const id = wireId(projectId);
-  return Number.isInteger(id) && id > 0 ? id : undefined;
+  const id = parseObjectId(projectId);
+  return id === null ? undefined : wireId(id);
 }
 
 /** The Default apps one credential type may use in this project. Same key as the toolkit form's read, so both share one request. */

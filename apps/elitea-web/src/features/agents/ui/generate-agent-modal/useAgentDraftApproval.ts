@@ -11,7 +11,7 @@ import { contextResolver } from '@/shared/lib/string';
 import { mapAssociationError } from '../../lib/associationError';
 import { applicationErrorMessage, applicationServerErrorMessage } from '../../lib/errorMessage';
 import { filterEmptyStrings, type AgentDraft, type SuggestedResource } from '../../lib/agentDraft';
-import { wireId, type AgentId, type EntityId, type VersionId } from '@elitea/client-core/ids';
+import { wireId, type AgentId, type EntityId, type VersionId, parseObjectId } from '@elitea/client-core/ids';
 
 /**
  * The network-orchestration half of the baseline's `GenerateAgentModal.jsx`
@@ -159,10 +159,10 @@ export function useAgentDraftApproval({
         });
         if (!result) throw new Error('Failed to create the agent.');
 
-        const entityId = Number(result.id);
+        const entityId = parseObjectId(result.id);
         const versionId = result.version_details?.id !== undefined ? wireId(result.version_details.id) : undefined;
 
-        if (versionId !== undefined) {
+        if (versionId !== undefined && entityId !== null) {
           const selectedAgents = draft.suggested_agents.filter((a) => selection.selectedAgentIds.has(a.id));
           const selectedPipelines = draft.suggested_pipelines.filter((p) => selection.selectedPipelineIds.has(p.id));
           // `Promise.allSettled`-equivalent: every candidate's own `associateOne` already

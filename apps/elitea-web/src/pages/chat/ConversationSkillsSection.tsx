@@ -43,7 +43,7 @@ import { unwrapListPage } from '@/shared/api/unwrap';
 import { t } from '@/shared/i18n';
 
 import { ConversationModelSkillsToggle } from './ConversationModelSkillsToggle';
-import { wireId, type SkillId } from '@elitea/client-core/ids';
+import { wireId, type SkillId, parseObjectId } from '@elitea/client-core/ids';
 
 export interface ConversationSkillsSectionProps {
   readonly projectId: string | undefined;
@@ -60,10 +60,9 @@ interface SkillRow {
   readonly name?: unknown;
 }
 
-/** A skill row's id as a positive integer, whether the wire sent a number or a numeric string. */
-function skillRowId(raw: unknown): number | undefined {
-  const id = typeof raw === 'string' && raw.trim() !== '' ? Number(raw) : raw;
-  return typeof id === 'number' && Number.isInteger(id) && id > 0 ? id : undefined;
+/** A skill row's id, whether the wire sent a number, a numeric string or a GUID. */
+function skillRowId(raw: unknown): SkillId | undefined {
+  return parseObjectId(typeof raw === 'string' ? raw.trim() : raw) ?? undefined;
 }
 
 /** One page of the project's skills (the server's largest), and the most pages read: past it the rest are not offered. */

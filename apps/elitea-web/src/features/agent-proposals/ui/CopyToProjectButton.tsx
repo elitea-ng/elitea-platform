@@ -97,7 +97,7 @@ function CopyToProjectDialog({
   const [error, setError] = useState<string | undefined>(undefined);
   // The copy an attempt forked before its memory copy failed, by target
   // project: a retry copies the memory into it instead of forking again.
-  const [made, setMade] = useState<{ readonly target: string; readonly copyId: number } | undefined>(undefined);
+  const [made, setMade] = useState<{ readonly target: string; readonly copyId: AgentId } | undefined>(undefined);
   const memory = useQuery({
     queryKey: ['agent-copy-memory', projectId, applicationId],
     queryFn: () => fetchCopyableMemory(projectId, applicationId),

@@ -23,7 +23,7 @@ import type {
   PickerToolEntry,
   ToolkitListRow,
 } from './toolPicker.types';
-import { wireId, type AgentId } from '@elitea/client-core/ids';
+import { wireId, type AgentId, type VersionId } from '@elitea/client-core/ids';
 
 const SWARM_TOOL_NAME = 'swarm';
 
@@ -59,7 +59,7 @@ export interface UsePipelineToolAttachmentsResult {
   ) => Promise<PickerToolEntry | null>;
   readonly setApplicationVersion: (
     applicationId: AgentId,
-    versionDetails: { readonly id?: number | undefined; readonly icon_meta?: Readonly<Record<string, unknown>> | undefined },
+    versionDetails: { readonly id?: VersionId | undefined; readonly icon_meta?: Readonly<Record<string, unknown>> | undefined },
   ) => void;
   readonly detach: (tool: PickerToolEntry) => void;
   readonly getAttachedApplication: (name: string) => PickerToolEntry | undefined;
@@ -196,7 +196,7 @@ export function usePipelineToolAttachments({
   const setApplicationVersion = useCallback(
     (
       applicationId: AgentId,
-      versionDetails: { readonly id?: number | undefined; readonly icon_meta?: Readonly<Record<string, unknown>> | undefined },
+      versionDetails: { readonly id?: VersionId | undefined; readonly icon_meta?: Readonly<Record<string, unknown>> | undefined },
     ) => {
       const key = getAttachmentKey({
         type: APPLICATION_TOOL_TYPE,

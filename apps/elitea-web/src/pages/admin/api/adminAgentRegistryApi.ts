@@ -17,6 +17,7 @@ import { unwrapBody } from '@/shared/api/unwrap';
 import { filenameFromContentDisposition, triggerBlobDownload } from '@/shared/lib/download';
 
 import { fetchAllPages } from '../adminCsv';
+import { parseObjectId, wireId } from '@elitea/client-core/ids';
 
 
 /** The table's filters as typed; blank means "any". */
@@ -30,8 +31,8 @@ export type AgentRegistryFilters = {
 export const EMPTY_REGISTRY_FILTERS: AgentRegistryFilters = { tier: '', state: '', ownerId: '', projectId: '' };
 
 function positiveId(value: string): number | undefined {
-  const parsed = Number(value.trim());
-  return value.trim() !== '' && Number.isInteger(parsed) && parsed > 0 ? parsed : undefined;
+  const id = parseObjectId(value.trim());
+  return id === null ? undefined : wireId(id);
 }
 
 /** The query parameters of a filter set; an id that is not a positive integer is left out. */

@@ -13,7 +13,7 @@ import { serverErrorMessage } from '@/shared/api/serverErrorMessage';
 import { DEFAULT_MAX_TOKENS, DEFAULT_STEPS_LIMIT, DEFAULT_TEMPERATURE } from '@/shared/lib/constants';
 import { isSamplingRestrictedModel } from '@/shared/lib/prompt-payload';
 import type { ChatBoxProps } from '@/widgets/chat-box';
-import type { ProjectId } from '@elitea/client-core/ids';
+import { type ProjectId, parseObjectId } from '@elitea/client-core/ids';
 
 type ActiveConversation = NonNullable<ChatBoxProps['conversation']>['active'];
 
@@ -65,9 +65,8 @@ function savedModelSettings(conversation: ActiveConversation, userId: string | u
     : EMPTY_MODEL_SETTINGS;
 }
 
-function positiveProjectId(value: unknown): number | undefined {
-  const parsed = Number(value);
-  return Number.isInteger(parsed) && parsed > 0 ? parsed : undefined;
+function positiveProjectId(value: unknown): ProjectId | undefined {
+  return parseObjectId(value) ?? undefined;
 }
 
 /**

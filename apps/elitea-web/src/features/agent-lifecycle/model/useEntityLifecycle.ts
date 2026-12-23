@@ -70,7 +70,7 @@ interface ForkVariables {
 export interface EntityLifecycle {
   readonly validate: UseMutationResult<NormalizedPublishValidation, Error, ValidateVariables>;
   readonly publish: UseMutationResult<PublishOutcome, Error, PublishVariables>;
-  readonly unpublish: UseMutationResult<void, Error, number>;
+  readonly unpublish: UseMutationResult<void, Error, VersionId>;
   readonly fork: UseMutationResult<ForkOutcome, Error, ForkVariables>;
   readonly exportDocument: (entityId: EntityId) => Promise<EntityExportDocument>;
 }
@@ -149,7 +149,7 @@ export function useEntityLifecycle(projectId: string | undefined, entityId: stri
     onSuccess: invalidate,
   });
 
-  const unpublish = useMutation<void, Error, number>({
+  const unpublish = useMutation<void, Error, VersionId>({
     mutationFn: (versionId) => unpublishVersion(projectId ?? '', versionId),
     onSuccess: invalidate,
   });

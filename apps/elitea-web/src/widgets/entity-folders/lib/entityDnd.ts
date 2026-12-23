@@ -7,7 +7,7 @@ import { t } from '@/shared/i18n';
 import type { DndAnnouncementLabels, DndPolicy, DropAreaState } from '@/shared/lib/dnd';
 
 import { positionLabel, type FolderReorder } from './useFolderReorder';
-import type { EntityId } from '@elitea/client-core/ids';
+import { type EntityId, parseObjectId, sameId } from '@elitea/client-core/ids';
 
 /** The draggable id of an entity, and the droppable ids of a folder and of "no folder". */
 const ENTITY_PREFIX = 'entity-';
@@ -19,15 +19,14 @@ export const folderDropId = (folderId: string): string => `${FOLDER_DROP_PREFIX}
 export { ROOT_DROP_ID };
 
 /** The entity an `entity-<n>` draggable id names, or undefined for any other id. */
-export function entityIdOfDragId(id: UniqueIdentifier): number | undefined {
+export function entityIdOfDragId(id: UniqueIdentifier): EntityId | undefined {
   if (typeof id !== 'string' || !id.startsWith(ENTITY_PREFIX)) return undefined;
-  const n = Number(id.slice(ENTITY_PREFIX.length));
-  return Number.isInteger(n) ? n : undefined;
+  return parseObjectId(id.slice(ENTITY_PREFIX.length)) ?? undefined;
 }
 
 /** A dragged entity: its id and the name the screen reader and the overlay say. */
 export interface EntityDragItem {
-  readonly id: number;
+  readonly id: EntityId;
   readonly name: string;
 }
 
@@ -71,8 +70,8 @@ export function entityDndPolicy({ folders, selectedIds, nameOf, move }: PolicyIn
     resolveDrag: (activeId) => {
       const entityId = entityIdOfDragId(activeId);
       if (entityId === undefined) return undefined;
-      const selected = selectedIds.map(Number).filter((n) => Number.isInteger(n));
-      const ids = selected.includes(entityId) && selected.length > 1 ? selected : [entityId];
+      const selected = selectedIds.flatMap((id) => parseObjectId(id) ?? []);
+      const ids = selected.some((id) => sameId(id, entityId)) && selected.length > 1 ? selected : [entityId];
       return {
         items: ids.map((id) => ({ id, name: nameOf(id) })),
         source: folderOfEntity(folders, entityId) ?? null,

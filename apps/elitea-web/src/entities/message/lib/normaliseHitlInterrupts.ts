@@ -11,6 +11,7 @@
  */
 import type { AssistantMessage } from '../model/types';
 import type { HitlInterruptRawWire, MessageGroupWire, SkillScriptConfirmationDetail } from './wire';
+import { idOrNone, type ProjectId } from '@elitea/client-core/ids';
 
 /** The Worker's ancestry bounds (`MAX_AGENT_PATH_TIERS`, `MAX_CONTEXT_TEXT_BYTES`, the 512-byte tool identity). */
 const MAX_AGENT_PATH_TIERS = 6;
@@ -132,8 +133,8 @@ function normalizeArtifactLabel(item: unknown): string {
   return '';
 }
 
-function positiveProjectId(value: unknown): number | undefined {
-  return typeof value === 'number' && Number.isSafeInteger(value) && value > 0 ? value : undefined;
+function positiveProjectId(value: unknown): ProjectId | undefined {
+  return idOrNone(value);
 }
 
 function normalizeArtifacts(value: unknown): readonly string[] {
@@ -142,7 +143,7 @@ function normalizeArtifacts(value: unknown): readonly string[] {
 
 function buildSkillConfirmation(
   skillName: string,
-  publisherId: number | undefined,
+  publisherId: ProjectId | undefined,
   scriptPath: string,
   scriptSha: string,
   artifacts: readonly string[],

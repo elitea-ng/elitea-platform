@@ -50,7 +50,7 @@ import {
   type AdminScimGroupBindingDraft,
   type AdminScimGroupBindingMode,
 } from "./api/adminScimGroupBindingsApi";
-import { wireId } from '@elitea/client-core/ids';
+import { wireId, parseObjectId } from '@elitea/client-core/ids';
 
 /**
  * The project picker reads ONE page and filters it in the browser.
@@ -139,8 +139,7 @@ function draftComplete(draft: DraftFields, administration: AdminScimAdministrati
       administration.roles.some((role) => role.name === draft.roleName && role.bindable)
     );
   }
-  const projectId = wireId(draft.projectId);
-  return Number.isInteger(projectId) && projectId > 0;
+  return parseObjectId(draft.projectId.trim()) !== null;
 }
 
 interface TargetProps {

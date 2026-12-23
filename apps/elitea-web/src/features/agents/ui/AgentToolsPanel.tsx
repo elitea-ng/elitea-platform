@@ -19,7 +19,7 @@ import { AgentToolRow } from './AgentToolRow';
 import { ApplicationTools } from './ApplicationTools';
 import { DelegationGrantStatus, type DelegationGrantStatusProps } from './DelegationGrantStatus';
 import { DelegationPendingBanner } from './DelegationPendingBanner';
-import { wireId, type AgentId, type ToolkitId, type VersionId } from '@elitea/client-core/ids';
+import { wireId, type AgentId, type ToolkitId, type VersionId, parseObjectId, sameId } from '@elitea/client-core/ids';
 
 /**
  * The composition root for an agent's Tools panel — the piece #307 named as
@@ -157,11 +157,10 @@ function useToolsMirror(versionTools: readonly VersionToolRef[] | undefined): To
  * callee whose review dialog to open on this agent's Tools panel, and how to drop the param once the
  * dialog is opening (a reload would otherwise reopen it).
  */
-function useDelegationDeepLink(): { readonly reviewCalleeId: number | undefined; readonly clearReview: () => void } {
+function useDelegationDeepLink(): { readonly reviewCalleeId: AgentId | undefined; readonly clearReview: () => void } {
   const { review_delegation: raw } = useSearch({ strict: false });
   const navigate = useNavigate();
-  const parsed = Number(raw);
-  const reviewCalleeId = raw !== undefined && raw !== '' && Number.isSafeInteger(parsed) && parsed > 0 ? parsed : undefined;
+  const reviewCalleeId = parseObjectId(raw) ?? undefined;
   const clearReview = useCallback(() => {
     void navigate({ to: '.', search: (previous: Record<string, unknown>) => ({ ...previous, review_delegation: undefined }), replace: true });
   }, [navigate]);
@@ -195,7 +194,7 @@ export function AgentToolsPanel({ entity, versionTools, dirty, internalTools, on
   // A link naming a callee with no grant row (an edge made before grants existed) must not wait in the URL: a grant
   // that appears later (an attach, a refetch) would open its dialog unprompted (#2236). Drop it once the tools and the
   // grants have loaded with no match.
-  const unmatchedLink = reviewCalleeId !== undefined && versionTools !== undefined && settled && !grants.some((grant) => grant.callee_application_id === reviewCalleeId);
+  const unmatchedLink = reviewCalleeId !== undefined && versionTools !== undefined && settled && !grants.some((grant) => sameId(grant.callee_application_id, reviewCalleeId));
   useEffect(() => {
     if (unmatchedLink) clearReview();
   }, [unmatchedLink, clearReview]);

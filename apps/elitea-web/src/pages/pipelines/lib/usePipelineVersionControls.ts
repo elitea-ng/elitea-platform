@@ -18,7 +18,7 @@ import type {
 import { carryPipelineGraphToVersion } from './carryPipelineGraphToVersion';
 import { toNewPipelineVersionBody, toVersionOptions, type EditPipelineVersionOption } from './editPipelineMappers';
 import type { EditPipelineVersionFields } from './useEditPipelineVersionFields';
-import { wireId, type AgentId, type VersionId } from '@elitea/client-core/ids';
+import { wireId, type AgentId, type VersionId, parseObjectId } from '@elitea/client-core/ids';
 
 export interface PipelineVersionControlsArgs {
   readonly projectId: string | undefined;
@@ -198,7 +198,7 @@ export function usePipelineVersionControls(args: PipelineVersionControlsArgs): P
   const finishNewVersion = useCallback(
     async (created: ApplicationVersionDetail): Promise<void> => {
       const graph = readGraphDraft();
-      const createdId = Number(created.id);
+      const createdId = parseObjectId(created.id);
       /*
        * The same admission question `canSaveNewVersion` asks, re-asked at
        * carry time against the document actually about to be written. The
@@ -218,10 +218,10 @@ export function usePipelineVersionControls(args: PipelineVersionControlsArgs): P
         );
         invalidateDetail();
         disarmUnsavedChangesNavBlocker();
-        goToVersion(createdId);
+        if (createdId !== null) goToVersion(createdId);
         return;
       }
-      if (graph !== undefined && projectId !== undefined && applicationId !== undefined && !Number.isNaN(createdId)) {
+      if (graph !== undefined && projectId !== undefined && applicationId !== undefined && createdId !== null) {
         try {
           await carryPipelineGraphToVersion(queryClient, {
             projectId,
@@ -260,7 +260,7 @@ export function usePipelineVersionControls(args: PipelineVersionControlsArgs): P
        * the live store snapshot rather than a closed-over render value.
        */
       disarmUnsavedChangesNavBlocker();
-      goToVersion(createdId);
+      if (createdId !== null) goToVersion(createdId);
     },
     [readGraphDraft, projectId, applicationId, queryClient, invalidateDetail, goToVersion],
   );

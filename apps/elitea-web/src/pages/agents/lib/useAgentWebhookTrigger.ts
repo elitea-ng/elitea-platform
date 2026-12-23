@@ -11,7 +11,7 @@ import {
 } from '@/shared/api/generated/applications/applications';
 import { threadTargetRefusal, type ThreadTargetFieldsBody } from '@/entities/thread-target';
 import type { PipelineInboundTrigger, PipelineInboundTriggerModeRequest } from '@/shared/api/generated/model';
-import { hasId, wireId, type VersionId } from '@elitea/client-core/ids';
+import { hasId, wireId, type VersionId, parseObjectId } from '@elitea/client-core/ids';
 
 /**
  * The data half of the agent editor's Triggers section (legacy issue 6656).
@@ -117,8 +117,8 @@ export interface AgentWebhookTrigger {
 
 function numericProjectId(projectId: string | undefined): number | undefined {
   if (projectId === undefined || projectId === '') return undefined;
-  const parsed = wireId(projectId);
-  return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : undefined;
+  const parsed = parseObjectId(projectId);
+  return parsed === null ? undefined : wireId(parsed);
 }
 
 /** A value that belongs to one project and version. */

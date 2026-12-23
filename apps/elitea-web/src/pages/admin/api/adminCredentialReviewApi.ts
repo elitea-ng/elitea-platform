@@ -27,6 +27,7 @@ import type {
 import { unwrapBody } from '@/shared/api/unwrap';
 
 import { reasonFields, type AdminReason } from '../adminDangerousAction';
+import { parseObjectId, wireId } from '@elitea/client-core/ids';
 
 
 /** The inventory filters as typed; blank means "any". */
@@ -43,8 +44,8 @@ export const EMPTY_INVENTORY_FILTERS: InventoryFilters = {
 };
 
 function positiveId(value: string): number | undefined {
-  const parsed = Number(value.trim());
-  return value.trim() !== '' && Number.isInteger(parsed) && parsed > 0 ? parsed : undefined;
+  const id = parseObjectId(value.trim());
+  return id === null ? undefined : wireId(id);
 }
 
 /** The query parameters of a filter set; a project id that is not a positive integer is left out. */

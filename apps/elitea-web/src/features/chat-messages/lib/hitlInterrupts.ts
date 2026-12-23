@@ -19,7 +19,7 @@
 import type { SkillScriptConfirmationDetail } from '@/entities/message/lib/wire';
 
 import { normalizeExecutionHierarchy, type AgentPathTier } from './executionHierarchy';
-import type { ToolkitId } from '@elitea/client-core/ids';
+import { type ToolkitId, idOrNone, type ProjectId } from '@elitea/client-core/ids';
 
 function nonEmpty(value: unknown): string {
   return typeof value === 'string' && value.trim() ? value : '';
@@ -180,8 +180,8 @@ function normalizeArtifactPath(item: unknown): string {
   return '';
 }
 
-function positiveProjectId(value: unknown): number | undefined {
-  return typeof value === 'number' && Number.isSafeInteger(value) && value > 0 ? value : undefined;
+function positiveProjectId(value: unknown): ProjectId | undefined {
+  return idOrNone(value);
 }
 
 function normalizeArtifacts(value: unknown): readonly string[] {
@@ -190,7 +190,7 @@ function normalizeArtifacts(value: unknown): readonly string[] {
 
 function buildSkillConfirmation(
   skillName: string,
-  publisherId: number | undefined,
+  publisherId: ProjectId | undefined,
   scriptPath: string,
   scriptSha: string,
   artifacts: readonly string[],

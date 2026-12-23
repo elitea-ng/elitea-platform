@@ -6,6 +6,7 @@ import { deleteApplicationTool } from '@/shared/api/generated/applications/appli
 import { getListToolkitInstancesQueryKey } from '@/shared/api/generated/toolkits/toolkits';
 import { t } from '@/shared/i18n';
 import { useListSelection } from '@/widgets/page-header';
+import { wireId } from '@elitea/client-core/ids';
 
 interface ToolkitSelection {
   readonly selected: ReturnType<typeof useListSelection>;
@@ -36,7 +37,7 @@ export function useToolkitSelection(projectId: string | undefined, rows: readonl
     const failed: string[] = [];
     for (const id of selected.ids) {
       try {
-        await deleteApplicationTool(projectId ?? '', Number(id));
+        await deleteApplicationTool(projectId ?? '', wireId(id));
       } catch {
         failed.push(id);
       }

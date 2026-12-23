@@ -20,7 +20,7 @@ import type {
   PipelineScheduleUpdate,
 } from '@/shared/api/generated/model';
 import { scheduleRefusalMessage } from '@/shared/lib/scheduleRefusal';
-import { wireId, type VersionId } from '@elitea/client-core/ids';
+import { wireId, type VersionId, parseObjectId } from '@elitea/client-core/ids';
 
 /**
  * The data half of the pipeline's "Triggers & schedules" section — the
@@ -85,8 +85,8 @@ export interface PipelineTriggerSettingsInput {
 
 function numericProjectId(projectId: string | undefined): number | undefined {
   if (projectId === undefined || projectId === '') return undefined;
-  const parsed = wireId(projectId);
-  return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : undefined;
+  const parsed = parseObjectId(projectId);
+  return parsed === null ? undefined : wireId(parsed);
 }
 
 export function usePipelineTriggerSettings(input: PipelineTriggerSettingsInput): PipelineTriggerSettings {

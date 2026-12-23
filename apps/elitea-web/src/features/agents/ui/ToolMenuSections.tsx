@@ -130,7 +130,7 @@ export function useEntityAssociationItems(
       description: app.description,
       icon: buildEntityIcon(entityType, app),
       disabledReason: swarmDisabledReason(app),
-      onClick: () => associate({ id: Number(app.id), name: app.name }),
+      onClick: () => associate({ id: app.id, name: app.name }),
     }));
   }, [rows, excludeId, filterItems, entityType, associate]);
 }

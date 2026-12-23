@@ -41,7 +41,7 @@ import { unwrapList } from '@/shared/api/unwrap';
 import { publishErrorMessage } from '../api/skillPublishApi';
 import { useAgentsWithSkill, useAttachPublicSkill, type AttachSkillArgs } from '../model/usePublicSkills';
 import type { AgentWithSkill, AttachOutcome, PublicSkillSummary } from '../model/publishTypes';
-import { wireId, type SkillId, type VersionId } from '@elitea/client-core/ids';
+import { wireId, type SkillId, type VersionId, sameId } from '@elitea/client-core/ids';
 
 interface AgentRow {
   readonly id?: string | number;
@@ -158,7 +158,7 @@ function useAttachTargets(
 function markIfAlreadyAttached(version: AgentVersionRow, attachedVersionIds: ReadonlySet<VersionId>): SelectOption {
   const value = String(version.id);
   const label = version.name ?? '';
-  if (!attachedVersionIds.has(Number(value))) return { value, label };
+  if (![...attachedVersionIds].some((attached) => sameId(attached, value))) return { value, label };
   return {
     value,
     label: `${label} ${t('skills.attach.alreadyAttachedSuffix', '(already attached)')}`,

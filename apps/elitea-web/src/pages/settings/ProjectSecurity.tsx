@@ -25,12 +25,12 @@ import { SecuritySignalList } from '@/pages/admin/SecuritySignalList';
 import { t } from '@/shared/i18n';
 import { DrawerPageHeader } from '@/shared/ui/settings/DrawerPageHeader';
 import { useSelectedProjectStore } from '@/widgets/app-shell';
-import type { ProjectId } from '@elitea/client-core/ids';
+import { type ProjectId, parseObjectId, wireId } from '@elitea/client-core/ids';
 
 /** The selected project's id as a number, or undefined when none is selected (nothing is read). */
 function projectNumber(raw: string | number | undefined): number | undefined {
-  const value = Number(raw);
-  return Number.isInteger(value) && value > 0 ? value : undefined;
+  const id = parseObjectId(raw);
+  return id === null ? undefined : wireId(id);
 }
 
 function ProjectSignals({ projectId }: { readonly projectId: ProjectId }) {

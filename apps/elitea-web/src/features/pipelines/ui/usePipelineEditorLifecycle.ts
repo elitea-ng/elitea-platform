@@ -123,11 +123,11 @@ function selectVersionDetails(
 export function usePipelineVersionQuery(args: UsePipelineVersionQueryArgs): UsePipelineVersionQueryResult {
   const { projectId, pipelineId, versionId, isPublishedPipeline } = args;
 
-  const privateQuery = useGetApplicationVersionDetail(projectId ?? '', Number(pipelineId ?? 0), wireId(versionId ?? 0), {
+  const privateQuery = useGetApplicationVersionDetail(projectId ?? '', wireId(pipelineId ?? 0), wireId(versionId ?? 0), {
     query: { enabled: isPrivateVersionQueryEnabled(args) },
   });
   // The newest published version: a published version has the name its publisher chose, not a fixed one.
-  const publicQuery = usePublicApplicationLatest(pipelineId === undefined ? undefined : Number(pipelineId), isPublicVersionQueryEnabled(args));
+  const publicQuery = usePublicApplicationLatest(pipelineId === undefined ? undefined : wireId(pipelineId), isPublicVersionQueryEnabled(args));
 
   const publicVersionDetails = publicQuery.data?.version_details;
   const privateVersionDetails = privateQuery.data?.data as ApplicationVersionDetail | undefined;

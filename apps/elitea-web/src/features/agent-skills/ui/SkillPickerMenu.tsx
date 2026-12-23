@@ -28,7 +28,7 @@ export interface SkillPickerMenuProps {
   readonly options: readonly AgentSkill[];
   readonly isLoading: boolean;
   /** Already-attached skills are shown and disabled, not hidden. */
-  readonly attachedIds: ReadonlySet<number>;
+  readonly attachedIds: ReadonlySet<SkillId>;
   readonly onClose: () => void;
   /** Offers a "Create new" item above the list when given (issue 2051). */
   readonly onCreateNew?: (() => void) | undefined;

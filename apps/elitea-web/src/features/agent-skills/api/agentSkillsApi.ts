@@ -1,5 +1,5 @@
 import { eliteaFetch } from '@/shared/api/generated/mutator';
-import { wireId, type SkillId, type VersionId } from '@elitea/client-core/ids';
+import { wireId, type SkillId, type VersionId, parseObjectId, type ObjectId } from '@elitea/client-core/ids';
 
 /**
  * The agent↔skill link, as the Go service already serves it.
@@ -34,12 +34,12 @@ function body<T>(envelope: unknown): T {
 
 /** One skill, in the shape both read routes return. */
 export interface AgentSkill {
-  readonly id: number;
+  readonly id: SkillId;
   readonly name: string;
   readonly description?: string;
   readonly version_id?: VersionId;
   readonly version_name?: string;
-  readonly versions?: readonly { readonly id: number; readonly name: string }[];
+  readonly versions?: readonly { readonly id: VersionId; readonly name: string }[];
 }
 
 /** The attached-skill half of the list envelope: which version each skill is attached at. */
@@ -76,15 +76,16 @@ export function selectAttachedSkills(envelope: unknown): readonly AgentSkill[] {
   if (!Array.isArray(items)) return [];
   // `items` describe the skills; the version each one is attached at is only in
   // the `skills` half of the same body (#4374).
-  const attachedAt = new Map<number, AttachedVersionRow>();
+  const attachedAt = new Map<ObjectId, AttachedVersionRow>();
   const attachments: readonly AttachedVersionRow[] = data?.skills ?? [];
   for (const row of attachments) {
-    if (typeof row.skill_id === 'number') attachedAt.set(row.skill_id, row);
+    const skillId = parseObjectId(row.skill_id);
+    if (skillId !== null) attachedAt.set(skillId, row);
   }
   return (items as readonly AgentSkill[]).map((item) => {
-    // The server writes the id as a string; the picker and the cards compare it as a number.
-    const id = Number(item.id);
-    if (!Number.isFinite(id)) return item;
+    // The server writes the id as a string; the picker and the cards compare it in one form.
+    const id = parseObjectId(item.id);
+    if (id === null) return item;
     const row = attachedAt.get(id);
     if (row === undefined) return { ...item, id };
     return {

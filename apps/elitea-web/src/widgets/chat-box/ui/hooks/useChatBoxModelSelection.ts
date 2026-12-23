@@ -8,7 +8,7 @@ import { useCallback, useMemo } from 'react';
 import { useListModelsQuery } from '@/shared/api/configurationsApi';
 import { isSamplingRestrictedModel } from '@/shared/lib/prompt-payload';
 import { toLlmModel, type LLMModel } from '@/widgets/llm-model-selector';
-import type { ProjectId } from '@elitea/client-core/ids';
+import { type ProjectId, parseObjectId } from '@elitea/client-core/ids';
 
 export interface UseChatBoxModelSelectionParams {
   readonly projectId: ProjectId | undefined;
@@ -94,13 +94,12 @@ function findSelectedModel<T extends ModelLike>(items: readonly T[], keys: Model
   return own ?? named[0];
 }
 
-function positiveProject(value: string | number | undefined): number | undefined {
-  const parsed = Number(value);
-  return Number.isInteger(parsed) && parsed > 0 ? parsed : undefined;
+function positiveProject(value: string | number | undefined): ProjectId | undefined {
+  return parseObjectId(value) ?? undefined;
 }
 
 /** The resolved model's project, only for a configured name saved with no project id. */
-function configuredProjectOf(configuredName: unknown, configuredProject: unknown, resolved: ModelLike | undefined): number | undefined {
+function configuredProjectOf(configuredName: unknown, configuredProject: unknown, resolved: ModelLike | undefined): ProjectId | undefined {
   const hasConfiguredName = typeof configuredName === 'string' && configuredName !== '';
   return hasConfiguredName && configuredProject == null ? positiveProject(resolved?.project_id) : undefined;
 }

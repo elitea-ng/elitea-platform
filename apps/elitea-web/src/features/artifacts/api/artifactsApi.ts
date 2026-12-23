@@ -14,7 +14,7 @@ import { listArtifacts, listBuckets } from '@/shared/api/artifacts';
 
 import { envelopeMessage } from '../lib/uploadFailure';
 import type { ArtifactStorageConfiguration } from '../model/types';
-import { wireId } from '@elitea/client-core/ids';
+import { wireId, hasId } from '@elitea/client-core/ids';
 
 interface BucketListWire {
   readonly buckets: readonly BucketWire[];
@@ -105,9 +105,8 @@ export async function fetchArtifacts(
  * once here rather than threaded as a string through every call site.
  */
 function toProjectID(projectId: string): number {
-  const parsed = wireId(projectId);
-  if (!Number.isInteger(parsed)) throw new Error(`Project id "${projectId}" is not numeric.`);
-  return parsed;
+  if (!hasId(projectId)) throw new Error(`Project id "${projectId}" is not set.`);
+  return wireId(projectId);
 }
 
 /**

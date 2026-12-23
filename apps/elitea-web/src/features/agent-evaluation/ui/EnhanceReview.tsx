@@ -18,7 +18,7 @@ import { BaseBtn } from '@/shared/ui/BaseBtn';
 
 import type { AppliedFix } from '../api/evaluationInsightsApi';
 import { evaluationErrorSentence } from '../lib/evaluationError';
-import type { VersionId } from '@elitea/client-core/ids';
+import { type VersionId, parseObjectId } from '@elitea/client-core/ids';
 
 export interface EnhanceReviewProps {
   readonly counts: { readonly instructions: number; readonly dimensions: number; readonly cases: number };
@@ -70,7 +70,10 @@ function AppliedRow({
             <BaseBtn
               variant="text"
               data-testid="enhance-request-publish"
-              onClick={() => onRequestPublish(Number(fix.version?.id))}
+              onClick={() => {
+                const versionId = parseObjectId(fix.version?.id);
+                if (versionId !== null) onRequestPublish(versionId);
+              }}
             >
               {t('features.agentEvaluation.enhance.requestPublish', 'Request publish')}
             </BaseBtn>

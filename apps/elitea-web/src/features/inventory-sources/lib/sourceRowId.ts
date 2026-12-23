@@ -1,4 +1,4 @@
-import { wireId } from '@elitea/client-core/ids';
+import { wireIdOrNone } from '@elitea/client-core/ids';
 /**
  * The source a tool call names, as the row id the facade reads (issue 3901).
  *
@@ -14,8 +14,7 @@ import { wireId } from '@elitea/client-core/ids';
  */
 export function sourceRowId(sourceToolkitId: string): number | string {
   if (!/^\d+$/.test(sourceToolkitId)) return sourceToolkitId;
-  const id = wireId(sourceToolkitId);
   // Too long to be a number exactly: the string, which the facade reads too,
   // so a refusal names the id that is stored rather than a rounded one.
-  return Number.isSafeInteger(id) ? id : sourceToolkitId;
+  return wireIdOrNone(sourceToolkitId) ?? sourceToolkitId;
 }

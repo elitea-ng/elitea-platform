@@ -72,7 +72,7 @@ import { wireId, type AgentId, type VersionId } from '@elitea/client-core/ids';
  */
 
 export interface AssociationCandidate {
-  readonly id: number;
+  readonly id: AgentId;
   readonly name: string;
 }
 
@@ -163,7 +163,7 @@ interface PerformAssociationParams {
  * stay under the §3.5 cyclomatic-complexity budget (12).
  */
 async function performAssociation({ queryClient, projectId, applicationId, versionId, candidate, entityLabel, currentTools }: PerformAssociationParams): Promise<AssociateAgentOutcome> {
-  const detailResponse = await queryClient.query(getGetApplicationQueryOptions(projectId, candidate.id));
+  const detailResponse = await queryClient.query(getGetApplicationQueryOptions(projectId, wireId(candidate.id)));
   // Same error-envelope-unreachable cast as `entities/application-form/model/mutations.ts` (eliteaFetch throws instead of resolving with the error variant).
   const selectedApplication = (detailResponse as { data: ApplicationDetail }).data;
   const candidateVersion = selectedApplication.version_details;

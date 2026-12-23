@@ -25,9 +25,8 @@ export type ComposerSkill = Parameters<typeof composer.matchingSkills>[0][number
 
 /** `[]` until an agent version is picked, while it loads and when the read fails. */
 export function useAgentSkills(projectId: ProjectId, versionId: string): ComposerSkill[] {
-  const version = wireId(versionId);
-  const enabled = versionId !== '' && Number.isInteger(version) && version > 0;
-  const query = useListApplicationSkills(String(projectId), enabled ? version : 0, { query: { enabled, staleTime: 30_000 } });
+  const enabled = hasId(versionId);
+  const query = useListApplicationSkills(String(projectId), enabled ? wireId(versionId) : 0, { query: { enabled, staleTime: 30_000 } });
   return useMemo(
     () =>
       unwrapList<SkillRow>(query.data, 'workspace.skills').flatMap((row) =>

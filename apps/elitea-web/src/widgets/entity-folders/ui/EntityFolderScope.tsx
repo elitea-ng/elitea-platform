@@ -28,7 +28,7 @@ import type { FolderReorder } from '../lib/useFolderReorder';
 import { DragHandle } from './DragHandle';
 import { MoveToFolderControl, type StepControl } from './MoveToFolderControl';
 import { PinToggle } from './PinToggle';
-import type { EntityId } from '@elitea/client-core/ids';
+import { type EntityId, parseObjectId } from '@elitea/client-core/ids';
 
 export interface EntityFolderScopeProps {
   readonly projectId: string | undefined;
@@ -62,17 +62,17 @@ export function EntityFolderScope({ projectId, kind, permissions, children }: En
   const createAndMove = useCreateAndMove(projectId, kind, setNotice, setHalfDone);
   const slot = useMemo<EntityRowSlot>(() => {
     const known = folders ?? [];
-    const pinned = new Set(pinnedIds ?? []);
+    const pinned = new Set((pinnedIds ?? []).map(String));
     const control = (item: EntityListItem, current: EntityFolder | undefined): ReactNode => {
-      const entityId = Number(item.id);
-      if (!Number.isInteger(entityId)) return null;
+      const entityId = parseObjectId(item.id);
+      if (entityId === null) return null;
       return (
         <Box sx={controlsSx}>
           <DragHandle entityId={entityId} entityName={item.name} />
           {access.project && (
             <PinToggle
               entityName={item.name}
-              pinned={pinned.has(entityId)}
+              pinned={pinned.has(String(entityId))}
               onToggle={(next) => {
                 pinEntity({ entityId, pinned: next });
               }}
@@ -96,7 +96,7 @@ export function EntityFolderScope({ projectId, kind, permissions, children }: En
     return {
       columnLabel: t('widgets.entityFolders.column', 'Folder'),
       renderCardAction: (item) => control(item, folderOfEntity(known, item.id)),
-      isPinned: (item) => pinned.has(Number(item.id)),
+      isPinned: (item) => pinned.has(String(item.id)),
       renderCell: (item) => {
         const current = folderOfEntity(known, item.id);
         return (

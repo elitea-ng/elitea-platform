@@ -26,7 +26,7 @@ import type { ApplicationCreateRequest, Permission } from '@/shared/api/generate
 import { PERMISSIONS } from '@/shared/lib/permissions';
 import { productName } from '@/shared/brand';
 import type { FolderKind } from '@/shared/desktop/workspace';
-import { wireId, type ProjectId } from '@elitea/client-core/ids';
+import { wireId, type ProjectId, hasId } from '@elitea/client-core/ids';
 
 /** The two agents a session offers to create. */
 export type LocalAgentKind = 'coding' | 'documents';
@@ -75,7 +75,6 @@ export function localCodingAgentBody(model: Pick<ConfigModel, 'name' | 'project_
 
 /** The create-application body of the agent of `kind` for `model`. */
 export function localAgentBody(kind: LocalAgentKind, model: Pick<ConfigModel, 'name' | 'project_id'>): ApplicationCreateRequest {
-  const modelProject = wireId(model.project_id);
   return {
     name: LOCAL_AGENT_NAMES[kind],
     description: DESCRIPTIONS[kind](productName()),
@@ -85,7 +84,7 @@ export function localAgentBody(kind: LocalAgentKind, model: Pick<ConfigModel, 'n
         agent_type: 'openai',
         // The shipped prompt names the product as {{product}} (ADR-0052 W4).
         instructions: INSTRUCTIONS[kind].replaceAll('{{product}}', productName()),
-        llm_settings: { model_name: model.name, ...(Number.isInteger(modelProject) ? { model_project_id: modelProject } : {}) },
+        llm_settings: { model_name: model.name, ...(hasId(model.project_id) ? { model_project_id: wireId(model.project_id) } : {}) },
         meta: { step_limit: LOCAL_CODING_AGENT_STEPS },
       },
     ],
