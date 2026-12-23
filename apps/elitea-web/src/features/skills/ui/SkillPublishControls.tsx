@@ -12,8 +12,8 @@
  *
  * `permissions` is passed IN rather than read here. The permission set comes
  * from `widgets/sidebar`, and a feature reaching into a widget is the wrong
- * direction — the same layering rule `pages/agents/lib/isPublicAgentsProject.ts`
- * documents for `routes/`.
+ * direction — the same layering rule `useIsPublicProject`'s
+ * header documents for `routes/`.
  */
 import type { ReactNode } from 'react';
 import { useState } from 'react';

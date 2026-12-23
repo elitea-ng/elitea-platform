@@ -10,13 +10,14 @@ import {
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { HttpResponse, http } from 'msw';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type {
   MarketplaceListingDetail,
   MarketplaceListingSummary,
   MarketplaceVersion,
 } from '@/shared/api/generated/model';
+import { resetConfigForTests } from '@/shared/config/get-config';
 import { configureGeneratedClient, resetGeneratedClient } from '@/shared/api/generated/mutator';
 import { registerLocalThreadPinFinder } from '@/shared/desktop/localThreadPin';
 import { WorkspaceIpcError } from '@/shared/desktop/workspaceIpc';
@@ -270,6 +271,19 @@ function mount(path: string) {
   renderWithTheme(<RouterProvider router={router} />);
   return router;
 }
+
+beforeEach(() => {
+  // The public project that likes and Try in chat are written under: the build-time copy, until the server says otherwise.
+  resetConfigForTests();
+  vi.stubEnv('VITE_SERVER_URL', 'https://elitea.example');
+  vi.stubEnv('VITE_BASE_URI', '/app/');
+  vi.stubEnv('VITE_PUBLIC_PROJECT_ID', '1');
+});
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+  resetConfigForTests();
+});
 
 describe('MarketplaceListing', () => {
   afterEach(() => {

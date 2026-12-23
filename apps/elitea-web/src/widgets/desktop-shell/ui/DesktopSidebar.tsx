@@ -29,7 +29,7 @@ import { t } from '@/shared/i18n';
 import { PERMISSIONS } from '@/shared/lib/permissions';
 import { ChatsCaption, ChatsSection, NavRows, SectionCaption, useChatsSectionOpen, useStartChat } from '@/widgets/chat-rail';
 import { AccountMenu } from '@/widgets/account-menu';
-import { computeIsSelectedProjectPublic, NotificationBell, useCreateGate } from '@/widgets/sidebar';
+import { NotificationBell, useCreateGate, useIsSelectedProjectPublic } from '@/widgets/sidebar';
 
 import { ACCOUNT_MENU_ITEMS, eliteaItems, selectedEliteaItem, type EliteaItem, type EliteaItemValue } from '../lib/eliteaSections';
 import type { ShellAction } from '../lib/shellActions';
@@ -125,10 +125,8 @@ export function DesktopSidebar(props: DesktopSidebarProps): React.JSX.Element {
   const switchProject = useSwitchProject(location.pathname, props.onSelectProject);
   const newChat = useStartChat();
   const showMenu = useContextMenu();
-  const items = useMemo(
-    () => eliteaItems(permissions, computeIsSelectedProjectPublic(selectedProjectId)),
-    [permissions, selectedProjectId],
-  );
+  const isSelectedProjectPublic = useIsSelectedProjectPublic(selectedProjectId);
+  const items = useMemo(() => eliteaItems(permissions, isSelectedProjectPublic), [permissions, isSelectedProjectPublic]);
   const sidebarItems = items.filter((item) => !ACCOUNT_MENU_ITEMS.has(item.value));
   const places = usePlaceRows(
     sidebarItems.filter((item) => item.value !== 'chat'),

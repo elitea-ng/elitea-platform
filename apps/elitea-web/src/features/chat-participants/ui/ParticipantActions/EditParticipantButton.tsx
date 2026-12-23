@@ -40,9 +40,10 @@ import EditIcon from '@mui/icons-material/Edit';
 import { usePermissionList } from '@/shared/api/generated/auth/auth';
 import type { Permission } from '@/shared/api/generated/model';
 import { t } from '@/shared/i18n';
+import { usePublicProjectId } from '@/shared/lib/hooks/usePublicProjectId';
 
 import { useSelectedProjectId } from '../../api/useSelectedProjectId';
-import { PUBLIC_PROJECT_ID, ParticipantEditPermissionMap } from '../../model/constants';
+import { ParticipantEditPermissionMap } from '../../model/constants';
 
 // ---------------------------------------------------------------------------
 // Local permission-check hook (see file header for why this is inline)
@@ -93,12 +94,13 @@ export interface EditParticipantButtonProps {
 const EditParticipantButton = memo((props: EditParticipantButtonProps): React.ReactElement | null => {
   const { participant, onEdit, disabled, tooltip } = props;
   const checkPermission = useCheckPermission();
+  const publicProjectId = usePublicProjectId();
 
   if (!onEdit) return null;
 
   const entityMeta = participant.entity_meta as Record<string, unknown> | undefined;
   const entityName = participant.entity_name as string | undefined;
-  const isPublic = entityMeta?.project_id === PUBLIC_PROJECT_ID;
+  const isPublic = entityMeta?.project_id === publicProjectId;
   // Disclosed gap — old app checked `hasPublicProjectAccess` from
   // `features/project/lib/hooks`. No equivalent exists in new-app. Treat
   // public project access as always-false.

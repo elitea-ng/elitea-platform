@@ -28,6 +28,7 @@ import { ChatParticipantType } from '../../model/constants';
 import { useMCPParticipantStatusMonitor } from '../../hooks/chat/useMCPParticipantStatusMonitor';
 import type { ParticipantStatusFlags } from '../../model/types';
 import { buildStatusObject, deriveParticipantContext, deriveParticipantFlags } from './ParticipantStatusRunner.helpers';
+import { usePublicProjectId } from '@/shared/lib/hooks/usePublicProjectId';
 
 // Props
 
@@ -181,9 +182,15 @@ interface StatusDeps {
 }
 
 function useParticipantStatus(deps: StatusDeps): ParticipantStatusFlags {
+  const publicProjectId = usePublicProjectId();
+  // One dependency for the pair: the login state and its slot change together.
+  const sharepoint = useMemo(
+    () => ({ loggedIn: deps.sharepointLoggedIn, loginSlot: deps.sharepointLoginSlot }),
+    [deps.sharepointLoggedIn, deps.sharepointLoginSlot],
+  );
   return useMemo(
     () => {
-      const context = deriveParticipantContext(deps.entityName, deps.entityMeta, deps.entitySettings);
+      const context = deriveParticipantContext(deps.entityName, deps.entityMeta, deps.entitySettings, publicProjectId);
       const flags = deriveParticipantFlags(
         deps.participant,
         context,
@@ -192,15 +199,15 @@ function useParticipantStatus(deps: StatusDeps): ParticipantStatusFlags {
         deps.crossFeatureSlots.isToolkitTypeBlocked,
         deps.crossFeatureSlots.getToolkitTypeLabel,
         deps.mcpIsAuthorized,
-        deps.sharepointLoggedIn,
-        deps.sharepointLoginSlot,
+        sharepoint.loggedIn,
+        sharepoint.loginSlot,
         deps.hasFetchedDetails,
         deps.originalDetails,
       );
       return buildStatusObject(flags, deps.mcpIsAuthorized, deps.crossFeatureSlots.sharepointConfig);
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps -- explicit dependency list
-    [deps.participant, deps.originalDetails, deps.hasFetchedDetails, deps.mcpIsAuthorized, deps.hasValidationIssue, deps.crossFeatureSlots, deps.sharepointLoggedIn, deps.sharepointLoginSlot],
+    [deps.participant, deps.originalDetails, deps.hasFetchedDetails, deps.mcpIsAuthorized, deps.hasValidationIssue, deps.crossFeatureSlots, sharepoint, publicProjectId],
   );
 }
 

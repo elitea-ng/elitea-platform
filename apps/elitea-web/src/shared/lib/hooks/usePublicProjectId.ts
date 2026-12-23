@@ -90,6 +90,21 @@ function usePublicProjectIdState(): PublicProjectIdState {
   };
 }
 
+/**
+ * The public project's id itself, for the callers that LIST by it (the project
+ * list is read under `/projects/project/default/{publicProjectId}`) rather than
+ * compare a project with it. Same answer as `useIsPublicProject`: the server's
+ * value, else the build-time copy; `''` only when neither exists.
+ */
+export function usePublicProjectId(): string {
+  return usePublicProjectIdState().publicProjectId;
+}
+
+/** The id plus whether the server has answered: for a caller that must not read under a guess. */
+export function usePublicProjectScope(): { readonly publicProjectId: string; readonly settled: boolean } {
+  return usePublicProjectIdState();
+}
+
 function matchesPublicProject(projectId: string | null | undefined, publicProjectId: string): boolean {
   if (!projectId || !publicProjectId) return false;
   return String(projectId) === publicProjectId;

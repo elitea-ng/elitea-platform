@@ -8,10 +8,9 @@ import { useNavigate } from '@tanstack/react-router';
 
 import { useEntityPins } from '@/entities/entity-folder';
 import { isMcpToolkit } from '@/entities/toolkit';
-import { isPublicProject } from '@/entities/project';
 import { ToolkitsList, type ToolkitListItem } from '@/features/toolkits';
 import type { ToolkitInstance } from '@/shared/api/generated/model';
-import { getConfig } from '@/shared/config';
+import { usePublicProjectStatus } from '@/shared/lib/hooks/usePublicProjectId';
 import { useDebounce } from '@/shared/lib/useDebounce';
 import { PERMISSIONS } from '@/shared/lib/permissions';
 import { t } from '@/shared/i18n';
@@ -37,16 +36,14 @@ const SEARCH_DEBOUNCE_MS = 300;
 
 const listSx: SxProps<Theme> = { height: '100%' };
 
-export interface ToolkitsProps {
-  readonly isMCP?: boolean;
+/** Until the server has said which project is public it is treated as public: no create button, no redirect to the create page. */
+function useIsPublicOrUnknownProject(projectId: string | undefined): boolean {
+  const { isPublic, settled } = usePublicProjectStatus(projectId);
+  return isPublic || !settled;
 }
 
-/** Same `entities/project`'s `isPublicProject` + `shared/config`'s `getConfig()` two-line reproduction `pages/agents/lib/isPublicAgentsProject.ts`'s own doc comment already establishes for that page's identical need — `pages/toolkits`'s own copy, not a new concept. */
-function isPublicToolkitsProject(projectId: string | undefined): boolean {
-  if (projectId === undefined) return false;
-  const config = getConfig();
-  if (config.status !== 'ok') return false;
-  return isPublicProject(projectId, config.config.vite_public_project_id);
+export interface ToolkitsProps {
+  readonly isMCP?: boolean;
 }
 
 /** Baseline navigate-to-create-page condition (`ToolkitsList.jsx:97-131`) — mirrored, not imported (`features/toolkits`' public `index.ts` doesn't export its own same-named copy either). Exported so this page's own test file can exercise the gate directly, no network mock needed. */
@@ -198,7 +195,7 @@ export function Toolkits({ isMCP = false }: ToolkitsProps): ReactNode {
 
   const navigate = useNavigate();
   const projectId = useSelectedProjectId();
-  const isPublic = isPublicToolkitsProject(projectId);
+  const isPublic = useIsPublicOrUnknownProject(projectId);
   const permissions = usePermissionSet(projectId);
   const canCreate = permissions.has(PERMISSIONS.toolkits.create) && !isPublic;
   const canDelete = permissions.has(PERMISSIONS.toolkits.delete) && permissions.has(PERMISSIONS.applications.delete);

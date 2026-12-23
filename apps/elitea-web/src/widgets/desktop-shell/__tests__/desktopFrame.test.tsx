@@ -233,7 +233,8 @@ describe('DesktopFrame Workshop group', () => {
     const user = userEvent.setup();
     const { router } = mount();
     const sidebar = await screen.findByTestId('desktop-sidebar');
-    const workshop = within(sidebar).getByTestId('shell-elitea-workshop');
+    // Skills (the only offered row) is drawn once the server has said the project is not the public one.
+    const workshop = await within(sidebar).findByTestId('shell-elitea-workshop');
     expect(within(sidebar).queryByTestId('shell-elitea-skills')).not.toBeInTheDocument();
     expect(within(workshop).getByRole('button', { name: 'Workshop' })).toHaveAttribute('aria-expanded', 'false');
     await user.click(within(workshop).getByRole('button', { name: 'Workshop' }));
