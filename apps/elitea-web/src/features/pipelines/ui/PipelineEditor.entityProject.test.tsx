@@ -13,7 +13,7 @@ import { server } from '@/test/setup';
 import { renderWithRouterAndProject } from '../__tests__/testUtils';
 import { PipelineEditor, type PipelineEditorDeps, type PipelineEditorShellProps } from './PipelineEditor';
 
-const SELECTED = 'p1';
+const SELECTED = '3';
 let requests: string[];
 let shell: PipelineEditorShellProps | undefined;
 
@@ -37,7 +37,7 @@ beforeEach(() => {
       requests.push(new URL(request.url).pathname);
       return HttpResponse.json({ id: 3, application_id: 9, name: 'latest', status: 'draft', instructions: 'nodes: []' });
     }),
-    http.get('*/elitea_core/public_application/prompt_lib/:applicationId/:versionName', ({ request }) => {
+    http.get('*/elitea_core/public_application/prompt_lib/:applicationId', ({ request }) => {
       requests.push(new URL(request.url).pathname);
       return HttpResponse.json({ id: 9, version_details: { id: 3, name: 'latest', status: 'published', instructions: 'nodes: []' } });
     }),
@@ -67,15 +67,20 @@ describe('PipelineEditor — the pipeline\'s own project', () => {
   it('reads a public pipeline through the public route and shows it read-only', async () => {
     open(1);
     await waitFor(() => expect(requests.length).toBeGreaterThan(0));
-    expect(requests).toEqual(['/api/v2/elitea_core/public_application/prompt_lib/9/base']);
+    expect(requests).toEqual(['/api/v2/elitea_core/public_application/prompt_lib/9']);
     await waitFor(() => expect(shell?.isPublic).toBe(true));
   });
 
-  it('reads nothing for a pipeline that names no project, and does not offer it for editing', async () => {
+  it('reads a pipeline that names no project in the conversation\'s own project, as the server does', async () => {
     open(undefined);
-    await new Promise((resolve) => setTimeout(resolve, 150));
-    expect(requests).toEqual([]);
-    expect(shell?.isPublic).toBe(true);
+    await waitFor(() => expect(requests.length).toBeGreaterThan(0));
+    expect(requests).toEqual(['/api/v2/elitea_core/version/prompt_lib/3/9/3']);
+  });
+
+  it('shows the error of a refused public read', async () => {
+    server.use(http.get('*/elitea_core/public_application/prompt_lib/:applicationId', () => HttpResponse.json({ error: 'application not found' }, { status: 404 })));
+    open(1);
+    await waitFor(() => expect(shell?.error).toBeTruthy());
   });
 
   it('reads nothing, and offers nothing editable, until the server has said which project is public', async () => {

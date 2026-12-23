@@ -10386,5 +10386,8 @@
   "skills.form.exportNameFallback": "Export name: skill. Add a Latin letter or a digit to the name and the export gets a name of its own.",
   "marketplace.hire.bindings.skillsTruncated": "This project has more skills than this list can show, so some are missing from the skill choices.",
   "skills.list.loadMore": "Load more",
-  "skills.list.loadMoreFailed": "The next skills could not be loaded. Select Load more to try again."
+  "skills.list.loadMoreFailed": "The next skills could not be loaded. Select Load more to try again.",
+  "processes.chat.entityConfig.loadError": "The configuration could not be loaded. Close the editor and open it again.",
+  "processes.chat.entityConfig.noRight": "You may not change agents and pipelines in this project, so Save is not available.",
+  "processes.chat.entityConfig.publicReadOnly": "This is a published catalogue entry. It is read-only here, so Save is not available."
 }

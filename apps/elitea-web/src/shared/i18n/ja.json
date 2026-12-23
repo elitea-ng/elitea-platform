@@ -5373,5 +5373,8 @@
   "skills.form.exportNameFallback": "エクスポート名: skill。名前にラテン文字か数字を加えると、エクスポートに固有の名前が付きます。",
   "marketplace.hire.bindings.skillsTruncated": "このプロジェクトのスキルは、この一覧に表示できる数を超えているため、選択肢にないものがあります。",
   "skills.list.loadMoreFailed": "次のスキルを読み込めませんでした。「さらに読み込む」を選択して再試行してください。",
-  "skills.list.loadMore": "さらに読み込む"
+  "skills.list.loadMore": "さらに読み込む",
+  "processes.chat.entityConfig.loadError": "設定を読み込めませんでした。エディターを閉じて、もう一度開いてください。",
+  "processes.chat.entityConfig.noRight": "このプロジェクトでエージェントとパイプラインを変更する権限がないため、保存は利用できません。",
+  "processes.chat.entityConfig.publicReadOnly": "公開されたカタログのエントリです。ここでは読み取り専用のため、保存は利用できません。"
 }

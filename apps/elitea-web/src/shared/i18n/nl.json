@@ -5373,5 +5373,8 @@
   "skills.form.exportNameFallback": "Exportnaam: skill. Voeg een Latijnse letter of een cijfer aan de naam toe en de export krijgt een eigen naam.",
   "marketplace.hire.bindings.skillsTruncated": "Dit project heeft meer skills dan deze lijst kan tonen, dus sommige ontbreken in de keuzes.",
   "skills.list.loadMoreFailed": "De volgende skills konden niet worden geladen. Selecteer ‘Meer laden’ om het opnieuw te proberen.",
-  "skills.list.loadMore": "Meer laden"
+  "skills.list.loadMore": "Meer laden",
+  "processes.chat.entityConfig.loadError": "De configuratie kon niet worden geladen. Sluit de editor en open hem opnieuw.",
+  "processes.chat.entityConfig.noRight": "Je mag agents en pipelines in dit project niet wijzigen, dus Opslaan is niet beschikbaar.",
+  "processes.chat.entityConfig.publicReadOnly": "Dit is een gepubliceerd catalogusitem. Het is hier alleen-lezen, dus Opslaan is niet beschikbaar."
 }

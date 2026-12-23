@@ -72,7 +72,8 @@ async function saveOnce(save: ((onSuccess: (saved: unknown) => void) => void) | 
 }
 
 beforeEach(() => {
-  server.use(http.get('*/elitea_core/platform_settings/prompt_lib', () => HttpResponse.json({ public_project_id: 1 })));
+  server.use(http.get('*/elitea_core/platform_settings/prompt_lib', () => HttpResponse.json({ public_project_id: 1 })),
+    http.get('*/auth/permissions/prompt_lib/:projectId', () => HttpResponse.json([{ name: 'models.applications.application.update', enabled: true }])));
   configureGeneratedClient({ baseUrl: '/api/v2' });
 });
 

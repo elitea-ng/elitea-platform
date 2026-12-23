@@ -5373,5 +5373,8 @@
   "skills.form.exportNameFallback": "Nom d’exportation : skill. Ajoutez une lettre latine ou un chiffre au nom et l’export aura un nom qui lui est propre.",
   "marketplace.hire.bindings.skillsTruncated": "Ce projet a plus de compétences que cette liste ne peut en montrer ; certaines manquent donc dans les choix.",
   "skills.list.loadMoreFailed": "Les compétences suivantes n’ont pas pu être chargées. Sélectionnez « Charger plus » pour réessayer.",
-  "skills.list.loadMore": "Charger plus"
+  "skills.list.loadMore": "Charger plus",
+  "processes.chat.entityConfig.loadError": "La configuration n’a pas pu être chargée. Fermez l’éditeur puis rouvrez-le.",
+  "processes.chat.entityConfig.noRight": "Vous ne pouvez pas modifier les agents ni les pipelines de ce projet, donc Enregistrer n’est pas disponible.",
+  "processes.chat.entityConfig.publicReadOnly": "Il s’agit d’une entrée publiée du catalogue. Elle est en lecture seule ici, donc Enregistrer n’est pas disponible."
 }

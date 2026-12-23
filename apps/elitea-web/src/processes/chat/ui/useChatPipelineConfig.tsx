@@ -50,24 +50,19 @@ import { useQueryClient } from '@tanstack/react-query';
 import { AgentTagEditor, CreateAgentForm, applicationWriteHooks } from '@/features/agents';
 import { usePipelineGraphDraft, type PipelineGraphDraft } from '@/features/pipelines';
 import type { Tag } from '@/entities/tag';
-import { useGetApplication, useGetApplicationVersionDetail } from '@/shared/api/generated/applications/applications';
-import type { ApplicationVersionDetail } from '@/shared/api/generated/model';
 import { t } from '@/shared/i18n';
-import { mayEditEntity, useEntityProject } from '@/shared/lib/hooks/useEntityProject';
+import { BannerMessage } from '@/shared/ui/BannerMessage';
+import { type ChatConfigParticipant, useChatEntityAccess, useChatEntityStored } from './useChatEntityStored';
 import { EMPTY_DRAFT, TAG_PLACEHOLDER_ID, applyFieldChange, seedDraft, toVersionBody, type ChatPipelineDraft } from './chatPipelineDraft';
-
-/** The participant identity the chat editor opens a pipeline with. */
-interface ChatConfigParticipant {
-  readonly entity_meta?: { readonly id?: string | number; readonly project_id?: string | number } | undefined;
-  readonly entity_settings?: { readonly version_id?: string | number } | undefined;
-}
 
 /**
  * The entity is read, validated and saved in its OWN project (`participant.entity_meta.project_id`, issue 3962), never
  * the selected one: ids are per project, so a public or other-project agent carrying the selected project's id would
- * be a different agent. A participant that names no project is neither read nor saved.
+ * be a different agent (see `useChatEntityStored`: where each kind of entity is read, and why Save may be absent).
  */
 export interface UseChatPipelineConfigParams {
+  /** The chat's project: the project of a participant row that names none (older writers stored none; the server reads such a row in the conversation's project). */
+  readonly conversationProjectId?: string | undefined;
   readonly participant: ChatConfigParticipant | null | undefined;
   /** Edit mode only — create mode has its own form and its own POST. */
   readonly enabled: boolean;
@@ -149,65 +144,40 @@ function numericId(value: string | number | undefined): number | undefined {
   return Number.isFinite(parsed) && parsed > 0 ? parsed : undefined;
 }
 
-interface ChatPipelineStoredParams {
-  readonly projectId: string | undefined;
-  readonly applicationId: number | undefined;
-  readonly versionId: number | undefined;
-  readonly enabled: boolean;
+type ConfigNotice = { readonly variant: 'error' | 'info'; readonly message: string };
+
+/** What the form says above (or instead of) its fields: a failed read, or why nothing can be saved. */
+function configNotice(loadError: unknown, readOnlyReason: 'public' | 'noRight' | undefined): ConfigNotice | undefined {
+  if (loadError !== undefined && loadError !== null) {
+    return { variant: 'error', message: t('processes.chat.entityConfig.loadError', 'The configuration could not be loaded. Close the editor and open it again.') };
+  }
+  if (readOnlyReason === 'public') {
+    return { variant: 'info', message: t('processes.chat.entityConfig.publicReadOnly', 'This is a published catalogue entry. It is read-only here, so Save is not available.') };
+  }
+  if (readOnlyReason === 'noRight') {
+    return { variant: 'info', message: t('processes.chat.entityConfig.noRight', 'You may not change agents and pipelines in this project, so Save is not available.') };
+  }
+  return undefined;
 }
 
-/**
- * The two stored reads this form seeds from, and whether it may read at all.
- *
- * Its own hook purely for the oxlint complexity budget (12): the identity
- * guard plus the two generated hooks' placeholder arguments are six branches
- * on their own, and the caller has its own save and render logic to spend the
- * budget on.
- */
-function useChatPipelineStored({ projectId, applicationId, versionId, enabled }: ChatPipelineStoredParams) {
-  const active = enabled && projectId !== undefined && applicationId !== undefined && versionId !== undefined;
-  const versionQuery = useGetApplicationVersionDetail(projectId ?? '', applicationId ?? 0, versionId ?? 0, {
-    query: { enabled: active },
-  });
-  const applicationQuery = useGetApplication(projectId ?? '', applicationId ?? 0, {
-    query: { enabled: active },
-  });
-  const refetch = useCallback(() => {
-    void versionQuery.refetch();
-    void applicationQuery.refetch();
-  }, [versionQuery, applicationQuery]);
-  return {
-    active,
-    // Same unwrap contract every other reader of the generated client follows
-    // (`eliteaFetch` returns the ENVELOPE — see
-    // `shared/api/runtimeCapabilities.ts`): reading `query.data` as the body
-    // is how a 200 renders empty fields.
-    version: versionQuery.data?.data as ApplicationVersionDetail | undefined,
-    application: applicationQuery.data?.data as { readonly name?: string; readonly description?: string } | undefined,
-    refetch,
-  };
-}
-
-/** The entity's own project, and whether a save may go there: not for a public entity, nor before the public project is known. */
-function useOwnEntity(participant: ChatConfigParticipant | null | undefined): { readonly projectId: string | undefined; readonly mayWrite: boolean } {
-  const entity = useEntityProject(participant?.entity_meta?.project_id);
-  return { projectId: entity.ownProjectId, mayWrite: mayEditEntity(entity, true, false) };
+/** A failed read shows its error INSTEAD of the form: an empty form would read as "nothing configured". */
+function withNotice(notice: ConfigNotice | undefined, form: ReactNode): ReactNode {
+  if (notice === undefined) return form;
+  const banner = <BannerMessage message={notice.message} variant={notice.variant} />;
+  return notice.variant === 'error' ? banner : <>{banner}{form}</>;
 }
 
 export function useChatPipelineConfig({
   participant,
+  conversationProjectId,
   enabled,
   entityType = 'pipeline',
 }: UseChatPipelineConfigParams): UseChatPipelineConfigResult {
-  const { projectId, mayWrite } = useOwnEntity(participant);
+  const access = useChatEntityAccess(participant, conversationProjectId);
+  const { projectId } = access;
   const applicationId = numericId(participant?.entity_meta?.id);
   const versionId = numericId(participant?.entity_settings?.version_id);
-  const { active, version, application, refetch } = useChatPipelineStored({
-    projectId,
-    applicationId,
-    versionId,
-    enabled,
-  });
+  const { active, version, application, loadError, refetch } = useChatEntityStored({ access, applicationId, versionId, enabled });
 
   const [draft, setDraft] = useState<ChatPipelineDraft>(EMPTY_DRAFT);
   // Set by every field/tag edit below, cleared by the re-seed effect right
@@ -253,12 +223,14 @@ export function useChatPipelineConfig({
   const { onSave, isSaving } = applicationWriteHooks.useSaveVersion();
   const queryClient = useQueryClient();
 
+  const notice = configNotice(loadError, access.readOnlyReason);
   const renderConfigurationPanels = useCallback(
     () => ({
       // The layout's one REQUIRED slot. `null` on purpose — see this module's
       // own doc comment for why the Tools panel is not offered here.
       tools: null,
-      information: (
+      information: withNotice(
+        notice,
         <CreateAgentForm
           entityType={entityType}
           showInstructions={entityType === 'application'}
@@ -275,10 +247,10 @@ export function useChatPipelineConfig({
               />
             ),
           }}
-        />
+        />,
       ),
     }),
-    [draft, onFieldChange, projectId, tagValue, onTagsChange, entityType],
+    [draft, onFieldChange, projectId, tagValue, onTagsChange, entityType, notice],
   );
 
   // What the save carries over from the stored version: its name, and for an
@@ -345,7 +317,7 @@ export function useChatPipelineConfig({
 
   return {
     renderConfigurationPanels,
-    onSaveVersion: active && mayWrite ? onSaveVersion : undefined,
+    onSaveVersion: active && access.mayWrite ? onSaveVersion : undefined,
     isSavingVersion: isSaving,
     isConfigurationDirty,
     saveError,

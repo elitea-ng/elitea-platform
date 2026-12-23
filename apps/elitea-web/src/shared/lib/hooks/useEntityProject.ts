@@ -17,22 +17,37 @@ export interface EntityProject {
   readonly ownProjectId: string | undefined;
   /** The entity lives in the public project. False while that is not known. */
   readonly isPublic: boolean;
-  /** The public project's id is settled: the server has answered and there is an id to compare with. */
+  /** The public project question is settled: the server has answered (or failed to). False only while that is in flight. */
   readonly known: boolean;
 }
 
-/** `entity_meta.project_id` as a string, or undefined when it is missing or blank. */
+/**
+ * `entity_meta.project_id` as a string when it is a project id (a positive integer); undefined when it is missing,
+ * blank or not a number.
+ */
 function ownProjectIdOf(entityProjectId: string | number | null | undefined): string | undefined {
   if (entityProjectId === undefined || entityProjectId === null) return undefined;
   const text = String(entityProjectId).trim();
-  return text === '' ? undefined : text;
+  return /^[1-9][0-9]*$/.test(text) ? text : undefined;
 }
 
-export function useEntityProject(entityProjectId: string | number | null | undefined): EntityProject {
+/**
+ * `conversationProjectId` is the project of the chat the entity sits in. A participant row that names no project
+ * (older writers stored none, and the add-participant route stores the client's `entity_meta` as it is) is read by
+ * the server in the conversation's own project (`participantPublicationSchema` in `repos/conversations.go`), so
+ * that is its project here too, named, not the selected project by accident. A participant that names a project
+ * always keeps it.
+ */
+export function useEntityProject(
+  entityProjectId: string | number | null | undefined,
+  conversationProjectId?: string,
+): EntityProject {
   const { publicProjectId, settled } = usePublicProjectScope();
-  const ownProjectId = ownProjectIdOf(entityProjectId);
-  const known = settled && publicProjectId !== '';
-  return { ownProjectId, known, isPublic: known && ownProjectId !== undefined && ownProjectId === publicProjectId };
+  const ownProjectId = ownProjectIdOf(entityProjectId) ?? ownProjectIdOf(conversationProjectId);
+  // `settled` is false only while the first answer is in flight. A server that names no public project, or a read
+  // that failed with no build-time copy to fall back to, leaves `publicProjectId` empty: then no entity IS public, and
+  // people edit their own agents; the server's permission checks stay the protection.
+  return { ownProjectId, known: settled, isPublic: publicProjectId !== '' && ownProjectId !== undefined && ownProjectId === publicProjectId };
 }
 
 /** The project whose `application.update` decides: the entity's own, or the selected one when a new entity is being made. */
@@ -40,7 +55,7 @@ function editRightsProject(entity: EntityProject, selectedProjectId: string | un
   return isCreateMode ? selectedProjectId : entity.ownProjectId;
 }
 
-/** Whether the person may change the entity: not a public one, not before the public project is known, not one that names no project (a new entity is always the person's own). */
+/** Whether the person may change the entity: not a public one, not while the public project question is in flight, not one whose project cannot be determined (a new entity is always the person's own). */
 export function mayEditEntity(entity: EntityProject, hasEditPermission: boolean, isCreateMode: boolean): boolean {
   if (!hasEditPermission) return false;
   return isCreateMode || (entity.known && !entity.isPublic && entity.ownProjectId !== undefined);
@@ -52,7 +67,8 @@ export function useEntityEditAccess(
   selectedProjectId: string | undefined,
   isCreateMode: boolean,
 ): { readonly entity: EntityProject; readonly canEdit: boolean } {
-  const entity = useEntityProject(entityProjectId);
-  const { allowed } = useApplicationPermissionState(editRightsProject(entity, selectedProjectId, isCreateMode), PERMISSIONS.applications.update);
-  return { entity, canEdit: mayEditEntity(entity, allowed, isCreateMode) };
+  const entity = useEntityProject(entityProjectId, selectedProjectId);
+  const access = useApplicationPermissionState(editRightsProject(entity, selectedProjectId, isCreateMode), PERMISSIONS.applications.update);
+  // A failed permission read is not "no permission" (the editor pages say the same): the server still refuses a write.
+  return { entity, canEdit: mayEditEntity(entity, access.allowed || access.failed, isCreateMode) };
 }
