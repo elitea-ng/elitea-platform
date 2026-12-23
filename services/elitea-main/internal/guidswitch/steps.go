@@ -193,7 +193,7 @@ func (restoreStep) Units(ctx context.Context, env *Env) ([]Unit, error) {
 	// foreign keys from a project to a shared table. The last ones take a lock on
 	// the shared table, so they run one after the other.
 	units := []Unit{{Key: "shared", Group: 0, Run: func(ctx context.Context, tx pgx.Tx) (map[string]any, error) {
-		return restoreScope(ctx, tx, env, `schema_name !~ '^p_[0-9]+$'`, nil)
+		return restoreScope(ctx, tx, env, `NOT (`+tenantschema.SQLIsSchema("schema_name")+`)`, nil)
 	}}}
 	projects, err := projectNumbers(ctx, env.Pool)
 	if err != nil {

@@ -7,6 +7,8 @@ import (
 	"strings"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/tenantschema"
 )
 
 // Signature is what the comparison reads of a catalog. The keys name an object
@@ -14,10 +16,10 @@ import (
 // Project schemas, whether named by number or by GUID, are one schema, "p_*".
 type Signature map[string]string
 
-const signatureSQL = `
+var signatureSQL = `
 WITH rel AS (
   SELECT c.oid, c.relkind, c.relname,
-         CASE WHEN n.nspname ~ '^p_([0-9]+|[0-9a-f]{32})$' THEN 'p_*' ELSE n.nspname END AS schema_name
+         CASE WHEN ` + tenantschema.SQLIsAnySchema("n.nspname") + ` THEN 'p_*' ELSE n.nspname END AS schema_name
     FROM pg_class AS c JOIN pg_namespace AS n ON n.oid = c.relnamespace
    WHERE n.nspname NOT LIKE 'pg\_%' AND n.nspname NOT IN ('information_schema', 'elitea_switch')
      AND c.relkind IN ('r', 'p', 'v', 'm')
@@ -42,7 +44,7 @@ UNION ALL
 SELECT 'trigger ' || rel.schema_name || '.' || rel.relname || '.' || t.tgname, 'enabled=' || t.tgenabled::text
   FROM rel JOIN pg_trigger AS t ON t.tgrelid = rel.oid AND NOT t.tgisinternal
 UNION ALL
-SELECT 'function ' || CASE WHEN n.nspname ~ '^p_([0-9]+|[0-9a-f]{32})$' THEN 'p_*' ELSE n.nspname END || '.' || p.proname || '(' || pg_get_function_identity_arguments(p.oid) || ')', ''
+SELECT 'function ' || CASE WHEN ` + tenantschema.SQLIsAnySchema("n.nspname") + ` THEN 'p_*' ELSE n.nspname END || '.' || p.proname || '(' || pg_get_function_identity_arguments(p.oid) || ')', ''
   FROM pg_proc AS p JOIN pg_namespace AS n ON n.oid = p.pronamespace
  WHERE n.nspname NOT LIKE 'pg\_%' AND n.nspname NOT IN ('information_schema', 'elitea_switch')
    AND NOT EXISTS (SELECT 1 FROM pg_depend d WHERE d.classid = 'pg_proc'::regclass AND d.objid = p.oid AND d.deptype = 'e')`

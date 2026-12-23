@@ -93,3 +93,10 @@ func TestGUIDNameIsPrefixAndThirtyTwoLowerDigits(t *testing.T) {
 		}
 	}
 }
+
+func TestSQLIsAnySchemaNamesBothForms(t *testing.T) {
+	want := `n.nspname ~ '^p_([0-9]+|[0-9a-f]{32})$'`
+	if got := SQLIsAnySchema("n.nspname"); got != want {
+		t.Fatalf("SQLIsAnySchema = %q, want %q", got, want)
+	}
+}

@@ -149,6 +149,13 @@ func SQLIsSchema(column string) string {
 	return column + ` ~ '^p_[0-9]+$'`
 }
 
+// SQLIsAnySchema is SQLIsSchema for both forms of the name: the number of the
+// project and, after the switch to GUIDs, the 32 hexadecimal digits of its GUID.
+// The command that converts the database reads a catalogue that holds either.
+func SQLIsAnySchema(column string) string {
+	return column + ` ~ '^p_([0-9]+|[0-9a-f]{32})$'`
+}
+
 // SQLProjectID is the SQL expression for the project id in column, which must
 // hold a name that SQLIsSchema accepts. column is program text, never input.
 func SQLProjectID(column string) string {
