@@ -271,7 +271,7 @@ function labelOf(
 
 describe('the label of an outlined button', () => {
   it.each([
-    ['primary', 'text'],
+    ['primary', 'primaryText'],
     ['error', 'danger'],
   ])('%s: is a text role with enough contrast on the page and on a card, in both schemes', (color, role) => {
     const theme = buildEliteaTheme(DEFAULT_BRAND_PACK);

@@ -13,7 +13,9 @@ import type { EliteaComponents } from '../theme-types';
  *   That fill is faint on a filled alert, so the label also gets an underline.
  * - `outlined` + `primary`: MUI paints the label in `primary.main`. Indigo is
  *   a fill, not a text colour, on a dark surface (3.1:1). The label is
- *   `role.text` and the edge `role.borderStrong` (brand guide v3, WCAG 1.4.11).
+ *   `role.primaryText`, the brand colour as text (4.5:1 or more in both
+ *   schemes, also for a client brand that states only a hue), and the edge
+ *   `role.borderStrong` (brand guide v3, WCAG 1.4.11).
  * - `outlined` + `error`: `error.main` is the red of a fill (3.9:1 as text,
  *   dark). `role.danger` is the red of a text.
  *
@@ -41,7 +43,7 @@ export const MuiButtonBuiltInVariants: NonNullable<NonNullable<EliteaComponents[
   {
     props: { variant: 'outlined', color: 'primary' },
     style: ({ theme }) => ({
-      color: theme.vars.palette.role.text,
+      color: theme.vars.palette.role.primaryText,
       borderColor: theme.vars.palette.role.borderStrong,
       '&:hover': { backgroundColor: theme.vars.palette.background.button.secondary.default },
     }),

@@ -8,7 +8,7 @@ had a contrast of 1.9:1 to 4.0:1 on the dark theme.
 
 | Button | Part | Previous id | New id |
 |---|---|---|---|
-| Outlined, primary | label | `primary.main` | `role.text` |
+| Outlined, primary | label | `primary.main` | `role.primaryText` |
 | Outlined, primary | edge | `primary.main` at 50% opacity | `role.borderStrong` |
 | Outlined, error | label | `error.main` | `role.danger` |
 | Outlined, error | edge | `error.main` at 50% opacity | `role.danger` |
@@ -22,7 +22,7 @@ colour. The desktop app uses the same buttons. The mobile app
 does not change.
 
 **Who is affected.** Every deployment sees the new colours. An outlined button
-no longer shows the brand hue in its label. If a deployment tunes
+shows the brand colour in its label, at a readable contrast. If a deployment tunes
 `primary.main`, `error.main`, `text.default` or
 `background.button.secondary.default`, the tuned colour no longer reaches the
 buttons above. This applies to a brand pack file (`BRAND_PACK_PATH`) and to
@@ -31,7 +31,7 @@ buttons above. This applies to a brand pack file (`BRAND_PACK_PATH`) and to
 **What to do.** Do nothing when you state only `brand.hue`.
 
 - If you tune `primary.main` and want its colour on outlined buttons, state
-  `role.text` (label) and `role.borderStrong` (edge) in the same scheme.
+  `role.primaryText` (label) and `role.borderStrong` (edge) in the same scheme.
 - If you tune `error.main` and want its colour on outlined red buttons, state
   `role.danger` in the same scheme.
 - If you tune `text.default`, `text.primary` or

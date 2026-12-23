@@ -252,7 +252,7 @@ const BUTTON_CASES: ButtonCase[] = [
   // MuiButton.builtIn.ts. The label of text/inherit is the keyword `inherit`, checked below the table.
   { variant: 'text', color: 'inherit', state: 'hover', selector: HOVER, property: 'backgroundColor', expectedTokenPath: 'role.hover' },
   { variant: 'text', color: 'inherit', state: 'active', selector: ACTIVE, property: 'backgroundColor', expectedTokenPath: 'role.hover' },
-  { variant: 'outlined', color: 'primary', state: 'default', selector: null, property: 'color', expectedTokenPath: 'role.text' },
+  { variant: 'outlined', color: 'primary', state: 'default', selector: null, property: 'color', expectedTokenPath: 'role.primaryText' },
   { variant: 'outlined', color: 'primary', state: 'default', selector: null, property: 'borderColor', expectedTokenPath: 'role.borderStrong' },
   { variant: 'outlined', color: 'primary', state: 'hover', selector: '&:hover', property: 'backgroundColor', expectedTokenPath: 'background.button.secondary.default' },
   { variant: 'outlined', color: 'error', state: 'default', selector: null, property: 'color', expectedTokenPath: 'role.danger' },
