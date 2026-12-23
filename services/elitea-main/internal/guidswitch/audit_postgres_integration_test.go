@@ -141,8 +141,8 @@ INSERT INTO elitea_runtime.legal_holds (scope, project_id, agent_id, reason, cre
 	require.NoError(t, pool.QueryRow(ctx, `SELECT action, reason_code, reason, entity_name FROM centry.audit_events ORDER BY id DESC LIMIT 1`).Scan(&action, &code, &reason, &name))
 	require.Equal(t, guidswitch.ClosingAction, action)
 	require.Equal(t, guidswitch.ClosingReasonCode, code)
-	require.Equal(t, guidswitch.NilGUID, name)
-	require.Equal(t, "new_chain:"+guidswitch.NilGUID+" mapping_sha256:"+hash, reason, "the closing event holds the SHA-256 of the file")
+	require.Equal(t, "new_chain:not_started mapping_sha256:"+hash, reason, "no storage of the new chain yet: no pointer, and the closing event holds the SHA-256 of the file")
+	require.Equal(t, "not_started", name)
 	require.Equal(t, oldAdmin, scalar[int](t, pool, `SELECT count(*) FROM centry.audit_events WHERE action <> $1`, guidswitch.ClosingAction), "no old row was changed or removed")
 
 	// The security audit: every partition ends with one closing event that names
@@ -152,10 +152,17 @@ INSERT INTO elitea_runtime.legal_holds (scope, project_id, agent_id, reason, cre
 		require.NoError(t, pool.QueryRow(ctx, `SELECT event FROM elitea_runtime.security_audit_outbox WHERE partition_key = $1 ORDER BY partition_seq DESC LIMIT 1`, partition).Scan(&event))
 		return string(event)
 	}
-	require.Contains(t, closing("0"), "new_chain:"+guidswitch.NilGUID)
-	require.Contains(t, closing("1"), "new_chain:"+projectGUID)
-	require.Contains(t, closing("99"), "new_chain:none", "a project that is gone has no new chain")
+	require.Contains(t, closing("0"), "new_chain:not_started")
+	require.Contains(t, closing("1"), "new_chain:not_started")
+	require.NotContains(t, closing("1"), projectGUID, "no pointer to a chain that nothing writes")
 	require.Contains(t, closing("1"), "mapping_sha256:"+hash)
+	// The real relay, not SQL, stores the closing events after the switch.
+	realRelay, err := securityaudit.NewRelay(pool, securityaudit.RelayConfig{BacklogAlertThreshold: 100, BatchSize: 100})
+	require.NoError(t, err)
+	_, err = realRelay.Drain(ctx)
+	require.NoError(t, err)
+	require.Zero(t, scalar[int](t, pool, `SELECT count(*) FROM elitea_runtime.security_audit_outbox WHERE stored_at IS NULL`), "the real relay took the closing events")
+	require.NoError(t, guidswitch.CheckAuditOutbox(ctx, pool))
 	relay(t, pool)
 	for partition, length := range map[int64]int64{0: 2, 1: 3, 99: 2} {
 		for _, source := range []securityaudit.Source{securityaudit.SourceEvents, securityaudit.SourceOutbox} {
@@ -197,4 +204,33 @@ SELECT count(*) FROM centry.audit_events e
 	// A second run does nothing: no second closing event.
 	require.NoError(t, guidswitch.Run(ctx, pool, platformmigrations.IDColumns, o))
 	require.Equal(t, 1, scalar[int](t, pool, `SELECT count(*) FROM centry.audit_events WHERE action = $1`, guidswitch.ClosingAction))
+}
+
+func TestTheClosingEventsPointAtTheNewChainOnceItIsStored(t *testing.T) {
+	pool, _, _, _ := runtimeDatabases(t)
+	ctx := context.Background()
+	appendSecurity(t, pool, 0, 1, 99)
+	relay(t, pool)
+	exec(t, pool, `ALTER TABLE centry.audit_events ADD COLUMN project_guid uuid`)
+	projectGUID := scalar[string](t, pool, `SELECT uuid::text FROM centry.project WHERE id = 1`)
+	o, _ := auditOptions(t, pool)
+	require.NoError(t, guidswitch.Run(ctx, pool, platformmigrations.IDColumns, o))
+	last := func(partition string) string {
+		return scalar[string](t, pool, `SELECT event::text FROM elitea_runtime.security_audit_outbox WHERE partition_key = $1 ORDER BY partition_seq DESC LIMIT 1`, partition)
+	}
+	require.Contains(t, last("0"), "new_chain:"+guidswitch.NilGUID)
+	require.Contains(t, last("1"), "new_chain:"+projectGUID)
+	require.Contains(t, last("99"), "new_chain:none")
+}
+
+func TestAnExportBehindRefusesTheStart(t *testing.T) {
+	pool, _, _, _ := runtimeDatabases(t)
+	ctx := context.Background()
+	exec(t, pool, `INSERT INTO centry.audit_events (event_type, action, project_id, export_txid) VALUES ('api', 'GET /a', 1, 5)`)
+	exec(t, pool, `INSERT INTO elitea_runtime.audit_export_sinks (name, type, origin) VALUES ('siem', 'webhook', 'operator')`)
+	exec(t, pool, `INSERT INTO elitea_runtime.audit_export_cursors (stream, sink_id, last_txid, last_id) SELECT 'admin_audit', id, 0, 0 FROM elitea_runtime.audit_export_sinks WHERE name = 'siem'`)
+	err := guidswitch.CheckAuditOutbox(ctx, pool)
+	require.ErrorIs(t, err, guidswitch.ErrAuditExportBehind)
+	exec(t, pool, `UPDATE elitea_runtime.audit_export_cursors SET last_txid = 5, last_id = (SELECT max(id) FROM centry.audit_events)`)
+	require.NoError(t, guidswitch.CheckAuditOutbox(ctx, pool))
 }

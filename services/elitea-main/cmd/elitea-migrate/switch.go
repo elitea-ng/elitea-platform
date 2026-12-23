@@ -232,6 +232,9 @@ func runSwitch(args []string, stdout, stderr io.Writer) int {
 		}
 		defer release()
 		options.After = append(options.After, secrets, guidswitch.DigestsGuard{})
+		if *noMapping {
+			logger.WarnContext(ctx, "no file of old numbers: the copies of numbers inside old audit evidence cannot be joined to the GUIDs afterwards, and the closing events say mapping_sha256:none")
+		}
 		options.After = append(options.After, guidswitch.AuditEvidenceSteps()...)
 		options.Last = guidswitch.AuditClosingSteps()
 		if err := guidswitch.Run(ctx, pool, list, options); err != nil {
