@@ -1,0 +1,508 @@
+#!/usr/bin/env node
+// No new numeric ids of projects, chats, agents, agent versions, toolkits,
+// skills, skill versions and agent teams (issue #4462). These objects move to
+// GUIDs (epic #4459); a number added now is one more place to convert.
+//
+// It fails a pull request that adds:
+//
+//   column  an integer `*_id` / `*_ids` column in a migration that is not in
+//           services/elitea-main/migrations/id_columns.json;
+//   go, rust, ts, proto, openapi
+//           an integer-typed id of one of these objects;
+//   schema  a tenant schema name (`p_<id>`) built or parsed outside
+//           libs/go/tenantschema.
+//
+// THE BASELINE IS THE BASE COMMIT. The check counts the uses in the files that
+// the pull request changes, at the base and at the head, and adds them up per
+// kind and area (services/elitea-main, libs/go, apps/elitea-web, ...). It fails
+// when a sum grows. No file with counts exists, so nothing goes stale, nothing
+// conflicts when two pull requests remove uses, and a moved line, a renamed
+// file or a split file changes no sum. After a merge the new, lower number is
+// the baseline.
+//
+// Only what the pull request adds is reported. A use that is already on the
+// base branch never fails another pull request.
+//
+// MIGRATIONS test (services/elitea-main/migrations, TestIDColumnList...) reads
+// a freshly migrated database and holds the list complete, also for a column
+// that dynamic SQL adds and this script cannot see.
+//
+// Not covered: test code and generated code, Swift, Kotlin and plain
+// JavaScript, an id in an untyped variable, a column whose name does not end
+// in `_id` or `_ids`, and an integer schema behind an OpenAPI `$ref`.
+//
+//   node scripts/ci/check-numeric-ids.mjs                   HEAD against its first parent
+//   node scripts/ci/check-numeric-ids.mjs --base <commit>   HEAD against the merge base
+//   node scripts/ci/check-numeric-ids.mjs --report [path]   the uses at HEAD,
+//                                                           per kind and area
+//   node scripts/ci/check-numeric-ids.mjs --list [path]     the same, one line per use
+
+import { execFileSync } from 'node:child_process';
+import path from 'node:path';
+import process from 'node:process';
+import { fileURLToPath } from 'node:url';
+
+export const LIST_PATH = 'services/elitea-main/migrations/id_columns.json';
+const MIGRATIONS = 'services/elitea-main/migrations/';
+const FIRST_MIGRATION = 'services/elitea-main/internal/infra/db/migrations/';
+const OPENAPI = 'services/elitea-main/api/openapi/v2.yaml';
+const SCHEMA_HOMES = ['libs/go/tenantschema/', 'services/elitea-main/internal/infra/db/tenantschema/'];
+const DOCS = 'docs/contributing/ci.md, "Numeric ids only shrink"';
+
+const OBJECT = '(?:project|conversation|chat|application|agent|version|toolkit|skill|tool|entity|team)';
+// A number that belongs to another product is not one of our ids. Its name must
+// say so, which is also the way out for a contributor who needs one.
+const OTHER_PRODUCT =
+  /(?:ado|azure|bitbucket|carrier|confluence|devops|external|figma|github|gitlab|jira|mcp_?client|pull_?request|qtest|rally|salesforce|sentry|service_?now|sharepoint|slack|sonar|telegram|testio|testrail|xray|zephyr)/i;
+const ID_NAME = new RegExp(`(?:^|_|[a-z0-9])${OBJECT}_?ids?$`, 'i');
+
+/** isObjectID: the name is an id of an object that moves to a GUID. */
+export function isObjectID(name) {
+  return ID_NAME.test(name) && !OTHER_PRODUCT.test(name);
+}
+
+// ---------------------------------------------------------------------------
+// Which files are read
+// ---------------------------------------------------------------------------
+
+const TEST_OR_GENERATED = [
+  /_test\.go$/, /\.gen\.(?:go|ts)$/, /\.pb\.go$/, /\/sqlcgen\//, /\/generated\//, /^gen\//, /\/testdata\//,
+  /\/testutil\//, /\/dbtest\//, /\/tests?\//, /\/__tests__\//, /\/__mocks__\//, /\/mocks?\//, /\/fixtures?\//,
+  /\/e2e\//, /_tests?\.rs$/, /\/tests?\.rs$/, /\.(?:test|spec|stories)\.tsx?$/, /\/vendor\//, /\/node_modules\//,
+];
+
+/** languageOf returns the scanner of a repository path, or null. */
+export function languageOf(file) {
+  if (TEST_OR_GENERATED.some((pattern) => pattern.test(file))) return null;
+  if (file === OPENAPI) return 'openapi';
+  if (file.endsWith('.go')) return 'go';
+  if (file.endsWith('.rs')) return 'rust';
+  if (/\.tsx?$/.test(file)) return 'ts';
+  if (file.endsWith('.proto')) return 'proto';
+  if (file.endsWith('.sql') && (file.startsWith(MIGRATIONS) || file.startsWith(FIRST_MIGRATION))) return 'sql';
+  return null;
+}
+
+/** areaOf names the part of the repository whose uses are added up. */
+export function areaOf(file) {
+  const parts = file.split('/');
+  return parts.length > 2 ? parts.slice(0, 2).join('/') : parts[0];
+}
+
+// ---------------------------------------------------------------------------
+// Scanners. Each returns [{ kind, name, line, text }].
+// ---------------------------------------------------------------------------
+
+/** blankComments replaces comments with spaces; lines keep their numbers. */
+export function blankComments(text, language) {
+  const line = language === 'sql' ? '--' : '//';
+  const quotes = { go: '"`\'', rust: '"', ts: '"\'`', proto: '"\'', sql: "'" }[language] ?? '"';
+  let out = '';
+  let i = 0;
+  while (i < text.length) {
+    if (text.startsWith(line, i)) {
+      const end = text.indexOf('\n', i);
+      const stop = end < 0 ? text.length : end;
+      out += ' '.repeat(stop - i);
+      i = stop;
+    } else if (text.startsWith('/*', i)) {
+      const end = text.indexOf('*/', i + 2);
+      const stop = end < 0 ? text.length : end + 2;
+      out += text.slice(i, stop).replace(/[^\n]/g, ' ');
+      i = stop;
+    } else if (quotes.includes(text[i])) {
+      const quote = text[i];
+      const raw = quote === '`' || language === 'rust' || language === 'sql';
+      let j = i + 1;
+      while (j < text.length && text[j] !== quote) {
+        if (text[j] === '\n' && !raw) break;
+        if (text[j] === '\\' && !(language === 'go' && quote === '`') && language !== 'sql') j += 1;
+        j += 1;
+      }
+      out += text.slice(i, j + 1);
+      i = j + 1;
+    } else {
+      out += text[i];
+      i += 1;
+    }
+  }
+  return out;
+}
+
+function* lines(text) {
+  let number = 0;
+  for (const line of text.split('\n')) yield [(number += 1), line];
+}
+
+const GO_INTEGER = String.raw`(?:\[\]|\*|\.\.\.)*(?:u?int(?:8|16|32|64)?|(?:sql\.Null|pgtype\.)Int(?:2|4|8|16|32|64))\b`;
+const GO_TYPED = new RegExp(String.raw`(\btype\s+)?\b([A-Za-z_]\w*(?:\s*,\s*[A-Za-z_]\w*)*)\s+${GO_INTEGER}`, 'g');
+const RUST_TYPED = /\b([a-z_]\w*)\s*:\s*(?:&(?:'\w+\s+)?(?:mut\s+)?|(?:Option|Vec|Box|Arc|HashSet|BTreeSet)<|\[)*[iu](?:8|16|32|64|128|size)\b/g;
+const TS_TYPED =
+  /\b([A-Za-z_]\w*)['"]?\??\s*:\s*(?:(?:readonly\s+)?\(?(?:(?:string|null|undefined)\s*\|\s*)*(?:(?:Readonly)?Array<\s*|ReadonlySet<\s*|Set<\s*)?\(?(?:(?:string|null|undefined)\s*\|\s*)*number\b|z\.(?:coerce\.)?(?:number|int)\()/g;
+const PROTO_TYPED =
+  /^\s*(?:(?:repeated|optional)\s+)?(?:u?int(?:32|64)|s?(?:int|fixed)(?:32|64)|google\.protobuf\.U?Int(?:32|64)Value)\s+(\w+)\s*=/;
+
+const SCHEMA_GO = [
+  /["`]p_["`]/, /["`]p_%[dsvq]/, /'p_'/, /\^p_/, /["`]p_\d+["`]/, /\\?"p_%[dsv]\\?"/, /\bp_%[ds]\b/,
+];
+const SCHEMA_RUST = /"\\?"?p_\{(?:\w+)?\}/;
+const SCHEMA_TS = /(?:^|[^\w])p_\$\{/;
+
+function scanTyped(text, kind, pattern, namesOf) {
+  const found = [];
+  for (const [number, line] of lines(text)) {
+    for (const match of line.matchAll(pattern)) {
+      for (const name of namesOf(match)) {
+        if (isObjectID(name)) found.push({ kind, name, line: number, text: line.trim() });
+      }
+    }
+  }
+  return found;
+}
+
+function scanSchema(text, patterns) {
+  const found = [];
+  for (const [number, line] of lines(text)) {
+    if (patterns.some((pattern) => pattern.test(line))) {
+      found.push({ kind: 'schema', name: 'p_', line: number, text: line.trim() });
+    }
+  }
+  return found;
+}
+
+const indentOf = (line) => line.length - line.trimStart().length;
+const INTEGER_TYPE = /\btype:\s*\[?\s*['"]?integer\b/;
+
+/** scanOpenAPI finds properties and parameters with an integer type. */
+function scanOpenAPI(text) {
+  const all = text.split('\n');
+  const found = [];
+  for (let i = 0; i < all.length; i += 1) {
+    const property = all[i].match(/^\s*(?:- )?['"]?(\w+)['"]?:\s*(\{.*\})?\s*$/);
+    const parameter = all[i].match(/^\s*(?:- )?name:\s*['"]?(\w+)['"]?\s*$/);
+    const name = parameter?.[1] ?? property?.[1];
+    if (!name || !isObjectID(name)) continue;
+    let integer = Boolean(property?.[2] && INTEGER_TYPE.test(property[2]));
+    const indent = all[i].search(/[\w'"]/);
+    for (let j = i + 1; !integer && j < all.length; j += 1) {
+      if (all[j].trim() === '' || all[j].trimStart().startsWith('#')) continue;
+      const deeper = parameter ? indentOf(all[j]) >= indent : indentOf(all[j]) > indent;
+      if (!deeper) break;
+      integer = INTEGER_TYPE.test(all[j]) && !/^\s*-/.test(all[j]);
+    }
+    if (integer) found.push({ kind: 'openapi', name, line: i + 1, text: all[i].trim() });
+  }
+  return found;
+}
+
+const SQL_INTEGER = /^(?:bigint|integer|int|int2|int4|int8|smallint|bigserial|serial)\b/i;
+const SQL_NAME = String.raw`(?:"[^"]+"|[\w%\[\]$]+)`;
+const SQL_TABLE = new RegExp(
+  String.raw`\b(CREATE\s+(?:UNLOGGED\s+)?TABLE|ALTER\s+TABLE)\s+(?:IF\s+(?:NOT\s+)?EXISTS\s+)?(?:ONLY\s+)?(${SQL_NAME}(?:\.${SQL_NAME})?)`, 'gi');
+
+const unquote = (name) => name.replaceAll('"', '');
+
+/** scanColumns finds the integer `*_id` columns that a migration adds. */
+export function scanColumns(text, file) {
+  const scopeOfFile = file.startsWith(`${MIGRATIONS}tenant/`) ? 'project'
+    : file.startsWith(`${MIGRATIONS}agentstate/`) ? 'agentstate' : 'shared';
+  const sql = blankComments(text, 'sql');
+  const found = [];
+  const starts = [...sql.matchAll(SQL_TABLE)];
+  for (const [index, match] of starts.entries()) {
+    const from = match.index + match[0].length;
+    const limit = starts[index + 1]?.index ?? sql.length;
+    const semicolon = sql.indexOf(';', from);
+    const body = sql.slice(from, semicolon >= 0 && semicolon < limit ? semicolon : limit);
+    const create = /^CREATE/i.test(match[1]);
+    const pattern = create
+      ? /(^\s*\(|[(,\n])\s*("?[a-z]\w*_ids?"?)\s+([a-z]\w*(?:\s*\[\])?)/gi
+      : /(\bADD\s+(?:COLUMN\s+)?(?:IF\s+NOT\s+EXISTS\s+)?)("?[a-z]\w*_ids?"?)\s+([a-z]\w*(?:\s*\[\])?)/gi;
+    for (const column of body.matchAll(pattern)) {
+      if (!SQL_INTEGER.test(column[3])) continue;
+      const at = from + column.index + column[0].indexOf(column[2]);
+      const table = unquote(match[2]);
+      // `%I.name` in format() is a table of a project schema.
+      const scope = table.startsWith('%') ? 'project' : scopeOfFile;
+      found.push({
+        kind: 'column',
+        name: unquote(column[2]),
+        scope,
+        // A project table has no fixed schema: compare its bare name.
+        table: scope === 'project' ? table.split('.').pop() : table,
+        type: column[3].toLowerCase(),
+        line: sql.slice(0, at).split('\n').length,
+        text: `${table}.${unquote(column[2])} ${column[3]}`,
+      });
+    }
+  }
+  return found;
+}
+
+/** listedColumns indexes the checked-in list. */
+export function listedColumns(json) {
+  const listed = new Set();
+  for (const entry of JSON.parse(json)) {
+    if (entry.path) continue;
+    listed.add(`${entry.scope}|${entry.table}|${entry.column}`);
+    // Migration 001 writes tables without a schema name: accept the bare name.
+    listed.add(`bare|${entry.table.split('.').pop()}|${entry.column}`);
+  }
+  return listed;
+}
+
+export function isListed(listed, use) {
+  if (listed.has(`${use.scope}|${use.table}|${use.name}`)) return true;
+  return use.scope !== 'project' && !use.table.includes('.') && listed.has(`bare|${use.table}|${use.name}`);
+}
+
+/** scan returns every use in one file. */
+export function scan(file, text, listed = new Set()) {
+  const language = languageOf(file);
+  if (!language || text === null) return [];
+  if (language === 'openapi') return scanOpenAPI(text);
+  if (language === 'sql') return scanColumns(text, file).filter((use) => !isListed(listed, use));
+  let code = blankComments(text, language);
+  if (language === 'rust') {
+    const tests = code.search(/#\[cfg\(test\)\]\s*(?:pub(?:\([^)]*\))?\s+)?mod\s+\w+\s*\{/);
+    if (tests >= 0) code = code.slice(0, tests);
+    return [
+      ...scanTyped(code, 'rust', RUST_TYPED, (match) => [match[1]]),
+      ...scanSchema(code, [SCHEMA_RUST]),
+    ];
+  }
+  if (language === 'ts') {
+    // `const { conversation_id: number } = x` names a variable, not a type.
+    code = code.replace(/\b(?:const|let|var)\s*\{[^{}]*\}\s*=/g, (match) => match.replace(/[^\n]/g, ' '));
+    return [...scanTyped(code, 'ts', TS_TYPED, (match) => [match[1]]), ...scanSchema(code, [SCHEMA_TS])];
+  }
+  if (language === 'proto') {
+    const found = [];
+    for (const [number, line] of lines(code)) {
+      const name = line.match(PROTO_TYPED)?.[1];
+      if (name && isObjectID(name)) found.push({ kind: 'proto', name, line: number, text: line.trim() });
+    }
+    return found;
+  }
+  // The two tenantschema packages turn a project id into a name: a number goes
+  // in there by design, until the switch changes the package.
+  if (SCHEMA_HOMES.some((home) => file.startsWith(home))) return [];
+  return [
+    // `type ProjectID int64` declares an id type, which is what we want.
+    ...scanTyped(code, 'go', GO_TYPED, (match) => (match[1] ? [] : match[2].split(/\s*,\s*/))),
+    ...scanSchema(code, SCHEMA_GO),
+  ];
+}
+
+// ---------------------------------------------------------------------------
+// Comparison
+// ---------------------------------------------------------------------------
+
+/**
+ * compare returns the groups that grew. `files` holds
+ * { file, base, head }: the text at the base and at the head, or null.
+ * Both sides are read with the list of the head, so an entry added by the pull
+ * request counts for its new column.
+ */
+export function compare(files, listed = new Set()) {
+  const groups = new Map();
+  for (const { file, base, head } of files) {
+    for (const [side, text] of [['base', base], ['head', head]]) {
+      for (const use of scan(file, text, listed)) {
+        const key = `${use.kind}|${areaOf(file)}`;
+        if (!groups.has(key)) groups.set(key, { kind: use.kind, area: areaOf(file), base: [], head: [] });
+        groups.get(key)[side].push({ ...use, file });
+      }
+    }
+  }
+  const grown = [];
+  for (const group of groups.values()) {
+    if (group.head.length <= group.base.length) continue;
+    // Name the uses the base does not hold in the same words.
+    const known = new Map();
+    for (const use of group.base) known.set(`${use.name}|${use.text}`, (known.get(`${use.name}|${use.text}`) ?? 0) + 1);
+    const added = group.head.filter((use) => {
+      const key = `${use.name}|${use.text}`;
+      const left = known.get(key) ?? 0;
+      if (left > 0) known.set(key, left - 1);
+      return left === 0;
+    });
+    grown.push({ kind: group.kind, area: group.area, base: group.base.length, head: group.head.length, added });
+  }
+  return grown.sort((a, b) => `${a.kind}|${a.area}`.localeCompare(`${b.kind}|${b.area}`));
+}
+
+const TYPED_ADVICE = (example) => [
+  `This is a number for an object that moves to a GUID. Do one of these:`,
+  `  - carry the id as text: the GUID if the object has one, or else the number as text, so that`,
+  `    the same field can hold the GUID later;`,
+  `  - use an id type instead of a bare integer (${example});`,
+  `  - if the number belongs to another product, say so in the name (jiraProjectID).`,
+  `A change that removes as many uses in the same area as it adds passes.`,
+];
+
+export function advice(kind, added) {
+  switch (kind) {
+    case 'column':
+      return [
+        `An integer id column must be in ${LIST_PATH}.`,
+        `If the column points to a project, chat, agent, agent version, toolkit, skill, skill version or`,
+        `agent team, a uuid column with the GUID is better. Otherwise add a line for it:`,
+        ...added.map((use) => `  ${suggestedEntry(use)},`),
+        `Set "decision" to "moves" for one of these objects and to "stays" for every other object.`,
+        `Set "on_deleted" to what happens to a reference whose object is gone: "set-empty", "remove-row",`,
+        `"remove-element" (arrays), "keep-number" (evidence), or "none" for a column that stays.`,
+      ];
+    case 'schema':
+      return [
+        `The name of a project schema is built and parsed in one package only. Use`,
+        `services/elitea-main/internal/infra/db/tenantschema in elitea-main (Quote, QuoteInt, NameInt, ProjectID)`,
+        `and libs/go/tenantschema in the other Go services. Put the result of Quote into SQL with %s, not with %q.`,
+      ];
+    case 'go':
+      return TYPED_ADVICE('type ProjectID int64');
+    case 'rust':
+      return TYPED_ADVICE('struct ProjectId(i64)');
+    case 'ts':
+      return TYPED_ADVICE("type ProjectId = number & { readonly __id: 'project' }");
+    default:
+      return [
+        `This is a number for an object that moves to a GUID. Make the new field a string: it holds the`,
+        `GUID if the object has one, or else the number as text, and can hold the GUID later. An`,
+        `existing field keeps its type.`,
+      ];
+  }
+}
+
+/** suggestedEntry is the list line for a new column, to complete by hand. */
+export function suggestedEntry(use) {
+  return JSON.stringify({
+    scope: use.scope, table: use.table, column: use.name, type: use.type,
+    object: 'the table or object it points to', decision: 'moves or stays', on_deleted: 'see below',
+  });
+}
+
+/** render returns the failure text and the workflow annotations. */
+export function render(grown) {
+  const out = [];
+  for (const group of grown) {
+    out.push(`${group.kind}: ${group.area} goes from ${group.base} to ${group.head} use(s) in the changed files.`);
+    for (const use of group.added) out.push(`  ${use.file}:${use.line}  ${use.text.slice(0, 160)}`);
+    out.push(...advice(group.kind, group.added).map((line) => `    ${line}`), '');
+  }
+  out.push(`More: ${DOCS}.`);
+  return out.join('\n');
+}
+
+// ---------------------------------------------------------------------------
+// Git
+// ---------------------------------------------------------------------------
+
+function git(root, args, input) {
+  return execFileSync('git', args, { cwd: root, input, maxBuffer: 1 << 30, stdio: ['pipe', 'pipe', 'pipe'] });
+}
+
+function commitOf(root, revision) {
+  try {
+    return git(root, ['rev-parse', '--verify', '-q', `${revision}^{commit}`]).toString().trim();
+  } catch {
+    return null;
+  }
+}
+
+/** readBlobs reads many `<commit>:<path>` in one git process; a missing one is null. */
+function readBlobs(root, names) {
+  const texts = new Map();
+  if (names.length === 0) return texts;
+  const out = git(root, ['cat-file', '--batch'], `${names.join('\n')}\n`);
+  let at = 0;
+  for (const name of names) {
+    const end = out.indexOf(10, at);
+    const header = out.subarray(at, end).toString();
+    at = end + 1;
+    const size = header.match(/ blob (\d+)$/)?.[1];
+    if (size === undefined) {
+      texts.set(name, null);
+      continue;
+    }
+    texts.set(name, out.subarray(at, at + Number(size)).toString('utf8'));
+    at += Number(size) + 1;
+  }
+  return texts;
+}
+
+/** changedFiles reads both sides of every scanned file that differs. */
+export function changedFiles(root, base, head) {
+  const names = git(root, ['diff', '--name-only', '--no-renames', '-z', base, head])
+    .toString().split('\0').filter((file) => file && languageOf(file) !== null);
+  const blobs = readBlobs(root, names.flatMap((file) => [`${base}:${file}`, `${head}:${file}`]));
+  return names.map((file) => ({ file, base: blobs.get(`${base}:${file}`), head: blobs.get(`${head}:${file}`) }));
+}
+
+/** check compares two commits of a repository. */
+export function check(root, base, head) {
+  const list = readBlobs(root, [`${head}:${LIST_PATH}`]).get(`${head}:${LIST_PATH}`);
+  if (list === null) throw new Error(`${LIST_PATH} is not in ${head}`);
+  const files = changedFiles(root, base, head);
+  return { files: files.length, grown: compare(files, listedColumns(list)) };
+}
+
+function treeUses(root, prefix) {
+  const names = git(root, ['ls-files', '-z', '--', prefix ?? '.']).toString().split('\0')
+    .filter((file) => file && languageOf(file) !== null);
+  const blobs = readBlobs(root, [`HEAD:${LIST_PATH}`, ...names.map((file) => `HEAD:${file}`)]);
+  const listed = listedColumns(blobs.get(`HEAD:${LIST_PATH}`) ?? '[]');
+  return names.flatMap((file) => scan(file, blobs.get(`HEAD:${file}`), listed).map((use) => ({ ...use, file })));
+}
+
+function main() {
+  const args = process.argv.slice(2);
+  const root = git(process.cwd(), ['rev-parse', '--show-toplevel']).toString().trim();
+  const value = (flag) => {
+    const at = args.indexOf(flag);
+    return at < 0 ? undefined : args[at + 1];
+  };
+  if (args.includes('--report') || args.includes('--list')) {
+    const mode = args.includes('--list') ? '--list' : '--report';
+    const uses = treeUses(root, value(mode));
+    if (mode === '--list') {
+      for (const use of uses) console.log(`${use.kind}  ${use.file}:${use.line}  ${use.text}`);
+    } else {
+      const sums = new Map();
+      for (const use of uses) {
+        const key = `${use.kind.padEnd(8)} ${areaOf(use.file)}`;
+        sums.set(key, (sums.get(key) ?? 0) + 1);
+      }
+      for (const [key, count] of [...sums].sort()) console.log(`${String(count).padStart(6)}  ${key}`);
+    }
+    console.log(`numeric ids: ${uses.length} use(s) at HEAD`);
+    return 0;
+  }
+
+  const head = commitOf(root, value('--head') ?? 'HEAD');
+  const named = value('--base');
+  // On a pull request the checkout is the merge commit: its first parent is the
+  // base branch, so the difference is exactly what the pull request changes.
+  let base = commitOf(root, named ?? 'HEAD^1');
+  if (base && named) base = git(root, ['merge-base', base, head]).toString().trim();
+  if (!base) {
+    console.error(`::error::numeric ids: the base commit ${named ?? 'HEAD^1'} is not in this clone, so nothing was checked. The checkout needs fetch-depth: 0.`);
+    return 1;
+  }
+  const { files, grown } = check(root, base, head);
+  if (grown.length === 0) {
+    console.log(`numeric ids: ${files} changed file(s) read against ${base.slice(0, 10)}; no kind grew`);
+    return 0;
+  }
+  console.error(render(grown));
+  for (const group of grown) {
+    for (const use of group.added.slice(0, 10)) {
+      console.error(`::error file=${use.file},line=${use.line}::numeric ids (${group.kind}): ${use.name} — see the log of this step for what to do`);
+    }
+  }
+  return 1;
+}
+
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  process.exit(main());
+}

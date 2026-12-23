@@ -244,7 +244,9 @@ jobs:
           # check-authn-refusal-signals.mjs holds every authentication
           # refusal writer to a signal or a reviewed exemption; ci-go.yml and
           # ci-gateway.yml run it over the tree, its fixtures run here.
-          for t in check-authn-refusal-signals check-retention-classes check-legacy-fault-codes check-guardrail-outcomes check-weakening-kinds check-audit-export-suffixes check-envelope-vectors check-grpc-trace assert-chat-trace check-signal-producer-paths check-helm-version check-chart-deps check-vendor-manifest-notes browser-bakeoff-report check-upgrading-notes check-whats-new brand-output-scan brand-template check-sunset sunset-reminder check-critical-actions-note check-e2e-reauth-window check-break-glass-runbook action-archive-list; do
+          # check-numeric-ids.mjs keeps new numeric ids out of a pull request;
+          # history-gates runs it, because it needs the base commit.
+          for t in check-authn-refusal-signals check-numeric-ids check-retention-classes check-legacy-fault-codes check-guardrail-outcomes check-weakening-kinds check-audit-export-suffixes check-envelope-vectors check-grpc-trace assert-chat-trace check-signal-producer-paths check-helm-version check-chart-deps check-vendor-manifest-notes browser-bakeoff-report check-upgrading-notes check-whats-new brand-output-scan brand-template check-sunset sunset-reminder check-critical-actions-note check-e2e-reauth-window check-break-glass-runbook action-archive-list; do
             expected="$(grep -c '^test(' "scripts/ci/${t}.test.mjs")"
             status=0
             output="$(node --test --test-reporter=tap "scripts/ci/${t}.test.mjs" 2>&1)" || status=$?
@@ -892,6 +894,18 @@ jobs:
         env:
           MIGRATION_BASE_REF: ${{ github.base_ref }}
         run: bash scripts/database/check-migration-version.sh
+
+      # Issue #4462. Projects, chats, agents, toolkits and skills move from
+      # numbers to GUIDs. A pull request must not add an integer id column that
+      # is not in services/elitea-main/migrations/id_columns.json, an
+      # integer-typed id of these objects, or a tenant schema name built outside
+      # libs/go/tenantschema. The baseline is the base commit: the checkout is
+      # the merge commit, so its first parent shows exactly what the pull
+      # request changes. docs/contributing/ci.md says what to do when it fails.
+      # -- Numeric ids only shrink --
+      - name: Numeric ids only shrink
+        if: ${{ !cancelled() && github.event_name == 'pull_request' }}
+        run: node scripts/ci/check-numeric-ids.mjs
 
       # Issue #541. A squash merge writes whole files. A squash from a branch that
       # was cut before an earlier pull request landed therefore DELETES that pull
