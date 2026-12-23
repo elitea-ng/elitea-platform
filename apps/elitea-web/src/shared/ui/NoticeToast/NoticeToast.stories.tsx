@@ -23,7 +23,11 @@ export const Default: Story = {
   play: async ({ canvasElement, args }) => {
     const canvas = within(canvasElement);
     await expect(canvas.getByRole('alert')).toHaveTextContent('Skill copied');
-    // A click elsewhere on the page leaves the notice open.
+    // A click elsewhere on the page leaves the notice open. MUI listens for such a click one timer after the mount:
+    // an earlier click would prove nothing.
+    await new Promise((resolve) => {
+      setTimeout(resolve, 50);
+    });
     await userEvent.click(canvasElement);
     await expect(args.onClose).not.toHaveBeenCalled();
   },

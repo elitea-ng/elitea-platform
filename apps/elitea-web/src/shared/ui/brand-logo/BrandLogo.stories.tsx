@@ -14,13 +14,15 @@ const CLIENT_LOGO = `data:image/svg+xml,${encodeURIComponent(
 
 /** A deployment that serves its own pack: another product name, another logo. */
 function serveClientPack(): () => void {
+  const before = page[BRAND_PACK_GLOBAL];
   page[BRAND_PACK_GLOBAL] = {
     ...DEFAULT_BRAND_PACK,
     product: { ...DEFAULT_BRAND_PACK.product, name: 'Acme Assistant' },
     assets: { ...DEFAULT_BRAND_PACK.assets, logoFull: CLIENT_LOGO, logoMark: CLIENT_LOGO },
   };
   return () => {
-    delete page[BRAND_PACK_GLOBAL];
+    if (before === undefined) delete page[BRAND_PACK_GLOBAL];
+    else page[BRAND_PACK_GLOBAL] = before;
   };
 }
 

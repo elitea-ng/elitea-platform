@@ -78,15 +78,15 @@ export const WithTraceIdCopiedByKeyboard: Story = {
     const canvas = within(canvasElement);
     await expect(canvas.getByTestId('error-toast-trace-id')).toHaveTextContent(`Trace ID: ${TRACE_ID}`);
     const writeText = fn(() => Promise.resolve());
-    const original = navigator.clipboard.writeText.bind(navigator.clipboard);
-    navigator.clipboard.writeText = writeText;
+    // An own property over the browser's getter: it works where the page has no clipboard, and its removal restores it.
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
     try {
       await userEvent.tab();
       await expect(canvas.getByRole('button', { name: 'Copy' })).toHaveFocus();
       await userEvent.keyboard('{Enter}');
       await expect(writeText).toHaveBeenCalledWith(`${SUPPORT_REF}\nTrace ID: ${TRACE_ID}`);
     } finally {
-      navigator.clipboard.writeText = original;
+      Reflect.deleteProperty(navigator, 'clipboard');
     }
   },
 };

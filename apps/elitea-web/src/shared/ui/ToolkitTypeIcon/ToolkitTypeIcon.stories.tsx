@@ -6,7 +6,7 @@ import { expect, within } from 'storybook/test';
 import { ToolIcon } from '../icons/tool-icon';
 import { ToolkitTypeIcon, toolkitTypeIconComponent } from '.';
 
-/** The toolkit, credential and entity types that have a glyph of their own. */
+/** The types with a glyph of their own. The part keeps its map private, so this list is by hand: add a new type here too. */
 const types = [
   'ado',
   'ado_boards',

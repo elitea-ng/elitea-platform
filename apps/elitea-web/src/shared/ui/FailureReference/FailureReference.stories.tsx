@@ -64,8 +64,8 @@ export const CopiesByKeyboard: Story = {
     const canvas = within(canvasElement);
     await userEvent.click(canvas.getByText(SUMMARY));
     const writeText = fn(() => Promise.resolve());
-    const original = navigator.clipboard.writeText.bind(navigator.clipboard);
-    navigator.clipboard.writeText = writeText;
+    // An own property over the browser's getter: it works where the page has no clipboard, and its removal restores it.
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
     try {
       await userEvent.tab();
       await expect(canvas.getByRole('button', { name: 'Copy error reference' })).toHaveFocus();
@@ -74,7 +74,7 @@ export const CopiesByKeyboard: Story = {
         'Error code: model_timeout\nSupport ref: sr-story0042\nExecution ID: exec-77\nMessage ID: msg-1024',
       );
     } finally {
-      navigator.clipboard.writeText = original;
+      Reflect.deleteProperty(navigator, 'clipboard');
     }
   },
 };

@@ -53,9 +53,10 @@ type Story = StoryObj<typeof meta>;
 export const InsideAShell: Story = {
   args: { shell: true },
   play: async ({ canvasElement }) => {
-    const headings = await within(canvasElement).findAllByRole('heading', { level: 1 });
-    await expect(headings).toHaveLength(1);
-    await expect(headings[0]).toHaveTextContent('Agents / Research helper / Run history');
+    const canvas = within(canvasElement);
+    // The page registers its crumbs in an effect, so the shell shows its section alone first.
+    await canvas.findByRole('heading', { level: 1, name: 'Agents / Research helper / Run history' });
+    await expect(canvas.getAllByRole('heading', { level: 1 })).toHaveLength(1);
   },
 };
 
