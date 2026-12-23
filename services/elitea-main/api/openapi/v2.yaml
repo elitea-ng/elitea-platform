@@ -8808,9 +8808,11 @@ components:
         toolkit_id:
           type: string
           format: uuid
+          nullable: true
           description: >-
-            The saved toolkit, or 0 for a `platform_mcp` server (client
-            contract 1.16), whose `ref` is derived with the server's type.
+            The saved toolkit, or null for a `platform_mcp` server (client
+            contract 1.16), which is no saved toolkit; its `ref` is derived
+            with the server's type.
         project_id: { type: string, format: uuid }
         ref: { type: string, pattern: '^tkr1_[0-9a-f]{32}$' }
     RemoteToolkitCallConfirmation:
@@ -8908,7 +8910,7 @@ components:
           type: string
           description: '`ok` or `tool_error` on a 200.'
         task_id: { type: string }
-        toolkit_id: { type: string, format: uuid }
+        toolkit_id: { type: string, format: uuid, nullable: true, description: The toolkit the call named; null for a platform MCP server. }
         toolkit_type: { type: string }
         tool_name: { type: string }
         result:
@@ -9624,13 +9626,13 @@ components:
         project_id:
           type: string
           format: uuid
+          nullable: true
           description: >-
-            The project the notification is about, or 0 for a platform
+            The project the notification is about, or null for a platform
             notification that no project owns, such as a personal access
             token about to expire or a security signal for a central auditor
             (ADR-0058 E11.5a, issue 2485). The database stores no project for
-            such a row; the wire keeps a required integer so a client before
-            1.75 still reads it. Read `scope` to tell the two apart.
+            such a row. Read `scope` to tell the two apart.
             Notifications belong to the user whatever the project: the
             project in the route is authorization context, and the list
             returns the caller's platform notifications with the others.
@@ -9639,11 +9641,11 @@ components:
           enum: [platform, project]
           description: >-
             Client contract 1.75 (ADR-0058 E11.5a, issue 2485). `project`
-            when the notification names a project (`project_id` > 0),
-            `platform` when it names none (`project_id` 0). The server always
-            sends it. Parse it leniently: a later contract may add a value,
-            and a client treats a value it does not know, or a missing
-            member (a server before 1.75), by `project_id` alone (0 is
+            when the notification names a project (`project_id` is a GUID),
+            `platform` when it names none (`project_id` is null). The server
+            always sends it. Parse it leniently: a later contract may add a
+            value, and a client treats a value it does not know, or a missing
+            member (a server before 1.75), by `project_id` alone (null is
             platform).
         user_id: { type: integer }
         meta:
@@ -13083,7 +13085,8 @@ components:
         application_id:
           type: string
           format: uuid
-          description: The agent the proposal is about; the hired agent of a feedback_report. 0 for a hire_listing (no agent yet).
+          nullable: true
+          description: The agent the proposal is about; the hired agent of a feedback_report. Null for a hire_listing (no agent yet).
         application_name: { type: string }
         kind:
           type: string
@@ -14472,8 +14475,8 @@ components:
         key:
           type: string
           description: The item's key, passed back to the remove route.
-        project_id: { type: string, format: uuid, description: 0 for a platform egress entry. }
-        application_id: { type: string, format: uuid, description: 0 for an egress entry. }
+        project_id: { type: string, format: uuid, nullable: true, description: The project of the entry; null for a platform egress entry. }
+        application_id: { type: string, format: uuid, nullable: true, description: The agent of the entry; null for an egress entry (it belongs to no agent). }
         application_name: { type: string }
         version_id: { type: string, format: uuid, nullable: true }
         version_name: { type: string }
@@ -14852,7 +14855,8 @@ components:
         project_id:
           type: string
           format: uuid
-          description: The project that owns the signal; 0 is the platform partition.
+          nullable: true
+          description: The project that owns the signal; null is the platform partition.
         time: { type: string, format: date-time, description: When the signal occurred. }
         recorded_at: { type: string, format: date-time }
         type: { type: string }
@@ -16376,7 +16380,10 @@ components:
           type: array
           maxItems: 256
           items: { type: string, format: uuid }
-          description: The projects the route is limited to (0 is the platform partition); empty is every one.
+          description: The projects the route is limited to. The platform partition is not in this list; see `include_platform`. With an empty list and `include_platform` false the route takes every project and the platform partition.
+        include_platform:
+          type: boolean
+          description: The route also takes the signals of the platform partition (no project). Absent is false. With an empty `project_ids` and true, the route takes only the platform partition.
         include_floor_types: { type: boolean, description: 'Every floor-type signal matches, whatever its severity and confidence.' }
         include_derived: { type: boolean, description: 'Every derived signal matches, whatever its severity and confidence.' }
         recipients: { $ref: '#/components/schemas/SecuritySignalRouteRecipients' }
@@ -16408,7 +16415,7 @@ components:
       type: object
       description: One notification route (ADR-0058 decision 9).
       required: [id, name, enabled, is_default, min_severity, min_confidence, categories, project_ids,
-        include_floor_types, include_derived, recipients, channels, rate_cap_per_hour, digest_hour_utc,
+        include_platform, include_floor_types, include_derived, recipients, channels, rate_cap_per_hour, digest_hour_utc,
         created_at, updated_at]
       properties:
         id: { type: integer, format: int64 }
@@ -16423,6 +16430,8 @@ components:
         project_ids:
           type: array
           items: { type: string, format: uuid }
+          description: The projects the route is limited to; the platform partition is `include_platform`.
+        include_platform: { type: boolean, description: The route also takes the signals of the platform partition (no project). }
         include_floor_types: { type: boolean }
         include_derived: { type: boolean }
         recipients: { $ref: '#/components/schemas/SecuritySignalRouteRecipients' }
@@ -16442,6 +16451,7 @@ components:
         min_confidence: medium
         categories: []
         project_ids: []
+        include_platform: false
         include_floor_types: true
         include_derived: true
         recipients:
@@ -16477,6 +16487,7 @@ components:
             min_confidence: medium
             categories: []
             project_ids: []
+            include_platform: false
             include_floor_types: true
             include_derived: true
             recipients:
@@ -16503,7 +16514,7 @@ components:
         contributing_signal_ids]
       properties:
         signal_id: { type: string, format: uuid }
-        project_id: { type: string, format: uuid, description: 0 is the platform partition. }
+        project_id: { type: string, format: uuid, nullable: true, description: The project that owns the signal; null is the platform partition. }
         time: { type: string, format: date-time }
         recorded_at: { type: string, format: date-time }
         type: { type: string }
@@ -16793,12 +16804,12 @@ components:
               count: { type: integer, format: int64 }
         top_projects:
           type: array
-          description: At most 10 projects by signal count; project 0 is the platform partition.
+          description: At most 10 projects by signal count; a null project_id is the platform partition.
           items:
             type: object
             required: [project_id, count]
             properties:
-              project_id: { type: string, format: uuid }
+              project_id: { type: string, format: uuid, nullable: true }
               count: { type: integer, format: int64 }
         top_agents:
           type: array
@@ -16859,7 +16870,7 @@ components:
       description: A coalescing window that folded equal signals; counts and times, no subject.
       required: [project_id, type, window_start, window_end, first_seen, last_seen, count, closed_at]
       properties:
-        project_id: { type: string, format: uuid, description: 0 is the platform partition. }
+        project_id: { type: string, format: uuid, nullable: true, description: The project of the folded signals; null is the platform partition. }
         type: { type: string }
         window_start: { type: string, format: date-time }
         window_end: { type: string, format: date-time }
@@ -24720,8 +24731,8 @@ components:
           nullable: true
           description: >
             Absent or null mints an UNBOUND key, which is the default. Every
-            other shape — a JSON string, a float, a boolean, zero, a negative
-            number, a value the integer column cannot hold — is refused rather
+            other shape — a number, a boolean, a string that is not a GUID —
+            is refused rather
             than falling back to unbound, because a caller that typed a project
             must not receive a key that bills somewhere else.
         admin_access:
@@ -26934,7 +26945,7 @@ components:
         email: { type: string }
         avatar: { type: string }
         description: { type: string }
-        personal_project_id: { type: string, format: uuid }
+        personal_project_id: { type: string, format: uuid, nullable: true, description: 'The caller''s personal project; null until it is provisioned (the web app then goes to onboarding).' }
         personalization:
           nullable: true
           x-elitea-passthrough: >-
@@ -38312,8 +38323,13 @@ paths:
         - name: project_id
           in: query
           required: false
-          description: Only this project's signals; 0 is the platform partition.
+          description: Only this project's signals. The platform partition is include_platform.
           schema: { type: string, format: uuid }
+        - name: include_platform
+          in: query
+          required: false
+          description: Also the signals of the platform partition (no project). With no project_id, only the platform partition. Absent is false; with neither project_id nor include_platform, every project and the platform partition.
+          schema: { type: boolean }
         - $ref: '#/components/parameters/SecuritySignalSince'
         - $ref: '#/components/parameters/SecuritySignalUntil'
         - $ref: '#/components/parameters/SecuritySignalCategory'
@@ -38601,8 +38617,13 @@ paths:
         - name: project_id
           in: query
           required: false
-          description: Only this project's signals; 0 is the platform partition.
+          description: Only this project's signals. The platform partition is include_platform.
           schema: { type: string, format: uuid }
+        - name: include_platform
+          in: query
+          required: false
+          description: Also the signals of the platform partition (no project). With no project_id, only the platform partition. Absent is false; with neither project_id nor include_platform, every project and the platform partition.
+          schema: { type: boolean }
         - $ref: '#/components/parameters/SecuritySignalSince'
         - $ref: '#/components/parameters/SecuritySignalUntil'
         - $ref: '#/components/parameters/SecuritySignalBucket'
@@ -48387,13 +48408,55 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
+  /elitea_core/run_caps/prompt_lib/{project_id}:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+    get:
+      operationId: getNewAgentRunCaps
+      summary: Read the platform run caps of the tier of an agent not saved yet
+      description: >
+        Client contract 2.0. getAgentRunCaps for an agent that has no id yet:
+        the answer is the tier of a new agent (low), the tier an imported
+        agent is checked against. Same body, same permission
+        (`models.applications.application.details` in the project).
+      tags: [settings]
+      responses:
+        '200':
+          description: The tier and its caps
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AgentRunCaps' }
+              example:
+                tier: low
+                caps:
+                  max_tool_calls: 200
+                  max_model_turns: 50
+                  max_records_read: 100000
+                  max_spend: 5
+        '400':
+          description: A malformed project id
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '401': { $ref: '#/components/responses/401' }
+        '403': { $ref: '#/components/responses/403' }
+        '500':
+          description: The platform run caps could not be read
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '503':
+          description: No database in this composition
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
   /elitea_core/run_caps/prompt_lib/{project_id}/{application_id}:
     parameters:
       - $ref: '#/components/parameters/ProjectId'
       - name: application_id
         in: path
         required: true
-        description: The agent; 0 is an agent not saved yet, whose tier is low.
+        description: The saved agent. An agent not saved yet has no id; ask getNewAgentRunCaps.
         schema: { type: string, format: uuid }
     get:
       operationId: getAgentRunCaps
@@ -48403,8 +48466,9 @@ paths:
         platform's caps at it, which the agent editor shows beside the
         author's own meta.run_caps: a version save and an import refuse an
         author cap above these (RUN_CAP_ABOVE_TIER). A cap of 0 is no cap.
-        application_id 0 answers the tier of a new agent (low), the tier an
-        imported agent is checked against. Requires
+        An agent not saved yet has no id: getNewAgentRunCaps answers the tier
+        of a new agent (low), the tier an imported agent is checked against.
+        Requires
         `models.applications.application.details` in the project.
         NOTE(W2): internal/api/v2/runcaps/tier.go (`TierCapsHandler.Read`).
       tags: [settings]
@@ -52909,8 +52973,8 @@ paths:
         `application_id`/`application_version_id`. `platform_mcp`: an internal
         platform MCP server the version selects (`server_name`); from client
         contract 1.16 it also carries `selected_tools`/`all_tools` and a
-        `toolkit_ref` whose `toolkit_id` is 0, so its tools run through
-        executeRemoteToolkitTool too (an older server sends no ref). No credential,
+        `toolkit_ref` whose `toolkit_id` is null, so its tools run through
+        executePlatformMcpTool (an older server sends no ref). No credential,
         vault secret, `{{secret.*}}` reference or MCP OAuth material is ever in
         the document; a secret reference outside the tools reads
         `[secret withheld]`, and `withheld_secrets` names each such string by
@@ -53011,6 +53075,105 @@ paths:
               schema:
                 $ref: '#/components/schemas/DesktopOperationError'
 
+  /elitea_core/remote_toolkit_call/prompt_lib/{project_id}/platform_mcp:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+    post:
+      operationId: executePlatformMcpTool
+      summary: Run one tool of a platform MCP server on the server
+      description: |
+        Client contract 2.0. The call executeRemoteToolkitTool makes for a
+        `platform_mcp` tool of a resolved agent version (its `toolkit_ref.toolkit_id`
+        is null). A platform MCP server is no saved toolkit, so no toolkit id is
+        in the path; the body names the server by the `toolkit_ref` of the
+        version, exactly as for a saved toolkit. Who may call, the turn, the
+        checks, the rate, the idempotency and the audit are those of
+        executeRemoteToolkitTool (see its PLATFORM MCP SERVERS paragraph). No
+        worker runs, so there is no `task_id`.
+      tags: [toolkits, client]
+      parameters:
+        - $ref: '#/components/parameters/XClientVersion'
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema: { type: string, minLength: 1, maxLength: 128, pattern: '^[A-Za-z0-9_-]+$' }
+          description: One key per intended call, repeated on every retry; a retry never runs the tool twice.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RemoteToolkitCallRequest'
+      responses:
+        '426': { $ref: '#/components/responses/ClientUpgradeRequired' }
+        '200':
+          description: "The run reached the tool (`ok` true with `result`), or `ok` false with `status: tool_error`."
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RemoteToolkitCallResult' }
+        '400':
+          description: "A malformed body, no valid `Idempotency-Key`, or an `mcp_authorization_reference` (refused here)."
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DesktopOperationError' }
+        '401': { $ref: '#/components/responses/401' }
+        '403':
+          description: "No `models.applications.tool.execute`, a session caller, local work turned off, `tool_not_in_agent`, `tool_blocked` or `toolkit_ref_mismatch`."
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DesktopOperationError' }
+        '404':
+          description: "The turn is not owned by this caller in this project (`local_turn_not_found`)."
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DesktopOperationError' }
+        '409':
+          description: "A sensitive tool needs a confirmation (`confirmation_required`), the turn is committed, the run is still going (`remote_toolkit_in_progress`) or the Idempotency-Key belongs to another input (`idempotency_conflict`)."
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RemoteToolkitCallResult' }
+        '410':
+          description: "The turn passed its deadline (`local_turn_expired`)."
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DesktopOperationError' }
+        '413':
+          description: "The body is larger than 1 MiB."
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DesktopOperationError' }
+        '415':
+          description: "Content-Type is not application/json."
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DesktopOperationError' }
+        '422':
+          description: "An unknown tool (`reason: unknown_tool`, naming the server tools), MCP exposure switched off (`reason: unsupported_toolkit`), or an unresolvable version."
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RemoteToolkitCallResult' }
+        '429':
+          description: "Too many calls from this caller (`rate_limited`); retry after Retry-After."
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DesktopOperationError' }
+        '500': { $ref: '#/components/responses/500' }
+        '501':
+          description: "No platform MCP dispatch or no shared store in this deployment (`remote_toolkit_unavailable`)."
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DesktopOperationError' }
+        '503':
+          description: "The turn or the version could not be read right now (`remote_toolkit_unavailable_now`); retry."
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DesktopOperationError' }
+        '504':
+          description: "The bounded wait passed (`remote_toolkit_timeout`); replay with the same Idempotency-Key and body."
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RemoteToolkitCallResult' }
+
   /elitea_core/remote_toolkit_call/prompt_lib/{project_id}/{toolkit_id}:
     parameters:
       - $ref: '#/components/parameters/ProjectId'
@@ -53020,8 +53183,9 @@ paths:
         schema: { type: string, format: uuid }
         description: >-
           The saved toolkit (a `remote_toolkit` tool's
-          `toolkit_ref.toolkit_id`), or a project MCP server toolkit; 0 for a
-          `platform_mcp` server (client contract 1.16).
+          `toolkit_ref.toolkit_id`), or a project MCP server toolkit. A
+          `platform_mcp` server is no saved toolkit: its tools run through
+          executePlatformMcpTool.
     post:
       operationId: executeRemoteToolkitTool
       summary: Run one tool of one saved toolkit on a cloud worker
@@ -53088,9 +53252,10 @@ paths:
         tools in this path) answers `reason: worker_refused`. A deployment
         with no toolkit worker answers 501 `remote_toolkit_unavailable`.
 
-        PLATFORM MCP SERVERS (client contract 1.16). `toolkit_id` 0 with a
-        `platform_mcp` tool's `toolkit_ref` runs one tool of that internal
-        builder (`mcp_elitea_internal_*`). The same checks apply: the ref must
+        PLATFORM MCP SERVERS (client contract 1.16). A `platform_mcp` tool
+        has no saved toolkit, so it runs through executePlatformMcpTool
+        (the same body, with no `toolkit_id` in the path), which runs one tool of
+        that internal builder (`mcp_elitea_internal_*`). The same checks apply: the ref must
         name a server of this version (`toolkit_ref_mismatch`), the frozen
         version must select it (`tool_not_in_agent`), the guardrails' blocks
         (`tool_blocked`), the sensitive-tool confirmation, the rate and the

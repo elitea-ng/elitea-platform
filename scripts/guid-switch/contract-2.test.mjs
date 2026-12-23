@@ -232,3 +232,25 @@ test('a participant id is a number or a GUID, and the target of a security signa
   assert.equal(target.properties.id.format, undefined);
   assert.match(target.example.id, /^[0-9a-f]{8}-/);
 });
+
+test('no GUID field and no GUID parameter says that 0 means no object or the platform; null does', () => {
+  const spec = YAML.parse(readFileSync(SPEC_PATH, 'utf8'));
+  const zero = /(\b0\b (is|for) (a |the |an )?(platform|egress|hire|new|agent|every)|\bis 0\b|\bor 0 for\b|0 is (an agent|the platform)|project 0|\(0 is)/;
+  const bad = [];
+  const walk = (node, pointer) => {
+    if (!node || typeof node !== 'object') return;
+    if (node.format === 'uuid' && typeof node.description === 'string' && zero.test(node.description)) bad.push(pointer);
+    if (node.in && node.schema?.format === 'uuid' && zero.test(node.description ?? '')) bad.push(pointer);
+    for (const [key, value] of Object.entries(node)) walk(value, `${pointer}/${key}`);
+  };
+  walk(spec, '#');
+  assert.deepEqual(bad, []);
+  const schemas = spec.components.schemas;
+  for (const [schema, name] of [['Notification', 'project_id'], ['SecuritySignalSummary', 'project_id'], ['ResolvedToolkitRef', 'toolkit_id'], ['PermissionTrimmingItem', 'project_id']]) {
+    assert.equal(schemas[schema].properties[name].nullable, true, `${schema}.${name}`);
+    assert.ok(schemas[schema].required.includes(name), `${schema}.${name} stays required`);
+  }
+  assert.equal(schemas.SecuritySignalRouteWrite.properties.include_platform.type, 'boolean');
+  assert.ok(spec.paths['/elitea_core/run_caps/prompt_lib/{project_id}'].get);
+  assert.ok(spec.paths['/elitea_core/remote_toolkit_call/prompt_lib/{project_id}/platform_mcp'].post);
+});

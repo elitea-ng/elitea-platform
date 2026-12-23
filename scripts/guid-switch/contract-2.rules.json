@@ -556,6 +556,126 @@
       "why": "a uuid string has no length to bound (message_id)",
       "from": "          format: uuid\n          maxLength: 36\n          description: The agent response that ended with CAP_REACHED.",
       "to": "          format: uuid\n          description: The agent response that ended with CAP_REACHED."
+    },
+    {
+      "why": "null for 'no object' on the wire (ADR-0068): toolkit_ref of a platform_mcp server",
+      "from": "        toolkit_id:\n          type: string\n          format: uuid\n          description: >-\n            The saved toolkit, or 0 for a `platform_mcp` server (client\n            contract 1.16), whose `ref` is derived with the server's type.\n",
+      "to": "        toolkit_id:\n          type: string\n          format: uuid\n          nullable: true\n          description: >-\n            The saved toolkit, or null for a `platform_mcp` server (client\n            contract 1.16), which is no saved toolkit; its `ref` is derived\n            with the server's type.\n"
+    },
+    {
+      "why": "null for 'no object' on the wire (ADR-0068): notification project and scope",
+      "from": "          format: uuid\n          description: >-\n            The project the notification is about, or 0 for a platform\n            notification that no project owns, such as a personal access\n            token about to expire or a security signal for a central auditor\n            (ADR-0058 E11.5a, issue 2485). The database stores no project for\n            such a row; the wire keeps a required integer so a client before\n            1.75 still reads it. Read `scope` to tell the two apart.\n",
+      "to": "          format: uuid\n          nullable: true\n          description: >-\n            The project the notification is about, or null for a platform\n            notification that no project owns, such as a personal access\n            token about to expire or a security signal for a central auditor\n            (ADR-0058 E11.5a, issue 2485). The database stores no project for\n            such a row. Read `scope` to tell the two apart.\n"
+    },
+    {
+      "why": "null for 'no object' on the wire (ADR-0068): notification scope text",
+      "from": "            when the notification names a project (`project_id` > 0),\n            `platform` when it names none (`project_id` 0). The server always\n            sends it. Parse it leniently: a later contract may add a value,\n            and a client treats a value it does not know, or a missing\n            member (a server before 1.75), by `project_id` alone (0 is\n            platform).\n",
+      "to": "            when the notification names a project (`project_id` is a GUID),\n            `platform` when it names none (`project_id` is null). The server\n            always sends it. Parse it leniently: a later contract may add a\n            value, and a client treats a value it does not know, or a missing\n            member (a server before 1.75), by `project_id` alone (null is\n            platform).\n"
+    },
+    {
+      "why": "null for 'no object' on the wire (ADR-0068): proposal application_id",
+      "from": "        application_id:\n          type: string\n          format: uuid\n          description: The agent the proposal is about; the hired agent of a feedback_report. 0 for a hire_listing (no agent yet).\n",
+      "to": "        application_id:\n          type: string\n          format: uuid\n          nullable: true\n          description: The agent the proposal is about; the hired agent of a feedback_report. Null for a hire_listing (no agent yet).\n"
+    },
+    {
+      "why": "null for 'no object' on the wire (ADR-0068): permission trimming item",
+      "from": "        project_id: { type: string, format: uuid, description: 0 for a platform egress entry. }\n        application_id: { type: string, format: uuid, description: 0 for an egress entry. }\n",
+      "to": "        project_id: { type: string, format: uuid, nullable: true, description: The project of the entry; null for a platform egress entry. }\n        application_id: { type: string, format: uuid, nullable: true, description: The agent of the entry; null for an egress entry (it belongs to no agent). }\n"
+    },
+    {
+      "why": "null for 'no object' on the wire (ADR-0068): security signal project",
+      "from": "        project_id:\n          type: string\n          format: uuid\n          description: The project that owns the signal; 0 is the platform partition.\n",
+      "to": "        project_id:\n          type: string\n          format: uuid\n          nullable: true\n          description: The project that owns the signal; null is the platform partition.\n"
+    },
+    {
+      "why": "null for 'no object' on the wire (ADR-0068): security signal summary project",
+      "from": "        signal_id: { type: string, format: uuid }\n        project_id: { type: string, format: uuid, description: 0 is the platform partition. }\n",
+      "to": "        signal_id: { type: string, format: uuid }\n        project_id: { type: string, format: uuid, nullable: true, description: The project that owns the signal; null is the platform partition. }\n"
+    },
+    {
+      "why": "null for 'no object' on the wire (ADR-0068): coalescing window project",
+      "from": "      properties:\n        project_id: { type: string, format: uuid, description: 0 is the platform partition. }\n",
+      "to": "      properties:\n        project_id: { type: string, format: uuid, nullable: true, description: The project of the folded signals; null is the platform partition. }\n"
+    },
+    {
+      "why": "null for 'no object' on the wire (ADR-0068): top projects",
+      "from": "          description: At most 10 projects by signal count; project 0 is the platform partition.\n          items:\n            type: object\n            required: [project_id, count]\n            properties:\n              project_id: { type: string, format: uuid }\n",
+      "to": "          description: At most 10 projects by signal count; a null project_id is the platform partition.\n          items:\n            type: object\n            required: [project_id, count]\n            properties:\n              project_id: { type: string, format: uuid, nullable: true }\n"
+    },
+    {
+      "why": "a list that held the platform partition as 0: separate include_platform (write)",
+      "from": "          items: { type: string, format: uuid }\n          description: The projects the route is limited to (0 is the platform partition); empty is every one.\n",
+      "to": "          items: { type: string, format: uuid }\n          description: The projects the route is limited to. The platform partition is not in this list; see `include_platform`. With an empty list and `include_platform` false the route takes every project and the platform partition.\n        include_platform:\n          type: boolean\n          description: The route also takes the signals of the platform partition (no project). Absent is false. With an empty `project_ids` and true, the route takes only the platform partition.\n"
+    },
+    {
+      "why": "include_platform (read)",
+      "from": "        project_ids:\n          type: array\n          items: { type: string, format: uuid }\n        include_floor_types: { type: boolean }\n",
+      "to": "        project_ids:\n          type: array\n          items: { type: string, format: uuid }\n          description: The projects the route is limited to; the platform partition is `include_platform`.\n        include_platform: { type: boolean, description: The route also takes the signals of the platform partition (no project). }\n        include_floor_types: { type: boolean }\n"
+    },
+    {
+      "why": "include_platform required on read",
+      "from": "categories, project_ids,\n        include_floor_types, include_derived, recipients, channels, rate_cap_per_hour, digest_hour_utc,",
+      "to": "categories, project_ids,\n        include_platform, include_floor_types, include_derived, recipients, channels, rate_cap_per_hour, digest_hour_utc,"
+    },
+    {
+      "why": "route example",
+      "from": "        project_ids: []\n        include_floor_types: true\n",
+      "to": "        project_ids: []\n        include_platform: false\n        include_floor_types: true\n"
+    },
+    {
+      "why": "routes list example",
+      "from": "            project_ids: []\n            include_floor_types: true\n",
+      "to": "            project_ids: []\n            include_platform: false\n            include_floor_types: true\n"
+    },
+    {
+      "why": "list signals filter",
+      "from": "        - name: project_id\n          in: query\n          required: false\n          description: Only this project's signals; 0 is the platform partition.\n          schema: { type: string, format: uuid }\n        - $ref: '#/components/parameters/SecuritySignalSince'\n        - $ref: '#/components/parameters/SecuritySignalUntil'\n        - $ref: '#/components/parameters/SecuritySignalCategory'\n",
+      "to": "        - name: project_id\n          in: query\n          required: false\n          description: Only this project's signals. The platform partition is include_platform.\n          schema: { type: string, format: uuid }\n        - name: include_platform\n          in: query\n          required: false\n          description: Also the signals of the platform partition (no project). With no project_id, only the platform partition. Absent is false; with neither project_id nor include_platform, every project and the platform partition.\n          schema: { type: boolean }\n        - $ref: '#/components/parameters/SecuritySignalSince'\n        - $ref: '#/components/parameters/SecuritySignalUntil'\n        - $ref: '#/components/parameters/SecuritySignalCategory'\n"
+    },
+    {
+      "why": "aggregate signals filter",
+      "from": "        - name: project_id\n          in: query\n          required: false\n          description: Only this project's signals; 0 is the platform partition.\n          schema: { type: string, format: uuid }\n        - $ref: '#/components/parameters/SecuritySignalSince'\n        - $ref: '#/components/parameters/SecuritySignalUntil'\n        - $ref: '#/components/parameters/SecuritySignalBucket'\n",
+      "to": "        - name: project_id\n          in: query\n          required: false\n          description: Only this project's signals. The platform partition is include_platform.\n          schema: { type: string, format: uuid }\n        - name: include_platform\n          in: query\n          required: false\n          description: Also the signals of the platform partition (no project). With no project_id, only the platform partition. Absent is false; with neither project_id nor include_platform, every project and the platform partition.\n          schema: { type: boolean }\n        - $ref: '#/components/parameters/SecuritySignalSince'\n        - $ref: '#/components/parameters/SecuritySignalUntil'\n        - $ref: '#/components/parameters/SecuritySignalBucket'\n"
+    },
+    {
+      "why": "token project text",
+      "from": "            other shape — a JSON string, a float, a boolean, zero, a negative\n            number, a value the integer column cannot hold — is refused rather\n",
+      "to": "            other shape — a number, a boolean, a string that is not a GUID —\n            is refused rather\n"
+    },
+    {
+      "why": "null for 'no object' on the wire (ADR-0068): personal project",
+      "from": "        personal_project_id: { type: string, format: uuid }\n",
+      "to": "        personal_project_id: { type: string, format: uuid, nullable: true, description: 'The caller''s personal project; null until it is provisioned (the web app then goes to onboarding).' }\n"
+    },
+    {
+      "why": "remote toolkit result toolkit id",
+      "from": "        task_id: { type: string }\n        toolkit_id: { type: string, format: uuid }\n        toolkit_type: { type: string }\n",
+      "to": "        task_id: { type: string }\n        toolkit_id: { type: string, format: uuid, nullable: true, description: The toolkit the call named; null for a platform MCP server. }\n        toolkit_type: { type: string }\n"
+    },
+    {
+      "why": "platform_mcp text in resolve",
+      "from": "`toolkit_ref` whose `toolkit_id` is 0, so its tools run through\n        executeRemoteToolkitTool too (an older server sends no ref).",
+      "to": "`toolkit_ref` whose `toolkit_id` is null, so its tools run through\n        executePlatformMcpTool (an older server sends no ref)."
+    },
+    {
+      "why": "platform mcp paragraph",
+      "from": "        PLATFORM MCP SERVERS (client contract 1.16). `toolkit_id` 0 with a\n        `platform_mcp` tool's `toolkit_ref` runs one tool of that internal\n        builder (`mcp_elitea_internal_*`). The same checks apply:",
+      "to": "        PLATFORM MCP SERVERS (client contract 1.16). A `platform_mcp` tool\n        has no saved toolkit, so it runs through executePlatformMcpTool\n        (the same body, with no `toolkit_id` in the path), which runs one tool of\n        that internal builder (`mcp_elitea_internal_*`). The same checks apply:"
+    },
+    {
+      "why": "toolkit path parameter and the platform mcp path",
+      "from": "  /elitea_core/remote_toolkit_call/prompt_lib/{project_id}/{toolkit_id}:\n    parameters:\n      - $ref: '#/components/parameters/ProjectId'\n      - name: toolkit_id\n        in: path\n        required: true\n        schema: { type: string, format: uuid }\n        description: >-\n          The saved toolkit (a `remote_toolkit` tool's\n          `toolkit_ref.toolkit_id`), or a project MCP server toolkit; 0 for a\n          `platform_mcp` server (client contract 1.16).\n",
+      "to": "  /elitea_core/remote_toolkit_call/prompt_lib/{project_id}/platform_mcp:\n    parameters:\n      - $ref: '#/components/parameters/ProjectId'\n    post:\n      operationId: executePlatformMcpTool\n      summary: Run one tool of a platform MCP server on the server\n      description: |\n        Client contract 2.0. The call executeRemoteToolkitTool makes for a\n        `platform_mcp` tool of a resolved agent version (its `toolkit_ref.toolkit_id`\n        is null). A platform MCP server is no saved toolkit, so no toolkit id is\n        in the path; the body names the server by the `toolkit_ref` of the\n        version, exactly as for a saved toolkit. Who may call, the turn, the\n        checks, the rate, the idempotency and the audit are those of\n        executeRemoteToolkitTool (see its PLATFORM MCP SERVERS paragraph). No\n        worker runs, so there is no `task_id`.\n      tags: [toolkits, client]\n      parameters:\n        - $ref: '#/components/parameters/XClientVersion'\n        - name: Idempotency-Key\n          in: header\n          required: true\n          schema: { type: string, minLength: 1, maxLength: 128, pattern: '^[A-Za-z0-9_-]+$' }\n          description: One key per intended call, repeated on every retry; a retry never runs the tool twice.\n      requestBody:\n        required: true\n        content:\n          application/json:\n            schema:\n              $ref: '#/components/schemas/RemoteToolkitCallRequest'\n      responses:\n        '426': { $ref: '#/components/responses/ClientUpgradeRequired' }\n        '200':\n          description: \"The run reached the tool (`ok` true with `result`), or `ok` false with `status: tool_error`.\"\n          content:\n            application/json:\n              schema: { $ref: '#/components/schemas/RemoteToolkitCallResult' }\n        '400':\n          description: \"A malformed body, no valid `Idempotency-Key`, or an `mcp_authorization_reference` (refused here).\"\n          content:\n            application/json:\n              schema: { $ref: '#/components/schemas/DesktopOperationError' }\n        '401': { $ref: '#/components/responses/401' }\n        '403':\n          description: \"No `models.applications.tool.execute`, a session caller, local work turned off, `tool_not_in_agent`, `tool_blocked` or `toolkit_ref_mismatch`.\"\n          content:\n            application/json:\n              schema: { $ref: '#/components/schemas/DesktopOperationError' }\n        '404':\n          description: \"The turn is not owned by this caller in this project (`local_turn_not_found`).\"\n          content:\n            application/json:\n              schema: { $ref: '#/components/schemas/DesktopOperationError' }\n        '409':\n          description: \"A sensitive tool needs a confirmation (`confirmation_required`), the turn is committed, the run is still going (`remote_toolkit_in_progress`) or the Idempotency-Key belongs to another input (`idempotency_conflict`).\"\n          content:\n            application/json:\n              schema: { $ref: '#/components/schemas/RemoteToolkitCallResult' }\n        '410':\n          description: \"The turn passed its deadline (`local_turn_expired`).\"\n          content:\n            application/json:\n              schema: { $ref: '#/components/schemas/DesktopOperationError' }\n        '413':\n          description: \"The body is larger than 1 MiB.\"\n          content:\n            application/json:\n              schema: { $ref: '#/components/schemas/DesktopOperationError' }\n        '415':\n          description: \"Content-Type is not application/json.\"\n          content:\n            application/json:\n              schema: { $ref: '#/components/schemas/DesktopOperationError' }\n        '422':\n          description: \"An unknown tool (`reason: unknown_tool`, naming the server tools), MCP exposure switched off (`reason: unsupported_toolkit`), or an unresolvable version.\"\n          content:\n            application/json:\n              schema: { $ref: '#/components/schemas/RemoteToolkitCallResult' }\n        '429':\n          description: \"Too many calls from this caller (`rate_limited`); retry after Retry-After.\"\n          content:\n            application/json:\n              schema: { $ref: '#/components/schemas/DesktopOperationError' }\n        '500': { $ref: '#/components/responses/500' }\n        '501':\n          description: \"No platform MCP dispatch or no shared store in this deployment (`remote_toolkit_unavailable`).\"\n          content:\n            application/json:\n              schema: { $ref: '#/components/schemas/DesktopOperationError' }\n        '503':\n          description: \"The turn or the version could not be read right now (`remote_toolkit_unavailable_now`); retry.\"\n          content:\n            application/json:\n              schema: { $ref: '#/components/schemas/DesktopOperationError' }\n        '504':\n          description: \"The bounded wait passed (`remote_toolkit_timeout`); replay with the same Idempotency-Key and body.\"\n          content:\n            application/json:\n              schema: { $ref: '#/components/schemas/RemoteToolkitCallResult' }\n\n  /elitea_core/remote_toolkit_call/prompt_lib/{project_id}/{toolkit_id}:\n    parameters:\n      - $ref: '#/components/parameters/ProjectId'\n      - name: toolkit_id\n        in: path\n        required: true\n        schema: { type: string, format: uuid }\n        description: >-\n          The saved toolkit (a `remote_toolkit` tool's\n          `toolkit_ref.toolkit_id`), or a project MCP server toolkit. A\n          `platform_mcp` server is no saved toolkit: its tools run through\n          executePlatformMcpTool.\n"
+    },
+    {
+      "why": "run caps path param and the path of a new agent",
+      "from": "  /elitea_core/run_caps/prompt_lib/{project_id}/{application_id}:\n    parameters:\n      - $ref: '#/components/parameters/ProjectId'\n      - name: application_id\n        in: path\n        required: true\n        description: The agent; 0 is an agent not saved yet, whose tier is low.\n",
+      "to": "  /elitea_core/run_caps/prompt_lib/{project_id}:\n    parameters:\n      - $ref: '#/components/parameters/ProjectId'\n    get:\n      operationId: getNewAgentRunCaps\n      summary: Read the platform run caps of the tier of an agent not saved yet\n      description: >\n        Client contract 2.0. getAgentRunCaps for an agent that has no id yet:\n        the answer is the tier of a new agent (low), the tier an imported\n        agent is checked against. Same body, same permission\n        (`models.applications.application.details` in the project).\n      tags: [settings]\n      responses:\n        '200':\n          description: The tier and its caps\n          content:\n            application/json:\n              schema: { $ref: '#/components/schemas/AgentRunCaps' }\n              example:\n                tier: low\n                caps:\n                  max_tool_calls: 200\n                  max_model_turns: 50\n                  max_records_read: 100000\n                  max_spend: 5\n        '400':\n          description: A malformed project id\n          content:\n            application/json:\n              schema: { $ref: '#/components/schemas/ErrorResponse' }\n        '401': { $ref: '#/components/responses/401' }\n        '403': { $ref: '#/components/responses/403' }\n        '500':\n          description: The platform run caps could not be read\n          content:\n            application/json:\n              schema: { $ref: '#/components/schemas/ErrorResponse' }\n        '503':\n          description: No database in this composition\n          content:\n            application/json:\n              schema: { $ref: '#/components/schemas/ErrorResponse' }\n  /elitea_core/run_caps/prompt_lib/{project_id}/{application_id}:\n    parameters:\n      - $ref: '#/components/parameters/ProjectId'\n      - name: application_id\n        in: path\n        required: true\n        description: The saved agent. An agent not saved yet has no id; ask getNewAgentRunCaps.\n"
+    },
+    {
+      "why": "run caps description",
+      "from": "        application_id 0 answers the tier of a new agent (low), the tier an\n        imported agent is checked against. Requires",
+      "to": "        An agent not saved yet has no id: getNewAgentRunCaps answers the tier\n        of a new agent (low), the tier an imported agent is checked against.\n        Requires"
     }
   ]
 }
