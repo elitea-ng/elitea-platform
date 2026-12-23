@@ -710,11 +710,12 @@ dependencies = [
 
 [[package]]
 name = "atoi_simd"
-version = "0.16.1"
+version = "0.18.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c2a49e05797ca52e312a0c658938b7d00693ef037799ef7187678f212d7684cf"
+checksum = "f3cdb3708a128e559a30fb830e8a77a5022ee6902806925c216658652b452a44"
 dependencies = [
  "debug_unsafe",
+ "rustversion",
 ]
 
 [[package]]
@@ -8117,9 +8118,9 @@ checksum = "c6e61e59a957b7ccee15d2049f86e8bfd6f66968fcd88f018950662d9b86e675"
 
 [[package]]
 name = "zavora-docx"
-version = "0.1.4"
+version = "0.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "cf1f4808569b1bce323d0c3ad9dea43375a8b616f1fb049ea17b81c6ef757e84"
+checksum = "0b6dcb1363179fde633df25aaaabafe5781f9211166d9d3938e9abc4cf120893"
 dependencies = [
  "regex",
  "serde_json",
@@ -8133,18 +8134,18 @@ dependencies = [
 
 [[package]]
 name = "zavora-docx-html"
-version = "0.1.4"
+version = "0.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "71470d3a9f072a5b5695734a5c6392a2aa66a04315f6f34a936d797634d5a59a"
+checksum = "6f8b1e15cf5e270f27c64d6dd8ecc30407d550fcaedb8d00562c768ddcd71250"
 dependencies = [
  "zavora-docx-oxml",
 ]
 
 [[package]]
 name = "zavora-docx-layout"
-version = "0.1.4"
+version = "0.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "531f416392991177b2652ae6dc6f9bd12862d0f9d8ae2d6cf7751fdafc6c94d4"
+checksum = "0a8d953f4a932a61b3d67b43b4ba00f5d48d2cd1191bbc10aea2042f7e35ff7d"
 dependencies = [
  "fontdb 0.23.0",
  "rustybuzz",
@@ -8157,7 +8158,9 @@ dependencies = [
 
 [[package]]
 name = "zavora-docx-opc"
-version = "0.1.4"
+version = "0.2.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "79e9de5e727133b1fccbf98d26dad1dbe40b47fb5a09f4af00a3324d359b6dd7"
 dependencies = [
  "quick-xml 0.41.0",
  "thiserror 2.0.21",
@@ -8166,9 +8169,9 @@ dependencies = [
 
 [[package]]
 name = "zavora-docx-oxml"
-version = "0.1.4"
+version = "0.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "13fe77abc78c25d98fd4489c297e385fb5b79f38899d38a10f583d8bd169539e"
+checksum = "6e0d495e7a06a1ecb14e0380f96a5fb444167c3beb67906b89129e1163a96a33"
 dependencies = [
  "itoa",
  "quick-xml 0.41.0",
@@ -8178,9 +8181,9 @@ dependencies = [
 
 [[package]]
 name = "zavora-docx-pdf"
-version = "0.1.4"
+version = "0.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "be40e9675c53fe6b941485637acc9bf6da984461953dcd8db0aafcef48325ddc"
+checksum = "7d3c8b73e98cf3491606e3c1fd71eca8c3b780fb21fe6018207670035628136a"
 dependencies = [
  "miniz_oxide 0.8.9",
  "pdf-writer 0.14.0",
@@ -8192,7 +8195,7 @@ dependencies = [
 
 [[package]]
 name = "zavora-slide"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "png 0.17.16",
  "serde",
@@ -8209,13 +8212,15 @@ dependencies = [
 
 [[package]]
 name = "zavora-slide-layout"
-version = "0.1.1"
+version = "0.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "5e99593e43bf14af445875071c8613f75d66305b42a540a87e1b705bf484017e"
+checksum = "a2fa528a4d8481e6773ccaddd9af307e4281f16f2504358effcc54820d8193ea"
 
 [[package]]
 name = "zavora-slide-opc"
-version = "0.1.1"
+version = "0.2.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a158c1202d0fc0247f22170c2acf00f85b1ae631040fef68e7709335a4434a60"
 dependencies = [
  "quick-xml 0.41.0",
  "thiserror 2.0.21",
@@ -8224,9 +8229,9 @@ dependencies = [
 
 [[package]]
 name = "zavora-slide-oxml"
-version = "0.1.1"
+version = "0.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "20abf48ac7e56d145970eee08ac6b99cbae4da0c55b8ba622363cfd751f7df6c"
+checksum = "a357b2f22a4afb0c1815506111de74c81671b662d9adb9ce707dec0c21f508d3"
 dependencies = [
  "quick-xml 0.41.0",
  "thiserror 2.0.21",
@@ -8234,7 +8239,7 @@ dependencies = [
 
 [[package]]
 name = "zavora-slide-pdf"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "pdf-writer 0.12.1",
  "svg2pdf",
@@ -8245,7 +8250,7 @@ dependencies = [
 
 [[package]]
 name = "zavora-slide-render"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "base64 0.22.1",
  "fontdb 0.23.0",
@@ -8258,7 +8263,9 @@ dependencies = [
 
 [[package]]
 name = "zavora-slide-xlsx"
-version = "0.1.1"
+version = "0.2.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "307958e460b3835576544c8a813e856b2f58691dd2f48201b4f924b5c653160e"
 dependencies = [
  "thiserror 2.0.21",
  "zip",
@@ -8266,7 +8273,9 @@ dependencies = [
 
 [[package]]
 name = "zavora-xlsx"
-version = "0.1.2"
+version = "0.2.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "3ee47eba7c92e53d293b7ef51945269ebfac50b204e1922c6b77f4c810c5f211"
 dependencies = [
  "atoi_simd",
  "fast-float2",
