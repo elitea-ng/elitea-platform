@@ -2,6 +2,7 @@ import type { ComponentProps, ReactNode } from 'react';
 
 import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
+import IconButton from '@mui/material/IconButton';
 import Skeleton from '@mui/material/Skeleton';
 import type { SxProps, Theme } from '@mui/material/styles';
 import TextField from '@mui/material/TextField';
@@ -17,6 +18,7 @@ import { BrandLogoMark } from '@/shared/ui/brand-logo';
 import { CONVERSATION_COLUMN } from '@/shared/ui/conversation-column';
 import { EmptyState } from '@/shared/ui/empty-state';
 import { FormSection } from '@/shared/ui/form-section';
+import { CloseIcon } from '@/shared/ui/icons/close-icon';
 import { ListRow, ListRows } from '@/shared/ui/list-row';
 import { usePageCrumbs } from '@/shared/ui/page-chrome';
 import { SidePanelTab } from '@/shared/ui/side-panel';
@@ -49,6 +51,7 @@ const editorPanelSx: SxProps<Theme> = (theme: Theme) => ({
 });
 // The top space is for the label on the first field's edge.
 const editorFieldsSx: SxProps<Theme> = { display: 'flex', flexDirection: 'column', gap: 2, paddingTop: 1 };
+const editorTitleSx: SxProps<Theme> = { display: 'flex', alignItems: 'center', gap: 1 };
 const editorHeaderSx: SxProps<Theme> = (theme: Theme) => ({
   display: 'flex',
   alignItems: 'center',
@@ -161,6 +164,9 @@ const PARTICIPANTS = [
 const conversationPanel = (
   <SidePanelTab id="conversation" title="Conversation" subject={CONVERSATION}>
     <Box sx={{ padding: 2 }}>
+      <Typography component="h2" variant="headingSmall" sx={{ color: 'role.text', paddingBottom: 1 }}>
+        Participants
+      </Typography>
       <ListRows aria-label="Participants">
         {PARTICIPANTS.map(({ name, role }) => (
           <ListRow key={name} primary={name} secondary={role} />
@@ -174,9 +180,14 @@ const conversationPanel = (
 const agentPanel = (
   <Box component="section" aria-label="Report writer" sx={editorPanelSx}>
     <Box sx={editorHeaderSx}>
-      <Typography component="h2" variant="headingSmall" sx={{ color: 'role.text' }}>
-        Report writer
-      </Typography>
+      <Box sx={editorTitleSx}>
+        <IconButton size="small" aria-label="Close editor">
+          <CloseIcon width={16} height={16} />
+        </IconButton>
+        <Typography component="h2" variant="headingSmall" sx={{ color: 'role.text' }}>
+          Report writer
+        </Typography>
+      </Box>
       <BaseBtn variant="special">Save</BaseBtn>
     </Box>
     <Box sx={{ padding: 2, overflow: 'auto' }}>
@@ -229,7 +240,7 @@ const STATES = {
       sidePanel: conversationPanel,
       notice: (
         <Typography variant="bodySmall" sx={{ paddingX: 2, color: 'role.text' }}>
-          Forked from Supplier comparison
+          Forked from Quarterly report, first draft
         </Typography>
       ),
       composer: (
@@ -260,7 +271,11 @@ const STATES = {
     heading: 'Chats',
     page: {
       composer: composer({ ready: false }),
-      children: <Alert severity="error">The conversation could not be loaded.</Alert>,
+      children: (
+        <Alert severity="error" action={<BaseBtn variant="secondary">Try again</BaseBtn>}>
+          The conversation could not be loaded.
+        </Alert>
+      ),
     },
   },
   noAccess: {
@@ -336,7 +351,7 @@ const SHOWN: Record<StateName, (canvasElement: HTMLElement) => Promise<void>> = 
   },
   readOnly: async (canvasElement) => {
     const canvas = within(canvasElement);
-    await expect(canvas.getByText('Forked from Supplier comparison')).toBeInTheDocument();
+    await expect(canvas.getByText('Forked from Quarterly report, first draft')).toBeInTheDocument();
     await expect(canvas.getByRole('alert')).toHaveTextContent('open the thread in the ELITEA desktop app');
     await expect(canvas.queryByPlaceholderText('Type your message...')).toBeNull();
   },
@@ -355,6 +370,7 @@ const SHOWN: Record<StateName, (canvasElement: HTMLElement) => Promise<void>> = 
   },
   error: async (canvasElement) => {
     await expect(within(canvasElement).getByRole('alert')).toHaveTextContent('The conversation could not be loaded.');
+    await expect(within(canvasElement).getByRole('button', { name: 'Try again' })).toBeInTheDocument();
     await expect(input(canvasElement)).toBeDisabled();
     await expectInputAtBottom(canvasElement);
   },
