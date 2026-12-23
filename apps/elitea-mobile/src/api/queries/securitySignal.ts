@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { sessionApiClient, type ApiClient } from '@/api/client';
 import { isApiError } from '@/api/errors';
 import type { SignalLink } from '@/linking/securitySignalLink';
-import { type ObjectId, objectIdSchema } from '@/api/ids';
+import { type ObjectId, projectOrPlatformIdSchema } from '@/api/ids';
 
 /**
  * One security signal, read-only (ADR-0058 E5.16, client contract 1.87:
@@ -86,7 +86,7 @@ const Detail = z.looseObject({
   confidence: Text.nullish(),
   category: Text,
   time: Text,
-  project_id: objectIdSchema,
+  project_id: projectOrPlatformIdSchema,
   origin: Text.catch(''),
   actor: z.looseObject({ role: Text.catch('') }).catch({ role: '' }),
   signal: z

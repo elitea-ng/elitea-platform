@@ -10,7 +10,7 @@ import type { Db } from '@/db/sql';
 import { log } from '@/lib/log';
 import { offlineNotifications, offlineUnseenCount, readWithFallback } from '@/sync/offlineReads';
 import { idOrNone } from '@elitea/client-core/ids';
-import { type ObjectId, isObjectId, objectIdSchema } from '@/api/ids';
+import { type ObjectId, projectOrPlatformIdSchema } from '@/api/ids';
 
 export type Notification = components['schemas']['Notification'];
 
@@ -173,7 +173,7 @@ export const NotificationFrameSchema = z.looseObject({
   uuid: z.string().min(1).max(64),
   is_seen: z.boolean(),
   // 0 is a platform notification that names no project (client contract 1.75, issue 2485).
-  project_id: objectIdSchema,
+  project_id: projectOrPlatformIdSchema,
   // Read leniently: a later contract may add a value (see notificationScope).
   scope: z.string().max(32).optional(),
   event_type: z.string().min(1).max(200),

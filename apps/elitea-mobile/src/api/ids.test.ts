@@ -1,4 +1,4 @@
-import { isObjectId, objectIdSchema, parseObjectId, wireId } from '@/api/ids';
+import { isObjectId, objectIdSchema, parseObjectId, projectOrPlatformIdSchema, wireId } from '@/api/ids';
 
 const GUID = '3f2b8c1e-5a47-4d6b-9e0f-1c2d3e4f5a6b';
 
@@ -22,6 +22,14 @@ describe('object ids', () => {
     expect(objectIdSchema.safeParse('42').success).toBe(false);
     expect(objectIdSchema.safeParse(0).success).toBe(false);
     expect(objectIdSchema.parse(GUID.toUpperCase())).toBe(GUID);
+  });
+
+  it('reads a row of the platform, 0 today and null later, as project 0', () => {
+    expect(projectOrPlatformIdSchema.parse(0)).toBe(0);
+    expect(projectOrPlatformIdSchema.parse(null)).toBe(0);
+    expect(projectOrPlatformIdSchema.parse(7)).toBe(7);
+    expect(projectOrPlatformIdSchema.parse(GUID)).toBe(GUID);
+    for (const bad of [-1, 1.5, '', '0', undefined]) expect(projectOrPlatformIdSchema.safeParse(bad).success).toBe(false);
   });
 
   it('passes an id to the generated client unchanged', () => {

@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { sessionApiClient, type ApiClient } from '@/api/client';
 import { unwrap } from '@/api/errors';
 import { queryKeys } from '@/api/queries/keys';
-import { isObjectId, type ObjectId, wireId } from '@/api/ids';
+import { isObjectId, type ObjectId } from '@/api/ids';
 
 /**
  * The caller's projects (`listProjects`). The contract mounts the list at

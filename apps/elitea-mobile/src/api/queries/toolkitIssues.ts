@@ -14,7 +14,7 @@ import type { Participant } from '@/api/queries/participants';
 import { fetchToolkitRecord, toolkitSettingsOf } from '@/api/queries/wikis';
 import { participantName } from '@/features/chat/messageModel';
 import { leftOutToolkitReasons } from '@/features/chat/skippedNotice';
-import { type ObjectId, parseObjectId, wireId } from '@/api/ids';
+import { type ObjectId, parseObjectId } from '@/api/ids';
 
 /**
  * Why an attached toolkit cannot run (#4010), for the participants sheet:
