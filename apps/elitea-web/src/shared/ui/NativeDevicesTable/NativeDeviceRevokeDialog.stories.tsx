@@ -23,6 +23,8 @@ const meta = {
       resource: null,
       default_project_id: null,
       default_project_name: null,
+      kind: 'app',
+      scopes: [],
     },
     busy: false,
     onCancel: fn(),

@@ -20,6 +20,8 @@ const phone: NativeDevice = {
   resource: null,
   default_project_id: null,
   default_project_name: null,
+  kind: 'app',
+  scopes: [],
 };
 
 /** A sign-in of a tool to the model endpoint: it has an endpoint, a project that pays, and no version. */
