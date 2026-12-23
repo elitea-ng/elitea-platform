@@ -68,11 +68,9 @@ const ENTITY_TYPE_BY_SEGMENT: Readonly<Record<string, string>> = {
  * every one of them. A path with no numeric segment names no entity — a listing,
  * a create form — and reports none.
  */
-export function deriveAssistantPageContext(pathname: string): {
-  current_page: string;
-  current_entity_type?: string;
-  current_entity_id?: number;
-} {
+export function deriveAssistantPageContext(
+  pathname: string,
+): Pick<TSupportAssistantContext, 'current_page' | 'current_entity_type' | 'current_entity_id'> {
   const segments = pathname.split('/').filter(Boolean);
   const [kind] = segments;
   const entityType = kind !== undefined ? ENTITY_TYPE_BY_SEGMENT[kind] : undefined;

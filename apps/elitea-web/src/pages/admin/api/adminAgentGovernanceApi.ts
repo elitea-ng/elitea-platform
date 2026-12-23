@@ -88,7 +88,7 @@ function stateParam(state: string): { state?: string } {
   return state === '' ? {} : { state };
 }
 
-function projectParam(projectId: ProjectId | undefined): { tenant_project_id?: number } {
+function projectParam(projectId: ProjectId | undefined) {
   return projectId === undefined ? {} : { tenant_project_id: wireId(projectId) };
 }
 
