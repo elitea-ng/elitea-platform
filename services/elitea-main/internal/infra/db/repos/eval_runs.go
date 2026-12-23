@@ -879,7 +879,8 @@ func (r *EvalRunsRepo) AgentVersion(
 
 // AgentVersionOwner says whether the agent is a row of the project and the
 // version is one of that agent's (evaluation.VersionOwnerReader). The run
-// start refuses a pair that does not go together before it records one.
+// start refuses a pair that does not go together before it records one. The
+// platform's own scorer is not an agent of the project: nobody evaluates it.
 func (r *EvalRunsRepo) AgentVersionOwner(
 	ctx context.Context,
 	projectID string,
@@ -891,9 +892,9 @@ func (r *EvalRunsRepo) AgentVersionOwner(
 	}
 	var owner evaluation.VersionOwner
 	err = r.pool.QueryRow(ctx, fmt.Sprintf(`
-		SELECT EXISTS (SELECT 1 FROM %[1]s.applications WHERE id = $1),
+		SELECT EXISTS (SELECT 1 FROM %[1]s.applications a WHERE a.id = $1 AND %[2]s),
 		       EXISTS (SELECT 1 FROM %[1]s.application_versions WHERE id = $2 AND application_id = $1)`,
-		schema), applicationID, versionID).Scan(&owner.AgentInProject, &owner.VersionOfAgent)
+		schema, NotSystemApplicationSQL("a")), applicationID, versionID).Scan(&owner.AgentInProject, &owner.VersionOfAgent)
 	if err != nil {
 		return evaluation.VersionOwner{}, fmt.Errorf("eval runs: agent version owner: %w", err)
 	}

@@ -108,12 +108,13 @@ func newEvalRunFixture(t *testing.T) evalRunFixture {
 		t.Fatalf("widen application_versions: %v", err)
 	}
 	// The run start checks the agent is in the project and the version is its
-	// own (#3455), so the fixture has the agents the tests name (900 and 901)
+	// own (#3455), so the fixture has the agents the tests name (900 and 901), the platform's own application (902)
 	// and a version of agent 900.
 	for _, statement := range []string{
 		`CREATE TABLE IF NOT EXISTS p_1.applications (id INTEGER PRIMARY KEY)`,
 		`ALTER TABLE p_1.application_versions ADD COLUMN IF NOT EXISTS application_id INTEGER`,
-		`INSERT INTO p_1.applications (id) VALUES (900), (901)`,
+		`ALTER TABLE p_1.applications ADD COLUMN IF NOT EXISTS meta JSONB`,
+		`INSERT INTO p_1.applications (id, meta) VALUES (900, NULL), (901, '{}'), (902, '{"system":"evaluation_code_scorer"}')`,
 	} {
 		if _, err := pool.Exec(ctx, statement); err != nil {
 			t.Fatalf("seed agents: %v", err)
@@ -258,6 +259,7 @@ func TestEvalRunStartChecksTheVersionBelongsToTheAgent(t *testing.T) {
 	for agent, code := range map[int]string{
 		901: "evaluation.version_not_of_agent", // in the project, but not this version's agent
 		777: "evaluation.agent_not_in_project", // not in the project
+		902: "evaluation.agent_not_in_project", // the platform's own application
 	} {
 		response := start(agent)
 		if response.Code != http.StatusBadRequest || !strings.Contains(response.Body.String(), code) {
