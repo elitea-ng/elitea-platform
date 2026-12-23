@@ -290,20 +290,54 @@ func (agentSessionsStep) Converts() []string {
 			keys = append(keys, "agentstate elitea_runtime."+table+"."+column)
 		}
 	}
+	for _, table := range sandboxTables {
+		for _, column := range []string{"project_id", "tenant_id"} {
+			keys = append(keys, "agentstate elitea_runtime."+table+"."+column)
+		}
+	}
 	return keys
 }
 
-// Units: the delete runs on the other database, so it is not part of the
-// transaction that records the unit. A kill between the two repeats the delete,
-// which finds the tables empty.
+// Units: the delete and the change of types run on the other database, so they
+// are not part of the transaction that records the unit. A kill between the two
+// repeats the unit: the delete finds the tables empty, and the change finds the
+// columns changed (agentstate.go).
 func (s agentSessionsStep) Units(_ context.Context, _ *Env) ([]Unit, error) {
-	return []Unit{{Key: "delete", Group: groupShared, Run: func(ctx context.Context, _ pgx.Tx) (map[string]any, error) {
+	return []Unit{{Key: "delete", Group: groupShared, Run: func(ctx context.Context, tx pgx.Tx) (map[string]any, error) {
 		n, err := deleteSessions(ctx, s.pool)
 		if err != nil {
 			return nil, err
 		}
-		return map[string]any{"tables": n}, nil
+		ids, err := projectGUIDs(ctx, tx)
+		if err != nil {
+			return nil, err
+		}
+		detail, err := convertAgentState(ctx, s.pool, ids)
+		if err != nil {
+			return nil, err
+		}
+		detail["tables"] = n
+		return detail, nil
 	}}}, nil
+}
+
+// projectGUIDs reads the GUID of every project from the map of the switch.
+func projectGUIDs(ctx context.Context, tx pgx.Tx) (map[int64]string, error) {
+	rows, err := tx.Query(ctx, `SELECT old_id, guid::text FROM elitea_switch.guid_map WHERE kind = 'project' AND project_id = old_id`)
+	if err != nil {
+		return nil, fmt.Errorf("read the GUIDs of the projects: %w", err)
+	}
+	defer rows.Close()
+	ids := map[int64]string{}
+	for rows.Next() {
+		var number int64
+		var guid string
+		if err := rows.Scan(&number, &guid); err != nil {
+			return nil, err
+		}
+		ids[number] = guid
+	}
+	return ids, rows.Err()
 }
 
 func deleteSessions(ctx context.Context, pool *pgxpool.Pool) (int, error) {

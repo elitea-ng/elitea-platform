@@ -134,7 +134,7 @@ func TestRuntimeStepsEndRunsAndEmptyWhatCannotBeConverted(t *testing.T) {
 			}
 		}
 	}
-	require.Equal(t, 1+7*3, claimed)
+	require.Equal(t, 1+7*3+5*2, claimed)
 
 	// A second run changes nothing.
 	require.NoError(t, guidswitch.Run(ctx, pool, platformmigrations.IDColumns, o))
