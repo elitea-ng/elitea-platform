@@ -30,7 +30,7 @@ npm run format -- <file> # prettier --write, with .prettierrc.json
 
 There is no separate `npm run storybook` dev-server script in this repository yet — stories run through `test:storybook`'s Vitest project rather than a standalone Storybook UI.
 
-Stories are read from `src/shared/ui` and `src/widgets`. The page templates in `src/widgets/page-templates` have a story per state in five variants: dark, light, a foreign brand, right to left, and compact density. A story picks its variant with `globals: { ...STORY_VARIANTS.light }` from `src/test/storyVariants.ts`; a story without globals renders in the default brand, dark, left to right.
+Stories are read from `src/shared/ui` and `src/widgets`. The page templates in `src/widgets/page-templates` have a story per state in five variants: dark, light, a foreign brand, right to left, and compact density. A story picks its variant with `globals: { ...STORY_VARIANTS.light }` from `src/test/storyVariants.ts`; a story without globals renders in the default brand, dark, left to right. A page that needs the web shell around it (its title row, its right panel, a route) goes into `StoryShell` from `src/test/StoryShell.tsx`.
 
 ## End-to-end tests
 
