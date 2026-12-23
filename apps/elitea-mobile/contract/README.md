@@ -28,6 +28,15 @@ Until the app moved into this repository (2026-10) it pinned a verbatim copy of 
 an overlay for operations the pin lacked; the history below records which client contract version
 brought each operation the app uses.
 
+## Client contract 2.0 (ADR-0068)
+
+Every id of a project, chat, agent, toolkit, skill, agent team and of an agent or skill version is a
+string with format `uuid`; names do not change. The generated file holds `string` for them (a `format:
+uuid` string has no separate type in `openapi-typescript`), so the app's own id types, its stored ids
+and its links change in the same step as the app's minimum contract major (`SUPPORTED_CONTRACT_MAJOR`
+in `src/api/discovery.ts`) and its version, which the server's minimum for native clients (2.0.0)
+requires. User ids and the numbers of messages, folders, participants, notifications and listings stay.
+
 ## Client contract 1.1
 
 Every operation the app uses is defined upstream and tagged `client`. Two were

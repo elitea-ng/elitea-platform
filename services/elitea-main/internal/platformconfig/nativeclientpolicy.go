@@ -587,7 +587,8 @@ type NativeClientPolicy struct {
 
 // DefaultNativeClientPolicy is the policy of a deployment that never saved the
 // section: nothing is required of the device, offline use is allowed with
-// conservative limits, and every client version is served.
+// conservative limits, and every client that speaks client contract 2.0 is
+// served: the minimum version is clientversion.ContractMinimum.
 func DefaultNativeClientPolicy() NativeClientPolicy {
 	return NativeClientPolicy{
 		RequireDeviceLock:    false,
@@ -596,7 +597,7 @@ func DefaultNativeClientPolicy() NativeClientPolicy {
 		OfflineRetentionDays: 30,
 		OfflineMaxMB:         512,
 		OfflineAttachments:   true,
-		MinClientVersion:     "",
+		MinClientVersion:     clientversion.ContractMinimum,
 
 		AllowShareOut:            true,
 		AllowShareIn:             true,
@@ -676,7 +677,9 @@ func NativeClientPolicyFromValues(values Values) NativeClientPolicy {
 		policy.OfflineMaxMB = n
 	}
 	if version := values.trimmed(KeyNativeMinClientVersion); version != "" && clientversion.Valid(version) {
-		policy.MinClientVersion = version
+		// Saved below the contract minimum, it is the minimum: an app older
+		// than client contract 2.0 cannot read what this server sends.
+		policy.MinClientVersion = clientversion.Max(version, clientversion.ContractMinimum)
 	}
 	policy.AllowShareOut = values.Bool(KeyNativeAllowShareOut, policy.AllowShareOut)
 	policy.AllowShareIn = values.Bool(KeyNativeAllowShareIn, policy.AllowShareIn)

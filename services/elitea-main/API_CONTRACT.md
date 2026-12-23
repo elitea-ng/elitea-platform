@@ -429,6 +429,16 @@ The client policy has no operation of its own. Its public part is in the discove
 
 `info.x-elitea-client-contract` states the version, for example `"1.0"`. Discovery serves the same value as `client_contract`.
 
+### Contract 2.0: GUIDs (ADR-0068)
+
+Contract 2.0 is a new major version. It changes the type of an id, which is a breaking change for every client, so the lock `api/openapi/client-contract/v2.lock.json` starts a new promise and the v1 lock stays as the record of the old one.
+
+- **What changes.** Every id of a project, a chat, an agent or pipeline, a toolkit or MCP toolkit, a skill, an agent team, and of an agent or skill version is `type: string, format: uuid`: in a path, a query, a body and a response, and in the examples (so the generated mocks). A name does not change: `project_id` stays `project_id`. An array of ids is an array of uuid strings. A field that took "a string or an integer" takes the one uuid string.
+- **What stays.** User ids; the row of a participant, a message, a message item, a folder, a dataset, a run, a configuration, a notification, a listing, a release, a tag and an outbound webhook; and the ids of other products. A row that points to an object in scope moves its reference and keeps its own number.
+- **Old numbers.** The server does not answer a number in place of a GUID in any way (ADR-0068 decision 5): it is an unknown GUID.
+- **Native clients.** The minimum version of every native client is 2.0.0 (`clientversion.ContractMinimum`), whatever the deployment saved. An older app gets the existing `426 Upgrade Required` answer on its first request, and its sign-in is refused the same way.
+- **How the file is made.** `node scripts/guid-switch/contract-2.mjs` writes `v2.yaml` from the rules in `scripts/guid-switch/contract-2.rules.json`; it stops at an id that no rule settles. When `main` changes `v2.yaml`, merge it and run the script again. The web and mobile clients and the Go types are generated from the result as before.
+
 ### The additive-only rule
 
 Within one major version, the `client` subset may only grow. `internal/api/clientcontract` enforces this in `go test` (`task test` and the ci-go Test job). It compares the spec with the committed lock of its major, `api/openapi/client-contract/v<major>.lock.json`.

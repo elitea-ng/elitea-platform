@@ -35,14 +35,15 @@ func TestPolicyCachesForTTLAndInvalidates(t *testing.T) {
 	if _, err := svc.Policy(ctx); err != nil {
 		t.Fatal(err)
 	}
-	loader.policy.MinClientVersion = "2.0.0"
+	loader.policy.MinClientVersion = "2.5.0"
 	got, _ := svc.Policy(ctx)
-	if got.MinClientVersion != "" || loader.calls != 1 {
+	// The default minimum is the contract minimum (ADR-0068), not empty.
+	if got.MinClientVersion != "2.0.0" || loader.calls != 1 {
 		t.Fatalf("within TTL the cached value is served: got %q after %d loads", got.MinClientVersion, loader.calls)
 	}
 	now = now.Add(CacheTTL)
 	got, _ = svc.Policy(ctx)
-	if got.MinClientVersion != "2.0.0" || loader.calls != 2 {
+	if got.MinClientVersion != "2.5.0" || loader.calls != 2 {
 		t.Fatalf("after TTL the store is read: got %q after %d loads", got.MinClientVersion, loader.calls)
 	}
 	loader.policy.MinClientVersion = "3.0.0"

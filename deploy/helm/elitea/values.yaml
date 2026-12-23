@@ -3846,7 +3846,7 @@ main:
     #     display_name: Acme Assistant
     #     redirect_uris: ["com.example.acme:/oauth/callback"]
     #     # Optional: this app's oldest served version (it can only raise
-    #     # the deployment-wide minimum) and a per-client switch (false
+    #     # the deployment-wide minimum, which is never below 2.0.0) and a per-client switch (false
     #     # refuses this client's sign-in only; default true).
     #     min_client_version: 2.0.0
     #     enabled: true
