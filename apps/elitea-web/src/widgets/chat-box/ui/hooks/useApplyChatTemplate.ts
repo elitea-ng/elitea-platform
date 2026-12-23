@@ -9,12 +9,15 @@
 import type { NewChatTemplateRequest } from '@/shared/lib/createdParticipantChannel';
 import { useEffect, useRef, useState } from 'react';
 
+import { conversationApi } from '@/entities/conversation';
+
 import { useChatTemplates } from '@/entities/chat-template';
 import { usePinToNewConversation } from '@/entities/conversation-skill';
 import { useAddParticipantMutation } from '@/entities/participant';
 import { useFetchParticipantDetails } from '@/features/chat-participants';
 
 import { applyChatTemplate } from './applyChatTemplate';
+import { startFromTemplate } from './chatTemplateDraft';
 import type { CreatedConversation } from './useAddEntityParticipant.helpers';
 import { useStableRef } from './useStableRef';
 
@@ -53,7 +56,7 @@ export function useApplyChatTemplate(params: {
   const done = useRef(false);
 
   // A request ends with the chat it was for: an open conversation or another project forgets it, and leaving the page
-  // (or a second click, which remounts the chat) stops a template still being added.
+  // (or a second click, which remounts the chat) stops it opening a chat; the chat being made is still finished.
   const live = useRef({ cancelled: false });
   useEffect(() => {
     const token = { cancelled: false };
@@ -74,16 +77,20 @@ export function useApplyChatTemplate(params: {
     const initial = templates.data?.find((template) => template.is_default);
     if (initial === undefined || initial.participants.length === 0 || current.projectId === undefined) return;
     const runtimeProject = current.projectId;
-    void applyChatTemplate(initial.participants, {
-      projectId: runtimeProject,
-      fetchDetails: fetchOriginalDetails,
-      addParticipant,
-      createConversation: current.createConversation,
-      pinSkill: async (conversationKey, skillId) => {
-        await pin({ conversationId: conversationKey, request: { skill_id: skillId } });
-      },
-      isCurrent: () => !token.cancelled,
+    void startFromTemplate(String(runtimeProject), initial, {
+      apply: () => applyChatTemplate(initial.participants, {
+        projectId: runtimeProject,
+        fetchDetails: fetchOriginalDetails,
+        addParticipant,
+        createConversation: current.createConversation,
+        pinSkill: async (conversationKey, skillId) => {
+          await pin({ conversationId: conversationKey, request: { skill_id: skillId } });
+        },
+      }),
+      read: (conversation) => conversationApi.details({ projectId: runtimeProject, id: conversation.id ?? '', messages_limit: 1 }),
     }).then((outcome) => {
+      // Leaving the chat does not stop the start (the chat it makes is kept for the next click); it only stops it
+      // opening the chat or speaking.
       if (token.cancelled) return;
       if (outcome.skipped.length > 0) current.request?.onSkipped(outcome.skipped);
       if (outcome.created !== undefined) current.onConversationCreated(outcome.created);

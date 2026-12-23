@@ -32,6 +32,8 @@ let listStatus: number;
 let added: unknown[];
 let addStatus: number;
 let listReads: number;
+let stored: { name: string; participants: { id: number }[]; message_count: number; message_groups: unknown[] };
+let deletes: number;
 
 function wrapper({ children }: { readonly children: ReactNode }) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
@@ -55,8 +57,16 @@ describe('useApplyChatTemplate', () => {
     added = [];
     addStatus = 200;
     listReads = 0;
+    deletes = 0;
+    sessionStorage.clear();
+    stored = { name: 'New Chat', participants: [{ id: 501 }], message_count: 0, message_groups: [] };
     configureGeneratedClient({ baseUrl: BASE });
     server.use(
+      http.get(`${BASE}/elitea_core/conversation/prompt_lib/2/77`, () => HttpResponse.json({ id: 77, uuid: 'u', ...stored })),
+      http.delete(`${BASE}/elitea_core/conversation/prompt_lib/2/77`, () => {
+        deletes += 1;
+        return HttpResponse.json({});
+      }),
       http.get(LIST, () => {
         listReads += 1;
         return listStatus === 200 ? HttpResponse.json({ items: templates, total: templates.length, limit: 5 }) : HttpResponse.json({ error: 'x' }, { status: listStatus });
@@ -149,5 +159,74 @@ describe('useApplyChatTemplate', () => {
     await waitFor(() => expect(click.onSkipped).toHaveBeenCalledWith(['Triage']));
     expect(onConversationCreated).toHaveBeenCalledTimes(1);
     expect(onConversationCreated.mock.calls[0]?.[0]).toMatchObject({ id: 77 });
+  });
+
+  describe('one chat per template, not one per click', () => {
+    const click = (): { view: ReturnType<typeof renderHook>; asked: ReturnType<typeof ask> } => {
+      const asked = ask();
+      const view = renderHook(() => useApplyChatTemplate({ request: asked.request, projectId: 2, conversationId: undefined, createConversation, onConversationCreated, modelReady: true }), { wrapper });
+      return { view, asked };
+    };
+    const firstChat = async (): Promise<void> => {
+      const first = click();
+      await waitFor(() => expect(onConversationCreated).toHaveBeenCalledTimes(1));
+      first.view.unmount();
+    };
+
+    it('returns to the untouched chat of the same template version instead of making another', async () => {
+      await firstChat();
+      click();
+      await waitFor(() => expect(onConversationCreated).toHaveBeenCalledTimes(2));
+      expect(createConversation).toHaveBeenCalledTimes(1);
+      expect(added).toHaveLength(1);
+      expect(onConversationCreated.mock.calls[1]?.[0]).toMatchObject({ id: 77 });
+      expect(deletes).toBe(0);
+    });
+
+    it('survives a reload of the tab: the record is kept in sessionStorage', async () => {
+      await firstChat();
+      expect(Object.keys(sessionStorage).some((key) => key.startsWith('el.chat-template-draft.'))).toBe(true);
+    });
+
+    it.each([
+      ['a message', () => { stored.message_count = 1; stored.message_groups = [{ id: 1 }]; }],
+      ['a rename', () => { stored.name = 'My plan'; }],
+      ['a participant added by hand', () => { stored.participants = [{ id: 501 }, { id: 502 }]; }],
+      ['a participant removed by hand', () => { stored.participants = []; }],
+      ['a template saved since', () => { templates = [{ ...defaultTemplate, updated_at: '2026-12-22T11:00:00Z' }]; }],
+      ['another default template', () => { templates = [{ ...defaultTemplate, id: 2 }]; }],
+    ])('makes a new chat after %s, and deletes nothing', async (_name, change) => {
+      await firstChat();
+      change();
+      click();
+      await waitFor(() => expect(createConversation).toHaveBeenCalledTimes(2));
+      expect(deletes).toBe(0);
+    });
+
+    it('makes a new chat when the earlier one can no longer be read', async () => {
+      await firstChat();
+      server.use(http.get(`${BASE}/elitea_core/conversation/prompt_lib/2/77`, () => HttpResponse.json({ error: 'gone' }, { status: 404 })));
+      click();
+      await waitFor(() => expect(createConversation).toHaveBeenCalledTimes(2));
+      expect(deletes).toBe(0);
+    });
+
+    it('lets a second click, while the first chat is being filled, join the one being created', async () => {
+      let release: () => void = () => undefined;
+      const slow = vi.fn(() => new Promise<{ id: number; uuid: string }>((resolve) => { release = () => { resolve({ id: 77, uuid: 'u' }); }; }));
+      const first = ask();
+      const second = ask();
+      const props = (request: NewChatTemplateRequest) => ({ request, projectId: 2, conversationId: undefined, createConversation: slow, onConversationCreated, modelReady: true });
+      const one = renderHook(() => useApplyChatTemplate(props(first.request)), { wrapper });
+      await waitFor(() => expect(slow).toHaveBeenCalledTimes(1));
+      one.unmount();
+      renderHook(() => useApplyChatTemplate(props(second.request)), { wrapper });
+      await waitFor(() => expect(second.consume).toHaveBeenCalled());
+      release();
+      await waitFor(() => expect(onConversationCreated).toHaveBeenCalledTimes(1));
+      expect(slow).toHaveBeenCalledTimes(1);
+      expect(added).toHaveLength(1);
+      expect(onConversationCreated.mock.calls[0]?.[0]).toMatchObject({ id: 77 });
+    });
   });
 });

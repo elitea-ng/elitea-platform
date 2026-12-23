@@ -30,8 +30,6 @@ export interface ChatTemplateApplyRuntime {
   readonly createConversation: () => Promise<CreatedConversation | undefined>;
   /** Pins a skill to the conversation just created. Rejects with the server's refusal. */
   readonly pinSkill: (conversationId: string, skillId: number) => Promise<void>;
-  /** False once the chat this apply was for is gone (another chat opened, the page left): nothing more is added. */
-  readonly isCurrent: () => boolean;
 }
 
 export interface ChatTemplateOutcome {
@@ -114,7 +112,6 @@ export async function applyChatTemplate(
   const skipped: string[] = [];
   const activatable: Participant[] = [];
   for (const participant of participants) {
-    if (!runtime.isCurrent()) break;
     try {
       if (participant.kind === 'skill') await pinTemplateSkill(participant, conversation, runtime);
       else {

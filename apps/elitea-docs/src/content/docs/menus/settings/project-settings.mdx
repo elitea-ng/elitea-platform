@@ -34,7 +34,7 @@ Settings › General shows the project's icon, name, and teammate count (hidden 
 - **One participant:** a template with exactly one agent or pipeline makes it the active participant of the new chat. A template with several participants adds all of them and makes none active. Skills are pinned to the conversation and never become the active participant.
 - **Names and deletions:** a template remembers participants by their ids, not their names. Rename an agent and the template shows the new name. Delete a participant and it drops out of the template.
 - **Where it applies:** only to a new chat you open in the web or the desktop app by selecting **New chat**. Opening Chat from the menu, a chat made through the API, a scheduled run, the support assistant and a shared link do not use a template. The mobile app does not use templates yet: a new chat there starts empty, as before.
-- A new chat that starts from a template with participants is created at once, so it exists (empty) before you type the first message.
+- A new chat that starts from a template with participants is created at once, so it exists (empty) before you type the first message. Clicking New chat again returns to that chat while it is still untouched (no message, not renamed, participants as the template put them) and the default template has not been saved since; otherwise a new chat is made. A chat is never deleted for this, and the record is kept per browser tab, so another tab or device makes its own.
 
 <Screenshot id="settings-general" alt="Project General settings with project details and default modules" />
 
