@@ -72,9 +72,26 @@ export function nodeVersions(files) {
   return [...found];
 }
 
+/** The `components = [...]` of rust-toolchain.toml, sorted. */
+export function toolchainComponents(text) {
+  const list = /^components\s*=\s*\[([^\]]*)\]/m.exec(text)?.[1];
+  return list === undefined ? undefined : [...list.matchAll(/"([^"]+)"/g)].map((m) => m[1]).sort();
+}
+
+/** The components the Containerfile adds with `rustup component add`, sorted. */
+export function addedComponents(containerfile) {
+  const added = [...containerfile.matchAll(/^RUN rustup component add ([^\\\n]+)$/gm)].flatMap((m) => m[1].trim().split(/\s+/));
+  return added.sort();
+}
+
 /** The factory image's toolchain pins against the repository's own. */
-export function factoryPinProblems({ containerfile, goWork, nodeVersionFiles }) {
+export function factoryPinProblems({ containerfile, goWork, nodeVersionFiles, toolchain }) {
   const problems = [];
+  const wanted = toolchainComponents(toolchain ?? "");
+  if (wanted === undefined) problems.push("rust-toolchain.toml has no `components = [...]` to compare the factory image with");
+  else if (JSON.stringify(wanted) !== JSON.stringify(addedComponents(containerfile))) {
+    problems.push(`rustup component add (${addedComponents(containerfile).join(", ") || "none"}) differs from rust-toolchain.toml components (${wanted.join(", ")})`);
+  }
   const tags = factoryTags(containerfile);
   const go = goWorkVersion(goWork);
   if (!go) problems.push("go.work has no `go X.Y.Z` line to compare the factory image with");
@@ -108,7 +125,7 @@ export function check(root) {
   return [
     ...unpinnedFroms(read(workspace)).map((p) => `${workspace}: ${p}`),
     ...unpinnedFroms(read(factory)).map((p) => `${factory}: ${p}`),
-    ...factoryPinProblems({ containerfile: read(factory), goWork: read("go.work"), nodeVersionFiles })
+    ...factoryPinProblems({ containerfile: read(factory), goWork: read("go.work"), nodeVersionFiles, toolchain: read("rust-toolchain.toml") })
       .map((p) => `${factory}: ${p}`),
     ...unfrozenCaches(read(runner)).map((p) => `${runner}: ${p}`),
   ];

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { check, factoryPinProblems, factoryTags, nodeVersions, unfrozenCaches, unpinnedFroms } from "./check-image-pins.mjs";
+import { addedComponents, check, factoryPinProblems, toolchainComponents, factoryTags, nodeVersions, unfrozenCaches, unpinnedFroms } from "./check-image-pins.mjs";
 
 const digest = "a".repeat(64);
 
@@ -29,12 +29,14 @@ const factory = [
   "ARG PNPM_VERSION=12.30.1",
   `ARG PNPM_SHA256_AMD64=${digest}`,
   `ARG PNPM_SHA256_ARM64=${digest}`,
+  "RUN rustup component add clippy rustfmt",
 ].join("\n");
+const toolchain = '[toolchain]\nchannel = "1.99.1"\ncomponents = ["clippy", "rustfmt"]\n';
 const workflow = (version) => `      - uses: actions/setup-node@v6\n        with:\n          node-version: "${version}"\n`;
 
 test("the factory image's toolchains must equal the repository's pins", () => {
   assert.deepEqual(factoryTags(factory), { go: "1.27.5-trixie", node: "26-trixie-slim" });
-  const ok = { containerfile: factory, goWork: "go 1.27.5\n", nodeVersionFiles: [workflow("26"), workflow("26")] };
+  const ok = { containerfile: factory, goWork: "go 1.27.5\n", nodeVersionFiles: [workflow("26"), workflow("26")], toolchain };
   assert.deepEqual(factoryPinProblems(ok), []);
   // A go.work bump the image did not follow, a Node bump, a second Node major.
   assert.match(factoryPinProblems({ ...ok, goWork: "go 1.27.6\n" }).join(), /golang tag is 1\.27\.5-trixie, go\.work asks for 1\.27\.6/);
@@ -44,4 +46,14 @@ test("the factory image's toolchains must equal the repository's pins", () => {
   assert.match(factoryPinProblems({ ...ok, containerfile: factory.replace(/^ARG PNPM_SHA256_ARM64.*$/m, "") }).join(), /PNPM_SHA256_ARM64/);
   assert.match(factoryPinProblems({ ...ok, goWork: "" }).join(), /no `go X\.Y\.Z` line/);
   assert.deepEqual(nodeVersions([workflow("26.1.0"), "node-version-file: x"]), ["26.1.0"]);
+});
+
+test("the Rust components the image adds are rust-toolchain.toml's", () => {
+  const ok = { containerfile: factory, goWork: "go 1.27.5\n", nodeVersionFiles: [workflow("26")], toolchain };
+  assert.deepEqual(toolchainComponents(toolchain), ["clippy", "rustfmt"]);
+  assert.deepEqual(addedComponents(factory), ["clippy", "rustfmt"]);
+  assert.deepEqual(factoryPinProblems(ok), []);
+  assert.match(factoryPinProblems({ ...ok, toolchain: toolchain.replace('"rustfmt"', '"rustfmt", "miri"') }).join(), /differs from rust-toolchain\.toml/);
+  assert.match(factoryPinProblems({ ...ok, containerfile: factory.replace("clippy rustfmt", "clippy") }).join(), /differs/);
+  assert.match(factoryPinProblems({ ...ok, toolchain: "" }).join(), /no `components/);
 });

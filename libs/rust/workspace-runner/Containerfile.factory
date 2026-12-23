@@ -58,6 +58,12 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
 FROM golang:1.27.5-trixie@sha256:9e90ede802d84ae4c908cea5ebd9751386bd5c925d94e51c45b38844341e4e50 AS go-toolchain
 FROM node:26-trixie-slim@sha256:a74d637856659a6f5bb7e8e815a0c9c0be1901711ae0d0279c1e8a53e8d0c27e AS node-toolchain
 FROM rust:1.99.1-trixie@sha256:767c71592f7d1f3f242292000f8efd4e67b6732363da176772f4d220332e264f AS rust-toolchain
+# rust-toolchain.toml lists clippy and rustfmt, and the official image carries
+# the minimal profile (rustc, cargo, the standard library): add exactly the
+# listed components, from the same pinned release (check-image-pins.mjs fails
+# when this list and rust-toolchain.toml differ). A project's own checks
+# (`cargo clippy`, `cargo fmt --check`) need them.
+RUN rustup component add clippy rustfmt
 
 FROM debian:trixie-slim@sha256:a72b4433de1cf7d6bae0c4cee74d0547f58601a643b3375f070c51600d63b6b2 AS runtime
 ARG DEBIAN_SECURITY_STAMP=unpinned
@@ -82,7 +88,7 @@ RUN ln -s ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm && \
 # /usr/local/cargo/bin. A proxy needs RUSTUP_HOME (or a writable HOME) at run
 # time, and the runner clears the environment of a command; the real cargo and
 # rustc in the toolchain's bin find their sysroot from their own path. The
-# official image carries the minimal profile (no clippy, no rustfmt).
+# components (clippy, rustfmt) are added in the rust-toolchain stage.
 COPY --from=rust-toolchain /usr/local/rustup/toolchains/ /usr/local/rustup/toolchains/
 RUN set -eu; \
     set -- /usr/local/rustup/toolchains/*; \

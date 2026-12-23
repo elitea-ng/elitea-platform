@@ -14,11 +14,11 @@
 // again: go.work, rust-toolchain.toml, the node tag and pnpm's version in
 // libs/rust/workspace-runner/Containerfile.factory.
 //
-// The environment is the one the runner gives a command: it clears the
-// environment and keeps PATH and HOME, then sets TMPDIR and GOCACHE under its
-// data directory (libs/rust/local-tools/src/shell.rs, environment_from). The
-// smoke sets exactly those, so a cache that only works with a variable the
-// runner never sets fails here.
+// The environment of the builds is the runner's own: `elitea-workspace-runner
+// env` prints what a command gets (libs/rust/workspace-runner, from
+// libs/rust/local-tools/src/shell.rs environment_from), and the smoke runs
+// its builds under `env -i` with exactly that. A cache that only works with
+// a variable the runner never sets fails here.
 import { spawnSync } from "node:child_process";
 import { appendFileSync, readFileSync } from "node:fs";
 import path from "node:path";
@@ -61,37 +61,76 @@ export function dockerArgs(image, script) {
 }
 
 const GO_PROGRAM = 'package main\\nimport "fmt"\\nfunc main() { fmt.Println("go-ok") }\\n';
-const RUST_PROGRAM = 'fn main() { println!("rust-ok"); }\\n';
+const GO_TEST = 'package main\\nimport "testing"\\nfunc TestSmoke(t *testing.T) { t.Log("go-test-ok") }\\n';
+// Written as rustfmt writes them: the smoke runs `cargo fmt --check` on them.
+const RUST_PROGRAM = 'fn main() {\\n    println!("rust-ok {}", env!("SMOKE_BUILD"));\\n}\\n';
+const RUST_BUILD = 'fn main() {\\n    println!("cargo:rustc-env=SMOKE_BUILD=build-script-ok");\\n}\\n';
 
-/** The script that runs inside the container. */
+/** The cache variables the runner sets for a container's commands, and what they must sit under. */
+export const CACHE_ROOT = "/workspace/.git/elitea-cache/";
+export const CACHE_VARIABLES = ["GOCACHE", "GOMODCACHE", "GOTMPDIR", "CARGO_HOME", "npm_config_cache", "npm_config_store_dir", "XDG_CACHE_HOME"];
+
+/**
+ * The script that runs inside the container. Nothing here sets a variable of
+ * the runner's: the environment of the build steps is what
+ * `elitea-workspace-runner env` prints (the library's `command_environment`,
+ * the one `run_command` uses), handed to `env -i`, so the smoke runs the
+ * builds exactly as a cloud turn would.
+ */
 export function smokeScript() {
-  return [
-    // What the runner sets for a command (shell.rs environment_from).
-    "export TMPDIR=/tmp/elitea-runner/tmp",
+  const inner = [
+    "set -eu",
+    // The runner made these before a command; a smoke of its own creates the
+    // directory the executor's session creates (TMPDIR) and nothing else.
     "mkdir -p \"$TMPDIR\"",
-    "export GOCACHE=\"$TMPDIR/build-cache/go\"",
+    "for name in " + CACHE_VARIABLES.join(" ") + "; do",
+    "  eval \"value=\\${$name}\"",
+    "  case \"$value\" in",
+    `    ${CACHE_ROOT}*) echo "cache $name on the workspace volume" ;;`,
+    "    *) echo \"cache $name is $value, not on the workspace volume\" >&2; exit 1 ;;",
+    "  esac",
+    "done",
+    // The premise of GOTMPDIR: what runs from /tmp is refused here.
+    "cp /bin/true \"$TMPDIR/probe\"",
+    "if \"$TMPDIR/probe\" 2>/dev/null; then echo \"tmp-exec: allowed\"; else echo \"tmp-exec: refused (noexec)\"; fi",
     "echo \"user: $(id -u):$(id -g)\"",
     "go version",
     "rustc --version",
     "node --version",
     "echo \"pnpm: $(pnpm --version)\"",
-    // A Go program: compiler, linker and a cache that is writable. Built
-    // into the workspace, because /tmp is noexec.
+    // Go: compile, run, and test. `go run` and `go test` execute what they
+    // build from GOTMPDIR, which must not be the noexec /tmp.
     "mkdir -p /workspace/go-smoke && cd /workspace/go-smoke",
     "printf 'module smoke\\n\\ngo 1.21\\n' > go.mod",
     `printf '${GO_PROGRAM}' > main.go`,
+    `printf '${GO_TEST}' > main_test.go`,
     "go build -o smoke .",
     "./smoke",
-    // A Rust program: rustc, cargo and the system linker. No dependency, so
-    // nothing is fetched and no registry cache is written.
+    "go run .",
+    "go test ./...",
+    // Rust: rustc, cargo, the linker, a build script (it is executed), clippy
+    // and rustfmt. No dependency, so nothing is fetched.
     "mkdir -p /workspace/rust-smoke/src && cd /workspace/rust-smoke",
-    "printf '[package]\\nname = \"smoke\"\\nversion = \"0.0.0\"\\nedition = \"2021\"\\n' > Cargo.toml",
+    "printf '[package]\\nname = \"smoke\"\\nversion = \"0.0.0\"\\nedition = \"2021\"\\nbuild = \"build.rs\"\\n' > Cargo.toml",
+    `printf '${RUST_BUILD}' > build.rs`,
     `printf '${RUST_PROGRAM}' > src/main.rs`,
-    "CARGO_TARGET_DIR=/workspace/rust-smoke/target cargo build --offline --quiet",
-    "/workspace/rust-smoke/target/debug/smoke",
+    "cargo build --offline --quiet",
+    "./target/debug/smoke",
+    "cargo clippy --offline --quiet -- -D warnings && echo clippy-ok",
+    "cargo fmt --check && echo rustfmt-ok",
     // Node and the package managers start, and node runs a script.
     "node -e 'console.log(\"node-ok\")'",
     "npm --version",
+    "echo \"npm cache: $(npm config get cache)\"",
+  ].join("\n");
+  return [
+    "git init -q /workspace",
+    "cat > /workspace/inner.sh <<'INNER'",
+    inner,
+    "INNER",
+    // The runner's own environment for a command, as NUL-separated NAME=value.
+    "elitea-workspace-runner env --root /workspace --data-dir /tmp/elitea-runner |" +
+      " xargs -0 sh -c 'exec env -i \"$@\" /bin/sh /workspace/inner.sh' sh",
   ].join("\n");
 }
 
@@ -104,7 +143,11 @@ export function verify(output, expected) {
     [`v${expected.node}.`, `node ${expected.node}.x`],
     [`pnpm: ${expected.pnpm}`, `pnpm ${expected.pnpm}`],
     ["go-ok", "the compiled Go program ran"],
-    ["rust-ok", "the compiled Rust program ran"],
+    ["ok  \tsmoke", "go test passed"],
+    ["rust-ok build-script-ok", "the compiled Rust program ran, with its build script"],
+    ["clippy-ok", "cargo clippy passed"],
+    ["rustfmt-ok", "cargo fmt --check passed"],
+    ...CACHE_VARIABLES.map((name) => [`cache ${name} on the workspace volume`, `${name} on the workspace volume`]),
     ["node-ok", "node ran a script"],
   ];
   return need.filter(([text]) => !output.includes(text)).map(([, what]) => `missing: ${what}`);

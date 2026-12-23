@@ -222,5 +222,5 @@ The full commands are in [Step 6 of the cloud executor page](/deployment/cloud-e
 ## Not verified
 
 - The whole runbook on a real GKE cluster, on Standard and on Autopilot (#3863).
-- The build-tools image under gVisor with a project that downloads packages. The image is smoke-tested in CI as the executor runs it (read-only root, no network), and its compilers are proven to build a small Go and Rust program there. A build that needs a writable package cache is a limit described in [A runner with build tools](/deployment/cloud-executor-kubernetes#a-runner-with-build-tools).
+- The build-tools image under gVisor with a project that downloads packages. The image is smoke-tested in CI as the executor runs it (read-only root, no network): it builds, tests, lints and formats a small Go and Rust program with the caches on the workspace volume. A build that downloads dependencies needs the allowlist hosts above and enough workspace size; it was not run on a cluster. See [A runner with build tools](/deployment/cloud-executor-kubernetes#a-runner-with-build-tools).
 - The first release scan of the build-tools image, which can fail on the Debian base's unfixed findings; the scan gate has no exemption for it yet.

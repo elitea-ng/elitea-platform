@@ -63,7 +63,7 @@ jobs:
           printf '%s\n' "$output"
           if [ "$status" -ne 0 ]; then echo "::error::check-image-pins.test.mjs exited ${status}"; exit 1; fi
           ran="$(printf '%s\n' "$output" | sed -n 's/^# pass //p')"
-          if [ "${ran:-0}" -lt 4 ]; then echo "::error::check-image-pins.test.mjs passed ${ran:-none} test(s), expected 4"; exit 1; fi
+          if [ "${ran:-0}" -lt 5 ]; then echo "::error::check-image-pins.test.mjs passed ${ran:-none} test(s), expected 5"; exit 1; fi
       # #3879: the build-tools runner image's smoke test (scripts/ci/
       # factory-runner-smoke.mjs; ci-rust.yml and publish.yml run it on the
       # built image) reads its expected versions from the repository's pins.
@@ -75,7 +75,7 @@ jobs:
           printf '%s\n' "$output"
           if [ "$status" -ne 0 ]; then echo "::error::factory-runner-smoke.test.mjs exited ${status}"; exit 1; fi
           ran="$(printf '%s\n' "$output" | sed -n 's/^# pass //p')"
-          if [ "${ran:-0}" -lt 4 ]; then echo "::error::factory-runner-smoke.test.mjs passed ${ran:-none} test(s), expected 4"; exit 1; fi
+          if [ "${ran:-0}" -lt 5 ]; then echo "::error::factory-runner-smoke.test.mjs passed ${ran:-none} test(s), expected 5"; exit 1; fi
       # Parallel Rust image builds share the cargo registry/git cache mounts;
       # cargo's daily auto-clean, run from a stale per-image last-use record,
       # deleted sources another image was compiling (rustc ENOENT, nightly
