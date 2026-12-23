@@ -5,9 +5,8 @@
  * agents from agent studio" error while doing so, and the selector's own
  * button label tracks the switch with no reload. Previously `test.fail()`-
  * marked as #907 ("label goes blank after the switch"): that turned out to be
- * `AgentEditorPanel`'s responsive icon-only mode, entered because the test
- * left the participants rail expanded — see the in-test comment at the
- * `closeSidePanel` call for the measurements.
+ * `AgentEditorPanel`'s icon-only mode of the time. Since issue 4108 the version
+ * shows its name at every width; the last test here measures that.
  *
  * Ported by use case from `w1-chat-interface.md` (ELITEA-0387 (#907) (#907)).
  *
@@ -56,7 +55,7 @@
  * exercised directly to prove that stays true across repeated switches.
  */
 import { test, expect } from '@playwright/test';
-import type { APIRequestContext } from '@playwright/test';
+import type { APIRequestContext, Page } from '@playwright/test';
 
 import { checkA11y } from '../../fixtures/axe';
 import { BASE_URL } from '../../../playwright.config';
@@ -186,19 +185,7 @@ test('ELITEA-0387: switching a not-published agent\'s version has no spurious er
     await agentsSection.getByText(agentName, { exact: true }).click();
 
     // Close the side panel (the participants' Conversation tab) once the pick
-    // has landed. `AgentEditorPanel` is
-    // responsive (`useAgentEditorPanelFit`): it measures the composer's
-    // controls ROW and drops every label — the version selector's included —
-    // for an icon-only view below 430px. An expanded participants rail takes
-    // the chat column down to ~716px and the controls row to ~352px, so the
-    // panel is legitimately icon-only for as long as the rail is open, and
-    // the selector's own button renders `VersionIcon` instead of ANY name.
-    // That — not the switch — is what the original `test.fail()` here was
-    // measuring: the label was already blank ~400ms after the panel mounted,
-    // before any version was switched (the earlier `toHaveText('base')` only
-    // passed inside the fit hook's own 100ms debounce window). Measured on
-    // this stack: rail open -> row 352px, icon; rail closed -> row 548px,
-    // label. See #907's ledger row.
+    // has landed, so the composer is at its full width.
     await closeSidePanel(page);
 
     const versionButton = page.getByRole('button', { name: 'version selector menu' });
@@ -334,6 +321,57 @@ test('ELITEA-0386: editing a not-published agent participant\'s LLM settings fro
         { timeout: 15_000, message: 'the LLM-settings save must not clobber the participant\'s other entity_settings fields' },
       )
       .toBe(String(agent.versionId));
+  } finally {
+    await deleteConversation(page.request, conversationId);
+    await deleteAgent(page.request, agent.id);
+  }
+});
+
+/** The composer's agent row as the browser laid it out: is the version whole, and does any button cover or leave another? */
+function agentRowLayout(page: Page): Promise<{ readonly versionCut: boolean; readonly overlaps: number; readonly overflow: number }> {
+  // Not by role: below 1024 px the panel is a drawer, which hides the page behind it from the accessibility tree.
+  return page.locator('button[aria-label^="version selector menu"]').evaluate((version) => {
+    const group = version.closest('[role="group"]')?.parentElement;
+    const row = group?.parentElement?.parentElement;
+    const name = version.querySelector('span');
+    if (!group || !row || !name) throw new Error('the agent row is not on the page');
+    const boxes = [...row.querySelectorAll('button')].map((button) => button.getBoundingClientRect());
+    const covers = (a: DOMRect, b: DOMRect): boolean => a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1;
+    return {
+      versionCut: name.scrollWidth > name.clientWidth,
+      overlaps: boxes.filter((box, index) => boxes.slice(index + 1).some((other) => covers(box, other))).length,
+      overflow: group.scrollWidth - group.clientWidth,
+    };
+  });
+}
+
+/* Issue 4108: a long agent name gives way to the version, with the Participants panel open, at every window width */
+test('#4108: a short version name is whole beside a long agent name, with the Participants panel open', async ({ page }) => {
+  test.setTimeout(60_000);
+  const agentName = uniqueName('a-very-long-agent-name-that-fills-the-composer');
+  const agent = await createAgentWithVersion(page.request, agentName, { agentType: 'openai' });
+  const conversationId = await createConversation(page.request, uniqueName('verwidth'));
+  try {
+    await attachParticipants(page.request, conversationId, [
+      {
+        entity_name: 'application',
+        entity_meta: { id: agent.id, project_id: DEFAULT_PROJECT_ID, name: agentName },
+        entity_settings: { version_id: agent.versionId },
+      },
+    ]);
+    await page.setViewportSize({ width: 1440, height: 860 });
+    await page.goto(`${BASE_URL}/app/chat/${conversationId}`);
+    await expect(page.getByTestId('chat-message-input')).toBeEditable({ timeout: 20_000 });
+    await openParticipants(page);
+    await page.getByTestId('participants-section-Agents').getByText(agentName, { exact: true }).click();
+    await expect(page.getByRole('button', { name: 'version selector menu: base' })).toHaveText('base', { timeout: 15_000 });
+
+    for (const width of [1440, 1280, 1036, 900]) {
+      await page.setViewportSize({ width, height: 860 });
+      await openParticipants(page);
+      await expect.poll(() => agentRowLayout(page), { message: `the agent row at ${width} px` })
+        .toEqual({ versionCut: false, overlaps: 0, overflow: 0 });
+    }
   } finally {
     await deleteConversation(page.request, conversationId);
     await deleteAgent(page.request, agent.id);
