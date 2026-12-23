@@ -65,6 +65,29 @@ type NativeResourceConsent struct {
 	Notes  []string
 	// Notice says what to correct in an answer that was not accepted.
 	Notice string
+	// Paragraph says what the client asks for on this resource, in words. The
+	// resource's own server writes it; the page has no sentence about any
+	// resource.
+	Paragraph string
+	// Lifetime says how long the session lasts and how to end it.
+	Lifetime string
+	// Nothing is shown in place of the scopes when none can be granted.
+	Nothing string
+	// CSRF is the token the answer must return, "" for a resource whose
+	// answer is held to no token.
+	CSRF string
+	// ProjectLabel and Projects are the choice of a project, empty for a
+	// resource that asks for none.
+	ProjectLabel string
+	Projects     []NativeProject
+}
+
+// NativeProject is one project the person can choose.
+type NativeProject struct {
+	// ID is the project id as it is posted.
+	ID       string
+	Name     string
+	Selected bool
 }
 
 // NativeScopeGroup is one heading and its scopes.

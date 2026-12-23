@@ -1,8 +1,8 @@
 import DOMPurify from 'dompurify';
 
 /**
- * The `mermaid` package is ~1 MB unminified and pulls its own layout engines
- * (dagre, cytoscape, d3) with it. It must NEVER reach an entry chunk: the app
+ * The `mermaid` package is ~1 MB unminified and pulls its own diagram packages
+ * and layout code with it. It must NEVER reach an entry chunk: the app
  * and admin initial bundles both sit under a 300 KB gzip budget
  * (`bundle-budget.json`, `scripts/check-bundle-budget.mjs`) and mermaid alone
  * would blow through it. Hence:
@@ -50,9 +50,10 @@ export function isMermaidEngineLoaded(): boolean {
 /**
  * Tags that must never survive into the injected SVG. `script` is the obvious
  * one; `foreignObject` is the subtle one — it is the escape hatch back into
- * arbitrary HTML inside an SVG document, and it is exactly what mermaid's
- * `htmlLabels` option emits. `MermaidDiagram` turns `htmlLabels` off for that
- * reason, and this list is the second lock on the same door.
+ * arbitrary HTML inside an SVG document, and it is what mermaid's HTML labels
+ * emit. mermaid 13 draws SVG text labels unless its HTML-labels plugin is
+ * registered (this app never registers it), and this list stays as the second
+ * lock on the same door.
  */
 const FORBIDDEN_SVG_TAGS = ['script', 'foreignObject', 'iframe', 'object', 'embed', 'link', 'meta', 'base'] as const;
 

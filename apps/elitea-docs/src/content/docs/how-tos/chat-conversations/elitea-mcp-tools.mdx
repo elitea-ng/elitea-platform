@@ -47,7 +47,7 @@ On a toolkit, turn on its MCP option and select which of its tools are exposed.
 
 ## After it creates or updates something
 
-When the module creates or updates an agent, a pipeline or a skill, a chip under the reply names it ("Agent created", "Pipeline updated") and opens its editor. The new agent or pipeline is in **+** → **Agents** and **Pipelines** right away, and a new skill is in the skill pickers, without reloading the page. A change that was only proposed, or that was refused, shows no chip.
+When the module creates or updates an agent, a pipeline or a skill, a chip under the reply names it ("Agent created", "Pipeline updated"). Select the chip of an agent or a pipeline and its editor opens beside the chat, the same editor as from the participant list, so you can read and change what the builder wrote without leaving the conversation. If an editor is already open, the chat asks before it replaces it; on a narrow screen the editor takes the place of the chat until you close it. Use a modified click (Ctrl or Cmd) to open the editor page in a new tab instead. A skill has no editor beside the chat, so its chip opens the skill's page. In a shared chat or a playback view the chip is a plain link to the editor page, and so it is when the editor cannot be opened. The new agent or pipeline is in **+** → **Agents** and **Pipelines** right away, and a new skill is in the skill pickers, without reloading the page. A change that was only proposed, or that was refused, shows no chip.
 
 {/* source: services/elitea-main/internal/api/v2/mcp/builder_apply_link.go (builder_apply result); apps/elitea-web/src/features/chat-messages/ui/chat-box/BuilderResultChips.tsx; apps/elitea-web/src/features/chat-messages/lib/builderResultInvalidation.ts */}
 

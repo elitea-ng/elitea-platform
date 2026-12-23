@@ -577,6 +577,7 @@ SELECT version.id, COALESCE(version.agent_type, '')
 FROM %s.application_versions AS version
 JOIN %s.applications AS application ON application.id = version.application_id
 WHERE version.application_id = $1
+  AND COALESCE(application.meta->>'system', '') = ''
 ORDER BY CASE
              WHEN application.meta ->> 'default_version_id' = version.id::text THEN 0
              WHEN version.name = 'latest' THEN 1

@@ -339,6 +339,43 @@ func TestCreateProjectRejectsAnEmptyName(t *testing.T) {
 	}
 }
 
+// Creating a project applies the reserved-name rule that renaming applies, with
+// the same case and whitespace handling. A name that only contains the prefix
+// further in is allowed.
+func TestCreateProjectAppliesTheReservedNameRule(t *testing.T) {
+	var provisioned []string
+	router := createRouter(t,
+		grantingResolver(auth.PermissionModeAdministration, handler.CreateProjectPermission),
+		provisionerFunc(t, func(_ context.Context, request projectprovisioning.Request) (projectprovisioning.Result, error) {
+			provisioned = append(provisioned, request.Name)
+			return projectprovisioning.Result{ProjectID: 9}, nil
+		}),
+	)
+	post := func(name string) *httptest.ResponseRecorder {
+		request := withUser(
+			httptest.NewRequest(http.MethodPost, "/projects/project/administration", createBody(t, map[string]any{"name": name})),
+			auth.User{ID: "7", UserID: "7"},
+		)
+		request.Header.Set("Content-Type", "application/json")
+		recorder := httptest.NewRecorder()
+		router.ServeHTTP(recorder, request)
+		return recorder
+	}
+	for _, name := range []string{"project_user_5", "PROJECT_USER_5", "  Project_User_x", "\tproject_user_"} {
+		if recorder := post(name); recorder.Code != http.StatusBadRequest || !strings.Contains(recorder.Body.String(), "reserved_project_name") {
+			t.Errorf("%q: status %d %s", name, recorder.Code, recorder.Body.String())
+		}
+	}
+	if len(provisioned) != 0 {
+		t.Fatalf("provisioned %v", provisioned)
+	}
+	for _, name := range []string{"Team A", "my_project_user_1", "project user 1"} {
+		if recorder := post(name); recorder.Code != http.StatusCreated {
+			t.Errorf("%q: status %d %s", name, recorder.Code, recorder.Body.String())
+		}
+	}
+}
+
 // TestDeleteProjectIsGated is the same fail-closed argument for the delete
 // route, which is the destructive one: it drops a tenant schema with CASCADE.
 func TestDeleteProjectIsGated(t *testing.T) {

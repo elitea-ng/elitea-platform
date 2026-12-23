@@ -23,6 +23,7 @@ import { StyledShowContextModal } from '@/features/agents';
 import type { MarketplaceListingDetail, PublicApplicationSummary } from '@/shared/api/generated/model';
 import { t } from '@/shared/i18n';
 import { handleCopy } from '@/shared/lib/clipboard';
+import { usePublicProjectId } from '@/shared/lib/hooks/usePublicProjectId';
 import { CopyLinkIcon } from '@/shared/ui/icons/copy-link-icon';
 import { usePageCrumbs } from '@/shared/ui/page-chrome';
 import { useSelectedProjectId } from '@/pages/skills/lib/useSelectedProjectId';
@@ -201,7 +202,8 @@ function AgentSections({
 function AgentListingView({ detail, projectId }: AgentListingViewProps): ReactNode {
   const queryClient = useQueryClient();
   const { listing } = detail;
-  const app = useMemo(() => publicApplicationOf(listing), [listing]);
+  const publicProjectId = usePublicProjectId();
+  const app = useMemo(() => publicApplicationOf(listing, publicProjectId), [listing, publicProjectId]);
   const tryInChat = useTryInChat(app);
   const { versionDetails, isLoading } = useAgentVersionDetail(listing.entity_id, app.version_name);
   const [showContext, setShowContext] = useState(false);

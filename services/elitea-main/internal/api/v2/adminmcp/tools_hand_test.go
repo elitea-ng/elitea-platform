@@ -303,10 +303,9 @@ func TestTheReadLimitAnswersAToolErrorWithTheTimeToWait(t *testing.T) {
 		t.Fatalf("the first read: %v", first.Result)
 	}
 	second := decode(t, post(cfg, &recorder{}, body, headers)).Result
-	text := second["content"].([]any)[0].(map[string]any)["text"].(string)
 	structured, _ := second["structuredContent"].(map[string]any)
 	if second["isError"] != true || structured["code"] != "admin_mcp.read_rate_limited" ||
-		structured["retry_after_seconds"] == nil || !strings.Contains(text, "Retry after") || structured["request_id"] == "" {
+		structured["retry_after_seconds"] == nil || structured["request_id"] == "" || structured["message"] == "" {
 		t.Fatalf("the limited read: %v", second)
 	}
 }

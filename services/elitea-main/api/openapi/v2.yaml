@@ -28738,7 +28738,7 @@ components:
       description: >-
         One native device session (refresh-token family). NOTE(W2):
         internal/api/nativeauth/devices.go:36 (`UserDevice`).
-      required: [id, client_id, client_name, device_name, platform, client_version, created_at, last_seen_at, revoked_at, revoke_reason, current]
+      required: [id, client_id, client_name, device_name, platform, client_version, created_at, last_seen_at, revoked_at, revoke_reason, current, resource, default_project_id, default_project_name]
       properties:
         id: { type: string, format: uuid }
         client_id: { type: string }
@@ -28757,6 +28757,28 @@ components:
             user_deactivated, client_disabled, client_removed, expired or
             setting_off (the endpoint of an `mcp` session was turned off).
         current: { type: boolean, description: The device whose token authenticated this request. }
+        resource:
+          type: string
+          nullable: true
+          description: >-
+            Client contract 1.148. The endpoint an `mcp` sign-in is for (the
+            administration endpoint, a project's MCP server, or the model
+            endpoint), as the address it was signed in for. Null for an
+            application session.
+        default_project_id:
+          type: integer
+          format: int64
+          nullable: true
+          description: >-
+            Client contract 1.148. The project a model endpoint sign-in bills.
+            Null for every other session.
+        default_project_name:
+          type: string
+          nullable: true
+          description: >-
+            Client contract 1.148. The name of that project, given only to a
+            viewer who belongs to it. Null when there is no default project or
+            the viewer is not a member: the id is then all a client has.
     NativeDeviceList:
       type: object
       description: NOTE(W2) internal/api/nativeauth/devices.go:108.

@@ -213,3 +213,16 @@ func FuzzMaterializedPrebuiltPathCannotChangeAuthority(f *testing.F) {
 		}
 	})
 }
+
+// #4055: every setting the toolkit itself passes through is reserved, so a
+// template cannot claim it and shadow the setting.
+func TestPrebuiltTemplatesCannotClaimAPassthroughSetting(t *testing.T) {
+	for _, name := range PrebuiltPassthroughSettings {
+		entry := parameterizedPrebuiltServer()
+		properties := entry.ConfigSchema["properties"].(map[string]any)
+		properties[name] = map[string]any{"type": "string"}
+		if err := ValidatePrebuiltServer(entry); !errors.Is(err, ErrInvalidPrebuiltParameters) {
+			t.Errorf("%s: error=%v", name, err)
+		}
+	}
+}

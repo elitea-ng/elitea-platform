@@ -23,6 +23,53 @@ type ResourceOffer struct {
 	Scopes []ScopeOffer
 	// Notes explain what is not offered and why.
 	Notes []string
+	// Paragraph is the sentence that says what the client asks for on this
+	// resource, in words. Empty shows the page's neutral sentence.
+	Paragraph string
+	// Lifetime says how long the session lasts and how to end it. Empty says
+	// nothing about it.
+	Lifetime string
+	// Nothing is shown instead of the scopes when the person can grant none.
+	Nothing string
+	// Projects asks the person to choose a project. Nil asks for none.
+	Projects *ProjectChoice
+}
+
+// ProjectChoice is the project a person picks at consent. The posted id must
+// be one of Options: the server holds the answer to them again when it is
+// posted, and never trusts the page.
+type ProjectChoice struct {
+	// Label names what the project is for ("Bill the model calls to").
+	Label string
+	// Options are the projects the person belongs to, the default first.
+	Options []ProjectOption
+}
+
+// ProjectOption is one project the person may pick.
+type ProjectOption struct {
+	ID   int64
+	Name string
+}
+
+// Has reports whether id is one of the options.
+func (c *ProjectChoice) Has(id int64) bool {
+	if c == nil {
+		return false
+	}
+	for _, option := range c.Options {
+		if option.ID == id {
+			return true
+		}
+	}
+	return false
+}
+
+// Default is the project that is chosen when the page opens, 0 for none.
+func (c *ProjectChoice) Default() int64 {
+	if c == nil || len(c.Options) == 0 {
+		return 0
+	}
+	return c.Options[0].ID
 }
 
 // Holds reports whether the offer has the scope.

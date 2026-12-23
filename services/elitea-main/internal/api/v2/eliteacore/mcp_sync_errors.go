@@ -5,9 +5,7 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"errors"
-	"fmt"
 	"net"
-	"net/http"
 	"strings"
 	"syscall"
 	"time"
@@ -20,17 +18,12 @@ import (
 // name. It is the one Load Tools always answered before issue 3954.
 const mcpDiscoveryGenericFailure = "MCP tool discovery failed"
 
-// mcpUnreachableHostMessage is the one sentence for a host name that does not
-// resolve AND for any destination the egress guard refuses (an internal
-// address, a port it does not open): see below.
-const mcpUnreachableHostMessage = "The MCP server could not be reached from this deployment: its host name " +
-	"does not resolve, or the host or port is not one this deployment connects to. Check the host name and " +
-	"port in the URL."
-
-// mcpNotTLSMessage is a server that did not answer the TLS handshake with TLS
-// at all: an https URL pointed at a plain-HTTP port.
-const mcpNotTLSMessage = "The MCP server did not answer with TLS. Check the scheme and the port in the URL: " +
-	"an https URL must name a port that serves HTTPS."
+// The sentences live in mcpregistry, shared with the tool list a page reads
+// when it opens (#4053).
+const (
+	mcpUnreachableHostMessage = mcpregistry.UnreachableHostMessage
+	mcpNotTLSMessage          = mcpregistry.NotTLSMessage
+)
 
 // mcpDiscoveryFailureMessage is the sentence Load Tools shows for a failed
 // discovery (issue 3954). It names what went wrong and what to check, as the
@@ -78,19 +71,17 @@ func mcpTransportFailureMessage(err error, timeout time.Duration) string {
 		return mcpNotTLSMessage
 	}
 	if mcpTLSFailure(err) {
-		return "The secure connection to the MCP server failed: its TLS certificate is not trusted or does not " +
-			"match the host name. Check the URL, or ask an administrator to add the server's certificate authority."
+		return mcpregistry.TLSUntrustedMessage
 	}
 	var netErr net.Error
 	if errors.Is(err, context.DeadlineExceeded) || (errors.As(err, &netErr) && netErr.Timeout()) {
-		return fmt.Sprintf("The MCP server did not answer within %d seconds. Check that the server is running "+
-			"and the URL is right, or raise the timeout.", int(timeout/time.Second))
+		return mcpregistry.TimeoutMessage(int(timeout / time.Second))
 	}
 	if errors.Is(err, syscall.ECONNREFUSED) {
-		return "The MCP server refused the connection. Check the port in the URL and that the server is running."
+		return mcpregistry.ConnectionRefusedMessage
 	}
 	if errors.Is(err, syscall.ECONNRESET) {
-		return "The MCP server closed the connection before it answered. Check that the URL names an MCP endpoint."
+		return mcpregistry.ConnectionClosedMessage
 	}
 	return ""
 }
@@ -105,21 +96,5 @@ func mcpTLSFailure(err error) bool {
 }
 
 func mcpServerStatusMessage(status int) string {
-	switch {
-	case status == http.StatusForbidden:
-		return "The MCP server refused access (HTTP 403). Check the credentials in the headers or the " +
-			"permissions of the account they belong to."
-	case status == http.StatusNotFound:
-		return "The MCP server has no MCP endpoint at this URL (HTTP 404). Check the path: it usually ends in /mcp."
-	case status == http.StatusMethodNotAllowed || status == http.StatusNotAcceptable ||
-		status == http.StatusUnsupportedMediaType:
-		return fmt.Sprintf("The URL does not answer as a streamable HTTP MCP endpoint (HTTP %d). Check the "+
-			"path: it usually ends in /mcp.", status)
-	case status == http.StatusTooManyRequests:
-		return "The MCP server is limiting requests (HTTP 429). Try again later."
-	case status >= 500:
-		return fmt.Sprintf("The MCP server failed to answer (HTTP %d). Try again later, or check the server.", status)
-	default:
-		return fmt.Sprintf("The MCP server refused the request (HTTP %d). Check the URL and the headers.", status)
-	}
+	return mcpregistry.ServerStatusMessage(status)
 }

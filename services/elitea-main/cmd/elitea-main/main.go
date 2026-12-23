@@ -11,6 +11,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/brandpackage"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/breaker"
 	appmailer "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/mailer"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/codingclients"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/internaltools"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/emailsettings"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/scimclient"
@@ -40,6 +41,7 @@ import (
 	v2auth "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/browsersessions"
 	v2canvaspresence "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/canvaspresence"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/codingmeta"
 	configurationapi "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/configurations"
 	v2convs "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/conversations"
 	v2conversationskills "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/conversationskills"
@@ -49,6 +51,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/eliteacore"
 	v2entityfolders "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/entityfolders"
 	v2evaluation "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/evaluation"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/evaluation/runtimeplane"
 	v2events "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/events"
 	v2folders "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/folders"
 	v2httpactions "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/httpactions"
@@ -951,12 +954,26 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 	// exists, so its routes are mounted and answer 404 until a client is
 	// registered; the access-token validator joins the API group, the /auth
 	// edge endpoint and the Form graph's gateway edge below.
-	native, err := nativeAuthFromEnv(ctx, os.Getenv, pool, publicOrigin, logger)
+	//
+	// The coding resources (the project MCP server and the model endpoint) are
+	// closed unless the boot switch is on; the issuer is filled in below, once
+	// it is resolved, before the first request is served.
+	codingEnabled, err := codingmeta.ResolveEnabled(strings.TrimSpace(os.Getenv(codingmeta.EnabledEnv)))
+	if err != nil {
+		return err
+	}
+	codingConsentMaxAge, err := codingmeta.ResolveConsentMaxAge(strings.TrimSpace(os.Getenv(codingmeta.ConsentMaxAgeEnv)))
+	if err != nil {
+		return err
+	}
+	native, err := nativeAuthFromEnv(ctx, os.Getenv, pool, publicOrigin, api.CodingAdmission(), logger)
 	if err != nil {
 		return fmt.Errorf("load native authorization: %w", err)
 	}
 	agenticadmin.OnNarrowed(revokeAdminMCPOnSwitchOff(native.store, logger))
 	agenticadmin.BeforeEnabled(revokeAdminMCPBeforeSwitchOn(native.store))
+	codingclients.OnNarrowed(codingclients.RevokeOnSwitchOff(native.store, logger))
+	codingclients.BeforeEnabled(codingclients.RevokeBeforeSwitchOn(native.store))
 
 	// Outbound e-mail (ADR-0024 WP7, gap G7). The environment is the BOOTSTRAP
 	// DEFAULT; the admin E-mail page's rows lay over it, and the resolver
@@ -1304,6 +1321,25 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		mcpAuthorizationEgressGuard, logger)
 	if err != nil {
 		return err
+	}
+	// Which authorization server the project MCP metadata names (ADR-0064
+	// Amendment 2, A2.2). An unknown value stops the start.
+	projectMCPIssuer, err := codingmeta.ResolveIssuer(strings.TrimSpace(os.Getenv(codingmeta.IssuerEnv)),
+		governedMCPComposed.Inbound != nil)
+	if err != nil {
+		return err
+	}
+	// The coding resources are the coding_clients section, read at every
+	// request; the three boot variables are its flag and its defaults.
+	codingclients.WirePool(pool, codingclients.Boot{
+		ForceOff:           codingEnabled == codingmeta.EnabledForcedOff,
+		DefaultOn:          codingEnabled == codingmeta.EnabledByDefault,
+		Issuer:             projectMCPIssuer,
+		GovernedConfigured: governedMCPComposed.Inbound != nil,
+		ConsentMaxAge:      codingConsentMaxAge,
+	}, logger)
+	if codingEnabled == codingmeta.EnabledForcedOff {
+		logger.Warn("coding clients are forced off by the boot flag", "flag", codingmeta.EnabledEnv)
 	}
 	// Inbound remote agents (ADR-0044 decision 4): delegation assertions
 	// on the MCP endpoint and the governed agent invocation policy.
@@ -2102,6 +2138,12 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		workspaceTurnCanceller, workspaceTurnStarter, auditRecorder, apiGroupAuth, newHandoffLiveEvents(workspaceBus), workspaceForgeExpander, logger)
 	if err != nil {
 		return fmt.Errorf("compose workspace handoff routes: %w", err)
+	}
+	// Assigned only from a composed store, never a typed nil: the delete's
+	// workspace step purges through the store the writer uses (#3853).
+	var workspaceStorePurger projectprovisioning.WorkspaceStorePurger
+	if workspaceHandoff.Store != nil {
+		workspaceStorePurger = workspaceHandoff.Store
 	}
 	workspaceExecutor, err := composeWorkspaceExecutor(pool, workspaceHandoff, workspaceInputs.Resources, logger)
 	if err != nil {
@@ -3333,6 +3375,14 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		if runner := composeEvalAgentRunner(pool, objectStore, evalAgentStart, evalAgentCancel,
 			dbrepos.NewAnalyticsRepo(pool), legacyrbac.NewPostgresResolver(pool), logger); runner != nil {
 			orchestrator.WithAgentRunner(runner)
+			// Code dimensions (issue 4128) run their validation in the code
+			// sandbox as runs of a one-node pipeline, through this same runner.
+			if scorerStore, storeErr := dbrepos.NewEvalCodeScorerStore(pool); storeErr == nil {
+				orchestrator.WithCodeExecutor(runtimeplane.NewCodeRunner(runner, scorerStore),
+					v2evaluation.DefaultCodeConcurrency, v2evaluation.DefaultCodeTimeLimit)
+			} else {
+				logger.Warn("evaluation: the code scorer store is not composed; Code dimensions are refused", "error", storeErr)
+			}
 		}
 		// Started with the PROCESS context, so the workers and the recovery
 		// sweep stop on SIGTERM. A run in flight then hands its row back to
@@ -3728,6 +3778,7 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		ProjectDeleteBudget:           projectDeleteBudget,
 		ApplicationData:               applicationData,
 		ProjectVectorData:             projectVectorData,
+		WorkspaceStore:                workspaceStorePurger,
 		MemoryData:                    memoryData,
 		MemoryDataRecorded:            runtimeConfig.RustIndexing(),
 		ProjectVectorDataRecorded:     vectorStepRecorded,

@@ -15,8 +15,6 @@ import ContentCopyIcon from '@mui/icons-material/ContentCopy';
 import FileDownloadIcon from '@mui/icons-material/FileDownload';
 
 import { t } from '@/shared/i18n';
-import { isPublicProject } from '@/entities/project';
-import { getConfig } from '@/shared/config';
 
 import CodePreview from './CodePreview';
 import { useCodePreview } from '@/features/settings/lib/ai-configuration/useCodePreview';
@@ -24,6 +22,7 @@ import { useModelsQuery } from '@/features/settings/api/ai-configuration/api';
 import { removeDuplicateModels } from '@/features/settings/lib/ai-configuration/modelConfiguration.helpers';
 import { useModelConfiguration } from '@/features/settings/lib/ai-configuration/useModelConfiguration';
 import type { ModelInfo } from '@/entities/credential';
+import { useIsPublicProject } from '@/shared/lib/hooks/usePublicProjectId';
 
 export interface OpenAITemplateProps {
   /** Currently-selected project id — threaded down from the route. */
@@ -36,11 +35,7 @@ export default function OpenAITemplate({ projectId }: OpenAITemplateProps) {
 
   /* `include_shared: projectId != PUBLIC_PROJECT_ID` — old app:
      `OpenAITemplate.jsx:31`. */
-  const includeShared = (() => {
-    const result = getConfig();
-    if (result.status !== 'ok') return true;
-    return !isPublicProject(projectId, result.config.vite_public_project_id);
-  })();
+  const includeShared = !useIsPublicProject(projectId);
 
   /* Source models straight from the models-with-defaults endpoint (old app:
      `useListModelsQuery({ section: 'llm', ... })`, `OpenAITemplate.jsx:19-33`)

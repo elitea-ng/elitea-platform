@@ -1929,7 +1929,12 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// and the two permissions models.credential_governance.mode.manage and
 	// .approve, granted to super_admin and admin in the administration mode.
 	// Empty with the flag off.
-	require.EqualValues(t, 404, Head(shared))
+	//
+	// 405: shared/0405_native_default_project.sql, the default project of a
+	// model endpoint sign-in (ADR-0064 A2.8, issue 4274): native_authorizations
+	// and native_sessions gain default_project_id, NULL for every existing row.
+	// No permission.
+	require.EqualValues(t, 405, Head(shared))
 
 	tenant, err := LoadManifest(platformmigrations.Files, ScopeTenant)
 	require.NoError(t, err)

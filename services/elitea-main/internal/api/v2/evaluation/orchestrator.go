@@ -107,6 +107,12 @@ type Orchestrator struct {
 	// runner runs a case as an agent run in the runtime_plane execution mode
 	// (runtime_plane.go). Nil on a deployment with no runtime plane.
 	runner AgentRunner
+	// code scores code dimensions in the code sandbox (code_scoring.go). Nil
+	// on a deployment with no agent runtime. codeSlots bounds the validations
+	// running at once, and codeTimeLimit bounds each.
+	code          CodeExecutor
+	codeSlots     chan struct{}
+	codeTimeLimit time.Duration
 
 	queue chan RunRef
 	// inFlight lets Cancel reach a running goroutine. A cancel writes the
@@ -660,6 +666,11 @@ func (o *Orchestrator) walk(ctx context.Context, ref RunRef, run Run, progress *
 				}
 			}
 			scored := o.scoreOne(ctx, ref, actor(run), version.ModelName, testCase, binding, dimension, output, agentErr)
+			if ctx.Err() != nil && binding.Engine == EngineCode {
+				// A cancelled run stops its pending validations, and a result
+				// they never produced is not stored.
+				return nil
+			}
 			for key, value := range turnEvidence {
 				scored.Evidence[key] = value
 			}
@@ -790,16 +801,16 @@ func (o *Orchestrator) scoreOne(
 		return result
 	}
 
-	// A `code` binding is REFUSED
-	// with a named reason rather than scored: there is no sandbox in this
-	// service, and a code validation that silently returned "passed" would be
-	// the most dangerous fallback in the whole feature.
+	// A `code` binding is scored by its validation code in the code sandbox
+	// (code_scoring.go). A failure of that code is this cell's error, and the
+	// other dimensions of the case still score.
+	if binding.Engine == EngineCode {
+		return o.scoreCode(ctx, ref, userID, testCase, binding, dimension, output, result)
+	}
 	if binding.Engine != EngineAI {
 		result.Status = ResultStatusSkipped
 		result.Verdict = map[string]any{
-			"error": fmt.Sprintf(
-				"the %q engine is not served by this release: there is no code sandbox in elitea-main, so a code validation cannot be executed and is not assumed to pass",
-				binding.Engine),
+			"error": fmt.Sprintf("the %q engine is not scored by the orchestrator", binding.Engine),
 		}
 		return result
 	}

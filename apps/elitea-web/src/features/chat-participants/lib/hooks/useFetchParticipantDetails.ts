@@ -10,8 +10,9 @@ import {
   getGetPublicApplicationQueryOptions,
   getGetApplicationVersionDetailQueryOptions,
 } from '@/shared/api/generated/applications/applications';
+import { usePublicProjectId } from '@/shared/lib/hooks/usePublicProjectId';
 
-import { ChatParticipantType, PUBLIC_PROJECT_ID } from '../../model/constants';
+import { ChatParticipantType } from '../../model/constants';
 
 // ---------------------------------------------------------------------------
 // UseFetchParticipantDetailsResult — return shape
@@ -68,9 +69,10 @@ async function fetchApplicationOrPipeline(
   queryClient: unknown,
   id: string,
   projectId: string,
+  publicProjectId: string,
   options: { staleTime?: number } | undefined,
 ): Promise<Record<string, unknown>> {
-  if (projectId !== PUBLIC_PROJECT_ID) {
+  if (projectId !== publicProjectId) {
     const opts = getGetApplicationQueryOptions(projectId, Number(id), undefined, undefined, options);
     const result = await queryClient.query(opts);
     return result?.data || {};
@@ -86,8 +88,9 @@ async function fetchVersionDetails(
   versionId: string,
   projectId: string,
   versionName: string,
+  publicProjectId: string,
 ): Promise<Record<string, unknown>> {
-  if (projectId === PUBLIC_PROJECT_ID) {
+  if (projectId === publicProjectId) {
     const result = await queryClient.query(
       getGetPublicApplicationQueryOptions(id, versionName, undefined, { staleTime: 0 }),
     );
@@ -148,6 +151,7 @@ async function fetchToolkit(
  */
 export function useFetchParticipantDetails(): UseFetchParticipantDetailsResult {
   const queryClient = useQueryClient();
+  const publicProjectId = usePublicProjectId();
 
   const fetchOriginalDetails = useCallback(
     async (
@@ -159,7 +163,7 @@ export function useFetchParticipantDetails(): UseFetchParticipantDetailsResult {
       switch (type) {
         case ChatParticipantType.Pipelines:
         case ChatParticipantType.Applications:
-          return fetchApplicationOrPipeline(queryClient, id, projectId, options?.forceRefetch ? { staleTime: 0 } : undefined);
+          return fetchApplicationOrPipeline(queryClient, id, projectId, publicProjectId, options?.forceRefetch ? { staleTime: 0 } : undefined);
         case ChatParticipantType.Toolkits:
           return fetchToolkit(id, projectId);
         case ChatParticipantType.Attachments:
@@ -171,7 +175,7 @@ export function useFetchParticipantDetails(): UseFetchParticipantDetailsResult {
           return assertNever(type);
       }
     },
-    [queryClient],
+    [queryClient, publicProjectId],
   );
 
   const fetchOriginalVersionDetails = useCallback(
@@ -186,7 +190,7 @@ export function useFetchParticipantDetails(): UseFetchParticipantDetailsResult {
       switch (type) {
         case ChatParticipantType.Pipelines:
         case ChatParticipantType.Applications:
-          return fetchVersionDetails(queryClient, id, versionId, projectId, versionName);
+          return fetchVersionDetails(queryClient, id, versionId, projectId, versionName, publicProjectId);
         case ChatParticipantType.Attachments:
         case ChatParticipantType.Dummy:
         case ChatParticipantType.MCP:
@@ -197,7 +201,7 @@ export function useFetchParticipantDetails(): UseFetchParticipantDetailsResult {
           return assertNever(type);
       }
     },
-    [queryClient],
+    [queryClient, publicProjectId],
   );
 
   return {

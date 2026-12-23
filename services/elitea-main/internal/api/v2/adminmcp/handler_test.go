@@ -146,7 +146,7 @@ func TestProtocolVersionRules(t *testing.T) {
 		{"no version header", plain, nil, 400, -32020},
 		{"an older version header", plain, v("2025-03-26"), 400, -32022},
 		{"a body of another version", list, v(Version20251125), 400, -32020},
-		{"an unknown method, 2025-11-25", `{"jsonrpc":"2.0","id":1,"method":"resources/list"}`, v(Version20251125), 200, -32601},
+		{"an unknown method, 2025-11-25", `{"jsonrpc":"2.0","id":1,"method":"completion/complete"}`, v(Version20251125), 200, -32601},
 		{"discover, 2025-11-25", `{"jsonrpc":"2.0","id":1,"method":"server/discover"}`, v(Version20251125), 200, -32601},
 
 		{"a list, 2026-07-28", list, v(Version20260728, "Mcp-Method", "tools/list"), 200, 0},

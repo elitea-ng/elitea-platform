@@ -27,6 +27,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agentidentity/eliteanative"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/adminui"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/browserauth"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/codingconsent"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/gateway"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/health"
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
@@ -134,6 +135,7 @@ import (
 	platformauth "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth/runtoken"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/buildinfo"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/codingclients"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/credentialchange"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/agentlifecycle"
 	agentteamsdomain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/agentteams"
@@ -693,6 +695,11 @@ type RouterConfig struct {
 	// namespace (v2/toolkits/toolkit_data.go), so elitea-vector needs no
 	// per-toolkit remover here.
 	ProjectVectorData projectprovisioning.ApplicationDataRemover
+	// WorkspaceStore purges a deleted project's workspace segments from the
+	// store the workspace writer uses, default or dedicated (#3853): the
+	// `workspace_store` cleanup-journal step. Unassigned, a delete leaves that
+	// step pending for a project that holds segment objects.
+	WorkspaceStore projectprovisioning.WorkspaceStorePurger
 	// MemoryData pays a memory toolkit's cleanup (the toolkit's namespace in
 	// elitea-vector) and a user's personal-memory cleanup; MemoryDataRecorded
 	// says whether a toolkit delete decided here owes the vector store a
@@ -1344,6 +1351,9 @@ func newProjectProvisioner(cfg RouterConfig, auditRecorder audit.Recorder) (*pro
 	if cfg.LegacyVectorDatabasesRetired {
 		options = append(options, projectprovisioning.WithLegacyVectorDatabasesRetired())
 	}
+	if cfg.WorkspaceStore != nil {
+		options = append(options, projectprovisioning.WithWorkspaceStore(cfg.WorkspaceStore))
+	}
 	if cfg.ObjectStore != nil {
 		bucketsRepo, bucketsErr := dbrepos.NewArtifactBucketsRepository(cfg.Pool)
 		objectsRepo, objectsErr := dbrepos.NewArtifactObjectsRepository(cfg.Pool)
@@ -1749,6 +1759,7 @@ func mountMCPServerRoutes(
 	folderHandler *v2folders.Handler,
 	platformTools *desktopopsapi.PlatformToolBridge,
 	governed *v2mcp.GovernedInbound,
+	nativeProjectMCP func(context.Context) bool,
 	remoteAgents *v2mcp.RemoteAgentInbound,
 	clientVersion func(http.Handler) http.Handler,
 ) {
@@ -1785,8 +1796,22 @@ func mountMCPServerRoutes(
 	platformTools.Bind(platformToolAdapter{handler: handler})
 	// Governed (issue 1123): the resource server runs in front of the
 	// platform authentication; with it nil nothing changes.
+	// With the native issuer open for the project MCP route (the coding
+	// resources are on and the issuer is native) the route serves that one
+	// issuer: external tokens get the same refusal as an unknown token. Which
+	// of the two is read at every request: the issuer is a setting.
 	if governed != nil {
-		authenticate = governed.Wrap(authenticate)
+		native, external := authenticate, governed.Wrap(authenticate)
+		authenticate = func(next http.Handler) http.Handler {
+			nativeChain, externalChain := native(next), external(next)
+			return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if nativeProjectMCP != nil && nativeProjectMCP(r.Context()) {
+					nativeChain.ServeHTTP(w, r)
+					return
+				}
+				externalChain.ServeHTTP(w, r)
+			})
+		}
 	}
 	r.Group(func(r chi.Router) {
 		r.Use(authenticate)
@@ -1974,6 +1999,20 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 	withRunTokens := func(scope *apimw.RunTokenScope) apimw.AuthConfig {
 		config := baseAuth
 		config.RunTokens = scope
+		return config
+	}
+	// The two coding resources read the tokens of an `mcp` sign-in, each on
+	// its own route group and nowhere else (coding_resources.go). Whether a
+	// resource is open is the coding_clients section, read at every request;
+	// closed by default.
+	withProjectMCPTokens := func(config apimw.AuthConfig) apimw.AuthConfig {
+		config.Resources = codingResourceTokens(nativeauth.ResourceProjectMCP, cfg.Pool,
+			cfg.NativeClients, cfg.PublicOrigin)
+		return config
+	}
+	withModelTokens := func(config apimw.AuthConfig) apimw.AuthConfig {
+		config.Resources = codingResourceTokens(nativeauth.ResourceModel, cfg.Pool,
+			cfg.NativeClients, cfg.PublicOrigin)
 		return config
 	}
 	withInternalOBO := func(validator apimw.InternalOBOValidator) apimw.AuthConfig {
@@ -2259,7 +2298,8 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 			// The same rule the API group's ClientVersion gate applies.
 			MinimumClientVersion: nativePolicy.MinimumFor,
 			FormApprovalRefused:  nativeFormApprovalRefused(cfg.Pool),
-			Consent:              adminMCPConsent(permissionResolver),
+			Consent:              codingconsent.New(adminMCPConsent(permissionResolver), cfg.Pool),
+			CodingConsentMaxAge:  func(ctx context.Context) time.Duration { return codingclients.Settings(ctx).ConsentMaxAge },
 			MetadataDocuments:    clientMetadataDocuments(),
 		})
 		r.Group(func(r chi.Router) {
@@ -2292,10 +2332,10 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 	// Main's Client ID Metadata Document. Public for the same reason: an
 	// MCP client or a remote authorization server reads them before it
 	// holds any credential, and they carry URLs only.
-	if cfg.GovernedMCPInbound != nil {
-		r.Get(v2mcp.ProtectedResourceMetadataPrefix+"/app/{projectID}/mcp", cfg.GovernedMCPInbound.ServeMetadata)
-		r.Get(v2mcp.ProtectedResourceMetadataPrefix+"/app/{projectID}/mcp/*", cfg.GovernedMCPInbound.ServeMetadata)
-	}
+	// The documents of the project MCP server and the model endpoint, and
+	// the authorization server's, are mounted with them (coding_discovery.go).
+	codingDiscovery := newCodingDiscovery(cfg)
+	mountCodingDiscovery(r, cfg, codingDiscovery)
 	if cfg.GovernedMCPOutbound != nil {
 		r.Get(governedmcp.ClientMetadataPath, cfg.GovernedMCPOutbound.ServeClientMetadata)
 	}
@@ -2568,6 +2608,21 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 		}),
 		clientVersionGate,
 	}
+	// A system application (the evaluation code scorer, issue 4128) is nobody's
+	// to reach by id: every route that names an application or one of its
+	// versions answers 404 for it, as for an id that does not exist. After
+	// authentication and the project membership gate, so a non-member is
+	// refused as before and reads nothing of the tenant.
+	if cfg.Pool != nil {
+		// Read through a local, as the project gate below does: this decides
+		// the answer, never which routes are registered.
+		systemAccessQuerier := cfg.ProjectAccessQuerier
+		systemAccess := apimw.RequireProjectAccess(cfg.Pool)
+		if systemAccessQuerier != nil {
+			systemAccess = apimw.RequireProjectAccessWith(systemAccessQuerier)
+		}
+		apiGates = append(apiGates, apimw.RefuseSystemApplications(r, dbrepos.NewSystemApplications(cfg.Pool), systemAccess))
+	}
 	mountArtifactRoutes(r, ArtifactDeps{
 		Handler:      artifactHandler,
 		Authenticate: authenticate,
@@ -2578,7 +2633,7 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 		RunTokenAuthenticate: apimw.Auth(withRunTokens(runTokenScope(cfg.RunTokens, runtoken.AudienceArtifacts, artifactRouteProject))),
 	})
 	if cfg.NativeClients != nil && cfg.NativeStore != nil {
-		mountAdminMCP(r, cfg, auditRecorder, clientVersionGate, permissionResolver)
+		mountAdminMCP(r, cfg, auditRecorder, clientVersionGate, permissionResolver, brandProductName(brandingResolver))
 	}
 	// Construct these collaborators before either route family is mounted.
 	// The REST toolkit surface, the internal MCP toolkit builder and the MCP
@@ -2776,11 +2831,13 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 		}
 	}
 	mountMCPServerRoutes(
-		r, cfg.Pool, permissionResolver, apimw.Auth(withInternalOBO(cfg.MCPInternalOBO)), cfg.MCPAgentStart, cfg.MCPToolkitExecute,
+		r, cfg.Pool, permissionResolver, challengeAround(codingDiscovery.Challenge(nativeauth.ResourceProjectMCP), apimw.Auth(withProjectMCPTokens(withInternalOBO(cfg.MCPInternalOBO)))), cfg.MCPAgentStart, cfg.MCPToolkitExecute,
 		toolkitHandler, configurationsHandler, coreHandler, prebuiltMCPVault, cfg.CurrentNotificationStore,
 		cfg.ToolkitArgumentSchemas, cfg.MCPToolkitRun, personalProjects,
 		cfg.InternalConfigurationTools, draftHandler, cfg.ToolkitDiscovery, convHandler, folderHandler,
-		cfg.PlatformMCPTools, cfg.GovernedMCPInbound, cfg.RemoteAgentMCPInbound,
+		cfg.PlatformMCPTools, cfg.GovernedMCPInbound,
+		func(ctx context.Context) bool { return codingclients.Settings(ctx).Open(nativeauth.ResourceProjectMCP) },
+		cfg.RemoteAgentMCPInbound,
 		clientVersionGate,
 	)
 
@@ -7191,8 +7248,10 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 	// to catch.
 	mountLLM := func(proxy http.Handler, resolver apimw.PersonalProjectResolver) {
 		r.Group(func(r chi.Router) {
+			// The sign-in challenge of a 401, once the endpoint is open to it.
+			r.Use(codingDiscovery.Challenge(nativeauth.ResourceModel))
 			// A governed run's run token reaches the model gateway here.
-			r.Use(apimw.Auth(withRunTokens(runTokenScope(cfg.RunTokens, runtoken.AudienceModelGateway, nil))))
+			r.Use(apimw.Auth(withModelTokens(withRunTokens(runTokenScope(cfg.RunTokens, runtoken.AudienceModelGateway, nil)))))
 			// The session cookie authenticates /llm, and the browser voice
 			// client POSTs audio here with it. A cookie-authenticated write
 			// must prove it came from this origin (CSRF from a same-site

@@ -333,7 +333,8 @@ export default function table(ctx) {
           ELITEA_INDEX_TYPES_ENABLED: "true",
           ELITEA_APPLICATION_SKILLS_ENABLED: "true",
           ELITEA_CONFIGURATIONS_ENABLED: "true",
-          ELITEA_AI_PROJECT_ID: "1",
+          // The public project is `e2e-public` (99), the same project VITE_PUBLIC_PROJECT_ID names (#3962).
+          ELITEA_AI_PROJECT_ID: "99",
           SECRETS_MASTER_KEY: env.SECRETS_MASTER_KEY ?? "",
           // The two names resolve to loopback here (hostAliases), which the egress guard classes as private
           // like Docker's ranges (libs/go/egresslib/addrcheck/classify.go), so 127.0.0.0/8 is named too.

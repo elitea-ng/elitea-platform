@@ -3,7 +3,7 @@ title: "Agentic administration"
 description: "The Agentic Administration section of Configuration: the switchboard that is off on every install, what each setting does, the administration MCP endpoint and its rules, how long a client stays signed in, and the environment flag that forces everything off."
 ---
 
-Agentic administration lets an AI client, or the assistant in the console, administer this deployment on behalf of a person, within that person's own permissions. This release has the **switchboard** that every part reads, the **administration MCP endpoint** with its access rules, and the **sign-in** of its clients. The endpoint has no tools yet. The read tools, the assistant panel and the plan tools arrive in later releases and are described here as they land.
+Agentic administration lets an AI client, or the assistant in the console, administer this deployment on behalf of a person, within that person's own permissions. This release has the **switchboard** that every part reads, the **administration MCP endpoint** with its access rules, and the **sign-in** of its clients. The endpoint serves read tools, resources and prompts. The assistant panel and the plan tools arrive in later releases and are described here as they land.
 
 <Note>
 Everything is **off on a new install and on an upgrade**. Nothing in this section does anything until a global administrator turns it on, and no client list exists to fill in: which MCP clients may sign in is decided by the native clients that are registered and enabled.
@@ -71,7 +71,7 @@ An older version is refused, and the answer names the three supported versions.
 
 ### Discovery documents
 
-A client finds the sign-in service in `/.well-known/oauth-protected-resource/mcp/admin` and `/.well-known/oauth-authorization-server`. Both are public. They hold addresses and scope names only. There is no dynamic registration: an administrator registers each client.
+A client finds the sign-in service in `/.well-known/oauth-protected-resource/mcp/admin` and `/.well-known/oauth-authorization-server`. Both are public. They hold addresses and scope names only. The authorization server document lists the scopes of every endpoint that is open to this sign-in. The project MCP server and the model endpoint have a document of their own, `/.well-known/oauth-protected-resource/app/<project id>/mcp` and `/.well-known/oauth-protected-resource/llm`; each answers `404` until that endpoint accepts these sign-ins (a deployment with governed inbound MCP keeps the document of its external issuer on the project path), and a project number that does not exist gets the same answer as one that does. There is no dynamic registration: an administrator registers each client.
 
 ## MCP clients and how long they stay signed in
 
@@ -94,15 +94,48 @@ An MCP client signs in for one protected resource, which it names with the `reso
 | Project MCP server of one project | `/app/{project}/mcp`, with the numeric project id | Access token 15 minutes, 14 days without use, 30 days at most |
 | Model endpoint | `/llm` | Access token 15 minutes, 14 days without use, 30 days at most |
 
-The lifetimes in this table are fixed in this release; they are not settings yet. The program already caps what a later setting may ask for: at most 90 days for the time without use and for the session, never a time without use longer than the session, and a value above a cap is refused with a message instead of being shortened. The administration endpoint will have no setting. The sessions of an application (kind `app`) are not part of this table and do not change.
+The lifetimes of the two coding endpoints in this table are the defaults of the Configuration section *Coding clients*. The section caps what you may ask for: at most 90 days for the time without use and for the session, never a time without use longer than the session, and a value above a cap is refused with a message instead of being shortened. The administration endpoint has no setting. The sessions of an application (kind `app`) are not part of this table and do not change.
 
 A token is accepted only at the address it names. A token for the administration endpoint is refused at the project MCP server and at the model endpoint, and the other way round; none of them is accepted on the application API. The address is compared in one form: the case of the scheme and the host, a default port and a trailing slash do not matter. An address with `.` or `..` in the path, an escaped `/`, a query, a fragment or a user name names nothing and is refused as `invalid_target`. A sign-in for a project is bound to that project. It is refused when the person is not a member of the project, and the answer is the same for a project that does not exist. The person's role in the project is read at every call. A refresh keeps the resource, the project and the end of the session, and cannot change them.
 
-**In this release only the administration endpoint can be signed in to.** The project MCP server and the model endpoint still accept the tokens they accepted before, and no MCP client token. A sign-in for either of them is refused as `native_auth.resource_disabled`.
+**The project MCP server and the model endpoint are off by default, and you switch each one in the Configuration section *Coding clients*.** Only a global administrator can open or change that section, and no administration tool can. Until you turn an endpoint on, only the administration endpoint can be signed in to. They still accept the tokens they accepted before and no MCP client token: a sign-in for an endpoint that is off is refused as `native_auth.resource_disabled`, and its discovery document answers `404`. A change applies on every replica at the next request, with no restart.
+
+| Setting | What it does |
+| --- | --- |
+| *Project MCP server sign-in* | Lets a client sign in to the MCP server of a project. |
+| *Model endpoint sign-in* | Lets a client sign in to the model endpoint. |
+| *Project MCP issuer* | Whose sign-in the project MCP server accepts: `native` (this deployment's) or `governed_inbound` (see [governed inbound MCP](/deployment/credential-governance)). Choosing `governed_inbound` closes the native sign-in for that server. |
+| *Dynamic client registration* | Stored for a later release; turning it on changes nothing today. |
+| *Consent window* | How recently you must have signed in to the browser to approve a client of either endpoint, from 15 minutes to 24 hours. The administration endpoint keeps its 15 minutes. |
+| Time without use and longest session, for each endpoint | The lifetimes in the table above, from 1 to 90 days. The time without use may not be longer than the longest session. A sign-in already made keeps the lifetimes it was made with. |
+
+Turning an endpoint off ends its sign-ins at once and refuses the next call. The administration endpoint and the other endpoint are not touched. Turning it on again does not bring the ended sign-ins back. A change that widens access is recorded as a security signal and asks for a reason: turning an endpoint or registration on, changing the issuer, or raising a lifetime or the consent window. A change that only narrows asks for none.
+
+Two start-up settings stay as boot flags that can keep things closed or give a default, and they never open more than the section allows. `ELITEA_CODING_CLIENTS_ENABLED`: empty leaves the decision to the section, which starts off; `true` makes both switches read as on until a value is saved in the section, so a deployment that already set it keeps working; `false` keeps both endpoints closed whatever is saved, and the section says so. A value that is not a boolean stops elitea-main at start. `ELITEA_CODING_CLIENTS_PROJECT_MCP_ISSUER` is the default of the issuer setting (`native` or `governed_inbound`; empty is `governed_inbound` when the inbound issuer is configured). `ELITEA_CODING_CLIENTS_CONSENT_MAX_AGE` is the default of the consent window: a duration such as `8h` or `90m`, empty is 8 hours, and a value below 15 minutes or above 24 hours stops elitea-main at start.
+
+With the setting on, a sign-in for either endpoint is a token of kind `mcp` that the endpoint reads as follows.
+
+| Endpoint | Scope | What it allows |
+| --- | --- | --- |
+| Project MCP server | `project.mcp.tools` | List and call the tools the person's role in that project allows |
+| Project MCP server | `project.mcp.agents` | Call agents and pipelines, the tools that start a run |
+| Model endpoint | `llm.invoke` | Chat, completions, responses, messages, token counting, embeddings and the model list |
+
+A scope only cuts. The person's role in the project, their model access and their budget are read at every call, and a scope never adds to them. A token with no scope opens nothing. A token that lacks the scope a request needs is answered `403` with `error="insufficient_scope"` and the scope in `WWW-Authenticate`, as RFC 6750 asks; the project MCP server lists only the tools the scopes cover. The model endpoint serves an MCP client token only on the routes above: the provider checks, images, audio, realtime and metered routes are refused to it whatever its scope. No scope reaches billing, provider keys or any administration route, and an `mcp` token is refused on `/api/v2`, the artifact routes and every other route before any handler runs.
+
+The model endpoint applies the project's budget, model access, guardrails, request log and rate limits as it does for a personal access token. The call is made as the person, in a project: Main checks the token, the scope and the person's membership of that project, then signs the person and project into the gRPC call to the gateway, which checks that signature and applies its limits. The token itself never reaches the gateway.
+
+**The project of a sign-in for the model endpoint.** A client that cannot send a project header would bill the person's own project on every call. So the consent page for the model endpoint asks you to choose the project the calls are billed to. Your personal project is offered first, then the other projects you belong to. The choice is stored on the session as its default project and is used when a call names no project. A call that names a project you belong to, in `X-Project-Id` or `OpenAI-Organization`, is billed to that project instead; a header that names a project you do not belong to is ignored and the default project is used. The default project is checked again at every call: you must still belong to it and the project must be active. If not, the call is refused with `403 native_auth.default_project_unavailable` and is never billed to your personal project instead, so spend does not move without anyone being told. Sign in again from the client to choose another project.
+
+A personal access token, the `X-API-Key` header and the run token of a governed run keep working on both endpoints exactly as before, for clients that cannot sign in with a browser (the GitHub Copilot cloud agent, CI jobs, `claude -p`). Prefer a sign-in where the client supports it. The administration endpoint still accepts no personal access token.
+
+These sign-ins end at the next call when the session is revoked, the client is disabled, the person is suspended or leaves the project, or the project is suspended.
 
 In this release you can register an MCP client in the [clients file](/admin/brand-apps#register-the-clients) only, with `kind: mcp` and, if the client has one, `metadata_document_url`. The console can disable or delete such a client, and nothing else.
 
-A sign-in of an MCP client appears in the device lists of the person and of the administrator, and you can revoke it there. It also ends when:
+A sign-in of an MCP client appears in the device lists of the person and of the administrator, with the endpoint it is for and, for the model endpoint, the project it bills (the project's name is shown only to a member of that project), and you can revoke it there. It also ends when:
+
+- an administrator turns its endpoint off in *Coding clients*;
 
 - the client is disabled or deleted;
 - the person is suspended or deleted;
@@ -131,7 +164,7 @@ These steps are the same for each MCP client that supports sign-in with OAuth an
 
 ### The page you approve on
 
-The page names the client, the endpoint and your account. It offers the areas of the console that your own roles hold.
+The page names the client, the endpoint and your account, says in a paragraph what the client asks to use, and states how long the session lasts. Each endpoint has its own text and its own permissions. This is the page of the administration endpoint; the pages of the project MCP server and the model endpoint are described [below](#the-pages-of-the-project-mcp-server-and-the-model-endpoint).
 
 | Permission | Selected when the page opens |
 | --- | --- |
@@ -144,13 +177,26 @@ The page names the client, the endpoint and your account. It offers the areas of
 - The session name is for your device list. You can change it before you continue.
 - You do not see or copy a token.
 
+### The pages of the project MCP server and the model endpoint
+
+| Endpoint | Permission | Selected when the page opens |
+| --- | --- | --- |
+| Project MCP server | List and call the tools your role in the project allows (`project.mcp.tools`) | Yes |
+| Project MCP server | Run agents and pipelines tagged for MCP (`project.mcp.agents`) | No, because running an agent can spend money and call external systems |
+| Model endpoint | Use the models your project may use, within its budget (`llm.invoke`) | Yes |
+
+- The project MCP server page names the project of the address the client connects to. The model endpoint page has a list of your projects, with your personal project first.
+- The page states the lifetime of the session: it stays signed in for up to 30 days of use and ends after 14 days without use, and you can end it at any time in Settings, under Devices.
+- The answer must come from the page: the server refuses an answer that does not carry the page's own token, or that is not sent from this server's own address, and issues nothing. It also refuses a project you do not belong to and a permission the page did not offer.
+- If you belong to no project that can be billed, the model endpoint page offers nothing to approve.
+
 ### Who can approve
 
 The server checks these rules when it shows the page and again when you answer.
 
 | Rule | Answer when it fails |
 | --- | --- |
-| You signed in to the browser within the last 15 minutes. | `native_auth.recent_sign_in_required`, with a link to sign in again |
+| You signed in to the browser within the last 15 minutes. For the project MCP server and the model endpoint the window is 8 hours instead. | `native_auth.recent_sign_in_required`, with a link to sign in again |
 | You signed in with single sign-on, or with a login and password. A sealed emergency session cannot approve. | `native_auth.browser_session_refused` |
 | A login and password is accepted only while [administrators may use it](/admin/break-glass). | `native_auth.form_session_refused` |
 | You hold no active break-glass elevation, and you are not the reserved break-glass account. | `admin_mcp.elevation_active` or `admin_mcp.reserved_account` |
@@ -162,7 +208,7 @@ Some clients send an `https` address as their client id. The address is a public
 
 ## The tools
 
-The endpoint serves three hand-written reads. Any session that was granted at least one scope can call them, and each one answers only what the person's own permissions open, cut to the granted scopes. A person whose granted scopes cover none of their permissions, or who holds only the `emergency_access` role, gets no tool at all.
+The endpoint serves three hand-written reads and the grouped read tools described below, and its [resources and prompts](#resources-and-prompts). Any session that was granted at least one scope can call them, and each one answers only what the person's own permissions open, cut to the granted scopes. A person whose granted scopes cover none of their permissions, or who holds only the `emergency_access` role, gets no tool at all.
 
 | Tool | What it answers |
 | --- | --- |
@@ -170,7 +216,41 @@ The endpoint serves three hand-written reads. Any session that was granted at le
 | `capabilities` | The console capability document of the person: the areas and items they can open, at read or write, their roles and their actions. It is the document that `GET /api/v2/admin/console` returns, built by the same code. |
 | `explain_refusal` | For the request id that a refusal answered with, the refusal code, its sentence and what would allow the call: the permission, the scope and the names of the roles that hold the permission. It reads your own refused calls only, unless you hold `models.admin.audit_trail.view`. It names roles, never people. A request id that is not yours answers like one that does not exist. |
 
-A tool does not call the REST route over HTTP. Each call is one step of the administration step runner, which builds a real principal with the credential kind `mcp`, asks for an active elevation on every call, and runs the same admission function as the REST middleware: the administration set cut to the scopes, the credential rule, the elevation rule, the reason, the recent sign-in, the route's permission and the classifier. A decision that cannot be made refuses the call. The runner writes the audit row of the step through the same annotation slot and recorder as a REST route.
+The three hand-written tools do not call a REST route. Each call is one step of the administration step runner, which builds a real principal with the credential kind `mcp`, asks for an active elevation on every call, and runs the same admission function as the REST middleware: the administration set cut to the scopes, the credential rule, the elevation rule, the reason, the recent sign-in, the route's permission and the classifier. A decision that cannot be made refuses the call. The runner writes the audit row of the step through the same annotation slot and recorder as a REST route.
+
+### The grouped read tools
+
+The other reads come in groups, one tool for each part of the console. A tool takes a `view` argument that picks one reviewed `GET` route. The list of views is one committed file, `admin_mcp_reads.yaml`. A route that is not in that file cannot be reached.
+
+| Tool | Views |
+| --- | --- |
+| `read_users` | `accounts`, `mode_roles`, `devices` |
+| `read_access` | `administrators`, `role_definitions`, `role_comparison`, `posture`, `role_suggestion`, `history` |
+| `read_budgets` | `project_budgets` |
+| `read_security` | `audit_event_types`, `audit_trail`, `signals`, `signal`, `signal_aggregates`, `signals_posture` |
+
+These areas are not in the catalogue yet: projects, agents and governance, platform, and the gateway routes. The next releases add them.
+
+A view makes the same read as the console, and no other. The call passes the step runner and then the real route: the route's own gates and handler answer, with the live permissions of the person. A change of role takes effect on the next call. The view is listed for a client when it holds the read scope of the area of the view's permission.
+
+A view never returns a secret, a sealed value, a stream, an export, the gateway request log, a re-identification or an evidence reference. The answer holds only the fields of the view's output schema, which is generated from the 200 response of the route in the API contract. A field that the contract does not name is not returned.
+
+#### Size and paging
+
+An answer holds at most 32 KB of data and 200 items in one list. A text value has at most 400 characters. When the answer holds less than the route gave, `truncated` is `true`. A paged view gives `next_cursor` when more items follow. Send it as `cursor` in the next call, with the same `limit`. A cursor view that was cut to fit gives no cursor: ask again with a smaller `limit`. A map in the contract is returned as a list of `key` and `value` entries.
+
+### Personal data
+
+A view that returns personal data says so in its description, and needs two things:
+
+- the scope `admin:personal_data`, which the consent page never preselects;
+- for an external client, the setting *Personal data for external clients*, which is off by default. Without it the answer is `admin_mcp.personal_data_external_off`.
+
+A client without the scope does not see a tool whose views all return personal data. For a mixed tool, the call answers `admin_mcp.personal_data_scope_missing`.
+
+These views return the person's id and display name. They return no e-mail address and no IP address, unless the call asks: send `include` with `email`, `ip` or both. Main removes any other e-mail address or IP address from the whole answer, including free text such as a description or a name. A call that sends `include` to a view that is not a personal data view is refused with `admin_mcp.arguments_invalid`. An error answer holds a registered code and its sentence, never the text of the route.
+
+Data that an external client reads goes to that client and to the model it uses, outside the deployment. To switch it off, leave *Personal data for external clients* off, or do not grant the personal data scope.
 
 ### What a read leaves in the audit trail
 
@@ -183,6 +263,37 @@ A person can make 600 reads per hour through one client, the setting *Reads per 
 ### Refusals raise a signal
 
 Every refused tool call raises `access.agent_admin_refused`. Its `reason` is one of `scope_missing`, `permission_not_held`, `token_critical_action_refused`, `reason_required`, `reauthentication_required`, `admission_undecidable`, `elevation_active`, `reserved_account`, `credential_refused`, `rate_limited`, `no_administration_access` or `audit_unavailable`.
+
+## Resources and prompts
+
+Beside its tools, the endpoint serves read-only resources and four prompts. They help the person and grant nothing: reading one opens no tool, adds no scope and skips no confirmation. A session that holds at least one scope is offered them, and a person who may be offered no tool is offered none.
+
+| Resource | What it is |
+| --- | --- |
+| `admin://capabilities` | The capability document of the caller. It is the answer of the `capabilities` tool, run as the same step: the same gates, the same audit event and the same text. |
+| `admin://posture` | The access posture. It is the `posture` view of `read_access`, run as that view is, so it is listed only to a client that holds the read scope of the area and the personal data scope, and it needs the setting *Personal data for external clients*. |
+| `admin://guides/single-sign-on`, `admin://guides/llm-provider`, `admin://guides/onboard-team` | A short summary of a setup, and a link to its page in the documentation of this deployment, on its public address: [Set up single sign-on](/how-tos/administration/set-up-single-sign-on), [Add an LLM provider](/how-tos/administration/add-an-llm-provider) and [Onboard a team](/how-tos/administration/onboard-a-team). Nothing of the documentation is copied into the server, and the link never follows the `Host` header of the request. |
+
+A resource holds no platform data beyond what the caller may already read through the tools. The guides hold none at all.
+
+| Prompt | What it frames |
+| --- | --- |
+| **Set up single sign-on** | The questions to ask and the order of the steps of connecting an identity provider. |
+| **Add an LLM provider** | The same for a model provider. The prompt says that the key goes into a secret slot, never into the chat. |
+| **Onboard a team** | The same for a project, its invitations, roles and budget. |
+| **Why was this request refused?** | Takes the request id of a refusal (32 lowercase hexadecimal characters, optional) and asks the model to call `explain_refusal` and say what would allow the call. |
+
+A prompt is text that the person picks. It holds the product name that the brand of the deployment sets (so a client-branded build names its own product), a link on the public address and, for the last prompt, the request id. It never asks the model to leave out a confirmation: it says that every confirmation stays with the person. When no tool that prepares changes is listed, it asks the model to describe each change for the administrator to make in the console.
+
+## Routes no tool reaches
+
+Every route of the administration surface is either reached by a tool or listed, with its reason, in `admin_mcp_not_exposed.txt` beside the endpoint's code. A build fails when a new administration route has neither, so a new route cannot land without a decision. The reached routes are read from the tools themselves.
+
+Some routes are never reached, whatever a later release adds: break-glass and sealed credentials, the role matrix, token scopes and minting, a secret value, the re-identification of a signal, the resolving of an evidence reference, the exports of personal data and of the audit trail, and the Configuration sections `agentic_administration` and `break_glass`. The other routes are changes that the plan tools of a later release will plan, changes that stay in the console, and reads that have no view yet.
+
+## Every tool result is structured
+
+The text of a tool result is the same JSON as its `structuredContent`, on success and on failure, never prose. A failure holds `code`, its sentence as `message` and, when there is one, `request_id` and `retry_after_seconds`. Text that people control, such as names and descriptions, reaches the model only inside string fields of that structure, with a length cap.
 
 ## What is recorded
 

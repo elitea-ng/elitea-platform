@@ -855,6 +855,13 @@ func (r *ConversationsRepo) Create(ctx context.Context, projectID string, conv c
 	if source == "" {
 		source = "elitea"
 	}
+	// `evaluation` is the source of the conversations an evaluation run makes
+	// for its cases and for its code validations (issue 4128): server owned,
+	// like the editor Test, because it is what lets the platform's scorer
+	// application take a turn.
+	if source == EvalConversationSource {
+		return conversations.Conversation{}, apierr.BadRequest("the evaluation conversation source is server owned")
+	}
 	if len(source) > 64 || len(conv.Participants) > 100 {
 		return conversations.Conversation{}, apierr.BadRequest("invalid conversation input")
 	}

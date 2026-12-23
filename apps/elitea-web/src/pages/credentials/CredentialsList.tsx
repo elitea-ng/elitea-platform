@@ -18,8 +18,8 @@
  * router (see `CreateCredential.tsx`/`EditCredential.tsx`'s doc comments
  * for the same router-injection pattern used throughout this unit). The
  * type filter is derived from the CURRENTLY LOADED page
- * (`generateCredentialTagList`), not the full project catalogue the
- * baseline's `useListCredentialTypesQuery`-backed panel shows — a real,
+ * (`generateCredentialTagList`) — now the union of every page loaded so far —
+ * not the full project catalogue the baseline's `useListCredentialTypesQuery`-backed panel shows — a real,
  * disclosed narrowing (a type present only on a later page won't appear
  * as a filter chip until that page loads), traded for one fewer cross-page
  * request and a `useConfigurationsList`-only data path.
@@ -38,7 +38,7 @@ import { EntityCardList, EntityEmptyState, entityTypeIcon, type EntityListItem }
 import { combineSx } from '@/shared/ui/lib/combineSx';
 import { PageToolbar, pageBodySx, pageSx, useListSearchQuery } from '@/widgets/page-header';
 
-import { generateCredentialTagList, normalizeCredentialPage, useConfigurationsList, useCredentialValidation } from '@/features/credentials';
+import { ConfigurationLists, generateCredentialTagList, normalizeCredentialPage, useCredentialValidation } from '@/features/credentials';
 
 import { CredentialsTypesPanel } from './CredentialsTypesPanel';
 
@@ -88,7 +88,7 @@ function ListStatus({ isLoading, isError, error }: ListStatusProps): ReactNode {
       <Typography
         variant="bodyMedium"
         role="alert"
-        sx={(theme: Theme) => ({ color: theme.vars.palette.error.main })}
+        sx={(theme: Theme) => ({ color: theme.vars.palette.role.danger })}
       >
         {isForbiddenError(error)
           ? t('credentials.list.forbidden', 'You do not have permission to read the credentials of this project.')
@@ -102,16 +102,13 @@ function ListStatus({ isLoading, isError, error }: ListStatusProps): ReactNode {
 export function CredentialsList({ projectId, onSelectCredential, onCreateNew }: CredentialsListProps): ReactNode {
   const query = useListSearchQuery();
   const [selectedTypes, setSelectedTypes] = useState<readonly string[]>([]);
-  const [page, setPage] = useState(0);
   const { batchValidateCredentials, getCredentialStatus } = useCredentialValidation();
 
-  useEffect(() => {
-    setPage(0);
-  }, [selectedTypes, query]);
-
-  const list = useConfigurationsList({
+  // One query per (project, search, type filter): a new search or filter starts
+  // its own list at the first page, and "Load more" ADDS the next page to the
+  // ones shown (#3778).
+  const list = ConfigurationLists.useInfinite({
     projectId,
-    page,
     pageSize: PAGE_SIZE,
     section: 'credentials',
     ...(selectedTypes.length > 0 ? { type: selectedTypes } : {}),
@@ -119,12 +116,16 @@ export function CredentialsList({ projectId, onSelectCredential, onCreateNew }: 
     params: { query },
   });
 
-  const normalized = useMemo(() => (list.data ? normalizeCredentialPage(list.data) : undefined), [list.data]);
+  const pages = useMemo(() => (list.data?.pages ?? []).map(normalizeCredentialPage), [list.data]);
   const allRows = useMemo(() => {
-    const own = normalized?.items ?? [];
-    const shared = normalized?.shared?.items ?? [];
-    return sortCredentialsPinnedFirst([...own, ...shared]);
-  }, [normalized]);
+    const seen = new Set<string>();
+    const rows = pages.flatMap((page) => [...page.items, ...(page.shared?.items ?? [])]).filter((row) => {
+      if (seen.has(row.id)) return false;
+      seen.add(row.id);
+      return true;
+    });
+    return sortCredentialsPinnedFirst(rows);
+  }, [pages]);
 
   const tagList = useMemo(() => generateCredentialTagList(allRows), [allRows]);
 
@@ -156,8 +157,10 @@ export function CredentialsList({ projectId, onSelectCredential, onCreateNew }: 
     );
   }, [allRows, batchValidateCredentials, projectId]);
 
-  const total = normalized?.total ?? 0;
-  const hasMore = (page + 1) * PAGE_SIZE < total;
+  // A failed LATER page leaves the cards already loaded on screen (the error shows beside Load more); only a failed first page replaces the grid.
+  const firstPageFailed = list.isError && list.data === undefined;
+  const total = pages[0]?.total ?? 0;
+  const hasMore = list.hasNextPage;
 
   const toggleType = (type: string): void => {
     setSelectedTypes((prev) => (prev.includes(type) ? prev.filter((t2) => t2 !== type) : [...prev, type]));
@@ -172,14 +175,14 @@ export function CredentialsList({ projectId, onSelectCredential, onCreateNew }: 
         primaryAction={{ label: t('credentials.list.create', 'New credential'), testId: 'credentials-create', onClick: onCreateNew }}
       />
       <Box sx={combineSx(pageBodySx, statusGutterSx)}>
-        {(list.isLoading || list.isError) && (
+        {(list.isLoading || firstPageFailed) && (
           <ListStatus
             isLoading={list.isLoading}
-            isError={list.isError}
+            isError={firstPageFailed}
             error={list.error}
           />
         )}
-        {!list.isLoading && !list.isError && (
+        {!list.isLoading && !firstPageFailed && (
           <EntityCardList
             items={cards}
             emptyState={
@@ -196,12 +199,17 @@ export function CredentialsList({ projectId, onSelectCredential, onCreateNew }: 
             }
           />
         )}
+        {list.isFetchNextPageError && (
+          <Typography variant="bodyMedium" role="alert" sx={(theme: Theme) => ({ color: theme.vars.palette.role.danger, textAlign: 'center' })}>
+            {t('credentials.list.loadMoreFailed', 'The next credentials could not be loaded. Select Load more to try again.')}
+          </Typography>
+        )}
         {hasMore && (
           <BaseBtn
             variant="secondary"
-            disabled={list.isFetching}
+            disabled={list.isFetchingNextPage}
             onClick={() => {
-              setPage((prev) => prev + 1);
+              void list.fetchNextPage();
             }}
             sx={loadMoreSx}
           >

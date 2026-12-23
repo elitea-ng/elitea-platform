@@ -94,7 +94,7 @@ test("drift warns when main's entries leave the plan or the budget, and names th
   const far = drift({ caches: [{ key: "a", ref: "refs/heads/main", size_in_bytes: 10 * G }], entries });
   assert.equal(far.warnings.length, 1);
   assert.match(far.warnings.join("\n"), /update its measured sizes/);
-  assert.match(far.overrun, /over the 9.25 GiB budget/);
+  assert.match(far.overrun, /over the 9 GiB budget/);
 });
 
 test("drift: a plan that matches but a cache over budget is an overrun, and the report sums by key family", () => {
@@ -106,7 +106,7 @@ test("drift: a plan that matches but a cache over budget is an overrun, and the 
   ];
   const r = drift({ caches, entries: [{ what: "x", gib: 9.2 }] });
   assert.deepEqual(r.warnings, []);
-  assert.match(r.overrun, /9\.40 GiB, over the 9.25 GiB budget/);
+  assert.match(r.overrun, /9\.40 GiB, over the 9 GiB budget/);
   assert.equal(r.families[0], "4.200 v0-rust-worker-rust-test-Linux-x64 (1)");
   assert.equal(r.families.length, 3);
 });

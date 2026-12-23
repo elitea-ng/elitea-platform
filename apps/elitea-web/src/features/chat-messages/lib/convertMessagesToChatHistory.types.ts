@@ -25,6 +25,8 @@ export interface ChatMessage {
   readonly skippedCapabilities?: unknown;
   /** Persisted `meta.grounding` (ADR-0043 decision 5): the grounding indicator of a citing agent's answer. Live turns carry it in `responseMetadata`. */
   readonly grounding?: unknown;
+  /** Persisted `meta.invoked_skills` (client contract 1.121): the skills the run applied. Live turns carry it in `responseMetadata`. */
+  readonly invokedSkills?: unknown;
   /**
    * Client contract 1.48 (ADR-0050 decision 4): the temporary sub-agents a
    * cloud answer started, one lane each. Live turns fold `agent_subagent`

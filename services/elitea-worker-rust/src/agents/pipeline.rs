@@ -1078,7 +1078,9 @@ impl PipelineNativeAgentAssembler {
         // (#3375), so it alone redeems the context only when the run can call
         // that tool: a direct node on it, or a node that runs a model (which
         // redeems the context anyway). An Artifact-only pipeline of reads and
-        // writes keeps assembling without a redemption, as before.
+        // writes keeps assembling without a redemption, as before; its direct
+        // `read_file` node answers an image, a PDF or an Office file with the
+        // sentence that the type cannot be read (#4229).
         let has_office = self.office_runtime.is_some()
             && (super::ordinary::snapshot_carries_office_family_besides_artifact(&toolsets)
                 || (super::ordinary::snapshot_carries_office_family(&toolsets)

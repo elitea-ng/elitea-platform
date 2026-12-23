@@ -227,6 +227,9 @@ function functionBody(txt, name) {
 const NON_PAGE_JSX = new Set([
   'Outlet', 'ExclusiveOutlet', 'RouteShell', 'RoutePending', 'RouteError',
   'Fragment', 'Suspense', 'Navigate', 'ScrollRestoration', 'HeadContent', 'Scripts',
+  // Guards that decide whether the page inside them is drawn (#3962).
+  'SkillsPublicProjectGuard',
+  'IntegrationProjectGuard',
 ]);
 
 const rows = [];

@@ -674,6 +674,35 @@ func TestTheStepsRowIsBuiltFromTheAnnotationSlot(t *testing.T) {
 	}
 }
 
+// A step's function may add context to its row (the project it touched), but it
+// cannot change what the row is: the type of event, the action, the entity it
+// names and the actor. A route that a read tool runs in process annotates on
+// the same slot, and its annotation must not rewrite the step's own row.
+func TestAFunctionsAnnotationCannotRewriteWhatTheRowIs(t *testing.T) {
+	r := newRig()
+	_, err := r.runner.Run(r.ctx(), mcpPerson(), readStep("read_users"),
+		func(ctx context.Context, _ steprunner.Facts) (steprunner.Outcome, error) {
+			audit.Annotate(ctx, audit.Annotation{
+				EventType: "config", Action: "Something else", EntityType: "project", EntityID: audit.ID(99),
+				EntityName: "another", ProjectID: audit.ID(12), Actor: "scim:other", ActorCredentialKind: "scim",
+			})
+			return steprunner.Outcome{Count: 2}, nil
+		})
+	if err != nil {
+		t.Fatal(err)
+	}
+	row := r.audit.events[0]
+	detail, ok := steprunner.ParseReadDetail(row.EntityName)
+	if row.EventType != audit.EventTypeAPI || row.Action != "Administration MCP read: read_users" ||
+		row.EntityType != steprunner.EntityTypeRead || row.EntityID != nil || !ok || detail.Count != 2 ||
+		row.ActorLabel != "" || row.CredentialKind != "mcp" {
+		t.Fatalf("the function rewrote the row: %+v", row)
+	}
+	if row.ProjectID == nil || *row.ProjectID != 12 {
+		t.Fatalf("the function's project did not reach the row: %+v", row)
+	}
+}
+
 func TestReasonOfDropsThePrefixAndTheDots(t *testing.T) {
 	for code, want := range map[string]string{
 		"admin.scope_missing": "scope_missing", "admin_mcp.elevation_active": "admin_mcp_elevation_active",

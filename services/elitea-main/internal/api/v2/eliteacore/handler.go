@@ -808,7 +808,7 @@ func invalidProjectName(name string) (code, message string) {
 // finds the row by the exact name `project_user_<uid>`. A team project renamed
 // into that namespace could pass for somebody's personal project.
 func reservedProjectName(name string) bool {
-	return strings.HasPrefix(strings.ToLower(strings.TrimSpace(name)), personalproject.NamePrefix)
+	return personalproject.ReservedName(name)
 }
 
 // renameProject renames a project and answers the request itself on failure.
@@ -2910,6 +2910,7 @@ func (h *Handler) Recommendations(w http.ResponseWriter, r *http.Request) {
 		SELECT a.id, a.name, COALESCE(a.description, ''), COUNT(sl.id) as likes
 		FROM %s.applications a
 		LEFT JOIN %s.social_likes sl ON sl.entity_id = a.id AND sl.entity_name = 'application'
+		WHERE COALESCE(a.meta ->> 'system', '') = ''
 		GROUP BY a.id, a.name, a.description
 		ORDER BY likes DESC
 		LIMIT 10`, s, s)
@@ -4972,7 +4973,7 @@ func (h *Handler) ExportImportGet(w http.ResponseWriter, r *http.Request) {
 	var sharedID, sharedOwnerID *int
 	err := h.pool.QueryRow(ctx, fmt.Sprintf(`
 		SELECT name, COALESCE(description, ''), uuid::text, owner_id, shared_id, shared_owner_id
-		FROM %s.applications WHERE id = $1`, s), entityID).Scan(&name, &desc, &appUUID, &ownerID, &sharedID, &sharedOwnerID)
+		FROM %s.applications WHERE id = $1 AND COALESCE(meta ->> 'system', '') = ''`, s), entityID).Scan(&name, &desc, &appUUID, &ownerID, &sharedID, &sharedOwnerID)
 	if err != nil {
 		writeJSON(w, http.StatusNotFound, map[string]any{"error": "application not found"})
 		return

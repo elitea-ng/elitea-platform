@@ -7,12 +7,11 @@
  */
 import { useNavigate } from '@tanstack/react-router';
 
-import { isPublicProject } from '@/entities/project';
 import { useTeamAbilities } from '@/features/agent-teams';
 import { useForkConversation } from '@/features/chat-conversation-list';
 import { useGetCurrentAuthor } from '@/shared/api/generated/social/social';
 import { unwrapBody } from '@/shared/api/unwrap';
-import { getConfig } from '@/shared/config';
+import { useIsPublicProject } from '@/shared/lib/hooks/usePublicProjectId';
 import { personalProjectIdOf } from '@/shared/lib/personalProject';
 
 import { conversationShareLink, copyText } from '../lib/conversationLink';
@@ -28,9 +27,8 @@ export interface RowRights {
 function useCanChangeVisibility(projectId: string | undefined): boolean {
   const author = useGetCurrentAuthor();
   const personal = personalProjectIdOf(unwrapBody(author.data));
-  if (projectId === undefined) return false;
-  const config = getConfig();
-  if (config.status === 'ok' && isPublicProject(projectId, config.config.vite_public_project_id)) return false;
+  const isPublic = useIsPublicProject(projectId);
+  if (projectId === undefined || isPublic) return false;
   return personal === undefined || personal !== projectId;
 }
 

@@ -15,6 +15,7 @@ use crate::toolkits::invocation::{MaterializedToolsetError, admit_materialized_t
 use crate::toolkits::policy::ToolAdmissionPolicy;
 
 use super::ArtifactToolAuthority;
+use super::binary_read;
 use super::config::{ArtifactConfigError, ArtifactConfigErrorCode, ArtifactToolkitConfig};
 
 /// The SDK's own tool names, so a prompt written against the Python worker
@@ -141,7 +142,7 @@ pub fn build_artifact_toolset(
             bucket: Arc::clone(&bucket),
             description: tool_description(
                 toolkit_name,
-                "Read one text file from this project's artifact bucket. A file larger than the agent-path limit is refused with the limit and the file's real size, not truncated.",
+                "Read one file from this project's artifact bucket. A text file is returned as text; a larger one than the agent-path limit is refused with the limit and the file's real size, not truncated. A PDF, Word, Excel or PowerPoint file is returned as its extracted text. A PNG, JPEG, GIF or WebP image is shown to the model when the model can see images.",
             ),
         }));
     }
@@ -264,7 +265,7 @@ pub(super) async fn read_requested(
 /// Lines `start..=end` of `content` (1-indexed, inclusive), each with its own
 /// line ending: main's `artifactLineRange`, for the fallback above. A range
 /// that selects nothing is empty.
-fn line_range(content: &str, start: Option<u64>, end: Option<u64>) -> String {
+pub(super) fn line_range(content: &str, start: Option<u64>, end: Option<u64>) -> String {
     let lines: Vec<&str> = content.split_inclusive('\n').collect();
     let first = usize::try_from(start.unwrap_or(1).max(1)).unwrap_or(usize::MAX);
     let last = end.map_or(lines.len(), |end| {
@@ -713,6 +714,23 @@ impl Tool for ReadFileTool {
             ArtifactReadRequest::whole(bucket, name)
         };
         match read_requested(&self.authority, &request).await {
+            // A file Main's text read cannot serve: a binary file it refused
+            // as "empty or not text", or an image, a PDF or an Office
+            // document past its byte ceiling. Main authorized the read before
+            // refusing it; the bytes are fetched for an image (shown when the
+            // model can see it) or a document (read as text by the platform's
+            // document reader), and anything else is refused in a sentence
+            // that names what can be read (#4229).
+            Err(error) if matches!(error.code(), HostErrorCode::InvalidInput) => {
+                Ok(binary_read::answer(&self.authority, &request).await)
+            }
+            Ok(outcome)
+                if outcome.over_limit
+                    && outcome.char_length == 0
+                    && binary_read::is_binary_name(&request.name) =>
+            {
+                Ok(binary_read::answer(&self.authority, &request).await)
+            }
             Ok(outcome)
                 if request.is_ranged() && outcome.over_limit && outcome.char_length == 0 =>
             {

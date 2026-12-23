@@ -42,6 +42,7 @@ import { useCallback, useMemo, useState } from 'react';
 
 import type { ParticipantEntityItem } from '@/entities/participant';
 import { useListToolkits } from '@/shared/api/generated/toolkits/toolkits';
+import { usePublicProjectId } from '@/shared/lib/hooks/usePublicProjectId';
 import { useDebounce } from '@/shared/lib/useDebounce';
 import { toolkitTypeUnavailableReason } from '@/shared/lib/toolkitTypeAvailability';
 import { useSelectedProject } from '@/widgets/app-shell';
@@ -149,10 +150,11 @@ export function usePlusMenuEntities(): UsePlusMenuEntitiesResult {
     setSearch((previous) => (previous.submenu === submenu && previous.query === query ? previous : { submenu, query }));
   }, []);
   const settledSearch = useDebounce(search, SEARCH_DEBOUNCE_MS);
+  const publicProjectId = usePublicProjectId();
 
   const browser = useChatEntityBrowser({
     projectId,
-    publicProjectId: String(import.meta.env?.VITE_PUBLIC_PROJECT_ID ?? ''),
+    publicProjectId,
     canListPublicAgents: true,
     skip: !hasOpened,
     ...bucketQueries(settledSearch),

@@ -5,8 +5,8 @@ store that two processes can share, the API client, the project resolver and the
 run event stream. It imports nothing from a host (Pi, an editor, a terminal) and
 has no runtime dependency; it uses `node:` modules and `fetch`.
 
-Consumers today: the Pi extension (`extensions/pi-elitea`). Next: the `elitea`
-command line (#4283). Not shared with `libs/ts/client-core`, which is for the web,
+Consumers today: the Pi extension (`extensions/pi-elitea`) and the `elitea`
+command line (`apps/elitea-cli`). Not shared with `libs/ts/client-core`, which is for the web,
 desktop and mobile apps and runs in a browser or React Native.
 
 ## What is in it

@@ -33,6 +33,9 @@ const (
 	ClassifyUserSuspend Classifier = "user_suspend"
 	// ClassifyAgenticAdministration: AgenticAdministrationAction.
 	ClassifyAgenticAdministration Classifier = "agentic_administration_change"
+	// ClassifyCodingClients classifies a save of the coding_clients section
+	// (ADR-0064 Amendment 2, A2.11): OutcomeWiden or OutcomeNarrow.
+	ClassifyCodingClients Classifier = "coding_clients_change"
 )
 
 // The outcomes.
@@ -77,6 +80,7 @@ var classifierOutcomes = map[Classifier][]string{
 	ClassifyUserSuspend:      {OutcomeSuspend, OutcomeUnsuspend},
 
 	ClassifyAgenticAdministration: {OutcomeWidenCritical, OutcomeWiden, OutcomeNarrow},
+	ClassifyCodingClients:         {OutcomeWiden, OutcomeNarrow},
 }
 
 // RetentionBounds are the bounds of a retention policy. A nil MaxAgeDays keeps
@@ -208,6 +212,18 @@ func AgenticAdministrationAction(widened, critical bool) string {
 	case critical:
 		return OutcomeWidenCritical
 	case widened:
+		return OutcomeWiden
+	}
+	return OutcomeNarrow
+}
+
+// CodingClientsAction answers the outcome of a save of the coding_clients
+// section (ADR-0064 A2.11): OutcomeWiden when it turns a switch on, changes the
+// issuer or lengthens a lifetime or the consent window, and OutcomeNarrow for
+// anything else. codingclients.WideningOfSave computes the flag from the stored
+// section and the request. Nothing in the section is critical.
+func CodingClientsAction(widened bool) string {
+	if widened {
 		return OutcomeWiden
 	}
 	return OutcomeNarrow

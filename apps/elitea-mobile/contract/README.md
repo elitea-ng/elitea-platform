@@ -179,7 +179,7 @@ does not animate WebP: Android builds with `expo.webp.animated=false`, iOS anima
 video state its poster, each with the default motion. An SVG is not drawn (the still, then the old icon).
 Reduced motion shows the still only and downloads nothing else.
 
-## Client contract 1.148
+## Client contract 1.149
 
 | Area | What |
 |---|---|

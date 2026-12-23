@@ -523,7 +523,7 @@ Every service reads the standard OpenTelemetry variables the chart sets, and a s
 | `OTEL_EXPORTER_OTLP_CERTIFICATE` | The CA the collector's certificate chains to. Unset: the system roots. |
 | `OTEL_EXPORTER_OTLP_CLIENT_CERTIFICATE`, `OTEL_EXPORTER_OTLP_CLIENT_KEY` | The client certificate and its key (PEM). Set both or neither. |
 
-A Go service and the worker stop at start, with a message that names the variables, when only one of the client pair is set, a file cannot be read, or a certificate variable sits next to a plaintext `http://` endpoint. An engine (DeepWiki, Inventory) and elitea-vector write the same message to stderr and run without exporting spans: telemetry never stops an engine. A failed TLS handshake is an export error: no service falls back to plaintext. The document extractor in the worker pod has no OTLP/gRPC exporter, so with mTLS on it exports no spans and says so on stderr.
+A Go service and the worker stop at start, with a message that names the variables, when only one of the client pair is set, a file cannot be read, or a certificate variable sits next to a plaintext `http://` endpoint. An engine (DeepWiki, Inventory) and elitea-vector write the same message to stderr and run without exporting spans: telemetry never stops an engine. A failed TLS handshake is an export error: no service falls back to plaintext. The document extractor in the worker pod is built with the OTLP/gRPC exporter too and mounts a client certificate of its own (not the worker's), so its `Extract` spans reach the collector with mTLS on (before this it logged `this build has no OTLP/gRPC exporter` and exported nothing). The chart does not send its spans over plain HTTP instead: the collector's HTTP port 4318 is plaintext and open to elitea-main alone.
 
 ### OTLP over gRPC from the Go services
 
@@ -628,6 +628,7 @@ The agent worker serves Prometheus text on `GET /metrics` at `ELITEA_WORKER_METR
 |---|---|---|
 | `elitea_worker_commands_claimed_total` | counter | none (claims elitea-main accepted, of agent runs, toolkit reads, configuration validations and index ingests; a redelivery it routes to retry or recovery is not counted) |
 | `elitea_worker_command_claim_failures_total` | counter | none |
+| `elitea_worker_terminal_recoveries_abandoned_total` | counter | none (agent commands the worker gave up redelivering after Main refused their terminal output on the tenth delivery or later with an answer that cannot succeed; each one also writes one `agent_delivery.terminal_abandoned` error line with the run's support reference) |
 | `elitea_worker_command_queue_wait_seconds` | histogram | `route` (the time from the command's publication on the stream to its accepted claim) |
 | `elitea_worker_run_duration_seconds` | histogram | `outcome` |
 | `elitea_worker_tool_calls_total` | counter | `tool_class`, `outcome` |
@@ -910,6 +911,8 @@ The call goes through the egress guard: loopback, private, link-local and cloud 
 ## Agentic administration
 
 Agentic administration is off on every install; a global administrator turns it on in **Configuration › Agentic Administration** ([Agentic administration](/admin/agentic-administration)). To make sure a deployment never serves it, set `ELITEA_AGENTIC_ADMIN_FORCE_OFF` on Main (Helm: `main.env.ELITEA_AGENTIC_ADMIN_FORCE_OFF`). Empty, `false`, `0`, `no` and `off` leave the section in charge; any other value, `true` included, forces the endpoint, the assistant panel and every plan off whatever the section says, and a mistyped value also forces it off. Main reads the flag at start, so a change needs a restart. The saved settings are kept.
+
+Coding clients (the project MCP server and the model endpoint that clients sign in to) are off on every install; a global administrator switches each one in **Configuration › Coding clients** ([Agentic administration](/admin/agentic-administration#the-addresses-a-sign-in-can-name)), and a change applies on every replica without a restart. Three start-up settings on Main stay: `ELITEA_CODING_CLIENTS_ENABLED` (empty leaves the section in charge; `true` makes both switches read as on until a value is saved; `false` keeps both closed whatever is saved), `ELITEA_CODING_CLIENTS_PROJECT_MCP_ISSUER` (the default of the issuer setting) and `ELITEA_CODING_CLIENTS_CONSENT_MAX_AGE` (the default of the consent window). The flags never open more than the section allows.
 
 ## Maintenance and the banner
 

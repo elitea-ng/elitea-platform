@@ -108,7 +108,8 @@ func (s *RunStarter) Start(
 		}
 	}
 
-	snapshot, err := buildSnapshot(ctx, s.dimensions, projectID, input.ApplicationID, input.DimensionIDs, cases)
+	snapshot, err := buildSnapshot(ctx, s.dimensions, projectID, input.ApplicationID, input.DimensionIDs, cases,
+		codeScoringUnavailable(s.orchestrator))
 	if err != nil {
 		return Run{}, err
 	}

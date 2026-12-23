@@ -11,7 +11,7 @@
 // 1. BUDGET. The planned entries are DERIVED from the workflows (every rust-cache,
 //    go-cache and npm-cache step that saves on main, times its matrix legs) with
 //    the size estimates of scripts/ci/cache-budget.json, plus its fixed entries.
-//    Their sum must stay under BUDGET_GIB (9.25: the cap is 10 GB and the janitor trims at 9.5 GiB), so LRU never has to evict the hot
+//    Their sum must stay under BUDGET_GIB (9: the cap is 10 GB, so a full budget leaves 1 GiB; the janitor trims at 9.25 GiB), so LRU never has to evict the hot
 //    set. A new cache step cannot escape: it is counted the day it is written.
 // 2. WRITER = READER. Pull requests only restore (check-workflow-cache-writes.mjs).
 //    The WARM run is the same job on the nightly schedule of main: it computes
@@ -56,13 +56,13 @@ import { loadYaml, isEntrypoint } from "./ci-compat.mjs";
 import { familyOf } from "./prune-actions-caches.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
-// 9.25, not the janitor's 9.5: a quarter of a gibibyte of room for what the plan
-// cannot see (a key family that changed and is not pruned yet, a pull request's
-// entries before the janitor removes them). It was 8 until 2026-12-22, when main
-// held 8.97 GiB in entries every one of which a job reads (the workspace Go key
-// grew from 1.33 to 2.14 GiB with the code, the gateway's from 0.56 to 1.06,
-// BuildKit's mounts from 1.05 to 1.36): the plan, re-measured, is 9.19.
-export const BUDGET_GIB = 9.25;
+// 9, so that a plan at its budget still leaves 1 GiB under GitHub's 10 GiB cap, and not the janitor's
+// 9.25: a quarter of a gibibyte of room for what the plan cannot see (a key family that changed and is not
+// pruned yet, a pull request's entries before the janitor removes them). It was 8 until 2026-12-22, when main
+// held 8.97 GiB in entries every one of which a job reads (the workspace Go key grew from 1.33 to 2.14 GiB, the
+// gateway's from 0.56 to 1.06, BuildKit's mounts from 1.05 to 1.36). The first answer raised the budget to
+// 9.25 and left 0.06 GiB of margin; the second (2026-12-23) took the module zips out of the Go caches instead.
+export const BUDGET_GIB = 9;
 
 const onOf = (doc) => (Object.hasOwn(doc, "true") ? doc.true : doc.on);
 const triggerNames = (on) => (typeof on === "string" ? [on] : Array.isArray(on) ? on : Object.keys(on ?? {}));

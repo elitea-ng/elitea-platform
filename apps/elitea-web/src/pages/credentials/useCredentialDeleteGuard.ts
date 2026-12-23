@@ -7,7 +7,7 @@
  * `CredentialFormFields.tsx`/`CredentialTypeSelector.tsx` are their own
  * files alongside `CredentialForm.tsx`.
  */
-import { useConfigurationsList } from '@/features/credentials';
+import { ConfigurationLists } from '@/features/credentials';
 import { t } from '@/shared/i18n';
 
 const PROTECTED_DELETE_GUARD_SECTIONS = new Set(['embedding']);
@@ -78,7 +78,7 @@ function resolveDeleteGuard(canDeleteFromPermission: boolean, sectionTotal: numb
  */
 export function useCredentialDeleteGuard(isEditMode: boolean, projectId: string, canDeleteFromPermission: boolean, section: string | undefined): DeleteGuard {
   const sectionGuardEnabled = isEditMode && section !== undefined && PROTECTED_DELETE_GUARD_SECTIONS.has(section);
-  const sectionConfigs = useConfigurationsList(
+  const sectionConfigs = ConfigurationLists.usePage(
     { projectId, pageSize: 2, includeShared: true, sharedLimit: 2, ...(section !== undefined ? { section } : {}) },
     { enabled: sectionGuardEnabled },
   );

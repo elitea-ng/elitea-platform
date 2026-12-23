@@ -107,6 +107,11 @@ type AuthConfig struct {
 	// InternalOBO admits eio1. internal OBO run tokens exclusively on the
 	// MCP runtime route group. Nil rejects eio1. with 403 everywhere else.
 	InternalOBO *InternalOBOScope
+	// Resources admits the access tokens of the coding resources (the project
+	// MCP server and the model endpoint) on this route group, each only at its
+	// own resource (auth_resource.go). Nil refuses them with 403 before any
+	// handler runs, as everywhere else.
+	Resources *ResourceTokens
 }
 
 // Auth authenticates every request against exactly five credential sources:
@@ -148,6 +153,17 @@ type AuthConfig struct {
 func Auth(cfg AuthConfig) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			// A read the process runs for a person of the administration MCP
+			// endpoint (auth.ContextWithInProcessPrincipal): no network
+			// request can carry it, and it reads no header and no cookie.
+			if person, ok := auth.InProcessPrincipal(r.Context()); ok {
+				if _, err := validatePrincipal(r.Context(), cfg, person); err != nil {
+					writeInactivePrincipal(w)
+					return
+				}
+				serveAuthenticated(next, w, withReauthenticationLimit(r, cfg.SessionStore), person, auth.AuthenticationSourceToken)
+				return
+			}
 			// The recent-authentication limit of the composed session
 			// manager, for RecentAuthentication on the routes behind this.
 			r = withReauthenticationLimit(r, cfg.SessionStore)
@@ -325,6 +341,11 @@ func Auth(cfg AuthConfig) func(http.Handler) http.Handler {
 			var token string
 			if strings.HasPrefix(authHeader, "Bearer ") {
 				token = strings.TrimPrefix(authHeader, "Bearer ")
+				// Only the Bearer scheme carries a resource token: neither
+				// X-API-Key nor Basic can.
+				if serveResourceToken(next, w, r, cfg, token) {
+					return
+				}
 			} else if strings.HasPrefix(authHeader, "Basic ") {
 				decoded, err := base64.StdEncoding.DecodeString(strings.TrimPrefix(authHeader, "Basic "))
 				if err != nil {
@@ -382,10 +403,11 @@ func refuseMCPToken(w http.ResponseWriter, r *http.Request, user auth.User) bool
 	return true
 }
 
-// writeMCPTokenRefusal answers a token of an MCP client on a general route:
-// 403, because the credential is what it says and a refresh changes nothing.
+// writeMCPTokenRefusal answers a token of an MCP client on a route it was not
+// issued for: 403, because the credential is what it says and a refresh
+// changes nothing.
 func writeMCPTokenRefusal(w http.ResponseWriter, r *http.Request) {
-	slog.WarnContext(r.Context(), "an admin MCP token was sent to a general API route",
+	slog.WarnContext(r.Context(), "an MCP client token was sent to a route it was not issued for",
 		"code", string(faults.AuthMcpTokenNotAccepted), "method", r.Method, "path", r.URL.Path)
 	writeJSONError(w, http.StatusForbidden, "forbidden", string(faults.AuthMcpTokenNotAccepted),
 		faults.AuthMcpTokenNotAccepted.Sentence())
@@ -708,6 +730,12 @@ func writeTokenRefusal(w http.ResponseWriter, r *http.Request, source string, cf
 		// it builds a principal, so refuseMCPToken never sees one.
 		logCredentialRefusal(r, source, reasonMCPTokenNotAccepted)
 		writeMCPTokenRefusal(w, r)
+	case errors.Is(err, auth.ErrMCPResourceDisabled):
+		// The token is its own resource's and live, and a global
+		// administrator switched that resource off.
+		logCredentialRefusal(r, source, reasonResourceDisabled)
+		writeJSONError(w, http.StatusForbidden, errTypePermission, string(faults.NativeAuthResourceDisabled),
+			faults.NativeAuthResourceDisabled.Sentence())
 	case errors.Is(err, auth.ErrDeviceRevoked):
 		// A NATIVE credential whose device session is gone (ADR-0025
 		// decision 4). Only a validator that recognised a native token can

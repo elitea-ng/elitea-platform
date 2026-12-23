@@ -441,6 +441,9 @@ func (h *Handler) AdministrationRequestUpdate(w http.ResponseWriter, r *http.Req
 		// for one request.
 		writeModerationError(w, http.StatusConflict, "this request has already been decided")
 		return
+	case errors.Is(err, errReservedProjectName):
+		writeModerationError(w, http.StatusConflict, reservedNameMessage+"; reject this request")
+		return
 	case errors.Is(err, errProjectProvisioningFailed):
 		// The moderation row is untouched (still pending) — see
 		// decideProjectRequest: the UPDATE only runs after Provision

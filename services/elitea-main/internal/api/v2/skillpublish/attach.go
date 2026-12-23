@@ -146,7 +146,8 @@ func (h *Handler) AttachPublicSkill(w http.ResponseWriter, r *http.Request) {
 			SELECT EXISTS(
 				SELECT 1 FROM %[1]s.application_versions av
 				JOIN %[1]s.applications a ON a.id = av.application_id
-				WHERE av.id = $1 AND COALESCE(av.agent_type, '') <> 'pipeline')`, schema),
+				WHERE av.id = $1 AND COALESCE(av.agent_type, '') <> 'pipeline'
+				  AND COALESCE(a.meta->>'system', '') = '')`, schema),
 			agentVersionID).Scan(&owned) // a failed check leaves owned=false → reported as not found
 		if !owned {
 			results = append(results, attachResult{AgentVersionID: agentVersionID, OK: false, HTTPStatus: http.StatusNotFound, Error: "agent not found"})

@@ -1296,6 +1296,206 @@ async fn ask_user_pauses_and_resumes_as_the_original_correlated_tool_result() {
     );
 }
 
+/// A model's `ask_user` call whose arguments cannot decode: the one key is not
+/// `questions`.
+fn invalid_ask_user_call_response(call_id: &str) -> LlmResponse {
+    LlmResponse {
+        content: Some(Content {
+            role: "model".to_owned(),
+            parts: vec![Part::FunctionCall {
+                name: ASK_USER_TOOL_NAME.to_owned(),
+                args: json!({"question": "SECRET-MODEL-TEXT: which environment?"}),
+                id: Some(call_id.to_owned()),
+                thought_signature: None,
+            }],
+        }),
+        finish_reason: Some(FinishReason::Stop),
+        turn_complete: true,
+        ..LlmResponse::default()
+    }
+}
+
+fn ask_user_plan(steps_limit: Option<u32>) -> (OrdinaryNativeAgentPlan, InternalToolCatalog) {
+    let mut request = ordinary_request(AgentExecutionKind::Adhoc);
+    request.payload.internal_tools = vec![ASK_USER_TOOL_NAME.to_owned()];
+    request.payload.steps_limit = steps_limit;
+    let profile = OrdinaryNoToolProfile::validate(&request).expect("ask_user profile");
+    let plan = OrdinaryNativeAgentPlan::from_authorized(
+        &request,
+        &profile,
+        &AuthorizedNativeCommandBinding::fixture(),
+        &request.payload.input_attachments,
+    )
+    .expect("ask_user native plan");
+    let catalog =
+        InternalToolCatalog::from_names(&request.payload.internal_tools).expect("ask_user catalog");
+    (plan, catalog)
+}
+
+/// #3944: arguments that do not decode no longer end the turn as INTERNAL. The
+/// model gets a tool error that names the expected arguments, echoes nothing
+/// it sent, and the turn goes on without a pause.
+#[tokio::test]
+async fn an_invalid_ask_user_call_returns_a_tool_error_the_model_can_retry() {
+    let (plan, internal_tools) = ask_user_plan(None);
+    let requests = Arc::new(Mutex::new(Vec::new()));
+    let model_calls = Arc::new(AtomicUsize::new(0));
+    let model = FixtureBoundModel {
+        model: Arc::new(RequestCapturingLlm {
+            inner: Arc::new(SequencedLlm {
+                responses: Mutex::new(VecDeque::from([
+                    invalid_ask_user_call_response("ask-bad-1"),
+                    LlmResponse::new(
+                        Content::new("model").with_text("Carrying on without asking."),
+                    ),
+                ])),
+                calls: Arc::clone(&model_calls),
+            }),
+            requests: Arc::clone(&requests),
+        }),
+        completed: "Carrying on without asking.".to_owned(),
+    };
+    let runtime = OrdinaryRuntimeBindings::new(
+        internal_tools.toolsets(None),
+        SensitiveToolCatalog::default(),
+        DelegatedAuthorizationCatalog::default(),
+        ApplicationRuntimeProjection::default(),
+    )
+    .with_internal_tools(internal_tools);
+    let sessions: Arc<dyn SessionService> = Arc::new(InMemorySessionService::new());
+    let mut assembled = assemble_ordinary_native_with_sessions_and_runtime_catalogs(
+        model,
+        plan,
+        runtime,
+        NativeToolExecutionMode::Sequential,
+        sessions,
+    )
+    .await
+    .expect("ask_user assembly");
+    assembled
+        .project_start(Utc::now())
+        .expect("ask_user projected start");
+    let (mut run, mut projector, completion) = assembled.start().expect("ask_user start");
+    while let Some(event) = run
+        .next_event()
+        .await
+        .expect("a malformed ask_user call must not fail the turn")
+    {
+        for projected in projector.project(&event).expect("ask_user projection") {
+            let value: Value = serde_json::from_slice(
+                &encode_current_node_event_json(&projected).expect("ask_user browser event"),
+            )
+            .expect("ask_user event JSON");
+            assert_ne!(
+                value["type"], "agent_hitl_interrupt",
+                "no card for a bad call"
+            );
+        }
+    }
+    completion.select().await.expect("the turn completes");
+    assert_eq!(model_calls.load(Ordering::SeqCst), 2);
+    let requests = requests.lock().expect("provider requests");
+    let [_, retry] = requests.as_slice() else {
+        panic!("one call request and one retry request expected");
+    };
+    let error = retry
+        .contents
+        .iter()
+        .flat_map(|content| &content.parts)
+        .find_map(|part| match part {
+            Part::FunctionResponse {
+                function_response,
+                id: Some(id),
+                ..
+            } if id == "ask-bad-1" && function_response.name == ASK_USER_TOOL_NAME => {
+                function_response.response["error"]
+                    .as_str()
+                    .map(str::to_owned)
+            }
+            _ => None,
+        })
+        .expect("the model must receive an ask_user tool error");
+    assert!(
+        error.contains("\"questions\""),
+        "names the expected arguments: {error}"
+    );
+    assert!(
+        !error.contains("SECRET-MODEL-TEXT"),
+        "echoes nothing the model sent: {error}"
+    );
+}
+
+/// #3944: a model that always sends bad arguments still ends, at the turn's own
+/// step limit, with that reason and not as INTERNAL.
+#[tokio::test]
+async fn a_model_that_always_sends_bad_ask_user_arguments_ends_at_the_step_limit() {
+    let (plan, internal_tools) = ask_user_plan(Some(2));
+    let model_calls = Arc::new(AtomicUsize::new(0));
+    let requests = Arc::new(Mutex::new(Vec::new()));
+    let model = NoTextBoundModel {
+        model: Arc::new(RequestCapturingLlm {
+            inner: Arc::new(SequencedLlm {
+                responses: Mutex::new(VecDeque::from([
+                    invalid_ask_user_call_response("ask-bad-1"),
+                    invalid_ask_user_call_response("ask-bad-2"),
+                    invalid_ask_user_call_response("ask-bad-3"),
+                ])),
+                calls: Arc::clone(&model_calls),
+            }),
+            requests: Arc::clone(&requests),
+        }),
+    };
+    let runtime = OrdinaryRuntimeBindings::new(
+        internal_tools.toolsets(None),
+        SensitiveToolCatalog::default(),
+        DelegatedAuthorizationCatalog::default(),
+        ApplicationRuntimeProjection::default(),
+    )
+    .with_internal_tools(internal_tools);
+    let sessions: Arc<dyn SessionService> = Arc::new(InMemorySessionService::new());
+    let mut assembled = assemble_ordinary_native_with_sessions_and_runtime_catalogs(
+        model,
+        plan,
+        runtime,
+        NativeToolExecutionMode::Sequential,
+        sessions,
+    )
+    .await
+    .expect("ask_user assembly");
+    assembled
+        .project_start(Utc::now())
+        .expect("ask_user projected start");
+    let (mut run, mut projector, _completion) = assembled.start().expect("ask_user start");
+    let error = loop {
+        match run.next_event().await {
+            Ok(Some(event)) => {
+                projector.project(&event).expect("projected event");
+            }
+            Ok(None) => panic!("the run must stop at its step limit"),
+            Err(error) => break error,
+        }
+    };
+    assert!(
+        error.step_limit_reached(),
+        "the bounded reason is the step limit"
+    );
+    assert!(model_calls.load(Ordering::SeqCst) <= 3);
+    // The second request carries the tool error of the first bad call.
+    let requests = requests.lock().expect("provider requests");
+    assert!(
+        requests.get(1).is_some_and(|request| request
+            .contents
+            .iter()
+            .flat_map(|content| &content.parts)
+            .any(|part| matches!(
+                part,
+                Part::FunctionResponse { function_response, id: Some(id), .. }
+                    if id == "ask-bad-1" && function_response.response["error"].is_string()
+            ))),
+        "the model must be told what was wrong before the limit"
+    );
+}
+
 /// #866: an agent configured with an internal tool this runtime does not
 /// implement gets a visible notice IN THE SESSION, not only the
 /// `agent_internal_tool_skipped` log line `InternalToolCatalog::from_values`

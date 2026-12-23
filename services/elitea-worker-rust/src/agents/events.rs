@@ -3935,10 +3935,16 @@ impl AgentEventProjector {
     ) -> Result<(), AgentEventProjectionError> {
         // The call's typed refusal, for its blocked notice (ADR-0058 E6.9):
         // taken once, whichever frame the result becomes.
+        // A tool result that carries an image (`read_file` of a picture) is
+        // shown to the model only: the bytes never reach a browser event, a
+        // stored message or the run's steps, which a frame limit and the
+        // chat history would carry for as long as they live (#4229).
+        let shown = elitea_agent_runtime::image_result::without_image(result.response);
+        let response: &Value = &shown;
         let notice = self.tool_notice_kind(id);
-        let error_summary = extract_tool_error_summary(result.response);
+        let error_summary = extract_tool_error_summary(response);
         if error_summary.is_some() {
-            let redacted_response = redact_tool_error_json(result.response);
+            let redacted_response = redact_tool_error_json(response);
             let serialized = serde_json::to_string(&redacted_response)
                 .map_err(|_| AgentEventProjectionError::invalid_state())?;
             if serialized.len() > MAX_TOOL_EVENT_VALUE_BYTES {
@@ -4014,10 +4020,10 @@ impl AgentEventProjector {
         )?;
         batch.push(self.tool_partial_event(id, &entry, event.timestamp)?)?;
         if error_for_step {
-            let redacted_step = redact_tool_error_json(result.response);
+            let redacted_step = redact_tool_error_json(response);
             self.record_tool_step(id, active, &redacted_step, timestamp_finish);
         } else {
-            self.record_tool_step(id, active, result.response, timestamp_finish);
+            self.record_tool_step(id, active, response, timestamp_finish);
         }
         if let Some(notice) = self.delegation_notice_event(id, active, event.timestamp)? {
             batch.push(notice)?;
@@ -4145,11 +4151,11 @@ impl AgentEventProjector {
         timestamp_finish: &str,
         result: &adk_rust::ToolResultView<'_>,
     ) -> Result<CompletedToolProjection, AgentEventProjectionError> {
-        let error = extract_tool_error_summary(result.response);
-        let redacted_response = error
-            .as_ref()
-            .map(|_| redact_tool_error_json(result.response));
-        let response_for_output = redacted_response.as_ref().unwrap_or(result.response);
+        let shown = elitea_agent_runtime::image_result::without_image(result.response);
+        let response: &Value = &shown;
+        let error = extract_tool_error_summary(response);
+        let redacted_response = error.as_ref().map(|_| redact_tool_error_json(response));
+        let response_for_output = redacted_response.as_ref().unwrap_or(response);
         let output = Some(
             serde_json::to_string(response_for_output)
                 .map_err(|_| AgentEventProjectionError::invalid_state())?,

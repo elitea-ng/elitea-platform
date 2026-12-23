@@ -62,8 +62,9 @@
 //! attachment row. A later turn's history then carries the header followed by
 //! the text, and [`history_attachment_text`] shows that text to the model in
 //! the same untrusted block the attaching turn used. A document too large for
-//! the frame, or only partly extracted, is not written back and reaches a
-//! later turn as its name alone, as before.
+//! a row, or only partly extracted, is written back as a bounded excerpt that
+//! ends in a note saying it is one (#4055); only a file with no text reaches a
+//! later turn as its name alone.
 //!
 //! # Why a marker is STRIPPED and an unknown chunk `type` is REFUSED
 //!

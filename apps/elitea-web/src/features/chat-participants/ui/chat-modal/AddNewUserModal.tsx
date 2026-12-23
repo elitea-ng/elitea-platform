@@ -29,6 +29,7 @@ import type { SocialAuthorProfile } from '@/shared/api/generated/model';
 import { useGetCurrentAuthor } from '@/shared/api/generated/social/social';
 
 import { t } from '@/shared/i18n';
+import { usePublicProjectId } from '@/shared/lib/hooks/usePublicProjectId';
 
 import { InvitedOutsideListRows } from './InvitedOutsideListRows';
 import { WholeTeamOption } from './WholeTeamOption';
@@ -139,13 +140,14 @@ const AddNewUserModal = memo((props: AddNewUserModalProps): React.ReactElement =
 
   const projectId = useSelectedProjectId();
   const currentAuthor = useCurrentAuthorProfile();
+  const publicProjectId = usePublicProjectId();
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedUsers, setSelectedUsers] = useState<Record<string, unknown>[]>(() => [...initialSelected]);
 
   // Use the entity hook for candidate aggregation
   const { participants: candidates, isLoading } = useParticipants({
     projectId,
-    publicProjectId: import.meta.env?.VITE_PUBLIC_PROJECT_ID || '',
+    publicProjectId,
     privateProjectId: currentAuthor?.personal_project_id,
     currentUserId: currentAuthor?.id,
     canListPublicAgents: true,

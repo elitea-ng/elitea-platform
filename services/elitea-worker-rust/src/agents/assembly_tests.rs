@@ -2395,3 +2395,29 @@ fn trusted_skill_model_override_reconciles_model_provider() {
     assert_eq!(p3.model_provider(), OrdinaryModelProvider::NativeAnthropic);
     assert_eq!(p3.model_project_id(), 99);
 }
+
+/// #4229: Main freezes the catalogue's vision flag into the version, and the
+/// profile carries it to `read_file`. A version without it, or an ad-hoc
+/// turn, withholds images.
+#[test]
+fn the_profile_knows_whether_the_model_can_see_images() {
+    let image_input = |kind: AgentExecutionKind, flag: Option<bool>| {
+        let mut request = ordinary_request(kind);
+        if let (Some(flag), AgentExecutionKind::Application) = (flag, kind) {
+            request
+                .payload
+                .application
+                .get_mut("version_details")
+                .and_then(Value::as_object_mut)
+                .expect("application version")
+                .insert("supports_vision".to_owned(), json!(flag));
+        }
+        OrdinaryNoToolProfile::validate(&request)
+            .expect("admitted")
+            .image_input()
+    };
+    assert!(image_input(AgentExecutionKind::Application, Some(true)));
+    assert!(!image_input(AgentExecutionKind::Application, Some(false)));
+    assert!(!image_input(AgentExecutionKind::Application, None));
+    assert!(!image_input(AgentExecutionKind::Adhoc, None));
+}

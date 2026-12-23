@@ -57,6 +57,16 @@ const (
 	ResourceModel      ResourceKind = "model"
 )
 
+// The window of the recent sign-in that approves a client of the project MCP
+// server or the model endpoint (ADR-0064 A2.4): 8 hours unless the deployment
+// lowers it, never below the administration endpoint's 15 minutes and never
+// above 24 hours.
+const (
+	DefaultCodingConsentMaxAge = 8 * time.Hour
+	MinCodingConsentMaxAge     = 15 * time.Minute
+	MaxCodingConsentMaxAge     = 24 * time.Hour
+)
+
 // ResourceLifetimes are the lifetimes of a session of one resource, stamped
 // on the session when it is made.
 type ResourceLifetimes struct {
@@ -360,6 +370,13 @@ type ResourcePerson struct {
 	At     time.Time
 }
 
+// LifetimeSource answers the configured idle time and cap of the sessions of a
+// resource, false for a resource that has none. The access token lifetime is
+// not configurable and is never taken from it.
+type LifetimeSource interface {
+	ResourceLifetimes(ctx context.Context, q Querier, kind ResourceKind) (ResourceLifetimes, bool)
+}
+
 // ResourceAdmission decides whether a token of the resource may be issued to
 // the person now, and whether one may be used. It answers nil, one of the
 // three refusals below, or another error when it could not decide (the caller
@@ -384,6 +401,9 @@ var (
 	ErrInvalidTarget = errors.New("nativeauth: invalid resource")
 	// ErrResourceDisabled: the server of the resource is switched off.
 	ErrResourceDisabled = errors.New("nativeauth: the resource is switched off")
+	// ErrResourceNotAllowed: the resource names a kind this deployment does not
+	// allow a sign-in for at all, whatever its switches say.
+	ErrResourceNotAllowed = errors.New("nativeauth: the resource is not allowed")
 	// ErrElevationActive: the person holds a break-glass elevation.
 	ErrElevationActive = errors.New("nativeauth: the person holds an active elevation")
 	// ErrReservedAccount: the person is the reserved break-glass account.
@@ -401,8 +421,8 @@ func (c Config) admitResource(ctx context.Context, q Querier, resource Resource,
 	err := c.Admission.AdmitResource(ctx, q, resource, person)
 	switch {
 	case err == nil:
-	case errors.Is(err, ErrResourceDisabled), errors.Is(err, ErrElevationActive), errors.Is(err, ErrReservedAccount),
-		errors.Is(err, ErrInvalidTarget):
+	case errors.Is(err, ErrResourceDisabled), errors.Is(err, ErrResourceNotAllowed), errors.Is(err, ErrElevationActive),
+		errors.Is(err, ErrReservedAccount), errors.Is(err, ErrInvalidTarget):
 		return err
 	default:
 		return unavailable("admit the person to the resource", err)
@@ -461,12 +481,59 @@ func (s *Store) RevokeAudience(ctx context.Context, path string) (int64, error) 
 // whole path is compared: `/app/1/mcp/admin` is not `/mcp/admin`.
 const audienceAtPath = `resource IS NOT NULL AND regexp_replace(resource, '^https?://[^/]+', '') = $1`
 
+// audienceOfKind holds a `resource` column to every path of a kind of resource
+// under any origin: the one path of the administration endpoint and of the
+// model endpoint, and the path of every project of the project MCP server (the
+// form projectOfPath reads: a positive number with no leading zero).
+const audienceOfKind = `resource IS NOT NULL AND (
+	CASE $1::text
+		WHEN 'admin_mcp' THEN regexp_replace(resource, '^https?://[^/]+', '') = '` + AdminMCPPath + `'
+		WHEN 'model' THEN regexp_replace(resource, '^https?://[^/]+', '') = '` + ModelPath + `'
+		WHEN 'project_mcp' THEN regexp_replace(resource, '^https?://[^/]+', '') ~ '^/app/[1-9][0-9]{0,9}/mcp$'
+		ELSE FALSE
+	END)`
+
+// RevokeKind revokes every live session of every resource of a kind (all the
+// projects of the project MCP server, the model endpoint) with
+// ReasonSettingOff, and ends every sign-in request for them that is not
+// exchanged. Sessions of the other kinds and `app` sessions are never touched.
+func (s *Store) RevokeKind(ctx context.Context, kind ResourceKind) (int64, error) {
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return 0, unavailable("begin audience revocation", err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	count, err := s.RevokeKindTx(ctx, tx, kind)
+	if err != nil {
+		return 0, err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return 0, unavailable("commit audience revocation", err)
+	}
+	return count, nil
+}
+
 // RevokeAudienceTx is RevokeAudience inside the caller's transaction. No grant
 // of an audience commits until that transaction ends.
 func (s *Store) RevokeAudienceTx(ctx context.Context, tx pgx.Tx, path string) (int64, error) {
 	if !strings.HasPrefix(path, "/") {
 		return 0, ErrInvalidTarget
 	}
+	return s.revokeWhere(ctx, tx, audienceAtPath, path)
+}
+
+// RevokeKindTx is RevokeKind inside the caller's transaction.
+func (s *Store) RevokeKindTx(ctx context.Context, tx pgx.Tx, kind ResourceKind) (int64, error) {
+	switch kind {
+	case ResourceAdminMCP, ResourceProjectMCP, ResourceModel:
+		return s.revokeWhere(ctx, tx, audienceOfKind, string(kind))
+	}
+	return 0, ErrInvalidTarget
+}
+
+// revokeWhere revokes the sessions whose resource matches condition, which
+// takes the one argument.
+func (s *Store) revokeWhere(ctx context.Context, tx pgx.Tx, condition, arg string) (int64, error) {
 	if err := lockAudience(ctx, tx, true); err != nil {
 		return 0, unavailable("lock audience", err)
 	}
@@ -474,14 +541,14 @@ func (s *Store) RevokeAudienceTx(ctx context.Context, tx pgx.Tx, path string) (i
 	if _, err := tx.Exec(ctx, `
 		UPDATE elitea_auth.native_authorizations
 		SET expires_at = LEAST(expires_at, $2), code_expires_at = LEAST(code_expires_at, $2)
-		WHERE status IN ('pending', 'approved') AND `+audienceAtPath, path, now); err != nil {
+		WHERE status IN ('pending', 'approved') AND `+condition, arg, now); err != nil {
 		return 0, unavailable("end sign-in requests of an audience", err)
 	}
 	ids, err := collectIDs(ctx, tx, `
 		SELECT id::text FROM elitea_auth.native_sessions
-		WHERE revoked_at IS NULL AND `+audienceAtPath+`
+		WHERE revoked_at IS NULL AND `+condition+`
 		ORDER BY id
-		FOR UPDATE`, path)
+		FOR UPDATE`, arg)
 	if err != nil {
 		return 0, unavailable("list sessions of an audience", err)
 	}

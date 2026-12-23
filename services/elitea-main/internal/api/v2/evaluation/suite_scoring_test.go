@@ -223,3 +223,69 @@ func TestSuiteOverridesChangeTheHeadlineOfTheSameScores(t *testing.T) {
 		t.Fatalf("headlines = %v and %v: the weights of a run must change its headline", a, b)
 	}
 }
+
+// Code dimensions (issue 4128) and suite overrides (issues 4140, 4148) meet at
+// the run start: a suite re-weights a code dimension and sets its target on the
+// dimension's own scale, and the validation code stays frozen in the snapshot.
+func startCodeWithSuite(t *testing.T, queue *codeEnqueuer, suite Suite) (*fakeRunRepo, int, string) {
+	t.Helper()
+	repo, _ := twoCaseRun()
+	suites := newFakeSuites()
+	suites.rows[suite.ID] = suite
+	handler := NewRunHandler(repo, dimensionLibrary{rows: []Dimension{codeLibraryDimension()}}, queue).WithSuites(suites)
+	r := chi.NewRouter()
+	r.Post("/eval_runs/prompt_lib/{projectID}", handler.Start)
+	response := call(t, r, http.MethodPost, "/eval_runs/prompt_lib/1",
+		`{"dataset_id":"5","application_version_id":9,"dimension_ids":["8"],"suite_id":"`+suite.ID+`"}`)
+	return repo, response.Code, response.Body.String()
+}
+
+func TestRunStartAppliesASuiteOverrideToACodeDimensionAndKeepsItsCodeFrozen(t *testing.T) {
+	t.Parallel()
+
+	repo, code, body := startCodeWithSuite(t, &codeEnqueuer{}, Suite{ID: "4", Name: "Strict", DimensionOverrides: DimensionOverrides{
+		"8": {Weight: floatPtr(3), Target: floatPtr(90), TargetOperator: textPtr(">=")},
+	}})
+	if code != http.StatusCreated {
+		t.Fatalf("start: %d %s", code, body)
+	}
+	var created Run
+	if err := json.Unmarshal([]byte(body), &created); err != nil {
+		t.Fatal(err)
+	}
+	binding := created.Snapshot.Bindings[0]
+	if binding.Engine != EngineCode || binding.Weight != 3 || binding.Target == nil || *binding.Target != 90 || binding.TargetOperator != ">=" {
+		t.Fatalf("binding = %+v, want the code engine with weight 3 and target >= 90 (library: weight 1, no target)", binding)
+	}
+	if frozen := repo.run(created.ID).Snapshot.Dimensions["8"]; frozen.Code != `result = 100.0` || frozen.ReturnContract != ReturnContractNumber {
+		t.Errorf("frozen = %+v, want the code and the contract kept", frozen)
+	}
+}
+
+func TestRunStartRefusesASuiteTargetOffACodeDimensionsScale(t *testing.T) {
+	t.Parallel()
+
+	_, code, body := startCodeWithSuite(t, &codeEnqueuer{}, Suite{ID: "4", Name: "Off", DimensionOverrides: DimensionOverrides{
+		"8": {Target: floatPtr(150), TargetOperator: textPtr(">=")},
+	}})
+	if code != http.StatusBadRequest || !strings.Contains(body, "Marker") {
+		t.Fatalf("code %d: %s", code, body)
+	}
+}
+
+// A suite does not make a code dimension scorable where there is no sandbox:
+// the refusal names the reason and nothing is written or queued.
+func TestRunStartWithASuiteStillRefusesACodeDimensionWithoutASandbox(t *testing.T) {
+	t.Parallel()
+
+	queue := &codeEnqueuer{unavailable: ReasonNoCodeSandbox}
+	repo, code, body := startCodeWithSuite(t, queue, Suite{ID: "4", Name: "Strict", DimensionOverrides: DimensionOverrides{
+		"8": {Weight: floatPtr(3)},
+	}})
+	if code != http.StatusNotImplemented || !strings.Contains(body, "code sandbox") {
+		t.Fatalf("code %d: %s", code, body)
+	}
+	if len(queue.enqueued) != 0 || len(repo.runs) != 1 {
+		t.Error("a refused start wrote or enqueued a run")
+	}
+}

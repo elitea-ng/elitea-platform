@@ -11,6 +11,7 @@ import Box from '@mui/material/Box';
 import Typography from '@mui/material/Typography';
 
 import { t } from '@/shared/i18n';
+import { usePublicProjectStatus } from '@/shared/lib/hooks/usePublicProjectId';
 import { BaseBtn } from '@/shared/ui/BaseBtn';
 import { InfoLabelWithTooltip } from '@/shared/ui/InfoLabelWithTooltip';
 
@@ -67,9 +68,10 @@ export default memo(function ConfigurationsPanel({
   const ttsConfigs = configurationsBySection['tts'] ?? [];
   const aiCredentialsConfigs = configurationsBySection['ai_credentials'] ?? [];
 
+  const { isPublic, settled: publicSettled } = usePublicProjectStatus(projectId);
   const { includeShared, canCreateConfiguration } = useMemo(
-    () => computeProjectGating(projectId),
-    [projectId],
+    () => computeProjectGating(isPublic, publicSettled),
+    [isPublic, publicSettled],
   );
 
   /*

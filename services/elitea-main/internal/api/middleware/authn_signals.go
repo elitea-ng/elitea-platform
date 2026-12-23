@@ -65,9 +65,14 @@ var authnSignalled = map[string]bool{
 	reasonInternalOBOAudience:            true,
 	reasonInternalOBOScope:               true,
 	reasonInternalOBORejected:            true,
+	reasonResourceScopeMissing:           true,
 	// Principal refusals: the credential was valid, the principal is not.
 	reasonPrincipalInactive: true,
 	reasonValidatorAbsent:   true,
+	// A valid sign-in at a resource an administrator switched off: the
+	// credential was accepted, the setting refuses it, and every retry of every
+	// client would signal; the switch itself is on the audit trail.
+	reasonResourceDisabled: false,
 	// Dependency faults (503): nothing about the caller was read.
 	reasonServerSessionUnreadable: false,
 	reasonTokenStoreUnavailable:   false,

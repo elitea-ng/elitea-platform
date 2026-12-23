@@ -5,9 +5,8 @@ import Box from '@mui/material/Box';
 import Typography from '@mui/material/Typography';
 import type { SxProps, Theme } from '@mui/material/styles';
 
-import { isPublicProject } from '@/entities/project';
-import { getConfig } from '@/shared/config';
 import { t } from '@/shared/i18n';
+import { useIsPublicProject } from '@/shared/lib/hooks/usePublicProjectId';
 
 import type { ToolkitWriteResult, UseToolkitCreateMutation, UseToolkitEditMutation } from '../api/toolkits';
 import { useToolkitDetail } from '../api/toolkits';
@@ -99,13 +98,6 @@ export interface ToolkitEditorProps {
 function getToolkitId(toolkit: ToolkitEditorParticipant | null | undefined): string | undefined {
   const id = toolkit?.entity_meta?.id ?? toolkit?.id ?? toolkit?.meta?.id;
   return id === undefined ? undefined : String(id);
-}
-
-function resolveIsPublic(entityProjectId: string | number | undefined): boolean {
-  if (entityProjectId === undefined) return false;
-  const config = getConfig();
-  if (config.status !== 'ok') return false;
-  return isPublicProject(entityProjectId, config.config.vite_public_project_id);
 }
 
 /**
@@ -332,7 +324,7 @@ export function useToolkitEditorState(toolkit: ToolkitEditorParticipant, isVisib
   const toolkitId = getToolkitId(toolkit);
   const entityProjectId = toolkit.entity_meta?.project_id;
   const scopedProjectId = entityProjectId !== undefined ? String(entityProjectId) : projectId;
-  const isPublic = resolveIsPublic(entityProjectId);
+  const isPublic = useIsPublicProject(entityProjectId === undefined ? undefined : String(entityProjectId));
 
   // Ensures toolkit-type schemas are loaded (used by `ToolkitTypeSelector`/
   // `ToolkitForm` internally) — baseline: `ToolkitEditor.jsx:107`.

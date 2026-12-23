@@ -86,10 +86,6 @@ describe('docs content', () => {
   // The browser shows a diagram that does not parse as its source text, so
   // a syntax error would reach readers with every other check green.
   it('every mermaid diagram parses', async () => {
-    // Some diagram types sanitise labels while parsing, and DOMPurify has no
-    // DOM in Node; parsing needs no real sanitising, so it passes text through.
-    const { default: purify } = await import('dompurify');
-    Object.assign(purify, { addHook() {}, removeHook() {}, removeHooks() {}, sanitize: (text) => String(text) });
     const { default: mermaid } = await import('mermaid');
     const diagrams = [...pages, ...entries].flatMap((page) => page.mermaid.map((source) => ({ slug: page.slug, source })));
     assert.ok(diagrams.length > 0, 'no mermaid diagrams found: the fence pattern no longer matches');

@@ -7,6 +7,7 @@
 import type { ReactNode } from 'react';
 
 import { ThemeProvider } from '@mui/material/styles';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -18,8 +19,14 @@ import { HashParticipantPopup, toHashSelection } from './HashParticipantPopup';
 
 const theme = buildEliteaTheme(DEFAULT_BRAND_PACK);
 
+const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+
 function wrap(node: ReactNode): ReactNode {
-  return <ThemeProvider theme={theme} defaultMode={DEFAULT_COLOR_SCHEME}>{node}</ThemeProvider>;
+  return (
+    <QueryClientProvider client={queryClient}>
+      <ThemeProvider theme={theme} defaultMode={DEFAULT_COLOR_SCHEME}>{node}</ThemeProvider>
+    </QueryClientProvider>
+  );
 }
 
 beforeEach(() => {

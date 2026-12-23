@@ -5541,10 +5541,13 @@
                       "client_version",
                       "created_at",
                       "current",
+                      "default_project_id",
+                      "default_project_name",
                       "device_name",
                       "id",
                       "last_seen_at",
                       "platform",
+                      "resource",
                       "revoke_reason",
                       "revoked_at"
                     ],
@@ -5565,6 +5568,15 @@
                       "current": {
                         "type": "boolean"
                       },
+                      "default_project_id": {
+                        "type": "integer",
+                        "format": "int64",
+                        "nullable": true
+                      },
+                      "default_project_name": {
+                        "type": "string",
+                        "nullable": true
+                      },
                       "device_name": {
                         "type": "string"
                       },
@@ -5578,6 +5590,10 @@
                       },
                       "platform": {
                         "type": "string"
+                      },
+                      "resource": {
+                        "type": "string",
+                        "nullable": true
                       },
                       "revoke_reason": {
                         "type": "string",
