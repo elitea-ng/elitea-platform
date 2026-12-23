@@ -960,6 +960,10 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 	if err != nil {
 		return err
 	}
+	codingConsentMaxAge, err := codingmeta.ResolveConsentMaxAge(strings.TrimSpace(os.Getenv(codingmeta.ConsentMaxAgeEnv)))
+	if err != nil {
+		return err
+	}
 	codingClients := &api.CodingClients{Enabled: codingEnabled}
 	native, err := nativeAuthFromEnv(ctx, os.Getenv, pool, publicOrigin, api.CodingAdmission(codingClients), logger)
 	if err != nil {
@@ -3735,6 +3739,7 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		GovernedMCPInbound:            governedMCPComposed.Inbound,
 		ProjectMCPIssuer:              projectMCPIssuer,
 		CodingClientsEnabled:          codingEnabled,
+		CodingConsentMaxAge:           codingConsentMaxAge,
 		RemoteAgentMCPInbound:         remoteAgentInbound,
 		GovernedMCPOutbound:           governedMCPComposed.Outbound,
 		WebUpstream:                   webUpstream,

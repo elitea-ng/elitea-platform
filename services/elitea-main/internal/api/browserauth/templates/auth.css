@@ -507,6 +507,7 @@ h1 {
   color: var(--text);
   font-size: 0.9375rem;
   line-height: 1.5;
+  overflow-wrap: anywhere;
 }
 
 .consent-muted {
@@ -534,6 +535,7 @@ h1 {
   color: var(--signal);
   font-size: 0.875rem;
   text-align: center;
+  overflow-wrap: anywhere;
 }
 
 /* The permissions of an MCP client on the same page (ADR-0064 M0.3). */

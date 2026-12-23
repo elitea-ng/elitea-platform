@@ -7,6 +7,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"math"
 	"strconv"
 	"time"
 
@@ -263,6 +264,10 @@ type Consent struct {
 	// keeps its device name and has no scopes, so both stay empty for it.
 	Scopes     []string
 	DeviceName string
+	// DefaultProjectID is the project the person chose to bill a model
+	// endpoint session to (A2.8), 0 for none. The caller has checked that the
+	// person belongs to it; the code exchange checks again.
+	DefaultProjectID int64
 }
 
 // Decide records the user's answer to an `app` request, or to an `mcp`
@@ -303,12 +308,13 @@ func (s *Store) decide(ctx context.Context, id int64, consent Consent, forResour
 		UPDATE elitea_auth.native_authorizations
 		SET status = $2, user_id = $3, decided_at = $4, code_hash = $5, code_expires_at = $6,
 		    scopes = CASE WHEN $7::boolean THEN $8::text[] ELSE scopes END,
-		    device_name = CASE WHEN $7::boolean THEN $9::text ELSE device_name END
+		    device_name = CASE WHEN $7::boolean THEN $9::text ELSE device_name END,
+		    default_project_id = CASE WHEN $7::boolean THEN NULLIF($11::integer, 0) ELSE default_project_id END
 		WHERE id = $1 AND status = 'pending' AND expires_at > $4
 		  AND (NOT $10::boolean OR resource IS NOT NULL)
 		RETURNING redirect_uri, state`,
 		id, status, consent.UserID, now, codeHash, codeExpires,
-		replace, scopesColumn(consent.Scopes), consent.DeviceName, forResource).Scan(&decision.RedirectURI, &decision.State)
+		replace, scopesColumn(consent.Scopes), consent.DeviceName, forResource, defaultProjectColumn(consent.DefaultProjectID)).Scan(&decision.RedirectURI, &decision.State)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Decision{}, ErrNotPending
 	}
@@ -398,16 +404,17 @@ func (s *Store) ExchangeCode(ctx context.Context, request ExchangeRequest) (Gran
 		sessionID                                *string
 		resource                                 string
 		scopes                                   []string
+		defaultProject                           *int32
 	)
 	err = tx.QueryRow(ctx, `
 		SELECT id, client_id, redirect_uri, code_challenge, status, device_name, platform,
 		       client_version, user_id, code_expires_at, session_id::text,
-		       COALESCE(resource, ''), scopes
+		       COALESCE(resource, ''), scopes, default_project_id
 		FROM elitea_auth.native_authorizations
 		WHERE code_hash = $1
 		FOR UPDATE`, HashSecret(request.Code)).Scan(
 		&id, &clientID, &redirectURI, &challenge, &status, &deviceName, &platform,
-		&clientVersion, &userID, &codeExpires, &sessionID, &resource, &scopes)
+		&clientVersion, &userID, &codeExpires, &sessionID, &resource, &scopes, &defaultProject)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Grant{}, nil, ErrInvalidGrant
 	}
@@ -462,9 +469,16 @@ func (s *Store) ExchangeCode(ctx context.Context, request ExchangeRequest) (Gran
 		return Grant{}, nil, err
 	}
 
+	var defaultProjectID int64
+	if defaultProject != nil {
+		defaultProjectID = int64(*defaultProject)
+	}
+	if err := s.admitDefaultProject(ctx, tx, audience, *userID, defaultProjectID); err != nil {
+		return Grant{}, nil, err
+	}
 	grant, err := s.createFamily(ctx, tx, newFamily{
 		userID: *userID, clientID: clientID, deviceName: deviceName, platform: platform,
-		clientVersion: clientVersion, audience: audience, scopes: scopes,
+		clientVersion: clientVersion, audience: audience, scopes: scopes, defaultProjectID: defaultProjectID,
 	}, now)
 	if err != nil {
 		return Grant{}, nil, err
@@ -516,6 +530,15 @@ func (s *Store) audience(kind, approved, presented string, scopes []string) (*Re
 	return nil, ErrInvalidTarget
 }
 
+// defaultProjectColumn is a project id as the int4 column holds it. A value
+// outside the range is no project (0 reads as NULL).
+func defaultProjectColumn(id int64) int32 {
+	if id <= 0 || id > math.MaxInt32 {
+		return 0
+	}
+	return int32(id)
+}
+
 // scopesColumn is the NOT NULL form of a scope list.
 func scopesColumn(scopes []string) []string {
 	if scopes == nil {
@@ -531,6 +554,8 @@ type newFamily struct {
 	// audience is nil for an `app` session.
 	audience *Resource
 	scopes   []string
+	// defaultProjectID is the default project of a model endpoint session.
+	defaultProjectID int64
 }
 
 // lifetimes are the lifetimes of a session: the resource's own for an
@@ -574,11 +599,12 @@ func (s *Store) createFamily(ctx context.Context, tx pgx.Tx, family newFamily, n
 		INSERT INTO elitea_auth.native_sessions
 		    (user_id, token_id, client_id, device_name, platform, client_version,
 		     created_at, last_seen_at, last_refreshed_at, idle_timeout_seconds, expires_at,
-		     resource, scopes)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $7, $7, $8, $9, NULLIF($10::text, ''), $11::text[])
+		     resource, scopes, default_project_id)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $7, $7, $8, $9, NULLIF($10::text, ''), $11::text[], NULLIF($12::integer, 0))
 		RETURNING id::text`,
 		userID, anchorID, clientID, family.deviceName, family.platform, family.clientVersion, now,
-		int64(lifetimes.Idle/time.Second), expiresAt, resource, scopesColumn(family.scopes)).Scan(&sessionID)
+		int64(lifetimes.Idle/time.Second), expiresAt, resource, scopesColumn(family.scopes),
+		defaultProjectColumn(family.defaultProjectID)).Scan(&sessionID)
 	if err != nil {
 		return Grant{}, unavailable("insert device session", err)
 	}

@@ -293,12 +293,13 @@ Panics and unexpected errors also carry a bounded stack (Go `stack`, Rust `backt
 | `native_auth.browser_session_refused` | This browser session cannot approve an MCP client. | Sign in with single sign-on or with a login and password, then connect the client again. | both | no | elitea-main |
 | `native_auth.client_kind_fixed` | The kind of a registered client cannot change. | Delete the client and register it again with the other kind. | both | no | elitea-main |
 | `native_auth.client_kind_not_editable` | An MCP client can only be disabled or deleted here. | Send the client unchanged with enabled off, or delete it. | both | no | elitea-main |
+| `native_auth.default_project_unavailable` | The project this sign-in bills model calls to is no longer available to you. | Connect the client again and choose a project you belong to. | both | no | elitea-main |
 | `native_auth.form_session_refused` | A sign-in with a login and password cannot approve an MCP client on this deployment. | Sign in with single sign-on, then connect the client again. | both | no | elitea-main |
 | `native_auth.insufficient_scope` | This sign-in does not hold the scope that this request needs. | Connect the client again and allow the scope named in the WWW-Authenticate header. | both | no | elitea-main |
 | `native_auth.invalid_target` | The sign-in names a resource that is missing, unknown or not the one that was approved. | Connect the client again with the address this deployment publishes. | both | no | elitea-main |
 | `native_auth.mcp_sign_in_unavailable` | This server is not set up to sign in an MCP client. | Report it to the platform team with the time of the attempt. | both | no | elitea-main |
 | `native_auth.metadata_document_refused` | The metadata document of this client could not be read or does not match its registration. | Check the document address and the redirect addresses of the registered client. | both | no | elitea-main |
-| `native_auth.recent_sign_in_required` | To approve an MCP client you must have signed in within the last 15 minutes. | Sign in again and return to the page. | both | no | elitea-main |
+| `native_auth.recent_sign_in_required` | To approve an MCP client you must have signed in recently. | Sign in again and return to the page. | both | no | elitea-main |
 | `native_auth.resource_disabled` | The endpoint this client signs in for is switched off, so no token was issued. | Ask a global administrator to enable it, then connect the client again. | both | no | elitea-main |
 | `native_auth.scope_refused` | The sign-in asks for a permission that does not exist or that the person does not hold. | Start the sign-in again and choose from the permissions the page offers. | both | no | elitea-main |
 

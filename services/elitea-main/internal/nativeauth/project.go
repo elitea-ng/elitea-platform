@@ -76,3 +76,34 @@ func projectCall(ctx context.Context, q Querier, resource Resource, userID int64
 	}
 	return strconv.FormatInt(resource.ProjectID, 10), roles, nil
 }
+
+// admitDefaultProject holds a session's default project to the audience it is
+// made for (ADR-0064 A2.8). A model endpoint session needs one, and the person
+// must belong to it now, in the transaction that makes the session; any other
+// audience has none. The answer is ErrInvalidTarget, which the token endpoint
+// reads as it reads an audience it does not serve, so it names no project.
+func (s *Store) admitDefaultProject(ctx context.Context, q Querier, audience *Resource, userID, projectID int64) error {
+	if audience == nil {
+		if projectID != 0 {
+			return ErrInvalidTarget
+		}
+		return nil
+	}
+	if audience.Kind != ResourceModel {
+		if projectID != 0 {
+			return ErrInvalidTarget
+		}
+		return nil
+	}
+	if projectID <= 0 {
+		return ErrInvalidTarget
+	}
+	roles, err := projectRoles(ctx, q, projectID, userID)
+	if err != nil {
+		return unavailable("read the default project membership", err)
+	}
+	if len(roles) == 0 {
+		return ErrInvalidTarget
+	}
+	return nil
+}
