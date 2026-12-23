@@ -9,14 +9,16 @@ had a contrast of 1.9:1 to 4.0:1 on the dark theme.
 | Button | Part | Previous id | New id |
 |---|---|---|---|
 | Outlined, primary | label | `primary.main` | `role.text` |
-| Outlined, primary | edge | `primary.main` | `role.borderStrong` |
-| Outlined, error | label and edge | `error.main` | `role.danger` |
+| Outlined, primary | edge | `primary.main` at 50% opacity | `role.borderStrong` |
+| Outlined, error | label | `error.main` | `role.danger` |
+| Outlined, error | edge | `error.main` at 50% opacity | `role.danger` |
 | **Agent stopped** chip | label and edge | `error.main` | `role.danger` |
 | Text, `color="inherit"` | label | `text.default`, and `text.primary` when pressed | the colour of the surface, for example the text of the alert |
 | Text, `color="inherit"` | hover and pressed fill | `background.button.secondary.default` and `.pressed` | `role.hover` |
 
-The hover fill of the two outlined buttons is `role.hover`. Before, it was a
-tint of the label colour. The desktop app uses the same buttons. The mobile app
+The hover fill of the two outlined buttons is
+`background.button.secondary.default`. Before, it was a tint of the label
+colour. The desktop app uses the same buttons. The mobile app
 does not change.
 
 **Who is affected.** Every deployment sees the new colours. An outlined button

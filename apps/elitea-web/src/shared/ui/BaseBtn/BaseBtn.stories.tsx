@@ -57,12 +57,13 @@ export const Outlined: Story = {
   ),
   play: async ({ canvasElement }) => {
     const [button] = within(canvasElement).getAllByRole('button', { name: 'Go back' });
+    if (button === undefined) throw new Error('no Go back button');
     await userEvent.tab();
     await expect(button).toHaveFocus();
   },
 };
 
-/** `color="inherit"` takes the colour of the alert. The first one has the focus, so its hover fill is checked too. */
+/** `color="inherit"` takes the colour of the alert. The first one has the focus: the accessibility check reads its label on the focus fill. */
 export const InheritOnAlert: Story = {
   args: { color: 'inherit', size: 'small' },
   render: (args) => (

@@ -117,6 +117,8 @@ describe('StopAgentButton', () => {
 
     active = [{ id: 3, scope: 'agent', project_id: 7, application_id: 31, reason: 'r', active: true }];
     renderButton();
-    expect(await screen.findByTestId('agent-stopped-chip')).toHaveClass('MuiChip-outlined');
+    const chip = await screen.findByTestId('agent-stopped-chip');
+    expect(chip).toHaveClass('MuiChip-outlined');
+    expect(rulesOf(chip)).toMatch(/[^-]color:\s*var\(--[\w-]*role-danger/);
   });
 });
