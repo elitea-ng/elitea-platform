@@ -6,12 +6,15 @@
 import { useEffect } from 'react';
 
 import type { AdminConsoleNavArea, ConsoleItemLevel } from './adminConsoleAreas';
+import { ADMIN_ITEM } from './adminItemIds';
 import { readRememberedWorkView, rememberPageOfWorkView, rememberWorkView } from './adminWorkViewMemory';
 import { chooseWorkView, visibleWorkViews, type OpenWorkView } from './adminWorkViews';
 
 export interface CurrentWorkView {
   readonly views: readonly OpenWorkView[];
   readonly current: OpenWorkView | undefined;
+  /** The document opens Kill switch: the pinned link applies. */
+  readonly holdsKillSwitch: boolean;
 }
 
 /** `pageId` is the item of the address, `undefined` on Home, a plan page or an unknown address. */
@@ -31,5 +34,6 @@ export function useCurrentWorkView(
     rememberPageOfWorkView(held.id, pageId);
   }, [held, pageId]);
 
-  return { views, current };
+  const holdsKillSwitch = views.some((view) => view.items.some((entry) => entry.id === ADMIN_ITEM.killSwitch));
+  return { views, current, holdsKillSwitch };
 }

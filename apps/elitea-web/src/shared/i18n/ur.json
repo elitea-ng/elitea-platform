@@ -5484,6 +5484,7 @@
   "pages.admin.console.view.platform": "پلیٹ فارم",
   "pages.admin.nav.views": "کام کے منظر",
   "pages.admin.nav.readOnly": "صرف پڑھنے کے لیے",
+  "pages.admin.nav.openKillSwitch": "ہنگامی بند سوئچ کھولیں",
   "pages.admin.console.item.audit": "آڈٹ",
   "pages.admin.console.item.break-glass": "ہنگامی رسائی",
   "pages.admin.console.item.budgets-alerts": "بجٹ اور الرٹس",

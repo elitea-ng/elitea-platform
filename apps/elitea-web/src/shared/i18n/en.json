@@ -9902,6 +9902,7 @@
   "pages.admin.console.view.platform": "Platform",
   "pages.admin.nav.views": "Work views",
   "pages.admin.nav.readOnly": "Read only",
+  "pages.admin.nav.openKillSwitch": "Open Kill switch",
   "pages.admin.governance.type.modelProviderAllowlist": "Model and provider allowlist",
   "pages.admin.home.queue.accessRequests": "App and project requests awaiting a decision",
   "pages.admin.nav.accessRequests": "App and project requests",

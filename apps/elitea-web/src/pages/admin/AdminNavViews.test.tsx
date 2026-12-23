@@ -179,3 +179,35 @@ describe('a person with one view', () => {
     expect(screen.queryByTestId('admin-nav-views')).toBeNull();
   }, testTimeout(30_000));
 });
+
+describe('the pinned Open Kill switch link', () => {
+  for (const role of ['super_admin', 'admin']) {
+    it(`shows for ${role}, in every view, and only opens the page`, async () => {
+      serve(role);
+      await mount('/users');
+      const link = screen.getByRole('link', { name: 'Open Kill switch' });
+      expect(link).toHaveAttribute('href', '/admin/app/kill-switch');
+      await userEvent.click(view('platform'));
+      expect(screen.getByRole('link', { name: 'Open Kill switch' })).toBeInTheDocument();
+      await userEvent.click(screen.getByTestId('admin-nav-open-kill-switch'));
+      await vi.waitFor(() => expect(window.location.pathname).toBe('/admin/app/kill-switch'));
+    }, testTimeout(30_000));
+  }
+
+  for (const role of ['llm_manager', 'project_administrator', 'security_auditor']) {
+    it(`does not show for ${role}`, async () => {
+      serve(role);
+      await mount('/');
+      expect(screen.queryByTestId('admin-nav-open-kill-switch')).toBeNull();
+    }, testTimeout(30_000));
+  }
+
+  it('is a red icon with a tooltip name and an accessible name when the menu is collapsed', async () => {
+    await mount('/users');
+    await userEvent.click(screen.getByTestId('admin-nav-collapse-toggle'));
+    const link = screen.getByTestId('admin-nav-open-kill-switch');
+    expect(link).toHaveAccessibleName('Open Kill switch');
+    expect(within(link).queryByText('Open Kill switch')).toBeNull();
+    expect(screen.getByTestId('admin-nav-scroll')).not.toContainElement(link);
+  }, testTimeout(30_000));
+});

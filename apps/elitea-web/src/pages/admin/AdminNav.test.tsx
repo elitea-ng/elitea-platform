@@ -152,6 +152,8 @@ describe('the rendered navigation', () => {
     expect(style.minHeight).toBe('0px');
     for (const link of screen.getAllByTestId(/^admin-nav-item-/)) expect(region).toContainElement(link);
     expect(region).not.toContainElement(screen.getByTestId('admin-nav-user-button'));
+    // The pinned Kill switch link stays outside it, so no scroll can hide it.
+    expect(region).not.toContainElement(screen.getByTestId('admin-nav-open-kill-switch'));
   });
 });
 

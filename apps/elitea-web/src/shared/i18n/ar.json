@@ -5484,6 +5484,7 @@
   "pages.admin.console.view.platform": "المنصة",
   "pages.admin.nav.views": "طرق عرض العمل",
   "pages.admin.nav.readOnly": "للقراءة فقط",
+  "pages.admin.nav.openKillSwitch": "فتح مفتاح الإيقاف الطارئ",
   "pages.admin.console.item.audit": "التدقيق",
   "pages.admin.console.item.break-glass": "الوصول الطارئ",
   "pages.admin.console.item.budgets-alerts": "الميزانيات والتنبيهات",

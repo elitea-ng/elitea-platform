@@ -5484,6 +5484,7 @@
   "pages.admin.console.view.platform": "Plataforma",
   "pages.admin.nav.views": "Vistas de trabajo",
   "pages.admin.nav.readOnly": "Solo lectura",
+  "pages.admin.nav.openKillSwitch": "Abrir interruptor de emergencia",
   "pages.admin.console.item.audit": "Auditoría",
   "pages.admin.console.item.break-glass": "Acceso de emergencia",
   "pages.admin.console.item.budgets-alerts": "Presupuestos y alertas",

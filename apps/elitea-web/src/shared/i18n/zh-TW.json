@@ -5484,6 +5484,7 @@
   "pages.admin.console.view.platform": "平台",
   "pages.admin.nav.views": "工作檢視",
   "pages.admin.nav.readOnly": "唯讀",
+  "pages.admin.nav.openKillSwitch": "開啟緊急停止開關",
   "pages.admin.console.item.audit": "稽核",
   "pages.admin.console.item.break-glass": "緊急存取",
   "pages.admin.console.item.budgets-alerts": "預算與警示",

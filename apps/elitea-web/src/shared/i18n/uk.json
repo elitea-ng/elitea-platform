@@ -5484,6 +5484,7 @@
   "pages.admin.console.view.platform": "Платформа",
   "pages.admin.nav.views": "Робочі розділи",
   "pages.admin.nav.readOnly": "Лише читання",
+  "pages.admin.nav.openKillSwitch": "Відкрити аварійний вимикач",
   "pages.admin.console.item.audit": "Аудит",
   "pages.admin.console.item.break-glass": "Аварійний доступ",
   "pages.admin.console.item.budgets-alerts": "Бюджети та сповіщення",

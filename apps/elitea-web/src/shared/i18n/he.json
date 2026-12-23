@@ -5484,6 +5484,7 @@
   "pages.admin.console.view.platform": "פלטפורמה",
   "pages.admin.nav.views": "תצוגות עבודה",
   "pages.admin.nav.readOnly": "לקריאה בלבד",
+  "pages.admin.nav.openKillSwitch": "פתיחת מתג חירום",
   "pages.admin.console.item.audit": "ביקורת",
   "pages.admin.console.item.break-glass": "גישת חירום",
   "pages.admin.console.item.budgets-alerts": "תקציבים והתראות",

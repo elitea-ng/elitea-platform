@@ -5484,6 +5484,7 @@
   "pages.admin.console.view.platform": "پلتفرم",
   "pages.admin.nav.views": "نماهای کاری",
   "pages.admin.nav.readOnly": "فقط خواندنی",
+  "pages.admin.nav.openKillSwitch": "باز کردن کلید توقف اضطراری",
   "pages.admin.console.item.audit": "ممیزی",
   "pages.admin.console.item.break-glass": "دسترسی اضطراری",
   "pages.admin.console.item.budgets-alerts": "بودجه‌ها و هشدارها",

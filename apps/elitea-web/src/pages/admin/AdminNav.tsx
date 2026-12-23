@@ -52,6 +52,7 @@ import { t } from '@/shared/i18n';
 
 import { AdminNavDivider, focusRing } from './AdminNavChrome';
 import { AdminNavFooter } from './AdminNavFooter';
+import { AdminNavKillSwitch } from './AdminNavKillSwitch';
 import { AdminNavLink } from './AdminNavLink';
 import { AdminNavViews } from './AdminNavViews';
 import { AdminNavHeader } from './AdminNavHeader';
@@ -61,6 +62,7 @@ import {
   type AdminConsoleNavArea,
   type ConsoleItemLevel,
 } from './adminConsoleAreas';
+import { ADMIN_ITEM } from './adminItemIds';
 import { itemIsReadOnly } from './adminWorkViews';
 import { useCurrentWorkView } from './useCurrentWorkView';
 import {
@@ -138,7 +140,7 @@ export function AdminNav({ areas, itemLevel, onOpenSearch }: AdminNavProps): Rea
     },
   });
 
-  const { views, current } = useCurrentWorkView(
+  const { views, current, holdsKillSwitch } = useCurrentWorkView(
     areas,
     itemLevel,
     activeId === HOME_ITEM_ID ? undefined : activeId,
@@ -231,6 +233,9 @@ export function AdminNav({ areas, itemLevel, onOpenSearch }: AdminNavProps): Rea
         )}
       </Box>
 
+      {holdsKillSwitch ? (
+        <AdminNavKillSwitch collapsed={collapsed} active={activeId === ADMIN_ITEM.killSwitch} />
+      ) : null}
       <AdminNavDivider />
       <AdminNavFooter collapsed={collapsed} />
 
