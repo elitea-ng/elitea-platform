@@ -300,7 +300,11 @@ func nonNil(values []string) []string {
 
 // ArgumentError is returned by a tool for arguments that its input schema
 // refuses.
-type ArgumentError struct{}
+type ArgumentError struct {
+	// Argument names the argument that is refused, from the closed set of the
+	// tool's own argument names. Never a value.
+	Argument string
+}
 
 func (*ArgumentError) Error() string { return "adminmcp: the tool arguments are not valid" }
 
@@ -334,7 +338,10 @@ func toolFailure(err error) (map[string]any, bool) {
 	var invalid *ArgumentError
 	var missing *RefusalNotFound
 	var absent *ReadNotFound
+	var planFailed *PlanFailure
 	switch {
+	case errors.As(err, &planFailed):
+		return planFailureResult(planFailed), true
 	case errors.As(err, &refused):
 		data := map[string]any{"code": refused.Code, "message": refused.Message, "reason": refused.Reason}
 		if refused.RequestID != "" {
@@ -345,6 +352,10 @@ func toolFailure(err error) (map[string]any, bool) {
 		}
 		return structuredResult(data, true), true
 	case errors.As(err, &invalid):
+		if invalid.Argument != "" {
+			return structuredResult(map[string]any{"code": string(faults.AdminMcpArgumentsInvalid),
+				"message": faults.AdminMcpArgumentsInvalid.Sentence(), "argument": invalid.Argument}, true), true
+		}
 		return codedFailure(faults.AdminMcpArgumentsInvalid), true
 	case errors.As(err, &missing):
 		return codedFailure(faults.AdminMcpRefusalNotFound), true

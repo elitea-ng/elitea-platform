@@ -315,16 +315,8 @@ jobs:
         with:
           cache-dependency-path: apps/elitea-web/package-lock.json
       - name: Install (locked)
-        # npm's fetch retries (the npm-cache action) cover a refused request,
-        # not a registry reset mid-tarball (`read ECONNRESET`), which ends
-        # `npm ci` at once. Three bounded attempts on a clean tree.
-        run: |
-          for attempt in 1 2 3; do
-            npm ci && exit 0
-            [ "$attempt" = 3 ] && { echo "::error::npm ci failed after 3 attempts"; exit 1; }
-            echo "::warning::npm ci attempt $attempt failed; retrying in $((attempt * 20))s"
-            sleep $((attempt * 20))
-          done
+        # Retries, and fails when npm left out a native package: see the script.
+        run: node "$GITHUB_WORKSPACE/scripts/ci/npm-ci.mjs"
       - name: The suite's shape still matches this workflow
         # Three seconds, on every leg, and it is here rather than only in
         # ci-web.yml because of what ci-web.yml does NOT fire on: its `paths`
@@ -670,16 +662,8 @@ jobs:
         with:
           cache-dependency-path: apps/elitea-web/package-lock.json
       - name: Install (locked)
-        # npm's fetch retries (the npm-cache action) cover a refused request,
-        # not a registry reset mid-tarball (`read ECONNRESET`), which ends
-        # `npm ci` at once. Three bounded attempts on a clean tree.
-        run: |
-          for attempt in 1 2 3; do
-            npm ci && exit 0
-            [ "$attempt" = 3 ] && { echo "::error::npm ci failed after 3 attempts"; exit 1; }
-            echo "::warning::npm ci attempt $attempt failed; retrying in $((attempt * 20))s"
-            sleep $((attempt * 20))
-          done
+        # Retries, and fails when npm left out a native package: see the script.
+        run: node "$GITHUB_WORKSPACE/scripts/ci/npm-ci.mjs"
       - name: Pre-pull the pinned Playwright container (background)
         # Started with nohup and left running while the bake below uses the
         # CPU: the runner does not reap a step's background processes. This is
@@ -897,13 +881,7 @@ jobs:
         with:
           cache-dependency-path: apps/elitea-web/package-lock.json
       - name: Install (locked)
-        run: |
-          for attempt in 1 2 3; do
-            npm ci && exit 0
-            [ "$attempt" = 3 ] && { echo "::error::npm ci failed after 3 attempts"; exit 1; }
-            echo "::warning::npm ci attempt $attempt failed; retrying in $((attempt * 20))s"
-            sleep $((attempt * 20))
-          done
+        run: node "$GITHUB_WORKSPACE/scripts/ci/npm-ci.mjs"
       - name: Pre-pull the pinned Playwright container (background)
         run: |
           nohup bash -c 'timeout 600 docker pull -q mcr.microsoft.com/playwright:v1.62.1-noble' >/tmp/prepull.log 2>&1 &
@@ -1037,16 +1015,8 @@ jobs:
         with:
           cache-dependency-path: apps/elitea-web/package-lock.json
       - name: Install (locked)
-        # npm's fetch retries (the npm-cache action) cover a refused request,
-        # not a registry reset mid-tarball (`read ECONNRESET`), which ends
-        # `npm ci` at once. Three bounded attempts on a clean tree.
-        run: |
-          for attempt in 1 2 3; do
-            npm ci && exit 0
-            [ "$attempt" = 3 ] && { echo "::error::npm ci failed after 3 attempts"; exit 1; }
-            echo "::warning::npm ci attempt $attempt failed; retrying in $((attempt * 20))s"
-            sleep $((attempt * 20))
-          done
+        # Retries, and fails when npm left out a native package: see the script.
+        run: node "$GITHUB_WORKSPACE/scripts/ci/npm-ci.mjs"
       - name: Pre-pull the pinned Playwright container and the model image (background)
         # Started with nohup and left running while the bake below uses the
         # CPU: the runner does not reap a step's background processes. This is
@@ -1176,16 +1146,8 @@ jobs:
         with:
           cache-dependency-path: apps/elitea-web/package-lock.json
       - name: Install (locked)
-        # npm's fetch retries (the npm-cache action) cover a refused request,
-        # not a registry reset mid-tarball (`read ECONNRESET`), which ends
-        # `npm ci` at once. Three bounded attempts on a clean tree.
-        run: |
-          for attempt in 1 2 3; do
-            npm ci && exit 0
-            [ "$attempt" = 3 ] && { echo "::error::npm ci failed after 3 attempts"; exit 1; }
-            echo "::warning::npm ci attempt $attempt failed; retrying in $((attempt * 20))s"
-            sleep $((attempt * 20))
-          done
+        # Retries, and fails when npm left out a native package: see the script.
+        run: node "$GITHUB_WORKSPACE/scripts/ci/npm-ci.mjs"
       - name: Ask Playwright what the live lanes actually hold
         id: lanes
         # `--list` needs no stack: the gate is computed at config load from the
@@ -1355,16 +1317,8 @@ jobs:
         with:
           cache-dependency-path: apps/elitea-web/package-lock.json
       - name: Install (locked)
-        # npm's fetch retries (the npm-cache action) cover a refused request,
-        # not a registry reset mid-tarball (`read ECONNRESET`), which ends
-        # `npm ci` at once. Three bounded attempts on a clean tree.
-        run: |
-          for attempt in 1 2 3; do
-            npm ci && exit 0
-            [ "$attempt" = 3 ] && { echo "::error::npm ci failed after 3 attempts"; exit 1; }
-            echo "::warning::npm ci attempt $attempt failed; retrying in $((attempt * 20))s"
-            sleep $((attempt * 20))
-          done
+        # Retries, and fails when npm left out a native package: see the script.
+        run: node "$GITHUB_WORKSPACE/scripts/ci/npm-ci.mjs"
       - name: Pre-pull the pinned Playwright container (background)
         # Started with nohup and left running while the bake below uses the
         # CPU: the runner does not reap a step's background processes. This is
@@ -1652,16 +1606,8 @@ jobs:
         with:
           cache-dependency-path: apps/elitea-web/package-lock.json
       - name: Install (locked)
-        # npm's fetch retries (the npm-cache action) cover a refused request,
-        # not a registry reset mid-tarball (`read ECONNRESET`), which ends
-        # `npm ci` at once. Three bounded attempts on a clean tree.
-        run: |
-          for attempt in 1 2 3; do
-            npm ci && exit 0
-            [ "$attempt" = 3 ] && { echo "::error::npm ci failed after 3 attempts"; exit 1; }
-            echo "::warning::npm ci attempt $attempt failed; retrying in $((attempt * 20))s"
-            sleep $((attempt * 20))
-          done
+        # Retries, and fails when npm left out a native package: see the script.
+        run: node "$GITHUB_WORKSPACE/scripts/ci/npm-ci.mjs"
       - name: Pre-pull the pinned Playwright container (background)
         # Started with nohup and left running while the bake below uses the
         # CPU: the runner does not reap a step's background processes. This is
@@ -1765,16 +1711,8 @@ jobs:
         with:
           cache-dependency-path: apps/elitea-web/package-lock.json
       - name: Install (locked)
-        # npm's fetch retries (the npm-cache action) cover a refused request,
-        # not a registry reset mid-tarball (`read ECONNRESET`), which ends
-        # `npm ci` at once. Three bounded attempts on a clean tree.
-        run: |
-          for attempt in 1 2 3; do
-            npm ci && exit 0
-            [ "$attempt" = 3 ] && { echo "::error::npm ci failed after 3 attempts"; exit 1; }
-            echo "::warning::npm ci attempt $attempt failed; retrying in $((attempt * 20))s"
-            sleep $((attempt * 20))
-          done
+        # Retries, and fails when npm left out a native package: see the script.
+        run: node "$GITHUB_WORKSPACE/scripts/ci/npm-ci.mjs"
 
       # The tag below is asserted against package.json's pinned
       # @playwright/test, so a version bump cannot silently leave baselines
@@ -2027,16 +1965,8 @@ jobs:
         # Also installs sharp's prebuilt linux-x64 binary and tsx — both
         # devDependencies as of this unit — from package-lock.json, the same
         # way this step installs everything else.
-        # npm's fetch retries (the npm-cache action) cover a refused request,
-        # not a registry reset mid-tarball (`read ECONNRESET`), which ends
-        # `npm ci` at once. Three bounded attempts on a clean tree.
-        run: |
-          for attempt in 1 2 3; do
-            npm ci && exit 0
-            [ "$attempt" = 3 ] && { echo "::error::npm ci failed after 3 attempts"; exit 1; }
-            echo "::warning::npm ci attempt $attempt failed; retrying in $((attempt * 20))s"
-            sleep $((attempt * 20))
-          done
+        # Retries, and fails when npm left out a native package: see the script.
+        run: node "$GITHUB_WORKSPACE/scripts/ci/npm-ci.mjs"
 
       - name: Playwright container tag matches the pinned library
         run: node scripts/check-playwright-image-tag.mjs

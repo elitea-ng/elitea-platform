@@ -175,10 +175,84 @@ func (s *BudgetAlertStore) Update(ctx context.Context, req BudgetAlertUpdateRequ
 	return stored.resolve(), nil
 }
 
+// ErrAlertsChanged: the stored config is not what the caller expected.
+var ErrAlertsChanged = errors.New("gateway: the budget alert config changed since it was read")
+
+// UpdateIf is Update for a caller that must not overwrite a change it has not
+// seen: in one transaction it locks the config row (the table, when there is no
+// live row), hands the stored config to same, and writes only when same answers
+// true. The PUT route keeps using Update.
+func (s *BudgetAlertStore) UpdateIf(ctx context.Context, req BudgetAlertUpdateRequest, same func(BudgetAlertConfig) bool) (BudgetAlertConfig, error) {
+	if s == nil || s.pool == nil {
+		return BudgetAlertConfig{}, ErrNoPool
+	}
+	patch, err := json.Marshal(storedConfig(req))
+	if err != nil {
+		return BudgetAlertConfig{}, err
+	}
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return BudgetAlertConfig{}, err
+	}
+	defer func() { _ = tx.Rollback(context.WithoutCancel(ctx)) }()
+	read := func() (BudgetAlertConfig, bool, error) {
+		var raw []byte
+		err := tx.QueryRow(ctx, selectConfigSQL+" FOR UPDATE", alertConfigSection, alertConfigType, alertConfigName).Scan(&raw)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return storedConfig{}.resolve(), false, nil
+		}
+		if err != nil {
+			return BudgetAlertConfig{}, false, err
+		}
+		var stored storedConfig
+		if err := json.Unmarshal(raw, &stored); err != nil {
+			return BudgetAlertConfig{}, false, err
+		}
+		return stored.resolve(), true, nil
+	}
+	current, found, err := read()
+	if err != nil {
+		return BudgetAlertConfig{}, err
+	}
+	if !found {
+		if _, err := tx.Exec(ctx, "LOCK TABLE gateway.governance_config IN SHARE ROW EXCLUSIVE MODE"); err != nil {
+			return BudgetAlertConfig{}, err
+		}
+		if current, _, err = read(); err != nil {
+			return BudgetAlertConfig{}, err
+		}
+	}
+	if !same(current) {
+		return BudgetAlertConfig{}, ErrAlertsChanged
+	}
+	var raw []byte
+	if err := tx.QueryRow(ctx, upsertConfigSQL, alertConfigSection, alertConfigType, alertConfigName, patch).Scan(&raw); err != nil {
+		return BudgetAlertConfig{}, err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return BudgetAlertConfig{}, err
+	}
+	var stored storedConfig
+	if err := json.Unmarshal(raw, &stored); err != nil {
+		return BudgetAlertConfig{}, err
+	}
+	return stored.resolve(), nil
+}
+
 // BudgetAlertUpdateRequest is a partial update; omitted fields are left as-is.
 type BudgetAlertUpdateRequest struct {
 	Enabled      *bool `json:"enabled,omitempty"`
 	ThresholdPct *int  `json:"threshold_pct,omitempty"`
+}
+
+// Validate is the one validation of an update: the PUT route answers its text
+// as a 400, and the administration plan tool runs it again when a plan is
+// applied.
+func (r BudgetAlertUpdateRequest) Validate() error {
+	if r.ThresholdPct != nil && (*r.ThresholdPct < 1 || *r.ThresholdPct > 100) {
+		return errors.New("threshold_pct must be between 1 and 100")
+	}
+	return nil
 }
 
 // BudgetAlertHandler serves the global soft-alert control surface.
@@ -224,8 +298,8 @@ func (h *BudgetAlertHandler) Update(w http.ResponseWriter, r *http.Request) {
 		apierr.WriteStatus(w, http.StatusBadRequest, "invalid request body")
 		return
 	}
-	if req.ThresholdPct != nil && (*req.ThresholdPct < 1 || *req.ThresholdPct > 100) {
-		apierr.WriteStatus(w, http.StatusBadRequest, "threshold_pct must be between 1 and 100")
+	if err := req.Validate(); err != nil {
+		apierr.WriteStatus(w, http.StatusBadRequest, err.Error())
 		return
 	}
 	cfg, err := h.store.Update(r.Context(), req)

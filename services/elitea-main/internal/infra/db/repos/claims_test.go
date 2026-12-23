@@ -1508,3 +1508,46 @@ func TestAConditionResumeRunIsGrantedOnlyToAnOptedInWorker(t *testing.T) {
 			generated, len(store.rowCalls))
 	}
 }
+
+// The bus can deliver a command before its publication is recorded. The claim
+// waits for the record, because a retry-later answer holds the run for a minute.
+func TestClaimValidationWaitsForThePublicationRecord(t *testing.T) {
+	digest := runtimedomain.SHA256([]byte("envelope"))
+	unpublished := claimExecutionRow("RUNNING", "DISPATCHED", false, digest[:], nil, false)
+	// A quarantined job ends the claim right after the publication check.
+	published := claimExecutionRow("RUNNING", "QUARANTINED", true, digest[:], digest[:], false)
+	newRepository := func(t *testing.T, rows ...scriptedRow) (*ClaimsRepository, *scriptedStore) {
+		t.Helper()
+		store := &scriptedStore{scriptedExecutor: &scriptedExecutor{rowResults: rows}}
+		repository, err := newClaimsRepository(store,
+			func() (string, error) { return "must-not-generate", nil },
+			func() (runtimedomain.FenceToken, error) {
+				return runtimedomain.FenceToken(runtimedomain.SHA256([]byte("must-not-generate"))), nil
+			})
+		if err != nil {
+			t.Fatal(err)
+		}
+		repository.publicationPoll = time.Millisecond
+		return repository, store
+	}
+
+	t.Run("asks again until the record is there", func(t *testing.T) {
+		repository, store := newRepository(t, unpublished, unpublished, published)
+		decision, err := repository.ClaimValidation(t.Context(), testClaimRequest(digest), executionapp.MaxClaimLeaseTTLMillis)
+		if err != nil || decision.Disposition != executionapp.ClaimRetryLaterNoACK {
+			t.Fatalf("claim: %+v %v", decision, err)
+		}
+		if len(store.rowCalls) != 3 {
+			t.Fatalf("the claim read the execution %d times, want 3", len(store.rowCalls))
+		}
+	})
+
+	t.Run("answers retry later when the record never comes", func(t *testing.T) {
+		repository, store := newRepository(t, unpublished)
+		repository.publicationWait = 0
+		decision, err := repository.ClaimValidation(t.Context(), testClaimRequest(digest), executionapp.MaxClaimLeaseTTLMillis)
+		if err != nil || decision.Disposition != executionapp.ClaimRetryLaterNoACK || len(store.rowCalls) != 1 {
+			t.Fatalf("claim: %+v %v after %d reads", decision, err, len(store.rowCalls))
+		}
+	})
+}

@@ -1934,7 +1934,11 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// model endpoint sign-in (ADR-0064 A2.8, issue 4274): native_authorizations
 	// and native_sessions gain default_project_id, NULL for every existing row.
 	// No permission.
-	require.EqualValues(t, 405, Head(shared))
+	//
+	// 406: shared/0406_admin_plans.sql, the plan store of the admin MCP tools
+	// (ADR-0064, issue 3820): elitea_auth.admin_plans, admin_plan_payloads and
+	// admin_plan_receipts, empty after the migration. No permission.
+	require.EqualValues(t, 406, Head(shared))
 
 	tenant, err := LoadManifest(platformmigrations.Files, ScopeTenant)
 	require.NoError(t, err)

@@ -229,6 +229,35 @@ func TestFloorAddressedQueuedTurnReusesThePersonsQuestion(t *testing.T) {
 	}
 }
 
+// Issue 3931: the turn in which the floor returned answers the person's own
+// question with the agent's normal tools, and reads the peers' answers.
+func TestFloorReturnedTurnAnswersThePersonWithThePeersAnswers(t *testing.T) {
+	service, admissions := floorStartService(t, twoAgentFloor())
+	person := "ee92ccbd-3312-4c72-b20b-fddf224e7c0e"
+	request := validCurrentApplicationStartRequest()
+	request.TargetParticipantID = 21
+	request.QuestionID = FloorTurnQuestionID(person, 2)
+	request.UserInput = turntaking.ReturnNote
+	request.FloorTurn = &FloorTurn{Cause: turntaking.CauseHumanMessage, ReplyToQuestionID: person, Position: 2,
+		Returned: true, Answers: []FloorPeerAnswer{{Name: "Bo", Text: "Mars."}}}
+	if _, err := service.StartCurrentApplication(context.Background(), request); err != nil {
+		t.Fatal(err)
+	}
+	submitted := admissions.requests[0]
+	var userInput string
+	if err := json.Unmarshal(submitted.Input.GetUserInput(), &userInput); err != nil {
+		t.Fatal(err)
+	}
+	if userInput != turntaking.ReturnPreamble+"<peer_message from=\"Bo\">\n\"Mars.\"\n</peer_message>" {
+		t.Fatalf("user input = %q", userInput)
+	}
+	turn := submitted.CurrentTurn
+	if turn.ReplyToQuestionID != person || turn.QuestionAuthorParticipantID != 0 || turn.QuestionVisibility != "" ||
+		submitted.Input.GetFloor().GetUnattendedToolsOnly() || submitted.Floor.StartTurnQuestionID != request.QuestionID {
+		t.Fatalf("turn = %+v floor = %+v", turn, submitted.Input.GetFloor())
+	}
+}
+
 func TestFloorTurnFromABodyShapeIsRefused(t *testing.T) {
 	request := validCurrentApplicationStartRequest()
 	request.AddressedTo = []int64{21, 21}

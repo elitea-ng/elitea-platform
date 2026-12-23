@@ -15,6 +15,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"sort"
 	"strconv"
@@ -459,12 +460,24 @@ func sortedKeys(set map[string]struct{}) string {
 // decodeBudgetWrite validates a budget payload, answering the request itself on
 // rejection.
 func decodeBudgetWrite(w http.ResponseWriter, r *http.Request) (parsedBudgetWrite, bool) {
+	parsed, invalid := parseBudgetWrite(r.Body)
+	if invalid != nil {
+		writeError(w, http.StatusBadRequest, invalid.Message)
+		return parsedBudgetWrite{}, false
+	}
+	return parsed, true
+}
+
+// parseBudgetWrite validates a budget payload. It is the one validation of a
+// budget write: the PUT routes answer its message as a 400, and the
+// administration plan tools run it again when a plan is applied, so a plan can
+// never write what the route would refuse.
+func parseBudgetWrite(source io.Reader) (parsedBudgetWrite, *InvalidWrite) {
 	var body budgetWrite
-	decoder := json.NewDecoder(r.Body)
+	decoder := json.NewDecoder(source)
 	decoder.UseNumber()
 	if err := decoder.Decode(&body); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid request body")
-		return parsedBudgetWrite{}, false
+		return parsedBudgetWrite{}, &InvalidWrite{Message: "invalid request body"}
 	}
 
 	parsed := parsedBudgetWrite{enabled: true}
@@ -474,12 +487,10 @@ func decodeBudgetWrite(w http.ResponseWriter, r *http.Request) (parsedBudgetWrit
 	if body.MonthlyLimit != nil {
 		limit, err := body.MonthlyLimit.Float64()
 		if err != nil {
-			writeError(w, http.StatusBadRequest, "monthly_limit must be a number")
-			return parsedBudgetWrite{}, false
+			return parsedBudgetWrite{}, &InvalidWrite{Message: "monthly_limit must be a number"}
 		}
 		if limit < 0 {
-			writeError(w, http.StatusBadRequest, "monthly_limit must be >= 0")
-			return parsedBudgetWrite{}, false
+			return parsedBudgetWrite{}, &InvalidWrite{Message: "monthly_limit must be >= 0"}
 		}
 		// The float parse is a RANGE check only. What is stored is the original
 		// decimal text, cast to NUMERIC by PostgreSQL, so the float never
@@ -491,22 +502,18 @@ func decodeBudgetWrite(w http.ResponseWriter, r *http.Request) (parsedBudgetWrit
 	// money path converts, so an accepted "EUR" would be a label on a limit the
 	// gateway still enforces as dollars.
 	if body.Currency != nil && !strings.EqualFold(*body.Currency, defaultCurrency) {
-		writeError(w, http.StatusBadRequest, "currency must be USD")
-		return parsedBudgetWrite{}, false
+		return parsedBudgetWrite{}, &InvalidWrite{Message: "currency must be USD"}
 	}
 	if body.SoftAlertPct != nil {
 		if *body.SoftAlertPct < 1 || *body.SoftAlertPct > 100 {
-			writeError(w, http.StatusBadRequest, "soft_alert_pct must be between 1 and 100")
-			return parsedBudgetWrite{}, false
+			return parsedBudgetWrite{}, &InvalidWrite{Message: "soft_alert_pct must be between 1 and 100"}
 		}
 		parsed.softAlertPct = body.SoftAlertPct
 	}
 	if body.BudgetPeriod != nil {
 		period := strings.ToLower(strings.TrimSpace(*body.BudgetPeriod))
 		if _, ok := budgetPeriods[period]; !ok {
-			writeError(w, http.StatusBadRequest,
-				"budget_period must be one of: "+sortedKeys(budgetPeriods))
-			return parsedBudgetWrite{}, false
+			return parsedBudgetWrite{}, &InvalidWrite{Message: "budget_period must be one of: " + sortedKeys(budgetPeriods)}
 		}
 		parsed.budgetPeriod = &period
 	}
@@ -519,19 +526,16 @@ func decodeBudgetWrite(w http.ResponseWriter, r *http.Request) (parsedBudgetWrit
 		if string(body.NatsFailMode) != "null" {
 			var mode string
 			if err := json.Unmarshal(body.NatsFailMode, &mode); err != nil {
-				writeError(w, http.StatusBadRequest, "nats_fail_mode must be a string or null")
-				return parsedBudgetWrite{}, false
+				return parsedBudgetWrite{}, &InvalidWrite{Message: "nats_fail_mode must be a string or null"}
 			}
 			mode = strings.ToLower(strings.TrimSpace(mode))
 			if _, ok := natsFailModes[mode]; !ok {
-				writeError(w, http.StatusBadRequest,
-					"nats_fail_mode must be null or one of: "+sortedKeys(natsFailModes))
-				return parsedBudgetWrite{}, false
+				return parsedBudgetWrite{}, &InvalidWrite{Message: "nats_fail_mode must be null or one of: " + sortedKeys(natsFailModes)}
 			}
 			parsed.natsFailMode = &mode
 		}
 	}
-	return parsed, true
+	return parsed, nil
 }
 
 // projectBudgetUpsert writes the authored limit AND the derived enforcement
@@ -609,10 +613,7 @@ func (h *Handler) PutProjectBudget(w http.ResponseWriter, r *http.Request) {
 	}
 
 	ctx := r.Context()
-	if _, err := h.pool.Exec(ctx, projectBudgetUpsert,
-		projectID, parsed.monthlyLimit, parsed.enabled, parsed.softAlertPct,
-		parsed.budgetPeriod, parsed.natsFailMode, parsed.natsFailModeSet,
-	); err != nil {
+	if err := h.saveProject(ctx, projectID, parsed); err != nil {
 		writeError(w, http.StatusInternalServerError, "failed to save project budget")
 		return
 	}

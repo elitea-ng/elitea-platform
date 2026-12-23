@@ -14,7 +14,6 @@ import Typography from '@mui/material/Typography';
 import type { VersionSummary } from '@/entities/version';
 import { t } from '@/shared/i18n';
 import { RefreshIcon } from '@/shared/ui/icons/refresh-icon';
-import { VersionIcon } from '@/shared/ui/icons/version-icon';
 
 import { useEditorStateStore } from '@/shared/lib/editorState';
 
@@ -56,9 +55,11 @@ export interface VersionSelectorProps {
   readonly isEditorDirty?: boolean | undefined;
   /** Baseline: `onShowVersionChangeAlert(proceed)` — shows a confirm dialog and calls `proceed()` if the user confirms discarding unsaved changes. */
   readonly onShowVersionChangeAlert?: ((proceed: () => void) => void) | undefined;
-  readonly isSmallView?: boolean | undefined;
   readonly onRefresh?: (() => Promise<void> | void) | undefined;
 }
+
+/** A version name up to this length ("base", "v2.1.0") is always shown whole (issue 4108). */
+const SHORT_NAME_LENGTH = 8;
 
 const REFRESH_MIN_SPINNER_MS = 500;
 
@@ -135,11 +136,12 @@ function RefreshVersionsHeader({
 }
 
 export function VersionSelector(props: VersionSelectorProps): ReactNode {
-  const { versions, selectedVersion, onSelect, onCloseEditor, isEditorDirty, onShowVersionChangeAlert, isSmallView, onRefresh } = props;
+  const { versions, selectedVersion, onSelect, onCloseEditor, isEditorDirty, onShowVersionChangeAlert, onRefresh } = props;
 
   const [anchorEl, setAnchorEl] = useState<HTMLElement | null>(null);
   const menuOpen = Boolean(anchorEl);
   const isAnyEditorOpen = useIsEditorOpenForNav();
+  const isLongName = (selectedVersion?.name.length ?? 0) > SHORT_NAME_LENGTH;
   const { isRefreshing, handleRefresh } = useHandleRefresh(onRefresh);
 
   const handleClose = useCallback(() => setAnchorEl(null), []);
@@ -170,24 +172,28 @@ export function VersionSelector(props: VersionSelectorProps): ReactNode {
     <>
       <Tooltip
         placement="top"
-        title={t('chatInput.versionSelector.tooltip', 'Version selector')}
+        title={
+          isLongName
+            ? t('chatInput.versionSelector.tooltipNamed', 'Version selector: {{name}}', { name: selectedVersion?.name })
+            : t('chatInput.versionSelector.tooltip', 'Version selector')
+        }
       >
         <Button
           size="small"
           variant="elitea"
           color="secondary"
           aria-expanded={menuOpen ? 'true' : undefined}
-          // Names the visible version too (WCAG 2.5.3); the icon form has no text to match.
+          // Names the visible version too (WCAG 2.5.3).
           aria-label={
-            isSmallView || !selectedVersion?.name
+            !selectedVersion?.name
               ? t('chatInput.versionSelector.menuLabel', 'version selector menu')
               : t('chatInput.versionSelector.menuLabelNamed', 'version selector menu: {{name}}', { name: selectedVersion.name })
           }
           aria-haspopup="menu"
           onClick={handleMenuClick}
-          sx={versionButtonSx}
+          sx={isLongName ? longVersionButtonSx : versionButtonSx}
         >
-          {isSmallView ? <VersionIcon style={versionIconStyle} /> : <Box component="span" sx={versionNameSx}>{selectedVersion?.name}</Box>}
+          <Box component="span" sx={versionNameSx}>{selectedVersion?.name}</Box>
         </Button>
       </Tooltip>
       <Menu
@@ -215,10 +221,14 @@ export function VersionSelector(props: VersionSelectorProps): ReactNode {
   );
 }
 
-/** A long version name ends with an ellipsis; the button's accessible name and the menu give it whole. */
-const versionButtonSx: SxProps<Theme> = { '&&': { flexShrink: 1, minWidth: '2.5rem', maxWidth: '10rem' } };
+/**
+ * A short name keeps its width: the agent's name gives way (`nameButton` in
+ * `AgentEditorPanel.styles`). Only a long one ends with an ellipsis, and the
+ * tooltip, the button's accessible name and the menu give it whole.
+ */
+const versionButtonSx: SxProps<Theme> = { '&&': { flexShrink: 0, minWidth: '2.5rem' } };
+const longVersionButtonSx: SxProps<Theme> = { '&&': { flexShrink: 1, minWidth: '3.5rem', maxWidth: '10rem' } };
 const versionNameSx: SxProps<Theme> = { overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' };
-const versionIconStyle = { width: '1rem', height: '1rem' };
 const refreshIconStyle = { width: '.75rem', height: '.75rem' };
 
 const refreshWrapperSx: SxProps<Theme> = (theme: Theme) => ({

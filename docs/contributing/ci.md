@@ -308,6 +308,9 @@ A change to `ci.yml`, to `tier-paths.json` or to the gate scripts runs every job
   48860091443 and 49009068691). Each such stage sets `CARGO_CACHE_AUTO_CLEAN_FREQUENCY=never`, and
   `scripts/ci/check-cargo-cache-clean.mjs` (run in `image-matrix.yml`) fails on a stage that mounts a cargo
   cache without it, either in the stage itself or in a stage it is built `FROM`.
+- **Platform arguments have no default.** `ARG TARGETARCH=amd64` replaces the platform that the builder passes in, so
+  the published arm64 images of the Go services held amd64 binaries (#4453). Declare it bare: `ARG TARGETARCH`.
+  `scripts/ci/check-target-platform-args.mjs` (run in `image-matrix.yml`) fails on a default.
 - **Go vet once.** `ci-go.yml` runs no standalone `go vet`: the `lint` job's golangci-lint runs `govet` over
   the same `go.work` modules, with the default build tags and the test files, and with golangci-lint's default
   analyzer set, which is `go tool vet help`'s Go 1.27 list less `loopclosure` (a no-op from go1.22, and every

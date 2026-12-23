@@ -2,6 +2,8 @@ package api
 
 import (
 	"context"
+	"crypto/hmac"
+	"crypto/sha256"
 	"errors"
 	"net/http"
 	"strings"
@@ -12,13 +14,16 @@ import (
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agenticadmin"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agenticadmin/plans"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agenticadmin/reads"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agenticadmin/steprunner"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/gateway"
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	nativeapi "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/nativeauth"
 	v2adminconsole "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/adminmcp"
 	v2branding "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/branding"
+	v2budgets "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/budgets"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/audit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/egress"
@@ -108,7 +113,33 @@ func mountAdminMCP(
 		Getter:               routerGetter{root: r, catalogue: catalogue},
 		PersonalDataExternal: func(ctx context.Context) bool { return agenticadmin.Settings(ctx).PersonalDataExternal },
 	})
-	tools, err := adminmcp.NewTools(append(adminmcp.HandTools(adminmcp.HandDeps{
+	// The plan store, the three plan verbs and the write tools (plan_set_budget so
+	// far). The step kinds are those of the write tools.
+	var verbTools []adminmcp.Tool
+	if cfg.Pool != nil {
+		writes := func(ctx context.Context) bool { return agenticadmin.Settings(ctx).WritesEnabled }
+		// The step kinds of the write tools. They write through the functions the
+		// REST routes use (the budgets handler, the budget alert store).
+		budgetDeps := adminmcp.BudgetDeps{
+			Runner: runner, Budgets: v2budgets.NewHandler(cfg.Pool), Alerts: gateway.NewBudgetAlertStore(cfg.Pool), Writes: writes,
+		}
+		kinds, err := plans.NewKinds(adminmcp.BudgetKinds(budgetDeps)...)
+		if err != nil {
+			panic(err) // the kinds are constants of this binary
+		}
+		planStore, err := plans.NewService(plans.Config{
+			Pool: cfg.Pool, Resolver: resolver, Grants: plans.PostgresGrants{Pool: cfg.Pool}, Runner: runner, Kinds: kinds,
+			ConsoleURL:     func(id string) string { return cfg.PublicOrigin + "/admin/plans/" + id },
+			FingerprintKey: planFingerprintKey(cfg.SessionSecret),
+		})
+		if err != nil {
+			panic(err) // the dependencies are those of this function
+		}
+		budgetDeps.Plans = planStore
+		verbTools = append(adminmcp.PlanVerbTools(adminmcp.PlanDeps{Runner: runner, Plans: planStore, Writes: writes}),
+			adminmcp.BudgetTools(budgetDeps)...)
+	}
+	tools, err := adminmcp.NewTools(append(append(adminmcp.HandTools(adminmcp.HandDeps{
 		Runner: runner,
 		Document: func(ctx context.Context, user auth.User) (any, error) {
 			return console.Document(ctx, user)
@@ -125,7 +156,7 @@ func mountAdminMCP(
 			}
 			return names, err
 		},
-	}), readTools...)...)
+	}), readTools...), verbTools...)...)
 	if err != nil {
 		panic(err) // the catalogue is a constant of this binary
 	}
@@ -142,6 +173,7 @@ func mountAdminMCP(
 		Reads:         catalogue,
 		ProductName:   brand,
 		Audit:         recorder,
+		WritesEnabled: func(ctx context.Context) bool { return agenticadmin.Settings(ctx).WritesEnabled },
 		ToolAccess: func(ctx context.Context, user auth.User) bool {
 			resolution, err := resolver.ResolvePermissions(ctx, user, auth.PermissionModeAdministration, "")
 			return err == nil && len(resolution.Permissions) > 0
@@ -184,4 +216,17 @@ func refusalReader(pool *pgxpool.Pool) adminmcp.RefusalSource {
 		return nil
 	}
 	return adminmcp.NewPostgresRefusals(pool)
+}
+
+// planFingerprintKey derives the key of the plan fingerprints from the
+// deployment's session secret, which every replica shares, for this purpose
+// only. No secret (a test) is no key: the store then holds a key of its own
+// process.
+func planFingerprintKey(secret string) []byte {
+	if secret == "" {
+		return nil
+	}
+	mac := hmac.New(sha256.New, []byte(secret))
+	mac.Write([]byte("elitea.admin_plans.fingerprint.v1"))
+	return mac.Sum(nil)
 }
