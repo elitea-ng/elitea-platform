@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"regexp"
+	"sort"
 	"strings"
 
 	"github.com/jackc/pgx/v5"
@@ -38,7 +40,9 @@ func (mapStep) Units(ctx context.Context, env *Env) ([]Unit, error) {
 	if err != nil {
 		return nil, err
 	}
-	units := []Unit{{Key: "shared", Group: groupShared, Run: mapShared}}
+	units := []Unit{{Key: "shared", Group: groupShared, Run: func(ctx context.Context, tx pgx.Tx) (map[string]any, error) {
+		return mapShared(ctx, tx, env.Plan)
+	}}}
 	for _, n := range projects {
 		units = append(units, Unit{Key: projectKey(n), Group: groupProject, Run: func(ctx context.Context, tx pgx.Tx) (map[string]any, error) {
 			return mapProject(ctx, tx, n)
@@ -47,7 +51,7 @@ func (mapStep) Units(ctx context.Context, env *Env) ([]Unit, error) {
 	return units, nil
 }
 
-func mapShared(ctx context.Context, tx pgx.Tx) (map[string]any, error) {
+func mapShared(ctx context.Context, tx pgx.Tx, plan *Plan) (map[string]any, error) {
 	detail := map[string]any{}
 	tag, err := tx.Exec(ctx, `INSERT INTO elitea_switch.guid_map (kind, project_id, old_id, guid) SELECT 'project', id, id, uuid FROM centry.project ON CONFLICT DO NOTHING`)
 	if err != nil {
@@ -63,7 +67,48 @@ func mapShared(ctx context.Context, tx pgx.Tx) (map[string]any, error) {
 		}
 		detail["agent_team"] = tag.RowsAffected()
 	}
+	// The project of the rows that have no project column, read now, while no
+	// column is converted.
+	for _, via := range distinctVias(plan) {
+		if exists, err := tableExists(ctx, tx, via.Table); err != nil {
+			return nil, err
+		} else if !exists {
+			continue
+		}
+		tag, err := tx.Exec(ctx, `
+INSERT INTO elitea_switch.scope_snapshot (name, k, project)
+SELECT $1, k, project
+  FROM (SELECT k::text, project::bigint FROM (`+via.Snapshot+`) AS snapshot(k, project)) AS rows
+ WHERE k IS NOT NULL AND project IS NOT NULL
+ON CONFLICT DO NOTHING`, via.Name)
+		if err != nil {
+			return nil, fmt.Errorf("read the projects of %s: %w", via.Name, err)
+		}
+		detail["scope "+via.Name] = tag.RowsAffected()
+	}
 	return detail, nil
+}
+
+// distinctVias lists the snapshots that the columns of the plan need, once each.
+func distinctVias(plan *Plan) []ScopeVia {
+	byName := map[string]ScopeVia{}
+	for _, t := range plan.Shared {
+		for _, c := range t.Columns {
+			if c.ScopeVia != nil {
+				byName[c.ScopeVia.Name] = *c.ScopeVia
+			}
+		}
+	}
+	names := make([]string, 0, len(byName))
+	for name := range byName {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	out := make([]ScopeVia, 0, len(names))
+	for _, name := range names {
+		out = append(out, byName[name])
+	}
+	return out
 }
 
 func mapProject(ctx context.Context, tx pgx.Tx, n int64) (map[string]any, error) {
@@ -252,6 +297,21 @@ func restoreScope(ctx context.Context, tx pgx.Tx, env *Env, where string, args [
 		}
 		_, err := tx.Exec(ctx, ddl)
 		var pgErr *pgconn.PgError
+		if err != nil && i.kind == "check" && errors.As(err, &pgErr) && notRestorable[pgErr.Code] {
+			if _, ok := env.Options.Replacements[i.kind+":"+i.table+":"+i.name]; !ok {
+				// A check that says "the id is positive" has a GUID counterpart:
+				// "the id is not the empty GUID".
+				if _, rerr := tx.Exec(ctx, "ROLLBACK TO SAVEPOINT restore_one"); rerr != nil {
+					return nil, rerr
+				}
+				if rewritten, changed, rerr := positiveChecks(ctx, tx, i.schema, i.table, ddl); rerr != nil {
+					return nil, rerr
+				} else if changed {
+					ddl = rewritten
+					_, err = tx.Exec(ctx, ddl)
+				}
+			}
+		}
 		switch {
 		case err == nil:
 			if _, err := tx.Exec(ctx, "RELEASE SAVEPOINT restore_one"); err != nil {
@@ -309,4 +369,61 @@ func (renameStep) Units(ctx context.Context, env *Env) ([]Unit, error) {
 		}})
 	}
 	return units, nil
+}
+
+// nilGUID is what the number 0 becomes where the column cannot hold NULL: "no
+// object" (the definitions of a run that names no agent, the platform).
+const nilGUID = `'00000000-0000-0000-0000-000000000000'::uuid`
+
+var comparisonWithNumber = regexp.MustCompile(`\b([a-z_][a-z0-9_]*) *(>=|<=|<>|!=|>|<|=) *(-?[0-9]+)\b`)
+
+// positiveChecks rewrites the comparisons of a check definition that name a
+// column that is a GUID now and a whole number: "the id is positive" becomes
+// "the id is not the empty GUID", a bound that no GUID can break (an upper limit,
+// "not negative") becomes true, and "is 0" becomes "is the empty GUID" (the
+// column cannot be NULL) or "is NULL" (it can). A check passes a NULL, and so
+// do the new forms. Anything else is left, so a check that computes with
+// digits in another way still stops the run and needs a replacement from
+// Options.Replacements.
+func positiveChecks(ctx context.Context, tx pgx.Tx, schema, table, ddl string) (string, bool, error) {
+	rows, err := tx.Query(ctx, `SELECT attname, attnotnull FROM pg_attribute WHERE attrelid = $1::regclass AND atttypid = 'uuid'::regtype AND NOT attisdropped`,
+		pgx.Identifier{schema, table}.Sanitize())
+	if err != nil {
+		return "", false, err
+	}
+	notNull := map[string]bool{}
+	for rows.Next() {
+		var name string
+		var flag bool
+		if err := rows.Scan(&name, &flag); err != nil {
+			rows.Close()
+			return "", false, err
+		}
+		notNull[name] = flag
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return "", false, err
+	}
+	out := comparisonWithNumber.ReplaceAllStringFunc(ddl, func(match string) string {
+		parts := comparisonWithNumber.FindStringSubmatch(match)
+		column, op, number := parts[1], parts[2], parts[3]
+		flag, isGUID := notNull[column]
+		if !isGUID {
+			return match
+		}
+		const always = "(%[1]s IS NULL OR %[1]s IS NOT NULL)"
+		switch {
+		case (op == ">" && number == "0") || (op == ">=" && number == "1") || ((op == "<>" || op == "!=") && number == "0"):
+			return column + " <> " + nilGUID
+		case op == "=" && number == "0" && flag:
+			return column + " = " + nilGUID
+		case op == "=" && number == "0":
+			return column + " IS NULL"
+		case (op == ">=" && number == "0") || op == "<=" || op == "<":
+			return fmt.Sprintf(always, column)
+		}
+		return match
+	})
+	return out, out != ddl, nil
 }

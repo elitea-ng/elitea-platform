@@ -48,7 +48,17 @@
 //     GUID> (libs/go/tenantschema.GUIDName).
 //  9. Plug-in steps in Options.After. Functions that expect digits after "p_"
 //     (story 4493) are replaced here, with the sealed secrets, digests, NATS
-//     counters, audit chain and the number-to-GUID file (stories 4478 to 4481).
+//     counters, audit chain and paused runs (stories 4478 to 4481). They run
+//     while the map still exists.
+//  10. export. The number-to-GUID file (decision 10): one CSV line for every
+//     object, kind, project number, old number and GUID, with a file of its
+//     SHA-256 beside it (the form "sha256sum -c" reads). It is written to a
+//     temporary name and moved. A run without a file name is refused, because
+//     the numbers exist nowhere else when the run ends.
+//  11. cleanup. The helper tables and functions (guid_map, saved, scope_snapshot,
+//     guid_of, guids_of, scope_via) are dropped. elitea_switch.run and
+//     elitea_switch.progress stay: they are the record that the switch finished,
+//     and a second run, and -check, read it and do nothing.
 //
 // # One transaction per unit, and how it continues
 //
@@ -75,8 +85,44 @@
 // timeout or a deadlock is repeated (5 times, with a growing pause) before the
 // run stops. ALTER COLUMN TYPE rewrites the table and rebuilds its indexes; the
 // time is about the size of the table (the ADR measured 45 s per GB of rows).
-// The lookup of a GUID is one index probe on the map for each row. A faster
-// join form is a later change, to be decided from the rehearsal.
+// The lookup of a GUID in a column type change is one index probe on the map
+// for each row (ALTER COLUMN TYPE allows no join). The ids inside JSON and text
+// are read set-based: the map of a project and kind is read once for a whole
+// column.
+//
+// # The project of a row, and the kind of an object
+//
+// A number of an agent is only unique inside its project, so the lookup needs the
+// project of the row. A table that has one project column uses it. For the
+// other tables the rules of DefaultRules decide, from the writers and the schema:
+//
+//   - Rules.Scope: an expression over the row (execution_jobs: the resource
+//     project, because the toolkits of a run live there and the projection
+//     project only says where the run is shown);
+//   - Rules.Via: the project comes from another table. The query runs once, in
+//     the map step, before any column is converted, so the order of the tables
+//     does not matter. The rows of runs name their execution (resource project
+//     of execution_jobs), the runs of a release gate name their gate, a run of a
+//     pipeline carries its project in text, and the keys of the platform
+//     configuration take the project of the same section.
+//
+// A column that holds several kinds of object gets Rules.Kind, a SQL expression
+// over the kind column of the row (social pins: entity; marketplace-free tables
+// only). A row whose kind is NULL holds no id of an object (a user in a list of
+// participants, a pin on a configuration) and is left as it is in text and JSON,
+// and takes on_deleted in a column that must become a GUID. A composed text key
+// ("toolkit:7:9", "7/7/12") is rewritten by Rules.Text; a rewriter that finds a
+// number without an object returns ErrNoObject and on_deleted decides.
+//
+// The number 0 is "no object" (the platform, all versions). It is not counted
+// as a number without an object. It becomes NULL, or the empty GUID where the
+// column cannot be NULL (a key part). A check that says "the id is positive"
+// comes back as "the id is not the empty GUID" (positiveChecks). A definition
+// that computes with digits in any other way needs Options.Replacements;
+// DefaultReplacements has the known ones.
+//
+// What no rule here settles is deferred and named: Rules.Later gives the story
+// that converts it, and the check says "not ready" until then.
 //
 // # A number without an object
 //

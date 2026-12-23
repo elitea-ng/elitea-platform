@@ -97,6 +97,9 @@ func verifyTable(ctx context.Context, tx pgx.Tx, t *Table, schema string) []stri
 				query += ` AND "key" = $2`
 				args = append(args, c.Path.Key)
 			}
+			if c.KindExpr != "" {
+				query += ` AND ` + c.kindSQL() + ` IS NOT NULL`
+			}
 			var n int64
 			if err := tx.QueryRow(ctx, query, args...).Scan(&n); err != nil {
 				problems = append(problems, fmt.Sprintf("%s.%s %s: %v", qualified, c.Column, c.Path, err))
@@ -105,7 +108,11 @@ func verifyTable(ctx context.Context, tx pgx.Tx, t *Table, schema string) []stri
 			}
 		case ClassText:
 			var n int64
-			if err := tx.QueryRow(ctx, fmt.Sprintf(`SELECT count(*) FROM %s WHERE %s ~ %s`, qualified, ident, digitsSQL)).Scan(&n); err != nil {
+			guard := ""
+			if c.KindExpr != "" {
+				guard = ` AND ` + c.kindSQL() + ` IS NOT NULL`
+			}
+			if err := tx.QueryRow(ctx, fmt.Sprintf(`SELECT count(*) FROM %s WHERE %s ~ %s%s`, qualified, ident, digitsSQL, guard)).Scan(&n); err != nil {
 				problems = append(problems, fmt.Sprintf("%s.%s: %v", qualified, c.Column, err))
 			} else if n > 0 {
 				problems = append(problems, fmt.Sprintf("%s.%s: a number is left in %d rows", qualified, c.Column, n))

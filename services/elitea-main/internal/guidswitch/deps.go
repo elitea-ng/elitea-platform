@@ -27,7 +27,7 @@ type savedObject struct {
 // captureAndDrop saves and drops everything whose definition depends on the
 // type of the given columns of one table: views (and the views on them),
 // triggers that name a column, foreign keys on either side, checks, and indexes
-// with a predicate or an expression. Plain indexes and unique keys are rebuilt
+// with a predicate or an expression (a unique one too). Plain indexes and unique keys are rebuilt
 // by ALTER COLUMN TYPE. The saved rows are what restore reads.
 func captureAndDrop(ctx context.Context, tx pgx.Tx, schema, table string, columns []string) (int, error) {
 	qualified := pgx.Identifier{schema, table}.Sanitize()
@@ -91,7 +91,8 @@ SELECT n.nspname, ic.relname, pg_get_indexdef(i.indexrelid)
   JOIN pg_class AS ic ON ic.oid = i.indexrelid
   JOIN pg_namespace AS n ON n.oid = ic.relnamespace
  WHERE i.indrelid = $1 AND (i.indpred IS NOT NULL OR i.indexprs IS NOT NULL)
-   AND NOT i.indisprimary AND NOT i.indisunique
+   AND NOT i.indisprimary
+   AND NOT EXISTS (SELECT 1 FROM pg_constraint AS k WHERE k.conindid = i.indexrelid)
    AND EXISTS (SELECT 1 FROM pg_depend AS d
                 WHERE d.classid = 'pg_class'::regclass AND d.objid = i.indexrelid
                   AND d.refobjid = i.indrelid AND d.refobjsubid = ANY ($2::int2[]))`, oid, attnums)

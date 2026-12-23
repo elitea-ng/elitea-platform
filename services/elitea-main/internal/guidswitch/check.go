@@ -19,6 +19,12 @@ func Check(ctx context.Context, pool *pgxpool.Pool, rawList []byte, rules Rules)
 	if err != nil {
 		return Report{}, err
 	}
+	if finished, err := Finished(ctx, pool); err != nil {
+		return Report{}, err
+	} else if finished {
+		// The numbers are gone: there is nothing left to read.
+		return Report{Finished: true}, nil
+	}
 	plan, report, err := BuildPlan(ctx, pool, entries, rules)
 	if err != nil {
 		return report, err
@@ -166,7 +172,7 @@ func countOrphans(ctx context.Context, q pgx.Tx, target string, c *Column, n int
 		if err != nil {
 			return 0, err
 		}
-		condition = fmt.Sprintf(`t.%s IS NOT NULL AND NOT EXISTS (%s)`, ident, exists)
+		condition = fmt.Sprintf(`t.%[1]s IS NOT NULL AND t.%[1]s <> 0 AND NOT EXISTS (%[2]s)`, ident, exists)
 	}
 	var count int64
 	err := q.QueryRow(ctx, fmt.Sprintf(`SELECT count(*) FROM %s AS t WHERE %s%s`, target, condition, extra)).Scan(&count)
@@ -178,10 +184,7 @@ func countSharedOrphans(ctx context.Context, q pgx.Tx, t *Table, c *Column) (int
 	if c.Kind == KindProject {
 		return countOrphans(ctx, q, target, c, 0, "")
 	}
-	scope := c.ScopeExpr
-	if scope == "" {
-		scope = pgx.Identifier{c.ScopeCol}.Sanitize()
-	}
+	scope := c.checkScope()
 	ident := pgx.Identifier{c.Column}.Sanitize()
 	rows, err := q.Query(ctx, fmt.Sprintf(`SELECT DISTINCT (%s)::bigint FROM %s WHERE %s IS NOT NULL`, scope, target, ident))
 	if err != nil {
@@ -223,4 +226,17 @@ func countSharedOrphans(ctx context.Context, q pgx.Tx, t *Table, c *Column) (int
 		total += n
 	}
 	return total, nil
+}
+
+// checkScope is the project of a row as a read-only query can ask it. A rule of
+// ScopeVia reads its snapshot query directly, because the check runs before the
+// helper tables exist.
+func (c *Column) checkScope() string {
+	switch {
+	case c.ScopeExpr != "":
+		return c.ScopeExpr
+	case c.ScopeVia != nil:
+		return fmt.Sprintf("SELECT s.project FROM (SELECT k::text, project::bigint FROM (%s) AS snapshot(k, project)) AS s WHERE s.k = (%s)::text", c.ScopeVia.Snapshot, c.ScopeVia.Key)
+	}
+	return pgx.Identifier{c.ScopeCol}.Sanitize()
 }

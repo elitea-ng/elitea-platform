@@ -2,11 +2,20 @@ package guidswitch_test
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
 	"testing"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/stretchr/testify/require"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/tenantschema"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/guidswitch"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/migrate"
 	bootstrapschema "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/migrations"
@@ -30,8 +39,9 @@ func TestCheckReadsTheRealListOnTheRealSchema(t *testing.T) {
 	before, err := guidswitch.ReadSignature(ctx, pool)
 	require.NoError(t, err)
 
-	report, err := guidswitch.Check(ctx, pool, platformmigrations.IDColumns, guidswitch.Rules{})
+	report, err := guidswitch.Check(ctx, pool, platformmigrations.IDColumns, guidswitch.DefaultRules())
 	require.NoError(t, err)
+	require.Empty(t, report.Problems, "every moving column is settled, or deferred with its reason")
 	require.Equal(t, 2, report.Projects)
 	require.Greater(t, report.Moving, 400)
 	for _, problem := range report.Problems {
@@ -50,5 +60,182 @@ func TestCheckReadsTheRealListOnTheRealSchema(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, before, after, "the check changed the catalog")
 	require.False(t, scalar[bool](t, pool, `SELECT to_regnamespace('elitea_switch') IS NOT NULL`))
-	_ = fmt.Sprint()
+}
+
+func realDatabase(t *testing.T) *pgxpool.Pool {
+	t.Helper()
+	pool, _ := newEmptyDatabase(t)
+	ctx := context.Background()
+	exec(t, pool, bootstrapschema.Initial)
+	runner := migrate.New(pool, platformmigrations.Files)
+	require.NoError(t, runner.ApplyShared(ctx))
+	exec(t, pool, `INSERT INTO centry.project (id, name, owner_id, create_success) VALUES (2, 'two', 1, true)`)
+	exec(t, pool, `SELECT create_tenant_schema('p_2')`)
+	for _, id := range []int64{1, 2} {
+		require.NoError(t, runner.ApplyTenant(ctx, id))
+	}
+	return pool
+}
+
+// realRows puts rows into the tables that the hard cases of the switch live in:
+// the same number in two projects, a number without an object, a row whose
+// project comes from another table, and a key that names a kind of object.
+const realRows = `
+INSERT INTO p_1.applications (name, owner_id) VALUES ('a1', 1), ('a2', 1);
+INSERT INTO p_2.applications (name, owner_id) VALUES ('b1', 1);
+INSERT INTO p_1.application_versions (application_id, name, author_id) VALUES (1, 'v1', 1), (2, 'v2', 1);
+INSERT INTO p_2.application_versions (application_id, name, author_id) VALUES (1, 'v1', 1);
+INSERT INTO p_1.elitea_tools (name, type, owner_id, author_id) VALUES ('t1', 'x', 1, 1), ('t2', 'x', 1, 1);
+INSERT INTO p_2.elitea_tools (name, type, owner_id, author_id) VALUES ('t1', 'x', 1, 1);
+INSERT INTO p_1.chat_conversations (name, author_id) VALUES ('c1', 1);
+INSERT INTO p_1.skills (name, description, owner_id, author_id) VALUES ('s1', 'd', 1, 1);
+INSERT INTO p_1.social_pins (entity_name, entity_id, user_id) VALUES ('application', 2, 1), ('toolkit', 1, 1), ('configuration', 5, 1), ('application', 99, 1);
+INSERT INTO p_1.social_likes (entity_name, entity_id, user_id) VALUES ('application', 1, 1);
+INSERT INTO p_1.project_entity_pins (user_id, entity_kind, entity_id) VALUES (1, 'skill', 1), (1, 'agent', 99);
+INSERT INTO p_1.chat_participants (entity_name, entity_meta) VALUES
+  ('application', '{"id": 2, "project_id": 2}'), ('user', '{"id": 2}');
+INSERT INTO centry.social_pins (entity, user_id, entity_id, project_id) VALUES
+  ('application', 1, 2, 1), ('conversation', 1, 1, 1), ('configuration', 1, 3, 1);
+INSERT INTO centry.platform_config (section, key, value) VALUES
+  ('support_assistant', 'support_agent_project_id', '2'),
+  ('support_assistant', 'support_agent_id', '1'),
+  ('governance', 'scope_project_ids', '[1]'),
+  ('governance', 'scope_agent_ids', '[2, 99]');
+INSERT INTO public.pipeline_runs (execution_id, project_id, application_id, version_id, conversation_uuid, origin) VALUES
+  ('run-p1', '1', 2, 2, 'c', 'Webhook'), ('run-p2', '2', 1, 1, 'c', 'Schedule'), ('run-gone', '1', 77, 77, 'c', 'Webhook');
+INSERT INTO elitea_lifecycle.release_gates (tenant_project_id, application_id, kind, candidate_version_id) VALUES (2, 1, 'change', 1);
+INSERT INTO elitea_lifecycle.release_gate_runs (gate_id, dataset_id, role, application_version_id, eval_run_id) VALUES (1, 1, 'candidate', 1, 1);
+INSERT INTO elitea_runtime.input_bundles (input_bundle_id, immutable_version, media_type, resource_project_id, manifest_digest, manifest_size, manifest_bytes, created_by)
+  VALUES ('bundle', '1', 'application/x-protobuf', 2, decode(repeat('00', 32), 'hex'), 1, '\x00', 'u');
+INSERT INTO elitea_runtime.input_bundle_entries (input_bundle_id, entry_id, entry_version, semantic_role, media_type, content_digest, content_size, content_reference, classification, required_grant_audience, content_bytes)
+  VALUES ('bundle', 'e', '1', 'request', 'application/json', decode(repeat('00', 32), 'hex'), 1, 'inline', 'internal', 'agent', '\x00');
+INSERT INTO elitea_runtime.execution_jobs (execution_id, generation, command_id, tenant_id, resource_project_id, projection_project_id, actor_id, principal_ref, capability_id, capability_version, input_bundle_id, request_digest, idempotency_scope, idempotency_key, memory_toolkit_ids)
+  VALUES ('exec-1', 1, 'cmd', '1', 2, 1, '1', 'p', 'agent.execute.application.v1', '1', 'bundle', decode(repeat('00', 32), 'hex'), '2/1/1', 'k', '{1}');
+INSERT INTO elitea_runtime.agent_execution_jobs (execution_id, generation, capability_id, input_bundle_id, request_entry_id, client_stream_id, client_message_id, client_execution_generation, sio_event, application_id)
+  SELECT 'exec-1', 1, 'agent.execute.application.v1', 'bundle', 'e', 's', 'm', '1', 'chat_predict', 1
+   WHERE EXISTS (SELECT 1);
+`
+
+func TestSwitchConvertsADatabaseOfTheRealMigrations(t *testing.T) {
+	pool := realDatabase(t)
+	fresh := realDatabase(t)
+	ctx := context.Background()
+	exec(t, pool, realRows)
+	guid := func(sql string, args ...any) string { return scalar[string](t, pool, sql, args...) }
+	project1, project2 := guid(`SELECT uuid::text FROM centry.project WHERE id = 1`), guid(`SELECT uuid::text FROM centry.project WHERE id = 2`)
+	app2p1, app1p2 := guid(`SELECT uuid::text FROM p_1.applications WHERE id = 2`), guid(`SELECT uuid::text FROM p_2.applications WHERE id = 1`)
+	ver1p2 := guid(`SELECT uuid::text FROM p_2.application_versions WHERE id = 1`)
+	tool1p1, skill1p1 := guid(`SELECT uuid::text FROM p_1.elitea_tools WHERE id = 1`), guid(`SELECT uuid::text FROM p_1.skills WHERE id = 1`)
+	tool1p2 := guid(`SELECT uuid::text FROM p_2.elitea_tools WHERE id = 1`)
+	chat1p1 := guid(`SELECT uuid::text FROM p_1.chat_conversations WHERE id = 1`)
+
+	// The check names what still stands in the way, and nothing else.
+	report, err := guidswitch.Check(ctx, pool, platformmigrations.IDColumns, guidswitch.DefaultRules())
+	require.NoError(t, err)
+	require.Empty(t, report.Problems, "every moving column that is not deferred can be handled")
+	require.NotEmpty(t, report.Deferred)
+	for _, d := range report.Deferred {
+		require.NotEmpty(t, d.Problem)
+	}
+	deferred := map[string]bool{}
+	for _, d := range report.Deferred {
+		deferred[d.Column] = true
+	}
+
+	const ledgerOfOthers = `SELECT COALESCE(string_agg(DISTINCT target_kind || '/' || target_id, ',' ORDER BY target_kind || '/' || target_id), '') FROM elitea_runtime.schema_migrations WHERE target_kind <> 'tenant'`
+	otherLedger := scalar[string](t, pool, ledgerOfOthers)
+	require.NotEmpty(t, otherLedger)
+	options := guidswitch.Options{Confirm: true, Parallel: 4, AllowDeferred: true, Rules: guidswitch.DefaultRules(), Replacements: guidswitch.DefaultReplacements(),
+		MappingFile: filepath.Join(t.TempDir(), "guid-mapping.csv")}
+	require.NoError(t, guidswitch.Run(ctx, pool, platformmigrations.IDColumns, options))
+
+	// The same number in two projects went to two objects.
+	p1, err := tenantschema.GUIDName(project1)
+	require.NoError(t, err)
+	p1q := pgx.Identifier{p1}.Sanitize()
+	q := func(sql string) string { return strings.ReplaceAll(sql, "$S", p1q) }
+	require.Equal(t, app2p1, guid(q(`SELECT id::text FROM $S.applications WHERE name = 'a2'`)))
+	require.Equal(t, app2p1, guid(q(`SELECT application_id::text FROM $S.application_versions WHERE name = 'v2'`)))
+
+	// A kind that the row names: the number 2 of an application, the number 1 of a toolkit.
+	require.ElementsMatch(t, []string{app2p1, tool1p1}, column(t, pool, q(`SELECT entity_id::text FROM $S.social_pins ORDER BY entity_id::text`)), "pins of a configuration and of a missing agent are removed")
+	require.Equal(t, skill1p1, guid(q(`SELECT entity_id::text FROM $S.project_entity_pins`)))
+	require.Equal(t, 1, scalar[int](t, pool, q(`SELECT count(*) FROM $S.project_entity_pins`)))
+	// The participant of an agent has the GUID in its metadata; the user keeps its number.
+	require.JSONEq(t, fmt.Sprintf(`{"id": %q, "project_id": %q}`, app2p1, project2), guid(q(`SELECT entity_meta::text FROM $S.chat_participants WHERE entity_name = 'application'`)))
+	require.JSONEq(t, `{"id": 2}`, guid(q(`SELECT entity_meta::text FROM $S.chat_participants WHERE entity_name = 'user'`)))
+
+	// The shared pins: a conversation is a chat.
+	require.ElementsMatch(t, []string{app2p1, chat1p1}, column(t, pool, `SELECT entity_id::text FROM centry.social_pins ORDER BY entity_id::text`))
+
+	// The project of a row that has no project column.
+	require.Equal(t, ver1p2, guid(`SELECT application_version_id::text FROM elitea_lifecycle.release_gate_runs`), "the gate is in project 2")
+	require.ElementsMatch(t, []string{app2p1, app1p2}, column(t, pool, `SELECT application_id::text FROM public.pipeline_runs ORDER BY execution_id`), "the run of a missing agent is removed")
+	require.Equal(t, app1p2, guid(`SELECT application_id::text FROM elitea_runtime.agent_execution_jobs`), "the toolkits and agents of a run are in its resource project")
+	require.Equal(t, tool1p2, guid(`SELECT memory_toolkit_ids[1]::text FROM elitea_runtime.execution_jobs`), "the toolkit is in the resource project, and not in the project of the projection")
+	require.Equal(t, project2, guid(`SELECT resource_project_id::text FROM elitea_runtime.execution_jobs`))
+	require.Equal(t, project1, guid(`SELECT project_id FROM public.pipeline_runs WHERE execution_id = 'run-p1'`))
+
+	// JSON in a key row: the project of the agent comes from the same section.
+	require.JSONEq(t, fmt.Sprintf(`%q`, app1p2), guid(`SELECT value::text FROM centry.platform_config WHERE key = 'support_agent_id'`))
+	require.JSONEq(t, fmt.Sprintf(`%q`, project2), guid(`SELECT value::text FROM centry.platform_config WHERE key = 'support_agent_project_id'`))
+	require.JSONEq(t, fmt.Sprintf(`[%q]`, app2p1), guid(`SELECT value::text FROM centry.platform_config WHERE key = 'scope_agent_ids'`), "agent 99 of project 1 does not exist")
+
+	// A key of the ledger that names a project.
+	require.Positive(t, scalar[int](t, pool, `SELECT count(*) FROM elitea_runtime.schema_migrations WHERE target_kind = 'tenant' AND target_id = $1`, project2))
+	require.Equal(t, otherLedger, scalar[string](t, pool, ledgerOfOthers), "the history of the shared part keeps its name")
+	require.Zero(t, scalar[int](t, pool, `SELECT count(*) FROM elitea_runtime.schema_migrations WHERE target_id ~ '^[0-9]+$'`))
+
+	// The catalog is a fresh install after the changes that the list allows, and
+	// what differs is only what the report called deferred.
+	have, err := guidswitch.ReadSignature(ctx, pool)
+	require.NoError(t, err)
+	want, err := guidswitch.ReadSignature(ctx, fresh)
+	require.NoError(t, err)
+	differences, err := guidswitch.Compare(have, want, platformmigrations.IDColumns)
+	require.NoError(t, err)
+	for _, d := range differences {
+		key, _, _ := strings.Cut(d, ": ")
+		require.Truef(t, strings.HasPrefix(d, "column "), "only a column can differ: %s", d)
+		found := false
+		for name := range deferred {
+			if strings.Contains(name, " "+strings.TrimPrefix(key, "column ")+" ") || strings.HasSuffix(name, " "+strings.TrimPrefix(key, "column ")) {
+				found = true
+			}
+		}
+		require.Truef(t, found, "a difference that the check did not call deferred: %s", d)
+	}
+
+	// The helper tables are gone, the record that the switch finished stays, and
+	// a second run has nothing to do.
+	for _, name := range []string{"guid_map", "saved", "scope_snapshot"} {
+		require.False(t, scalar[bool](t, pool, `SELECT to_regclass('elitea_switch.' || $1) IS NOT NULL`, name))
+	}
+	require.NoError(t, guidswitch.Run(ctx, pool, platformmigrations.IDColumns, options))
+	again, err := guidswitch.Check(ctx, pool, platformmigrations.IDColumns, guidswitch.DefaultRules())
+	require.NoError(t, err)
+	require.True(t, again.Finished)
+
+	// The file of old numbers has every object, and its SHA-256 is the file's.
+	raw, err := os.ReadFile(options.MappingFile)
+	require.NoError(t, err)
+	lines := strings.Split(strings.TrimSpace(string(raw)), "\n")
+	require.Equal(t, strings.Join(guidswitch.MappingHeader, ","), lines[0])
+	require.Contains(t, lines, "agent,1,2,"+app2p1)
+	require.Contains(t, lines, "agent,2,1,"+app1p2)
+	require.Contains(t, lines, "project,1,1,"+project1)
+	sum := sha256.Sum256(raw)
+	sumFile, err := os.ReadFile(guidswitch.SumPath(options.MappingFile))
+	require.NoError(t, err)
+	require.Equal(t, hex.EncodeToString(sum[:])+"  guid-mapping.csv\n", string(sumFile))
+}
+
+// column reads one text column of every row.
+func column(t *testing.T, pool *pgxpool.Pool, sql string) []string {
+	t.Helper()
+	rows, err := pool.Query(context.Background(), sql)
+	require.NoError(t, err)
+	values, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	require.NoError(t, err)
+	return values
 }

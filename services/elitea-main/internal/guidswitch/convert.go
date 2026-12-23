@@ -2,6 +2,7 @@ package guidswitch
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strconv"
 	"strings"
@@ -52,8 +53,17 @@ func (c *Column) kindSQL() string {
 }
 
 // scopeSQL is the SQL expression for the project number of the row, given the
-// expression that holds the id itself.
+// expression that holds the id itself. A column with a rule for its kind may
+// hold a project in some rows: then the number is the project itself.
 func (c *Column) scopeSQL(ctx sqlCtx, self string) string {
+	base := c.baseScopeSQL(ctx, self)
+	if c.Kind == "" && c.KindExpr != "" {
+		return fmt.Sprintf("(CASE WHEN %s = 'project' THEN %s ELSE %s END)", c.kindSQL(), self, base)
+	}
+	return base
+}
+
+func (c *Column) baseScopeSQL(ctx sqlCtx, self string) string {
 	switch {
 	case c.Kind == KindProject:
 		return self
@@ -61,6 +71,8 @@ func (c *Column) scopeSQL(ctx sqlCtx, self string) string {
 		return strconv.FormatInt(ctx.project, 10)
 	case c.ScopeExpr != "":
 		return "(" + c.ScopeExpr + ")"
+	case c.ScopeVia != nil:
+		return fmt.Sprintf("elitea_switch.scope_via('%s', (%s)::text)", c.ScopeVia.Name, c.ScopeVia.Key)
 	}
 	return pgx.Identifier{c.ScopeCol}.Sanitize()
 }
@@ -77,8 +89,10 @@ func convertTable(ctx context.Context, tx pgx.Tx, env *Env, t *Table, schema str
 	for _, c := range t.Columns {
 		ident := pgx.Identifier{c.Column}.Sanitize()
 		var typeNow string
-		if err := tx.QueryRow(ctx, `SELECT COALESCE((SELECT format_type(atttypid, atttypmod) FROM pg_attribute WHERE attrelid = $1::regclass AND attname = $2 AND NOT attisdropped), '')`,
-			qualified, c.Column).Scan(&typeNow); err != nil {
+		var notNull bool
+		if err := tx.QueryRow(ctx, `SELECT COALESCE((SELECT format_type(atttypid, atttypmod) FROM pg_attribute WHERE attrelid = $1::regclass AND attname = $2 AND NOT attisdropped), ''),
+       COALESCE((SELECT attnotnull FROM pg_attribute WHERE attrelid = $1::regclass AND attname = $2 AND NOT attisdropped), false)`,
+			qualified, c.Column).Scan(&typeNow, &notNull); err != nil {
 			return nil, err
 		}
 		if typeNow == "" {
@@ -107,12 +121,18 @@ func convertTable(ctx context.Context, tx pgx.Tx, env *Env, t *Table, schema str
 			for k, v := range counts {
 				detail[c.Column+" "+k] = v
 			}
-			fn := "guid_of"
+			fn, self := "guid_of", ident
 			if c.Class == ClassArray {
-				fn = "guids_of"
+				// A list of projects: guids_of reads the project of each element
+				// from the element itself.
+				fn, self = "guids_of", "0::bigint"
 			}
-			alters = append(alters, fmt.Sprintf(`ALTER COLUMN %[1]s DROP DEFAULT, ALTER COLUMN %[1]s TYPE %[2]s USING elitea_switch.%[3]s(%[4]s, %[5]s, %[1]s)`,
-				ident, convertedType(c.Type), fn, c.kindSQL(), c.scopeSQL(sc, ident)))
+			using := fmt.Sprintf(`elitea_switch.%[1]s(%[2]s, %[3]s, %[4]s)`, fn, c.kindSQL(), c.scopeSQL(sc, self), ident)
+			if notNull && c.Class == ClassScalar {
+				// 0 means "no object". A column that cannot be NULL gets the empty GUID.
+				using = fmt.Sprintf(`COALESCE(%s, CASE WHEN %s = 0 THEN %s END)`, using, ident, nilGUID)
+			}
+			alters = append(alters, fmt.Sprintf(`ALTER COLUMN %[1]s DROP DEFAULT, ALTER COLUMN %[1]s TYPE %[2]s USING %[3]s`, ident, convertedType(c.Type), using))
 		case ClassJSON:
 			counts, err := rewriteJSON(ctx, tx, qualified, c, sc)
 			if err != nil {
@@ -179,9 +199,11 @@ func handleOrphans(ctx context.Context, tx pgx.Tx, qualified string, c *Column, 
 	var cond string
 	if c.Class == ClassArray {
 		cond = fmt.Sprintf(`%[1]s IS NOT NULL AND EXISTS (SELECT 1 FROM unnest(%[1]s) AS element WHERE elitea_switch.guid_of(%[2]s, %[3]s, element) IS NULL)`,
-			ident, c.kindSQL(), c.scopeSQL(sc, ident))
+			ident, c.kindSQL(), c.scopeSQL(sc, "element"))
 	} else {
-		cond = fmt.Sprintf(`%[1]s IS NOT NULL AND elitea_switch.guid_of(%[2]s, %[3]s, %[1]s) IS NULL`, ident, c.kindSQL(), c.scopeSQL(sc, ident))
+		// 0 is "no object" (the platform, all versions): it becomes NULL and is not
+		// a number without an object.
+		cond = fmt.Sprintf(`%[1]s IS NOT NULL AND %[1]s <> 0 AND elitea_switch.guid_of(%[2]s, %[3]s, %[1]s) IS NULL`, ident, c.kindSQL(), c.scopeSQL(sc, ident))
 	}
 	var orphans int64
 	if err := tx.QueryRow(ctx, fmt.Sprintf(`SELECT count(*) FROM %s WHERE %s`, qualified, cond)).Scan(&orphans); err != nil {
@@ -206,7 +228,7 @@ func handleOrphans(ctx context.Context, tx pgx.Tx, qualified string, c *Column, 
 			break
 		}
 		statement = fmt.Sprintf(`UPDATE %[1]s SET %[2]s = ARRAY(SELECT u.element FROM unnest(%[2]s) WITH ORDINALITY AS u(element, position)
- WHERE elitea_switch.guid_of(%[3]s, %[4]s, u.element) IS NOT NULL ORDER BY u.position) WHERE %[5]s`, qualified, ident, c.kindSQL(), c.scopeSQL(sc, ident), cond)
+ WHERE elitea_switch.guid_of(%[3]s, %[4]s, u.element) IS NOT NULL ORDER BY u.position) WHERE %[5]s`, qualified, ident, c.kindSQL(), c.scopeSQL(sc, "u.element"), cond)
 		counts["rows with an element removed"] = orphans
 	default:
 		return nil, fmt.Errorf("%w: %s.%s holds numbers that name no object in %d rows, and the list says %q", ErrNumberLeft, qualified, c.Column, orphans, c.OnDeleted)
@@ -219,30 +241,50 @@ func handleOrphans(ctx context.Context, tx pgx.Tx, qualified string, c *Column, 
 
 /* ── JSON and text ─────────────────────────────────────────────────────── */
 
-// memo resolves numbers through the map, once for each number.
+// memo resolves numbers through the map. It reads the map for a whole project
+// and kind at once (one query for every number of it) and not one number at a
+// time.
 type memo struct {
-	tx    pgx.Tx
-	ctx   context.Context
-	cache map[string]*string
+	tx     pgx.Tx
+	ctx    context.Context
+	loaded map[string]map[int64]string
+}
+
+func newMemo(ctx context.Context, tx pgx.Tx) *memo {
+	return &memo{tx: tx, ctx: ctx, loaded: map[string]map[int64]string{}}
 }
 
 func (m *memo) guid(kind string, project, number int64) (string, bool, error) {
-	key := kind + ":" + strconv.FormatInt(project, 10) + ":" + strconv.FormatInt(number, 10)
-	if v, ok := m.cache[key]; ok {
-		if v == nil {
-			return "", false, nil
+	key := kind + ":" + strconv.FormatInt(project, 10)
+	query, args := `SELECT old_id, guid::text FROM elitea_switch.guid_map WHERE kind = $1 AND project_id = $2`, []any{kind, project}
+	if kind == KindProject {
+		// The projects are few: all of them at once.
+		key = KindProject
+		query, args = `SELECT old_id, guid::text FROM elitea_switch.guid_map WHERE kind = $1`, []any{kind}
+	}
+	known, ok := m.loaded[key]
+	if !ok {
+		rows, err := m.tx.Query(m.ctx, query, args...)
+		if err != nil {
+			return "", false, err
 		}
-		return *v, true, nil
+		known = map[int64]string{}
+		for rows.Next() {
+			var old int64
+			var guid string
+			if err := rows.Scan(&old, &guid); err != nil {
+				rows.Close()
+				return "", false, err
+			}
+			known[old] = guid
+		}
+		if err := rows.Err(); err != nil {
+			return "", false, err
+		}
+		m.loaded[key] = known
 	}
-	var guid *string
-	if err := m.tx.QueryRow(m.ctx, `SELECT elitea_switch.guid_of($1, $2, $3)::text`, kind, project, number).Scan(&guid); err != nil {
-		return "", false, err
-	}
-	m.cache[key] = guid
-	if guid == nil {
-		return "", false, nil
-	}
-	return *guid, true, nil
+	guid, found := known[number]
+	return guid, found, nil
 }
 
 func rewriteJSON(ctx context.Context, tx pgx.Tx, qualified string, c *Column, sc sqlCtx) (map[string]int64, error) {
@@ -260,16 +302,23 @@ func rewriteJSON(ctx context.Context, tx pgx.Tx, qualified string, c *Column, sc
 		filter += ` AND "key" = $1`
 		args = append(args, c.Path.Key)
 	}
-	m := &memo{tx: tx, ctx: ctx, cache: map[string]*string{}}
+	m := newMemo(ctx, tx)
 	var converted, emptied, removedCount, rows int
 	const cursor = "guid_json"
-	if _, err := tx.Exec(ctx, fmt.Sprintf(`DECLARE %s NO SCROLL CURSOR FOR SELECT ctid::text, %s::text, %s FROM %s%s`, cursor, ident, scope, qualified, filter), args...); err != nil {
+	// A column with a rule for its kind: a row whose kind is NULL (a user in a
+	// list of participants) holds no id of an object and is left as it is.
+	kindColumn := "NULL::text"
+	if c.KindExpr != "" {
+		kindColumn = "(" + c.KindExpr + ")::text"
+	}
+	if _, err := tx.Exec(ctx, fmt.Sprintf(`DECLARE %s NO SCROLL CURSOR FOR SELECT ctid::text, %s::text, %s, %s FROM %s%s`, cursor, ident, scope, kindColumn, qualified, filter), args...); err != nil {
 		return nil, fmt.Errorf("read %s.%s: %w", qualified, c.Column, err)
 	}
 	defer func() { _, _ = tx.Exec(context.WithoutCancel(ctx), "CLOSE "+cursor) }()
 	type row struct {
 		ctid, doc string
 		scope     *int64
+		kind      *string
 	}
 	for {
 		rs, err := tx.Query(ctx, "FETCH 500 FROM "+cursor)
@@ -278,7 +327,7 @@ func rewriteJSON(ctx context.Context, tx pgx.Tx, qualified string, c *Column, sc
 		}
 		batch, err := pgx.CollectRows(rs, func(r pgx.CollectableRow) (row, error) {
 			var v row
-			err := r.Scan(&v.ctid, &v.doc, &v.scope)
+			err := r.Scan(&v.ctid, &v.doc, &v.scope, &v.kind)
 			return v, err
 		})
 		if err != nil {
@@ -288,16 +337,23 @@ func rewriteJSON(ctx context.Context, tx pgx.Tx, qualified string, c *Column, sc
 			break
 		}
 		for _, r := range batch {
+			kind := c.Kind
+			if c.KindExpr != "" {
+				if r.kind == nil {
+					continue
+				}
+				kind = *r.kind
+			}
 			rows++
 			w := &rewriter{path: c.Path, onDelete: c.OnDeleted, where: fmt.Sprintf("%s.%s %s", qualified, c.Column, c.Path.String())}
-			if c.Kind == KindProject {
+			if kind == KindProject {
 				w.resolve = func(number int64) (string, bool, error) { return m.guid(KindProject, number, number) }
 			} else {
 				w.resolve = func(number int64) (string, bool, error) {
 					if r.scope == nil {
 						return "", false, nil
 					}
-					return m.guid(c.Kind, *r.scope, number)
+					return m.guid(kind, *r.scope, number)
 				}
 			}
 			out, changed, err := w.rewrite([]byte(r.doc))
@@ -335,6 +391,10 @@ func rewriteText(ctx context.Context, tx pgx.Tx, env *Env, qualified string, c *
 	counts := map[string]int64{}
 	number := fmt.Sprintf(`(CASE WHEN %s ~ %s THEN %s::bigint END)`, ident, digitsSQL, ident)
 	isNumber := ident + ` ~ ` + digitsSQL
+	if c.KindExpr != "" {
+		// A row whose kind is NULL holds no id of an object.
+		isNumber += ` AND ` + c.kindSQL() + ` IS NOT NULL`
+	}
 	cond := fmt.Sprintf(`%s AND elitea_switch.guid_of(%s, %s, %s) IS NULL`, isNumber, c.kindSQL(), c.scopeSQL(sc, number), number)
 	var orphans int64
 	if err := tx.QueryRow(ctx, fmt.Sprintf(`SELECT count(*) FROM %s WHERE %s`, qualified, cond)).Scan(&orphans); err != nil {
@@ -374,7 +434,7 @@ func rewriteText(ctx context.Context, tx pgx.Tx, env *Env, qualified string, c *
 	if rewrite == nil {
 		return nil, fmt.Errorf("%s.%s, %d rows: %w", qualified, c.Column, composed, ErrComposedText)
 	}
-	m := &memo{tx: tx, ctx: ctx, cache: map[string]*string{}}
+	m := newMemo(ctx, tx)
 	rows, err := tx.Query(ctx, fmt.Sprintf(`SELECT ctid::text, %s FROM %s WHERE %s`, ident, qualified, other))
 	if err != nil {
 		return nil, err
@@ -390,6 +450,24 @@ func rewriteText(ctx context.Context, tx pgx.Tx, env *Env, qualified string, c *
 	}
 	for _, r := range batch {
 		next, err := rewrite(r.value, m.guid)
+		if errors.Is(err, ErrNoObject) {
+			// The key names an object that is gone: the rule of the column decides.
+			switch c.OnDeleted {
+			case OnRemoveRow:
+				if _, err := tx.Exec(ctx, fmt.Sprintf(`DELETE FROM %s WHERE ctid = $1::tid`, qualified), r.ctid); err != nil {
+					return nil, err
+				}
+				counts["rows removed"]++
+			case OnSetEmpty, OnRemoveElement:
+				if _, err := tx.Exec(ctx, fmt.Sprintf(`UPDATE %s SET %s = NULL WHERE ctid = $1::tid`, qualified, ident), r.ctid); err != nil {
+					return nil, err
+				}
+				counts["set empty"]++
+			default:
+				return nil, fmt.Errorf("%w: %s.%s holds the key %q, which names an object that does not exist, and the list says %q", ErrNumberLeft, qualified, c.Column, r.value, c.OnDeleted)
+			}
+			continue
+		}
 		if err != nil {
 			return nil, fmt.Errorf("%s.%s: %w", qualified, c.Column, err)
 		}

@@ -1,0 +1,256 @@
+package guidswitch
+
+import (
+	"errors"
+	"fmt"
+	"strconv"
+	"strings"
+)
+
+// ErrNoObject is what a TextRewriter returns when a number in the key names no
+// object. The engine then applies the on_deleted rule of the column to the row.
+var ErrNoObject = errors.New("guidswitch: the key names an object that does not exist")
+
+// ScopeVia gives the project of a row from another table, for a table that has
+// no project column of its own. The project is read once, before the first
+// column is converted (the map step), into elitea_switch.scope_snapshot. The
+// converted tables may then change in any order. The check, which changes
+// nothing, reads the same query directly.
+type ScopeVia struct {
+	// Name is the key of the snapshot. Columns that share a snapshot share a name.
+	Name string
+	// Table must exist for the snapshot to be taken ("schema.table").
+	Table string
+	// Snapshot is a query of two columns: the key of the row and its project number.
+	Snapshot string
+	// Key is a SQL expression over the columns of the converted row; it gives the
+	// key that Snapshot lists.
+	Key string
+}
+
+// DefaultRules are the decisions for the columns that the list leaves open. They
+// come from the writers of the columns and from ADR-0068. The command reads
+// them first and then the file of -rules, which can replace one key.
+func DefaultRules() Rules {
+	const executionKey = `execution_id || '/' || generation::text`
+	execution := func(key string) ScopeVia {
+		return ScopeVia{
+			Name:  "execution_resource_project",
+			Table: "elitea_runtime.execution_jobs",
+			// The toolkits, agents and versions of a run live in the resource project.
+			// The projection project only says where the run is shown.
+			Snapshot: `SELECT execution_id || '/' || generation::text, resource_project_id FROM elitea_runtime.execution_jobs`,
+			Key:      key,
+		}
+	}
+	// One agent of a project: the project of the row is the one project that the
+	// same section names.
+	platform := func(name, key string) ScopeVia {
+		return ScopeVia{
+			Name:  name,
+			Table: "centry.platform_config",
+			Snapshot: `SELECT section, (CASE WHEN jsonb_typeof(value) = 'array' THEN value -> 0 ELSE value END) #>> '{}'
+  FROM centry.platform_config
+ WHERE key = '` + key + `' AND (jsonb_typeof(value) <> 'array' OR jsonb_array_length(value) = 1)
+   AND (CASE WHEN jsonb_typeof(value) = 'array' THEN value -> 0 ELSE value END) #>> '{}' ~ '^[0-9]{1,18}$'`,
+			Key: `section`,
+		}
+	}
+	pipelineRun := ScopeVia{
+		Name:     "pipeline_run_project",
+		Table:    "public.pipeline_runs",
+		Snapshot: `SELECT execution_id, project_id FROM public.pipeline_runs WHERE project_id ~ '^[0-9]{1,18}$'`,
+		Key:      `execution_id`,
+	}
+	gate := ScopeVia{
+		Name:     "release_gate_project",
+		Table:    "elitea_lifecycle.release_gates",
+		Snapshot: `SELECT id, tenant_project_id FROM elitea_lifecycle.release_gates`,
+		Key:      `gate_id::text`,
+	}
+
+	// What an entity kind of a pin, a like, a folder item or a change set means.
+	object := func(column string) string {
+		return `CASE ` + column + ` WHEN 'application' THEN 'agent' WHEN 'agent' THEN 'agent' WHEN 'pipeline' THEN 'agent'
+ WHEN 'toolkit' THEN 'toolkit' WHEN 'mcp' THEN 'toolkit' WHEN 'skill' THEN 'skill' WHEN 'conversation' THEN 'chat' END`
+	}
+	version := func(column string) string {
+		return `CASE ` + column + ` WHEN 'application' THEN 'agent_version' WHEN 'agent' THEN 'agent_version' WHEN 'pipeline' THEN 'agent_version'
+ WHEN 'skill' THEN 'skill_version' END`
+	}
+	// A composed key: the numbers in it are rewritten by a rewriter, so the
+	// column has no kind of its own for a plain number.
+	noKind := `NULL::text`
+	noScope := `NULL::bigint`
+
+	rules := Rules{
+		Via: map[string]ScopeVia{
+			"shared elitea_lifecycle.release_gate_runs.application_version_id": gate,
+			"shared elitea_runtime.agent_execution_jobs.application_id":        execution(executionKey),
+			"shared elitea_runtime.index_ingest_jobs.toolkit_id":               execution(executionKey),
+			"shared elitea_runtime.code_platform_toolkit_children.toolkit_id":  execution(`child_execution_id || '/' || child_generation::text`),
+			"shared public.pipeline_runs.application_id":                       pipelineRun,
+			"shared public.pipeline_runs.version_id":                           pipelineRun,
+			"shared centry.platform_config.value $ (key = scope_agent_ids)":    platform("platform_scope_project", "scope_project_ids"),
+			"shared centry.platform_config.value $ (key = support_agent_id)":   platform("platform_support_project", "support_agent_project_id"),
+		},
+		Scope: map[string]string{
+			// The table has two project columns. The toolkits of a run are in the
+			// resource project.
+			"shared elitea_runtime.execution_jobs.memory_toolkit_ids": `resource_project_id`,
+			// Composed keys, and a key of a project: no plain number goes through the
+			// project lookup of the column.
+			"shared elitea_runtime.schema_migrations.target_id":                    noScope,
+			"shared elitea_runtime.external_condition_rate_budgets.credential_key": noScope,
+		},
+		Kind: map[string]string{
+			"shared centry.social_pins.entity_id":                   object("entity"),
+			"project social_pins.entity_id":                         object("entity_name"),
+			"project social_likes.entity_id":                        object("entity_name"),
+			"project social_feedbacks.entity_id":                    object("entity_name"),
+			"project project_entity_pins.entity_id":                 object("entity_kind"),
+			"project project_folder_items.entity_id":                object("entity_kind"),
+			"project builder_changesets.entity_id":                  object("entity_type"),
+			"project builder_changesets.version_id":                 version("entity_type"),
+			"project chat_participants.entity_meta $.id":            object("entity_name"),
+			"shared elitea_lifecycle.attestations.subject_id":       `CASE subject_type WHEN 'agent' THEN 'agent' WHEN 'toolkit' THEN 'toolkit' END`,
+			"shared elitea_runtime.execution_suspensions.scope_key": `CASE scope WHEN 'project' THEN 'project' WHEN 'agent' THEN 'agent' END`,
+			"shared elitea_runtime.schema_migrations.target_id":     `CASE target_kind WHEN 'tenant' THEN 'project' END`,
+
+			"shared elitea_runtime.external_condition_rate_budgets.credential_key": noKind,
+			"shared elitea_runtime.external_condition_targets.credential_key":      noKind,
+		},
+		Text: map[string]TextRewriter{
+			// "shared" and "agentstate" name a part that has no project.
+			"shared elitea_lifecycle.attestations.subject_id":   func(old string, _ Resolver) (string, error) { return old, nil },
+			"shared elitea_runtime.schema_migrations.target_id": func(old string, _ Resolver) (string, error) { return old, nil },
+			// The scope of a suspension that is not a project or an agent keeps its key.
+			"shared elitea_runtime.execution_suspensions.scope_key":                func(old string, _ Resolver) (string, error) { return old, nil },
+			"shared elitea_runtime.external_condition_rate_budgets.credential_key": rewriteToolkitCredential,
+			"shared elitea_runtime.external_condition_targets.credential_key":      rewriteToolkitCredential,
+			"shared elitea_runtime.execution_jobs.idempotency_scope":               rewriteIdempotencyScope,
+			"shared elitea_runtime.agent_admission_reservations.idempotency_scope": rewriteIdempotencyScope,
+		},
+		Later: map[string]string{
+			"shared elitea_identity.credential_last_use.credential_id":     "story #4478 (vault rows and sealed secrets): the key holds a secret name and an agent binding, and the story that renames the vault rows renames it",
+			"shared elitea_identity.credential_review_state.credential_id": "story #4478 (vault rows and sealed secrets): the key holds a secret name and an agent binding, and the story that renames the vault rows renames it",
+			"shared elitea_runtime.security_signal_counters.group_key":     "story #4480 (SIEM version 2): the parts of the key depend on the rule, and the counters cover a short window",
+			"shared centry.notifications.meta $.entity_id":                 "no story yet: the notification kinds that put an entity id in the metadata were not found in the writers, and the kind of the notification decides the object",
+		},
+	}
+	// The version of a team listing is a counter from 1 and not an object, so the
+	// columns that hold the version of a listing, and the entity of a listing or
+	// an install (an agent, a skill or a team: the team lives in the shared
+	// schema), need a decision that belongs to no story of the ADR yet: what GUID
+	// does a team version get, and what is the project of a listing's entity.
+	const marketplace = "no story yet: the version of a team listing is a counter without an object, and a listing's entity is an agent, a skill or a team"
+	for _, key := range []string{
+		"shared elitea_lifecycle.change_requests.marketplace_version_id",
+		"shared elitea_marketplace.installs.entity_id",
+		"shared elitea_marketplace.installs.version_id",
+		"shared elitea_marketplace.listing_feedback.version_id",
+		"shared elitea_marketplace.listing_signals_daily.version_id",
+		"shared elitea_marketplace.listing_versions.version_id",
+		"shared elitea_marketplace.listings.entity_id",
+		"shared elitea_marketplace.listings.source_entity_id",
+		"project application_versions.meta $.origin_version_id",
+	} {
+		rules.Later[key] = marketplace
+	}
+	return rules
+}
+
+// Resolver finds the GUID of an object by its number.
+type Resolver func(kind string, project, number int64) (guid string, found bool, err error)
+
+// rewriteToolkitCredential rewrites "toolkit:<project>:<toolkit>". Any other
+// form (a key of another kind of credential) has no number of an object in it
+// and stays as it is.
+func rewriteToolkitCredential(old string, resolve Resolver) (string, error) {
+	rest, ok := strings.CutPrefix(old, "toolkit:")
+	if !ok {
+		return old, nil
+	}
+	projectText, toolkitText, ok := strings.Cut(rest, ":")
+	if !ok {
+		return old, nil
+	}
+	project, err1 := strconv.ParseInt(projectText, 10, 64)
+	toolkit, err2 := strconv.ParseInt(toolkitText, 10, 64)
+	if err1 != nil || err2 != nil {
+		return old, nil
+	}
+	projectGUID, found, err := resolve(KindProject, project, project)
+	if err != nil {
+		return "", err
+	}
+	if !found {
+		return "", fmt.Errorf("%w: project %d", ErrNoObject, project)
+	}
+	toolkitGUID, found, err := resolve(KindToolkit, project, toolkit)
+	if err != nil {
+		return "", err
+	}
+	if !found {
+		return "", fmt.Errorf("%w: toolkit %d of project %d", ErrNoObject, toolkit, project)
+	}
+	return "toolkit:" + projectGUID + ":" + toolkitGUID, nil
+}
+
+// Merge adds the rules of other to r. A key of other replaces the same key of r.
+func (r Rules) Merge(other Rules) Rules {
+	merge := func(a, b map[string]string) map[string]string {
+		out := map[string]string{}
+		for k, v := range a {
+			out[k] = v
+		}
+		for k, v := range b {
+			out[k] = v
+		}
+		return out
+	}
+	r.Kind = merge(r.Kind, other.Kind)
+	r.Scope = merge(r.Scope, other.Scope)
+	r.Later = merge(r.Later, other.Later)
+	via := map[string]ScopeVia{}
+	for k, v := range r.Via {
+		via[k] = v
+	}
+	for k, v := range other.Via {
+		via[k] = v
+	}
+	r.Via = via
+	text := map[string]TextRewriter{}
+	for k, v := range r.Text {
+		text[k] = v
+	}
+	for k, v := range other.Text {
+		text[k] = v
+	}
+	r.Text = text
+	return r
+}
+
+// rewriteIdempotencyScope rewrites "<project>/<project>/<user>": the two
+// projects become GUIDs, the user stays. Any other form stays as it is.
+func rewriteIdempotencyScope(old string, resolve Resolver) (string, error) {
+	parts := strings.Split(old, "/")
+	if len(parts) != 3 {
+		return old, nil
+	}
+	for i := 0; i < 2; i++ {
+		number, err := strconv.ParseInt(parts[i], 10, 64)
+		if err != nil {
+			return old, nil
+		}
+		guid, found, err := resolve(KindProject, number, number)
+		if err != nil {
+			return "", err
+		}
+		if !found {
+			return "", fmt.Errorf("%w: project %d", ErrNoObject, number)
+		}
+		parts[i] = guid
+	}
+	return strings.Join(parts, "/"), nil
+}

@@ -55,6 +55,7 @@ type Column struct {
 	Own       bool // the id of an object table, which becomes its uuid
 	ScopeCol  string
 	ScopeExpr string // the rule that gives the project of a row, if any
+	ScopeVia  *ScopeVia
 	KindExpr  string // the rule that gives the kind of a row, if any
 	Path      JSONPath
 	// Defer says why the core does not handle the column. "" means it does.
@@ -105,6 +106,8 @@ type Report struct {
 	Orphans   []Finding `json:"orphans"`
 	Projects  int       `json:"projects"`
 	Converted int       `json:"already_converted"`
+	// Finished is true when the switch ran to its last step before.
+	Finished bool `json:"finished,omitempty"`
 }
 
 // OK reports that nothing blocks the switch.
@@ -238,6 +241,9 @@ SELECT n.nspname, c.relname, a.attname, format_type(a.atttypid, a.atttypmod)
 		kind, err := kindOf(e, rules)
 		if err != nil {
 			c.Defer = err.Error()
+			if later := rules.Later[e.Key()]; later != "" {
+				c.Defer = later
+			}
 			plan.Deferred = append(plan.Deferred, c)
 			report.Deferred = append(report.Deferred, Finding{Column: e.Key(), Problem: c.Defer})
 			continue
@@ -255,11 +261,14 @@ SELECT n.nspname, c.relname, a.attname, format_type(a.atttypid, a.atttypmod)
 			switch {
 			case rules.Scope[e.Key()] != "":
 				c.ScopeExpr = rules.Scope[e.Key()]
+			case rules.Via[e.Key()].Name != "":
+				via := rules.Via[e.Key()]
+				c.ScopeVia = &via
 			case len(beside) == 1:
 				c.ScopeCol = beside[0]
 			default:
 				report.Problems = append(report.Problems, Finding{Column: e.Key(), Problem: fmt.Sprintf(
-					"the project of the row is not clear: the table has %d project columns %v, and Rules.Scope has no rule", len(beside), beside)})
+					"the project of the row is not clear: the table has %d project columns %v, and Rules.Scope and Rules.Via have no rule", len(beside), beside)})
 				continue
 			}
 		}
@@ -304,9 +313,9 @@ func ownTable(e Entry) string {
 func deferral(e Entry, c *Column) string {
 	switch {
 	case e.Scope == ScopeAgentState:
-		return "the agent-state database: run the switch for it with its own URL (not done by this command yet)"
+		return "the agent-state database has its own URL, and its sessions are deleted at the switch: story #4481 (paused runs and agent sessions)"
 	case e.OnDeleted == OnKeepNumber:
-		return "keep-number: the old number stays beside the GUID, done by the plug-in step of the evidence story"
+		return "keep-number: the old number stays beside the GUID, done by the plug-in step of story #4480 (audit and legal holds)"
 	}
 	return ""
 }
@@ -318,7 +327,7 @@ func kindOf(e Entry, rules Rules) (kindRule, error) {
 	case KindProject, KindAgent, KindAgentVersion, KindToolkit, KindChat, KindSkill, KindSkillVersion, KindTeam:
 		return kindRule{name: e.Object}, nil
 	}
-	if expr := rules.Kind[e.Key()]; expr != "" && e.Path == "" {
+	if expr := rules.Kind[e.Key()]; expr != "" {
 		return kindRule{expr: expr}, nil
 	}
 	return kindRule{}, fmt.Errorf("the object is %q: several kinds or none, and Rules.Kind has no rule", e.Object)

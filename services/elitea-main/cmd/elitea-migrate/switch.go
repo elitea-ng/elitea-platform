@@ -39,8 +39,11 @@ func runSwitch(args []string, stdout, stderr io.Writer) int {
 		confirm    = flags.Bool("confirm-switch", false, "convert the database: every id of projects, chats, agents, toolkits and skills becomes a GUID. Take a snapshot and stop all servers first")
 		parallel   = flags.Int("parallel", 8, "units that run at once")
 		compareURL = flags.String("compare-url", "", "URL of a database freshly migrated by this release; the converted database is compared with it")
-		rulesFile  = flags.String("rules", "", `JSON file {"kind": {"<list key>": "<SQL>"}, "scope": {"<list key>": "<SQL>"}}: the object kind and the project of a row, for the columns that the list leaves open (the check names them)`)
+		rulesFile  = flags.String("rules", "", `JSON file {"kind": {"<list key>": "<SQL>"}, "scope": {"<list key>": "<SQL>"}}: the object kind and the project of a row, for the columns that the list leaves open (the check names them). A key here replaces the built-in rule for the same column`)
 		allowLeft  = flags.Bool("allow-deferred", false, "go on although the check lists columns that other steps convert (rehearsal of the core only; the numbers in those columns stay)")
+		mapping    = flags.String("mapping-file", "", "the file for the old numbers and the GUIDs of all objects (CSV, with a .sha256 file beside it). It is written before the helper tables go; the numbers exist nowhere else after the switch. Give it a path outside the database server")
+		replaceIn  = flags.String("replacements", "", `JSON file {"<kind>:<table>:<name>": "<SQL>"}: the definition of a constraint, index, trigger or view that cannot come back as it was because it computes with digits ({schema} stands for the schema of the table). The run says which; the built-in ones are already known`)
+		noMapping  = flags.Bool("no-mapping-file", false, "finish without the file of old numbers (rehearsal only)")
 		lockWait   = flags.Duration("lock-wait", 15*time.Second, "how long to wait while another switch command runs")
 	)
 	if err := flags.Parse(args); err != nil {
@@ -59,6 +62,10 @@ func runSwitch(args []string, stdout, stderr io.Writer) int {
 		_, _ = fmt.Fprintln(stderr, guidswitch.ErrNotConfirmed)
 		return switchExitUsage
 	}
+	if *confirm && *mapping == "" && !*noMapping {
+		_, _ = fmt.Fprintln(stderr, guidswitch.ErrNoMappingFile)
+		return switchExitUsage
+	}
 	logger := slog.New(logx.Wrap(slog.NewJSONHandler(stderr, nil), nil))
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
@@ -69,7 +76,7 @@ func runSwitch(args []string, stdout, stderr io.Writer) int {
 	}
 	defer pool.Close()
 	list := platformmigrations.IDColumns
-	var rules guidswitch.Rules
+	rules := guidswitch.DefaultRules()
 	if *rulesFile != "" {
 		raw, err := os.ReadFile(*rulesFile)
 		if err == nil {
@@ -78,12 +85,28 @@ func runSwitch(args []string, stdout, stderr io.Writer) int {
 				Scope map[string]string `json:"scope"`
 			}
 			if err = json.Unmarshal(raw, &file); err == nil {
-				rules.Kind, rules.Scope = file.Kind, file.Scope
+				rules = rules.Merge(guidswitch.Rules{Kind: file.Kind, Scope: file.Scope})
 			}
 		}
 		if err != nil {
 			_, _ = fmt.Fprintln(stderr, "-rules:", err)
 			return switchExitUsage
+		}
+	}
+
+	replacements := guidswitch.DefaultReplacements()
+	if *replaceIn != "" {
+		raw, err := os.ReadFile(*replaceIn)
+		var extra map[string]string
+		if err == nil {
+			err = json.Unmarshal(raw, &extra)
+		}
+		if err != nil {
+			_, _ = fmt.Fprintln(stderr, "-replacements:", err)
+			return switchExitUsage
+		}
+		for key, ddl := range extra {
+			replacements[key] = ddl
 		}
 	}
 
@@ -133,7 +156,10 @@ func runSwitch(args []string, stdout, stderr io.Writer) int {
 			LockWait:      *lockWait,
 			Log:           logger,
 			Rules:         rules,
+			Replacements:  replacements,
 			AllowDeferred: *allowLeft,
+			MappingFile:   *mapping,
+			NoMappingFile: *noMapping,
 			Preflight: func(ctx context.Context, pool *pgxpool.Pool) error {
 				report, err := guids.Check(ctx, pool)
 				if err != nil {

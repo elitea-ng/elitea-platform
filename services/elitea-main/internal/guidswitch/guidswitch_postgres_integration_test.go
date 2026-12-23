@@ -164,7 +164,16 @@ func scalar[T any](t *testing.T, pool *pgxpool.Pool, sql string, args ...any) T 
 }
 
 func options() guidswitch.Options {
-	return guidswitch.Options{Confirm: true, Parallel: 4, Replacements: replacements, LockWait: 20 * time.Second, AllowDeferred: true}
+	return guidswitch.Options{Confirm: true, Parallel: 4, Replacements: replacements, LockWait: 20 * time.Second, AllowDeferred: true, NoMappingFile: true}
+}
+
+func TestRunRefusesWithoutAFileForTheOldNumbers(t *testing.T) {
+	pool, _ := newDatabase(t, true)
+	o := options()
+	o.NoMappingFile = false
+	err := guidswitch.Run(context.Background(), pool, []byte(list), o)
+	require.ErrorIs(t, err, guidswitch.ErrNoMappingFile)
+	require.False(t, scalar[bool](t, pool, `SELECT to_regnamespace('elitea_switch') IS NOT NULL`), "a refused run leaves nothing behind")
 }
 
 func TestRunRefusesWithoutTheConfirmation(t *testing.T) {
@@ -285,7 +294,7 @@ func assertConverted(t *testing.T, pool *pgxpool.Pool, o objects) {
 	require.Equal(t, 1, scalar[int](t, pool, `SELECT count(*) FROM pg_trigger WHERE tgname = 'versions_touch' AND tgrelid = ($1 || '.application_versions')::regclass`, pgx.Identifier{p1}.Sanitize()))
 	require.Equal(t, 2, scalar[int](t, pool, q(p1, `SELECT count(*) FROM $S.version_pairs`)))
 	require.False(t, scalar[bool](t, pool, `SELECT EXISTS (SELECT 1 FROM pg_class WHERE relkind = 'S' AND relname IN ('project_id_seq', 'applications_id_seq'))`))
-	require.Equal(t, 0, scalar[int](t, pool, `SELECT count(*) FROM elitea_switch.saved WHERE restored_at IS NULL`))
+	require.False(t, scalar[bool](t, pool, `SELECT to_regclass('elitea_switch.saved') IS NOT NULL`), "the helper tables are dropped at the end")
 }
 
 func TestSwitchConvertsEverythingAndIsEqualToAFreshInstall(t *testing.T) {
@@ -441,8 +450,9 @@ func TestSwitchChild(t *testing.T) {
 
 func TestSwitchIsKilledInTheMiddleAndContinues(t *testing.T) {
 	// Each point is a different state to continue from: a half converted
-	// database, a half restored one and a half renamed one.
-	for _, killAt := range []string{"convert project:2", "restore project:2", "rename project:2"} {
+	// database, a half restored one, a half renamed one, and one that only has
+	// the helper tables left.
+	for _, killAt := range []string{"convert project:2", "restore project:2", "rename project:2", "cleanup helpers"} {
 		t.Run(killAt, func(t *testing.T) { killAndContinue(t, killAt) })
 	}
 }
@@ -493,7 +503,14 @@ func killAndContinue(t *testing.T, killAt string) {
 		require.True(t, done["rename project:1"], "the first project was renamed before the kill")
 		require.True(t, scalar[bool](t, pool, `SELECT to_regnamespace('p_2') IS NOT NULL`), "the second project still has its old name")
 	}
-	rowsBefore := scalar[int](t, pool, `SELECT count(*) FROM p_2.application_versions`)
+	// After the rename, the second project has its new name already.
+	p2Now := "p_2"
+	if !scalar[bool](t, pool, `SELECT to_regnamespace('p_2') IS NOT NULL`) {
+		renamed, err := tenantschema.GUIDName(o.project2)
+		require.NoError(t, err)
+		p2Now = renamed
+	}
+	rowsBefore := scalar[int](t, pool, fmt.Sprintf(`SELECT count(*) FROM %s.application_versions`, pgx.Identifier{p2Now}.Sanitize()))
 
 	// The same command continues, with the preflight of the command: it does
 	// not ask again, because the database is partly converted. A unit that was

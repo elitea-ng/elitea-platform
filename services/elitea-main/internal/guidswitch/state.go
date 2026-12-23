@@ -38,6 +38,14 @@ CREATE TABLE IF NOT EXISTS elitea_switch.guid_map (
     guid       uuid   NOT NULL UNIQUE,
     PRIMARY KEY (kind, project_id, old_id)
 );
+-- The project of a row that has no project column, read before the first column
+-- is converted (ScopeVia).
+CREATE TABLE IF NOT EXISTS elitea_switch.scope_snapshot (
+    name    text   NOT NULL,
+    k       text   NOT NULL,
+    project bigint NOT NULL,
+    PRIMARY KEY (name, k)
+);
 CREATE TABLE IF NOT EXISTS elitea_switch.saved (
     id          bigserial PRIMARY KEY,
     rank        int    NOT NULL,
@@ -57,11 +65,19 @@ LANGUAGE sql STABLE PARALLEL SAFE AS $$
 $$;
 CREATE OR REPLACE FUNCTION elitea_switch.guids_of(kind text, project bigint, old bigint[]) RETURNS uuid[]
 LANGUAGE sql STABLE PARALLEL SAFE AS $$
-    SELECT array_agg(m.guid ORDER BY u.ord)
+    SELECT CASE WHEN $3 IS NULL THEN NULL ELSE COALESCE(array_agg(m.guid ORDER BY u.ord), '{}'::uuid[]) END
       FROM unnest($3) WITH ORDINALITY AS u(old_id, ord)
-      JOIN elitea_switch.guid_map AS m ON m.kind = $1 AND m.project_id = $2 AND m.old_id = u.old_id
+      JOIN elitea_switch.guid_map AS m ON m.kind = $1 AND m.old_id = u.old_id
+       AND m.project_id = CASE WHEN $1 = 'project' THEN u.old_id ELSE $2 END
+$$;
+CREATE OR REPLACE FUNCTION elitea_switch.scope_via(name text, k text) RETURNS bigint
+LANGUAGE sql STABLE PARALLEL SAFE AS $$
+    SELECT project FROM elitea_switch.scope_snapshot WHERE name = $1 AND k = $2
 $$;
 `
+
+// ErrNoMappingFile refuses a run that has nowhere to write the old numbers.
+var ErrNoMappingFile = errors.New("guidswitch: no file for the old numbers and the GUIDs was named; the numbers are gone when the run ends. Give -mapping-file, or say that nobody needs them")
 
 // ensureState creates the state tables and records the list. A run that exists
 // must have started with the same list.
@@ -91,6 +107,18 @@ func Started(ctx context.Context, pool *pgxpool.Pool) (bool, error) {
 		return false, err
 	}
 	err = pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM elitea_switch.progress)`).Scan(&has)
+	return has, err
+}
+
+// Finished says that the whole switch ran to its last step. The helper tables are
+// gone then, and a second run has nothing to do.
+func Finished(ctx context.Context, pool *pgxpool.Pool) (bool, error) {
+	var has bool
+	err := pool.QueryRow(ctx, `SELECT to_regclass('elitea_switch.progress') IS NOT NULL`).Scan(&has)
+	if err != nil || !has {
+		return false, err
+	}
+	err = pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM elitea_switch.progress WHERE step = $1 AND unit = $2)`, cleanupStepName, cleanupUnit).Scan(&has)
 	return has, err
 }
 

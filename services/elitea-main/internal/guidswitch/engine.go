@@ -79,7 +79,16 @@ type Options struct {
 	// that cannot be created again as it was. The key is "kind:table:name" and
 	// the text may contain {schema}.
 	Replacements map[string]string
-	// Before and After are the plug-in steps of other stories.
+	// MappingFile is the path of the file with the old numbers and the GUIDs of all
+	// objects, for auditors (decision 10 of the ADR). It is written, with a file of
+	// its SHA-256 beside it, before the helper tables are dropped, because after
+	// that the numbers are gone. A run without it is refused, unless
+	// NoMappingFile says that no one needs the numbers.
+	MappingFile string
+	// NoMappingFile lets a run finish without the file. For tests and rehearsals.
+	NoMappingFile bool
+	// Before and After are the plug-in steps of other stories. They run before the
+	// file is written and the helper tables go, so they may read elitea_switch.guid_map.
 	Before, After []Step
 	// BeforeCommit is called inside a unit, after its work and before the
 	// commit. A test uses it to stop the process at that point.
@@ -96,13 +105,20 @@ type Rules struct {
 	// Scope gives the project number of a row, for a table that has no
 	// project_id column. The key is Entry.Key().
 	Scope map[string]string
+	// Via gives the project of a row from another table (see ScopeVia). The key
+	// is Entry.Key().
+	Via map[string]ScopeVia
 	// Text rewrites a text column that holds more than a number.
 	Text map[string]TextRewriter
+	// Later names the story that converts a column that no rule here settles. The
+	// check still lists the column as not ready, with this reason.
+	Later map[string]string
 }
 
 // TextRewriter rewrites a composed text value ("project-7", an object key). It
-// returns the new value, or the same value when nothing is in it to change.
-type TextRewriter func(old string, resolve func(kind string, project, number int64) (string, bool, error)) (string, error)
+// returns the new value, or the same value when nothing is in it to change. It
+// returns ErrNoObject when a number in the key names no object.
+type TextRewriter func(old string, resolve Resolver) (string, error)
 
 // Run converts the database. It returns when every step is done, or at the
 // first error; running it again continues.
@@ -116,9 +132,18 @@ func Run(ctx context.Context, pool *pgxpool.Pool, rawList []byte, options Option
 	if options.Parallel <= 0 {
 		options.Parallel = defaultWorkers
 	}
+	if options.MappingFile == "" && !options.NoMappingFile {
+		return ErrNoMappingFile
+	}
 	entries, err := LoadList(rawList)
 	if err != nil {
 		return err
+	}
+	if finished, err := Finished(ctx, pool); err != nil {
+		return err
+	} else if finished {
+		options.Log.InfoContext(ctx, "guidswitch: the switch was finished before; nothing to do")
+		return nil
 	}
 	plan, report, err := BuildPlan(ctx, pool, entries, options.Rules)
 	if err != nil {
@@ -173,13 +198,14 @@ var ErrDeferred = errors.New("guidswitch: the list has columns that this command
 var ErrBlocked = errors.New("blocked")
 
 // orderSteps puts the plug-ins around the built-in steps: Before steps run
-// after the map and before drop, After steps run after rename.
+// after the map and before drop, After steps run after rename and before the file and the clean-up.
 func orderSteps(before, after []Step) []Step {
 	var all []Step
 	all = append(all, mapStep{})
 	all = append(all, before...)
 	all = append(all, dropStep{}, convertStep{}, restoreStep{}, verifyStep{}, renameStep{})
-	return append(all, after...)
+	all = append(all, after...)
+	return append(all, exportStep{}, cleanupStep{})
 }
 
 // acquireLock takes the advisory lock on its own connection, which stays open
