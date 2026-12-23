@@ -31,15 +31,18 @@ type memSkillFile struct {
 // memSkillsRepo implements skillsapi.Repository and skillsapi.PackageFileRepository
 // in memory for Wave 7S unit tests (no Postgres required).
 type memSkillsRepo struct {
-	mu           sync.Mutex
-	nextSkillID  int
-	nextVerID    int
-	skillsByID   map[string]skillsapi.Skill
-	filesByVerID map[string]map[string]memSkillFile // verID -> pathLower -> file
-	putFailOn    string
-	putCalls     int
-	updateCalls  int
-	createCalls  int
+	mu            sync.Mutex
+	nextSkillID   int
+	nextVerID     int
+	skillsByID    map[string]skillsapi.Skill
+	filesByVerID  map[string]map[string]memSkillFile // verID -> pathLower -> file
+	putFailOn     string
+	listErr       error
+	listFailAfter int // if > 0, return listErr once listCalls > listFailAfter
+	listCalls     int
+	putCalls      int
+	updateCalls   int
+	createCalls   int
 }
 
 func newMemSkillsRepo() *memSkillsRepo {
@@ -251,6 +254,10 @@ func (r *memSkillsRepo) Delete(_ context.Context, _, skillID string) error {
 func (r *memSkillsRepo) ListVersionFiles(_ context.Context, _, skillID, versionID string) ([]skillsapi.SkillFileEntry, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	r.listCalls++
+	if r.listErr != nil && (r.listFailAfter == 0 || r.listCalls > r.listFailAfter) {
+		return nil, r.listErr
+	}
 	sk, ok := r.skillsByID[skillID]
 	if !ok || sk.VersionDetails == nil || sk.VersionDetails.ID != versionID {
 		return nil, apierr.NotFound("skill version not found")
@@ -272,29 +279,34 @@ func (r *memSkillsRepo) GetVersionFile(_ context.Context, _, skillID, versionID,
 	return f.entry, append([]byte(nil), f.data...), nil
 }
 
-func (r *memSkillsRepo) PutVersionFile(_ context.Context, _, skillID, versionID, path string, data []byte) (skillsapi.SkillFileEntry, error) {
+func (r *memSkillsRepo) PutVersionFile(ctx context.Context, projectID, skillID, versionID, path string, data []byte) (skillsapi.SkillFileEntry, error) {
+	saved, _, err := r.PutVersionFileWithLimits(ctx, projectID, skillID, versionID, path, data, skillsapi.MaxPackageFiles, skillsapi.MaxPackageSizeBytes)
+	return saved, err
+}
+
+func (r *memSkillsRepo) PutVersionFileWithLimits(_ context.Context, _, skillID, versionID, path string, data []byte, maxFiles int, maxPackageBytes int64) (skillsapi.SkillFileEntry, string, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.putCalls++
 	if r.putFailOn != "" && r.putFailOn == path {
-		return skillsapi.SkillFileEntry{}, &apierr.APIError{Status: http.StatusServiceUnavailable, Code: "storage_down", Message: "injected blob store failure"}
+		return skillsapi.SkillFileEntry{}, "", &apierr.APIError{Status: http.StatusServiceUnavailable, Code: "storage_down", Message: "injected blob store failure"}
 	}
 	if err := r.checkDraftLocked(skillID, versionID); err != nil {
-		return skillsapi.SkillFileEntry{}, err
+		return skillsapi.SkillFileEntry{}, "", err
 	}
 	built, err := skillsapi.BuildSkillFileEntry(path, data)
 	if err != nil {
-		return skillsapi.SkillFileEntry{}, err
+		return skillsapi.SkillFileEntry{}, "", err
 	}
-	if err := skillsapi.ValidatePackageLimits(r.listLocked(versionID), built.Entry.Path, built.Entry.Size); err != nil {
-		return skillsapi.SkillFileEntry{}, err
+	if err := skillsapi.ValidatePackageLimitsWithCaps(r.listLocked(versionID), built.Entry.Path, built.Entry.Size, maxFiles, maxPackageBytes); err != nil {
+		return skillsapi.SkillFileEntry{}, "", err
 	}
 	if r.filesByVerID[versionID] == nil {
 		r.filesByVerID[versionID] = make(map[string]memSkillFile)
 	}
 	r.filesByVerID[versionID][built.Entry.PathLower] = memSkillFile{entry: built.Entry, data: append([]byte(nil), data...)}
 	r.recomputeLocked(versionID)
-	return built.Entry, nil
+	return built.Entry, skillsapi.ComputeManifestSHA256(r.listLocked(versionID)), nil
 }
 
 func (r *memSkillsRepo) RenameVersionFile(_ context.Context, _, skillID, versionID, path, newPath string) (skillsapi.SkillFileEntry, error) {
@@ -350,18 +362,29 @@ func (r *memSkillsRepo) ExportVersionPackage(context.Context, string, string, st
 
 func newSkillTestRouter(t *testing.T, repo *memSkillsRepo, store BuilderChangesetStore, perms auth.PermissionResolver, userID string, oboOps []string) chi.Router {
 	t.Helper()
-	h := NewHandler(nil, nil, nil, perms,
+	return newSkillTestRouterWithAudit(t, repo, store, nil, perms, userID, oboOps, false)
+}
+
+func newSkillTestRouterWithAudit(t *testing.T, repo *memSkillsRepo, store BuilderChangesetStore, auditRec *recordingBuilderAudit, perms auth.PermissionResolver, userID string, oboOps []string, runToken bool) chi.Router {
+	t.Helper()
+	opts := []Option{
 		WithInternalSkillsRepo(repo),
 		WithBuilderChangesetStore(store),
-	)
+	}
+	if auditRec != nil {
+		opts = append(opts, WithBuilderAuditRecorder(auditRec))
+	}
+	h := NewHandler(nil, nil, nil, perms, opts...)
 	r := chi.NewRouter()
 	r.Use(func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			ctx := r.Context()
 			if userID != "" {
 				u := auth.User{ID: userID, UserID: userID}
-				if oboOps != nil {
+				if runToken || oboOps != nil {
 					u.CredentialKind = auth.CredentialKindRun
+				}
+				if oboOps != nil {
 					uid, _ := strconv.ParseInt(userID, 10, 64)
 					ctx = ContextWithInternalOBOClaims(ctx, InternalOBOClaims{
 						Version:           1,
@@ -529,14 +552,25 @@ func TestInternalSkillFileOperationsBoundsBinarySecretsAndDraftStatus(t *testing
 	if res.status != http.StatusBadRequest {
 		t.Fatalf("mid-rune offset must return 400, got %d: %s", res.status, res.body)
 	}
-	// max_bytes 0 and 65537 rejected.
-	for _, badMax := range []int{0, maxMCPSkillReadBytes + 1} {
+	// max_bytes < 4 (0, 3) and 65537 rejected; max_bytes=4 advances cleanly over a 4-byte rune.
+	for _, badMax := range []int{0, 3, maxMCPSkillReadBytes + 1} {
 		res, _ = exec.Execute(ctx, 7, 41, internalGetSkillFile, map[string]any{
 			"skill_id": "10", "path": "references/utf8.md", "max_bytes": badMax,
 		})
 		if res.status != http.StatusBadRequest {
 			t.Fatalf("max_bytes=%d must return 400, got %d", badMax, res.status)
 		}
+	}
+	res, _ = exec.Execute(ctx, 7, 41, internalPutSkillFile, map[string]any{
+		"skill_id": "10", "path": "references/emoji.md", "content": "🌍x",
+	})
+	res, _ = exec.Execute(ctx, 7, 41, internalGetSkillFile, map[string]any{
+		"skill_id": "10", "path": "references/emoji.md", "offset_bytes": 0, "max_bytes": 4,
+	})
+	var emojiSlice map[string]any
+	_ = json.Unmarshal(res.body, &emojiSlice)
+	if res.status != http.StatusOK || emojiSlice["content"] != "🌍" || emojiSlice["eof"] != false {
+		t.Fatalf("max_bytes=4 must advance past 4-byte rune: status=%d body=%+v", res.status, emojiSlice)
 	}
 
 	// 6. Binary file read returns 422 non_text_file with metadata.
@@ -583,6 +617,42 @@ func TestInternalSkillFileOperationsBoundsBinarySecretsAndDraftStatus(t *testing
 		t.Fatalf("delete file failed: %d %s", res.status, res.body)
 	}
 
+	// 8b. renameFile legacy guard: binary, >512 KiB, and secret-bearing files cannot be renamed to scripts/*.py.
+	if res, _ = exec.Execute(ctx, 7, 41, internalRenameSkillFile, map[string]any{
+		"skill_id": "10", "path": "assets/logo.png", "new_path": "scripts/bad_bin.py",
+	}); res.status != http.StatusUnprocessableEntity {
+		t.Fatalf("renaming binary to scripts/*.py must return 422, got %d %s", res.status, res.body)
+	}
+	repo.seedFile("20", "references/huge.txt", bytes.Repeat([]byte("h"), maxMCPSkillChangesetFileSize+1))
+	if res, _ = exec.Execute(ctx, 7, 41, internalRenameSkillFile, map[string]any{
+		"skill_id": "10", "path": "references/huge.txt", "new_path": "scripts/huge.py",
+	}); res.status != http.StatusBadRequest {
+		t.Fatalf("renaming >512 KiB file to scripts/*.py must return 400, got %d %s", res.status, res.body)
+	}
+	repo.seedFile("20", "references/secret_legacy.txt", []byte("TOKEN = '"+"sk-"+"legacycanary999'"))
+	if res, _ = exec.Execute(ctx, 7, 41, internalRenameSkillFile, map[string]any{
+		"skill_id": "10", "path": "references/secret_legacy.txt", "new_path": "scripts/secret_legacy.py",
+	}); res.status != http.StatusForbidden || !strings.Contains(string(res.body), ErrCodeCredentialsViaForm) {
+		t.Fatalf("renaming secret-bearing file to scripts/*.py must return 403 CREDENTIALS_VIA_FORM, got %d %s", res.status, res.body)
+	}
+
+	// 8c. renameFile/deleteFile fail loudly when post-mutation ListVersionFiles errors (no empty manifest_sha256).
+	errRepo := newMemSkillsRepo()
+	errRepo.seedSkill("15", "25", "err-skill", "desc", "inst", "draft")
+	errRepo.seedFile("25", "references/a.md", []byte("a"))
+	errRepo.listErr = &apierr.APIError{Status: http.StatusServiceUnavailable, Code: "db_down", Message: "manifest read down"}
+	errExec := newRepositoryInternalSkillExecutor(nil, errRepo)
+	if res, _ = errExec.Execute(ctx, 7, 41, internalRenameSkillFile, map[string]any{
+		"skill_id": "15", "path": "references/a.md", "new_path": "references/b.md",
+	}); res.status != http.StatusServiceUnavailable {
+		t.Fatalf("renameFile must surface ListVersionFiles error, got %d %s", res.status, res.body)
+	}
+	if res, _ = errExec.Execute(ctx, 7, 41, internalDeleteSkillFile, map[string]any{
+		"skill_id": "15", "path": "references/b.md",
+	}); res.status != http.StatusServiceUnavailable {
+		t.Fatalf("deleteFile must surface ListVersionFiles error, got %d %s", res.status, res.body)
+	}
+
 	// 9. Package ceiling: 256 files allowed, 257th refused.
 	limitRepo := newMemSkillsRepo()
 	limitRepo.seedSkill("30", "40", "cap-skill", "desc", "inst", "draft")
@@ -626,6 +696,53 @@ func TestInternalSkillFileOperationsBoundsBinarySecretsAndDraftStatus(t *testing
 	})
 	if res.status != http.StatusBadRequest {
 		t.Fatalf("16 MiB + 1 must fail 400, got %d %s", res.status, res.body)
+	}
+
+	// 11. Concurrent write race at 255 files and near 16 MiB: exactly 1 succeeds, 1 fails with 400.
+	raceCountRepo := newMemSkillsRepo()
+	raceCountRepo.seedSkill("32", "42", "race-count", "desc", "inst", "draft")
+	for i := range maxMCPSkillPackageFiles - 1 {
+		raceCountRepo.seedFile("42", fmt.Sprintf("references/r-%03d.md", i), []byte("ok"))
+	}
+	raceCountExec := newRepositoryInternalSkillExecutor(nil, raceCountRepo)
+	var wg sync.WaitGroup
+	results := make([]int, 2)
+	for idx := range 2 {
+		wg.Add(1)
+		go func(i int) {
+			defer wg.Done()
+			r, _ := raceCountExec.Execute(ctx, 7, 41, internalPutSkillFile, map[string]any{
+				"skill_id": "32", "path": fmt.Sprintf("references/race-%d.md", i), "content": "winner",
+			})
+			results[i] = r.status
+		}(idx)
+	}
+	wg.Wait()
+	sort.Ints(results)
+	if results[0] != http.StatusOK || results[1] != http.StatusBadRequest {
+		t.Fatalf("255-file concurrent race expected [200 400], got %v", results)
+	}
+
+	raceSizeRepo := newMemSkillsRepo()
+	raceSizeRepo.seedSkill("33", "43", "race-size", "desc", "inst", "draft")
+	raceSizeRepo.seedFile("43", "assets/s1.bin", bytes.Repeat([]byte{0x44}, 8*1024*1024))
+	raceSizeRepo.seedFile("43", "assets/s2.bin", bytes.Repeat([]byte{0x45}, 8*1024*1024-8))
+	raceSizeExec := newRepositoryInternalSkillExecutor(nil, raceSizeRepo)
+	sizeResults := make([]int, 2)
+	for idx := range 2 {
+		wg.Add(1)
+		go func(i int) {
+			defer wg.Done()
+			r, _ := raceSizeExec.Execute(ctx, 7, 41, internalPutSkillFile, map[string]any{
+				"skill_id": "33", "path": fmt.Sprintf("assets/r-%d.txt", i), "content": "12345678",
+			})
+			sizeResults[i] = r.status
+		}(idx)
+	}
+	wg.Wait()
+	sort.Ints(sizeResults)
+	if sizeResults[0] != http.StatusOK || sizeResults[1] != http.StatusBadRequest {
+		t.Fatalf("16 MiB concurrent race expected [200 400], got %v", sizeResults)
 	}
 }
 
@@ -687,12 +804,24 @@ func TestInternalSkillFileAuthzAndOBOMatrix(t *testing.T) {
 			t.Fatalf("OBO read token must not mutate files: %+v", res)
 		}
 	}
-	// OBO build token allowed put/patch/delete.
+	// OBO build token allowed put/patch, DENIED on delete_elitea_core_skill_file (must use builder_propose + ConfirmChangeset).
 	oboBuild := newSkillTestRouter(t, repo, store, perms, "41", []string{OBOOpBuild})
-	for _, mut := range []string{putCall, renameCall, deleteCall} {
+	for _, mut := range []string{putCall, renameCall} {
 		if res := resultOf(t, post(t, oboBuild, "/app/7/mcp/elitea_core/skills", mut)); res["isError"] == true {
-			t.Fatalf("OBO build token should mutate files: %+v", res)
+			t.Fatalf("OBO build token should allow put/patch: %+v", res)
 		}
+	}
+	if res := resultOf(t, post(t, oboBuild, "/app/7/mcp/elitea_core/skills", deleteCall)); res["isError"] != true {
+		t.Fatalf("OBO build token must be denied delete_elitea_core_skill_file: %+v", res)
+	}
+	// Non-OBO CredentialKindRun caller also DENIED on delete_elitea_core_skill_file.
+	runOnly := newSkillTestRouterWithAudit(t, repo, store, nil, perms, "41", nil, true)
+	if res := resultOf(t, post(t, runOnly, "/app/7/mcp/elitea_core/skills", deleteCall)); res["isError"] != true {
+		t.Fatalf("CredentialKindRun caller must be denied delete_elitea_core_skill_file: %+v", res)
+	}
+	// Direct human owner with skills.update ALLOWED on delete_elitea_core_skill_file.
+	if res := resultOf(t, post(t, owner, "/app/7/mcp/elitea_core/skills", deleteCall)); res["isError"] == true {
+		t.Fatalf("direct human owner should be allowed delete_elitea_core_skill_file: %+v", res)
 	}
 	// Unknown tool fails closed under OBO.
 	claims := InternalOBOClaims{Version: 1, Ctx: "c", ActorUserID: 41, ProjectID: 7, AllowedOperations: []string{OBOOpRead, OBOOpBuild}, Epoch: 1}
@@ -707,6 +836,7 @@ func TestBuilderSkillReadMultiFileRoundtripDriftAndPartialFailure(t *testing.T) 
 	repo.seedFile("20", "references/spec.md", []byte("Spec v1"))
 	repo.seedFile("20", "assets/logo.png", []byte{0x89, 0x50, 0x4e, 0x47, 0x00, 0x02})
 	store := NewMemoryBuilderChangesetStore()
+	auditRec := &recordingBuilderAudit{}
 	perms := &rolePermissionResolver{permsByUser: map[string][]string{
 		"41": {
 			"models.applications.skills.list",
@@ -714,8 +844,11 @@ func TestBuilderSkillReadMultiFileRoundtripDriftAndPartialFailure(t *testing.T) 
 			"models.applications.skills.create",
 			"models.applications.skills.update",
 		},
+		"42": {
+			"models.applications.skills.details",
+		},
 	}}
-	r := newSkillTestRouter(t, repo, store, perms, "41", nil)
+	r := newSkillTestRouterWithAudit(t, repo, store, auditRec, perms, "41", nil, false)
 
 	// 1. builder_read extracts version_details fields, manifest_sha256, files, and optional file_path.
 	isErr, readBody := decodeBuilderResultText(t, resultOf(t, post(t, r, "/app/7/mcp/elitea_core/builder",
@@ -830,10 +963,15 @@ func TestBuilderSkillReadMultiFileRoundtripDriftAndPartialFailure(t *testing.T) 
 		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"builder_propose","arguments":{"entity_type":"skill","op":"create","changes":{"name":"sec-skill","description":"d","instructions":"i","files":[{"path":"scripts/s.py","content":"TOKEN = '`+"sk-"+`live-secret999'"}]}}}}`))); !isErr || body["code"] != ErrCodeCredentialsViaForm {
 		t.Fatalf("secret in skill file must return CREDENTIALS_VIA_FORM: isErr=%v %+v", isErr, body)
 	}
-	// rename_files/delete_files refused on create.
-	if isErr, _ := decodeBuilderResultText(t, resultOf(t, post(t, r, "/app/7/mcp/elitea_core/builder",
-		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"builder_propose","arguments":{"entity_type":"skill","op":"create","changes":{"name":"ren-create","description":"d","instructions":"i","delete_files":["references/a.md"]}}}}`))); !isErr {
-		t.Fatal("delete_files on create must fail")
+	// rename_files/delete_files/file_upserts/unknown keys refused on create.
+	for _, badCreate := range []string{
+		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"builder_propose","arguments":{"entity_type":"skill","op":"create","changes":{"name":"ren-create","description":"d","instructions":"i","delete_files":["references/a.md"]}}}}`,
+		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"builder_propose","arguments":{"entity_type":"skill","op":"create","changes":{"name":"fu-create","description":"d","instructions":"i","file_upserts":[{"path":"references/a.md","content":"x"}]}}}}`,
+		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"builder_propose","arguments":{"entity_type":"skill","op":"create","changes":{"name":"unk-create","description":"d","instructions":"i","extra_unknown":"x"}}}}`,
+	} {
+		if isErr, _ := decodeBuilderResultText(t, resultOf(t, post(t, r, "/app/7/mcp/elitea_core/builder", badCreate))); !isErr {
+			t.Fatalf("expected invalid create payload to fail: %s", badCreate)
+		}
 	}
 
 	// 4. Files-only update succeeds without calling repo.Update, and concurrent file edit triggers optimistic conflict.
@@ -902,11 +1040,128 @@ func TestBuilderSkillReadMultiFileRoundtripDriftAndPartialFailure(t *testing.T) 
 	if !isErr || pApply["status"] != "partial_failure" || pApply["failed_file"] != "scripts/fail.py" || pApply["created"] != true {
 		t.Fatalf("expected typed partial_failure body, got isErr=%v %+v", isErr, pApply)
 	}
+	if strings.Contains(fmt.Sprint(pApply["error"]), "injected blob store failure") {
+		t.Fatalf("raw 5xx backend error must not leak in partial_failure: %+v", pApply)
+	}
 	// Replay must fail as already applied (no duplicate skill creation!).
 	if res := resultOf(t, post(t, r, "/app/7/mcp/elitea_core/builder",
 		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"builder_apply","arguments":{"changeset_id":"`+pCSID+`"}}}`,
 	)); res["isError"] != true || repo.createCalls != createBefore+1 {
 		t.Fatalf("replayed partial_failure changeset must not create a second skill: calls=%d/%d res=%+v", repo.createCalls, createBefore+1, res)
+	}
+	// Audit event recorded for partial failure with IsError=true and safe ReasonCode.
+	auditRec.mu.Lock()
+	sawCreatePartialAudit := false
+	for _, ev := range auditRec.events {
+		if ev.Action == "builder_apply:skill:create:partial_failure" && ev.IsError && ev.ReasonCode == "skill_files_partial_failure" {
+			sawCreatePartialAudit = true
+		}
+	}
+	auditRec.mu.Unlock()
+	if !sawCreatePartialAudit {
+		t.Fatalf("expected partial_failure audit event on create, got %+v", auditRec.events)
+	}
+
+	// 6b. Update partial failure: delete succeeds, subsequent put fails -> mutated=true, CompleteApply, audit emitted, typed 422.
+	repo.seedFile("20", "references/del-before-fail.md", []byte("to delete"))
+	repo.mu.Lock()
+	repo.putFailOn = "scripts/update-fail.py"
+	repo.mu.Unlock()
+	_, upProp := decodeBuilderResultText(t, resultOf(t, post(t, r, "/app/7/mcp/elitea_core/builder",
+		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"builder_propose","arguments":{"entity_type":"skill","op":"update","entity_id":10,"changes":{"delete_files":["references/del-before-fail.md"],"files":[{"path":"scripts/update-fail.py","content":"print(2)\n"}]}}}}`)))
+	upCSID := upProp["changeset_id"].(string)
+	if rec := post(t, r, "/api/v2/elitea_core/builder/changesets/7/"+upCSID+"/confirm", `{}`); rec.Code != http.StatusOK {
+		t.Fatalf("confirm update partial changeset failed: %d %s", rec.Code, rec.Body.String())
+	}
+	isErr, upApply := decodeBuilderResultText(t, resultOf(t, post(t, r, "/app/7/mcp/elitea_core/builder",
+		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"builder_apply","arguments":{"changeset_id":"`+upCSID+`"}}}`,
+	)))
+	if !isErr || upApply["status"] != "partial_failure" || upApply["failed_op"] != "put" || upApply["failed_file"] != "scripts/update-fail.py" || strings.Contains(fmt.Sprint(upApply["error"]), "injected blob store failure") {
+		t.Fatalf("unexpected update partial_failure response: isErr=%v %+v", isErr, upApply)
+	}
+	if doneCS, _ := store.Get(context.Background(), 7, upCSID); doneCS == nil || !doneCS.Applied {
+		t.Fatalf("expected mutated partial_failure update changeset to be marked Applied, got %+v", doneCS)
+	}
+	auditRec.mu.Lock()
+	sawUpdatePartialAudit := false
+	for _, ev := range auditRec.events {
+		if ev.Action == "builder_apply:skill:update:partial_failure" && ev.IsError && ev.ReasonCode == "skill_files_partial_failure" {
+			sawUpdatePartialAudit = true
+		}
+	}
+	auditRec.mu.Unlock()
+	if !sawUpdatePartialAudit {
+		t.Fatalf("expected partial_failure audit event on update, got %+v", auditRec.events)
+	}
+	repo.mu.Lock()
+	repo.putFailOn = ""
+	repo.mu.Unlock()
+
+	// 6c. Builder file authz matrix (viewer, foreign actor, OBO read vs build, RBAC revocation between propose and apply).
+	viewerR := newSkillTestRouter(t, repo, store, perms, "42", nil)
+	if isErr, vRead := decodeBuilderResultText(t, resultOf(t, post(t, viewerR, "/app/7/mcp/elitea_core/builder",
+		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"builder_read","arguments":{"entity_type":"skill","entity_id":10,"file_path":"references/spec-v2.md"}}}`))); isErr || vRead["file"] == nil {
+		t.Fatalf("viewer with skills.details should read skill file via builder_read: isErr=%v %+v", isErr, vRead)
+	}
+	if res := resultOf(t, post(t, viewerR, "/app/7/mcp/elitea_core/builder",
+		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"builder_propose","arguments":{"entity_type":"skill","op":"update","entity_id":10,"changes":{"files":[{"path":"references/no.md","content":"x"}]}}}}`)); res["isError"] != true {
+		t.Fatalf("viewer must not propose skill file changes: %+v", res)
+	}
+	foreignR := newSkillTestRouter(t, repo, store, perms, "77", nil)
+	if res := resultOf(t, post(t, foreignR, "/app/7/mcp/elitea_core/builder",
+		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"builder_read","arguments":{"entity_type":"skill","entity_id":10,"file_path":"references/spec-v2.md"}}}`)); res["isError"] != true {
+		t.Fatalf("foreign actor must not builder_read skill file: %+v", res)
+	}
+	oboReadR := newSkillTestRouter(t, repo, store, perms, "41", []string{OBOOpRead})
+	if res := resultOf(t, post(t, oboReadR, "/app/7/mcp/elitea_core/builder",
+		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"builder_propose","arguments":{"entity_type":"skill","op":"update","entity_id":10,"changes":{"files":[{"path":"references/no.md","content":"x"}]}}}}`)); res["isError"] != true {
+		t.Fatalf("OBO read token must not builder_propose skill files: %+v", res)
+	}
+	oboBuildR := newSkillTestRouter(t, repo, store, perms, "41", []string{OBOOpBuild})
+	if isErr, obProp := decodeBuilderResultText(t, resultOf(t, post(t, oboBuildR, "/app/7/mcp/elitea_core/builder",
+		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"builder_propose","arguments":{"entity_type":"skill","op":"update","entity_id":10,"changes":{"files":[{"path":"references/obo.md","content":"from obo"}]}}}}`))); isErr {
+		t.Fatalf("OBO build token should propose skill file upsert: %+v", obProp)
+	} else {
+		// Revoke update permission before builder_apply -> must refuse with 403.
+		revokedPerms := &rolePermissionResolver{permsByUser: map[string][]string{
+			"41": {"models.applications.skills.list", "models.applications.skills.details"},
+		}}
+		revokedR := newSkillTestRouter(t, repo, store, revokedPerms, "41", []string{OBOOpBuild})
+		if res := resultOf(t, post(t, revokedR, "/app/7/mcp/elitea_core/builder",
+			`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"builder_apply","arguments":{"changeset_id":"`+obProp["changeset_id"].(string)+`"}}}`,
+		)); res["isError"] != true {
+			t.Fatalf("RBAC revocation before builder_apply must refuse: %+v", res)
+		}
+	}
+
+	// 6d. Fail fast with 503 when file storage is unavailable (no silent fallback to stale verMap files).
+	noFilesHandler := NewHandler(nil, nil, nil, perms, WithBuilderChangesetStore(store))
+	noFilesHandler.internalSkills = &repositoryInternalSkillExecutor{repo: repo, files: nil}
+	noFilesR := chi.NewRouter()
+	noFilesR.Use(func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+			next.ServeHTTP(w, req.WithContext(auth.ContextWithUser(req.Context(), auth.User{ID: "41", UserID: "41"})))
+		})
+	})
+	noFilesR.Post("/app/{projectID}/mcp/*", noFilesHandler.Endpoint)
+	if res := resultOf(t, post(t, noFilesR, "/app/7/mcp/elitea_core/builder",
+		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"builder_read","arguments":{"entity_type":"skill","entity_id":10}}}`)); res["isError"] != true {
+		t.Fatalf("builder_read must fail when internalListSkillFiles returns 503: %+v", res)
+	}
+	if res := resultOf(t, post(t, noFilesR, "/app/7/mcp/elitea_core/builder",
+		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"builder_propose","arguments":{"entity_type":"skill","op":"create","changes":{"name":"nofiles","description":"d","instructions":"i","files":[{"path":"references/a.md","content":"x"}]}}}}`)); res["isError"] != true {
+		t.Fatalf("builder_propose with files must fail fast with 503 when file storage unavailable: %+v", res)
+	}
+	if isErr, nfProp := decodeBuilderResultText(t, resultOf(t, post(t, r, "/app/7/mcp/elitea_core/builder",
+		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"builder_propose","arguments":{"entity_type":"skill","op":"create","changes":{"name":"nofiles-apply","description":"d","instructions":"i","files":[{"path":"references/a.md","content":"x"}]}}}}`))); isErr {
+		t.Fatalf("setup propose for noFiles apply failed: %+v", nfProp)
+	} else {
+		callsBefore := repo.createCalls
+		if res := resultOf(t, post(t, noFilesR, "/app/7/mcp/elitea_core/builder",
+			`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"builder_apply","arguments":{"changeset_id":"`+nfProp["changeset_id"].(string)+`"}}}`,
+		)); res["isError"] != true || repo.createCalls != callsBefore {
+			t.Fatalf("builder_apply with files must fail fast before create when file storage unavailable: res=%+v calls=%d/%d", res, repo.createCalls, callsBefore)
+		}
 	}
 
 	// 7. Published version refuses file mutations upfront in builder_propose.

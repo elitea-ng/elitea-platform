@@ -640,7 +640,9 @@ var endpointOperations = map[string]EndpointOperationPolicy{
 	"post_elitea_core_version_instruction_patch": {Class: OBOOpBuild},
 	"patch_elitea_core_application_relation":     {Class: OBOOpBuild},
 
-	// Internal skills
+	// Internal skills (delete_elitea_core_skill_file is intentionally omitted:
+	// automated/OBO run tokens must propose deletions via builder_propose so
+	// destructive user confirmation applies).
 	"get_elitea_core_skills":             {Class: OBOOpRead},
 	"get_elitea_core_skill":              {Class: OBOOpRead},
 	"get_elitea_core_application_skills": {Class: OBOOpRead},
@@ -651,7 +653,6 @@ var endpointOperations = map[string]EndpointOperationPolicy{
 	"patch_elitea_core_skill":            {Class: OBOOpBuild},
 	"put_elitea_core_skill_file":         {Class: OBOOpBuild},
 	"patch_elitea_core_skill_file":       {Class: OBOOpBuild},
-	"delete_elitea_core_skill_file":      {Class: OBOOpBuild},
 
 	// Internal project context & drafts
 	"get_prompt_lib_project-context":                 {Class: OBOOpRead},

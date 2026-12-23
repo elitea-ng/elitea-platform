@@ -22,6 +22,7 @@ const (
 	maxMCPSkillFilePathBytes     = 256
 	maxMCPSkillPackageFiles      = 256
 	maxMCPSkillPackageTotalBytes = 16 * 1024 * 1024
+	minMCPSkillReadBytes         = 4
 	maxMCPSkillReadBytes         = skillsapi.MaxSkillFileSliceTextBytes
 	maxMCPSkillChangesetFiles    = 32
 	maxMCPSkillChangesetFileSize = 512 * 1024
@@ -94,27 +95,19 @@ func validateMCPSkillTextContent(path, content string) (int, string, string) {
 	return 0, "", ""
 }
 
-func validateMCPSkillPackageBudget(existing []skillsapi.SkillFileEntry, path string, size int64) error {
-	if size < 0 {
-		return apierr.BadRequest("file size cannot be negative")
+func (h *Handler) skillFileStorageAvailable() bool {
+	if h == nil || h.internalSkills == nil {
+		return false
 	}
-	lower := strings.ToLower(path)
-	count := 0
-	var totalBytes int64
-	for _, entry := range existing {
-		if strings.ToLower(entry.Path) == lower {
-			continue
-		}
-		count++
-		totalBytes += entry.Size
+	repoExec, ok := h.internalSkills.(*repositoryInternalSkillExecutor)
+	if !ok {
+		return true
 	}
-	if count+1 > maxMCPSkillPackageFiles {
-		return apierr.BadRequest(fmt.Sprintf("a skill version can hold at most %d files for runtime hydration", maxMCPSkillPackageFiles))
+	if repoExec.files == nil {
+		return false
 	}
-	if totalBytes+size > maxMCPSkillPackageTotalBytes {
-		return apierr.BadRequest(fmt.Sprintf("skill package files would exceed %d bytes runtime limit", maxMCPSkillPackageTotalBytes))
-	}
-	return nil
+	_, bounded := repoExec.files.(skillsapi.BoundedPackageFileWriter)
+	return bounded
 }
 
 func compactSkillFileMap(entry skillsapi.SkillFileEntry) map[string]any {
@@ -259,9 +252,9 @@ func (executor *repositoryInternalSkillExecutor) getFile(
 	}
 	maxBytes := maxMCPSkillReadBytes
 	if rawMax, present := arguments["max_bytes"]; present {
-		parsed, parseErr := boundedIntegerArgument(arguments, "max_bytes", maxMCPSkillReadBytes, 1, maxMCPSkillReadBytes)
+		parsed, parseErr := boundedIntegerArgument(arguments, "max_bytes", maxMCPSkillReadBytes, minMCPSkillReadBytes, maxMCPSkillReadBytes)
 		if parseErr != nil || rawMax == nil {
-			return internalSkillBadRequest("max_bytes must be between 1 and " + strconv.Itoa(maxMCPSkillReadBytes))
+			return internalSkillBadRequest("max_bytes must be between " + strconv.Itoa(minMCPSkillReadBytes) + " and " + strconv.Itoa(maxMCPSkillReadBytes))
 		}
 		maxBytes = parsed
 	}
@@ -384,23 +377,21 @@ func (executor *repositoryInternalSkillExecutor) putFile(
 		return conflict, nil
 	}
 
-	existing, err := executor.files.ListVersionFiles(ctx, projectID, skillID, versionID)
+	boundedWriter, ok := executor.files.(skillsapi.BoundedPackageFileWriter)
+	if !ok {
+		return skillFilesUnavailable()
+	}
+	saved, manifestSHA, err := boundedWriter.PutVersionFileWithLimits(
+		ctx, projectID, skillID, versionID, normalized, []byte(content),
+		maxMCPSkillPackageFiles, maxMCPSkillPackageTotalBytes,
+	)
 	if err != nil {
 		return internalSkillRepositoryError(err)
 	}
-	if limitErr := validateMCPSkillPackageBudget(existing, normalized, int64(len(content))); limitErr != nil {
-		return internalSkillRepositoryError(limitErr)
-	}
-
-	saved, err := executor.files.PutVersionFile(ctx, projectID, skillID, versionID, normalized, []byte(content))
-	if err != nil {
-		return internalSkillRepositoryError(err)
-	}
-	updatedEntries, _ := executor.files.ListVersionFiles(ctx, projectID, skillID, versionID)
 	resp := map[string]any{
 		"skill_id":        skillID,
 		"version_id":      versionID,
-		"manifest_sha256": skillsapi.ComputeManifestSHA256(updatedEntries),
+		"manifest_sha256": manifestSHA,
 		"file":            compactSkillFileMap(saved),
 	}
 	if guidance != "" {
@@ -445,11 +436,62 @@ func (executor *repositoryInternalSkillExecutor) renameFile(
 		return conflict, nil
 	}
 
+	if strings.HasPrefix(dstPath, "scripts/") && strings.HasSuffix(strings.ToLower(dstPath), ".py") {
+		entries, err := executor.files.ListVersionFiles(ctx, projectID, skillID, versionID)
+		if err != nil {
+			return internalSkillRepositoryError(err)
+		}
+		var srcEntry *skillsapi.SkillFileEntry
+		srcLower := strings.ToLower(srcPath)
+		for i := range entries {
+			if strings.ToLower(entries[i].Path) == srcLower {
+				srcEntry = &entries[i]
+				break
+			}
+		}
+		if srcEntry == nil {
+			return internalSkillNotFound(fmt.Sprintf("file %q not found in skill version %s", srcPath, versionID))
+		}
+		if !srcEntry.IsText {
+			return jsonExecution(http.StatusUnprocessableEntity, map[string]any{
+				"status":       "refused",
+				"code":         "non_text_file",
+				"message":      fmt.Sprintf("binary file %q cannot be renamed to a Python script path", srcEntry.Path),
+				"path":         srcEntry.Path,
+				"size_bytes":   srcEntry.Size,
+				"content_type": srcEntry.ContentType,
+				"is_text":      false,
+				"sha256":       srcEntry.SHA256,
+			})
+		}
+		if srcEntry.Size > maxMCPSkillChangesetFileSize {
+			return internalSkillBadRequest(fmt.Sprintf("file %q exceeds %d bytes limit for Python scripts", srcEntry.Path, maxMCPSkillChangesetFileSize))
+		}
+		_, data, err := executor.files.GetVersionFile(ctx, projectID, skillID, versionID, srcEntry.Path)
+		if err != nil {
+			return internalSkillRepositoryError(err)
+		}
+		if status, code, msg := validateMCPSkillTextContent(dstPath, string(data)); status != 0 {
+			if code != "" {
+				return jsonExecution(status, map[string]any{
+					"status":  "refused",
+					"code":    code,
+					"field":   "content",
+					"message": msg,
+				})
+			}
+			return jsonExecution(status, map[string]any{"error": msg})
+		}
+	}
+
 	updated, err := executor.files.RenameVersionFile(ctx, projectID, skillID, versionID, srcPath, dstPath)
 	if err != nil {
 		return internalSkillRepositoryError(err)
 	}
-	updatedEntries, _ := executor.files.ListVersionFiles(ctx, projectID, skillID, versionID)
+	updatedEntries, err := executor.files.ListVersionFiles(ctx, projectID, skillID, versionID)
+	if err != nil {
+		return internalSkillRepositoryError(err)
+	}
 	resp := map[string]any{
 		"skill_id":        skillID,
 		"version_id":      versionID,
@@ -493,7 +535,10 @@ func (executor *repositoryInternalSkillExecutor) deleteFile(
 	if err := executor.files.DeleteVersionFile(ctx, projectID, skillID, versionID, normalized); err != nil {
 		return internalSkillRepositoryError(err)
 	}
-	updatedEntries, _ := executor.files.ListVersionFiles(ctx, projectID, skillID, versionID)
+	updatedEntries, err := executor.files.ListVersionFiles(ctx, projectID, skillID, versionID)
+	if err != nil {
+		return internalSkillRepositoryError(err)
+	}
 	return jsonExecution(http.StatusOK, map[string]any{
 		"skill_id":        skillID,
 		"version_id":      versionID,

@@ -127,14 +127,14 @@ var internalSkillToolDefinitions = []internalSkillToolDefinition{
 	},
 	{
 		name:        "get_elitea_core_skill_file",
-		description: "Read a bounded UTF-8 text slice from a skill package file under references/, assets/, or scripts/ (max_bytes <= 65536). Refuses binary files with metadata.",
+		description: "Read a bounded UTF-8 text slice from a skill package file under references/, assets/, or scripts/ (max_bytes 4..65536). Refuses binary files with metadata.",
 		permission:  "models.applications.skills.details",
 		operation:   internalGetSkillFile,
 		schema: mergeObjectSchema(skillIdentitySchema(), map[string]any{
 			"version_id":   intProperty("Optional version ID belonging to this skill."),
 			"path":         boundedStringProperty("Relative POSIX file path under references/, assets/, or scripts/.", 1, skillsapi.MaxPathLength),
 			"offset_bytes": integerMinProperty("Optional byte offset aligned to a UTF-8 character boundary.", 0),
-			"max_bytes":    integerRangeProperty("Maximum UTF-8 bytes to return (1..65536, default 65536).", 1, maxMCPSkillReadBytes),
+			"max_bytes":    integerRangeProperty("Maximum UTF-8 bytes to return (4..65536, default 65536).", minMCPSkillReadBytes, maxMCPSkillReadBytes),
 		}, "project_id", "skill_id", "path"),
 	},
 	{
@@ -161,7 +161,7 @@ var internalSkillToolDefinitions = []internalSkillToolDefinition{
 	},
 	{
 		name:        "delete_elitea_core_skill_file",
-		description: "Delete a package file from a draft skill version.",
+		description: "Delete a package file from a draft skill version (direct human callers only; automated/agent runs must use builder_propose with delete_files and user confirmation).",
 		permission:  "models.applications.skills.update",
 		operation:   internalDeleteSkillFile,
 		schema: mergeObjectSchema(skillIdentitySchema(), map[string]any{

@@ -28,8 +28,9 @@ import (
 )
 
 var (
-	_ skills.PackageFileRepository   = (*SkillsRepo)(nil)
-	_ skills.VerifiedSkillFileReader = (*SkillsRepo)(nil)
+	_ skills.PackageFileRepository    = (*SkillsRepo)(nil)
+	_ skills.BoundedPackageFileWriter = (*SkillsRepo)(nil)
+	_ skills.VerifiedSkillFileReader  = (*SkillsRepo)(nil)
 )
 
 func marshalNullableJSONB(m map[string]any) (any, error) {
@@ -138,10 +139,10 @@ func decrementContentRefInTx(ctx context.Context, tx pgx.Tx, s string, projectID
 	return nil
 }
 
-func recomputeManifestInTx(ctx context.Context, tx pgx.Tx, s, versionID string) error {
+func recomputeManifestInTx(ctx context.Context, tx pgx.Tx, s, versionID string) (string, error) {
 	entries, err := listVersionFilesInTx(ctx, tx, s, versionID)
 	if err != nil {
-		return err
+		return "", err
 	}
 	digest := skills.ComputeManifestSHA256(entries)
 	var arg any
@@ -149,9 +150,9 @@ func recomputeManifestInTx(ctx context.Context, tx pgx.Tx, s, versionID string) 
 		arg = digest
 	}
 	if _, err := tx.Exec(ctx, fmt.Sprintf(`UPDATE %s.skill_versions SET manifest_sha256 = $1 WHERE id = $2`, s), arg, versionID); err != nil {
-		return fmt.Errorf("skills: update manifest_sha256: %w", err)
+		return "", fmt.Errorf("skills: update manifest_sha256: %w", err)
 	}
-	return nil
+	return digest, nil
 }
 
 func incrementSortedContentRefsInTx(ctx context.Context, tx pgx.Tx, s string, projectID int64, refCounts map[string]int64) error {
@@ -660,45 +661,72 @@ func (r *SkillsRepo) lockDraftVersionInTx(ctx context.Context, tx pgx.Tx, s, ski
 }
 
 func (r *SkillsRepo) PutVersionFile(ctx context.Context, projectID, skillID, versionID, path string, data []byte) (skills.SkillFileEntry, error) {
+	saved, _, err := r.putVersionFileWithLimits(ctx, projectID, skillID, versionID, path, data, skills.MaxPackageFiles, skills.MaxPackageSizeBytes)
+	return saved, err
+}
+
+func (r *SkillsRepo) PutVersionFileWithLimits(
+	ctx context.Context,
+	projectID, skillID, versionID, path string,
+	data []byte,
+	maxFiles int,
+	maxPackageBytes int64,
+) (skills.SkillFileEntry, string, error) {
+	if maxFiles <= 0 || maxFiles > skills.MaxPackageFiles {
+		return skills.SkillFileEntry{}, "", apierr.BadRequest(fmt.Sprintf("maxFiles must be between 1 and %d", skills.MaxPackageFiles))
+	}
+	if maxPackageBytes <= 0 || maxPackageBytes > skills.MaxPackageSizeBytes {
+		return skills.SkillFileEntry{}, "", apierr.BadRequest(fmt.Sprintf("maxPackageBytes must be between 1 and %d", skills.MaxPackageSizeBytes))
+	}
+	return r.putVersionFileWithLimits(ctx, projectID, skillID, versionID, path, data, maxFiles, maxPackageBytes)
+}
+
+func (r *SkillsRepo) putVersionFileWithLimits(
+	ctx context.Context,
+	projectID, skillID, versionID, path string,
+	data []byte,
+	maxFiles int,
+	maxPackageBytes int64,
+) (skills.SkillFileEntry, string, error) {
 	s, err := tenantSchema(projectID)
 	if err != nil {
-		return skills.SkillFileEntry{}, err
+		return skills.SkillFileEntry{}, "", err
 	}
 	built, err := skills.BuildSkillFileEntry(path, data)
 	if err != nil {
-		return skills.SkillFileEntry{}, err
+		return skills.SkillFileEntry{}, "", err
 	}
 	// Stage object bytes BEFORE opening DB write transaction so no DB row
 	// ever commits pointing to an absent object.
 	if err := r.stageContent(ctx, projectID, []skills.SkillPackageFileData{built}); err != nil {
-		return skills.SkillFileEntry{}, err
+		return skills.SkillFileEntry{}, "", err
 	}
 
 	tx, err := r.pool.Begin(ctx)
 	if err != nil {
-		return skills.SkillFileEntry{}, fmt.Errorf("skills: put file: begin: %w", err)
+		return skills.SkillFileEntry{}, "", fmt.Errorf("skills: put file: begin: %w", err)
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 
 	if err := r.lockDraftVersionInTx(ctx, tx, s, skillID, versionID); err != nil {
-		return skills.SkillFileEntry{}, err
+		return skills.SkillFileEntry{}, "", err
 	}
 	pid, err := acquireSkillFilesWriteLock(ctx, tx, projectID)
 	if err != nil {
-		return skills.SkillFileEntry{}, err
+		return skills.SkillFileEntry{}, "", err
 	}
 	// Re-verify under the shared file-write lock so a concurrent orphan sweep
 	// cannot delete a blob between pre-staging and DB commit.
 	if err := r.stageContent(ctx, projectID, []skills.SkillPackageFileData{built}); err != nil {
-		return skills.SkillFileEntry{}, err
+		return skills.SkillFileEntry{}, "", err
 	}
 
 	existing, err := listVersionFilesInTx(ctx, tx, s, versionID)
 	if err != nil {
-		return skills.SkillFileEntry{}, err
+		return skills.SkillFileEntry{}, "", err
 	}
-	if err := skills.ValidatePackageLimits(existing, built.Entry.Path, built.Entry.Size); err != nil {
-		return skills.SkillFileEntry{}, err
+	if err := skills.ValidatePackageLimitsWithCaps(existing, built.Entry.Path, built.Entry.Size, maxFiles, maxPackageBytes); err != nil {
+		return skills.SkillFileEntry{}, "", err
 	}
 
 	var replacedSHA string
@@ -723,38 +751,39 @@ func (r *SkillsRepo) PutVersionFile(ctx context.Context, projectID, skillID, ver
 		versionID, built.Entry.Path, built.Entry.PathLower, built.Entry.Size, built.Entry.SHA256, built.Entry.ContentType, built.Entry.IsText,
 	).Scan(&saved.ID, &saved.Path, &saved.PathLower, &saved.Size, &saved.SHA256, &saved.ContentType, &saved.IsText, &saved.CreatedAt)
 	if err != nil {
-		return skills.SkillFileEntry{}, fmt.Errorf("skills: upsert file row: %w", err)
+		return skills.SkillFileEntry{}, "", fmt.Errorf("skills: upsert file row: %w", err)
 	}
 
 	if replacedSHA == "" {
 		if err := incrementContentRefInTx(ctx, tx, s, pid, saved.SHA256, 1); err != nil {
-			return skills.SkillFileEntry{}, err
+			return skills.SkillFileEntry{}, "", err
 		}
 	} else if replacedSHA != saved.SHA256 {
 		if saved.SHA256 < replacedSHA {
 			if err := incrementContentRefInTx(ctx, tx, s, pid, saved.SHA256, 1); err != nil {
-				return skills.SkillFileEntry{}, err
+				return skills.SkillFileEntry{}, "", err
 			}
 			if err := decrementContentRefInTx(ctx, tx, s, pid, replacedSHA, 1); err != nil {
-				return skills.SkillFileEntry{}, err
+				return skills.SkillFileEntry{}, "", err
 			}
 		} else {
 			if err := decrementContentRefInTx(ctx, tx, s, pid, replacedSHA, 1); err != nil {
-				return skills.SkillFileEntry{}, err
+				return skills.SkillFileEntry{}, "", err
 			}
 			if err := incrementContentRefInTx(ctx, tx, s, pid, saved.SHA256, 1); err != nil {
-				return skills.SkillFileEntry{}, err
+				return skills.SkillFileEntry{}, "", err
 			}
 		}
 	}
 
-	if err := recomputeManifestInTx(ctx, tx, s, versionID); err != nil {
-		return skills.SkillFileEntry{}, err
+	manifestSHA, err := recomputeManifestInTx(ctx, tx, s, versionID)
+	if err != nil {
+		return skills.SkillFileEntry{}, "", err
 	}
 	if err := tx.Commit(ctx); err != nil {
-		return skills.SkillFileEntry{}, fmt.Errorf("skills: put file: commit: %w", err)
+		return skills.SkillFileEntry{}, "", fmt.Errorf("skills: put file: commit: %w", err)
 	}
-	return saved, nil
+	return saved, manifestSHA, nil
 }
 
 func (r *SkillsRepo) RenameVersionFile(ctx context.Context, projectID, skillID, versionID, path, newPath string) (skills.SkillFileEntry, error) {
@@ -815,7 +844,7 @@ func (r *SkillsRepo) RenameVersionFile(ctx context.Context, projectID, skillID, 
 		return skills.SkillFileEntry{}, fmt.Errorf("skills: rename file row: %w", err)
 	}
 
-	if err := recomputeManifestInTx(ctx, tx, s, versionID); err != nil {
+	if _, err := recomputeManifestInTx(ctx, tx, s, versionID); err != nil {
 		return skills.SkillFileEntry{}, err
 	}
 	if err := tx.Commit(ctx); err != nil {
@@ -858,7 +887,7 @@ func (r *SkillsRepo) DeleteVersionFile(ctx context.Context, projectID, skillID, 
 	if err := decrementContentRefInTx(ctx, tx, s, pid, current.SHA256, 1); err != nil {
 		return err
 	}
-	if err := recomputeManifestInTx(ctx, tx, s, versionID); err != nil {
+	if _, err := recomputeManifestInTx(ctx, tx, s, versionID); err != nil {
 		return err
 	}
 	if err := tx.Commit(ctx); err != nil {

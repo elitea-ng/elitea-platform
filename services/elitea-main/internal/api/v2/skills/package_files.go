@@ -118,6 +118,19 @@ type PackageFileRepository interface {
 	ExportVersionPackage(ctx context.Context, projectID, skillID, versionID string) (SkillExportPackage, error)
 }
 
+// BoundedPackageFileWriter atomically enforces stricter caller-supplied file
+// count and total byte ceilings inside the draft-version write transaction
+// and returns the committed manifest SHA-256 alongside the saved entry.
+type BoundedPackageFileWriter interface {
+	PutVersionFileWithLimits(
+		ctx context.Context,
+		projectID, skillID, versionID, path string,
+		data []byte,
+		maxFiles int,
+		maxPackageBytes int64,
+	) (SkillFileEntry, string, error)
+}
+
 // ValidateRawFilePathParam inspects the raw URL path tail before chi/url
 // decoding so encoded slashes (%2F), backslashes (%5C), NUL (%00), traversal
 // segments, CRLF, and Unicode line/paragraph separators cannot escape.
@@ -246,6 +259,18 @@ func BuildSkillFileEntry(path string, data []byte) (SkillPackageFileData, error)
 
 // ValidatePackageLimits enforces per-file, total-file-count, and total-size caps.
 func ValidatePackageLimits(existing []SkillFileEntry, incomingPath string, incomingSize int64) error {
+	return ValidatePackageLimitsWithCaps(existing, incomingPath, incomingSize, MaxPackageFiles, MaxPackageSizeBytes)
+}
+
+// ValidatePackageLimitsWithCaps enforces per-file and caller-supplied package
+// count and total byte ceilings (bounded to MaxPackageFiles and MaxPackageSizeBytes).
+func ValidatePackageLimitsWithCaps(existing []SkillFileEntry, incomingPath string, incomingSize int64, maxFiles int, maxPackageBytes int64) error {
+	if maxFiles <= 0 || maxFiles > MaxPackageFiles {
+		maxFiles = MaxPackageFiles
+	}
+	if maxPackageBytes <= 0 || maxPackageBytes > MaxPackageSizeBytes {
+		maxPackageBytes = MaxPackageSizeBytes
+	}
 	if incomingSize < 0 {
 		return apierr.BadRequest("file size cannot be negative")
 	}
@@ -265,13 +290,13 @@ func ValidatePackageLimits(existing []SkillFileEntry, incomingPath string, incom
 		count++
 		totalBytes += entry.Size
 	}
-	if count+1 > MaxPackageFiles {
-		return apierr.BadRequest(fmt.Sprintf("a skill version can hold at most %d files", MaxPackageFiles))
+	if count+1 > maxFiles {
+		return apierr.BadRequest(fmt.Sprintf("a skill version can hold at most %d files", maxFiles))
 	}
-	if totalBytes+incomingSize > MaxPackageSizeBytes {
+	if totalBytes+incomingSize > maxPackageBytes {
 		return apierr.BadRequest(fmt.Sprintf(
 			"package files would total %s; maximum allowed is %s",
-			describeSize(totalBytes+incomingSize), describeSize(MaxPackageSizeBytes),
+			describeSize(totalBytes+incomingSize), describeSize(maxPackageBytes),
 		))
 	}
 	return nil

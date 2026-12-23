@@ -1004,22 +1004,20 @@ func (h *Handler) readBuilderState(
 			if filesErr != nil {
 				return builderStateSnapshot{}, 0, filesErr
 			}
-			if filesRes.status == http.StatusOK {
-				var filesBody map[string]any
-				if err := json.Unmarshal(filesRes.body, &filesBody); err == nil {
-					if _, hasFiles := filesBody["files"]; hasFiles {
-						fileEntries = skillFileEntriesFromState(filesBody)
-						if m, ok := filesBody["manifest_sha256"].(string); ok {
-							manifestSHA = m
-						} else if len(fileEntries) > 0 {
-							manifestSHA = skillsapi.ComputeManifestSHA256(fileEntries)
-						}
-					} else if verMap != nil {
-						fileEntries = skillFileEntriesFromState(verMap)
-					}
-				}
-			} else if filesRes.status != http.StatusServiceUnavailable {
+			if filesRes.status != http.StatusOK {
 				return builderStateSnapshot{ErrorBody: decodeErrorMap(filesRes.body)}, filesRes.status, nil
+			}
+			var filesBody map[string]any
+			if err := json.Unmarshal(filesRes.body, &filesBody); err != nil {
+				return builderStateSnapshot{}, 0, err
+			}
+			if _, hasFiles := filesBody["files"]; hasFiles {
+				fileEntries = skillFileEntriesFromState(filesBody)
+				if m, ok := filesBody["manifest_sha256"].(string); ok {
+					manifestSHA = m
+				} else if len(fileEntries) > 0 {
+					manifestSHA = skillsapi.ComputeManifestSHA256(fileEntries)
+				}
 			} else if verMap != nil {
 				fileEntries = skillFileEntriesFromState(verMap)
 			}
@@ -1212,6 +1210,11 @@ func (h *Handler) executeBuilderPropose(ctx context.Context, projectID, actorID 
 			}
 			return jsonExecution(fStatus, map[string]any{"status": "invalid", "message": fMsg})
 		}
+		if !skillFileOps.empty() && !h.skillFileStorageAvailable() {
+			return jsonExecution(http.StatusServiceUnavailable, map[string]any{
+				"error": "skill package file storage is unavailable",
+			})
+		}
 	}
 
 	if entityType == "operation" {
@@ -1232,8 +1235,18 @@ func (h *Handler) executeBuilderPropose(ctx context.Context, projectID, actorID 
 		case "create":
 			afterState = make(map[string]any, len(changes))
 			for k, v := range changes {
-				if entityType == "skill" && (k == "files" || k == "rename_files" || k == "delete_files") {
-					continue
+				if entityType == "skill" {
+					if k == "files" {
+						continue
+					}
+					_, okApp := skillAppLevelFields[k]
+					_, okVer := skillVersionLevelFields[k]
+					if !okApp && !okVer {
+						return jsonExecution(http.StatusBadRequest, map[string]any{
+							"status":  "invalid",
+							"message": fmt.Sprintf("field %q is not allowed on skill create", k),
+						})
+					}
 				}
 				afterState[k] = v
 			}
@@ -1550,6 +1563,11 @@ func (h *Handler) executeBuilderApply(r *http.Request, projectID, actorID int64,
 				}
 				return jsonExecution(fStatus, map[string]any{"status": "invalid", "message": fMsg})
 			}
+			if !skillFileOps.empty() && !h.skillFileStorageAvailable() {
+				return jsonExecution(http.StatusServiceUnavailable, map[string]any{
+					"error": "skill package file storage is unavailable",
+				})
+			}
 		}
 	}
 
@@ -1650,6 +1668,33 @@ func (h *Handler) executeBuilderApply(r *http.Request, projectID, actorID int64,
 		if mutated {
 			// A prior sub-step already committed: finalize applied so replay cannot double-mutate.
 			_ = h.builderChangesets.CompleteApply(ctx, projectID, actorID, claimed.ID, claimed.ApplyingLeaseID, time.Now().UTC())
+			if h.builderAudit != nil {
+				auditName := appliedName
+				if auditName == "" {
+					auditName, _ = afterMap["name"].(string)
+				}
+				statusCode := int32(res.status)
+				reasonCode := "partial_failure"
+				var body map[string]any
+				if json.Unmarshal(res.body, &body) == nil {
+					if code, ok := body["code"].(string); ok && code != "" {
+						reasonCode = code
+					}
+				}
+				h.builderAudit.Record(ctx, audit.Event{
+					Timestamp:  time.Now().UTC(),
+					UserID:     audit.ID(actorID),
+					ProjectID:  audit.ID(projectID),
+					EventType:  audit.EventTypeAPI,
+					Action:     "builder_apply:" + claimed.EntityType + ":" + claimed.Op + ":partial_failure",
+					StatusCode: &statusCode,
+					IsError:    true,
+					ReasonCode: reasonCode,
+					EntityType: claimed.EntityType,
+					EntityID:   claimed.EntityID,
+					EntityName: auditName,
+				})
+			}
 		} else {
 			// Pre-mutation error: release lease cleanly so retryable errors do not brick the changeset.
 			_ = h.builderChangesets.ReleaseClaim(ctx, projectID, actorID, claimed.ID, claimed.ApplyingLeaseID)
