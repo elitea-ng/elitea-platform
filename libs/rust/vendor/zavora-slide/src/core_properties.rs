@@ -132,12 +132,6 @@ pub(crate) fn apply_core_properties(xml: &[u8], props: &CoreProperties) -> Vec<u
     doc.to_bytes()
 }
 
-/// Build a default `docProps/core.xml` with the given properties applied.
-pub(crate) fn build_core_xml(props: &CoreProperties) -> Vec<u8> {
-    let default_xml = crate::template::CORE_XML.as_bytes();
-    apply_core_properties(default_xml, props)
-}
-
 /// Minimal XML escaping for text content.
 fn xml_escape(s: &str) -> String {
     s.replace('&', "&amp;")

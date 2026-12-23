@@ -333,6 +333,37 @@ pub fn scene_to_svg_with(scene: &Scene, target_px_w: u32, options: SvgOptions) -
                     ));
                 }
             }
+            Item::Path {
+                points,
+                closed,
+                fill,
+                outline,
+            } => {
+                if points.len() >= 2 {
+                    let mut d = String::new();
+                    for (i, (px, py)) in points.iter().enumerate() {
+                        let cmd = if i == 0 { 'M' } else { 'L' };
+                        d.push_str(&format!(
+                            "{cmd}{:.1},{:.1} ",
+                            *px as f64 * scale,
+                            *py as f64 * scale
+                        ));
+                    }
+                    if *closed {
+                        d.push('Z');
+                    }
+                    let fill_attr = fill.map(rgb).unwrap_or_else(|| "none".into());
+                    let (stroke, stroke_w) = match outline {
+                        Some((c, pt)) => (rgb(*c), (*pt * px_per_pt).max(0.5)),
+                        None => ("none".into(), 0.0),
+                    };
+                    s.push_str(&format!(
+                        "<path d=\"{}\" fill=\"{fill_attr}\" stroke=\"{stroke}\" \
+                         stroke-width=\"{stroke_w:.2}\" stroke-linejoin=\"round\"/>",
+                        d.trim_end()
+                    ));
+                }
+            }
         }
         if options.identify {
             s.push_str("</g>");
@@ -436,22 +467,32 @@ pub fn scene_to_png(scene: &Scene, target_px_w: u32) -> Result<Vec<u8>, RenderEr
 
 /// usvg options with a font database. With `bundled-fonts`, LiberationSans
 /// (Arial-metric-compatible) is embedded and set as the default sans-serif, so
-/// text rasterizes even on hosts with no installed fonts. System fonts are also
-/// loaded so named families resolve when available.
+/// text rasterizes even on hosts with no installed fonts. Elitea patch
+/// (libs/rust/vendor/README.md): the host's fonts are not loaded, so a render
+/// is the same on every machine.
+///
+/// The database is built once per process and shared by every render.
 fn build_options() -> resvg::usvg::Options<'static> {
-    let mut opt = resvg::usvg::Options::default();
-    let db = opt.fontdb_mut();
-    // Elitea patch (libs/rust/vendor/README.md): bundled fonts only. Loading
-    // the host's fonts made a render depend on the machine it ran on.
-    #[cfg(feature = "bundled-fonts")]
-    {
-        db.load_font_data(include_bytes!("../fonts/LiberationSans-Regular.ttf").to_vec());
-        db.load_font_data(include_bytes!("../fonts/LiberationSans-Bold.ttf").to_vec());
-        // Default sans-serif → the bundled face, so text rasterizes even with no
-        // system fonts. (Named families still resolve from system fonts above.)
-        db.set_sans_serif_family("Liberation Sans");
+    static FONTS: std::sync::OnceLock<std::sync::Arc<resvg::usvg::fontdb::Database>> =
+        std::sync::OnceLock::new();
+    let fontdb = FONTS
+        .get_or_init(|| {
+            let mut db = resvg::usvg::fontdb::Database::new();
+            #[cfg(feature = "bundled-fonts")]
+            {
+                db.load_font_data(include_bytes!("../fonts/LiberationSans-Regular.ttf").to_vec());
+                db.load_font_data(include_bytes!("../fonts/LiberationSans-Bold.ttf").to_vec());
+                // Default sans-serif → the bundled face, so text rasterizes even with no
+                // system fonts.
+                db.set_sans_serif_family("Liberation Sans");
+            }
+            std::sync::Arc::new(db)
+        })
+        .clone();
+    resvg::usvg::Options {
+        fontdb,
+        ..Default::default()
     }
-    opt
 }
 
 #[cfg(test)]
