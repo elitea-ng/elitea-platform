@@ -73,19 +73,21 @@ const pageSx: SxProps<Theme> = (theme: Theme) => ({
 
 const noticesSx: SxProps<Theme> = { flexShrink: 0, paddingX: 3, paddingY: 1.5 };
 
-// Each block keeps its own height and the zone scrolls. In a flex column a
-// `GridTable` (`flex: 1`, `minHeight: 0`) above taller blocks shrinks to nothing.
+// A block that asks for the free height gets it (an empty state stands in the
+// middle), and no block is lower than its content: the zone scrolls. Without
+// that floor a `GridTable` (`flex: 1`, `minHeight: 0`) above taller blocks
+// shrinks to nothing. `&&` wins over the block's own `minHeight`.
 // In a shell, a page with no search and no buttons has no header row. Its
 // content is then the first block of the page and needs its own space on top.
 const contentSx: SxProps<Theme> = {
   flex: 1,
   minHeight: 0,
   overflow: 'auto',
-  display: 'grid',
-  gridTemplateColumns: 'minmax(0, 1fr)',
-  gridAutoRows: 'max-content',
+  display: 'flex',
+  flexDirection: 'column',
   gap: 3,
   paddingX: 3,
   paddingBottom: 3,
   '&:first-of-type': { paddingTop: 2 },
+  '&& > *': { minHeight: 'max-content' },
 };
