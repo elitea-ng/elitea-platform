@@ -859,10 +859,15 @@ RETURNING to_jsonb(a)::text`, schema), []any{projectID}, func(rows pgx.Rows) err
 	return twins, nil
 }
 
+// snapshotRowWithGUID is the snapshot row $1 with a new GUID where it has none.
+const snapshotRowWithGUID = `jsonb_build_object('uuid', gen_random_uuid()) || jsonb_strip_nulls(jsonb_build_object('uuid', $1::jsonb -> 'uuid')) || ($1::jsonb - 'uuid')`
+
 // restorePublicTwins puts the catalogue twins a retirement removed back,
 // row for row (the twin carries no tool or skill attachments: see
 // eliteacore's catalog_mirror.go). A row whose id or (shared_owner_id,
-// shared_id) was taken since, by a republish, stays as it is now.
+// shared_id) was taken since, by a republish, stays as it is now. The twin
+// keeps its GUID; a snapshot taken when the column could be empty (before
+// tenant 0270) gets one, because the column admits no NULL.
 func restorePublicTwins(ctx context.Context, tx pgx.Tx, twins snapshotTwins) error {
 	if len(twins.Applications) == 0 && len(twins.Versions) == 0 {
 		return nil
@@ -873,7 +878,8 @@ func restorePublicTwins(ctx context.Context, tx pgx.Tx, twins snapshotTwins) err
 	}
 	for _, row := range twins.Applications {
 		if _, err := tx.Exec(ctx, fmt.Sprintf(`
-INSERT INTO %[1]s.applications SELECT * FROM jsonb_populate_record(NULL::%[1]s.applications, $1::jsonb) ON CONFLICT DO NOTHING`, schema),
+INSERT INTO %[1]s.applications
+SELECT * FROM jsonb_populate_record(NULL::%[1]s.applications, `+snapshotRowWithGUID+`) ON CONFLICT DO NOTHING`, schema),
 			string(row)); err != nil {
 			return fmt.Errorf("agent workforce: restore a catalogue twin: %w", err)
 		}
@@ -881,7 +887,7 @@ INSERT INTO %[1]s.applications SELECT * FROM jsonb_populate_record(NULL::%[1]s.a
 	for _, row := range twins.Versions {
 		if _, err := tx.Exec(ctx, fmt.Sprintf(`
 INSERT INTO %[1]s.application_versions
-SELECT * FROM jsonb_populate_record(NULL::%[1]s.application_versions, $1::jsonb) AS v
+SELECT * FROM jsonb_populate_record(NULL::%[1]s.application_versions, `+snapshotRowWithGUID+`) AS v
 WHERE EXISTS (SELECT 1 FROM %[1]s.applications AS a WHERE a.id = v.application_id)
 ON CONFLICT DO NOTHING`, schema), string(row)); err != nil {
 			return fmt.Errorf("agent workforce: restore a catalogue twin: %w", err)

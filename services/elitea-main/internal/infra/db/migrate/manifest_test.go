@@ -1938,7 +1938,12 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// 406: shared/0406_admin_plans.sql, the plan store of the admin MCP tools
 	// (ADR-0064, issue 3820): elitea_auth.admin_plans, admin_plan_payloads and
 	// admin_plan_receipts, empty after the migration. No permission.
-	require.EqualValues(t, 406, Head(shared))
+	//
+	// 420: shared/0420_project_and_team_guids.sql, centry.project.uuid and
+	// elitea_chat.agent_teams.uuid (random default, unique, not null) and
+	// elitea_runtime.guid_check, the record of the last GUID check (issue
+	// 4470). No permission.
+	require.EqualValues(t, 420, Head(shared))
 
 	tenant, err := LoadManifest(platformmigrations.Files, ScopeTenant)
 	require.NoError(t, err)
@@ -2336,7 +2341,11 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// conversation key the erase uses and no turn text (ADR-0040 Amendment 1,
 	// story 2; issue 4131). No permission; the monitoring permissions are
 	// story 1's shared migration.
-	require.EqualValues(t, 265, Head(tenant))
+	//
+	// 270: tenant/0270_object_guids.sql, no NULL in the uuid column of chats,
+	// agents, agent versions, toolkits, skills and skill versions (issue 4470).
+	// No permission.
+	require.EqualValues(t, 270, Head(tenant))
 
 	// The agentstate scope is this branch's, and it is counted separately: the
 	// native runtime's ADK sessions and graph checkpoints live in their own
