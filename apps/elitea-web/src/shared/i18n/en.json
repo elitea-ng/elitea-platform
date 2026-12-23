@@ -7398,6 +7398,8 @@
   "pipelines.flowEditor.runStateNode.runWasRefusedWithCode": "Run was refused ({{code}})",
   "pipelines.flowEditor.runStateNode.runFailedWithCode": "Run failed ({{code}})",
   "runtimeFailure.cancelledTitle": "Run stopped",
+  "runtimeFailure.upgradedBody": "The platform was upgraded while this run was open, so it ended. Your messages are kept. Send your message again to start it again.",
+  "runtimeFailure.upgradedTitle": "Run ended by an upgrade",
   "runtimeFailure.refusal.authorizationFallback": "This run was refused because authorization failed.",
   "runtimeFailure.refusal.authorizationTitle": "Authorization refused",
   "runtimeFailure.refusal.policyFallback": "This run was refused by a platform or budget policy.",

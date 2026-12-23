@@ -84,9 +84,10 @@ func regclassExists(ctx context.Context, pool *pgxpool.Pool, name string) (bool,
 // RuntimeOptions are the settings of RuntimeSteps.
 type RuntimeOptions struct {
 	// CancelReason is execution_jobs.cancel_reason of the runs that the switch
-	// ends. The column accepts only the reasons its check names, so it is empty
-	// (no reason) until a migration adds the reason of an upgrade, and the chat
-	// then shows the same text as for any other cancel.
+	// ends. The column accepts only the reasons its check names. The command
+	// gives repos.UpgradeCancelReason (shared 0431), which the chat shows as
+	// "ended by an upgrade, can be started again". Empty means no reason: the
+	// chat then shows the same text as for any other cancel.
 	CancelReason string
 	// AgentState is the pool of the agent-state database. Without it the
 	// sessions are not deleted, and the columns of that database count as left.

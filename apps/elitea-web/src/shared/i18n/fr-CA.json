@@ -5475,5 +5475,7 @@
   "chat.address.noProject.title": "Vous n’avez pas accès à ce projet",
   "chat.address.opening": "Ouverture du chat…",
   "widgets.chatBox.toolkitDeleted": "Supprimées du projet : {{names}}. Les agents répondent sans les boîtes à outils supprimées. Vous pouvez les retirer dans Participants.",
-  "widgets.chatBox.toolkitDeleted.unnamed": "une boîte à outils sans nom"
+  "widgets.chatBox.toolkitDeleted.unnamed": "une boîte à outils sans nom",
+  "runtimeFailure.upgradedBody": "La plateforme a été mise à niveau pendant que cette exécution était ouverte, elle s'est donc terminée. Vos messages sont conservés. Envoyez de nouveau votre message pour la relancer.",
+  "runtimeFailure.upgradedTitle": "Exécution terminée par une mise à niveau"
 }

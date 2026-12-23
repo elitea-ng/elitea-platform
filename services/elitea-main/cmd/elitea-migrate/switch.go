@@ -19,6 +19,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/libs/go/faults/logx"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/guids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/guidswitch"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
 	platformmigrations "github.com/elitea-ng/elitea-platform/services/elitea-main/migrations"
 )
 
@@ -173,7 +174,7 @@ func runSwitch(args []string, stdout, stderr io.Writer) int {
 			return switchExitBlocked
 		}
 		defer closeStreams()
-		runtime := guidswitch.RuntimeOptions{}
+		runtime := guidswitch.RuntimeOptions{CancelReason: repos.UpgradeCancelReason}
 		if agentURL := os.Getenv("AGENTSTATE_DATABASE_URL"); agentURL != "" {
 			agentPool, err := pgxpool.New(ctx, agentURL)
 			if err != nil {

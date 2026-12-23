@@ -5475,5 +5475,7 @@
   "chat.address.noProject.title": "このプロジェクトへのアクセス権がありません",
   "chat.address.opening": "チャットを開いています…",
   "widgets.chatBox.toolkitDeleted": "プロジェクトから削除されました: {{names}}。エージェントは削除されたツールキットなしで回答します。「参加者」で取り除けます。",
-  "widgets.chatBox.toolkitDeleted.unnamed": "名前のないツールキット"
+  "widgets.chatBox.toolkitDeleted.unnamed": "名前のないツールキット",
+  "runtimeFailure.upgradedBody": "この実行が開いている間にプラットフォームがアップグレードされたため、実行は終了しました。メッセージは保持されています。もう一度メッセージを送信すると、再開できます。",
+  "runtimeFailure.upgradedTitle": "アップグレードにより実行が終了しました"
 }

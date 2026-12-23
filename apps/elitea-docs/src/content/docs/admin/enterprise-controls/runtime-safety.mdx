@@ -73,6 +73,8 @@ Elitea checks a tool call's notice before it stores the frame. It keeps only the
 
 A chat run that a new suspension cancels ends with the code `EXECUTION_SUSPENDED` and the text "An administrator stopped this run. The task may be incomplete.", whatever the suspension's scope. The run's stored state stays `cancelled`. A run that another stop cancelled first (a run cap, an approval outcome, a person's **Stop**) keeps that stop's outcome. An agent's retirement also cancels its runs, but it is not a suspension: those runs end as `cancelled`.
 
+A chat run that the switch to GUIDs ends (the command `elitea-migrate switch` cancels every open or paused run) ends with the code `PLATFORM_UPGRADED`. This is not a control and has no blocked notice. The web chat shows "Run ended by an upgrade", says that the messages are kept, and says to send the message again to start the run again. The run's stored state stays `cancelled`, and its open approval and question cards end with it.
+
 The tool-level notice is set on the calls of a chat agent. Calls inside a pipeline node, and the local turns of the desktop app, show their refusals as before.
 
 The web chat and the mobile app read the notice from each of these places with the shared parser: the 409 body of a refused start (declared in `ChatExecutionError` since client contract 1.123), the `execution.failed` event of a run a suspension stopped, and the refused call's `agent_tool_error`. A refused start shows "This agent is suspended." in place of the body's `error` text. A server that sends no notice gets the earlier display: the body's text, or the notice the failure code means.

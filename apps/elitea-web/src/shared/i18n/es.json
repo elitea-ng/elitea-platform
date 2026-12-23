@@ -5475,5 +5475,7 @@
   "chat.address.noProject.title": "No tiene acceso a este proyecto",
   "chat.address.opening": "Abriendo el chat…",
   "widgets.chatBox.toolkitDeleted": "Eliminados del proyecto: {{names}}. Los agentes responden sin los kits de herramientas eliminados. Puede quitarlos en Participantes.",
-  "widgets.chatBox.toolkitDeleted.unnamed": "un kit de herramientas sin nombre"
+  "widgets.chatBox.toolkitDeleted.unnamed": "un kit de herramientas sin nombre",
+  "runtimeFailure.upgradedBody": "La plataforma se actualizó mientras esta ejecución estaba abierta, por lo que terminó. Se conservan tus mensajes. Envía tu mensaje de nuevo para iniciarla otra vez.",
+  "runtimeFailure.upgradedTitle": "Ejecución finalizada por una actualización"
 }

@@ -5475,5 +5475,7 @@
   "chat.address.noProject.title": "Ви не маєте доступу до цього проєкту",
   "chat.address.opening": "Чат відкривається…",
   "widgets.chatBox.toolkitDeleted": "Видалено з проєкту: {{names}}. Агенти відповідають без видалених наборів інструментів. Їх можна прибрати в розділі «Учасники».",
-  "widgets.chatBox.toolkitDeleted.unnamed": "набір інструментів без назви"
+  "widgets.chatBox.toolkitDeleted.unnamed": "набір інструментів без назви",
+  "runtimeFailure.upgradedBody": "Платформу було оновлено, поки цей запуск був відкритий, тому він завершився. Ваші повідомлення збережено. Надішліть повідомлення ще раз, щоб запустити його знову.",
+  "runtimeFailure.upgradedTitle": "Запуск завершено через оновлення"
 }
