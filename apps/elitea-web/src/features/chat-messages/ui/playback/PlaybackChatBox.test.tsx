@@ -118,3 +118,37 @@ describe('PlaybackChatBox', () => {
     expect(screen.getByText('What is the plan?')).toBeInTheDocument();
   });
 });
+
+describe('PlaybackChatBox thinking timer', () => {
+  it('cancels the pending reply when the box goes away', async () => {
+    const user = userEvent.setup();
+    const set = vi.spyOn(globalThis, 'setTimeout');
+    const clear = vi.spyOn(globalThis, 'clearTimeout');
+    const view = renderWithTheme(
+      wrap(
+        <PlaybackChatBox
+          conversation={CONVERSATION_WIRE as never}
+          projectId={PROJECT}
+        />,
+      ),
+    );
+
+    // The second step reaches the assistant's reply, which "thinks" for a second.
+    await user.click(screen.getByLabelText('Forward'));
+    const before = set.mock.calls.length;
+    await user.click(screen.getByLabelText('Forward'));
+    // Other code also waits a second; the reply's timer is the one that
+    // writes the message list.
+    const isReply = ([callback, delay]: Parameters<typeof setTimeout>): boolean =>
+      delay === 1000 && String(callback).includes('setMessageList');
+    await waitFor(() => expect(set.mock.calls.slice(before).some(isReply)).toBe(true));
+    const index = before + set.mock.calls.slice(before).findIndex(isReply);
+    const timer = set.mock.results[index]?.value as ReturnType<typeof setTimeout>;
+
+    view.unmount();
+    // By identity: a Node timer is not deep-equal to itself once it is cleared.
+    expect(clear.mock.calls.some(([cleared]) => cleared === timer)).toBe(true);
+    set.mockRestore();
+    clear.mockRestore();
+  });
+});
