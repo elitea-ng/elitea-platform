@@ -7,12 +7,17 @@ import type { SxProps, Theme } from '@mui/material/styles';
 import { isEmptyNode } from '@/shared/ui/lib/isEmptyNode';
 import { DrawerPageHeader, type DrawerPageHeaderSlotProps } from '@/shared/ui/settings/DrawerPageHeader';
 
+type HeaderAddButton = NonNullable<DrawerPageHeaderSlotProps['addButton']>;
+
 export interface SettingsPageTemplateProps {
   /** The section's name. The shell draws it in its title row; a page outside a shell draws it itself. */
   readonly title: string;
   readonly search?: DrawerPageHeaderSlotProps['searchInput'] | undefined;
-  /** The round "add" button. Absent for a person who may not create. */
-  readonly addButton?: DrawerPageHeaderSlotProps['addButton'] | undefined;
+  /**
+   * The round "add" button. Absent for a person who may not create. The header
+   * draws no disabled state and no tour mark, so the type takes neither.
+   */
+  readonly addButton?: Pick<HeaderAddButton, 'onAdd' | 'tooltip'> | undefined;
   /** Other controls of the header row, between the search and the add button. */
   readonly actions?: ReactNode;
   /** Lines above the content that do not scroll with it: a notice, a filter row. */
@@ -68,14 +73,17 @@ const pageSx: SxProps<Theme> = (theme: Theme) => ({
 
 const noticesSx: SxProps<Theme> = { flexShrink: 0, paddingX: 3, paddingY: 1.5 };
 
+// Each block keeps its own height and the zone scrolls. In a flex column a
+// `GridTable` (`flex: 1`, `minHeight: 0`) above taller blocks shrinks to nothing.
 // In a shell, a page with no search and no buttons has no header row. Its
 // content is then the first block of the page and needs its own space on top.
 const contentSx: SxProps<Theme> = {
   flex: 1,
   minHeight: 0,
   overflow: 'auto',
-  display: 'flex',
-  flexDirection: 'column',
+  display: 'grid',
+  gridTemplateColumns: 'minmax(0, 1fr)',
+  gridAutoRows: 'max-content',
   gap: 3,
   paddingX: 3,
   paddingBottom: 3,

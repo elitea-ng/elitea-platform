@@ -121,6 +121,9 @@ const LEVELS = [
   { value: 'performance', label: 'Errors and performance' },
 ];
 
+/** More sections than the page is high. */
+const REPORTS = Array.from({ length: 12 }, (_, index) => `Reports ${index + 1}`);
+
 interface PageState {
   readonly tab: string;
   readonly page: SettingsPageTemplateProps;
@@ -145,6 +148,22 @@ const STATES = {
     },
   },
   long: { tab: 'tokens', page: { ...tokensPage, children: <TokensTable tokens={MANY} /> } },
+  blocks: {
+    tab: 'tokens',
+    page: {
+      ...tokensPage,
+      children: (
+        <>
+          <TokensTable />
+          {REPORTS.map((title) => (
+            <FormSection key={title} title={title} headingLevel={2}>
+              <RadioButtonGroup aria-label={title} value="errors" onChange={noop} items={LEVELS} />
+            </FormSection>
+          ))}
+        </>
+      ),
+    },
+  },
   loading: { tab: 'tokens', page: { ...tokensPage, children: <TokensTable isLoading /> } },
   empty: {
     tab: 'tokens',
@@ -199,6 +218,14 @@ const SHOWN: Record<StateName, (canvasElement: HTMLElement) => Promise<void>> = 
     await expect(last.getBoundingClientRect().bottom).toBeLessThanOrEqual(window.innerHeight + 1);
     // The content scrolled under the header row.
     await expect(search.getBoundingClientRect().top).toBe(before);
+  },
+  blocks: async (canvasElement) => {
+    const canvas = within(canvasElement);
+    const last = canvas.getByRole('region', { name: 'Reports 12' });
+    await expect(last.getBoundingClientRect().top).toBeGreaterThan(window.innerHeight);
+    // The blocks are higher than the page together, and the table still keeps the height of its rows.
+    const row = canvas.getByText('Report script').getBoundingClientRect();
+    await expect(canvas.getByRole('region', { name: 'Reports 1' }).getBoundingClientRect().top).toBeGreaterThan(row.bottom);
   },
   loading: async (canvasElement) => {
     const canvas = within(canvasElement);
@@ -292,3 +319,4 @@ export const NoAccessRightToLeft = story('noAccess', 'rtl');
 export const NoAccessCompact = story('noAccess', 'compact');
 
 export const LongDark = story('long', 'dark');
+export const BlocksDark = story('blocks', 'dark');
