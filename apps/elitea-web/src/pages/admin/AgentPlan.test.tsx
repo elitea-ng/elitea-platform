@@ -16,12 +16,19 @@ import { configureGeneratedClient, resetGeneratedClient } from '@/shared/api/gen
 import { DEFAULT_BRAND_PACK, DEFAULT_COLOR_SCHEME, buildEliteaTheme } from '@/shared/brand';
 import { server } from '@/test/setup';
 
+import { AGENT_PLAN_EXAMPLE } from '../../../e2e/fixtures/agentPlanExample';
+
 import { serveConsoleLevel } from './__tests__/viewOnly';
 import { createAdminRouter } from './router';
 
 const theme = buildEliteaTheme(DEFAULT_BRAND_PACK);
 const EXAMPLE: AgentPlan = getGetAgentPlanResponseMock();
 const PLAN_URL = `*/admin/plans/${EXAMPLE.id}`;
+
+it('serves the visual spec the contract example', () => {
+  // The pinned visual container mounts only this app, so the spec carries a copy.
+  expect(AGENT_PLAN_EXAMPLE).toEqual(EXAMPLE);
+});
 
 let writes: { readonly path: string; readonly body: unknown }[] = [];
 

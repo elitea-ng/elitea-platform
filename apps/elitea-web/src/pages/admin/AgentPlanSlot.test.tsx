@@ -16,6 +16,8 @@ import { configureGeneratedClient, resetGeneratedClient } from '@/shared/api/gen
 import { DEFAULT_BRAND_PACK, DEFAULT_COLOR_SCHEME, buildEliteaTheme } from '@/shared/brand';
 import { server } from '@/test/setup';
 
+import { AGENT_PLAN_SLOT_EXAMPLE } from '../../../e2e/fixtures/agentPlanExample';
+
 import { serveConsoleLevel } from './__tests__/viewOnly';
 import { createAdminRouter } from './router';
 
@@ -29,6 +31,11 @@ const FILLED: AgentPlanSlotPage = {
   slot: { ...EMPTY.slot, filled: true, fingerprint: 'fp_0123456789abcdef', changed_at: '2026-12-22T10:05:00Z' },
 };
 const URL_PATTERN = `*/admin/plans/${EMPTY.plan_id}/slots/0`;
+
+it('serves the visual spec the contract example', () => {
+  // The pinned visual container mounts only this app, so the spec carries a copy.
+  expect(AGENT_PLAN_SLOT_EXAMPLE).toEqual(EMPTY);
+});
 
 let writes: { readonly method: string; readonly body: unknown }[] = [];
 let client: QueryClient;
