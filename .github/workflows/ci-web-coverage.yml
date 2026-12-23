@@ -67,16 +67,8 @@ jobs:
         with:
           cache-dependency-path: apps/elitea-web/package-lock.json
       - name: Install (locked)
-        # npm's fetch retries (the npm-cache action) cover a refused request,
-        # not a registry reset mid-tarball (`read ECONNRESET`), which ends
-        # `npm ci` at once. Three bounded attempts on a clean tree.
-        run: |
-          for attempt in 1 2 3; do
-            npm ci && exit 0
-            [ "$attempt" = 3 ] && { echo "::error::npm ci failed after 3 attempts"; exit 1; }
-            echo "::warning::npm ci attempt $attempt failed; retrying in $((attempt * 20))s"
-            sleep $((attempt * 20))
-          done
+        # Retries, and fails when npm left out a native package: see the script.
+        run: node "$GITHUB_WORKSPACE/scripts/ci/npm-ci.mjs"
       - name: Unit tests (coverage shard)
         env:
           VITEST_SKIP_COVERAGE_THRESHOLDS: true
@@ -140,16 +132,8 @@ jobs:
         with:
           cache-dependency-path: apps/elitea-web/package-lock.json
       - name: Install (locked)
-        # npm's fetch retries (the npm-cache action) cover a refused request,
-        # not a registry reset mid-tarball (`read ECONNRESET`), which ends
-        # `npm ci` at once. Three bounded attempts on a clean tree.
-        run: |
-          for attempt in 1 2 3; do
-            npm ci && exit 0
-            [ "$attempt" = 3 ] && { echo "::error::npm ci failed after 3 attempts"; exit 1; }
-            echo "::warning::npm ci attempt $attempt failed; retrying in $((attempt * 20))s"
-            sleep $((attempt * 20))
-          done
+        # Retries, and fails when npm left out a native package: see the script.
+        run: node "$GITHUB_WORKSPACE/scripts/ci/npm-ci.mjs"
       - name: Download coverage shards
         uses: actions/download-artifact@v8
         with:

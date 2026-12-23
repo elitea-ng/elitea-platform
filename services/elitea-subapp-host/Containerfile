@@ -29,8 +29,10 @@ COPY libs/go/egresslib ./libs/go/egresslib
 WORKDIR /src/services/elitea-subapp-host
 COPY services/elitea-subapp-host/go.mod services/elitea-subapp-host/go.sum ./
 COPY services/elitea-subapp-host/ ./
-ARG TARGETOS=linux
-ARG TARGETARCH=amd64
+# No default: a default here replaces the platform the builder passes in, and an
+# arm64 image then holds an amd64 binary (check-target-platform-args.mjs).
+ARG TARGETOS
+ARG TARGETARCH
 ARG VERSION=dev
 RUN --mount=type=cache,target=/go/pkg/mod \
     --mount=type=cache,target=/root/.cache/go-build \

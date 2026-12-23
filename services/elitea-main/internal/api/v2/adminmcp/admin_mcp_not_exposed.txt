@@ -65,9 +65,9 @@ DELETE /api/v2/admin/users/{mode}/{projectID} | plan_pending | Removes a member 
 DELETE /api/v2/admin/web-providers/{provider} | write_console | Removes a web search provider and its stored key; critical with token: never in the action table, so no agent token may apply it
 DELETE /api/v2/configurations/configuration/{mode}/{projectID}/{configID} | write_console | Deletes a project configuration entry (a credential set) in a given mode; sealed project credentials are changed in the console only
 DELETE /api/v2/configurations/configuration/{projectID}/{configID} | write_console | Deletes a project configuration entry on the short route; the same credential set, changed in the console only
-DELETE /api/v2/elitea_core/project_budget/administration/{projectID}/budget | plan_pending | Removes a project's budget; budgets are the plan_set_budget tool, not built yet
+DELETE /api/v2/elitea_core/project_budget/administration/{projectID}/budget | write_console | Removes a project's authored budget row so it inherits the platform defaults again; plan_set_budget sets or lifts a limit, and removing the row stays a console task
 DELETE /api/v2/elitea_core/register_descriptor/{projectID} | write_console | Removes a service descriptor registration of a project's provider hub; no plan tool registers descriptors
-DELETE /api/v2/elitea_core/user_budget/administration/{projectID}/user_budget/{userID} | plan_pending | Removes one person's budget inside a project; user budgets are part of plan_set_budget, not built yet
+DELETE /api/v2/elitea_core/user_budget/administration/{projectID}/user_budget/{userID} | write_console | Removes one member's authored budget row inside a project; plan_set_budget changes a member limit but never deletes the row, which stays in the console
 DELETE /api/v2/projects/project/{mode}/{projectID} | write_console | Deletes a project with everything in it: critical with token: never, so it is only done in the console
 DELETE /api/v2/secrets/secret/{mode}/{projectID}/{name} | secrets | Deletes a stored secret by name; secrets are changed through the secret slot page, never through a tool, and a delete would also hide the value from review
 GET /api/v2/admin/access/legacy_permissions | read_pending | Lists the custom roles that still hold a legacy permission, a feed for the role repair screen; it is in the contract but belongs to the repair action, which no tool offers, so it has no view in the first catalogue
@@ -96,7 +96,7 @@ GET /api/v2/admin/entitlements/access_review | personal_data_export | Exports th
 GET /api/v2/admin/execution_suspensions | read_pending | Lists execution suspensions (the kill switch); the safety area has no read view yet
 GET /api/v2/admin/external_agent_identities | read_pending | Lists external agent identities; part of the agents-and-governance reads that are not in the first catalogue
 GET /api/v2/admin/external_agent_identities/drift | read_pending | Lists open drift findings of external agent identities; reviewed together with the identity list, not in the first catalogue
-GET /api/v2/admin/gateway/budget-alerts | no_contract_operation | The gateway budget alert thresholds are read with plan_set_budget later
+GET /api/v2/admin/gateway/budget-alerts | no_contract_operation | The gateway budget alert thresholds have no operation in the contract; plan_set_budget reads them in process when it plans
 GET /api/v2/admin/gateway/default_model | no_contract_operation | The default model is read by plan_add_llm_provider's current-state step later
 GET /api/v2/admin/gateway/governance | no_contract_operation | Gateway governance rules include guardrail rules, whose view must be reviewed on its own
 GET /api/v2/admin/gateway/logs | read_excluded | The gateway request log, which can hold prompt content; the catalogue never lists it, and a test derives that from the route name
@@ -255,7 +255,6 @@ PUT /api/v2/admin/agent_identities/{id}/toolkits/{toolkitID} | write_console | A
 PUT /api/v2/admin/audit_export/sinks/{sink_id} | export_destinations | Changes an export sink, including where the audit trail is sent; refused under elevation and done in the console
 PUT /api/v2/admin/branding/administration | plan_pending | Writes the brand pack's database layer; the main step of plan_branding_and_email, not built yet
 PUT /api/v2/admin/email/administration | plan_pending | Writes the e-mail settings and the SMTP host, an outside endpoint, so it always needs confirmation; a step of plan_branding_and_email, not built yet
-PUT /api/v2/admin/gateway/budget-alerts | plan_pending | Sets the gateway budget alert thresholds; the alert step of plan_set_budget, not built yet
 PUT /api/v2/admin/gateway/default_model | plan_pending | Sets the default model of the gateway; the optional default-model step of plan_add_llm_provider, not built yet
 PUT /api/v2/admin/gateway/governance/{id} | write_console | Changes one gateway governance rule; for a guardrail rule the entry is critical with token: never
 PUT /api/v2/admin/gateway/metered-prices | plan_pending | Sets the metered prices of models; the price step of plan_add_llm_provider, not built yet
@@ -293,6 +292,4 @@ PUT /api/v2/admin/users/{mode}/{projectID} | plan_pending | Changes a project me
 PUT /api/v2/admin/web-providers/{provider} | write_console | Sets a web search provider and its key; critical with token: never in the action table, so a client cannot apply it
 PUT /api/v2/configurations/configuration/{mode}/{projectID}/{configID} | secrets | Changes a project configuration entry (a credential set) in a mode; credential values are entered on the secret slot page only
 PUT /api/v2/configurations/configuration/{projectID}/{configID} | secrets | Changes a project configuration entry on the short route; credential values are entered on the secret slot page only
-PUT /api/v2/elitea_core/project_budget/administration/{projectID}/budget | plan_pending | Sets a project's budget; the main step of plan_set_budget, not built yet
-PUT /api/v2/elitea_core/user_budget/administration/{projectID}/user_budget/{userID} | plan_pending | Sets one person's budget inside a project; the user step of plan_set_budget, not built yet
 PUT /api/v2/secrets/secret/{mode}/{projectID}/{name} | secrets | Renames or re-values a secret; a secret value is never carried by a tool call

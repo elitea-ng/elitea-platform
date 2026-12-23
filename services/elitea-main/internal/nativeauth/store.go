@@ -560,16 +560,34 @@ type newFamily struct {
 
 // lifetimes are the lifetimes of a session: the resource's own for an
 // audience, the deployment's configured ones for an `app`.
-func (s *Store) lifetimes(audience *Resource) ResourceLifetimes {
+func (s *Store) lifetimes(ctx context.Context, q Querier, audience *Resource) ResourceLifetimes {
 	if audience != nil {
-		return audience.Lifetimes
+		lifetimes := audience.Lifetimes
+		if s.cfg.Lifetimes != nil {
+			// The settings of the deployment, read now on the caller's own
+			// transaction: a session carries the lifetimes of the moment it
+			// was made.
+			if set, ok := s.cfg.Lifetimes.ResourceLifetimes(ctx, q, audience.Kind); ok {
+				lifetimes.Idle, lifetimes.Session = set.Idle, set.Session
+			}
+		}
+		return lifetimes
 	}
 	return ResourceLifetimes{Access: s.cfg.AccessTokenTTL, Idle: s.cfg.RefreshIdleTTL, Session: s.cfg.SessionMaxLifetime}
 }
 
+// accessTTL is the lifetime of an access token. It is not a setting, so a
+// refresh does not read the settings.
+func (s *Store) accessTTL(audience *Resource) time.Duration {
+	if audience != nil {
+		return audience.Lifetimes.Access
+	}
+	return s.cfg.AccessTokenTTL
+}
+
 func (s *Store) createFamily(ctx context.Context, tx pgx.Tx, family newFamily, now time.Time) (Grant, error) {
 	userID, clientID := family.userID, family.clientID
-	lifetimes := s.lifetimes(family.audience)
+	lifetimes := s.lifetimes(ctx, tx, family.audience)
 	resource := ""
 	if family.audience != nil {
 		resource = family.audience.URI
@@ -844,7 +862,7 @@ func (s *Store) Refresh(ctx context.Context, request RefreshRequest) (Grant, Ref
 	if refusal != nil {
 		return Grant{}, outcome, refusal
 	}
-	accessTTL := s.lifetimes(audience).Access
+	accessTTL := s.accessTTL(audience)
 	if audience != nil && family.expiresAt != nil {
 		// The answer never promises an access token that outlives the cap.
 		accessTTL = min(accessTTL, family.expiresAt.Sub(now))

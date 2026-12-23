@@ -37,6 +37,11 @@ type Kind struct {
 	// error it returns is never shown or stored: the plan records the registered
 	// code the error carries (faults.Error), or the generic one.
 	Run func(ctx context.Context, facts steprunner.Facts, params json.RawMessage) (StepResult, error)
+	// Project answers the project the step touches (0 for none), for the audit
+	// row of the step: the row of the REST route carries it, and the trail's
+	// project filter must find the plan's. A kind whose routes take a project
+	// must set it.
+	Project func(params json.RawMessage) int64
 }
 
 func (k Kind) validate() error {

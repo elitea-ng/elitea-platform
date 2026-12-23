@@ -62,6 +62,7 @@ func realCatalogue(t *testing.T) *Tools {
 	for _, tool := range rig.tools {
 		all = append(all, tool)
 	}
+	all = append(all, BudgetTools(BudgetDeps{})...)
 	tools, err := NewTools(all...)
 	if err != nil {
 		t.Fatal(err)

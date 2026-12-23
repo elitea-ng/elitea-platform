@@ -12,26 +12,25 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/adminmcp"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/codingmeta"
 	v2mcp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/mcp"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/codingclients"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/nativeauth"
 )
 
 // codingResourceServed is the ONE place that says which resources of an `mcp`
 // sign-in are open: the discovery documents are served for exactly these, the
-// 401 of exactly these names them, and (through CodingClients.Open and
+// 401 of exactly these names them, and (through codingclients.State.Open and
 // CodingAdmission) a token is issued for, and read at, exactly these.
 //
 // The administration endpoint is open while the switch of agentic
 // administration is on. The project MCP server and the model endpoint are
-// CLOSED unless the boot switch codingmeta.EnabledEnv is on, and the project
-// MCP server only while the issuer is codingmeta.IssuerNative.
-func codingResourceServed(
-	adminEnabled func(context.Context) bool, coding CodingClients,
-) func(context.Context, nativeauth.ResourceKind) bool {
+// CLOSED unless their switch of the coding_clients section is on, and the
+// project MCP server only while the issuer is codingmeta.IssuerNative.
+func codingResourceServed(adminEnabled func(context.Context) bool) func(context.Context, nativeauth.ResourceKind) bool {
 	return func(ctx context.Context, kind nativeauth.ResourceKind) bool {
 		if kind == nativeauth.ResourceAdminMCP {
 			return adminEnabled(ctx)
 		}
-		return coding.Open(kind)
+		return codingclients.Settings(ctx).Open(kind)
 	}
 }
 
@@ -41,7 +40,7 @@ func newCodingDiscovery(cfg RouterConfig) *codingmeta.Handler {
 	adminEnabled := adminmcp.CachedSwitch(func(ctx context.Context) bool { return agenticadmin.Settings(ctx).Enabled })
 	config := codingmeta.Config{
 		PublicOrigin:  cfg.PublicOrigin,
-		Served:        codingResourceServed(adminEnabled, CodingClients{Enabled: cfg.CodingClientsEnabled, Issuer: cfg.ProjectMCPIssuer}),
+		Served:        codingResourceServed(adminEnabled),
 		AdminScopes:   adminaccess.AgentScopes(),
 		AuthorizePath: nativeapi.AuthorizePath,
 		TokenPath:     nativeapi.TokenPath,
@@ -63,7 +62,7 @@ func mountCodingDiscovery(r chi.Router, cfg RouterConfig, coding *codingmeta.Han
 	if cfg.GovernedMCPInbound != nil {
 		governed = http.HandlerFunc(cfg.GovernedMCPInbound.ServeMetadata)
 	}
-	project := coding.ProjectMCPDocument(governed, cfg.ProjectMCPIssuer)
+	project := coding.ProjectMCPDocument(governed, func(ctx context.Context) codingmeta.Issuer { return codingclients.Settings(ctx).Issuer })
 	r.Method(http.MethodGet, v2mcp.ProtectedResourceMetadataPrefix+"/app/{projectID}/mcp", project)
 	if governed != nil {
 		r.Method(http.MethodGet, v2mcp.ProtectedResourceMetadataPrefix+"/app/{projectID}/mcp/*", project)

@@ -763,3 +763,91 @@ describe('AdminConfiguration — widening agentic administration', () => {
     expect(writes()[0]!.body).not.toHaveProperty('reason_code');
   });
 });
+
+/*
+ * Saving the Coding clients section asks for a reason only when the save
+ * widens it (ADR-0064 amendment 2, ADR-0059 decision 6): an endpoint switched
+ * on, the issuer changed, a lifetime or the consent window raised. A save that
+ * only narrows goes at once with no reason, and the reason is sent under the
+ * section's own action.
+ */
+describe('AdminConfiguration — widening coding clients', () => {
+  const CODING = {
+    id: 'coding_clients',
+    title: 'Coding clients',
+    access: { area: 'platform' },
+    level: 'write',
+    fields: [
+      { key: 'project_mcp_enabled', type: 'boolean', title: 'Project MCP server sign-in' },
+      { key: 'llm_enabled', type: 'boolean', title: 'Model endpoint sign-in' },
+      { key: 'dynamic_registration', type: 'boolean', title: 'Dynamic client registration' },
+      { key: 'llm_session_days', type: 'integer', title: 'Model endpoint sign-in lifetime', minimum: 1, maximum: 90 },
+    ],
+  };
+
+  beforeEach(() => {
+    serveConsoleLevel('write', 'configuration');
+    serveSections([CODING]);
+    server.use(
+      http.get('*/admin/plugin_config_values/administration/coding_clients', () =>
+        HttpResponse.json({
+          values: { project_mcp_enabled: false, llm_enabled: true, dynamic_registration: false, llm_session_days: 30 },
+        }),
+      ),
+    );
+  });
+
+  it('asks for a reason and sends it when an endpoint is switched on', async () => {
+    const user = userEvent.setup();
+    renderAdminRoute(<AdminConfiguration />);
+    const toggle = await screen.findByLabelText('Project MCP server sign-in');
+    await waitFor(() => expect(toggle).toBeEnabled());
+    await user.click(toggle);
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    expect(writes()).toEqual([]);
+    expect(await screen.findByRole('heading', { name: 'Widen coding clients' })).toBeInTheDocument();
+    await confirmDangerousAction(user, 'coding_clients', { code: 'request', text: 'pilot' });
+    await waitFor(() => expect(writes()).toHaveLength(1));
+    expect(writes()[0]!.body).toEqual({
+      values: { project_mcp_enabled: true },
+      reason_code: 'request',
+      reason: 'pilot',
+    });
+  });
+
+  it('asks for a reason when a lifetime is raised', async () => {
+    const user = userEvent.setup();
+    renderAdminRoute(<AdminConfiguration />);
+    const days = await screen.findByRole('spinbutton', { name: 'Model endpoint sign-in lifetime' });
+    await waitFor(() => expect(days).toBeEnabled());
+    await user.clear(days);
+    await user.type(days, '60');
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    expect(await screen.findByRole('heading', { name: 'Widen coding clients' })).toBeInTheDocument();
+    expect(writes()).toEqual([]);
+  });
+
+  it('saves switching an endpoint off at once, with no reason', async () => {
+    const user = userEvent.setup();
+    renderAdminRoute(<AdminConfiguration />);
+    const toggle = await screen.findByLabelText('Model endpoint sign-in');
+    await waitFor(() => expect(toggle).toBeEnabled());
+    await user.click(toggle);
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(writes()).toHaveLength(1));
+    expect(screen.queryByTestId('admin-dangerous-dialog')).not.toBeInTheDocument();
+    expect(writes()[0]!.body).toEqual({ values: { llm_enabled: false } });
+  });
+
+  it('saves a lowered lifetime at once, with no reason', async () => {
+    const user = userEvent.setup();
+    renderAdminRoute(<AdminConfiguration />);
+    const days = await screen.findByRole('spinbutton', { name: 'Model endpoint sign-in lifetime' });
+    await waitFor(() => expect(days).toBeEnabled());
+    await user.clear(days);
+    await user.type(days, '7');
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(writes()).toHaveLength(1));
+    expect(writes()[0]!.body).not.toHaveProperty('reason_code');
+  });
+});

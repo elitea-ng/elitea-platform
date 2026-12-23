@@ -322,7 +322,11 @@ Panics and unexpected errors also carry a bounded stack (Go `stack`, Rust `backt
 | `native_auth.recent_sign_in_required` | To approve an MCP client you must have signed in recently. | Sign in again and return to the page. | both | no | elitea-main |
 | `native_auth.redirect_host_refused` | This client may not use the host localhost as its return address. | Use the loopback address 127.0.0.1 or [::1], or ask an administrator to allow localhost for this client's entry in the client registry file. | both | no | elitea-main |
 | `native_auth.redirect_not_registered` | The app's return address is not registered with this server. | Register the exact return address of the client, then connect it again. | both | no | elitea-main |
+| `native_auth.registration_disabled` | This deployment does not accept new client registrations, so the client was not registered. | Ask a global administrator to enable a preset for the client, or to allow registration. | both | no | elitea-main |
+| `native_auth.registration_invalid` | The registration asks for something this deployment never allows for a client, so it was refused. | Register a public client with a loopback or https redirect and only the coding scopes. | both | no | elitea-main |
+| `native_auth.registration_rate_limited` | Too many clients registered from this address lately, so the client was not registered. | Wait an hour and register the client again. | both | yes | elitea-main |
 | `native_auth.resource_disabled` | The endpoint this client signs in for is switched off, so no token was issued. | Ask a global administrator to enable it, then connect the client again. | both | no | elitea-main |
+| `native_auth.resource_not_allowed` | This deployment does not allow a sign-in for that resource, so no token was issued. | Connect the client to an endpoint this deployment publishes. | both | no | elitea-main |
 | `native_auth.scope_refused` | The sign-in asks for a permission that does not exist or that the person does not hold. | Start the sign-in again and choose from the permissions the page offers. | both | no | elitea-main |
 
 ### output

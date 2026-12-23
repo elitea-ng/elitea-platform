@@ -128,6 +128,10 @@ type Step struct {
 	Reason           adminaccess.ReasonInput
 	SignedInRecently func() bool
 	Classify         adminaccess.ClassifierInput
+	// ProjectID is the project the step touches, 0 for none: it goes on the audit
+	// row as the REST route's project does (a step's function may set it too, and
+	// then its value stands).
+	ProjectID int64
 	// Via is the audit `via` of a step whose credential kind does not say it:
 	// a console apply of an agent plan. Ignored for `mcp` and `run`.
 	Via string
@@ -141,7 +145,8 @@ type Step struct {
 type PlanRef struct {
 	// ID is the plan id, written to the row's plan_id.
 	ID string
-	// Op is OpShow, OpDiscard, OpApply (the gate of an apply) or OpStep.
+	// Op is OpCreate (a plan tool made the plan), OpShow, OpDiscard, OpApply (the
+	// gate of an apply) or OpStep.
 	Op string
 	// Index and Kind name a plan step (OpStep): its place in the plan and its
 	// registered kind. Never its input.
@@ -155,6 +160,9 @@ type PlanRef struct {
 
 // The operations of a PlanRef.
 const (
+	// OpCreate is the call of a plan tool. Its ID is set by the tool once the
+	// plan exists (the row is written when the call ends).
+	OpCreate  = "create"
 	OpShow    = "show"
 	OpDiscard = "discard"
 	OpApply   = "apply"
@@ -463,6 +471,10 @@ func (r *Runner) event(
 	if function, present := slot.Read(); present {
 		annotation = rowContext(function)
 		annotation.Action, annotation.EntityType, annotation.EntityName = own.Action, own.EntityType, own.EntityName
+	}
+	if annotation.ProjectID == nil && run.step.ProjectID > 0 {
+		id := run.step.ProjectID
+		annotation.ProjectID = &id
 	}
 	apimw.ApplyAnnotation(&event, annotation, status, event.UserID != nil)
 	apimw.ApplyRoleUse(ctx, slot, user, true, &event)

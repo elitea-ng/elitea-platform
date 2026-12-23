@@ -14,7 +14,9 @@ import (
 
 	nativeapi "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/nativeauth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/codingclients"
 	domain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/nativeauth"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/platformconfig"
 )
 
 const (
@@ -480,5 +482,49 @@ func TestTheTableOpensNoResourceByItself(t *testing.T) {
 		"code": bare.approve(bareUser, agentClientID, agentRedirect, projectOneResource, agentScope)}); status != http.StatusBadRequest ||
 		body.Code != "native_auth.resource_disabled" {
 		t.Fatalf("without an admission = %d %+v", status, body)
+	}
+}
+
+// The idle time and the cap of a new coding session are the coding_clients
+// section's at the moment it is made (A2.5, A2.11): a session made before a
+// change keeps what it was made with, and the administration endpoint keeps its
+// own.
+func TestANewCodingSessionCarriesTheLifetimesOfTheSection(t *testing.T) {
+	rows := platformconfig.Values{
+		codingclients.KeyProjectMCPIdleDays: 3.0, codingclients.KeyProjectMCPSessionDays: 10.0,
+		codingclients.KeyModelIdleDays: 5.0, codingclients.KeyModelSessionDays: 20.0,
+	}
+	codingclients.Wire(func(context.Context, codingclients.Querier) (platformconfig.Values, error) { return rows, nil },
+		codingclients.Boot{}, nil)
+	t.Cleanup(func() { codingclients.Wire(nil, codingclients.Boot{}, nil) })
+	s := codingStack(t, func(cfg *domain.Config) { cfg.Lifetimes = codingclients.LifetimeSource{} })
+	userID := s.seedUser("section-lifetimes@autotest.local")
+	s.project(projectOne)
+	s.role(projectOne, userID, "editor")
+
+	const day = 24 * time.Hour
+	for name, c := range map[string]struct {
+		resource  string
+		idle, cap time.Duration
+	}{
+		"project":        {projectOneResource, 3 * day, 10 * day},
+		"model":          {modelResource, 5 * day, 20 * day},
+		"administration": {agentResource, 8 * time.Hour, 8 * time.Hour},
+	} {
+		grant := s.signInFor(userID, c.resource)
+		row := s.sessionRow(grant.DeviceID)
+		if time.Duration(row.idleSeconds)*time.Second != c.idle || row.expiresAt == nil || row.expiresAt.Sub(row.createdAt) != c.cap {
+			t.Errorf("%s: the session row is %+v, want %s idle and %s cap", name, row, c.idle, c.cap)
+		}
+	}
+	// A later change does not touch the session already made.
+	before := s.signInFor(userID, modelResource)
+	rows = platformconfig.Values{codingclients.KeyModelIdleDays: 1.0, codingclients.KeyModelSessionDays: 2.0}
+	if row := s.sessionRow(before.DeviceID); time.Duration(row.idleSeconds)*time.Second != 5*day {
+		t.Errorf("an earlier session changed with the section: %+v", row)
+	}
+	after := s.sessionRow(s.signInFor(userID, modelResource).DeviceID)
+	if time.Duration(after.idleSeconds)*time.Second != day || after.expiresAt.Sub(after.createdAt) != 2*day {
+		t.Errorf("a later session: %+v", after)
 	}
 }

@@ -730,6 +730,12 @@ func writeTokenRefusal(w http.ResponseWriter, r *http.Request, source string, cf
 		// it builds a principal, so refuseMCPToken never sees one.
 		logCredentialRefusal(r, source, reasonMCPTokenNotAccepted)
 		writeMCPTokenRefusal(w, r)
+	case errors.Is(err, auth.ErrMCPResourceDisabled):
+		// The token is its own resource's and live, and a global
+		// administrator switched that resource off.
+		logCredentialRefusal(r, source, reasonResourceDisabled)
+		writeJSONError(w, http.StatusForbidden, errTypePermission, string(faults.NativeAuthResourceDisabled),
+			faults.NativeAuthResourceDisabled.Sentence())
 	case errors.Is(err, auth.ErrDeviceRevoked):
 		// A NATIVE credential whose device session is gone (ADR-0025
 		// decision 4). Only a validator that recognised a native token can

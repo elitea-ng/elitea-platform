@@ -21,6 +21,7 @@ import { useCatalogueModeGuard } from './CatalogueModeGuard';
 import {
   AGENTIC_WIDEN_ACTION,
   AGENTIC_WIDEN_CRITICAL_ACTION,
+  CODING_CLIENTS_WIDEN_ACTION,
   MAINTENANCE_ON_ACTION,
 } from './api/adminConfigurationApi';
 import { useAdminDangerousConfirm } from './useAdminDangerousConfirm';
@@ -45,6 +46,21 @@ export function ConfigurationSectionActions({ state }: { readonly state: AdminCo
             ),
         reach: { count: undefined, unit: 'people' },
         target: 'agentic_administration',
+        confirmLabel: t('pages.admin.configuration.save', 'Save'),
+        run: (reason) => state.onSave(reason),
+      });
+      return;
+    }
+    if (state.codingClientsSave) {
+      dangerous.ask({
+        action: CODING_CLIENTS_WIDEN_ACTION,
+        title: t('pages.admin.configuration.codingClientsWiden.title', 'Widen coding clients'),
+        change: t(
+          'pages.admin.configuration.codingClientsWiden.change',
+          'This lets coding clients sign in to an endpoint that was off, or for longer. Sessions that turning an endpoint off ended do not come back. It is recorded as a security signal.',
+        ),
+        reach: { count: undefined, unit: 'people' },
+        target: 'coding_clients',
         confirmLabel: t('pages.admin.configuration.save', 'Save'),
         run: (reason) => state.onSave(reason),
       });

@@ -209,16 +209,13 @@ func (h *Handler) PutUserBudget(w http.ResponseWriter, r *http.Request) {
 	// calendar window as the project for the same reason. So there is nothing
 	// here for either field to mean, and accepting one would answer 200 to a
 	// request whose whole content was discarded.
-	if parsed.projectPolicyRequested() {
-		writeError(w, http.StatusBadRequest,
-			"budget_period and nats_fail_mode are project-scoped; set them on the project budget")
+	if invalid := parsed.forMember(); invalid != nil {
+		writeError(w, http.StatusBadRequest, invalid.Message)
 		return
 	}
 
 	ctx := r.Context()
-	if _, err := h.pool.Exec(ctx, userBudgetUpsert,
-		projectID, userID, parsed.monthlyLimit, parsed.enabled, parsed.softAlertPct,
-	); err != nil {
+	if err := h.saveMember(ctx, projectID, userID, parsed); err != nil {
 		writeError(w, http.StatusInternalServerError, "failed to save member budget")
 		return
 	}

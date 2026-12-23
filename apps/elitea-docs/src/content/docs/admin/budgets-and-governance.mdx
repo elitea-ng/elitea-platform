@@ -36,6 +36,25 @@ An agent evaluation run is refused when it starts if the project's enforced budg
 The spend ceiling on this page is set per project and per member only — there is no per-agent or per-tool spend cap, and setting one is not planned. To see WHICH agent or tool a project's cost came from, open Settings › Analytics on the project and use the Costs tab's **Cost by Agent** and **Cost by Tool** tables ([#875](https://github.com/elitea-ng/elitea-platform/issues/875)).
 </Note>
 
+### Set a budget from an AI client
+
+With *Allow plans* on (see [Agentic administration](/admin/agentic-administration#plans)), a client you have signed in can change a budget through the `plan_set_budget` tool. The tool only prepares a plan. The budget is set when the client applies the plan, and the apply goes through the same code as the **Budgets** page: the same checks, the same permission (`models.admin.project_budgets.edit`, and `llm.alerts.manage` for the platform alert default), the same audit event. A budget plan needs no confirmation, so a client with the write scope of the area applies it itself; a client with only the read scope can make the plan, and its `apply_plan` is refused with 403 `insufficient_scope`.
+
+| Input | Meaning |
+|---|---|
+| `project_id` | The project. Required with `monthly_limit`, `soft_alert_pct` or `enabled`. |
+| `user_id` | With `project_id`: a member's own budget instead of the project's. |
+| `monthly_limit` | The ceiling in USD, at most two decimals, or `null` for no ceiling. |
+| `soft_alert_pct` | The alert threshold, 1 to 100 percent of the ceiling. |
+| `enabled` | Whether the budget is enforced. |
+| `alert_defaults` | The platform-wide alert default (`enabled`, `threshold_pct`), a step of its own that needs `llm.alerts.manage`. |
+
+A field you leave out keeps its stored value, because a save of the page replaces the whole row. A call that would change nothing, a `project_id` given with only `alert_defaults`, a project or member that does not exist, a negative limit or a threshold outside 1 to 100 is refused when the plan is made, naming the argument, before any plan exists. The plan shows each change as before and after. Planning reads and never writes.
+
+The plan rests on the stored budget it read. If the budget, or the alert default, is changed by anyone before the plan is applied, the plan is expired and applying it answers `admin_mcp.plan_stale`; nothing is written, and the client makes a new plan from what it finds. The write itself is conditional too: if the budget changes in the instant between the check and the write, the step writes nothing and ends with `admin_mcp.plan_stale`. The audit events of a budget plan name the project, so the audit trail's project filter finds them. Each applied step writes one audit event with the client, the plan and the tool.
+
+Removing a budget row stays in the console; no plan tool does it.
+
 ### Billing when a caller stops a stream
 
 A caller can close a streamed answer before it ends, for example with **Stop**. The gateway then stops the model call at once, so the model is free for other requests. The provider has not sent its final token count yet, so the gateway bills an estimate:

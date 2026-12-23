@@ -12,6 +12,7 @@ package gateway_test
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
 	"net/http"
@@ -418,3 +419,26 @@ WHERE section = 'governance' AND type = 'budget_alert' AND name = 'global'`); er
 // admitAll is a route gate that admits every caller: this test proves the
 // store, and the gates are proven through the production router.
 func admitAll(next http.Handler) http.Handler { return next }
+
+// UpdateIf, the conditional write of a plan step: it writes only while the
+// stored config is the one the caller saw.
+func TestAConditionalAlertUpdateRefusesAConfigThatChanged(t *testing.T) {
+	pool := newAlertPool(t)
+	store := gateway.NewBudgetAlertStore(pool)
+	ctx := context.Background()
+	pct := 55
+	if _, err := store.UpdateIf(ctx, gateway.BudgetAlertUpdateRequest{ThresholdPct: &pct},
+		func(gateway.BudgetAlertConfig) bool { return false }); !errors.Is(err, gateway.ErrAlertsChanged) {
+		t.Fatalf("%v", err)
+	}
+	if got, err := store.Get(ctx); err != nil || got.ThresholdPct == 55 {
+		t.Fatalf("a refused conditional update wrote: %+v %v", got, err)
+	}
+	if _, err := store.UpdateIf(ctx, gateway.BudgetAlertUpdateRequest{ThresholdPct: &pct},
+		func(gateway.BudgetAlertConfig) bool { return true }); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := store.Get(ctx); err != nil || got.ThresholdPct != 55 {
+		t.Fatalf("%+v %v", got, err)
+	}
+}
