@@ -1,4 +1,4 @@
--- 0415_admin_plan_confirmations.sql — the person's confirmation of an agent's
+-- 0412_admin_plan_confirmations.sql — the person's confirmation of an agent's
 -- plan (ADR-0064 section 5, "Confirmation"; story M1.2, issue 3821).
 --
 -- A plan that grants access, adds an outside endpoint or is dangerous is

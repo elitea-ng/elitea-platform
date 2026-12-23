@@ -16,6 +16,8 @@ describe('suiteForm', () => {
       token_limit_per_run: 50000,
       cost_limit_per_run: null,
       on_run_limit: 'stop',
+      dimension_overrides: {},
+      excluded_case_ids: [],
     });
   });
 
@@ -53,6 +55,8 @@ describe('suiteForm', () => {
       tokenLimitPerRun: '',
       costLimitPerRun: '1.5',
       onRunLimit: 'report',
+      overrides: {},
+      excludedCases: '',
     });
   });
 

@@ -20,11 +20,16 @@ export function useCodeScoringAvailable(): boolean {
 }
 
 /**
- * True when a run can score the dimension: it allows the AI judge or a human,
- * or it is code-only and the deployment has a code sandbox.
+ * True when a run can score the dimension: it allows the AI judge, a human or
+ * the tool path check, or it allows the Code engine and the deployment has a
+ * code sandbox.
  */
 export function isScorable(dimension: EvalDimension, codeAvailable: boolean): boolean {
-  if (dimension.allowed_engines.includes(EVAL_ENGINE.ai) || dimension.allowed_engines.includes(EVAL_ENGINE.human)) {
+  if (
+    dimension.allowed_engines.includes(EVAL_ENGINE.ai) ||
+    dimension.allowed_engines.includes(EVAL_ENGINE.human) ||
+    dimension.allowed_engines.includes(EVAL_ENGINE.path)
+  ) {
     return true;
   }
   return codeAvailable && dimension.allowed_engines.includes(EVAL_ENGINE.code);

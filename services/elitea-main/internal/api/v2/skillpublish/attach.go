@@ -18,11 +18,11 @@ import (
 	"log/slog"
 	"net/http"
 	"strconv"
-	"strings"
 
 	"github.com/go-chi/chi/v5"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/skilllimit"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenantschema"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/marketplace"
 )
 
@@ -269,10 +269,10 @@ func (h *Handler) resolveOrForkLocalSkill(ctx context.Context, schema, publicQuo
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 
-	// `schema` is the quoted identifier ("p_7"), so the quotes go before the prefix: with them
-	// left on, the owner came out as 0, which a real tenant schema refuses (skills_owner_project_fkey,
-	// tenant 0131), and Add answered 404 "not found" for a skill that was there.
-	projectID, _ := strconv.Atoi(strings.TrimPrefix(strings.Trim(schema, `"`), "p_"))
+	projectID, ok := tenantschema.ProjectID(schema)
+	if !ok {
+		return 0, 0, false
+	}
 	var forkedSkillID int
 	if err := tx.QueryRow(ctx, fmt.Sprintf(`
 		INSERT INTO %s.skills (name, description, owner_id, author_id, meta, created_at)

@@ -6,7 +6,7 @@ under it. They take a browser session only and answer 404 to everyone but the pe
 the plan belongs to. `apply_plan` applies an access-granting or dangerous plan once
 that person confirmed it on the page. A critical plan is applied on the page only.
 
-**Migration.** Shared `0415` adds three columns to `elitea_auth.admin_plan_payloads`
+**Migration.** Shared `0412` adds three columns to `elitea_auth.admin_plan_payloads`
 and the table `elitea_auth.admin_plan_confirmations`. It is additive and locks briefly.
 
 **Needs your attention.**

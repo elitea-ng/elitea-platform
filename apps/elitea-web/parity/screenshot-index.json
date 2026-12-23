@@ -1106,6 +1106,16 @@
     },
     {
       "file": null,
+      "route": "/admin/app/agent-governance",
+      "targetComponent": "src/pages/admin/CredentialGovernanceOverview.tsx",
+      "theme": "dark",
+      "wiringStatus": "wired",
+      "notes": "The runtime mode of credential governance: mode, policy revision, pending change, would-deny events and history (ADR-0039 Amendment 2, issue 4133). WIRED and NOT snapshotted yet — see the EXEMPT entry in scripts/check-visual-coverage.mjs.",
+      "surface": "admin",
+      "baseline": null
+    },
+    {
+      "file": null,
       "route": "/admin/app/agent-identities",
       "targetComponent": "src/pages/admin/AgentIdentities.tsx",
       "theme": "dark",

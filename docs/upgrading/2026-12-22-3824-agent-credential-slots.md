@@ -6,7 +6,7 @@ fills it at `/admin/app/plans/<plan id>/slots/<step>`, served by
 encrypted for that plan, and the agent sees a fingerprint only. No tool of this release
 makes a plan that needs a secret; the first ones come with the provider and mail tools.
 
-**Migration.** Shared `0417` adds the tables `elitea_auth.admin_plan_slots` and
+**Migration.** Shared `0414` adds the tables `elitea_auth.admin_plan_slots` and
 `elitea_auth.admin_plan_slot_events`, and the function
 `elitea_auth.admin_plan_slot_event()`. It is additive and locks nothing in use.
 

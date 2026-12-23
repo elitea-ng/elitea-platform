@@ -17,6 +17,11 @@
 //!   described as "no longer shown" and the model reads the file again if it
 //!   needs it.
 //!
+//! [`for_provider`] does that for a request that is about to be sent, and puts
+//! every transparent picture of it on white (#4087): an attachment, a picture
+//! a tool read, one a document tool or the index asks about. Only the copy
+//! for the model changes.
+//!
 //! A picture a provider would refuse (another type, over the per-image cap) is
 //! never sent: its tool message says so, instead of failing the request.
 
@@ -26,10 +31,12 @@ use std::collections::HashSet;
 use adk_rust::{Content, LlmRequest, Part};
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD as BASE64_STANDARD;
+use bytes::Bytes;
 use elitea_agent_runtime::image_result::{self, MAX_IMAGES_IN_REQUEST};
 use serde_json::Value;
 
 use super::openai_compatible_facade::MAX_INLINE_IMAGE_BYTES;
+use crate::indexing::image_fit;
 
 const SENDABLE_TYPES: [&str; 4] = ["image/png", "image/jpeg", "image/gif", "image/webp"];
 
@@ -43,6 +50,35 @@ fn image_part(part: &Part) -> bool {
         Part::FunctionResponse { function_response, .. }
             if image_result::carries_image(&function_response.response)
     )
+}
+
+/// `request` as a provider is to read it: the tool images [`rendered`], and
+/// every transparent picture on white. Both model clients call it once, before
+/// they build the body of a request they send.
+pub(super) async fn for_provider(request: LlmRequest) -> LlmRequest {
+    let mut request = match rendered(&request) {
+        Cow::Owned(rendered) => rendered,
+        Cow::Borrowed(_) => request,
+    };
+    for part in request
+        .contents
+        .iter_mut()
+        .flat_map(|content| &mut content.parts)
+    {
+        // Another type, or one over the cap, is refused by the client itself.
+        if let Part::InlineData {
+            mime_type, data, ..
+        } = part
+            && data.len() <= MAX_INLINE_IMAGE_BYTES
+            && SENDABLE_TYPES.contains(&mime_type.as_str())
+            && let Some(flat) =
+                image_fit::on_white(Bytes::copy_from_slice(data), MAX_INLINE_IMAGE_BYTES).await
+        {
+            flat.media_type.clone_into(mime_type);
+            *data = flat.bytes.to_vec();
+        }
+    }
+    request
 }
 
 /// `request` with every tool image rendered for the provider (borrowed
@@ -193,6 +229,50 @@ mod tests {
             .flat_map(|content| &content.parts)
             .filter(|part| matches!(part, Part::InlineData { .. }))
             .count()
+    }
+
+    /// #4087: an attached picture and one a tool read are both on white, an
+    /// opaque one keeps its bytes.
+    #[tokio::test]
+    async fn transparent_pictures_are_sent_on_white() {
+        let encoded = |alpha: u8| {
+            let mut out = std::io::Cursor::new(Vec::new());
+            image::RgbaImage::from_pixel(6, 6, image::Rgba([0, 0, 0, alpha]))
+                .write_to(&mut out, image::ImageFormat::Png)
+                .expect("encode");
+            out.into_inner()
+        };
+        let attached = |data: Vec<u8>| Part::InlineData {
+            mime_type: "image/png".to_owned(),
+            data,
+            uri: None,
+            annotations: None,
+        };
+        let opaque = encoded(255);
+        let sent = for_provider(request(vec![
+            user_content(vec![attached(encoded(0)), attached(opaque.clone())]),
+            tool_content(
+                "c1",
+                image_result::image_result("/b/n.png", "image/png", &encoded(0)),
+            ),
+        ]))
+        .await;
+        let data: Vec<&Vec<u8>> = sent
+            .contents
+            .iter()
+            .flat_map(|content| &content.parts)
+            .filter_map(|part| match part {
+                Part::InlineData { data, .. } => Some(data),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(data.len(), 3);
+        for flat in [data[0], data[2]] {
+            let picture = image::load_from_memory(flat).expect("decodes").to_rgba8();
+            assert_eq!(picture.get_pixel(3, 3), &image::Rgba([255; 4]));
+        }
+        assert_eq!(data[1], &opaque);
+        assert!(no_base64(&sent));
     }
 
     fn no_base64(request: &LlmRequest) -> bool {

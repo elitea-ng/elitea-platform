@@ -14,6 +14,8 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenantschema"
 )
 
 // Runner applies the embedded histories to one database.
@@ -42,7 +44,10 @@ func (r *Runner) ApplyTenant(ctx context.Context, projectID int64) error {
 	if projectID <= 0 {
 		return fmt.Errorf("migrate: project ID must be positive")
 	}
-	schema := "p_" + strconv.FormatInt(projectID, 10)
+	schema, err := tenantschema.NameInt(projectID)
+	if err != nil {
+		return fmt.Errorf("migrate: %w", err)
+	}
 	var projectExists, schemaExists bool
 	if err := r.pool.QueryRow(ctx, `
 SELECT
@@ -72,8 +77,15 @@ SELECT
 // whole transaction rolls back and is re-run from the ledger read, which is
 // safe and idempotent. The advisory lock cannot prevent this, as it only
 // serialises migrators against each other.
+//
+// A lock_timeout a migration sets (55P03) is the same case and is retried the
+// same way: another session held the table longer than the migration may queue
+// for it, because every statement that arrives after a waiting ACCESS EXCLUSIVE
+// request waits behind it. The rollback lets those statements through, and the
+// next attempt asks again.
 const (
 	sqlStateDeadlockDetected = "40P01"
+	sqlStateLockNotAvailable = "55P03"
 	maxDeadlockAttempts      = 6
 )
 
@@ -86,15 +98,20 @@ func isDeadlock(err error) bool {
 	return errors.As(err, &pgErr) && pgErr.Code == sqlStateDeadlockDetected
 }
 
+func isLockTimeout(err error) bool {
+	var pgErr *pgconn.PgError
+	return errors.As(err, &pgErr) && pgErr.Code == sqlStateLockNotAvailable
+}
+
 func (r *Runner) apply(ctx context.Context, scope Scope, targetID, schema string) error {
 	var err error
 	for attempt := 1; attempt <= maxDeadlockAttempts; attempt++ {
 		err = r.applyOnce(ctx, scope, targetID, schema)
-		if err == nil || !isDeadlock(err) {
+		if err == nil || (!isDeadlock(err) && !isLockTimeout(err)) {
 			return err
 		}
 		if attempt == maxDeadlockAttempts {
-			return fmt.Errorf("migrate: gave up after %d deadlock retries: %w", attempt, err)
+			return fmt.Errorf("migrate: gave up after %d attempts that met a deadlock or a lock timeout: %w", attempt, err)
 		}
 		select {
 		case <-ctx.Done():

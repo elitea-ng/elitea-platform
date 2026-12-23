@@ -162,17 +162,13 @@ func (r *Reader) Read(ctx context.Context, consent Consent, req Request) (Sample
 			counts.Unmaskable++
 			continue
 		}
-		digest := sha256.New()
-		digest.Write([]byte(question))
-		digest.Write([]byte{0})
-		digest.Write([]byte(answer))
 		turn := Turn{
 			ConversationID: c.conversationID, ConversationUUID: c.conversationUUID,
 			QuestionGroupUUID: c.questionUUID, ResponseGroupUUID: c.responseUUID,
 			Label: labels[c.userKey], Question: question, Answer: answer, Error: c.isError,
 			AnsweringVersionID: c.versionID, AnsweringReleaseID: c.releaseID,
 		}
-		copy(turn.Digest[:], digest.Sum(nil))
+		turn.Digest = digestOf(question, answer)
 		turns = append(turns, turn)
 	}
 	if counts.Unmaskable > 0 {
@@ -188,6 +184,81 @@ func (r *Reader) Read(ctx context.Context, consent Consent, req Request) (Sample
 		return Sample{Counts: counts}, &Refusal{Code: faults.MonitoringHistoryTooThin}
 	}
 	return Sample{Turns: turns, Counts: counts}, nil
+}
+
+// digestOf is the digest of a masked question and answer.
+func digestOf(question, answer string) [sha256.Size]byte {
+	h := sha256.New()
+	h.Write([]byte(question))
+	h.Write([]byte{0})
+	h.Write([]byte(answer))
+	var out [sha256.Size]byte
+	copy(out[:], h.Sum(nil))
+	return out
+}
+
+// TurnRef names a stored turn by the uuids of its two message groups.
+type TurnRef struct{ QuestionUUID, ResponseUUID string }
+
+// currentTextsSQL reads the text of settled message groups by uuid, with the
+// same item filter and bound as textsSQL. A group that is still streaming, or
+// has no text item, or no longer exists, is not returned.
+const currentTextsSQL = `
+SELECT g.uuid::text, left(string_agg(t.content, E'\n' ORDER BY i.order_index, i.id), $2::int)
+FROM chat_message_group AS g
+JOIN chat_message_items AS i ON i.message_group_id = g.id AND i.item_type = 'text_message'
+JOIN chat_messages_text AS t ON t.id = i.id
+WHERE g.uuid = ANY($1::uuid[]) AND NOT g.is_streaming
+GROUP BY g.uuid`
+
+// CurrentDigests returns, keyed by response group uuid, the digest of the
+// masked question and answer as they are stored NOW, with the very masking and
+// hashing the reader applied when it sampled them. A turn whose answer was
+// replaced or edited, whose question was edited, that is streaming again, or
+// that can no longer be masked, is absent: the digest the judge saw is not the
+// stored text any more. The text stays inside this package.
+//
+// The caller holds a lock on the response rows (FOR SHARE) that a regenerate
+// must take FOR UPDATE, so what this reads is what stays until the caller's
+// transaction ends.
+func CurrentDigests(ctx context.Context, q Querier, refs []TurnRef) (map[string][sha256.Size]byte, error) {
+	out := make(map[string][sha256.Size]byte, len(refs))
+	if len(refs) == 0 {
+		return out, nil
+	}
+	ids := make([]string, 0, 2*len(refs))
+	for _, ref := range refs {
+		ids = append(ids, ref.QuestionUUID, ref.ResponseUUID)
+	}
+	rows, err := q.Query(ctx, currentTextsSQL, ids, mask.MaxInputBytes+1)
+	if err != nil {
+		return nil, fmt.Errorf("agent monitoring: read the current texts: %w", err)
+	}
+	defer rows.Close()
+	byGroup := map[string]string{}
+	for rows.Next() {
+		var uuid, text string
+		if err := rows.Scan(&uuid, &text); err != nil {
+			return nil, fmt.Errorf("agent monitoring: read the current texts: %w", err)
+		}
+		byGroup[uuid] = text
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("agent monitoring: read the current texts: %w", err)
+	}
+	for _, ref := range refs {
+		rawQ, okQ := byGroup[ref.QuestionUUID]
+		rawA, okA := byGroup[ref.ResponseUUID]
+		if !okQ || !okA {
+			continue
+		}
+		question, qOK := maskText(rawQ)
+		answer, aOK := maskText(rawA)
+		if qOK && aOK {
+			out[ref.ResponseUUID] = digestOf(question, answer)
+		}
+	}
+	return out, nil
 }
 
 // maskText masks text with the platform masker and reports false when the turn

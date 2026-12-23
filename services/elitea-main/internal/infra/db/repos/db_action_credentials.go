@@ -16,6 +16,7 @@ import (
 	configurationapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/configurations"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/dbaction"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenantschema"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/legacyrbac"
 )
 
@@ -213,7 +214,7 @@ func sqlConfigurationFreeze(
 		return nil, dbaction.ErrPolicyDenied
 	}
 
-	table := pgx.Identifier{"p_" + strconv.FormatInt(projectID, 10), "configuration"}.Sanitize()
+	table := tenantschema.QuoteIntOrInvalid(projectID) + ".configuration"
 	var (
 		uuid   string
 		kind   string

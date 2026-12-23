@@ -24,6 +24,7 @@ import (
 	v2auditchain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/auditchain"
 	v2configurations "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/configurations"
 	v2credentialconsent "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/credentialconsent"
+	v2credentialgovernance "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/credentialgovernance"
 	v2credentialgrants "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/credentialgrants"
 	v2credentialprobe "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/credentialprobe"
 	v2credentialreferences "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/credentialreferences"
@@ -204,6 +205,7 @@ func ComposedRouter() (Composed, error) {
 		// these routes too).
 		RetentionAdmin:             v2retention.NewHandler(dbrepos.NewRetentionPolicyRepo(pool)),
 		AgentIdentityAdmin:         &v2agentidentity.Handler{},
+		CredentialGovernanceAdmin:  &v2credentialgovernance.Handler{},
 		ExternalAgentIdentityAdmin: &v2agentidentity.ExternalHandler{},
 		MandateAttachments:         &v2mandateattachments.Handler{},
 		CredentialReferencesAdmin:  &v2credentialreferences.Handler{},

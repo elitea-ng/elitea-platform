@@ -4,7 +4,7 @@
 of the client's protocol version: a form or a page request in `2026-07-28`, the error
 `-32042` or the console link in `2025-11-25`, and the console link in `2025-06-18`.
 
-**Migration.** Shared `0416` adds the table `elitea_auth.admin_elicitation_states`. It
+**Migration.** Shared `0413` adds the table `elitea_auth.admin_elicitation_states`. It
 is additive.
 
 **Needs your attention.**

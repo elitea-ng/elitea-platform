@@ -14,6 +14,7 @@ import (
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/agentlifecycle"
 	dg "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/delegationgrant"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/platformconfig"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
 )
 
@@ -104,6 +105,11 @@ type ProposeInput struct {
 	// Governed sets the maker-checker flag: the approver must differ from
 	// ProposedBy, in code and in the table's CHECK.
 	Governed bool
+	// SecondApproverRequired stamps the grant: a person other than the
+	// proposer must approve it. ProposeTx sets it from the platform setting
+	// (ADR-0039 Amendment 2, A2.9) and a re-approval carries it forward; a
+	// caller may also ask for it.
+	SecondApproverRequired bool
 	// ProposedBy is the proposer; nil only for a migration.
 	ProposedBy *int64
 	// NoChangeRequest records a governed grant WITHOUT its own change request:
@@ -183,6 +189,13 @@ func (s *DelegationGrants) ProposeTx(ctx context.Context, tx pgx.Tx, in ProposeI
 	if err := lockEdge(ctx, tx, schema, in.Edge); err != nil {
 		return dg.Grant{}, err
 	}
+	if !in.Governed && !in.SecondApproverRequired {
+		required, err := s.secondApproverRequiredTx(ctx, tx, in.ProjectID)
+		if err != nil {
+			return dg.Grant{}, err
+		}
+		in.SecondApproverRequired = required
+	}
 	existing, found, err := activeForEdge(ctx, tx, schema, in.Edge, true)
 	if err != nil {
 		return dg.Grant{}, err
@@ -248,6 +261,10 @@ func (s *DelegationGrants) approveTx(ctx context.Context, tx pgx.Tx, projectID, 
 	if err := dg.CheckApprover(grant.Governed, grant.ProposedBy, approver); err != nil {
 		return dg.Grant{}, err
 	}
+	secondRequired, err := s.checkSecondApprover(ctx, tx, schema, grant.Governed, grant.SecondApproverRequired, grant.ProjectID, grant.Edge.CallerEntityID, grant.ProposedBy, approver)
+	if err != nil {
+		return dg.Grant{}, err
+	}
 	approved, omitted, err := dg.Approvable(grant.RequestedSet, choose, access)
 	if err != nil {
 		return dg.Grant{}, err
@@ -258,8 +275,9 @@ func (s *DelegationGrants) approveTx(ctx context.Context, tx pgx.Tx, projectID, 
 	}
 	if _, err := tx.Exec(ctx, fmt.Sprintf(`
 UPDATE %s.delegation_grants
-SET state = 'approved', grant_set = $2, digest = $3, omitted = $4, approved_by = $5, approved_at = $6, updated_at = clock_timestamp()
-WHERE id = $1`, schema), id, []byte(approved.Canonical()), approved.Digest(), omittedJSON, approver, s.now().UTC()); err != nil {
+SET state = 'approved', grant_set = $2, digest = $3, omitted = $4, approved_by = $5, approved_at = $6,
+    second_approver_required = second_approver_required OR $7, updated_at = clock_timestamp()
+WHERE id = $1`, schema), id, []byte(approved.Canonical()), approved.Digest(), omittedJSON, approver, s.now().UTC(), secondRequired); err != nil {
 		return dg.Grant{}, mapDelegationGrantError(err)
 	}
 	grant, err = readGrant(ctx, tx, schema, id)
@@ -282,6 +300,9 @@ type ReapproveInput struct {
 	Access    dg.Access
 	Origin    dg.Origin
 	Governed  bool
+	// SecondApproverRequired carries the requirement of the grant being
+	// replaced; reapproveTx also reads it from that grant.
+	SecondApproverRequired bool
 	// ProposedBy asked for the re-approval, ApprovedBy gave it.
 	ProposedBy *int64
 	ApprovedBy int64
@@ -333,6 +354,14 @@ func (s *DelegationGrants) reapproveTx(ctx context.Context, tx pgx.Tx, schema st
 		if err := dg.CheckApprover(in.Governed, in.ProposedBy, in.ApprovedBy); err != nil {
 			return err
 		}
+		// A grant that needed a second approver keeps needing one: the caller
+		// cannot drop the requirement by re-approving its own grant.
+		secondRequired, err := s.checkSecondApprover(ctx, tx, schema, in.Governed,
+			in.SecondApproverRequired || old.SecondApproverRequired, in.ProjectID, old.Edge.CallerEntityID, in.ProposedBy, in.ApprovedBy)
+		if err != nil {
+			return err
+		}
+		in.SecondApproverRequired = secondRequired
 		approved, omitted, err := dg.Approvable(in.Requested, in.Choose, in.Access)
 		if err != nil {
 			return err
@@ -347,7 +376,7 @@ UPDATE %s.delegation_grants SET state = 'superseded', superseded_by = id, update
 		at := s.now().UTC()
 		grant, err := s.insert(ctx, tx, schema, ProposeInput{
 			ProjectID: in.ProjectID, Edge: old.Edge, CalleeVersionID: in.CalleeVersionID, Requested: in.Requested,
-			Origin: in.Origin, Legacy: false, Governed: in.Governed, ProposedBy: in.ProposedBy,
+			Origin: in.Origin, Legacy: false, Governed: in.Governed, SecondApproverRequired: in.SecondApproverRequired, ProposedBy: in.ProposedBy,
 		}, dg.StateApproved, approved, &in.ApprovedBy, &at)
 		if err != nil {
 			return err
@@ -799,7 +828,8 @@ ORDER BY caller_entity_id, callee_entity_id, edge_kind`, delegationGrantColumns,
 
 const delegationGrantColumns = `id, project_id, caller_entity_id, callee_entity_id, edge_kind, callee_version_id,
 requested_set, requested_digest, grant_set, digest, omitted, state, legacy, governed, origin,
-proposed_by, approved_by, approved_at, revoked_by, revoked_at, superseded_by, created_at, updated_at, drift`
+proposed_by, approved_by, approved_at, revoked_by, revoked_at, superseded_by, created_at, updated_at, drift,
+second_approver_required`
 
 type grantQuerier interface {
 	Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error)
@@ -826,12 +856,12 @@ func (s *DelegationGrants) insert(ctx context.Context, tx pgx.Tx, schema string,
 	err := tx.QueryRow(ctx, fmt.Sprintf(`
 INSERT INTO %s.delegation_grants
  (project_id, caller_entity_id, callee_entity_id, edge_kind, callee_version_id, requested_set, requested_digest,
-  grant_set, digest, state, legacy, governed, origin, proposed_by, approved_by, approved_at)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)
+  grant_set, digest, state, legacy, governed, origin, proposed_by, approved_by, approved_at, second_approver_required)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)
 RETURNING id`, schema),
 		in.ProjectID, in.Edge.CallerEntityID, in.Edge.CalleeEntityID, string(in.Edge.Kind), in.CalleeVersionID,
 		[]byte(in.Requested.Canonical()), in.Requested.Digest(), []byte(approved.Canonical()), approved.Digest(),
-		string(state), in.Legacy, in.Governed, string(in.Origin), in.ProposedBy, approver, approvedAt).Scan(&id)
+		string(state), in.Legacy, in.Governed, string(in.Origin), in.ProposedBy, approver, approvedAt, in.SecondApproverRequired).Scan(&id)
 	if err != nil {
 		return dg.Grant{}, mapDelegationGrantError(err)
 	}
@@ -891,7 +921,8 @@ func scanDelegationGrantExtra(row pgx.Row, extra ...any) (dg.Grant, error) {
 	)
 	dest := append([]any{&g.ID, &g.ProjectID, &caller, &callee, &kind, &calleeVersion,
 		&requested, &g.RequestedDigest, &approved, &g.Digest, &omitted, &state, &g.Legacy, &g.Governed, &origin,
-		&proposedBy, &approvedBy, &approvedAt, &revokedBy, &revokedAt, &supersededBy, &g.CreatedAt, &g.UpdatedAt, &drift}, extra...)
+		&proposedBy, &approvedBy, &approvedAt, &revokedBy, &revokedAt, &supersededBy, &g.CreatedAt, &g.UpdatedAt, &drift,
+		&g.SecondApproverRequired}, extra...)
 	if err := row.Scan(dest...); err != nil {
 		return dg.Grant{}, err
 	}
@@ -945,6 +976,8 @@ func mapDelegationGrantError(err error) error {
 		return dg.ErrActiveEdgeExists
 	case "delegation_grants_approver_not_proposer":
 		return dg.ErrSelfApproval
+	case "delegation_grants_second_approver_not_proposer":
+		return dg.ErrSecondApproverRequired
 	}
 	return err
 }
@@ -988,4 +1021,167 @@ func grantEvent(grant dg.Grant, action string, actorID int64, reasons ...string)
 			":" + string(grant.Edge.Kind) + ":" + strconv.FormatInt(grant.ID, 10),
 		ArgumentsDigest: "sha256:" + grant.Digest,
 	}
+}
+
+// secondApproverRequiredNow reports whether a grant of the project needs a
+// second approver by the platform's rules as they stand: the governed profile
+// is on, or the delegation setting require_second_approver is on and the
+// project is not a personal one (a personal project has one member, so a
+// second approver cannot exist; the governed profile still applies there).
+// It reads the setting on every call, never from a cache, so a grant is judged
+// by the value saved when it is approved. A read that fails is an error: the
+// approval is refused, not allowed (fail closed). This form reads through the
+// pool, for callers that hold no transaction; a caller inside a transaction
+// uses secondApproverRequiredTx, so that it never waits for a second pool
+// connection while it holds the first.
+func (s *DelegationGrants) secondApproverRequiredNow(ctx context.Context, projectID int64) (bool, error) {
+	if s.governed != nil && s.governed(ctx) {
+		return true, nil
+	}
+	return secondApproverSettingApplies(ctx, s.pool, projectID)
+}
+
+// secondApproverRequiredTx is secondApproverRequiredNow on the caller's
+// transaction. The two reads run in a savepoint: a database that has no
+// platform configuration or project table yet (a read that fails with an
+// undefined table) must not abort the approval's own transaction.
+func (s *DelegationGrants) secondApproverRequiredTx(ctx context.Context, tx pgx.Tx, projectID int64) (bool, error) {
+	if s.governed != nil && s.governed(ctx) {
+		return true, nil
+	}
+	savepoint, err := tx.Begin(ctx)
+	if err != nil {
+		return false, fmt.Errorf("delegation grants: read the second approver setting: %w", err)
+	}
+	// The reads write nothing, so the savepoint is always rolled back: a read
+	// that met an undefined table (answered as "no rule" below) leaves it
+	// aborted, and releasing an aborted savepoint fails.
+	required, err := secondApproverSettingApplies(ctx, savepoint, projectID)
+	_ = savepoint.Rollback(ctx)
+	return required, err
+}
+
+// settingReader is what the two reads need: a pool, a transaction or a savepoint.
+type settingReader interface {
+	Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error)
+	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
+}
+
+// secondApproverSettingApplies is the setting half of the rule, read on q.
+func secondApproverSettingApplies(ctx context.Context, q settingReader, projectID int64) (bool, error) {
+	values, err := platformconfig.LoadVia(ctx, func(ctx context.Context, sql string, args ...any) (platformconfig.Rows, error) {
+		return q.Query(ctx, sql, args...)
+	}, platformconfig.SectionDelegation)
+	switch {
+	case platformconfig.UndefinedTable(err):
+		return false, nil
+	case err != nil:
+		return false, fmt.Errorf("delegation grants: read the second approver setting: %w", err)
+	}
+	if !platformconfig.DelegationSettingsFromValues(values).RequireSecondApprover {
+		return false, nil
+	}
+	personal, err := isPersonalProject(ctx, q, projectID)
+	if err != nil {
+		return false, fmt.Errorf("delegation grants: read the project kind: %w", err)
+	}
+	return !personal, nil
+}
+
+// isPersonalProject reports whether a project is its owner's own personal
+// project: it is named project_user_<owner id> EXACTLY. A name that only starts
+// with the prefix is not enough: an administrator can create a project with any
+// name, and such a project has many members and no right to the exemption. A
+// database without the project table answers false (the rule then applies).
+func isPersonalProject(ctx context.Context, q settingReader, projectID int64) (bool, error) {
+	var personal bool
+	err := q.QueryRow(ctx, `
+SELECT EXISTS (SELECT 1 FROM centry.project WHERE id = $1 AND name = 'project_user_' || owner_id::text)`, projectID).Scan(&personal)
+	if err != nil {
+		var pgErr *pgconn.PgError
+		if errors.As(err, &pgErr) && (pgErr.Code == "42P01" || pgErr.Code == "3F000") {
+			return false, nil
+		}
+		return false, err
+	}
+	return personal, nil
+}
+
+// checkSecondApprover applies the second approver rule to one approval and
+// answers whether the approved grant is stamped as requiring one. A governed
+// grant is covered by the governed rule and answers false. The approver must
+// differ from the proposer; a grant that was not stamped when it was proposed
+// (the setting was raised later, or a scan wrote it before) is compared with
+// the last author of its calling agent too, and a grant whose proposer is not
+// recorded is compared with that author alone (ADR-0039 Amendment 2, A2.9).
+// With nobody on record at all the grant is not blocked: no second person
+// could ever be named for it. A read that FAILS refuses the approval: it never
+// reads as "nobody on record".
+func (s *DelegationGrants) checkSecondApprover(ctx context.Context, tx pgx.Tx, schema string, governed, stamped bool, projectID, callerID int64, proposer *int64, approver int64) (bool, error) {
+	if governed {
+		return false, nil
+	}
+	required := stamped
+	if !required {
+		var err error
+		if required, err = s.secondApproverRequiredTx(ctx, tx, projectID); err != nil {
+			return false, err
+		}
+	}
+	if !required {
+		return false, nil
+	}
+	if err := dg.CheckSecondApprover(proposer, approver); err != nil {
+		return true, err
+	}
+	if proposer == nil || !stamped {
+		author, err := lastAuthorInTx(ctx, tx, schema, callerID)
+		if err != nil {
+			return false, err
+		}
+		if author > 0 {
+			return true, dg.CheckSecondApprover(&author, approver)
+		}
+	}
+	return true, nil
+}
+
+// lastAuthorOf is the person who last wrote a version of the calling agent: 0
+// when nobody is on record (no version, or none with an author), an error when
+// the read itself fails. The two are different answers: "nobody on record" lets
+// an approval go on, a failed read must not.
+func lastAuthorOf(ctx context.Context, q grantQuerier, schema string, callerID int64) (int64, error) {
+	var author *int64
+	err := q.QueryRow(ctx, fmt.Sprintf(`
+SELECT author_id::bigint FROM %s.application_versions WHERE application_id = $1 AND author_id IS NOT NULL ORDER BY id DESC LIMIT 1`, schema),
+		callerID).Scan(&author)
+	switch {
+	case errors.Is(err, pgx.ErrNoRows):
+		return 0, nil
+	case err != nil:
+		return 0, fmt.Errorf("delegation grants: read the last author of agent %d: %w", callerID, err)
+	case author == nil:
+		return 0, nil
+	}
+	return *author, nil
+}
+
+// lastAuthorInTx reads the same inside the approval's transaction, in a
+// savepoint, so that a failed read leaves the transaction usable for the
+// refusal.
+func lastAuthorInTx(ctx context.Context, tx pgx.Tx, schema string, callerID int64) (int64, error) {
+	savepoint, err := tx.Begin(ctx)
+	if err != nil {
+		return 0, fmt.Errorf("delegation grants: read the last author of agent %d: %w", callerID, err)
+	}
+	author, err := lastAuthorOf(ctx, savepoint, schema, callerID)
+	_ = savepoint.Rollback(ctx) // a read: nothing to keep, and a failed one leaves it aborted
+	return author, err
+}
+
+// SecondApproverRequired reports whether a grant proposed in the project now
+// would need a second approver (the read model's second_approver_required for
+// a pending grant that was not stamped).
+func (s *DelegationGrants) SecondApproverRequired(ctx context.Context, projectID int64) (bool, error) {
+	return s.secondApproverRequiredNow(ctx, projectID)
 }

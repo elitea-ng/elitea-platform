@@ -61,13 +61,9 @@ function AppliedRow({
       {fix.version !== undefined && (
         <>
           <Typography variant="bodySmall" color="text.secondary" data-testid="enhance-draft-created">
-            {t(
-              'features.agentEvaluation.enhance.draftCreated',
-              'Draft version {{name}} created. It is not published.',
-              {
-                name: fix.version.name,
-              },
-            )}
+            {fix.inPlace === true
+              ? t('features.agentEvaluation.enhance.versionUpdated', 'Version {{name}} updated in place. It is not published.', { name: fix.version.name })
+              : t('features.agentEvaluation.enhance.draftCreated', 'Draft version {{name}} created. It is not published.', { name: fix.version.name })}
           </Typography>
           {onRequestPublish !== undefined && (
             <BaseBtn

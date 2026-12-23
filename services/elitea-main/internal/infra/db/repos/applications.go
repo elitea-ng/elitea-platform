@@ -895,7 +895,7 @@ func (r *ApplicationsRepo) deleteApplicationRows(ctx context.Context, tx pgx.Tx,
 	// explicitly and atomically for both imported and native schemas.
 	var applicationTools *string
 	if err := tx.QueryRow(ctx, `SELECT to_regclass($1)::text`,
-		"p_"+projectID+".application_tools").Scan(&applicationTools); err != nil {
+		s+".application_tools").Scan(&applicationTools); err != nil {
 		return fmt.Errorf("applications: delete: probe application_tools: %w", err)
 	}
 	if applicationTools != nil {
@@ -923,7 +923,7 @@ func (r *ApplicationsRepo) deleteApplicationRows(ctx context.Context, tx pgx.Tx,
 	// pinned through them could never be purged (#3714).
 	var skillMapping *string
 	if err := tx.QueryRow(ctx, `SELECT to_regclass($1)::text`,
-		"p_"+projectID+".entity_skill_mapping").Scan(&skillMapping); err != nil {
+		s+".entity_skill_mapping").Scan(&skillMapping); err != nil {
 		return fmt.Errorf("applications: delete: probe entity_skill_mapping: %w", err)
 	}
 	if skillMapping != nil {
@@ -1644,36 +1644,11 @@ func checkHTTPActionOperationsForSchema(ctx context.Context, q querier, schema, 
 }
 
 func checkHTTPActionOperationRefs(ctx context.Context, q querier, schema string, ops []pipelinelimits.HTTPNodeOperation) error {
-	projectID, ok := parseTenantSchemaProjectID(schema)
+	projectID, ok := tenantschema.ProjectID(schema)
 	if !ok {
 		return apierr.BadRequest("invalid project id")
 	}
 	return checkHTTPActionOperationRefsForProject(ctx, q, projectID, ops)
-}
-
-// parseTenantSchemaProjectID extracts a positive project ID only from a
-// canonical tenant schema string: either quoted (`tenantschema.QuoteInt(id)`)
-// or unquoted (`tenantschema.Name(strconv.FormatInt(id, 10))`).
-func parseTenantSchemaProjectID(schema string) (int64, bool) {
-	raw := schema
-	quoted := len(raw) >= 2 && raw[0] == '"' && raw[len(raw)-1] == '"'
-	if quoted {
-		raw = raw[1 : len(raw)-1]
-	}
-	idText, ok := strings.CutPrefix(raw, tenantschema.Prefix)
-	if !ok || !tenantschema.Valid(idText) {
-		return 0, false
-	}
-	projectID, err := strconv.ParseInt(idText, 10, 64)
-	if err != nil || projectID <= 0 {
-		return 0, false
-	}
-	if quoted {
-		canonical, err := tenantschema.QuoteInt(projectID)
-		return projectID, err == nil && schema == canonical
-	}
-	canonical, err := tenantschema.Name(strconv.FormatInt(projectID, 10))
-	return projectID, err == nil && schema == canonical
 }
 
 func checkHTTPActionOperationRefsForProject(ctx context.Context, q querier, projectID int64, ops []pipelinelimits.HTTPNodeOperation) error {
@@ -1722,7 +1697,7 @@ func checkDBActionOperationsForSchema(ctx context.Context, q querier, schema, in
 }
 
 func checkDBActionOperationRefs(ctx context.Context, q querier, schema string, ops []pipelinelimits.DBNodeOperation) error {
-	projectID, ok := parseTenantSchemaProjectID(schema)
+	projectID, ok := tenantschema.ProjectID(schema)
 	if !ok {
 		return apierr.BadRequest("invalid project id")
 	}

@@ -218,9 +218,10 @@ func TestSectionPairsFollowDecisionTwo(t *testing.T) {
 		t.Errorf("section %s is not in the list", id)
 	}
 	// The 15 of R0.15 and code_packages (#2969), which never named a legacy
-	// permission and takes the pair alone.
-	if agentGovernance != 16 {
-		t.Errorf("%d agent governance sections declare the pair, want 16", agentGovernance)
+	// permission and takes the pair alone, and agent_monitoring (ADR-0040
+	// Amendment 1).
+	if agentGovernance != 17 {
+		t.Errorf("%d agent governance sections declare the pair, want 17", agentGovernance)
 	}
 }
 

@@ -104,6 +104,11 @@ func TestCurrentStartRouteRefusesSixProjectSkills(t *testing.T) {
 	if response.Code != http.StatusBadRequest || useCase.calls != 0 {
 		t.Fatalf("six picks: status=%d calls=%d", response.Code, useCase.calls)
 	}
+	// The refusal says how many and what to do, not "invalid request" (#4090).
+	if body := response.Body.String(); !strings.Contains(body, `"project_skills_limit"`) ||
+		!strings.Contains(body, "names 6 skills") || !strings.Contains(body, "Remove 1 of") {
+		t.Fatalf("body = %s", body)
+	}
 }
 
 // A model chat takes project skills since skills S2 (ADR-0050 amendment 1):
@@ -158,7 +163,39 @@ func TestWriteStartErrorNamesTheMentionCount(t *testing.T) {
 	writeStartError(response, fmt.Errorf("start: %w", &agentexecutionapp.SkillInvocationLimitError{Count: 6}))
 	body := response.Body.String()
 	if response.Code != http.StatusUnprocessableEntity || !strings.Contains(body, `"project_skills_limit"`) ||
-		!strings.Contains(body, "uses 6 skills") || !strings.Contains(body, "at most 5") {
+		!strings.Contains(body, "names 6 skills") || !strings.Contains(body, "at most 5") || !strings.Contains(body, "Remove 1 of") {
 		t.Fatalf("status=%d body=%s", response.Code, body)
+	}
+}
+
+func startErrorMessage(t *testing.T, err error) string {
+	t.Helper()
+	response := httptest.NewRecorder()
+	writeStartError(response, err)
+	var body struct {
+		Message string `json:"message"`
+	}
+	if decodeErr := json.Unmarshal(response.Body.Bytes(), &body); decodeErr != nil {
+		t.Fatal(decodeErr)
+	}
+	return body.Message
+}
+
+// #4090: a skill text refusal says how much there is, the limit, the largest
+// skill and whether to remove or to unpin it.
+func TestWriteStartErrorNamesTheLargestSkill(t *testing.T) {
+	limit := agentexecutionapp.SkillTextLimitError{Bytes: 64*1024 + 1, Largest: "Manual", LargestBytes: 30 * 1024}
+	got := startErrorMessage(t, fmt.Errorf("start: %w", &limit))
+	for _, part := range []string{"hold 65 KiB", "at most 64 KiB", `"Manual" (30 KiB)`, "Remove it or another named skill"} {
+		if !strings.Contains(got, part) {
+			t.Fatalf("%q is not in %q", part, got)
+		}
+	}
+	limit.LargestPinned = true
+	if got := startErrorMessage(t, &limit); !strings.Contains(got, "It is pinned to the conversation. Unpin it") {
+		t.Fatalf("message = %q", got)
+	}
+	if got := startErrorMessage(t, &agentexecutionapp.SkillInvocationLimitError{Count: 7, Pinned: true}); !strings.Contains(got, "7 pinned skills") || !strings.Contains(got, "Unpin 2") {
+		t.Fatalf("message = %q", got)
 	}
 }

@@ -4,8 +4,8 @@
  * Types derived from services/elitea-main/api/openapi/v2.yaml (this repository), pruned to
  * contract/client-operations.json. scripts/check-generated-client.mjs fails when it is stale.
  *
- * client contract:    1.148
- * operations sha256:  761eda6c8726c8db0bf513d796168902a207af77c75763e760e1fda078ce689f
+ * client contract:    1.149
+ * operations sha256:  8cc3f43433de1919b1cebe24bbe5a95e108cd4ca1eb1c768e2a1fc84fbe1f9b1
  */
 export interface paths {
     "/.well-known/elitea-client": {
@@ -2585,6 +2585,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/projects/{project_id}/agent_monitoring/notice": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Project identifier (extracted from URL path) */
+                project_id: components["parameters"]["ProjectId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Whether the chat must say that answers may be scored
+         * @description One boolean for the chat screen (ADR-0040 Amendment 1): true while the project's consent to score agents from chat history is in force, so the chat shows a one-line notice. The answer says nothing about agents, runs or the person who decided. Requires `models.chat.conversations.list`, the permission to read chats of the project, so a viewer is told too. When the consent cannot be read, the answer is an error, never `false`.
+         */
+        get: operations["getMonitoringNotice"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/projects/project/default/{public_project_id}": {
         parameters: {
             query?: never;
@@ -4677,6 +4700,8 @@ export interface components {
         };
         /** @description The grant of one composition edge (ADR-0044 amendment 1). `items` is what the approver approved; `requested_items` is what the callee held when the grant was proposed; `omitted` is the part of the second that is not in the first. */
         DelegationGrant: {
+            /** @description Client contract 1.149. Set for the signed-in person when they may not approve this grant, so a client shows Approve disabled with the reason. `second_approver_required`: they proposed it. Absent when they may. */
+            approve_blocked_reason?: string;
             /** Format: date-time */
             approved_at?: string;
             /** Format: int64 */
@@ -4723,6 +4748,8 @@ export interface components {
             revoked_at?: string;
             /** Format: int64 */
             revoked_by?: number;
+            /** @description Client contract 1.149. True when approving this grant needs a person other than its proposer: the platform setting `require_second_approver` was on when the grant was proposed, or is on now for a grant not yet approved. Always false for a governed grant, whose change request has its own maker-checker. The server refuses the proposer's approval whatever a client shows. */
+            second_approver_required?: boolean;
             /** @description `pending` (not approved yet), `approved`, `stale` (the callee now holds more than the grant recorded, see `drift`; the grant still covers what it recorded and the callee runs without the new items), `superseded` (replaced by a re-approval) or `revoked`. */
             state: string;
             /** Format: int64 */
@@ -5500,6 +5527,13 @@ export interface components {
             thinking?: string | null;
             tool_inputs?: unknown;
             tool_output?: string | null;
+        };
+        MonitoringNotice: {
+            /**
+             * @description True while answers in the project's chats may be scored.
+             * @example false
+             */
+            chat_history_scored: boolean;
         };
         /** @description Endpoints of the native authorization server (ADR-0025 decision 3). Every URL is absolute. NOTE(W2): internal/api/v2/discovery/document.go:54 (`NativeAuth`). */
         NativeAuthEndpoints: {
@@ -11711,6 +11745,40 @@ export interface operations {
                     "application/json": components["schemas"]["NotificationErrorResponse"];
                 };
             };
+        };
+    };
+    getMonitoringNotice: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Project identifier (extracted from URL path) */
+                project_id: components["parameters"]["ProjectId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Whether chat history of the project may be scored */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MonitoringNotice"];
+                };
+            };
+            /** @description A bad project id */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            401: components["responses"]["401"];
+            403: components["responses"]["403"];
         };
     };
     listProjects: {

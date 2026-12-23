@@ -73,6 +73,8 @@ function engineLabel(engine: EvalEngine): string {
       return t('features.agentEvaluation.engine.human', 'Human');
     case EVAL_ENGINE.code:
       return t('features.agentEvaluation.engine.code', 'Code');
+    case EVAL_ENGINE.path:
+      return t('features.agentEvaluation.engine.path', 'Expected path');
   }
 }
 
@@ -89,6 +91,11 @@ function engineTooltip(engine: EvalEngine): string {
       return t(
         'features.agentEvaluation.tags.engineCodeTooltip',
         'This dimension is evaluated using Python validation logic.',
+      );
+    case EVAL_ENGINE.path:
+      return t(
+        'features.agentEvaluation.tags.enginePathTooltip',
+        'This dimension is judged by the platform’s own code on the steps of the agent run, not by a model.',
       );
   }
 }

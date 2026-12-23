@@ -81,6 +81,13 @@ type AgentRunRequest struct {
 	Limits *RunLimits
 	// KeepToolOutputs asks the runner to read the output of every tool step.
 	KeepToolOutputs bool
+	// RuleTools names the tools whose arguments an expected-path rule of the
+	// case compares (issue 4135). The runner reads their stored inputs even
+	// past the first 60 steps (MaxRuleArgumentReads at most), under the same
+	// rules as every other copy: only when the suite keeps tool outputs and the
+	// run's author may read the evidence. The extra inputs are judged and not
+	// stored: the trajectory list stays cut at 60 steps.
+	RuleTools []string
 	// Admitted is called once the agent run is admitted, before it settles, so
 	// the case's execution is recorded (and its model calls attributed to the
 	// run and the case) even when the process dies mid-case.
@@ -236,6 +243,9 @@ type agentCase struct {
 	// trajectory is the case's steps, stored once (attachTrajectory); nil when
 	// the run recorded none.
 	trajectory map[string]any
+	// path is what judging the case's expected path rules found, on every
+	// step of the case (issue 4135).
+	path PathCheck
 }
 
 // runtimeCase executes one case as an agent run and shapes the outcome the way
@@ -248,6 +258,7 @@ func (o *Orchestrator) runtimeCase(
 		Input:     substitute(testCase.Input, testCase.Variables),
 		StepLimit: settings.stepLimit, TimeLimit: settings.timeLimit,
 		KeepToolOutputs: settings.keepToolOutputs,
+		RuleTools:       snapshotRules(run.Snapshot, testCase.ID).RuleTools(),
 		Admitted: func(admitCtx context.Context, executionID, conversationUUID string) {
 			o.recordCaseRun(admitCtx, ref, testCase.ID, executionID, conversationUUID)
 		},
@@ -287,6 +298,9 @@ func (o *Orchestrator) runtimeCase(
 		}
 	}
 	done := agentCase{evidence: evidence, trajectory: trajectory}
+	// The rules are judged HERE, on every step the run recorded, before
+	// BuildTrajectory keeps its first 60.
+	done.path = CheckPath(snapshotRules(run.Snapshot, testCase.ID), result.Steps)
 	stopped := result.Outcome == AgentOutcomeFailed && result.FailureCode == FailureCodeGuardrailBlocked
 	outcomes := result.GuardrailOutcomes
 	if stopped && outcomes != nil {
@@ -327,6 +341,16 @@ func (o *Orchestrator) runtimeCase(
 		done.output = cleanText(result.Output)
 	}
 	return done
+}
+
+// snapshotRules is the expected path the run froze for one case, or nil.
+func snapshotRules(snapshot RunSnapshot, caseID string) *ExpectedPath {
+	for _, frozen := range snapshot.Cases {
+		if frozen.ID == caseID {
+			return frozen.ExpectedPath
+		}
+	}
+	return nil
 }
 
 // FailureCodeGuardrailBlocked is the public failure code of a run the gateway's

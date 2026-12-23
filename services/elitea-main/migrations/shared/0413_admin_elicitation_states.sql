@@ -1,4 +1,4 @@
--- 0416_admin_elicitation_states.sql — the state of an elicitation of the
+-- 0413_admin_elicitation_states.sql — the state of an elicitation of the
 -- administration MCP endpoint (ADR-0064 section 5, "Elicitation state"; story
 -- M1.4, issue 3823).
 --

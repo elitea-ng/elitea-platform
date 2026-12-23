@@ -112,8 +112,10 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/faults"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agenticadmin"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agentmonitoring"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/codingclients"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
@@ -398,8 +400,26 @@ func (h *Handler) AdministrationPluginConfigValuesSave(w http.ResponseWriter, r 
 		return
 	}
 
+	// The agent monitoring caps and the switch (ADR-0040 Amendment 1).
+	if section.id == agentmonitoring.Section {
+		stored, err := h.loadSectionValues(r, section.id)
+		if err != nil {
+			writeJSON(w, http.StatusInternalServerError, map[string]any{
+				"error": "could not read the platform configuration store",
+			})
+			return
+		}
+		if reason := validateAgentMonitoringValues(section.id, stored, body.Values); reason != "" {
+			writeJSON(w, http.StatusBadRequest, map[string]any{"error": reason})
+			return
+		}
+	}
+
 	// The break-glass caps, ceilings and approval switch (ADR-0059 R2.2a).
 	var beforeWrite storeHook
+	if section.id == agentmonitoring.Section {
+		beforeWrite = prepareAgentMonitoringSave
+	}
 	if section.id == platformconfig.SectionBreakGlass {
 		hook, status, reason := h.prepareBreakGlassSave(r, body.Values)
 		if status != 0 {
@@ -424,6 +444,12 @@ func (h *Handler) AdministrationPluginConfigValuesSave(w http.ResponseWriter, r 
 		if errors.Is(err, errAgenticReasonRequired) || errors.Is(err, errCodingClientsReasonRequired) {
 			writeJSON(w, http.StatusBadRequest, map[string]any{
 				"error": "this administration action needs a reason_code", "code": adminaccess.CodeReasonRequired,
+			})
+			return
+		}
+		if errors.Is(err, errAgentMonitoringSession) {
+			writeJSON(w, http.StatusForbidden, map[string]any{
+				"error": err.Error(), "code": string(faults.MonitoringSessionRequired),
 			})
 			return
 		}
@@ -669,6 +695,13 @@ func (h *Handler) storeSectionValues(
 		return err
 	}
 
+	// The delegation section as stored before the save: the second approver
+	// setting is audited when a save changes it.
+	delegationPrior, err := readDelegationPriorTx(ctx, tx, section)
+	if err != nil {
+		return err
+	}
+
 	// The agentic_administration section as stored before the save: its audit
 	// event says what the save widened, and a kill switch turned off runs the
 	// subscribers once the save has committed.
@@ -755,6 +788,11 @@ func (h *Handler) storeSectionValues(
 	}
 	// Every share_links save is one config.changed event.
 	if err := recordShareLinksTx(ctx, tx, section, shareLinksPrior, values, author); err != nil {
+		return err
+	}
+	// A delegation save that changes the second approver setting is one
+	// config.changed event; turning it off raises platform.control_disabled.
+	if err := recordDelegationTx(ctx, tx, section, delegationPrior, values, author); err != nil {
 		return err
 	}
 	// Every agentic_administration save is one config.changed event; a

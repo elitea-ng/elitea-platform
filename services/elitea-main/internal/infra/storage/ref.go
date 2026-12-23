@@ -7,6 +7,8 @@ import (
 	"regexp"
 	"strings"
 	"unicode/utf8"
+
+	"github.com/google/uuid"
 )
 
 var (
@@ -74,6 +76,38 @@ func NewBucketRef(projectID, bucket string) (ObjectRef, error) {
 		return ObjectRef{}, fmt.Errorf("%w: invalid bucket %q", ErrInvalidKey, bucket)
 	}
 	return ObjectRef{projectID: projectID, bucket: bucket}, nil
+}
+
+// NewProjectRef returns a ref for everything a project stores. Its BucketPrefix
+// covers all buckets, and the keys a List of it answers are the names inside
+// the project, "b/<bucket>/o/<key>" (InProject).
+func NewProjectRef(projectID string) (ObjectRef, error) {
+	if !projectIDPattern.MatchString(projectID) {
+		return ObjectRef{}, fmt.Errorf("%w: invalid project id %q", ErrInvalidKey, projectID)
+	}
+	return ObjectRef{projectID: projectID}, nil
+}
+
+// InProject returns the same object named from its project: an empty bucket and
+// the key "b/<bucket>/o/<key>". Its StorageKey does not change.
+func (r ObjectRef) InProject() ObjectRef {
+	if r.bucket == "" {
+		return r
+	}
+	return ObjectRef{projectID: r.projectID, key: "b/" + r.bucket + "/o/" + r.key}
+}
+
+// Named returns the object of a project ref with a name a List of it answered.
+func (r ObjectRef) Named(name string) ObjectRef {
+	return ObjectRef{projectID: r.projectID, key: name}
+}
+
+// WithProjectGUID returns the same object under the name that holds the
+// project's GUID in place of its number. Only the copy to these names uses it
+// (guidnames): every reader still asks for the number.
+func (r ObjectRef) WithProjectGUID(guid uuid.UUID) ObjectRef {
+	r.projectID = guid.String()
+	return r
 }
 
 func validateKey(key string) error {
@@ -149,19 +183,21 @@ func (r ObjectRef) Key() string       { return r.key }
 // StorageKey returns the backend storage key for this ref. keyPrefix is
 // omitted entirely from the result when empty.
 func (r ObjectRef) StorageKey(keyPrefix string) string {
-	if keyPrefix == "" {
-		return fmt.Sprintf("p/%s/b/%s/o/%s", r.projectID, r.bucket, r.key)
-	}
-	return fmt.Sprintf("%s/p/%s/b/%s/o/%s", keyPrefix, r.projectID, r.bucket, r.key)
+	return r.BucketPrefix(keyPrefix) + r.key
 }
 
 // BucketPrefix returns r's StorageKey truncated after "/o/", for use as a
-// list prefix covering every object in the bucket.
+// list prefix covering every object in the bucket, or every object of the
+// project for a project ref.
 func (r ObjectRef) BucketPrefix(keyPrefix string) string {
-	if keyPrefix == "" {
-		return fmt.Sprintf("p/%s/b/%s/o/", r.projectID, r.bucket)
+	prefix := "p/" + r.projectID + "/"
+	if keyPrefix != "" {
+		prefix = keyPrefix + "/" + prefix
 	}
-	return fmt.Sprintf("%s/p/%s/b/%s/o/", keyPrefix, r.projectID, r.bucket)
+	if r.bucket == "" {
+		return prefix
+	}
+	return prefix + "b/" + r.bucket + "/o/"
 }
 
 // MediaTypeFromKey derives an object's media type from its key's extension,

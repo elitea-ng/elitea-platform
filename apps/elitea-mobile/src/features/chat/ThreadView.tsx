@@ -16,6 +16,7 @@ import { useAgentMemoryAvailable } from '@/features/agentMemory/useAgentMemoryAv
 import { useDelegationAvailable } from '@/features/delegation/useDelegationAvailable';
 import { PaneHeader } from '@/features/chat/PaneHeader';
 import { ForkedFromLink, forkedFromOf } from '@/features/chat/ForkedFromLink';
+import { MonitoringNotice } from '@/features/chat/MonitoringNotice';
 import { forkableKeys } from '@/features/chat/forkPoints';
 import { log } from '@/lib/log';
 import { selectChat } from '@/features/chats/selectedChat';
@@ -972,6 +973,7 @@ export function ThreadView({
         renderTranscript={(composerHeight) => (
           <>
             <OfflineNotice visible={isOfflineCopy(detail)} />
+            <MonitoringNotice projectId={projectId} />
             <ForkedFromLink forkedFrom={forkedFrom} onOpen={openConversation} />
             {empty ? (
               <ChatEmptyState

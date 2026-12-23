@@ -631,6 +631,31 @@ WHERE l.project_id = $1
   AND NOT elitea_runtime.approval_ledger_held(l.project_id, l.execution_id, l.actor_user_id)`,
 		},
 		{
+			// The project's consent to score agents from chat history (shared
+			// 0410, ADR-0040 Amendment 1, issue 4129). The table is
+			// append-only; its trigger admits a delete only when the
+			// transaction names this project, as the approval ledger does. A row
+			// left behind would be the "granted" newest row of any project
+			// later created with this id. Who decided and when stays in the
+			// project's security audit chain.
+			table:     "elitea_lifecycle.monitoring_consents",
+			admit:     `SELECT set_config('elitea.monitoring_consent_delete', 'project:' || ($1::bigint)::text, true)`,
+			statement: `DELETE FROM elitea_lifecycle.monitoring_consents WHERE tenant_project_id = $1`,
+		},
+		{
+			// The audit events of withdrawals that are still to be written
+			// (shared 0411, issue 4131): ids only.
+			table:     "elitea_lifecycle.monitoring_audit_retries",
+			statement: `DELETE FROM elitea_lifecycle.monitoring_audit_retries WHERE tenant_project_id = $1`,
+		},
+		{
+			// The watch list of the project (shared 0410). Its application ids
+			// belong to the tenant schema that is dropped; a row left behind
+			// would name another agent if the id came back.
+			table:     "elitea_lifecycle.monitored_agents",
+			statement: `DELETE FROM elitea_lifecycle.monitored_agents WHERE tenant_project_id = $1`,
+		},
+		{
 			// The project's export dead letters (shared 0310, issue 2483):
 			// refused copies of its events, not their history; the events
 			// themselves stay in their source tables.
@@ -652,8 +677,12 @@ WHERE l.project_id = $1
 func createProjectSchema(ctx context.Context, p *Provisioner, state *provisionState) error {
 	// Both halves are DDL, so both run through the owner seam (issue 2965):
 	// on the owner pool when one is configured, each with its audit event.
+	schema, err := state.tenantSchema()
+	if err != nil {
+		return fmt.Errorf("create tenant schema: %w", err)
+	}
 	if err := p.ownerDDL(ctx, state.projectID, OperationTenantSchemaCreate, func(pool *pgxpool.Pool) error {
-		if _, err := pool.Exec(ctx, `SELECT create_tenant_schema($1)`, state.tenantSchema()); err != nil {
+		if _, err := pool.Exec(ctx, `SELECT create_tenant_schema($1)`, schema); err != nil {
 			return fmt.Errorf("create tenant schema: %w", err)
 		}
 		return nil
@@ -669,7 +698,7 @@ func createProjectSchema(ctx context.Context, p *Provisioner, state *provisionSt
 		if err := migrator.ApplyTenant(ctx, state.projectID); err != nil {
 			return fmt.Errorf("apply tenant migrations: %w", err)
 		}
-		return grantGatewayTenant(ctx, pool, state.tenantSchema())
+		return grantGatewayTenant(ctx, pool, schema)
 	})
 }
 

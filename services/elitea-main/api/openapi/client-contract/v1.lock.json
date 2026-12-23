@@ -1157,6 +1157,9 @@
                 "updated_at"
               ],
               "properties": {
+                "approve_blocked_reason": {
+                  "type": "string"
+                },
                 "approved_at": {
                   "type": "string",
                   "format": "date-time"
@@ -1322,6 +1325,9 @@
                 "revoked_by": {
                   "type": "integer",
                   "format": "int64"
+                },
+                "second_approver_required": {
+                  "type": "boolean"
                 },
                 "state": {
                   "type": "string"
@@ -12419,6 +12425,9 @@
                 "updated_at"
               ],
               "properties": {
+                "approve_blocked_reason": {
+                  "type": "string"
+                },
                 "approved_at": {
                   "type": "string",
                   "format": "date-time"
@@ -12584,6 +12593,9 @@
                 "revoked_by": {
                   "type": "integer",
                   "format": "int64"
+                },
+                "second_approver_required": {
+                  "type": "boolean"
                 },
                 "state": {
                   "type": "string"
@@ -12823,6 +12835,9 @@
                       "updated_at"
                     ],
                     "properties": {
+                      "approve_blocked_reason": {
+                        "type": "string"
+                      },
                       "approved_at": {
                         "type": "string",
                         "format": "date-time"
@@ -12988,6 +13003,9 @@
                       "revoked_by": {
                         "type": "integer",
                         "format": "int64"
+                      },
+                      "second_approver_required": {
+                        "type": "boolean"
                       },
                       "state": {
                         "type": "string"
@@ -13331,6 +13349,9 @@
                     "updated_at"
                   ],
                   "properties": {
+                    "approve_blocked_reason": {
+                      "type": "string"
+                    },
                     "approved_at": {
                       "type": "string",
                       "format": "date-time"
@@ -13496,6 +13517,9 @@
                     "revoked_by": {
                       "type": "integer",
                       "format": "int64"
+                    },
+                    "second_approver_required": {
+                      "type": "boolean"
                     },
                     "state": {
                       "type": "string"
@@ -34320,6 +34344,9 @@
                 "updated_at"
               ],
               "properties": {
+                "approve_blocked_reason": {
+                  "type": "string"
+                },
                 "approved_at": {
                   "type": "string",
                   "format": "date-time"
@@ -34485,6 +34512,9 @@
                 "revoked_by": {
                   "type": "integer",
                   "format": "int64"
+                },
+                "second_approver_required": {
+                  "type": "boolean"
                 },
                 "state": {
                   "type": "string"

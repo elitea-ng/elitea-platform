@@ -524,3 +524,32 @@ func (h *Handler) SuspendMandate(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) RevokeMandate(w http.ResponseWriter, r *http.Request) {
 	h.transitionMandate(mandate.ActionRevoke)(w, r)
 }
+
+// DefinitionDigestOf serves GET /admin/agent_identities/definition_digest: the
+// digest a binding pins for an agent version that has no identity yet, so an
+// operator does not type it. The version is read in the named project only.
+func (h *Handler) DefinitionDigestOf(w http.ResponseWriter, r *http.Request) {
+	if h.definitions == nil {
+		writeError(w, http.StatusNotFound, "definition digests are not available")
+		return
+	}
+	var ids [3]int64
+	for i, name := range []string{"project_id", "application_id", "version_id"} {
+		value, err := strconv.ParseInt(r.URL.Query().Get(name), 10, 64)
+		if err != nil || value <= 0 {
+			writeError(w, http.StatusBadRequest, name+" must be a positive integer")
+			return
+		}
+		ids[i] = value
+	}
+	digest, found, err := h.definitions.DefinitionDigest(r.Context(), ids[0], ids[1], ids[2])
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "agent identity admin: internal error")
+		return
+	}
+	if !found {
+		writeError(w, http.StatusNotFound, "no such agent version in that project")
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"digest": hex.EncodeToString(digest[:])})
+}

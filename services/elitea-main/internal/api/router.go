@@ -42,6 +42,7 @@ import (
 	v2agentlifecycle "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/agentlifecycle"
 	v2agentmedia "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/agentmediaapi"
 	v2agentmemory "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/agentmemory"
+	v2agentmonitoring "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/agentmonitoring"
 	v2agentproposals "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/agentproposals"
 	v2agentreleases "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/agentreleases"
 	v2agentteams "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/agentteams"
@@ -62,6 +63,7 @@ import (
 	v2convs "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/conversations"
 	v2conversationskills "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/conversationskills"
 	v2credentialconsent "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/credentialconsent"
+	v2credentialgovernance "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/credentialgovernance"
 	v2credentialgrants "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/credentialgrants"
 	v2credentialprobe "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/credentialprobe"
 	v2credentialreferences "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/credentialreferences"
@@ -1034,11 +1036,19 @@ type RouterConfig struct {
 	// the credential governance flag on; nil mounts none of
 	// its routes, so they answer like any unknown path.
 	AgentIdentityAdmin *v2agentidentity.Handler
+	// CredentialGovernanceAdmin serves the runtime mode of credential
+	// governance (ADR-0039 Amendment 2). Set only with the flag on; nil mounts
+	// none of its routes, so they answer like any unknown path.
+	CredentialGovernanceAdmin *v2credentialgovernance.Handler
 	// CredentialGrantsAdmin serves the credential use grant admin API
 	// (ADR-0039, issue 1116). The composition root sets it only with the
 	// credential governance flag on; nil mounts none of its routes, so they
 	// answer like any unknown path.
 	CredentialGrantsAdmin *v2credentialgrants.Handler
+	// AgentMonitoring serves project monitoring of agents (ADR-0040 Amendment
+	// 1): the watch list and the project's consent. Nil leaves the routes
+	// unmounted (404). The handler holds no chat reader.
+	AgentMonitoring *v2agentmonitoring.Handler
 	// ExternalAgentIdentityAdmin serves the external agent identity admin
 	// API (ADR-0039, issue 1151). Set, like AgentIdentityAdmin, only with the
 	// credential governance flag on; nil mounts none of its routes.
@@ -3091,6 +3101,18 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 				Addresses: telemetryAddresses,
 			}).Report)
 
+			// Project monitoring of agents (ADR-0040 Amendment 1, issue 4129).
+			// Each route resolves the caller's permissions in the {projectID}
+			// project (default mode): read for admin and editor, manage and
+			// consent for admin only; a viewer and a non-member are refused
+			// before the handler. The consent route also refuses any caller
+			// that is not a browser session.
+			if cfg.AgentMonitoring != nil {
+				cfg.AgentMonitoring.Mount(r, func(permission string) func(http.Handler) http.Handler {
+					return apimw.RequireResolvedPermissions(permissionResolver, platformauth.PermissionModeDefault, permission)
+				})
+			}
+
 			// === Projects endpoints ===
 			//
 			// The resolver is passed into the handler rather than wrapped around
@@ -4033,6 +4055,7 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 						v2agentidentity.PermissionMandatesManage, v2agentidentity.PermissionMandatesApprove,
 					)
 					r.With(bindingsRead).Get("/agent_identities", agentIdentities.ListBindings)
+					r.With(bindingsRead).Get("/agent_identities/definition_digest", agentIdentities.DefinitionDigestOf)
 					r.With(bindingsManage).Post("/agent_identities", agentIdentities.CreateBinding)
 					r.With(bindingsApprove).Post("/agent_identities/{id}:approve", agentIdentities.ApproveBinding)
 					r.With(bindingsManage).Post("/agent_identities/{id}:suspend", agentIdentities.SuspendBinding)
@@ -4044,6 +4067,31 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 					r.With(mandatesApprove).Post("/mandates/{id}:approve", agentIdentities.ApproveMandate)
 					r.With(mandatesManage).Post("/mandates/{id}:suspend", agentIdentities.SuspendMandate)
 					r.With(mandatesManage).Post("/mandates/{id}:revoke", agentIdentities.RevokeMandate)
+				}
+
+				// The runtime mode of credential governance (ADR-0039
+				// Amendment 2). Mounted only with the flag on. Reading takes
+				// manage OR approve; proposing and cancelling take manage;
+				// confirming and declining take approve, from another person
+				// (the service and the table's CHECK enforce it). The action
+				// table says `token: never`: a personal access token and an
+				// admin MCP session are refused before these run.
+				if cfg.CredentialGovernanceAdmin != nil {
+					governance := cfg.CredentialGovernanceAdmin
+					modeManage := central(v2credentialgovernance.PermissionModeManage)
+					modeApprove := central(v2credentialgovernance.PermissionModeApprove)
+					modeRead := apimw.RequireCentralPermissions(
+						permissionResolver, platformauth.PermissionModeAdministration,
+						v2credentialgovernance.PermissionModeManage, v2credentialgovernance.PermissionModeApprove,
+					)
+					r.With(modeRead).Get("/credential_governance", governance.GetState)
+					r.With(modeRead).Get("/credential_governance/preflight", governance.GetPreflight)
+					r.With(modeRead).Get("/credential_governance/changes", governance.ListChanges)
+					r.With(modeRead).Get("/credential_governance/would_deny", governance.ListWouldDeny)
+					r.With(modeManage).Post("/credential_governance/changes", governance.Propose)
+					r.With(modeApprove).Post("/credential_governance/changes/{id}:confirm", governance.Confirm)
+					r.With(modeApprove).Post("/credential_governance/changes/{id}:decline", governance.Decline)
+					r.With(modeManage).Post("/credential_governance/changes/{id}:cancel", governance.Cancel)
 				}
 
 				// Mandate attachments of unattended runs (ADR-0039, issue

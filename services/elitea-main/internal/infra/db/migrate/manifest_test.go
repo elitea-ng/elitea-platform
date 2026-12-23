@@ -1939,18 +1939,42 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// (ADR-0064, issue 3820): elitea_auth.admin_plans, admin_plan_payloads and
 	// admin_plan_receipts, empty after the migration. No permission.
 	//
-	// 415: shared/0415_admin_plan_confirmations.sql, the confirmation of a plan
+	// 407: shared/0407_project_and_team_guids.sql, centry.project.uuid and
+	// elitea_chat.agent_teams.uuid (random default, unique, not null) and
+	// elitea_runtime.guid_check, the record of the last GUID check (issue
+	// 4470). No permission.
+	//
+	// 408: shared/0408_storage_guid_copies.sql, the state of the storage copy to
+	// names with GUIDs: elitea_storage.guid_projects and guid_copies, empty
+	// after the migration (issue 4471). No permission.
+	//
+	// 409: shared/0409_credential_would_deny_event_time.sql,
+	// credential_would_deny.last_event_at: when the audit event of a would-deny
+	// group was last written, so a group writes one event per 24 hours
+	// (ADR-0039 Amendment 2, A2.2; issue 4224). No permission.
+	//
+	// 410: shared/0410_agent_monitoring.sql, the consent record
+	// (elitea_lifecycle.monitoring_consents, append-only), the watch list
+	// (elitea_lifecycle.monitored_agents) and the four permissions
+	// models.applications.evaluation.monitoring.read, .manage, .consent and
+	// .analyze (ADR-0040 Amendment 1, story 1; issue 4129).
+	//
+	// 411: shared/0411_retention_class_monitoring_evidence.sql, the retention
+	// class monitoring_evidence, 180 days by default, a project may only shorten
+	// it (ADR-0040 Amendment 1, A1.7; issue 4131).
+	//
+	// 412: shared/0412_admin_plan_confirmations.sql, the confirmation of a plan
 	// by its person (ADR-0064, issue 3821): admin_plan_confirmations, and the
 	// target and reach columns of admin_plan_payloads. No permission.
 	//
-	// 416: shared/0416_admin_elicitation_states.sql, the state of an elicitation
+	// 413: shared/0413_admin_elicitation_states.sql, the state of an elicitation
 	// of the administration MCP endpoint (ADR-0064, issue 3823):
 	// elitea_auth.admin_elicitation_states. No permission.
 	//
-	// 417: shared/0417_admin_plan_slots.sql, the credential slots of a plan
+	// 414: shared/0414_admin_plan_slots.sql, the credential slots of a plan
 	// (ADR-0064, issue 3824): elitea_auth.admin_plan_slots, sealed and deleted with
 	// the plan payload, and the outbox of its audit rows. No permission.
-	require.EqualValues(t, 417, Head(shared))
+	require.EqualValues(t, 414, Head(shared))
 
 	tenant, err := LoadManifest(platformmigrations.Files, ScopeTenant)
 	require.NoError(t, err)
@@ -2348,7 +2372,33 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// conversation key the erase uses and no turn text (ADR-0040 Amendment 1,
 	// story 2; issue 4131). No permission; the monitoring permissions are
 	// story 1's shared migration.
-	require.EqualValues(t, 265, Head(tenant))
+	//
+	// 266: tenant/0266_object_guids.sql, no NULL in the uuid column of chats,
+	// agents, agent versions, toolkits, skills and skill versions (issue 4470).
+	// No permission.
+	//
+	// 267: tenant/0267_eval_expected_path.sql, eval_dataset_cases.expected_path
+	// (the rules of a case's tool path) and the built-in platform dimension
+	// "Expected path" with the `path` engine (issue 4135). No permission.
+	//
+	// 268: tenant/0268_eval_suite_overrides.sql, eval_suites.dimension_overrides
+	// and excluded_case_ids: the weight and target of a dimension, and the
+	// cases left out, for runs of one suite only (issues 4140, 4148). No
+	// permission.
+	//
+	// 269: tenant/0269_delegation_grants_second_approver.sql,
+	// delegation_grants.second_approver_required and its CHECK that the approver
+	// of such a grant is not its proposer (ADR-0039 Amendment 2, A2.9; issue
+	// 4134). Every existing row reads false. No permission.
+	//
+	// 270: tenant/0270_monitoring_run_outcome.sql, monitoring_runs.outcome
+	// (passed, warning or failed), the status the list of watched agents shows
+	// (ADR-0040 Amendment 1, A1.6; issue 4129). No permission.
+	//
+	// 271: tenant/0271_monitoring_run_reservation.sql, monitoring_runs
+	// .reserved_count and one running run per agent (issue 4131). No
+	// permission.
+	require.EqualValues(t, 271, Head(tenant))
 
 	// The agentstate scope is this branch's, and it is counted separately: the
 	// native runtime's ADK sessions and graph checkpoints live in their own

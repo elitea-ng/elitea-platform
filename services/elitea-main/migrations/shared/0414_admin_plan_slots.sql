@@ -1,4 +1,4 @@
--- 0417_admin_plan_slots.sql — the credential slots of agent plans (ADR-0064
+-- 0414_admin_plan_slots.sql — the credential slots of agent plans (ADR-0064
 -- section 6, "Secrets"; story M1.4, issue 3824).
 --
 -- A plan step that needs a secret has a slot. The person of the plan fills it on
