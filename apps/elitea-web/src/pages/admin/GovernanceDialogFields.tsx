@@ -1,5 +1,5 @@
 /**
- * The per-type field groups of the LLM Governance dialog (#218).
+ * The per-type field groups of the Model limits and rules dialog (#218).
  *
  * Split out of `GovernanceDialog.tsx` so neither file grows past what a reader
  * can hold: the dialog is the frame, the save path and the type picker; this is

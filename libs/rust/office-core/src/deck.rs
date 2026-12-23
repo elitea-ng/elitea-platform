@@ -196,11 +196,12 @@ pub struct ParagraphInfo {
 ///
 /// There is no stable id in the library. `index` is the shape's position among
 /// the slide's `p:sp` elements, the index space every edit call uses; it
-/// changes when shapes are added or deleted (ADR-0032 Consequences). For a
-/// slide opened from a file the inventory is read from the slide's own XML
-/// (the library's `shapes()` merges all shapes of an opened slide into one);
-/// for a slide authored in this session the library's coarser list is used and
-/// run-level editing is `Unsupported`.
+/// changes when shapes are added or deleted (ADR-0032 Consequences). The
+/// inventory is read from the slide's own XML, for a slide opened from a file
+/// and, since `zavora-slide` 0.2.0 holds every slide as XML, for a slide
+/// authored in this session too (0.1.1 gave the library's coarser list for
+/// those and refused run-level editing); the coarser list stays as the
+/// fallback when a slide has no XML.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ShapeInfo {
     /// Position among the slide's `p:sp` elements.
@@ -587,7 +588,9 @@ impl Deck {
     /// Apply a theme (colours and fonts).
     ///
     /// # Errors
-    /// [`OfficeError::Busy`].
+    /// [`OfficeError::InvalidInput`] when a colour is not a six-digit hex value
+    /// or a colour name is not a theme colour (`zavora-slide` 0.2.0 refuses
+    /// both; 0.1.1 took them). [`OfficeError::Busy`].
     pub fn apply_theme(&mut self, theme: &Theme) -> Result<()> {
         let z = zavora_slide::ThemeSpec {
             accent: theme.accent.clone(),
@@ -595,8 +598,7 @@ impl Deck {
             body_font: theme.body_font.clone(),
             colors: theme.colors.clone(),
         };
-        self.pres.lock()?.apply_theme(&z);
-        Ok(())
+        self.pres.lock()?.apply_theme(&z).map_err(map_err)
     }
 
     /// The text shapes of a slide, in shape-tree order.
@@ -785,7 +787,7 @@ impl Deck {
     /// [`OfficeError::NotFound`].
     pub fn render_preview(&self, slide: usize) -> Result<Vec<u8>> {
         self.pres.guarded(move |p, l| {
-            let copy = render_copy(p, l)?;
+            let copy = render_copy(p, l, false)?;
             copy.render_slide(slide, RenderFormat::Png).map_err(map_err)
         })
     }
@@ -796,7 +798,7 @@ impl Deck {
     /// [`Limit::RenderPixels`] for an absurd slide size.
     pub fn export_pdf(&self) -> Result<Vec<u8>> {
         self.pres
-            .guarded(|p, l| render_copy(p, l)?.to_pdf_bytes().map_err(map_err))
+            .guarded(|p, l| render_copy(p, l, true)?.to_pdf_bytes().map_err(map_err))
     }
 
     /// Test hook: panic on the parse thread while holding the deck.
@@ -814,9 +816,9 @@ impl Deck {
 
 /// Save, re-validate in render mode (images fitted, fonts emptied, SVG
 /// neutralised) and reopen: the renderer only ever sees the sanitised copy.
-fn render_copy(p: &mut Presentation, l: &Limits) -> Result<Presentation> {
+fn render_copy(p: &mut Presentation, l: &Limits, reencode: bool) -> Result<Presentation> {
     let raw = p.save_to_buffer().map_err(map_err)?;
-    let r = validate_and_repack(&raw, Kind::Pptx, Mode::Render { dpi: 0.0 }, l)?;
+    let r = validate_and_repack(&raw, Kind::Pptx, Mode::Render { dpi: 0.0, reencode }, l)?;
     Presentation::open_from_bytes(&r.bytes).map_err(map_err)
 }
 

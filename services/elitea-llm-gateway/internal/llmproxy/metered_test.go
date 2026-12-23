@@ -24,6 +24,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/maximhq/bifrost/core/schemas"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/cost"
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/failmode"
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/policy"
@@ -512,7 +513,7 @@ type reservingGate struct {
 	degraded *failmode.DegradedCounters
 }
 
-func (g *reservingGate) CheckBudget(ctx context.Context, projectID int, scope, scopeID string, periodStart, estimate int64) (failmode.Decision, error) {
+func (g *reservingGate) CheckBudget(ctx context.Context, projectID objectids.ProjectID, scope, scopeID string, periodStart, estimate int64) (failmode.Decision, error) {
 	decision, err := g.scopedBudgetChecker.CheckBudget(ctx, projectID, scope, scopeID, periodStart, estimate)
 	if scope == failmode.ScopeProject && !failmode.IsCheckOnly(ctx) {
 		if hold, ok := g.degraded.TryReserve("project:42", 5, 1_000); ok {

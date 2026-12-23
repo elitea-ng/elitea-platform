@@ -167,7 +167,7 @@ func foldKey(s Signal) string {
 	b.Grow(160)
 	reasonKey(&b, s)
 	b.WriteString("#p")
-	b.WriteString(strconv.FormatInt(s.ProjectID, 10))
+	b.WriteString(s.ProjectID.String())
 	b.WriteString("#u")
 	b.WriteString(strconv.FormatInt(s.UserID, 10))
 	b.WriteString("#r")

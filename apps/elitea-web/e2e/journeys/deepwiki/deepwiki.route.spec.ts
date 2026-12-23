@@ -43,7 +43,7 @@ import { openDeepWiki, pickHeaderMenu, SEEDED as FIXTURE, treePage } from './hel
 const EN_BUNDLE = JSON.parse(
   readFileSync(join(dirname(fileURLToPath(import.meta.url)), '../../../src/shared/i18n/en.json'), 'utf8'),
 ) as Record<string, string>;
-const WIKIS_CATALOG_NAME = EN_BUNDLE['apps.catalog.wikis.name'];
+const WIKIS_CATALOG_NAME = EN_BUNDLE['apps.catalog.wikis.name'] ?? '';
 
 /** The read-only toolkit and its wiki, as scripts/e2e-stack.sh seeds them. */
 const SEEDED = { projectName: FIXTURE.projectName, ...FIXTURE.readOnly } as const;

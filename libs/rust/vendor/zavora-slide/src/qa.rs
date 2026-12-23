@@ -35,6 +35,10 @@ pub struct ElementInfo {
     pub bbox_fraction: (f64, f64, f64, f64),
     /// Z-order (0 = bottom-most).
     pub z_order: usize,
+    /// The shape index (`shape_idx`) of the slide shape this element was drawn from, when the
+    /// scene records it. One shape can be drawn as several elements: a table as its cells, a
+    /// chart as its bars and labels.
+    pub shape: Option<usize>,
 }
 
 /// Severity of a finding.
@@ -335,6 +339,7 @@ fn build_element_list(scene: &Scene) -> Vec<ElementInfo> {
                 Item::Shape { rect, .. } => (ElementKind::Shape, *rect),
                 Item::Image { rect, .. } => (ElementKind::Image, *rect),
                 Item::Rect { rect, .. } => (ElementKind::Shape, *rect),
+                Item::Path { .. } => (ElementKind::Shape, item.bounds()),
             };
 
             let bbox_fraction = if sw > 0.0 && sh > 0.0 {
@@ -354,6 +359,13 @@ fn build_element_list(scene: &Scene) -> Vec<ElementInfo> {
                 bbox_emu: rect,
                 bbox_fraction,
                 z_order: i,
+                shape: match scene.source_of(i) {
+                    Some(zavora_slide_layout::ItemSource::Shape(index))
+                    | Some(zavora_slide_layout::ItemSource::Image(index))
+                    | Some(zavora_slide_layout::ItemSource::Table(index))
+                    | Some(zavora_slide_layout::ItemSource::Chart(index)) => Some(index),
+                    Some(zavora_slide_layout::ItemSource::Background) | None => None,
+                },
             }
         })
         .collect()
@@ -555,7 +567,10 @@ struct DecodedImage {
 
 /// Decode a PNG from bytes into RGBA pixel data.
 fn decode_png(png_bytes: &[u8]) -> Result<DecodedImage, RenderDiffError> {
-    let decoder = png::Decoder::new(png_bytes);
+    let mut decoder = png::Decoder::new(png_bytes);
+    // Palette, sub-byte grey and 16-bit images all come out as 8 bits per channel, so the
+    // conversion below sees one byte per channel whatever the file used.
+    decoder.set_transformations(png::Transformations::normalize_to_color8());
     let mut reader = decoder
         .read_info()
         .map_err(|e| RenderDiffError::PngDecode(e.to_string()))?;
@@ -567,52 +582,39 @@ fn decode_png(png_bytes: &[u8]) -> Result<DecodedImage, RenderDiffError> {
 
     let width = info.width;
     let height = info.height;
+    let pixel_count = width as usize * height as usize;
+    let src = &buf[..info.buffer_size()];
 
     // Convert to RGBA regardless of source format.
-    let rgba = match info.color_type {
-        png::ColorType::Rgba => buf[..info.buffer_size()].to_vec(),
-        png::ColorType::Rgb => {
-            let src = &buf[..info.buffer_size()];
-            let pixel_count = (width * height) as usize;
-            let mut rgba = Vec::with_capacity(pixel_count * 4);
-            for chunk in src.chunks(3) {
-                rgba.push(chunk[0]);
-                rgba.push(chunk[1]);
-                rgba.push(chunk[2]);
-                rgba.push(255);
-            }
-            rgba
-        }
-        png::ColorType::GrayscaleAlpha => {
-            let src = &buf[..info.buffer_size()];
-            let pixel_count = (width * height) as usize;
-            let mut rgba = Vec::with_capacity(pixel_count * 4);
-            for chunk in src.chunks(2) {
-                rgba.push(chunk[0]);
-                rgba.push(chunk[0]);
-                rgba.push(chunk[0]);
-                rgba.push(chunk[1]);
-            }
-            rgba
-        }
-        png::ColorType::Grayscale => {
-            let src = &buf[..info.buffer_size()];
-            let pixel_count = (width * height) as usize;
-            let mut rgba = Vec::with_capacity(pixel_count * 4);
-            for &g in &src[..(pixel_count)] {
-                rgba.push(g);
-                rgba.push(g);
-                rgba.push(g);
-                rgba.push(255);
-            }
-            rgba
-        }
+    let channels = match info.color_type {
+        png::ColorType::Rgba => 4,
+        png::ColorType::Rgb => 3,
+        png::ColorType::GrayscaleAlpha => 2,
+        png::ColorType::Grayscale => 1,
         png::ColorType::Indexed => {
             return Err(RenderDiffError::PngDecode(
-                "indexed/palette PNG not supported; re-encode as RGBA".into(),
+                "palette PNG was not expanded; re-encode as RGBA".into(),
             ));
         }
     };
+    if info.bit_depth != png::BitDepth::Eight || src.len() < pixel_count * channels {
+        return Err(RenderDiffError::PngDecode(format!(
+            "unexpected {:?}-bit {:?} frame of {} bytes for {width}x{height} pixels",
+            info.bit_depth,
+            info.color_type,
+            src.len()
+        )));
+    }
+    let mut rgba = Vec::with_capacity(pixel_count * 4);
+    for px in src.chunks_exact(channels).take(pixel_count) {
+        match *px {
+            [r, g, b, a] => rgba.extend_from_slice(&[r, g, b, a]),
+            [r, g, b] => rgba.extend_from_slice(&[r, g, b, 255]),
+            [grey, a] => rgba.extend_from_slice(&[grey, grey, grey, a]),
+            [grey] => rgba.extend_from_slice(&[grey, grey, grey, 255]),
+            _ => unreachable!("chunks_exact yields {channels}-byte pixels"),
+        }
+    }
 
     Ok(DecodedImage {
         width,
@@ -1722,6 +1724,75 @@ mod tests {
         let result = compute_render_diff(garbage, &valid, 16);
         assert!(result.is_err());
         assert!(matches!(result.unwrap_err(), RenderDiffError::PngDecode(_)));
+    }
+
+    fn encode_png(
+        width: u32,
+        height: u32,
+        color: png::ColorType,
+        depth: png::BitDepth,
+        data: &[u8],
+    ) -> Vec<u8> {
+        let mut buf = Vec::new();
+        {
+            let mut encoder = png::Encoder::new(&mut buf, width, height);
+            encoder.set_color(color);
+            encoder.set_depth(depth);
+            if color == png::ColorType::Indexed {
+                encoder.set_palette(vec![0, 0, 0, 255, 255, 255]);
+            }
+            let mut writer = encoder.write_header().unwrap();
+            writer.write_image_data(data).unwrap();
+        }
+        buf
+    }
+
+    #[test]
+    fn render_diff_reads_one_bit_grey() {
+        // 16x16 at one bit per pixel is two bytes a row: the frame is a fraction of the pixel
+        // count, which panicked the decoder that sliced it as one byte per pixel.
+        let black = encode_png(
+            16,
+            16,
+            png::ColorType::Grayscale,
+            png::BitDepth::One,
+            &[0; 32],
+        );
+        let white = encode_png(
+            16,
+            16,
+            png::ColorType::Grayscale,
+            png::BitDepth::One,
+            &[0xFF; 32],
+        );
+        let diff = compute_render_diff(&black, &white, 8).unwrap();
+        assert!((diff.total_change_fraction - 1.0).abs() < 1e-9);
+        assert_eq!(diff.changed_regions.len(), 4);
+    }
+
+    #[test]
+    fn render_diff_reads_sixteen_bit_and_palette_images_as_their_pixels() {
+        let rgb8 = make_solid_png(8, 8, 200, 100, 50);
+        let rgb16: Vec<u8> = [200u8, 100, 50]
+            .iter()
+            .flat_map(|&c| [c, 0])
+            .cycle()
+            .take(8 * 8 * 6)
+            .collect();
+        let rgb16 = encode_png(8, 8, png::ColorType::Rgb, png::BitDepth::Sixteen, &rgb16);
+        let same = compute_render_diff(&rgb8, &rgb16, 4).unwrap();
+        assert!(same.total_change_fraction.abs() < 1e-9, "{same:?}");
+
+        let palette = encode_png(
+            8,
+            8,
+            png::ColorType::Indexed,
+            png::BitDepth::Eight,
+            &[1; 64],
+        );
+        let white = make_solid_png(8, 8, 255, 255, 255);
+        let same = compute_render_diff(&palette, &white, 4).unwrap();
+        assert!(same.total_change_fraction.abs() < 1e-9, "{same:?}");
     }
 
     // -----------------------------------------------------------------------

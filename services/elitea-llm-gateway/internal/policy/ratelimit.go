@@ -8,6 +8,8 @@ import (
 	"strings"
 	"sync/atomic"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // RateCounter is the shared counter the limiter runs on. *nats.Client satisfies
@@ -479,7 +481,7 @@ func (l *Limiter) failOpen(bucket string, def RateLimitDef, sub Subject, err err
 // traffic refuse another's, which is not a limit an operator would author on
 // purpose. A rule that genuinely needs one shared ceiling is not expressible
 // today, and that gap is better than silently picking the surprising reading.
-func RateLimitKey(rule string, projectID int) string {
+func RateLimitKey(rule string, projectID objectids.ProjectID) string {
 	return sanitiseToken(rule) + "-" + fmt.Sprint(projectID)
 }
 

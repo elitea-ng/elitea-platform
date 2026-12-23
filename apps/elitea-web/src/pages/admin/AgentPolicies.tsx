@@ -1,5 +1,5 @@
 /**
- * Admin › Agent policies (#4201, story E of the console redesign #4196).
+ * Admin › Agent rules (#4201, story E of the console redesign #4196).
  *
  * The small agent controls used to be fifteen-odd rows of the Configuration
  * list, most of them one to three fields each. They are one page now, under
@@ -91,7 +91,7 @@ function AgentPoliciesPage() {
   return (
     <DrawerPage sx={{ paddingY: 2, paddingX: 3, gap: 1.5 }}>
       <Typography variant="headingLarge" component="h1">
-        {t('pages.admin.agentPolicies.title', 'Agent policies')}
+        {t('pages.admin.agentPolicies.title', 'Agent rules')}
       </Typography>
       <Typography variant="bodySmall" sx={{ color: 'role.textMuted' }}>
         {t(

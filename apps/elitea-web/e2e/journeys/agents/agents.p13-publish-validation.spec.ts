@@ -123,6 +123,7 @@ test.describe('publish validation: project-specific model (ELITEA-0158)', () => 
     const models = await readCatalogueModels(request, catalogueProjectId);
     expect(models.length, 'the catalogue project serves no model').toBeGreaterThan(0);
     const publicModel = models[0];
+    if (!publicModel) throw new Error('the catalogue project serves no model');
     const privateModel = await resolvePrivateModel(request);
 
     const parent = await createAgentWithVersion(request, uniqueName('parentvalid'), {

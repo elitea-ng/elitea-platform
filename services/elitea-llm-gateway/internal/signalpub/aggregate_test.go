@@ -15,6 +15,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // fakeClock is a settable clock.
@@ -41,7 +43,7 @@ func refusal(t *testing.T, n int, user, project int64) Signal {
 	t.Helper()
 	s := testSignal(t, n, "resource.rate_limited")
 	s.Disposition = "throttled"
-	s.UserID, s.ProjectID = user, project
+	s.UserID, s.ProjectID = user, objectids.ProjectIDFromInt64(project)
 	s.Labels = Labels{"code:rate_limit_exceeded", "limit:rate_limit"}
 	return s
 }
@@ -420,7 +422,7 @@ func TestFieldsACallerVariesNeverFillTheKeyTable(t *testing.T) {
 	for n := range 5000 {
 		s := refusal(t, n, 8, 42)
 		s.ExecutionID = ExecutionID(fmt.Sprintf("exec-%d", n))
-		s.ApplicationID = int64(n + 1)
+		s.ApplicationID = objectids.ApplicationID(n + 1)
 		s.Stage = Stage([]string{"admission", "input"}[n%2])
 		a.Fold(s)
 	}

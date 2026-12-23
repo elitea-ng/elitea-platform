@@ -34,6 +34,7 @@ import (
 	"strconv"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/egresslib/refusalsignal"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/libs/go/securitysignalclient"
 	"github.com/elitea-ng/elitea-platform/services/elitea-subapp-host/internal/spi"
 )
@@ -60,7 +61,7 @@ func CheckEgressReporting(policy spi.EgressPolicy, params map[string]any, report
 func cloneRefusalSignal(host string, identity spi.Identity) securitysignalclient.Signal {
 	return securitysignalclient.Signal{
 		Type: cloneRefusalType, Disposition: cloneRefusalDisposition,
-		ProjectID:   positiveID(identity.ProjectID),
+		ProjectID:   objectids.ProjectIDFromInt64(positiveID(identity.ProjectID)),
 		ActorUserID: positiveID(identity.UserID),
 		Labels: refusalsignal.CloneRefusalLabels(refusalsignal.CloneRefusal{
 			Engine: EngineLabel, Host: host, ExecutionID: identity.ExecutionID,

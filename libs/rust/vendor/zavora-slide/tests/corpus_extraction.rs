@@ -111,8 +111,11 @@ fn corpus_outline_elements_have_content() {
                 OutlineElement::Table { rows, cols, .. } => {
                     assert!(*rows > 0 && *cols > 0, "table must have dimensions");
                 }
-                OutlineElement::AltText { text } => {
+                OutlineElement::AltText { text, .. } => {
                     assert!(!text.is_empty(), "alt text must not be empty");
+                }
+                OutlineElement::Chart { series, .. } => {
+                    assert!(!series.is_empty(), "a chart has series");
                 }
             }
         }
@@ -215,21 +218,27 @@ fn roundtrip_title_and_bullets_extracted_correctly() {
         outline.slides[0].elements[0],
         OutlineElement::Paragraph {
             text: "Alpha".into(),
-            level: 0
+            level: 0,
+            shape_idx: 1,
+            para_idx: 0,
         }
     );
     assert_eq!(
         outline.slides[0].elements[1],
         OutlineElement::Paragraph {
             text: "Beta".into(),
-            level: 1
+            level: 1,
+            shape_idx: 1,
+            para_idx: 1,
         }
     );
     assert_eq!(
         outline.slides[0].elements[2],
         OutlineElement::Paragraph {
             text: "Gamma".into(),
-            level: 0
+            level: 0,
+            shape_idx: 1,
+            para_idx: 2,
         }
     );
 }
@@ -254,7 +263,9 @@ fn roundtrip_table_extracted_correctly() {
         .find(|e| matches!(e, OutlineElement::Table { .. }));
     assert!(table_el.is_some(), "table should be extracted");
     match table_el.unwrap() {
-        OutlineElement::Table { rows, cols, cells } => {
+        OutlineElement::Table {
+            rows, cols, cells, ..
+        } => {
             assert_eq!(*rows, 2);
             assert_eq!(*cols, 2);
             assert_eq!(cells, &["H1", "H2", "D1", "D2"]);
@@ -305,7 +316,7 @@ fn roundtrip_textbox_extracted_as_shape_text() {
         "text box should be extracted as ShapeText"
     );
     match shape_el.unwrap() {
-        OutlineElement::ShapeText { kind, text } => {
+        OutlineElement::ShapeText { kind, text, .. } => {
             assert_eq!(kind, "textbox");
             assert_eq!(text, "Annotation");
         }

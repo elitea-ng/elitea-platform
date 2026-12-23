@@ -68,6 +68,9 @@ import {
 
 export const ADMIN_APP_REQUESTS_PAGE_SIZE = 20;
 
+/** The `issue_type` of a request for a new project (the server's `ProjectRequestIssueType`). */
+const PROJECT_REQUEST_ISSUE_TYPE = 'Project Request';
+
 /**
  * The size of the unfiltered sample the issue-type filter's OPTIONS are drawn
  * from — the server's own maximum `limit` (`paginationParams` in
@@ -131,6 +134,8 @@ export interface AdminAppRequestsPageState {
 
   /** The request the reject dialog is open for, or `null`. */
   readonly rejecting: AppRequestRow | null;
+  /** The Project Request the approve dialog is open for, or `null`. */
+  readonly approvingProject: AppRequestRow | null;
 
   readonly onSearchChange: (value: string) => void;
   readonly onStatusFilterChange: (next: AppRequestStatusFilter) => void;
@@ -140,6 +145,8 @@ export interface AdminAppRequestsPageState {
   readonly onDismissError: () => void;
   readonly onDismissSaved: () => void;
   readonly onCancelReject: () => void;
+  readonly onCancelApproveProject: () => void;
+  readonly onConfirmApproveProject: (() => void) | undefined;
 
   /** `undefined` ⇒ the control is not rendered for this user. */
   readonly onApprove: ((request: AppRequestRow) => void) | undefined;
@@ -170,6 +177,7 @@ export function useAdminAppRequestsPage(): AdminAppRequestsPageState {
   const [errorMessage, setErrorMessage] = useState('');
   const [savedMessage, setSavedMessage] = useState('');
   const [rejecting, setRejecting] = useState<AppRequestRow | null>(null);
+  const [approvingProject, setApprovingProject] = useState<AppRequestRow | null>(null);
 
   // At the `read` level of the item the decisions are disabled, not hidden,
   // and go through the read-only guard (R3.4b, issue 2613).
@@ -252,10 +260,24 @@ export function useAdminAppRequestsPage(): AdminAppRequestsPageState {
     [decide],
   );
 
+  // A Project Request creates a project when it is approved, so it asks first;
+  // every other request only records the answer and tells the requester.
   const onApprove = useCallback(
-    (request: AppRequestRow) => runDecision({ id: request.id, status: 'approved' }),
+    (request: AppRequestRow) => {
+      if (request.issue_type === PROJECT_REQUEST_ISSUE_TYPE) {
+        setApprovingProject(request);
+        return;
+      }
+      runDecision({ id: request.id, status: 'approved' });
+    },
     [runDecision],
   );
+
+  const onConfirmApproveProject = useCallback(() => {
+    if (approvingProject === null) return;
+    runDecision({ id: approvingProject.id, status: 'approved' });
+    setApprovingProject(null);
+  }, [approvingProject, runDecision]);
 
   /**
    * The dialog collects the reason and this closes it. The reason is REQUIRED —
@@ -315,6 +337,7 @@ export function useAdminAppRequestsPage(): AdminAppRequestsPageState {
     // A level that drops to read under an open reject dialog closes it
     // (R3.4b): the dialog is a write, and its confirm would send nothing.
     rejecting: access.writable ? rejecting : null,
+    approvingProject: access.writable ? approvingProject : null,
 
     onSearchChange,
     onStatusFilterChange,
@@ -324,6 +347,8 @@ export function useAdminAppRequestsPage(): AdminAppRequestsPageState {
     onDismissError: useCallback(() => setErrorMessage(''), []),
     onDismissSaved: useCallback(() => setSavedMessage(''), []),
     onCancelReject: useCallback(() => setRejecting(null), []),
+    onCancelApproveProject: useCallback(() => setApprovingProject(null), []),
+    onConfirmApproveProject,
 
     onApprove,
     onOpenReject: setRejecting,

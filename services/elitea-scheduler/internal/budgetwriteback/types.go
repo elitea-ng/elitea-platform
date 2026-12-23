@@ -21,6 +21,8 @@ package budgetwriteback
 import (
 	"errors"
 	"fmt"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 const (
@@ -70,7 +72,7 @@ type BudgetDelta struct {
 
 	// ProjectID is the owning project (accumulator project_id, NOT NULL). For
 	// scope="project" it equals ScopeID as an int.
-	ProjectID int `json:"project_id"`
+	ProjectID objectids.ProjectID `json:"project_id"`
 	// OrgID is the optional owning org (accumulator org_id, nullable).
 	OrgID *int `json:"org_id,omitempty"`
 
@@ -187,7 +189,7 @@ func (d BudgetDelta) validate() error {
 		return errors.New("empty scope")
 	case d.ScopeID == "":
 		return errors.New("empty scope_id")
-	case d.ProjectID < 1:
+	case !d.ProjectID.Valid():
 		// project_id is NOT NULL on the accumulator; a non-positive value is a
 		// sentinel/bug, never a real project.
 		return fmt.Errorf("non-positive project_id %d", d.ProjectID)
