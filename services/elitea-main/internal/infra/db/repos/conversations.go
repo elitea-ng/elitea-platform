@@ -3660,10 +3660,17 @@ func intFromAny(v any) int {
 	case int:
 		return val
 	case int64:
+		// Ids and offsets are int4 in the database.
+		if val < math.MinInt32 || val > math.MaxInt32 {
+			return 0
+		}
 		return int(val)
 	case json.Number:
-		n, _ := val.Int64()
-		return int(n)
+		n, err := strconv.Atoi(val.String())
+		if err != nil {
+			return 0
+		}
+		return n
 	}
 	return 0
 }

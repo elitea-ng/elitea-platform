@@ -862,7 +862,7 @@ func callerID(ctx context.Context) *int64 {
 	if raw == "" {
 		raw = user.ID
 	}
-	id, err := strconv.ParseInt(raw, 10, 64)
+	id, err := strconv.ParseInt(raw, 10, strconv.IntSize)
 	if err != nil || id <= 0 {
 		return nil
 	}

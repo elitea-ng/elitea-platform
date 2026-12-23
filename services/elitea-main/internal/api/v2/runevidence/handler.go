@@ -28,6 +28,7 @@ import (
 	"encoding/json"
 	"errors"
 	"log/slog"
+	"math"
 	"net/http"
 	"strconv"
 	"time"
@@ -260,7 +261,7 @@ func (h *Handler) ListSteps(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	afterSeq, ok := queryInt(w, r, "after_seq", 0, 0, 1<<62)
+	afterSeq, ok := queryInt(w, r, "after_seq", 0, 0, math.MaxInt)
 	if !ok {
 		return
 	}
@@ -273,7 +274,7 @@ func (h *Handler) ListSteps(w http.ResponseWriter, r *http.Request) {
 		writeError(r.Context(), w, err)
 		return
 	}
-	records, err := h.store.StepsPage(r.Context(), projectID, runID, afterSeq, int(limit))
+	records, err := h.store.StepsPage(r.Context(), projectID, runID, int64(afterSeq), limit)
 	if err != nil {
 		writeError(r.Context(), w, err)
 		return
@@ -282,7 +283,7 @@ func (h *Handler) ListSteps(w http.ResponseWriter, r *http.Request) {
 	for _, record := range records {
 		page.Steps = append(page.Steps, step(record))
 	}
-	if n := len(records); n == int(limit) && records[n-1].Seq < head.LastSeq {
+	if n := len(records); n == limit && records[n-1].Seq < head.LastSeq {
 		next := records[n-1].Seq
 		page.NextSeq = &next
 	}
@@ -482,12 +483,12 @@ func (h *Handler) run(w http.ResponseWriter, r *http.Request) (int64, string, bo
 	return projectID, runID, true
 }
 
-func queryInt(w http.ResponseWriter, r *http.Request, name string, fallback, low, high int64) (int64, bool) {
+func queryInt(w http.ResponseWriter, r *http.Request, name string, fallback, low, high int) (int, bool) {
 	raw := r.URL.Query().Get(name)
 	if raw == "" {
 		return fallback, true
 	}
-	value, err := strconv.ParseInt(raw, 10, 64)
+	value, err := strconv.Atoi(raw)
 	if err != nil || value < low || value > high {
 		apierr.WriteStatus(w, http.StatusBadRequest, "the "+name+" parameter is out of range")
 		return 0, false

@@ -286,7 +286,7 @@ func (s *Entitlements) RecordAccessReview(ctx context.Context, record AccessRevi
 	// caller with no user id is named by its label.
 	var user, label any
 	if record.UserID > 0 {
-		user = int32(record.UserID)
+		user = record.UserID
 	} else {
 		label = nullableText(truncateEvidence(audit.NonPersonLabel(record.Actor), 256))
 	}

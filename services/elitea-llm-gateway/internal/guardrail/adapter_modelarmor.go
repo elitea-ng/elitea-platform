@@ -165,15 +165,15 @@ type modelArmorRange struct {
 	End   json.Number `json:"end"`
 }
 
-func (r *modelArmorRange) ints() (int64, int64, bool) {
+func (r *modelArmorRange) ints() (int, int, bool) {
 	if r == nil {
 		return 0, 0, false
 	}
-	s, err1 := strconv.ParseInt(string(r.Start), 10, 64)
+	s, err1 := strconv.Atoi(string(r.Start))
 	if r.Start == "" {
 		s, err1 = 0, nil
 	}
-	e, err2 := strconv.ParseInt(string(r.End), 10, 64)
+	e, err2 := strconv.Atoi(string(r.End))
 	return s, e, err1 == nil && err2 == nil && r.End != ""
 }
 

@@ -838,7 +838,7 @@ func (s *RunSteps) RecordContentRead(ctx context.Context, userID, projectID int6
 INSERT INTO centry.audit_events
     (timestamp, user_id, project_id, event_type, action, http_method, http_route, status_code, duration_ms, is_error, entity_type, entity_name)
 VALUES (clock_timestamp(), $1, $2, 'api', 'GET run step content', 'GET', $3, 200, 0, false, 'run_step_content', $4)`,
-		int32(userID), int32(projectID), truncateEvidence(route, 512), name); err != nil {
+		userID, projectID, truncateEvidence(route, 512), name); err != nil {
 		return fmt.Errorf("run steps: record the content read: %w", err)
 	}
 	return nil
@@ -882,7 +882,7 @@ func (s *RunSteps) RecordReferenceRead(ctx context.Context, read ReferenceRead) 
 INSERT INTO centry.audit_events
     (timestamp, user_id, project_id, event_type, action, http_method, http_route, status_code, duration_ms, is_error, entity_type, entity_name)
 VALUES (clock_timestamp(), $1, $2, 'api', 'POST resolve evidence reference', 'POST', $3, 200, 0, false, 'run_step_content', $4)`,
-		int32(read.UserID), int32(read.ProjectID), truncateEvidence(read.Route, 512), name); err != nil {
+		read.UserID, read.ProjectID, truncateEvidence(read.Route, 512), name); err != nil {
 		return fmt.Errorf("run steps: record the reference read: %w", err)
 	}
 	if read.Central {

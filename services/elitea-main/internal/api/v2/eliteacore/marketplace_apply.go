@@ -217,7 +217,7 @@ UPDATE %s.applications SET description = $2, updated_at = now() AT TIME ZONE 'UT
 	if author <= 0 {
 		author = 1
 	}
-	if err := installNested(ctx, tx, schema, int(owner.Int64()), author, baseVersion, node); err != nil {
+	if err := installNested(ctx, tx, schema, owner.Int64(), author, baseVersion, node); err != nil {
 		return fmt.Errorf("marketplace apply: write the nested agents: %w", err)
 	}
 	if err := marketplace.AttachTools(ctx, tx, schema, apply.ApplicationID, baseVersion, node, marketplace.BindingMap(payload.Bindings)); err != nil {

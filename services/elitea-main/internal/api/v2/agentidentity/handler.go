@@ -164,18 +164,19 @@ type listWindow struct {
 func parseListWindow(r *http.Request) (listWindow, bool) {
 	query := r.URL.Query()
 	var out listWindow
-	parseInt := func(name string, min int64) (int64, bool) {
+	parseInt := func(name string, min int) (int, bool) {
 		raw := query.Get(name)
 		if raw == "" {
 			return 0, true
 		}
-		value, err := strconv.ParseInt(raw, 10, 64)
+		value, err := strconv.Atoi(raw)
 		return value, err == nil && value >= min
 	}
-	var ok bool
-	if out.tenantProjectID, ok = parseInt("tenant_project_id", 1); !ok {
+	tenantProjectID, ok := parseInt("tenant_project_id", 1)
+	if !ok {
 		return listWindow{}, false
 	}
+	out.tenantProjectID = int64(tenantProjectID)
 	limit, ok := parseInt("limit", 1)
 	if !ok || limit > 200 {
 		return listWindow{}, false
@@ -184,7 +185,7 @@ func parseListWindow(r *http.Request) (listWindow, bool) {
 	if !ok {
 		return listWindow{}, false
 	}
-	out.limit, out.offset, out.state = int(limit), int(offset), query.Get("state")
+	out.limit, out.offset, out.state = limit, offset, query.Get("state")
 	return out, true
 }
 

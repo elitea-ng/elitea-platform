@@ -323,7 +323,10 @@ func frozenProjectID(raw any) (int32, bool) {
 	default:
 		return 0, false
 	}
-	return int32(parsed), parsed > 0 && parsed <= math.MaxInt32
+	if parsed < 1 || parsed > math.MaxInt32 {
+		return 0, false
+	}
+	return int32(parsed), true
 }
 
 func isContextErr(ctx context.Context, err error) bool {

@@ -591,13 +591,13 @@ func buildVerifiedSkillFileSlice(
 	if offsetBytes > total {
 		return skills.VerifiedSkillFileSlice{}, apierr.BadRequest("offset_bytes exceeds file size")
 	}
-	start := int(offsetBytes)
-	if !allowBinary && start < len(data) && !utf8.RuneStart(data[start]) {
+	start := offsetBytes
+	if !allowBinary && start < total && !utf8.RuneStart(data[start]) {
 		return skills.VerifiedSkillFileSlice{}, apierr.BadRequest("offset_bytes must align on a UTF-8 character boundary")
 	}
-	end := len(data)
-	if uint64(end-start) > reqMax {
-		end = start + int(reqMax)
+	end := total
+	if end-start > reqMax {
+		end = start + reqMax
 		if !allowBinary {
 			for end > start && !utf8.Valid(data[start:end]) {
 				end--
@@ -610,8 +610,8 @@ func buildVerifiedSkillFileSlice(
 		ManifestSHA256: manifestSHA,
 		Content:        append([]byte(nil), sliceBytes...),
 		OffsetBytes:    offsetBytes,
-		EOF:            end >= len(data),
-		Truncated:      end < len(data),
+		EOF:            end >= total,
+		Truncated:      end < total,
 	}, nil
 }
 

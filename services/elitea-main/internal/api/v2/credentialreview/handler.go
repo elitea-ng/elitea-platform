@@ -21,6 +21,7 @@ import (
 	"errors"
 	"io"
 	"log/slog"
+	"math"
 	"net/http"
 	"strconv"
 	"strings"
@@ -128,12 +129,12 @@ func actorID(r *http.Request) int64 {
 	return id
 }
 
-func queryInt(r *http.Request, name string, minimum, maximum int64) (int64, bool) {
+func queryInt(r *http.Request, name string, minimum, maximum int) (int, bool) {
 	raw := strings.TrimSpace(r.URL.Query().Get(name))
 	if raw == "" {
 		return 0, true
 	}
-	value, err := strconv.ParseInt(raw, 10, 64)
+	value, err := strconv.Atoi(raw)
 	if err != nil || value < minimum || value > maximum {
 		return 0, false
 	}
@@ -200,9 +201,9 @@ func (h *Handler) Inventory(w http.ResponseWriter, r *http.Request) {
 		refuse(w, http.StatusBadRequest, "invalid_request", "A filter is not valid.")
 		return
 	}
-	filter.ProjectID, filter.Offset, filter.Stale = project, int(offset), stale
+	filter.ProjectID, filter.Offset, filter.Stale = int64(project), offset, stale
 	if r.URL.Query().Has("limit") {
-		filter.Limit = int(limit)
+		filter.Limit = limit
 	}
 	policy, err := h.review.Policy(r.Context())
 	if err != nil {
@@ -260,14 +261,14 @@ func (h *Handler) Revoke(w http.ResponseWriter, r *http.Request) {
 }
 
 func trimmingFilter(w http.ResponseWriter, r *http.Request) (repos.TrimmingFilter, bool) {
-	app, ok1 := queryInt(r, "application_id", 1, 1<<62)
+	app, ok1 := queryInt(r, "application_id", 1, math.MaxInt)
 	window, ok2 := queryInt(r, "window_days", 1, 365)
 	candidates, ok3 := queryBool(r, "candidates_only")
 	if !ok1 || !ok2 || !ok3 {
 		refuse(w, http.StatusBadRequest, "invalid_request", "A filter is not valid.")
 		return repos.TrimmingFilter{}, false
 	}
-	filter := repos.TrimmingFilter{ApplicationID: app, WindowDays: int(window)}
+	filter := repos.TrimmingFilter{ApplicationID: int64(app), WindowDays: window}
 	if candidates != nil {
 		filter.CandidatesOnly = *candidates
 	}
@@ -288,7 +289,7 @@ func (h *Handler) AdminTrimming(w http.ResponseWriter, r *http.Request) {
 		refuse(w, http.StatusBadRequest, "invalid_request", "project_id is not valid (application_id needs it).")
 		return
 	}
-	filter.ProjectID = project
+	filter.ProjectID = int64(project)
 	filter.IncludePlatform = true
 	report, err := h.trimming.Report(r.Context(), filter)
 	if err != nil {
@@ -312,7 +313,7 @@ func (h *Handler) ProjectTrimming(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	filter.ProjectID = project
+	filter.ProjectID = int64(project)
 	report, err := h.trimming.Report(r.Context(), filter)
 	if err != nil {
 		writeStoreError(w, r, err)

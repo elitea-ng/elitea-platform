@@ -379,7 +379,7 @@ func (s *Entitlements) RecordExport(ctx context.Context, record EntitlementExpor
 	// client) is named by its label in actor_label.
 	var user, label any
 	if record.UserID > 0 {
-		user = int32(record.UserID)
+		user = record.UserID
 	} else {
 		label = nullableText(truncateEvidence(audit.NonPersonLabel(record.Actor), 256))
 	}

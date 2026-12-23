@@ -177,6 +177,7 @@ func (r *ToolkitExecuteReadJobsRepository) AdmitToolkitExecuteRead(
 	if err != nil || projectionProjectID > math.MaxInt32 {
 		return executionapp.AdmissionOutcome{}, executionapp.ErrInvalidAdmission
 	}
+	resourceProjectColumn, projectionProjectColumn := int32(resourceProjectID), int32(projectionProjectID)
 
 	var outcome executionapp.AdmissionOutcome
 	var capacityError *executionapp.AdmissionCapacityError
@@ -247,8 +248,8 @@ func (r *ToolkitExecuteReadJobsRepository) AdmitToolkitExecuteRead(
 			Generation:          int64(admission.Record.Job.Generation),
 			CommandID:           admission.Record.Job.CommandID,
 			TenantID:            admission.Record.Job.TenantID,
-			ResourceProjectID:   int32(resourceProjectID),
-			ProjectionProjectID: int32(projectionProjectID),
+			ResourceProjectID:   resourceProjectColumn,
+			ProjectionProjectID: projectionProjectColumn,
 			ActorID:             admission.Record.Job.ActorID,
 			PrincipalRef:        admission.Record.Job.ActorID,
 			CapabilityVersion:   r.policy.CapabilityVersion,
