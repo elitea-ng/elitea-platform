@@ -12,16 +12,18 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/codingmeta"
 	v2mcp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/mcp"
 	v2skills "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/skills"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/codingclients"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/nativeauth"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/platformconfig"
 )
 
 func codingDiscoveryRouter(t *testing.T, governed bool, issuer codingmeta.Issuer) (http.Handler, RouterConfig) {
 	t.Helper()
+	wireCodingSettings(t, codingclients.Boot{Issuer: issuer, GovernedConfigured: governed}, nil)
 	cfg := RouterConfig{
 		SkillsRepo: struct{ v2skills.Repository }{}, AuthValidator: testTokenValidator{user: authenticatedTestUser()},
 		PrincipalValidator: testPrincipalValidator{},
 		PublicOrigin:       "https://elitea.example.com",
-		ProjectMCPIssuer:   issuer,
 		LLMProxy:           http.NotFoundHandler(),
 		NativeClients:      nativeauth.NewRegistry(nil, nil),
 		NativeStore:        nativeauth.NewStore(nil, nativeauth.Config{}),
@@ -109,5 +111,38 @@ func TestCodingResourcesAreNotDiscoverableBeforeTheyAcceptTheTokens(t *testing.T
 		if got.Code != http.StatusUnauthorized || strings.Contains(got.Header().Get("WWW-Authenticate"), "resource_metadata") {
 			t.Errorf("POST %s = %d %q", target, got.Code, got.Header().Get("WWW-Authenticate"))
 		}
+	}
+}
+
+// The discovery documents follow the coding_clients section at every request,
+// with no restart: a resource that is switched on is published at once, and one
+// that is switched off stops being published at once. The issuer is a setting
+// too: moving it to the governed one hands the project document back.
+func TestTheDiscoveryDocumentsFollowTheSettings(t *testing.T) {
+	router, cfg := codingDiscoveryRouter(t, true, codingmeta.IssuerGovernedInbound)
+	set := wireCodingSettings(t, codingclients.Boot{Issuer: codingmeta.IssuerGovernedInbound, GovernedConfigured: true}, nil)
+	project, model := v2mcp.ProtectedResourceMetadataPrefix+"/app/1/mcp", v2mcp.ProtectedResourceMetadataPrefix+"/llm"
+	governed := record(http.HandlerFunc(cfg.GovernedMCPInbound.ServeMetadata), http.MethodGet, project)
+
+	if got := record(router, http.MethodGet, model); got.Code != http.StatusNotFound {
+		t.Fatalf("model, nothing saved: %d", got.Code)
+	}
+	set(platformconfig.Values{codingclients.KeyModelEnabled: true, codingclients.KeyProjectMCPEnabled: true})
+	if got := record(router, http.MethodGet, model); got.Code != http.StatusOK {
+		t.Fatalf("model, switched on: %d %s", got.Code, got.Body)
+	}
+	// The project switch is on but the issuer is the governed one: the document
+	// is the governed one, as before.
+	if got := record(router, http.MethodGet, project); got.Body.String() != governed.Body.String() {
+		t.Fatalf("project, governed issuer: %s", got.Body)
+	}
+	set(platformconfig.Values{codingclients.KeyModelEnabled: true, codingclients.KeyProjectMCPEnabled: true,
+		codingclients.KeyProjectMCPIssuer: "native"})
+	if got := record(router, http.MethodGet, project); got.Code != http.StatusOK || got.Body.String() == governed.Body.String() {
+		t.Fatalf("project, native issuer: %d %s", got.Code, got.Body)
+	}
+	set(platformconfig.Values{codingclients.KeyProjectMCPEnabled: true, codingclients.KeyProjectMCPIssuer: "native"})
+	if got := record(router, http.MethodGet, model); got.Code != http.StatusNotFound {
+		t.Fatalf("model, switched off again: %d", got.Code)
 	}
 }

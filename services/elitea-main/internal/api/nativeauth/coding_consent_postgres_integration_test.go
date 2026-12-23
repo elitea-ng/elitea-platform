@@ -62,7 +62,7 @@ func newCodingFixture(t *testing.T, maxAge time.Duration) *codingFixture {
 				return nil
 			})
 			cfg.Consent = codingConsentOf{f}
-			cfg.CodingConsentMaxAge = maxAge
+			cfg.CodingConsentMaxAge = func(context.Context) time.Duration { return maxAge }
 			cfg.Authenticate = func(next http.Handler) http.Handler {
 				return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 					next.ServeHTTP(w, r.WithContext(auth.ContextWithAuthenticatedUser(r.Context(), f.person, auth.AuthenticationSourceSession)))

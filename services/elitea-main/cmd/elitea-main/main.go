@@ -12,6 +12,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/brandpackage"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/breaker"
 	appmailer "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/mailer"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/codingclients"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/internaltools"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/emailsettings"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/scimclient"
@@ -966,13 +967,14 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 	if err != nil {
 		return err
 	}
-	codingClients := &api.CodingClients{Enabled: codingEnabled}
-	native, err := nativeAuthFromEnv(ctx, os.Getenv, pool, publicOrigin, api.CodingAdmission(codingClients), logger)
+	native, err := nativeAuthFromEnv(ctx, os.Getenv, pool, publicOrigin, api.CodingAdmission(), logger)
 	if err != nil {
 		return fmt.Errorf("load native authorization: %w", err)
 	}
 	agenticadmin.OnNarrowed(revokeAdminMCPOnSwitchOff(native.store, logger))
 	agenticadmin.BeforeEnabled(revokeAdminMCPBeforeSwitchOn(native.store))
+	codingclients.OnNarrowed(codingclients.RevokeOnSwitchOff(native.store, logger))
+	codingclients.BeforeEnabled(codingclients.RevokeBeforeSwitchOn(native.store))
 	// Turning agentic administration off expires every open plan and deletes its
 	// inputs (ADR-0064 section 11); turning it on again expires what a failed
 	// switch-off left. Every apply reads the settings again, so these are the
@@ -1334,10 +1336,17 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 	if err != nil {
 		return err
 	}
-	codingClients.Issuer = projectMCPIssuer
-	if codingEnabled {
-		logger.Info("coding clients are on: the project MCP server and the model endpoint accept MCP client tokens",
-			"issuer", string(codingClients.Issuer))
+	// The coding resources are the coding_clients section, read at every
+	// request; the three boot variables are its flag and its defaults.
+	codingclients.WirePool(pool, codingclients.Boot{
+		ForceOff:           codingEnabled == codingmeta.EnabledForcedOff,
+		DefaultOn:          codingEnabled == codingmeta.EnabledByDefault,
+		Issuer:             projectMCPIssuer,
+		GovernedConfigured: governedMCPComposed.Inbound != nil,
+		ConsentMaxAge:      codingConsentMaxAge,
+	}, logger)
+	if codingEnabled == codingmeta.EnabledForcedOff {
+		logger.Warn("coding clients are forced off by the boot flag", "flag", codingmeta.EnabledEnv)
 	}
 	// Inbound remote agents (ADR-0044 decision 4): delegation assertions
 	// on the MCP endpoint and the governed agent invocation policy.
@@ -3767,9 +3776,6 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		CredentialReferencesAdmin:     credentialReferencesHandler,
 		AgentAssertionWellKnown:       eliteaNative.WellKnown,
 		GovernedMCPInbound:            governedMCPComposed.Inbound,
-		ProjectMCPIssuer:              projectMCPIssuer,
-		CodingClientsEnabled:          codingEnabled,
-		CodingConsentMaxAge:           codingConsentMaxAge,
 		RemoteAgentMCPInbound:         remoteAgentInbound,
 		GovernedMCPOutbound:           governedMCPComposed.Outbound,
 		WebUpstream:                   webUpstream,
