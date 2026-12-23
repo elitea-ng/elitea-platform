@@ -253,10 +253,15 @@ describe('floorContrast', () => {
     }
   });
 
-  it('returns the extreme when the surfaces cannot reach the minimum, and the input when it cannot read', () => {
+  it('returns the input when no direction reaches the minimum, and when it cannot read', () => {
     const middle = [hex(0, 0, 0.5)];
-    expect(floorContrast(hex(200, 0.5, 0.5), middle, 21, 'lighter')).toBe(formatHex({ r: 255, g: 255, b: 255, a: 1 }));
-    expect(floorContrast(hex(200, 0.5, 0.5), middle, 21, 'darker')).toBe(formatHex({ r: 0, g: 0, b: 0, a: 1 }));
+    const source = hex(200, 0.5, 0.5);
+    expect(floorContrast(source, middle, 21, 'lighter')).toBe(source);
+    expect(floorContrast(source, middle, 21, 'darker')).toBe(source);
+    // A surface on the far side: the other direction is tried before giving up.
+    const onBlack = floorContrast(hex(0, 0.8, 0.3), [formatHex({ r: 0, g: 0, b: 0, a: 1 })], 4.5, 'darker');
+    expect(onBlack).not.toBe(hex(0, 0.8, 0.3));
+    expect(worst(onBlack, [formatHex({ r: 0, g: 0, b: 0, a: 1 })])).toBeGreaterThanOrEqual(4.5);
     expect(floorContrast('not a colour', darkSurfaces, 4.5, 'lighter')).toBe('not a colour');
     expect(floorContrast(dark.text, ['not a colour'], 4.5, 'lighter')).toBe(dark.text);
     expect(floorContrast(dark.text, [], 4.5, 'lighter')).toBe(dark.text);

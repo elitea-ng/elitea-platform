@@ -130,8 +130,10 @@ function atLightness(from: Oklch, l: number): Rgba {
  *    Chroma is kept too, reduced only to stay inside sRGB.
  *  - Candidates are rounded to hex inside the search, so the returned
  *    colour's ratio is the one that is measured, never a rounding below
- *    `min`. If even white (or black) cannot reach `min` on these surfaces,
- *    that extreme comes back: the caller's surfaces are the problem.
+ *    `min`. The asked direction is tried first, then the other (a tuned
+ *    surface can sit on the far side of the colour). If neither white nor
+ *    black reaches `min` on these surfaces, the colour comes back as it was:
+ *    an extreme that also fails is never better than the original.
  *  - A colour or surface this cannot parse, and a translucent colour, come
  *    back unchanged.
  *
@@ -150,9 +152,16 @@ export function floorContrast(
   const worst = (candidate: Rgba): number => Math.min(...opaque.map((g) => contrastOf(candidate, g)));
   if (worst(source) >= min) return color;
   const origin = toOklch(source);
-  const extreme = atLightness(origin, direction === 'lighter' ? 1 : 0);
-  if (worst(extreme) < min) return formatHex(extreme);
-  let [failing, passing] = [origin.l, direction === 'lighter' ? 1 : 0];
+  // A tuned surface can sit on the far side of the colour (a dark `bg` in the
+  // light scheme): then the asked direction cannot reach `min`, and the other
+  // one is tried. If neither can, the colour is returned as it was: an
+  // extreme that also fails is never better than the original.
+  const reach = (way: ContrastDirection): boolean => worst(atLightness(origin, way === 'lighter' ? 1 : 0)) >= min;
+  const way = [direction, direction === 'lighter' ? 'darker' : 'lighter'].find((d) => reach(d as ContrastDirection)) as
+    | ContrastDirection
+    | undefined;
+  if (way === undefined) return color;
+  let [failing, passing] = [origin.l, way === 'lighter' ? 1 : 0];
   for (let i = 0; i < 32; i++) {
     const mid = (failing + passing) / 2;
     if (worst(atLightness(origin, mid)) >= min) passing = mid;

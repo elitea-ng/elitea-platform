@@ -24,6 +24,7 @@ const brand = DEFAULT_BRAND_PACK.brand;
 const roleId = (role: string) => `${ROLE_GROUP}.${role}`;
 const brandRoles = (scheme: SchemeName) => BRAND_TOKENS.schemes[scheme] as Record<string, string>;
 const hueOnly = (h: number, s = 0.7, l = 0.5): BrandInput => ({ hue: formatHex(hslaToRgba({ h, s, l, a: 1 })) });
+const grey = (l: number): string => formatHex(hslaToRgba({ h: 0, s: 0, l, a: 1 }));
 const TUNED = formatHex(hslaToRgba({ h: 17, s: 0.5, l: 0.4, a: 1 }));
 
 /** The roles the floor holds to their contract pairs: those of tokens.json that are read as text or an edge. */
@@ -191,6 +192,49 @@ describe('a value that the pack tunes always wins', () => {
     const resolved = resolveScheme({ [roleId('bg')]: tunedBg }, hueOnly(90), 'light');
     expect(resolved[roleId('bg')]).toBe(tunedBg);
     expect(contrastRatio(resolved[roleId('success')] as string, tunedBg)).toBeGreaterThanOrEqual(4.5);
+  });
+});
+
+describe('a tuned surface on the far side of the scheme', () => {
+  const STATUS = ['signal', 'danger', 'success', 'warning', 'aiText'] as const;
+  const cases: [SchemeName, string][] = [
+    ['light', grey(0)],
+    ['light', formatHex(hslaToRgba({ h: 240, s: 0.5, l: 0.13, a: 1 }))],
+    ['dark', grey(1)],
+    ['dark', formatHex(hslaToRgba({ h: 240, s: 1, l: 0.97, a: 1 }))],
+  ];
+
+  it('never leaves a derived colour worse than it was, and never at the extreme it cannot read on', () => {
+    for (const [scheme, surface] of cases) {
+      const record: SchemeRecord = { [roleId('bg')]: surface, [roleId('surface')]: surface, [roleId('elevated')]: surface };
+      const resolved = resolveScheme(record, hueOnly(35), scheme);
+      for (const role of [...STATUS, 'primaryText']) {
+        const value = resolved[roleId(role)] as string;
+        const stated = DEFAULT_BRAND_PACK.schemes[scheme][roleId(role)] as string;
+        expect(contrastRatio(value, surface) as number, `${scheme} ${surface} ${role}`).toBeGreaterThanOrEqual(
+          Math.min(contrastRatio(stated, surface) as number, 4.5),
+        );
+        expect(value, `${scheme} ${surface} ${role}`).not.toBe(surface);
+      }
+    }
+  });
+
+  it('reads on a black bg in the light scheme', () => {
+    const record: SchemeRecord = { [roleId('bg')]: grey(0), [roleId('surface')]: grey(0), [roleId('elevated')]: grey(0) };
+    const resolved = resolveScheme(record, hueOnly(35), 'light');
+    for (const role of ['danger', 'success']) {
+      expect(contrastRatio(resolved[roleId(role)] as string, grey(0)) as number, role).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+});
+
+describe('brand.onBrand on a floored signal', () => {
+  it('leaves the derived label, which reads on the floored fill', () => {
+    const yellow: BrandInput = { hue: hueOnly(47, 1, 0.5).hue, onBrand: grey(0) };
+    const resolved = resolveScheme({}, yellow, 'light');
+    expect(resolved[roleId('signal')]).not.toBe(resolved['primary.main']);
+    expect(resolved[roleId('onSignal')]).not.toBe(grey(0));
+    expect(contrastRatio(resolved[roleId('onSignal')] as string, resolved[roleId('signal')] as string) as number).toBeGreaterThanOrEqual(4.5);
   });
 });
 

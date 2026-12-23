@@ -18,6 +18,13 @@ example olive links on a yellow brand's light scheme. A value that the pack stat
 a deployment that tunes `role.*` ids or the legacy ids sees no change. The default brand and every id that the
 default pack states are byte for byte the same, and the visual baselines do not move.
 
+**Labels on a floored fill.** The floor runs before `brand.onBrand`. When the floor moves the light `role.signal` (a
+yellow or green brand), it no longer resolves to the brand colour, so `brand.onBrand` no longer reaches
+`role.onSignal`: that label keeps the derived colour, which reads on the floored fill. `role.onPrimary` is
+unaffected. To choose the label, state `role.onSignal`. When a tuned surface lies on the far side of the colour (a
+dark `role.bg` in the light scheme), the floor moves the colour the other way, and leaves it as it was when neither
+direction can reach the minimum.
+
 **Import and export.** A brand package exported before this release (27 roles, 435 ids per scheme) is still an
 untouched export and imports as before. A package exported from this release, imported into an older release,
 carries `role.primaryText`, which the older release does not know: it ignores the id in the browser, and the older
