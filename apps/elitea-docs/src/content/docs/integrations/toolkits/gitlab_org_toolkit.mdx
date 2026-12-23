@@ -59,6 +59,27 @@ The category of a tool decides when a run needs human approval to call it. See [
 
 **List files** and **List folders** read at most 1,000 entries of the repository tree. Over that, the list is cut. A notice after the list says so. To get the rest, list one folder at a time: set **path** to the folder and turn **recursive** off, then do the same for its folders.
 
+## Large merge requests
+
+**Get PR changes** returns the title, the description and the diff of each changed file. GitLab limits how many files and how much diff text one answer holds and marks an answer it cut with `overflow`. When that happens, the tool reads the files again, page by page, up to 1,000 files, and says so.
+
+- A merge request of up to 100 files that GitLab sent whole reads as before, with no note.
+- Any other answer starts with `note:` lines before the files. They say how many files the merge request has, how many match, how many came back, and the `offset` to call again with for the next part. A line that starts with `INCOMPLETE` means files or diff text are missing: GitLab left them out, the page-by-page read failed, or the merge request has more than 1,000 files.
+- A file whose diff text GitLab did not send (too large or collapsed) is named in the note.
+- A call returns at most 100 files with diffs.
+- A file whose diff text is over the size this tool shows is named in the answer as left out, and the other files are still returned.
+- **Create PR change comment** still reads the merge request whole, so it works only on merge requests of up to 100 files. Larger ones can be read, but not commented on.
+
+Optional arguments:
+
+| Argument | Meaning |
+|---|---|
+| `paths_only` | List only each file's path and change type and no diffs. Returns up to 1,000 files by default. Use it first on a large merge request. |
+| `max_files` | The most files to return. Default 100 with diffs, 1,000 with `paths_only`. |
+| `offset` | Matching files to skip, starting at 0. |
+| `name_filter` | Only files whose path contains this text, ignoring case. It is plain text, not a pattern. |
+| `change_types` | Only files with one of these change types: `add`, `edit`, `delete`, `rename`. |
+
 ## Common issues
 
 <Note>

@@ -20,6 +20,7 @@ use tokio_rustls::TlsConnector;
 use zeroize::{Zeroize, Zeroizing};
 
 use super::config::{SMTP_PORT, YagmailToolkitConfig};
+use crate::toolkits::mcp_error::McpErrorRedaction;
 
 pub(in crate::toolkits) const MAX_MAILBOX_BYTES: usize = 254;
 pub(in crate::toolkits) const MAX_MESSAGE_CHARS: usize = 12_288;
@@ -187,6 +188,12 @@ pub(in crate::toolkits) trait YagmailApi: Send + Sync {
         subject: &str,
         cc: &[String],
     ) -> Result<Value, YagmailClientError>;
+
+    /// The credential values an error sentence must never carry. A client
+    /// that holds none (a fixture) redacts by pattern only.
+    fn redaction(&self) -> McpErrorRedaction {
+        McpErrorRedaction::default()
+    }
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -394,6 +401,10 @@ impl YagmailApi for YagmailClient {
                 }
             })??;
         receipt.into_value()
+    }
+
+    fn redaction(&self) -> McpErrorRedaction {
+        McpErrorRedaction::new([self.config.password()], "")
     }
 }
 

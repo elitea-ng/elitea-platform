@@ -74,7 +74,7 @@ const ENTRY: &str = r##"
           "title": "Group By"
         },
         "metric": {
-          "description": "The metric: lead_time, cycle_time, life_time, throughput, flow_efficiency, flow_load, or a bundle: closed_items (lead time, cycle time, count), open_items (life time, count by status), queue (lead time, throughput, WIP), flow (efficiency, load, time, velocity).",
+          "description": "The metric: lead_time, cycle_time, life_time, throughput, flow_efficiency, flow_load, or a bundle: closed_items (lead time, cycle time, count), open_items (life time, count by status), queue (lead time, throughput, WIP), flow (efficiency, load, time, velocity). Or sprint: per sprint, the issues and story points committed, added, removed and completed (needs sprints_file and sprint_changes_file).",
           "enum": [
             "lead_time",
             "cycle_time",
@@ -85,10 +85,50 @@ const ENTRY: &str = r##"
             "closed_items",
             "open_items",
             "queue",
-            "flow"
+            "flow",
+            "sprint"
           ],
           "title": "Metric",
           "type": "string"
+        },
+        "sprint_buffer_hours": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "For the sprint metric: hours after a sprint's start in which changes still count as the plan. Default 24, at most 720.",
+          "title": "Sprint Buffer Hours"
+        },
+        "sprint_changes_file": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "For the sprint metric: artifact path /{bucket}/{filename} of the sprint-changes file get_jira_issues wrote (data_sprint_changes_*.csv).",
+          "title": "Sprint Changes File"
+        },
+        "sprints_file": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "For the sprint metric: artifact path /{bucket}/{filename} of the sprints file get_jira_sprints wrote (data_sprints_*.csv).",
+          "title": "Sprints File"
         },
         "statuses_file": {
           "anyOf": [

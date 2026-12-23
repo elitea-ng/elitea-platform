@@ -65,6 +65,10 @@ The category of a tool decides when a run needs human approval to call it. See [
 ## Common issues
 
 <Note>
+When an Azure DevOps wiki tool fails, the agent gets an error that says why, not a text that starts with `Error`. The sentence is cut at 1000 characters, and the credential values of the toolkit and common secret patterns (such as bearer tokens and passwords) are replaced by `[redacted]` before the agent sees it. Some refusals still come back as a plain text answer, not an error.
+</Note>
+
+<Note>
 With `process_images` on, the agent worker describes the images in the page content with the agent's chat model, and uses `image_description_prompt` when it is set:
 
 - The description replaces the link of each image: `![name](/.attachments/a.png)` becomes `![name](description)`.

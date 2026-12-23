@@ -261,11 +261,6 @@ impl Frame {
         self
     }
 
-    /// Number of groups.
-    pub(crate) fn len(&self) -> usize {
-        self.rows.len()
-    }
-
     /// The frame as a dataset: group columns, then value columns. A group
     /// with no value for a column has an empty cell.
     pub(crate) fn to_table(&self) -> Table {

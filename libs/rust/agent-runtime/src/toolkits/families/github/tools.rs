@@ -538,7 +538,8 @@ impl Tool for GitHubReadTool {
 
     fn parameters_schema(&self) -> Option<Value> {
         Some(match self.kind {
-            GitHubReadToolKind::GetMe | GitHubReadToolKind::ListIssues => get_me_schema(),
+            GitHubReadToolKind::GetMe => get_me_schema(),
+            GitHubReadToolKind::ListIssues => repository_only_schema(),
             GitHubReadToolKind::ListBranches => list_branches_schema(),
             GitHubReadToolKind::ReadFile => read_file_schema(),
             GitHubReadToolKind::ReadMultipleFiles => read_multiple_files_schema(),
@@ -588,9 +589,8 @@ impl Tool for GitHubReadTool {
                     .map_err(GitHubClientError::into_adk)
             }
             GitHubReadToolKind::ListBranches => {
-                if arguments.keys().any(|key| key != "max_count") {
-                    return Err(invalid_arguments());
-                }
+                reject_unknown_keys(arguments, &["max_count", "repo_name"])?;
+                let repository = optional_text(arguments, "repo_name", 512)?;
                 let max_count = match arguments.get("max_count") {
                     None => 100,
                     Some(value) => value
@@ -600,7 +600,7 @@ impl Tool for GitHubReadTool {
                         .ok_or_else(invalid_arguments)?,
                 };
                 self.client
-                    .list_branches(max_count)
+                    .list_branches(max_count, repository)
                     .await
                     .map_err(GitHubClientError::into_adk)
             }
@@ -624,11 +624,10 @@ impl Tool for GitHubReadTool {
                     .await
             }
             GitHubReadToolKind::ListIssues => {
-                if !arguments.is_empty() {
-                    return Err(invalid_arguments());
-                }
+                reject_unknown_keys(arguments, &["repo_name"])?;
+                let repository = optional_text(arguments, "repo_name", 512)?;
                 self.client
-                    .list_open_issues()
+                    .list_open_issues(repository)
                     .await
                     .map_err(GitHubClientError::into_adk)
             }
@@ -679,6 +678,21 @@ fn get_me_schema() -> Value {
     })
 }
 
+fn repository_only_schema() -> Value {
+    json!({
+        "type": "object",
+        "properties": {
+            "repo_name": {
+                "type": ["string", "null"],
+                "minLength": 3,
+                "maxLength": 512,
+                "description": "Optional repository in owner/name form."
+            }
+        },
+        "additionalProperties": false
+    })
+}
+
 fn list_branches_schema() -> Value {
     json!({
         "type": "object",
@@ -689,6 +703,12 @@ fn list_branches_schema() -> Value {
                 "maximum": 100,
                 "default": 100,
                 "description": "Maximum number of branches to return."
+            },
+            "repo_name": {
+                "type": ["string", "null"],
+                "minLength": 3,
+                "maxLength": 512,
+                "description": "Optional repository in owner/name form."
             }
         },
         "additionalProperties": false
@@ -759,6 +779,12 @@ fn read_multiple_files_schema() -> Value {
                 "type": ["integer", "null"],
                 "minimum": 1,
                 "description": "Maximum number of lines to read from every file."
+            },
+            "repo_name": {
+                "type": ["string", "null"],
+                "minLength": 3,
+                "maxLength": 512,
+                "description": "Optional repository in owner/name form."
             }
         },
         "required": ["file_paths"],
@@ -799,6 +825,12 @@ fn grep_file_schema() -> Value {
                 "maximum": MAX_CONTEXT_LINES,
                 "default": 2,
                 "description": "Lines of context before and after each match."
+            },
+            "repo_name": {
+                "type": ["string", "null"],
+                "minLength": 3,
+                "maxLength": 512,
+                "description": "Optional repository in owner/name form."
             }
         },
         "required": ["file_path", "pattern"],
@@ -881,6 +913,12 @@ fn list_pull_requests_schema() -> Value {
                 "maximum": 100,
                 "default": 100,
                 "description": "Maximum number of open pull requests to return."
+            },
+            "repo_name": {
+                "type": ["string", "null"],
+                "minLength": 3,
+                "maxLength": 512,
+                "description": "Optional repository in owner/name form."
             }
         },
         "additionalProperties": false
@@ -1307,7 +1345,11 @@ impl GitHubReadTool {
         &self,
         arguments: &Map<String, Value>,
     ) -> adk_core::Result<Value> {
-        reject_unknown_keys(arguments, &["file_paths", "branch", "offset", "limit"])?;
+        reject_unknown_keys(
+            arguments,
+            &["file_paths", "branch", "offset", "limit", "repo_name"],
+        )?;
+        let repository = optional_text(arguments, "repo_name", 512)?;
         let file_paths = arguments
             .get("file_paths")
             .and_then(Value::as_array)
@@ -1337,7 +1379,7 @@ impl GitHubReadTool {
             }
             let result = self
                 .client
-                .read_text_file(file_path, branch, None)
+                .read_text_file(file_path, branch, repository)
                 .await
                 .map(|full_content| {
                     let content = slice_lines(&full_content, offset, end_line);
@@ -1370,11 +1412,13 @@ impl GitHubReadTool {
                 "branch",
                 "is_regex",
                 "context_lines",
+                "repo_name",
             ],
         )?;
         let file_path = required_text(arguments, "file_path", 4 * 1_024)?;
         let pattern = required_text(arguments, "pattern", MAX_PATTERN_BYTES)?;
         let branch = optional_text(arguments, "branch", 1_024)?;
+        let repository = optional_text(arguments, "repo_name", 512)?;
         let is_regex = optional_bool(arguments, "is_regex")?.unwrap_or(true);
         let context_lines = optional_nonnegative_usize(arguments, "context_lines")?.unwrap_or(2);
         if context_lines > MAX_CONTEXT_LINES {
@@ -1388,7 +1432,7 @@ impl GitHubReadTool {
             vcs_text::compile_pattern(pattern, is_regex).ok_or_else(invalid_arguments)?;
         let content = self
             .client
-            .read_text_file(file_path, branch, None)
+            .read_text_file(file_path, branch, repository)
             .await
             .map_err(GitHubClientError::into_adk)?;
         vcs_text::grep_content(
@@ -1451,7 +1495,8 @@ impl GitHubReadTool {
         &self,
         arguments: &Map<String, Value>,
     ) -> adk_core::Result<Value> {
-        reject_unknown_keys(arguments, &["max_count"])?;
+        reject_unknown_keys(arguments, &["max_count", "repo_name"])?;
+        let repository = optional_text(arguments, "repo_name", 512)?;
         if arguments.get("max_count").is_some_and(Value::is_null) {
             return Err(invalid_arguments());
         }
@@ -1460,7 +1505,7 @@ impl GitHubReadTool {
             return Err(invalid_arguments());
         }
         self.client
-            .list_open_pull_requests(max_count)
+            .list_open_pull_requests(max_count, repository)
             .await
             .map_err(GitHubClientError::into_adk)
     }
