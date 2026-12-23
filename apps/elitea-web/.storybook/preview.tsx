@@ -55,8 +55,9 @@ let rtlCache: EmotionCache | undefined;
 function serveDocument({ brand, dir }: StoryVariant): void {
   document.documentElement.dir = dir;
   const page = window as unknown as Record<string, unknown>;
-  if (brand === 'default') delete page[BRAND_PACK_GLOBAL];
-  else page[BRAND_PACK_GLOBAL] = BRAND_PACKS[brand];
+  if (brand !== 'default') page[BRAND_PACK_GLOBAL] = BRAND_PACKS[brand];
+  // Only a pack of the toolbar goes away: a story can serve its own (`beforeEach`), and this runs after it.
+  else if (Object.values<unknown>(BRAND_PACKS).includes(page[BRAND_PACK_GLOBAL])) delete page[BRAND_PACK_GLOBAL];
 }
 
 function ThemeFrame({
