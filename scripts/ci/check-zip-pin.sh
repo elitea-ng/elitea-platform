@@ -1,7 +1,10 @@
 #!/usr/bin/env bash
 # check-zip-pin.sh — one zip everywhere, and the zip-9 patches really applied.
 #
-# PR #1546 moved every Rust build graph in this repository onto `zip` 9.1.3.
+# PR #1546 moved every Rust build graph in this repository onto `zip` 9.1.3; a
+# later move (2026-12-23) took the pin to 9.10.1, which also clears
+# GHSA-h5xf-qc2v-94w6 (9.2.0), GHSA-w972-8m6f-772m (9.6.1) and
+# GHSA-x8fh-wpvh-5g8w (9.9.0). The pin is read from the manifests, not from here.
 # zip 2.x and zip 8.6.0 carry CVE-2026-115905 (CRITICAL, fixed in 9.0.5) and
 # CVE-2026-115907, CVE-2026-115908 and CVE-2026-115909 (HIGH, fixed in 9.0.0).
 # The published `calamine`, `zavora-xlsx`, `zavora-docx-opc`,
@@ -32,7 +35,7 @@
 #
 #   (a) Every manifest in ZIP_PIN_MANIFESTS states exactly one `zip`
 #       requirement, in the exact `=X.Y.Z` form, and they all agree. A caret
-#       (`"9.1.3"`, which means `^9.1.3`) fails: the two workspaces that take
+#       (`"9.10.1"`, which means `^9.10.1`) fails: the two workspaces that take
 #       zip only through vendored calamine would otherwise resolve 9.2.0 or
 #       any later 9.x on the next `cargo update`. A tracked Cargo.toml that
 #       declares `zip` and is NOT in the list fails too, with its value.
@@ -54,7 +57,7 @@
 #       (issue #423; check-rust-toolchain.sh point (d)).
 #
 # THE REAL COUNTS TODAY (2026-10-31). 12 tracked Cargo.lock files; 6 of them
-# hold `zip`, all at 9.1.3 (libs/rust, services/elitea-worker-rust,
+# hold `zip`, all at 9.1.3 then, at 9.10.1 since 2026-12-23 (libs/rust, services/elitea-worker-rust,
 # services/elitea-doc-extractor, services/elitea-inventory-engine,
 # apps/elitea-desktop/doc-extract-sidecar, apps/elitea-desktop/src-tauri); the
 # other 6 hold no `zip`. 12 patched package entries in all. 8 manifests state

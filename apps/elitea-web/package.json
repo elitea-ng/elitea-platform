@@ -148,9 +148,6 @@
     "vitest": "5.1.2"
   },
   "overrides": {
-    "@hookform/resolvers": {
-      "ajv-formats": "$ajv-formats"
-    },
     "typedoc": {
       "minimatch": "11.0.12"
     }

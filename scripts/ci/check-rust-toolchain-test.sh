@@ -154,8 +154,8 @@ fresh; edit libs/rust/Cargo.toml 's/^rust-version = "1\.99"/rust-version = "1.98
 expect "(c) the workspace MSRV moves under its members" fail "libs/rust/agent-runtime/Cargo.toml: rust-version 1.98 (inherited"
 fresh; edit services/elitea-worker-rust/Cargo.toml '/^rust-version/d'
 expect "(c)(d) a crate with no rust-version" fail "services/elitea-worker-rust/Cargo.toml: no readable rust-version"
-fresh; edit libs/rust/vendor/leiden-rs/Cargo.toml 's/^rust-version = "[^"]*"/rust-version = "1.100"/'
-expect "(c) a vendored crate above the pin" fail "libs/rust/vendor/leiden-rs/Cargo.toml: vendored crate needs rust 1.100"
+fresh; edit libs/rust/vendor/calamine/Cargo.toml 's/^rust-version = "[^"]*"/rust-version = "1.100"/'
+expect "(c) a vendored crate above the pin" fail "libs/rust/vendor/calamine/Cargo.toml: vendored crate needs rust 1.100"
 fresh; edit libs/rust/vendor/zavora-slide/Cargo.toml '/^rust-version/d'
 expect "(c)(d) a vendored crate with no rust-version" fail "libs/rust/vendor/zavora-slide/Cargo.toml: vendored crate with no readable"
 

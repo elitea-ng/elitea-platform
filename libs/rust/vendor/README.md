@@ -1,72 +1,58 @@
 # Vendored crates
 
-## `leiden-rs/` — leiden-rs 0.8.1
+## Why no `Cargo.lock`
+
+A vendored copy drops the archive's `Cargo.lock`. The lockfile of a published
+crate pins every dev-dependency and optional feature, most of which no build
+here compiles, and GitHub's dependency graph reads every `Cargo.lock` in the
+repository, so it raised alerts for code that does not ship. Cargo ignores the
+lockfile of a path dependency (each consuming workspace's `Cargo.lock`
+resolves the crate's dependencies), so removing it changes nothing in the
+build. `vendor/rustfmt.toml` keeps `cargo fmt --all` (which also formats path
+dependencies) from rewriting the copies.
+
+## `leiden-rs` — from crates.io since 2026-12-23 (no copy here)
 
 Leiden community detection (ADR-0026 decision 6), shared since ADR-0027.
 Nothing calls it directly: `elitea-graph-algos` (`leiden::partition`) is
 its one caller, and the engines reach it through that crate — DeepWiki's
 Phase 3 through `graph::clustering::LeidenPartitioner`.
 
-**Why vendored.** It is a single-author crate whose repository is on
-gitcode, not GitHub. A copy in this tree cannot change or disappear under
-us, and every change to it is a reviewed diff.
+This was a vendored copy because it is a single-author crate whose repository
+is on gitcode, not GitHub. The copy equalled the published archive byte for
+byte (only the archive's `Cargo.lock` was removed, and cargo never reads that
+file of a dependency), so it protected nothing the registry pin does not: a
+published crates.io version cannot be replaced, and each `Cargo.lock` stores
+the archive digest, so a changed archive fails every locked build. Only a
+crate that disappears from the registry is not covered; the digest below
+lets anyone check a copy of the archive.
 
 | | |
 | --- | --- |
-| Source | `https://static.crates.io/crates/leiden-rs/leiden-rs-0.8.1.crate` |
-| Archive SHA-256 | `c7bbf4703fdbd25078c1842083c8f4e5551ed118a9d00342e309fee0bea46d42` (equals the crates.io index `cksum`) |
+| Dependency | `leiden-rs = { version = "=0.8.1", default-features = false }` in `libs/rust/graph-algos/Cargo.toml` |
+| Archive SHA-256 | `c7bbf4703fdbd25078c1842083c8f4e5551ed118a9d00342e309fee0bea46d42` (equals the crates.io index `cksum` and the `checksum` in every `Cargo.lock`) |
 | Upstream commit | `fad950eea78feab2c9a839c93986edc3ac8d716f` (`.cargo_vcs_info.json`), `https://gitcode.com/lileeei/leiden-rs` |
-| Tree digest | `7091c5ac7ad29c0012244bfc4de7a145dd52f3f22306744ed3356035be15dec6` (79 files; command below) |
-| Licence | `MIT OR Apache-2.0`; both texts are in the directory (`LICENSE-MIT`, `LICENSE-APACHE`) |
-| Changes | One: the archive's `Cargo.lock` is removed. Every other file is the archive's, byte for byte. The repository's root `.gitignore` ignores `bin/`, so `src/bin/leiden-cli.rs` is added with `git add -f`; keep it, or `diff -r` and the tree digest fail. |
+| Licence | `MIT OR Apache-2.0` (both allowed by `deny.toml`) |
 
-**Verify** (from `libs/rust`).
-
-```bash
-curl -sL https://static.crates.io/crates/leiden-rs/leiden-rs-0.8.1.crate -o /tmp/l.crate
-shasum -a 256 /tmp/l.crate                       # the archive SHA-256 above
-tar xzf /tmp/l.crate -C /tmp && rm /tmp/leiden-rs-0.8.1/Cargo.lock
-diff -r /tmp/leiden-rs-0.8.1 vendor/leiden-rs    # no output
-(cd vendor/leiden-rs && find . -type f | LC_ALL=C sort | xargs shasum -a 256) | shasum -a 256
-```
-
-**Why no `Cargo.lock`.** The archive's lockfile pins 139 packages, most of
-them dev-dependencies and optional features this build never compiles.
-GitHub's dependency graph reads every `Cargo.lock` in the repository, so it
-raised alerts for code that does not ship. Cargo ignores the lockfile of a
-path dependency (each consuming service's `Cargo.lock` resolves the
-crate's dependencies), so removing it changes nothing in the build.
-
-**How it is built.** A path dependency with `default-features = false`:
-no `cli` (clap), no `rayon` (the algorithm runs on one thread, so a seed
-gives one result on every machine), no `gryf`. It pulls `rand` 0.9,
-`rustc-hash` 2 and `thiserror` 2; `Cargo.lock` pins them. The crate is not
-a workspace member (`libs/rust/Cargo.toml` excludes `vendor`), so its own tests, benches and dev-dependencies are not
-built or resolved. `vendor/rustfmt.toml` stops `cargo fmt --all` (which
-also formats path dependencies) from rewriting it.
-
-**Review (2026-10-05).**
+**Review (2026-10-05, of the same bytes).**
 
 - `unsafe`: none. `src/lib.rs` has `#![deny(unsafe_code)]` and no file
-  contains an `unsafe` block. The engine's own `unsafe_code = "forbid"`
-  is unaffected: the lint table applies per crate.
+  contains an `unsafe` block.
 - Used: `GraphDataBuilder` (CSR build, undirected; a self-loop counts twice
   in the degree, as in igraph), `Leiden::run`,
   `Leiden::run_with_initial_partition`, `QualityType::RBConfiguration`
   (`Σ_c [e_c − γ·K_c²/(4m)]`, the same objective as leidenalg's
-  `RBConfigurationVertexPartition`). Read: `leiden.rs`, `algorithm.rs`
-  (local moving, refinement, aggregation), `quality.rs`, `partition.rs`,
-  `graph/`.
+  `RBConfigurationVertexPartition`).
 - Randomness: `StdRng::seed_from_u64(seed)`; the OS generator is used only
   when no seed is given, and the engine always gives one.
-- I/O, network, environment, threads: none in the paths used. The unused
-  modules (Infomap, LFR and other generators, metrics, multiplex, label
-  propagation, fluid communities, WASM, CLI) compile but are never called.
+- I/O, network, environment, threads: none in the paths used.
+- No default features: no `cli` (clap), no `rayon` (the algorithm runs on one
+  thread, so a seed gives one result on every machine), no `gryf`.
 
-Updating: replace the directory with the new archive's contents, remove
-its `Cargo.lock`, update
-the table and the review, and re-run the Phase 3 gate
-(`parity/compare_phase3.py`).
+Updating: change the version in `libs/rust/graph-algos/Cargo.toml`, update the
+table, and run `cargo test --test phase3_golden` in
+`services/elitea-deepwiki-engine` (its committed digests move when the
+partitions move).
 
 ## `adk-agent/`, `adk-runner/`, `adk-sandbox/` — ADK 2.3.0 runtime extensions
 
@@ -234,7 +220,7 @@ The desktop host does not link them (no `toolkit-office`).
 | zavora-slide-pdf 0.1.1 | `25c5d8cd4ff4c3e74815b22dee18cbe308e081eeafe5bc045a5eb277a6b8847d` | see its `.cargo_vcs_info.json` |
 
 Licence: `MIT OR Apache-2.0` (their `Cargo.toml`). Each archive's `Cargo.lock` and
-`.cargo-ok` are removed (as for leiden-rs: cargo ignores a path dependency's
+`.cargo-ok` are removed (as in "Why no `Cargo.lock`" above: cargo ignores a path dependency's
 lockfile, and GitHub's dependency graph would raise alerts for dependencies that
 do not ship); every other file is the archive's, byte for byte, except the files
 below.
@@ -271,7 +257,7 @@ through `zavora-docx`; nothing names it directly.
 `zip` 8.6.0. The nightly image scan fails that version: CVE-2026-115905
 (CRITICAL, fixed in 9.0.5) and CVE-2026-115907, CVE-2026-115908 and
 CVE-2026-115909 (HIGH, fixed in 9.0.0). 0.1.4 is the latest release, and
-upstream publishes no fix. A copy here moves the crate to `zip` 9.1.3, the
+upstream publishes no fix. A copy here moves the crate to `zip` 9.10.1, the
 version every direct declaration in this repository already pins.
 
 | | |
@@ -288,7 +274,7 @@ lock holds `zavora-docx-opc` 0.1.4. A different version fails that test.
 
 | File | Change | Why |
 | --- | --- | --- |
-| `Cargo.toml` | `zip` moves from `8.1` to `=9.1.3`. | zip 8.6.0 carries the four CVEs above. The requirement is exact, not a caret: `^9.1.3` lets a workspace that reaches zip only through this crate resolve a later, unvetted 9.x on the next `cargo update` (scripts/ci/check-zip-pin.sh). |
+| `Cargo.toml` | `zip` moves from `8.1` to `=9.10.1`. | zip 8.6.0 carries the four CVEs above. The requirement is exact, not a caret: `^9.10.1` lets a workspace that reaches zip only through this crate resolve a later, unvetted 9.x on the next `cargo update` (scripts/ci/check-zip-pin.sh). |
 | `Cargo.toml` | `zip` takes `default-features = false` and `features = ["deflate"]`. | This is the feature set `office-core` already declares, so the lock gains no package. The published crate took the `zip` defaults, which also add `aes-crypto`, `bzip2`, `deflate64`, `lzma`, `ppmd`, `time`, `zstd` and `xz`. An OOXML package stores each part with Store or Deflate, so the reader still opens every conforming file. A part that uses another method now fails with an unsupported-method error. |
 | `src/package.rs` | `OpcPackage::from_reader` calls `entry.name()?` in place of `entry.name()`. | zip 9 returns `ZipResult<Cow<'_, str>>` from `ZipFile::name`. zip 8 returned `&str`. `?` maps the error through `OpcError::Zip`. The name value does not change. |
 
@@ -351,7 +337,7 @@ lock holds `zavora-slide-opc` 0.1.1. A different version fails that test.
 
 | File | Change | Why |
 | --- | --- | --- |
-| `Cargo.toml` | `zip` moves from `8.1` to `=9.1.3`. | zip 8.6.0 carries the four CVEs above. The requirement is exact, not a caret: `^9.1.3` lets a workspace that reaches zip only through this crate resolve a later, unvetted 9.x on the next `cargo update` (scripts/ci/check-zip-pin.sh). |
+| `Cargo.toml` | `zip` moves from `8.1` to `=9.10.1`. | zip 8.6.0 carries the four CVEs above. The requirement is exact, not a caret: `^9.10.1` lets a workspace that reaches zip only through this crate resolve a later, unvetted 9.x on the next `cargo update` (scripts/ci/check-zip-pin.sh). |
 | `src/package.rs` | `OpcPackage::from_reader` calls `entry.name()?` in place of `entry.name()`. | zip 9 returns `ZipResult<Cow<'_, str>>` from `ZipFile::name`. zip 8 returned `&str`. `?` maps the error through `OpcError::Zip`. The name value does not change. |
 
 The published crate already declares `default-features = false` and
@@ -411,7 +397,7 @@ lock holds `zavora-slide-xlsx` 0.1.1. A different version fails that test.
 
 | File | Change | Why |
 | --- | --- | --- |
-| `Cargo.toml` | `zip` moves from `8.1` to `=9.1.3`. | zip 8.6.0 carries the four CVEs above. The requirement is exact, not a caret: `^9.1.3` lets a workspace that reaches zip only through this crate resolve a later, unvetted 9.x on the next `cargo update` (scripts/ci/check-zip-pin.sh). |
+| `Cargo.toml` | `zip` moves from `8.1` to `=9.10.1`. | zip 8.6.0 carries the four CVEs above. The requirement is exact, not a caret: `^9.10.1` lets a workspace that reaches zip only through this crate resolve a later, unvetted 9.x on the next `cargo update` (scripts/ci/check-zip-pin.sh). |
 
 No source file changes. The crate uses the writer API only
 (`ZipWriter::new`, `start_file`, `finish`, `SimpleFileOptions`), and that API is
@@ -459,7 +445,7 @@ repository names `calamine` directly.
 (CRITICAL, fixed in 9.0.5) and CVE-2026-115907, CVE-2026-115908 and
 CVE-2026-115909 (HIGH, fixed in 9.0.0). Upstream 0.37.0 moves to `zip` 9, but
 `xberg` requires `calamine ^0.36.1`, which excludes 0.37.0. 0.36.1 is the last
-release of the 0.36 line. A copy here moves the crate to `zip` 9.1.3, the
+release of the 0.36 line. A copy here moves the crate to `zip` 9.10.1, the
 version every direct declaration in this repository already pins.
 
 | | |
@@ -467,7 +453,7 @@ version every direct declaration in this repository already pins.
 | Source | `https://static.crates.io/crates/calamine/calamine-0.36.1.crate` |
 | Archive SHA-256 | `5fa68281b1a76b54a62156474adb06bb380a67e07dd60656e3217152b42183f3` (equals the crates.io index `cksum`) |
 | Upstream commit | `0a24c2a9f1e38c0932c1299e633270dc730db505` (`.cargo_vcs_info.json`), `https://github.com/tafia/calamine` |
-| Tree digest | `b26b72fa5795e8a44c812f7e83107ce190a6d797de37667ba35f9be2ed1bac25` (44 files; command below) |
+| Tree digest | `9980d62b2b0d01812cb66ad71e83699fcfd11594310d9e59c9ebce1f0c6dfa36` (44 files; command below) |
 | Licence | `MIT`; the text is in the directory (`LICENSE-MIT.md`) |
 
 **The version is 0.36.2.** The patch must satisfy `xberg`'s `^0.36.1` range,
@@ -486,7 +472,7 @@ archive's, byte for byte.
 
 | File | Change | Why |
 | --- | --- | --- |
-| `Cargo.toml`, `Cargo.toml.orig` | `zip` moves from `8.6` to `=9.1.3`. | zip 8.6.0 carries the four CVEs above. The feature set is unchanged: `default-features = false`, `features = ["deflate"]`. The requirement is exact, not a caret: `^9.1.3` let elitea-inventory-engine and the desktop doc-extract-sidecar, which reach zip only through this crate, resolve a later, unvetted 9.x on the next `cargo update` (scripts/ci/check-zip-pin.sh). |
+| `Cargo.toml`, `Cargo.toml.orig` | `zip` moves from `8.6` to `=9.10.1`. | zip 8.6.0 carries the four CVEs above. The feature set is unchanged: `default-features = false`, `features = ["deflate"]`. The requirement is exact, not a caret: `^9.10.1` let elitea-inventory-engine and the desktop doc-extract-sidecar, which reach zip only through this crate, resolve a later, unvetted 9.x on the next `cargo update` (scripts/ci/check-zip-pin.sh). |
 | `Cargo.toml`, `Cargo.toml.orig` | `version` moves from `0.36.1` to `0.36.2`. | The patch must stay inside `^0.36.1`. The new patch level marks the copy in `cargo tree` and in each lock. |
 | `src/utils.rs` | `build_zip_path_cache` keeps its 0.36.1 signature (`HashMap<String, String>`, not fallible) and skips a `file_names()` item that is an error. A test module, `zip_path_cache_tests`, adds `a_non_utf8_entry_name_does_not_abort_the_cache` and the fixture helper that the xlsx test uses. | zip 9 returns `ZipResult<Cow<'_, str>>` for each entry name. zip 8 returned `&str` and never refused a name. Upstream 0.37.0 applies `?` there, so one entry name that does not decode aborts the open of the whole `.xlsx` or `.xlsb`. A lookup of a skipped entry falls back to the path itself, as for any absent entry. |
 | `src/xlsx/mod.rs` | `read_pictures` skips an entry whose `zfile.name()` is an error. A test, `a_workbook_with_a_non_utf8_entry_name_opens`, opens a minimal workbook that also holds the entry name bytes `xl/\xff\xfe-opaque.bin`, and reads its sheet. | `ZipFile::name` is now fallible. A name that does not decode cannot match a media path. Without the skip, one odd entry fails the read of the workbook. |
@@ -495,8 +481,8 @@ archive's, byte for byte.
 | `Cargo.toml`, `Cargo.toml.orig` | `quick-xml` moves from `0.41` to `0.42`. | The nightly Dependabot group of PR #1561 moved it. `xberg` 1.3.10 requires `quick-xml ^0.42.0`, so the copy now shares the `quick-xml` that `xberg` resolves. |
 | `src/attrs.rs`, `src/formats.rs`, `src/ods.rs`, `src/utils.rs`, `src/xlsb/mod.rs`, `src/xlsx/cells_reader.rs`, `src/xlsx/mod.rs` | The upstream `quick-xml` 0.42 port, https://github.com/tafia/calamine/pull/711 (merge commit `0af05f4f6030351e3b8a999ea0810c8618368776`, in 0.37.0), applied as is. One hunk (`workbookPr` in `src/xlsx/mod.rs`) is applied by hand: it keeps the 0.36.1 rule that an absent `date1904` clears the flag. | quick-xml 0.42 decodes names and attribute values to `str` (`local_name()`, `raw_attr()`, `xml10_content()`) and removes `Decoder` from attribute decoding. The 0.36.1 code does not compile on 0.42. |
 
-Each source change carries an "Elitea patch (zip 9)" comment. zip 9.1.3 reads
-a name that is not UTF-8 as CP437, which maps every byte, so on 9.1.3 the skip
+Each source change carries an "Elitea patch (zip 9)" comment. zip 9.10.1 reads
+a name that is not UTF-8 as CP437, which maps every byte, so on 9.10.1 the skip
 is defensive: the fixture name decodes, and the tests prove that a workbook
 with such a name opens and reads. The skip keeps that true if a later zip
 refuses a name.
@@ -546,7 +532,7 @@ run the doc-extract spreadsheet tests.
 
 ## `zavora-xlsx/` — zavora-xlsx 0.1.2 (zip 9)
 
-A copy of the published crate, migrated from `zip` 2 to `zip` 9.1.3. Apply it
+A copy of the published crate, migrated from `zip` 2 to `zip` 9.10.1. Apply it
 through `[patch.crates-io]` in `libs/rust/Cargo.toml` and
 `services/elitea-worker-rust/Cargo.toml`. Only `elitea-office-core` names it.
 
@@ -556,14 +542,14 @@ scan failed the release on those copies (CVE-2026-115905 CRITICAL, fixed in
 9.0.5; CVE-2026-115907, CVE-2026-115908 and CVE-2026-115909 HIGH, fixed in
 9.0.0). 0.1.2 is the latest published version and upstream has no fix, so a
 version bump cannot remove them. This copy links the platform's own `zip`
-9.1.3, which `elitea-office-core` already pins.
+9.10.1, which `elitea-office-core` already pins.
 
 | | |
 | --- | --- |
 | Source | `https://static.crates.io/crates/zavora-xlsx/zavora-xlsx-0.1.2.crate` |
 | Archive SHA-256 | `c5e2a142df28712030b103d2ac9dad6d127ed026a2d9053852c799bff7b63e67` (equals the crates.io index `cksum`) |
 | Upstream commit | `6e47878cc5631c48fd5cf411785a78a458dca2cb` (`.cargo_vcs_info.json`), `https://github.com/zavora-ai/zavora-xlsx` |
-| Tree digest | `c2d96f0a698c52e1328ab36e1d358dfb0fd401b82f18c185c59cd2e9e8ead59b` (243 files; command below) |
+| Tree digest | `a34f1f8837bb96d17bced6ea093400d9e55ba20e5c2108e921faa87b73d08a72` (243 files; command below) |
 | Licence | `Apache-2.0` (its `Cargo.toml`); the text is in the directory (`LICENSE`) |
 | Version | `0.1.2`, unchanged. `office-core/tests/isolation.rs` asserts the exact `=0.1.2` pin and the locked version. A patch crate must keep the version it replaces. |
 
@@ -571,10 +557,10 @@ version bump cannot remove them. This copy links the platform's own `zip`
 
 | File | Change | Why |
 | --- | --- | --- |
-| `Cargo.toml`, `Cargo.toml.orig` | The `zip` requirement becomes `=9.1.3`, exact and not a caret (scripts/ci/check-zip-pin.sh holds every manifest to it). `default-features = false` and `features = ["deflate"]` stay as upstream set them, which is what `libs/rust/office-core/Cargo.toml` takes for its own `zip`. | This is the whole point of the copy. Both manifests change so the generated and the original agree. |
+| `Cargo.toml`, `Cargo.toml.orig` | The `zip` requirement becomes `=9.10.1`, exact and not a caret (scripts/ci/check-zip-pin.sh holds every manifest to it). `default-features = false` and `features = ["deflate"]` stay as upstream set them, which is what `libs/rust/office-core/Cargo.toml` takes for its own `zip`. | This is the whole point of the copy. Both manifests change so the generated and the original agree. |
 | `src/zip/zip_reader.rs` | `ZipReader::new` reads each entry name through `let Ok(name) = entry.name()`. | `zip` 9 returns `Result<Cow<str>, ZipError>` from `ZipFile::name`, not `&str`: a name is decoded on demand and can fail. An entry whose name does not decode stays out of the case-insensitive path cache, exactly as an entry that does not open already did. |
 | `src/workbook/mod.rs` | The pass-through part scan of `open_from_buffer` reads each name with `entry.name()?`: a name that does not decode fails the open with `Error::Zip`. An entry that `by_index_raw` refuses is still skipped, as upstream does. The `pictures` scan skips a name that does not decode. | The same signature change. The pass-through parts are written back on save, and `zip` 9 writes a name only from a `str` (the one raw-name path, `raw_copy_file`, needs the source archive, which the save no longer has). A part whose name does not decode can therefore not be preserved under its own bytes, and skipping it lost the part silently on the next save. A typed error is the loud failure; `elitea-office-core` maps it to `OfficeError::Malformed`. `pictures` only reads, so a skip loses nothing. |
-| `Cargo.toml`, `tests/passthrough_survives_a_round_trip.rs` | A new test target. It adds a `customXml/item1.xml` part and a part whose name bytes are not UTF-8 to a saved workbook, then opens, edits, saves and reopens it, and checks that both parts keep their content. | The round-trip proof for the change above. `zip` 9.1.3 reads a name that is not UTF-8 as CP437, which maps every byte, so that part decodes and is kept under the CP437 reading, as `zip` 2 also did. The error path is defensive on 9.1.3. |
+| `Cargo.toml`, `tests/passthrough_survives_a_round_trip.rs` | A new test target. It adds a `customXml/item1.xml` part and a part whose name bytes are not UTF-8 to a saved workbook, then opens, edits, saves and reopens it, and checks that both parts keep their content. | The round-trip proof for the change above. `zip` 9.10.1 reads a name that is not UTF-8 as CP437, which maps every byte, so that part decodes and is kept under the CP437 reading, as `zip` 2 also did. The error path is defensive on 9.10.1. |
 | 10 files under `tests/` | 37 call sites add one `unwrap()` after `name()` or `name_for_index(i).unwrap()`. | The same signature change. `grep -rn '\.name()\.unwrap()\|name_for_index(i)\.unwrap()\.unwrap()' tests/` lists every one. |
 | 4 files under `tests/` | 10 tests get one `std::fs::create_dir_all("output")` call, each marked `// Elitea patch`. The files are `format_variants_tests.rs` (4 tests), `named_ranges_crud_tests.rs` (2), `streaming_perf_tests.rs` (3) and `theme_color_tests.rs` (1). | The tests write to a relative `output/` path that nothing creates, so they failed with `Io(NotFound)` on a clean checkout. `tests/demo_integration.rs` already creates its directory this way. The call makes the suite pass without a prepared directory. |
 | `tests/read_sheet_protection_tests.rs`, `examples/read_sheet_protection.rs` | 4 tests and 1 example get one `std::fs::create_dir_all("target")` call, each marked `// Elitea patch`. | They write to a relative `target/` path. Cargo creates `target/` inside the crate only when `CARGO_TARGET_DIR` is unset, so the 4 tests failed with `Io(NotFound)` when it points elsewhere, a common CI setting. The call makes them pass with any target directory. |
@@ -836,7 +822,7 @@ live test (`desktop-control/tests/macos_live.rs`) on a Mac; let
 
 ## Moving zip
 
-`zip` is pinned exactly, `=9.1.3`, in every manifest that names it: the host
+`zip` is pinned exactly, `=9.10.1`, in every manifest that names it: the host
 crates and the five vendored copies above (`calamine`, `zavora-xlsx`,
 `zavora-docx-opc`, `zavora-slide-opc`, `zavora-slide-xlsx`).
 `scripts/ci/check-zip-pin.sh` fails when two manifests disagree, when a pin is
@@ -847,13 +833,17 @@ vendored pins and turns the shared nightly group PR red.
 
 A `zip` bump is a re-vendor, in one reviewed PR:
 
-1. Move every `=9.1.3` in `git grep -lF '"=9.1.3"' -- '*Cargo.toml'` to the new
+1. Move every `=9.10.1` in `git grep -lF '"=9.10.1"' -- '*Cargo.toml'` to the new
    version, the vendored `Cargo.toml` and `Cargo.toml.orig` files included.
 2. Run `cargo update -p zip --precise <version>` in each workspace that
    `check-zip-pin.sh` lists, and run that script.
 3. For each vendored copy, run its **Verify** block above, refresh its tree
    digest, and record any API change in its table.
 4. Run `cargo test --locked -p elitea-office-core` from `libs/rust`.
+
+Last move: 2026-12-23, from `=9.1.3` to `=9.10.1`. It changed only the pin in
+`calamine/`, `zavora-xlsx/`, `zavora-docx-opc/`, `zavora-slide-opc/` and `zavora-slide-xlsx/`;
+no source line of a copy changed.
 
 ## `sqlx-postgres/`, `sqlx-mysql/` — SQLx 0.9.0 guarded dial and environment-free options
 
@@ -876,7 +866,7 @@ environment variables with no constructor to bypass them.
 | `sqlx-postgres 0.9.0` archive SHA-256 | `87a2bdd6e83f6b3ea525ca9fee568030508b58355a43d0b2c1674d5f79dcd65e` |
 | `sqlx-mysql 0.9.0` archive SHA-256 | `90b8020fe17c5f2c245bfa2505d7ef59c5604839527c740266ad2214acebea27` |
 | Licence | `MIT OR Apache-2.0` |
-| Changes | Removed each archive's `Cargo.lock` (same reason as `leiden-rs`). Added `connect_addr: Option<IpAddr>` (`connect_addr` builder + `get_connect_addr`) to `PgConnectOptions` and `MySqlConnectOptions` and used it in `PgStream::connect` (`sqlx-postgres/src/connection/stream.rs`) and `MySqlConnection::establish` (`sqlx-mysql/src/connection/establish.rs`) so TCP dials the checked IP literal with no DNS lookup while TLS verifies `&options.host`. Added `PgConnectOptions::new_without_env` and `has_ssl_{root_cert,client_cert,client_key}` in `sqlx-postgres/src/options/mod.rs`. |
+| Changes | Removed each archive's `Cargo.lock` (see "Why no `Cargo.lock`" above). Added `connect_addr: Option<IpAddr>` (`connect_addr` builder + `get_connect_addr`) to `PgConnectOptions` and `MySqlConnectOptions` and used it in `PgStream::connect` (`sqlx-postgres/src/connection/stream.rs`) and `MySqlConnection::establish` (`sqlx-mysql/src/connection/establish.rs`) so TCP dials the checked IP literal with no DNS lookup while TLS verifies `&options.host`. Added `PgConnectOptions::new_without_env` and `has_ssl_{root_cert,client_cert,client_key}` in `sqlx-postgres/src/options/mod.rs`. |
 
 **Compile-time guard.** `elitea-agent-runtime` (`toolkit-sql`) calls
 `PgConnectOptions::new_without_env`, `PgConnectOptions::connect_addr`, and

@@ -31,6 +31,7 @@ import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useSta
 import { Box } from '@mui/material';
 
 import { PlaybackToolBar } from './PlaybackToolBar';
+import { useCancellableTimers } from './useCancellableTimers';
 
 import type { ConversationWire } from '@/entities/conversation/api/conversationApi';
 
@@ -145,6 +146,7 @@ export const PlaybackChatBox = forwardRef<PlaybackChatBoxHandle, PlaybackChatBox
       ...(conversation.participants ? { participants: conversation.participants } : {}),
     });
     const loadedMessageCountRef = useRef(0);
+    const { after, cancelAll } = useCancellableTimers();
 
     // Sync refs
     useEffect(() => {
@@ -189,13 +191,14 @@ export const PlaybackChatBox = forwardRef<PlaybackChatBoxHandle, PlaybackChatBox
 
     /** Reset playback to initial state. */
     const reset = useCallback(() => {
+      cancelAll();
       setChatHistory([]);
       setMessageList([]);
       setCurrentIndex(0);
       setMessage(undefined);
       setIsMockingThinking(false);
       setPage(1);
-    }, []);
+    }, [cancelAll]);
 
     useImperativeHandle(ref, () => ({ reset }));
 
@@ -295,7 +298,7 @@ export const PlaybackChatBox = forwardRef<PlaybackChatBoxHandle, PlaybackChatBox
 
           const lastMessageIndex = newMessages.length - 1;
           setIsMockingThinking(true);
-          setTimeout(() => {
+          after(1000, () => {
             setMessageList((prev) => {
               const modifiedMessages = [...prev];
               if (modifiedMessages[lastMessageIndex]) {
@@ -309,7 +312,7 @@ export const PlaybackChatBox = forwardRef<PlaybackChatBoxHandle, PlaybackChatBox
               return modifiedMessages;
             });
             setIsMockingThinking(false);
-          }, 1000);
+          });
           setMessageList(newMessages);
         } else {
           setMessage(null);
@@ -318,7 +321,7 @@ export const PlaybackChatBox = forwardRef<PlaybackChatBoxHandle, PlaybackChatBox
       }
 
       setCurrentIndex((prev) => prev + 1);
-    }, [conversation.messages_count, currentIndex, messageList, loadMorePlaybackMessages]);
+    }, [after, conversation.messages_count, currentIndex, messageList, loadMorePlaybackMessages]);
 
     if (hidden) return <></>;
 

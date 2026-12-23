@@ -56,7 +56,7 @@ jobs:
         if: ${{ !cancelled() }}
         run: bash scripts/ci/check-dependabot-coverage.sh
 
-      # PR #1546 moved every Rust build graph onto zip 9.1.3, which clears
+      # PR #1546 moved every Rust build graph onto zip 9.1.3 (now 9.10.1), which clears
       # CVE-2026-115905 (CRITICAL) and CVE-2026-115907/115908/115909 (HIGH). The
       # fix rests on five `[patch.crates-io]` path entries. Cargo DROPS a patch
       # that no dependant accepts and only prints a warning, so the fix can undo
