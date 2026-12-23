@@ -15,6 +15,11 @@
 // `column` and `schema` fail the pull request. The other kinds only warn until
 // the typed ids are on main: see BLOCKING.
 //
+// CLOSED lists the Go packages whose ids are typed (libs/go/objectids). The
+// baseline of a closed package is empty: any integer id in it fails, whether the
+// pull request touched that line or not, so the package cannot be reopened by
+// accident. A package joins the list in the pull request that finishes it.
+//
 // THE BASELINE IS THE BASE COMMIT. The check counts the uses in the files that
 // the pull request changes, at the base and at the head, and adds them up per
 // kind and area (services/elitea-main, libs/go, apps/elitea-web, ...). It reports
@@ -63,6 +68,163 @@ export const BLOCKING = {
   proto: false, // #4467
   openapi: false, // #4464
 };
+
+// The handler packages of elitea-main whose ids are all typed (issue #4464).
+// One directory per entry, without its subdirectories. The pull request that
+// converts a package adds it here; nothing leaves the list except by deleting or
+// renaming the package.
+export const CLOSED = [
+  'services/elitea-main/internal/transport/credentialgrpc',
+  'services/elitea-main/internal/transport/internaltoolgrpc',
+  'services/elitea-main/internal/api/v2/mcp',
+  'services/elitea-main/internal/api/v2/configurations',
+  'services/elitea-main/internal/api/v2/conversations',
+  'services/elitea-main/internal/transport/artifactgrpc',
+  'services/elitea-main/internal/api/v2/artifacts',
+  'services/elitea-main/internal/api/v2/credentialgovernance',
+  'services/elitea-main/internal/api/v2/credentialprobe',
+  'services/elitea-main/internal/api/v2/entitlements',
+  'services/elitea-main/internal/api/v2/indexing',
+  'services/elitea-main/internal/api/v2/mandateattachments',
+  'services/elitea-main/internal/api/v2/messagetraces',
+  'services/elitea-main/internal/api/v2/microsoftlogin',
+  'services/elitea-main/internal/api/v2/notifications',
+  'services/elitea-main/internal/api/v2/pipelinetriggers',
+  'services/elitea-main/internal/api/v2/predict',
+  'services/elitea-main/internal/api/v2/projectcloudexecutor',
+  'services/elitea-main/internal/api/v2/runcaps',
+  'services/elitea-main/internal/api/v2/safety',
+  'services/elitea-main/internal/api/v2/toolkitrun',
+  'services/elitea-main/internal/api/v2/workeregress',
+  'services/elitea-main/internal/api/adminui',
+  'services/elitea-main/internal/api/browserauth',
+  'services/elitea-main/internal/api/clientcontract',
+  'services/elitea-main/internal/api/codingconsent',
+  'services/elitea-main/internal/api/gateway',
+  'services/elitea-main/internal/api/health',
+  'services/elitea-main/internal/api/httpcache',
+  'services/elitea-main/internal/api/localprobe',
+  'services/elitea-main/internal/api/middleware',
+  'services/elitea-main/internal/api/nativeauth',
+  'services/elitea-main/internal/api/oapiserver',
+  'services/elitea-main/internal/api/scim',
+  'services/elitea-main/internal/api/v2/admin',
+  'services/elitea-main/internal/api/v2/adminaccess',
+  'services/elitea-main/internal/api/v2/adminmcp',
+  'services/elitea-main/internal/api/v2/adminplans',
+  'services/elitea-main/internal/api/v2/agentexecution',
+  'services/elitea-main/internal/api/v2/agentheartbeat',
+  'services/elitea-main/internal/api/v2/agentidentity',
+  'services/elitea-main/internal/api/v2/agentlifecycle',
+  'services/elitea-main/internal/api/v2/agentmediaapi',
+  'services/elitea-main/internal/api/v2/agentmemory',
+  'services/elitea-main/internal/api/v2/agentmonitoring',
+  'services/elitea-main/internal/api/v2/agentproposals',
+  'services/elitea-main/internal/api/v2/agentreleases',
+  'services/elitea-main/internal/api/v2/agentteams',
+  'services/elitea-main/internal/api/v2/agentworkforce',
+  'services/elitea-main/internal/api/v2/analytics',
+  'services/elitea-main/internal/api/v2/applications',
+  'services/elitea-main/internal/api/v2/applicationskills',
+  'services/elitea-main/internal/api/v2/auditchain',
+  'services/elitea-main/internal/api/v2/auth',
+  'services/elitea-main/internal/api/v2/branding',
+  'services/elitea-main/internal/api/v2/browsersessions',
+  'services/elitea-main/internal/api/v2/budgets',
+  'services/elitea-main/internal/api/v2/canvaspresence',
+  'services/elitea-main/internal/api/v2/codingmeta',
+  'services/elitea-main/internal/api/v2/connectorrequests',
+  'services/elitea-main/internal/api/v2/contextmgr',
+  'services/elitea-main/internal/api/v2/contextviews',
+  'services/elitea-main/internal/api/v2/conversationskills',
+  'services/elitea-main/internal/api/v2/credentialconsent',
+  'services/elitea-main/internal/api/v2/credentialgrants',
+  'services/elitea-main/internal/api/v2/credentialreferences',
+  'services/elitea-main/internal/api/v2/credentialreview',
+  'services/elitea-main/internal/api/v2/dbactions',
+  'services/elitea-main/internal/api/v2/deepwiki',
+  'services/elitea-main/internal/api/v2/delegationgrants',
+  'services/elitea-main/internal/api/v2/desktopops',
+  'services/elitea-main/internal/api/v2/desktopwire',
+  'services/elitea-main/internal/api/v2/discovery',
+  'services/elitea-main/internal/api/v2/drafts',
+  'services/elitea-main/internal/api/v2/eliteacore',
+  'services/elitea-main/internal/api/v2/entityfolders',
+  'services/elitea-main/internal/api/v2/evaluation',
+  'services/elitea-main/internal/api/v2/evaluation/runtimeplane',
+  'services/elitea-main/internal/api/v2/events',
+  'services/elitea-main/internal/api/v2/executions',
+  'services/elitea-main/internal/api/v2/folders',
+  'services/elitea-main/internal/api/v2/httpactions',
+  'services/elitea-main/internal/api/v2/indextypes',
+  'services/elitea-main/internal/api/v2/inventory',
+  'services/elitea-main/internal/api/v2/localturns',
+  'services/elitea-main/internal/api/v2/mcpwire',
+  'services/elitea-main/internal/api/v2/memories',
+  'services/elitea-main/internal/api/v2/microsoftoauthapps',
+  'services/elitea-main/internal/api/v2/moderation',
+  'services/elitea-main/internal/api/v2/openapidocs',
+  'services/elitea-main/internal/api/v2/projectauditexport',
+  'services/elitea-main/internal/api/v2/projectinfo',
+  'services/elitea-main/internal/api/v2/projects',
+  'services/elitea-main/internal/api/v2/promptcontextreads',
+  'services/elitea-main/internal/api/v2/releasegates',
+  'services/elitea-main/internal/api/v2/retention',
+  'services/elitea-main/internal/api/v2/runevidence',
+  'services/elitea-main/internal/api/v2/secrets',
+  'services/elitea-main/internal/api/v2/security',
+  'services/elitea-main/internal/api/v2/securitycontent',
+  'services/elitea-main/internal/api/v2/sharedchat',
+  'services/elitea-main/internal/api/v2/skillpublish',
+  'services/elitea-main/internal/api/v2/skills',
+  'services/elitea-main/internal/api/v2/skilltrust',
+  'services/elitea-main/internal/api/v2/social',
+  'services/elitea-main/internal/api/v2/supportassistant',
+  'services/elitea-main/internal/api/v2/tags',
+  'services/elitea-main/internal/api/v2/telemetry',
+  'services/elitea-main/internal/api/v2/toolkits',
+  'services/elitea-main/internal/api/v2/toolkittypes',
+  'services/elitea-main/internal/api/v2/tracing',
+  'services/elitea-main/internal/api/v2/unattendedwire',
+  'services/elitea-main/internal/api/v2/workspacehandoff',
+  'services/elitea-main/internal/api/webedge',
+  'services/elitea-main/internal/api/webhook',
+  'services/elitea-main/internal/transport/commandbus',
+  'services/elitea-main/internal/transport/grpcauth',
+  'services/elitea-main/internal/transport/modelgrpc',
+  'services/elitea-main/internal/transport/platformcall',
+  'services/elitea-main/internal/transport/runtimegrpc',
+  'services/elitea-main/internal/transport/runtimegrpc/control',
+  'services/elitea-main/internal/transport/runtimegrpc/egressaudit',
+  'services/elitea-main/internal/transport/runtimegrpc/nodeevent',
+  'services/elitea-main/internal/transport/runtimegrpc/output',
+  'services/elitea-main/internal/transport/runtimegrpc/securitysignal',
+  'services/elitea-main/internal/transport/runtimegrpc/workspace',
+  'services/elitea-main/internal/transport/workloadauth',
+];
+
+// A plain id inside a closed package that is allowed on purpose. An entry names
+// the file and the name of the variable, parameter or field, so another plain id
+// in the same file still fails, and it carries the reason and the issue whose
+// change removes it. The ids here belong to an entity that is named by a kind
+// column, so no single type fits until the repositories resolve them (#4466).
+const BY_KIND = 'the id names an application, a toolkit or a skill by a kind column, and no one type fits';
+const MCP = 'services/elitea-main/internal/api/v2/mcp';
+export const EXCEPTIONS = [
+  { file: 'services/elitea-main/internal/api/v2/conversations/changes.go', name: 'entityID', reason: 'the id of a tombstone row names a message or a conversation by its kind, and its consumer is changesync.Tombstone.ID', issue: '#4466' },
+  { file: `${MCP}/builder_apply_link.go`, name: 'entityID', reason: BY_KIND, issue: '#4466' },
+  { file: `${MCP}/builder_changesets.go`, name: 'EntityID', reason: BY_KIND, issue: '#4466' },
+  { file: `${MCP}/builder_changesets.go`, name: 'entityID', reason: BY_KIND, issue: '#4466' },
+  { file: `${MCP}/builder_execute.go`, name: 'EntityID', reason: BY_KIND, issue: '#4466' },
+  { file: `${MCP}/builder_execute.go`, name: 'entityID', reason: BY_KIND, issue: '#4466' },
+  { file: `${MCP}/builder_execute.go`, name: 'targetEntityID', reason: BY_KIND, issue: '#4466' },
+  { file: `${MCP}/pipeline_draft_execute.go`, name: 'snapEntityID', reason: BY_KIND, issue: '#4466' },
+  { file: 'services/elitea-main/internal/api/v2/admin/identity_trust.go', name: 'entityID', reason: BY_KIND, issue: '#4466' },
+  { file: 'services/elitea-main/internal/api/v2/adminaccess/reviews.go', name: 'EntityID', reason: BY_KIND, issue: '#4466' },
+  { file: 'services/elitea-main/internal/api/v2/eliteacore/handler.go', name: 'entityID', reason: BY_KIND, issue: '#4466' },
+  { file: 'services/elitea-main/internal/api/v2/entityfolders/handler.go', name: 'entityID', reason: BY_KIND, issue: '#4466' },
+  { file: 'services/elitea-main/internal/api/v2/supportassistant/predict.go', name: 'CurrentEntityID', reason: BY_KIND, issue: '#4466' },
+];
 
 const OBJECT = '(?:project|conversation|chat|application|agent|version|toolkit|skill|tool|entity|team)';
 // A number that belongs to another product is not one of our ids. Its name must
@@ -150,7 +312,7 @@ function* lines(text) {
 }
 
 const GO_INTEGER = String.raw`(?:\[\]|\*|\.\.\.)*(?:u?int(?:8|16|32|64)?|(?:sql\.Null|pgtype\.)Int(?:2|4|8|16|32|64))\b`;
-const GO_TYPED = new RegExp(String.raw`(\btype\s+)?\b([A-Za-z_]\w*(?:\s*,\s*[A-Za-z_]\w*)*)\s+${GO_INTEGER}`, 'g');
+const GO_TYPED = new RegExp(String.raw`(\btype\s+)?(?<![\w.])([A-Za-z_]\w*(?:\s*,\s*[A-Za-z_]\w*)*)\s+${GO_INTEGER}`, 'g');
 const RUST_TYPED = /\b([a-z_]\w*)\s*:\s*(?:&(?:'\w+\s+)?(?:mut\s+)?|(?:Option|Vec|Box|Arc|HashSet|BTreeSet)<|\[)*[iu](?:8|16|32|64|128|size)\b/g;
 const TS_TYPED =
   /\b([A-Za-z_]\w*)['"]?\??\s*:\s*(?:(?:readonly\s+)?\(?(?:(?:string|null|undefined)\s*\|\s*)*(?:(?:Readonly)?Array<\s*|ReadonlySet<\s*|Set<\s*)?\(?(?:(?:string|null|undefined)\s*\|\s*)*number\b|z\.(?:coerce\.)?(?:number|int)\()/g;
@@ -347,6 +509,14 @@ export function compare(files, listed = new Set()) {
   return grown.sort((a, b) => `${a.kind}|${a.area}`.localeCompare(`${b.kind}|${b.area}`));
 }
 
+const CLOSED_ADVICE = [
+  `The ids of this package are typed, and the check does not accept a number for one, wherever the line is.`,
+  `Use the type of the object from libs/go/objectids (ProjectID, ConversationID, ApplicationID, ...), parse it`,
+  `once at the edge with its Parse function, and hand it on as that type. Where the code you call still takes a`,
+  `number, convert at the call with Int64(). Do not turn the id into text to pass this check. The method of an`,
+  `interface (a port to application or repository code) is not read: it changes with its implementation.`,
+];
+
 const TYPED_ADVICE = (example) => [
   `This is a number for an object that moves to a GUID.`,
   `  - Use the id type of the object if the code has one (${example}).`,
@@ -400,6 +570,12 @@ export function suggestedEntry(use) {
 export function render(grown) {
   const out = [];
   for (const group of grown) {
+    if (group.closed) {
+      out.push(`FAILS, ${group.kind}: ${group.area} is a closed package and holds ${group.head} integer id(s).`);
+      for (const use of group.added) out.push(`  ${use.file}:${use.line}  ${use.text.slice(0, 160)}`);
+      out.push(...CLOSED_ADVICE.map((line) => `    ${line}`), '');
+      continue;
+    }
     out.push(`${BLOCKING[group.kind] ? 'FAILS' : 'warning'}, ${group.kind}: ${group.area} goes from ${group.base} to ${group.head} use(s) in the changed files.`);
     for (const use of group.added) out.push(`  ${use.file}:${use.line}  ${use.text.slice(0, 160)}`);
     out.push(...advice(group.kind, group.added).map((line) => `    ${line}`), '');
@@ -453,12 +629,72 @@ export function changedFiles(root, base, head) {
   return names.map((file) => ({ file, base: blobs.get(`${base}:${file}`), head: blobs.get(`${head}:${file}`) }));
 }
 
+/**
+ * THE PORT EXEMPTION, AND ITS END. portLines is a temporary exemption. The
+ * methods of an interface in a closed package keep plain numbers because the
+ * application and repository code (and the test doubles) that implement them
+ * still take plain numbers, and a handler calls them with Int64(). #4465
+ * changes the application ports and #4466 the repository ones; when #4465
+ * closes, a port whose implementers are typed is typed too, and this function
+ * and its use in closedUses are deleted, so that the closed packages are read
+ * in full. Do not add a new port with a plain id in the meantime.
+ *
+ * portLines returns the line numbers inside `type X interface { ... }`. A port
+ * is the contract of the application or repository code that implements it. Its
+ * ids change together with that code (#4465, #4466), and a handler calls it
+ * through Int64() until then. The check of a closed package does not read it.
+ */
+export function portLines(text) {
+  const inside = new Set();
+  let depth = 0;
+  let number = 0;
+  for (const line of blankComments(text, 'go').split('\n')) {
+    number += 1;
+    if (depth === 0 && /^\s*type\s+\w+(?:\[[^\]]*\])?\s+interface\s*\{/.test(line)) depth = 1;
+    else if (depth > 0) {
+      inside.add(number);
+      depth += (line.match(/\{/g) ?? []).length - (line.match(/\}/g) ?? []).length;
+    }
+  }
+  return inside;
+}
+
+function excepted(file, use) {
+  return EXCEPTIONS.some((entry) => entry.file === file && entry.name === use.name);
+}
+
+/**
+ * closedUses reads the Go files of each closed package at head and returns what
+ * they hold, as one group per package, and the packages that no longer exist.
+ */
+export function closedUses(root, head, closed = CLOSED) {
+  const groups = [];
+  const missing = [];
+  for (const dir of closed) {
+    const names = git(root, ['ls-tree', '--name-only', '-z', head, `${dir}/`]).toString().split('\0')
+      .filter((file) => file && languageOf(file) === 'go');
+    if (names.length === 0) {
+      missing.push(dir);
+      continue;
+    }
+    const blobs = readBlobs(root, names.map((file) => `${head}:${file}`));
+    const added = names.flatMap((file) => {
+      const text = blobs.get(`${head}:${file}`);
+      const ports = portLines(text);
+      return scan(file, text).filter((use) => use.kind === 'go' && !ports.has(use.line) && !excepted(file, use)).map((use) => ({ ...use, file }));
+    });
+    if (added.length > 0) groups.push({ kind: 'go', area: dir, base: 0, head: added.length, added, closed: true });
+  }
+  return { groups, missing };
+}
+
 /** check compares two commits of a repository. */
 export function check(root, base, head) {
   const list = readBlobs(root, [`${head}:${LIST_PATH}`]).get(`${head}:${LIST_PATH}`);
   if (list === null) throw new Error(`${LIST_PATH} is not in ${head}`);
   const files = changedFiles(root, base, head);
-  return { files: files.length, grown: compare(files, listedColumns(list)) };
+  const { groups, missing } = closedUses(root, head);
+  return { files: files.length, grown: [...compare(files, listedColumns(list)), ...groups], missing };
 }
 
 function treeUses(root, prefix) {
@@ -503,19 +739,23 @@ function main() {
     console.error(`::error::numeric ids: the base commit ${named ?? 'HEAD^1'} is not in this clone, so nothing was checked. The checkout needs fetch-depth: 0.`);
     return 1;
   }
-  const { files, grown } = check(root, base, head);
+  const { files, grown, missing } = check(root, base, head);
+  for (const dir of missing) {
+    console.error(`::error::numeric ids: the closed package ${dir} has no Go files at HEAD. If it was renamed or removed, change CLOSED in scripts/ci/check-numeric-ids.mjs.`);
+  }
+  if (missing.length > 0) return 1;
   if (grown.length === 0) {
     console.log(`numeric ids: ${files} changed file(s) read against ${base.slice(0, 10)}; no kind grew`);
     return 0;
   }
   console.error(render(grown));
   for (const group of grown) {
-    const level = BLOCKING[group.kind] ? 'error' : 'warning';
+    const level = group.closed || BLOCKING[group.kind] ? 'error' : 'warning';
     for (const use of group.added) {
       console.error(`::${level} file=${use.file},line=${use.line}::numeric ids (${group.kind}): ${use.name} — see the log of this step for what to do`);
     }
   }
-  return grown.some((group) => BLOCKING[group.kind]) ? 1 : 0;
+  return grown.some((group) => group.closed || BLOCKING[group.kind]) ? 1 : 0;
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
