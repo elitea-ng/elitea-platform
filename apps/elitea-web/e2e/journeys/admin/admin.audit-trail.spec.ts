@@ -277,7 +277,7 @@ adminTest('J29c: the errors-only filter is applied by the server, not the browse
     page.waitForResponse(
       (r) => r.url().includes('/elitea_core/audit/administration') && r.url().includes('is_error=true'),
     ),
-    page.getByRole('button', { name: 'Apply' }).click(),
+    page.getByRole('button', { name: 'Apply', exact: true }).click(),
   ]);
   expect(filtered.status()).toBe(200);
 
@@ -529,7 +529,7 @@ adminTest('J29h: the "Made by" filter keeps the rows an agent made, with what th
       r.url().includes('/elitea_core/audit/administration') &&
       new URL(r.url()).searchParams.get('via') === 'any_agent',
   );
-  await page.getByRole('button', { name: 'Apply' }).click();
+  await page.getByRole('button', { name: 'Apply', exact: true }).click();
   expect((await filtered).status()).toBe(200);
 
   const row = page.getByTestId('audit-span-row').filter({ hasText: 'e2e-agent-row' });
