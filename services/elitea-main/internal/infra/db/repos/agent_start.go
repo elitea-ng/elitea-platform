@@ -567,7 +567,7 @@ func (repository *CurrentAgentStartRepository) ResolveCurrentApplication(
 						return applicationcomposition.ErrAtStart
 					}
 					if errors.Is(validationErr, errInvalidCurrentApplicationNesting) {
-						return agentexecutionapp.ErrUnsupportedCurrentAgentStart
+						return agentexecutionapp.UnsupportedStartRefused(agentexecutionapp.RefusalStartNestedInvalid)
 					}
 					return fmt.Errorf("validate current application nesting: %w", validationErr)
 				}
@@ -613,7 +613,7 @@ func (repository *CurrentAgentStartRepository) ResolveCurrentApplication(
 						return contextErr
 					}
 					if errors.Is(queryErr, errInvalidCurrentApplicationNesting) {
-						return agentexecutionapp.ErrUnsupportedCurrentAgentStart
+						return agentexecutionapp.UnsupportedStartRefused(agentexecutionapp.RefusalStartNestedInvalid)
 					}
 					return fmt.Errorf("materialize current nested skills: %w", queryErr)
 				}
@@ -757,7 +757,7 @@ func (repository *CurrentAgentStartRepository) resolveCatalogueApplicationSource
 	if repository == nil || repository.projects == nil ||
 		repository.catalogueProjectID <= 0 ||
 		reference.applicationID <= 0 || reference.versionID <= 0 {
-		return nil, nil, agentexecutionapp.ErrUnsupportedCurrentAgentStart
+		return nil, nil, agentexecutionapp.UnsupportedStartRefused(agentexecutionapp.RefusalCatalogueUnavailable)
 	}
 	var versionDetails, sourceVersionDetails json.RawMessage
 	var publisher cataloguePublisher
@@ -818,7 +818,7 @@ func (repository *CurrentAgentStartRepository) resolveCatalogueApplicationSource
 					return applicationcomposition.ErrAtStart
 				}
 				if errors.Is(validationErr, errInvalidCurrentApplicationNesting) {
-					return agentexecutionapp.ErrUnsupportedCurrentAgentStart
+					return agentexecutionapp.UnsupportedStartRefused(agentexecutionapp.RefusalStartNestedInvalid)
 				}
 				return fmt.Errorf("validate catalogue application nesting: %w", validationErr)
 			}
@@ -833,7 +833,7 @@ func (repository *CurrentAgentStartRepository) resolveCatalogueApplicationSource
 					return contextErr
 				}
 				if errors.Is(materializeErr, errInvalidCurrentApplicationNesting) {
-					return agentexecutionapp.ErrUnsupportedCurrentAgentStart
+					return agentexecutionapp.UnsupportedStartRefused(agentexecutionapp.RefusalStartNestedInvalid)
 				}
 				return fmt.Errorf("materialize catalogue nested skills: %w", materializeErr)
 			}
@@ -1021,14 +1021,14 @@ func (repository *CurrentAgentStartRepository) ResolveCurrentAdhoc(
 				chatHistory := json.RawMessage(row.ChatHistoryJson)
 				historyRefs, refsErr := agentexecutionapp.DecodeChatHistoryRefs(chatHistory, json.RawMessage(row.ChatHistoryRefsJson))
 				if refsErr != nil {
-					return agentexecutionapp.ErrUnsupportedCurrentAgentStart
+					return agentexecutionapp.UnsupportedStartRefused(agentexecutionapp.RefusalHistoryInvalid)
 				}
 				conversationMeta := json.RawMessage(row.ConversationMetaJson)
 				if row.TargetParticipantID <= 0 ||
 					(request.TargetParticipantID > 0 && int64(row.TargetParticipantID) != request.TargetParticipantID) ||
 					!json.Valid(llmSettings) || !json.Valid(tools) || !json.Valid(chatHistory) ||
 					!json.Valid(conversationMeta) {
-					return agentexecutionapp.ErrUnsupportedCurrentAgentStart
+					return agentexecutionapp.UnsupportedStartRefused(agentexecutionapp.RefusalTargetInvalid)
 				}
 				tools, queryErr = filterCurrentAdhocApplicationNesting(
 					ctx, nesting,
@@ -1040,7 +1040,7 @@ func (repository *CurrentAgentStartRepository) ResolveCurrentAdhoc(
 						return contextErr
 					}
 					if errors.Is(queryErr, errInvalidCurrentApplicationNesting) {
-						return agentexecutionapp.ErrUnsupportedCurrentAgentStart
+						return agentexecutionapp.UnsupportedStartRefused(agentexecutionapp.RefusalStartNestedInvalid)
 					}
 					return fmt.Errorf("validate current ad-hoc application nesting: %w", queryErr)
 				}

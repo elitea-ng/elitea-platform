@@ -469,7 +469,7 @@ func (service *CurrentApplicationStartService) startCurrentApplication(
 		!validJSONArray(target.Variables) || !validJSONObject(target.VersionDetails) ||
 		!validJSONArray(target.ChatHistory) ||
 		(len(target.InternalTools) != 0 && !validJSONArray(target.InternalTools)) {
-		return CurrentApplicationStartOutcome{}, ErrUnsupportedCurrentAgentStart
+		return CurrentApplicationStartOutcome{}, UnsupportedStartRefused(RefusalTargetInvalid)
 	}
 	if err = currentPipelineStartBound(target.VersionDetails); err != nil {
 		return CurrentApplicationStartOutcome{}, unsupportedStartBecause("pipeline exceeds a size bound", err)
@@ -742,7 +742,7 @@ func currentApplicationInputWithView(
 		if pipelinelimits.Refusal(err) != nil {
 			return nil, ReaderView{}, unsupportedStartBecause("pipeline refused by start admission", err)
 		}
-		return nil, ReaderView{}, ErrUnsupportedCurrentAgentStart
+		return nil, ReaderView{}, UnsupportedStartRefused(RefusalHTTPActionInvalid)
 	}
 	applicationFields := map[string]any{
 		"id":              target.ApplicationID,
@@ -752,7 +752,7 @@ func currentApplicationInputWithView(
 	}
 	if target.OriginalSource != nil {
 		if target.OriginalSource.Validate() != nil {
-			return nil, ReaderView{}, ErrUnsupportedCurrentAgentStart
+			return nil, ReaderView{}, UnsupportedStartRefused(RefusalSourceRefused)
 		}
 		applicationFields["source_definition"] = target.OriginalSource
 	}
@@ -765,7 +765,7 @@ func currentApplicationInputWithView(
 	// full UseNumber passes over the same bytes on every turn start.
 	version, err := decodeCurrentApplicationVersion(skills.versionDetails)
 	if err != nil {
-		return nil, ReaderView{}, ErrUnsupportedCurrentAgentStart
+		return nil, ReaderView{}, UnsupportedStartRefused(RefusalDocumentInvalid)
 	}
 	llm, err := currentApplicationRuntimeLLM(version)
 	if err != nil {
@@ -805,7 +805,7 @@ func currentApplicationInputWithView(
 		target.ChatHistory, target.ChatHistoryRefs,
 	)
 	if err != nil {
-		return nil, ReaderView{}, ErrUnsupportedCurrentAgentStart
+		return nil, ReaderView{}, UnsupportedStartRefused(RefusalHistoryInvalid)
 	}
 	threadID := request.ConversationUUID
 	conversationID := request.ConversationUUID
@@ -869,7 +869,7 @@ func currentApplicationStepsLimit(version map[string]any) (*int32, error) {
 	}
 	parsed, ok := positiveCurrentAgentJSONInteger(value)
 	if !ok || parsed > maxCurrentAgentStepLimit {
-		return nil, ErrUnsupportedCurrentAgentStart
+		return nil, UnsupportedStartRefused(RefusalStepLimitInvalid)
 	}
 	bounded := int32(parsed)
 	return &bounded, nil
@@ -928,7 +928,7 @@ func currentRuntimeInternalTools(raw json.RawMessage) ([]byte, error) {
 	}
 	var configured []string
 	if !validJSONArray(raw) || json.Unmarshal(raw, &configured) != nil {
-		return nil, ErrUnsupportedCurrentAgentStart
+		return nil, UnsupportedStartRefused(RefusalInternalToolsInvalid)
 	}
 	selected := make([]string, 0, len(configured))
 	seen := make(map[string]bool, len(configured))
@@ -945,12 +945,12 @@ func currentRuntimeInternalTools(raw json.RawMessage) ([]byte, error) {
 			// Off the platform catalogue entirely: this names nothing the
 			// product can do, so forwarding it would launder malformed
 			// configuration into a per-worker decision.
-			return nil, ErrUnsupportedCurrentAgentStart
+			return nil, UnsupportedStartRefused(RefusalInternalToolsInvalid)
 		}
 	}
 	encoded, err := json.Marshal(selected)
 	if err != nil {
-		return nil, ErrUnsupportedCurrentAgentStart
+		return nil, UnsupportedStartRefused(RefusalInternalToolsInvalid)
 	}
 	return encoded, nil
 }
@@ -998,17 +998,17 @@ func noNextInputSuggestion() []byte {
 func currentApplicationRuntimeLLM(version map[string]any) ([]byte, error) {
 	settings, ok := version["llm_settings"].(map[string]any)
 	if !ok || settings == nil {
-		return nil, ErrUnsupportedCurrentAgentStart
+		return nil, UnsupportedStartRefused(RefusalModelSnapshotInvalid)
 	}
 	compatible, ok := settings["openai_compatible"].(bool)
 	if !ok {
-		return nil, ErrUnsupportedCurrentAgentStart
+		return nil, UnsupportedStartRefused(RefusalModelSnapshotInvalid)
 	}
 	result, err := json.Marshal(map[string]any{
 		"kwargs": map[string]any{"openai_compatible": compatible},
 	})
 	if err != nil {
-		return nil, ErrUnsupportedCurrentAgentStart
+		return nil, UnsupportedStartRefused(RefusalModelSnapshotInvalid)
 	}
 	return result, nil
 }

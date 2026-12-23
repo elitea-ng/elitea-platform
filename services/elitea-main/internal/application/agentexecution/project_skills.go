@@ -577,7 +577,7 @@ func (service *CurrentApplicationStartService) addSkillCatalogue(
 	}
 	encoded, err := json.Marshal(append(attached, catalogue...))
 	if err != nil {
-		return ErrUnsupportedCurrentAgentStart
+		return UnsupportedStartRefused(RefusalSkillsInvalid)
 	}
 	input.AttachedSkills = encoded
 	input.SkillItems = append(input.SkillItems, buildSkillExecutionItems(catalogue, nil, nil)...)
@@ -595,7 +595,7 @@ func decodeSkillSnapshots(raw []byte) ([]map[string]any, error) {
 	decoder.UseNumber()
 	var snapshots []map[string]any
 	if err := decoder.Decode(&snapshots); err != nil {
-		return nil, ErrUnsupportedCurrentAgentStart
+		return nil, UnsupportedStartRefused(RefusalSkillsInvalid)
 	}
 	return snapshots, nil
 }

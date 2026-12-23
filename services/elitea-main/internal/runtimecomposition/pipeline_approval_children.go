@@ -28,13 +28,13 @@ func (c pipelineApprovalChildren) ReadPipelineChildVersion(
 		if errors.Is(err, storage.ErrContentNotFound) && ctx.Err() == nil {
 			// The worker refuses a run whose child does not exist.
 			return nil, fmt.Errorf("%w: saved child %d version %d does not exist",
-				agentexecutionapp.ErrUnsupportedCurrentAgentStart, applicationID, versionID)
+				agentexecutionapp.UnsupportedStartRefused(agentexecutionapp.RefusalStartNestedInvalid), applicationID, versionID)
 		}
 		return nil, err
 	}
 	if record.ApplicationID != applicationID || record.VersionID != versionID {
 		return nil, fmt.Errorf("%w: saved child %d version %d does not exist",
-			agentexecutionapp.ErrUnsupportedCurrentAgentStart, applicationID, versionID)
+			agentexecutionapp.UnsupportedStartRefused(agentexecutionapp.RefusalStartNestedInvalid), applicationID, versionID)
 	}
 	return record.VersionDetails, nil
 }
