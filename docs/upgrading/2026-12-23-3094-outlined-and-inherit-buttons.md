@@ -11,6 +11,7 @@ had a contrast of 1.9:1 to 4.0:1 on the dark theme.
 | Outlined, primary | label | `primary.main` | `role.text` |
 | Outlined, primary | edge | `primary.main` | `role.borderStrong` |
 | Outlined, error | label and edge | `error.main` | `role.danger` |
+| **Agent stopped** chip | label and edge | `error.main` | `role.danger` |
 | Text, `color="inherit"` | label | `text.default`, and `text.primary` when pressed | the colour of the surface, for example the text of the alert |
 | Text, `color="inherit"` | hover and pressed fill | `background.button.secondary.default` and `.pressed` | `role.hover` |
 

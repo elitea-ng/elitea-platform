@@ -31,7 +31,8 @@ export const MuiButtonBuiltInVariants: NonNullable<NonNullable<EliteaComponents[
     style: ({ theme }) => ({
       color: 'inherit',
       '&:hover, &:focus-visible': { backgroundColor: theme.vars.palette.role.hover },
-      '&:active': { backgroundColor: theme.vars.palette.role.hover, color: 'inherit' },
+      // The plain `text` entry adds a `border.lines` edge when pressed: a grey line on a red alert.
+      '&:active': { backgroundColor: theme.vars.palette.role.hover, color: 'inherit', border: 'none' },
     }),
   },
   {

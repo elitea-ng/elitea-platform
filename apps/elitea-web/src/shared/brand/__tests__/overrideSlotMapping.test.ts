@@ -307,6 +307,7 @@ describe('MuiButton — slot-to-token wiring', () => {
     const style = resolveVariantStyle('text', 'inherit');
     expect(style['color']).toBe('inherit');
     expect(at(style, ACTIVE)['color']).toBe('inherit');
+    expect(at(style, ACTIVE)['border']).toBe('none');
     // MUI applies the matching entries in order: the later one wins.
     const order = (muiButton.variants ?? []).map((entry) => JSON.stringify(entry.props));
     expect(order.indexOf('{"variant":"text","color":"inherit"}')).toBeGreaterThan(order.indexOf('{"variant":"text"}'));

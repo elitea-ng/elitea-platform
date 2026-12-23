@@ -90,8 +90,9 @@ export function ErrorToast({ message, onClose, autoHideDuration = 6000, testId, 
             data-testid="error-toast-support-ref"
             sx={{ display: 'flex', alignItems: 'center', gap: 1, mt: 0.5 }}
           >
-            {/* One id per line: side by side, the long trace id squeezed the reference into three lines. */}
-            <Box>
+            {/* One id per line: side by side, the long trace id squeezed the reference into three lines.
+                `break-word` breaks an id only when the toast cannot grow: `anywhere` makes the toast itself narrower. */}
+            <Box sx={{ minWidth: 0, overflowWrap: 'break-word' }}>
               <Typography variant="bodySmall" component="div">
                 {t('shared.errorToast.supportRef', 'Support ref: {{ref}}', { ref: supportRef })}
               </Typography>
