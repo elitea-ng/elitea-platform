@@ -12,9 +12,10 @@
 // set, which the composition root does only with the governance flag on; with
 // it unset the paths answer like any unknown route. The permission gates live
 // in router.go (central administration-mode permissions). The action table
-// rows say `token: never`, so a personal access token and an admin MCP session
-// are refused by the admission layer before a handler runs: only a signed-in
-// console session reaches here.
+// rows of the four POST routes say `token: never`, so a personal access token
+// and an admin MCP session are refused by the admission layer before a handler
+// runs: only a signed-in console session changes the mode. The reads have no
+// action row and follow the permission alone.
 package credentialgovernance
 
 import (
