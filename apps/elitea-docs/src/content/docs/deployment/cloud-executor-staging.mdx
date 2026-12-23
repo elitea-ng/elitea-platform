@@ -1,0 +1,226 @@
+---
+title: "Enable the cloud executor on a staging cluster (GKE)"
+description: "A runbook for the first deployment of the cloud executor on GKE: the exact chart values, the encrypted bucket, the build-tools runner image, the project host allowlist for GitHub and the Go, Rust and Node package hosts, the four switches, the checks, and what is not yet verified."
+---
+
+This is the order of work for turning the [cloud executor](/deployment/cloud-executor-kubernetes) on in one staging cluster on Google Kubernetes Engine, so that a Local work thread sent from the desktop app runs its turns in a gVisor Pod. The cloud executor page explains each part. This page gives the values and the order.
+
+<Warning title="Not yet verified on a real cluster">
+The values below render in CI (`helm template` over `values-gke.yaml`, with the checks in `deploy/helm/tests/render-cloud-executor-gke.sh`), and the supervisor, worker and Main code paths are tested. **No one has yet run this on a real GKE cluster.** That check is open as [#3863](https://github.com/elitea-ng/elitea-platform/issues/3863). Until it passes, treat three points as unproven: (1) a workspace Pod scheduled on a GKE Sandbox node with the `sandbox.gke.io/runtime: gvisor` selector and no explicit toleration; (2) GKE Autopilot as the platform, see [Autopilot](#autopilot); (3) the egress proxy admitting the sandbox Pods under Dataplane V2. Record the result of #3863 against the steps below before you rely on them.
+</Warning>
+
+A web user cannot start a cloud thread: sending to the cloud is a desktop action (the web workspace page is desktop-only). Prove the executor with the desktop app first.
+
+## What you need first
+
+- A GKE cluster installed from `values-gke.yaml` ([Deploy on GKE with Argo CD](/deployment/gke-argocd) or [Install with Helm](/deployment/helm-install)), with cert-manager and External Secrets as that guide sets them up.
+- The runtime CA and the command-signing keyring that install made. [Step 3 of the cloud executor page](/deployment/cloud-executor-kubernetes#step-3-keys-certificates-and-the-supervisor-material) mints the supervisor's certificate and the run-token keys from them.
+- A Cloud Storage bucket. Cloud Storage encrypts every object at rest, with Google-managed keys unless you set a Cloud KMS key as the bucket's default, so Main confirms the encryption requirement for it at start without a call to the bucket and without an attestation.
+
+## Step 1: a GKE Sandbox node pool
+
+```bash
+gcloud container node-pools create elitea-sandbox \
+  --cluster "$CLUSTER" --region "$REGION" \
+  --sandbox type=gvisor \
+  --machine-type e2-standard-8 --num-nodes 1
+```
+
+GKE installs gVisor on the pool, taints it with `sandbox.gke.io/runtime=gvisor:NoSchedule`, labels it `sandbox.gke.io/runtime: gvisor` and creates the `gvisor` RuntimeClass. The RuntimeClass adds the matching toleration to every Pod that asks for it. Leave the chart's `sandboxRuntime` installer off: it is privileged and is for clusters whose platform ships no runtime (EKS, k3s).
+
+```bash
+kubectl get runtimeclass gvisor -o jsonpath='{.handler}{"\n"}'   # gvisor
+kubectl get nodes -l sandbox.gke.io/runtime=gvisor
+```
+
+### Autopilot
+
+On GKE Autopilot you do not create node pools, and the privileged installer cannot run. GKE Sandbox supplies the `gvisor` RuntimeClass there, and Autopilot provisions a sandbox node when a Pod asks for it. Whether workspace Pods with the node selector above are scheduled on Autopilot is part of the open check [#3863](https://github.com/elitea-ng/elitea-platform/issues/3863); do not assume it. The chart's code sandboxes already run on Autopilot through the RuntimeClass alone ([Code sandboxes on Kubernetes](/deployment/code-sandboxes-kubernetes)), and the supervisor refuses a workspace run with an empty `nodeSelector`, so a workspace Pod cannot use that shortcut. Use a Standard cluster for the first staging proof.
+
+## Step 2: the bucket and the Secrets
+
+1. Workspace segments go to the platform's bucket (`STORAGE_CONTAINER` in `values-gke.yaml`), or to `STORAGE_WORKSPACE_BUCKET` if you set one in `main.env`; the Google service account of Main needs the same object permissions on it. The Amazon S3 steps of [Step 2 of the cloud executor page](/deployment/cloud-executor-kubernetes#step-2-the-bucket) do not apply to Cloud Storage.
+2. Create the three Secrets of [Step 3](/deployment/cloud-executor-kubernetes#step-3-keys-certificates-and-the-supervisor-material), and put their values in Secret Manager so External Secrets can read them. The overlay below lists their keys.
+
+## Step 3: choose the runner image
+
+The overlay takes the runner image by digest. Two images are published with each release:
+
+| Image | Has | Use it for |
+|---|---|---|
+| `elitea-workspace-runner` | Debian 13, git, a C toolchain, Python | Projects whose build needs only that. This is the chart's default. |
+| `elitea-workspace-runner-factory` | The same, plus Go, Rust, Node and pnpm at the repository's own versions | Building and testing this repository, or any project in those languages. See [A runner with build tools](/deployment/cloud-executor-kubernetes#a-runner-with-build-tools). |
+
+Read the digests of the release you install (`crane digest ghcr.io/elitea-ng/elitea-workspace-runner-factory:<version>`, and the same for `elitea-sandbox-supervisor`).
+
+## Step 4: the values
+
+Layer this file over `values-gke.yaml` and your own values. It is `deploy/helm/elitea/values-cloud-executor-gke.yaml` in the chart, the same file CI renders, and a docs test fails when this page and the file differ. Replace the three kinds of `<...>` placeholder: the two image digests and the two cluster ranges.
+
+```yaml
+# values-cloud-executor-gke.yaml — an EXAMPLE overlay that turns the cloud
+# executor (desktop threads sent to the cloud, ADR-0034) on over values-gke.yaml,
+# on a GKE cluster with a GKE Sandbox (gVisor) node pool. Layer it over
+# values-gke.yaml and your own values, and replace each <...> placeholder:
+#
+#   helm upgrade --install elitea deploy/helm/elitea -n elitea \
+#     -f deploy/helm/elitea/values-gke.yaml \
+#     -f deploy/helm/elitea/values-cloud-executor-gke.yaml \
+#     -f my-values.yaml
+#
+# The chart refuses to render while a <...> placeholder is left. The runbook
+# "Enable the cloud executor on a staging cluster (GKE)" in the docs
+# (deployment/cloud-executor-staging) explains every value and holds the
+# steps before and after this file; CI renders it with
+# deploy/helm/tests/render-cloud-executor-gke.sh.
+#
+# WHAT IT ASSUMES EXISTS FIRST
+#   * a GKE Sandbox node pool (`--sandbox type=gvisor`); GKE creates the
+#     `gvisor` RuntimeClass and taints the pool itself, so sandboxRuntime (the
+#     privileged installer) stays off;
+#   * the Secrets elitea-sandbox-material, elitea-egress-token-signing and
+#     elitea-egress-proxy-keys, created as the docs' "Step 3" shows;
+#   * for the runner image, the digest of the build-tools image
+#     (elitea-workspace-runner-factory) or of the plain runner
+#     (elitea-workspace-runner) of the release you install.
+#
+# Not proven yet on a real cluster: see the "Not verified" section of the
+# runbook (#3863).
+
+main:
+  runtime:
+    # Main signs workspace-run grants for this audience.
+    sandboxAudiences: ["dns:elitea-sandbox-workspace"]
+
+worker:
+  runtime:
+    workspaceRuns:
+      target: elitea-sandbox-workspace:9470        # the profile's Service
+      audience: dns:elitea-sandbox-workspace
+      scratch_root: /var/lib/elitea-worker/workspace-scratch
+      cpu_millis: 2000
+      memory_bytes: 4294967296
+      max_disk_bytes: 10737418240
+      turn_wall_seconds: 3600
+    # The worker's own disk for scratch_root (an emptyDir of this size).
+    workspaceScratchSizeLimit: 30Gi
+
+sandboxKubernetes:
+  enabled: true
+  executionNamespace: elitea-code-execution
+  runtimeClass:
+    name: gvisor
+  workspaceRuns:
+    enabled: true
+    # GKE Sandbox labels its nodes; the gvisor RuntimeClass adds the
+    # matching toleration, so tolerations stay empty.
+    nodeSelector:
+      sandbox.gke.io/runtime: gvisor
+    tolerations: []
+    profile:
+      # By digest. The build-tools image (Go, Rust, Node, pnpm) or the plain
+      # runner; the chart's own default is the plain runner.
+      image: ghcr.io/elitea-ng/elitea-workspace-runner-factory@sha256:<runner-image-digest>
+    # Direct internet stays off: a project reaches only the hosts of its
+    # allowlist, through the egress proxy below.
+    egress:
+      enabled: false
+  supervisor:
+    enabled: true
+    image: ghcr.io/elitea-ng/elitea-sandbox-supervisor@sha256:<supervisor-image-digest>
+    materialSecret: elitea-sandbox-material
+    profiles: []                       # the cloud executor only
+
+# values-gke.yaml reads Secrets from Secret Manager through External Secrets,
+# which must list the keys of Secrets whose key names are the operator's. These
+# three are the ones "Step 3" of the docs creates. {} takes the default
+# remote reference of the shared remote secret; set remoteKey for each when
+# you keep them in separate Secret Manager secrets.
+externalSecrets:
+  secrets:
+    elitea-egress-proxy-keys:
+      keys:
+        2026-10.pem: {}
+    elitea-egress-token-signing:
+      keys:
+        signing.pem: {}
+    elitea-sandbox-material:
+      keys:
+        workspace-client-ca.pem: {}
+        workspace-server.crt: {}
+        workspace-server.key: {}
+        workspace-grant-keyring.json: {}
+
+# The egress proxy: the run's host allowlist is enforced here, by name.
+egressProxy:
+  enabled: true
+  signingKey:
+    existingSecret: elitea-egress-token-signing
+  publicKeys:
+    existingSecret: elitea-egress-proxy-keys
+  networkPolicy:
+    # The cluster's own ranges, which the proxy must never reach: from
+    # gcloud container clusters describe <cluster> --format="value(clusterIpv4Cidr,servicesIpv4Cidr)"
+    # (the same two ranges as networkPolicies.clusterCIDRs in values-gke.yaml).
+    podCidrs: ["<pod CIDR>"]
+    serviceCidrs: ["<service CIDR>"]
+```
+
+```bash
+gcloud container clusters describe "$CLUSTER" --region "$REGION" \
+  --format="value(clusterIpv4Cidr,servicesIpv4Cidr)"
+helm upgrade --install elitea deploy/helm/elitea -n elitea \
+  -f deploy/helm/elitea/values-gke.yaml \
+  -f deploy/helm/elitea/values-cloud-executor-gke.yaml \
+  -f my-values.yaml
+```
+
+With Argo CD, add the overlay to the Application's `valueFiles` after `values-gke.yaml`. Direct internet for workspace runs is off (`egress.enabled: false`): a project reaches only the hosts of its allowlist, through the egress proxy.
+
+## Step 5: the host allowlist
+
+A cloud turn with the network on and a host allowlist runs in proxy mode: its Pod can reach only the egress proxy, and the proxy admits only the listed host names. With no allowlist and no direct egress, a run has no network. Set the platform list in the admin console, **Configuration**, **Cloud executor** (`network_allowlist`); a project can only narrow it.
+
+For a project that builds with GitHub sources and the Go, Rust and Node package registries, list:
+
+| Purpose | Hosts |
+|---|---|
+| Git over HTTPS and the GitHub API | `github.com`, `api.github.com` |
+| Source archives and release assets | `codeload.github.com`, `objects.githubusercontent.com` |
+| Go modules | `proxy.golang.org`, `sum.golang.org` |
+| Rust crates | `index.crates.io`, `static.crates.io` |
+| npm and pnpm packages | `registry.npmjs.org` |
+
+Add the hosts of any private registry or module proxy the project uses, and nothing else. The list holds at most 200 entries. Reading a package host is not the same as writing to GitHub: a push or a pull request needs the thread owner's forge credential, which Main hands to the worker and never to the sandbox (see [Cloud executor on Kubernetes](/deployment/cloud-executor-kubernetes#step-5-turn-it-on)).
+
+## Step 6: the four switches
+
+Send to cloud needs all four on ([Step 5 of the cloud executor page](/deployment/cloud-executor-kubernetes#step-5-turn-it-on) has the reasons the desktop shows):
+
+1. **Cloud executor: Enabled** (`cloud_executor.enabled`) in the admin console, **Configuration**.
+2. The project's own switch, or **Default for Projects** (`cloud_executor.project_default_enabled`) for projects that never chose.
+3. **Native client policy**: `local_work_allowed` and `local_work_cloud_handoff`, under Local work.
+4. A configured executor and a confirmed encrypted bucket: Steps 2 to 4 on this page.
+
+## Step 7: verify
+
+Check them in this order. Each line says what a pass looks like.
+
+| Check | Pass |
+|---|---|
+| `kubectl -n elitea logs deploy/elitea-sandbox-supervisor \| grep workspace_run_runtime_class_` | `workspace_run_runtime_class_verified`, never `..._refused` |
+| `kubectl -n elitea get pods` | the supervisor, the egress proxy and the worker are Ready |
+| `GET /api/v2/elitea_core/workspace_handoff_policy/prompt_lib/<project id>` | `enabled: true` and `disabled_reason: null`; any other reason names the switch that is off |
+| `GET /api/v2/elitea_core/runtime_capabilities` | `worker: "rust"`; `code_sandbox_languages` lists what the code sandbox serves (it reports the code sandbox, not the workspace executor, so it does not prove this runbook alone) |
+| Send a Local work thread from the desktop app and start a turn | a Pod with `sandbox.elitea.ai/kind=workspace-run` runs on a sandbox node with `runtimeClassName: gvisor` |
+| In that Pod, `dmesg \| head -2` | gVisor's boot lines, not the host kernel's |
+| A command that fetches a host off the list | refused; `egress_proxy.run_summary` in the proxy log lists it as refused |
+| For the build-tools image, ask the agent to run `go version`, `rustc --version`, `node --version` and `pnpm --version` | all four print |
+
+The full commands are in [Step 6 of the cloud executor page](/deployment/cloud-executor-kubernetes#step-6-verify).
+
+## Not verified
+
+- The whole runbook on a real GKE cluster, on Standard and on Autopilot (#3863).
+- The build-tools image under gVisor with a project that downloads packages. The image is smoke-tested in CI as the executor runs it (read-only root, no network), and its compilers are proven to build a small Go and Rust program there. A build that needs a writable package cache is a limit described in [A runner with build tools](/deployment/cloud-executor-kubernetes#a-runner-with-build-tools).
+- The first release scan of the build-tools image, which can fail on the Debian base's unfixed findings; the scan gate has no exemption for it yet.
