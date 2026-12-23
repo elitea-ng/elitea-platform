@@ -37,7 +37,7 @@ import { configureGeneratedClient, resetGeneratedClient } from '@/shared/api/gen
 import { server } from '@/test/setup';
 
 import { AdminAuditTrail } from './AuditTrail';
-import { serveConsoleActions } from './__tests__/consoleActions';
+import { consoleGolden, serveConsoleActions } from './__tests__/consoleActions';
 import { renderAdminRoute } from './__tests__/testRouter';
 
 interface RecordedRequest {
@@ -127,6 +127,20 @@ describe('Admin › Audit Trail', () => {
     } finally {
       window.history.replaceState(null, '', '/');
     }
+  });
+
+  it('links to who holds admin roles only when the document opens Access (issue 4617)', async () => {
+    serveConsoleActions([]);
+    renderAdminRoute(<AdminAuditTrail />);
+    expect(await screen.findByTestId('admin-access-link')).toHaveAttribute('href', expect.stringContaining('/access?tab=administrators'));
+  });
+
+  it('shows no link to Access to a caller whose document does not open it (issue 4617)', async () => {
+    const document = consoleGolden('security_auditor');
+    serveConsoleActions([], { ...document, areas: document.areas.filter((area) => area.id !== 'people_access') });
+    renderAdminRoute(<AdminAuditTrail />);
+    expect(await screen.findByText('legal_hold.create')).toBeInTheDocument();
+    expect(screen.queryByTestId('admin-access-link')).not.toBeInTheDocument();
   });
 
   it('renders one row per trace from the {rows,total} body, with the aggregate the server computed', async () => {

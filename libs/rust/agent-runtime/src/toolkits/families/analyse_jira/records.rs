@@ -32,6 +32,17 @@ impl RequestType {
     }
 }
 
+/// One change of the Sprint or the Story Points field, from the changelog.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(super) struct FieldChange {
+    pub(super) when: NaiveDateTime,
+    /// `Sprint` or `Story Points`.
+    pub(super) field: &'static str,
+    /// Sprint ids as the changelog lists them (`70, 71`), or the points text.
+    pub(super) from: String,
+    pub(super) to: String,
+}
+
 /// An issue, ready for the dataset.
 #[derive(Clone, Debug, PartialEq)]
 pub(super) struct Issue {
@@ -58,6 +69,8 @@ pub(super) struct Issue {
     pub(super) latest_release: Option<NaiveDateTime>,
     pub(super) custom: Vec<String>,
     pub(super) transitions: Vec<Transition>,
+    /// The changes of the Sprint and Story Points fields.
+    pub(super) field_changes: Vec<FieldChange>,
     /// Whether the changelog could be read in full.
     pub(super) changelog_complete: bool,
 }
@@ -190,6 +203,47 @@ pub(super) fn transitions(histories: &[Value]) -> Vec<Transition> {
     found
 }
 
+/// The changes of the Sprint and Story Points fields in a changelog's
+/// histories. A sprint change lists sprint ids (`from`, `to`); a points
+/// change lists the values (`fromString`, `toString`).
+pub(super) fn field_changes(histories: &[Value]) -> Vec<FieldChange> {
+    let mut found = Vec::new();
+    for history in histories {
+        let Some(when) = history
+            .get("created")
+            .and_then(Value::as_str)
+            .and_then(jira_time)
+        else {
+            continue;
+        };
+        let Some(items) = history.get("items").and_then(Value::as_array) else {
+            continue;
+        };
+        for item in items {
+            let (field, from_key, to_key) = match item.get("field").and_then(Value::as_str) {
+                Some("Sprint") => ("Sprint", "from", "to"),
+                Some("Story Points" | "Story point estimate") => {
+                    ("Story Points", "fromString", "toString")
+                }
+                _ => continue,
+            };
+            let cell = |key: &str| {
+                item.get(key)
+                    .and_then(Value::as_str)
+                    .unwrap_or_default()
+                    .to_owned()
+            };
+            found.push(FieldChange {
+                when,
+                field,
+                from: cell(from_key),
+                to: cell(to_key),
+            });
+        }
+    }
+    found
+}
+
 /// Read one issue of a search page. `histories` are the changelog's
 /// histories, complete or not; `complete` says which. An issue with no key,
 /// no id or no fields is not an issue.
@@ -260,6 +314,7 @@ pub(super) fn parse_issue(
             })
             .collect(),
         transitions: transitions(histories),
+        field_changes: field_changes(histories),
         changelog_complete: complete,
     })
 }
@@ -358,7 +413,51 @@ mod tests {
         assert_eq!(record.custom, ["red"]);
         assert_eq!(record.transitions.len(), 1);
         assert_eq!(record.transitions[0].from.as_deref(), Some("To Do"));
+        assert_eq!(record.field_changes.len(), 0);
         assert!(record.changelog_complete);
+    }
+
+    #[test]
+    fn sprint_and_story_point_changes_are_kept_with_their_ids_and_values() {
+        let histories = [
+            json!({
+                "created": "2026-01-03T10:00:00.000+0000",
+                "items": [
+                    {"field": "Sprint", "from": "70", "fromString": "Sprint 1", "to": "70, 71", "toString": "Sprint 1, Sprint 2"},
+                    {"field": "Story Points", "fromString": "3.0", "toString": "5.0"},
+                    {"field": "Story point estimate", "fromString": null, "toString": "2"},
+                    {"field": "assignee", "fromString": null, "toString": "Ada"}
+                ]
+            }),
+            json!({"created": "not a time", "items": [{"field": "Sprint", "from": "", "to": "9"}]}),
+        ];
+        let changes = super::field_changes(&histories);
+        assert_eq!(changes.len(), 3);
+        assert_eq!(
+            (
+                changes[0].field,
+                changes[0].from.as_str(),
+                changes[0].to.as_str()
+            ),
+            ("Sprint", "70", "70, 71")
+        );
+        assert_eq!(
+            (
+                changes[1].field,
+                changes[1].from.as_str(),
+                changes[1].to.as_str()
+            ),
+            ("Story Points", "3.0", "5.0")
+        );
+        assert_eq!(
+            (
+                changes[2].field,
+                changes[2].from.as_str(),
+                changes[2].to.as_str()
+            ),
+            ("Story Points", "", "2")
+        );
+        assert_eq!(changes[0].when.to_string(), "2026-01-03 10:00:00");
     }
 
     #[test]

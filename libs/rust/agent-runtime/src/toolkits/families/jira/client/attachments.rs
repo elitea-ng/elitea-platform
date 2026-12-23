@@ -1082,7 +1082,7 @@ impl JiraClient {
         url.query_pairs_mut().append_pair("fields", "attachment");
         let issue = match self.send(Method::GET, url, None, false).await? {
             Reply::Accepted(issue) => issue,
-            Reply::Refused(message) => return text(format!("Jira API error: {message}"), false),
+            Reply::Refused(message) => return failed(format!("Jira API error: {message}")),
         };
         let listed = issue
             .pointer("/fields/attachment")
@@ -1241,7 +1241,7 @@ impl JiraClient {
         url.query_pairs_mut().append_pair("fields", field_name);
         let issue = match self.send(Method::GET, url, None, false).await? {
             Reply::Accepted(issue) => issue,
-            Reply::Refused(message) => return text(format!("{PREFIX}: {message}"), false),
+            Reply::Refused(message) => return failed(format!("{PREFIX}: {message}")),
         };
         let Some(field) = issue
             .get("fields")
@@ -1252,7 +1252,7 @@ impl JiraClient {
             url.query_pairs_mut().append_pair("fields", "*all");
             let issue = match self.send(Method::GET, url, None, false).await? {
                 Reply::Accepted(issue) => issue,
-                Reply::Refused(message) => return text(format!("{PREFIX}: {message}"), false),
+                Reply::Refused(message) => return failed(format!("{PREFIX}: {message}")),
             };
             let existing = issue
                 .get("fields")
@@ -1266,11 +1266,11 @@ impl JiraClient {
                         .join(", ")
                 })
                 .unwrap_or_default();
-            return text(
+            return failed_as(
+                ErrorCategory::NotFound,
                 format!(
                     "Unable to find field '{field_name}' or it's empty. Available fields are: {existing}"
                 ),
-                false,
             );
         };
         let content = extract_image_data(field);
@@ -1283,7 +1283,7 @@ impl JiraClient {
         let mut work = PictureWork::new(self, issue_key, prompt, context_radius);
         let augmented = work.replace(&content, &content, false).await?;
         if let Some(reason) = work.no_model {
-            return text(format!("{PREFIX}: {reason}"), false);
+            return failed(format!("{PREFIX}: {reason}"));
         }
         text(
             format!(
@@ -1305,7 +1305,7 @@ impl JiraClient {
         let url = self.api_url(self.version(), &["issue", issue_key, "comment"])?;
         let comments = match self.send(Method::GET, url, None, false).await? {
             Reply::Accepted(comments) => comments,
-            Reply::Refused(message) => return text(format!("{PREFIX}: {message}"), false),
+            Reply::Refused(message) => return failed(format!("{PREFIX}: {message}")),
         };
         let mut work = PictureWork::new(self, issue_key, prompt, context_radius);
         let mut output = format!("Comments from issue '{issue_key}' with image descriptions:\n\n");
@@ -1338,7 +1338,7 @@ impl JiraClient {
             );
         }
         if let Some(reason) = work.no_model {
-            return text(format!("{PREFIX}: {reason}"), false);
+            return failed(format!("{PREFIX}: {reason}"));
         }
         if count == 0 {
             return text(format!("No comments found for issue '{issue_key}'"), false);

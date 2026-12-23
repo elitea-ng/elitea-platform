@@ -1,5 +1,5 @@
 /**
- * The fields of a content guardrail in the LLM Governance dialog (ADR-0043
+ * The fields of a content guardrail in the Model limits and rules dialog (ADR-0043
  * decision 1). Split out of `GovernanceDialogFields.tsx` to keep that file
  * short.
  *

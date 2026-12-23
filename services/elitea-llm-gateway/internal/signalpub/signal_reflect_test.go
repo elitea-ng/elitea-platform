@@ -12,31 +12,35 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // checkedTypes are the string types of this package and why content cannot
 // reach them: each has a constructor with a closed set or a grammar, and
 // Signal.Validate checks it again before a publish.
 var checkedTypes = map[reflect.Type]string{
-	reflect.TypeFor[EventID]():         "lower-case uuid (ParseEventID)",
-	reflect.TypeFor[Type]():            "<category>.<name> of lower-case letters, digits and _ (ParseType)",
-	reflect.TypeFor[Disposition]():     "closed set: guardrailoutcome.Dispositions (ParseDisposition)",
-	reflect.TypeFor[Confidence]():      "closed set: low, medium, high",
-	reflect.TypeFor[Token]():           "lower-case identifier from code, 64 bytes at most (ParseToken)",
-	reflect.TypeFor[Label]():           "lower-case label from a detector's label set, 64 bytes at most (ParseLabel)",
-	reflect.TypeFor[ExecutionID]():     "opaque run id of letters, digits and ._:-, 128 bytes at most (ParseExecutionID)",
-	reflect.TypeFor[Stage]():           "closed set: input, output, admission",
-	reflect.TypeFor[RouteTemplate]():   "matched route pattern of letters, digits and /_.{}-, never the raw target (ParseRouteTemplate)",
-	reflect.TypeFor[Origin]():          "closed set: server, client",
-	reflect.TypeFor[ActorRole]():       "closed set: subject, affected",
-	reflect.TypeFor[ProvenanceKind]():  "closed set: the ADR-0058 provenance kinds (ParseProvenanceKind)",
-	reflect.TypeFor[ProvenanceName]():  "envelope header identifier of ASCII letters, digits and _.:-, 128 bytes at most (ParseProvenanceName)",
-	reflect.TypeFor[RecordID]():        "decimal row id, 1 to 2147483647, or a canonical lower-case uuid (ParseRecordID)",
-	reflect.TypeFor[Digest]():          "keyed digest: <key id of 32 bytes at most>:<64 lower-case hex> (ParseDigest)",
-	reflect.TypeFor[NoticeReference](): "32 lower-case hex characters from crypto/rand (NewNoticeReference, ParseNoticeReference)",
-	reflect.TypeFor[URLHost]():         "lower-case DNS name or canonical IP address and a port, 261 bytes at most (ParseURLHost)",
-	reflect.TypeFor[ClientKey]():       "canonical IPv4 address or masked IPv6 /64 (ParseClientKey, ClientKeyOf)",
-	reflect.TypeFor[StepRef]():         "envelope step reference <step id>:<side> of ASCII letters, digits and _.:-, 128 bytes at most (ParseStepRef)",
+	reflect.TypeFor[EventID]():                 "lower-case uuid (ParseEventID)",
+	reflect.TypeFor[Type]():                    "<category>.<name> of lower-case letters, digits and _ (ParseType)",
+	reflect.TypeFor[Disposition]():             "closed set: guardrailoutcome.Dispositions (ParseDisposition)",
+	reflect.TypeFor[Confidence]():              "closed set: low, medium, high",
+	reflect.TypeFor[Token]():                   "lower-case identifier from code, 64 bytes at most (ParseToken)",
+	reflect.TypeFor[Label]():                   "lower-case label from a detector's label set, 64 bytes at most (ParseLabel)",
+	reflect.TypeFor[ExecutionID]():             "opaque run id of letters, digits and ._:-, 128 bytes at most (ParseExecutionID)",
+	reflect.TypeFor[Stage]():                   "closed set: input, output, admission",
+	reflect.TypeFor[RouteTemplate]():           "matched route pattern of letters, digits and /_.{}-, never the raw target (ParseRouteTemplate)",
+	reflect.TypeFor[Origin]():                  "closed set: server, client",
+	reflect.TypeFor[ActorRole]():               "closed set: subject, affected",
+	reflect.TypeFor[ProvenanceKind]():          "closed set: the ADR-0058 provenance kinds (ParseProvenanceKind)",
+	reflect.TypeFor[ProvenanceName]():          "envelope header identifier of ASCII letters, digits and _.:-, 128 bytes at most (ParseProvenanceName)",
+	reflect.TypeFor[RecordID]():                "decimal row id, 1 to 2147483647, or a canonical lower-case uuid (ParseRecordID)",
+	reflect.TypeFor[Digest]():                  "keyed digest: <key id of 32 bytes at most>:<64 lower-case hex> (ParseDigest)",
+	reflect.TypeFor[NoticeReference]():         "32 lower-case hex characters from crypto/rand (NewNoticeReference, ParseNoticeReference)",
+	reflect.TypeFor[URLHost]():                 "lower-case DNS name or canonical IP address and a port, 261 bytes at most (ParseURLHost)",
+	reflect.TypeFor[ClientKey]():               "canonical IPv4 address or masked IPv6 /64 (ParseClientKey, ClientKeyOf)",
+	reflect.TypeFor[objectids.ProjectID]():     "integer id of a project, a number and never text (objectids.ProjectID)",
+	reflect.TypeFor[objectids.ApplicationID](): "integer id of an agent or pipeline, a number and never text (objectids.ApplicationID)",
+	reflect.TypeFor[StepRef]():                 "envelope step reference <step id>:<side> of ASCII letters, digits and _.:-, 128 bytes at most (ParseStepRef)",
 }
 
 // boundedSlices are the slice types of this package and their bound.

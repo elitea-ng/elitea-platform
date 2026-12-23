@@ -279,6 +279,17 @@ outside `tenantschema`, a number type for such an id in TypeScript, or `Number()
 new integer-typed id of these objects in Go, Rust, proto and `v2.yaml`.
 What to do: `docs/contributing/ci.md`, "Numeric ids only shrink".
 
+**Ids of these objects have a Go type.** `libs/go/objectids` holds `ProjectID`,
+`ConversationID`, `ApplicationID`, `ApplicationVersionID`, `ToolkitID`, `SkillID`,
+`SkillVersionID` and `AgentTeamID`. A new handler parses an id once, at the edge,
+with `objectids.Parse<Type>` (`strconv.ParseInt` and `Atoi` give a bare number
+that nothing can tell from a user id), checks `Valid()` where it needs a positive
+id, and passes the typed value on. It writes `Int64()` only at a call into code
+that still takes a number, and never the conversion `ProjectID(n)`. In the handler
+packages listed in `CLOSED` (`scripts/ci/check-numeric-ids.mjs`) a plain integer id
+fails the pull request wherever it stands; the package comment of `objectids`
+says what the types guarantee.
+
 **Upgrade notes are one file per change.** A change that needs an operator to
 act on upgrade adds `docs/upgrading/YYYY-MM-DD-<issue>-<slug>.md`
 (`docs/upgrading/README.md`). Do not edit `docs/UPGRADING.md`: it is the closed

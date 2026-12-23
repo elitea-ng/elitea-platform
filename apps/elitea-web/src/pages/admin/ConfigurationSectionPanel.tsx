@@ -2,7 +2,7 @@
  * The one layout of a schema-driven section (#4201): the view-only note, the
  * description, the server's notice, the section's own status and extra panel,
  * and the form over its fields. Configuration shows one section's panel at a
- * time under its actions; Agent policies stacks one panel per section under a
+ * time under its actions; Agent rules stacks one panel per section under a
  * group heading. Both render THIS component, so a section reads the same on
  * either page and a new per-section extra is added once.
  */

@@ -932,6 +932,73 @@ mod tests {
         assert!(error.0.contains("ado_plans"), "{error}");
     }
 
+    /// A Bitbucket toolkit saved with no repository (S10-f, #2283) cannot be
+    /// indexed: the run is refused with a plain reason before any request,
+    /// whether the project, the repository or both are missing.
+    #[test]
+    fn a_bitbucket_toolkit_with_no_repository_is_refused_for_indexing() {
+        let transport: Arc<dyn Transport> = Arc::new(
+            elitea_connectors::reqwest012::ReqwestTransport::hardened(
+                &elitea_connectors::github::client::CLIENT_POLICY,
+            )
+            .expect("client"),
+        );
+        let (_runtime, artifacts) = unreachable_artifacts();
+        let platform = PlatformAccess {
+            artifacts: &artifacts,
+            bearer: "pat",
+            project_id: "1",
+        };
+        let build = |settings: Value| {
+            let configuration = ToolkitConfiguration {
+                toolkit_type: "bitbucket".to_owned(),
+                toolkit_name: "kit".to_owned(),
+                settings: settings.as_object().cloned().unwrap_or_default(),
+            };
+            let parameters = IndexParameters {
+                index_name: "x".to_owned(),
+                clean_index: false,
+                chunking_tool: None,
+                chunking_config: Value::Null,
+                branch: None,
+                whitelist: Vec::new(),
+                blacklist: Vec::new(),
+                arguments: serde_json::Map::new(),
+            };
+            IndexSource::build(
+                &configuration,
+                &parameters,
+                &PathFilter::for_run("bitbucket", &parameters).expect("a valid filter"),
+                &platform,
+                &HostAllowlist::parse(Some("*")),
+                Arc::clone(&transport),
+                IndexRunLimits::default(),
+            )
+        };
+        let credential = serde_json::json!({
+            "url": "https://bitbucket.example.test/ctx/", "username": "bot", "password": "x",
+        });
+        let named = serde_json::json!({
+            "bitbucket_configuration": credential, "project": "PROJ", "repository": "app",
+        });
+        assert!(matches!(build(named), Ok(IndexSource::Bitbucket(_))));
+        for settings in [
+            serde_json::json!({"bitbucket_configuration": credential}),
+            serde_json::json!({"bitbucket_configuration": credential, "project": "PROJ"}),
+            serde_json::json!({"bitbucket_configuration": credential, "repository": "app"}),
+            serde_json::json!({"bitbucket_configuration": credential, "project": " ", "repository": null}),
+        ] {
+            let error = build(settings).err().expect("refused");
+            assert!(
+                error
+                    .0
+                    .starts_with("the bitbucket toolkit cannot be indexed:"),
+                "{error}"
+            );
+            assert!(error.0.contains("no repository configured"), "{error}");
+        }
+    }
+
     /// The Atlassian families are built from the toolkit settings and the
     /// `index_data` arguments; a refused configuration or argument names the
     /// toolkit type and the connector's data-free reason.

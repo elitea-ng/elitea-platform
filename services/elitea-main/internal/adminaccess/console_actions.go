@@ -53,7 +53,7 @@ var consoleActions = []ConsoleAction{
 	consoleAction("credential_governance_mode_manage", CredentialGovernanceModeManage),
 	consoleAction("descriptor_activate", ProviderHubDescriptorActivate),
 	consoleAction("entitlements_export", EntitlementsExport),
-	// A guardrail row of LLM Governance; the legacy name is its alternative.
+	// A guardrail row of Model limits and rules; the legacy name is its alternative.
 	consoleAction("guardrails_manage", LLMGuardrailsManage),
 	consoleAction("legal_hold_manage", LegalHoldManage),
 	// Throttle user from a security signal drawer (ADR-0058 E5.14c): the

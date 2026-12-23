@@ -221,7 +221,7 @@ const serviceDescriptorsRoute = pageRoute('/service-descriptors', AdminServiceDe
 const toolkitTypesRoute = pageRoute('/toolkits', AdminToolkitTypes);
 
 /**
- * Admin › LLM Governance (#218). The Configuration page's LLM Governance
+ * Admin › Model limits and rules (#218). The Configuration page's Model limits and rules
  * section has always pointed the operator at `/admin/gateway/governance` — an
  * elitea-main REST route with no screen behind it in this SPA. This is that
  * screen; the REST path is unchanged and is what the page calls.

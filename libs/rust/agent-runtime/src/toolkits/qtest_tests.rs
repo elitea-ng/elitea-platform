@@ -20,7 +20,7 @@ use super::families::qtest::tools::{
 };
 use super::policy::ToolAdmissionPolicy;
 
-const ROOT: &str = "https://qtest.example.test/api/v3/projects/7/";
+const ROOT: &str = "https://qtest.example.test/api/v3/projects/";
 
 fn settings(selected_tools: &[&str]) -> Map<String, Value> {
     json!({
@@ -46,6 +46,8 @@ fn context() -> Arc<dyn ToolContext> {
 struct Captured {
     method: Method,
     target: String,
+    /// The project the URL names.
+    project: u64,
     body: Option<Value>,
     /// The headers and raw body of an upload (a body that is not JSON).
     upload: Option<(BTreeMap<String, String>, Vec<u8>)>,
@@ -87,12 +89,14 @@ impl QtestTransport for FixtureTransport {
         request: Request,
         _effect: bool,
     ) -> Result<QtestHttpResponse, QtestClientError> {
-        let target = request
+        let (project, target) = request
             .url()
             .as_str()
             .strip_prefix(ROOT)
-            .expect("project-scoped qTest URL")
-            .to_owned();
+            .and_then(|rest| rest.split_once('/'))
+            .expect("project-scoped qTest URL");
+        let project = project.parse::<u64>().expect("a numeric project");
+        let target = target.to_owned();
         let authorization = request.headers().get(AUTHORIZATION).expect("bearer");
         assert_eq!(
             authorization.to_str().expect("ASCII"),
@@ -125,6 +129,7 @@ impl QtestTransport for FixtureTransport {
             .push(Captured {
                 method: request.method().clone(),
                 target: target.clone(),
+                project,
                 body: body.clone(),
                 upload,
             });
@@ -231,6 +236,7 @@ fn provider(method: &Method, target: &str, body: Option<&Value>) -> QtestHttpRes
             QtestHttpResponse::fixture(StatusCode::NOT_FOUND, None)
         }
         ("GET", "test-cases/501/versions/4001") => ok(json!({"test_case_version_id":4001})),
+        ("GET", "test-cases/501/versions/4002") => ok(json!({"test_case_version_id":4002})),
         ("GET", "test-cases/501/versions") => ok(json!([
             {"test_case_version_id":4001,"version":"1.0","name":"Login"},
             {"test_case_version_id":4002,"version":"2.0","name":"Login"}
@@ -919,4 +925,164 @@ async fn an_all_zero_test_case_id_is_invalid_arguments_and_nothing_is_read_or_se
     }
     assert_eq!(transport.targets(), [] as [String; 0]);
     assert_eq!(platform.read_count(), 0);
+}
+
+#[tokio::test]
+async fn project_id_moves_one_call_to_another_project_and_the_default_is_the_toolkits() {
+    let transport = FixtureTransport::new(provider);
+    let tools = tools_with(Arc::clone(&transport)).await;
+    let described = call(&tools, "get_modules", json!({})).await;
+    let moved = call(&tools, "get_modules", json!({"project_id": 9})).await;
+    assert_eq!(described, moved);
+    // A quoted id reads as the number, and a placeholder as no id at all.
+    call(&tools, "get_modules", json!({"project_id": "'9'"})).await;
+    call(&tools, "get_modules", json!({"project_id": "null"})).await;
+    call(&tools, "get_modules", json!({"project_id": 7})).await;
+    call(&tools, "get_modules", json!({"project_id": null})).await;
+    assert_eq!(
+        transport
+            .captured()
+            .iter()
+            .map(|request| request.project)
+            .collect::<Vec<_>>(),
+        [7, 9, 9, 7, 7, 7]
+    );
+
+    // The project is the call's alone: the text names it, the next call is
+    // back in the toolkit's project, and a write goes to it too.
+    let fields = call(
+        &tools,
+        "get_all_test_cases_fields_for_project",
+        json!({"project_id": 9}),
+    )
+    .await;
+    assert!(
+        fields
+            .as_str()
+            .is_some_and(|text| text.starts_with("Available Test Case Fields for Project 9:\n")),
+        "{fields}"
+    );
+    assert_eq!(
+        call(
+            &tools,
+            "delete_test_case",
+            json!({"qtest_id":501,"project_id":9})
+        )
+        .await,
+        json!("Successfully deleted test case in project with id - 9 and qtest id - 501.")
+    );
+    let captured = transport.captured();
+    let delete = captured
+        .iter()
+        .find(|request| request.method == Method::DELETE)
+        .expect("delete request");
+    assert_eq!(
+        (delete.project, delete.target.as_str()),
+        (9, "test-cases/501")
+    );
+    call(&tools, "get_modules", json!({})).await;
+    assert_eq!(
+        transport.captured().last().map(|request| request.project),
+        Some(7)
+    );
+}
+
+#[tokio::test]
+async fn a_project_id_that_is_not_a_positive_number_is_refused_before_anything_is_sent() {
+    let transport = FixtureTransport::new(provider);
+    let tools = tools_with(Arc::clone(&transport)).await;
+    for bad in [json!(0), json!(-3), json!("abc"), json!(1.5)] {
+        let answer = call(&tools, "get_modules", json!({"project_id": bad})).await;
+        assert!(
+            answer.as_str().is_some_and(
+                |text| text.starts_with("QTest project id must be a positive number, got '")
+            ),
+            "{answer}"
+        );
+    }
+    let boolean = tools
+        .iter()
+        .find(|tool| tool.name() == "get_modules")
+        .expect("get_modules")
+        .execute(context(), json!({"project_id": true}))
+        .await;
+    assert!(boolean.is_err());
+    assert!(transport.captured().is_empty());
+}
+
+#[tokio::test]
+async fn project_id_is_served_on_every_tool_and_the_version_argument_is_text() {
+    let platform = FakePlatform::new();
+    let tools = tools_with_host(FixtureTransport::new(provider), Some(platform.host())).await;
+    for tool in &tools {
+        let schema = tool.parameters_schema().expect("schema");
+        assert_eq!(
+            schema["properties"]["project_id"]["type"],
+            json!(["integer", "null"]),
+            "{}",
+            tool.name()
+        );
+    }
+    let schema = find(&tools, "update_test_run_status")
+        .parameters_schema()
+        .expect("schema");
+    assert_eq!(
+        schema["properties"]["testcase_version_id"]["type"],
+        json!(["string", "null"])
+    );
+    assert_eq!(schema["properties"]["testcase_version_id"]["maxLength"], 10);
+}
+
+#[tokio::test]
+async fn a_decimal_version_name_is_resolved_to_the_versions_id_before_the_status_is_sent() {
+    let transport = FixtureTransport::new(provider);
+    let tools = tools_with(Arc::clone(&transport)).await;
+    assert_eq!(
+        call(
+            &tools,
+            "update_test_run_status",
+            json!({"test_run_id":"TR-3","status":"passed","testcase_version_id":"2.0"})
+        )
+        .await,
+        json!(
+            "Successfully recorded test run TR-3 status as 'passed' in project 7 by creating a new manual execution log. Test case version id: 4002. Test log id: 880."
+        )
+    );
+    let log = transport
+        .captured()
+        .into_iter()
+        .find(|request| request.target == "test-runs/9/test-logs")
+        .and_then(|request| request.body)
+        .expect("test log body");
+    assert_eq!(log["test_case_version_id"], 4002);
+
+    // A name qTest does not list names the versions it does.
+    assert_eq!(
+        call(
+            &tools,
+            "update_test_run_status",
+            json!({"test_run_id":"TR-3","status":"passed","testcase_version_id":"3.0"})
+        )
+        .await,
+        json!(
+            "Version '3.0' is not among the versions qTest lists for test case 501 in project 7. Known versions: 1.0 (id=4001), 2.0 (id=4002). Use get_test_case_versions to retrieve valid version names and IDs."
+        )
+    );
+    // Text that is neither an id nor a version name is refused, nothing sent.
+    let before = transport.captured().len();
+    for bad in ["two", "1.2.3", "12345678901", "-4", ""] {
+        assert_eq!(
+            call(
+                &tools,
+                "update_test_run_status",
+                json!({"test_run_id":"TR-3","status":"passed","testcase_version_id":bad})
+            )
+            .await,
+            json!(
+                "Test case version must be a numeric ID or decimal version name such as '2.0', up to 10 characters."
+            ),
+            "{bad:?}"
+        );
+    }
+    assert_eq!(transport.captured().len(), before);
 }

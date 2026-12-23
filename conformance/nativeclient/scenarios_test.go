@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/elitea-ng/elitea-platform/conformance/nativeclient/client"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // ── 3. Refresh rotation, re-delivery and reuse ───────────────────────────────
@@ -161,7 +162,7 @@ func (s *suite) chatIdempotency(t *testing.T) {
 	ctx := testContext(t, 5*time.Minute)
 	s.requireSession(t)
 	s.fatal = true
-	s.projectID = s.personalProject(ctx, t)
+	s.projectID = objectids.ProjectIDFromInt64(s.personalProject(ctx, t))
 	s.conversationID, s.conversationUUID = s.createConversation(ctx, t, "native conformance chat")
 
 	questionID := newUUID()

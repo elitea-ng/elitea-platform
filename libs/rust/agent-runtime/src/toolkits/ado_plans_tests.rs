@@ -4,7 +4,7 @@ use reqwest::{Method, StatusCode};
 use serde_json::{Value, json};
 
 use super::ado_test_support::{
-    FixtureTransport, client, collection, context, ok, policy, settings, status, tool, tools,
+    FixtureTransport, TOKEN, client, collection, context, ok, policy, settings, status, tool, tools,
 };
 use super::families::ado::client::AdoClientErrorCode;
 use super::families::ado_plans::client::{AdoPlansClient, NewTestCase};
@@ -116,12 +116,13 @@ async fn plans_and_suites_are_created_from_python_attribute_json() {
             .expect("suite"),
         json!("Test suite 13 created successfully.")
     );
+    let error = plans
+        .create_test_plan(r#"{"name":"x","areaPath":"y"}"#)
+        .await
+        .expect_err("an unknown attribute is an error that carries its text");
     assert_eq!(
-        plans
-            .create_test_plan(r#"{"name":"x","areaPath":"y"}"#)
-            .await
-            .expect("an unknown attribute is model-visible"),
-        json!(
+        error.model_visible_message(),
+        Some(
             "Error creating test plan: TestPlanCreateParams.__init__() got an unexpected keyword argument 'areaPath'"
         )
     );
@@ -213,7 +214,7 @@ async fn a_rule_error_on_create_points_at_the_field_discovery_tool() {
             Some("TF401320: Rule Error for field SDLC. Error code: Required, InvalidEmpty."),
         )
     });
-    let result = plans(transport)
+    let error = plans(transport)
         .create_test_case(&NewTestCase {
             plan_id: 1,
             suite_id: 2,
@@ -224,8 +225,8 @@ async fn a_rule_error_on_create_points_at_the_field_discovery_tool() {
             additional_fields: None,
         })
         .await
-        .expect("model-visible");
-    let text = result.as_str().expect("text");
+        .expect_err("a provider rule is an error that carries its text");
+    let text = error.model_visible_message().expect("the provider's text");
     assert!(text.starts_with("Error creating work item: TF401320: Rule Error for field SDLC."));
     assert!(text.contains("get_all_test_case_fields_for_project()"));
 
@@ -357,4 +358,37 @@ async fn every_tool_keeps_the_sdk_contract() {
     let toolset = build_with_client("gate", &[], &policy(&[]), Arc::new(plans(transport)))
         .expect("complete ado_plans toolset");
     super::sdk_conformance::assert_sdk_conformance("ado_plans", &tools(&toolset).await);
+}
+
+/// Through the admitted tool a provider refusal stays an error with the
+/// provider's sentence; the token is redacted and the text is bounded.
+#[tokio::test]
+async fn a_refused_plan_reaches_the_model_redacted_and_bounded() {
+    let refused = FixtureTransport::new(|_, _| {
+        let message = format!("TF401320: Rule Error ({TOKEN}). {}", "x".repeat(5_000));
+        status(StatusCode::BAD_REQUEST, Some(message.as_str()))
+    });
+    let toolset = build_with_client(
+        "plans",
+        &["create_test_plan".into()],
+        &policy(&[]),
+        Arc::new(plans(refused)),
+    )
+    .expect("toolset");
+    let served = tools(&toolset).await;
+    let error = tool(&served, "create_test_plan")
+        .execute(
+            context(),
+            json!({"test_plan_create_params": r#"{"name":"x"}"#}),
+        )
+        .await
+        .expect_err("a provider refusal is an error");
+    assert!(
+        error.message.contains("TF401320: Rule Error"),
+        "{}",
+        error.message
+    );
+    assert!(!error.message.contains(TOKEN), "{}", error.message);
+    assert!(error.message.contains("[redacted]"), "{}", error.message);
+    assert!(error.message.chars().count() <= 1_003);
 }

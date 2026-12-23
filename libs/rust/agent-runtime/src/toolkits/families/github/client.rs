@@ -258,7 +258,11 @@ impl GitHubClient {
 pub(crate) trait GitHubApi: Send + Sync {
     async fn get_authenticated_user(&self) -> Result<Value, GitHubClientError>;
 
-    async fn list_branches(&self, max_count: usize) -> Result<Value, GitHubClientError>;
+    async fn list_branches(
+        &self,
+        max_count: usize,
+        repository: Option<&str>,
+    ) -> Result<Value, GitHubClientError>;
 
     async fn read_text_file(
         &self,
@@ -273,7 +277,7 @@ pub(crate) trait GitHubApi: Send + Sync {
         directory_path: Option<&str>,
     ) -> Result<Value, GitHubListingError>;
 
-    async fn list_open_issues(&self) -> Result<Value, GitHubClientError>;
+    async fn list_open_issues(&self, repository: Option<&str>) -> Result<Value, GitHubClientError>;
 
     async fn get_issue(
         &self,
@@ -288,7 +292,11 @@ pub(crate) trait GitHubApi: Send + Sync {
         max_count: usize,
     ) -> Result<Value, GitHubClientError>;
 
-    async fn list_open_pull_requests(&self, max_count: usize) -> Result<Value, GitHubClientError>;
+    async fn list_open_pull_requests(
+        &self,
+        max_count: usize,
+        repository: Option<&str>,
+    ) -> Result<Value, GitHubClientError>;
 
     async fn get_pull_request(
         &self,
@@ -475,16 +483,16 @@ impl GitHubApi for GitHubClient {
         project_authenticated_user(&response)
     }
 
-    async fn list_branches(&self, max_count: usize) -> Result<Value, GitHubClientError> {
+    async fn list_branches(
+        &self,
+        max_count: usize,
+        repository: Option<&str>,
+    ) -> Result<Value, GitHubClientError> {
         if max_count == 0 || max_count > MAX_BRANCHES {
             return Err(invalid_configuration());
         }
-        let (owner, repository) = self
-            .rest
-            .config()
-            .repository()
-            .split_once('/')
-            .ok_or_else(invalid_configuration)?;
+        let repository = repository.unwrap_or_else(|| self.rest.config().repository());
+        let (owner, repository) = validate_repository(repository)?;
         let response = self
             .rest
             .get_json(
@@ -503,21 +511,36 @@ impl GitHubApi for GitHubClient {
         branch: Option<&str>,
         repository: Option<&str>,
     ) -> Result<String, GitHubClientError> {
-        let repository = repository.unwrap_or_else(|| self.rest.config().repository());
+        let configured = self.rest.config().repository();
+        let repository = repository.unwrap_or(configured);
         let (owner, repository_name) = validate_repository(repository)?;
+        // The active branch belongs to the configured repository. Another
+        // repository is read at its own default branch unless the call names
+        // a branch.
+        let other_repository = !repository.eq_ignore_ascii_case(configured);
         let active = self.active_branch();
-        let branch = branch.unwrap_or(active.as_str());
-        validate_runtime_text(branch, MAX_BRANCH_BYTES)?;
+        let branch = match branch {
+            Some(branch) => Some(branch),
+            None if other_repository => None,
+            None => Some(active.as_str()),
+        };
+        if let Some(branch) = branch {
+            validate_runtime_text(branch, MAX_BRANCH_BYTES)?;
+        }
         let file_segments = validate_file_path(file_path)?;
         let mut path = Vec::with_capacity(file_segments.len().saturating_add(4));
         path.extend(["repos", owner, repository_name, "contents"]);
         path.extend(file_segments);
+        let query: Vec<(&str, String)> = branch
+            .map(|branch| ("ref", branch.to_owned()))
+            .into_iter()
+            .collect();
         let response = self
             .rest
             .get_json(
                 GitHubRequestKind::Repository,
                 &path,
-                &[("ref", branch.to_owned())],
+                &query,
                 MAX_FILE_RESPONSE_BYTES,
             )
             .await?;
@@ -555,8 +578,9 @@ impl GitHubApi for GitHubClient {
         Ok(trees.files(tree_sha, prefix).await?.into_value(directory))
     }
 
-    async fn list_open_issues(&self) -> Result<Value, GitHubClientError> {
-        let (owner, repository) = validate_repository(self.rest.config().repository())?;
+    async fn list_open_issues(&self, repository: Option<&str>) -> Result<Value, GitHubClientError> {
+        let repository = repository.unwrap_or_else(|| self.rest.config().repository());
+        let (owner, repository) = validate_repository(repository)?;
         let response = self
             .rest
             .get_json(
@@ -625,11 +649,16 @@ impl GitHubApi for GitHubClient {
         project_issue_search(&response, max_count)
     }
 
-    async fn list_open_pull_requests(&self, max_count: usize) -> Result<Value, GitHubClientError> {
+    async fn list_open_pull_requests(
+        &self,
+        max_count: usize,
+        repository: Option<&str>,
+    ) -> Result<Value, GitHubClientError> {
         if max_count == 0 || max_count > MAX_PULL_REQUESTS {
             return Err(invalid_configuration());
         }
-        let (owner, repository) = validate_repository(self.rest.config().repository())?;
+        let repository = repository.unwrap_or_else(|| self.rest.config().repository());
+        let (owner, repository) = validate_repository(repository)?;
         let response = self
             .rest
             .get_json(

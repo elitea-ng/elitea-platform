@@ -293,7 +293,16 @@ A change to `ci.yml`, to `tier-paths.json` or to the gate scripts runs every job
   | `proto` | #4467 |
   | `openapi` | #4464 |
 
-  The baseline is the base commit, not a file: the check counts the uses in the changed files before and after, per
+  **Closed handler packages (#4464).** `CLOSED` in the script lists the handler packages whose ids are typed with
+  `libs/go/objectids`. The baseline of such a package is empty: any integer-typed id of these objects in one of its
+  Go files fails the pull request, whether the pull request touched that line or not. The methods of an interface
+  in the package are not read, because that interface is the contract of the application or repository code that
+  implements it and changes together with that code (#4465, #4466). A handler parses an id with
+  `objectids.Parse<Type>`, passes the type on, and writes `Int64()` where it calls code that still takes a number.
+  A package joins `CLOSED` in the pull request that finishes it, and a pull request that renames or removes a
+  closed package changes the list too. `node --test scripts/ci/check-numeric-ids.test.mjs` holds the scenarios.
+
+  The baseline of the other packages is the base commit, not a file: the check counts the uses in the changed files before and after, per
   kind and per area (`services/elitea-main`, `libs/go`, `apps/elitea-web`). Moved code passes, and so does a change
   that removes as many uses as it adds. A use that is already on `main` is never reported. Before you push,
   commit and run `node scripts/ci/check-numeric-ids.mjs --base origin/main`. `--report [path]` prints the counts of

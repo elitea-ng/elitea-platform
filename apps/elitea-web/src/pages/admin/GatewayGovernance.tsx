@@ -1,10 +1,10 @@
 /**
- * Admin › LLM Governance — the authoring surface for `gateway.governance_config`
+ * Admin › Model limits and rules — the authoring surface for `gateway.governance_config`
  * (issue #218).
  *
  * ## Why this page exists
  *
- * The admin Configuration page has an LLM Governance section, and that section
+ * The admin Configuration page has an Model limits and rules section, and that section
  * is unavailable. Its `unavailable_reason` has always pointed the operator at
  * `/admin/gateway/governance` — which was an elitea-main REST route with no
  * screen behind it in this SPA. So the pointer led nowhere, and the definitions
@@ -94,7 +94,7 @@ function GatewayGovernancePage() {
         }}
       >
         <Typography variant="headingLarge" component="h1">
-          {t('pages.admin.governance.title', 'LLM Governance')}
+          {t('pages.admin.governance.title', 'Model limits and rules')}
         </Typography>
         <Box sx={{ display: 'flex', gap: '0.5rem' }}>
           <Button
