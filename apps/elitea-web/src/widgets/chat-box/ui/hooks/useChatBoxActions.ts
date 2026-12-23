@@ -13,14 +13,16 @@ import { t } from '@/shared/i18n';
 import type { ChatMessage, useDeleteMessageAlert } from '@/features/chat-messages';
 
 import { useCopyNotice, type CopyNotice } from './useCopyNotice';
+import { useRefusedMessage } from './useRefusedMessage';
 import { useStableRef } from './useStableRef';
 import type { useChatBoxData } from './useChatBoxData';
-import type { useChatBoxHandlers } from './useChatBoxHandlers';
+import type { SendResult, useChatBoxHandlers } from './useChatBoxHandlers';
 import type { useChatBoxState } from './useChatBoxState';
 
 interface ChatInputHandleLike {
   reset?: () => void;
   setValue?: (value: string) => void;
+  getInputContent?: () => string;
 }
 
 export interface UseChatBoxActionsParams {
@@ -37,6 +39,8 @@ export interface UseChatBoxActionsParams {
   readonly onSkillsUnavailable?: ((message: string) => void) | undefined;
   /** ADR-0050 7c: the `addressed_to` of the question (the agents its mentions address); clears the picks. */
   readonly takeAddressedTo?: ((question: string) => readonly number[]) | undefined;
+  /** The conversation on screen: a refused message goes back only to the composer it was sent from. */
+  readonly conversationUuid?: string | undefined;
 }
 
 export interface UseChatBoxActionsResult {
@@ -65,8 +69,20 @@ export function useChatBoxActions({
   onConversationCreated,
   onSkillsUnavailable,
   takeAddressedTo,
+  conversationUuid,
 }: UseChatBoxActionsParams): UseChatBoxActionsResult {
   const resolvingSkillsRef = useRef(false);
+  const holdMessage = useRefusedMessage(chatInputRef, conversationUuid);
+  const settleSend = useCallback((result: SendResult, giveBack: () => void) => {
+    if (result.editMessage) giveBack();
+    // Announced on `result.createdConversation` alone, NOT on `success`:
+    // the row is committed before any transport is tried, so a turn that
+    // then fails still leaves a conversation the route and the rail have
+    // to learn about (see `SendResult`).
+    if (result.createdConversation) onConversationCreated?.(result.createdConversation);
+    // A message that went to people only, with run inputs no agent read: a small notice, not an error.
+    if (result.notice !== undefined) onSkillsUnavailable?.(result.notice);
+  }, [onConversationCreated, onSkillsUnavailable]);
   const sendResolved = useCallback(
     (question: string, projectSkillIds: readonly string[]) => {
       const isSendingToUser = state.isMentioningEveryone || state.selectedUsers.length > 0;
@@ -93,17 +109,12 @@ export function useChatBoxActions({
       chatInputRef.current?.reset?.();
       const pendingAttachments = data.attachments.state.attachments;
       data.attachments.state.onClearAttachments();
-      void handlers.sendQuestion({ question, attachments: pendingAttachments, isSendingToUser, userIds, isMentioningEveryone, projectSkillIds, addressedTo }).then((result) => {
-        // Announced on `result.createdConversation` alone, NOT on `success`:
-        // the row is committed before any transport is tried, so a turn that
-        // then fails still leaves a conversation the route and the rail have
-        // to learn about (see `SendResult`).
-        if (result.createdConversation) onConversationCreated?.(result.createdConversation);
-        // A message that went to people only, with run inputs no agent read: a small notice, not an error.
-        if (result.notice !== undefined) onSkillsUnavailable?.(result.notice);
-      });
+      const giveBack = holdMessage(question, pendingAttachments, data.attachments.state.onAttachFiles);
+      void handlers
+        .sendQuestion({ question, attachments: pendingAttachments, isSendingToUser, userIds, isMentioningEveryone, projectSkillIds, addressedTo })
+        .then((result) => { settleSend(result, giveBack); });
     },
-    [data.attachments.state, handlers, state, chatInputRef, onConversationCreated, onSkillsUnavailable, readAloudStop, takeAddressedTo],
+    [data.attachments.state, handlers, state, chatInputRef, holdMessage, settleSend, readAloudStop, takeAddressedTo],
   );
 
   const handleSend = useCallback(

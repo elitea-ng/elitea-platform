@@ -5,19 +5,24 @@
 //!
 //! * A source over [`MAX_SOURCE_BYTES`] is refused (`TooLarge`).
 //! * An image within [`MAX_SIDE`] px and [`MAX_IMAGE_BYTES`] goes through
-//!   byte for byte (an animated GIF stays one; nothing is decoded).
+//!   byte for byte (an animated GIF stays one). Only one whose format holds an
+//!   alpha channel is decoded, to see whether it has transparent pixels.
+//! * One that has is put on white and encoded again as PNG (#4087): a
+//!   provider drops the alpha channel, and the hidden colour is often black.
 //! * Any other is decoded within bounds on the canvas and working memory (a small file can
 //!   declare a huge canvas), shrunk to [`MAX_SIDE`] on its longest side
 //!   and encoded again: JPEG stays JPEG, anything else becomes PNG (a GIF
 //!   keeps its first frame, a WebP its pixels). A PNG still over the limit
-//!   is sent as JPEG with its transparency flattened onto white; one that
-//!   no quality brings under the limit is refused.
+//!   is sent as JPEG; one that no quality brings under the limit is refused.
 
 use std::io::Cursor;
 
 use image::codecs::jpeg::JpegEncoder;
 use image::imageops::FilterType;
-use image::{DynamicImage, ImageFormat, ImageReader, Limits, Rgb, RgbImage};
+use image::{
+    DynamicImage, GenericImageView as _, ImageDecoder as _, ImageFormat, ImageReader, Limits, Rgb,
+    RgbImage,
+};
 
 /// The longest side, in pixels, an image keeps.
 pub const MAX_SIDE: u32 = 2048;
@@ -158,7 +163,21 @@ pub fn prepare(source: &[u8]) -> Result<Picture, PictureError> {
     if width == 0 || height == 0 {
         return Err(PictureError::Corrupt);
     }
-    if width.max(height) <= MAX_SIDE && source.len() <= MAX_IMAGE_BYTES {
+    let fits = width.max(height) <= MAX_SIDE && source.len() <= MAX_IMAGE_BYTES;
+    // The picture's pixels, when they are needed: it does not fit, or it is
+    // transparent.
+    let decoded = if fits && !can_be_transparent(source, kind) {
+        None
+    } else {
+        match reader(source, kind).decode() {
+            Ok(image) if fits && !has_transparency(&image) => None,
+            Ok(image) => Some(image),
+            // It fits, so it is sent as it is; the provider reads it or not.
+            Err(_) if fits => None,
+            Err(_) => return Err(PictureError::Corrupt),
+        }
+    };
+    let Some(decoded) = decoded else {
         return Ok(Picture {
             mime: kind.mime(),
             bytes: source.to_vec(),
@@ -166,10 +185,7 @@ pub fn prepare(source: &[u8]) -> Result<Picture, PictureError> {
             height,
             source_bytes: source.len(),
         });
-    }
-    let decoded = reader(source, kind)
-        .decode()
-        .map_err(|_| PictureError::Corrupt)?;
+    };
     let decoded = if width.max(height) > MAX_SIDE {
         decoded.resize(MAX_SIDE, MAX_SIDE, FilterType::Triangle)
     } else {
@@ -182,10 +198,11 @@ pub fn prepare(source: &[u8]) -> Result<Picture, PictureError> {
             MAX_IMAGE_BYTES / 1000
         ))
     };
+    let flat = flattened(&decoded);
+    drop(decoded);
     if kind != Kind::Jpeg {
         let mut out = Vec::new();
-        decoded
-            .write_to(&mut Cursor::new(&mut out), ImageFormat::Png)
+        flat.write_to(&mut Cursor::new(&mut out), ImageFormat::Png)
             .map_err(|_| PictureError::Corrupt)?;
         if out.len() <= MAX_IMAGE_BYTES {
             return Ok(Picture {
@@ -197,7 +214,6 @@ pub fn prepare(source: &[u8]) -> Result<Picture, PictureError> {
             });
         }
     }
-    let flat = flattened(&decoded);
     for quality in QUALITIES {
         let out = jpeg(&flat, quality).ok_or(PictureError::Corrupt)?;
         if out.len() <= MAX_IMAGE_BYTES {
@@ -213,7 +229,20 @@ pub fn prepare(source: &[u8]) -> Result<Picture, PictureError> {
     Err(too_large())
 }
 
-/// `image` on white where it is transparent, as JPEG has no alpha.
+/// Whether `bytes` has an alpha channel, from the header (nothing is decoded;
+/// a GIF always counts).
+fn can_be_transparent(bytes: &[u8], kind: Kind) -> bool {
+    kind != Kind::Jpeg
+        && reader(bytes, kind)
+            .into_decoder()
+            .is_ok_and(|decoder| decoder.color_type().has_alpha())
+}
+
+fn has_transparency(image: &DynamicImage) -> bool {
+    image.color().has_alpha() && image.pixels().any(|(_, _, pixel)| pixel[3] < u8::MAX)
+}
+
+/// `image` on white where it is transparent.
 fn flattened(image: &DynamicImage) -> RgbImage {
     if !image.color().has_alpha() {
         return image.to_rgb8();
@@ -380,5 +409,17 @@ mod tests {
     fn transparency_is_flattened_onto_white() {
         let clear = DynamicImage::ImageRgba8(ImageBuffer::from_pixel(2, 2, Rgba([0, 0, 0, 0])));
         assert_eq!(flattened(&clear).get_pixel(0, 0), &Rgb([255, 255, 255]));
+        // #4087: also the image that fits the limits, in each format with alpha.
+        for format in [ImageFormat::Png, ImageFormat::WebP, ImageFormat::Gif] {
+            let mut source = Vec::new();
+            clear
+                .write_to(&mut Cursor::new(&mut source), format)
+                .expect("encode");
+            let picture = prepare(&source).expect("prepare");
+            assert_eq!(picture.mime, "image/png", "{format:?}");
+            assert_eq!(picture.source_bytes, source.len());
+            let back = image::load_from_memory(&picture.bytes).expect("decodes");
+            assert_eq!(back.get_pixel(1, 1), Rgba([255; 4]), "{format:?}");
+        }
     }
 }
