@@ -281,6 +281,7 @@ Panics and unexpected errors also carry a bounded stack (Go `stack`, Rust `backt
 | `monitoring.history_too_thin` | The agent has too few eligible chat turns after the sampling caps, so it was not scored from chat history. | Wait until more chats with the current version exist. | both | yes | elitea-main |
 | `monitoring.judge_unparseable` | The judge model answered in a form that the platform cannot read, so the turn has no score. | No action is needed; the next run judges the turn again. | both | n/a | elitea-main |
 | `monitoring.platform_disabled` | The platform setting for scoring chat history is off, so no chat turn was read. | Ask a platform administrator to turn the setting on. | both | no | elitea-main |
+| `monitoring.run_in_progress` | This agent already has a monitoring run in progress. | Wait for the run to finish, then start another. | user | yes | elitea-main |
 | `monitoring.session_required` | Only a signed-in browser session can change the consent for scoring chat history. | Sign in to the web app as a project administrator and change it there. | user | no | elitea-main |
 | `monitoring.turn_unmaskable` | The platform could not mask a chat turn with certainty, so it left the turn out of the sample. | No action is needed. | operator | n/a | elitea-main |
 
