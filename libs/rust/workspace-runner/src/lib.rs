@@ -170,25 +170,7 @@ pub const WORKSPACE_UNAVAILABLE: &str = "runner.workspace_unavailable";
 /// (the cause is not reported: it can name paths).
 pub fn open_session(config: &RunnerConfig) -> Result<Arc<LocalSession>, String> {
     let prompt = Arc::new(CloudPrompt::default());
-    let mut shell = ShellConfig::new(config.data_dir.join("tmp"));
-    shell.sandbox.container = true;
-    // A cloud turn's tool calls end with the turn and nobody watches a
-    // terminal there: `run_command` stays foreground-only, and the
-    // `process_*` tools are not offered (#1223).
-    shell.background_processes = false;
-    // The worker pushes for a cloud turn: no `git_push` here (it is not in
-    // `WORKSPACE_TOOLS`), and `git push` in `run_command` is not pointed at
-    // it.
-    shell.host_push = false;
-    shell.sandbox.container_env =
-        elitea_local_tools::sandbox::ContainerEnv::new(config.env.clone());
-    // The workspace volume's top directory is not owned by the runner's uid
-    // in a Kubernetes Pod (see [`baseline_git_args`]): the agent's own git
-    // through `run_command` trusts exactly this root.
-    shell.sandbox.git_safe_directory = Some(
-        elitea_local_tools::sandbox::git_trust_root(&config.root)
-            .map_err(|_| WORKSPACE_UNAVAILABLE.to_owned())?,
-    );
+    let shell = shell_config(config)?;
     let session = LocalSession::open(SessionConfig {
         // The pod has no cache directory: spills stay under the data dir.
         spill_dir: None,
@@ -248,6 +230,53 @@ pub fn open_session(config: &RunnerConfig) -> Result<Arc<LocalSession>, String> 
     .map_err(|_| WORKSPACE_UNAVAILABLE.to_owned())?;
     prompt.bind(Arc::clone(session.rules()));
     Ok(session)
+}
+
+/// The shell settings of the runner's session: a container host whose
+/// build caches live on the workspace volume (see
+/// [`ShellConfig::container_cache_dir`]).
+///
+/// # Errors
+///
+/// [`WORKSPACE_UNAVAILABLE`]: the workspace root cannot be resolved.
+pub fn shell_config(config: &RunnerConfig) -> Result<ShellConfig, String> {
+    let mut shell = ShellConfig::new(config.data_dir.join("tmp"));
+    shell.sandbox.container = true;
+    // A cloud turn's tool calls end with the turn and nobody watches a
+    // terminal there: `run_command` stays foreground-only, and the
+    // `process_*` tools are not offered (#1223).
+    shell.background_processes = false;
+    // The worker pushes for a cloud turn: no `git_push` here (it is not in
+    // `WORKSPACE_TOOLS`), and `git push` in `run_command` is not pointed at
+    // it.
+    shell.host_push = false;
+    shell.sandbox.container_env =
+        elitea_local_tools::sandbox::ContainerEnv::new(config.env.clone());
+    // The workspace volume's top directory is not owned by the runner's uid
+    // in a Kubernetes Pod (see [`baseline_git_args`]): the agent's own git
+    // through `run_command` trusts exactly this root.
+    shell.sandbox.git_safe_directory = Some(
+        elitea_local_tools::sandbox::git_trust_root(&config.root)
+            .map_err(|_| WORKSPACE_UNAVAILABLE.to_owned())?,
+    );
+    // The dependency and build caches: on the workspace volume, inside
+    // `.git` (not in the checkout, not in the archive), not in the small
+    // memory-backed `/tmp`.
+    shell.cache_dir = ShellConfig::container_cache_dir(&config.root);
+    Ok(shell)
+}
+
+/// The environment a workspace command runs with in this runner, as the
+/// session would hand it: what the image's smoke test runs its builds with.
+///
+/// # Errors
+///
+/// [`WORKSPACE_UNAVAILABLE`]: the workspace root cannot be resolved.
+pub fn command_environment(config: &RunnerConfig) -> Result<Vec<(String, String)>, String> {
+    Ok(elitea_local_tools::shell::process_environment(
+        &shell_config(config)?,
+        false,
+    ))
 }
 
 #[derive(Deserialize)]
@@ -688,7 +717,8 @@ mod tests {
     use std::path::Path;
 
     use super::{
-        RunnerConfig, RunnerPolicy, WORKSPACE_UNAVAILABLE, baseline_git_args, open_session,
+        RunnerConfig, RunnerPolicy, WORKSPACE_UNAVAILABLE, baseline_git_args, command_environment,
+        open_session,
     };
 
     /// A workspace that cannot be opened is one stable code, never the
@@ -705,6 +735,50 @@ mod tests {
         .err()
         .expect("refused");
         assert_eq!(error, WORKSPACE_UNAVAILABLE);
+    }
+
+    /// The runner's commands keep their caches on the workspace volume, in
+    /// `.git` (outside the checkout and the archive), once the workspace is
+    /// a repository; this is the environment the image's smoke test uses.
+    #[test]
+    fn command_caches_live_in_git_of_the_workspace() {
+        let dir = tempfile::tempdir().expect("dir");
+        let root = dir.path().join("ws");
+        std::fs::create_dir_all(root.join(".git")).expect("repository");
+        let config = RunnerConfig {
+            root: root.clone(),
+            data_dir: dir.path().join("data"),
+            policy: RunnerPolicy::default(),
+            env: Vec::new(),
+        };
+        let cache = root
+            .canonicalize()
+            .expect("root")
+            .join(".git")
+            .join("elitea-cache");
+        let env = command_environment(&config).expect("environment");
+        let value = |name: &str| {
+            env.iter()
+                .find(|(key, _)| key == name)
+                .map(|(_, value)| value.clone())
+        };
+        let under =
+            |name: &str| value(name).is_some_and(|v| v.starts_with(&*root.to_string_lossy()));
+        for name in [
+            "GOCACHE",
+            "GOMODCACHE",
+            "GOTMPDIR",
+            "CARGO_HOME",
+            "npm_config_cache",
+        ] {
+            assert!(
+                under(name),
+                "{name}={:?}, cache {}",
+                value(name),
+                cache.display()
+            );
+            assert!(value(name).is_some_and(|v| v.contains("/.git/elitea-cache/")));
+        }
     }
 
     /// The baseline trusts exactly the workspace root, and the trust comes

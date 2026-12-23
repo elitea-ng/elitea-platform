@@ -61,6 +61,7 @@ When you do not set a field, the platform uses the Elitea AI brand (brand guide 
 | Dark scheme ("Ink") | Near-black canvas `#0B0B18`, with lighter surface steps for raised areas. Raised areas do not use shadows. |
 | Light scheme ("Paper") | White canvas `#FFFFFF`, light grey surfaces and near-black text. |
 | Primary colour | Indigo `#4A4DE8`, with white text, in both schemes. It is the only colour for primary actions. |
+| Brand colour as text | `role.primaryText`: the brand colour for text, icons and thin edges on a surface. Indigo `#4A4DE8` on light; on dark the same hue made lighter, `#7E91FF`, because indigo itself is too dark there to read. |
 | Signal colour | Cyan `#00BFE6` on dark for links, focus rings and the active navigation item. On light, the signal colour is indigo, because cyan text on white is not legible. |
 | AI colour | Violet `#7A5CFF` marks AI only, for example model badges. |
 | Dot | Orange `#FF6B1A` is only a small notification or live marker. It is never a text background. |
@@ -71,7 +72,13 @@ When you do not set a field, the platform uses the Elitea AI brand (brand guide 
 
 A hand-tuned scheme token can set the focus colour separately: the token `focus.ring` holds the ring colour for each scheme (by default the signal colour).
 
-The scheme tokens also hold the 27 colour roles of the brand guide as `role.*` tokens (for example `role.textMuted` or `role.primary`). Thirteen roles each have one older token of the same meaning, for example `role.textMuted` and `text.primary`; a hand-tuned older token also sets its role, unless you tune the role itself. If you tune a role, give its older token the same colour. The upgrade note `docs/upgrading/2026-11-27-3091-colour-roles-hand-tuned-legacy-ids.md` lists the pairs.
+The scheme tokens also hold the 28 colour roles of the brand guide as `role.*` tokens (for example `role.textMuted` or `role.primary`). Thirteen roles each have one older token of the same meaning, for example `role.textMuted` and `text.primary`; a hand-tuned older token also sets its role, unless you tune the role itself. If you tune a role, give its older token the same colour. The upgrade note `docs/upgrading/2026-11-27-3091-colour-roles-hand-tuned-legacy-ids.md` lists the pairs.
+
+### Readable colours from a hue
+
+If you set only the brand hue, the platform derives every other colour from it, and a derived colour is kept readable. The brand colour as text (`role.primaryText`) is the derived primary colour, made as much lighter (dark scheme) or darker (light scheme) as it takes to reach a contrast of 4.5:1 on the page, card and raised surfaces. The signal colour (links), the AI text colour, and the danger, success and warning colours get the same treatment, against the pairs that the brand guide lists; the border colour for controls is held to 3:1. Only the lightness changes, so the hue stays. A yellow brand therefore shows olive links and status text on the light scheme, and a navy brand shows lighter links on the dark one.
+
+A colour you state yourself is never changed. If you set `primary.main`, `role.primaryText` follows it, readable; if you set `role.primaryText` or the colour of any role, or its older token, your value is used as it is, even when its contrast is low. The branding preview warns about low contrast and does not block saving.
 
 <Note>
 A deployment that has its own brand pack, or its own scheme tokens, keeps its look after an upgrade. Only fields that inherit the default show the Elitea AI look. To start again from the default, reset the field.

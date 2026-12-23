@@ -390,6 +390,15 @@ jobs:
           - name: elitea-workspace-runner
             context: .
             dockerfile: ./libs/rust/workspace-runner/Containerfile
+          # elitea-workspace-runner-factory (#3879): the same runner with Go,
+          # Rust, Node and pnpm, opt-in per project profile. `smoke` runs
+          # scripts/ci/factory-runner-smoke.mjs on the pushed per-platform
+          # image, on the platform's own runner, so both architectures are
+          # proven before the manifest merges them.
+          - name: elitea-workspace-runner-factory
+            context: .
+            dockerfile: ./libs/rust/workspace-runner/Containerfile.factory
+            smoke: true
           # elitea-browser-session (ADR-0049 decisions 2 and 4): the cloud
           # browser's session pod. Repo ROOT context: the Containerfile COPYs
           # libs/rust and libs/proto.
@@ -507,6 +516,16 @@ jobs:
             type=registry,ref=ghcr.io/elitea-ng/ci-cache-${{ matrix.image.name }}:release-${{ matrix.platform.suffix }}
             type=registry,ref=ghcr.io/elitea-ng/ci-cache-${{ matrix.image.name }}:${{ matrix.platform.suffix }}
           cache-to: ${{ github.ref == 'refs/heads/main' && format('type=registry,ref=ghcr.io/elitea-ng/ci-cache-{0}:release-{1},mode=max,image-manifest=true,oci-mediatypes=true,ignore-error=true', matrix.image.name, matrix.platform.suffix) || '' }}
+
+      # The toolchains of a build-tools image must work as the sandbox runs
+      # them (read-only root, non-root, /tmp tmpfs), not only print a version.
+      # On the platform's own runner, against the image just pushed: a
+      # failure stops the manifest merge below for both platforms.
+      - name: Smoke ${{ matrix.image.name }} (${{ matrix.platform.arch }})
+        if: ${{ matrix.image.smoke }}
+        run: >
+          node scripts/ci/factory-runner-smoke.mjs
+          "${{ env.REGISTRY }}/${{ matrix.image.name }}:${{ needs.release.outputs.new_release_version }}-${{ matrix.platform.suffix }}"
 
   # ── Job 3: Scan, manifest and sign each image this release pushed ────────────
   #
@@ -672,6 +691,13 @@ jobs:
           # is exempt for the Debian base's unfixed findings
           # (.github/image-scan-exempt.txt).
           - name: elitea-workspace-runner
+            expect_type: debian
+            blocking: false
+          # elitea-workspace-runner-factory (#3879): the same Debian 13
+          # userland plus the Go, Rust, Node and pnpm toolchains, so a `debian`
+          # Result, exempt for the base's unfixed findings like the plain
+          # runner (.github/image-scan-exempt.txt).
+          - name: elitea-workspace-runner-factory
             expect_type: debian
             blocking: false
           # elitea-browser-session (ADR-0049 decisions 2 and 4): Debian 13
@@ -873,6 +899,13 @@ jobs:
           # is exempt for the Debian base's unfixed findings
           # (.github/image-scan-exempt.txt).
           - name: elitea-workspace-runner
+            expect_type: debian
+            blocking: false
+          # elitea-workspace-runner-factory (#3879): the same Debian 13
+          # userland plus the Go, Rust, Node and pnpm toolchains, so a `debian`
+          # Result, exempt for the base's unfixed findings like the plain
+          # runner (.github/image-scan-exempt.txt).
+          - name: elitea-workspace-runner-factory
             expect_type: debian
             blocking: false
           # elitea-browser-session (ADR-0049 decisions 2 and 4): Debian 13
@@ -1886,7 +1919,7 @@ jobs:
           #
           # scripts/ci/image-matrix.sh --verify is the real gate, and it holds
           # all six copies of the image list against docker-bake.hcl.
-          IMAGES=("elitea-main" "elitea-scheduler" "elitea-subapp-host" "elitea-egress-proxy" "elitea-web" "elitea-llm-gateway" "elitea-worker-rust" "elitea-sandbox-supervisor" "elitea-inventory-engine" "elitea-deepwiki-engine-native" "elitea-vector" "elitea-doc-extractor" "elitea-workspace-runner" "elitea-browser-session" "elitea-browser-session-lite" "elitea-code-runner" "elitea-code-runner-rust")
+          IMAGES=("elitea-main" "elitea-scheduler" "elitea-subapp-host" "elitea-egress-proxy" "elitea-web" "elitea-llm-gateway" "elitea-worker-rust" "elitea-sandbox-supervisor" "elitea-inventory-engine" "elitea-deepwiki-engine-native" "elitea-vector" "elitea-doc-extractor" "elitea-workspace-runner" "elitea-workspace-runner-factory" "elitea-browser-session" "elitea-browser-session-lite" "elitea-code-runner" "elitea-code-runner-rust")
           SUFFIXES=("linux-amd64" "linux-arm64")
           ORG="${{ github.repository_owner }}"
 

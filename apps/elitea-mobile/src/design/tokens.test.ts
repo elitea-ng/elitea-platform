@@ -77,6 +77,8 @@ describe('WCAG proofs (docs/design-system.md §2.1)', () => {
     ['dark', 'focus', 'backgroundGradient', 8.92],
     ['light', 'primaryOn', 'primary', 5.97],
     ['dark', 'aiText', 'elevated', 5.81],
+    ['light', 'primaryText', 'surface', 5.52],
+    ['dark', 'primaryText', 'background', 6.86],
   ] as const)('%s %s on %s is %p', (scheme, fg, bg, ratio) => {
     expect(proofRatio(colors[scheme], fg, bg)).toBeCloseTo(ratio, 1);
   });

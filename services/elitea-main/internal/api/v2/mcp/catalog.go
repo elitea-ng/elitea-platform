@@ -206,7 +206,7 @@ func (p postgresToolSource) tools(ctx context.Context, schema string, s scope) (
 		return p.agentToolForVersion(ctx, schema, access, s.resourceID)
 	case scopeCategory:
 		if s.category == "applications" {
-			return p.agentTools(ctx, schema, access)
+			return p.agentTools(ctx, schema, access, nil)
 		}
 		return p.toolkitTools(ctx, schema, access, nil)
 	default:
@@ -217,7 +217,11 @@ func (p postgresToolSource) tools(ctx context.Context, schema string, s scope) (
 		if err != nil {
 			return nil, err
 		}
-		agentTools, err := p.agentTools(ctx, schema, access)
+		reserved := make(map[string]struct{}, len(toolkitTools))
+		for _, tool := range toolkitTools {
+			reserved[tool.Name] = struct{}{}
+		}
+		agentTools, err := p.agentTools(ctx, schema, access, reserved)
 		if err != nil {
 			return nil, err
 		}
@@ -251,25 +255,26 @@ func (p postgresToolSource) externalAccess(ctx context.Context, schema string) (
 // the project has no `mcp` tag, in which case `__get_all_tools` skips the agent
 // block entirely — the same outcome this join produces, without the round trip.
 //
-// DISTINCT ON the application: an agent with several tagged versions is one
-// tool, not one per version. The legacy runtime reaches the same place by
-// listing applications rather than versions.
+// Every version of an application that carries the tag is a tool (see
+// catalog_versions.go): the newest keeps the bare name, an earlier one gets a
+// name from the application and the version. `reserved` holds the names of the
+// toolkit tools of the same listing, which a version name must not take.
 func (p postgresToolSource) agentTools(
 	ctx context.Context,
 	schema string,
 	access externalCatalogAccess,
+	reserved map[string]struct{},
 ) ([]Tool, error) {
 	if p.handler.pool == nil {
 		return nil, errNoPool
 	}
-	// `version.id` is selected for the target discriminator, and the ORDER BY
-	// gained `version.id DESC` so DISTINCT ON picks a DEFINED row — the newest
-	// tagged version — rather than whichever one the plan happened to emit
-	// first. Neither changes the listing: `Name` and `Description` come from
-	// `application`, which DISTINCT ON already collapsed to one row per id.
+	// DISTINCT ON (application, version) only guards against a version that
+	// carries the tag twice; the ORDER BY puts the newest version of each
+	// application first, which is the one that keeps the bare name.
 	query := fmt.Sprintf(`
-		SELECT DISTINCT ON (application.id)
-		       application.id, version.id, application.name, COALESCE(application.description, '')
+		SELECT DISTINCT ON (application.id, version.id)
+		       application.id, version.id, application.name, COALESCE(application.description, ''),
+		       COALESCE(version.name, '')
 		FROM %[1]s.applications AS application
 		JOIN %[1]s.application_versions AS version ON version.application_id = application.id
 		JOIN %[1]s.application_version_tag_association AS association ON association.version_id = version.id
@@ -298,25 +303,30 @@ func (p postgresToolSource) agentTools(
 	}
 	defer rows.Close()
 
-	var tools []Tool
+	var found []agentRow
 	for rows.Next() {
-		var id, versionID int64
-		var name, description string
-		if err := rows.Scan(&id, &versionID, &name, &description); err != nil {
+		var row agentRow
+		if err := rows.Scan(&row.applicationID, &row.versionID, &row.name, &row.description, &row.versionName); err != nil {
 			return nil, err
 		}
-		tools = append(tools, Tool{
-			Name:                 toolIdentifier(name),
-			Description:          description,
-			InputSchema:          agentTaskSchema(),
-			applicationID:        id,
-			applicationVersionID: versionID,
-		})
+		found = append(found, row)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
-	return dedupeByName(tools), nil
+	count := map[int64]int{}
+	for i := range found {
+		count[found[i].applicationID]++
+		found[i].newest = count[found[i].applicationID] == 1
+	}
+	for i := range found {
+		found[i].tagged = count[found[i].applicationID]
+	}
+	tools := buildAgentTools(found, reserved)
+	if len(tools) == 0 {
+		return nil, nil
+	}
+	return tools, nil
 }
 
 // agentToolForVersion is the resource-scoped variant: one application version
@@ -339,9 +349,9 @@ func (p postgresToolSource) agentToolForVersion(
 		return nil, errNoPool
 	}
 	var applicationID int64
-	var name, description string
+	var name, description, versionName string
 	query := fmt.Sprintf(`
-		SELECT application.id, application.name, COALESCE(application.description, '')
+		SELECT application.id, application.name, COALESCE(application.description, ''), COALESCE(version.name, '')
 		FROM %[1]s.application_versions AS version
 		JOIN %[1]s.applications AS application ON application.id = version.application_id
 		WHERE version.id = $1
@@ -361,7 +371,7 @@ func (p postgresToolSource) agentToolForVersion(
 		        AND access.access_level = 'no_access'
 		  )`, schema)
 	}
-	err := p.handler.pool.QueryRow(ctx, query, args...).Scan(&applicationID, &name, &description)
+	err := p.handler.pool.QueryRow(ctx, query, args...).Scan(&applicationID, &name, &description, &versionName)
 	if err != nil {
 		if isNoRows(err) {
 			// An id that names nothing in this project is an empty listing, not
@@ -374,7 +384,7 @@ func (p postgresToolSource) agentToolForVersion(
 	}
 	return []Tool{{
 		Name:        toolIdentifier(name),
-		Description: description,
+		Description: versionScopeDescription(description, name, versionName),
 		InputSchema: agentTaskSchema(),
 		// The version is the one the CALLER named in the URL, not a
 		// project-wide pick — which is the whole point of this scope, and the

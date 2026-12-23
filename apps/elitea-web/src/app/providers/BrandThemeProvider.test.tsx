@@ -1,4 +1,6 @@
 import { render } from '@testing-library/react';
+import ChevronRightIcon from '@mui/icons-material/ChevronRight';
+import ScheduleIcon from '@mui/icons-material/Schedule';
 import { useTheme } from '@mui/material/styles';
 import TextField from '@mui/material/TextField';
 import { describe, expect, it } from 'vitest';
@@ -188,6 +190,27 @@ describe('BrandThemeProvider', () => {
       );
       // The class prefix is the RTL cache's key: the field used that cache.
       expect(getByPlaceholderText('probe').className).toContain('muirtl-');
+    } finally {
+      document.documentElement.removeAttribute('dir');
+    }
+  });
+
+  it('flips the direction icons of a right-to-left document, and no other icon', () => {
+    installRtlStyleCache(createRtlStyleCache());
+    document.documentElement.dir = 'rtl';
+    try {
+      const { getByTestId } = render(
+        <BrandThemeProvider>
+          <ChevronRightIcon />
+          <ScheduleIcon />
+        </BrandThemeProvider>,
+      );
+      const flipped = [...document.styleSheets]
+        .flatMap((sheet) => [...sheet.cssRules])
+        .filter((rule): rule is CSSStyleRule => rule instanceof CSSStyleRule && rule.cssText.includes('scale: -1 1'));
+      const isFlipped = (icon: HTMLElement) => flipped.some((rule) => icon.matches(rule.selectorText));
+      expect(isFlipped(getByTestId('ChevronRightIcon'))).toBe(true);
+      expect(isFlipped(getByTestId('ScheduleIcon'))).toBe(false);
     } finally {
       document.documentElement.removeAttribute('dir');
     }

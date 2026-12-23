@@ -25,6 +25,7 @@ import { storybookTest } from '@storybook/addon-vitest/vitest-plugin';
 // server would otherwise refuse to serve it. Applied at the root so every
 // project (`extends: true`) inherits it.
 import { withClientCoreAccess } from './vite.config';
+import { reactCompilerQuery } from './src/test/reactCompilerQuery';
 
 // [#coverage-pool] Coverage instrumentation makes the `node` project 2-3x
 // slower on the self-hosted 4-vCPU pool, and fixed budgets sized for a plain
@@ -59,7 +60,7 @@ function timeoutScale(): number {
 const TIMEOUT_SCALE = timeoutScale();
 
 export default defineConfig(withClientCoreAccess({
-  plugins: [react(), tsconfigPaths(), svgr({ svgrOptions: { ref: true } })],
+  plugins: [react(), reactCompilerQuery(), tsconfigPaths(), svgr({ svgrOptions: { ref: true } })],
   test: {
     projects: [
       {
@@ -98,7 +99,7 @@ export default defineConfig(withClientCoreAccess({
       // arrives with the CI job that selects it.
       // [S1] Storybook project (§6.3/§6.4): activated now that `.storybook/`
       // (main.ts + preview.tsx) has landed. Runs every
-      // `shared/ui/**/*.stories.tsx` as a Vitest test, executing each story's
+      // `shared/ui` and `widgets` `*.stories.tsx` as a Vitest test, executing each story's
       // `play` function and the a11y addon's check (parameters.a11y.test is
       // 'error' in preview.tsx). Browser mode uses the
       // `@vitest/browser-playwright` factory
