@@ -92,6 +92,8 @@ function LevelSummary({ action, change, reach }: Pick<AdminDangerousActionDialog
       <Stack spacing={1}>
         <Chip
           size="small"
+          // Outlined: a filled chip on the alert's own tint was white on white in the light scheme.
+          variant="outlined"
           color={critical ? 'error' : 'warning'}
           sx={{ alignSelf: 'flex-start' }}
           data-testid="admin-dangerous-level"

@@ -5,7 +5,7 @@ info:
   # The client contract (ADR-0025 decision 6): the major/minor version of the
   # `client`-tagged subset. internal/api/clientcontract pins it to the lock
   # file of the same major and to what discovery serves.
-  x-elitea-client-contract: "1.148"
+  x-elitea-client-contract: "1.150"
   description: |
     External REST API for the Elitea Platform (elitea-main Go service).
     Wire-compatible with the Elitea Python SDK and with the clients built for
@@ -28738,7 +28738,7 @@ components:
       description: >-
         One native device session (refresh-token family). NOTE(W2):
         internal/api/nativeauth/devices.go:36 (`UserDevice`).
-      required: [id, client_id, client_name, device_name, platform, client_version, created_at, last_seen_at, revoked_at, revoke_reason, current, resource, default_project_id, default_project_name]
+      required: [id, client_id, client_name, device_name, platform, client_version, created_at, last_seen_at, revoked_at, revoke_reason, kind, scopes, current, resource, default_project_id, default_project_name]
       properties:
         id: { type: string, format: uuid }
         client_id: { type: string }
@@ -28756,6 +28756,18 @@ components:
             signed_out, user, admin, refresh_reuse, code_replay,
             user_deactivated, client_disabled, client_removed, expired or
             setting_off (the endpoint of an `mcp` session was turned off).
+        kind:
+          type: string
+          enum: [app, mcp]
+          description: >-
+            Client contract 1.150. `app` for a native application, `mcp` for
+            the session of an agent client.
+        scopes:
+          type: array
+          items: { type: string }
+          description: >-
+            Client contract 1.150. What the person granted an `mcp` session.
+            Empty for an application session.
         current: { type: boolean, description: The device whose token authenticated this request. }
         resource:
           type: string
@@ -28989,7 +29001,7 @@ components:
         One registered native client, merged from the file and database
         layers. NOTE(W2): internal/nativeauth/registry.go:38 (`Client`) and
         internal/api/nativeauth/admin.go:28 (`AdminClientRow`).
-      required: [client_id, display_name, redirect_uris, enabled, min_client_version, source, overridden_file, active_devices]
+      required: [client_id, display_name, redirect_uris, enabled, min_client_version, kind, metadata_document_url, source, overridden_file, active_devices]
       properties:
         client_id: { type: string }
         display_name: { type: string }
@@ -29002,6 +29014,16 @@ components:
           description: >-
             This client's own minimum version, empty for none. It can only
             raise the native_client_policy minimum, never lower it.
+        kind:
+          type: string
+          enum: [app, mcp]
+          description: >-
+            `app` for a native application, `mcp` for an agent client. Fixed
+            when the client is registered.
+        metadata_document_url:
+          type: string
+          description: >-
+            The client ID metadata document of an `mcp` client, empty for none.
         source: { type: string, description: 'Which layer decides the client: db or file.' }
         overridden_file: { type: boolean, description: A database row that shadows a file entry. }
         active_devices: { type: integer, format: int64 }
@@ -29029,6 +29051,22 @@ components:
           description: >-
             Optional per-client minimum version (MAJOR.MINOR.PATCH with an
             optional -prerelease); empty or absent sets none.
+        kind:
+          type: string
+          enum: [app, mcp]
+          description: >-
+            Absent keeps the kind of a registered client, and is `app` for a
+            new one. The kind of a registered client cannot change (409).
+        metadata_document_url:
+          type: string
+          description: >-
+            An `mcp` client's client ID metadata document (https). Absent keeps
+            the stored one; empty removes it. The redirect URIs stay required:
+            a sign-in uses one that is in both.
+        reason_code: { $ref: '#/components/schemas/ActionReasonCode' }
+        reason:
+          type: string
+          description: The reason text. Needed with the code `other`.
     NativeClientWriteResult:
       type: object
       description: NOTE(W2) internal/api/nativeauth/admin.go:107.
@@ -32471,7 +32509,14 @@ paths:
         (`http://127.0.0.1/path`, registered without a port). Disabling a
         client revokes every device of it in the same transaction; enabling it
         again resurrects none. 409 while DEPLOYMENT_URL is not set (the issuer
-        every native sign-in carries). NOTE(W2): internal/api/nativeauth/admin.go:61.
+        every native sign-in carries).
+
+        A client of the kind `mcp` takes loopback or `https` redirect URIs.
+        Registering, enabling or changing one is a dangerous action: it needs
+        a `reason_code`, and `admin.auth.users.super_admin` by a standing role
+        besides this route's permission. Personal access tokens and elevations
+        cannot do it. A save that only switches it off needs neither.
+        NOTE(W2): internal/api/nativeauth/admin.go:61.
       tags: [admin]
       requestBody:
         required: true
@@ -32490,7 +32535,7 @@ paths:
         '401': { $ref: '#/components/responses/401' }
         '403': { $ref: '#/components/responses/403' }
         '409':
-          description: DEPLOYMENT_URL is not set on this deployment.
+          description: DEPLOYMENT_URL is not set on this deployment, or the save would change the kind of the client.
           content:
             application/json:
               schema:

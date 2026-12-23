@@ -168,4 +168,5 @@ func ReasonGate(entries []Action, reason ReasonInput) ReasonVerdict {
 var ReasonInHandler = map[Classifier]bool{
 	ClassifyAgenticAdministration: true,
 	ClassifyCodingClients:         true,
+	ClassifyNativeClient:          true,
 }

@@ -76,6 +76,7 @@ reason on every write of it.
 | `POST /api/v2/admin/legal_holds/{id}/release` | whole route | critical |
 | `DELETE /api/v2/admin/modes/administration` | whole route | critical |
 | `POST /api/v2/admin/modes/administration` | whole route | critical |
+| `PUT /api/v2/admin/native_clients/administration/{clientID}` | `widen` | dangerous |
 | `POST /api/v2/admin/permissions/{scope}/{mode}` | whole route | critical |
 | `PUT /api/v2/admin/permissions/{scope}/{mode}` | whole route | critical |
 | `PUT /api/v2/admin/plugin_config_values/administration/{plugin}` | `agentic_administration:widen` | dangerous |

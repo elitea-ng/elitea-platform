@@ -28,6 +28,8 @@ const PHONE = {
   last_seen_at: '2026-10-04T10:00:00Z',
   revoked_at: null,
   revoke_reason: null,
+  kind: 'app',
+  scopes: [] as string[],
   current: false,
   resource: null,
   default_project_id: null,
@@ -51,6 +53,30 @@ function mount() {
 }
 
 describe('Settings › Devices', () => {
+  it('shows an agent session with its scopes, and no token', async () => {
+    const agent = {
+      ...PHONE,
+      id: 'agent-1',
+      client_name: 'Example Agent',
+      device_name: 'Laptop agent',
+      kind: 'mcp',
+      scopes: ['admin:people_access:read', 'admin:people_access:write'],
+      resource: 'https://elitea.example/mcp/admin',
+      access_token: 'must-not-show',
+    };
+    server.use(http.get(LIST_PATH, () => HttpResponse.json({ devices: [agent, PHONE] })));
+    const user = userEvent.setup();
+    mount();
+    const row = await screen.findByTestId('native-device-row-agent-1');
+    expect(row).toHaveTextContent('Example Agent');
+    expect(row).toHaveTextContent('MCP client');
+    expect(row).toHaveTextContent('Allowed: admin:people_access:read, admin:people_access:write');
+    expect(document.body).not.toHaveTextContent('must-not-show');
+    expect(screen.getByTestId(`native-device-row-${PHONE.id}`)).not.toHaveTextContent('Allowed:');
+    await user.click(within(row).getByRole('button', { name: 'Revoke Laptop agent' }));
+    expect(await screen.findByTestId('native-device-revoke-dialog')).toHaveTextContent('Its next request is refused.');
+  });
+
   it('lists the caller’s devices and revokes one after confirming', async () => {
     let devices = [PHONE];
     const revoked: string[] = [];

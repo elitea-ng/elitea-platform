@@ -61,6 +61,16 @@ export const NativeDevice = zod
       .describe(
         "signed_out, user, admin, refresh_reuse, code_replay, user_deactivated, client_disabled, client_removed, expired or setting_off (the endpoint of an `mcp` session was turned off).",
       ),
+    kind: zod
+      .enum(["app", "mcp"])
+      .describe(
+        "Client contract 1.150. `app` for a native application, `mcp` for the session of an agent client.",
+      ),
+    scopes: zod
+      .array(zod.string())
+      .describe(
+        "Client contract 1.150. What the person granted an `mcp` session. Empty for an application session.",
+      ),
     current: zod
       .boolean()
       .describe("The device whose token authenticated this request."),

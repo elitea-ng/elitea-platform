@@ -131,9 +131,11 @@ A personal access token, the `X-API-Key` header and the run token of a governed 
 
 These sign-ins end at the next call when the session is revoked, the client is disabled, the person is suspended or leaves the project, or the project is suspended.
 
-In this release you can register an MCP client in the [clients file](/admin/brand-apps#register-the-clients) only, with `kind: mcp` and, if the client has one, `metadata_document_url`. The console can disable or delete such a client, and nothing else.
+Register an MCP client in the console, or in the [clients file](/admin/brand-apps#register-the-clients). In the console, open Admin › Platform › Client applications › **Native clients**, select **Register native client**, and choose the kind **MCP client**. Enter the redirect URIs that the client uses: a loopback address without a port, or an exact `https` address. If the client has a metadata document, enter its `https` address too. A sign-in then uses a redirect URI only when it is both in the document and in your list.
 
-A sign-in of an MCP client appears in the device lists of the person and of the administrator, with the endpoint it is for and, for the model endpoint, the project it bills (the project's name is shown only to a member of that project), and you can revoke it there. It also ends when:
+To register, enable or change an MCP client you need the `admin.auth.users.super_admin` permission by a role, besides `configuration.native_clients`, and you give a reason. A break-glass elevation and a personal access token cannot do it. Each such save raises a *control disabled* security signal that names the client. To disable or delete an MCP client you need `configuration.native_clients` only, and no reason is asked.
+
+A sign-in of an MCP client appears in the device lists of the person (Settings › Devices) and of the administrator (Access › Users › Devices), marked *MCP client*, with the permissions the person granted, the endpoint it is for and, for the model endpoint, the project it bills (the project's name is shown only to a member of that project), and you can revoke it there. It also ends when:
 
 - an administrator turns its endpoint off in *Coding clients*;
 
@@ -148,7 +150,7 @@ The environment flag below refuses every request while it is set, but it does no
 These steps are the same for each MCP client that supports sign-in with OAuth and a client id that you give it.
 
 1. Turn on *Enable agentic administration*.
-2. Register the client in the [clients file](/admin/brand-apps#register-the-clients) and restart Main. Do this only when every Main replica runs a release that knows the kind `mcp`.
+2. Register the client in the console (Client applications › **Native clients**, kind **MCP client**), or in the [clients file](/admin/brand-apps#register-the-clients) and restart Main. Do this only when every Main replica runs a release that knows the kind `mcp`.
 
    ```yaml
    - client_id: claude-code

@@ -120,7 +120,8 @@ PUT	/api/v2/admin/moderation_status/administration	-	none	false	allow	allowed	fa
 DELETE	/api/v2/admin/modes/administration	-	critical	true	flag	never	true
 POST	/api/v2/admin/modes/administration	-	critical	true	flag	never	true
 DELETE	/api/v2/admin/native_clients/administration/{clientID}	-	none	false	allow	allowed	false
-PUT	/api/v2/admin/native_clients/administration/{clientID}	-	none	false	allow	allowed	false
+PUT	/api/v2/admin/native_clients/administration/{clientID}	other	none	false	allow	allowed	false
+PUT	/api/v2/admin/native_clients/administration/{clientID}	widen	dangerous	true	deny	never	false
 DELETE	/api/v2/admin/native_devices/administration/{deviceID}	-	none	false	flag	allowed	false
 POST	/api/v2/admin/permission_trimming/remove	-	none	false	allow	allowed	false
 POST	/api/v2/admin/permissions/{scope}/{mode}	-	critical	true	deny	never	true

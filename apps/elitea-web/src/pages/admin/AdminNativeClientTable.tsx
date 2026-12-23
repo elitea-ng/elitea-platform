@@ -24,7 +24,7 @@ import { monoFontFamily } from '@/shared/brand/typeScale';
 import type { NativeClient } from '@/shared/api/generated/model';
 import { t } from '@/shared/i18n';
 
-import { isEditableNativeClient } from './adminNativeClientForm';
+import { isEditableNativeClient, nativeClientKindLabel } from './adminNativeClientForm';
 import { ADMIN_ACTION } from './adminItemIds';
 import { useAdminActionControl } from './adminWriteAccess';
 
@@ -73,6 +73,7 @@ export function NativeClientTable({ clients, busyIds, onEdit, onToggleEnabled, o
         <TableHead>
           <TableRow>
             <TableCell>{t('pages.admin.nativeClients.column.name', 'Name')}</TableCell>
+            <TableCell>{t('pages.admin.nativeClients.column.kind', 'Kind')}</TableCell>
             <TableCell>{t('pages.admin.nativeClients.column.redirectUris', 'Redirect URIs')}</TableCell>
             <TableCell>{t('pages.admin.nativeClients.column.minVersion', 'Minimum version')}</TableCell>
             <TableCell>{t('pages.admin.nativeClients.column.devices', 'Signed-in devices')}</TableCell>
@@ -101,6 +102,7 @@ export function NativeClientTable({ clients, busyIds, onEdit, onToggleEnabled, o
                     {client.client_id}
                   </Typography>
                 </TableCell>
+                <TableCell>{nativeClientKindLabel(client.kind)}</TableCell>
                 {/* A floor width: without it the column shrank to a few
                     characters and broke every URI mid-word. */}
                 <TableCell sx={{ minWidth: '12rem', overflowWrap: 'anywhere' }}>
@@ -109,6 +111,13 @@ export function NativeClientTable({ clients, busyIds, onEdit, onToggleEnabled, o
                       {uri}
                     </Typography>
                   ))}
+                  {client.metadata_document_url !== '' ? (
+                    <Typography variant="bodySmall" component="div" color="text.secondary">
+                      {t('pages.admin.nativeClients.metadataDocument', 'Metadata document: {{url}}', {
+                        url: client.metadata_document_url,
+                      })}
+                    </Typography>
+                  ) : null}
                 </TableCell>
                 <TableCell>
                   {client.min_client_version !== ''

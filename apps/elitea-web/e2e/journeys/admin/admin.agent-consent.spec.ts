@@ -5,8 +5,8 @@
  *
  * The client is a stub: this test is the program that opened the browser. It
  * is registered in the clients file of the stack
- * (deploy/e2e-native-clients/clients.json), because the console cannot register
- * an MCP client yet, and the seed turns agentic administration on.
+ * (deploy/e2e-native-clients/clients.json), so this journey does not
+ * depend on the console registering one, and the seed turns agentic administration on.
  *
  * The page runs in a browser context of its own: the consent needs a sign-in
  * within the last 15 minutes, and a shard is longer than that.

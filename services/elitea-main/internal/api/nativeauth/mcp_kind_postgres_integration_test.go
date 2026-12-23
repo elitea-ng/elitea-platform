@@ -10,14 +10,12 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
-	"net/http/httptest"
 	"net/url"
 	"slices"
 	"strings"
 	"testing"
 	"time"
 
-	"github.com/go-chi/chi/v5"
 
 	nativeapi "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/nativeauth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
@@ -496,43 +494,6 @@ func TestTheExistingAppsSignInAsBefore(t *testing.T) {
 				t.Fatalf("the session carries an audience or scopes (%v)", err)
 			}
 		})
-	}
-}
-
-// The clients editor cannot make, change or enable an agent client yet; it can
-// switch one off.
-func TestTheClientsEditorOnlyDisablesAnAgentClient(t *testing.T) {
-	s := agentStack(t, nil)
-	router := chi.NewRouter()
-	router.Put("/clients/{clientID}", s.handler.AdminSave)
-	save := func(id, body string) *httptest.ResponseRecorder {
-		recorder := httptest.NewRecorder()
-		router.ServeHTTP(recorder, httptest.NewRequest(http.MethodPut, "/clients/"+id, strings.NewReader(body)))
-		return recorder
-	}
-	const uris = `["` + agentRedirect + `","http://127.0.0.1/callback"]`
-	for name, body := range map[string]string{
-		"enable":           `{"display_name":"Agent","redirect_uris":` + uris + `,"enabled":true}`,
-		"no enabled field": `{"display_name":"Agent","redirect_uris":` + uris + `}`,
-		"another address":  `{"display_name":"Agent","redirect_uris":["https://evil.example.test/cb"],"enabled":false}`,
-		"another name":     `{"display_name":"Other","redirect_uris":` + uris + `,"enabled":false}`,
-	} {
-		if response := save(agentClientID, body); response.Code != http.StatusConflict ||
-			!strings.Contains(response.Body.String(), "native_auth.client_kind_not_editable") {
-			t.Errorf("%s = %d %s", name, response.Code, response.Body.String())
-		}
-	}
-	if response := save(agentClientID, `{"display_name":"Agent","redirect_uris":`+uris+`,"enabled":false}`); response.Code != http.StatusOK {
-		t.Fatalf("disable = %d %s", response.Code, response.Body.String())
-	}
-	client, found, err := s.registry.Lookup(t.Context(), agentClientID)
-	if err != nil || !found || client.Enabled || client.EffectiveKind() != domain.KindMCP {
-		t.Fatalf("after the disable: %+v, %v, %v", client, found, err)
-	}
-	// The editor's list answers the fields it always had.
-	encoded, _ := json.Marshal(client)
-	if strings.Contains(string(encoded), "kind") || strings.Contains(string(encoded), "metadata_document_url") {
-		t.Fatalf("the admin contract changed: %s", encoded)
 	}
 }
 

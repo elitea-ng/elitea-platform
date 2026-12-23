@@ -71,6 +71,9 @@ var decisionSixFirstList = []decisionItem{
 	// ADR-0064 Amendment 2, A2.11: the coding_clients section.
 	{"turn a coding client sign-in on, change the project MCP issuer or lengthen a lifetime", adminaccess.DangerDangerous, []string{
 		"PUT /api/v2/admin/plugin_config_values/administration/{plugin} coding_clients:widen"}},
+	// ADR-0064 decision 4 (issue 3814): an agent client can act for a user.
+	{"register, enable or change an MCP client", adminaccess.DangerDangerous, []string{
+		"PUT /api/v2/admin/native_clients/administration/{clientID} widen"}},
 	{"suspend or delete a user", adminaccess.DangerDangerous, []string{
 		"PUT /api/v2/admin/user_suspend/{mode}/{userID} suspend", users + " delete"}},
 	{"revoke a SCIM client", adminaccess.DangerDangerous, []string{

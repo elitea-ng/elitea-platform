@@ -42,6 +42,7 @@
     "PUT /api/v2/admin/gateway/providers/{configID} route": "critical",
     "PUT /api/v2/admin/identity_providers/administration/{key} disable": "critical",
     "PUT /api/v2/admin/identity_providers/administration/{key} trust": "critical",
+    "PUT /api/v2/admin/native_clients/administration/{clientID} widen": "dangerous",
     "PUT /api/v2/admin/permissions/{scope}/{mode}": "critical",
     "PUT /api/v2/admin/plugin_config_values/administration/{plugin} agentic_administration:widen": "dangerous",
     "PUT /api/v2/admin/plugin_config_values/administration/{plugin} agentic_administration:widen_critical": "critical",

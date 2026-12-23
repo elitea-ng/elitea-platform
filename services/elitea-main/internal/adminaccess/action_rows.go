@@ -52,6 +52,11 @@ const (
 // classifies the save and applies the token rule itself (TokenRuleInHandler).
 const IdentityProviderSavePattern = adminPrefix + "/identity_providers/administration/{key}"
 
+// NativeClientSavePattern is the save of a registered native client, whose
+// handler classifies the save (NativeClientSaveAction) and applies the reason,
+// token and elevation rules itself.
+const NativeClientSavePattern = adminPrefix + "/native_clients/administration/{clientID}"
+
 // The routes whose handler classifies the write and applies the token rule
 // itself (TokenRuleInHandler, issue 2993): the gateway governance rows
 // (GovernanceRowAction), the global provider update
@@ -437,7 +442,6 @@ func actionRows() []Action {
 		post(admin("/background_jobs/administration/security_signal_notifications:run"), PlatformOperationsManage),
 		post(admin("/background_jobs/administration/{kind}/{jobID}:cancel"), PlatformOperationsManage),
 		put(admin("/platform_routines/administration/{id}"), ConfigurationSchedulingSchedulesEdit),
-		put(admin("/native_clients/administration/{clientID}"), ConfigurationNativeClients),
 		del(admin("/native_clients/administration/{clientID}"), ConfigurationNativeClients),
 		// The chain re-anchor (ADR-0058 E4.15a): a detection-weakening
 		// change of security.signals.manage, so `deny` under an elevation
@@ -471,6 +475,17 @@ func actionRows() []Action {
 		del("/api/v2/secrets/secret/{mode}/{projectID}/{name}", ConfigurationSecretsSecretDelete),
 		post("/api/v2/secrets/hide/{mode}/{projectID}/{name}", ConfigurationSecretsSecretEdit),
 	}
+
+	// A save of a native client. Registering, enabling or changing an agent
+	// client (kind `mcp`) widens who may administer through an agent: it is
+	// dangerous, no token and no elevation does it, and the handler asks for the
+	// global administrator's permission besides the route's own (ADR-0064
+	// decision 4). Switching one off, and every save of an app, stay as they were.
+	nativeClient := put(NativeClientSavePattern, ConfigurationNativeClients)
+	rows = append(rows,
+		nativeClient.outcome(ClassifyNativeClient, OutcomeWiden).dangerous().elevation(deny).tokenNever(),
+		nativeClient.outcome(ClassifyNativeClient, OutcomeOther),
+	)
 
 	rows = append(rows, retention(put(RetentionPolicyPattern, RetentionManage))...)
 	rows = append(rows, retention(put(RetentionProjectPolicyPattern, RetentionManage))...)

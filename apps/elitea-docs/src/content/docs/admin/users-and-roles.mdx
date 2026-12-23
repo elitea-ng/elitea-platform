@@ -98,6 +98,8 @@ Almost every administration check tests a permission. A few test the role **name
 
 Giving or taking the role `super_admin` needs the permission `admin.auth.users.super_admin`, not a role of that name, and no role other than `super_admin` holds that permission (the legacy `system` role also holds it on an upgraded deployment, and is never assigned). A source test lists every check by the names `super_admin` and `admin` with its decision, so a new one cannot appear unreviewed.
 
+The same permission is needed to register, enable or change a native client of the kind [MCP client](/admin/agentic-administration#mcp-clients-and-how-long-they-stay-signed-in), and to see or change the *Agentic administration* and *Coding clients* sections.
+
 ## The Access page
 
 **People and access › Access** is one page with tabs. The selected tab is in the address (`/admin/app/access?tab=<tab>`), so a tab can be bookmarked. Each tab shows only what your roles let you read; a tab whose read the server refuses says so.

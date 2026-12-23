@@ -198,6 +198,11 @@ export const getListNativeDevicesAdministrationResponseMock = (
         faker.string.alpha({ length: { min: 10, max: 20 } }),
         null,
       ]),
+      kind: faker.helpers.arrayElement(["app", "mcp"] as const),
+      scopes: Array.from(
+        { length: faker.number.int({ min: 1, max: 10 }) },
+        (_, i) => i + 1,
+      ).map(() => faker.string.alpha({ length: { min: 10, max: 20 } })),
       current: faker.datatype.boolean(),
       resource: faker.helpers.arrayElement([
         faker.string.alpha({ length: { min: 10, max: 20 } }),
@@ -236,6 +241,8 @@ export const getListNativeClientsResponseMock = (
     ).map(() => faker.string.alpha({ length: { min: 10, max: 20 } })),
     enabled: faker.datatype.boolean(),
     min_client_version: faker.string.alpha({ length: { min: 10, max: 20 } }),
+    kind: faker.helpers.arrayElement(["app", "mcp"] as const),
+    metadata_document_url: faker.string.alpha({ length: { min: 10, max: 20 } }),
     source: faker.string.alpha({ length: { min: 10, max: 20 } }),
     overridden_file: faker.datatype.boolean(),
     active_devices: faker.number.int(),

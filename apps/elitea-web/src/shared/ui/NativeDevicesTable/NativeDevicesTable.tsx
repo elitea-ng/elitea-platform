@@ -38,7 +38,7 @@ export interface NativeDevicesTableProps {
 
 function EndpointCell({ device }: { readonly device: NativeDevice }) {
   const endpoint = nativeResourceLabel(device.resource);
-  if (endpoint === '') {
+  if (endpoint === '' && device.kind !== 'mcp') {
     return <>—</>;
   }
   const project = nativeDefaultProjectLabel(device);
@@ -48,6 +48,11 @@ function EndpointCell({ device }: { readonly device: NativeDevice }) {
       {project !== '' ? (
         <Typography variant="bodySmall" color="role.textMuted" component="div">
           {project}
+        </Typography>
+      ) : null}
+      {device.scopes.length > 0 ? (
+        <Typography variant="bodySmall" color="role.textMuted" component="div" sx={{ overflowWrap: 'anywhere' }}>
+          {t('shared.nativeDevices.scopes', 'Allowed: {{scopes}}', { scopes: device.scopes.join(', ') })}
         </Typography>
       ) : null}
     </>
@@ -98,7 +103,14 @@ export function NativeDevicesTable({ devices, busyId, onRevoke, label, revokeDis
                     <Chip size="small" color="primary" variant="outlined" label={t('shared.nativeDevices.current', 'This device')} />
                   ) : null}
                 </TableCell>
-                <TableCell>{device.client_name}</TableCell>
+                <TableCell>
+                  {device.client_name}
+                  {device.kind === 'mcp' ? (
+                    <Typography variant="bodySmall" color="role.textMuted" component="div">
+                      {t('shared.nativeDevices.kind.mcp', 'MCP client')}
+                    </Typography>
+                  ) : null}
+                </TableCell>
                 <TableCell>
                   <EndpointCell device={device} />
                 </TableCell>

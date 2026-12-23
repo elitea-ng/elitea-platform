@@ -1618,9 +1618,9 @@
       "owner": "elitea-main"
     },
     {
-      "code": "native_auth.client_kind_not_editable",
-      "sentence": "An MCP client can only be disabled or deleted here.",
-      "action": "Send the client unchanged with enabled off, or delete it.",
+      "code": "native_auth.agent_client_permission",
+      "sentence": "Only a global administrator can register, enable or change an MCP client.",
+      "action": "Ask a global administrator to make the change. Switching the client off or deleting it needs no more than this page does.",
       "audience": "both",
       "retryable": "no",
       "owner": "elitea-main"

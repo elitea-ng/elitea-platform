@@ -41,6 +41,7 @@
  * OpenAPI spec version: 2.0.0
  */
 import * as zod from "zod";
+import { ActionReasonCode } from "./actionReasonCode.zod";
 
 export const NativeClientSaveRequest = zod
   .object({
@@ -53,6 +54,23 @@ export const NativeClientSaveRequest = zod
       .describe(
         "Optional per-client minimum version (MAJOR.MINOR.PATCH with an optional -prerelease); empty or absent sets none.",
       ),
+    kind: zod
+      .enum(["app", "mcp"])
+      .optional()
+      .describe(
+        "Absent keeps the kind of a registered client, and is `app` for a new one. The kind of a registered client cannot change (409).",
+      ),
+    metadata_document_url: zod
+      .string()
+      .optional()
+      .describe(
+        "An `mcp` client's client ID metadata document (https). Absent keeps the stored one; empty removes it. The redirect URIs stay required: a sign-in uses one that is in both.",
+      ),
+    reason_code: ActionReasonCode.optional(),
+    reason: zod
+      .string()
+      .optional()
+      .describe("The reason text. Needed with the code `other`."),
   })
   .describe(
     "NOTE(W2) internal/api/nativeauth/admin.go:52 (`adminClientBody`); unknown fields are refused.",

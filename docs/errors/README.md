@@ -310,9 +310,9 @@ Panics and unexpected errors also carry a bounded stack (Go `stack`, Rust `backt
 
 | Code | What happened | What to do | Who sees it | Retry | Raised by |
 |---|---|---|---|---|---|
+| `native_auth.agent_client_permission` | Only a global administrator can register, enable or change an MCP client. | Ask a global administrator to make the change. Switching the client off or deleting it needs no more than this page does. | both | no | elitea-main |
 | `native_auth.browser_session_refused` | This browser session cannot approve an MCP client. | Sign in with single sign-on or with a login and password, then connect the client again. | both | no | elitea-main |
 | `native_auth.client_kind_fixed` | The kind of a registered client cannot change. | Delete the client and register it again with the other kind. | both | no | elitea-main |
-| `native_auth.client_kind_not_editable` | An MCP client can only be disabled or deleted here. | Send the client unchanged with enabled off, or delete it. | both | no | elitea-main |
 | `native_auth.default_project_unavailable` | The project this sign-in bills model calls to is no longer available to you. | Connect the client again and choose a project you belong to. | both | no | elitea-main |
 | `native_auth.form_session_refused` | A sign-in with a login and password cannot approve an MCP client on this deployment. | Sign in with single sign-on, then connect the client again. | both | no | elitea-main |
 | `native_auth.insufficient_scope` | This sign-in does not hold the scope that this request needs. | Connect the client again and allow the scope named in the WWW-Authenticate header. | both | no | elitea-main |

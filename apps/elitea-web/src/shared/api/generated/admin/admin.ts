@@ -1071,7 +1071,14 @@ export const getSaveNativeClientUrl = (clientId: string) => {
  * (`http://127.0.0.1/path`, registered without a port). Disabling a
  * client revokes every device of it in the same transaction; enabling it
  * again resurrects none. 409 while DEPLOYMENT_URL is not set (the issuer
- * every native sign-in carries). NOTE(W2): internal/api/nativeauth/admin.go:61.
+ * every native sign-in carries).
+ *
+ * A client of the kind `mcp` takes loopback or `https` redirect URIs.
+ * Registering, enabling or changing one is a dangerous action: it needs
+ * a `reason_code`, and `admin.auth.users.super_admin` by a standing role
+ * besides this route's permission. Personal access tokens and elevations
+ * cannot do it. A save that only switches it off needs neither.
+ * NOTE(W2): internal/api/nativeauth/admin.go:61.
  * @summary Register or update a native client
  */
 export const saveNativeClient = async (

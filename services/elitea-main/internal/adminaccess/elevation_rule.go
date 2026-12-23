@@ -248,6 +248,9 @@ var ElevationRuleInHandler = map[Classifier]bool{
 	ClassifyRetention:        true,
 	ClassifyGlobalProvider:   true,
 	ClassifyGovernanceRow:    true,
+	// The native client save (ADR-0064 decision 4): the handler classifies from
+	// the stored client, whose kind can never change.
+	ClassifyNativeClient: true,
 }
 
 type elevationCallerKey struct{}

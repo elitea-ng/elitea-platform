@@ -338,12 +338,12 @@ const (
 	MonitoringPlatformDisabled Code = "monitoring.platform_disabled"
 	// The platform could not mask a chat turn with certainty, so it left the turn out of the sample.
 	MonitoringTurnUnmaskable Code = "monitoring.turn_unmaskable"
+	// Only a global administrator can register, enable or change an MCP client.
+	NativeAuthAgentClientPermission Code = "native_auth.agent_client_permission"
 	// This browser session cannot approve an MCP client.
 	NativeAuthBrowserSessionRefused Code = "native_auth.browser_session_refused"
 	// The kind of a registered client cannot change.
 	NativeAuthClientKindFixed Code = "native_auth.client_kind_fixed"
-	// An MCP client can only be disabled or deleted here.
-	NativeAuthClientKindNotEditable Code = "native_auth.client_kind_not_editable"
 	// The project this sign-in bills model calls to is no longer available to you.
 	NativeAuthDefaultProjectUnavailable Code = "native_auth.default_project_unavailable"
 	// A sign-in with a login and password cannot approve an MCP client on this deployment.

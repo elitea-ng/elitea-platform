@@ -356,6 +356,7 @@ The table lists every action whose value is not `allow`, reads included (reading
 | `-` | `POST /api/v2/admin/legal_holds/{id}/release` | refused (`deny`) |
 | `-` | `DELETE /api/v2/admin/modes/administration` | allowed and flagged (`flag`) |
 | `-` | `POST /api/v2/admin/modes/administration` | allowed and flagged (`flag`) |
+| `widen` | `PUT /api/v2/admin/native_clients/administration/{clientID}` | refused (`deny`) |
 | `-` | `DELETE /api/v2/admin/native_devices/administration/{deviceID}` | allowed and flagged (`flag`) |
 | `-` | `POST /api/v2/admin/permissions/{scope}/{mode}` | refused (`deny`) |
 | `-` | `PUT /api/v2/admin/permissions/{scope}/{mode}` | refused (`deny`) |

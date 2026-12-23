@@ -165,6 +165,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal/notify"
 	signalresponse "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal/response"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal/signalconfig"
 	platformmigrations "github.com/elitea-ng/elitea-platform/services/elitea-main/migrations"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/apierr"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -2301,6 +2302,9 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 			Consent:              codingconsent.New(adminMCPConsent(permissionResolver), cfg.Pool),
 			CodingConsentMaxAge:  func(ctx context.Context) time.Duration { return codingclients.Settings(ctx).ConsentMaxAge },
 			MetadataDocuments:    clientMetadataDocuments(),
+
+			Permissions:            permissionResolver,
+			RecordAgentClientSaved: signalconfig.RecordAgentClientSavedTx,
 		})
 		r.Group(func(r chi.Router) {
 			r.Use(apimw.NoStore)

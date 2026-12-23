@@ -1,5 +1,5 @@
 {
-  "client_contract": "1.148",
+  "client_contract": "1.150",
   "operations": {
     "DELETE /auth/native/devices/{device_id}": {
       "operation_id": "revokeNativeDevice",
@@ -5545,11 +5545,13 @@
                       "default_project_name",
                       "device_name",
                       "id",
+                      "kind",
                       "last_seen_at",
                       "platform",
                       "resource",
                       "revoke_reason",
-                      "revoked_at"
+                      "revoked_at",
+                      "scopes"
                     ],
                     "properties": {
                       "client_id": {
@@ -5584,6 +5586,13 @@
                         "type": "string",
                         "format": "uuid"
                       },
+                      "kind": {
+                        "type": "string",
+                        "enum": [
+                          "app",
+                          "mcp"
+                        ]
+                      },
                       "last_seen_at": {
                         "type": "string",
                         "format": "date-time"
@@ -5603,6 +5612,12 @@
                         "type": "string",
                         "format": "date-time",
                         "nullable": true
+                      },
+                      "scopes": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
                       }
                     }
                   }
