@@ -5,6 +5,14 @@ description: "Submit an agent version or a skill to the Marketplace for review, 
 
 Publishing submits an agent version or a skill for review, then makes it available in the [Marketplace](/menus/marketplace) (once called the Catalog or Agent HUB) once approved. Pipelines cannot be published — this applies to agents and skills only.
 
+## The Publishing Terms
+
+The publish dialog of an agent, the request-publish dialog and the skill dialog show the same three-part text. It says what the server does, so read it before you tick the box.
+
+1. **What is published.** For an agent, a copy of the version: later changes to your draft do not change it. Credentials and API keys, and toolkits with their connections and data sources, are left out, and people who use the agent connect their own. Attached skills and sub-agents are included: their instructions become part of the published agent, and they are not listed in the Marketplace on their own. For a skill, the full text (name, description and instructions) is published with nothing removed, together with its tags and the category you choose. A skill's package files are not published. In both cases, make sure nothing confidential is in the text.
+2. **Before you publish.** What the checks need. An agent needs a name of at least 3 characters that is not placeholder text, at least one tag, instructions of at least 50 characters and a model shared by the platform. A skill needs a description of at least 50 characters, instructions of at least 100 characters, at least one tag and a custom icon. Placeholder text, and text that looks like a secret, is refused for both. A missing welcome message, conversation starters or a short agent description only produce a warning.
+3. **After you publish.** Everyone who can open the Marketplace can see and use it, administrators can remove it from the Marketplace at any time, you can unpublish it yourself, and usage data can be collected.
+
 ## Publish an agent version
 
 <Steps>
@@ -12,7 +20,7 @@ Publishing submits an agent version or a skill for review, then makes it availab
 Open the agent, select the version you want to publish, and choose **Publish** from the toolbar's three-dot menu.
 </Step>
 <Step title="Preparation">
-Enter a unique version name (letters, numbers, dots, hyphens, underscores; up to 50 characters) and pick a category from the project's configured list. Agree to the publishing terms to continue.
+Enter a unique version name (letters, numbers, dots, hyphens, underscores; up to 50 characters) and pick a category from the project's configured list. Read the Publishing Terms and tick **I agree with the Publishing Terms** to continue (see [The Publishing Terms](#the-publishing-terms)).
 </Step>
 <Step title="Validation">
 Elitea runs an automated AI review of the version and reports critical issues, warnings, and suggestions. A failing result stops the wizard here; a pass or warning-only result lets you continue.
@@ -96,10 +104,10 @@ Skills publish the same way, from a skill's three-dot menu — but a skill has a
 On the skill's page, choose **Publish**.
 </Step>
 <Step title="Name and categorize">
-Enter a version name and pick a category, as with an agent.
+Enter a version name, pick a category, read the Publishing Terms and tick **I agree with the Publishing Terms**. **Continue** stays off, and the dialog says why, until the name, the category and the box are set. The box is empty each time you open the dialog.
 </Step>
 <Step title="Review the gate">
-Elitea runs a set of structural checks (not an AI review) and reports which passed, which are warnings, and which block publishing. A failing check must be fixed before you can continue — there's no "publish anyway" past a failure. A value that looks like a secret or an API key in the skill's name, description or instructions (an `sk-` key, a `Bearer` token, or a value after `password=` or `api_key:`) is a critical issue that blocks publishing, as it does for an agent: the Catalog is shared, and a key published there cannot be taken back. The finding names the field and never repeats the value. Keep credentials in a credential or the vault. The same check runs on the server when you publish, with or without a validation token, so an API client is refused too, including with a token issued before the check blocked. A skill with no custom icon gets the critical issue **No custom icon set** (fix: add a custom icon before publishing), so **Publish** stays disabled until you add one. A new version starts with the icon of the version it was made from. Setting an icon needs the skill icon permissions (the Admin and Editor roles have them); if your role has Publish but not these, the dialog says so and you need a project administrator to add the icon. Skills published from Pi need an icon added in the web app first.
+Elitea runs a set of structural checks (not an AI review) and reports which passed, which are warnings, and which block publishing. A failing check must be fixed before you can continue — there's no "publish anyway" past a failure. A value that looks like a secret or an API key in the skill's name, description or instructions (an `sk-` key, a `Bearer` token, or a value after `password=` or `api_key:`) is a critical issue that blocks publishing, as it does for an agent: the Marketplace is shared, and a key published there cannot be taken back. The finding names the field and never repeats the value. Keep credentials in a credential or the vault. The same check runs on the server when you publish, with or without a validation token, so an API client is refused too, including with a token issued before the check blocked. A skill with no custom icon gets the critical issue **No custom icon set** (fix: add a custom icon before publishing), so **Publish** stays disabled until you add one. A new version starts with the icon of the version it was made from. Setting an icon needs the skill icon permissions (the Admin and Editor roles have them); if your role has Publish but not these, the dialog says so and you need a project administrator to add the icon. Skills published from Pi need an icon added in the web app first.
 </Step>
 <Step title="Publish">
 Confirm. The skill is submitted for moderation, same as an agent.
