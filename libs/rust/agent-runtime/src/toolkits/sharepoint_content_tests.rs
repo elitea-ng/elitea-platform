@@ -613,8 +613,15 @@ async fn a_failed_change_is_an_error_that_keeps_its_category_and_sentence() {
     assert!(error.message.contains(UNKNOWN), "{}", error.message);
     assert!(error.code.starts_with("sharepoint."), "{}", error.code);
     assert!(error.message.chars().count() <= 1_003);
+    assert!(
+        !error.message.contains("claim-fetched-sharepoint-token"),
+        "{}",
+        error.message
+    );
 
-    // The access token the client holds never reaches a sentence.
+    // The sentences of this family are fixed text, so a token cannot reach
+    // one today. The client hands its access token to the error path, so a
+    // sentence that did hold it would come out redacted.
     let redaction = api.redaction();
     let sentence = super::mcp_error::family_visible_error(
         ErrorCategory::Unavailable,

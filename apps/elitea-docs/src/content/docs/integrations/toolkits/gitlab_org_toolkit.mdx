@@ -67,6 +67,8 @@ The category of a tool decides when a run needs human approval to call it. See [
 - Any other answer starts with `note:` lines before the files. They say how many files the merge request has, how many match, how many came back, and the `offset` to call again with for the next part. A line that starts with `INCOMPLETE` means files or diff text are missing: GitLab left them out, the page-by-page read failed, or the merge request has more than 1,000 files.
 - A file whose diff text GitLab did not send (too large or collapsed) is named in the note.
 - A call returns at most 100 files with diffs.
+- A file whose diff text is over the size this tool shows is named in the answer as left out, and the other files are still returned.
+- **Create PR change comment** still reads the merge request whole, so it works only on merge requests of up to 100 files. Larger ones can be read, but not commented on.
 
 Optional arguments:
 

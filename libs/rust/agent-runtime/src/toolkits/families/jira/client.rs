@@ -1931,8 +1931,6 @@ fn validate_identifier(value: &str) -> Result<(), JiraClientError> {
     Ok(())
 }
 
-/// Results are text, as the SDK's are. A read over the bound is refused; an
-/// effect has already happened, so its confirmation is cut short instead.
 /// A failure the model can act on: the SDK's own sentence, raised as an error
 /// (never an `Ok` text that reads as success).
 fn failed(message: String) -> Result<Value, JiraClientError> {
@@ -1952,6 +1950,8 @@ fn failed_as(category: ErrorCategory, message: String) -> Result<Value, JiraClie
     ))
 }
 
+/// Results are text, as the SDK's are. A read over the bound is refused; an
+/// effect has already happened, so its confirmation is cut short instead.
 fn text(value: String, effect: bool) -> Result<Value, JiraClientError> {
     if value.len() <= MAX_OUTPUT_BYTES {
         return Ok(Value::String(value));

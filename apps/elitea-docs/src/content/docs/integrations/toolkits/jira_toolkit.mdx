@@ -82,7 +82,7 @@ The tool is a write tool for every method, so its approval rules apply to each c
 ## Common issues
 
 <Note>
-When a Jira tool fails, the agent gets an error that says why, not a text that starts with `Error`. The sentence is cut at 1000 characters, and credentials, tokens and request headers are replaced by `[redacted]` before the agent sees it.
+When a Jira tool fails, the agent gets an error that says why, not a text that starts with `Error`. The sentence is cut at 1000 characters, and the token of the toolkit, the values of its custom headers whose names look like a credential (auth, key, token, secret, password, cookie) and common secret patterns (such as bearer tokens and passwords) are replaced by `[redacted]` before the agent sees it.
 </Note>
 
 <Note>

@@ -70,19 +70,25 @@ pub(super) fn format_set(
             entry.push('\n');
         } else {
             let diff = required_string(change, "diff")?;
-            if diff.len() > MAX_DIFF_BYTES {
-                return Err(DiffErrorCode::ResourceExhausted);
-            }
             entry.push_str("diff --git a/");
             entry.push_str(old_path);
             entry.push_str(" b/");
             entry.push_str(new_path);
             entry.push('\n');
-            for row in parse_rows(diff, old_path, new_path)? {
-                entry.push_str(&row.index.to_string());
-                entry.push(':');
-                entry.push_str(row.text);
-                entry.push('\n');
+            if diff.len() > MAX_DIFF_BYTES {
+                // One huge file must not fail the whole answer: say what is
+                // missing and how to read the rest.
+                entry.push_str(&format!(
+                    "INCOMPLETE: the diff of this file is {} bytes, over the {MAX_DIFF_BYTES} this tool shows, so it is left out. Use paths_only or max_files to read the other files.\n",
+                    diff.len()
+                ));
+            } else {
+                for row in parse_rows(diff, old_path, new_path)? {
+                    entry.push_str(&row.index.to_string());
+                    entry.push(':');
+                    entry.push_str(row.text);
+                    entry.push('\n');
+                }
             }
         }
         if !shown.is_empty() && body.len() + entry.len() > LISTING_BUDGET_BYTES {

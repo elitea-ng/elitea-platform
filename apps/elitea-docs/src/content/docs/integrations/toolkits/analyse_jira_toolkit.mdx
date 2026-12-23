@@ -113,7 +113,7 @@ All times are in days. A metric is calculated per group, by default per project,
 
 - A sprint runs from its start date to its complete date, or its planned end date if it was not completed. A sprint with no start or no end is left out.
 - `sprint_buffer_hours` (default 24, at most 720) is a time after the start in which changes still count as the plan. An issue in the sprint when the buffer ends is **committed**.
-- An issue that joins the sprint after the buffer and by the end is **added**. One that leaves in that time is **removed**. Each counts once per sprint.
+- An issue that joins the sprint after the buffer and before the end is **added**. One that leaves in that time is **removed**. Each counts once per sprint. A change at or after the end is not counted, so the open issues Jira carries over when a sprint is completed are not removals.
 - An issue in the sprint at its end and resolved by then is **completed**.
 - Story points are the points at the time that counts, from the Story Points changelog. An issue whose points never changed uses the `story_points` column of the work-items file if you have one (a custom column), else 0.
 - The sprint of an issue is read from its changelog only. An issue put in a sprint when it was created, with no changelog entry, is in no sprint here.

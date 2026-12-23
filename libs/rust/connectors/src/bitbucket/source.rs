@@ -698,7 +698,7 @@ mod tests {
     }
 
     #[test]
-    fn a_toolkit_with_no_repository_has_nothing_to_index_and_is_not_retryable() {
+    fn a_toolkit_with_no_repository_has_nothing_to_index_and_is_not_a_rate_limit() {
         for settings in [
             json!({}),
             json!({"project": "PRJ"}),
@@ -718,8 +718,8 @@ mod tests {
             ) else {
                 panic!("a source needs a repository");
             };
-            // A rate limit or an unreachable host would be worth another try; this is not.
-            assert!(!matches!(error, SourceError::RateLimited(_)), "{error}");
+            // Only a rate limit is the kind of failure another run can clear.
+            assert!(matches!(error, SourceError::Unavailable(_)), "{error}");
             assert!(
                 error.to_string().contains("no repository configured"),
                 "{error}"

@@ -87,7 +87,7 @@ Optional arguments:
 ## Common issues
 
 <Note>
-When a Azure DevOps repos tool fails, the agent gets an error that says why, not a text that starts with `Error`. The sentence is cut at 1000 characters, and credentials, tokens and request headers are replaced by `[redacted]` before the agent sees it. Some refusals (for example a branch or pull request that is not found) still come back as a plain text answer, not an error.
+When an Azure DevOps repos tool fails, the agent gets an error that says why, not a text that starts with `Error`. The sentence is cut at 1000 characters, and the credential values of the toolkit and common secret patterns (such as bearer tokens and passwords) are replaced by `[redacted]` before the agent sees it. Some refusals (for example a branch or pull request that is not found) still come back as a plain text answer, not an error.
 </Note>
 
 <Note>

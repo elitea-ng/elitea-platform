@@ -10,9 +10,11 @@
 //!   counted.
 //! - Changes in the first `buffer` hours after the start still belong to the
 //!   plan. An issue in the sprint when the buffer ends is **committed**.
-//! - An issue that joins the sprint after the buffer and by the end is
+//! - An issue that joins the sprint after the buffer and before the end is
 //!   **added**; one that leaves in that window is **removed**. Each is counted
-//!   once per sprint, by its first such change.
+//!   once per sprint, by its first such change. A change at or after the end
+//!   is not counted: the carry-over of open issues when a sprint is completed
+//!   is not a removal.
 //! - An issue in the sprint at its end, and resolved by then, is
 //!   **completed**.
 //! - Points are the story points at the moment that counts: at the end of the
@@ -190,6 +192,58 @@ fn histories(
     Ok(found)
 }
 
+/// What one sprint came to: the issues in it when the buffer ended (`cut`),
+/// those that joined or left after that and before the end (`finish`), and
+/// those in it at the end that were resolved by then. A change at or after
+/// the end is not counted: when a sprint is completed, Jira moves its open
+/// issues on at about that moment, and that carry-over is not a removal.
+fn tally_sprint(
+    found: &BTreeMap<String, IssueHistory>,
+    sprint: &str,
+    cut: NaiveDateTime,
+    finish: NaiveDateTime,
+) -> Tally {
+    let mut tally = Tally::default();
+    for history in found.values() {
+        if history.sprints.is_empty() {
+            continue;
+        }
+        if history.in_sprint(sprint, cut) {
+            tally.committed.0 += 1;
+            tally.committed.1 += history.points_at(cut);
+        }
+        let window = history
+            .sprints
+            .iter()
+            .filter(|event| event.when > cut && event.when < finish);
+        let mut joined = None;
+        let mut left = None;
+        for event in window {
+            let was = event.from.contains(sprint);
+            let is = event.to.contains(sprint);
+            if !was && is && joined.is_none() {
+                joined = Some(event.when);
+            }
+            if was && !is && left.is_none() {
+                left = Some(event.when);
+            }
+        }
+        if let Some(when) = joined {
+            tally.added.0 += 1;
+            tally.added.1 += history.points_at(when);
+        }
+        if let Some(when) = left {
+            tally.removed.0 += 1;
+            tally.removed.1 += history.points_at(when);
+        }
+        if history.in_sprint(sprint, finish) && history.resolved.is_some_and(|at| at <= finish) {
+            tally.completed.0 += 1;
+            tally.completed.1 += history.points_at(finish);
+        }
+    }
+    tally
+}
+
 /// The sprint metric over the work-items, sprints and sprint-changes files.
 pub(crate) fn calculate(
     items: &Table,
@@ -230,46 +284,7 @@ pub(crate) fn calculate(
             continue;
         }
         let cut = (begin + buffer).min(finish);
-        let sprint = row[id].as_str();
-        let mut tally = Tally::default();
-        for history in found.values() {
-            if history.sprints.is_empty() {
-                continue;
-            }
-            if history.in_sprint(sprint, cut) {
-                tally.committed.0 += 1;
-                tally.committed.1 += history.points_at(cut);
-            }
-            let window = history
-                .sprints
-                .iter()
-                .filter(|event| event.when > cut && event.when <= finish);
-            let mut joined = None;
-            let mut left = None;
-            for event in window {
-                let was = event.from.contains(sprint);
-                let is = event.to.contains(sprint);
-                if !was && is && joined.is_none() {
-                    joined = Some(event.when);
-                }
-                if was && !is && left.is_none() {
-                    left = Some(event.when);
-                }
-            }
-            if let Some(when) = joined {
-                tally.added.0 += 1;
-                tally.added.1 += history.points_at(when);
-            }
-            if let Some(when) = left {
-                tally.removed.0 += 1;
-                tally.removed.1 += history.points_at(when);
-            }
-            if history.in_sprint(sprint, finish) && history.resolved.is_some_and(|at| at <= finish)
-            {
-                tally.completed.0 += 1;
-                tally.completed.1 += history.points_at(finish);
-            }
-        }
+        let tally = tally_sprint(&found, row[id].as_str(), cut, finish);
         result.push(vec![
             row[id].clone(),
             row[name].clone(),
@@ -437,6 +452,45 @@ mod tests {
             result.rows[0],
             [
                 "70", "Sprint 1", "closed", "4", "14", "0", "0", "2", "9", "1", "5"
+            ]
+        );
+    }
+
+    #[test]
+    fn a_change_at_or_after_the_end_is_not_a_removal() {
+        // Sprint 70 ends at its complete date, 01-19 10:00. F-1 leaves at
+        // that moment, G-1 one second later (the carry-over of the open
+        // issues), H-1 one second before.
+        let mut items = Table::new(&["issue_key", "resolved_date", "story_points"]);
+        let mut changes = Table::new(&[
+            "issue_key",
+            "issue_id",
+            "field",
+            "changed_at",
+            "from_value",
+            "to_value",
+        ]);
+        for (key, left) in [
+            ("F-1", "2026-01-19 10:00:00"),
+            ("G-1", "2026-01-19 10:00:01"),
+            ("H-1", "2026-01-19 09:59:59"),
+        ] {
+            items.push(vec![key.to_owned(), String::new(), "1".to_owned()]);
+            for (when, from, to) in [("2026-01-02 10:00:00", "", "70"), (left, "70", "71")] {
+                changes.push(
+                    [key, "1", "Sprint", when, from, to]
+                        .iter()
+                        .map(|cell| (*cell).to_owned())
+                        .collect(),
+                );
+            }
+        }
+        let result = calculate(&items, &sprints(), &changes, 24).expect("calculated");
+        // Committed: all three. Removed: only H-1 (1 point).
+        assert_eq!(
+            result.rows[0],
+            [
+                "70", "Sprint 1", "closed", "3", "3", "0", "0", "1", "1", "0", "0"
             ]
         );
     }

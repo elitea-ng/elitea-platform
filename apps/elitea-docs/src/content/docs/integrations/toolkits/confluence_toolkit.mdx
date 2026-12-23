@@ -77,7 +77,7 @@ The category of a tool decides when a run needs human approval to call it. See [
 These tools take an optional **space** (a Confluence space key): **Delete page**, **Get page id by title**, **Get pages with label**, **List pages with label**, **Search by title**, **Search pages**, **Site search** and **Update page by title**.
 
 - If the toolkit has a space, every call uses it. A call may repeat that key, and a call that names another space is refused with a short message. Nothing is sent to Confluence.
-- If the toolkit has no space, the call's **space** is used. Without one, searches, label reads and **Get page id by title** look in every space the credential can read. **Delete page** by title and **Update page by title** need a space, and say so when they have none.
+- If the toolkit has no space, the call's **space** is used. Without one, searches, label reads and **Get page id by title** look in every space the credential can read. **Delete page** by title and **Update page by title** need a space, and say so when they have none. Before, they looked for the title in every space; a toolkit without a space now needs the call to name one.
 
 ## Calling another REST endpoint
 

@@ -1027,6 +1027,90 @@
     },
     "title": "GetIssuesModel",
     "type": "object"
+   },
+   "get_pr_changes": {
+    "properties": {
+     "change_types": {
+      "anyOf": [
+       {
+        "type": "array",
+        "items": {
+         "type": "string"
+        }
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Return only files with one of these change types: add, edit, delete, rename, e.g. ['add', 'edit'].",
+      "title": "Change Types"
+     },
+     "max_files": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Maximum number of files to return. Default 100 with diffs (also the most), 1000 with paths_only (also the most).",
+      "minimum": 1,
+      "title": "Max Files"
+     },
+     "name_filter": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Return only files whose path contains this text, ignoring case, e.g. `src/api/` or `.test.ts`.",
+      "title": "Name Filter"
+     },
+     "offset": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Number of matching files to skip (0-indexed). The note in the answer says what to pass to read the next part.",
+      "minimum": 0,
+      "title": "Offset"
+     },
+     "paths_only": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": false,
+      "description": "If true, list only each file's path and change type and no diffs. Use it first on a large merge request.",
+      "title": "Paths Only"
+     },
+     "pr_number": {
+      "description": "GitLab Merge Request (Pull Request) number",
+      "title": "Pr Number",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "pr_number"
+    ],
+    "title": "GetPRChangesModel",
+    "type": "object"
    }
   },
   "qtest": {
@@ -1806,6 +1890,105 @@
      "filepath"
     ],
     "title": "UploadAttachmentToTestRun",
+    "type": "object"
+   }
+  },
+  "gitlab_org": {
+   "get_pr_changes": {
+    "properties": {
+     "change_types": {
+      "anyOf": [
+       {
+        "type": "array",
+        "items": {
+         "type": "string"
+        }
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Return only files with one of these change types: add, edit, delete, rename, e.g. ['add', 'edit'].",
+      "title": "Change Types"
+     },
+     "max_files": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Maximum number of files to return. Default 100 with diffs (also the most), 1000 with paths_only (also the most).",
+      "minimum": 1,
+      "title": "Max Files"
+     },
+     "name_filter": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Return only files whose path contains this text, ignoring case, e.g. `src/api/` or `.test.ts`.",
+      "title": "Name Filter"
+     },
+     "offset": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Number of matching files to skip (0-indexed). The note in the answer says what to pass to read the next part.",
+      "minimum": 0,
+      "title": "Offset"
+     },
+     "paths_only": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": false,
+      "description": "If true, list only each file's path and change type and no diffs. Use it first on a large merge request.",
+      "title": "Paths Only"
+     },
+     "pr_number": {
+      "description": "Pull request number",
+      "title": "Pr Number",
+      "type": "string"
+     },
+     "repository": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Name of the repository",
+      "title": "Repository"
+     }
+    },
+    "required": [
+     "pr_number"
+    ],
+    "title": "GitLabGetPRChanges",
     "type": "object"
    }
   }

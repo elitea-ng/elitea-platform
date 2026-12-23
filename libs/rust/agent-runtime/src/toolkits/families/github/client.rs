@@ -511,21 +511,36 @@ impl GitHubApi for GitHubClient {
         branch: Option<&str>,
         repository: Option<&str>,
     ) -> Result<String, GitHubClientError> {
-        let repository = repository.unwrap_or_else(|| self.rest.config().repository());
+        let configured = self.rest.config().repository();
+        let repository = repository.unwrap_or(configured);
         let (owner, repository_name) = validate_repository(repository)?;
+        // The active branch belongs to the configured repository. Another
+        // repository is read at its own default branch unless the call names
+        // a branch.
+        let other_repository = !repository.eq_ignore_ascii_case(configured);
         let active = self.active_branch();
-        let branch = branch.unwrap_or(active.as_str());
-        validate_runtime_text(branch, MAX_BRANCH_BYTES)?;
+        let branch = match branch {
+            Some(branch) => Some(branch),
+            None if other_repository => None,
+            None => Some(active.as_str()),
+        };
+        if let Some(branch) = branch {
+            validate_runtime_text(branch, MAX_BRANCH_BYTES)?;
+        }
         let file_segments = validate_file_path(file_path)?;
         let mut path = Vec::with_capacity(file_segments.len().saturating_add(4));
         path.extend(["repos", owner, repository_name, "contents"]);
         path.extend(file_segments);
+        let query: Vec<(&str, String)> = branch
+            .map(|branch| ("ref", branch.to_owned()))
+            .into_iter()
+            .collect();
         let response = self
             .rest
             .get_json(
                 GitHubRequestKind::Repository,
                 &path,
-                &[("ref", branch.to_owned())],
+                &query,
                 MAX_FILE_RESPONSE_BYTES,
             )
             .await?;

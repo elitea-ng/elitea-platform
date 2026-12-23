@@ -868,14 +868,16 @@ fn old_new_parser_and_diff_positions_are_deterministic_and_bounded() {
         DiffErrorCode::ResourceExhausted
     );
     let dense_diff = format!("@@ -1,1 +1,1 @@\n {}", "x".repeat(512 * 1_024));
-    assert_eq!(
-        test_format_changes(
-            &json!({"title":"x","description":"y"}),
-            &json!({"changes":[{"old_path":"a","new_path":"b","diff":dense_diff}]})
-        )
-        .expect_err("dense near-bound diff is bounded"),
-        DiffErrorCode::ResourceExhausted
-    );
+    // A file over the bound no longer fails the whole answer: it is named as
+    // left out and the answer stays small.
+    let answer = test_format_changes(
+        &json!({"title":"x","description":"y"}),
+        &json!({"changes":[{"old_path":"a","new_path":"b","diff":dense_diff}]}),
+    )
+    .expect("an over-bound diff is left out, not an error");
+    assert!(answer.contains("diff --git a/a b/b\nINCOMPLETE: the diff of this file is"));
+    assert!(answer.contains("Use paths_only or max_files"));
+    assert!(answer.len() < 1_024, "{}", answer.len());
 }
 
 #[test]

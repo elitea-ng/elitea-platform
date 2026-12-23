@@ -4,7 +4,7 @@ use reqwest::{Method, StatusCode};
 use serde_json::{Value, json};
 
 use super::ado_test_support::{
-    FixtureTransport, client, collection, context, ok, policy, settings, status, tool, tools,
+    FixtureTransport, TOKEN, client, collection, context, ok, policy, settings, status, tool, tools,
 };
 use super::families::ado::client::AdoClientErrorCode;
 use super::families::ado_plans::client::{AdoPlansClient, NewTestCase};
@@ -358,4 +358,37 @@ async fn every_tool_keeps_the_sdk_contract() {
     let toolset = build_with_client("gate", &[], &policy(&[]), Arc::new(plans(transport)))
         .expect("complete ado_plans toolset");
     super::sdk_conformance::assert_sdk_conformance("ado_plans", &tools(&toolset).await);
+}
+
+/// Through the admitted tool a provider refusal stays an error with the
+/// provider's sentence; the token is redacted and the text is bounded.
+#[tokio::test]
+async fn a_refused_plan_reaches_the_model_redacted_and_bounded() {
+    let refused = FixtureTransport::new(|_, _| {
+        let message = format!("TF401320: Rule Error ({TOKEN}). {}", "x".repeat(5_000));
+        status(StatusCode::BAD_REQUEST, Some(message.as_str()))
+    });
+    let toolset = build_with_client(
+        "plans",
+        &["create_test_plan".into()],
+        &policy(&[]),
+        Arc::new(plans(refused)),
+    )
+    .expect("toolset");
+    let served = tools(&toolset).await;
+    let error = tool(&served, "create_test_plan")
+        .execute(
+            context(),
+            json!({"test_plan_create_params": r#"{"name":"x"}"#}),
+        )
+        .await
+        .expect_err("a provider refusal is an error");
+    assert!(
+        error.message.contains("TF401320: Rule Error"),
+        "{}",
+        error.message
+    );
+    assert!(!error.message.contains(TOKEN), "{}", error.message);
+    assert!(error.message.contains("[redacted]"), "{}", error.message);
+    assert!(error.message.chars().count() <= 1_003);
 }

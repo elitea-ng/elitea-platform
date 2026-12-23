@@ -175,6 +175,8 @@ A tool answer that is over a limit and cannot be cut (a diff, a file over 1 MB) 
 
 These tools take an optional **repo_name** (`owner/repo`): **Get issue**, **Get issues**, **Grep file**, **List branches in repo**, **List open pull requests**, **Read file**, **Read multiple files**, **Search issues** and the pull request, commit, workflow and CI tools. Leave it empty to use the toolkit's repository. The rules above for a GitHub App apply to each call.
 
+When **Read file**, **Grep file** or **Read multiple files** name another repository and no **branch**, they read that repository's default branch. The toolkit's active branch belongs to the toolkit's own repository, so it is not used there.
+
 Some tools do not take it yet: the file listings, the branch tools that change the active branch, and **Search code** (put `repo:owner/name` in its query instead). **Get workflow logs** returns the run, its jobs and steps, and each job's `logs_url`; it does not download the log text. The SDK's `generic_github_api_call`, which runs any method of the Python GitHub library, is not available in Elitea: the named tools cover the same work.
 
 ## Finding workflow runs

@@ -860,6 +860,11 @@ async fn a_failed_send_is_an_error_with_its_sentence_and_the_password_is_redacte
     assert_eq!(error.code, "yagmail.recipients.rejected");
     assert_eq!(error.message, "the SMTP server rejected every recipient");
     assert!(!error.message.contains("private rejection detail"));
+    assert!(!error.message.contains(PASSWORD), "{}", error.message);
+
+    // The sentences of this family are fixed text, so the password cannot
+    // reach one today. The client hands it to the error path, so a sentence
+    // that did hold it would come out redacted.
 
     let sentence = super::mcp_error::family_visible_error(
         adk_core::ErrorCategory::Unauthorized,
