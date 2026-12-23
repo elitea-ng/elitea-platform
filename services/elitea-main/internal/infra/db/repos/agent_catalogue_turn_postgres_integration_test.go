@@ -303,7 +303,8 @@ CREATE TABLE p_%[1]d.applications (
     id SERIAL PRIMARY KEY,
     name VARCHAR(128) NOT NULL,
     shared_owner_id INTEGER,
-    shared_id INTEGER
+    shared_id INTEGER,
+    meta JSONB
 );
 CREATE TABLE p_%[1]d.application_versions (
     id SERIAL PRIMARY KEY,

@@ -106,6 +106,20 @@ func (h *RunHandler) List(w http.ResponseWriter, r *http.Request) {
 // permission does not grant; the version and release reads do.
 func withoutFrozenAgent(run Run) Run {
 	run.Snapshot.Agent = nil
+	// A code dimension's script is dimension content, read through the
+	// library: it is not part of a run's response.
+	hasCode := false
+	for _, dimension := range run.Snapshot.Dimensions {
+		hasCode = hasCode || dimension.Code != "" || dimension.ReturnContract != ""
+	}
+	if hasCode {
+		stripped := make(map[string]SnapshotDimension, len(run.Snapshot.Dimensions))
+		for id, dimension := range run.Snapshot.Dimensions {
+			dimension.Code, dimension.ReturnContract = "", ""
+			stripped[id] = dimension
+		}
+		run.Snapshot.Dimensions = stripped
+	}
 	return run
 }
 
@@ -144,7 +158,7 @@ func (h *RunHandler) Start(w http.ResponseWriter, r *http.Request) {
 		apierr.Write(w, err)
 		return
 	}
-	writeJSON(w, http.StatusCreated, created)
+	writeJSON(w, http.StatusCreated, withoutFrozenAgent(created))
 }
 
 // errAllCasesExcluded is the 422 for a dataset whose every case is excluded.
@@ -193,6 +207,7 @@ func buildSnapshot(
 	applicationID *int,
 	dimensionIDs []string,
 	cases []DatasetCase,
+	codeUnavailable string,
 ) (RunSnapshot, error) {
 	library, err := dimensions.List(ctx, projectID, ListFilter{IncludePlatform: true, ApplicationID: applicationID})
 	if err != nil {
@@ -222,15 +237,18 @@ func buildSnapshot(
 		}
 		// The ai engine scores a dimension that allows it. A dimension that
 		// allows only the human engine is scored by a reviewer: its results
-		// wait as pending_human until a human score is recorded (human.go).
-		// A `code` validation is refused with a named reason: there is no code
-		// sandbox in elitea-main, and one that silently passed would be the
-		// most dangerous fallback in the feature.
+		// wait as pending_human until a human score is recorded (human.go). A
+		// code-only dimension is scored by its validation code in the code
+		// sandbox (code_dimension.go); a deployment with no sandbox refuses it
+		// here, with the reason, and never scores it some other way.
 		engine, ok := runEngine(dimension)
 		if !ok {
+			return RunSnapshot{}, apierr.BadRequest(
+				"dimension " + dimension.Name + " cannot be scored: it allows only the " + engineList(dimension) + " engine")
+		}
+		if engine == EngineCode && codeUnavailable != "" {
 			return RunSnapshot{}, apierr.NotImplemented(
-				"dimension " + dimension.Name + " cannot be scored by this release: it allows only the " +
-					engineList(dimension) + " engine, and the code engine needs a sandbox elitea-main does not have")
+				"dimension " + dimension.Name + " is scored by the code engine, and cannot be scored here: " + codeUnavailable)
 		}
 		snapshot.Dimensions[id] = SnapshotDimension{
 			Name:        dimension.Name,
@@ -239,6 +257,11 @@ func buildSnapshot(
 			ScaleMin:    dimension.ScaleMin,
 			ScaleMax:    dimension.ScaleMax,
 			Polarity:    dimension.Polarity,
+		}
+		if engine == EngineCode {
+			frozen := snapshot.Dimensions[id]
+			frozen.Code, frozen.ReturnContract = dimension.Code, dimension.ReturnContract
+			snapshot.Dimensions[id] = frozen
 		}
 		snapshot.Bindings = append(snapshot.Bindings, SnapshotBinding{
 			DimensionID:    id,
@@ -253,20 +276,25 @@ func buildSnapshot(
 }
 
 // runEngine picks the engine a run scores a dimension with: ai when the
-// dimension allows it, else human. The second value is false for a dimension
-// no engine of this release can score.
+// dimension allows it, else human, else code. The second value is false for a
+// dimension with no engine at all.
 func runEngine(dimension Dimension) (string, bool) {
-	human := false
+	human, code := false, false
 	for _, engine := range dimension.AllowedEngines {
 		switch engine {
 		case EngineAI:
 			return EngineAI, true
 		case EngineHuman:
 			human = true
+		case EngineCode:
+			code = true
 		}
 	}
 	if human {
 		return EngineHuman, true
+	}
+	if code {
+		return EngineCode, true
 	}
 	return "", false
 }
@@ -331,14 +359,32 @@ type capabilityGap struct {
 	Reason string `json:"reason"`
 }
 
-// scorecardGaps is the same list on every response, because the reasons are
-// properties of the RELEASE and not of the run. Building it per request from
-// the run would make a deployment's capabilities look like they varied.
-var scorecardGaps = []capabilityGap{
-	{
-		Key:    "platform_validations",
-		Reason: "Code dimensions are not scored: this release has no code sandbox, so a dimension that only the Code engine can score is left out of a run, and a score from validation code never appears here",
-	},
+// scorecardGaps lists the parts of the reference scorecard this deployment
+// does not serve for THIS run. Code dimensions are scored (issue 4128), so the
+// only gap left is a run that has code bindings on a deployment whose code
+// sandbox is gone: the reason is then the deployment's, and it is not repeated
+// on a scorecard that has no code dimension.
+func (h *RunHandler) scorecardGaps(run Run) []capabilityGap {
+	gaps := []capabilityGap{}
+	for _, binding := range run.Snapshot.Bindings {
+		if binding.Engine != EngineCode {
+			continue
+		}
+		if reason := codeScoringUnavailable(h.orchestrator); reason != "" {
+			gaps = append(gaps, capabilityGap{Key: "platform_validations", Reason: "Code dimensions are not scored: " + reason})
+		}
+		break
+	}
+	return gaps
+}
+
+// codeScoringUnavailable asks the run's orchestrator whether code dimensions
+// can be scored. An enqueuer that does not say can not score them.
+func codeScoringUnavailable(enqueuer Enqueuer) string {
+	if scoring, ok := enqueuer.(CodeScoring); ok && scoring != nil {
+		return scoring.CodeScoringUnavailable()
+	}
+	return ReasonNoCodeSandbox
 }
 
 func (h *RunHandler) Results(w http.ResponseWriter, r *http.Request) {
@@ -391,7 +437,7 @@ func (h *RunHandler) Results(w http.ResponseWriter, r *http.Request) {
 		HeadlineScore: run.HeadlineScore,
 		Total:         total,
 		Offset:        page.Offset,
-		Unavailable:   scorecardGaps,
+		Unavailable:   h.scorecardGaps(run),
 	})
 }
 
