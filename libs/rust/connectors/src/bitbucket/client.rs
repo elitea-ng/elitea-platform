@@ -66,6 +66,9 @@ pub enum BitbucketClientErrorCode {
     /// configured to reach when it is built (`Failure::refused_at`, #3400),
     /// so this is a host the provider sent the request to.
     EgressRefused,
+    /// The call names no repository and the toolkit configures none (or
+    /// only half of one).
+    NoRepository,
 }
 
 /// Stable provider failure without origin, repository, path, body or secret.
@@ -130,11 +133,16 @@ impl fmt::Display for BitbucketClientError {
             BitbucketClientErrorCode::EgressRefused => {
                 "the Bitbucket host is not on the egress allowlist"
             }
+            BitbucketClientErrorCode::NoRepository => NO_REPOSITORY_MESSAGE,
         })
     }
 }
 
 impl std::error::Error for BitbucketClientError {}
+
+/// What a call that names no repository is told when the toolkit configures
+/// none (the SDK's `NO_REPOSITORY_MESSAGE`).
+pub const NO_REPOSITORY_MESSAGE: &str = "No repository specified: pass project='<project key or workspace>' and repository='<repository slug>', or configure them on the toolkit.";
 
 /// A bounded provider answer: JSON when the provider labelled it JSON, and
 /// the body as UTF-8 text whenever it is text.

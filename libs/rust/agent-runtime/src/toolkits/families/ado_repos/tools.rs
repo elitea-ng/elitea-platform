@@ -10,6 +10,7 @@ use crate::toolkits::families::ado::toolset::{
     build_toolset, invalid_arguments, optional_bool, optional_i64, optional_id, optional_str,
     optional_string_list, reject_unknown_keys, required_id, required_id_text, required_str, schema,
 };
+use crate::toolkits::mcp_error::McpErrorRedaction;
 use crate::toolkits::policy::ToolAdmissionPolicy;
 
 use super::changes::{ChangeOptions, normalized_change_types};
@@ -423,6 +424,10 @@ impl AdoToolExecutor<AdoReposToolKind> for AdoReposClient {
         dispatch(self, kind, arguments)
             .await?
             .map_err(AdoClientError::into_adk)
+    }
+
+    fn redaction(&self) -> McpErrorRedaction {
+        McpErrorRedaction::new([self.credential()], "")
     }
 }
 

@@ -513,6 +513,108 @@ async fn a_metric_that_needs_the_statuses_file_says_so() {
     assert!(unknown.contains("metric must be one of"), "{unknown}");
 }
 
+/// Seed a dataset the way an extraction would have written it.
+fn seed(platform: &FakePlatform, name: &str, columns: &[&str], rows: &[&[&str]]) {
+    let mut table = crate::toolkits::families::analysis_core::table::Table::new(columns);
+    for row in rows {
+        table.push(row.iter().map(|cell| (*cell).to_owned()).collect());
+    }
+    let bytes = csv::write(&table, usize::MAX).expect("a CSV");
+    platform.put("analyse-jira", name, &bytes);
+}
+
+#[tokio::test]
+async fn the_sprint_metric_reads_the_three_files_and_writes_one_row_per_sprint() {
+    let platform = FakePlatform::new();
+    let runner = runner(cloud(), Some(&platform));
+    seed(
+        &platform,
+        "data_work_items_alp.csv",
+        &["issue_key", "resolved_date", "story_points"],
+        &[&["ALP-1", "2026-01-15 12:00:00", "3"]],
+    );
+    seed(
+        &platform,
+        "data_sprints_alp.csv",
+        &[
+            "project_key",
+            "board_id",
+            "sprint_id",
+            "name",
+            "state",
+            "start_date",
+            "end_date",
+            "complete_date",
+            "activated_date",
+            "goal",
+        ],
+        &[&[
+            "ALP",
+            "7",
+            "70",
+            "Sprint 1",
+            "closed",
+            "2026-01-05 09:00:00",
+            "2026-01-19 09:00:00",
+            "2026-01-19 10:00:00",
+            "",
+            "",
+        ]],
+    );
+    seed(
+        &platform,
+        "data_sprint_changes_alp.csv",
+        &[
+            "issue_key",
+            "issue_id",
+            "field",
+            "changed_at",
+            "from_value",
+            "to_value",
+        ],
+        &[&["ALP-1", "1", "Sprint", "2026-01-02 10:00:00", "", "70"]],
+    );
+    let arguments = json!({
+        "metric": "sprint",
+        "work_items_file": "/analyse-jira/data_work_items_alp.csv",
+        "sprints_file": "/analyse-jira/data_sprints_alp.csv",
+        "sprint_changes_file": "/analyse-jira/data_sprint_changes_alp.csv"
+    });
+    let text = call_text(&runner, "calculate_jira_metrics", arguments).await;
+    assert!(
+        text.starts_with("sprint: 1 sprints, written to /analyse-jira/jira_metrics_sprint.csv"),
+        "{text}"
+    );
+    let result = stored(&platform, "jira_metrics_sprint.csv");
+    assert_eq!(column(&result, "issues_committed"), ["1"]);
+    assert_eq!(column(&result, "points_committed"), ["3"]);
+    assert_eq!(column(&result, "issues_completed"), ["1"]);
+    assert_eq!(column(&result, "points_completed"), ["3"]);
+    assert_eq!(column(&result, "issues_added"), ["0"]);
+
+    // The two extra files are needed, and the buffer is bounded.
+    let missing = call_text(
+        &runner,
+        "calculate_jira_metrics",
+        json!({"metric": "sprint", "work_items_file": "/analyse-jira/data_work_items_alp.csv"}),
+    )
+    .await;
+    assert!(missing.contains("sprints_file"), "{missing}");
+    let bad = call_text(
+        &runner,
+        "calculate_jira_metrics",
+        json!({
+            "metric": "sprint",
+            "work_items_file": "/analyse-jira/data_work_items_alp.csv",
+            "sprints_file": "/analyse-jira/data_sprints_alp.csv",
+            "sprint_changes_file": "/analyse-jira/data_sprint_changes_alp.csv",
+            "sprint_buffer_hours": 100_000
+        }),
+    )
+    .await;
+    assert!(bad.contains("sprint_buffer_hours"), "{bad}");
+}
+
 #[tokio::test]
 async fn a_server_jira_pages_by_offset_until_the_total() {
     let jira = FakeJira::new(JiraApiVersion::V2, |call| {

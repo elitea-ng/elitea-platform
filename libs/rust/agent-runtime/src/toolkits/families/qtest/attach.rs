@@ -182,7 +182,7 @@ impl Qtest {
         let path = format!("{object_type}/{object_id}/blob-handles");
         let response = self
             .client
-            .upload(&path, &name, file.media_type, file.bytes)
+            .upload(None, &path, &name, file.media_type, file.bytes)
             .await
             .map_err(|error| Failure::Message(upload_failure(&error, location)))?;
         // `result.get('id', 'unknown')`.
