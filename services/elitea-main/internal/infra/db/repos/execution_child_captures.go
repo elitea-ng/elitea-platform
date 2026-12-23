@@ -14,11 +14,20 @@ import (
 
 // Internal Main producer port, called after freeze/hash and before credentials.
 // There is deliberately no HTTP route accepting definition bytes from Worker.
+//
+// READ COMMITTED on purpose, as in RegisterSavedChild. Executions that use the
+// same saved version share its definition rows and its receipt, and the captures
+// of one execution wait for each other on the advisory lock. Under SERIALIZABLE
+// the snapshot is older than either wait, so PostgreSQL fails the later capture
+// (40001). Nothing here needs that snapshot: the claim query locks the job, claim
+// and session rows until commit, so the RUNNING check stays true; the existing
+// capture and the limits are read after the advisory lock; and the shared rows
+// are immutable and read back.
 func (repo *ExecutionChildScopesRepository) CaptureFrozenSavedChildVersion(ctx context.Context, claim storage.ContentClaim, application, version uint64, expected string, raw, sourceDefinition json.RawMessage) error {
 	if repo == nil || application == 0 || application > 2147483647 || version == 0 || version > 2147483647 || !scope.ValidDigest(expected) || len(raw) == 0 || len(raw) > scope.MaxDefinitionBytes || !json.Valid(raw) || len(sourceDefinition) == 0 || len(sourceDefinition) > scope.MaxDefinitionBytes || !json.Valid(sourceDefinition) {
 		return scope.ErrDenied
 	}
-	err := repo.store.WithinTx(ctx, pgx.TxOptions{IsoLevel: pgx.Serializable}, func(tx sqlExecutor) error {
+	err := repo.store.WithinTx(ctx, pgx.TxOptions{IsoLevel: pgx.ReadCommitted}, func(tx sqlExecutor) error {
 		original, err := readSavedChildClaim(ctx, tx, claim)
 		if err != nil {
 			return err
@@ -66,6 +75,11 @@ func (repo *ExecutionChildScopesRepository) CaptureFrozenSavedChildVersion(ctx c
 			return err
 		}
 		if err = captureMainDefinition(ctx, tx, original.ProjectID, application, version, expected, raw); err != nil {
+			return err
+		}
+		// Time passed during the waits. A lock does not stop the lease, the session
+		// or the deadline from expiring, so the claim is checked again.
+		if _, err = readSavedChildClaim(ctx, tx, claim); err != nil {
 			return err
 		}
 		tag, err := tx.Exec(ctx, `INSERT INTO elitea_runtime.execution_saved_child_captures(execution_id,generation,application_id,version_id,definition_sha256,root_input_sha256,resource_project_id,actor_id,source_id,source_digest_sha256) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) ON CONFLICT(execution_id,generation,application_id,version_id,definition_sha256) DO NOTHING`, claim.ExecutionID, claim.Generation, application, version, expected, scope.Digest(original.Payload), original.ProjectID, original.ActorID, sourceRef.SourceID, sourceRef.DigestSHA256)
