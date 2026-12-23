@@ -235,7 +235,12 @@ fn prepare()
         std::fs::create_dir_all(WORKSPACE_TMP_DIR)?;
         let wheels_dir = if prepared_dependencies {
             let dir = std::path::Path::new(WORKSPACE_WHEELS_DIR);
-            skill_script_exec::verify_wheels_bundle_dir(dir, None)?;
+            // The bundle on disk must be the one this request names.
+            let expected = request
+                .get("dependency_bundle_sha256")
+                .and_then(serde_json::Value::as_str)
+                .ok_or("Code request has no dependency bundle digest")?;
+            skill_script_exec::verify_wheels_bundle_dir(dir, Some(expected))?;
             Some(dir)
         } else {
             None

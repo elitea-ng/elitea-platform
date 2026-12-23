@@ -19,6 +19,8 @@ import re
 import stat
 import struct
 import sys
+import tokenize
+import traceback
 import types
 from typing import Any
 
@@ -56,6 +58,18 @@ _ALLOWED_REQUEST_KEYS = frozenset(
 
 class NativeExecutionError(Exception):
     """Typed failure during request validation or result encoding."""
+
+
+class UserCodeError(Exception):
+    """The author's own code raised; the message is its traceback, as python.mjs printed."""
+
+
+def _user_traceback(exc: BaseException) -> str:
+    """Format the author's traceback without the adapter's own frames."""
+    tb = exc.__traceback__
+    while tb is not None and tb.tb_frame.f_code.co_filename == __file__:
+        tb = tb.tb_next
+    return "".join(traceback.format_exception(type(exc), exc, tb)).rstrip("\n")
 
 
 def _is_hex(value: Any, pattern: re.Pattern[str]) -> bool:
@@ -279,10 +293,42 @@ def _load_platform_client(
     return mod.SandboxClient(exchange, max_calls)
 
 
+def _ends_with_semicolon(source: str) -> bool:
+    """True when the last real token is a `;`, the rule Pyodide uses to hide a result.
+
+    Comments, blank lines and indentation changes after it are ignored; a semicolon
+    inside a string or comment is not a token of its own and does not count.
+    """
+    ignored = {
+        tokenize.COMMENT,
+        tokenize.NL,
+        tokenize.NEWLINE,
+        tokenize.INDENT,
+        tokenize.DEDENT,
+        tokenize.ENDMARKER,
+    }
+    try:
+        tokens = list(tokenize.generate_tokens(io.StringIO(source).readline))
+    except (tokenize.TokenError, IndentationError, SyntaxError):
+        return False
+    for token in reversed(tokens):
+        if token.type in ignored:
+            continue
+        return token.type == tokenize.OP and token.string == ";"
+    return False
+
+
 def _compile_source(source: str) -> tuple[Any, bool]:
-    """Compile source with top-level await and track whether a trailing expression exists."""
+    """Compile source with top-level await and track whether a result expression exists.
+
+    A last expression that ends with a semicolon gives no result, as in Pyodide.
+    """
     tree = ast.parse(source, filename="<code_node>", mode="exec")
-    has_tail = bool(tree.body and isinstance(tree.body[-1], ast.Expr))
+    has_tail = bool(
+        tree.body
+        and isinstance(tree.body[-1], ast.Expr)
+        and not _ends_with_semicolon(source)
+    )
     if has_tail:
         tail = tree.body[-1]
         assign = ast.Assign(
@@ -315,9 +361,9 @@ def _write_result_file(result_path: Path, result_json: str) -> None:
     """Atomically write rev-5 broker result with mode 0o600 without overwriting existing output."""
     if result_path.exists() or result_path.is_symlink():
         raise NativeExecutionError("Code result file already exists")
+    # The size limit was applied once to the result in `_serialize_result`; the
+    # envelope around it is fixed and small and is not counted again.
     envelope = (f'{{"revision":1,"result":{result_json}}}').encode("utf-8")
-    if len(envelope) > MAX_RESULT_BYTES:
-        raise NativeExecutionError("Code result exceeds the 256 KiB structured result limit")
     tmp_path = result_path.parent / f".{result_path.name}.tmp"
     fd = os.open(tmp_path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
     try:
@@ -386,9 +432,14 @@ def execute_python(
             namespace["alita_client"] = client
 
         code_obj, has_tail = _compile_source(source)
-        outcome = eval(code_obj, namespace, namespace)  # noqa: S307
-        if inspect.iscoroutine(outcome):
-            asyncio.run(outcome)
+        try:
+            outcome = eval(code_obj, namespace, namespace)  # noqa: S307
+            if inspect.iscoroutine(outcome):
+                asyncio.run(outcome)
+        except (NativeExecutionError, SystemExit):
+            raise
+        except Exception as exc:
+            raise UserCodeError(_user_traceback(exc)) from None
         result = namespace.pop(_RESULT_SENTINEL, None) if has_tail else None
         return _serialize_result(result)
     finally:
@@ -446,8 +497,10 @@ def main(argv: list[str] | None = None) -> int:
         private_out = os.fdopen(saved_out_fd, "wb", buffering=0, closefd=False)
         private_in = os.fdopen(saved_in_fd, "rb", buffering=0, closefd=False)
         devnull_fd = os.open(os.devnull, os.O_RDONLY | os.O_CLOEXEC)
-        # Isolate OS fd 1 -> stderr and fd 0 -> /dev/null so user code cannot forge
-        # envelopes or corrupt rev-5 frames via os.write(1, ...) or sys.__stdout__.
+        # Point OS fd 1 at stderr and fd 0 at /dev/null so ordinary prints and reads
+        # (os.write(1, ...), sys.__stdout__) cannot disturb the envelope or the frames.
+        # This guards against accident only: the saved pipes are open file descriptors in
+        # this process, and the container is the isolation boundary, not this adapter.
         os.dup2(2, 1)
         os.dup2(devnull_fd, 0)
         os.close(devnull_fd)
@@ -465,6 +518,13 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     except NativeExecutionError as exc:
         sys.stderr.write(f"{exc}\n")
+        return 1
+    except UserCodeError as exc:
+        sys.stderr.write(f"{exc}\n")
+        return 1
+    except SystemExit:
+        # Code that calls exit() ends without a result, which is a failure.
+        sys.stderr.write("Code exited without returning a result\n")
         return 1
     except Exception:
         sys.stderr.write("Native Python execution failed\n")

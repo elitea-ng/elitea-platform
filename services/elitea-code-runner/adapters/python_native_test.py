@@ -348,5 +348,72 @@ class PythonNativeTests(unittest.TestCase):
         self.assertIn("observation_unknown", str(ctx.exception))
 
 
+    def _run_main(self, source: str) -> subprocess.CompletedProcess[str]:
+        with tempfile.TemporaryDirectory() as tmp:
+            req_path = Path(tmp) / ".elitea-code.json"
+            req_path.write_text(
+                json.dumps(
+                    {"revision": 1, "language": "python", "source": source, "input": {}}
+                ),
+                encoding="utf-8",
+            )
+            script = (
+                "import sys; sys.path.insert(0, "
+                + repr(str(Path(__file__).resolve().parent))
+                + "); import python_native as pn; "
+                "pn.DEFAULT_REQUEST_PATH = "
+                + repr(str(req_path))
+                + "; raise SystemExit(pn.main(["
+                + repr(str(req_path))
+                + "]))"
+            )
+            return subprocess.run(
+                [sys.executable, "-c", script],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+
+    def _result(self, source: str) -> object:
+        raw, _ = pn.execute_python_request(
+            {"revision": 1, "language": "python", "source": source, "input": {}}
+        )
+        return json.loads(raw)
+
+    def test_last_expression_ending_with_semicolon_gives_no_result(self) -> None:
+        self.assertIsNone(self._result("x = 5\nx;\n"))
+        self.assertIsNone(self._result("x = 5\nx ;  # note\n\n# more\n\n"))
+        self.assertIsNone(self._result("x = 1; x;"))
+        # Without the semicolon, or with it only inside a string or comment, the value returns.
+        self.assertEqual(self._result("x = 5\nx\n"), 5)
+        self.assertEqual(self._result("'a;'\n"), "a;")
+        self.assertEqual(self._result("x = 7\nx  # done;\n"), 7)
+        self.assertEqual(self._result("x = 3; x\n"), 3)
+
+    def test_sys_exit_is_a_failure_without_a_result(self) -> None:
+        for source in ("import sys\nsys.exit(0)\n", "exit()\n"):
+            proc = self._run_main(source)
+            self.assertEqual(proc.returncode, 1, proc.stderr)
+            self.assertEqual(proc.stdout, "")
+            self.assertIn("exited without returning a result", proc.stderr)
+
+    def test_author_sees_the_traceback_of_their_own_error(self) -> None:
+        proc = self._run_main("def f():\n    raise ValueError('boom')\nf()\n")
+        self.assertEqual(proc.returncode, 1)
+        self.assertEqual(proc.stdout, "")
+        self.assertIn("ValueError: boom", proc.stderr)
+        self.assertIn("<code_node>", proc.stderr)
+        # Frames of the adapter itself are not part of what the author sees.
+        self.assertNotIn("python_native.py", proc.stderr)
+
+    def test_size_limit_applies_to_the_result_not_its_envelope(self) -> None:
+        payload = json.dumps("a" * (pn.MAX_RESULT_BYTES - 2))
+        self.assertEqual(len(payload.encode("utf-8")), pn.MAX_RESULT_BYTES)
+        with tempfile.TemporaryDirectory() as tmp:
+            target = Path(tmp) / ".elitea-code-result"
+            pn._write_result_file(target, payload)
+            self.assertEqual(target.read_text(encoding="utf-8"), '{"revision":1,"result":' + payload + "}")
+
+
 if __name__ == "__main__":
     unittest.main()
