@@ -231,10 +231,13 @@ func (d PlanDeps) applyPlan(ctx context.Context, user auth.User, arguments json.
 		switch {
 		case plan.State == plans.StateApplied:
 			return steprunner.Outcome{Value: viewOf(plan, ""), Count: 1}, nil
+		case plan.State == plans.StateExpired:
+			// Before the open check: an expired plan is not open, and a plan whose
+			// state moved since it was made is shown as expired, so the stale
+			// answer must come first or it is never given.
+			return steprunner.Outcome{}, planFailureOf(plans.ErrStale)
 		case !plan.State.Open():
 			return steprunner.Outcome{}, planFailureOf(plans.ErrTerminal)
-		case plan.State == plans.StateExpired:
-			return steprunner.Outcome{}, planFailureOf(plans.ErrStale)
 		case plan.Level != plans.LevelNone || plan.ConsoleOnly:
 			// Branches 3 to 7: the console link, for now.
 			return steprunner.Outcome{Value: viewOf(plan, string(faults.AdminMcpPlanConfirmationRequired)), Count: 1}, nil

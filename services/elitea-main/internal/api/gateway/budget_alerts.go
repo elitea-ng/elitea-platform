@@ -181,6 +181,16 @@ type BudgetAlertUpdateRequest struct {
 	ThresholdPct *int  `json:"threshold_pct,omitempty"`
 }
 
+// Validate is the one validation of an update: the PUT route answers its text
+// as a 400, and the administration plan tool runs it again when a plan is
+// applied.
+func (r BudgetAlertUpdateRequest) Validate() error {
+	if r.ThresholdPct != nil && (*r.ThresholdPct < 1 || *r.ThresholdPct > 100) {
+		return errors.New("threshold_pct must be between 1 and 100")
+	}
+	return nil
+}
+
 // BudgetAlertHandler serves the global soft-alert control surface.
 type BudgetAlertHandler struct {
 	store *BudgetAlertStore
@@ -224,8 +234,8 @@ func (h *BudgetAlertHandler) Update(w http.ResponseWriter, r *http.Request) {
 		apierr.WriteStatus(w, http.StatusBadRequest, "invalid request body")
 		return
 	}
-	if req.ThresholdPct != nil && (*req.ThresholdPct < 1 || *req.ThresholdPct > 100) {
-		apierr.WriteStatus(w, http.StatusBadRequest, "threshold_pct must be between 1 and 100")
+	if err := req.Validate(); err != nil {
+		apierr.WriteStatus(w, http.StatusBadRequest, err.Error())
 		return
 	}
 	cfg, err := h.store.Update(r.Context(), req)

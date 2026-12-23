@@ -141,7 +141,8 @@ type Step struct {
 type PlanRef struct {
 	// ID is the plan id, written to the row's plan_id.
 	ID string
-	// Op is OpShow, OpDiscard, OpApply (the gate of an apply) or OpStep.
+	// Op is OpCreate (a plan tool made the plan), OpShow, OpDiscard, OpApply (the
+	// gate of an apply) or OpStep.
 	Op string
 	// Index and Kind name a plan step (OpStep): its place in the plan and its
 	// registered kind. Never its input.
@@ -155,6 +156,9 @@ type PlanRef struct {
 
 // The operations of a PlanRef.
 const (
+	// OpCreate is the call of a plan tool. Its ID is set by the tool once the
+	// plan exists (the row is written when the call ends).
+	OpCreate  = "create"
 	OpShow    = "show"
 	OpDiscard = "discard"
 	OpApply   = "apply"
