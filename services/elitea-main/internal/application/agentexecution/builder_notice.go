@@ -41,7 +41,8 @@ const (
 const builderAskNotice = "Before you create an agent, pipeline or skill, check that the request says what it is for and what it must contain. " +
 	"If it does not, ask the person first: with the ask_user tool when you have it (1 to 4 short questions, for example the purpose and the audience), otherwise in your reply. " +
 	"Do not invent the missing parts and do not call builder_propose or builder_apply until the person has answered. " +
-	"When the request is already specific, create it without asking."
+	"When the request is already specific, create it without asking. " +
+	"When authoring a skill with bulky documentation, templates/data, or Python helpers, keep SKILL.md concise and place them in references/, assets/, and scripts/*.py linked by relative path."
 
 // builderNoticeFor returns the line to append to the chat instructions: the
 // ask-first guidance when the unified builder is attached, else what the chat

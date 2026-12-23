@@ -28,7 +28,10 @@ const (
 	internalBuilderReferenceAlias internalBuilderOperation = "builder_reference"
 )
 
-const maxBuilderFindLimit = 10
+const (
+	maxBuilderFindLimit = 10
+	skillsPathMaxLen    = 1024
+)
 
 var builderEntityTypes = []string{
 	"agent",
@@ -64,7 +67,7 @@ func internalBuilderTools() []Tool {
 		},
 		{
 			Name:                     "builder_read",
-			Description:              "Read the normalized redacted flat state and SHA-256 revision of one entity before proposing changes.",
+			Description:              "Read the normalized redacted flat state and SHA-256 revision of one entity before proposing changes. For skills, also returns the package files manifest and manifest_sha256; pass file_path to read a UTF-8 text file's bounded content.",
 			permission:               "models.applications.application.details",
 			internalBuilderOperation: internalBuilderRead,
 			InputSchema: objectSchema(map[string]any{
@@ -73,11 +76,12 @@ func internalBuilderTools() []Tool {
 				"entity_id":    id("Entity ID (omit for project_context or operation)."),
 				"version_id":   id("Optional version ID for agent, pipeline, or skill."),
 				"operation_id": boundedStringProperty("Operation name when entity_type is operation.", 1, 128),
+				"file_path":    boundedStringProperty("Optional skill package file path (when entity_type is skill) to include bounded UTF-8 content.", 1, skillsPathMaxLen),
 			}, "project_id", "entity_type"),
 		},
 		{
 			Name:                     "builder_propose",
-			Description:              "Validate changes (limits, pipeline limits, composition cycles, optimistic lock, no raw secrets) and stage an idempotent, 30-minute changeset ready for builder_apply. Before a create, make sure the user has said what the entity is for; if not, ask them first (ask_user when available) and do not invent it.",
+			Description:              "Validate changes (limits, pipeline limits, composition cycles, optimistic lock, no raw secrets) and stage an idempotent, 30-minute changeset ready for builder_apply. For skills, supports multi-file authoring via files ([{path, content}]), rename_files ([{from, to}]), and delete_files ([path], marks destructive). Before a create, make sure the user has said what the entity is for; if not, ask them first (ask_user when available) and do not invent it.",
 			permission:               "models.applications.version.update",
 			internalBuilderOperation: internalBuilderPropose,
 			InputSchema: objectSchema(map[string]any{
@@ -252,9 +256,9 @@ var (
 		},
 		"skill": {
 			Topic:   "skill",
-			Title:   "Skill Schema & Versioning",
-			Summary: "Required on create: name (lowercase slug), description, instructions.",
-			Body:    "Do not guess a skill's purpose, audience or content: if the request leaves them open, ask the user first (ask_user when available). Skills use slug names (`[a-z0-9-]+`), description, instructions, tags, meta, and run_settings.",
+			Title:   "Skill Schema, Multi-File Packages & Versioning",
+			Summary: "Required on create: name (lowercase slug), description, instructions (SKILL.md). Supports multi-file packages via files, rename_files, and delete_files.",
+			Body:    "Do not guess a skill's purpose, audience or content: if the request leaves them open, ask the user first (ask_user when available). Skills use slug names (`[a-z0-9-]+`), description, instructions (`SKILL.md`), tags, meta, and run_settings.\nKeep SKILL.md concise as the orchestrator: split bulky documentation into `references/<topic>.md`, data/templates into `assets/<file>`, and executable Python helpers into `scripts/<name>.py`, linking exact relative paths from SKILL.md.\nRuntime conventions: `read_skill_file` reads UTF-8 text files under `references/` and `assets/`; `run_skill_script` runs `scripts/*.py` (`^scripts/[A-Za-z0-9_./-]+\\.py$`) air-gapped with `ELITEA_SKILL_DIR` (`/workspace/skill`, read-only), `ELITEA_INPUT_DIR` (`/workspace/in`, read-only), and `ELITEA_OUTPUT_DIR` (`/workspace/out`, writable). Non-`.py` files under `scripts/` cannot be run by `run_skill_script` and are not readable by `read_skill_file`.\nAuthoring via `builder_propose`: pass `files` (`[{path, content}]`, <=32 files, <=512 KiB per UTF-8 text file, <=2 MiB total per changeset), and on update optionally `rename_files` (`[{from, to}]`) and `delete_files` (`[path]`, which marks the changeset `destructive: true` for user confirmation). Package ceilings: <=256 files and <=16 MiB total hydrated bytes, path <=256 bytes, no dotfiles or trailing-dot segments, draft versions only (published/embedded return 409), no raw secrets (`{{secret.NAME}}` only).",
 		},
 		"project_context": {
 			Topic:   "project_context",

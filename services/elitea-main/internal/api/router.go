@@ -1779,6 +1779,7 @@ func mountMCPServerRoutes(
 	nativeProjectMCP func(context.Context) bool,
 	remoteAgents *v2mcp.RemoteAgentInbound,
 	clientVersion func(http.Handler) http.Handler,
+	skillsRepo v2skills.Repository,
 ) {
 	// The resolver ASKS for the personal project it could not find, for the
 	// reason stated at `withPersonalProjects`: an MCP client authenticates
@@ -1800,6 +1801,7 @@ func mountMCPServerRoutes(
 		v2mcp.WithInternalProjectContextHandler(coreHandler),
 		v2mcp.WithInternalDraftHandler(draftHandler),
 		v2mcp.WithInternalSecretHandler(secretsHandler),
+		v2mcp.WithInternalSkillsRepo(skillsRepo),
 		v2mcp.WithInternalNotificationStore(notificationStore),
 		v2mcp.WithToolkitArgumentSchemas(toolkitArgumentSchemas),
 		v2mcp.WithToolkitExecuteRead(toolkitExecute),
@@ -2868,6 +2870,7 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 		func(ctx context.Context) bool { return codingclients.Settings(ctx).Open(nativeauth.ResourceProjectMCP) },
 		cfg.RemoteAgentMCPInbound,
 		clientVersionGate,
+		cfg.SkillsRepo,
 	)
 
 	// SCIM 2.0 provisioning (shared migrations 0096, 0098, 0134).
