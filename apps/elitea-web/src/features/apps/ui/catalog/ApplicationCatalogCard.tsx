@@ -231,7 +231,6 @@ export function ApplicationCatalogCard({
           }
         >
           <Typography
-            color="text.secondary"
             variant="headingSmall"
             sx={titleSx}
           >
