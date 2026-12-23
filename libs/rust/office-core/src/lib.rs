@@ -138,7 +138,16 @@ pub mod testing {
             PackageKind::Docx => Kind::Docx,
             PackageKind::Xlsx => Kind::Xlsx,
         };
-        validate_and_repack(bytes, k, Mode::Render { dpi: 72.0 }, limits).map(|r| r.raster_pixels)
+        validate_and_repack(
+            bytes,
+            k,
+            Mode::Render {
+                dpi: 72.0,
+                reencode: false,
+            },
+            limits,
+        )
+        .map(|r| r.raster_pixels)
     }
 
     /// The raster images' bytes of the render copy, for decoding in tests.
@@ -151,7 +160,16 @@ pub mod testing {
             PackageKind::Docx => Kind::Docx,
             PackageKind::Xlsx => Kind::Xlsx,
         };
-        validate_and_repack(bytes, k, Mode::Render { dpi: 72.0 }, limits).map(|r| r.bytes)
+        validate_and_repack(
+            bytes,
+            k,
+            Mode::Render {
+                dpi: 72.0,
+                reencode: false,
+            },
+            limits,
+        )
+        .map(|r| r.bytes)
     }
 
     /// The text of one part of a package, for a test that looks at the file.

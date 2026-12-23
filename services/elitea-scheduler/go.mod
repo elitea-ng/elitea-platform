@@ -9,6 +9,7 @@ replace github.com/elitea-ng/elitea-platform/libs/go/natsconn => ../../libs/go/n
 require (
 	github.com/elitea-ng/elitea-platform/libs/go/faults v0.0.0-00010101000000-000000000000
 	github.com/elitea-ng/elitea-platform/libs/go/natsconn v0.0.0-00010101000000-000000000000
+	github.com/elitea-ng/elitea-platform/libs/go/objectids v0.0.0-00010101000000-000000000000
 	github.com/elitea-ng/elitea-platform/libs/go/observability v0.0.0
 	github.com/elitea-ng/elitea-platform/libs/go/routines v0.0.0-00010101000000-000000000000
 	github.com/elitea-ng/elitea-platform/libs/go/tenantschema v0.0.0-00010101000000-000000000000
@@ -72,3 +73,5 @@ replace github.com/elitea-ng/elitea-platform/libs/go/routines => ../../libs/go/r
 replace github.com/elitea-ng/elitea-platform/libs/go/faults => ../../libs/go/faults
 
 replace github.com/elitea-ng/elitea-platform/libs/go/tenantschema => ../../libs/go/tenantschema
+
+replace github.com/elitea-ng/elitea-platform/libs/go/objectids => ../../libs/go/objectids

@@ -1,5 +1,9 @@
 use serde_json::{Map, Value};
 
+use crate::toolkits::families::gitlab_changes::{
+    ChangeOptions, ChangeSet, LISTING_BUDGET_BYTES, note, path_line, select,
+};
+
 const MAX_DIFF_BYTES: usize = 512 * 1_024;
 const MAX_CHANGES: usize = 100;
 const MAX_PATH_BYTES: usize = 1_024;
@@ -26,9 +30,24 @@ struct DiffRow<'a> {
     position: Option<Position<'a>>,
 }
 
+/// The answer of `get_pr_changes` for a merge request read whole with the
+/// default options (the shape of old).
+#[cfg(test)]
 pub(super) fn format_changes(
     merge_request: &Value,
     changes_response: &Value,
+) -> Result<String, DiffErrorCode> {
+    let set = ChangeSet::from_changes(changes_response).ok_or(DiffErrorCode::InvalidShape)?;
+    format_set(merge_request, &set, &ChangeOptions::default())
+}
+
+/// `title`, `description`, a note when the answer is not the whole merge
+/// request, then each selected file: its `diff --git` header and the diff rows
+/// with their indexes, or with `paths_only` one line per file (#4542).
+pub(super) fn format_set(
+    merge_request: &Value,
+    set: &ChangeSet,
+    options: &ChangeOptions,
 ) -> Result<String, DiffErrorCode> {
     let title = required_string(merge_request, "title")?;
     let description = match merge_request.get("description") {
@@ -36,35 +55,59 @@ pub(super) fn format_changes(
         Some(Value::String(value)) => value,
         Some(_) => return Err(DiffErrorCode::InvalidShape),
     };
-    let changes = changes(changes_response)?;
+    let selection = select(set, options);
+    let mut body = String::new();
+    let mut shown: Vec<&Value> = Vec::new();
+    for &change in &selection.matching[selection.start..selection.end] {
+        let old_path = required_string(change, "old_path")?;
+        let new_path = required_string(change, "new_path")?;
+        if old_path.len() > MAX_PATH_BYTES || new_path.len() > MAX_PATH_BYTES {
+            return Err(DiffErrorCode::ResourceExhausted);
+        }
+        let mut entry = String::new();
+        if options.paths_only {
+            entry.push_str(&path_line(change));
+            entry.push('\n');
+        } else {
+            let diff = required_string(change, "diff")?;
+            entry.push_str("diff --git a/");
+            entry.push_str(old_path);
+            entry.push_str(" b/");
+            entry.push_str(new_path);
+            entry.push('\n');
+            if diff.len() > MAX_DIFF_BYTES {
+                // One huge file must not fail the whole answer: say what is
+                // missing and how to read the rest.
+                entry.push_str("INCOMPLETE: the diff of this file is ");
+                entry.push_str(&diff.len().to_string());
+                entry.push_str(" bytes, over the ");
+                entry.push_str(&MAX_DIFF_BYTES.to_string());
+                entry.push_str(" this tool shows, so it is left out. Use paths_only or max_files to read the other files.\n");
+            } else {
+                for row in parse_rows(diff, old_path, new_path)? {
+                    entry.push_str(&row.index.to_string());
+                    entry.push(':');
+                    entry.push_str(row.text);
+                    entry.push('\n');
+                }
+            }
+        }
+        if !shown.is_empty() && body.len() + entry.len() > LISTING_BUDGET_BYTES {
+            break;
+        }
+        body.push_str(&entry);
+        shown.push(change);
+    }
     let mut output = String::new();
     push_bounded(&mut output, "title: ")?;
     push_bounded(&mut output, title)?;
     push_bounded(&mut output, "\ndescription: ")?;
     push_bounded(&mut output, description)?;
     push_bounded(&mut output, "\n\n")?;
-    for change in changes {
-        let old_path = required_string(change, "old_path")?;
-        let new_path = required_string(change, "new_path")?;
-        let diff = required_string(change, "diff")?;
-        if old_path.len() > MAX_PATH_BYTES
-            || new_path.len() > MAX_PATH_BYTES
-            || diff.len() > MAX_DIFF_BYTES
-        {
-            return Err(DiffErrorCode::ResourceExhausted);
-        }
-        push_bounded(&mut output, "diff --git a/")?;
-        push_bounded(&mut output, old_path)?;
-        push_bounded(&mut output, " b/")?;
-        push_bounded(&mut output, new_path)?;
-        push_bounded(&mut output, "\n")?;
-        for row in parse_rows(diff, old_path, new_path)? {
-            push_bounded(&mut output, &row.index.to_string())?;
-            push_bounded(&mut output, ":")?;
-            push_bounded(&mut output, row.text)?;
-            push_bounded(&mut output, "\n")?;
-        }
+    if let Some(note) = note(set, options, &selection, &shown) {
+        push_bounded(&mut output, &note)?;
     }
+    push_bounded(&mut output, &body)?;
     Ok(output)
 }
 

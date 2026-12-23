@@ -29,7 +29,7 @@ export const ADMIN_ACTION = {
   descriptorActivate: 'descriptor_activate',
   nativeClients: 'native_clients_manage',
   microsoftApps: 'microsoft_apps_manage',
-  /** A guardrail row of LLM Governance (the server also accepts the legacy governance name). */
+  /** A guardrail row of Model limits and rules (the server also accepts the legacy governance name). */
   guardrailsManage: 'guardrails_manage',
   schedulesEdit: 'schedules_edit',
   secretsCreate: 'secrets_create',
@@ -77,7 +77,7 @@ export const ADMIN_ITEM = {
   credentialInventory: 'credential-inventory',
   permissionTrimming: 'permission-trimming',
   killSwitch: 'kill-switch',
-  /** The Agent policies page: the small agent sections of Configuration (#4201). */
+  /** The Agent rules page: the small agent sections of Configuration (#4201). */
   agentPolicies: 'agent-policies',
   /** Break-glass request, approval and start (R3.10a), and the banner's End now (R3.10b). */
   breakGlass: 'break-glass',

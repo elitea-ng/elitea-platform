@@ -111,7 +111,7 @@ async function waitForAttribution(
     last = await readCostEstimate(page, projectId);
     const agentRow = last?.by_agent?.find((row) => row.application_id === agentId);
     const toolRow = last?.by_tool?.find((row) => row.tool_name === toolName);
-    if (agentRow !== undefined && toolRow !== undefined) return last;
+    if (last !== undefined && agentRow !== undefined && toolRow !== undefined) return last;
     if (Date.now() > deadline) {
       throw new Error(
         `attribution did not settle within 30s: agent_dimension_available=${String(

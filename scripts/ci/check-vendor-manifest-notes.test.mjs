@@ -17,7 +17,7 @@ test("the #1547 shape fails: a vendored manifest with no note", () => {
 });
 
 test("Cargo.toml.orig counts as the manifest", () => {
-  assert.equal(check(["libs/rust/vendor/zavora-xlsx/Cargo.toml.orig"], []).problems.length, 1);
+  assert.equal(check(["libs/rust/vendor/sqlx-mysql/Cargo.toml.orig"], []).problems.length, 1);
 });
 
 test("a README line that names the crate passes", () => {
@@ -33,12 +33,12 @@ test("a note naming a longer crate does not cover a shorter prefix", () => {
 
 test("each changed crate needs its own note", () => {
   const { crates, problems } = check(
-    ["libs/rust/vendor/calamine/Cargo.toml", "libs/rust/vendor/zavora-xlsx/Cargo.toml"],
+    ["libs/rust/vendor/calamine/Cargo.toml", "libs/rust/vendor/sqlx-mysql/Cargo.toml"],
     ["calamine: re-vendored"],
   );
-  assert.deepEqual(crates, ["calamine", "zavora-xlsx"]);
+  assert.deepEqual(crates, ["calamine", "sqlx-mysql"]);
   assert.equal(problems.length, 1);
-  assert.match(problems[0], /zavora-xlsx/);
+  assert.match(problems[0], /sqlx-mysql/);
 });
 
 test("a nested manifest inside a vendored crate is not the crate's manifest", () => {

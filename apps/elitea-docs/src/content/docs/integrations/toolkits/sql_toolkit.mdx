@@ -43,5 +43,9 @@ The category of a tool decides when a run needs human approval to call it. See [
 ## Common issues
 
 <Note>
+When a SQL tool fails, the agent gets an error that says why, not a text that starts with `Error`. The sentence is cut at 1000 characters, and the password and host of the toolkit and common secret patterns are replaced by `[redacted]` before the agent sees it. A database error carries the database's own message, which can name tables, columns and values, so the text is not free of data. A refused statement says which rule it broke (for example more than one statement, or not allowed in read-only mode).
+</Note>
+
+<Note>
 There's no connection check on this form. Save the toolkit, then run one read-only tool from the editor's Test tools pane to confirm the credential works before attaching SQL to an agent.
 </Note>

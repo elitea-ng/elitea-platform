@@ -374,6 +374,37 @@ describe('AdminAppRequests — the decision', () => {
     }
   });
 
+  it('asks before approving a project request, and says what it creates', async () => {
+    const user = userEvent.setup();
+    const pending = { ...REQUESTS[3]!, id: 505, status: 'pending', created_project_id: undefined };
+    listBody = () => HttpResponse.json({ rows: [REQUESTS[0], pending], total: 2 });
+    renderAdminRoute(<AdminAppRequests />);
+    await waitForQueue();
+
+    await user.click(screen.getByRole('button', { name: 'Approve request: Project Request' }));
+    const dialog = await screen.findByTestId('admin-app-requests-approve-project');
+    expect(dialog).toHaveTextContent('creates a project named “Marketing Automation”');
+    expect(dialog).toHaveTextContent('alice@example.com becomes its administrator');
+    expect(writes()).toHaveLength(0);
+
+    await user.click(within(dialog).getByRole('button', { name: 'Approve and create project' }));
+    await waitFor(() => expect(writes()).toHaveLength(1));
+    expect(writes()[0]!.body).toMatchObject({ id: 505, status: 'approved' });
+  });
+
+  it('cancelling the project request confirmation sends nothing', async () => {
+    const user = userEvent.setup();
+    const pending = { ...REQUESTS[3]!, id: 505, status: 'pending', created_project_id: undefined };
+    listBody = () => HttpResponse.json({ rows: [REQUESTS[0], pending], total: 2 });
+    renderAdminRoute(<AdminAppRequests />);
+    await waitForQueue();
+
+    await user.click(screen.getByRole('button', { name: 'Approve request: Project Request' }));
+    await user.click(await screen.findByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(screen.queryByTestId('admin-app-requests-approve-project')).not.toBeInTheDocument());
+    expect(writes()).toHaveLength(0);
+  });
+
   it('says the requester was notified, because that is what approving does', async () => {
     const user = userEvent.setup();
     renderAdminRoute(<AdminAppRequests />);

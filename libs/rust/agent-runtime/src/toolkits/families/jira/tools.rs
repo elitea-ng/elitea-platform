@@ -9,6 +9,7 @@ use serde_json::{Map, Value, json};
 use crate::toolkits::families::UnsupportedSetting;
 use crate::toolkits::families::attachment_host::AttachmentHost;
 use crate::toolkits::invocation::{MaterializedToolsetError, admit_materialized_toolset};
+use crate::toolkits::mcp_error::family_visible_from;
 use crate::toolkits::policy::ToolAdmissionPolicy;
 
 use super::client::{JiraApi, JiraClient, JiraClientError, JiraOperation};
@@ -445,10 +446,12 @@ impl Tool for JiraTool {
         let arguments = arguments.as_object().ok_or_else(invalid_arguments)?;
         reject_unknown_keys(arguments, &schema_for(self.kind))?;
         let operation = operation(self.kind, arguments)?;
-        self.client
-            .execute(operation)
-            .await
-            .map_err(JiraClientError::into_adk)
+        // A failure stays an error with its own sentence: the runtime reduces
+        // a raised tool error to its category, which would hide what Jira
+        // refused. The sentence is bounded and the credentials are redacted.
+        self.client.execute(operation).await.map_err(|error| {
+            family_visible_from(JiraClientError::into_adk(error), &self.client.redaction())
+        })
     }
 }
 

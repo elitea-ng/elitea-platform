@@ -41,6 +41,7 @@ use crate::indexing::IndexIngestRuntime;
 use crate::indexing::tools::{
     ClaimIndexToolHost, LazyStepbackModel, StepbackBinder, StepbackBinding,
 };
+use crate::metrics::ToolClass;
 use crate::protocol::control::ClaimBoundRuntimeContextAuthority;
 use crate::state::SessionLimits;
 use crate::toolkits::{
@@ -2235,7 +2236,7 @@ async fn materialize_direct_toolsets(
     governed: Option<&Arc<GovernedOperationClient>>,
 ) -> Result<DirectToolsets, NativeAgentAssemblyError> {
     let crate::toolkits::ConfiguredToolsets {
-        mut toolsets,
+        toolsets,
         mut delegated_authorization,
         mut left_out,
     } = materialize_configured_toolsets_reporting_refusals_governed(
@@ -2259,7 +2260,7 @@ async fn materialize_direct_toolsets(
     // the broker, one listing per connection and one session per call, and
     // no claim-time MCP token is used. A connection it cannot govern is left
     // out and named.
-    let (mut mcp, mcp_authorization) = if let Some(governed) = governed {
+    let (mcp, mcp_authorization) = if let Some(governed) = governed {
         let built = materialize_governed_mcp_toolsets(snapshot, connector, policy, governed)
             .await
             .map_err(|error| mcp_materialization_error(&error))?;
@@ -2281,7 +2282,13 @@ async fn materialize_direct_toolsets(
     delegated_authorization
         .merge(mcp_authorization)
         .map_err(|()| invalid_tool_authorization_catalog())?;
-    toolsets.append(&mut mcp);
+    // The tool-call metric tells toolkit and MCP tools apart by the toolset
+    // that listed them.
+    let mut toolsets = crate::agents::served_tools::served_as(ToolClass::Toolkit, toolsets);
+    toolsets.append(&mut crate::agents::served_tools::served_as(
+        ToolClass::Mcp,
+        mcp,
+    ));
     Ok(DirectToolsets {
         toolsets,
         sensitive,

@@ -1,5 +1,5 @@
 /**
- * The guardrail part of the LLM Governance draft (ADR-0043 decision 1): the
+ * The guardrail part of the Model limits and rules draft (ADR-0043 decision 1): the
  * fields, the detectors check and the draft <-> `data.guardrail` mapping.
  *
  * Kept out of `useGatewayGovernancePage.ts` so that file stays in its length

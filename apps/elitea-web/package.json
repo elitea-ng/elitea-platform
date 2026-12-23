@@ -20,6 +20,7 @@
     "build:brand-preview": "vite build --mode brand-preview",
     "build:desktop": "vite build --mode desktop",
     "typecheck": "tsc --noEmit",
+    "typecheck:e2e": "tsc -p e2e/tsconfig.json --noEmit",
     "lint": "oxlint -c .oxlintrc.json",
     "format": "prettier --write",
     "format:check": "prettier --check",

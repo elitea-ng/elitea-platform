@@ -30,6 +30,7 @@ import (
 
 	"github.com/maximhq/bifrost/core/schemas"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/failmode"
 )
 
@@ -52,14 +53,14 @@ type accountingChecker struct {
 	admissionCosts []int64
 }
 
-func (a *accountingChecker) CheckBudget(_ context.Context, _ int, _, _ string, _, reqCostNano int64) (failmode.Decision, error) {
+func (a *accountingChecker) CheckBudget(_ context.Context, _ objectids.ProjectID, _, _ string, _, reqCostNano int64) (failmode.Decision, error) {
 	a.mu.Lock()
 	a.admissionCosts = append(a.admissionCosts, reqCostNano)
 	a.mu.Unlock()
 	return a.verdict, nil
 }
 
-func (a *accountingChecker) UpdateUsage(_ context.Context, _ int, scope, _, _ string, costNano, _, _ int64, _ *failmode.UsageDimensions) error {
+func (a *accountingChecker) UpdateUsage(_ context.Context, _ objectids.ProjectID, scope, _, _ string, costNano, _, _ int64, _ *failmode.UsageDimensions) error {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	a.deltas = append(a.deltas, costNano)

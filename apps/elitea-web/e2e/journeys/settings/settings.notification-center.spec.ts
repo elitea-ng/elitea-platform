@@ -94,12 +94,13 @@ async function mockNotifications(
           r.is_seen = payload.is_seen;
         });
       } else {
+        const { ids } = payload;
         state.rows.forEach((r) => {
           // Ids leave the client as INTEGERS — the server's contract types
           // `ids` as integer[] and answered string ids with 400 (issue 1973),
           // so `toWireIds` (`features/notifications/api/notifications.ts`)
           // converts the client-side string ids back before the write.
-          if (payload.ids.includes(r.id)) r.is_seen = payload.is_seen;
+          if (ids.includes(r.id)) r.is_seen = payload.is_seen;
         });
       }
       await route.fulfill({ status: 200, contentType: 'application/json', body: '{}' });

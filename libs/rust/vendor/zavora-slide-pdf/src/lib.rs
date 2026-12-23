@@ -20,6 +20,26 @@ pub enum PdfError {
     Convert,
 }
 
+/// The fonts every page is drawn with, built once per process: scanning the
+/// system's fonts for each page made exporting a deck slower with every slide.
+fn font_database() -> std::sync::Arc<usvg::fontdb::Database> {
+    static FONTS: std::sync::OnceLock<std::sync::Arc<usvg::fontdb::Database>> =
+        std::sync::OnceLock::new();
+    FONTS
+        .get_or_init(|| {
+            let mut db = usvg::fontdb::Database::new();
+            // Elitea patch (libs/rust/vendor/README.md): bundled fonts only.
+            #[cfg(feature = "bundled-fonts")]
+            {
+                db.load_font_data(include_bytes!("../fonts/LiberationSans-Regular.ttf").to_vec());
+                db.load_font_data(include_bytes!("../fonts/LiberationSans-Bold.ttf").to_vec());
+                db.set_sans_serif_family("Liberation Sans");
+            }
+            std::sync::Arc::new(db)
+        })
+        .clone()
+}
+
 /// Build a multi-page PDF (one page per scene) and return the bytes.
 pub fn scenes_to_pdf(scenes: &[Scene]) -> Result<Vec<u8>, PdfError> {
     let mut alloc = Ref::new(1);
@@ -43,15 +63,10 @@ pub fn scenes_to_pdf(scenes: &[Scene]) -> Result<Vec<u8>, PdfError> {
         let h_pt = (scene.height_emu as f64 / EMU_PER_POINT) as f32;
 
         let svg = zavora_slide_render::scene_to_svg(scene, SVG_W);
-        let mut opt = usvg::Options::default();
-        let db = opt.fontdb_mut();
-        // Elitea patch (libs/rust/vendor/README.md): bundled fonts only.
-        #[cfg(feature = "bundled-fonts")]
-        {
-            db.load_font_data(include_bytes!("../fonts/LiberationSans-Regular.ttf").to_vec());
-            db.load_font_data(include_bytes!("../fonts/LiberationSans-Bold.ttf").to_vec());
-            db.set_sans_serif_family("Liberation Sans");
-        }
+        let opt = usvg::Options {
+            fontdb: font_database(),
+            ..Default::default()
+        };
         let tree = usvg::Tree::from_str(&svg, &opt).map_err(|e| PdfError::Svg(e.to_string()))?;
         let (chunk, root) = svg2pdf::to_chunk(&tree, svg2pdf::ConversionOptions::default())
             .map_err(|_| PdfError::Convert)?;

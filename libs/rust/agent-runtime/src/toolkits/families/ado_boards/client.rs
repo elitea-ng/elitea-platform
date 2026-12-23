@@ -67,6 +67,11 @@ pub(crate) struct AdoBoardsClient {
 }
 
 impl AdoBoardsClient {
+    /// The credential this client sends, for redaction only.
+    pub(super) fn credential(&self) -> &str {
+        self.ado.credential_for_redaction()
+    }
+
     pub(crate) fn new(config: AdoToolkitConfig) -> Result<Self, AdoClientError> {
         let (connection, settings) = config.into_parts();
         Ok(Self::with_client(
@@ -188,7 +193,7 @@ impl AdoBoardsClient {
         let document = match transform_work_item(work_item_json) {
             Ok(document) => document,
             Err(message) => {
-                return Ok(Value::String(format!(
+                return Err(AdoClientError::refused(format!(
                     "Issues during attempt to parse work_item_json: {message}"
                 )));
             }
@@ -206,15 +211,17 @@ impl AdoBoardsClient {
                     "message":format!("Work item {} created successfully. View it at {url}.", id_text(&id))
                 }))
             }
-            Err(error) => match error.model_visible_message() {
-                Some(message) if message.contains("unknown value") => Ok(Value::String(format!(
-                    "Unable to create work item due to incorrect assignee: {message}"
-                ))),
-                Some(message) => Ok(Value::String(format!(
-                    "Error creating work item: {message}"
-                ))),
-                None => Err(error),
-            },
+            // A provider rule the model can correct stays an error that
+            // carries the provider's own text.
+            Err(error) => {
+                let provider = error.model_visible_message().map(str::to_owned);
+                Err(match provider {
+                    Some(message) if message.contains("unknown value") => AdoClientError::refused(
+                        format!("Unable to create work item due to incorrect assignee: {message}"),
+                    ),
+                    _ => error,
+                })
+            }
         }
     }
 
@@ -227,7 +234,7 @@ impl AdoBoardsClient {
         let document = match transform_work_item(work_item_json) {
             Ok(document) => document,
             Err(message) => {
-                return Ok(Value::String(format!(
+                return Err(AdoClientError::refused(format!(
                     "Issues during attempt to parse work_item_json: {message}"
                 )));
             }
@@ -240,12 +247,15 @@ impl AdoBoardsClient {
                     id_text(&id)
                 )))
             }
-            Err(error) => match error.model_visible_message() {
-                Some(message) => Ok(Value::String(format!(
-                    "Issues during attempt to parse work_item_json: {message}"
-                ))),
-                None => Err(error),
-            },
+            Err(error) => {
+                let provider = error.model_visible_message().map(str::to_owned);
+                Err(match provider {
+                    Some(message) => AdoClientError::refused(format!(
+                        "Issues during attempt to parse work_item_json: {message}"
+                    )),
+                    None => error,
+                })
+            }
         }
     }
 

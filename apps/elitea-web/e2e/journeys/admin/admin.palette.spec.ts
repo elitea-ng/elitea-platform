@@ -67,6 +67,15 @@ test.describe('Admin › command palette (administrator)', () => {
     await expect(dialog).toBeHidden();
   });
 
+  test('a plain word finds the page it belongs to', async ({ page }) => {
+    await openUsers(page);
+    await page.getByTestId('admin-nav-search').click();
+    const dialog = page.getByRole('dialog', { name: 'Search the console' });
+    await dialog.getByTestId('admin-palette-input').fill('stop agents');
+
+    await expect(dialog.getByRole('button', { name: /^Kill switch/ })).toBeVisible();
+  });
+
   test('a user is searched by the server and opens the users list already searched', async ({ page }) => {
     await openUsers(page);
     await page.keyboard.press('/');

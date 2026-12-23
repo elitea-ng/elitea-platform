@@ -13,6 +13,7 @@ use sqlx::{Acquire, ConnectOptions, Connection, Executor, MySql, Row, Statement}
 use tokio_stream::StreamExt;
 
 use crate::egress::RunEgress;
+use crate::toolkits::mcp_error::McpErrorRedaction;
 
 use super::config::{SqlDialect, SqlToolkitConfig};
 use super::project::{
@@ -85,6 +86,10 @@ pub(crate) enum SqlClientErrorCode {
 pub(crate) struct SqlClientError {
     code: SqlClientErrorCode,
     retryable: bool,
+    /// The database server's own message for a statement it refused before
+    /// running it (a missing column, a syntax error, a refused grant). Never
+    /// set for a failure after dispatch, whose outcome is unknown.
+    detail: Option<Box<str>>,
 }
 
 impl SqlClientError {
@@ -103,6 +108,12 @@ impl SqlClientError {
     #[must_use]
     pub(crate) const fn retryable(&self) -> bool {
         self.retryable
+    }
+
+    /// This failure with the database server's own message.
+    pub(in crate::toolkits) fn with_detail(mut self, message: &str) -> Self {
+        self.detail = Some(message.into());
+        self
     }
 
     pub(crate) fn into_adk(self) -> AdkError {
@@ -168,6 +179,10 @@ impl SqlClientError {
                 "the SQL statement may have applied effects; reconcile them before retrying",
             ),
         };
+        let message = match self.detail.as_deref().filter(|detail| !detail.is_empty()) {
+            Some(detail) => format!("{message}: {detail}"),
+            None => message.to_owned(),
+        };
         AdkError::new(ErrorComponent::Tool, category, code, message).with_retry(RetryHint {
             should_retry: self.retryable,
             retry_after_ms: None,
@@ -177,7 +192,11 @@ impl SqlClientError {
 
     #[cfg(test)]
     pub(in crate::toolkits) const fn fixture(code: SqlClientErrorCode, retryable: bool) -> Self {
-        Self { code, retryable }
+        Self {
+            code,
+            retryable,
+            detail: None,
+        }
     }
 }
 
@@ -220,6 +239,12 @@ impl std::error::Error for SqlClientError {}
 pub(in crate::toolkits) trait SqlApi: Send + Sync {
     async fn execute_sql(&self, sql: &str) -> Result<Value, SqlClientError>;
     async fn list_tables_and_columns(&self) -> Result<Value, SqlClientError>;
+
+    /// The credential values an error sentence must never carry. A client
+    /// that holds none (a fixture) redacts by pattern only.
+    fn redaction(&self) -> McpErrorRedaction {
+        McpErrorRedaction::default()
+    }
 }
 
 pub(crate) struct SqlClient {
@@ -428,6 +453,10 @@ impl SqlApi for SqlClient {
                 result
             }
         }
+    }
+
+    fn redaction(&self) -> McpErrorRedaction {
+        McpErrorRedaction::new([self.config.password()], self.config.host())
     }
 }
 
@@ -779,7 +808,7 @@ fn is_tls_io_error(error: &std::io::Error) -> bool {
 
 fn map_pre_dispatch_error(error: &sqlx::Error) -> SqlClientError {
     if let Some(database) = error.as_database_error() {
-        return map_database_code(database.code().as_deref(), true);
+        return map_database_code(database.code().as_deref(), true).with_detail(database.message());
     }
     match error {
         sqlx::Error::Configuration(_) | sqlx::Error::InvalidArgument(_) | sqlx::Error::Tls(_) => {
@@ -798,7 +827,7 @@ fn map_pre_dispatch_error(error: &sqlx::Error) -> SqlClientError {
 fn map_prepare_error(error: &sqlx::Error) -> SqlClientError {
     if let Some(database) = error.as_database_error() {
         let mapped = map_database_code(database.code().as_deref(), true);
-        return if matches!(
+        let refused = if matches!(
             mapped.code,
             SqlClientErrorCode::Authentication
                 | SqlClientErrorCode::Authorization
@@ -808,13 +837,14 @@ fn map_prepare_error(error: &sqlx::Error) -> SqlClientError {
         } else {
             invalid_input()
         };
+        return refused.with_detail(database.message());
     }
     map_pre_dispatch_error(error)
 }
 
 fn map_read_error(error: &sqlx::Error) -> SqlClientError {
     if let Some(database) = error.as_database_error() {
-        return map_database_code(database.code().as_deref(), true);
+        return map_database_code(database.code().as_deref(), true).with_detail(database.message());
     }
     match error {
         sqlx::Error::Io(_) | sqlx::Error::WorkerCrashed => dependency_unavailable(true),
@@ -858,6 +888,7 @@ const fn invalid_configuration() -> SqlClientError {
     SqlClientError {
         code: SqlClientErrorCode::InvalidConfiguration,
         retryable: false,
+        detail: None,
     }
 }
 
@@ -865,6 +896,7 @@ const fn egress_refused() -> SqlClientError {
     SqlClientError {
         code: SqlClientErrorCode::EgressRefused,
         retryable: false,
+        detail: None,
     }
 }
 
@@ -872,6 +904,7 @@ const fn invalid_input() -> SqlClientError {
     SqlClientError {
         code: SqlClientErrorCode::InvalidInput,
         retryable: false,
+        detail: None,
     }
 }
 
@@ -879,6 +912,7 @@ const fn authentication() -> SqlClientError {
     SqlClientError {
         code: SqlClientErrorCode::Authentication,
         retryable: false,
+        detail: None,
     }
 }
 
@@ -886,6 +920,7 @@ const fn authorization() -> SqlClientError {
     SqlClientError {
         code: SqlClientErrorCode::Authorization,
         retryable: false,
+        detail: None,
     }
 }
 
@@ -893,6 +928,7 @@ const fn not_found() -> SqlClientError {
     SqlClientError {
         code: SqlClientErrorCode::NotFound,
         retryable: false,
+        detail: None,
     }
 }
 
@@ -900,6 +936,7 @@ const fn timeout(retryable: bool) -> SqlClientError {
     SqlClientError {
         code: SqlClientErrorCode::Timeout,
         retryable,
+        detail: None,
     }
 }
 
@@ -907,6 +944,7 @@ const fn dependency_unavailable(retryable: bool) -> SqlClientError {
     SqlClientError {
         code: SqlClientErrorCode::DependencyUnavailable,
         retryable,
+        detail: None,
     }
 }
 
@@ -914,6 +952,7 @@ const fn invalid_response() -> SqlClientError {
     SqlClientError {
         code: SqlClientErrorCode::InvalidResponse,
         retryable: false,
+        detail: None,
     }
 }
 
@@ -921,6 +960,7 @@ const fn resource_exhausted() -> SqlClientError {
     SqlClientError {
         code: SqlClientErrorCode::ResourceExhausted,
         retryable: false,
+        detail: None,
     }
 }
 
@@ -928,6 +968,7 @@ const fn unsupported_type() -> SqlClientError {
     SqlClientError {
         code: SqlClientErrorCode::UnsupportedType,
         retryable: false,
+        detail: None,
     }
 }
 
@@ -935,6 +976,7 @@ const fn unknown_outcome() -> SqlClientError {
     SqlClientError {
         code: SqlClientErrorCode::UnknownOutcome,
         retryable: false,
+        detail: None,
     }
 }
 

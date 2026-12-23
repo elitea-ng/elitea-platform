@@ -3,7 +3,7 @@ title: "Budgets and LLM governance"
 description: "Set per-project and per-member spend limits, and author the rules the LLM gateway enforces on every call."
 ---
 
-Budgets and LLM Governance are two separate admin pages that both shape how the LLM gateway treats a request.
+Budgets and Model limits and rules are two separate admin pages that both shape how the LLM gateway treats a request.
 
 ## Set spend limits
 
@@ -84,7 +84,7 @@ The request log records an image row with the kind `image`, the number of images
 
 ## Author LLM governance rules
 
-Open **LLM Governance**. Each row is a scoped rule the gateway reads and enforces on the `/llm` path: budgets, rate limits, model and MCP server allowlists, credential rate policy, and CEL-based routing rules.
+Open **Model limits and rules**. Each row is a scoped rule the gateway reads and enforces on the `/llm` path: budgets, rate limits, model and MCP server allowlists, credential rate policy, and CEL-based routing rules.
 
 <Steps>
   <Step title="Create an entry">
@@ -95,7 +95,7 @@ Open **LLM Governance**. Each row is a scoped rule the gateway reads and enforce
   </Step>
 </Steps>
 
-<Screenshot id="admin-governance-table" alt="LLM Governance rule table" />
+<Screenshot id="admin-governance-table" alt="Model limits and rules rule table" />
 
 Each editable row has **Edit** and **Delete** buttons in the **Actions** column, side by side. A rule that the budget-alerts page owns shows a lock instead.
 

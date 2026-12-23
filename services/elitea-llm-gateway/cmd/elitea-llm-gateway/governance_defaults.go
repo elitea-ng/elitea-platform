@@ -13,6 +13,7 @@ package main
 // case — so an authored global ceiling cannot override a per-project one.
 
 import (
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/policy"
 )
 
@@ -27,7 +28,7 @@ type policyBudgetDefaults struct {
 // ok is false when the store is absent, when no budget row selects the project,
 // or when the row is unlimited. Every one of those restores the previous
 // behaviour exactly: no row means no ceiling.
-func (p policyBudgetDefaults) DefaultBudgetNano(projectID int) (int64, int, string, bool) {
+func (p policyBudgetDefaults) DefaultBudgetNano(projectID objectids.ProjectID) (int64, int, string, bool) {
 	if p.store == nil {
 		return 0, 0, "", false
 	}

@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/elitea-ng/elitea-platform/conformance/nativeclient/client"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // The ADR-0025 verification row, in order. The floor check at the end fails
@@ -92,7 +93,7 @@ type suite struct {
 	admin     *client.Client
 	discovery client.Discovery
 	main      *session
-	projectID int64
+	projectID objectids.ProjectID
 	// conversation is the chat scenarios' conversation (uuid and numeric id).
 	conversationUUID string
 	conversationID   string
