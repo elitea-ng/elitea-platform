@@ -110,7 +110,7 @@
       "/scripts/"
     ],
     "transformIgnorePatterns": [
-      "/node_modules/(?!(.pnpm|react-native|@react-native|@react-native-community|expo|@expo|@expo-google-fonts|react-navigation|@react-navigation|@sentry/react-native|native-base|standard-navigation|marked|@jsamr|github-slugger|css-what))",
+      "/node_modules/(?!(.pnpm|react-native|@react-native|@react-native-community|expo|@expo|@expo-google-fonts|react-navigation|@react-navigation|@sentry/react-native|native-base|standard-navigation|marked|@jsamr|github-slugger|boolbase|css-select|css-what|dom-serializer|domelementtype|domhandler|domutils|entities|nth-check))",
       "/node_modules/react-native-reanimated/plugin/",
       "/node_modules/@react-native/babel-preset/"
     ],
@@ -125,9 +125,10 @@
     },
     "react-native": "$react-native",
     "react-native-worklets": "$react-native-worklets",
-    "css-what": "8.1.0",
+    "css-select": "7.0.0",
     "glob": "14.0.9",
     "minimatch@>=7": "11.0.12",
+    "plist": "5.0.1",
     "test-exclude": "8.0.0"
   },
   "expo": {
