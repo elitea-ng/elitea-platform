@@ -34,6 +34,22 @@ type fakeStore struct {
 	confirm plans.ConfirmInput
 	apply   plans.ConsoleApplyInput
 	person  steprunner.Person
+	fill    plans.SlotInput
+}
+
+func (f *fakeStore) ShowSlot(_ context.Context, p steprunner.Person, _ string, _ int) (plans.Plan, error) {
+	f.calls, f.person = append(f.calls, "slot"), p
+	return f.plan, f.err
+}
+
+func (f *fakeStore) FillSlot(_ context.Context, in plans.SlotInput) (plans.Plan, error) {
+	f.calls, f.fill = append(f.calls, "fill"), in
+	return f.plan, f.err
+}
+
+func (f *fakeStore) EmptySlot(_ context.Context, p steprunner.Person, _ string, _ int) (plans.Plan, error) {
+	f.calls, f.person = append(f.calls, "empty"), p
+	return f.plan, f.err
 }
 
 func (f *fakeStore) Show(_ context.Context, p steprunner.Person, _ string) (plans.Plan, error) {
@@ -105,6 +121,11 @@ func TestOnlyABrowserSessionReachesAPlan(t *testing.T) {
 		if w := serve(store, &user, held, http.MethodGet, "/plans/"+planID, ""); w.Code != http.StatusForbidden || codeOf(t, w) != "admin_mcp.plan_browser_only" {
 			t.Errorf("%q reads: %d %s", kind, w.Code, w.Body)
 		}
+		for _, method := range []string{http.MethodGet, http.MethodPut, http.MethodDelete} {
+			if w := serve(store, &user, held, method, "/plans/"+planID+"/slots/0", `{"secret":"x"}`); w.Code != http.StatusForbidden {
+				t.Errorf("%q %s a slot: %d", kind, method, w.Code)
+			}
+		}
 		for op, body := range writes {
 			if w := serve(store, &user, held, http.MethodPost, "/plans/"+planID+"/"+op, body); w.Code != http.StatusForbidden {
 				t.Errorf("%q %s: %d", kind, op, w.Code)
@@ -172,7 +193,7 @@ func TestTheDecisionFollowsTheLevelAndTheState(t *testing.T) {
 		"confirmed":    {plans.Plan{State: plans.StateReady, Level: plans.LevelDangerous, Confirmation: &at}, "none"},
 		"critical":     {plans.Plan{State: plans.StateReady, Level: plans.LevelCritical}, "apply"},
 		"console only": {plans.Plan{State: plans.StateReady, Level: plans.LevelNone, ConsoleOnly: true}, "apply"},
-		"slots":        {plans.Plan{State: plans.StatePendingSlots, Level: plans.LevelCritical}, "none"},
+		"slots":        {plans.Plan{State: plans.StatePendingSlots, Level: plans.LevelCritical}, "fill"},
 		"ended":        {plans.Plan{State: plans.StateApplied, Level: plans.LevelCritical}, "none"},
 	} {
 		w := serve(&fakeStore{plan: c.plan}, &user, grants{"x"}, http.MethodGet, "/plans/"+planID, "")

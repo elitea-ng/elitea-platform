@@ -419,6 +419,12 @@ components:
         type: string
         format: uuid
 
+    PlanStep:
+      name: step
+      in: path
+      required: true
+      description: The index of a step of the plan, from 0.
+      schema: { type: integer, minimum: 0, maximum: 49, example: 0 }
     PlanID:
       name: planID
       in: path
@@ -24988,10 +24994,44 @@ components:
             (internal/agenticadmin/plans/create.go:39).
         redacted: { type: string, description: Why the value is not shown. }
         fingerprint: { type: string }
+    AgentPlanSlot:
+      type: object
+      description: A secret that a step of a plan waits for. Never its value.
+      required: [step, label, filled, reference, takes_reference, fingerprint, changed_at]
+      properties:
+        step: { type: integer }
+        label: { type: string, description: What the secret is. }
+        filled: { type: boolean }
+        reference: { type: boolean, description: The slot names a secret that is stored already. }
+        takes_reference: { type: boolean, description: The slot takes the name of a stored secret. }
+        fingerprint: { type: string, description: A keyed digest of the value; empty for an empty slot. }
+        changed_at: { type: string, format: date-time, nullable: true }
+    AgentPlanSlotPage:
+      type: object
+      required: [plan_id, state, plan_summary, step_summary, danger, slot, open_slots, expires_at]
+      properties:
+        plan_id: { type: string }
+        state: { type: string, enum: [pending_slots, ready] }
+        plan_summary: { type: string }
+        step_summary: { type: string }
+        danger: { type: string }
+        slot: { $ref: '#/components/schemas/AgentPlanSlot' }
+        open_slots:
+          type: array
+          description: The steps whose slot is still empty.
+          items: { type: integer }
+        expires_at: { type: string, format: date-time }
+    AgentPlanSlotRequest:
+      type: object
+      additionalProperties: false
+      description: One of the two. The value is sealed and never answered.
+      properties:
+        secret: { type: string, format: password, writeOnly: true, maxLength: 16384 }
+        reference: { type: string, maxLength: 128, description: The name of a stored secret. }
     AgentPlan:
       type: object
       description: A plan an agent made, for its person's page.
-      required: [id, state, decision, tool, client, via, level, console_only, summary, target, people, projects, steps, diff, digest, confirmation, outcome_code, created_at, expires_at, closed_at]
+      required: [id, state, decision, tool, client, via, level, console_only, summary, target, people, projects, steps, slots, diff, digest, confirmation, outcome_code, created_at, expires_at, closed_at]
       properties:
         id: { type: string }
         state:
@@ -24999,8 +25039,8 @@ components:
           enum: [pending_slots, ready, applying, applied, partially_applied, failed, expired, discarded]
         decision:
           type: string
-          enum: [none, confirm, apply]
-          description: What the plan asks of its person now.
+          enum: [none, fill, confirm, apply]
+          description: What the plan asks of its person now. `fill` waits for the secret of a step (`slots`).
         tool: { type: string }
         client: { type: string, description: The registered client that made the plan. }
         via: { type: string, enum: [mcp, assistant] }
@@ -25013,6 +25053,10 @@ components:
         steps:
           type: array
           items: { $ref: '#/components/schemas/AgentPlanStep' }
+        slots:
+          type: array
+          description: The credential slots of an open plan.
+          items: { $ref: '#/components/schemas/AgentPlanSlot' }
         diff:
           type: array
           items: { $ref: '#/components/schemas/AgentPlanChange' }
@@ -34706,6 +34750,7 @@ paths:
                     status: not_run
                     error_code: ''
                     created_id: ''
+                slots: []
                 diff:
                   - { step: 0, field: limit_usd, before: 100, after: 250 }
                 digest: 3b1f0a2c9d8e7f6a5b4c3d2e1f0a9b8c7d6e5f4a3b2c1d0e9f8a7b6c5d4e3f2a
@@ -34798,6 +34843,7 @@ paths:
                     status: not_run
                     error_code: ''
                     created_id: ''
+                slots: []
                 diff:
                   - { step: 0, field: limit_usd, before: 100, after: 250 }
                 digest: 3b1f0a2c9d8e7f6a5b4c3d2e1f0a9b8c7d6e5f4a3b2c1d0e9f8a7b6c5d4e3f2a
@@ -34921,6 +34967,7 @@ paths:
                     status: committed
                     error_code: ''
                     created_id: ''
+                slots: []
                 diff:
                   - { step: 0, field: limit_usd, before: 100, after: 250 }
                 digest: 3b1f0a2c9d8e7f6a5b4c3d2e1f0a9b8c7d6e5f4a3b2c1d0e9f8a7b6c5d4e3f2a
@@ -35030,6 +35077,7 @@ paths:
                     status: not_run
                     error_code: ''
                     created_id: ''
+                slots: []
                 diff:
                   - { step: 0, field: limit_usd, before: 100, after: 250 }
                 digest: 3b1f0a2c9d8e7f6a5b4c3d2e1f0a9b8c7d6e5f4a3b2c1d0e9f8a7b6c5d4e3f2a
@@ -35076,6 +35124,267 @@ paths:
               example:
                 error: This plan is not as it was when the page was opened, so nothing was confirmed or applied.
                 code: admin_mcp.plan_changed
+  /admin/plans/{planID}/slots/{step}:
+    get:
+      operationId: getAgentPlanSlot
+      summary: Read the credential slot of a step of a plan
+      description: |
+        What secret a step of the caller's plan waits for, and whether one is
+        entered. The value is never answered: a fingerprint stands for it. The
+        caller needs the permission of the step itself, not one of the vault.
+      tags: [admin]
+      parameters:
+        - $ref: '#/components/parameters/PlanID'
+        - $ref: '#/components/parameters/PlanStep'
+      responses:
+        '200':
+          description: The slot, without its value
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentPlanSlotPage'
+              example:
+                plan_id: pl_4f9c1d2e3a4b5c6d7e8f901234567890
+                state: pending_slots
+                plan_summary: Add the provider Example.
+                step_summary: Create the provider Example.
+                danger: critical
+                slot:
+                  step: 0
+                  label: API key
+                  filled: false
+                  reference: false
+                  takes_reference: true
+                  fingerprint: ''
+                  changed_at: null
+                open_slots: [0]
+                expires_at: '2026-12-22T10:30:00Z'
+        '401':
+          description: >-
+            Not signed in.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: >-
+            The caller may not do the step (`admin.permission_not_held`), holds an
+            active elevation (`admin_mcp.elevation_active`), or does not use a browser
+            session (`admin_mcp.plan_browser_only`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentPlanRefusal'
+              example:
+                error: You do not hold the permission this needs.
+                code: admin.permission_not_held
+        '404':
+          description: No plan of the caller has this id, or the step has no slot.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentPlanRefusal'
+              example:
+                error: No plan of yours has this identifier, or it was removed.
+                code: admin_mcp.plan_not_found
+        '409':
+          description: The plan ended, is being applied, or is out of date.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentPlanRefusal'
+              example:
+                error: This plan has ended.
+                code: admin_mcp.plan_terminal
+        '503':
+          description: The deployment has no vault key to protect the value with.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentPlanRefusal'
+              example:
+                error: This deployment has no key to protect a credential with, so none can be entered for a plan.
+                code: admin_mcp.slots_unavailable
+    put:
+      operationId: fillAgentPlanSlot
+      summary: Enter the secret a step of a plan waits for
+      description: |
+        Seals the value for this plan, this step and the caller, in place of the
+        one before it, and voids a confirmation of the plan. Nothing on the
+        platform changes until the plan is applied; the value is deleted when the
+        plan is discarded, runs out of time or fails. Give the secret, or the name
+        of a secret that is stored already where the setting takes one. A slot of a
+        critical step needs a recent sign-in. Refused under an active break-glass
+        elevation.
+      tags: [admin]
+      parameters:
+        - $ref: '#/components/parameters/PlanID'
+        - $ref: '#/components/parameters/PlanStep'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AgentPlanSlotRequest'
+            example:
+              reference: example_provider_key
+      responses:
+        '200':
+          description: The slot, without its value
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentPlanSlotPage'
+              example:
+                plan_id: pl_4f9c1d2e3a4b5c6d7e8f901234567890
+                state: ready
+                plan_summary: Add the provider Example.
+                step_summary: Create the provider Example.
+                danger: critical
+                slot:
+                  step: 0
+                  label: API key
+                  filled: true
+                  reference: false
+                  takes_reference: true
+                  fingerprint: fp_4f9c1d2e3a4b5c6d
+                  changed_at: '2026-12-22T10:05:00Z'
+                open_slots: []
+                expires_at: '2026-12-22T10:30:00Z'
+        '400':
+          description: The value is empty, too long or not text.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentPlanRefusal'
+              example:
+                error: 'This value cannot be stored: it is empty, too long, or not plain text, so the slot is as it was.'
+                code: admin_mcp.slot_value_invalid
+        '401':
+          description: >-
+            Not signed in.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: >-
+            The caller may not do the step (`admin.permission_not_held`), holds an
+            active elevation (`admin_mcp.elevation_active`), or does not use a browser
+            session (`admin_mcp.plan_browser_only`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentPlanRefusal'
+              example:
+                error: You do not hold the permission this needs.
+                code: admin.permission_not_held
+        '404':
+          description: No plan of the caller has this id, or the step has no slot.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentPlanRefusal'
+              example:
+                error: No plan of yours has this identifier, or it was removed.
+                code: admin_mcp.plan_not_found
+        '409':
+          description: The plan ended, is being applied, or is out of date.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentPlanRefusal'
+              example:
+                error: This plan has ended.
+                code: admin_mcp.plan_terminal
+        '503':
+          description: The deployment has no vault key to protect the value with.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentPlanRefusal'
+              example:
+                error: This deployment has no key to protect a credential with, so none can be entered for a plan.
+                code: admin_mcp.slots_unavailable
+    delete:
+      operationId: emptyAgentPlanSlot
+      summary: Delete the secret entered for a step of a plan
+      description: |
+        Deletes the value and voids a confirmation of the plan. The plan waits for
+        a value again.
+      tags: [admin]
+      parameters:
+        - $ref: '#/components/parameters/PlanID'
+        - $ref: '#/components/parameters/PlanStep'
+      responses:
+        '200':
+          description: The slot, without its value
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentPlanSlotPage'
+              example:
+                plan_id: pl_4f9c1d2e3a4b5c6d7e8f901234567890
+                state: pending_slots
+                plan_summary: Add the provider Example.
+                step_summary: Create the provider Example.
+                danger: critical
+                slot:
+                  step: 0
+                  label: API key
+                  filled: false
+                  reference: false
+                  takes_reference: true
+                  fingerprint: ''
+                  changed_at: null
+                open_slots: [0]
+                expires_at: '2026-12-22T10:30:00Z'
+        '401':
+          description: >-
+            Not signed in.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: >-
+            The caller may not do the step (`admin.permission_not_held`), holds an
+            active elevation (`admin_mcp.elevation_active`), or does not use a browser
+            session (`admin_mcp.plan_browser_only`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentPlanRefusal'
+              example:
+                error: You do not hold the permission this needs.
+                code: admin.permission_not_held
+        '404':
+          description: No plan of the caller has this id, or the step has no slot.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentPlanRefusal'
+              example:
+                error: No plan of yours has this identifier, or it was removed.
+                code: admin_mcp.plan_not_found
+        '409':
+          description: The plan ended, is being applied, or is out of date.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentPlanRefusal'
+              example:
+                error: This plan has ended.
+                code: admin_mcp.plan_terminal
+        '503':
+          description: The deployment has no vault key to protect the value with.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentPlanRefusal'
+              example:
+                error: This deployment has no key to protect a credential with, so none can be entered for a plan.
+                code: admin_mcp.slots_unavailable
   /admin/access/elevations/{elevationID}/start:
     post:
       operationId: startElevation

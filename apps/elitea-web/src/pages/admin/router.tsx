@@ -113,6 +113,7 @@ const AdminBreakGlassRequest = lazyRouteComponent(() => import('./BreakGlass'), 
 const AdminBreakGlassReview = lazyRouteComponent(() => import('./BreakGlassReview'), 'AdminBreakGlassReview');
 // One plan an agent made (ADR-0064, issue 3821); the server builds this link (`adminplans.ConsolePath`).
 const AdminAgentPlan = lazyRouteComponent(() => import('./AgentPlan'), 'AdminAgentPlan');
+const AdminAgentPlanSlot = lazyRouteComponent(() => import('./AgentPlanSlot'), 'AdminAgentPlanSlot');
 // People and access, and Platform, since R3.6 (issue 2537).
 const AdminAccess = lazyRouteComponent(() => import('./Access'), 'AdminAccess');
 const AdminIdentityProviders = lazyRouteComponent(() => import('./IdentityProviders'), 'AdminIdentityProviders');
@@ -317,6 +318,7 @@ const breakGlassRequestRoute = pageRoute('/break-glass/requests/$requestId', Adm
 const breakGlassReviewRoute = pageRoute('/break-glass/reviews/$elevationId', AdminBreakGlassReview);
 
 const agentPlanRoute = pageRoute('/plans/$planId', AdminAgentPlan);
+const agentPlanSlotRoute = pageRoute('/plans/$planId/slots/$step', AdminAgentPlanSlot);
 
 // Models and spend (R3.5a): `./ModelsSpendPages.tsx`; `/configuration#llm_proxy` redirects.
 const llmProvidersRoute = pageRoute('/models/providers', AdminLlmProviders);
@@ -346,6 +348,7 @@ const adminRouteTree = rootRoute.addChildren([
   breakGlassRequestRoute,
   breakGlassReviewRoute,
   agentPlanRoute,
+  agentPlanSlotRoute,
   appRequestsRoute,
   configurationRoute,
   serviceDescriptorsRoute,

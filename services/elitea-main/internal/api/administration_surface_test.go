@@ -534,6 +534,8 @@ func TestAdministrationSurfaceReachesSessionAndWindowChecks(t *testing.T) {
 		}
 	}
 	want := []string{
+		// The credential slot of an agent's plan: the gates of the step decide.
+		"DELETE /api/v2/admin/plans/{planID}/slots/{step} browser_session",
 		// The page of an agent's plan: the caller ends a plan of their own.
 		"POST /api/v2/admin/plans/{planID}/discard browser_session",
 		adminsurface.TokenMint.String() + " " + adminsurface.VariantNativeSession,

@@ -167,6 +167,8 @@ const (
 	OpDiscard = "discard"
 	OpApply   = "apply"
 	OpStep    = "step"
+	// OpSlot is a person who opens or fills the credential slot of a step.
+	OpSlot = "slot"
 )
 
 // Facts is what a step's function is told about its caller.

@@ -142,6 +142,8 @@ type StepInfo struct {
 	// GrantsAccess marks a step that grants a person access or adds an outside
 	// endpoint (the rule of section 5, "Confirmation").
 	GrantsAccess bool `json:"grants_access,omitempty"`
+	// Slot is the credential slot of the step, nil for none.
+	Slot *SlotInfo `json:"slot,omitempty"`
 	// Permissions are the permissions of the entries, for the scopes check of
 	// an apply.
 	Permissions []string `json:"permissions,omitempty"`
@@ -221,9 +223,11 @@ type Plan struct {
 	Receipts     []Receipt
 	// ConsoleURL is the plan's page in the console.
 	ConsoleURL string
-	// Target, Digest and Confirmation are of an open plan only: they go with its
+	// Target, Slots, Digest and Confirmation are of an open plan only: they go with its
 	// payload.
 	Target Target
+	// Slots are the credential slots of the steps, with whether each is filled.
+	Slots []SlotState
 	// Digest covers what a person confirms: the steps with their input, the
 	// state they rest on, the diff and the fingerprints of the staged values.
 	Digest string

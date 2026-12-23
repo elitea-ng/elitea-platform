@@ -66,7 +66,7 @@ const (
 // SignalReasons is the closed reason set, for the tests and the docs.
 var SignalReasons = []string{
 	ReasonOriginRefused, ReasonTokenNotAccepted, ReasonTokenRejected, ReasonDeviceRevoked,
-	ReasonElevationActive, ReasonReservedAccount, ReasonScopeMissing,
+	ReasonElevationActive, ReasonReservedAccount, ReasonScopeMissing, ReasonCredentialsViaForm,
 }
 
 // Authenticator resolves the bearer token of a request. It answers
@@ -489,6 +489,14 @@ func (h *Handler) callTool(w http.ResponseWriter, r *http.Request, user auth.Use
 			status: http.StatusForbidden, code: mcpwire.CodeInvalidRequest, fault: faults.AdminScopeMissing,
 			data: map[string]any{"scope": tool.Scope},
 		})
+		return
+	}
+	if tool.Writes && carriesCredential(c.params.Arguments, c.params.InputResponses) {
+		// Before the tool sees the call: nothing of it is planned, stored or hashed.
+		h.recordRefusal(r, user, ReasonCredentialsViaForm, tool.Name)
+		mcpwire.Write(w, http.StatusOK, c.result(structuredResult(map[string]any{
+			"code": CodeCredentialsViaForm, "message": credentialsViaFormMessage, "reason": ReasonCredentialsViaForm,
+		}, true)))
 		return
 	}
 	request := elicitedRequest(r.Context())

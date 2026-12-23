@@ -96,6 +96,8 @@ The routine `main.marketplace_signals` runs once a day and pauses in maintenance
 
 The routine `main.elevation_reconciler` runs every minute and keeps running in maintenance. It records each break-glass elevation that ran out as ended with the reason `expired` and moves it to review, and it records each elevation request that nobody answered within the request lifetime as `request_expired`, each with its security audit event. It never decides access: an elevation stops granting at its expiry whether or not the routine has run. You can change its schedule here; switched off, the records and their events wait until it runs again. See [Break-glass access](/admin/break-glass#when-an-elevation-or-a-request-runs-out).
 
+The routine `main.agent_plan_housekeeping` runs every minute and keeps running in maintenance. It closes the [plans of AI clients](/admin/agentic-administration#plans) that ran out of time, deletes the secrets that were entered for them, and writes the audit rows of those deletions. It decides nothing about access: a plan cannot be applied after its time whether or not the routine has run.
+
 ## Access notice sender
 
 The routine `main.access_notice_sender` runs every 30 seconds and keeps running in maintenance. It sends the break-glass notices by e-mail, and retries a notice the mail server refused, after a minute at first and at most every hour. With no outbound e-mail configured it sends nothing and the notices wait. You can change its schedule here; switched off, the notices wait until it runs again. See [Who is told](/admin/break-glass#who-is-told).

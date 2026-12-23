@@ -16,7 +16,7 @@
           "openWorldHint": false,
           "readOnlyHint": false
         },
-        "description": "Applies a plan you made, once, step by step, as you. A plan that needs your confirmation (it grants access, adds an outside endpoint, or is dangerous or critical) answers with the link where you confirm it; call this tool again after you did. A plan that already ran answers what it did and changes nothing. A step that fails stops the plan: the steps before it stay done, there is no undo, and you make a new plan from the current state.",
+        "description": "Applies a plan you made, once, step by step, as you. A plan that needs your confirmation (it grants access, adds an outside endpoint, or is dangerous or critical) answers with the link where you confirm it, and a plan that needs a secret with the link where you enter it; call this tool again after you did. A plan that already ran answers what it did and changes nothing. A step that fails stops the plan: the steps before it stay done, there is no undo, and you make a new plan from the current state.",
         "inputSchema": {
           "additionalProperties": false,
           "properties": {
@@ -66,6 +66,9 @@
             },
             "result": {
               "type": "object"
+            },
+            "slots": {
+              "type": "array"
             },
             "state": {
               "type": "string"
@@ -182,6 +185,9 @@
             },
             "result": {
               "type": "object"
+            },
+            "slots": {
+              "type": "array"
             },
             "state": {
               "type": "string"
@@ -343,6 +349,9 @@
             },
             "result": {
               "type": "object"
+            },
+            "slots": {
+              "type": "array"
             },
             "state": {
               "type": "string"
@@ -603,6 +612,9 @@
             },
             "result": {
               "type": "object"
+            },
+            "slots": {
+              "type": "array"
             },
             "state": {
               "type": "string"

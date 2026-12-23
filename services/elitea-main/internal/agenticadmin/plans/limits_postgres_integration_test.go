@@ -28,7 +28,8 @@ const (
 )
 
 // planTables are the tables that hold a plan.
-var planTables = []string{"admin_plans", "admin_plan_payloads", "admin_plan_receipts"}
+var planTables = []string{"admin_plans", "admin_plan_payloads", "admin_plan_receipts", "admin_plan_slots", "admin_plan_slot_events",
+	"admin_plan_confirmations", "admin_elicitation_states"}
 
 func (h *harness) mentions(needle string) []string {
 	h.t.Helper()

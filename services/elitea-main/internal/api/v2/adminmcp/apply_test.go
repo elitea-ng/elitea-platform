@@ -84,7 +84,19 @@ var (
 	dangerousPlan = func(p *plans.Plan) { p.Level = plans.LevelDangerous }
 	criticalPlan  = func(p *plans.Plan) { p.Level = plans.LevelCritical }
 	consolePlan   = func(p *plans.Plan) { p.ConsoleOnly = true }
+	// slotPlan is a plan of a level whose second step still waits for a secret.
+	slotPlan = func(level plans.Level) func(*plans.Plan) {
+		return func(p *plans.Plan) {
+			p.Level, p.State = level, plans.StatePendingSlots
+			p.Slots = []plans.SlotState{
+				{Step: 0, Label: "API key", Filled: true, Fingerprint: "fp_0123456789abcdef", URL: slotURL + "0"},
+				{Step: 1, Label: "API key", URL: slotURL + "1"},
+			}
+		}
+	}
 )
+
+const slotURL = "https://platform.test/admin/app/plans/" + planID + "/slots/"
 
 // outcomeOf names the form of an answer.
 func outcomeOf(a answer) string {
@@ -96,7 +108,7 @@ func outcomeOf(a answer) string {
 		params, _ := request["params"].(map[string]any)
 		return fmt.Sprint(params["mode"])
 	}
-	if out := structured(a); out["status"] == "confirmation_required" && out["console_url"] != "" {
+	if out := structured(a); (out["status"] == "confirmation_required" || out["status"] == "value_required") && out["console_url"] != "" {
 		return "link"
 	}
 	return "other"
@@ -131,6 +143,13 @@ func TestEachVersionGetsItsOwnWayToThePerson(t *testing.T) {
 		{"7, console only", consolePlan, Version20260728, both, "url"},
 		{"7, console only", consolePlan, Version20251125, "", "-32042"},
 		{"7, console only", consolePlan, Version20250618, "", "link"},
+		// A secret is never asked in a form, whatever the level and the client.
+		{"slot, none", slotPlan(plans.LevelNone), Version20260728, both, "url"},
+		{"slot, dangerous", slotPlan(plans.LevelDangerous), Version20260728, both, "url"},
+		{"slot, dangerous", slotPlan(plans.LevelDangerous), Version20260728, `{"elicitation":{"form":{}}}`, "link"},
+		{"slot, critical", slotPlan(plans.LevelCritical), Version20260728, both, "url"},
+		{"slot, dangerous", slotPlan(plans.LevelDangerous), Version20251125, "", "-32042"},
+		{"slot, dangerous", slotPlan(plans.LevelDangerous), Version20250618, "", "link"},
 	} {
 		t.Run(tc.branch+" "+tc.version+" "+tc.capabilities, func(t *testing.T) {
 			r := newApplyRig(t, tc.change)
@@ -141,7 +160,11 @@ func TestEachVersionGetsItsOwnWayToThePerson(t *testing.T) {
 			if tc.version == Version20260728 && strings.Contains(body, "-32042") {
 				t.Fatalf("-32042 reached a 2026-07-28 client: %s", body)
 			}
-			if !strings.Contains(body, r.store.plan.ConsoleURL) {
+			page := r.store.plan.ConsoleURL
+			if slot, empty := r.store.plan.OpenSlot(); empty {
+				page = slot.URL
+			}
+			if !strings.Contains(body, page) {
 				t.Fatalf("the answer does not name the page: %s", body)
 			}
 			if slices.Contains(r.store.calls, "apply") {

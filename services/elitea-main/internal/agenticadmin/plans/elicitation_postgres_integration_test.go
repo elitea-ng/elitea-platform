@@ -86,8 +86,13 @@ type mcpAnswer struct {
 
 func (e *endpoint) apply(token, plan string, retry map[string]any) mcpAnswer {
 	e.h.t.Helper()
+	return e.call("apply_plan", token, plan, retry)
+}
+
+func (e *endpoint) call(tool, token, plan string, retry map[string]any) mcpAnswer {
+	e.h.t.Helper()
 	params := map[string]any{
-		"name": "apply_plan", "arguments": map[string]any{"plan_id": plan},
+		"name": tool, "arguments": map[string]any{"plan_id": plan},
 		"_meta": map[string]any{
 			"io.modelcontextprotocol/protocolVersion":    "2026-07-28",
 			"io.modelcontextprotocol/clientCapabilities": map[string]any{"elicitation": map[string]any{"form": map[string]any{}, "url": map[string]any{}}},
@@ -101,7 +106,7 @@ func (e *endpoint) apply(token, plan string, retry map[string]any) mcpAnswer {
 	r.Header.Set("Authorization", "Bearer "+token)
 	r.Header.Set("MCP-Protocol-Version", "2026-07-28")
 	r.Header.Set("Mcp-Method", "tools/call")
-	r.Header.Set("Mcp-Name", "apply_plan")
+	r.Header.Set("Mcp-Name", tool)
 	w := httptest.NewRecorder()
 	e.handler.ServeHTTP(w, r)
 	answer := mcpAnswer{body: w.Body.String()}

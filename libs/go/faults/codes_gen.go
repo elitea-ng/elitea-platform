@@ -88,6 +88,12 @@ const (
 	AdminMcpResourceUnknown Code = "admin_mcp.resource_unknown"
 	// The sign-in of this client has ended, was revoked, or its client is switched off.
 	AdminMcpSessionEnded Code = "admin_mcp.session_ended"
+	// This stored secret cannot be used here, so the slot is as it was.
+	AdminMcpSlotReferenceRefused Code = "admin_mcp.slot_reference_refused"
+	// This value cannot be stored: it is empty, too long, or not plain text, so the slot is as it was.
+	AdminMcpSlotValueInvalid Code = "admin_mcp.slot_value_invalid"
+	// This deployment has no key to protect a credential with, so none can be entered for a plan.
+	AdminMcpSlotsUnavailable Code = "admin_mcp.slots_unavailable"
 	// This credential cannot run an administration step, so it was refused.
 	AdminMcpStepCredentialRefused Code = "admin_mcp.step_credential_refused"
 	// The credential was not issued for the administration MCP endpoint, so it was refused.

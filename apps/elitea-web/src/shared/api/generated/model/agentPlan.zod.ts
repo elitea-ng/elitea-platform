@@ -42,6 +42,7 @@
  */
 import * as zod from "zod";
 import { AgentPlanChange } from "./agentPlanChange.zod";
+import { AgentPlanSlot } from "./agentPlanSlot.zod";
 import { AgentPlanStep } from "./agentPlanStep.zod";
 
 export const AgentPlan = zod
@@ -58,8 +59,10 @@ export const AgentPlan = zod
       "discarded",
     ]),
     decision: zod
-      .enum(["none", "confirm", "apply"])
-      .describe("What the plan asks of its person now."),
+      .enum(["none", "fill", "confirm", "apply"])
+      .describe(
+        "What the plan asks of its person now. `fill` waits for the secret of a step (`slots`).",
+      ),
     tool: zod.string(),
     client: zod.string().describe("The registered client that made the plan."),
     via: zod.enum(["mcp", "assistant"]),
@@ -78,6 +81,9 @@ export const AgentPlan = zod
       .nullable()
       .describe("How many projects the plan reaches; null is unknown."),
     steps: zod.array(AgentPlanStep),
+    slots: zod
+      .array(AgentPlanSlot)
+      .describe("The credential slots of an open plan."),
     diff: zod.array(AgentPlanChange),
     digest: zod
       .string()

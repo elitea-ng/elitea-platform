@@ -283,7 +283,7 @@ A person can make 600 reads per hour through one client, the setting *Reads per 
 
 ### Refusals raise a signal
 
-Every refused tool call raises `access.agent_admin_refused`. Its `reason` is one of `scope_missing`, `permission_not_held`, `token_critical_action_refused`, `reason_required`, `reauthentication_required`, `admission_undecidable`, `elevation_active`, `reserved_account`, `credential_refused`, `rate_limited`, `no_administration_access`, `audit_unavailable`, `writes_disabled`, `confirmation_name_mismatch` or `request_state_invalid`.
+Every refused tool call raises `access.agent_admin_refused`. Its `reason` is one of `scope_missing`, `permission_not_held`, `token_critical_action_refused`, `reason_required`, `reauthentication_required`, `admission_undecidable`, `elevation_active`, `reserved_account`, `credential_refused`, `rate_limited`, `no_administration_access`, `audit_unavailable`, `writes_disabled`, `confirmation_name_mismatch`, `request_state_invalid` or `credentials_via_form`.
 
 ## Plans
 
@@ -313,6 +313,20 @@ The server compares the typed name. A wrong name is refused and raises `access.a
 
 The audit rows of a console apply carry your reason, the plan, the client that made it and, for a critical plan, that it was applied in the console.
 
+### A secret a step needs
+
+An agent never gets a secret and never gives one. When a step needs one, such as the key of a model provider, the plan is made without it and waits: its state is `pending_slots`, and `apply_plan` answers with the link to a page where you enter the secret, at **/admin/app/plans/**, the id of the plan, **/slots/** and the number of the step, counted from 0. The answer has the forms of the table below, but never the form in the client.
+
+- **Who can enter it.** The person the plan belongs to, in a browser session, who may do the step itself. You need no permission of the [secret vault](/admin/secrets). For a critical step the console asks for a recent sign-in, and a session under a break-glass elevation is refused.
+- **What you can enter.** The secret, or, where the setting takes one, the name of a secret that is stored already. A stored secret is accepted when it was created for the same provider or setting, or when you may read stored secrets.
+- **What is shown.** Never the value. The page, the plan and `show_plan` say whether the slot is set, when, and a fingerprint. Two equal values have the same fingerprint until the vault key is rotated, so you can tell whether a secret changed. The fingerprint is keyed with a server secret, so it cannot be used to test a guess.
+- **What happens to it.** Until the apply the secret waits encrypted, for that plan, step and person only. Nothing on the platform changes. The apply stores it in the setting, encrypted as when you save the setting in the console, and removes the waiting copy. If you discard the plan, or it expires or fails, or the administrator turns *Enable agentic administration* off, the waiting copy is deleted.
+- **A new value voids your confirmation.** Confirm the plan again after you change a secret.
+
+A plan cannot be confirmed or applied while a secret is missing.
+
+If an agent does put something that looks like a key into the arguments of a plan tool, the call is refused with `CREDENTIALS_VIA_FORM` before anything is stored, and `access.agent_admin_refused` is raised with the reason `credentials_via_form`. The value is in no log and no audit row. If it was a real secret, replace it: the agent and its model have seen it.
+
 ### How the question reaches you
 
 When a plan needs you, `apply_plan` answers in the way the protocol version of the client has. The client shows you the question or the link; nothing it says is taken as your decision.
@@ -322,6 +336,7 @@ When a plan needs you, `apply_plan` answers in the way the protocol version of t
 | Grants access, or adds an outside endpoint | A request to open the page of the plan | The error `-32042`, which names the page | The console link |
 | Dangerous, with none of the above | A form in the client | The console link | The console link |
 | Critical, or with a step only the console may do | A request to open the page of the plan | The error `-32042`, which names the page | The console link |
+| Any plan that waits for a [secret](#a-secret-a-step-needs) | A request to open the page of the secret | The error `-32042`, which names the page | The console link |
 
 A `2026-07-28` client that did not declare that it can show a form, or open a page, gets the console link. The version `2026-07-28` never gets `-32042`.
 
@@ -353,7 +368,7 @@ Each person and client may make 30 plans and apply 10 an hour, the settings *Pla
 
 ### What is kept
 
-While a plan is open, Main keeps the input of its steps, so that it can run them. It deletes them when the plan is applied, fails, is discarded or expires, including a plan nobody looks at again, which `elitea-scheduler` closes. A value of a secret field, such as a key or a password, is never stored: the diff says that the field changes and shows a fingerprint of the new value. Personal values, such as an address, are shown while the plan is open and are not in the record that stays.
+While a plan is open, Main keeps the input of its steps, so that it can run them. It deletes them when the plan is applied, fails, is discarded or expires, including a plan nobody looks at again, which `elitea-scheduler` closes. A value of a secret field, such as a key or a password, is never part of the plan: it waits encrypted in its [slot](#a-secret-a-step-needs), and the diff says that the field changes and shows a fingerprint of the new value. Personal values, such as an address, are shown while the plan is open and are not in the record that stays.
 
 What stays is a redacted record: the steps, their danger, the redacted diff, a receipt per step and the outcome. The record is removed only together with the audit rows that name the plan, once they are past the audit retention window, and never while a legal hold covers the person. The error text of a failed step is never stored or shown: the plan records a registered code. The fingerprint that makes a plan idempotent is keyed with a server secret, so the record cannot be used to test a guess of a plan's input. If the client goes away while a step runs, the step is recorded as an unknown outcome, not as failed.
 
@@ -395,6 +410,8 @@ The text of a tool result is the same JSON as its `structuredContent`, on succes
 ## What is recorded
 
 A refused credential, and a refused `Origin`, raises the [security signal](/admin/enterprise-controls/security-signals) `access.authn_failed` with the plane `mcp_admin`. A request without a credential raises none, because every client starts with one. A call that is refused after the person is known writes one audit event with the client, and raises `access.agent_admin_refused`. Each approval writes one audit event and raises `access.agent_admin_client_authorized` with the client and its permissions: medium for read permissions only, high with a permission to apply changes or with personal data. An approval that is refused because of the person, the browser session or a permission writes one audit event and raises `access.agent_admin_refused`. No token is ever logged.
+
+Each secret that is entered for a plan leaves an audit row when it is stored for the plan, when a step puts it into its setting, and when it is deleted. The rows name the step, the setting and the fingerprint. A deletion that no person made, such as an expiry, is recorded within a minute by the routine `main.agent_plan_housekeeping`.
 
 ## Force it off for a whole deployment
 

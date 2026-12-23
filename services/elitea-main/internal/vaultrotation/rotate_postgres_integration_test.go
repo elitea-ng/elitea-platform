@@ -202,6 +202,15 @@ VALUES ($1, $2, 2, 'https://login.microsoftonline.com/tid/v2.0', 'tid', 'oid', '
 VALUES ('rotation_siem', 'webhook', 'administrator', 'https://siem.example/in') RETURNING id::text`).Scan(&sinkID))
 	exec(`INSERT INTO elitea_runtime.audit_export_sink_secrets (sink_id, name, ciphertext) VALUES ($1::uuid, 'hmac_keys', $2)`,
 		sinkID, placeholder)
+	// The secret that waits for the step of an agent's plan (ADR-0064, issue 3824).
+	planID := "pl_" + strings.Repeat("a", 32)
+	exec(`INSERT INTO elitea_auth.admin_plans (id, person_id, client_id, token_id, credential_kind, tool, fingerprint, state, level,
+ steps, standing_hash, grant_hash, expires_at)
+VALUES ($1, 2, 'client', '1', 'mcp', 'plan_test', $2, 'ready', 'critical', '[{}]'::jsonb, $2, $2, now() + interval '1 hour')`,
+		planID, fingerprint)
+	exec(`INSERT INTO elitea_auth.admin_plan_payloads (plan_id, steps) VALUES ($1, '[{}]'::jsonb)`, planID)
+	exec(`INSERT INTO elitea_auth.admin_plan_slots (plan_id, step_index, person_id, sealer, sealed, fingerprint)
+VALUES ($1, 0, 2, 'email', $2, 'fp_0123456789abcdef')`, planID, placeholder)
 }
 
 // plaintextOf is the value sealed into column of table: distinct per table

@@ -138,6 +138,7 @@ function stubPlan(level: 'dangerous' | 'critical', over: Record<string, unknown>
     target: 'example-1',
     people: null,
     projects: 3,
+    slots: [] as Record<string, unknown>[],
     steps: [
       { index: 0, kind: 'k', summary: 'Remove the model.', danger: level, console_only: false, grants_access: false, status: 'not_run', error_code: '', created_id: '' },
     ],
@@ -176,3 +177,45 @@ for (const { level, path, button, after } of [
     expect(sent).toEqual({ digest: 'a'.repeat(64), typed_name: 'example-1', reason_code: 'maintenance', reason: 'e2e journey' });
   });
 }
+
+test('agent plan: the secret of a step is entered on its page and never shown', async ({ page }) => {
+  await signInThroughOidc(page, 'e2e-admin@autotest.local');
+  const secret = 'e2e-slot-value';
+  const slotUrl = `**/api/v2/admin/plans/${STUB_ID}/slots/0`;
+  const empty = { step: 0, label: 'API key', filled: false, reference: false, takes_reference: true, fingerprint: '', changed_at: null as string | null };
+  let slot = empty;
+  let sent: unknown;
+  await page.route(`**/api/v2/admin/plans/${STUB_ID}`, (route) =>
+    route.fulfill({ json: stubPlan('critical', slot.filled ? { slots: [slot] } : { slots: [slot], state: 'pending_slots', decision: 'fill' }) }),
+  );
+  await page.route(slotUrl, (route) => {
+    if (route.request().method() === 'PUT') {
+      sent = route.request().postDataJSON();
+      slot = { ...empty, filled: true, fingerprint: 'fp_0123456789abcdef', changed_at: new Date().toISOString() };
+    }
+    return route.fulfill({
+      json: {
+        plan_id: STUB_ID,
+        state: slot.filled ? 'ready' : 'pending_slots',
+        plan_summary: 'Add the provider example-1.',
+        step_summary: 'Create the provider.',
+        danger: 'critical',
+        slot,
+        open_slots: slot.filled ? [] : [0],
+        expires_at: new Date(Date.now() + 1_800_000).toISOString(),
+      },
+    });
+  });
+  await page.goto(`${BASE_URL}/admin/app/plans/${STUB_ID}`, { waitUntil: 'domcontentloaded' });
+  await expect(page.getByTestId('agent-plan-decide')).toHaveCount(0);
+  await page.getByTestId('agent-plan-slot-0').getByRole('link').click();
+  await expect(page.getByTestId('agent-slot-value')).toHaveAttribute('type', 'password');
+  await checkA11y(page);
+  await page.getByTestId('agent-slot-value').fill(secret);
+  await page.getByTestId('agent-slot-save').click();
+  await expect(page.getByTestId('agent-slot-fingerprint')).toContainText('fp_0123456789abcdef');
+  expect(sent).toEqual({ secret });
+  expect(await page.content()).not.toContain(secret);
+  await page.getByTestId('agent-slot-plan').click();
+  await expect(page.getByTestId('agent-plan-decide')).toBeVisible();
+});

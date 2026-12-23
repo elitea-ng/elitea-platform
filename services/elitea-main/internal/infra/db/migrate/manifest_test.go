@@ -1946,7 +1946,11 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// 416: shared/0416_admin_elicitation_states.sql, the state of an elicitation
 	// of the administration MCP endpoint (ADR-0064, issue 3823):
 	// elitea_auth.admin_elicitation_states. No permission.
-	require.EqualValues(t, 416, Head(shared))
+	//
+	// 417: shared/0417_admin_plan_slots.sql, the credential slots of a plan
+	// (ADR-0064, issue 3824): elitea_auth.admin_plan_slots, sealed and deleted with
+	// the plan payload, and the outbox of its audit rows. No permission.
+	require.EqualValues(t, 417, Head(shared))
 
 	tenant, err := LoadManifest(platformmigrations.Files, ScopeTenant)
 	require.NoError(t, err)

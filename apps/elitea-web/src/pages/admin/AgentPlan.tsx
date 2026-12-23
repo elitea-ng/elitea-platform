@@ -29,6 +29,7 @@ import { t } from '@/shared/i18n';
 import { DrawerPage } from '@/shared/ui/settings/DrawerPage';
 
 import { AdminDangerousActionDialog } from './AdminDangerousActionDialog';
+import { AgentPlanSlots } from './AgentPlanSlots';
 import { AgentPlanChanges, AgentPlanSteps, AgentPlanSummary } from './AgentPlanDetails';
 import {
   agentPlanFailure,
@@ -106,7 +107,7 @@ function PlanActions({ plan }: { readonly plan: AgentPlan }) {
         </Alert>
       ) : null}
       <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1 }}>
-        {plan.decision === 'none' ? null : (
+        {plan.decision !== 'confirm' && plan.decision !== 'apply' ? null : (
           <Button variant="elitea" color="primary" onClick={() => setDeciding(true)} data-testid="agent-plan-decide">
             {plan.decision === 'apply'
               ? t('pages.admin.agentPlan.apply.open', 'Apply the plan')
@@ -135,6 +136,7 @@ function PlanBody({ planId }: { readonly planId: string }): ReactNode {
     return (
       <Stack spacing={3}>
         <AgentPlanSummary plan={plan.data} />
+        <AgentPlanSlots plan={plan.data} />
         <AgentPlanSteps plan={plan.data} />
         <AgentPlanChanges plan={plan.data} />
         <PlanActions plan={plan.data} />

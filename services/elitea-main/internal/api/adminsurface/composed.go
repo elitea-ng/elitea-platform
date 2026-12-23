@@ -428,6 +428,9 @@ func ElevationRequestRoutes() []Route {
 		{Method: http.MethodPost, Pattern: "/api/v2/admin/plans/{planID}/confirm"},
 		{Method: http.MethodPost, Pattern: "/api/v2/admin/plans/{planID}/apply"},
 		{Method: http.MethodPost, Pattern: "/api/v2/admin/plans/{planID}/discard"},
+		{Method: http.MethodGet, Pattern: "/api/v2/admin/plans/{planID}/slots/{step}"},
+		{Method: http.MethodPut, Pattern: "/api/v2/admin/plans/{planID}/slots/{step}"},
+		{Method: http.MethodDelete, Pattern: "/api/v2/admin/plans/{planID}/slots/{step}"},
 	}
 }
 

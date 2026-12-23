@@ -6,7 +6,8 @@ package adminmcp
 //
 //  1. a token without the write scope of a step's area: 403 insufficient_scope,
 //     naming the scopes;
-//  2. level none: apply;
+//  2. level none: apply. A plan of any level whose step waits for a secret first
+//     sends the person to the page of its slot, by the three means of rule 3;
 //  3. a plan that grants access or adds an outside endpoint: the person confirms
 //     it on its page of Main. 2026-07-28 gets a URL elicitation, 2025-11-25 the
 //     error -32042 that names the page, 2025-06-18 the console link;
@@ -155,6 +156,10 @@ func (d PlanDeps) applyGate(
 	switch {
 	case plan.State == plans.StateDiscarded:
 		return viewOf(plan, ""), nil
+	case plan.State == plans.StatePendingSlots:
+		// A secret is missing, whatever the level is: the page of its slot first.
+		decided.waiting = &plan
+		return viewOf(plan, string(faults.AdminMcpPlanNotReady)), nil
 	case plan.ConsoleApply() || plan.NeedsConfirmation() && plan.Confirmation == nil:
 		decided.waiting = &plan
 		return viewOf(plan, string(faults.AdminMcpPlanConfirmationRequired)), nil
@@ -245,7 +250,12 @@ func (d PlanDeps) ask(ctx context.Context, person steprunner.Person, plan plans.
 	}
 	step := PersonStep{ID: plan.ID, URL: plan.ConsoleURL, Message: pageMessage(plan), Link: structured}
 	mode := elicitation.ModeURL
-	if plan.Level == plans.LevelDangerous && !plan.ConsoleApply() {
+	slot, empty := plan.OpenSlot()
+	if empty {
+		// Never a form: a client shows and answers a form, so it asks for no secret.
+		step.URL, step.Message = slot.URL, slotMessage(plan, slot)
+	}
+	if !empty && plan.Level == plans.LevelDangerous && !plan.ConsoleApply() {
 		// Branch 4: a form, or the link. Never the page by -32042.
 		if request.version != Version20260728 || !declaresFormElicitation(request.capabilities) {
 			return link, nil
@@ -266,6 +276,11 @@ func (d PlanDeps) ask(ctx context.Context, person steprunner.Person, plan plans.
 		}
 	}
 	return nil, &StepRequired{Step: step}
+}
+
+func slotMessage(plan plans.Plan, slot plans.SlotState) string {
+	return fmt.Sprintf("Open this page of the console and enter the secret that step %d needs (%s). Never give a secret to the agent. The plan: %s",
+		slot.Step+1, slot.Label, plan.Summary)
 }
 
 func pageMessage(plan plans.Plan) string {

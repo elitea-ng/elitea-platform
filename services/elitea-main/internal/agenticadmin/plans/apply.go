@@ -9,6 +9,7 @@ import (
 
 	"github.com/elitea-ng/elitea-platform/libs/go/faults"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agenticadmin/slots"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agenticadmin/steprunner"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/audit"
 )
@@ -338,6 +339,16 @@ func (s *Service) runStep(ctx context.Context, in ApplyInput, plan Plan, lease s
 	)
 	_, runErr := s.cfg.Runner.Run(ctx, in.Person, runner, func(ctx context.Context, facts steprunner.Facts) (steprunner.Outcome, error) {
 		auditRef = facts.RequestID
+		var value *slots.Value
+		if info.Slot != nil {
+			// Before the receipt: a secret that does not open is a step that did not
+			// start.
+			opened, err := s.openSlot(ctx, plan, i, *kind.Slot)
+			if err != nil {
+				return steprunner.Outcome{}, err
+			}
+			value = &opened
+		}
 		if err := s.startReceipt(ctx, plan.ID, i, lease); err != nil {
 			return steprunner.Outcome{}, err
 		}
@@ -345,7 +356,11 @@ func (s *Service) runStep(ctx context.Context, in ApplyInput, plan Plan, lease s
 		// From here the step may change the platform: whatever happens next, the
 		// receipt says that it started.
 		ran = true
-		result, stepErr = kind.Run(ctx, facts, step.Params)
+		if kind.Slot != nil {
+			result, stepErr = kind.RunSlot(ctx, facts, step.Params, value)
+		} else {
+			result, stepErr = kind.Run(ctx, facts, step.Params)
+		}
 		if stepErr != nil {
 			return steprunner.Outcome{}, stepErr
 		}
@@ -396,7 +411,7 @@ func (s *Service) runnerStep(in ApplyInput, plan Plan, i int, step payload) (ste
 	info := plan.Steps[i]
 	kind, known := s.cfg.Kinds.lookup(info.Kind)
 	entries, listed := entriesOf(info)
-	if !known || !listed {
+	if !known || !listed || info.Slot != nil && kind.Slot == nil {
 		return steprunner.Step{}, Kind{}, false
 	}
 	ref := &steprunner.PlanRef{ID: plan.ID, Op: steprunner.OpStep, Index: i, Kind: info.Kind}
@@ -473,7 +488,12 @@ func (s *Service) startReceipt(ctx context.Context, id string, step int, lease s
 // leaves the receipt `started`: whoever took the plan over has read it as an
 // outcome nobody knows, and the record must say the same.
 func (s *Service) finishReceipt(ctx context.Context, id string, step int, lease, status, createdID, auditRef, code string) error {
-	tag, err := s.cfg.Pool.Exec(ctx, `
+	tx, err := s.cfg.Pool.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback(context.WithoutCancel(ctx)) }()
+	tag, err := tx.Exec(ctx, `
 		UPDATE elitea_auth.admin_plan_receipts AS r
 		   SET status = $4, created_id = $5, audit_ref = $6, error_code = $7, finished_at = now()
 		  FROM elitea_auth.admin_plans AS p
@@ -486,7 +506,13 @@ func (s *Service) finishReceipt(ctx context.Context, id string, step int, lease,
 	if tag.RowsAffected() != 1 {
 		return ErrApplying
 	}
-	return nil
+	if status == ReceiptCommitted {
+		// The setting has the secret: the staged one ends with the receipt.
+		if _, err := tx.Exec(ctx, promoteSQL, id, step); err != nil {
+			return err
+		}
+	}
+	return tx.Commit(ctx)
 }
 
 func truncate(s string, n int) string {
@@ -569,6 +595,9 @@ func (s *Service) conclude(ctx context.Context, plan Plan, lease string, state S
 	}
 	if err := tx.Commit(ctx); err != nil {
 		return Plan{}, err
+	}
+	if final.hasSlots() {
+		s.writeSlotRows(ctx)
 	}
 	return s.finish(final), nil
 }

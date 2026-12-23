@@ -683,6 +683,14 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		return err
 	}
 
+	// The secrets that wait for the steps of agents' plans (ADR-0064 section 6):
+	// the vault that seals them, and the routine that closes the plans that ran out
+	// of time and writes the audit rows of what was deleted.
+	planSlots, err := startAgentPlanHousekeeping(ctx, pool, vaultRing.Ring, auditRecorder, logger)
+	if err != nil {
+		return err
+	}
+
 	// The domain-events Publisher — #876's second half. Every producer that
 	// wires it (pipeline run admission, agent version publish/unpublish,
 	// conversation create, artifact upload, moderation decision) reaches it
@@ -3800,6 +3808,7 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		PublicOrigin:                  publicOrigin,
 		NativeClients:                 native.registry,
 		NativeStore:                   native.store,
+		PlanSlots:                     planSlots,
 		NativePolicy:                  nativePolicy,
 		SessionPolicyCache:            runSafetySections.sessionPolicy,
 		RunCapsCache:                  runSafetySections.runCaps,

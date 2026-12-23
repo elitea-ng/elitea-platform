@@ -130,6 +130,9 @@ GET	/api/v2/admin/plans/{planID}	-	none	false	allow	never	false
 POST	/api/v2/admin/plans/{planID}/apply	-	critical	true	deny	never	false
 POST	/api/v2/admin/plans/{planID}/confirm	-	dangerous	true	deny	never	false
 POST	/api/v2/admin/plans/{planID}/discard	-	none	false	allow	never	false
+DELETE	/api/v2/admin/plans/{planID}/slots/{step}	-	none	false	allow	never	false
+GET	/api/v2/admin/plans/{planID}/slots/{step}	-	none	false	allow	never	false
+PUT	/api/v2/admin/plans/{planID}/slots/{step}	-	none	false	deny	never	false
 PUT	/api/v2/admin/platform_routines/administration/{id}	-	none	false	allow	allowed	false
 PUT	/api/v2/admin/plugin_config_values/administration/{plugin}	agent_lifecycle	none	false	allow	allowed	false
 PUT	/api/v2/admin/plugin_config_values/administration/{plugin}	agent_publishing	none	false	allow	allowed	false

@@ -63,6 +63,7 @@ const (
 	PlanConfirmPattern = PlanPattern + "/confirm"
 	PlanApplyPattern   = PlanPattern + "/apply"
 	PlanDiscardPattern = PlanPattern + "/discard"
+	PlanSlotPattern    = PlanPattern + "/slots/{step}"
 )
 
 // The routes whose handler classifies the write and applies the token rule
@@ -215,6 +216,12 @@ func actionRows() []Action {
 		post(PlanConfirmPattern, "").ownRecord().dangerous().elevation(deny).tokenNever(),
 		post(PlanApplyPattern, "").ownRecord().critical(deny),
 		post(PlanDiscardPattern, "").ownRecord().tokenNever(),
+		// The credential slot of a step of such a plan (issue 3824): the value waits
+		// and changes nothing, and the gates of the step itself decide who enters
+		// it. Not under an elevation, as the confirmation.
+		read(PlanSlotPattern, "").ownRecord().tokenNever(),
+		put(PlanSlotPattern, "").ownRecord().elevation(deny).tokenNever(),
+		del(PlanSlotPattern, "").ownRecord().tokenNever(),
 
 		// People and access: users.
 		userAction("delete").dangerous().elevation(flag),

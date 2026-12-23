@@ -75,6 +75,9 @@ Panics and unexpected errors also carry a bounded stack (Go `stack`, Rust `backt
 | `admin_mcp.reserved_account` | The reserved break-glass account cannot be used by an agent. | Sign in with your own administrator account. | both | no | elitea-main |
 | `admin_mcp.resource_unknown` | There is no administration resource with this address for this client. | List the resources again and use an address from the list. | both | no | elitea-main |
 | `admin_mcp.session_ended` | The sign-in of this client has ended, was revoked, or its client is switched off. | Connect the client again and sign in. | both | no | elitea-main |
+| `admin_mcp.slot_reference_refused` | This stored secret cannot be used here, so the slot is as it was. | Enter the secret itself, or ask an administrator who may read stored secrets. | both | no | elitea-main |
+| `admin_mcp.slot_value_invalid` | This value cannot be stored: it is empty, too long, or not plain text, so the slot is as it was. | Enter the secret itself, or choose a secret that is already stored. | both | no | elitea-main |
+| `admin_mcp.slots_unavailable` | This deployment has no key to protect a credential with, so none can be entered for a plan. | Ask the platform team to set the vault master key. | both | no | elitea-main |
 | `admin_mcp.step_credential_refused` | This credential cannot run an administration step, so it was refused. | Use an administration MCP client, the assistant or the console. | both | no | elitea-main |
 | `admin_mcp.token_not_accepted` | The credential was not issued for the administration MCP endpoint, so it was refused. | Connect the client to this endpoint and sign in; a personal access token or an app token does not work here. | both | no | elitea-main |
 | `admin_mcp.token_rejected` | The access token is not valid or has expired. | Let the client refresh its token, or connect it again. | both | yes | elitea-main |

@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"strconv"
 	"time"
 
 	"github.com/google/uuid"
@@ -15,7 +16,9 @@ import (
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/accesssignal"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agenticadmin"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agenticadmin/slots"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agenticadmin/steprunner"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/audit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 )
 
@@ -34,8 +37,16 @@ type Config struct {
 	// Settings reads the section now; nil is agenticadmin.Settings. Absence is
 	// off.
 	Settings func(ctx context.Context) agenticadmin.State
+	// Slots seals the secrets that wait for a step. Nil refuses a plan that needs
+	// one.
+	Slots *slots.Vault
+	// Audit gets the rows of what happens to a staged secret; without it they wait
+	// for Housekeep.
+	Audit audit.Recorder
 	// ConsoleURL answers the page of a plan in the console.
 	ConsoleURL func(planID string) string
+	// SlotURL answers the page of a slot in the console.
+	SlotURL func(planID string, step int) string
 	// Signal raises a security signal; nil is accesssignal.Emit.
 	Signal func(ctx context.Context, refusal accesssignal.Refusal)
 	Log    *slog.Logger
@@ -72,6 +83,9 @@ func NewService(cfg Config) (*Service, error) {
 	if cfg.ConsoleURL == nil {
 		cfg.ConsoleURL = func(id string) string { return "/admin/app/plans/" + id }
 	}
+	if cfg.SlotURL == nil {
+		cfg.SlotURL = func(id string, step int) string { return cfg.ConsoleURL(id) + "/slots/" + strconv.Itoa(step) }
+	}
 	if cfg.Signal == nil {
 		cfg.Signal = accesssignal.Emit
 	}
@@ -92,6 +106,9 @@ func NewService(cfg Config) (*Service, error) {
 
 func (s *Service) finish(plan Plan) Plan {
 	plan.ConsoleURL = s.cfg.ConsoleURL(plan.ID)
+	for i := range plan.Slots {
+		plan.Slots[i].URL = s.cfg.SlotURL(plan.ID, plan.Slots[i].Step)
+	}
 	return plan
 }
 
@@ -223,6 +240,9 @@ func (s *Service) expire(ctx context.Context, plan Plan, code string) error {
 		    RETURNING id
 		)
 		DELETE FROM elitea_auth.admin_plan_payloads d USING expired WHERE d.plan_id = expired.id`, plan.ID, code)
+	if err == nil && plan.hasSlots() {
+		s.writeSlotRows(ctx)
+	}
 	return err
 }
 
@@ -268,6 +288,9 @@ func (s *Service) Discard(ctx context.Context, person steprunner.Person, id stri
 	}
 	if err := tx.Commit(ctx); err != nil {
 		return Plan{}, err
+	}
+	if plan.hasSlots() {
+		s.writeSlotRows(ctx)
 	}
 	return s.finish(plan), nil
 }

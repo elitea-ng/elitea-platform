@@ -25,6 +25,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/accesssignal"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agenticadmin/plans"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agenticadmin/slots"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agentidentity/eliteanative"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/adminui"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/browserauth"
@@ -287,6 +288,10 @@ type RouterConfig struct {
 	// a client is registered.
 	NativeClients *nativeauth.Registry
 	NativeStore   *nativeauth.Store
+	// PlanSlots seals the secrets that wait for the steps of an agent's plan
+	// (ADR-0064 section 6). Nil without a vault master key: a plan that needs a
+	// secret is then refused.
+	PlanSlots *slots.Vault
 	// NativeSecureCookies selects the `__Host-` binder cookie
 	// (COOKIE_SECURE != "false").
 	NativeSecureCookies bool

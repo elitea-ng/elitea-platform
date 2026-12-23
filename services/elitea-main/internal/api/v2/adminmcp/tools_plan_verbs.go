@@ -74,7 +74,7 @@ const planOutputSchema = `{"type":"object","properties":{"plan_id":{"type":"stri
 	`"status":{"type":"string"},"console_url":{"type":"string"},"level":{"type":"string"},"console_only":{"type":"boolean"},` +
 	`"summary":{"type":"string"},"steps":{"type":"array"},"diff":{"type":"array"},"expires_at":{"type":"string"},` +
 	`"outcome":{"type":"string"},"outcome_code":{"type":"string"},"message":{"type":"string"},` +
-	`"result":{"type":"object"},"receipts":{"type":"array"}},"required":["plan_id","state","console_url"]}`
+	`"result":{"type":"object"},"receipts":{"type":"array"},"slots":{"type":"array"}},"required":["plan_id","state","console_url"]}`
 
 func (d PlanDeps) show() Tool {
 	return Tool{
@@ -122,10 +122,10 @@ func (d PlanDeps) apply() Tool {
 	return Tool{
 		Name: ToolApplyPlan, Title: "Apply a plan", Writes: true, AnyScope: true,
 		Description: "Applies a plan you made, once, step by step, as you. A plan that needs your confirmation (it grants " +
-			"access, adds an outside endpoint, or is dangerous or critical) answers with the link where you confirm it; " +
-			"call this tool again after you did. A plan that already ran answers what it did and changes nothing. A step " +
-			"that fails stops the plan: the steps before it stay done, there is no undo, and you make a new plan from the " +
-			"current state.",
+			"access, adds an outside endpoint, or is dangerous or critical) answers with the link where you confirm it, and a " +
+			"plan that needs a secret with the link where you enter it; call this tool again after you did. " +
+			"A plan that already ran answers what it did and changes nothing. A step that fails stops the plan: the steps " +
+			"before it stay done, there is no undo, and you make a new plan from the current state.",
 		InputSchema: json.RawMessage(planInputSchema), OutputSchema: json.RawMessage(planOutputSchema),
 		Annotations: &Annotations{Destructive: true, Idempotent: true},
 		Run: func(ctx context.Context, user auth.User, arguments json.RawMessage) (any, error) {
@@ -257,6 +257,17 @@ type planView struct {
 	Result      *plans.Result     `json:"result,omitempty"`
 	Receipts    []plans.Receipt   `json:"receipts,omitempty"`
 	Fingerprint map[string]string `json:"fingerprints,omitempty"`
+	Slots       []slotView        `json:"slots,omitempty"`
+}
+
+// slotView is a credential slot as a client reads it: never the value.
+type slotView struct {
+	Step        int        `json:"step"`
+	Label       string     `json:"label"`
+	Set         bool       `json:"set"`
+	Fingerprint string     `json:"fingerprint,omitempty"`
+	ChangedAt   *time.Time `json:"changed_at,omitempty"`
+	URL         string     `json:"url"`
 }
 
 // viewOf is the plan as a client reads it. status is "confirmation_required"
@@ -286,11 +297,19 @@ func viewOf(plan plans.Plan, code string) planView {
 		}
 		view.Steps = append(view.Steps, item)
 	}
+	for _, slot := range plan.Slots {
+		view.Slots = append(view.Slots, slotView{
+			Step: slot.Step, Label: slot.Label, Set: slot.Filled, Fingerprint: slot.Fingerprint, ChangedAt: slot.ChangedAt, URL: slot.URL,
+		})
+	}
 	if view.Steps == nil {
 		view.Steps = []stepView{}
 	}
 	if code != "" {
 		view.Status = "confirmation_required"
+		if faults.Code(code) == faults.AdminMcpPlanNotReady {
+			view.Status = "value_required"
+		}
 		view.Message = faults.Code(code).Sentence()
 	}
 	return view
@@ -336,6 +355,8 @@ func planFailureOf(err error) error {
 		return &PlanFailure{Code: faults.AdminMcpPlanConfirmationRequired, Status: http.StatusConflict}
 	case errors.Is(err, plans.ErrNoAccess):
 		return &PlanFailure{Code: faults.AdminPermissionNotHeld, Status: http.StatusForbidden}
+	case errors.Is(err, plans.ErrSlotsUnavailable):
+		return &PlanFailure{Code: faults.AdminMcpSlotsUnavailable, Status: http.StatusServiceUnavailable}
 	case errors.Is(err, plans.ErrNameMismatch):
 		return &PlanFailure{Code: faults.AdminMcpPlanNameMismatch, Status: http.StatusBadRequest}
 	case errors.Is(err, plans.ErrChanged):

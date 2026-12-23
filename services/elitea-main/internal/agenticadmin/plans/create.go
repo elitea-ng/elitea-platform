@@ -69,6 +69,9 @@ type StepSpec struct {
 	// plan creates (a parent made by step 1). Its state hash is checked just
 	// before it runs, not before the first step.
 	DependsOnEarlier bool
+	// Slot makes the plan wait until its person entered the secret of this step.
+	// The kind of the step has a slot (Kind.Slot).
+	Slot bool
 }
 
 // NewPlan is a plan to store.
@@ -78,17 +81,13 @@ type NewPlan struct {
 	Person steprunner.Person
 	// Tool is the plan tool, and Input its canonical arguments: the pair that
 	// makes the plan's fingerprint. Input is never stored, but it is hashed into
-	// the fingerprint, which is: so it names slots and ids and holds no secret
-	// value. A secret goes in a slot, and its keyed fingerprint in Fingerprints.
+	// the fingerprint, which is: so it names ids and holds no secret value. A
+	// secret goes in the slot of a step (StepSpec.Slot).
 	Tool    string
 	Input   json.RawMessage
 	Summary string
 	Steps   []StepSpec
 	Diff    []DiffField
-	// PendingSlots makes the plan wait for a value only the person can enter.
-	PendingSlots bool
-	// Fingerprints are the keyed fingerprints of the staged values, by slot.
-	Fingerprints map[string]string
 	// Target is what the plan changes, by the name its person types to confirm
 	// it. A plan of any level but none has a name.
 	Target Target
@@ -110,8 +109,12 @@ func (in NewPlan) validate(kinds *Kinds) error {
 		return fmt.Errorf("%w: the summary or the diff is too long", ErrInvalid)
 	}
 	for i, step := range in.Steps {
-		if _, ok := kinds.lookup(step.Kind); !ok {
+		kind, ok := kinds.lookup(step.Kind)
+		if !ok {
 			return fmt.Errorf("%w: step %d has no registered kind", ErrInvalid, i)
+		}
+		if step.Slot && kind.Slot == nil {
+			return fmt.Errorf("%w: step %d waits for a secret its kind does not take", ErrInvalid, i)
 		}
 		if len(step.Entries) == 0 || step.Summary == "" || len(step.Summary) > 500 || !json.Valid(step.Params) {
 			return fmt.Errorf("%w: step %d lacks entries, a summary or valid input", ErrInvalid, i)
@@ -293,8 +296,17 @@ func (s *Service) Create(ctx context.Context, in NewPlan) (Plan, bool, error) {
 		return Plan{}, false, fmt.Errorf("resolve the standing set of the person: %w", err)
 	}
 	infos := make([]StepInfo, len(in.Steps))
+	state := StateReady
 	for i, step := range in.Steps {
 		infos[i] = stepInfo(i, step)
+		if step.Slot {
+			if s.cfg.Slots == nil {
+				return Plan{}, false, ErrSlotsUnavailable
+			}
+			kind, _ := s.cfg.Kinds.lookup(step.Kind)
+			infos[i].Slot = &SlotInfo{Sealer: kind.Slot.Sealer, Label: kind.Slot.Label, TakesReference: kind.Slot.Reference != nil}
+			state = StatePendingSlots
+		}
 		if !adminaccess.HoldsEntryPermission(resolution.Permissions, step.Entries) {
 			return Plan{}, false, ErrNoAccess
 		}
@@ -328,17 +340,12 @@ func (s *Service) Create(ctx context.Context, in NewPlan) (Plan, bool, error) {
 	if (level != LevelNone || consoleOnly) && in.Target.Name == "" {
 		return Plan{}, false, fmt.Errorf("%w: a plan that needs a confirmation names its target", ErrInvalid)
 	}
-	state := StateReady
-	if in.PendingSlots {
-		state = StatePendingSlots
-	}
 	id, err := newPlanID()
 	if err != nil {
 		return Plan{}, false, err
 	}
 	stepsJSON, _ := json.Marshal(infos)
 	payloadJSON, _ := json.Marshal(payloads)
-	fingerprintsJSON, _ := json.Marshal(nonNilMap(in.Fingerprints))
 
 	tx, err := s.cfg.Pool.Begin(ctx)
 	if err != nil {
@@ -384,10 +391,10 @@ func (s *Service) Create(ctx context.Context, in NewPlan) (Plan, bool, error) {
 	if _, err := tx.Exec(ctx, `
 		INSERT INTO elitea_auth.admin_plans
 		    (id, person_id, client_id, token_id, scopes, credential_kind, tool, fingerprint, state, level, console_only, summary,
-		     steps, redacted_diff, fingerprints, standing_hash, grant_hash, expires_at)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, now() + make_interval(secs => $18))`,
+		     steps, redacted_diff, standing_hash, grant_hash, expires_at)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, now() + make_interval(secs => $17))`,
 		id, in.Person.UserID, in.Person.ClientID, in.Person.TokenID, nonNilSlice(in.Person.Scopes), string(in.Person.Kind), in.Tool,
-		fingerprint, string(state), string(level), consoleOnly, in.Summary, stepsJSON, recordDiff, fingerprintsJSON, standing, grantHash,
+		fingerprint, string(state), string(level), consoleOnly, in.Summary, stepsJSON, recordDiff, standing, grantHash,
 		TTL.Seconds()); err != nil {
 		return Plan{}, false, err
 	}
@@ -405,6 +412,9 @@ func (s *Service) Create(ctx context.Context, in NewPlan) (Plan, bool, error) {
 		return Plan{}, false, err
 	}
 	plan.Diff, plan.Target = openDiff, in.Target
+	if plan.Slots, err = slotStates(ctx, s.cfg.Pool, plan); err != nil {
+		return Plan{}, false, err
+	}
 	return s.finish(plan), true, nil
 }
 
@@ -446,13 +456,6 @@ func (s *Service) checkRate(ctx context.Context, tx pgx.Tx, person int64, client
 		EntityKind: accesssignal.EntityMCPClient, EntityID: client,
 	})
 	return &RateError{Limit: name, RetryAfter: retryAfter(*at, now)}
-}
-
-func nonNilMap(m map[string]string) map[string]string {
-	if m == nil {
-		return map[string]string{}
-	}
-	return m
 }
 
 func nonNilSlice(s []string) []string {

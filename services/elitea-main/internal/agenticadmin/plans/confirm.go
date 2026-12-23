@@ -86,7 +86,8 @@ func loadOpen(ctx context.Context, q querier, plan *Plan) error {
 		return err
 	}
 	plan.Diff, plan.Target, plan.Digest, plan.Confirmation = open.diff, open.target, open.digest, open.confirmation
-	return nil
+	plan.Slots, err = slotStates(ctx, q, *plan)
+	return err
 }
 
 // confirmableBy reports whether a confirmation of the method counts for the

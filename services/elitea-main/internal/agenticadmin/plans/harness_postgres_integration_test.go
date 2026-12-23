@@ -26,6 +26,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agenticadmin"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agenticadmin/plans"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agenticadmin/slots"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agenticadmin/steprunner"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/audit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
@@ -230,6 +231,11 @@ type harness struct {
 	hookMu sync.Mutex
 	hooks  map[string]func(ctx context.Context) error
 
+	// slots seals the staged secrets; stored is what a step gave to its setting.
+	slots  *slots.Vault
+	storMu sync.Mutex
+	stored map[string]string
+
 	svc *plans.Service
 }
 
@@ -238,7 +244,7 @@ func newHarness(t *testing.T) *harness {
 	pool, name := newPool(t)
 	h := &harness{
 		t: t, pool: pool, dbName: name, audit: &auditLog{}, signals: &signalLog{}, logs: &syncBuffer{},
-		hooks: map[string]func(context.Context) error{},
+		hooks: map[string]func(context.Context) error{}, slots: slotVault(t, 1), stored: map[string]string{},
 		settings: agenticadmin.State{
 			Enabled: true, WritesEnabled: true,
 			RateLimits:       agenticadmin.RateLimits{PlansPerHour: 30, AppliesPerHour: 10, ReadsPerHour: 600},
@@ -271,7 +277,7 @@ func (h *harness) serviceKeyed(pool *pgxpool.Pool, key []byte) *plans.Service {
 		Elevation:    func(context.Context, int64, time.Time) (bool, error) { return h.elevated.Load(), nil },
 		ReadsPerHour: func(context.Context) int { return 600 },
 	})
-	kinds, err := plans.NewKinds(h.kind())
+	kinds, err := plans.NewKinds(h.kind(), h.slotKind(true), h.slotKind(false))
 	if err != nil {
 		h.t.Fatal(err)
 	}
@@ -280,7 +286,7 @@ func (h *harness) serviceKeyed(pool *pgxpool.Pool, key []byte) *plans.Service {
 		Runner: runner, Kinds: kinds, Settings: h.state, Signal: h.signals.emit,
 		Log:        slog.New(slog.NewTextHandler(h.logs, &slog.HandlerOptions{Level: slog.LevelDebug})),
 		ConsoleURL: func(id string) string { return "https://console.test/admin/plans/" + id },
-		LeaseTTL:   2 * time.Second, FingerprintKey: key,
+		LeaseTTL:   2 * time.Second, FingerprintKey: key, Slots: h.slots, Audit: h.audit,
 	})
 	if err != nil {
 		h.t.Fatal(err)

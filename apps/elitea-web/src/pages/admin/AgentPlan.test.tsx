@@ -161,4 +161,24 @@ describe('the page of an agent plan', () => {
     const changes = await screen.findByTestId('agent-plan-changes');
     expect(changes).toHaveTextContent('Hidden (fingerprint fp_12)');
   });
+
+  it('lists the secrets a plan waits for and offers no decision before they are entered', async () => {
+    const slot = { step: 0, label: 'API key', filled: false, reference: false, takes_reference: true, fingerprint: '', changed_at: null };
+    serve({
+      ...EXAMPLE,
+      state: 'pending_slots',
+      decision: 'fill',
+      slots: [slot, { ...slot, step: 1, filled: true, fingerprint: 'fp_0123456789abcdef' }],
+    });
+    await mount();
+    const empty = await screen.findByTestId('agent-plan-slot-0');
+    expect(empty).toHaveTextContent('Not set');
+    expect(within(empty).getByRole('link', { name: 'Enter the secret' })).toHaveAttribute(
+      'href',
+      expect.stringContaining(`/plans/${EXAMPLE.id}/slots/0`),
+    );
+    expect(screen.getByTestId('agent-plan-slot-1')).toHaveTextContent('fp_0123456789abcdef');
+    expect(screen.queryByTestId('agent-plan-decide')).not.toBeInTheDocument();
+    expect(screen.getByTestId('agent-plan-discard')).toBeInTheDocument();
+  });
 });

@@ -50,9 +50,10 @@ type Store interface {
 	Confirm(ctx context.Context, in plans.ConfirmInput) (plans.Plan, error)
 	ApplyInConsole(ctx context.Context, in plans.ConsoleApplyInput) (plans.Plan, error)
 	Decline(ctx context.Context, person steprunner.Person, id string) (plans.Plan, error)
+	SlotStore
 }
 
-// Handler serves the four routes.
+// Handler serves the routes of the plan page and of the slot page.
 type Handler struct {
 	store    Store
 	resolver auth.PermissionResolver
@@ -73,6 +74,9 @@ func (h *Handler) Register(r chi.Router) {
 	gated.Post("/plans/{planID}/confirm", h.Confirm)
 	gated.Post("/plans/{planID}/apply", h.Apply)
 	gated.Post("/plans/{planID}/discard", h.Discard)
+	gated.Get("/plans/{planID}/slots/{step}", h.GetSlot)
+	gated.Put("/plans/{planID}/slots/{step}", h.PutSlot)
+	gated.Delete("/plans/{planID}/slots/{step}", h.DeleteSlot)
 }
 
 // RequireBrowserSession refuses every credential but a server-side browser
@@ -239,6 +243,8 @@ const (
 	DecisionNone    = "none"
 	DecisionConfirm = "confirm"
 	DecisionApply   = "apply"
+	// DecisionFill: a step waits for a secret; its slot page takes it.
+	DecisionFill = "fill"
 )
 
 type planBody struct {
@@ -255,6 +261,8 @@ type planBody struct {
 	People      *int       `json:"people"`
 	Projects    *int       `json:"projects"`
 	Steps       []stepBody `json:"steps"`
+	// Slots are the credential slots of an open plan.
+	Slots []slotBody `json:"slots"`
 	// Diff is the server's own comparison of now and after, never the model's.
 	Diff         json.RawMessage   `json:"diff"`
 	Digest       string            `json:"digest"`
@@ -286,7 +294,7 @@ func bodyOf(plan plans.Plan) planBody {
 	body := planBody{
 		ID: plan.ID, State: string(plan.State), Decision: decisionOf(plan), Tool: plan.Tool, Client: plan.ClientID, Via: plan.Via(),
 		Level: string(plan.Level), ConsoleOnly: plan.ConsoleOnly, Summary: plan.Summary, Target: plan.Target.Name,
-		People: plan.Target.People, Projects: plan.Target.Projects, Steps: make([]stepBody, 0, len(plan.Steps)),
+		People: plan.Target.People, Projects: plan.Target.Projects, Steps: make([]stepBody, 0, len(plan.Steps)), Slots: slotBodies(plan),
 		Diff: plan.Diff, Digest: plan.Digest, OutcomeCode: plan.OutcomeCode,
 		CreatedAt: plan.CreatedAt, ExpiresAt: plan.ExpiresAt, ClosedAt: plan.ClosedAt,
 	}
@@ -316,6 +324,8 @@ func bodyOf(plan plans.Plan) planBody {
 // decisionOf is what the page asks of the person now.
 func decisionOf(plan plans.Plan) string {
 	switch {
+	case plan.State == plans.StatePendingSlots:
+		return DecisionFill
 	case plan.State != plans.StateReady:
 		return DecisionNone
 	case plan.ConsoleApply():
@@ -375,6 +385,9 @@ var failures = []struct {
 	{plans.ErrChanged, http.StatusConflict, faults.AdminMcpPlanChanged},
 	{plans.ErrNotConfirmable, http.StatusConflict, faults.AdminMcpPlanNotConfirmable},
 	{plans.ErrOtherClient, http.StatusForbidden, faults.AdminMcpPlanOtherClient},
+	{plans.ErrSlotsUnavailable, http.StatusServiceUnavailable, faults.AdminMcpSlotsUnavailable},
+	{plans.ErrSlotValue, http.StatusBadRequest, faults.AdminMcpSlotValueInvalid},
+	{plans.ErrSlotReference, http.StatusForbidden, faults.AdminMcpSlotReferenceRefused},
 	{plans.ErrNoAccess, http.StatusForbidden, faults.AdminPermissionNotHeld},
 }
 
