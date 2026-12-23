@@ -15,11 +15,13 @@
 import { expect, test, type Page } from '@playwright/test';
 
 import { BASE_URL } from '../../../playwright.config';
-import { AUTOTEST_PREFIX, createTag, deleteTag, type StoredTag } from '../../fixtures/api';
+import { AUTOTEST_PREFIX, createTag, deleteAutotestTags, deleteTag, type StoredTag } from '../../fixtures/api';
 import { createPipelineThroughApi, deletePipeline, readStoredPipelineVersion, resolveLatestPipelineVersionId, type CreatedPipeline } from '../../fixtures/pipelines';
 
 const created: CreatedPipeline[] = [];
 const createdTags: StoredTag[] = [];
+/** Names typed into the form: a freeform tag leaves a row with no id to hold. */
+const typedTagNames: string[] = [];
 
 test.afterEach(async ({ page }) => {
   while (created.length > 0) {
@@ -30,6 +32,7 @@ test.afterEach(async ({ page }) => {
     const tag = createdTags.pop();
     if (tag !== undefined) await deleteTag(page.request, tag.id);
   }
+  await deleteAutotestTags(page.request, typedTagNames.splice(0));
 });
 
 /** Open the pipeline editor and wait for the tags Autocomplete to be mounted. */
@@ -41,6 +44,7 @@ async function openConfigurationForm(page: Page, pipeline: CreatedPipeline): Pro
 
 /** Type one tag name into the Tags Autocomplete and commit it as a chip. */
 async function addTagChip(page: Page, name: string): Promise<void> {
+  typedTagNames.push(name);
   const input = page.getByRole('combobox', { name: 'Tags' });
   // mui-select-click-ok: Tags is an Autocomplete; it opens by click and has no opening-mouseup path
   await input.click();
