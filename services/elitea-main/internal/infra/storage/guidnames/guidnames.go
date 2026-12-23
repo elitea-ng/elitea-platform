@@ -33,6 +33,7 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -97,21 +98,22 @@ func NewSet(pool *pgxpool.Pool, mode Mode, logger *slog.Logger) *Set {
 // Mode answers the setting.
 func (s *Set) Mode() Mode { return s.mode }
 
-// StoreName names the physical bucket cfg selects, as the state tables do.
-func StoreName(cfg storage.Config) string {
+// storeName names the physical bucket cfg selects, as the state tables do.
+func storeName(cfg storage.Config) string {
 	return cfg.Backend + ":" + cfg.Container + "/" + cfg.KeyPrefix
 }
 
 // Wrap adds a store to the set and returns the store the platform must use. With
 // the setting off and no copies from an earlier setting it returns inner itself.
-func (s *Set) Wrap(ctx context.Context, inner storage.ObjectStore, name string) (storage.ObjectStore, error) {
-	wrapped := &store{ObjectStore: inner, set: s, name: name}
+func (s *Set) Wrap(ctx context.Context, inner storage.ObjectStore, cfg storage.Config) (storage.ObjectStore, error) {
+	name := storeName(cfg)
+	wrapped := &store{ObjectStore: inner, set: s, name: name, keyPrefix: cfg.KeyPrefix, countRunes: cfg.Backend == "azure"}
 	if s.mode == ModeOff {
 		var copies bool
 		if err := s.pool.QueryRow(ctx, `
 WITH known AS (UPDATE elitea_storage.guid_stores SET mode = 'off', updated_at = clock_timestamp() WHERE store = $1)
 SELECT EXISTS (SELECT 1 FROM elitea_storage.guid_projects WHERE store = $1)`, name).Scan(&copies); isUndefinedTable(err) {
-			return inner, nil // a database without shared 0421 has no copies
+			return inner, nil // a database without shared 0408 has no copies
 		} else if err != nil {
 			return nil, fmt.Errorf("guid copies: read the state of %s: %w", name, err)
 		}
@@ -140,8 +142,30 @@ func isUndefinedTable(err error) bool {
 // the old name.
 type store struct {
 	storage.ObjectStore
-	set  *Set
-	name string
+	set        *Set
+	name       string
+	keyPrefix  string
+	countRunes bool
+}
+
+// maxNameLength is the longest object name of every backend. S3 and Google Cloud
+// Storage count bytes, Azure counts characters.
+const maxNameLength = 1024
+
+// ErrNameTooLong is the failure of an object whose name fits with the project's
+// number and not with its GUID. It has no copy, and both lists cannot be equal
+// until it is renamed or deleted.
+var ErrNameTooLong = errors.New("guid copies: the name is too long with the GUID of the project; rename or delete the object")
+
+// fits reports whether the store can hold the copy. It is asked before any
+// request for the copy, because a store refuses even the delete of a name that is
+// too long, and the delete of the object itself must work.
+func (s *store) fits(m mark) bool {
+	name := m.copy().StorageKey(s.keyPrefix)
+	if s.countRunes {
+		return utf8.RuneCountInString(name) <= maxNameLength
+	}
+	return len(name) <= maxNameLength
 }
 
 var (
@@ -292,13 +316,19 @@ func (s *store) deleteOf(ctx context.Context, projectID int64, refs []storage.Ob
 	}
 	for _, m := range marks {
 		if !kept[keys[m.name]] {
-			gone, twins = append(gone, m), append(twins, m.copy())
+			gone = append(gone, m)
+			if s.fits(m) {
+				twins = append(twins, m.copy())
+			}
 		}
 	}
 	if len(gone) == 0 {
 		return outcome, nil
 	}
-	copies, err := s.ObjectStore.DeleteBatch(ctx, twins)
+	var copies storage.BatchResult
+	if len(twins) > 0 {
+		copies, err = s.ObjectStore.DeleteBatch(ctx, twins)
+	}
 	failed := map[string]error{}
 	for _, one := range copies.Failed {
 		failed[one.Key] = one.Err
@@ -524,6 +554,13 @@ func (s *store) reconverge(ctx context.Context, m mark) (bool, error) {
 // it.
 func (s *store) convergeOnce(ctx context.Context, m mark) (stable, wrote bool, err error) {
 	source, err := s.Stat(ctx, m.old())
+	if !s.fits(m) {
+		if errors.Is(err, storage.ErrNotFound) {
+			_, err := s.forget(ctx, []mark{m})
+			return true, false, err
+		}
+		return false, false, errors.Join(ErrNameTooLong, err)
+	}
 	if errors.Is(err, storage.ErrNotFound) {
 		if _, err := s.Stat(ctx, m.copy()); err == nil {
 			wrote = true

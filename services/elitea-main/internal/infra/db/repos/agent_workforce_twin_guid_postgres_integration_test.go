@@ -13,7 +13,7 @@ import (
 )
 
 // A restored catalogue twin keeps its GUID; one from a snapshot that has none
-// (the column was nullable before tenant 0270) gets one (issue 4470).
+// (the column was nullable before tenant 0266) gets one (issue 4470).
 func TestARestoredTwinAlwaysHasAGUID(t *testing.T) {
 	pool := newMigratedPostgresIntegrationPool(t)
 	ctx := context.Background()

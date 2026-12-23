@@ -1939,15 +1939,15 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// (ADR-0064, issue 3820): elitea_auth.admin_plans, admin_plan_payloads and
 	// admin_plan_receipts, empty after the migration. No permission.
 	//
-	// 420: shared/0420_project_and_team_guids.sql, centry.project.uuid and
+	// 407: shared/0407_project_and_team_guids.sql, centry.project.uuid and
 	// elitea_chat.agent_teams.uuid (random default, unique, not null) and
 	// elitea_runtime.guid_check, the record of the last GUID check (issue
 	// 4470). No permission.
 	//
-	// 421: shared/0421_storage_guid_copies.sql, the state of the storage copy to
+	// 408: shared/0408_storage_guid_copies.sql, the state of the storage copy to
 	// names with GUIDs: elitea_storage.guid_projects and guid_copies, empty
 	// after the migration (issue 4471). No permission.
-	require.EqualValues(t, 421, Head(shared))
+	require.EqualValues(t, 408, Head(shared))
 
 	tenant, err := LoadManifest(platformmigrations.Files, ScopeTenant)
 	require.NoError(t, err)
@@ -2346,10 +2346,10 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// story 2; issue 4131). No permission; the monitoring permissions are
 	// story 1's shared migration.
 	//
-	// 270: tenant/0270_object_guids.sql, no NULL in the uuid column of chats,
+	// 266: tenant/0266_object_guids.sql, no NULL in the uuid column of chats,
 	// agents, agent versions, toolkits, skills and skill versions (issue 4470).
 	// No permission.
-	require.EqualValues(t, 270, Head(tenant))
+	require.EqualValues(t, 266, Head(tenant))
 
 	// The agentstate scope is this branch's, and it is counted separately: the
 	// native runtime's ADK sessions and graph checkpoints live in their own

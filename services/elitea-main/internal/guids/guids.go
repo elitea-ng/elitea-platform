@@ -2,7 +2,7 @@
 // version, toolkit, skill and skill version has exactly one GUID, unique in the
 // deployment (issue 4470).
 //
-// The migrations (shared 0420, tenant 0270) add the columns and fill what is
+// The migrations (shared 0407, tenant 0266) add the columns and fill what is
 // missing. A history is one transaction, so they leave what would hold a lock
 // for long, and what needs more than one project, to Finish: elitea-migrate
 // runs it after the histories.

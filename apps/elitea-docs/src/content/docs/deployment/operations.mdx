@@ -458,7 +458,7 @@ Set `main.env.STORAGE_GUID_COPIES: "copy"` and upgrade. One replica of elitea-ma
 ```bash
 kubectl exec deploy/elitea-main -- /elitea-main storage-guid-copies
 ```
-The command prints JSON and ends with exit code `0` when both lists are equal, or `3` when they are not. `objects`, `bytes`, `copied` and `equal_projects` show the progress. `errors` names the projects with an object that could not be copied, and why. `open_uploads_until` is the time until which a client can still store a file with an upload link; a project is not equal before that time and one more comparison.
+The command prints JSON and ends with exit code `0` when both lists are equal, or `3` when they are not. `objects`, `bytes`, `copied` and `equal_projects` show the progress. `errors` names the projects with an object that could not be copied, and why. An object store allows 1,024 bytes for a name, and a GUID is longer than a number: an object with a very long name can fail as `the name is too long`. Rename or delete it. `open_uploads_until` is the time until which a client can still store a file with an upload link; a project is not equal before that time and one more comparison.
 </Step>
 <Step title="Start a comparison now">
 The routine `main.storage_guid_copies` runs every hour. You can change its interval on [Schedules and tasks](/admin/schedules-and-tasks), down to five minutes. To compare at once, run `/elitea-main storage-guid-copies --run` in the same way as the status. Both also work in a maintenance window.

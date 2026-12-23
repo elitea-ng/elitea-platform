@@ -875,7 +875,7 @@ const snapshotRowWithGUID = `jsonb_build_object('uuid', gen_random_uuid()) || js
 // eliteacore's catalog_mirror.go). A row whose id or (shared_owner_id,
 // shared_id) was taken since, by a republish, stays as it is now. The twin
 // keeps its GUID; a snapshot taken when the column could be empty (before
-// tenant 0270) gets one, because the column admits no NULL.
+// tenant 0266) gets one, because the column admits no NULL.
 func restorePublicTwins(ctx context.Context, tx pgx.Tx, twins snapshotTwins) error {
 	if len(twins.Applications) == 0 && len(twins.Versions) == 0 {
 		return nil

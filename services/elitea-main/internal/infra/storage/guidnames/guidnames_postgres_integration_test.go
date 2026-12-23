@@ -56,6 +56,9 @@ func newMemory() *memory {
 }
 
 func (m *memory) refuse(operation string, ref storage.ObjectRef) error {
+	if len(ref.StorageKey("")) > maxNameLength {
+		return errors.New("KeyTooLongError") // a real store refuses any request
+	}
 	if m.fail == nil {
 		return nil
 	}
@@ -122,7 +125,7 @@ func (m *memory) Copy(_ context.Context, src, dst storage.ObjectRef) (storage.Ob
 	if m.noCopier {
 		return storage.ObjectInfo{}, storage.ErrNotSupported
 	}
-	if err := m.refuse("copy", src); err != nil {
+	if err := errors.Join(m.refuse("copy", src), m.refuse("copy to", dst)); err != nil {
 		return storage.ObjectInfo{}, err
 	}
 	m.mu.Lock()
@@ -222,7 +225,7 @@ func database(t *testing.T) *pgxpool.Pool {
 		_, _ = admin.Exec(ctx, "DROP DATABASE IF EXISTS "+name+" WITH (FORCE)")
 		admin.Close()
 	})
-	migration, err := platformmigrations.Files.ReadFile("shared/0421_storage_guid_copies.sql")
+	migration, err := platformmigrations.Files.ReadFile("shared/0408_storage_guid_copies.sql")
 	require.NoError(t, err)
 	_, err = pool.Exec(ctx, `CREATE SCHEMA centry; CREATE SCHEMA elitea_storage;
 CREATE TABLE centry.project (id serial PRIMARY KEY, uuid uuid NOT NULL UNIQUE DEFAULT gen_random_uuid());`+string(migration))
@@ -238,7 +241,7 @@ func open(t *testing.T, pool *pgxpool.Pool, inner storage.ObjectStore, mode Mode
 	t.Helper()
 	set := NewSet(pool, mode, slog.New(slog.DiscardHandler))
 	set.pageSize = 3 // several pages in every test
-	wrapped, err := set.Wrap(context.Background(), inner, "s3:bucket/")
+	wrapped, err := set.Wrap(context.Background(), inner, storage.Config{Backend: "s3", Container: "bucket"})
 	require.NoError(t, err)
 	return set, wrapped
 }
@@ -534,6 +537,34 @@ func TestAFailureIsReportedAndStopsNoOtherProject(t *testing.T) {
 	require.EqualValues(t, 7, s.Stores[0].Errors[0].ProjectID)
 	require.EqualValues(t, 1, s.Stores[0].EqualProjects)
 	m.fail = nil
+	require.NoError(t, set.Pass(context.Background()))
+	requireEqualLists(t, m, n)
+	require.True(t, status(t, pool).Equal)
+}
+
+// A real store allows 1,024 bytes for the whole name, and a GUID is longer than a
+// number: an object can fit under its old name only.
+func TestANameThatIsTooLongWithTheGUIDIsAFailure(t *testing.T) {
+	pool, m := database(t), newMemory()
+	n := seed(t, m)
+	long := ref(t, "7", "docs", strings.Repeat("k", 1000))
+	require.LessOrEqual(t, len(long.StorageKey("")), maxNameLength)
+	require.Greater(t, len(long.WithProjectGUID(projectGUIDs["7"]).StorageKey("")), maxNameLength)
+	set, s := open(t, pool, m, ModeCopy)
+	set.pendingGrace = 0
+	put(t, s, long, "still stored") // the person's write is not affected
+	require.ErrorIs(t, set.Pass(context.Background()), ErrNameTooLong)
+
+	now := status(t, pool)
+	require.False(t, now.Equal)
+	require.EqualValues(t, 1, now.Stores[0].Failed)
+	require.EqualValues(t, 1, now.Stores[0].EqualProjects, "the other project is equal")
+	require.EqualValues(t, 7, now.Stores[0].Errors[0].ProjectID)
+	require.Contains(t, now.Stores[0].Errors[0].Error, "too long")
+	old, twins := m.lists("7", projectGUIDs["7"])
+	require.Len(t, old, len(twins)+1, "every other object has its copy")
+
+	require.NoError(t, s.Delete(context.Background(), long))
 	require.NoError(t, set.Pass(context.Background()))
 	requireEqualLists(t, m, n)
 	require.True(t, status(t, pool).Equal)

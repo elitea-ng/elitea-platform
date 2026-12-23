@@ -23,8 +23,8 @@ import (
 )
 
 const (
-	sharedFile = "0420_project_and_team_guids.sql"
-	tenantFile = "0270_object_guids.sql"
+	sharedFile = "0407_project_and_team_guids.sql"
+	tenantFile = "0266_object_guids.sql"
 )
 
 var objectTables = []string{"chat_conversations", "applications", "application_versions", "elitea_tools", "skills", "skill_versions"}
@@ -319,7 +319,7 @@ func TestMeasureOneThousandProjects(t *testing.T) {
 	pool := previousRelease(t, 1)
 	ctx := context.Background()
 	// The other projects have the six tables with the shape of project 1, and
-	// the ledger of project 1: the measurement is of 0270 alone.
+	// the ledger of project 1: the measurement is of 0266 alone.
 	exec(t, pool, `INSERT INTO centry.project (id, name, owner_id, create_success) SELECT i, 'P' || i, 1, true FROM generate_series(2, 1000) AS i`)
 	for id := 2; id <= projects; id++ {
 		var sql strings.Builder
@@ -340,7 +340,7 @@ INSERT INTO p_%[1]d.chat_conversations (id, name, author_id) SELECT 1000000 + i,
 
 	begun := time.Now()
 	require.NoError(t, migrate.New(pool, platformmigrations.Files).ApplyShared(ctx))
-	t.Logf("shared history (0420, 0421): %s", time.Since(begun))
+	t.Logf("shared history (0407, 0408): %s", time.Since(begun))
 
 	begun = time.Now()
 	var longest time.Duration
@@ -355,7 +355,7 @@ INSERT INTO p_%[1]d.chat_conversations (id, name, author_id) SELECT 1000000 + i,
 		}))
 		longest = max(longest, time.Since(one))
 	}
-	t.Logf("0270 in %d projects: %s, longest transaction %s", projects, time.Since(begun), longest)
+	t.Logf("0266 in %d projects: %s, longest transaction %s", projects, time.Since(begun), longest)
 
 	begun = time.Now()
 	require.NoError(t, guids.Finish(ctx, pool, slog.New(slog.DiscardHandler)))

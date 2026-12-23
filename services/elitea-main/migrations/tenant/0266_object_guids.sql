@@ -1,4 +1,4 @@
--- 0270_object_guids.sql — every chat, agent, agent version, toolkit, skill and
+-- 0266_object_guids.sql — every chat, agent, agent version, toolkit, skill and
 -- skill version has a GUID (issue 4470).
 --
 -- The six tables have a `uuid` column with a unique index and a random default,

@@ -66,7 +66,7 @@ func newObjectStore(ctx context.Context, cfg storage.Config, copies *guidnames.S
 		return nil, err
 	}
 	if copies != nil {
-		if store, err = copies.Wrap(ctx, store, guidnames.StoreName(cfg)); err != nil {
+		if store, err = copies.Wrap(ctx, store, cfg); err != nil {
 			return nil, err
 		}
 	}

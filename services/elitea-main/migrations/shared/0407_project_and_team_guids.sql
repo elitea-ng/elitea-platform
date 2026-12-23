@@ -1,4 +1,4 @@
--- 0420_project_and_team_guids.sql — a GUID for every project and every agent
+-- 0407_project_and_team_guids.sql — a GUID for every project and every agent
 -- team, and the record of the last GUID check (issue 4470).
 --
 -- centry.project.uuid
@@ -17,6 +17,9 @@
 -- filled by an UPDATE, so the tables are not rewritten. ACCESS EXCLUSIVE is
 -- held on both until this file commits: milliseconds for thousands of rows.
 -- lock_timeout bounds the wait, and the runner repeats a run that hit it.
+--
+-- guid_check serves the preparation only: the switch to GUIDs reads the present
+-- state itself and drops the table.
 --
 -- No permission. IDEMPOTENT. No BEGIN/COMMIT: the ledgered runner wraps each
 -- file in one transaction.

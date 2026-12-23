@@ -1,4 +1,4 @@
--- 0421_storage_guid_copies.sql — the state of the storage copy to names with
+-- 0408_storage_guid_copies.sql — the state of the storage copy to names with
 -- GUIDs (issue 4471).
 --
 -- The name of a stored object holds the project number. With the setting
@@ -23,6 +23,12 @@
 -- No foreign key to centry.project: the rows must outlive the project until its
 -- copies are deleted. None between these tables either: a write of an object must
 -- not fail because another replica removes the state at that moment. A deleted object leaves no row, so no name is kept.
+--
+-- AT THE SWITCH TO GUIDS these tables are not converted: project_id is the
+-- number in the old names, and it must stay that number. The switch drops
+-- guid_copies, because nothing is written under two names after it. guid_stores
+-- and guid_projects stay until the old objects are deleted, since they say which
+-- buckets and numbers to delete; the step that deletes them drops both tables.
 --
 -- No permission. IDEMPOTENT. No BEGIN/COMMIT: the ledgered runner wraps each
 -- file in one transaction.

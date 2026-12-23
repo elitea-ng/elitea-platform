@@ -158,9 +158,16 @@ type tally struct {
 	waiting        int64 // marks of writers that are still at work
 	failed         int64
 	firstErr       error
+	failures       map[string]bool // the names that failed
 }
 
-func (t *tally) add(changed bool, err error) {
+func (t *tally) hasFailed(name string) bool {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return t.failures[name]
+}
+
+func (t *tally) add(name string, changed bool, err error) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	if changed {
@@ -168,6 +175,7 @@ func (t *tally) add(changed bool, err error) {
 	}
 	if err != nil {
 		t.failed++
+		t.failures[name] = true
 		if t.firstErr == nil {
 			t.firstErr = err
 		}
@@ -194,7 +202,7 @@ SELECT $1, id, uuid FROM centry.project WHERE id = $2 AND uuid = $3 ON CONFLICT 
 		if err := s.set.pool.QueryRow(ctx, `SELECT clock_timestamp()`).Scan(&started); err != nil {
 			return err
 		}
-		t := &tally{}
+		t := &tally{failures: map[string]bool{}}
 		err := s.compare(ctx, p, t)
 		if ctx.Err() != nil {
 			return context.Cause(ctx)
@@ -313,6 +321,9 @@ func (s *store) compare(ctx context.Context, p project, t *tally) error {
 
 // settle converges one name the comparison found different.
 func (s *store) settle(ctx context.Context, p project, name string, r row, t *tally) {
+	if t.hasFailed(name) {
+		return // a mark and a list can both lead to the same name
+	}
 	if r.pending && time.Since(r.markedAt) < s.set.pendingGrace {
 		t.wait() // its writer is still at work
 		return
@@ -321,7 +332,7 @@ func (s *store) settle(ctx context.Context, p project, name string, r row, t *ta
 	if r.revision == 0 {
 		marks, err := s.mark(ctx, p.id, []string{name}, true)
 		if err != nil {
-			t.add(false, err)
+			t.add(name, false, err)
 			return
 		}
 		if len(marks) == 0 || marks[0].guid != p.guid {
@@ -331,7 +342,7 @@ func (s *store) settle(ctx context.Context, p project, name string, r row, t *ta
 		m = marks[0]
 	}
 	changed, err := s.converge(ctx, m)
-	t.add(changed, err)
+	t.add(name, changed, err)
 }
 
 // settleOldMarks settles the marks that no list leads to: the object and its
