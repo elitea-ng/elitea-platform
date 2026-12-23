@@ -45,7 +45,7 @@ import * as zod from "zod";
 export const listProjectPermissionTrimmingParamsWindowDaysMax = 365;
 
 export const ListProjectPermissionTrimmingParams = zod.object({
-  application_id: zod.int().min(1).optional(),
+  application_id: zod.uuid().optional(),
   window_days: zod
     .int()
     .min(1)

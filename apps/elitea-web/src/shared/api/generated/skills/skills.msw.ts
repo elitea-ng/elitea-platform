@@ -75,11 +75,11 @@ import type {
 export const getGetSkillTrustResponseMock = (
   overrideResponse: Partial<Extract<SkillTrustStatus, object>> = {},
 ): SkillTrustStatus => ({
-  skill_id: faker.number.int(),
+  skill_id: faker.string.uuid(),
   name: faker.string.alpha({ length: { min: 10, max: 20 } }),
   foreign: faker.datatype.boolean(),
   publisher_project_id: faker.helpers.arrayElement([
-    faker.number.int(),
+    faker.string.uuid(),
     undefined,
   ]),
   revision: faker.string.alpha({ length: { min: 10, max: 20 } }),
@@ -94,7 +94,7 @@ export const getGetSkillTrustResponseMock = (
   ).map(() => ({
     revision: faker.string.alpha({ length: { min: 10, max: 20 } }),
     publisher_project_id: faker.helpers.arrayElement([
-      faker.number.int(),
+      faker.string.uuid(),
       undefined,
     ]),
     trusted_by: faker.helpers.arrayElement([faker.number.int(), undefined]),
@@ -112,11 +112,11 @@ export const getGetSkillTrustResponseMock = (
 export const getTrustSkillRevisionResponseMock = (
   overrideResponse: Partial<Extract<SkillTrustStatus, object>> = {},
 ): SkillTrustStatus => ({
-  skill_id: faker.number.int(),
+  skill_id: faker.string.uuid(),
   name: faker.string.alpha({ length: { min: 10, max: 20 } }),
   foreign: faker.datatype.boolean(),
   publisher_project_id: faker.helpers.arrayElement([
-    faker.number.int(),
+    faker.string.uuid(),
     undefined,
   ]),
   revision: faker.string.alpha({ length: { min: 10, max: 20 } }),
@@ -131,7 +131,7 @@ export const getTrustSkillRevisionResponseMock = (
   ).map(() => ({
     revision: faker.string.alpha({ length: { min: 10, max: 20 } }),
     publisher_project_id: faker.helpers.arrayElement([
-      faker.number.int(),
+      faker.string.uuid(),
       undefined,
     ]),
     trusted_by: faker.helpers.arrayElement([faker.number.int(), undefined]),
@@ -149,11 +149,11 @@ export const getTrustSkillRevisionResponseMock = (
 export const getRevokeSkillTrustResponseMock = (
   overrideResponse: Partial<Extract<SkillTrustStatus, object>> = {},
 ): SkillTrustStatus => ({
-  skill_id: faker.number.int(),
+  skill_id: faker.string.uuid(),
   name: faker.string.alpha({ length: { min: 10, max: 20 } }),
   foreign: faker.datatype.boolean(),
   publisher_project_id: faker.helpers.arrayElement([
-    faker.number.int(),
+    faker.string.uuid(),
     undefined,
   ]),
   revision: faker.string.alpha({ length: { min: 10, max: 20 } }),
@@ -168,7 +168,7 @@ export const getRevokeSkillTrustResponseMock = (
   ).map(() => ({
     revision: faker.string.alpha({ length: { min: 10, max: 20 } }),
     publisher_project_id: faker.helpers.arrayElement([
-      faker.number.int(),
+      faker.string.uuid(),
       undefined,
     ]),
     trusted_by: faker.helpers.arrayElement([faker.number.int(), undefined]),
@@ -203,8 +203,8 @@ export const getListApplicationSkillsResponseMock =
         { length: faker.number.int({ min: 1, max: 10 }) },
         (_, i) => i + 1,
       ).map(() => ({
-        id: faker.string.alpha({ length: { min: 10, max: 20 } }),
-        project_id: faker.string.alpha({ length: { min: 10, max: 20 } }),
+        id: faker.string.uuid(),
+        project_id: faker.string.uuid(),
         name: faker.string.alpha({ length: { min: 10, max: 20 } }),
         description: faker.helpers.arrayElement([
           faker.string.alpha({ length: { min: 10, max: 20 } }),
@@ -229,10 +229,7 @@ export const getListApplicationSkillsResponseMock =
             { length: faker.number.int({ min: 1, max: 10 }) },
             (_, i) => i + 1,
           ).map(() => ({
-            id: faker.helpers.arrayElement([
-              faker.string.alpha({ length: { min: 10, max: 20 } }),
-              undefined,
-            ]),
+            id: faker.helpers.arrayElement([faker.string.uuid(), undefined]),
             name: faker.string.alpha({ length: { min: 10, max: 20 } }),
             instructions: faker.string.alpha({ length: { min: 10, max: 20 } }),
             tags: Array.from(
@@ -248,7 +245,7 @@ export const getListApplicationSkillsResponseMock =
               undefined,
             ]),
             parent_version_id: faker.helpers.arrayElement([
-              faker.string.alpha({ length: { min: 10, max: 20 } }),
+              faker.string.uuid(),
               undefined,
             ]),
             is_default: faker.helpers.arrayElement([
@@ -261,10 +258,7 @@ export const getListApplicationSkillsResponseMock =
         version_details: faker.helpers.arrayElement([
           {
             ...{
-              id: faker.helpers.arrayElement([
-                faker.string.alpha({ length: { min: 10, max: 20 } }),
-                undefined,
-              ]),
+              id: faker.helpers.arrayElement([faker.string.uuid(), undefined]),
               name: faker.string.alpha({ length: { min: 10, max: 20 } }),
               instructions: faker.string.alpha({
                 length: { min: 10, max: 20 },
@@ -282,7 +276,7 @@ export const getListApplicationSkillsResponseMock =
                 undefined,
               ]),
               parent_version_id: faker.helpers.arrayElement([
-                faker.string.alpha({ length: { min: 10, max: 20 } }),
+                faker.string.uuid(),
                 undefined,
               ]),
               is_default: faker.helpers.arrayElement([
@@ -294,7 +288,7 @@ export const getListApplicationSkillsResponseMock =
           undefined,
         ]),
         default_version_id: faker.helpers.arrayElement([
-          faker.string.alpha({ length: { min: 10, max: 20 } }),
+          faker.string.uuid(),
           undefined,
         ]),
         trust: faker.helpers.arrayElement([
@@ -303,7 +297,7 @@ export const getListApplicationSkillsResponseMock =
               foreign: faker.datatype.boolean(),
               state: faker.string.alpha({ length: { min: 10, max: 20 } }),
               publisher_project_id: faker.helpers.arrayElement([
-                faker.number.int(),
+                faker.string.uuid(),
                 undefined,
               ]),
               publisher_trusted: faker.helpers.arrayElement([
@@ -332,9 +326,9 @@ export const getListApplicationSkillsResponseMock =
         ).map(() => ({
           name: faker.string.alpha({ length: { min: 10, max: 20 } }),
           description: faker.string.alpha({ length: { min: 10, max: 20 } }),
-          skill_id: faker.number.int(),
+          skill_id: faker.string.uuid(),
           version_id: faker.helpers.arrayElement([
-            faker.helpers.arrayElement([faker.number.int(), null]),
+            faker.helpers.arrayElement([faker.string.uuid(), null]),
             undefined,
           ]),
           version_name: faker.string.alpha({ length: { min: 10, max: 20 } }),
@@ -375,8 +369,8 @@ export const getListSkillsResponseMock = (
     { length: faker.number.int({ min: 1, max: 10 }) },
     (_, i) => i + 1,
   ).map(() => ({
-    id: faker.string.alpha({ length: { min: 10, max: 20 } }),
-    project_id: faker.string.alpha({ length: { min: 10, max: 20 } }),
+    id: faker.string.uuid(),
+    project_id: faker.string.uuid(),
     name: faker.string.alpha({ length: { min: 10, max: 20 } }),
     description: faker.helpers.arrayElement([
       faker.string.alpha({ length: { min: 10, max: 20 } }),
@@ -401,10 +395,7 @@ export const getListSkillsResponseMock = (
         { length: faker.number.int({ min: 1, max: 10 }) },
         (_, i) => i + 1,
       ).map(() => ({
-        id: faker.helpers.arrayElement([
-          faker.string.alpha({ length: { min: 10, max: 20 } }),
-          undefined,
-        ]),
+        id: faker.helpers.arrayElement([faker.string.uuid(), undefined]),
         name: faker.string.alpha({ length: { min: 10, max: 20 } }),
         instructions: faker.string.alpha({ length: { min: 10, max: 20 } }),
         tags: Array.from(
@@ -420,7 +411,7 @@ export const getListSkillsResponseMock = (
           undefined,
         ]),
         parent_version_id: faker.helpers.arrayElement([
-          faker.string.alpha({ length: { min: 10, max: 20 } }),
+          faker.string.uuid(),
           undefined,
         ]),
         is_default: faker.helpers.arrayElement([
@@ -433,10 +424,7 @@ export const getListSkillsResponseMock = (
     version_details: faker.helpers.arrayElement([
       {
         ...{
-          id: faker.helpers.arrayElement([
-            faker.string.alpha({ length: { min: 10, max: 20 } }),
-            undefined,
-          ]),
+          id: faker.helpers.arrayElement([faker.string.uuid(), undefined]),
           name: faker.string.alpha({ length: { min: 10, max: 20 } }),
           instructions: faker.string.alpha({ length: { min: 10, max: 20 } }),
           tags: Array.from(
@@ -452,7 +440,7 @@ export const getListSkillsResponseMock = (
             undefined,
           ]),
           parent_version_id: faker.helpers.arrayElement([
-            faker.string.alpha({ length: { min: 10, max: 20 } }),
+            faker.string.uuid(),
             undefined,
           ]),
           is_default: faker.helpers.arrayElement([
@@ -464,7 +452,7 @@ export const getListSkillsResponseMock = (
       undefined,
     ]),
     default_version_id: faker.helpers.arrayElement([
-      faker.string.alpha({ length: { min: 10, max: 20 } }),
+      faker.string.uuid(),
       undefined,
     ]),
     trust: faker.helpers.arrayElement([
@@ -473,7 +461,7 @@ export const getListSkillsResponseMock = (
           foreign: faker.datatype.boolean(),
           state: faker.string.alpha({ length: { min: 10, max: 20 } }),
           publisher_project_id: faker.helpers.arrayElement([
-            faker.number.int(),
+            faker.string.uuid(),
             undefined,
           ]),
           publisher_trusted: faker.helpers.arrayElement([
@@ -499,8 +487,8 @@ export const getListSkillsResponseMock = (
 export const getCreateSkillResponseMock = (
   overrideResponse: Partial<Extract<Skill, object>> = {},
 ): Skill => ({
-  id: faker.string.alpha({ length: { min: 10, max: 20 } }),
-  project_id: faker.string.alpha({ length: { min: 10, max: 20 } }),
+  id: faker.string.uuid(),
+  project_id: faker.string.uuid(),
   name: faker.string.alpha({ length: { min: 10, max: 20 } }),
   description: faker.helpers.arrayElement([
     faker.string.alpha({ length: { min: 10, max: 20 } }),
@@ -525,10 +513,7 @@ export const getCreateSkillResponseMock = (
       { length: faker.number.int({ min: 1, max: 10 }) },
       (_, i) => i + 1,
     ).map(() => ({
-      id: faker.helpers.arrayElement([
-        faker.string.alpha({ length: { min: 10, max: 20 } }),
-        undefined,
-      ]),
+      id: faker.helpers.arrayElement([faker.string.uuid(), undefined]),
       name: faker.string.alpha({ length: { min: 10, max: 20 } }),
       instructions: faker.string.alpha({ length: { min: 10, max: 20 } }),
       tags: Array.from(
@@ -544,7 +529,7 @@ export const getCreateSkillResponseMock = (
         undefined,
       ]),
       parent_version_id: faker.helpers.arrayElement([
-        faker.string.alpha({ length: { min: 10, max: 20 } }),
+        faker.string.uuid(),
         undefined,
       ]),
       is_default: faker.helpers.arrayElement([
@@ -557,10 +542,7 @@ export const getCreateSkillResponseMock = (
   version_details: faker.helpers.arrayElement([
     {
       ...{
-        id: faker.helpers.arrayElement([
-          faker.string.alpha({ length: { min: 10, max: 20 } }),
-          undefined,
-        ]),
+        id: faker.helpers.arrayElement([faker.string.uuid(), undefined]),
         name: faker.string.alpha({ length: { min: 10, max: 20 } }),
         instructions: faker.string.alpha({ length: { min: 10, max: 20 } }),
         tags: Array.from(
@@ -576,7 +558,7 @@ export const getCreateSkillResponseMock = (
           undefined,
         ]),
         parent_version_id: faker.helpers.arrayElement([
-          faker.string.alpha({ length: { min: 10, max: 20 } }),
+          faker.string.uuid(),
           undefined,
         ]),
         is_default: faker.helpers.arrayElement([
@@ -588,7 +570,7 @@ export const getCreateSkillResponseMock = (
     undefined,
   ]),
   default_version_id: faker.helpers.arrayElement([
-    faker.string.alpha({ length: { min: 10, max: 20 } }),
+    faker.string.uuid(),
     undefined,
   ]),
   trust: faker.helpers.arrayElement([
@@ -597,7 +579,7 @@ export const getCreateSkillResponseMock = (
         foreign: faker.datatype.boolean(),
         state: faker.string.alpha({ length: { min: 10, max: 20 } }),
         publisher_project_id: faker.helpers.arrayElement([
-          faker.number.int(),
+          faker.string.uuid(),
           undefined,
         ]),
         publisher_trusted: faker.helpers.arrayElement([
@@ -669,9 +651,9 @@ export const getPublishSkillResponseMock = (
     faker.string.alpha({ length: { min: 10, max: 20 } }),
     undefined,
   ]),
-  public_skill_id: faker.helpers.arrayElement([faker.number.int(), undefined]),
+  public_skill_id: faker.helpers.arrayElement([faker.string.uuid(), undefined]),
   public_version_id: faker.helpers.arrayElement([
-    faker.number.int(),
+    faker.string.uuid(),
     undefined,
   ]),
   version_name: faker.helpers.arrayElement([
@@ -679,7 +661,7 @@ export const getPublishSkillResponseMock = (
     undefined,
   ]),
   source_version_id: faker.helpers.arrayElement([
-    faker.number.int(),
+    faker.string.uuid(),
     undefined,
   ]),
   ...overrideResponse,
@@ -755,7 +737,7 @@ export const getListPublicSkillsResponseMock = (
       { length: faker.number.int({ min: 1, max: 10 }) },
       (_, i) => i + 1,
     ).map(() => ({
-      id: faker.helpers.arrayElement([faker.number.int(), undefined]),
+      id: faker.helpers.arrayElement([faker.string.uuid(), undefined]),
       name: faker.helpers.arrayElement([
         faker.string.alpha({ length: { min: 10, max: 20 } }),
         undefined,
@@ -764,7 +746,7 @@ export const getListPublicSkillsResponseMock = (
         faker.string.alpha({ length: { min: 10, max: 20 } }),
         undefined,
       ]),
-      owner_id: faker.helpers.arrayElement([faker.number.int(), undefined]),
+      owner_id: faker.helpers.arrayElement([faker.string.uuid(), undefined]),
       created_at: faker.helpers.arrayElement([
         faker.date.past().toISOString().slice(0, 19) + "Z",
         undefined,
@@ -785,7 +767,7 @@ export const getListPublicSkillsResponseMock = (
           { length: faker.number.int({ min: 1, max: 10 }) },
           (_, i) => i + 1,
         ).map(() => ({
-          id: faker.helpers.arrayElement([faker.number.int(), undefined]),
+          id: faker.helpers.arrayElement([faker.string.uuid(), undefined]),
           name: faker.helpers.arrayElement([
             faker.string.alpha({ length: { min: 10, max: 20 } }),
             undefined,
@@ -821,7 +803,7 @@ export const getListPublicSkillsResponseMock = (
 export const getGetPublicSkillResponseMock = (
   overrideResponse: Partial<Extract<PublicSkillDetail, object>> = {},
 ): PublicSkillDetail => ({
-  id: faker.helpers.arrayElement([faker.number.int(), undefined]),
+  id: faker.helpers.arrayElement([faker.string.uuid(), undefined]),
   name: faker.helpers.arrayElement([
     faker.string.alpha({ length: { min: 10, max: 20 } }),
     undefined,
@@ -830,7 +812,7 @@ export const getGetPublicSkillResponseMock = (
     faker.string.alpha({ length: { min: 10, max: 20 } }),
     undefined,
   ]),
-  owner_id: faker.helpers.arrayElement([faker.number.int(), undefined]),
+  owner_id: faker.helpers.arrayElement([faker.string.uuid(), undefined]),
   created_at: faker.helpers.arrayElement([
     faker.date.past().toISOString().slice(0, 19) + "Z",
     undefined,
@@ -844,7 +826,7 @@ export const getGetPublicSkillResponseMock = (
       { length: faker.number.int({ min: 1, max: 10 }) },
       (_, i) => i + 1,
     ).map(() => ({
-      id: faker.helpers.arrayElement([faker.number.int(), undefined]),
+      id: faker.helpers.arrayElement([faker.string.uuid(), undefined]),
       name: faker.helpers.arrayElement([
         faker.string.alpha({ length: { min: 10, max: 20 } }),
         undefined,
@@ -869,7 +851,7 @@ export const getGetPublicSkillResponseMock = (
   ]),
   version_details: faker.helpers.arrayElement([
     {
-      id: faker.helpers.arrayElement([faker.number.int(), undefined]),
+      id: faker.helpers.arrayElement([faker.string.uuid(), undefined]),
       name: faker.helpers.arrayElement([
         faker.string.alpha({ length: { min: 10, max: 20 } }),
         undefined,
@@ -907,7 +889,7 @@ export const getGetPublicSkillResponseMock = (
 export const getGetPublicSkillVersionResponseMock = (
   overrideResponse: Partial<Extract<PublicSkillDetail, object>> = {},
 ): PublicSkillDetail => ({
-  id: faker.helpers.arrayElement([faker.number.int(), undefined]),
+  id: faker.helpers.arrayElement([faker.string.uuid(), undefined]),
   name: faker.helpers.arrayElement([
     faker.string.alpha({ length: { min: 10, max: 20 } }),
     undefined,
@@ -916,7 +898,7 @@ export const getGetPublicSkillVersionResponseMock = (
     faker.string.alpha({ length: { min: 10, max: 20 } }),
     undefined,
   ]),
-  owner_id: faker.helpers.arrayElement([faker.number.int(), undefined]),
+  owner_id: faker.helpers.arrayElement([faker.string.uuid(), undefined]),
   created_at: faker.helpers.arrayElement([
     faker.date.past().toISOString().slice(0, 19) + "Z",
     undefined,
@@ -930,7 +912,7 @@ export const getGetPublicSkillVersionResponseMock = (
       { length: faker.number.int({ min: 1, max: 10 }) },
       (_, i) => i + 1,
     ).map(() => ({
-      id: faker.helpers.arrayElement([faker.number.int(), undefined]),
+      id: faker.helpers.arrayElement([faker.string.uuid(), undefined]),
       name: faker.helpers.arrayElement([
         faker.string.alpha({ length: { min: 10, max: 20 } }),
         undefined,
@@ -955,7 +937,7 @@ export const getGetPublicSkillVersionResponseMock = (
   ]),
   version_details: faker.helpers.arrayElement([
     {
-      id: faker.helpers.arrayElement([faker.number.int(), undefined]),
+      id: faker.helpers.arrayElement([faker.string.uuid(), undefined]),
       name: faker.helpers.arrayElement([
         faker.string.alpha({ length: { min: 10, max: 20 } }),
         undefined,
@@ -999,7 +981,7 @@ export const getAttachPublicSkillResponseMock = (
       (_, i) => i + 1,
     ).map(() => ({
       agent_version_id: faker.helpers.arrayElement([
-        faker.number.int(),
+        faker.string.uuid(),
         undefined,
       ]),
       ok: faker.helpers.arrayElement([faker.datatype.boolean(), undefined]),
@@ -1011,8 +993,11 @@ export const getAttachPublicSkillResponseMock = (
     })),
     undefined,
   ]),
-  skill_id: faker.helpers.arrayElement([faker.number.int(), undefined]),
-  skill_version_id: faker.helpers.arrayElement([faker.number.int(), undefined]),
+  skill_id: faker.helpers.arrayElement([faker.string.uuid(), undefined]),
+  skill_version_id: faker.helpers.arrayElement([
+    faker.string.uuid(),
+    undefined,
+  ]),
   ...overrideResponse,
 });
 
@@ -1047,7 +1032,7 @@ export const getExportSkillForkResponseMock = (
       { length: faker.number.int({ min: 1, max: 10 }) },
       (_, i) => i + 1,
     ).map(() => ({
-      id: faker.helpers.arrayElement([faker.number.int(), undefined]),
+      id: faker.helpers.arrayElement([faker.string.uuid(), undefined]),
       name: faker.helpers.arrayElement([
         faker.string.alpha({ length: { min: 10, max: 20 } }),
         undefined,
@@ -1056,8 +1041,8 @@ export const getExportSkillForkResponseMock = (
         faker.string.alpha({ length: { min: 10, max: 20 } }),
         undefined,
       ]),
-      owner_id: faker.helpers.arrayElement([faker.number.int(), undefined]),
-      project_id: faker.helpers.arrayElement([faker.number.int(), undefined]),
+      owner_id: faker.helpers.arrayElement([faker.string.uuid(), undefined]),
+      project_id: faker.helpers.arrayElement([faker.string.uuid(), undefined]),
       user_id: faker.helpers.arrayElement([faker.number.int(), undefined]),
       entity: faker.helpers.arrayElement([
         faker.string.alpha({ length: { min: 10, max: 20 } }),
@@ -1080,7 +1065,7 @@ export const getExportSkillForkResponseMock = (
           { length: faker.number.int({ min: 1, max: 10 }) },
           (_, i) => i + 1,
         ).map(() => ({
-          id: faker.helpers.arrayElement([faker.number.int(), undefined]),
+          id: faker.helpers.arrayElement([faker.string.uuid(), undefined]),
           name: faker.helpers.arrayElement([
             faker.string.alpha({ length: { min: 10, max: 20 } }),
             undefined,
@@ -1127,7 +1112,7 @@ export const getExportSkillVersionForkResponseMock = (
       { length: faker.number.int({ min: 1, max: 10 }) },
       (_, i) => i + 1,
     ).map(() => ({
-      id: faker.helpers.arrayElement([faker.number.int(), undefined]),
+      id: faker.helpers.arrayElement([faker.string.uuid(), undefined]),
       name: faker.helpers.arrayElement([
         faker.string.alpha({ length: { min: 10, max: 20 } }),
         undefined,
@@ -1136,8 +1121,8 @@ export const getExportSkillVersionForkResponseMock = (
         faker.string.alpha({ length: { min: 10, max: 20 } }),
         undefined,
       ]),
-      owner_id: faker.helpers.arrayElement([faker.number.int(), undefined]),
-      project_id: faker.helpers.arrayElement([faker.number.int(), undefined]),
+      owner_id: faker.helpers.arrayElement([faker.string.uuid(), undefined]),
+      project_id: faker.helpers.arrayElement([faker.string.uuid(), undefined]),
       user_id: faker.helpers.arrayElement([faker.number.int(), undefined]),
       entity: faker.helpers.arrayElement([
         faker.string.alpha({ length: { min: 10, max: 20 } }),
@@ -1160,7 +1145,7 @@ export const getExportSkillVersionForkResponseMock = (
           { length: faker.number.int({ min: 1, max: 10 }) },
           (_, i) => i + 1,
         ).map(() => ({
-          id: faker.helpers.arrayElement([faker.number.int(), undefined]),
+          id: faker.helpers.arrayElement([faker.string.uuid(), undefined]),
           name: faker.helpers.arrayElement([
             faker.string.alpha({ length: { min: 10, max: 20 } }),
             undefined,
@@ -1202,8 +1187,8 @@ export const getExportSkillVersionForkResponseMock = (
 export const getGetSkillResponseMock = (
   overrideResponse: Partial<Extract<Skill, object>> = {},
 ): Skill => ({
-  id: faker.string.alpha({ length: { min: 10, max: 20 } }),
-  project_id: faker.string.alpha({ length: { min: 10, max: 20 } }),
+  id: faker.string.uuid(),
+  project_id: faker.string.uuid(),
   name: faker.string.alpha({ length: { min: 10, max: 20 } }),
   description: faker.helpers.arrayElement([
     faker.string.alpha({ length: { min: 10, max: 20 } }),
@@ -1228,10 +1213,7 @@ export const getGetSkillResponseMock = (
       { length: faker.number.int({ min: 1, max: 10 }) },
       (_, i) => i + 1,
     ).map(() => ({
-      id: faker.helpers.arrayElement([
-        faker.string.alpha({ length: { min: 10, max: 20 } }),
-        undefined,
-      ]),
+      id: faker.helpers.arrayElement([faker.string.uuid(), undefined]),
       name: faker.string.alpha({ length: { min: 10, max: 20 } }),
       instructions: faker.string.alpha({ length: { min: 10, max: 20 } }),
       tags: Array.from(
@@ -1247,7 +1229,7 @@ export const getGetSkillResponseMock = (
         undefined,
       ]),
       parent_version_id: faker.helpers.arrayElement([
-        faker.string.alpha({ length: { min: 10, max: 20 } }),
+        faker.string.uuid(),
         undefined,
       ]),
       is_default: faker.helpers.arrayElement([
@@ -1260,10 +1242,7 @@ export const getGetSkillResponseMock = (
   version_details: faker.helpers.arrayElement([
     {
       ...{
-        id: faker.helpers.arrayElement([
-          faker.string.alpha({ length: { min: 10, max: 20 } }),
-          undefined,
-        ]),
+        id: faker.helpers.arrayElement([faker.string.uuid(), undefined]),
         name: faker.string.alpha({ length: { min: 10, max: 20 } }),
         instructions: faker.string.alpha({ length: { min: 10, max: 20 } }),
         tags: Array.from(
@@ -1279,7 +1258,7 @@ export const getGetSkillResponseMock = (
           undefined,
         ]),
         parent_version_id: faker.helpers.arrayElement([
-          faker.string.alpha({ length: { min: 10, max: 20 } }),
+          faker.string.uuid(),
           undefined,
         ]),
         is_default: faker.helpers.arrayElement([
@@ -1291,7 +1270,7 @@ export const getGetSkillResponseMock = (
     undefined,
   ]),
   default_version_id: faker.helpers.arrayElement([
-    faker.string.alpha({ length: { min: 10, max: 20 } }),
+    faker.string.uuid(),
     undefined,
   ]),
   trust: faker.helpers.arrayElement([
@@ -1300,7 +1279,7 @@ export const getGetSkillResponseMock = (
         foreign: faker.datatype.boolean(),
         state: faker.string.alpha({ length: { min: 10, max: 20 } }),
         publisher_project_id: faker.helpers.arrayElement([
-          faker.number.int(),
+          faker.string.uuid(),
           undefined,
         ]),
         publisher_trusted: faker.helpers.arrayElement([
@@ -1321,8 +1300,8 @@ export const getGetSkillResponseMock = (
 export const getUpdateSkillResponseMock = (
   overrideResponse: Partial<Extract<Skill, object>> = {},
 ): Skill => ({
-  id: faker.string.alpha({ length: { min: 10, max: 20 } }),
-  project_id: faker.string.alpha({ length: { min: 10, max: 20 } }),
+  id: faker.string.uuid(),
+  project_id: faker.string.uuid(),
   name: faker.string.alpha({ length: { min: 10, max: 20 } }),
   description: faker.helpers.arrayElement([
     faker.string.alpha({ length: { min: 10, max: 20 } }),
@@ -1347,10 +1326,7 @@ export const getUpdateSkillResponseMock = (
       { length: faker.number.int({ min: 1, max: 10 }) },
       (_, i) => i + 1,
     ).map(() => ({
-      id: faker.helpers.arrayElement([
-        faker.string.alpha({ length: { min: 10, max: 20 } }),
-        undefined,
-      ]),
+      id: faker.helpers.arrayElement([faker.string.uuid(), undefined]),
       name: faker.string.alpha({ length: { min: 10, max: 20 } }),
       instructions: faker.string.alpha({ length: { min: 10, max: 20 } }),
       tags: Array.from(
@@ -1366,7 +1342,7 @@ export const getUpdateSkillResponseMock = (
         undefined,
       ]),
       parent_version_id: faker.helpers.arrayElement([
-        faker.string.alpha({ length: { min: 10, max: 20 } }),
+        faker.string.uuid(),
         undefined,
       ]),
       is_default: faker.helpers.arrayElement([
@@ -1379,10 +1355,7 @@ export const getUpdateSkillResponseMock = (
   version_details: faker.helpers.arrayElement([
     {
       ...{
-        id: faker.helpers.arrayElement([
-          faker.string.alpha({ length: { min: 10, max: 20 } }),
-          undefined,
-        ]),
+        id: faker.helpers.arrayElement([faker.string.uuid(), undefined]),
         name: faker.string.alpha({ length: { min: 10, max: 20 } }),
         instructions: faker.string.alpha({ length: { min: 10, max: 20 } }),
         tags: Array.from(
@@ -1398,7 +1371,7 @@ export const getUpdateSkillResponseMock = (
           undefined,
         ]),
         parent_version_id: faker.helpers.arrayElement([
-          faker.string.alpha({ length: { min: 10, max: 20 } }),
+          faker.string.uuid(),
           undefined,
         ]),
         is_default: faker.helpers.arrayElement([
@@ -1410,7 +1383,7 @@ export const getUpdateSkillResponseMock = (
     undefined,
   ]),
   default_version_id: faker.helpers.arrayElement([
-    faker.string.alpha({ length: { min: 10, max: 20 } }),
+    faker.string.uuid(),
     undefined,
   ]),
   trust: faker.helpers.arrayElement([
@@ -1419,7 +1392,7 @@ export const getUpdateSkillResponseMock = (
         foreign: faker.datatype.boolean(),
         state: faker.string.alpha({ length: { min: 10, max: 20 } }),
         publisher_project_id: faker.helpers.arrayElement([
-          faker.number.int(),
+          faker.string.uuid(),
           undefined,
         ]),
         publisher_trusted: faker.helpers.arrayElement([
@@ -1440,8 +1413,8 @@ export const getUpdateSkillResponseMock = (
 export const getCreateSkillVersionResponseMock = (
   overrideResponse: Partial<Extract<Skill, object>> = {},
 ): Skill => ({
-  id: faker.string.alpha({ length: { min: 10, max: 20 } }),
-  project_id: faker.string.alpha({ length: { min: 10, max: 20 } }),
+  id: faker.string.uuid(),
+  project_id: faker.string.uuid(),
   name: faker.string.alpha({ length: { min: 10, max: 20 } }),
   description: faker.helpers.arrayElement([
     faker.string.alpha({ length: { min: 10, max: 20 } }),
@@ -1466,10 +1439,7 @@ export const getCreateSkillVersionResponseMock = (
       { length: faker.number.int({ min: 1, max: 10 }) },
       (_, i) => i + 1,
     ).map(() => ({
-      id: faker.helpers.arrayElement([
-        faker.string.alpha({ length: { min: 10, max: 20 } }),
-        undefined,
-      ]),
+      id: faker.helpers.arrayElement([faker.string.uuid(), undefined]),
       name: faker.string.alpha({ length: { min: 10, max: 20 } }),
       instructions: faker.string.alpha({ length: { min: 10, max: 20 } }),
       tags: Array.from(
@@ -1485,7 +1455,7 @@ export const getCreateSkillVersionResponseMock = (
         undefined,
       ]),
       parent_version_id: faker.helpers.arrayElement([
-        faker.string.alpha({ length: { min: 10, max: 20 } }),
+        faker.string.uuid(),
         undefined,
       ]),
       is_default: faker.helpers.arrayElement([
@@ -1498,10 +1468,7 @@ export const getCreateSkillVersionResponseMock = (
   version_details: faker.helpers.arrayElement([
     {
       ...{
-        id: faker.helpers.arrayElement([
-          faker.string.alpha({ length: { min: 10, max: 20 } }),
-          undefined,
-        ]),
+        id: faker.helpers.arrayElement([faker.string.uuid(), undefined]),
         name: faker.string.alpha({ length: { min: 10, max: 20 } }),
         instructions: faker.string.alpha({ length: { min: 10, max: 20 } }),
         tags: Array.from(
@@ -1517,7 +1484,7 @@ export const getCreateSkillVersionResponseMock = (
           undefined,
         ]),
         parent_version_id: faker.helpers.arrayElement([
-          faker.string.alpha({ length: { min: 10, max: 20 } }),
+          faker.string.uuid(),
           undefined,
         ]),
         is_default: faker.helpers.arrayElement([
@@ -1529,7 +1496,7 @@ export const getCreateSkillVersionResponseMock = (
     undefined,
   ]),
   default_version_id: faker.helpers.arrayElement([
-    faker.string.alpha({ length: { min: 10, max: 20 } }),
+    faker.string.uuid(),
     undefined,
   ]),
   trust: faker.helpers.arrayElement([
@@ -1538,7 +1505,7 @@ export const getCreateSkillVersionResponseMock = (
         foreign: faker.datatype.boolean(),
         state: faker.string.alpha({ length: { min: 10, max: 20 } }),
         publisher_project_id: faker.helpers.arrayElement([
-          faker.number.int(),
+          faker.string.uuid(),
           undefined,
         ]),
         publisher_trusted: faker.helpers.arrayElement([
@@ -1572,8 +1539,8 @@ export const getSetSkillRelationResponseMock = (
 export const getGetSkillVersionResponseMock = (
   overrideResponse: Partial<Extract<Skill, object>> = {},
 ): Skill => ({
-  id: faker.string.alpha({ length: { min: 10, max: 20 } }),
-  project_id: faker.string.alpha({ length: { min: 10, max: 20 } }),
+  id: faker.string.uuid(),
+  project_id: faker.string.uuid(),
   name: faker.string.alpha({ length: { min: 10, max: 20 } }),
   description: faker.helpers.arrayElement([
     faker.string.alpha({ length: { min: 10, max: 20 } }),
@@ -1598,10 +1565,7 @@ export const getGetSkillVersionResponseMock = (
       { length: faker.number.int({ min: 1, max: 10 }) },
       (_, i) => i + 1,
     ).map(() => ({
-      id: faker.helpers.arrayElement([
-        faker.string.alpha({ length: { min: 10, max: 20 } }),
-        undefined,
-      ]),
+      id: faker.helpers.arrayElement([faker.string.uuid(), undefined]),
       name: faker.string.alpha({ length: { min: 10, max: 20 } }),
       instructions: faker.string.alpha({ length: { min: 10, max: 20 } }),
       tags: Array.from(
@@ -1617,7 +1581,7 @@ export const getGetSkillVersionResponseMock = (
         undefined,
       ]),
       parent_version_id: faker.helpers.arrayElement([
-        faker.string.alpha({ length: { min: 10, max: 20 } }),
+        faker.string.uuid(),
         undefined,
       ]),
       is_default: faker.helpers.arrayElement([
@@ -1630,10 +1594,7 @@ export const getGetSkillVersionResponseMock = (
   version_details: faker.helpers.arrayElement([
     {
       ...{
-        id: faker.helpers.arrayElement([
-          faker.string.alpha({ length: { min: 10, max: 20 } }),
-          undefined,
-        ]),
+        id: faker.helpers.arrayElement([faker.string.uuid(), undefined]),
         name: faker.string.alpha({ length: { min: 10, max: 20 } }),
         instructions: faker.string.alpha({ length: { min: 10, max: 20 } }),
         tags: Array.from(
@@ -1649,7 +1610,7 @@ export const getGetSkillVersionResponseMock = (
           undefined,
         ]),
         parent_version_id: faker.helpers.arrayElement([
-          faker.string.alpha({ length: { min: 10, max: 20 } }),
+          faker.string.uuid(),
           undefined,
         ]),
         is_default: faker.helpers.arrayElement([
@@ -1661,7 +1622,7 @@ export const getGetSkillVersionResponseMock = (
     undefined,
   ]),
   default_version_id: faker.helpers.arrayElement([
-    faker.string.alpha({ length: { min: 10, max: 20 } }),
+    faker.string.uuid(),
     undefined,
   ]),
   trust: faker.helpers.arrayElement([
@@ -1670,7 +1631,7 @@ export const getGetSkillVersionResponseMock = (
         foreign: faker.datatype.boolean(),
         state: faker.string.alpha({ length: { min: 10, max: 20 } }),
         publisher_project_id: faker.helpers.arrayElement([
-          faker.number.int(),
+          faker.string.uuid(),
           undefined,
         ]),
         publisher_trusted: faker.helpers.arrayElement([
@@ -1691,8 +1652,8 @@ export const getGetSkillVersionResponseMock = (
 export const getUpdateSkillVersionResponseMock = (
   overrideResponse: Partial<Extract<Skill, object>> = {},
 ): Skill => ({
-  id: faker.string.alpha({ length: { min: 10, max: 20 } }),
-  project_id: faker.string.alpha({ length: { min: 10, max: 20 } }),
+  id: faker.string.uuid(),
+  project_id: faker.string.uuid(),
   name: faker.string.alpha({ length: { min: 10, max: 20 } }),
   description: faker.helpers.arrayElement([
     faker.string.alpha({ length: { min: 10, max: 20 } }),
@@ -1717,10 +1678,7 @@ export const getUpdateSkillVersionResponseMock = (
       { length: faker.number.int({ min: 1, max: 10 }) },
       (_, i) => i + 1,
     ).map(() => ({
-      id: faker.helpers.arrayElement([
-        faker.string.alpha({ length: { min: 10, max: 20 } }),
-        undefined,
-      ]),
+      id: faker.helpers.arrayElement([faker.string.uuid(), undefined]),
       name: faker.string.alpha({ length: { min: 10, max: 20 } }),
       instructions: faker.string.alpha({ length: { min: 10, max: 20 } }),
       tags: Array.from(
@@ -1736,7 +1694,7 @@ export const getUpdateSkillVersionResponseMock = (
         undefined,
       ]),
       parent_version_id: faker.helpers.arrayElement([
-        faker.string.alpha({ length: { min: 10, max: 20 } }),
+        faker.string.uuid(),
         undefined,
       ]),
       is_default: faker.helpers.arrayElement([
@@ -1749,10 +1707,7 @@ export const getUpdateSkillVersionResponseMock = (
   version_details: faker.helpers.arrayElement([
     {
       ...{
-        id: faker.helpers.arrayElement([
-          faker.string.alpha({ length: { min: 10, max: 20 } }),
-          undefined,
-        ]),
+        id: faker.helpers.arrayElement([faker.string.uuid(), undefined]),
         name: faker.string.alpha({ length: { min: 10, max: 20 } }),
         instructions: faker.string.alpha({ length: { min: 10, max: 20 } }),
         tags: Array.from(
@@ -1768,7 +1723,7 @@ export const getUpdateSkillVersionResponseMock = (
           undefined,
         ]),
         parent_version_id: faker.helpers.arrayElement([
-          faker.string.alpha({ length: { min: 10, max: 20 } }),
+          faker.string.uuid(),
           undefined,
         ]),
         is_default: faker.helpers.arrayElement([
@@ -1780,7 +1735,7 @@ export const getUpdateSkillVersionResponseMock = (
     undefined,
   ]),
   default_version_id: faker.helpers.arrayElement([
-    faker.string.alpha({ length: { min: 10, max: 20 } }),
+    faker.string.uuid(),
     undefined,
   ]),
   trust: faker.helpers.arrayElement([
@@ -1789,7 +1744,7 @@ export const getUpdateSkillVersionResponseMock = (
         foreign: faker.datatype.boolean(),
         state: faker.string.alpha({ length: { min: 10, max: 20 } }),
         publisher_project_id: faker.helpers.arrayElement([
-          faker.number.int(),
+          faker.string.uuid(),
           undefined,
         ]),
         publisher_trusted: faker.helpers.arrayElement([
@@ -1810,8 +1765,8 @@ export const getUpdateSkillVersionResponseMock = (
 export const getRestoreSkillVersionResponseMock = (
   overrideResponse: Partial<Extract<Skill, object>> = {},
 ): Skill => ({
-  id: faker.string.alpha({ length: { min: 10, max: 20 } }),
-  project_id: faker.string.alpha({ length: { min: 10, max: 20 } }),
+  id: faker.string.uuid(),
+  project_id: faker.string.uuid(),
   name: faker.string.alpha({ length: { min: 10, max: 20 } }),
   description: faker.helpers.arrayElement([
     faker.string.alpha({ length: { min: 10, max: 20 } }),
@@ -1836,10 +1791,7 @@ export const getRestoreSkillVersionResponseMock = (
       { length: faker.number.int({ min: 1, max: 10 }) },
       (_, i) => i + 1,
     ).map(() => ({
-      id: faker.helpers.arrayElement([
-        faker.string.alpha({ length: { min: 10, max: 20 } }),
-        undefined,
-      ]),
+      id: faker.helpers.arrayElement([faker.string.uuid(), undefined]),
       name: faker.string.alpha({ length: { min: 10, max: 20 } }),
       instructions: faker.string.alpha({ length: { min: 10, max: 20 } }),
       tags: Array.from(
@@ -1855,7 +1807,7 @@ export const getRestoreSkillVersionResponseMock = (
         undefined,
       ]),
       parent_version_id: faker.helpers.arrayElement([
-        faker.string.alpha({ length: { min: 10, max: 20 } }),
+        faker.string.uuid(),
         undefined,
       ]),
       is_default: faker.helpers.arrayElement([
@@ -1868,10 +1820,7 @@ export const getRestoreSkillVersionResponseMock = (
   version_details: faker.helpers.arrayElement([
     {
       ...{
-        id: faker.helpers.arrayElement([
-          faker.string.alpha({ length: { min: 10, max: 20 } }),
-          undefined,
-        ]),
+        id: faker.helpers.arrayElement([faker.string.uuid(), undefined]),
         name: faker.string.alpha({ length: { min: 10, max: 20 } }),
         instructions: faker.string.alpha({ length: { min: 10, max: 20 } }),
         tags: Array.from(
@@ -1887,7 +1836,7 @@ export const getRestoreSkillVersionResponseMock = (
           undefined,
         ]),
         parent_version_id: faker.helpers.arrayElement([
-          faker.string.alpha({ length: { min: 10, max: 20 } }),
+          faker.string.uuid(),
           undefined,
         ]),
         is_default: faker.helpers.arrayElement([
@@ -1899,7 +1848,7 @@ export const getRestoreSkillVersionResponseMock = (
     undefined,
   ]),
   default_version_id: faker.helpers.arrayElement([
-    faker.string.alpha({ length: { min: 10, max: 20 } }),
+    faker.string.uuid(),
     undefined,
   ]),
   trust: faker.helpers.arrayElement([
@@ -1908,7 +1857,7 @@ export const getRestoreSkillVersionResponseMock = (
         foreign: faker.datatype.boolean(),
         state: faker.string.alpha({ length: { min: 10, max: 20 } }),
         publisher_project_id: faker.helpers.arrayElement([
-          faker.number.int(),
+          faker.string.uuid(),
           undefined,
         ]),
         publisher_trusted: faker.helpers.arrayElement([
@@ -1929,8 +1878,8 @@ export const getRestoreSkillVersionResponseMock = (
 export const getSetDefaultVersionResponseMock = (
   overrideResponse: Partial<Extract<Skill, object>> = {},
 ): Skill => ({
-  id: faker.string.alpha({ length: { min: 10, max: 20 } }),
-  project_id: faker.string.alpha({ length: { min: 10, max: 20 } }),
+  id: faker.string.uuid(),
+  project_id: faker.string.uuid(),
   name: faker.string.alpha({ length: { min: 10, max: 20 } }),
   description: faker.helpers.arrayElement([
     faker.string.alpha({ length: { min: 10, max: 20 } }),
@@ -1955,10 +1904,7 @@ export const getSetDefaultVersionResponseMock = (
       { length: faker.number.int({ min: 1, max: 10 }) },
       (_, i) => i + 1,
     ).map(() => ({
-      id: faker.helpers.arrayElement([
-        faker.string.alpha({ length: { min: 10, max: 20 } }),
-        undefined,
-      ]),
+      id: faker.helpers.arrayElement([faker.string.uuid(), undefined]),
       name: faker.string.alpha({ length: { min: 10, max: 20 } }),
       instructions: faker.string.alpha({ length: { min: 10, max: 20 } }),
       tags: Array.from(
@@ -1974,7 +1920,7 @@ export const getSetDefaultVersionResponseMock = (
         undefined,
       ]),
       parent_version_id: faker.helpers.arrayElement([
-        faker.string.alpha({ length: { min: 10, max: 20 } }),
+        faker.string.uuid(),
         undefined,
       ]),
       is_default: faker.helpers.arrayElement([
@@ -1987,10 +1933,7 @@ export const getSetDefaultVersionResponseMock = (
   version_details: faker.helpers.arrayElement([
     {
       ...{
-        id: faker.helpers.arrayElement([
-          faker.string.alpha({ length: { min: 10, max: 20 } }),
-          undefined,
-        ]),
+        id: faker.helpers.arrayElement([faker.string.uuid(), undefined]),
         name: faker.string.alpha({ length: { min: 10, max: 20 } }),
         instructions: faker.string.alpha({ length: { min: 10, max: 20 } }),
         tags: Array.from(
@@ -2006,7 +1949,7 @@ export const getSetDefaultVersionResponseMock = (
           undefined,
         ]),
         parent_version_id: faker.helpers.arrayElement([
-          faker.string.alpha({ length: { min: 10, max: 20 } }),
+          faker.string.uuid(),
           undefined,
         ]),
         is_default: faker.helpers.arrayElement([
@@ -2018,7 +1961,7 @@ export const getSetDefaultVersionResponseMock = (
     undefined,
   ]),
   default_version_id: faker.helpers.arrayElement([
-    faker.string.alpha({ length: { min: 10, max: 20 } }),
+    faker.string.uuid(),
     undefined,
   ]),
   trust: faker.helpers.arrayElement([
@@ -2027,7 +1970,7 @@ export const getSetDefaultVersionResponseMock = (
         foreign: faker.datatype.boolean(),
         state: faker.string.alpha({ length: { min: 10, max: 20 } }),
         publisher_project_id: faker.helpers.arrayElement([
-          faker.number.int(),
+          faker.string.uuid(),
           undefined,
         ]),
         publisher_trusted: faker.helpers.arrayElement([
@@ -2051,8 +1994,8 @@ export const getImportSkillResponseMock = (
   faker.helpers.arrayElement([
     {
       ...{
-        id: faker.string.alpha({ length: { min: 10, max: 20 } }),
-        project_id: faker.string.alpha({ length: { min: 10, max: 20 } }),
+        id: faker.string.uuid(),
+        project_id: faker.string.uuid(),
         name: faker.string.alpha({ length: { min: 10, max: 20 } }),
         description: faker.helpers.arrayElement([
           faker.string.alpha({ length: { min: 10, max: 20 } }),
@@ -2077,10 +2020,7 @@ export const getImportSkillResponseMock = (
             { length: faker.number.int({ min: 1, max: 10 }) },
             (_, i) => i + 1,
           ).map(() => ({
-            id: faker.helpers.arrayElement([
-              faker.string.alpha({ length: { min: 10, max: 20 } }),
-              undefined,
-            ]),
+            id: faker.helpers.arrayElement([faker.string.uuid(), undefined]),
             name: faker.string.alpha({ length: { min: 10, max: 20 } }),
             instructions: faker.string.alpha({ length: { min: 10, max: 20 } }),
             tags: Array.from(
@@ -2096,7 +2036,7 @@ export const getImportSkillResponseMock = (
               undefined,
             ]),
             parent_version_id: faker.helpers.arrayElement([
-              faker.string.alpha({ length: { min: 10, max: 20 } }),
+              faker.string.uuid(),
               undefined,
             ]),
             is_default: faker.helpers.arrayElement([
@@ -2109,10 +2049,7 @@ export const getImportSkillResponseMock = (
         version_details: faker.helpers.arrayElement([
           {
             ...{
-              id: faker.helpers.arrayElement([
-                faker.string.alpha({ length: { min: 10, max: 20 } }),
-                undefined,
-              ]),
+              id: faker.helpers.arrayElement([faker.string.uuid(), undefined]),
               name: faker.string.alpha({ length: { min: 10, max: 20 } }),
               instructions: faker.string.alpha({
                 length: { min: 10, max: 20 },
@@ -2130,7 +2067,7 @@ export const getImportSkillResponseMock = (
                 undefined,
               ]),
               parent_version_id: faker.helpers.arrayElement([
-                faker.string.alpha({ length: { min: 10, max: 20 } }),
+                faker.string.uuid(),
                 undefined,
               ]),
               is_default: faker.helpers.arrayElement([
@@ -2142,7 +2079,7 @@ export const getImportSkillResponseMock = (
           undefined,
         ]),
         default_version_id: faker.helpers.arrayElement([
-          faker.string.alpha({ length: { min: 10, max: 20 } }),
+          faker.string.uuid(),
           undefined,
         ]),
         trust: faker.helpers.arrayElement([
@@ -2151,7 +2088,7 @@ export const getImportSkillResponseMock = (
               foreign: faker.datatype.boolean(),
               state: faker.string.alpha({ length: { min: 10, max: 20 } }),
               publisher_project_id: faker.helpers.arrayElement([
-                faker.number.int(),
+                faker.string.uuid(),
                 undefined,
               ]),
               publisher_trusted: faker.helpers.arrayElement([
@@ -2175,8 +2112,8 @@ export const getImportSkillResponseMock = (
       },
     },
     {
-      id: faker.string.alpha({ length: { min: 10, max: 20 } }),
-      project_id: faker.string.alpha({ length: { min: 10, max: 20 } }),
+      id: faker.string.uuid(),
+      project_id: faker.string.uuid(),
       name: faker.string.alpha({ length: { min: 10, max: 20 } }),
       description: faker.helpers.arrayElement([
         faker.string.alpha({ length: { min: 10, max: 20 } }),
@@ -2201,10 +2138,7 @@ export const getImportSkillResponseMock = (
           { length: faker.number.int({ min: 1, max: 10 }) },
           (_, i) => i + 1,
         ).map(() => ({
-          id: faker.helpers.arrayElement([
-            faker.string.alpha({ length: { min: 10, max: 20 } }),
-            undefined,
-          ]),
+          id: faker.helpers.arrayElement([faker.string.uuid(), undefined]),
           name: faker.string.alpha({ length: { min: 10, max: 20 } }),
           instructions: faker.string.alpha({ length: { min: 10, max: 20 } }),
           tags: Array.from(
@@ -2220,7 +2154,7 @@ export const getImportSkillResponseMock = (
             undefined,
           ]),
           parent_version_id: faker.helpers.arrayElement([
-            faker.string.alpha({ length: { min: 10, max: 20 } }),
+            faker.string.uuid(),
             undefined,
           ]),
           is_default: faker.helpers.arrayElement([
@@ -2233,10 +2167,7 @@ export const getImportSkillResponseMock = (
       version_details: faker.helpers.arrayElement([
         {
           ...{
-            id: faker.helpers.arrayElement([
-              faker.string.alpha({ length: { min: 10, max: 20 } }),
-              undefined,
-            ]),
+            id: faker.helpers.arrayElement([faker.string.uuid(), undefined]),
             name: faker.string.alpha({ length: { min: 10, max: 20 } }),
             instructions: faker.string.alpha({ length: { min: 10, max: 20 } }),
             tags: Array.from(
@@ -2252,7 +2183,7 @@ export const getImportSkillResponseMock = (
               undefined,
             ]),
             parent_version_id: faker.helpers.arrayElement([
-              faker.string.alpha({ length: { min: 10, max: 20 } }),
+              faker.string.uuid(),
               undefined,
             ]),
             is_default: faker.helpers.arrayElement([
@@ -2264,7 +2195,7 @@ export const getImportSkillResponseMock = (
         undefined,
       ]),
       default_version_id: faker.helpers.arrayElement([
-        faker.string.alpha({ length: { min: 10, max: 20 } }),
+        faker.string.uuid(),
         undefined,
       ]),
       trust: faker.helpers.arrayElement([
@@ -2273,7 +2204,7 @@ export const getImportSkillResponseMock = (
             foreign: faker.datatype.boolean(),
             state: faker.string.alpha({ length: { min: 10, max: 20 } }),
             publisher_project_id: faker.helpers.arrayElement([
-              faker.number.int(),
+              faker.string.uuid(),
               undefined,
             ]),
             publisher_trusted: faker.helpers.arrayElement([
@@ -2381,7 +2312,7 @@ export const getListAgentsWithSkillResponseMock = (
       (_, i) => i + 1,
     ).map(() => ({
       application_id: faker.helpers.arrayElement([
-        faker.number.int(),
+        faker.string.uuid(),
         undefined,
       ]),
       name: faker.helpers.arrayElement([
@@ -2389,7 +2320,7 @@ export const getListAgentsWithSkillResponseMock = (
         undefined,
       ]),
       entity_version_id: faker.helpers.arrayElement([
-        faker.number.int(),
+        faker.string.uuid(),
         undefined,
       ]),
       icon_meta: faker.helpers.arrayElement([

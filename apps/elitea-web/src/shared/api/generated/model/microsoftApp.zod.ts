@@ -73,7 +73,7 @@ export const MicrosoftApp = zod
       .boolean()
       .describe("Whether sign-in asks for offline_access."),
     project_scope: zod.string().describe("all or selected."),
-    project_ids: zod.array(zod.int()),
+    project_ids: zod.array(zod.uuid()),
     state: zod
       .string()
       .describe("draft (no secret yet), active, disabled or needs_attention."),

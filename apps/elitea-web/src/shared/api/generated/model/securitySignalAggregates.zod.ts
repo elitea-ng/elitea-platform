@@ -70,7 +70,7 @@ export const SecuritySignalAggregates = zod
     top_projects: zod
       .array(
         zod.object({
-          project_id: zod.int(),
+          project_id: zod.uuid(),
           count: zod.int(),
         }),
       )
@@ -80,7 +80,7 @@ export const SecuritySignalAggregates = zod
     top_agents: zod
       .array(
         zod.object({
-          agent_id: zod.int(),
+          agent_id: zod.uuid(),
           count: zod.int(),
         }),
       )

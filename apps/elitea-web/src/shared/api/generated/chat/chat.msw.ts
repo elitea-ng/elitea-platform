@@ -133,7 +133,7 @@ export const getGetSupportAssistantConfigResponseMock = (
     undefined,
   ]),
   support_project_id: faker.helpers.arrayElement([
-    faker.number.int(),
+    faker.string.uuid(),
     undefined,
   ]),
   user: faker.helpers.arrayElement([
@@ -160,7 +160,7 @@ export const getListSupportConversationsResponseMock = (
     { length: faker.number.int({ min: 1, max: 10 }) },
     (_, i) => i + 1,
   ).map(() => ({
-    id: faker.number.int(),
+    id: faker.string.uuid(),
     uuid: faker.string.uuid(),
     name: faker.string.alpha({ length: { min: 10, max: 20 } }),
     is_private: faker.helpers.arrayElement([
@@ -193,7 +193,7 @@ export const getListSupportConversationsResponseMock = (
 export const getCreateSupportConversationResponseMock = (
   overrideResponse: Partial<Extract<SupportConversation, object>> = {},
 ): SupportConversation => ({
-  id: faker.number.int(),
+  id: faker.string.uuid(),
   uuid: faker.string.uuid(),
   name: faker.string.alpha({ length: { min: 10, max: 20 } }),
   is_private: faker.helpers.arrayElement([faker.datatype.boolean(), undefined]),
@@ -218,7 +218,7 @@ export const getCreateSupportConversationResponseMock = (
 export const getGetSupportConversationResponseMock =
   (): SupportConversationDetails => ({
     ...{
-      id: faker.number.int(),
+      id: faker.string.uuid(),
       uuid: faker.string.uuid(),
       name: faker.string.alpha({ length: { min: 10, max: 20 } }),
       is_private: faker.helpers.arrayElement([
@@ -283,7 +283,7 @@ export const getStartSupportTurnResponseMock = (
 export const getHeartbeatCanvasPresenceResponseMock = (
   overrideResponse: Partial<Extract<CanvasPresence, object>> = {},
 ): CanvasPresence => ({
-  project_id: faker.string.alpha({ length: { min: 10, max: 20 } }),
+  project_id: faker.string.uuid(),
   entity_id: faker.string.alpha({ length: { min: 10, max: 20 } }),
   entity_type: faker.string.alpha({ length: { min: 10, max: 20 } }),
   action: faker.string.alpha({ length: { min: 10, max: 20 } }),
@@ -316,7 +316,7 @@ export const getUnarchiveConversationResponseMock = (
 export const getMarkConversationReadResponseMock = (
   overrideResponse: Partial<Extract<ConversationReadState, object>> = {},
 ): ConversationReadState => ({
-  conversation_id: faker.number.int(),
+  conversation_id: faker.string.uuid(),
   read_at: faker.date.past().toISOString().slice(0, 19) + "Z",
   last_read_message_id: faker.helpers.arrayElement([
     faker.number.int(),
@@ -329,9 +329,9 @@ export const getMarkConversationReadResponseMock = (
 export const getUpdateConversationInternalToolsResponseMock = (
   overrideResponse: Partial<Extract<UpdatedConversation, object>> = {},
 ): UpdatedConversation => ({
-  id: faker.string.alpha({ length: { min: 10, max: 20 } }),
+  id: faker.string.uuid(),
   uuid: faker.string.uuid(),
-  project_id: faker.string.alpha({ length: { min: 10, max: 20 } }),
+  project_id: faker.string.uuid(),
   name: faker.string.alpha({ length: { min: 10, max: 20 } }),
   created_at: faker.date.past().toISOString().slice(0, 19) + "Z",
   updated_at: faker.date.past().toISOString().slice(0, 19) + "Z",
@@ -362,7 +362,7 @@ export const getListConversationSkillsResponseMock = (
     id: faker.number.int(),
     available: faker.datatype.boolean(),
     kind: faker.string.alpha({ length: { min: 10, max: 20 } }),
-    skill_id: faker.helpers.arrayElement([faker.number.int(), undefined]),
+    skill_id: faker.helpers.arrayElement([faker.string.uuid(), undefined]),
     listing_id: faker.helpers.arrayElement([faker.number.int(), undefined]),
     listing_version_id: faker.helpers.arrayElement([
       faker.number.int(),
@@ -377,7 +377,7 @@ export const getListConversationSkillsResponseMock = (
     trust: {
       state: faker.string.alpha({ length: { min: 10, max: 20 } }),
       publisher_project_id: faker.helpers.arrayElement([
-        faker.number.int(),
+        faker.string.uuid(),
         undefined,
       ]),
     },
@@ -398,7 +398,7 @@ export const getPinConversationSkillResponseMock = (
       id: faker.number.int(),
       available: faker.datatype.boolean(),
       kind: faker.string.alpha({ length: { min: 10, max: 20 } }),
-      skill_id: faker.helpers.arrayElement([faker.number.int(), undefined]),
+      skill_id: faker.helpers.arrayElement([faker.string.uuid(), undefined]),
       listing_id: faker.helpers.arrayElement([faker.number.int(), undefined]),
       listing_version_id: faker.helpers.arrayElement([
         faker.number.int(),
@@ -413,7 +413,7 @@ export const getPinConversationSkillResponseMock = (
       trust: {
         state: faker.string.alpha({ length: { min: 10, max: 20 } }),
         publisher_project_id: faker.helpers.arrayElement([
-          faker.number.int(),
+          faker.string.uuid(),
           undefined,
         ]),
       },
@@ -425,7 +425,7 @@ export const getPinConversationSkillResponseMock = (
       id: faker.number.int(),
       available: faker.datatype.boolean(),
       kind: faker.string.alpha({ length: { min: 10, max: 20 } }),
-      skill_id: faker.helpers.arrayElement([faker.number.int(), undefined]),
+      skill_id: faker.helpers.arrayElement([faker.string.uuid(), undefined]),
       listing_id: faker.helpers.arrayElement([faker.number.int(), undefined]),
       listing_version_id: faker.helpers.arrayElement([
         faker.number.int(),
@@ -440,7 +440,7 @@ export const getPinConversationSkillResponseMock = (
       trust: {
         state: faker.string.alpha({ length: { min: 10, max: 20 } }),
         publisher_project_id: faker.helpers.arrayElement([
-          faker.number.int(),
+          faker.string.uuid(),
           undefined,
         ]),
       },
@@ -456,7 +456,7 @@ export const getUpdateConversationSkillSettingsResponseMock =
 export const getForkConversationResponseMock = (
   overrideResponse: Partial<Extract<ConversationSummary, object>> = {},
 ): ConversationSummary => ({
-  id: faker.number.int(),
+  id: faker.string.uuid(),
   name: faker.string.alpha({ length: { min: 10, max: 20 } }),
   created_at: faker.string.alpha({ length: { min: 10, max: 20 } }),
   updated_at: faker.string.alpha({ length: { min: 10, max: 20 } }),
@@ -486,7 +486,7 @@ export const getForkConversationResponseMock = (
   ]),
   forked_from: faker.helpers.arrayElement([
     {
-      conversation_id: faker.number.int(),
+      conversation_id: faker.string.uuid(),
       conversation_uuid: faker.helpers.arrayElement([
         faker.string.uuid(),
         undefined,
@@ -552,12 +552,12 @@ export const getExportConversationResponseMock = (
   faker.helpers.arrayElement([
     faker.word.sample(),
     {
-      id: faker.string.alpha({ length: { min: 10, max: 20 } }),
+      id: faker.string.uuid(),
       uuid: faker.helpers.arrayElement([
         faker.string.alpha({ length: { min: 10, max: 20 } }),
         undefined,
       ]),
-      project_id: faker.string.alpha({ length: { min: 10, max: 20 } }),
+      project_id: faker.string.uuid(),
       name: faker.string.alpha({ length: { min: 10, max: 20 } }),
       description: faker.helpers.arrayElement([
         faker.string.alpha({ length: { min: 10, max: 20 } }),
@@ -602,7 +602,7 @@ export const getListConversationsResponseMock = (
     { length: faker.number.int({ min: 1, max: 10 }) },
     (_, i) => i + 1,
   ).map(() => ({
-    id: faker.number.int(),
+    id: faker.string.uuid(),
     name: faker.string.alpha({ length: { min: 10, max: 20 } }),
     created_at: faker.string.alpha({ length: { min: 10, max: 20 } }),
     updated_at: faker.string.alpha({ length: { min: 10, max: 20 } }),
@@ -632,7 +632,7 @@ export const getListConversationsResponseMock = (
     ]),
     forked_from: faker.helpers.arrayElement([
       {
-        conversation_id: faker.number.int(),
+        conversation_id: faker.string.uuid(),
         conversation_uuid: faker.helpers.arrayElement([
           faker.string.uuid(),
           undefined,
@@ -714,9 +714,9 @@ export const getListConversationsResponseMock = (
 export const getCreateConversationResponseMock = (
   overrideResponse: Partial<Extract<CreatedConversation, object>> = {},
 ): CreatedConversation => ({
-  id: faker.string.alpha({ length: { min: 10, max: 20 } }),
+  id: faker.string.uuid(),
   uuid: faker.helpers.arrayElement([faker.string.uuid(), undefined]),
-  project_id: faker.string.alpha({ length: { min: 10, max: 20 } }),
+  project_id: faker.string.uuid(),
   name: faker.string.alpha({ length: { min: 10, max: 20 } }),
   description: faker.helpers.arrayElement([
     faker.string.alpha({ length: { min: 10, max: 20 } }),
@@ -753,9 +753,9 @@ export const getCreateConversationResponseMock = (
       entity_meta: faker.helpers.arrayElement([
         faker.helpers.arrayElement([
           {
-            id: faker.helpers.arrayElement([faker.number.int(), undefined]),
+            id: faker.helpers.arrayElement([faker.string.uuid(), undefined]),
             project_id: faker.helpers.arrayElement([
-              faker.number.int(),
+              faker.string.uuid(),
               undefined,
             ]),
             model_name: faker.helpers.arrayElement([
@@ -771,7 +771,7 @@ export const getCreateConversationResponseMock = (
         faker.helpers.arrayElement([
           {
             version_id: faker.helpers.arrayElement([
-              faker.number.int(),
+              faker.string.uuid(),
               undefined,
             ]),
             context_history: faker.helpers.arrayElement([
@@ -1034,9 +1034,9 @@ export const getGenerateConversationNameResponseMock = (
 export const getGetConversationResponseMock = (
   overrideResponse: Partial<Extract<ConversationDetail, object>> = {},
 ): ConversationDetail => ({
-  id: faker.string.alpha({ length: { min: 10, max: 20 } }),
+  id: faker.string.uuid(),
   uuid: faker.helpers.arrayElement([faker.string.uuid(), undefined]),
-  project_id: faker.string.alpha({ length: { min: 10, max: 20 } }),
+  project_id: faker.string.uuid(),
   name: faker.string.alpha({ length: { min: 10, max: 20 } }),
   description: faker.helpers.arrayElement([
     faker.string.alpha({ length: { min: 10, max: 20 } }),
@@ -1068,7 +1068,7 @@ export const getGetConversationResponseMock = (
   is_private: faker.datatype.boolean(),
   forked_from: faker.helpers.arrayElement([
     {
-      conversation_id: faker.number.int(),
+      conversation_id: faker.string.uuid(),
       conversation_uuid: faker.helpers.arrayElement([
         faker.string.uuid(),
         undefined,
@@ -1102,9 +1102,9 @@ export const getGetConversationResponseMock = (
       {
         revision: faker.helpers.arrayElement([1] as const),
         actor_id: faker.helpers.fromRegExp("^[1-9][0-9]*$"),
-        project_id: faker.helpers.fromRegExp("^[1-9][0-9]*$"),
-        application_id: faker.helpers.fromRegExp("^[1-9][0-9]*$"),
-        application_version_id: faker.helpers.fromRegExp("^[1-9][0-9]*$"),
+        project_id: faker.string.uuid(),
+        application_id: faker.string.uuid(),
+        application_version_id: faker.string.uuid(),
       },
       undefined,
     ]),
@@ -1122,9 +1122,9 @@ export const getGetConversationResponseMock = (
     entity_meta: faker.helpers.arrayElement([
       faker.helpers.arrayElement([
         {
-          id: faker.helpers.arrayElement([faker.number.int(), undefined]),
+          id: faker.helpers.arrayElement([faker.string.uuid(), undefined]),
           project_id: faker.helpers.arrayElement([
-            faker.number.int(),
+            faker.string.uuid(),
             undefined,
           ]),
           model_name: faker.helpers.arrayElement([
@@ -1140,7 +1140,7 @@ export const getGetConversationResponseMock = (
       faker.helpers.arrayElement([
         {
           version_id: faker.helpers.arrayElement([
-            faker.number.int(),
+            faker.string.uuid(),
             undefined,
           ]),
           context_history: faker.helpers.arrayElement([
@@ -1439,9 +1439,9 @@ export const getGetConversationResponseMock = (
 export const getUpdateConversationResponseMock = (
   overrideResponse: Partial<Extract<UpdatedConversation, object>> = {},
 ): UpdatedConversation => ({
-  id: faker.string.alpha({ length: { min: 10, max: 20 } }),
+  id: faker.string.uuid(),
   uuid: faker.string.uuid(),
-  project_id: faker.string.alpha({ length: { min: 10, max: 20 } }),
+  project_id: faker.string.uuid(),
   name: faker.string.alpha({ length: { min: 10, max: 20 } }),
   created_at: faker.date.past().toISOString().slice(0, 19) + "Z",
   updated_at: faker.date.past().toISOString().slice(0, 19) + "Z",
@@ -1473,9 +1473,9 @@ export const getAddConversationParticipantsResponseMock =
       entity_meta: faker.helpers.arrayElement([
         faker.helpers.arrayElement([
           {
-            id: faker.helpers.arrayElement([faker.number.int(), undefined]),
+            id: faker.helpers.arrayElement([faker.string.uuid(), undefined]),
             project_id: faker.helpers.arrayElement([
-              faker.number.int(),
+              faker.string.uuid(),
               undefined,
             ]),
             model_name: faker.helpers.arrayElement([
@@ -1491,7 +1491,7 @@ export const getAddConversationParticipantsResponseMock =
         faker.helpers.arrayElement([
           {
             version_id: faker.helpers.arrayElement([
-              faker.number.int(),
+              faker.string.uuid(),
               undefined,
             ]),
             context_history: faker.helpers.arrayElement([
@@ -1771,7 +1771,7 @@ export const getListConversationMessagesResponseMock = (
   ).map(() => ({
     id: faker.string.alpha({ length: { min: 10, max: 20 } }),
     uid: faker.string.alpha({ length: { min: 10, max: 20 } }),
-    conversation_id: faker.string.alpha({ length: { min: 10, max: 20 } }),
+    conversation_id: faker.string.uuid(),
     role: faker.string.alpha({ length: { min: 10, max: 20 } }),
     content: faker.string.alpha({ length: { min: 10, max: 20 } }),
     content_type: faker.helpers.arrayElement([
@@ -1850,11 +1850,11 @@ export const getListConversationMessagesResponseMock = (
             { length: faker.number.int({ min: 1, max: 10 }) },
             (_, i) => i + 1,
           ).map(() => ({
-            skill_id: 7,
+            skill_id: "0acf31b0-f480-4d3a-bf3e-0d86c54029af",
             name: "DeployCheck",
             icon_meta: null,
             loaded_by_model: true,
-            skill_version_id: 107,
+            skill_version_id: "0449c83b-f9d9-4851-8c19-d41be4c5fcc6",
           })),
           undefined,
         ]),
@@ -2057,7 +2057,7 @@ export const getListConversationMessagesResponseMock = (
             ]),
             edge: {
               caller_id: faker.helpers.arrayElement([
-                faker.number.int(),
+                faker.string.uuid(),
                 undefined,
               ]),
               caller_name: faker.helpers.arrayElement([
@@ -2065,7 +2065,7 @@ export const getListConversationMessagesResponseMock = (
                 undefined,
               ]),
               callee_id: faker.helpers.arrayElement([
-                faker.number.int(),
+                faker.string.uuid(),
                 undefined,
               ]),
               callee_name: faker.string.alpha({ length: { min: 10, max: 20 } }),
@@ -2286,7 +2286,7 @@ export const getStartLocalTurnResponseMock = (
         name: faker.string.alpha({ length: { min: 10, max: 20 } }),
         executor: faker.helpers.arrayElement(Object.values(LocalTurnExecutor)),
         application_id: faker.helpers.arrayElement([
-          faker.number.int(),
+          faker.string.uuid(),
           undefined,
         ]),
       })),
@@ -2308,7 +2308,7 @@ export const getStartLocalTurnResponseMock = (
         name: faker.string.alpha({ length: { min: 10, max: 20 } }),
         executor: faker.helpers.arrayElement(Object.values(LocalTurnExecutor)),
         application_id: faker.helpers.arrayElement([
-          faker.number.int(),
+          faker.string.uuid(),
           undefined,
         ]),
       })),
@@ -2871,7 +2871,7 @@ export const getListExecutionInterruptsResponseMock = (
           undefined,
         ]),
         toolkit_id: faker.helpers.arrayElement([
-          faker.number.int({ min: 1, max: 9007199254740991 }),
+          faker.string.uuid(),
           undefined,
         ]),
         toolkit_type: faker.helpers.arrayElement([
@@ -3534,17 +3534,14 @@ export const getListMemoriesResponseMock = (
     (_, i) => i + 1,
   ).map(() => ({
     id: faker.string.alpha({ length: { min: 10, max: 20 } }),
-    project_id: faker.string.alpha({ length: { min: 10, max: 20 } }),
+    project_id: faker.string.uuid(),
     content: faker.string.alpha({ length: { min: 10, max: 20 } }),
     tags: Array.from(
       { length: faker.number.int({ min: 1, max: 10 }) },
       (_, i) => i + 1,
     ).map(() => faker.string.alpha({ length: { min: 10, max: 20 } })),
     source_conversation_id: faker.helpers.arrayElement([
-      faker.helpers.arrayElement([
-        faker.string.alpha({ length: { min: 10, max: 20 } }),
-        null,
-      ]),
+      faker.helpers.arrayElement([faker.string.uuid(), null]),
       undefined,
     ]),
     enabled: faker.datatype.boolean(),
@@ -3559,17 +3556,14 @@ export const getCreateMemoryResponseMock = (
   overrideResponse: Partial<Extract<MemoryEntry, object>> = {},
 ): MemoryEntry => ({
   id: faker.string.alpha({ length: { min: 10, max: 20 } }),
-  project_id: faker.string.alpha({ length: { min: 10, max: 20 } }),
+  project_id: faker.string.uuid(),
   content: faker.string.alpha({ length: { min: 10, max: 20 } }),
   tags: Array.from(
     { length: faker.number.int({ min: 1, max: 10 }) },
     (_, i) => i + 1,
   ).map(() => faker.string.alpha({ length: { min: 10, max: 20 } })),
   source_conversation_id: faker.helpers.arrayElement([
-    faker.helpers.arrayElement([
-      faker.string.alpha({ length: { min: 10, max: 20 } }),
-      null,
-    ]),
+    faker.helpers.arrayElement([faker.string.uuid(), null]),
     undefined,
   ]),
   enabled: faker.datatype.boolean(),
@@ -3586,17 +3580,14 @@ export const getUpdateMemoryResponseMock = (
   overrideResponse: Partial<Extract<MemoryEntry, object>> = {},
 ): MemoryEntry => ({
   id: faker.string.alpha({ length: { min: 10, max: 20 } }),
-  project_id: faker.string.alpha({ length: { min: 10, max: 20 } }),
+  project_id: faker.string.uuid(),
   content: faker.string.alpha({ length: { min: 10, max: 20 } }),
   tags: Array.from(
     { length: faker.number.int({ min: 1, max: 10 }) },
     (_, i) => i + 1,
   ).map(() => faker.string.alpha({ length: { min: 10, max: 20 } })),
   source_conversation_id: faker.helpers.arrayElement([
-    faker.helpers.arrayElement([
-      faker.string.alpha({ length: { min: 10, max: 20 } }),
-      null,
-    ]),
+    faker.helpers.arrayElement([faker.string.uuid(), null]),
     undefined,
   ]),
   enabled: faker.datatype.boolean(),
@@ -3612,8 +3603,8 @@ export const getListAgentTeamsResponseMock = (
     { length: faker.number.int({ min: 1, max: 10 }) },
     (_, i) => i + 1,
   ).map(() => ({
-    id: faker.number.int(),
-    project_id: faker.number.int(),
+    id: faker.string.uuid(),
+    project_id: faker.string.uuid(),
     name: faker.string.alpha({ length: { min: 10, max: 128 } }),
     description: faker.string.alpha({ length: { min: 10, max: 2000 } }),
     floor_policy: faker.string.alpha({ length: { min: 10, max: 20 } }),
@@ -3625,9 +3616,9 @@ export const getListAgentTeamsResponseMock = (
       { length: faker.number.int({ min: 1, max: 16 }) },
       (_, i) => i + 1,
     ).map(() => ({
-      application_id: faker.number.int({ min: 1 }),
-      project_id: faker.number.int({ min: 1 }),
-      version_id: faker.number.int({ min: 1 }),
+      application_id: faker.string.uuid(),
+      project_id: faker.string.uuid(),
+      version_id: faker.string.uuid(),
       name: faker.string.alpha({ length: { min: 10, max: 256 } }),
     })),
     created_by: faker.number.int(),
@@ -3641,8 +3632,8 @@ export const getListAgentTeamsResponseMock = (
 export const getCreateAgentTeamResponseMock = (
   overrideResponse: Partial<Extract<AgentTeam, object>> = {},
 ): AgentTeam => ({
-  id: faker.number.int(),
-  project_id: faker.number.int(),
+  id: faker.string.uuid(),
+  project_id: faker.string.uuid(),
   name: faker.string.alpha({ length: { min: 10, max: 128 } }),
   description: faker.string.alpha({ length: { min: 10, max: 2000 } }),
   floor_policy: faker.string.alpha({ length: { min: 10, max: 20 } }),
@@ -3654,9 +3645,9 @@ export const getCreateAgentTeamResponseMock = (
     { length: faker.number.int({ min: 1, max: 16 }) },
     (_, i) => i + 1,
   ).map(() => ({
-    application_id: faker.number.int({ min: 1 }),
-    project_id: faker.number.int({ min: 1 }),
-    version_id: faker.number.int({ min: 1 }),
+    application_id: faker.string.uuid(),
+    project_id: faker.string.uuid(),
+    version_id: faker.string.uuid(),
     name: faker.string.alpha({ length: { min: 10, max: 256 } }),
   })),
   created_by: faker.number.int(),
@@ -3668,8 +3659,8 @@ export const getCreateAgentTeamResponseMock = (
 export const getGetAgentTeamResponseMock = (
   overrideResponse: Partial<Extract<AgentTeam, object>> = {},
 ): AgentTeam => ({
-  id: faker.number.int(),
-  project_id: faker.number.int(),
+  id: faker.string.uuid(),
+  project_id: faker.string.uuid(),
   name: faker.string.alpha({ length: { min: 10, max: 128 } }),
   description: faker.string.alpha({ length: { min: 10, max: 2000 } }),
   floor_policy: faker.string.alpha({ length: { min: 10, max: 20 } }),
@@ -3681,9 +3672,9 @@ export const getGetAgentTeamResponseMock = (
     { length: faker.number.int({ min: 1, max: 16 }) },
     (_, i) => i + 1,
   ).map(() => ({
-    application_id: faker.number.int({ min: 1 }),
-    project_id: faker.number.int({ min: 1 }),
-    version_id: faker.number.int({ min: 1 }),
+    application_id: faker.string.uuid(),
+    project_id: faker.string.uuid(),
+    version_id: faker.string.uuid(),
     name: faker.string.alpha({ length: { min: 10, max: 256 } }),
   })),
   created_by: faker.number.int(),
@@ -3695,8 +3686,8 @@ export const getGetAgentTeamResponseMock = (
 export const getUpdateAgentTeamResponseMock = (
   overrideResponse: Partial<Extract<AgentTeam, object>> = {},
 ): AgentTeam => ({
-  id: faker.number.int(),
-  project_id: faker.number.int(),
+  id: faker.string.uuid(),
+  project_id: faker.string.uuid(),
   name: faker.string.alpha({ length: { min: 10, max: 128 } }),
   description: faker.string.alpha({ length: { min: 10, max: 2000 } }),
   floor_policy: faker.string.alpha({ length: { min: 10, max: 20 } }),
@@ -3708,9 +3699,9 @@ export const getUpdateAgentTeamResponseMock = (
     { length: faker.number.int({ min: 1, max: 16 }) },
     (_, i) => i + 1,
   ).map(() => ({
-    application_id: faker.number.int({ min: 1 }),
-    project_id: faker.number.int({ min: 1 }),
-    version_id: faker.number.int({ min: 1 }),
+    application_id: faker.string.uuid(),
+    project_id: faker.string.uuid(),
+    version_id: faker.string.uuid(),
     name: faker.string.alpha({ length: { min: 10, max: 256 } }),
   })),
   created_by: faker.number.int(),
@@ -3722,8 +3713,8 @@ export const getUpdateAgentTeamResponseMock = (
 export const getCreateAgentTeamFromConversationResponseMock = (
   overrideResponse: Partial<Extract<AgentTeam, object>> = {},
 ): AgentTeam => ({
-  id: faker.number.int(),
-  project_id: faker.number.int(),
+  id: faker.string.uuid(),
+  project_id: faker.string.uuid(),
   name: faker.string.alpha({ length: { min: 10, max: 128 } }),
   description: faker.string.alpha({ length: { min: 10, max: 2000 } }),
   floor_policy: faker.string.alpha({ length: { min: 10, max: 20 } }),
@@ -3735,9 +3726,9 @@ export const getCreateAgentTeamFromConversationResponseMock = (
     { length: faker.number.int({ min: 1, max: 16 }) },
     (_, i) => i + 1,
   ).map(() => ({
-    application_id: faker.number.int({ min: 1 }),
-    project_id: faker.number.int({ min: 1 }),
-    version_id: faker.number.int({ min: 1 }),
+    application_id: faker.string.uuid(),
+    project_id: faker.string.uuid(),
+    version_id: faker.string.uuid(),
     name: faker.string.alpha({ length: { min: 10, max: 256 } }),
   })),
   created_by: faker.number.int(),
@@ -3749,9 +3740,9 @@ export const getCreateAgentTeamFromConversationResponseMock = (
 export const getStartAgentTeamConversationResponseMock = (
   overrideResponse: Partial<Extract<CreatedConversation, object>> = {},
 ): CreatedConversation => ({
-  id: faker.string.alpha({ length: { min: 10, max: 20 } }),
+  id: faker.string.uuid(),
   uuid: faker.helpers.arrayElement([faker.string.uuid(), undefined]),
-  project_id: faker.string.alpha({ length: { min: 10, max: 20 } }),
+  project_id: faker.string.uuid(),
   name: faker.string.alpha({ length: { min: 10, max: 20 } }),
   description: faker.helpers.arrayElement([
     faker.string.alpha({ length: { min: 10, max: 20 } }),
@@ -3788,9 +3779,9 @@ export const getStartAgentTeamConversationResponseMock = (
       entity_meta: faker.helpers.arrayElement([
         faker.helpers.arrayElement([
           {
-            id: faker.helpers.arrayElement([faker.number.int(), undefined]),
+            id: faker.helpers.arrayElement([faker.string.uuid(), undefined]),
             project_id: faker.helpers.arrayElement([
-              faker.number.int(),
+              faker.string.uuid(),
               undefined,
             ]),
             model_name: faker.helpers.arrayElement([
@@ -3806,7 +3797,7 @@ export const getStartAgentTeamConversationResponseMock = (
         faker.helpers.arrayElement([
           {
             version_id: faker.helpers.arrayElement([
-              faker.number.int(),
+              faker.string.uuid(),
               undefined,
             ]),
             context_history: faker.helpers.arrayElement([

@@ -43,24 +43,16 @@
 import * as zod from "zod";
 import { PermissionTrimmingItemKind } from "./permissionTrimmingItemKind.zod";
 
-export const permissionTrimmingRemoveRequestProjectIdMin = 0;
-
-export const permissionTrimmingRemoveRequestApplicationIdMin = 0;
-
 export const permissionTrimmingRemoveRequestKeyMax = 1024;
 
 export const PermissionTrimmingRemoveRequest = zod.object({
   project_id: zod
-    .int()
-    .min(permissionTrimmingRemoveRequestProjectIdMin)
+    .uuid()
     .optional()
     .describe(
       "Required on the admin route (0 with a platform egress key); the path names it on the project route.",
     ),
-  application_id: zod
-    .int()
-    .min(permissionTrimmingRemoveRequestApplicationIdMin)
-    .optional(),
+  application_id: zod.uuid().optional(),
   kind: PermissionTrimmingItemKind,
   key: zod.string().min(1).max(permissionTrimmingRemoveRequestKeyMax),
 });

@@ -50,7 +50,7 @@ export const monitoringAgentTrendMax = 10;
 
 export const MonitoringAgent = zod
   .object({
-    application_id: zod.int(),
+    application_id: zod.uuid(),
     name: zod.string().describe("The agent's name in this project."),
     mode: zod.enum(["live", "history", "hybrid"]),
     status: zod.enum(["passed", "warning", "failed", "not_evaluated"]),

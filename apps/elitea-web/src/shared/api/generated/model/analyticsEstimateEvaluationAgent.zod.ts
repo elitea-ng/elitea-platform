@@ -45,7 +45,7 @@ import * as zod from "zod";
 export const AnalyticsEstimateEvaluationAgent = zod
   .object({
     application_id: zod
-      .string()
+      .uuid()
       .describe("Empty for a run whose row is gone or names no agent."),
     name: zod.string(),
     runs: zod.int(),

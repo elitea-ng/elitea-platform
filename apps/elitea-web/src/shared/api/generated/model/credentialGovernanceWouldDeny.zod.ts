@@ -44,9 +44,9 @@ import * as zod from "zod";
 
 export const CredentialGovernanceWouldDeny = zod
   .object({
-    project_id: zod.int(),
-    application_version_id: zod.int(),
-    toolkit_id: zod.int().optional(),
+    project_id: zod.uuid(),
+    application_version_id: zod.uuid(),
+    toolkit_id: zod.uuid().optional(),
     reasons: zod.array(zod.string()),
     first_seen: zod.iso.datetime({ offset: true }),
     last_seen: zod.iso.datetime({ offset: true }),

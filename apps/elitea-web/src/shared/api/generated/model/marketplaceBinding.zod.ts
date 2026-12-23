@@ -46,7 +46,7 @@ export const MarketplaceBinding = zod
   .object({
     requirement_key: zod.string(),
     toolkit_id: zod
-      .string()
+      .uuid()
       .optional()
       .describe(
         "The project toolkit, agent or skill that satisfies the requirement.",

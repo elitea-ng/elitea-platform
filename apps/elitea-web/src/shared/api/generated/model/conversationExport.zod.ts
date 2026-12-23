@@ -45,9 +45,9 @@ import { ConversationExportMessage } from "./conversationExportMessage.zod";
 
 export const ConversationExport = zod
   .object({
-    id: zod.string(),
+    id: zod.uuid(),
     uuid: zod.string().optional(),
-    project_id: zod.string(),
+    project_id: zod.uuid(),
     name: zod.string(),
     description: zod.string().optional(),
     created_at: zod.iso.datetime({ offset: true }),

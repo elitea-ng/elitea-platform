@@ -45,8 +45,8 @@ import * as zod from "zod";
 export const ExternalAgentIdentity = zod
   .object({
     id: zod.uuid(),
-    tenant_project_id: zod.int(),
-    application_id: zod.int(),
+    tenant_project_id: zod.uuid(),
+    application_id: zod.uuid(),
     mode: zod
       .string()
       .describe(

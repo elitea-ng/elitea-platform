@@ -45,14 +45,14 @@ import { SkillTrustRecord } from "./skillTrustRecord.zod";
 
 export const SkillTrustStatus = zod
   .object({
-    skill_id: zod.int(),
+    skill_id: zod.uuid(),
     name: zod.string(),
     foreign: zod
       .boolean()
       .describe(
         "True when the skill was written in another project. A skill that is not foreign needs no trust.",
       ),
-    publisher_project_id: zod.int().optional(),
+    publisher_project_id: zod.uuid().optional(),
     revision: zod
       .string()
       .describe(

@@ -74,7 +74,7 @@ export const ConfigurationModelItem = zod
         "`compat` only. One of llm_model, embedding_model, asr_model, tts_model, image_generation_model.\n",
       ),
     project_id: zod
-      .int()
+      .uuid()
       .describe(
         "BOTH, and a NUMBER on both, for the reason ConfigurationRow gives.",
       ),

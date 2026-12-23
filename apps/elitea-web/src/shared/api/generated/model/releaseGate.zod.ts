@@ -50,15 +50,15 @@ import { ReleaseGateSuiteOutcome } from "./releaseGateSuiteOutcome.zod";
 export const ReleaseGate = zod
   .object({
     id: zod.int(),
-    application_id: zod.int(),
+    application_id: zod.uuid(),
     kind: zod
       .enum(["change", "scheduled"])
       .describe(
         "change tests a candidate version; scheduled re-evaluates the current release.",
       ),
-    candidate_version_id: zod.int(),
+    candidate_version_id: zod.uuid(),
     current_release_id: zod.int().nullable(),
-    baseline_version_id: zod.int().nullable(),
+    baseline_version_id: zod.uuid().nullable(),
     state: zod.enum(["pending", "passed", "failed"]),
     suites: zod
       .array(ReleaseGateSuite)

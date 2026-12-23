@@ -49,7 +49,7 @@ import { SecuritySignalTarget } from "./securitySignalTarget.zod";
 export const SecuritySignalDetail = zod
   .object({
     signal_id: zod.uuid(),
-    project_id: zod.int().describe("0 is the platform partition."),
+    project_id: zod.uuid().describe("0 is the platform partition."),
     time: zod.iso.datetime({ offset: true }),
     recorded_at: zod.iso.datetime({ offset: true }),
     type: zod.string(),

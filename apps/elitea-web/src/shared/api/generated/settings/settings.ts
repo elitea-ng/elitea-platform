@@ -3319,7 +3319,7 @@ export type getAgentRunCapsResponse =
 
 export const getGetAgentRunCapsUrl = (
   projectId: string,
-  applicationId: number,
+  applicationId: string,
 ) => {
   return `/elitea_core/run_caps/prompt_lib/${projectId}/${applicationId}`;
 };
@@ -3330,7 +3330,7 @@ export const getGetAgentRunCapsUrl = (
  */
 export const getAgentRunCaps = async (
   projectId: string,
-  applicationId: number,
+  applicationId: string,
   options?: Parameters<typeof eliteaFetch>[1],
 ): Promise<getAgentRunCapsResponse> => {
   return eliteaFetch<getAgentRunCapsResponse>(
@@ -3344,7 +3344,7 @@ export const getAgentRunCaps = async (
 
 export const getGetAgentRunCapsQueryKey = (
   projectId: string,
-  applicationId: number,
+  applicationId: string,
 ) => {
   return [
     `/elitea_core/run_caps/prompt_lib/${projectId}/${applicationId}`,
@@ -3356,7 +3356,7 @@ export const getGetAgentRunCapsQueryOptions = <
   TError = ErrorResponse | N401Response | N403Response,
 >(
   projectId: string,
-  applicationId: number,
+  applicationId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -3406,7 +3406,7 @@ export function useGetAgentRunCaps<
   TError = ErrorResponse | N401Response | N403Response,
 >(
   projectId: string,
-  applicationId: number,
+  applicationId: string,
   options: {
     query: Partial<
       UseQueryOptions<
@@ -3434,7 +3434,7 @@ export function useGetAgentRunCaps<
   TError = ErrorResponse | N401Response | N403Response,
 >(
   projectId: string,
-  applicationId: number,
+  applicationId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -3462,7 +3462,7 @@ export function useGetAgentRunCaps<
   TError = ErrorResponse | N401Response | N403Response,
 >(
   projectId: string,
-  applicationId: number,
+  applicationId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -3486,7 +3486,7 @@ export function useGetAgentRunCaps<
   TError = ErrorResponse | N401Response | N403Response,
 >(
   projectId: string,
-  applicationId: number,
+  applicationId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -5663,7 +5663,7 @@ export type patchEntitySettingsResponse =
 
 export const getPatchEntitySettingsUrl = (
   projectId: string,
-  conversationId: number,
+  conversationId: string,
 ) => {
   return `/elitea_core/entity_settings/prompt_lib/${projectId}/${conversationId}`;
 };
@@ -5676,7 +5676,7 @@ export const getPatchEntitySettingsUrl = (
  */
 export const patchEntitySettings = async (
   projectId: string,
-  conversationId: number,
+  conversationId: string,
   batchEntitySettingsRequest: BatchEntitySettingsRequest,
   options?: Parameters<typeof eliteaFetch>[1],
 ): Promise<patchEntitySettingsResponse> => {
@@ -5717,7 +5717,7 @@ export const patchEntitySettings = async (
 
 export const getPatchEntitySettingsQueryKey = (
   projectId: string,
-  conversationId: number,
+  conversationId: string,
   batchEntitySettingsRequest?: BatchEntitySettingsRequest,
 ) => {
   return [
@@ -5732,7 +5732,7 @@ export const getPatchEntitySettingsQueryOptions = <
   TError = N400Response | N401Response | N403Response,
 >(
   projectId: string,
-  conversationId: number,
+  conversationId: string,
   batchEntitySettingsRequest: BatchEntitySettingsRequest,
   options?: {
     query?: Partial<
@@ -5790,7 +5790,7 @@ export function usePatchEntitySettings<
   TError = N400Response | N401Response | N403Response,
 >(
   projectId: string,
-  conversationId: number,
+  conversationId: string,
   batchEntitySettingsRequest: BatchEntitySettingsRequest,
   options: {
     query: Partial<
@@ -5819,7 +5819,7 @@ export function usePatchEntitySettings<
   TError = N400Response | N401Response | N403Response,
 >(
   projectId: string,
-  conversationId: number,
+  conversationId: string,
   batchEntitySettingsRequest: BatchEntitySettingsRequest,
   options?: {
     query?: Partial<
@@ -5848,7 +5848,7 @@ export function usePatchEntitySettings<
   TError = N400Response | N401Response | N403Response,
 >(
   projectId: string,
-  conversationId: number,
+  conversationId: string,
   batchEntitySettingsRequest: BatchEntitySettingsRequest,
   options?: {
     query?: Partial<
@@ -5873,7 +5873,7 @@ export function usePatchEntitySettings<
   TError = N400Response | N401Response | N403Response,
 >(
   projectId: string,
-  conversationId: number,
+  conversationId: string,
   batchEntitySettingsRequest: BatchEntitySettingsRequest,
   options?: {
     query?: Partial<
@@ -5942,7 +5942,7 @@ export type replaceParticipantSettingsResponse =
 
 export const getReplaceParticipantSettingsUrl = (
   projectId: string,
-  conversationId: number,
+  conversationId: string,
   participantId: number,
 ) => {
   return `/elitea_core/entity_settings/prompt_lib/${projectId}/${conversationId}/${participantId}`;
@@ -5957,7 +5957,7 @@ export const getReplaceParticipantSettingsUrl = (
  */
 export const replaceParticipantSettings = async (
   projectId: string,
-  conversationId: number,
+  conversationId: string,
   participantId: number,
   participantSettingsRequest: ParticipantSettingsRequest,
   options?: Parameters<typeof eliteaFetch>[1],
@@ -5999,7 +5999,7 @@ export const replaceParticipantSettings = async (
 
 export const getReplaceParticipantSettingsQueryKey = (
   projectId: string,
-  conversationId: number,
+  conversationId: string,
   participantId: number,
   participantSettingsRequest?: ParticipantSettingsRequest,
 ) => {
@@ -6015,7 +6015,7 @@ export const getReplaceParticipantSettingsQueryOptions = <
   TError = N400Response | N401Response | N403Response,
 >(
   projectId: string,
-  conversationId: number,
+  conversationId: string,
   participantId: number,
   participantSettingsRequest: ParticipantSettingsRequest,
   options?: {
@@ -6080,7 +6080,7 @@ export function useReplaceParticipantSettings<
   TError = N400Response | N401Response | N403Response,
 >(
   projectId: string,
-  conversationId: number,
+  conversationId: string,
   participantId: number,
   participantSettingsRequest: ParticipantSettingsRequest,
   options: {
@@ -6110,7 +6110,7 @@ export function useReplaceParticipantSettings<
   TError = N400Response | N401Response | N403Response,
 >(
   projectId: string,
-  conversationId: number,
+  conversationId: string,
   participantId: number,
   participantSettingsRequest: ParticipantSettingsRequest,
   options?: {
@@ -6140,7 +6140,7 @@ export function useReplaceParticipantSettings<
   TError = N400Response | N401Response | N403Response,
 >(
   projectId: string,
-  conversationId: number,
+  conversationId: string,
   participantId: number,
   participantSettingsRequest: ParticipantSettingsRequest,
   options?: {
@@ -6166,7 +6166,7 @@ export function useReplaceParticipantSettings<
   TError = N400Response | N401Response | N403Response,
 >(
   projectId: string,
-  conversationId: number,
+  conversationId: string,
   participantId: number,
   participantSettingsRequest: ParticipantSettingsRequest,
   options?: {

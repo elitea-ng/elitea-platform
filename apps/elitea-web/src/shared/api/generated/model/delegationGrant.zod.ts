@@ -47,15 +47,15 @@ import { DelegationItem } from "./delegationItem.zod";
 export const DelegationGrant = zod
   .object({
     id: zod.int(),
-    caller_application_id: zod.int(),
-    callee_application_id: zod.int(),
+    caller_application_id: zod.uuid(),
+    callee_application_id: zod.uuid(),
     edge_kind: zod
       .string()
       .describe(
         "`sub_agent`, `agent_tool`, `pipeline_child` or `pipeline_node`.",
       ),
     callee_version_id: zod
-      .int()
+      .uuid()
       .describe("The callee version the grant was taken from."),
     state: zod
       .string()

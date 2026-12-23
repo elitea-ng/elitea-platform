@@ -43,21 +43,14 @@
 import * as zod from "zod";
 
 export const editorTestContextActorIdRegExp = new RegExp("^[1-9][0-9]*$");
-export const editorTestContextProjectIdRegExp = new RegExp("^[1-9][0-9]*$");
-export const editorTestContextApplicationIdRegExp = new RegExp("^[1-9][0-9]*$");
-export const editorTestContextApplicationVersionIdRegExp = new RegExp(
-  "^[1-9][0-9]*$",
-);
 
 export const EditorTestContext = zod
   .object({
     revision: zod.literal(1),
     actor_id: zod.string().regex(editorTestContextActorIdRegExp),
-    project_id: zod.string().regex(editorTestContextProjectIdRegExp),
-    application_id: zod.string().regex(editorTestContextApplicationIdRegExp),
-    application_version_id: zod
-      .string()
-      .regex(editorTestContextApplicationVersionIdRegExp),
+    project_id: zod.uuid(),
+    application_id: zod.uuid(),
+    application_version_id: zod.uuid(),
   })
   .describe(
     "Immutable Test identity. Main derives actor and project from authenticated authority.",

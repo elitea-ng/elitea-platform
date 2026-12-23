@@ -58,7 +58,7 @@ export const ElevationProvisionalGrant = zod
       .nullable()
       .describe("The administration role of a `role` grant."),
     project_id: zod
-      .int()
+      .uuid()
       .nullable()
       .describe("The project of a `membership` grant."),
     project_role: zod

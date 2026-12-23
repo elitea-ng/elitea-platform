@@ -45,8 +45,8 @@ import * as zod from "zod";
 export const RunStepRun = zod
   .object({
     run_id: zod.string(),
-    project_id: zod.int(),
-    application_id: zod.int().nullable(),
+    project_id: zod.uuid(),
+    application_id: zod.uuid().nullable(),
     conversation_uuid: zod.string().nullable(),
     message_id: zod.string().nullable(),
     steps: zod.int(),

@@ -55,7 +55,7 @@ import type {
 
 export const getGetProjectBudgetResponseMock = (): ProjectBudget => ({
   ...{
-    project_id: faker.number.int(),
+    project_id: faker.string.uuid(),
     budget_period: faker.helpers.arrayElement(["monthly"] as const),
     nats_fail_mode: faker.helpers.arrayElement([
       faker.helpers.arrayElement([
@@ -125,7 +125,7 @@ export const getGetProjectBudgetResponseMock = (): ProjectBudget => ({
 
 export const getGetProjectBudgetAdminResponseMock = (): ProjectBudget => ({
   ...{
-    project_id: faker.number.int(),
+    project_id: faker.string.uuid(),
     budget_period: faker.helpers.arrayElement(["monthly"] as const),
     nats_fail_mode: faker.helpers.arrayElement([
       faker.helpers.arrayElement([
@@ -195,7 +195,7 @@ export const getGetProjectBudgetAdminResponseMock = (): ProjectBudget => ({
 
 export const getSetProjectBudgetResponseMock = (): ProjectBudget => ({
   ...{
-    project_id: faker.number.int(),
+    project_id: faker.string.uuid(),
     budget_period: faker.helpers.arrayElement(["monthly"] as const),
     nats_fail_mode: faker.helpers.arrayElement([
       faker.helpers.arrayElement([
@@ -265,7 +265,7 @@ export const getSetProjectBudgetResponseMock = (): ProjectBudget => ({
 
 export const getClearProjectBudgetResponseMock = (): ProjectBudget => ({
   ...{
-    project_id: faker.number.int(),
+    project_id: faker.string.uuid(),
     budget_period: faker.helpers.arrayElement(["monthly"] as const),
     nats_fail_mode: faker.helpers.arrayElement([
       faker.helpers.arrayElement([
@@ -341,7 +341,7 @@ export const getListProjectBudgetsResponseMock = (
     (_, i) => i + 1,
   ).map(() => ({
     ...{
-      project_id: faker.number.int(),
+      project_id: faker.string.uuid(),
       name: faker.string.alpha({ length: { min: 10, max: 20 } }),
       display_name: faker.string.alpha({ length: { min: 10, max: 20 } }),
       owner_name: faker.string.alpha({ length: { min: 10, max: 20 } }),
@@ -413,7 +413,7 @@ export const getListProjectBudgetsResponseMock = (
 
 export const getGetMemberBudgetResponseMock = (): MemberBudget => ({
   ...{
-    project_id: faker.number.int(),
+    project_id: faker.string.uuid(),
     user_id: faker.number.int(),
     enforced: faker.datatype.boolean(),
   },
@@ -476,7 +476,7 @@ export const getGetMemberBudgetResponseMock = (): MemberBudget => ({
 
 export const getGetMemberBudgetAdminResponseMock = (): MemberBudget => ({
   ...{
-    project_id: faker.number.int(),
+    project_id: faker.string.uuid(),
     user_id: faker.number.int(),
     enforced: faker.datatype.boolean(),
   },
@@ -539,7 +539,7 @@ export const getGetMemberBudgetAdminResponseMock = (): MemberBudget => ({
 
 export const getSetMemberBudgetResponseMock = (): MemberBudget => ({
   ...{
-    project_id: faker.number.int(),
+    project_id: faker.string.uuid(),
     user_id: faker.number.int(),
     enforced: faker.datatype.boolean(),
   },
@@ -602,7 +602,7 @@ export const getSetMemberBudgetResponseMock = (): MemberBudget => ({
 
 export const getClearMemberBudgetResponseMock = (): MemberBudget => ({
   ...{
-    project_id: faker.number.int(),
+    project_id: faker.string.uuid(),
     user_id: faker.number.int(),
     enforced: faker.datatype.boolean(),
   },
@@ -671,7 +671,7 @@ export const getListMemberBudgetsResponseMock = (
     (_, i) => i + 1,
   ).map(() => ({
     ...{
-      project_id: faker.number.int(),
+      project_id: faker.string.uuid(),
       user_id: faker.number.int(),
       name: faker.string.alpha({ length: { min: 10, max: 20 } }),
       email: faker.string.alpha({ length: { min: 10, max: 20 } }),
@@ -750,7 +750,7 @@ export const getListMemberBudgetsAdminResponseMock = (
     (_, i) => i + 1,
   ).map(() => ({
     ...{
-      project_id: faker.number.int(),
+      project_id: faker.string.uuid(),
       user_id: faker.number.int(),
       name: faker.string.alpha({ length: { min: 10, max: 20 } }),
       email: faker.string.alpha({ length: { min: 10, max: 20 } }),
@@ -823,7 +823,7 @@ export const getListMemberBudgetsAdminResponseMock = (
 
 export const getGetProjectUsageResponseMock = (): UsageReport => ({
   ...{
-    project_id: faker.number.int(),
+    project_id: faker.string.uuid(),
     user_id: faker.helpers.arrayElement([faker.number.int(), null]),
     scope: faker.helpers.arrayElement(["project", "user"] as const),
     enforced: faker.helpers.arrayElement([faker.datatype.boolean(), undefined]),

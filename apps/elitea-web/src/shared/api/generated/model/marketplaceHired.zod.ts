@@ -44,7 +44,7 @@ import * as zod from "zod";
 
 export const MarketplaceHired = zod
   .object({
-    application_id: zod.string().describe("The project agent or skill."),
+    application_id: zod.uuid().describe("The project agent or skill."),
     mode: zod.string().describe("`install` or `fork`."),
     version_id: zod.string(),
     version_name: zod.string(),

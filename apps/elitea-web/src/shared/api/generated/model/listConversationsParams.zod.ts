@@ -42,9 +42,6 @@
  */
 import * as zod from "zod";
 
-export const listConversationsParamsVersionIdRegExp = new RegExp(
-  "^[1-9][0-9]{0,17}$",
-);
 export const listConversationsParamsLimitDefault = 10;
 export const listConversationsParamsLimitMax = 100;
 
@@ -52,15 +49,12 @@ export const listConversationsParamsOffsetDefault = 0;
 export const ListConversationsParams = zod.object({
   source: zod.string().optional(),
   entity_name: zod.string().optional(),
-  entity_meta_id: zod.string().optional(),
+  entity_meta_id: zod.uuid().optional(),
   mine: zod.boolean().optional(),
   hidden: zod.string().optional(),
   archived: zod.string().optional(),
   trigger: zod.enum(["chat_message", "schedule", "webhook"]).optional(),
-  version_id: zod
-    .string()
-    .regex(listConversationsParamsVersionIdRegExp)
-    .optional(),
+  version_id: zod.uuid().optional(),
   limit: zod
     .int()
     .max(listConversationsParamsLimitMax)

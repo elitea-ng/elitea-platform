@@ -48,9 +48,9 @@ export const agentIdentityBindingCreateDefinitionDigestMax = 64;
 export const agentIdentityBindingCreateWorkloadIdentityMax = 512;
 
 export const AgentIdentityBindingCreate = zod.object({
-  tenant_project_id: zod.int().min(1),
-  application_id: zod.int().min(1),
-  application_version_id: zod.int().min(1),
+  tenant_project_id: zod.uuid(),
+  application_id: zod.uuid(),
+  application_version_id: zod.uuid(),
   definition_digest: zod
     .string()
     .min(agentIdentityBindingCreateDefinitionDigestMin)

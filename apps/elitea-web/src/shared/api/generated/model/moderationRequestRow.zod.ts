@@ -55,7 +55,7 @@ export const ModerationRequestRow = zod
       .describe(
         "LEFT JOIN on the auth user, so a row whose author was deleted still lists, with an empty address.\n",
       ),
-    project_id: zod.int(),
+    project_id: zod.uuid(),
     issue_type: zod
       .string()
       .describe(
@@ -75,7 +75,7 @@ export const ModerationRequestRow = zod
     created_at: zod.iso.datetime({ offset: true }),
     updated_at: zod.iso.datetime({ offset: true }),
     created_project_id: zod
-      .int()
+      .uuid()
       .optional()
       .describe(
         "Set ONLY on an APPROVED `Project Request` row (issue #871) — the id the project-creation pipeline assigned. Absent on every other row, and absent on a `Project Request` row that is still `pending` or was `rejected` (internal/api/v2/moderation/ project_requests.go's `decideProjectRequest`).\n",

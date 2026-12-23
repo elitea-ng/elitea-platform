@@ -123,7 +123,7 @@ export const getListConfigurationsResponseMock = (
       faker.string.alpha({ length: { min: 10, max: 20 } }),
       undefined,
     ]),
-    project_id: faker.number.int(),
+    project_id: faker.string.uuid(),
     elitea_title: faker.helpers.arrayElement([
       faker.string.alpha({ length: { min: 10, max: 20 } }),
       undefined,
@@ -186,7 +186,7 @@ export const getListConfigurationsResponseMock = (
             faker.string.alpha({ length: { min: 10, max: 20 } }),
             undefined,
           ]),
-          project_id: faker.number.int(),
+          project_id: faker.string.uuid(),
           elitea_title: faker.helpers.arrayElement([
             faker.string.alpha({ length: { min: 10, max: 20 } }),
             undefined,
@@ -274,7 +274,7 @@ export const getListConfigurationModelsResponseMock = (
       faker.string.alpha({ length: { min: 10, max: 20 } }),
       undefined,
     ]),
-    project_id: faker.number.int(),
+    project_id: faker.string.uuid(),
     section: faker.helpers.arrayElement([
       faker.string.alpha({ length: { min: 10, max: 20 } }),
       undefined,
@@ -361,7 +361,7 @@ export const getListConfigurationModelsResponseMock = (
     undefined,
   ]),
   default_model_project_id: faker.helpers.arrayElement([
-    faker.helpers.arrayElement([faker.number.int(), null]),
+    faker.helpers.arrayElement([faker.string.uuid(), null]),
     undefined,
   ]),
   default_model_configured: faker.helpers.arrayElement([
@@ -376,7 +376,7 @@ export const getListConfigurationModelsResponseMock = (
     undefined,
   ]),
   low_tier_default_model_project_id: faker.helpers.arrayElement([
-    faker.helpers.arrayElement([faker.number.int(), null]),
+    faker.helpers.arrayElement([faker.string.uuid(), null]),
     undefined,
   ]),
   high_tier_default_model_name: faker.helpers.arrayElement([
@@ -387,7 +387,7 @@ export const getListConfigurationModelsResponseMock = (
     undefined,
   ]),
   high_tier_default_model_project_id: faker.helpers.arrayElement([
-    faker.helpers.arrayElement([faker.number.int(), null]),
+    faker.helpers.arrayElement([faker.string.uuid(), null]),
     undefined,
   ]),
   ...overrideResponse,
@@ -450,7 +450,7 @@ export const getRevalidateConfigurationResponseMock = (
     faker.string.alpha({ length: { min: 10, max: 20 } }),
     undefined,
   ]),
-  project_id: faker.helpers.arrayElement([faker.number.int(), undefined]),
+  project_id: faker.helpers.arrayElement([faker.string.uuid(), undefined]),
   label: faker.helpers.arrayElement([
     faker.string.alpha({ length: { min: 10, max: 20 } }),
     undefined,

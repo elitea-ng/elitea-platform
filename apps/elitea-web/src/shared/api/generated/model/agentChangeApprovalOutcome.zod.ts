@@ -51,7 +51,7 @@ export const AgentChangeApprovalOutcome = zod
       .describe("The approval was the final one required."),
     published: zod
       .object({
-        version_id: zod.int(),
+        version_id: zod.uuid(),
         release_id: zod.int().nullable(),
         version_name: zod.string(),
       })

@@ -43,9 +43,9 @@
 import * as zod from "zod";
 
 export const GetAgentDefinitionDigestParams = zod.object({
-  project_id: zod.int().min(1),
-  application_id: zod.int().min(1),
-  version_id: zod.int().min(1),
+  project_id: zod.uuid(),
+  application_id: zod.uuid(),
+  version_id: zod.uuid(),
 });
 
 export type GetAgentDefinitionDigestParams = zod.input<

@@ -44,7 +44,7 @@ import * as zod from "zod";
 
 export const AgentAnalytics = zod
   .object({
-    application_id: zod.string(),
+    application_id: zod.uuid(),
     name: zod.string(),
     run_count: zod.int(),
     avg_duration_ms: zod.number(),

@@ -46,10 +46,10 @@ export const PipelineInboundTriggerRunAccepted = zod
   .object({
     execution_id: zod.string(),
     conversation_id: zod
-      .string()
+      .uuid()
       .describe("The transcript the run is recorded in."),
-    project_id: zod.int(),
-    version_id: zod.int(),
+    project_id: zod.uuid(),
+    version_id: zod.uuid(),
     events_url: zod
       .string()
       .describe(

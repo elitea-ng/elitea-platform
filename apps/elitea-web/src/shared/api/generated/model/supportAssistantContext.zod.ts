@@ -46,11 +46,11 @@ export const SupportAssistantContext = zod
   .object({
     assistant_name: zod.string().optional(),
     assistant_version: zod.string().optional(),
-    project_id: zod.int().optional(),
+    project_id: zod.uuid().optional(),
     project_name: zod.string().optional(),
     current_page: zod.string().optional(),
     current_entity_type: zod.string().optional(),
-    current_entity_id: zod.int().optional(),
+    current_entity_id: zod.uuid().optional(),
     current_entity_name: zod.string().optional(),
     selected_provider: zod.string().optional(),
     selected_model: zod.string().optional(),

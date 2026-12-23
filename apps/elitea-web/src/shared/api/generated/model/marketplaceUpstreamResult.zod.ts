@@ -44,11 +44,11 @@ import * as zod from "zod";
 
 export const MarketplaceUpstreamResult = zod
   .object({
-    application_id: zod.string(),
+    application_id: zod.uuid(),
     draft_version_id: zod
-      .string()
+      .uuid()
       .describe("The new draft of the fork that holds the merge."),
-    version_id: zod.string(),
+    version_id: zod.uuid(),
     applied: zod
       .boolean()
       .describe(

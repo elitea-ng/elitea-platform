@@ -46,8 +46,8 @@ export const LegalHold = zod
   .object({
     id: zod.int(),
     scope: zod.string(),
-    project_id: zod.int().nullable(),
-    agent_id: zod.int().nullable(),
+    project_id: zod.uuid().nullable(),
+    agent_id: zod.uuid().nullable(),
     user_id: zod.int().nullable(),
     reason: zod.string(),
     active: zod.boolean(),

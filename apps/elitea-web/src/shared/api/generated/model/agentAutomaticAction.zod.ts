@@ -44,8 +44,8 @@ import * as zod from "zod";
 
 export const AgentAutomaticAction = zod.object({
   id: zod.int(),
-  project_id: zod.int(),
-  application_id: zod.int(),
+  project_id: zod.uuid(),
+  application_id: zod.uuid(),
   application_name: zod.string(),
   kind: zod.string().describe("auto_hire, auto_dismiss or orphan."),
   rule: zod.string(),

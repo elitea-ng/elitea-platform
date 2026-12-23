@@ -45,12 +45,12 @@ import * as zod from "zod";
 export const ApplicationRelease = zod
   .object({
     id: zod.int(),
-    application_id: zod.int(),
+    application_id: zod.uuid(),
     application_version_id: zod
-      .int()
+      .uuid()
       .describe("The version row the publish created."),
     source_version_id: zod
-      .int()
+      .uuid()
       .nullable()
       .describe("The draft the publish was made from."),
     name: zod.string().describe("The version name of the publish."),

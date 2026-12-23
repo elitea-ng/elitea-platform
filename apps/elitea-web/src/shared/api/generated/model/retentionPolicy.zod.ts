@@ -45,7 +45,7 @@ import * as zod from "zod";
 export const RetentionPolicy = zod
   .object({
     data_class: zod.string(),
-    project_id: zod.int().nullable(),
+    project_id: zod.uuid().nullable(),
     min_age_days: zod.int(),
     max_age_days: zod.int().nullable().describe("Null keeps the data forever."),
     allow_project_override: zod.boolean(),

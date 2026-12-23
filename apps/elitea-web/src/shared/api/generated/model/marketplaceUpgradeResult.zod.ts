@@ -44,7 +44,7 @@ import * as zod from "zod";
 
 export const MarketplaceUpgradeResult = zod
   .object({
-    application_id: zod.string(),
+    application_id: zod.uuid(),
     version_id: zod.string(),
     applied: zod.boolean(),
     awaiting_approval: zod

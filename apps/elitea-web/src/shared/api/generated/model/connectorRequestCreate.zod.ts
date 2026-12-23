@@ -75,7 +75,7 @@ export const ConnectorRequestCreate = zod.object({
       "Requests the connector for every project. Exclusive with project_ids.",
     ),
   project_ids: zod
-    .array(zod.int().min(1))
+    .array(zod.uuid())
     .max(connectorRequestCreateProjectIdsMax)
     .optional()
     .describe(

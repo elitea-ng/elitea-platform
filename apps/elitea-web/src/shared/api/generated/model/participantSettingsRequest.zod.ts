@@ -45,7 +45,7 @@ import { LlmSettings } from "./llmSettings.zod";
 
 export const ParticipantSettingsRequest = zod.object({
   llm_settings: LlmSettings.optional(),
-  version_id: zod.union([zod.string(), zod.int()]).optional(),
+  version_id: zod.uuid().optional(),
 });
 
 export type ParticipantSettingsRequest = zod.input<

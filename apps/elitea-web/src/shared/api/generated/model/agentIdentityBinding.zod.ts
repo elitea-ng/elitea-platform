@@ -45,9 +45,9 @@ import * as zod from "zod";
 export const AgentIdentityBinding = zod
   .object({
     id: zod.uuid(),
-    tenant_project_id: zod.int(),
-    application_id: zod.int(),
-    application_version_id: zod.int(),
+    tenant_project_id: zod.uuid(),
+    application_id: zod.uuid(),
+    application_version_id: zod.uuid(),
     definition_digest: zod
       .string()
       .describe(

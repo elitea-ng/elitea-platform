@@ -45,7 +45,7 @@ import * as zod from "zod";
 export const ProjectQuota = zod
   .object({
     id: zod.int(),
-    project_id: zod.int(),
+    project_id: zod.uuid(),
     data_retention_limit: zod.int().nullish(),
     test_duration_limit: zod.int().nullish(),
     cpu_limit: zod.int().nullish(),

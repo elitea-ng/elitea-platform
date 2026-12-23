@@ -23841,7 +23841,7 @@ export type listMessageTracesResponse =
 
 export const getListMessageTracesUrl = (
   projectId: string,
-  conversationId: number,
+  conversationId: string,
   params?: ListMessageTracesParams,
 ) => {
   const normalizedParams = new URLSearchParams();
@@ -23877,7 +23877,7 @@ export const getListMessageTracesUrl = (
  */
 export const listMessageTraces = async (
   projectId: string,
-  conversationId: number,
+  conversationId: string,
   params?: ListMessageTracesParams,
   options?: Parameters<typeof eliteaFetch>[1],
 ): Promise<listMessageTracesResponse> => {
@@ -23892,7 +23892,7 @@ export const listMessageTraces = async (
 
 export const getListMessageTracesQueryKey = (
   projectId: string,
-  conversationId: number,
+  conversationId: string,
   params?: ListMessageTracesParams,
 ) => {
   return [
@@ -23911,7 +23911,7 @@ export const getListMessageTracesQueryOptions = <
     | N500Response,
 >(
   projectId: string,
-  conversationId: number,
+  conversationId: string,
   params?: ListMessageTracesParams,
   options?: {
     query?: Partial<
@@ -23974,7 +23974,7 @@ export function useListMessageTraces<
     | N500Response,
 >(
   projectId: string,
-  conversationId: number,
+  conversationId: string,
   params: undefined | ListMessageTracesParams,
   options: {
     query: Partial<
@@ -24008,7 +24008,7 @@ export function useListMessageTraces<
     | N500Response,
 >(
   projectId: string,
-  conversationId: number,
+  conversationId: string,
   params?: ListMessageTracesParams,
   options?: {
     query?: Partial<
@@ -24042,7 +24042,7 @@ export function useListMessageTraces<
     | N500Response,
 >(
   projectId: string,
-  conversationId: number,
+  conversationId: string,
   params?: ListMessageTracesParams,
   options?: {
     query?: Partial<
@@ -24072,7 +24072,7 @@ export function useListMessageTraces<
     | N500Response,
 >(
   projectId: string,
-  conversationId: number,
+  conversationId: string,
   params?: ListMessageTracesParams,
   options?: {
     query?: Partial<
@@ -26264,7 +26264,7 @@ export type getAgentTeamResponseError = (
 export type getAgentTeamResponse =
   getAgentTeamResponseSuccess | getAgentTeamResponseError;
 
-export const getGetAgentTeamUrl = (projectId: string, teamId: number) => {
+export const getGetAgentTeamUrl = (projectId: string, teamId: string) => {
   return `/elitea_core/agent_team/prompt_lib/${projectId}/${teamId}`;
 };
 
@@ -26275,7 +26275,7 @@ export const getGetAgentTeamUrl = (projectId: string, teamId: number) => {
  */
 export const getAgentTeam = async (
   projectId: string,
-  teamId: number,
+  teamId: string,
   options?: Parameters<typeof eliteaFetch>[1],
 ): Promise<getAgentTeamResponse> => {
   return eliteaFetch<getAgentTeamResponse>(
@@ -26287,7 +26287,7 @@ export const getAgentTeam = async (
   );
 };
 
-export const getGetAgentTeamQueryKey = (projectId: string, teamId: number) => {
+export const getGetAgentTeamQueryKey = (projectId: string, teamId: string) => {
   return [`/elitea_core/agent_team/prompt_lib/${projectId}/${teamId}`] as const;
 };
 
@@ -26296,7 +26296,7 @@ export const getGetAgentTeamQueryOptions = <
   TError = N401Response | N403Response | AgentTeamRefusal | N500Response,
 >(
   projectId: string,
-  teamId: number,
+  teamId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<Awaited<ReturnType<typeof getAgentTeam>>, TError, TData>
@@ -26340,7 +26340,7 @@ export function useGetAgentTeam<
   TError = N401Response | N403Response | AgentTeamRefusal | N500Response,
 >(
   projectId: string,
-  teamId: number,
+  teamId: string,
   options: {
     query: Partial<
       UseQueryOptions<Awaited<ReturnType<typeof getAgentTeam>>, TError, TData>
@@ -26364,7 +26364,7 @@ export function useGetAgentTeam<
   TError = N401Response | N403Response | AgentTeamRefusal | N500Response,
 >(
   projectId: string,
-  teamId: number,
+  teamId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<Awaited<ReturnType<typeof getAgentTeam>>, TError, TData>
@@ -26388,7 +26388,7 @@ export function useGetAgentTeam<
   TError = N401Response | N403Response | AgentTeamRefusal | N500Response,
 >(
   projectId: string,
-  teamId: number,
+  teamId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<Awaited<ReturnType<typeof getAgentTeam>>, TError, TData>
@@ -26408,7 +26408,7 @@ export function useGetAgentTeam<
   TError = N401Response | N403Response | AgentTeamRefusal | N500Response,
 >(
   projectId: string,
-  teamId: number,
+  teamId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<Awaited<ReturnType<typeof getAgentTeam>>, TError, TData>
@@ -26487,7 +26487,7 @@ export type updateAgentTeamResponseError = (
 export type updateAgentTeamResponse =
   updateAgentTeamResponseSuccess | updateAgentTeamResponseError;
 
-export const getUpdateAgentTeamUrl = (projectId: string, teamId: number) => {
+export const getUpdateAgentTeamUrl = (projectId: string, teamId: string) => {
   return `/elitea_core/agent_team/prompt_lib/${projectId}/${teamId}`;
 };
 
@@ -26499,7 +26499,7 @@ export const getUpdateAgentTeamUrl = (projectId: string, teamId: number) => {
  */
 export const updateAgentTeam = async (
   projectId: string,
-  teamId: number,
+  teamId: string,
   agentTeamWrite: AgentTeamWrite,
   options?: Parameters<typeof eliteaFetch>[1],
 ): Promise<updateAgentTeamResponse> => {
@@ -26540,7 +26540,7 @@ export const updateAgentTeam = async (
 
 export const getUpdateAgentTeamQueryKey = (
   projectId: string,
-  teamId: number,
+  teamId: string,
   agentTeamWrite?: AgentTeamWrite,
 ) => {
   return [
@@ -26560,7 +26560,7 @@ export const getUpdateAgentTeamQueryOptions = <
     | N500Response,
 >(
   projectId: string,
-  teamId: number,
+  teamId: string,
   agentTeamWrite: AgentTeamWrite,
   options?: {
     query?: Partial<
@@ -26619,7 +26619,7 @@ export function useUpdateAgentTeam<
     | N500Response,
 >(
   projectId: string,
-  teamId: number,
+  teamId: string,
   agentTeamWrite: AgentTeamWrite,
   options: {
     query: Partial<
@@ -26653,7 +26653,7 @@ export function useUpdateAgentTeam<
     | N500Response,
 >(
   projectId: string,
-  teamId: number,
+  teamId: string,
   agentTeamWrite: AgentTeamWrite,
   options?: {
     query?: Partial<
@@ -26687,7 +26687,7 @@ export function useUpdateAgentTeam<
     | N500Response,
 >(
   projectId: string,
-  teamId: number,
+  teamId: string,
   agentTeamWrite: AgentTeamWrite,
   options?: {
     query?: Partial<
@@ -26717,7 +26717,7 @@ export function useUpdateAgentTeam<
     | N500Response,
 >(
   projectId: string,
-  teamId: number,
+  teamId: string,
   agentTeamWrite: AgentTeamWrite,
   options?: {
     query?: Partial<
@@ -26788,7 +26788,7 @@ export type deleteAgentTeamResponseError = (
 export type deleteAgentTeamResponse =
   deleteAgentTeamResponseSuccess | deleteAgentTeamResponseError;
 
-export const getDeleteAgentTeamUrl = (projectId: string, teamId: number) => {
+export const getDeleteAgentTeamUrl = (projectId: string, teamId: string) => {
   return `/elitea_core/agent_team/prompt_lib/${projectId}/${teamId}`;
 };
 
@@ -26800,7 +26800,7 @@ export const getDeleteAgentTeamUrl = (projectId: string, teamId: number) => {
  */
 export const deleteAgentTeam = async (
   projectId: string,
-  teamId: number,
+  teamId: string,
   options?: Parameters<typeof eliteaFetch>[1],
 ): Promise<deleteAgentTeamResponse> => {
   return eliteaFetch<deleteAgentTeamResponse>(
@@ -26814,7 +26814,7 @@ export const deleteAgentTeam = async (
 
 export const getDeleteAgentTeamQueryKey = (
   projectId: string,
-  teamId: number,
+  teamId: string,
 ) => {
   return [
     "DELETE",
@@ -26827,7 +26827,7 @@ export const getDeleteAgentTeamQueryOptions = <
   TError = N401Response | N403Response | AgentTeamRefusal | N500Response,
 >(
   projectId: string,
-  teamId: number,
+  teamId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -26875,7 +26875,7 @@ export function useDeleteAgentTeam<
   TError = N401Response | N403Response | AgentTeamRefusal | N500Response,
 >(
   projectId: string,
-  teamId: number,
+  teamId: string,
   options: {
     query: Partial<
       UseQueryOptions<
@@ -26903,7 +26903,7 @@ export function useDeleteAgentTeam<
   TError = N401Response | N403Response | AgentTeamRefusal | N500Response,
 >(
   projectId: string,
-  teamId: number,
+  teamId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -26931,7 +26931,7 @@ export function useDeleteAgentTeam<
   TError = N401Response | N403Response | AgentTeamRefusal | N500Response,
 >(
   projectId: string,
-  teamId: number,
+  teamId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -26955,7 +26955,7 @@ export function useDeleteAgentTeam<
   TError = N401Response | N403Response | AgentTeamRefusal | N500Response,
 >(
   projectId: string,
-  teamId: number,
+  teamId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -27373,7 +27373,7 @@ export type startAgentTeamConversationResponse =
 
 export const getStartAgentTeamConversationUrl = (
   projectId: string,
-  teamId: number,
+  teamId: string,
 ) => {
   return `/elitea_core/agent_team_conversation/prompt_lib/${projectId}/${teamId}`;
 };
@@ -27392,7 +27392,7 @@ export const getStartAgentTeamConversationUrl = (
  */
 export const startAgentTeamConversation = async (
   projectId: string,
-  teamId: number,
+  teamId: string,
   agentTeamStart?: AgentTeamStart,
   options?: Parameters<typeof eliteaFetch>[1],
 ): Promise<startAgentTeamConversationResponse> => {
@@ -27433,7 +27433,7 @@ export const startAgentTeamConversation = async (
 
 export const getStartAgentTeamConversationQueryKey = (
   projectId: string,
-  teamId: number,
+  teamId: string,
   agentTeamStart?: AgentTeamStart,
 ) => {
   return [
@@ -27453,7 +27453,7 @@ export const getStartAgentTeamConversationQueryOptions = <
     | N500Response,
 >(
   projectId: string,
-  teamId: number,
+  teamId: string,
   agentTeamStart?: AgentTeamStart,
   options?: {
     query?: Partial<
@@ -27512,7 +27512,7 @@ export function useStartAgentTeamConversation<
     | N500Response,
 >(
   projectId: string,
-  teamId: number,
+  teamId: string,
   agentTeamStart: undefined | AgentTeamStart,
   options: {
     query: Partial<
@@ -27546,7 +27546,7 @@ export function useStartAgentTeamConversation<
     | N500Response,
 >(
   projectId: string,
-  teamId: number,
+  teamId: string,
   agentTeamStart?: AgentTeamStart,
   options?: {
     query?: Partial<
@@ -27580,7 +27580,7 @@ export function useStartAgentTeamConversation<
     | N500Response,
 >(
   projectId: string,
-  teamId: number,
+  teamId: string,
   agentTeamStart?: AgentTeamStart,
   options?: {
     query?: Partial<
@@ -27610,7 +27610,7 @@ export function useStartAgentTeamConversation<
     | N500Response,
 >(
   projectId: string,
-  teamId: number,
+  teamId: string,
   agentTeamStart?: AgentTeamStart,
   options?: {
     query?: Partial<

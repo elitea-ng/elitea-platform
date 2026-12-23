@@ -45,7 +45,7 @@ import * as zod from "zod";
 export const ConversationForkedFrom = zod
   .object({
     conversation_id: zod
-      .int()
+      .uuid()
       .describe("The source conversation's numeric id."),
     conversation_uuid: zod
       .uuid()

@@ -144,7 +144,7 @@ export type listBucketsResponseError = (
 export type listBucketsResponse =
   listBucketsResponseSuccess | listBucketsResponseError;
 
-export const getListBucketsUrl = (projectID: number) => {
+export const getListBucketsUrl = (projectID: string) => {
   return `/artifacts/buckets/${projectID}`;
 };
 
@@ -152,7 +152,7 @@ export const getListBucketsUrl = (projectID: number) => {
  * @summary List every non-deleted bucket in a project
  */
 export const listBuckets = async (
-  projectID: number,
+  projectID: string,
   options?: Parameters<typeof eliteaFetch>[1],
 ): Promise<listBucketsResponse> => {
   return eliteaFetch<listBucketsResponse>(getListBucketsUrl(projectID), {
@@ -161,7 +161,7 @@ export const listBuckets = async (
   });
 };
 
-export const getListBucketsQueryKey = (projectID: number) => {
+export const getListBucketsQueryKey = (projectID: string) => {
   return [`/artifacts/buckets/${projectID}`] as const;
 };
 
@@ -173,7 +173,7 @@ export const getListBucketsQueryOptions = <
     | N403Response
     | ClientUpgradeRequiredResponse,
 >(
-  projectID: number,
+  projectID: string,
   options?: {
     query?: Partial<
       UseQueryOptions<Awaited<ReturnType<typeof listBuckets>>, TError, TData>
@@ -218,7 +218,7 @@ export function useListBuckets<
     | N403Response
     | ClientUpgradeRequiredResponse,
 >(
-  projectID: number,
+  projectID: string,
   options: {
     query: Partial<
       UseQueryOptions<Awaited<ReturnType<typeof listBuckets>>, TError, TData>
@@ -245,7 +245,7 @@ export function useListBuckets<
     | N403Response
     | ClientUpgradeRequiredResponse,
 >(
-  projectID: number,
+  projectID: string,
   options?: {
     query?: Partial<
       UseQueryOptions<Awaited<ReturnType<typeof listBuckets>>, TError, TData>
@@ -272,7 +272,7 @@ export function useListBuckets<
     | N403Response
     | ClientUpgradeRequiredResponse,
 >(
-  projectID: number,
+  projectID: string,
   options?: {
     query?: Partial<
       UseQueryOptions<Awaited<ReturnType<typeof listBuckets>>, TError, TData>
@@ -295,7 +295,7 @@ export function useListBuckets<
     | N403Response
     | ClientUpgradeRequiredResponse,
 >(
-  projectID: number,
+  projectID: string,
   options?: {
     query?: Partial<
       UseQueryOptions<Awaited<ReturnType<typeof listBuckets>>, TError, TData>
@@ -356,7 +356,7 @@ export type createBucketResponseError = (
 export type createBucketResponse =
   createBucketResponseSuccess | createBucketResponseError;
 
-export const getCreateBucketUrl = (projectID: number) => {
+export const getCreateBucketUrl = (projectID: string) => {
   return `/artifacts/buckets/${projectID}`;
 };
 
@@ -365,7 +365,7 @@ export const getCreateBucketUrl = (projectID: number) => {
  * @summary Create a new bucket
  */
 export const createBucket = async (
-  projectID: number,
+  projectID: string,
   createBucketRequest: CreateBucketRequest,
   options?: Parameters<typeof eliteaFetch>[1],
 ): Promise<createBucketResponse> => {
@@ -402,7 +402,7 @@ export const createBucket = async (
 };
 
 export const getCreateBucketQueryKey = (
-  projectID: number,
+  projectID: string,
   createBucketRequest?: CreateBucketRequest,
 ) => {
   return [
@@ -416,7 +416,7 @@ export const getCreateBucketQueryOptions = <
   TData = Awaited<ReturnType<typeof createBucket>>,
   TError = Error | N401Response | N403Response,
 >(
-  projectID: number,
+  projectID: string,
   createBucketRequest: CreateBucketRequest,
   options?: {
     query?: Partial<
@@ -457,7 +457,7 @@ export function useCreateBucket<
   TData = Awaited<ReturnType<typeof createBucket>>,
   TError = Error | N401Response | N403Response,
 >(
-  projectID: number,
+  projectID: string,
   createBucketRequest: CreateBucketRequest,
   options: {
     query: Partial<
@@ -481,7 +481,7 @@ export function useCreateBucket<
   TData = Awaited<ReturnType<typeof createBucket>>,
   TError = Error | N401Response | N403Response,
 >(
-  projectID: number,
+  projectID: string,
   createBucketRequest: CreateBucketRequest,
   options?: {
     query?: Partial<
@@ -505,7 +505,7 @@ export function useCreateBucket<
   TData = Awaited<ReturnType<typeof createBucket>>,
   TError = Error | N401Response | N403Response,
 >(
-  projectID: number,
+  projectID: string,
   createBucketRequest: CreateBucketRequest,
   options?: {
     query?: Partial<
@@ -525,7 +525,7 @@ export function useCreateBucket<
   TData = Awaited<ReturnType<typeof createBucket>>,
   TError = Error | N401Response | N403Response,
 >(
-  projectID: number,
+  projectID: string,
   createBucketRequest: CreateBucketRequest,
   options?: {
     query?: Partial<
@@ -583,7 +583,7 @@ export type getBucketResponseError = (
 export type getBucketResponse =
   getBucketResponseSuccess | getBucketResponseError;
 
-export const getGetBucketUrl = (projectID: number, bucket: string) => {
+export const getGetBucketUrl = (projectID: string, bucket: string) => {
   return `/artifacts/buckets/${projectID}/${bucket}`;
 };
 
@@ -591,7 +591,7 @@ export const getGetBucketUrl = (projectID: number, bucket: string) => {
  * @summary Get one bucket
  */
 export const getBucket = async (
-  projectID: number,
+  projectID: string,
   bucket: string,
   options?: Parameters<typeof eliteaFetch>[1],
 ): Promise<getBucketResponse> => {
@@ -601,7 +601,7 @@ export const getBucket = async (
   });
 };
 
-export const getGetBucketQueryKey = (projectID: number, bucket: string) => {
+export const getGetBucketQueryKey = (projectID: string, bucket: string) => {
   return [`/artifacts/buckets/${projectID}/${bucket}`] as const;
 };
 
@@ -609,7 +609,7 @@ export const getGetBucketQueryOptions = <
   TData = Awaited<ReturnType<typeof getBucket>>,
   TError = N401Response | N403Response | Error,
 >(
-  projectID: number,
+  projectID: string,
   bucket: string,
   options?: {
     query?: Partial<
@@ -650,7 +650,7 @@ export function useGetBucket<
   TData = Awaited<ReturnType<typeof getBucket>>,
   TError = N401Response | N403Response | Error,
 >(
-  projectID: number,
+  projectID: string,
   bucket: string,
   options: {
     query: Partial<
@@ -674,7 +674,7 @@ export function useGetBucket<
   TData = Awaited<ReturnType<typeof getBucket>>,
   TError = N401Response | N403Response | Error,
 >(
-  projectID: number,
+  projectID: string,
   bucket: string,
   options?: {
     query?: Partial<
@@ -698,7 +698,7 @@ export function useGetBucket<
   TData = Awaited<ReturnType<typeof getBucket>>,
   TError = N401Response | N403Response | Error,
 >(
-  projectID: number,
+  projectID: string,
   bucket: string,
   options?: {
     query?: Partial<
@@ -718,7 +718,7 @@ export function useGetBucket<
   TData = Awaited<ReturnType<typeof getBucket>>,
   TError = N401Response | N403Response | Error,
 >(
-  projectID: number,
+  projectID: string,
   bucket: string,
   options?: {
     query?: Partial<
@@ -780,7 +780,7 @@ export type updateBucketResponseError = (
 export type updateBucketResponse =
   updateBucketResponseSuccess | updateBucketResponseError;
 
-export const getUpdateBucketUrl = (projectID: number, bucket: string) => {
+export const getUpdateBucketUrl = (projectID: string, bucket: string) => {
   return `/artifacts/buckets/${projectID}/${bucket}`;
 };
 
@@ -789,7 +789,7 @@ export const getUpdateBucketUrl = (projectID: number, bucket: string) => {
  * @summary Update a bucket's pin state, retention, and/or tags
  */
 export const updateBucket = async (
-  projectID: number,
+  projectID: string,
   bucket: string,
   updateBucketRequest: UpdateBucketRequest,
   options?: Parameters<typeof eliteaFetch>[1],
@@ -830,7 +830,7 @@ export const updateBucket = async (
 };
 
 export const getUpdateBucketQueryKey = (
-  projectID: number,
+  projectID: string,
   bucket: string,
   updateBucketRequest?: UpdateBucketRequest,
 ) => {
@@ -845,7 +845,7 @@ export const getUpdateBucketQueryOptions = <
   TData = Awaited<ReturnType<typeof updateBucket>>,
   TError = Error | N401Response,
 >(
-  projectID: number,
+  projectID: string,
   bucket: string,
   updateBucketRequest: UpdateBucketRequest,
   options?: {
@@ -894,7 +894,7 @@ export function useUpdateBucket<
   TData = Awaited<ReturnType<typeof updateBucket>>,
   TError = Error | N401Response,
 >(
-  projectID: number,
+  projectID: string,
   bucket: string,
   updateBucketRequest: UpdateBucketRequest,
   options: {
@@ -919,7 +919,7 @@ export function useUpdateBucket<
   TData = Awaited<ReturnType<typeof updateBucket>>,
   TError = Error | N401Response,
 >(
-  projectID: number,
+  projectID: string,
   bucket: string,
   updateBucketRequest: UpdateBucketRequest,
   options?: {
@@ -944,7 +944,7 @@ export function useUpdateBucket<
   TData = Awaited<ReturnType<typeof updateBucket>>,
   TError = Error | N401Response,
 >(
-  projectID: number,
+  projectID: string,
   bucket: string,
   updateBucketRequest: UpdateBucketRequest,
   options?: {
@@ -965,7 +965,7 @@ export function useUpdateBucket<
   TData = Awaited<ReturnType<typeof updateBucket>>,
   TError = Error | N401Response,
 >(
-  projectID: number,
+  projectID: string,
   bucket: string,
   updateBucketRequest: UpdateBucketRequest,
   options?: {
@@ -1025,7 +1025,7 @@ export type deleteBucketResponseError = (
 export type deleteBucketResponse =
   deleteBucketResponseSuccess | deleteBucketResponseError;
 
-export const getDeleteBucketUrl = (projectID: number, bucket: string) => {
+export const getDeleteBucketUrl = (projectID: string, bucket: string) => {
   return `/artifacts/buckets/${projectID}/${bucket}`;
 };
 
@@ -1034,7 +1034,7 @@ export const getDeleteBucketUrl = (projectID: number, bucket: string) => {
  * @summary Delete a bucket and every object in it
  */
 export const deleteBucket = async (
-  projectID: number,
+  projectID: string,
   bucket: string,
   options?: Parameters<typeof eliteaFetch>[1],
 ): Promise<deleteBucketResponse> => {
@@ -1047,7 +1047,7 @@ export const deleteBucket = async (
   );
 };
 
-export const getDeleteBucketQueryKey = (projectID: number, bucket: string) => {
+export const getDeleteBucketQueryKey = (projectID: string, bucket: string) => {
   return ["DELETE", `/artifacts/buckets/${projectID}/${bucket}`] as const;
 };
 
@@ -1055,7 +1055,7 @@ export const getDeleteBucketQueryOptions = <
   TData = Awaited<ReturnType<typeof deleteBucket>>,
   TError = N401Response | N403Response | Error,
 >(
-  projectID: number,
+  projectID: string,
   bucket: string,
   options?: {
     query?: Partial<
@@ -1098,7 +1098,7 @@ export function useDeleteBucket<
   TData = Awaited<ReturnType<typeof deleteBucket>>,
   TError = N401Response | N403Response | Error,
 >(
-  projectID: number,
+  projectID: string,
   bucket: string,
   options: {
     query: Partial<
@@ -1122,7 +1122,7 @@ export function useDeleteBucket<
   TData = Awaited<ReturnType<typeof deleteBucket>>,
   TError = N401Response | N403Response | Error,
 >(
-  projectID: number,
+  projectID: string,
   bucket: string,
   options?: {
     query?: Partial<
@@ -1146,7 +1146,7 @@ export function useDeleteBucket<
   TData = Awaited<ReturnType<typeof deleteBucket>>,
   TError = N401Response | N403Response | Error,
 >(
-  projectID: number,
+  projectID: string,
   bucket: string,
   options?: {
     query?: Partial<
@@ -1166,7 +1166,7 @@ export function useDeleteBucket<
   TData = Awaited<ReturnType<typeof deleteBucket>>,
   TError = N401Response | N403Response | Error,
 >(
-  projectID: number,
+  projectID: string,
   bucket: string,
   options?: {
     query?: Partial<
@@ -1235,7 +1235,7 @@ export type listObjectsResponse =
   listObjectsResponseSuccess | listObjectsResponseError;
 
 export const getListObjectsUrl = (
-  projectID: number,
+  projectID: string,
   bucket: string,
   params?: ListObjectsParams,
 ) => {
@@ -1258,7 +1258,7 @@ export const getListObjectsUrl = (
  * @summary List objects in a bucket
  */
 export const listObjects = async (
-  projectID: number,
+  projectID: string,
   bucket: string,
   params?: ListObjectsParams,
   options?: Parameters<typeof eliteaFetch>[1],
@@ -1273,7 +1273,7 @@ export const listObjects = async (
 };
 
 export const getListObjectsQueryKey = (
-  projectID: number,
+  projectID: string,
   bucket: string,
   params?: ListObjectsParams,
 ) => {
@@ -1292,7 +1292,7 @@ export const getListObjectsQueryOptions = <
     | Error
     | ClientUpgradeRequiredResponse,
 >(
-  projectID: number,
+  projectID: string,
   bucket: string,
   params?: ListObjectsParams,
   options?: {
@@ -1346,7 +1346,7 @@ export function useListObjects<
     | Error
     | ClientUpgradeRequiredResponse,
 >(
-  projectID: number,
+  projectID: string,
   bucket: string,
   params: undefined | ListObjectsParams,
   options: {
@@ -1376,7 +1376,7 @@ export function useListObjects<
     | Error
     | ClientUpgradeRequiredResponse,
 >(
-  projectID: number,
+  projectID: string,
   bucket: string,
   params?: ListObjectsParams,
   options?: {
@@ -1406,7 +1406,7 @@ export function useListObjects<
     | Error
     | ClientUpgradeRequiredResponse,
 >(
-  projectID: number,
+  projectID: string,
   bucket: string,
   params?: ListObjectsParams,
   options?: {
@@ -1432,7 +1432,7 @@ export function useListObjects<
     | Error
     | ClientUpgradeRequiredResponse,
 >(
-  projectID: number,
+  projectID: string,
   bucket: string,
   params?: ListObjectsParams,
   options?: {
@@ -1513,7 +1513,7 @@ export type uploadObjectResponse =
   uploadObjectResponseSuccess | uploadObjectResponseError;
 
 export const getUploadObjectUrl = (
-  projectID: number,
+  projectID: string,
   bucket: string,
   params?: UploadObjectParams,
 ) => {
@@ -1537,7 +1537,7 @@ export const getUploadObjectUrl = (
  * @summary Stream-upload one object
  */
 export const uploadObject = async (
-  projectID: number,
+  projectID: string,
   bucket: string,
   uploadObjectBody: UploadObjectBody,
   params?: UploadObjectParams,
@@ -1557,7 +1557,7 @@ export const uploadObject = async (
 };
 
 export const getUploadObjectQueryKey = (
-  projectID: number,
+  projectID: string,
   bucket: string,
   uploadObjectBody?: UploadObjectBody,
   params?: UploadObjectParams,
@@ -1574,7 +1574,7 @@ export const getUploadObjectQueryOptions = <
   TData = Awaited<ReturnType<typeof uploadObject>>,
   TError = Error | N401Response | N403Response,
 >(
-  projectID: number,
+  projectID: string,
   bucket: string,
   uploadObjectBody: UploadObjectBody,
   params?: UploadObjectParams,
@@ -1624,7 +1624,7 @@ export function useUploadObject<
   TData = Awaited<ReturnType<typeof uploadObject>>,
   TError = Error | N401Response | N403Response,
 >(
-  projectID: number,
+  projectID: string,
   bucket: string,
   uploadObjectBody: UploadObjectBody,
   params: undefined | UploadObjectParams,
@@ -1650,7 +1650,7 @@ export function useUploadObject<
   TData = Awaited<ReturnType<typeof uploadObject>>,
   TError = Error | N401Response | N403Response,
 >(
-  projectID: number,
+  projectID: string,
   bucket: string,
   uploadObjectBody: UploadObjectBody,
   params?: UploadObjectParams,
@@ -1676,7 +1676,7 @@ export function useUploadObject<
   TData = Awaited<ReturnType<typeof uploadObject>>,
   TError = Error | N401Response | N403Response,
 >(
-  projectID: number,
+  projectID: string,
   bucket: string,
   uploadObjectBody: UploadObjectBody,
   params?: UploadObjectParams,
@@ -1698,7 +1698,7 @@ export function useUploadObject<
   TData = Awaited<ReturnType<typeof uploadObject>>,
   TError = Error | N401Response | N403Response,
 >(
-  projectID: number,
+  projectID: string,
   bucket: string,
   uploadObjectBody: UploadObjectBody,
   params?: UploadObjectParams,
@@ -1769,7 +1769,7 @@ export type batchDeleteObjectsResponseError = (
 export type batchDeleteObjectsResponse =
   batchDeleteObjectsResponseSuccess | batchDeleteObjectsResponseError;
 
-export const getBatchDeleteObjectsUrl = (projectID: number, bucket: string) => {
+export const getBatchDeleteObjectsUrl = (projectID: string, bucket: string) => {
   return `/artifacts/objects/${projectID}/${bucket}:batchDelete`;
 };
 
@@ -1778,7 +1778,7 @@ export const getBatchDeleteObjectsUrl = (projectID: number, bucket: string) => {
  * @summary Delete a batch of objects by key in one request
  */
 export const batchDeleteObjects = async (
-  projectID: number,
+  projectID: string,
   bucket: string,
   batchDeleteObjectsRequest: BatchDeleteObjectsRequest,
   options?: Parameters<typeof eliteaFetch>[1],
@@ -1819,7 +1819,7 @@ export const batchDeleteObjects = async (
 };
 
 export const getBatchDeleteObjectsQueryKey = (
-  projectID: number,
+  projectID: string,
   bucket: string,
   batchDeleteObjectsRequest?: BatchDeleteObjectsRequest,
 ) => {
@@ -1834,7 +1834,7 @@ export const getBatchDeleteObjectsQueryOptions = <
   TData = Awaited<ReturnType<typeof batchDeleteObjects>>,
   TError = Error | N401Response | N403Response,
 >(
-  projectID: number,
+  projectID: string,
   bucket: string,
   batchDeleteObjectsRequest: BatchDeleteObjectsRequest,
   options?: {
@@ -1887,7 +1887,7 @@ export function useBatchDeleteObjects<
   TData = Awaited<ReturnType<typeof batchDeleteObjects>>,
   TError = Error | N401Response | N403Response,
 >(
-  projectID: number,
+  projectID: string,
   bucket: string,
   batchDeleteObjectsRequest: BatchDeleteObjectsRequest,
   options: {
@@ -1916,7 +1916,7 @@ export function useBatchDeleteObjects<
   TData = Awaited<ReturnType<typeof batchDeleteObjects>>,
   TError = Error | N401Response | N403Response,
 >(
-  projectID: number,
+  projectID: string,
   bucket: string,
   batchDeleteObjectsRequest: BatchDeleteObjectsRequest,
   options?: {
@@ -1945,7 +1945,7 @@ export function useBatchDeleteObjects<
   TData = Awaited<ReturnType<typeof batchDeleteObjects>>,
   TError = Error | N401Response | N403Response,
 >(
-  projectID: number,
+  projectID: string,
   bucket: string,
   batchDeleteObjectsRequest: BatchDeleteObjectsRequest,
   options?: {
@@ -1970,7 +1970,7 @@ export function useBatchDeleteObjects<
   TData = Awaited<ReturnType<typeof batchDeleteObjects>>,
   TError = Error | N401Response | N403Response,
 >(
-  projectID: number,
+  projectID: string,
   bucket: string,
   batchDeleteObjectsRequest: BatchDeleteObjectsRequest,
   options?: {
@@ -2048,7 +2048,7 @@ export type moveObjectResponseError = (
 export type moveObjectResponse =
   moveObjectResponseSuccess | moveObjectResponseError;
 
-export const getMoveObjectUrl = (projectID: number, bucket: string) => {
+export const getMoveObjectUrl = (projectID: string, bucket: string) => {
   return `/artifacts/objects/${projectID}/${bucket}:move`;
 };
 
@@ -2057,7 +2057,7 @@ export const getMoveObjectUrl = (projectID: number, bucket: string) => {
  * @summary Rename or move one object inside its bucket
  */
 export const moveObject = async (
-  projectID: number,
+  projectID: string,
   bucket: string,
   moveObjectRequest: MoveObjectRequest,
   options?: Parameters<typeof eliteaFetch>[1],
@@ -2095,7 +2095,7 @@ export const moveObject = async (
 };
 
 export const getMoveObjectQueryKey = (
-  projectID: number,
+  projectID: string,
   bucket: string,
   moveObjectRequest?: MoveObjectRequest,
 ) => {
@@ -2110,7 +2110,7 @@ export const getMoveObjectQueryOptions = <
   TData = Awaited<ReturnType<typeof moveObject>>,
   TError = Error | N401Response | N403Response,
 >(
-  projectID: number,
+  projectID: string,
   bucket: string,
   moveObjectRequest: MoveObjectRequest,
   options?: {
@@ -2159,7 +2159,7 @@ export function useMoveObject<
   TData = Awaited<ReturnType<typeof moveObject>>,
   TError = Error | N401Response | N403Response,
 >(
-  projectID: number,
+  projectID: string,
   bucket: string,
   moveObjectRequest: MoveObjectRequest,
   options: {
@@ -2184,7 +2184,7 @@ export function useMoveObject<
   TData = Awaited<ReturnType<typeof moveObject>>,
   TError = Error | N401Response | N403Response,
 >(
-  projectID: number,
+  projectID: string,
   bucket: string,
   moveObjectRequest: MoveObjectRequest,
   options?: {
@@ -2209,7 +2209,7 @@ export function useMoveObject<
   TData = Awaited<ReturnType<typeof moveObject>>,
   TError = Error | N401Response | N403Response,
 >(
-  projectID: number,
+  projectID: string,
   bucket: string,
   moveObjectRequest: MoveObjectRequest,
   options?: {
@@ -2230,7 +2230,7 @@ export function useMoveObject<
   TData = Awaited<ReturnType<typeof moveObject>>,
   TError = Error | N401Response | N403Response,
 >(
-  projectID: number,
+  projectID: string,
   bucket: string,
   moveObjectRequest: MoveObjectRequest,
   options?: {
@@ -2312,7 +2312,7 @@ export type downloadObjectResponse =
   downloadObjectResponseSuccess | downloadObjectResponseError;
 
 export const getDownloadObjectUrl = (
-  projectID: number,
+  projectID: string,
   bucket: string,
   key: string,
 ) => {
@@ -2323,7 +2323,7 @@ export const getDownloadObjectUrl = (
  * @summary Download an object, with optional byte-range support
  */
 export const downloadObject = async (
-  projectID: number,
+  projectID: string,
   bucket: string,
   key: string,
   options?: Parameters<typeof eliteaFetch>[1],
@@ -2338,7 +2338,7 @@ export const downloadObject = async (
 };
 
 export const getDownloadObjectQueryKey = (
-  projectID: number,
+  projectID: string,
   bucket: string,
   key: string,
 ) => {
@@ -2354,7 +2354,7 @@ export const getDownloadObjectQueryOptions = <
     | Error
     | ClientUpgradeRequiredResponse,
 >(
-  projectID: number,
+  projectID: string,
   bucket: string,
   key: string,
   options?: {
@@ -2410,7 +2410,7 @@ export function useDownloadObject<
     | Error
     | ClientUpgradeRequiredResponse,
 >(
-  projectID: number,
+  projectID: string,
   bucket: string,
   key: string,
   options: {
@@ -2440,7 +2440,7 @@ export function useDownloadObject<
     | Error
     | ClientUpgradeRequiredResponse,
 >(
-  projectID: number,
+  projectID: string,
   bucket: string,
   key: string,
   options?: {
@@ -2470,7 +2470,7 @@ export function useDownloadObject<
     | Error
     | ClientUpgradeRequiredResponse,
 >(
-  projectID: number,
+  projectID: string,
   bucket: string,
   key: string,
   options?: {
@@ -2496,7 +2496,7 @@ export function useDownloadObject<
     | Error
     | ClientUpgradeRequiredResponse,
 >(
-  projectID: number,
+  projectID: string,
   bucket: string,
   key: string,
   options?: {
@@ -2571,7 +2571,7 @@ export type statObjectResponse =
   statObjectResponseSuccess | statObjectResponseError;
 
 export const getStatObjectUrl = (
-  projectID: number,
+  projectID: string,
   bucket: string,
   key: string,
 ) => {
@@ -2582,7 +2582,7 @@ export const getStatObjectUrl = (
  * @summary Fetch object metadata as headers only, no body
  */
 export const statObject = async (
-  projectID: number,
+  projectID: string,
   bucket: string,
   key: string,
   options?: Parameters<typeof eliteaFetch>[1],
@@ -2597,7 +2597,7 @@ export const statObject = async (
 };
 
 export const getStatObjectQueryKey = (
-  projectID: number,
+  projectID: string,
   bucket: string,
   key: string,
 ) => {
@@ -2613,7 +2613,7 @@ export const getStatObjectQueryOptions = <
     | Error
     | ClientUpgradeRequiredResponse,
 >(
-  projectID: number,
+  projectID: string,
   bucket: string,
   key: string,
   options?: {
@@ -2669,7 +2669,7 @@ export function useStatObject<
     | Error
     | ClientUpgradeRequiredResponse,
 >(
-  projectID: number,
+  projectID: string,
   bucket: string,
   key: string,
   options: {
@@ -2699,7 +2699,7 @@ export function useStatObject<
     | Error
     | ClientUpgradeRequiredResponse,
 >(
-  projectID: number,
+  projectID: string,
   bucket: string,
   key: string,
   options?: {
@@ -2729,7 +2729,7 @@ export function useStatObject<
     | Error
     | ClientUpgradeRequiredResponse,
 >(
-  projectID: number,
+  projectID: string,
   bucket: string,
   key: string,
   options?: {
@@ -2755,7 +2755,7 @@ export function useStatObject<
     | Error
     | ClientUpgradeRequiredResponse,
 >(
-  projectID: number,
+  projectID: string,
   bucket: string,
   key: string,
   options?: {
@@ -2816,7 +2816,7 @@ export type deleteObjectResponse =
   deleteObjectResponseSuccess | deleteObjectResponseError;
 
 export const getDeleteObjectUrl = (
-  projectID: number,
+  projectID: string,
   bucket: string,
   key: string,
 ) => {
@@ -2827,7 +2827,7 @@ export const getDeleteObjectUrl = (
  * @summary Delete a single object
  */
 export const deleteObject = async (
-  projectID: number,
+  projectID: string,
   bucket: string,
   key: string,
   options?: Parameters<typeof eliteaFetch>[1],
@@ -2842,7 +2842,7 @@ export const deleteObject = async (
 };
 
 export const getDeleteObjectQueryKey = (
-  projectID: number,
+  projectID: string,
   bucket: string,
   key: string,
 ) => {
@@ -2856,7 +2856,7 @@ export const getDeleteObjectQueryOptions = <
   TData = Awaited<ReturnType<typeof deleteObject>>,
   TError = N401Response | N403Response | Error,
 >(
-  projectID: number,
+  projectID: string,
   bucket: string,
   key: string,
   options?: {
@@ -2902,7 +2902,7 @@ export function useDeleteObject<
   TData = Awaited<ReturnType<typeof deleteObject>>,
   TError = N401Response | N403Response | Error,
 >(
-  projectID: number,
+  projectID: string,
   bucket: string,
   key: string,
   options: {
@@ -2927,7 +2927,7 @@ export function useDeleteObject<
   TData = Awaited<ReturnType<typeof deleteObject>>,
   TError = N401Response | N403Response | Error,
 >(
-  projectID: number,
+  projectID: string,
   bucket: string,
   key: string,
   options?: {
@@ -2952,7 +2952,7 @@ export function useDeleteObject<
   TData = Awaited<ReturnType<typeof deleteObject>>,
   TError = N401Response | N403Response | Error,
 >(
-  projectID: number,
+  projectID: string,
   bucket: string,
   key: string,
   options?: {
@@ -2973,7 +2973,7 @@ export function useDeleteObject<
   TData = Awaited<ReturnType<typeof deleteObject>>,
   TError = N401Response | N403Response | Error,
 >(
-  projectID: number,
+  projectID: string,
   bucket: string,
   key: string,
   options?: {
@@ -3037,7 +3037,7 @@ export type downloadArtifactByPathResponse =
   downloadArtifactByPathResponseSuccess | downloadArtifactByPathResponseError;
 
 export const getDownloadArtifactByPathUrl = (
-  projectID: number,
+  projectID: string,
   bucket: string,
   key: string,
 ) => {
@@ -3049,7 +3049,7 @@ export const getDownloadArtifactByPathUrl = (
  * @summary Download an object by the SDK's artifact filepath
  */
 export const downloadArtifactByPath = async (
-  projectID: number,
+  projectID: string,
   bucket: string,
   key: string,
   options?: Parameters<typeof eliteaFetch>[1],
@@ -3064,7 +3064,7 @@ export const downloadArtifactByPath = async (
 };
 
 export const getDownloadArtifactByPathQueryKey = (
-  projectID: number,
+  projectID: string,
   bucket: string,
   key: string,
 ) => {
@@ -3075,7 +3075,7 @@ export const getDownloadArtifactByPathQueryOptions = <
   TData = Awaited<ReturnType<typeof downloadArtifactByPath>>,
   TError = N401Response | N403Response | Error,
 >(
-  projectID: number,
+  projectID: string,
   bucket: string,
   key: string,
   options?: {
@@ -3131,7 +3131,7 @@ export function useDownloadArtifactByPath<
   TData = Awaited<ReturnType<typeof downloadArtifactByPath>>,
   TError = N401Response | N403Response | Error,
 >(
-  projectID: number,
+  projectID: string,
   bucket: string,
   key: string,
   options: {
@@ -3160,7 +3160,7 @@ export function useDownloadArtifactByPath<
   TData = Awaited<ReturnType<typeof downloadArtifactByPath>>,
   TError = N401Response | N403Response | Error,
 >(
-  projectID: number,
+  projectID: string,
   bucket: string,
   key: string,
   options?: {
@@ -3189,7 +3189,7 @@ export function useDownloadArtifactByPath<
   TData = Awaited<ReturnType<typeof downloadArtifactByPath>>,
   TError = N401Response | N403Response | Error,
 >(
-  projectID: number,
+  projectID: string,
   bucket: string,
   key: string,
   options?: {
@@ -3214,7 +3214,7 @@ export function useDownloadArtifactByPath<
   TData = Awaited<ReturnType<typeof downloadArtifactByPath>>,
   TError = N401Response | N403Response | Error,
 >(
-  projectID: number,
+  projectID: string,
   bucket: string,
   key: string,
   options?: {
@@ -3294,7 +3294,7 @@ export type createTransferGrantResponse =
   createTransferGrantResponseSuccess | createTransferGrantResponseError;
 
 export const getCreateTransferGrantUrl = (
-  projectID: number,
+  projectID: string,
   bucket: string,
 ) => {
   return `/artifacts/grants/${projectID}/${bucket}`;
@@ -3305,7 +3305,7 @@ export const getCreateTransferGrantUrl = (
  * @summary Create a short-lived presigned transfer grant
  */
 export const createTransferGrant = async (
-  projectID: number,
+  projectID: string,
   bucket: string,
   createTransferGrantRequest: CreateTransferGrantRequest,
   options?: Parameters<typeof eliteaFetch>[1],
@@ -3346,7 +3346,7 @@ export const createTransferGrant = async (
 };
 
 export const getCreateTransferGrantQueryKey = (
-  projectID: number,
+  projectID: string,
   bucket: string,
   createTransferGrantRequest?: CreateTransferGrantRequest,
 ) => {
@@ -3366,7 +3366,7 @@ export const getCreateTransferGrantQueryOptions = <
     | N403Response
     | ClientUpgradeRequiredResponse,
 >(
-  projectID: number,
+  projectID: string,
   bucket: string,
   createTransferGrantRequest: CreateTransferGrantRequest,
   options?: {
@@ -3433,7 +3433,7 @@ export function useCreateTransferGrant<
     | N403Response
     | ClientUpgradeRequiredResponse,
 >(
-  projectID: number,
+  projectID: string,
   bucket: string,
   createTransferGrantRequest: CreateTransferGrantRequest,
   options: {
@@ -3467,7 +3467,7 @@ export function useCreateTransferGrant<
     | N403Response
     | ClientUpgradeRequiredResponse,
 >(
-  projectID: number,
+  projectID: string,
   bucket: string,
   createTransferGrantRequest: CreateTransferGrantRequest,
   options?: {
@@ -3501,7 +3501,7 @@ export function useCreateTransferGrant<
     | N403Response
     | ClientUpgradeRequiredResponse,
 >(
-  projectID: number,
+  projectID: string,
   bucket: string,
   createTransferGrantRequest: CreateTransferGrantRequest,
   options?: {
@@ -3531,7 +3531,7 @@ export function useCreateTransferGrant<
     | N403Response
     | ClientUpgradeRequiredResponse,
 >(
-  projectID: number,
+  projectID: string,
   bucket: string,
   createTransferGrantRequest: CreateTransferGrantRequest,
   options?: {
@@ -3629,7 +3629,7 @@ export type commitTransferGrantResponse =
   commitTransferGrantResponseSuccess | commitTransferGrantResponseError;
 
 export const getCommitTransferGrantUrl = (
-  projectID: number,
+  projectID: string,
   grantID: string,
 ) => {
   return `/artifacts/grants/${projectID}/${grantID}:commit`;
@@ -3640,7 +3640,7 @@ export const getCommitTransferGrantUrl = (
  * @summary Verify and commit a presigned upload, making it listable
  */
 export const commitTransferGrant = async (
-  projectID: number,
+  projectID: string,
   grantID: string,
   options?: Parameters<typeof eliteaFetch>[1],
 ): Promise<commitTransferGrantResponse> => {
@@ -3654,7 +3654,7 @@ export const commitTransferGrant = async (
 };
 
 export const getCommitTransferGrantQueryKey = (
-  projectID: number,
+  projectID: string,
   grantID: string,
 ) => {
   return ["POST", `/artifacts/grants/${projectID}/${grantID}:commit`] as const;
@@ -3669,7 +3669,7 @@ export const getCommitTransferGrantQueryOptions = <
     | Error
     | ClientUpgradeRequiredResponse,
 >(
-  projectID: number,
+  projectID: string,
   grantID: string,
   options?: {
     query?: Partial<
@@ -3728,7 +3728,7 @@ export function useCommitTransferGrant<
     | Error
     | ClientUpgradeRequiredResponse,
 >(
-  projectID: number,
+  projectID: string,
   grantID: string,
   options: {
     query: Partial<
@@ -3761,7 +3761,7 @@ export function useCommitTransferGrant<
     | Error
     | ClientUpgradeRequiredResponse,
 >(
-  projectID: number,
+  projectID: string,
   grantID: string,
   options?: {
     query?: Partial<
@@ -3794,7 +3794,7 @@ export function useCommitTransferGrant<
     | Error
     | ClientUpgradeRequiredResponse,
 >(
-  projectID: number,
+  projectID: string,
   grantID: string,
   options?: {
     query?: Partial<
@@ -3823,7 +3823,7 @@ export function useCommitTransferGrant<
     | Error
     | ClientUpgradeRequiredResponse,
 >(
-  projectID: number,
+  projectID: string,
   grantID: string,
   options?: {
     query?: Partial<
@@ -3912,7 +3912,7 @@ export type presignUploadPartResponse =
   presignUploadPartResponseSuccess | presignUploadPartResponseError;
 
 export const getPresignUploadPartUrl = (
-  projectID: number,
+  projectID: string,
   grantID: string,
   partNumber: number,
 ) => {
@@ -3924,7 +3924,7 @@ export const getPresignUploadPartUrl = (
  * @summary Presign one part of a native multipart upload
  */
 export const presignUploadPart = async (
-  projectID: number,
+  projectID: string,
   grantID: string,
   partNumber: number,
   options?: Parameters<typeof eliteaFetch>[1],
@@ -3939,7 +3939,7 @@ export const presignUploadPart = async (
 };
 
 export const getPresignUploadPartQueryKey = (
-  projectID: number,
+  projectID: string,
   grantID: string,
   partNumber: number,
 ) => {
@@ -3957,7 +3957,7 @@ export const getPresignUploadPartQueryOptions = <
     | N401Response
     | ClientUpgradeRequiredResponse,
 >(
-  projectID: number,
+  projectID: string,
   grantID: string,
   partNumber: number,
   options?: {
@@ -4020,7 +4020,7 @@ export function usePresignUploadPart<
     | N401Response
     | ClientUpgradeRequiredResponse,
 >(
-  projectID: number,
+  projectID: string,
   grantID: string,
   partNumber: number,
   options: {
@@ -4053,7 +4053,7 @@ export function usePresignUploadPart<
     | N401Response
     | ClientUpgradeRequiredResponse,
 >(
-  projectID: number,
+  projectID: string,
   grantID: string,
   partNumber: number,
   options?: {
@@ -4086,7 +4086,7 @@ export function usePresignUploadPart<
     | N401Response
     | ClientUpgradeRequiredResponse,
 >(
-  projectID: number,
+  projectID: string,
   grantID: string,
   partNumber: number,
   options?: {
@@ -4115,7 +4115,7 @@ export function usePresignUploadPart<
     | N401Response
     | ClientUpgradeRequiredResponse,
 >(
-  projectID: number,
+  projectID: string,
   grantID: string,
   partNumber: number,
   options?: {
@@ -4213,7 +4213,7 @@ export type completeMultipartUploadResponse =
   completeMultipartUploadResponseSuccess | completeMultipartUploadResponseError;
 
 export const getCompleteMultipartUploadUrl = (
-  projectID: number,
+  projectID: string,
   grantID: string,
 ) => {
   return `/artifacts/grants/${projectID}/${grantID}:completeMultipart`;
@@ -4224,7 +4224,7 @@ export const getCompleteMultipartUploadUrl = (
  * @summary Finish a native multipart upload, making it listable
  */
 export const completeMultipartUpload = async (
-  projectID: number,
+  projectID: string,
   grantID: string,
   completeMultipartRequest: CompleteMultipartRequest,
   options?: Parameters<typeof eliteaFetch>[1],
@@ -4265,7 +4265,7 @@ export const completeMultipartUpload = async (
 };
 
 export const getCompleteMultipartUploadQueryKey = (
-  projectID: number,
+  projectID: string,
   grantID: string,
   completeMultipartRequest?: CompleteMultipartRequest,
 ) => {
@@ -4284,7 +4284,7 @@ export const getCompleteMultipartUploadQueryOptions = <
     | N401Response
     | ClientUpgradeRequiredResponse,
 >(
-  projectID: number,
+  projectID: string,
   grantID: string,
   completeMultipartRequest: CompleteMultipartRequest,
   options?: {
@@ -4349,7 +4349,7 @@ export function useCompleteMultipartUpload<
     | N401Response
     | ClientUpgradeRequiredResponse,
 >(
-  projectID: number,
+  projectID: string,
   grantID: string,
   completeMultipartRequest: CompleteMultipartRequest,
   options: {
@@ -4382,7 +4382,7 @@ export function useCompleteMultipartUpload<
     | N401Response
     | ClientUpgradeRequiredResponse,
 >(
-  projectID: number,
+  projectID: string,
   grantID: string,
   completeMultipartRequest: CompleteMultipartRequest,
   options?: {
@@ -4415,7 +4415,7 @@ export function useCompleteMultipartUpload<
     | N401Response
     | ClientUpgradeRequiredResponse,
 >(
-  projectID: number,
+  projectID: string,
   grantID: string,
   completeMultipartRequest: CompleteMultipartRequest,
   options?: {
@@ -4444,7 +4444,7 @@ export function useCompleteMultipartUpload<
     | N401Response
     | ClientUpgradeRequiredResponse,
 >(
-  projectID: number,
+  projectID: string,
   grantID: string,
   completeMultipartRequest: CompleteMultipartRequest,
   options?: {
@@ -4530,7 +4530,7 @@ export type abortMultipartUploadResponse =
   abortMultipartUploadResponseSuccess | abortMultipartUploadResponseError;
 
 export const getAbortMultipartUploadUrl = (
-  projectID: number,
+  projectID: string,
   grantID: string,
 ) => {
   return `/artifacts/grants/${projectID}/${grantID}:abortMultipart`;
@@ -4541,7 +4541,7 @@ export const getAbortMultipartUploadUrl = (
  * @summary Cancel a native multipart upload
  */
 export const abortMultipartUpload = async (
-  projectID: number,
+  projectID: string,
   grantID: string,
   options?: Parameters<typeof eliteaFetch>[1],
 ): Promise<abortMultipartUploadResponse> => {
@@ -4555,7 +4555,7 @@ export const abortMultipartUpload = async (
 };
 
 export const getAbortMultipartUploadQueryKey = (
-  projectID: number,
+  projectID: string,
   grantID: string,
 ) => {
   return [
@@ -4572,7 +4572,7 @@ export const getAbortMultipartUploadQueryOptions = <
     | N401Response
     | ClientUpgradeRequiredResponse,
 >(
-  projectID: number,
+  projectID: string,
   grantID: string,
   options?: {
     query?: Partial<
@@ -4629,7 +4629,7 @@ export function useAbortMultipartUpload<
     | N401Response
     | ClientUpgradeRequiredResponse,
 >(
-  projectID: number,
+  projectID: string,
   grantID: string,
   options: {
     query: Partial<
@@ -4661,7 +4661,7 @@ export function useAbortMultipartUpload<
     | N401Response
     | ClientUpgradeRequiredResponse,
 >(
-  projectID: number,
+  projectID: string,
   grantID: string,
   options?: {
     query?: Partial<
@@ -4693,7 +4693,7 @@ export function useAbortMultipartUpload<
     | N401Response
     | ClientUpgradeRequiredResponse,
 >(
-  projectID: number,
+  projectID: string,
   grantID: string,
   options?: {
     query?: Partial<
@@ -4721,7 +4721,7 @@ export function useAbortMultipartUpload<
     | N401Response
     | ClientUpgradeRequiredResponse,
 >(
-  projectID: number,
+  projectID: string,
   grantID: string,
   options?: {
     query?: Partial<
@@ -4779,7 +4779,7 @@ export type listBucketPermissionsResponseError = (
 export type listBucketPermissionsResponse =
   listBucketPermissionsResponseSuccess | listBucketPermissionsResponseError;
 
-export const getListBucketPermissionsUrl = (projectID: number) => {
+export const getListBucketPermissionsUrl = (projectID: string) => {
   return `/artifacts/bucket_permissions/${projectID}`;
 };
 
@@ -4788,7 +4788,7 @@ export const getListBucketPermissionsUrl = (projectID: number) => {
  * @summary List the per-bucket access exceptions in a project
  */
 export const listBucketPermissions = async (
-  projectID: number,
+  projectID: string,
   options?: Parameters<typeof eliteaFetch>[1],
 ): Promise<listBucketPermissionsResponse> => {
   return eliteaFetch<listBucketPermissionsResponse>(
@@ -4800,7 +4800,7 @@ export const listBucketPermissions = async (
   );
 };
 
-export const getListBucketPermissionsQueryKey = (projectID: number) => {
+export const getListBucketPermissionsQueryKey = (projectID: string) => {
   return [`/artifacts/bucket_permissions/${projectID}`] as const;
 };
 
@@ -4808,7 +4808,7 @@ export const getListBucketPermissionsQueryOptions = <
   TData = Awaited<ReturnType<typeof listBucketPermissions>>,
   TError = N401Response | N403Response,
 >(
-  projectID: number,
+  projectID: string,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -4851,7 +4851,7 @@ export function useListBucketPermissions<
   TData = Awaited<ReturnType<typeof listBucketPermissions>>,
   TError = N401Response | N403Response,
 >(
-  projectID: number,
+  projectID: string,
   options: {
     query: Partial<
       UseQueryOptions<
@@ -4878,7 +4878,7 @@ export function useListBucketPermissions<
   TData = Awaited<ReturnType<typeof listBucketPermissions>>,
   TError = N401Response | N403Response,
 >(
-  projectID: number,
+  projectID: string,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -4905,7 +4905,7 @@ export function useListBucketPermissions<
   TData = Awaited<ReturnType<typeof listBucketPermissions>>,
   TError = N401Response | N403Response,
 >(
-  projectID: number,
+  projectID: string,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -4928,7 +4928,7 @@ export function useListBucketPermissions<
   TData = Awaited<ReturnType<typeof listBucketPermissions>>,
   TError = N401Response | N403Response,
 >(
-  projectID: number,
+  projectID: string,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -4988,7 +4988,7 @@ export type setBucketPermissionsResponseError = (
 export type setBucketPermissionsResponse =
   setBucketPermissionsResponseSuccess | setBucketPermissionsResponseError;
 
-export const getSetBucketPermissionsUrl = (projectID: number) => {
+export const getSetBucketPermissionsUrl = (projectID: string) => {
   return `/artifacts/bucket_permissions/${projectID}`;
 };
 
@@ -4997,7 +4997,7 @@ export const getSetBucketPermissionsUrl = (projectID: number) => {
  * @summary Replace one member's bucket access exceptions
  */
 export const setBucketPermissions = async (
-  projectID: number,
+  projectID: string,
   setBucketPermissionsRequest: SetBucketPermissionsRequest,
   options?: Parameters<typeof eliteaFetch>[1],
 ): Promise<setBucketPermissionsResponse> => {
@@ -5037,7 +5037,7 @@ export const setBucketPermissions = async (
 };
 
 export const getSetBucketPermissionsQueryKey = (
-  projectID: number,
+  projectID: string,
   setBucketPermissionsRequest?: SetBucketPermissionsRequest,
 ) => {
   return [
@@ -5051,7 +5051,7 @@ export const getSetBucketPermissionsQueryOptions = <
   TData = Awaited<ReturnType<typeof setBucketPermissions>>,
   TError = Error | N401Response | N403Response,
 >(
-  projectID: number,
+  projectID: string,
   setBucketPermissionsRequest: SetBucketPermissionsRequest,
   options?: {
     query?: Partial<
@@ -5100,7 +5100,7 @@ export function useSetBucketPermissions<
   TData = Awaited<ReturnType<typeof setBucketPermissions>>,
   TError = Error | N401Response | N403Response,
 >(
-  projectID: number,
+  projectID: string,
   setBucketPermissionsRequest: SetBucketPermissionsRequest,
   options: {
     query: Partial<
@@ -5128,7 +5128,7 @@ export function useSetBucketPermissions<
   TData = Awaited<ReturnType<typeof setBucketPermissions>>,
   TError = Error | N401Response | N403Response,
 >(
-  projectID: number,
+  projectID: string,
   setBucketPermissionsRequest: SetBucketPermissionsRequest,
   options?: {
     query?: Partial<
@@ -5156,7 +5156,7 @@ export function useSetBucketPermissions<
   TData = Awaited<ReturnType<typeof setBucketPermissions>>,
   TError = Error | N401Response | N403Response,
 >(
-  projectID: number,
+  projectID: string,
   setBucketPermissionsRequest: SetBucketPermissionsRequest,
   options?: {
     query?: Partial<
@@ -5180,7 +5180,7 @@ export function useSetBucketPermissions<
   TData = Awaited<ReturnType<typeof setBucketPermissions>>,
   TError = Error | N401Response | N403Response,
 >(
-  projectID: number,
+  projectID: string,
   setBucketPermissionsRequest: SetBucketPermissionsRequest,
   options?: {
     query?: Partial<
@@ -5251,7 +5251,7 @@ export type deleteBucketPermissionResponseError = (
 export type deleteBucketPermissionResponse =
   deleteBucketPermissionResponseSuccess | deleteBucketPermissionResponseError;
 
-export const getDeleteBucketPermissionUrl = (projectID: number) => {
+export const getDeleteBucketPermissionUrl = (projectID: string) => {
   return `/artifacts/bucket_permissions/${projectID}`;
 };
 
@@ -5260,7 +5260,7 @@ export const getDeleteBucketPermissionUrl = (projectID: number) => {
  * @summary Remove one member's exception for one bucket
  */
 export const deleteBucketPermission = async (
-  projectID: number,
+  projectID: string,
   deleteBucketPermissionRequest: DeleteBucketPermissionRequest,
   options?: Parameters<typeof eliteaFetch>[1],
 ): Promise<deleteBucketPermissionResponse> => {
@@ -5300,7 +5300,7 @@ export const deleteBucketPermission = async (
 };
 
 export const getDeleteBucketPermissionQueryKey = (
-  projectID: number,
+  projectID: string,
   deleteBucketPermissionRequest?: DeleteBucketPermissionRequest,
 ) => {
   return [
@@ -5314,7 +5314,7 @@ export const getDeleteBucketPermissionQueryOptions = <
   TData = Awaited<ReturnType<typeof deleteBucketPermission>>,
   TError = Error | N401Response | N403Response,
 >(
-  projectID: number,
+  projectID: string,
   deleteBucketPermissionRequest: DeleteBucketPermissionRequest,
   options?: {
     query?: Partial<
@@ -5363,7 +5363,7 @@ export function useDeleteBucketPermission<
   TData = Awaited<ReturnType<typeof deleteBucketPermission>>,
   TError = Error | N401Response | N403Response,
 >(
-  projectID: number,
+  projectID: string,
   deleteBucketPermissionRequest: DeleteBucketPermissionRequest,
   options: {
     query: Partial<
@@ -5391,7 +5391,7 @@ export function useDeleteBucketPermission<
   TData = Awaited<ReturnType<typeof deleteBucketPermission>>,
   TError = Error | N401Response | N403Response,
 >(
-  projectID: number,
+  projectID: string,
   deleteBucketPermissionRequest: DeleteBucketPermissionRequest,
   options?: {
     query?: Partial<
@@ -5419,7 +5419,7 @@ export function useDeleteBucketPermission<
   TData = Awaited<ReturnType<typeof deleteBucketPermission>>,
   TError = Error | N401Response | N403Response,
 >(
-  projectID: number,
+  projectID: string,
   deleteBucketPermissionRequest: DeleteBucketPermissionRequest,
   options?: {
     query?: Partial<
@@ -5443,7 +5443,7 @@ export function useDeleteBucketPermission<
   TData = Awaited<ReturnType<typeof deleteBucketPermission>>,
   TError = Error | N401Response | N403Response,
 >(
-  projectID: number,
+  projectID: string,
   deleteBucketPermissionRequest: DeleteBucketPermissionRequest,
   options?: {
     query?: Partial<

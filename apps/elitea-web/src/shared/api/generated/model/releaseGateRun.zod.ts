@@ -46,7 +46,7 @@ export const ReleaseGateRun = zod
   .object({
     dataset_id: zod.int(),
     role: zod.enum(["candidate", "baseline"]),
-    application_version_id: zod.int().nullable(),
+    application_version_id: zod.uuid().nullable(),
     eval_run_id: zod
       .int()
       .describe("The evaluation run; its scorecard is the eval_results route."),

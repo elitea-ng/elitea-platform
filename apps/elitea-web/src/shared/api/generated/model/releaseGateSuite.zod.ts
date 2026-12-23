@@ -45,7 +45,7 @@ import { ReleaseGateCriterion } from "./releaseGateCriterion.zod";
 
 export const ReleaseGateSuite = zod
   .object({
-    application_id: zod.int(),
+    application_id: zod.uuid(),
     dataset_id: zod.int(),
     release_gate: zod
       .boolean()

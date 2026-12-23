@@ -53,7 +53,7 @@ export const AuditSpan = zod
       .describe(
         'Null for a person whose account no longer exists, shown as "Deleted user" with `user_id`.',
       ),
-    project_id: zod.int().nullable(),
+    project_id: zod.uuid().nullable(),
     event_type: zod
       .string()
       .describe(

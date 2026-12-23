@@ -28215,7 +28215,7 @@ export type setProjectRetentionOverrideResponse =
 
 export const getSetProjectRetentionOverrideUrl = (
   dataClass: string,
-  projectId: number,
+  projectId: string,
 ) => {
   return `/admin/retention/policies/${dataClass}/projects/${projectId}`;
 };
@@ -28226,7 +28226,7 @@ export const getSetProjectRetentionOverrideUrl = (
  */
 export const setProjectRetentionOverride = async (
   dataClass: string,
-  projectId: number,
+  projectId: string,
   retentionOverrideUpdate: RetentionOverrideUpdate,
   options?: Parameters<typeof eliteaFetch>[1],
 ): Promise<setProjectRetentionOverrideResponse> => {
@@ -28267,7 +28267,7 @@ export const setProjectRetentionOverride = async (
 
 export const getSetProjectRetentionOverrideQueryKey = (
   dataClass: string,
-  projectId: number,
+  projectId: string,
   retentionOverrideUpdate?: RetentionOverrideUpdate,
 ) => {
   return [
@@ -28282,7 +28282,7 @@ export const getSetProjectRetentionOverrideQueryOptions = <
   TError = ErrorResponse | N401Response | AdministrationForbiddenResponse,
 >(
   dataClass: string,
-  projectId: number,
+  projectId: string,
   retentionOverrideUpdate: RetentionOverrideUpdate,
   options?: {
     query?: Partial<
@@ -28340,7 +28340,7 @@ export function useSetProjectRetentionOverride<
   TError = ErrorResponse | N401Response | AdministrationForbiddenResponse,
 >(
   dataClass: string,
-  projectId: number,
+  projectId: string,
   retentionOverrideUpdate: RetentionOverrideUpdate,
   options: {
     query: Partial<
@@ -28369,7 +28369,7 @@ export function useSetProjectRetentionOverride<
   TError = ErrorResponse | N401Response | AdministrationForbiddenResponse,
 >(
   dataClass: string,
-  projectId: number,
+  projectId: string,
   retentionOverrideUpdate: RetentionOverrideUpdate,
   options?: {
     query?: Partial<
@@ -28398,7 +28398,7 @@ export function useSetProjectRetentionOverride<
   TError = ErrorResponse | N401Response | AdministrationForbiddenResponse,
 >(
   dataClass: string,
-  projectId: number,
+  projectId: string,
   retentionOverrideUpdate: RetentionOverrideUpdate,
   options?: {
     query?: Partial<
@@ -28423,7 +28423,7 @@ export function useSetProjectRetentionOverride<
   TError = ErrorResponse | N401Response | AdministrationForbiddenResponse,
 >(
   dataClass: string,
-  projectId: number,
+  projectId: string,
   retentionOverrideUpdate: RetentionOverrideUpdate,
   options?: {
     query?: Partial<
@@ -28504,7 +28504,7 @@ export type deleteProjectRetentionOverrideResponse =
 
 export const getDeleteProjectRetentionOverrideUrl = (
   dataClass: string,
-  projectId: number,
+  projectId: string,
 ) => {
   return `/admin/retention/policies/${dataClass}/projects/${projectId}`;
 };
@@ -28515,7 +28515,7 @@ export const getDeleteProjectRetentionOverrideUrl = (
  */
 export const deleteProjectRetentionOverride = async (
   dataClass: string,
-  projectId: number,
+  projectId: string,
   options?: Parameters<typeof eliteaFetch>[1],
 ): Promise<deleteProjectRetentionOverrideResponse> => {
   return eliteaFetch<deleteProjectRetentionOverrideResponse>(
@@ -28529,7 +28529,7 @@ export const deleteProjectRetentionOverride = async (
 
 export const getDeleteProjectRetentionOverrideQueryKey = (
   dataClass: string,
-  projectId: number,
+  projectId: string,
 ) => {
   return [
     "DELETE",
@@ -28546,7 +28546,7 @@ export const getDeleteProjectRetentionOverrideQueryOptions = <
     | ErrorResponse,
 >(
   dataClass: string,
-  projectId: number,
+  projectId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -28606,7 +28606,7 @@ export function useDeleteProjectRetentionOverride<
     | ErrorResponse,
 >(
   dataClass: string,
-  projectId: number,
+  projectId: string,
   options: {
     query: Partial<
       UseQueryOptions<
@@ -28638,7 +28638,7 @@ export function useDeleteProjectRetentionOverride<
     | ErrorResponse,
 >(
   dataClass: string,
-  projectId: number,
+  projectId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -28670,7 +28670,7 @@ export function useDeleteProjectRetentionOverride<
     | ErrorResponse,
 >(
   dataClass: string,
-  projectId: number,
+  projectId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -28698,7 +28698,7 @@ export function useDeleteProjectRetentionOverride<
     | ErrorResponse,
 >(
   dataClass: string,
-  projectId: number,
+  projectId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -34193,8 +34193,8 @@ export type attachPipelineScheduleMandateResponse =
   | attachPipelineScheduleMandateResponseError;
 
 export const getAttachPipelineScheduleMandateUrl = (
-  projectId: number,
-  versionId: number,
+  projectId: string,
+  versionId: string,
 ) => {
   return `/admin/mandate_attachments/pipeline_schedules/${projectId}/${versionId}`;
 };
@@ -34204,8 +34204,8 @@ export const getAttachPipelineScheduleMandateUrl = (
  * @summary Attach a mandate to a pipeline schedule
  */
 export const attachPipelineScheduleMandate = async (
-  projectId: number,
-  versionId: number,
+  projectId: string,
+  versionId: string,
   mandateAttachmentRequest: MandateAttachmentRequest,
   options?: Parameters<typeof eliteaFetch>[1],
 ): Promise<attachPipelineScheduleMandateResponse> => {
@@ -34245,8 +34245,8 @@ export const attachPipelineScheduleMandate = async (
 };
 
 export const getAttachPipelineScheduleMandateQueryKey = (
-  projectId: number,
-  versionId: number,
+  projectId: string,
+  versionId: string,
   mandateAttachmentRequest?: MandateAttachmentRequest,
 ) => {
   return [
@@ -34260,8 +34260,8 @@ export const getAttachPipelineScheduleMandateQueryOptions = <
   TData = Awaited<ReturnType<typeof attachPipelineScheduleMandate>>,
   TError = ErrorResponse | N401Response | N403Response | MandateRefusal,
 >(
-  projectId: number,
-  versionId: number,
+  projectId: string,
+  versionId: string,
   mandateAttachmentRequest: MandateAttachmentRequest,
   options?: {
     query?: Partial<
@@ -34320,8 +34320,8 @@ export function useAttachPipelineScheduleMandate<
   TData = Awaited<ReturnType<typeof attachPipelineScheduleMandate>>,
   TError = ErrorResponse | N401Response | N403Response | MandateRefusal,
 >(
-  projectId: number,
-  versionId: number,
+  projectId: string,
+  versionId: string,
   mandateAttachmentRequest: MandateAttachmentRequest,
   options: {
     query: Partial<
@@ -34349,8 +34349,8 @@ export function useAttachPipelineScheduleMandate<
   TData = Awaited<ReturnType<typeof attachPipelineScheduleMandate>>,
   TError = ErrorResponse | N401Response | N403Response | MandateRefusal,
 >(
-  projectId: number,
-  versionId: number,
+  projectId: string,
+  versionId: string,
   mandateAttachmentRequest: MandateAttachmentRequest,
   options?: {
     query?: Partial<
@@ -34378,8 +34378,8 @@ export function useAttachPipelineScheduleMandate<
   TData = Awaited<ReturnType<typeof attachPipelineScheduleMandate>>,
   TError = ErrorResponse | N401Response | N403Response | MandateRefusal,
 >(
-  projectId: number,
-  versionId: number,
+  projectId: string,
+  versionId: string,
   mandateAttachmentRequest: MandateAttachmentRequest,
   options?: {
     query?: Partial<
@@ -34403,8 +34403,8 @@ export function useAttachPipelineScheduleMandate<
   TData = Awaited<ReturnType<typeof attachPipelineScheduleMandate>>,
   TError = ErrorResponse | N401Response | N403Response | MandateRefusal,
 >(
-  projectId: number,
-  versionId: number,
+  projectId: string,
+  versionId: string,
   mandateAttachmentRequest: MandateAttachmentRequest,
   options?: {
     query?: Partial<
@@ -34478,8 +34478,8 @@ export type detachPipelineScheduleMandateResponse =
   | detachPipelineScheduleMandateResponseError;
 
 export const getDetachPipelineScheduleMandateUrl = (
-  projectId: number,
-  versionId: number,
+  projectId: string,
+  versionId: string,
 ) => {
   return `/admin/mandate_attachments/pipeline_schedules/${projectId}/${versionId}`;
 };
@@ -34489,8 +34489,8 @@ export const getDetachPipelineScheduleMandateUrl = (
  * @summary Detach the mandate from a pipeline schedule
  */
 export const detachPipelineScheduleMandate = async (
-  projectId: number,
-  versionId: number,
+  projectId: string,
+  versionId: string,
   options?: Parameters<typeof eliteaFetch>[1],
 ): Promise<detachPipelineScheduleMandateResponse> => {
   return eliteaFetch<detachPipelineScheduleMandateResponse>(
@@ -34503,8 +34503,8 @@ export const detachPipelineScheduleMandate = async (
 };
 
 export const getDetachPipelineScheduleMandateQueryKey = (
-  projectId: number,
-  versionId: number,
+  projectId: string,
+  versionId: string,
 ) => {
   return [
     "DELETE",
@@ -34516,8 +34516,8 @@ export const getDetachPipelineScheduleMandateQueryOptions = <
   TData = Awaited<ReturnType<typeof detachPipelineScheduleMandate>>,
   TError = ErrorResponse | N401Response | N403Response,
 >(
-  projectId: number,
-  versionId: number,
+  projectId: string,
+  versionId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -34569,8 +34569,8 @@ export function useDetachPipelineScheduleMandate<
   TData = Awaited<ReturnType<typeof detachPipelineScheduleMandate>>,
   TError = ErrorResponse | N401Response | N403Response,
 >(
-  projectId: number,
-  versionId: number,
+  projectId: string,
+  versionId: string,
   options: {
     query: Partial<
       UseQueryOptions<
@@ -34597,8 +34597,8 @@ export function useDetachPipelineScheduleMandate<
   TData = Awaited<ReturnType<typeof detachPipelineScheduleMandate>>,
   TError = ErrorResponse | N401Response | N403Response,
 >(
-  projectId: number,
-  versionId: number,
+  projectId: string,
+  versionId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -34625,8 +34625,8 @@ export function useDetachPipelineScheduleMandate<
   TData = Awaited<ReturnType<typeof detachPipelineScheduleMandate>>,
   TError = ErrorResponse | N401Response | N403Response,
 >(
-  projectId: number,
-  versionId: number,
+  projectId: string,
+  versionId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -34649,8 +34649,8 @@ export function useDetachPipelineScheduleMandate<
   TData = Awaited<ReturnType<typeof detachPipelineScheduleMandate>>,
   TError = ErrorResponse | N401Response | N403Response,
 >(
-  projectId: number,
-  versionId: number,
+  projectId: string,
+  versionId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -34728,8 +34728,8 @@ export type attachPipelineTriggerMandateResponse =
   | attachPipelineTriggerMandateResponseError;
 
 export const getAttachPipelineTriggerMandateUrl = (
-  projectId: number,
-  versionId: number,
+  projectId: string,
+  versionId: string,
 ) => {
   return `/admin/mandate_attachments/pipeline_triggers/${projectId}/${versionId}`;
 };
@@ -34739,8 +34739,8 @@ export const getAttachPipelineTriggerMandateUrl = (
  * @summary Attach a mandate to an inbound pipeline trigger
  */
 export const attachPipelineTriggerMandate = async (
-  projectId: number,
-  versionId: number,
+  projectId: string,
+  versionId: string,
   mandateAttachmentRequest: MandateAttachmentRequest,
   options?: Parameters<typeof eliteaFetch>[1],
 ): Promise<attachPipelineTriggerMandateResponse> => {
@@ -34780,8 +34780,8 @@ export const attachPipelineTriggerMandate = async (
 };
 
 export const getAttachPipelineTriggerMandateQueryKey = (
-  projectId: number,
-  versionId: number,
+  projectId: string,
+  versionId: string,
   mandateAttachmentRequest?: MandateAttachmentRequest,
 ) => {
   return [
@@ -34795,8 +34795,8 @@ export const getAttachPipelineTriggerMandateQueryOptions = <
   TData = Awaited<ReturnType<typeof attachPipelineTriggerMandate>>,
   TError = ErrorResponse | N401Response | N403Response | MandateRefusal,
 >(
-  projectId: number,
-  versionId: number,
+  projectId: string,
+  versionId: string,
   mandateAttachmentRequest: MandateAttachmentRequest,
   options?: {
     query?: Partial<
@@ -34855,8 +34855,8 @@ export function useAttachPipelineTriggerMandate<
   TData = Awaited<ReturnType<typeof attachPipelineTriggerMandate>>,
   TError = ErrorResponse | N401Response | N403Response | MandateRefusal,
 >(
-  projectId: number,
-  versionId: number,
+  projectId: string,
+  versionId: string,
   mandateAttachmentRequest: MandateAttachmentRequest,
   options: {
     query: Partial<
@@ -34884,8 +34884,8 @@ export function useAttachPipelineTriggerMandate<
   TData = Awaited<ReturnType<typeof attachPipelineTriggerMandate>>,
   TError = ErrorResponse | N401Response | N403Response | MandateRefusal,
 >(
-  projectId: number,
-  versionId: number,
+  projectId: string,
+  versionId: string,
   mandateAttachmentRequest: MandateAttachmentRequest,
   options?: {
     query?: Partial<
@@ -34913,8 +34913,8 @@ export function useAttachPipelineTriggerMandate<
   TData = Awaited<ReturnType<typeof attachPipelineTriggerMandate>>,
   TError = ErrorResponse | N401Response | N403Response | MandateRefusal,
 >(
-  projectId: number,
-  versionId: number,
+  projectId: string,
+  versionId: string,
   mandateAttachmentRequest: MandateAttachmentRequest,
   options?: {
     query?: Partial<
@@ -34938,8 +34938,8 @@ export function useAttachPipelineTriggerMandate<
   TData = Awaited<ReturnType<typeof attachPipelineTriggerMandate>>,
   TError = ErrorResponse | N401Response | N403Response | MandateRefusal,
 >(
-  projectId: number,
-  versionId: number,
+  projectId: string,
+  versionId: string,
   mandateAttachmentRequest: MandateAttachmentRequest,
   options?: {
     query?: Partial<
@@ -35013,8 +35013,8 @@ export type detachPipelineTriggerMandateResponse =
   | detachPipelineTriggerMandateResponseError;
 
 export const getDetachPipelineTriggerMandateUrl = (
-  projectId: number,
-  versionId: number,
+  projectId: string,
+  versionId: string,
 ) => {
   return `/admin/mandate_attachments/pipeline_triggers/${projectId}/${versionId}`;
 };
@@ -35024,8 +35024,8 @@ export const getDetachPipelineTriggerMandateUrl = (
  * @summary Detach the mandate from an inbound pipeline trigger
  */
 export const detachPipelineTriggerMandate = async (
-  projectId: number,
-  versionId: number,
+  projectId: string,
+  versionId: string,
   options?: Parameters<typeof eliteaFetch>[1],
 ): Promise<detachPipelineTriggerMandateResponse> => {
   return eliteaFetch<detachPipelineTriggerMandateResponse>(
@@ -35038,8 +35038,8 @@ export const detachPipelineTriggerMandate = async (
 };
 
 export const getDetachPipelineTriggerMandateQueryKey = (
-  projectId: number,
-  versionId: number,
+  projectId: string,
+  versionId: string,
 ) => {
   return [
     "DELETE",
@@ -35051,8 +35051,8 @@ export const getDetachPipelineTriggerMandateQueryOptions = <
   TData = Awaited<ReturnType<typeof detachPipelineTriggerMandate>>,
   TError = ErrorResponse | N401Response | N403Response,
 >(
-  projectId: number,
-  versionId: number,
+  projectId: string,
+  versionId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -35104,8 +35104,8 @@ export function useDetachPipelineTriggerMandate<
   TData = Awaited<ReturnType<typeof detachPipelineTriggerMandate>>,
   TError = ErrorResponse | N401Response | N403Response,
 >(
-  projectId: number,
-  versionId: number,
+  projectId: string,
+  versionId: string,
   options: {
     query: Partial<
       UseQueryOptions<
@@ -35132,8 +35132,8 @@ export function useDetachPipelineTriggerMandate<
   TData = Awaited<ReturnType<typeof detachPipelineTriggerMandate>>,
   TError = ErrorResponse | N401Response | N403Response,
 >(
-  projectId: number,
-  versionId: number,
+  projectId: string,
+  versionId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -35160,8 +35160,8 @@ export function useDetachPipelineTriggerMandate<
   TData = Awaited<ReturnType<typeof detachPipelineTriggerMandate>>,
   TError = ErrorResponse | N401Response | N403Response,
 >(
-  projectId: number,
-  versionId: number,
+  projectId: string,
+  versionId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -35184,8 +35184,8 @@ export function useDetachPipelineTriggerMandate<
   TData = Awaited<ReturnType<typeof detachPipelineTriggerMandate>>,
   TError = ErrorResponse | N401Response | N403Response,
 >(
-  projectId: number,
-  versionId: number,
+  projectId: string,
+  versionId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -35263,8 +35263,8 @@ export type attachIndexScheduleMandateResponse =
   | attachIndexScheduleMandateResponseError;
 
 export const getAttachIndexScheduleMandateUrl = (
-  projectId: number,
-  toolkitId: number,
+  projectId: string,
+  toolkitId: string,
   indexName: string,
 ) => {
   return `/admin/mandate_attachments/index_schedules/${projectId}/${toolkitId}/${indexName}`;
@@ -35275,8 +35275,8 @@ export const getAttachIndexScheduleMandateUrl = (
  * @summary Attach a mandate to an index schedule
  */
 export const attachIndexScheduleMandate = async (
-  projectId: number,
-  toolkitId: number,
+  projectId: string,
+  toolkitId: string,
   indexName: string,
   mandateAttachmentRequest: MandateAttachmentRequest,
   options?: Parameters<typeof eliteaFetch>[1],
@@ -35317,8 +35317,8 @@ export const attachIndexScheduleMandate = async (
 };
 
 export const getAttachIndexScheduleMandateQueryKey = (
-  projectId: number,
-  toolkitId: number,
+  projectId: string,
+  toolkitId: string,
   indexName: string,
   mandateAttachmentRequest?: MandateAttachmentRequest,
 ) => {
@@ -35333,8 +35333,8 @@ export const getAttachIndexScheduleMandateQueryOptions = <
   TData = Awaited<ReturnType<typeof attachIndexScheduleMandate>>,
   TError = ErrorResponse | N401Response | N403Response | MandateRefusal,
 >(
-  projectId: number,
-  toolkitId: number,
+  projectId: string,
+  toolkitId: string,
   indexName: string,
   mandateAttachmentRequest: MandateAttachmentRequest,
   options?: {
@@ -35398,8 +35398,8 @@ export function useAttachIndexScheduleMandate<
   TData = Awaited<ReturnType<typeof attachIndexScheduleMandate>>,
   TError = ErrorResponse | N401Response | N403Response | MandateRefusal,
 >(
-  projectId: number,
-  toolkitId: number,
+  projectId: string,
+  toolkitId: string,
   indexName: string,
   mandateAttachmentRequest: MandateAttachmentRequest,
   options: {
@@ -35428,8 +35428,8 @@ export function useAttachIndexScheduleMandate<
   TData = Awaited<ReturnType<typeof attachIndexScheduleMandate>>,
   TError = ErrorResponse | N401Response | N403Response | MandateRefusal,
 >(
-  projectId: number,
-  toolkitId: number,
+  projectId: string,
+  toolkitId: string,
   indexName: string,
   mandateAttachmentRequest: MandateAttachmentRequest,
   options?: {
@@ -35458,8 +35458,8 @@ export function useAttachIndexScheduleMandate<
   TData = Awaited<ReturnType<typeof attachIndexScheduleMandate>>,
   TError = ErrorResponse | N401Response | N403Response | MandateRefusal,
 >(
-  projectId: number,
-  toolkitId: number,
+  projectId: string,
+  toolkitId: string,
   indexName: string,
   mandateAttachmentRequest: MandateAttachmentRequest,
   options?: {
@@ -35484,8 +35484,8 @@ export function useAttachIndexScheduleMandate<
   TData = Awaited<ReturnType<typeof attachIndexScheduleMandate>>,
   TError = ErrorResponse | N401Response | N403Response | MandateRefusal,
 >(
-  projectId: number,
-  toolkitId: number,
+  projectId: string,
+  toolkitId: string,
   indexName: string,
   mandateAttachmentRequest: MandateAttachmentRequest,
   options?: {
@@ -35561,8 +35561,8 @@ export type detachIndexScheduleMandateResponse =
   | detachIndexScheduleMandateResponseError;
 
 export const getDetachIndexScheduleMandateUrl = (
-  projectId: number,
-  toolkitId: number,
+  projectId: string,
+  toolkitId: string,
   indexName: string,
 ) => {
   return `/admin/mandate_attachments/index_schedules/${projectId}/${toolkitId}/${indexName}`;
@@ -35573,8 +35573,8 @@ export const getDetachIndexScheduleMandateUrl = (
  * @summary Detach the mandate from an index schedule
  */
 export const detachIndexScheduleMandate = async (
-  projectId: number,
-  toolkitId: number,
+  projectId: string,
+  toolkitId: string,
   indexName: string,
   options?: Parameters<typeof eliteaFetch>[1],
 ): Promise<detachIndexScheduleMandateResponse> => {
@@ -35588,8 +35588,8 @@ export const detachIndexScheduleMandate = async (
 };
 
 export const getDetachIndexScheduleMandateQueryKey = (
-  projectId: number,
-  toolkitId: number,
+  projectId: string,
+  toolkitId: string,
   indexName: string,
 ) => {
   return [
@@ -35602,8 +35602,8 @@ export const getDetachIndexScheduleMandateQueryOptions = <
   TData = Awaited<ReturnType<typeof detachIndexScheduleMandate>>,
   TError = ErrorResponse | N401Response | N403Response,
 >(
-  projectId: number,
-  toolkitId: number,
+  projectId: string,
+  toolkitId: string,
   indexName: string,
   options?: {
     query?: Partial<
@@ -35658,8 +35658,8 @@ export function useDetachIndexScheduleMandate<
   TData = Awaited<ReturnType<typeof detachIndexScheduleMandate>>,
   TError = ErrorResponse | N401Response | N403Response,
 >(
-  projectId: number,
-  toolkitId: number,
+  projectId: string,
+  toolkitId: string,
   indexName: string,
   options: {
     query: Partial<
@@ -35687,8 +35687,8 @@ export function useDetachIndexScheduleMandate<
   TData = Awaited<ReturnType<typeof detachIndexScheduleMandate>>,
   TError = ErrorResponse | N401Response | N403Response,
 >(
-  projectId: number,
-  toolkitId: number,
+  projectId: string,
+  toolkitId: string,
   indexName: string,
   options?: {
     query?: Partial<
@@ -35716,8 +35716,8 @@ export function useDetachIndexScheduleMandate<
   TData = Awaited<ReturnType<typeof detachIndexScheduleMandate>>,
   TError = ErrorResponse | N401Response | N403Response,
 >(
-  projectId: number,
-  toolkitId: number,
+  projectId: string,
+  toolkitId: string,
   indexName: string,
   options?: {
     query?: Partial<
@@ -35741,8 +35741,8 @@ export function useDetachIndexScheduleMandate<
   TData = Awaited<ReturnType<typeof detachIndexScheduleMandate>>,
   TError = ErrorResponse | N401Response | N403Response,
 >(
-  projectId: number,
-  toolkitId: number,
+  projectId: string,
+  toolkitId: string,
   indexName: string,
   options?: {
     query?: Partial<
@@ -37992,7 +37992,7 @@ export type pinAgentToolkitResponseError = (
 export type pinAgentToolkitResponse =
   pinAgentToolkitResponseSuccess | pinAgentToolkitResponseError;
 
-export const getPinAgentToolkitUrl = (id: string, toolkitId: number) => {
+export const getPinAgentToolkitUrl = (id: string, toolkitId: string) => {
   return `/admin/agent_identities/${id}/toolkits/${toolkitId}`;
 };
 
@@ -38002,7 +38002,7 @@ export const getPinAgentToolkitUrl = (id: string, toolkitId: number) => {
  */
 export const pinAgentToolkit = async (
   id: string,
-  toolkitId: number,
+  toolkitId: string,
   agentToolkitPinRequest: AgentToolkitPinRequest,
   options?: Parameters<typeof eliteaFetch>[1],
 ): Promise<pinAgentToolkitResponse> => {
@@ -38043,7 +38043,7 @@ export const pinAgentToolkit = async (
 
 export const getPinAgentToolkitQueryKey = (
   id: string,
-  toolkitId: number,
+  toolkitId: string,
   agentToolkitPinRequest?: AgentToolkitPinRequest,
 ) => {
   return [
@@ -38058,7 +38058,7 @@ export const getPinAgentToolkitQueryOptions = <
   TError = ErrorResponse | N401Response | N403Response,
 >(
   id: string,
-  toolkitId: number,
+  toolkitId: string,
   agentToolkitPinRequest: AgentToolkitPinRequest,
   options?: {
     query?: Partial<
@@ -38112,7 +38112,7 @@ export function usePinAgentToolkit<
   TError = ErrorResponse | N401Response | N403Response,
 >(
   id: string,
-  toolkitId: number,
+  toolkitId: string,
   agentToolkitPinRequest: AgentToolkitPinRequest,
   options: {
     query: Partial<
@@ -38141,7 +38141,7 @@ export function usePinAgentToolkit<
   TError = ErrorResponse | N401Response | N403Response,
 >(
   id: string,
-  toolkitId: number,
+  toolkitId: string,
   agentToolkitPinRequest: AgentToolkitPinRequest,
   options?: {
     query?: Partial<
@@ -38170,7 +38170,7 @@ export function usePinAgentToolkit<
   TError = ErrorResponse | N401Response | N403Response,
 >(
   id: string,
-  toolkitId: number,
+  toolkitId: string,
   agentToolkitPinRequest: AgentToolkitPinRequest,
   options?: {
     query?: Partial<
@@ -38195,7 +38195,7 @@ export function usePinAgentToolkit<
   TError = ErrorResponse | N401Response | N403Response,
 >(
   id: string,
-  toolkitId: number,
+  toolkitId: string,
   agentToolkitPinRequest: AgentToolkitPinRequest,
   options?: {
     query?: Partial<
@@ -38268,7 +38268,7 @@ export type unpinAgentToolkitResponse =
 
 export const getUnpinAgentToolkitUrl = (
   id: string,
-  toolkitId: number,
+  toolkitId: string,
   params?: UnpinAgentToolkitParams,
 ) => {
   const normalizedParams = new URLSearchParams();
@@ -38292,7 +38292,7 @@ export const getUnpinAgentToolkitUrl = (
  */
 export const unpinAgentToolkit = async (
   id: string,
-  toolkitId: number,
+  toolkitId: string,
   params?: UnpinAgentToolkitParams,
   options?: Parameters<typeof eliteaFetch>[1],
 ): Promise<unpinAgentToolkitResponse> => {
@@ -38307,7 +38307,7 @@ export const unpinAgentToolkit = async (
 
 export const getUnpinAgentToolkitQueryKey = (
   id: string,
-  toolkitId: number,
+  toolkitId: string,
   params?: UnpinAgentToolkitParams,
 ) => {
   return [
@@ -38322,7 +38322,7 @@ export const getUnpinAgentToolkitQueryOptions = <
   TError = ErrorResponse | N401Response | N403Response,
 >(
   id: string,
-  toolkitId: number,
+  toolkitId: string,
   params?: UnpinAgentToolkitParams,
   options?: {
     query?: Partial<
@@ -38373,7 +38373,7 @@ export function useUnpinAgentToolkit<
   TError = ErrorResponse | N401Response | N403Response,
 >(
   id: string,
-  toolkitId: number,
+  toolkitId: string,
   params: undefined | UnpinAgentToolkitParams,
   options: {
     query: Partial<
@@ -38402,7 +38402,7 @@ export function useUnpinAgentToolkit<
   TError = ErrorResponse | N401Response | N403Response,
 >(
   id: string,
-  toolkitId: number,
+  toolkitId: string,
   params?: UnpinAgentToolkitParams,
   options?: {
     query?: Partial<
@@ -38431,7 +38431,7 @@ export function useUnpinAgentToolkit<
   TError = ErrorResponse | N401Response | N403Response,
 >(
   id: string,
-  toolkitId: number,
+  toolkitId: string,
   params?: UnpinAgentToolkitParams,
   options?: {
     query?: Partial<
@@ -38456,7 +38456,7 @@ export function useUnpinAgentToolkit<
   TError = ErrorResponse | N401Response | N403Response,
 >(
   id: string,
-  toolkitId: number,
+  toolkitId: string,
   params?: UnpinAgentToolkitParams,
   options?: {
     query?: Partial<

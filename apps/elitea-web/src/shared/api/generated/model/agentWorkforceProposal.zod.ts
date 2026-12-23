@@ -45,9 +45,9 @@ import { AgentWorkforceNarrowing } from "./agentWorkforceNarrowing.zod";
 
 export const AgentWorkforceProposal = zod.object({
   id: zod.int(),
-  project_id: zod.int(),
+  project_id: zod.uuid(),
   application_id: zod
-    .int()
+    .uuid()
     .describe(
       "The agent the proposal is about; the hired agent of a feedback_report. 0 for a hire_listing (no agent yet).",
     ),
@@ -69,7 +69,7 @@ export const AgentWorkforceProposal = zod.object({
     ),
   proposed_by_user_id: zod.int().nullable(),
   proposer_application_id: zod
-    .int()
+    .uuid()
     .nullable()
     .describe("The workforce manager that proposed it."),
   execution_id: zod.string().nullable(),

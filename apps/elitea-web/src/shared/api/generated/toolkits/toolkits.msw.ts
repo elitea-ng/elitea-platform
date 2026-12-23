@@ -271,7 +271,7 @@ export const getListConnectorRequestsResponseMock = (
     (_, i) => i + 1,
   ).map(() => ({
     id: faker.number.int(),
-    project_id: faker.number.int(),
+    project_id: faker.string.uuid(),
     target_kind: "toolkit_type",
     target: faker.string.alpha({ length: { min: 10, max: 20 } }),
     toolkit_type: faker.string.alpha({ length: { min: 10, max: 20 } }),
@@ -279,7 +279,7 @@ export const getListConnectorRequestsResponseMock = (
     project_ids: Array.from(
       { length: faker.number.int({ min: 1, max: 10 }) },
       (_, i) => i + 1,
-    ).map(() => faker.number.int()),
+    ).map(() => faker.string.uuid()),
     tools: Array.from(
       { length: faker.number.int({ min: 1, max: 10 }) },
       (_, i) => i + 1,
@@ -341,7 +341,7 @@ export const getCreateConnectorRequestResponseMock = (
   overrideResponse: Partial<Extract<ConnectorRequest, object>> = {},
 ): ConnectorRequest => ({
   id: faker.number.int(),
-  project_id: faker.number.int(),
+  project_id: faker.string.uuid(),
   target_kind: "toolkit_type",
   target: faker.string.alpha({ length: { min: 10, max: 20 } }),
   toolkit_type: faker.string.alpha({ length: { min: 10, max: 20 } }),
@@ -349,7 +349,7 @@ export const getCreateConnectorRequestResponseMock = (
   project_ids: Array.from(
     { length: faker.number.int({ min: 1, max: 10 }) },
     (_, i) => i + 1,
-  ).map(() => faker.number.int()),
+  ).map(() => faker.string.uuid()),
   tools: Array.from(
     { length: faker.number.int({ min: 1, max: 10 }) },
     (_, i) => i + 1,
@@ -407,7 +407,7 @@ export const getGetConnectorRequestResponseMock = (
   overrideResponse: Partial<Extract<ConnectorRequest, object>> = {},
 ): ConnectorRequest => ({
   id: faker.number.int(),
-  project_id: faker.number.int(),
+  project_id: faker.string.uuid(),
   target_kind: "toolkit_type",
   target: faker.string.alpha({ length: { min: 10, max: 20 } }),
   toolkit_type: faker.string.alpha({ length: { min: 10, max: 20 } }),
@@ -415,7 +415,7 @@ export const getGetConnectorRequestResponseMock = (
   project_ids: Array.from(
     { length: faker.number.int({ min: 1, max: 10 }) },
     (_, i) => i + 1,
-  ).map(() => faker.number.int()),
+  ).map(() => faker.string.uuid()),
   tools: Array.from(
     { length: faker.number.int({ min: 1, max: 10 }) },
     (_, i) => i + 1,
@@ -473,7 +473,7 @@ export const getSubmitConnectorRequestResponseMock = (
   overrideResponse: Partial<Extract<ConnectorRequest, object>> = {},
 ): ConnectorRequest => ({
   id: faker.number.int(),
-  project_id: faker.number.int(),
+  project_id: faker.string.uuid(),
   target_kind: "toolkit_type",
   target: faker.string.alpha({ length: { min: 10, max: 20 } }),
   toolkit_type: faker.string.alpha({ length: { min: 10, max: 20 } }),
@@ -481,7 +481,7 @@ export const getSubmitConnectorRequestResponseMock = (
   project_ids: Array.from(
     { length: faker.number.int({ min: 1, max: 10 }) },
     (_, i) => i + 1,
-  ).map(() => faker.number.int()),
+  ).map(() => faker.string.uuid()),
   tools: Array.from(
     { length: faker.number.int({ min: 1, max: 10 }) },
     (_, i) => i + 1,
@@ -539,7 +539,7 @@ export const getWithdrawConnectorRequestResponseMock = (
   overrideResponse: Partial<Extract<ConnectorRequest, object>> = {},
 ): ConnectorRequest => ({
   id: faker.number.int(),
-  project_id: faker.number.int(),
+  project_id: faker.string.uuid(),
   target_kind: "toolkit_type",
   target: faker.string.alpha({ length: { min: 10, max: 20 } }),
   toolkit_type: faker.string.alpha({ length: { min: 10, max: 20 } }),
@@ -547,7 +547,7 @@ export const getWithdrawConnectorRequestResponseMock = (
   project_ids: Array.from(
     { length: faker.number.int({ min: 1, max: 10 }) },
     (_, i) => i + 1,
-  ).map(() => faker.number.int()),
+  ).map(() => faker.string.uuid()),
   tools: Array.from(
     { length: faker.number.int({ min: 1, max: 10 }) },
     (_, i) => i + 1,
@@ -613,7 +613,7 @@ export const getExecuteRemoteToolkitToolResponseMock = (
     faker.string.alpha({ length: { min: 10, max: 20 } }),
     undefined,
   ]),
-  toolkit_id: faker.helpers.arrayElement([faker.number.int(), undefined]),
+  toolkit_id: faker.helpers.arrayElement([faker.string.uuid(), undefined]),
   toolkit_type: faker.helpers.arrayElement([
     faker.string.alpha({ length: { min: 10, max: 20 } }),
     undefined,
@@ -799,7 +799,7 @@ export const getExecuteRemoteToolkitToolResponseMock = (
 export const getGetToolkitResponseMock = (
   overrideResponse: Partial<Extract<ToolkitInstance, object>> = {},
 ): ToolkitInstance => ({
-  id: faker.string.alpha({ length: { min: 10, max: 20 } }),
+  id: faker.string.uuid(),
   type: faker.string.alpha({ length: { min: 10, max: 20 } }),
   name: faker.string.alpha({ length: { min: 10, max: 20 } }),
   description: faker.string.alpha({ length: { min: 10, max: 20 } }),
@@ -813,7 +813,7 @@ export const getGetToolkitResponseMock = (
 export const getUpdateToolkitResponseMock = (
   overrideResponse: Partial<Extract<ToolkitInstance, object>> = {},
 ): ToolkitInstance => ({
-  id: faker.string.alpha({ length: { min: 10, max: 20 } }),
+  id: faker.string.uuid(),
   type: faker.string.alpha({ length: { min: 10, max: 20 } }),
   name: faker.string.alpha({ length: { min: 10, max: 20 } }),
   description: faker.string.alpha({ length: { min: 10, max: 20 } }),
@@ -868,7 +868,7 @@ export const getListToolkitInstancesResponseMock = (
     { length: faker.number.int({ min: 1, max: 10 }) },
     (_, i) => i + 1,
   ).map(() => ({
-    id: faker.string.alpha({ length: { min: 10, max: 20 } }),
+    id: faker.string.uuid(),
     type: faker.string.alpha({ length: { min: 10, max: 20 } }),
     name: faker.string.alpha({ length: { min: 10, max: 20 } }),
     description: faker.string.alpha({ length: { min: 10, max: 20 } }),
@@ -884,7 +884,7 @@ export const getListToolkitInstancesResponseMock = (
 export const getCreateToolkitResponseMock = (
   overrideResponse: Partial<Extract<ToolkitInstance, object>> = {},
 ): ToolkitInstance => ({
-  id: faker.string.alpha({ length: { min: 10, max: 20 } }),
+  id: faker.string.uuid(),
   type: faker.string.alpha({ length: { min: 10, max: 20 } }),
   name: faker.string.alpha({ length: { min: 10, max: 20 } }),
   description: faker.string.alpha({ length: { min: 10, max: 20 } }),
@@ -918,7 +918,7 @@ export const getDiscoverToolkitToolsResponseMock = (
     { length: faker.number.int({ min: 1, max: 10 }) },
     (_, i) => i + 1,
   ).map(() => ({
-    id: faker.string.alpha({ length: { min: 10, max: 20 } }),
+    id: faker.string.uuid(),
     name: faker.string.alpha({ length: { min: 10, max: 20 } }),
     type: faker.string.alpha({ length: { min: 10, max: 20 } }),
     description: faker.helpers.arrayElement([
@@ -984,7 +984,7 @@ export const getListRegisteredMcpServersResponseMock =
         description: faker.string.alpha({ length: { min: 10, max: 20 } }),
         inputSchema: {},
       })),
-      project_id: faker.helpers.arrayElement([faker.number.int(), null]),
+      project_id: faker.helpers.arrayElement([faker.string.uuid(), null]),
       sio_sid: faker.helpers.arrayElement([
         faker.string.alpha({ length: { min: 10, max: 20 } }),
         null,

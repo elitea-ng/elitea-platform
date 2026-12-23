@@ -50,7 +50,7 @@ export const FeedbackItem = zod
     id: zod.int(),
     user_id: zod.int(),
     project_id: zod
-      .int()
+      .uuid()
       .nullable()
       .describe(
         "The project the feedback was submitted in. Null on rows written before the column existed; those are listed to their author only.\n",

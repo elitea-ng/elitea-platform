@@ -52,7 +52,7 @@ export const MemorySummarization = zod
     enable_summarization: zod.boolean().optional(),
     summary_instructions: zod.string().optional(),
     summary_model_name: zod.string().optional(),
-    summary_model_project_id: zod.int().optional(),
+    summary_model_project_id: zod.uuid().optional(),
     summary_trigger_ratio: zod
       .number()
       .gt(memorySummarizationSummaryTriggerRatioExclusiveMin)

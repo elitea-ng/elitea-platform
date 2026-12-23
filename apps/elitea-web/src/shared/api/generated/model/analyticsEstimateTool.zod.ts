@@ -45,7 +45,7 @@ import * as zod from "zod";
 export const AnalyticsEstimateTool = zod
   .object({
     toolkit_id: zod
-      .string()
+      .uuid()
       .describe("Empty when the producer did not know one. See ToolAnalytics."),
     toolkit_name: zod.string(),
     tool_name: zod.string(),

@@ -47,8 +47,7 @@ export const credentialConsentStartRequestAuthorizationReferenceMax = 2048;
 export const CredentialConsentStartRequest = zod
   .object({
     project_id: zod
-      .int()
-      .min(1)
+      .uuid()
       .describe(
         "The tenant project. The caller needs models.credentials.governed.use there.",
       ),

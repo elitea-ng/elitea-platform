@@ -52,7 +52,7 @@ export const EntityFolder = zod
       .describe("The list: agent, pipeline, skill, toolkit or mcp."),
     name: zod.string().max(entityFolderNameMax),
     position: zod.int(),
-    item_ids: zod.array(zod.int()),
+    item_ids: zod.array(zod.uuid()),
     created_by: zod
       .string()
       .optional()

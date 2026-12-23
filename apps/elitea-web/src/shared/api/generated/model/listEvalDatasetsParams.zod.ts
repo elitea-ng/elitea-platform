@@ -43,7 +43,7 @@
 import * as zod from "zod";
 
 export const ListEvalDatasetsParams = zod.object({
-  agent_id: zod.int().optional(),
+  agent_id: zod.uuid().optional(),
 });
 
 export type ListEvalDatasetsParams = zod.input<typeof ListEvalDatasetsParams>;

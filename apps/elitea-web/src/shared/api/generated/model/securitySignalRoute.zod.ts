@@ -56,7 +56,7 @@ export const SecuritySignalRoute = zod
     min_severity: zod.string(),
     min_confidence: zod.string(),
     categories: zod.array(zod.string()),
-    project_ids: zod.array(zod.int()),
+    project_ids: zod.array(zod.uuid()),
     include_floor_types: zod.boolean(),
     include_derived: zod.boolean(),
     recipients: SecuritySignalRouteRecipients,

@@ -63,7 +63,7 @@ export const PersonalAccessTokenCreateRequest = zod
       .optional()
       .describe("Absent or null mints a key that never expires."),
     project_id: zod
-      .int()
+      .uuid()
       .nullish()
       .describe(
         "Absent or null mints an UNBOUND key, which is the default. Every other shape — a JSON string, a float, a boolean, zero, a negative number, a value the integer column cannot hold — is refused rather than falling back to unbound, because a caller that typed a project must not receive a key that bills somewhere else.\n",

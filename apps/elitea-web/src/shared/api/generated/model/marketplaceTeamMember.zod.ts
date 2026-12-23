@@ -67,7 +67,7 @@ export const MarketplaceTeamMember = zod
       ),
     requirements: MarketplaceRequirements,
     hired_application_id: zod
-      .string()
+      .uuid()
       .nullable()
       .describe(
         "The project's agent installed from the same listing version, which a team install reuses instead of hiring again; null when none.\n",

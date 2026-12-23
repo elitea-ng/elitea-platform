@@ -44,10 +44,10 @@ import * as zod from "zod";
 
 export const PublishSkill200 = zod.object({
   msg: zod.string().optional(),
-  public_skill_id: zod.int().optional(),
-  public_version_id: zod.int().optional(),
+  public_skill_id: zod.uuid().optional(),
+  public_version_id: zod.uuid().optional(),
   version_name: zod.string().optional(),
-  source_version_id: zod.int().optional(),
+  source_version_id: zod.uuid().optional(),
 });
 
 export type PublishSkill200 = zod.input<typeof PublishSkill200>;
