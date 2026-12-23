@@ -27,6 +27,7 @@ const (
 	KeyMaxAnalysesPerDay       = "max_analyses_per_project_per_day"
 	KeyMaxWatchedAgents        = "max_watched_agents"
 	KeyReevaluateDays          = "reevaluate_days"
+	KeyHealthProbes            = "health_probes"
 	DefaultReevaluateDays      = 1
 	MinReevaluateDays          = 1
 	MaxReevaluateDays          = 30
@@ -48,6 +49,12 @@ type PlatformSettings struct {
 	Caps Caps
 	// ReevaluateDays is how often a watched agent is scored again.
 	ReevaluateDays int
+	// HealthProbes are the platform probes of the health check, the prompts an
+	// agent without a dataset of its own is run on (A1.6). Never empty after
+	// ParsePlatformSettings: an unset key is the built-in four; a stored value
+	// that is not a list of texts gives none, and the health check has no
+	// source (fail closed, no_live_source).
+	HealthProbes []string
 }
 
 // ParsePlatformSettings reads the stored rows of the section. An absent key is
@@ -56,7 +63,7 @@ type PlatformSettings struct {
 // 0, which no cap accepts, so a mistyped row reads nothing instead of reading
 // with a value nobody chose.
 func ParsePlatformSettings(values map[string]any) PlatformSettings {
-	out := PlatformSettings{Caps: DefaultCaps(), ReevaluateDays: DefaultReevaluateDays}
+	out := PlatformSettings{Caps: DefaultCaps(), ReevaluateDays: DefaultReevaluateDays, HealthProbes: DefaultHealthProbes()}
 	if enabled, ok := values[KeyChatHistoryEnabled].(bool); ok {
 		out.Enabled = enabled
 	}
@@ -86,6 +93,9 @@ func ParsePlatformSettings(values map[string]any) PlatformSettings {
 	number(KeyMaxAnalysesPerDay, &out.Caps.MaxAnalysesPerProjectPerDay)
 	number(KeyMaxWatchedAgents, &out.Caps.MaxWatchedAgents)
 	number(KeyReevaluateDays, &out.ReevaluateDays)
+	if raw, present := values[KeyHealthProbes]; present {
+		out.HealthProbes, _ = parseProbes(raw)
+	}
 	return out
 }
 
@@ -108,6 +118,10 @@ func ValidateSave(stored, saved map[string]any) string {
 		case KeyChatHistoryEnabled:
 			if _, ok := saved[key].(bool); !ok {
 				return key + " must be true or false."
+			}
+		case KeyHealthProbes:
+			if _, err := parseProbes(saved[key]); err != nil {
+				return key + " " + err.Error() + "."
 			}
 		case KeyReevaluateDays:
 			if settings.ReevaluateDays < MinReevaluateDays || settings.ReevaluateDays > MaxReevaluateDays {

@@ -178,16 +178,16 @@ type Result struct {
 
 // Runner makes monitoring runs.
 type Runner struct {
-	// LiveSource says whether the agent has a Live source (a dataset or the
-	// health check). Nil means none: a Hybrid agent that cannot use history is
-	// Not Evaluated with no_live_source.
-	LiveSource func(ctx context.Context, req RunRequest) bool
-	gate       *Gate
-	auditor    Auditor
-	store      RunStore
-	judge      Judge
-	scorer     *Scorer
-	now        func() time.Time
+	// Live starts the Live run of an agent that has a Live source (a dataset
+	// or the health check). Nil means none: a Hybrid agent that cannot use
+	// history is Not Evaluated with no_live_source.
+	Live    LiveStarter
+	gate    *Gate
+	auditor Auditor
+	store   RunStore
+	judge   Judge
+	scorer  *Scorer
+	now     func() time.Time
 }
 
 // NewRunner returns a runner. The judge is the project's configured model
@@ -419,7 +419,11 @@ func (r *Runner) outcome(ctx context.Context, req RunRequest, sums []float64, n 
 
 func (r *Runner) notEvaluated(ctx context.Context, req RunRequest, reason string) (Result, error) {
 	if req.Mode == ModeHybrid {
-		if r.LiveSource != nil && r.LiveSource(ctx, req) {
+		started, err := r.StartLive(ctx, req, reason)
+		if err != nil {
+			return Result{}, err
+		}
+		if started {
 			if err := r.store.SetReason(ctx, req.ProjectID, req.ApplicationID, ""); err != nil {
 				return Result{}, err
 			}
@@ -431,6 +435,15 @@ func (r *Runner) notEvaluated(ctx context.Context, req RunRequest, reason string
 		return Result{}, err
 	}
 	return notEvaluated(reason), nil
+}
+
+// StartLive starts the Live run of the agent, or reports that it has no Live
+// source. It reads no chat.
+func (r *Runner) StartLive(ctx context.Context, req RunRequest, reason string) (bool, error) {
+	if r.Live == nil {
+		return false, nil
+	}
+	return r.Live.StartLive(ctx, req, reason)
 }
 
 // Billing names who a judge call is charged to: the watched project, called as

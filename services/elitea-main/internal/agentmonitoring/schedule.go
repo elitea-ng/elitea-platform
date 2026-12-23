@@ -75,9 +75,14 @@ type Scheduler struct {
 	paused  func(context.Context) (bool, error)
 	now     func() time.Time
 	log     *slog.Logger
-	// Live starts the Live run of an agent in Live mode, or of a Hybrid agent
-	// that fell back to Live. Nil means there is no Live source.
-	Live func(ctx context.Context, target Target, plan Plan) error
+	// Settle ends the Live runs whose evaluation run is over, per project.
+	settle func(ctx context.Context, projectID int64) (int, error)
+}
+
+// WithLiveSettle makes a pass settle the Live runs of every project it saw.
+func (s *Scheduler) WithLiveSettle(settle func(ctx context.Context, projectID int64) (int, error)) *Scheduler {
+	s.settle = settle
+	return s
 }
 
 // NewScheduler returns a scheduler. Every dependency is required: a scheduler
@@ -117,10 +122,19 @@ func (s *Scheduler) Pass(ctx context.Context) (PassResult, error) {
 	if err != nil {
 		return result, err
 	}
+	settled := map[int64]bool{}
 	for _, target := range targets {
+		if s.settle != nil && !settled[target.ProjectID] {
+			settled[target.ProjectID] = true
+			if _, err := s.settle(ctx, target.ProjectID); err != nil {
+				s.log.Warn("agent monitoring: settling Live runs failed", "project", target.ProjectID, "err", err)
+			}
+		}
 		// The switch is read for every target, not once per pass: turning it
-		// off stops the very next start.
-		if _, platform, err := s.gate.Open(ctx, target.ProjectID); err != nil || !platform.Enabled {
+		// off stops the very next start. A History agent is then not started at
+		// all. A Hybrid agent is, and falls to Live with platform_disabled; a
+		// Live agent reads no chat and is unaffected.
+		if _, platform, err := s.gate.Open(ctx, target.ProjectID); (err != nil || !platform.Enabled) && target.Mode == ModeHistory {
 			result.SwitchOff = true
 			continue
 		}
@@ -215,7 +229,7 @@ func (s *Scheduler) runPlanned(ctx context.Context, target Target, trigger strin
 		return Result{}, err
 	}
 	if target.Mode == ModeLive {
-		return s.live(ctx, target, plan)
+		return s.live(ctx, target, plan, trigger, after)
 	}
 	return s.runner.Run(ctx, RunRequest{
 		ProjectID: target.ProjectID, ApplicationID: target.ApplicationID, VersionID: plan.VersionID,
@@ -223,20 +237,25 @@ func (s *Scheduler) runPlanned(ctx context.Context, target Target, trigger strin
 	})
 }
 
-// live starts the Live source of an agent in Live mode. Without one, the agent
-// is not evaluated with no_live_source, which says so honestly.
-func (s *Scheduler) live(ctx context.Context, target Target, plan Plan) (Result, error) {
-	if s.Live == nil {
-		if err := s.reason(ctx, target.ProjectID, target.ApplicationID, ReasonNoLiveSource); err != nil {
-			return Result{}, err
-		}
+// live starts the Live run of an agent in Live mode. Without a Live source the
+// agent is not evaluated with no_live_source, which says so honestly.
+func (s *Scheduler) live(ctx context.Context, target Target, plan Plan, trigger string, after *int64) (Result, error) {
+	started, err := s.runner.StartLive(ctx, RunRequest{
+		ProjectID: target.ProjectID, ApplicationID: target.ApplicationID, VersionID: plan.VersionID,
+		Mode: ModeLive, Trigger: trigger, Actor: target.Actor, Dimensions: plan.Dimensions, AfterRunID: after,
+	}, "")
+	if err != nil {
+		return Result{}, err
+	}
+	reason := ""
+	if !started {
+		reason = ReasonNoLiveSource
+	}
+	if err := s.reason(ctx, target.ProjectID, target.ApplicationID, reason); err != nil {
+		return Result{}, err
+	}
+	if !started {
 		return notEvaluated(ReasonNoLiveSource), nil
-	}
-	if err := s.Live(ctx, target, plan); err != nil {
-		return Result{}, err
-	}
-	if err := s.reason(ctx, target.ProjectID, target.ApplicationID, ""); err != nil {
-		return Result{}, err
 	}
 	return Result{Fallback: "live"}, nil
 }

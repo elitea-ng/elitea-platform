@@ -254,7 +254,7 @@ func TestHybridFallsBackOnlyWhereALiveSourceExists(t *testing.T) {
 	if err != nil || result.NotEvaluated != ReasonNoLiveSource || result.Fallback != "" {
 		t.Fatalf("no live source: %+v err = %v", result, err)
 	}
-	f.runner.LiveSource = func(context.Context, RunRequest) bool { return true }
+	f.runner.Live = liveStub{started: true}
 	result, err = f.runner.Run(t.Context(), runRequest(ModeHybrid, TriggerScheduled))
 	if err != nil || result.Fallback != "live" || result.FallbackReason != ReasonConsentMissing || f.store.reads != 0 {
 		t.Fatalf("live source: %+v err = %v reads = %d", result, err, f.store.reads)
@@ -427,4 +427,17 @@ func TestASecondStartOfARunningAgentDoesNothing(t *testing.T) {
 	if f.store.reads != 0 || len(f.judge.prompts) != 0 || len(f.auditor.reads) != 0 || len(f.store.ends) != 0 {
 		t.Fatalf("reads %d judge calls %d events %d", f.store.reads, len(f.judge.prompts), len(f.auditor.reads))
 	}
+}
+
+type liveStub struct {
+	started bool
+	err     error
+	calls   *[]RunRequest
+}
+
+func (l liveStub) StartLive(_ context.Context, req RunRequest, _ string) (bool, error) {
+	if l.calls != nil {
+		*l.calls = append(*l.calls, req)
+	}
+	return l.started, l.err
 }
