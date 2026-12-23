@@ -189,8 +189,8 @@ expect "(b) a lock with two zip versions" fail "libs/rust/Cargo.lock: resolves z
 # (c) the patches are applied
 fresh; set_pkg services/elitea-inventory-engine/Cargo.lock calamine source "registry+https://github.com/rust-lang/crates.io-index"
 expect "(c) a dropped calamine patch" fail "services/elitea-inventory-engine/Cargo.lock: calamine 0.36.2 resolves from 'registry+https://github.com/rust-lang/crates.io-index'"
-fresh; set_pkg services/elitea-worker-rust/Cargo.lock zavora-xlsx source "registry+https://github.com/rust-lang/crates.io-index"
-expect "(c) a dropped zavora patch" fail "services/elitea-worker-rust/Cargo.lock: zavora-xlsx 0.1.2 resolves from"
+fresh; set_pkg libs/rust/Cargo.lock calamine source "registry+https://github.com/rust-lang/crates.io-index"
+expect "(c) a dropped calamine patch in the libs/rust lock" fail "libs/rust/Cargo.lock: calamine 0.36.2 resolves from"
 fresh; set_pkg services/elitea-doc-extractor/Cargo.lock calamine version 0.36.1
 expect "(c) a calamine at another version" fail "services/elitea-doc-extractor/Cargo.lock: calamine 0.36.1, but libs/rust/vendor/calamine is 0.36.2"
 fresh; edit_awk libs/rust/vendor/calamine/Cargo.toml '!gone && /^version = "0\.36\.2"$/ { gone = 1; next } { print }'
@@ -202,7 +202,7 @@ expect "(d) one lockfile fewer than the floor" fail "Cargo.lock file(s), expecte
 fresh; for f in $(cd "$WORK/tree" && git grep -l '^name = "zip"$' -- '*Cargo.lock'); do edit "$f" 's/^name = "zip"$/name = "zipp"/'; done
 expect "(d) no zip entry in any lockfile" fail "found no zip entry in any of the 12 lockfile(s)"
 fresh; git -C "$WORK/tree" rm -qf libs/rust/Cargo.lock services/elitea-worker-rust/Cargo.lock
-expect "(d) patched entries below the floor" fail "patched package entr(ies), expected at least 10"
+expect "(d) patched entries below the floor" fail "patched package entr(ies), expected at least 4"
 fresh; git -C "$WORK/tree" rm -qf -r --cached .
 expect "(d) an empty tree is refused" fail "found no tracked Cargo.lock at all"
 
