@@ -31,6 +31,7 @@ import (
 	dbrepos "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/legacyrbac"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/storage"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/storage/guidnames"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/platformconfig"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/runtimecomposition"
 )
@@ -359,7 +360,7 @@ func cloudExecutorResourcesFromEnv(lookup func(string) (string, bool)) (platform
 // deployment's own (STORAGE_CONTAINER) and, when STORAGE_WORKSPACE_BUCKET is
 // set, a dedicated one on the same backend and credentials (ADR-0034
 // decision 3). It also reads the chart's sandbox resources.
-func workspaceStorageFromEnv(ctx context.Context, cfg storage.Config, lookup func(string) (string, bool)) (workspaceHandoffInputs, error) {
+func workspaceStorageFromEnv(ctx context.Context, cfg storage.Config, lookup func(string) (string, bool), copies *guidnames.Set) (workspaceHandoffInputs, error) {
 	inputs := workspaceHandoffInputs{DefaultBucketName: cfg.Container}
 	resources, err := cloudExecutorResourcesFromEnv(lookup)
 	if err != nil {
@@ -396,7 +397,7 @@ func workspaceStorageFromEnv(ctx context.Context, cfg storage.Config, lookup fun
 	dedicatedCfg.S3.Bucket = dedicated
 	dedicatedCfg.Azure.ContainerName = dedicated
 	dedicatedCfg.GCS.Bucket = dedicated
-	store, err := newObjectStore(ctx, dedicatedCfg)
+	store, err := newObjectStore(ctx, dedicatedCfg, copies)
 	if err != nil {
 		return inputs, fmt.Errorf("create the dedicated workspace object store: %w", err)
 	}

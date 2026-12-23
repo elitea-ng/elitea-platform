@@ -401,6 +401,16 @@ A save reaches new runs within about five seconds. The check runs on every run o
 
 `main.env.STORAGE_BACKEND` / `STORAGE_CONTAINER` point at an S3-compatible bucket. It must **exist before the first sync** — the readiness probe tolerates a missing bucket, but the very next boot step (setting the bucket's retention lifecycle) does not, so a missing bucket looks like a green install that then crash-loops. `objectInit.enabled: true` creates it for a self-hosted S3-compatible endpoint you administer directly (RustFS, MinIO); a managed cloud object store almost always withholds `CreateBucket` from an application-scoped credential, so create it out of band there.
 
+`main.env.STORAGE_GUID_COPIES` prepares the object store for a later release, in which the names of stored objects hold the GUID of a project in place of its number. Leave it empty until you prepare that switch.
+
+| Value | Effect |
+|---|---|
+| empty or `off` | No copies. This is the default. |
+| `copy` | elitea-main copies every project object in the background, and writes and deletes under both names. The bucket needs twice the space. Reads do not change. |
+| `remove` | elitea-main deletes the copies again. |
+
+The procedure is in [Prepare the object store for GUIDs](/deployment/operations#prepare-the-object-store-for-guids).
+
 ## DeepWiki and Inventory: disk needs
 
 Both are the same pattern — a Go `subapp-host` serving the SPI, reaching an engine sidecar over a Unix socket (for DeepWiki the Rust-native `elitea-deepwiki-engine-native` image, for Inventory the Rust-native `elitea-inventory-engine` image). Both are **on by default**, and each is **one switch**: `deepwiki.enabled` / `inventory.enabled`. The chart derives elitea-main's side from the provider's block — `ELITEA_DEEPWIKI_ENABLED` / `ELITEA_INVENTORY_ENABLED`, the git allowlist (copied from `deepwiki.env` / `inventory.env`), the client-certificate paths and mounts, and the platform gRPC target — so the two halves cannot drift apart. A `main.env` value that agrees is kept; one that disagrees fails the render with the switch to set instead. To leave either out, set `enabled: false` explicitly. The one value the chart cannot default is the git allowlist (`ELITEA_DEEPWIKI_GIT_ALLOWLIST`, `ELITEA_INVENTORY_GIT_ALLOWLIST`): the render lists it with every other missing value in one message. Their callback client certificates (`elitea-deepwiki-callback-client`, `elitea-inventory-callback-client`) are issued by cert-manager from the `elitea-runtime-ca` issuer, and their identity Secrets have fixed names (`elitea-deepwiki-secrets`, `elitea-inventory-secrets`, key `identity-secret`).

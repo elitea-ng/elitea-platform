@@ -4,6 +4,8 @@ import (
 	"errors"
 	"strings"
 	"testing"
+
+	"github.com/google/uuid"
 )
 
 const (
@@ -155,5 +157,34 @@ func TestNewPlatformObjectRef(t *testing.T) {
 	}
 	if _, err := NewPlatformObjectRef("Bad Bucket", "k"); err == nil {
 		t.Fatal("NewPlatformObjectRef accepted an invalid bucket")
+	}
+}
+
+func TestTheNameWithAGUIDDiffersOnlyInTheProject(t *testing.T) {
+	guid := uuid.MustParse("0b9f6f0e-6a55-4d0e-9d53-3c1a6f0f4b11")
+	ref, err := NewObjectRef(validProjectID, validBucket, validKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for prefix, want := range map[string]string{
+		"":    "p/" + guid.String() + "/b/my-bucket/o/a/b/c.txt",
+		"env": "env/p/" + guid.String() + "/b/my-bucket/o/a/b/c.txt",
+	} {
+		if got := ref.WithProjectGUID(guid).StorageKey(prefix); got != want {
+			t.Errorf("name with the GUID = %q, want %q", got, want)
+		}
+		if got := ref.InProject().StorageKey(prefix); got != ref.StorageKey(prefix) {
+			t.Errorf("InProject changed the name to %q", got)
+		}
+		project, err := NewProjectRef(validProjectID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if name, ok := strings.CutPrefix(ref.StorageKey(prefix), project.BucketPrefix(prefix)); !ok || project.Named(name) != ref.InProject() {
+			t.Errorf("a listing of the project does not lead back to the object: %q", name)
+		}
+	}
+	if _, err := NewProjectRef(PlatformScopeID); !errors.Is(err, ErrInvalidKey) {
+		t.Errorf("NewProjectRef(platform) = %v", err)
 	}
 }

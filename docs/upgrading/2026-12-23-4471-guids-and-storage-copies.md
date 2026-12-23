@@ -1,0 +1,7 @@
+# GUIDs for projects, teams and all objects, and an optional copy of the object store (#4470, #4471)
+
+What changed: every project and every agent team gets a GUID (`uuid`), and chats, agents, agent versions, toolkits, skills and skill versions can no longer be stored without one. Shared migration 0420 and tenant migration 0270 do this, and `elitea-migrate` completes it after the migrations: it makes the column mandatory on large tables without blocking them, and gives a new GUID to a copied object that shares one. Nothing shows the new GUIDs yet. `elitea-migrate -guid-status` prints the state. Shared migration 0421 and the new setting `main.env.STORAGE_GUID_COPIES` prepare the object store for names with GUIDs. The setting is off by default, and nothing is copied until you set it.
+
+Who is affected: all deployments get the migrations. The first migration Job after the upgrade reads the GUID of every object once; in our measurement with 1,000 projects it took about a minute and a half longer. Servers of the previous release can run beside the new one, and their new objects get GUIDs too. Clients need no update.
+
+What to do: nothing now. If the migration Job logs `several objects hold one GUID`, run `elitea-migrate -guid-status` and keep the list: the objects work, but the later switch to GUIDs needs them settled. Set `STORAGE_GUID_COPIES` to `copy` only when you prepare the switch, because the bucket then needs twice the space. The steps are in the documentation under Operations, "Prepare the object store for GUIDs".

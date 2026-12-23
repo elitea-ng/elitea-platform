@@ -106,6 +106,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/legacyrbac"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/natsbus"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/storage"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/storage/guidnames"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/keys"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/llmproxy"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/platformconfig"
@@ -193,6 +194,15 @@ func main() {
 	if len(os.Args) > 1 && os.Args[1] == plaintextCredentialsCommand {
 		ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 		code := runPlaintextCredentials(ctx, os.Args[2:], os.LookupEnv, os.Stdout, os.Stderr)
+		stop()
+		os.Exit(code)
+	}
+
+	// The status of the storage copies under names with GUIDs
+	// (storage_guid_copies.go, #4471): it runs and exits.
+	if len(os.Args) > 1 && os.Args[1] == storageGUIDCopiesCommand {
+		ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+		code := runStorageGUIDCopies(ctx, os.Args[2:], os.LookupEnv, os.Stdout, os.Stderr)
 		stop()
 		os.Exit(code)
 	}
@@ -830,17 +840,23 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 	// The hosts a presigned artifact URL names: the markdown image host
 	// list adds them in allowlist mode (ADR-0058 E3.13).
 	var artifactImageHosts []string
+	var guidCopies *guidnames.Set
 	if os.Getenv("ELITEA_ARTIFACTS_ENABLED") != "false" {
 		storageCfg, err := storage.ConfigFromEnv(os.LookupEnv)
 		if err != nil {
 			return fmt.Errorf("load storage configuration: %w", err)
 		}
 		artifactImageHosts = storage.PublicImageHosts(storageCfg)
-		workspaceInputs, err = workspaceStorageFromEnv(ctx, storageCfg, os.LookupEnv)
+		copyMode, err := guidnames.ModeFromEnv(os.LookupEnv)
 		if err != nil {
 			return err
 		}
-		objectStore, err = newObjectStore(ctx, storageCfg)
+		guidCopies = guidnames.NewSet(pool, copyMode, logger)
+		workspaceInputs, err = workspaceStorageFromEnv(ctx, storageCfg, os.LookupEnv, guidCopies)
+		if err != nil {
+			return err
+		}
+		objectStore, err = newObjectStore(ctx, storageCfg, guidCopies)
 		if err != nil {
 			return fmt.Errorf("create object store: %w", err)
 		}
@@ -3644,6 +3660,7 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		return fmt.Errorf("compose step retention: %w", err)
 	}
 	startSkillBlobGC(ctx, pool, objectStore, logger)
+	startStorageGUIDCopies(ctx, pool, guidCopies, logger)
 
 	credentialConsentHandler, err := withEntraReconsent(providerOAuthGoverned.Consent, entraGoverned,
 		credentialAuthorizationContinuer, os.Getenv("COOKIE_SECURE") != "false", logger)

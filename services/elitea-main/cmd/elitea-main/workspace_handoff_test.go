@@ -64,17 +64,17 @@ func TestWorkspaceStorageFromEnvReadsTheAttestation(t *testing.T) {
 	lookup := func(values map[string]string) func(string) (string, bool) {
 		return func(key string) (string, bool) { value, ok := values[key]; return value, ok }
 	}
-	inputs, err := workspaceStorageFromEnv(context.Background(), storage.Config{Container: "elitea"}, lookup(map[string]string{}))
+	inputs, err := workspaceStorageFromEnv(context.Background(), storage.Config{Container: "elitea"}, lookup(map[string]string{}), nil)
 	if err != nil || inputs.EncryptionAttested {
 		t.Fatalf("unset = %+v, %v; want not attested (the default refuses)", inputs, err)
 	}
 	inputs, err = workspaceStorageFromEnv(context.Background(), storage.Config{Container: "elitea"},
-		lookup(map[string]string{workspaceEncryptionAttestedEnv: "true"}))
+		lookup(map[string]string{workspaceEncryptionAttestedEnv: "true"}), nil)
 	if err != nil || !inputs.EncryptionAttested {
 		t.Fatalf("true = %+v, %v; want attested", inputs, err)
 	}
 	if _, err := workspaceStorageFromEnv(context.Background(), storage.Config{Container: "elitea"},
-		lookup(map[string]string{workspaceEncryptionAttestedEnv: "yes please"})); err == nil ||
+		lookup(map[string]string{workspaceEncryptionAttestedEnv: "yes please"}), nil); err == nil ||
 		!strings.Contains(err.Error(), workspaceEncryptionAttestedEnv) {
 		t.Fatalf("an invalid value = %v, want a startup error naming the variable", err)
 	}
@@ -86,14 +86,14 @@ func TestWorkspaceStorageFromEnvReadsTheExecutorFlag(t *testing.T) {
 	}
 	cfg := storage.Config{Container: "elitea"}
 	for raw, want := range map[string]*bool{"": nil, "true": boolRef(true), "false": boolRef(false)} {
-		inputs, err := workspaceStorageFromEnv(context.Background(), cfg, lookup(map[string]string{workspaceExecutorConfiguredEnv: raw}))
+		inputs, err := workspaceStorageFromEnv(context.Background(), cfg, lookup(map[string]string{workspaceExecutorConfiguredEnv: raw}), nil)
 		if err != nil || (want == nil) != (inputs.ExecutorConfigured == nil) ||
 			(want != nil && *want != *inputs.ExecutorConfigured) {
 			t.Fatalf("%q = %+v, %v; want %v", raw, inputs.ExecutorConfigured, err, want)
 		}
 	}
 	if _, err := workspaceStorageFromEnv(context.Background(), cfg,
-		lookup(map[string]string{workspaceExecutorConfiguredEnv: "maybe"})); err == nil ||
+		lookup(map[string]string{workspaceExecutorConfiguredEnv: "maybe"}), nil); err == nil ||
 		!strings.Contains(err.Error(), workspaceExecutorConfiguredEnv) {
 		t.Fatalf("an invalid value = %v, want a startup error naming the variable", err)
 	}
@@ -107,14 +107,14 @@ func TestWorkspaceStorageFromEnvReadsTheMaxPushChain(t *testing.T) {
 	}
 	cfg := storage.Config{Container: "elitea"}
 	for raw, want := range map[string]int{"": 0, "8": 8, "32": 32} {
-		inputs, err := workspaceStorageFromEnv(context.Background(), cfg, lookup(map[string]string{workspaceMaxPushChainEnv: raw}))
+		inputs, err := workspaceStorageFromEnv(context.Background(), cfg, lookup(map[string]string{workspaceMaxPushChainEnv: raw}), nil)
 		if err != nil || inputs.MaxPushChain != want {
 			t.Fatalf("%q = %d, %v; want %d", raw, inputs.MaxPushChain, err, want)
 		}
 	}
 	for _, raw := range []string{"0", "33", "many"} {
 		if _, err := workspaceStorageFromEnv(context.Background(), cfg,
-			lookup(map[string]string{workspaceMaxPushChainEnv: raw})); err == nil ||
+			lookup(map[string]string{workspaceMaxPushChainEnv: raw}), nil); err == nil ||
 			!strings.Contains(err.Error(), workspaceMaxPushChainEnv) {
 			t.Fatalf("%q = %v, want a startup error naming the variable", raw, err)
 		}

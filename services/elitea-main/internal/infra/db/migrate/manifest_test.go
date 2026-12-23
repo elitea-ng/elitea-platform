@@ -1943,7 +1943,11 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// elitea_chat.agent_teams.uuid (random default, unique, not null) and
 	// elitea_runtime.guid_check, the record of the last GUID check (issue
 	// 4470). No permission.
-	require.EqualValues(t, 420, Head(shared))
+	//
+	// 421: shared/0421_storage_guid_copies.sql, the state of the storage copy to
+	// names with GUIDs: elitea_storage.guid_projects and guid_copies, empty
+	// after the migration (issue 4471). No permission.
+	require.EqualValues(t, 421, Head(shared))
 
 	tenant, err := LoadManifest(platformmigrations.Files, ScopeTenant)
 	require.NoError(t, err)

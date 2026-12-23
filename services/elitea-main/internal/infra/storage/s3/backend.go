@@ -632,8 +632,9 @@ var _ storage.ObjectCopier = (*Backend)(nil)
 
 // Copy is S3 CopyObject inside the backend's bucket. It asks for a SHA-256
 // checksum on the copy, so a copied segment still reports its full-object
-// digest at HEAD (a single CopyObject is limited to 5 GiB, the single-PUT
-// ceiling a checksum-bound segment already respects).
+// digest at HEAD. A single CopyObject is limited to 5 GiB, the single-PUT
+// ceiling a checksum-bound segment already respects; a larger object is copied
+// in parts.
 func (b *Backend) Copy(ctx context.Context, src, dst storage.ObjectRef) (storage.ObjectInfo, error) {
 	source := b.bucket + "/" + src.StorageKey(b.keyPrefix)
 	out, err := b.client.CopyObject(ctx, &s3.CopyObjectInput{
@@ -643,7 +644,14 @@ func (b *Backend) Copy(ctx context.Context, src, dst storage.ObjectRef) (storage
 		ChecksumAlgorithm: types.ChecksumAlgorithmSha256,
 	})
 	if err != nil {
-		return storage.ObjectInfo{}, mapS3Error(err, "copy object")
+		err = mapS3Error(err, "copy object")
+		if errors.Is(err, storage.ErrNotFound) {
+			return storage.ObjectInfo{}, err
+		}
+		if info, statErr := b.Stat(ctx, src); statErr == nil && info.Size > maxSingleCopyBytes {
+			return b.copyInParts(ctx, src, dst, info)
+		}
+		return storage.ObjectInfo{}, err
 	}
 	info := storage.ObjectInfo{Key: dst.Key()}
 	if out.CopyObjectResult != nil {
@@ -651,5 +659,61 @@ func (b *Backend) Copy(ctx context.Context, src, dst storage.ObjectRef) (storage
 		info.LastModified = aws.ToTime(out.CopyObjectResult.LastModified)
 		info.DigestSHA256 = fullObjectSHA256(out.CopyObjectResult.ChecksumSHA256, out.CopyObjectResult.ChecksumType)
 	}
+	return info, nil
+}
+
+const (
+	maxSingleCopyBytes = 5 << 30
+	copyPartBytes      = 1 << 30
+	maxObjectParts     = 10000
+)
+
+// copyInParts copies an object that is too large for one CopyObject. Every part
+// is bound to the ETag of the source, so an object that is replaced during the
+// copy fails the copy and never produces a mix of two versions.
+func (b *Backend) copyInParts(ctx context.Context, src, dst storage.ObjectRef, source storage.ObjectInfo) (storage.ObjectInfo, error) {
+	head, err := b.client.HeadObject(ctx, &s3.HeadObjectInput{Bucket: aws.String(b.bucket), Key: aws.String(src.StorageKey(b.keyPrefix))})
+	if err != nil {
+		return storage.ObjectInfo{}, mapS3Error(err, "copy object in parts")
+	}
+	size := aws.ToInt64(head.ContentLength)
+	created, err := b.client.CreateMultipartUpload(ctx, &s3.CreateMultipartUploadInput{
+		Bucket:      aws.String(b.bucket),
+		Key:         aws.String(dst.StorageKey(b.keyPrefix)),
+		ContentType: head.ContentType,
+		Metadata:    head.Metadata,
+	})
+	if err != nil {
+		return storage.ObjectInfo{}, mapS3Error(err, "copy object in parts")
+	}
+	id := storage.UploadID(aws.ToString(created.UploadId))
+	info, err := func() (storage.ObjectInfo, error) {
+		var parts []storage.Part
+		partBytes := max(int64(copyPartBytes), (size+maxObjectParts-1)/maxObjectParts)
+		for start := int64(0); start < size; start += partBytes {
+			number := int32(len(parts) + 1)
+			out, err := b.client.UploadPartCopy(ctx, &s3.UploadPartCopyInput{
+				Bucket:            aws.String(b.bucket),
+				Key:               aws.String(dst.StorageKey(b.keyPrefix)),
+				UploadId:          created.UploadId,
+				PartNumber:        aws.Int32(number),
+				CopySource:        aws.String((&url.URL{Path: b.bucket + "/" + src.StorageKey(b.keyPrefix)}).EscapedPath()),
+				CopySourceIfMatch: head.ETag,
+				CopySourceRange:   aws.String(fmt.Sprintf("bytes=%d-%d", start, min(start+partBytes, size)-1)),
+			})
+			if err != nil {
+				return storage.ObjectInfo{}, mapS3Error(err, "copy a part")
+			}
+			parts = append(parts, storage.Part{Number: number, ETag: aws.ToString(out.CopyPartResult.ETag)})
+		}
+		return b.CompleteMultipart(ctx, dst, id, parts)
+	}()
+	if err != nil {
+		if abortErr := b.AbortMultipart(context.WithoutCancel(ctx), dst, id); abortErr != nil {
+			err = errors.Join(err, abortErr)
+		}
+		return storage.ObjectInfo{}, err
+	}
+	info.Size, info.ContentType = size, source.ContentType
 	return info, nil
 }

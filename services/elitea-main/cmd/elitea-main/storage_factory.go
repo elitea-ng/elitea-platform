@@ -7,6 +7,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/storage"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/storage/azure"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/storage/gcs"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/storage/guidnames"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/storage/s3"
 )
 
@@ -22,7 +23,11 @@ import (
 // call site that obtains an ObjectStore through this constructor gets the
 // OTel instruments and delete-audit logging for free, with no separate
 // wiring step to remember at each of them.
-func newObjectStore(ctx context.Context, cfg storage.Config) (storage.ObjectStore, error) {
+//
+// copies, when not nil, keeps the second copy of every project object under a
+// name with the project's GUID (issue 4471). It sits below the instruments, so
+// one platform operation is measured and audited once.
+func newObjectStore(ctx context.Context, cfg storage.Config, copies *guidnames.Set) (storage.ObjectStore, error) {
 	var (
 		store storage.ObjectStore
 		err   error
@@ -59,6 +64,11 @@ func newObjectStore(ctx context.Context, cfg storage.Config) (storage.ObjectStor
 	}
 	if err != nil {
 		return nil, err
+	}
+	if copies != nil {
+		if store, err = copies.Wrap(ctx, store, guidnames.StoreName(cfg)); err != nil {
+			return nil, err
+		}
 	}
 	return storage.Instrument(store, cfg.Backend), nil
 }
