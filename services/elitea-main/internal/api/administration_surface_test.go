@@ -98,13 +98,16 @@ func init() {
 		)] = "the restriction of R2.8a decides on the elevated part of the resolution, which a standing " +
 			"browser session never has; the route gate names the permission"
 	}
-	// The two decisions on an agent's plan (ADR-0064) are denied under an
-	// elevation in the same way, and are on the caller's own record, so no
+	// The two decisions on an agent's plan (ADR-0064), and the secret a person
+	// enters for one, are denied under an elevation in the same way, and are on the caller's own record, so no
 	// permission is named: the page asks for any administration permission, and
 	// the step runner asks each step's own.
-	for _, pattern := range []string{adminaccess.PlanConfirmPattern, adminaccess.PlanApplyPattern} {
+	for _, route := range []adminsurface.Route{
+		{Method: http.MethodPost, Pattern: adminaccess.PlanConfirmPattern}, {Method: http.MethodPost, Pattern: adminaccess.PlanApplyPattern},
+		{Method: http.MethodPut, Pattern: adminaccess.PlanSlotPattern},
+	} {
 		invisibleChecks[adminsurface.InvisibleKey(
-			adminsurface.Route{Method: http.MethodPost, Pattern: pattern},
+			route,
 			"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api.(*elevationRestrictions).elevationCaller",
 		)] = "the restriction decides on the elevated part of the resolution, which a standing browser session never " +
 			"has; the plan belongs to the caller, and each step is asked its own permission by the step runner"
@@ -534,10 +537,10 @@ func TestAdministrationSurfaceReachesSessionAndWindowChecks(t *testing.T) {
 		}
 	}
 	want := []string{
-		// The credential slot of an agent's plan: the gates of the step decide.
-		"DELETE /api/v2/admin/plans/{planID}/slots/{step} browser_session",
 		// The page of an agent's plan: the caller ends a plan of their own.
 		"POST /api/v2/admin/plans/{planID}/discard browser_session",
+		// The credential slot of such a plan: the gates of the step decide.
+		"DELETE /api/v2/admin/plans/{planID}/slots/{step} browser_session",
 		adminsurface.TokenMint.String() + " " + adminsurface.VariantNativeSession,
 	}
 	if !slices.Equal(wholeSet, want) {
