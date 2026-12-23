@@ -44,7 +44,7 @@ import { create } from 'zustand';
 
 import { likeApplication, likeEntity, unlikeApplication, unlikeEntity } from '@/shared/api/generated/social/social';
 import { EliteaApiError } from '@/shared/api/generated/mutator';
-import { wireId } from '@elitea/client-core/ids';
+import { wireId, hasId } from '@elitea/client-core/ids';
 
 /* ── Store ──────────────────────────────────────────────────────────── */
 
@@ -144,7 +144,7 @@ export function useCardLike({
 
     const numericApplicationId = wireId(applicationId);
     try {
-      if (!Number.isFinite(numericApplicationId)) {
+      if (!hasId(applicationId)) {
         throw new TypeError(
           `useCardLike: applicationId "${applicationId}" is not numeric — /social/like/prompt_lib requires a numeric path segment`,
         );

@@ -9,6 +9,7 @@ import { offlineStore } from '@/db/offlineStore';
 import type { Db } from '@/db/sql';
 import { log } from '@/lib/log';
 import { offlineNotifications, offlineUnseenCount, readWithFallback } from '@/sync/offlineReads';
+import { idOrNone } from '@elitea/client-core/ids';
 import { type ObjectId, isObjectId, objectIdSchema } from '@/api/ids';
 
 export type Notification = components['schemas']['Notification'];
@@ -189,7 +190,7 @@ export type NotificationScope = 'platform' | 'project';
  */
 export function notificationScope(row: { scope?: string | undefined; project_id?: ObjectId | undefined }): NotificationScope {
   if (row.scope === 'platform' || row.scope === 'project') return row.scope;
-  return typeof row.project_id === 'number' && row.project_id > 0 ? 'project' : 'platform';
+  return idOrNone(row.project_id) !== undefined ? 'project' : 'platform';
 }
 
 /** Human label for a notification's `event_type` (`agent_finished` → "Agent finished"). */

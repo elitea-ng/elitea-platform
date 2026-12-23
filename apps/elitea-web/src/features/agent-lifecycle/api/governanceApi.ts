@@ -24,7 +24,7 @@ import type {
   ReleaseGate,
 } from '@/shared/api/generated/model';
 import { unwrapBody } from '@/shared/api/unwrap';
-import { wireId, type AgentId } from '@elitea/client-core/ids';
+import { wireId, type AgentId, hasId } from '@elitea/client-core/ids';
 
 /**
  * Agent lifecycle governance (ADR-0040 decisions 1 and 3, #1497): the
@@ -45,7 +45,7 @@ function changeRequestsKey(projectId: string | undefined, applicationId: AgentId
 }
 
 const ready = (projectId: string | undefined, applicationId: AgentId | undefined): boolean =>
-  projectId !== undefined && projectId !== '' && applicationId !== undefined && Number.isFinite(applicationId);
+  projectId !== undefined && projectId !== '' && hasId(applicationId);
 
 /** The agent's registry record: owners, tier, certification. */
 export function useAgentRegistry(projectId: string | undefined, applicationId: AgentId | undefined, enabled = true) {

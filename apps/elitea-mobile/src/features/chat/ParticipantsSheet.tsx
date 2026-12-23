@@ -281,13 +281,14 @@ function SheetBody({
   };
 
   const leadId = floorOf(conversationMeta).leadParticipantId;
-  const leadsShown = conversationMeta !== undefined && Number.isSafeInteger(Number(conversationId));
+  const chatId = parseObjectId(conversationId);
+  const leadsShown = conversationMeta !== undefined && chatId !== null;
   const agentCount = participants.filter(canLead).length;
   const toggleLead = (participant: Participant) => {
-    if (busy || offline) return;
+    if (busy || offline || chatId === null) return;
     setBusy(true);
     setError(null);
-    setConversationLead(projectId, Number(conversationId), conversationMeta, participant.id === leadId ? 0 : participant.id)
+    setConversationLead(projectId, chatId, conversationMeta, participant.id === leadId ? 0 : participant.id)
       .then(onChanged)
       .catch(() => setError(TURN_TAKING_COPY.leadFailed))
       .finally(() => setBusy(false));

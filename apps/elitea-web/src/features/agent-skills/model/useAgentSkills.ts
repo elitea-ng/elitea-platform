@@ -12,7 +12,7 @@ import {
   switchSkillVersion,
   type AgentSkill,
 } from '../api/agentSkillsApi';
-import { wireId, type SkillId, type VersionId } from '@elitea/client-core/ids';
+import { wireId, type SkillId, type VersionId, hasId } from '@elitea/client-core/ids';
 
 /**
  * The agent editor's SKILLS section, as data.
@@ -68,7 +68,7 @@ export interface AgentSkillsState {
 
 export function useAgentSkills(projectId: string | undefined, appVersionId: VersionId | undefined): AgentSkillsState {
   const queryClient = useQueryClient();
-  const enabled = projectId !== undefined && appVersionId !== undefined && Number.isFinite(appVersionId);
+  const enabled = projectId !== undefined && hasId(appVersionId);
 
   const attachedQuery = useQuery({
     queryKey: agentSkillKeys.attached(projectId ?? '', appVersionId ?? 0),

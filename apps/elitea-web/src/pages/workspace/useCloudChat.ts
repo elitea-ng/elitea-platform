@@ -221,7 +221,7 @@ export function useCloudChat({ conversationId, workspace, active, mayChat }: Clo
         conversationUuid: uuid,
         contract: conversationApi.contracts.application,
         body: {
-          project_id: Number.isFinite(wireId(projectId)) ? wireId(projectId) : projectId,
+          project_id: wireId(projectId),
           conversation_uuid: uuid,
           question_id: questionId,
           interaction_uuid: crypto.randomUUID(),

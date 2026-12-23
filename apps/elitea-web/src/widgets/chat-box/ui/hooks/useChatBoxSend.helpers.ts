@@ -280,7 +280,7 @@ function startBodyBase(params: StartBodyBaseParams): Record<string, unknown> {
     ...(mentionsEveryone ? { is_mentioning_everyone: true } : {}),
   };
   const base = {
-    project_id: Number.isFinite(numericProjectID) ? numericProjectID : params.projectId,
+    project_id: numericProjectID,
     conversation_uuid: params.conversationUuid,
     question_id: payload['question_id'],
     interaction_uuid: crypto.randomUUID(),
@@ -310,7 +310,7 @@ export function buildRegenerateBody(params: { readonly mcpTokens?: Readonly<Reco
   const userInput = edited ?? params.question;
   if (userInput === '' || params.questionId === '' || params.responseMessageId === '') return undefined;
   const numericProjectID = wireId(params.projectId);
-  if (!Number.isFinite(numericProjectID)) return undefined;
+  if (!hasId(params.projectId)) return undefined;
   return {
     payload: {
       user_input: userInput,

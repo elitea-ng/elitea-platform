@@ -9,7 +9,7 @@ import { CAP_REACHED_CODE, capReachedNotice, kindOfFailureCode } from '@/feature
 import { storedDelegationNotices } from '@/features/chat/delegationNotices';
 import { storedSubAgents } from '@/features/chat/subAgentLanes';
 import { projectInstructionsOf, ranInFullAuto, ranOutsideSandbox, type ProjectInstructionsRecord } from '@/features/localWork/model';
-import type { ObjectId } from '@/api/ids';
+import { parseObjectId, type ObjectId } from '@/api/ids';
 
 /**
  * Persisted conversation history → what the thread renders.
@@ -162,7 +162,7 @@ const asInt = (v: unknown): number | null => (typeof v === 'number' && Number.is
  * the server keeps what the create sent, and an agent's id from the agents
  * list arrives as a digit string ("2"), so both forms are read.
  */
-const asId = (v: unknown): number | null => (typeof v === 'string' && /^\d{1,15}$/.test(v) ? asInt(Number(v)) : asInt(v));
+const asId = (v: unknown): ObjectId | null => parseObjectId(v);
 
 export function participantName(participant: Participant | undefined): string | null {
   if (!participant) return null;
@@ -191,10 +191,9 @@ export function participantUserId(participant: Participant | undefined): number 
  * An agent participant's APPLICATION id (`entity_meta.id`), the id its memory is kept under
  * (ADR-0050 1b); null for every other kind and for a pipeline.
  */
-export function participantAgentId(participant: Participant | undefined): number | null {
+export function participantAgentId(participant: Participant | undefined): ObjectId | null {
   if (participant?.entity_name !== 'application') return null;
-  const id = asId(asRecord(participant.entity_meta)?.id);
-  return id !== null && id > 0 ? id : null;
+  return asId(asRecord(participant.entity_meta)?.id);
 }
 
 /**
@@ -428,9 +427,9 @@ export function agentOptions(detail: Pick<ConversationDetail, 'participants'> | 
       return {
         participantId: p.id,
         name: participantName(p),
-        agentId: agentId !== null && agentId > 0 ? agentId : null,
-        agentProjectId: agentProjectId !== null && agentProjectId > 0 ? agentProjectId : null,
-        versionId: versionId !== null && versionId > 0 ? versionId : null,
+        agentId,
+        agentProjectId,
+        versionId,
       };
     });
 }
@@ -472,8 +471,7 @@ function savedModel(participant: Participant | undefined): { name: string; proje
   const llm = asRecord(asRecord(participant?.entity_settings)?.llm_settings);
   const name = asString(llm?.model_name)?.trim();
   if (!name) return null;
-  const projectId = asInt(llm?.model_project_id);
-  return { name, projectId: projectId !== null && projectId > 0 ? projectId : null };
+  return { name, projectId: asId(llm?.model_project_id) };
 }
 
 /**
