@@ -757,9 +757,11 @@ WHERE section IN ('mcp_configuration', 'agent_publishing', 'voice_features');
 
 -- Agentic administration is on in this stack (ADR-0064 M0.3): the consent
 -- journey (admin.agent-consent.spec.ts) needs the endpoint, and turning it off
--- ends every agent session, so two browser projects cannot toggle it.
+-- ends every agent session, so two browser projects cannot toggle it. Writes are
+-- on for the plan page journey (admin.agent-plan-page.spec.ts).
 INSERT INTO centry.platform_config (section, key, value, updated_at)
-VALUES ('agentic_administration', 'enabled', 'true'::jsonb, now() AT TIME ZONE 'UTC')
+VALUES ('agentic_administration', 'enabled', 'true'::jsonb, now() AT TIME ZONE 'UTC'),
+       ('agentic_administration', 'writes_enabled', 'true'::jsonb, now() AT TIME ZONE 'UTC')
 ON CONFLICT (section, key) DO UPDATE SET value = EXCLUDED.value, updated_at = EXCLUDED.updated_at;
 
 -- A permission that exists ONLY in the database, granted to the administration
@@ -2081,6 +2083,20 @@ CROSS JOIN LATERAL (
     SELECT id AS user_id, email AS user_email FROM auth_core__user WHERE email = 'e2e-admin@autotest.local'
 ) AS actor
 CROSS JOIN LATERAL (SELECT 1 AS project_id) AS proj;
+
+-- One row an agent made (ADR-0064 section 5): outside the '/e2e' token, so the
+-- four-row counts of journey 29 stay as they are.
+DELETE FROM centry.audit_events WHERE action = 'budget set by an agent e2e-agent-row';
+INSERT INTO centry.audit_events
+    (timestamp, user_id, event_type, action, status_code, duration_ms, is_error, trace_id, span_id,
+     via, mcp_client, tool, plan_id)
+SELECT greatest(
+           now() - interval '20 minutes',
+           date_trunc('day', now() AT TIME ZONE :'e2e_tz') AT TIME ZONE :'e2e_tz'
+       ) + interval '3 minutes',
+       id, 'api', 'budget set by an agent e2e-agent-row', 200::smallint, 3.0, false, 'e2e-trace-agent', 'e2eagentroot',
+       'mcp', 'E2E Agent', 'plan_set_budget', 'e2e-plan'
+FROM auth_core__user WHERE email = 'e2e-admin@autotest.local';
 
 -- ── one audit row stored with NO trace id (ADR-0058 E10.1, issue 2473) ────
 --

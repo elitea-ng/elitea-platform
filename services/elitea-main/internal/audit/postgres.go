@@ -575,6 +575,18 @@ func (r *PostgresRecorder) send(events []Event) error {
 	return first
 }
 
+// WriteInTx writes one row in the caller's transaction: the row is stored, and
+// has its place in the hash chain, exactly when that transaction commits. It is
+// for a source that already holds the event durably, such as an outbox, and
+// gives it up in the same transaction. The request path keeps Record: the
+// insert takes the lock of the chain head until the transaction ends, so tx must
+// be short.
+func WriteInTx(ctx context.Context, tx pgx.Tx, event Event) error {
+	statement, arguments := insertStatement(normalize(ctx, event))
+	_, err := tx.Exec(ctx, statement, arguments...)
+	return err
+}
+
 // isCachedPlanChanged reports a PostgreSQL error with SQLSTATE 0A000.
 func isCachedPlanChanged(err error) bool {
 	var pgErr *pgconn.PgError

@@ -1110,7 +1110,11 @@ describe('GREEN — a handwritten entry with operationId:null is legal', () => {
 // getCredentialGovernance, its preflight, would-deny and change lists, and propose, confirm, decline
 // and cancel. Agent monitoring: getAgentMonitoring, put, delete and run-now of a monitored agent, its
 // run and turn reads, the notice and the consent. Evaluation: getAgentDefinitionDigest.
-const GENERATED_OPERATION_COUNT = 715;
+// 715 -> 722 (milestone 11, contract 1.150, 2026-12-23): 7 operations of the pages of an agent's
+// administration plan: getAgentPlan, confirmAgentPlan, applyAgentPlan, discardAgentPlan (issue 3821),
+// getAgentPlanSlot, fillAgentPlanSlot and emptyAgentPlanSlot (issue 3824). The admin console's page
+// reads and writes have no manifest entry, so MANIFEST_ENTRY_COUNT is unchanged.
+const GENERATED_OPERATION_COUNT = 722;
 /*
  * 189 -> 191. The canvas mermaid quick-fix added two entries: the blocking
  * `predict_llm` sender (`chatMessages.generateContentBlocking`) and the

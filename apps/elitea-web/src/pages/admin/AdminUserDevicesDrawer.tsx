@@ -48,7 +48,7 @@ export function AdminUserDevicesDrawer({ user, onClose }: AdminUserDevicesDrawer
       anchor="right"
       open={user !== null}
       onClose={onClose}
-      slotProps={{ paper: { sx: { width: { xs: '100%', md: '60vw' } } } }}
+      slotProps={{ paper: { sx: { width: { xs: '100%', md: '75vw' } } } }}
     >
       {/* Keyed on the user, so opening user B never shows user A's state. */}
       {user !== null ? <DevicesContent key={user.id} user={user} onClose={onClose} /> : null}

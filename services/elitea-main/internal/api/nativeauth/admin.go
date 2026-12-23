@@ -7,11 +7,15 @@ import (
 	"log/slog"
 	"net/http"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/jackc/pgx/v5"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/faults"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	v2discovery "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/discovery"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/audit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
@@ -58,11 +62,47 @@ type adminClientBody struct {
 	Enabled      *bool    `json:"enabled"`
 	// MinClientVersion is optional; absent or "" sets no per-client minimum.
 	MinClientVersion *string `json:"min_client_version"`
+	// Kind is optional: absent keeps the kind of a registered client and is
+	// `app` for a new one. The kind of a registered client never changes.
+	Kind *string `json:"kind"`
+	// MetadataDocumentURL is optional, for an `mcp` client; absent keeps the
+	// stored one, "" removes it.
+	MetadataDocumentURL *string `json:"metadata_document_url"`
+}
+
+// client is the client the save asks for, on top of the registered one.
+func (body adminClientBody) client(clientID string, current domain.Client, registered bool) domain.Client {
+	client := domain.Client{ClientID: clientID, RedirectURIs: body.RedirectURIs, Enabled: true, Kind: domain.KindApp}
+	if registered {
+		client.Kind, client.MetadataDocumentURL = current.EffectiveKind(), current.MetadataDocumentURL
+	}
+	if body.Kind != nil {
+		client.Kind = strings.TrimSpace(*body.Kind)
+	}
+	if body.MetadataDocumentURL != nil {
+		client.MetadataDocumentURL = strings.TrimSpace(*body.MetadataDocumentURL)
+	}
+	if body.DisplayName != nil {
+		client.DisplayName = *body.DisplayName
+	}
+	if body.Enabled != nil {
+		client.Enabled = *body.Enabled
+	}
+	if body.MinClientVersion != nil {
+		client.MinClientVersion = strings.TrimSpace(*body.MinClientVersion)
+	}
+	return client
 }
 
 // AdminSave upserts a DB-layer client. Invalid input is a 422 with a reason per
 // field and per redirect URI. Disabling a client revokes its devices in the
 // same transaction.
+//
+// A save of a client of the kind `mcp` that does more than switch it off asks
+// more than this route's gate (ADR-0064 decision 4): no token and no elevation
+// does it, the caller holds the global administrator's permission by a standing
+// role, and it carries a reason. It raises platform.control_disabled in the
+// transaction of the save.
 func (h *Handler) AdminSave(w http.ResponseWriter, r *http.Request) {
 	clientID := chi.URLParam(r, "clientID")
 	r.Body = http.MaxBytesReader(w, r.Body, 16<<10)
@@ -81,44 +121,54 @@ func (h *Handler) AdminSave(w http.ResponseWriter, r *http.Request) {
 		})
 		return
 	}
-	client := domain.Client{ClientID: clientID, RedirectURIs: body.RedirectURIs, Enabled: true}
-	if body.DisplayName != nil {
-		client.DisplayName = *body.DisplayName
-	}
-	if body.Enabled != nil {
-		client.Enabled = *body.Enabled
-	}
-	if body.MinClientVersion != nil {
-		client.MinClientVersion = strings.TrimSpace(*body.MinClientVersion)
-	}
-	current, registered, err := h.cfg.Registry.Lookup(r.Context(), clientID)
+	// The registry is cached for a few seconds per server; the classification
+	// below decides on the client as it is stored now.
+	h.cfg.Registry.Invalidate()
+	clients, err := h.cfg.Registry.Clients(r.Context())
 	if err != nil {
 		h.adminUnavailable(w, r, err)
 		return
 	}
-	if registered && current.EffectiveKind() != domain.KindApp {
-		// This editor knows the apps only. It can switch an MCP client off,
-		// and nothing else: enabling or widening one takes the global
-		// administrator's permission, which this route does not require
-		// (ADR-0064 M0.4).
-		if !disablesOnly(body, current) {
-			writeAdminFault(w, r, http.StatusConflict, "client_kind_not_editable", faults.NativeAuthClientKindNotEditable)
-			return
-		}
+	var current domain.Client
+	at := slices.IndexFunc(clients, func(c domain.Client) bool { return c.ClientID == clientID })
+	registered := at >= 0
+	if registered {
+		current = clients[at]
+	}
+	client := body.client(clientID, current, registered)
+	if registered && client.Kind != current.EffectiveKind() {
+		writeAdminFault(w, r, http.StatusConflict, "client_kind_fixed", faults.NativeAuthClientKindFixed)
+		return
+	}
+	mcp := client.Kind == domain.KindMCP
+	if registered && mcp && disablesOnly(body, current) {
 		client = current
 		client.Enabled = false
 	}
-	actor := callerID(r)
-	revoked, err := h.cfg.Store.UpsertClient(r.Context(), client, actor)
+	onlyOff := registered && !client.Enabled && disablesOnly(body, current)
+	var record []func(context.Context, pgx.Tx, bool) error
+	if adminaccess.NativeClientSaveAction(mcp, onlyOff) == adminaccess.OutcomeWiden {
+		if h.refusesAgentClientSave(w, r) {
+			return
+		}
+		record = append(record, func(ctx context.Context, tx pgx.Tx, created bool) error {
+			return h.cfg.RecordAgentClientSaved(ctx, tx, clientID, created, "user:"+strconv.FormatInt(callerID(r), 10))
+		})
+	}
+	if url := client.MetadataDocumentURL; url != "" && slices.ContainsFunc(clients, func(c domain.Client) bool {
+		return c.ClientID != clientID && c.MetadataDocumentURL == url
+	}) {
+		writeClientReasons(w, map[string]string{"metadata_document_url": "another client names this metadata document"})
+		return
+	}
+	revoked, err := h.cfg.Store.UpsertClient(r.Context(), client, callerID(r), record...)
 	if errors.Is(err, domain.ErrClientKindFixed) {
 		writeAdminFault(w, r, http.StatusConflict, "client_kind_fixed", faults.NativeAuthClientKindFixed)
 		return
 	}
 	var invalid *domain.ClientValidationError
 	if errors.As(err, &invalid) {
-		writeJSON(w, http.StatusUnprocessableEntity, map[string]any{
-			"error": "invalid_native_client", "reasons": invalid.Reasons,
-		})
+		writeClientReasons(w, invalid.Reasons)
 		return
 	}
 	if err != nil {
@@ -136,13 +186,51 @@ func (h *Handler) AdminSave(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"client_id": clientID, "revoked_devices": revoked})
 }
 
+func writeClientReasons(w http.ResponseWriter, reasons map[string]string) {
+	writeJSON(w, http.StatusUnprocessableEntity, map[string]any{"error": "invalid_native_client", "reasons": reasons})
+}
+
+// refusesAgentClientSave applies the rules of a save that registers, enables or
+// changes an `mcp`-kind client, writes the refusal and answers true when one
+// refuses. A handler that was not given what a rule needs refuses.
+func (h *Handler) refusesAgentClientSave(w http.ResponseWriter, r *http.Request) bool {
+	const pattern, action = adminaccess.NativeClientSavePattern, adminaccess.OutcomeWiden
+	if adminaccess.RefuseToken(w, r, http.MethodPut, pattern, action) ||
+		adminaccess.RestrictElevation(w, r, http.MethodPut, pattern, action) {
+		return true
+	}
+	if h.cfg.Permissions == nil || h.cfg.RecordAgentClientSaved == nil {
+		h.adminUnavailable(w, r, errors.New("the rules of an agent client save are not composed"))
+		return true
+	}
+	user, _ := auth.UserFromContext(r.Context())
+	standing, err := auth.ResolveStandingAdministration(r.Context(), h.cfg.Permissions, user)
+	if err != nil && !errors.Is(err, auth.ErrPermissionDenied) {
+		h.adminUnavailable(w, r, err)
+		return true
+	}
+	if err != nil || !slices.Contains(standing.Permissions, adminaccess.AdminAuthUsersSuperAdmin) {
+		middleware.SignalAuthzDenied(r, auth.PermissionModeAdministration, adminaccess.AdminAuthUsersSuperAdmin)
+		writeAdminFault(w, r, http.StatusForbidden, "forbidden", faults.NativeAuthAgentClientPermission)
+		return true
+	}
+	if audit.ReasonCodeFromContext(r.Context()) == "" {
+		writeJSON(w, http.StatusBadRequest, map[string]string{
+			"error": "a save of an MCP client needs a reason_code", "code": adminaccess.CodeReasonRequired,
+		})
+		return true
+	}
+	return false
+}
+
 // disablesOnly reports a save that switches the client off and changes no other
 // field it names.
 func disablesOnly(body adminClientBody, current domain.Client) bool {
 	return body.Enabled != nil && !*body.Enabled &&
 		(body.DisplayName == nil || *body.DisplayName == current.DisplayName) &&
 		(body.RedirectURIs == nil || slices.Equal(body.RedirectURIs, current.RedirectURIs)) &&
-		(body.MinClientVersion == nil || strings.TrimSpace(*body.MinClientVersion) == current.MinClientVersion)
+		(body.MinClientVersion == nil || strings.TrimSpace(*body.MinClientVersion) == current.MinClientVersion) &&
+		(body.MetadataDocumentURL == nil || strings.TrimSpace(*body.MetadataDocumentURL) == current.MetadataDocumentURL)
 }
 
 func writeAdminFault(w http.ResponseWriter, r *http.Request, status int, reason string, code faults.Code) {

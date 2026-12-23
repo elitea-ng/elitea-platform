@@ -37,6 +37,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/libs/go/faults"
 	"github.com/elitea-ng/elitea-platform/libs/go/faults/httperr"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/accesssignal"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agenticadmin/elicitation"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agenticadmin/reads"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agenticadmin/steprunner"
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
@@ -65,7 +66,7 @@ const (
 // SignalReasons is the closed reason set, for the tests and the docs.
 var SignalReasons = []string{
 	ReasonOriginRefused, ReasonTokenNotAccepted, ReasonTokenRejected, ReasonDeviceRevoked,
-	ReasonElevationActive, ReasonReservedAccount, ReasonScopeMissing,
+	ReasonElevationActive, ReasonReservedAccount, ReasonScopeMissing, ReasonCredentialsViaForm,
 }
 
 // Authenticator resolves the bearer token of a request. It answers
@@ -170,6 +171,9 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx := auth.ContextWithAuthenticatedUser(r.Context(), user, auth.AuthenticationSourceToken)
+	// Its digest stays: the state of an elicitation belongs to one access token.
+	_, token, _ := strings.Cut(r.Header.Get("Authorization"), " ")
+	ctx = contextWithElicited(ctx, elicited{accessToken: elicitation.AccessTokenRef(strings.TrimSpace(token))})
 	r = r.WithContext(apimw.ContinueClientTrace(ctx))
 	// The token stops here: no tool can read or forward it.
 	r.Header = r.Header.Clone()
@@ -487,7 +491,18 @@ func (h *Handler) callTool(w http.ResponseWriter, r *http.Request, user auth.Use
 		})
 		return
 	}
-	content, err := tool.Run(r.Context(), user, c.params.Arguments)
+	if tool.Writes && carriesCredential(c.params.Arguments, c.params.InputResponses) {
+		// Before the tool sees the call: nothing of it is planned, stored or hashed.
+		h.recordRefusal(r, user, ReasonCredentialsViaForm, tool.Name)
+		mcpwire.Write(w, http.StatusOK, c.result(structuredResult(map[string]any{
+			"code": CodeCredentialsViaForm, "message": credentialsViaFormMessage, "reason": ReasonCredentialsViaForm,
+		}, true)))
+		return
+	}
+	request := elicitedRequest(r.Context())
+	request.version, request.capabilities = c.version, c.capabilities
+	request.state, request.responses = c.params.RequestState, c.params.InputResponses
+	content, err := tool.Run(contextWithElicited(r.Context(), request), user, c.params.Arguments)
 	var refused *steprunner.Refused
 	if errors.As(err, &refused) && refused.Code == string(faults.AdminScopeMissing) && len(refused.Scopes) > 0 {
 		// A plan tool found that the token lacks the write scope of a step's

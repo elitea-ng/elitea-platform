@@ -6,6 +6,7 @@ import (
 	"fmt"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agenticadmin/slots"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agenticadmin/steprunner"
 )
 
@@ -37,6 +38,13 @@ type Kind struct {
 	// error it returns is never shown or stored: the plan records the registered
 	// code the error carries (faults.Error), or the generic one.
 	Run func(ctx context.Context, facts steprunner.Facts, params json.RawMessage) (StepResult, error)
+	// Slot is the credential slot of a step that needs a secret, nil for none. A
+	// kind with one has RunSlot in place of Run: the step gets the value opened,
+	// and stores it with the sealer that the console route of the setting uses, in
+	// the transaction of the change. value is nil for a step made without a slot
+	// (StepSpec.Slot).
+	Slot    *Slot
+	RunSlot func(ctx context.Context, facts steprunner.Facts, params json.RawMessage, value *slots.Value) (StepResult, error)
 	// Project answers the project the step touches (0 for none), for the audit
 	// row of the step: the row of the REST route carries it, and the trail's
 	// project filter must find the plan's. A kind whose routes take a project
@@ -50,8 +58,13 @@ func (k Kind) validate() error {
 		return fmt.Errorf("a plan step kind has a name of 1 to 64 characters")
 	case k.State == nil:
 		return fmt.Errorf("plan step kind %q has no state hash", k.Name)
-	case k.Run == nil:
-		return fmt.Errorf("plan step kind %q has no function", k.Name)
+	case k.Slot == nil && (k.Run == nil || k.RunSlot != nil), k.Slot != nil && (k.Run != nil || k.RunSlot == nil):
+		return fmt.Errorf("plan step kind %q has no function, or not the one its slot needs", k.Name)
+	}
+	if k.Slot != nil {
+		if err := k.Slot.validate(); err != nil {
+			return fmt.Errorf("plan step kind %q: %w", k.Name, err)
+		}
 	}
 	return nil
 }

@@ -50,12 +50,18 @@ Panics and unexpected errors also carry a bounded stack (Go `stack`, Rust `backt
 | `admin_mcp.personal_data_external_off` | This view returns personal data, and this deployment does not allow personal data reads for external clients. | Ask a global administrator to allow personal data reads for external clients in Configuration, or read a view without personal data. | both | no | elitea-main |
 | `admin_mcp.personal_data_scope_missing` | This view returns personal data, and this client was not granted the personal data scope. | Connect the client again and allow personal data on the consent page. | both | no | elitea-main |
 | `admin_mcp.plan_applying` | Another apply of this plan is still running. | Wait a minute, then call the tool again. | both | yes | elitea-main |
+| `admin_mcp.plan_browser_only` | The page of a plan takes a signed-in browser session only. | Sign in to the console in a browser and open the plan again. | both | no | elitea-main |
 | `admin_mcp.plan_cap_reached` | There are too many open plans, so no new plan was made. | Discard plans you no longer need, or wait for them to expire. | both | no | elitea-main |
+| `admin_mcp.plan_changed` | This plan is not as it was when the page was opened, so nothing was confirmed or applied. | Read the plan again, then decide. | both | no | elitea-main |
 | `admin_mcp.plan_confirmation_required` | This plan needs a confirmation that only you can give in the console. | Open the plan page in the console, confirm it there, then call the tool again. | both | no | elitea-main |
+| `admin_mcp.plan_decision_invalid` | The confirmation of the plan could not be read, so nothing was confirmed or applied. | Reload the plan page and try again. | both | no | elitea-main |
+| `admin_mcp.plan_name_mismatch` | The name you typed is not the name of what this plan changes, so nothing was confirmed or applied. | Type the name as the plan page shows it. | both | no | elitea-main |
+| `admin_mcp.plan_not_confirmable` | This plan is not confirmed or applied this way. | Open the plan page in the console and use the action it offers. | both | no | elitea-main |
 | `admin_mcp.plan_not_found` | No plan of yours has this identifier, or it was removed. | Check the identifier, or make a new plan. | both | no | elitea-main |
 | `admin_mcp.plan_not_ready` | This plan still waits for a value that only you can enter on its page in the console. | Open the plan page in the console and fill in what is missing. | both | no | elitea-main |
 | `admin_mcp.plan_other_client` | This plan was made by another client or another sign-in, so this client cannot apply it. | Apply it from the console, or make a new plan with this client. | both | no | elitea-main |
 | `admin_mcp.plan_outcome_unknown` | The apply of this plan was interrupted while a step ran, and it is not known whether that step finished, so the plan stopped. | Check the console for that change, then make a new plan from the current state. | both | no | elitea-main |
+| `admin_mcp.plan_page_unavailable` | The plan could not be read or changed now. | Reload the plan page; if it repeats, report the support reference to the platform team. | both | yes | elitea-main |
 | `admin_mcp.plan_rate_limited` | This client made too many plans or applies in the last hour, so this call was refused. | Wait the time the answer names, then call the tool again. | both | yes | elitea-main |
 | `admin_mcp.plan_stale` | This plan is out of date, because who you are or what it would change is no longer as it was when the plan was made, so it was expired. | Make a new plan from the current state. | both | no | elitea-main |
 | `admin_mcp.plan_step_failed` | A step of this plan failed, so the plan stopped and the steps after it did not run. | Read the plan to see what ran, then make a new plan from the current state. | both | no | elitea-main |
@@ -65,9 +71,13 @@ Panics and unexpected errors also carry a bounded stack (Go `stack`, Rust `backt
 | `admin_mcp.read_not_found` | The record this read names does not exist, or you may not see it. | Check the identifier and read a list view to find the right one. | both | no | elitea-main |
 | `admin_mcp.read_rate_limited` | This client made too many administration reads in the last hour, so this read was refused. | Wait the time the answer names, then call the tool again. | both | yes | elitea-main |
 | `admin_mcp.refusal_not_found` | No refused request of yours has that request id, so there is nothing to explain. | Check the request id of the refused call and ask again. | both | no | elitea-main |
+| `admin_mcp.request_state_invalid` | The answer does not match an open question of this plan, so nothing was confirmed or applied. | Call apply_plan again without the answer and take the new question to the person. | both | no | elitea-main |
 | `admin_mcp.reserved_account` | The reserved break-glass account cannot be used by an agent. | Sign in with your own administrator account. | both | no | elitea-main |
 | `admin_mcp.resource_unknown` | There is no administration resource with this address for this client. | List the resources again and use an address from the list. | both | no | elitea-main |
 | `admin_mcp.session_ended` | The sign-in of this client has ended, was revoked, or its client is switched off. | Connect the client again and sign in. | both | no | elitea-main |
+| `admin_mcp.slot_reference_refused` | This stored secret cannot be used here, so the slot is as it was. | Enter the secret itself, or ask an administrator who may read stored secrets. | both | no | elitea-main |
+| `admin_mcp.slot_value_invalid` | This value cannot be stored: it is empty, too long, or not plain text, so the slot is as it was. | Enter the secret itself, or choose a secret that is already stored. | both | no | elitea-main |
+| `admin_mcp.slots_unavailable` | This deployment has no key to protect a credential with, so none can be entered for a plan. | Ask the platform team to set the vault master key. | both | no | elitea-main |
 | `admin_mcp.step_credential_refused` | This credential cannot run an administration step, so it was refused. | Use an administration MCP client, the assistant or the console. | both | no | elitea-main |
 | `admin_mcp.token_not_accepted` | The credential was not issued for the administration MCP endpoint, so it was refused. | Connect the client to this endpoint and sign in; a personal access token or an app token does not work here. | both | no | elitea-main |
 | `admin_mcp.token_rejected` | The access token is not valid or has expired. | Let the client refresh its token, or connect it again. | both | yes | elitea-main |
@@ -128,6 +138,7 @@ Panics and unexpected errors also carry a bounded stack (Go `stack`, Rust `backt
 | `audit.activity_window_invalid` | The activity summary needs a window with both dates that spans at most 90 days. | Choose a shorter range in the drawer, then try again. | user | no | elitea-main |
 | `audit.cursor_invalid` | The Audit Trail page cursor is not one this list gave out, or does not fit the requested sort. | Go back to the first page of the Audit Trail and page from there. | user | no | elitea-main |
 | `audit.event_type_unknown` | The Audit Trail event type filter names a type the Audit Trail does not have. | Choose an event type from the Audit Trail type list, or clear the filter. | user | no | elitea-main |
+| `audit.via_unknown` | The Audit Trail filter for agent work has a value the Audit Trail does not have. | Send mcp, assistant or any_agent, or clear the filter. | user | no | elitea-main |
 
 ### auth
 
@@ -340,9 +351,9 @@ Panics and unexpected errors also carry a bounded stack (Go `stack`, Rust `backt
 
 | Code | What happened | What to do | Who sees it | Retry | Raised by |
 |---|---|---|---|---|---|
+| `native_auth.agent_client_permission` | Only a global administrator can register, enable or change an MCP client. | Ask a global administrator to make the change. Switching the client off or deleting it needs no more than this page does. | both | no | elitea-main |
 | `native_auth.browser_session_refused` | This browser session cannot approve an MCP client. | Sign in with single sign-on or with a login and password, then connect the client again. | both | no | elitea-main |
 | `native_auth.client_kind_fixed` | The kind of a registered client cannot change. | Delete the client and register it again with the other kind. | both | no | elitea-main |
-| `native_auth.client_kind_not_editable` | An MCP client can only be disabled or deleted here. | Send the client unchanged with enabled off, or delete it. | both | no | elitea-main |
 | `native_auth.default_project_unavailable` | The project this sign-in bills model calls to is no longer available to you. | Connect the client again and choose a project you belong to. | both | no | elitea-main |
 | `native_auth.form_session_refused` | A sign-in with a login and password cannot approve an MCP client on this deployment. | Sign in with single sign-on, then connect the client again. | both | no | elitea-main |
 | `native_auth.insufficient_scope` | This sign-in does not hold the scope that this request needs. | Connect the client again and allow the scope named in the WWW-Authenticate header. | both | no | elitea-main |

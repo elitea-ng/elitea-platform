@@ -102,6 +102,7 @@ var auditExportColumns = []string{
 	"id", "timestamp", "user_id", "user_email", "project_id", "event_type", "action",
 	"http_method", "http_route", "status_code", "duration_ms", "is_error", "entity_name",
 	"tool_name", "model_name", "trace_id", "span_id", "parent_span_id",
+	"via", "mcp_client", "tool", "plan_id", "approval_id", "critical_apply",
 }
 
 // auditExportRequest is one parsed export.
@@ -295,7 +296,8 @@ func (h *Handler) readAuditExport(
 	listSQL := fmt.Sprintf(`
 SELECT e.id, e.timestamp, e.user_id, %s AS user_email, e.project_id, e.event_type, e.action,
        e.http_method, e.http_route, e.status_code, e.duration_ms, e.is_error, e.entity_name,
-       e.tool_name, e.model_name, e.trace_id, e.span_id, e.parent_span_id
+       e.tool_name, e.model_name, e.trace_id, e.span_id, e.parent_span_id,
+       e.via, e.mcp_client, e.tool, e.plan_id, e.approval_id, e.critical_apply
 FROM %s
 WHERE %s
 ORDER BY %s
@@ -356,6 +358,7 @@ func scanAuditSpan(rows pgx.Rows) (auditSpan, error) {
 		&span.EventType, &span.Action, &span.HTTPMethod, &span.HTTPRoute, &span.StatusCode,
 		&span.DurationMS, &span.IsError, &span.EntityName, &span.ToolName, &span.ModelName,
 		&span.TraceID, &span.SpanID, &span.ParentSpanID,
+		&span.Via, &span.MCPClient, &span.Tool, &span.PlanID, &span.ApprovalID, &span.CriticalApply,
 	); err != nil {
 		return auditSpan{}, fmt.Errorf("scan audit span: %w", err)
 	}
@@ -439,6 +442,9 @@ func auditFilterSummary(request auditExportRequest) string {
 	}
 	if f.onlyErrors {
 		add("is_error", "true")
+	}
+	if f.via != "" {
+		add("via", f.via)
 	}
 	if f.userID != nil {
 		add("user_id", strconv.FormatInt(*f.userID, 10))
@@ -580,6 +586,7 @@ func auditCSVRecord(span auditSpan) []string {
 		text(span.HTTPMethod), text(span.HTTPRoute), status, duration, strconv.FormatBool(span.IsError),
 		text(span.EntityName), text(span.ToolName), text(span.ModelName), text(span.TraceID),
 		text(span.SpanID), text(span.ParentSpanID),
+		text(span.Via), text(span.MCPClient), text(span.Tool), text(span.PlanID), text(span.ApprovalID), text(span.CriticalApply),
 	}
 }
 

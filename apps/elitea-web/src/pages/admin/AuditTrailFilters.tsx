@@ -34,6 +34,7 @@ import { t } from '@/shared/i18n';
 
 import { eventTypesOfTab, useAuditEventTypes } from './api/auditEventTypesApi';
 import { DATE_PRESETS } from './auditFormat';
+import { AUDIT_VIA_FILTERS, auditViaLabel, isAuditViaFilter } from './auditVia';
 import type { AuditDraftFilters, AuditTab } from './useAdminAuditTrailPage';
 
 /**
@@ -201,6 +202,22 @@ export const AuditTrailFilters = memo(function AuditTrailFilters({
           slotProps={{ htmlInput: { inputMode: 'numeric' } }}
           sx={{ width: '8rem' }}
         />
+
+        <TextField
+          select
+          size="small"
+          label={t('pages.admin.audit.filter.madeBy', 'Made by')}
+          value={filters.via}
+          onChange={(event) => onChange('via', isAuditViaFilter(event.target.value) ? event.target.value : '')}
+          sx={{ minWidth: '9rem' }}
+        >
+          <MenuItem value="">{t('pages.admin.audit.filter.anyone', 'Anyone')}</MenuItem>
+          {AUDIT_VIA_FILTERS.map((via) => (
+            <MenuItem key={via} value={via}>
+              {auditViaLabel(via)}
+            </MenuItem>
+          ))}
+        </TextField>
 
         <FormControlLabel
           control={

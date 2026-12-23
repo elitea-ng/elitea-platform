@@ -27,9 +27,11 @@ import (
 	"time"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/jackc/pgx/v5"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/browserauth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/audit"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/failurelimit"
 	domain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/nativeauth"
 )
@@ -85,8 +87,14 @@ type TokenResponseDecorator func(ctx context.Context, clientID, platform string,
 
 // Config composes the handler.
 type Config struct {
-	Registry *domain.Registry
-	Store    *domain.Store
+	// Permissions resolves the standing administration set that a save of an
+	// `mcp`-kind client asks for; nil refuses every such save.
+	Permissions auth.PermissionResolver
+	// RecordAgentClientSaved appends the security audit event of such a save in
+	// its transaction (signalconfig.RecordAgentClientSavedTx); nil refuses it.
+	RecordAgentClientSaved func(ctx context.Context, tx pgx.Tx, clientID string, created bool, author string) error
+	Registry               *domain.Registry
+	Store                  *domain.Store
 	// PublicOrigin is publicorigin.Normalize(DEPLOYMENT_URL). It is the
 	// `iss` of every authorization response (RFC 9207) and the origin the
 	// decision POST's Origin header must equal. Empty refuses /authorize with

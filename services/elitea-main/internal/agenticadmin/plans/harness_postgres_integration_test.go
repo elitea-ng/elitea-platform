@@ -26,6 +26,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agenticadmin"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agenticadmin/plans"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agenticadmin/slots"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agenticadmin/steprunner"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/audit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
@@ -41,7 +42,9 @@ const (
 	bootstrapSchema = "../../infra/db/migrations/001_initial.sql"
 	budgetRoute     = "/api/v2/admin/gateway/budget-alerts"
 	removeRoute     = "/api/v2/admin/gateway/platform_models/{configID}"
+	providerRoute   = "/api/v2/admin/gateway/providers"
 	stepKind        = "test_effect"
+	targetName      = "Team Blue"
 	testTool        = "plan_test_tool"
 	clientID        = "test.plan.client"
 )
@@ -221,9 +224,17 @@ type harness struct {
 	settingsMu sync.Mutex
 	settings   agenticadmin.State
 
+	// elevated is whether the person holds an active elevation in any session.
+	elevated atomic.Bool
+
 	// hooks run inside the test step, by the label of its input.
 	hookMu sync.Mutex
 	hooks  map[string]func(ctx context.Context) error
+
+	// slots seals the staged secrets; stored is what a step gave to its setting.
+	slots  *slots.Vault
+	storMu sync.Mutex
+	stored map[string]string
 
 	svc *plans.Service
 }
@@ -233,7 +244,7 @@ func newHarness(t *testing.T) *harness {
 	pool, name := newPool(t)
 	h := &harness{
 		t: t, pool: pool, dbName: name, audit: &auditLog{}, signals: &signalLog{}, logs: &syncBuffer{},
-		hooks: map[string]func(context.Context) error{},
+		hooks: map[string]func(context.Context) error{}, slots: slotVault(t, 1), stored: map[string]string{},
 		settings: agenticadmin.State{
 			Enabled: true, WritesEnabled: true,
 			RateLimits:       agenticadmin.RateLimits{PlansPerHour: 30, AppliesPerHour: 10, ReadsPerHour: 600},
@@ -263,10 +274,10 @@ func (h *harness) serviceKeyed(pool *pgxpool.Pool, key []byte) *plans.Service {
 	h.t.Helper()
 	runner := steprunner.New(steprunner.Config{
 		Resolver: legacyrbac.NewPostgresResolver(pool), Audit: h.audit,
-		Elevation:    func(context.Context, int64, time.Time) (bool, error) { return false, nil },
+		Elevation:    func(context.Context, int64, time.Time) (bool, error) { return h.elevated.Load(), nil },
 		ReadsPerHour: func(context.Context) int { return 600 },
 	})
-	kinds, err := plans.NewKinds(h.kind())
+	kinds, err := plans.NewKinds(h.kind(), h.slotKind(true), h.slotKind(false))
 	if err != nil {
 		h.t.Fatal(err)
 	}
@@ -275,7 +286,7 @@ func (h *harness) serviceKeyed(pool *pgxpool.Pool, key []byte) *plans.Service {
 		Runner: runner, Kinds: kinds, Settings: h.state, Signal: h.signals.emit,
 		Log:        slog.New(slog.NewTextHandler(h.logs, &slog.HandlerOptions{Level: slog.LevelDebug})),
 		ConsoleURL: func(id string) string { return "https://console.test/admin/plans/" + id },
-		LeaseTTL:   2 * time.Second, FingerprintKey: key,
+		LeaseTTL:   2 * time.Second, FingerprintKey: key, Slots: h.slots,
 	})
 	if err != nil {
 		h.t.Fatal(err)
@@ -464,6 +475,7 @@ func (h *harness) entry(method, pattern string) adminaccess.Action {
 type stepSpec struct {
 	label, watch string
 	dangerous    bool
+	critical     bool
 }
 
 func (h *harness) spec(s stepSpec) plans.StepSpec {
@@ -471,6 +483,9 @@ func (h *harness) spec(s stepSpec) plans.StepSpec {
 	entry := h.entry(http.MethodPut, budgetRoute)
 	if s.dangerous {
 		entry = h.entry(http.MethodDelete, removeRoute)
+	}
+	if s.critical {
+		entry = h.entry(http.MethodPost, providerRoute)
 	}
 	params, _ := json.Marshal(stepInput{Label: s.label, Watch: s.watch})
 	return plans.StepSpec{Kind: stepKind, Entries: []adminaccess.Action{entry}, Params: params, Summary: "Test step " + s.label}
@@ -504,7 +519,7 @@ func (h *harness) newPlan(p person, steps ...stepSpec) plans.NewPlan {
 		input += s.label + "|" + s.watch + ";"
 	}
 	raw, _ := json.Marshal(map[string]string{"steps": input})
-	return plans.NewPlan{Person: p.Person, Tool: testTool, Input: raw, Summary: "A test plan", Steps: specs}
+	return plans.NewPlan{Person: p.Person, Tool: testTool, Input: raw, Summary: "A test plan", Steps: specs, Target: plans.Target{Name: targetName}}
 }
 
 func (h *harness) apply(p person, id string) (plans.Plan, error) {

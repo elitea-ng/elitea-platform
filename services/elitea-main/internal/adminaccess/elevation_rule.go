@@ -101,7 +101,16 @@ func (d ElevationDecision) Same(other ElevationDecision) bool {
 
 // DecideElevation answers the rule on entry for caller.
 func DecideElevation(entry Action, caller ElevationCaller) ElevationDecision {
-	if !caller.Elevated || entry.Permission == "" || standingAdmits(caller.Standing, entry.Permission) {
+	if !caller.Elevated {
+		return ElevationDecision{}
+	}
+	if entry.OwnRecord && entry.Elevation == ElevationDeny {
+		// No permission of a standing role could admit it: the action itself is
+		// not for a session under an elevation.
+		return ElevationDecision{Refusal: elevationRefusal(
+			"a session under an active elevation cannot do this administration action: end the elevation first")}
+	}
+	if entry.Permission == "" || standingAdmits(caller.Standing, entry.Permission) {
 		return ElevationDecision{}
 	}
 	switch entry.Elevation {
@@ -248,6 +257,9 @@ var ElevationRuleInHandler = map[Classifier]bool{
 	ClassifyRetention:        true,
 	ClassifyGlobalProvider:   true,
 	ClassifyGovernanceRow:    true,
+	// The native client save (ADR-0064 decision 4): the handler classifies from
+	// the stored client, whose kind can never change.
+	ClassifyNativeClient: true,
 }
 
 type elevationCallerKey struct{}

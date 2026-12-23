@@ -48,7 +48,7 @@ func TestAConsoleOnlyPlanIsRefusedOnTheClientApplyPathWhateverCriticalInClientSa
 			spec.Entries = []adminaccess.Action{marked}
 			plan, _, err := h.svc.Create(context.Background(), plans.NewPlan{
 				Person: p.Person, Tool: testTool, Input: []byte(`{"entry":"` + label + `","in_client":` + map[bool]string{false: "false", true: "true"}[inClient] + `}`),
-				Summary: "A plan with a console only step.", Steps: []plans.StepSpec{spec},
+				Summary: "A plan with a console only step.", Target: plans.Target{Name: targetName}, Steps: []plans.StepSpec{spec},
 			})
 			if err != nil {
 				t.Fatalf("%s: create: %v", label, err)
@@ -84,7 +84,7 @@ func (h *harness) tryCreate(p person, spec plans.StepSpec, label string, inClien
 	h.t.Helper()
 	plan, _, err := h.svc.Create(context.Background(), plans.NewPlan{
 		Person: p.Person, Tool: testTool, Input: []byte(`{"real":"` + label + `","in_client":` + map[bool]string{false: "false", true: "true"}[inClient] + `}`),
-		Summary: "A plan with a console only step.", Steps: []plans.StepSpec{spec},
+		Summary: "A plan with a console only step.", Target: plans.Target{Name: targetName}, Steps: []plans.StepSpec{spec},
 	})
 	if errors.Is(err, plans.ErrNoAccess) {
 		return false

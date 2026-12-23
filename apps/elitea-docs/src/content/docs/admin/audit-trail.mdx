@@ -12,7 +12,7 @@ Audit Trail is a read-only view over what happened on the deployment — there i
     System events are the ones the platform starts by itself: `schedule` (a scheduled pipeline run, a kill switch self-test, a scheduled handoff) and `admin_task` (the cloud executor storage attestation). User events are every other type. So a type the page does not list, such as a row an older release stored, is still shown on the User tab. Each has its own tab.
   </Step>
   <Step title="Filter">
-    Narrow by date range (with quick presets like 30 minutes, today, yesterday, 7 days, or 30 days, plus an explicit From/To), event type, project, user, or errors-only. The **Type** filter lists the [event types](/reference/audit-event-schema#audit-trail-event-types) of the tab, read from the platform when the page opens: on the User tab the types the platform writes, then the types an earlier release stored (`socketio`, `rpc`, `llm`), each marked **(legacy)**; on the System tab `schedule` and `admin_task`. **All** keeps every type of the tab.
+    Narrow by date range (with quick presets like 30 minutes, today, yesterday, 7 days, or 30 days, plus an explicit From/To), event type, project, user, who made the event (**Made by**), or errors-only. The **Type** filter lists the [event types](/reference/audit-event-schema#audit-trail-event-types) of the tab, read from the platform when the page opens: on the User tab the types the platform writes, then the types an earlier release stored (`socketio`, `rpc`, `llm`), each marked **(legacy)**; on the System tab `schedule` and `admin_task`. **All** keeps every type of the tab.
 
     Through the API, `event_type` takes one type, a comma-separated list, or the parameter repeated. Each value must be a type `GET /api/v2/admin/audit/event_types` answers; any other value answers `400` `audit.event_type_unknown` instead of an empty trail. The same holds for both heatmaps and **Export**. A row of another type an earlier release stored still shows under **All** and in an export without a type, but cannot be chosen by type.
 
@@ -56,6 +56,22 @@ The **Spans** view counts at most 10 000 events. When the filters match more, th
 
 Through the API, `GET /api/v2/elitea_core/audit/administration` returns `next_cursor` on a page sorted by `timestamp` that more rows follow (the last page has none); send it back as `cursor`, with the same filters and sort, for the next page. A cursor sent with another sort or the other direction, or one the list did not give out, answers `400` `audit.cursor_invalid`. `total` is capped at 10 000 with `total_capped: true`, and `include_total=false` skips the count.
 
+## What an agent did
+
+An agent can change the platform through the [administration MCP server](/admin/agentic-administration). Each step of its plan is an event of the person who signed the agent in. The event also carries what the agent recorded.
+
+**Made by** keeps these events: **Any agent**, **Agent: MCP client** or **Agent: assistant**. The filter also keeps a step of an agent's plan that a person applied in the console. An applied filter shows as a chip at the top of the page; remove the chip to see every event again.
+
+In the **Spans** view, and in the activity drawers, an event of an agent shows under its action:
+
+- the way in: an MCP client or the assistant,
+- the registered name of the client,
+- the tool that made the plan or the step,
+- the plan, and the approval when the apply used one,
+- for a critical plan, whether it was applied in the console or from the client.
+
+Through the API, the filter is `via` with `mcp`, `assistant` or `any_agent`. Another value answers `400` `audit.via_unknown`. The rows and both export formats carry `via`, `mcp_client`, `tool`, `plan_id`, `approval_id` and `critical_apply`.
+
 ## Who an event names
 
 The **User** column shows the account's current email, read from the account when the page loads, not the address the person had when the event was recorded. A person who changed their email shows the new one on all their events. A deleted account shows as **Deleted user** with its id: the email recorded with its events is never shown. A trace shows the person of the first of its events that names one, as **Deleted user** with the id when that account was deleted. An event no person started, such as a scheduled job or a directory sync, shows the name it was recorded with. New events store no email at all: a person is named by their account id only.
@@ -68,7 +84,7 @@ From the Users page's row menu, the activity drawer filters this same audit data
 
 ## Download the filtered rows
 
-**Export** in the page header downloads the rows of the current filters as a **CSV** or **JSON** file: the tab, the search, the type, the errors-only switch, the date range, a trace you drilled into and a heatmap cell. The file holds the rows the **Spans** view lists for those filters, one per event, with the same columns, including the e-mail resolved when the file is made (a deleted person has the id and no e-mail). In the **Traces** view a duration filter applies to the whole trace, as the table does, and the file holds the spans of the traces that match.
+**Export** in the page header downloads the rows of the current filters as a **CSV** or **JSON** file: the tab, the search, the type, who made the event, the errors-only switch, the date range, a trace you drilled into and a heatmap cell. The file holds the rows the **Spans** view lists for those filters, one per event, with the same columns, including the e-mail resolved when the file is made (a deleted person has the id and no e-mail). In the **Traces** view a duration filter applies to the whole trace, as the table does, and the file holds the spans of the traces that match.
 
 - **At most 100 000 rows.** When the filters match more, the file holds the first 100 000 and the page says so; the response carries `X-Audit-Export-Truncated` and `X-Audit-Export-Total`. In the **Spans** view the first rows follow the table's sort; in the **Traces** view they are the newest. Narrow the date range to export the rest.
 - **A fixed set of rows.** The export counts and reads the rows that existed when it started: events written while it runs, including its own, are not in the file.

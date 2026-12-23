@@ -52,6 +52,20 @@ const (
 // classifies the save and applies the token rule itself (TokenRuleInHandler).
 const IdentityProviderSavePattern = adminPrefix + "/identity_providers/administration/{key}"
 
+// NativeClientSavePattern is the save of a registered native client, whose
+// handler classifies the save (NativeClientSaveAction) and applies the reason,
+// token and elevation rules itself.
+const NativeClientSavePattern = adminPrefix + "/native_clients/administration/{clientID}"
+
+// The page of a plan an agent made (internal/api/v2/adminplans).
+const (
+	PlanPattern        = adminPrefix + "/plans/{planID}"
+	PlanConfirmPattern = PlanPattern + "/confirm"
+	PlanApplyPattern   = PlanPattern + "/apply"
+	PlanDiscardPattern = PlanPattern + "/discard"
+	PlanSlotPattern    = PlanPattern + "/slots/{step}"
+)
+
 // The routes whose handler classifies the write and applies the token rule
 // itself (TokenRuleInHandler, issue 2993): the gateway governance rows
 // (GovernanceRowAction), the global provider update
@@ -85,6 +99,7 @@ func (a Action) critical(e Elevation) Action  { a.Danger = DangerCritical; a.Ele
 func (a Action) selected(s Selector) Action   { a.Selector = s; a.Name = s.Value; return a }
 func (a Action) tokenNever() Action           { a.Token = TokenNever; return a }
 func (a Action) consoleOnly() Action          { a.ConsoleOnly = true; return a }
+func (a Action) ownRecord() Action            { a.OwnRecord = true; return a }
 
 func (a Action) outcome(c Classifier, outcome string) Action {
 	a.Classifier = c
@@ -190,6 +205,23 @@ func actionRows() []Action {
 		// review (R2.9c): a standing global administrator only, so `deny`
 		// under an elevation (which can supply super_admin), and no token.
 		post(ElevationAcknowledgePattern, SuperAdminPermission).elevation(deny).tokenNever(),
+
+		// The page of a plan an agent made (ADR-0064 section 5). The caller sees
+		// their own plans only, and each step is asked its own permission by the
+		// step runner. The confirmation lets the agent apply a dangerous plan; the
+		// apply runs the critical and console only ones, so it needs a recent
+		// sign-in. Neither is done under an elevation, and no token reaches any
+		// of the four: they take a browser session only.
+		read(PlanPattern, "").ownRecord().tokenNever(),
+		post(PlanConfirmPattern, "").ownRecord().dangerous().elevation(deny).tokenNever(),
+		post(PlanApplyPattern, "").ownRecord().critical(deny),
+		post(PlanDiscardPattern, "").ownRecord().tokenNever(),
+		// The credential slot of a step of such a plan (issue 3824): the value waits
+		// and changes nothing, and the gates of the step itself decide who enters
+		// it. Not under an elevation, as the confirmation.
+		read(PlanSlotPattern, "").ownRecord().tokenNever(),
+		put(PlanSlotPattern, "").ownRecord().elevation(deny).tokenNever(),
+		del(PlanSlotPattern, "").ownRecord().tokenNever(),
 
 		// People and access: users.
 		userAction("delete").dangerous().elevation(flag),
@@ -446,7 +478,6 @@ func actionRows() []Action {
 		post(admin("/background_jobs/administration/security_signal_notifications:run"), PlatformOperationsManage),
 		post(admin("/background_jobs/administration/{kind}/{jobID}:cancel"), PlatformOperationsManage),
 		put(admin("/platform_routines/administration/{id}"), ConfigurationSchedulingSchedulesEdit),
-		put(admin("/native_clients/administration/{clientID}"), ConfigurationNativeClients),
 		del(admin("/native_clients/administration/{clientID}"), ConfigurationNativeClients),
 		// The chain re-anchor (ADR-0058 E4.15a): a detection-weakening
 		// change of security.signals.manage, so `deny` under an elevation
@@ -480,6 +511,17 @@ func actionRows() []Action {
 		del("/api/v2/secrets/secret/{mode}/{projectID}/{name}", ConfigurationSecretsSecretDelete),
 		post("/api/v2/secrets/hide/{mode}/{projectID}/{name}", ConfigurationSecretsSecretEdit),
 	}
+
+	// A save of a native client. Registering, enabling or changing an agent
+	// client (kind `mcp`) widens who may administer through an agent: it is
+	// dangerous, no token and no elevation does it, and the handler asks for the
+	// global administrator's permission besides the route's own (ADR-0064
+	// decision 4). Switching one off, and every save of an app, stay as they were.
+	nativeClient := put(NativeClientSavePattern, ConfigurationNativeClients)
+	rows = append(rows,
+		nativeClient.outcome(ClassifyNativeClient, OutcomeWiden).dangerous().elevation(deny).tokenNever(),
+		nativeClient.outcome(ClassifyNativeClient, OutcomeOther),
+	)
 
 	rows = append(rows, retention(put(RetentionPolicyPattern, RetentionManage))...)
 	rows = append(rows, retention(put(RetentionProjectPolicyPattern, RetentionManage))...)

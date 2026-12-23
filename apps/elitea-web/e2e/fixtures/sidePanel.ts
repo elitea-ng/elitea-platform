@@ -32,6 +32,10 @@ export async function closeSidePanel(page: Page): Promise<void> {
 
 /** Opens the chat's participants: the side panel's Conversation tab. */
 export async function openParticipants(page: Page): Promise<void> {
-  await openSidePanelTab(page, 'conversation');
-  await expect(page.getByTestId('participants-container')).toBeVisible({ timeout: 15_000 });
+  // Both steps again until the list shows: after a resize the panel of the
+  // wide window can still stand for a moment, and closes after the first step.
+  await expect(async () => {
+    await openSidePanelTab(page, 'conversation');
+    await expect(page.getByTestId('participants-container')).toBeVisible({ timeout: 3_000 });
+  }).toPass({ timeout: 25_000 });
 }

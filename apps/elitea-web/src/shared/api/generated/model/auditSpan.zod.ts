@@ -71,6 +71,29 @@ export const AuditSpan = zod
     trace_id: zod.string().nullable(),
     span_id: zod.string().nullable(),
     parent_span_id: zod.string().nullable(),
+    via: zod
+      .string()
+      .nullable()
+      .describe(
+        "Client contract 1.150. `mcp` or `assistant` on a row an agent made, also when a person applied the agent's plan in the console. Null on every other row, as are the five fields below.",
+      ),
+    mcp_client: zod
+      .string()
+      .nullable()
+      .describe("The registered name of the MCP client."),
+    tool: zod
+      .string()
+      .nullable()
+      .describe("The administration tool of the step."),
+    plan_id: zod.string().nullable().describe("The plan the step belongs to."),
+    approval_id: zod
+      .string()
+      .nullable()
+      .describe("The approval an apply used."),
+    critical_apply: zod
+      .string()
+      .nullable()
+      .describe("`client` or `console`: where a critical plan was applied."),
   })
   .describe(
     "One centry.audit_events row. `user_email` is resolved when read: the current email of the account `user_id` names, null when that account no longer exists (a deleted or erased person), and the stored actor label for a row with no `user_id`. A row written before shared 0301 may have no `trace_id` and `span_id`. A session lifecycle row (type `session`) has no HTTP fields; its `entity_name` is `provider=<plane>`, then ` idp=<provider key>` when the sign-in went through a configured identity provider, then ` reason=<idle|absolute>` for an expiry. No row carries a session secret or cookie value.",

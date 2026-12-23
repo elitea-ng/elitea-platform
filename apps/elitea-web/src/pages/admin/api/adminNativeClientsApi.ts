@@ -48,6 +48,8 @@ import type {
 } from '@/shared/api/generated/model';
 import { unwrapBody } from '@/shared/api/unwrap';
 
+import { reasonFields, type AdminReason } from '../adminDangerousAction';
+
 /**
  * The `managed_surface` the server declares on the `native_clients`
  * Configuration section (`config_schemas.go`'s `nativeClientsSection`).
@@ -93,7 +95,18 @@ export interface NativeClientDraft {
   readonly redirectUris: readonly string[];
   readonly enabled: boolean;
   readonly minClientVersion: string;
+  readonly kind: NativeClientKind;
+  /** An `mcp` client's metadata document; empty for none. */
+  readonly metadataDocumentUrl: string;
+  /** Why an agent client is registered, enabled or changed. */
+  readonly reason?: AdminReason;
 }
+
+/** `app`: a mobile or desktop app. `mcp`: an agent client. */
+export type NativeClientKind = NativeClient['kind'];
+
+/** The marked action: a save of an agent client that does more than switch it off. */
+export const SAVE_AGENT_CLIENT = 'PUT /api/v2/admin/native_clients/administration/{clientID} widen';
 
 /** The server's answer to a save or a delete. */
 export interface NativeClientWriteOutcome {
@@ -133,6 +146,9 @@ export function useSaveNativeClient(): UseMutationResult<
         redirect_uris: [...draft.redirectUris],
         enabled: draft.enabled,
         min_client_version: draft.minClientVersion,
+        kind: draft.kind,
+        metadata_document_url: draft.metadataDocumentUrl,
+        ...(draft.reason === undefined ? {} : reasonFields(SAVE_AGENT_CLIENT, draft.reason)),
       };
       return writeOutcome(await saveNativeClient(encodeURIComponent(draft.clientId), body));
     },
@@ -155,6 +171,8 @@ export class NativeClientGoneError extends Error {
 export interface NativeClientEnabledChange {
   readonly clientId: string;
   readonly enabled: boolean;
+  /** Why an agent client is enabled. */
+  readonly reason?: AdminReason;
 }
 
 /**
@@ -175,7 +193,7 @@ export function useSetNativeClientEnabled(): UseMutationResult<
 > {
   const invalidate = useInvalidateNativeAdmin();
   return useMutation({
-    mutationFn: async ({ clientId, enabled }: NativeClientEnabledChange) => {
+    mutationFn: async ({ clientId, enabled, reason }: NativeClientEnabledChange) => {
       const listed = unwrapBody(await listNativeClients()) as { rows?: NativeClient[] } | undefined;
       const current = (listed?.rows ?? []).find((row) => row.client_id === clientId);
       if (current === undefined) throw new NativeClientGoneError(clientId);
@@ -184,6 +202,9 @@ export function useSetNativeClientEnabled(): UseMutationResult<
         redirect_uris: [...current.redirect_uris],
         enabled,
         min_client_version: current.min_client_version,
+        kind: current.kind,
+        metadata_document_url: current.metadata_document_url,
+        ...(reason === undefined ? {} : reasonFields(SAVE_AGENT_CLIENT, reason)),
       };
       return writeOutcome(await saveNativeClient(encodeURIComponent(clientId), body));
     },

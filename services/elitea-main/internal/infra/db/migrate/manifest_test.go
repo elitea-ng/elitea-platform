@@ -1962,7 +1962,19 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// 411: shared/0411_retention_class_monitoring_evidence.sql, the retention
 	// class monitoring_evidence, 180 days by default, a project may only shorten
 	// it (ADR-0040 Amendment 1, A1.7; issue 4131).
-	require.EqualValues(t, 411, Head(shared))
+	//
+	// 412: shared/0412_admin_plan_confirmations.sql, the confirmation of a plan
+	// by its person (ADR-0064, issue 3821): admin_plan_confirmations, and the
+	// target and reach columns of admin_plan_payloads. No permission.
+	//
+	// 413: shared/0413_admin_elicitation_states.sql, the state of an elicitation
+	// of the administration MCP endpoint (ADR-0064, issue 3823):
+	// elitea_auth.admin_elicitation_states. No permission.
+	//
+	// 414: shared/0414_admin_plan_slots.sql, the credential slots of a plan
+	// (ADR-0064, issue 3824): elitea_auth.admin_plan_slots, sealed and deleted with
+	// the plan payload, and the outbox of its audit rows. No permission.
+	require.EqualValues(t, 414, Head(shared))
 
 	tenant, err := LoadManifest(platformmigrations.Files, ScopeTenant)
 	require.NoError(t, err)

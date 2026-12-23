@@ -20,6 +20,7 @@ import { describe, expect, it } from 'vitest';
 const ADMIN_DIR = resolve(import.meta.dirname, '..');
 const GUARDED = [
   'AuditTrail.test.tsx',
+  'AuditTrailAgentFilter.test.tsx',
   'AuditTrailEventTypeFilter.test.tsx',
   'UserActivityDrawer.test.tsx',
   'ProjectActivityDrawer.test.tsx',

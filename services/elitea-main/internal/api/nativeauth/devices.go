@@ -44,6 +44,10 @@ type UserDevice struct {
 	LastSeenAt    time.Time  `json:"last_seen_at"`
 	RevokedAt     *time.Time `json:"revoked_at"`
 	RevokeReason  *string    `json:"revoke_reason"`
+	// Kind is `app`, or `mcp` for the session of an agent client.
+	Kind string `json:"kind"`
+	// Scopes are what the person granted an `mcp` session; none for an app.
+	Scopes []string `json:"scopes"`
 	// Resource is what an `mcp` sign-in is for: the address of the endpoint
 	// (the administration endpoint, one project's MCP server or the model
 	// endpoint). Null for the sign-in of an app.
@@ -92,7 +96,7 @@ func userDevice(device domain.Device, names map[string]string, callerToken strin
 		ID: device.ID, ClientID: device.ClientID, ClientName: name, DeviceName: device.DeviceName,
 		Platform: device.Platform, ClientVersion: device.ClientVersion, CreatedAt: device.CreatedAt,
 		LastSeenAt: device.LastSeenAt, RevokedAt: device.RevokedAt, RevokeReason: device.RevokeReason,
-		Current: device.IsAnchor(callerToken),
+		Current: device.IsAnchor(callerToken), Kind: device.Kind(), Scopes: append([]string{}, device.Scopes...),
 	}
 	if device.Resource != "" {
 		resource := device.Resource

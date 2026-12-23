@@ -17,6 +17,7 @@ import DialogContent from '@mui/material/DialogContent';
 import DialogTitle from '@mui/material/DialogTitle';
 import FormControlLabel from '@mui/material/FormControlLabel';
 import FormHelperText from '@mui/material/FormHelperText';
+import MenuItem from '@mui/material/MenuItem';
 import TextField from '@mui/material/TextField';
 
 import type { NativeClient } from '@/shared/api/generated/model';
@@ -24,7 +25,9 @@ import { t } from '@/shared/i18n';
 
 import {
   initialNativeClientForm,
+  NATIVE_CLIENT_KINDS,
   nativeClientDraft,
+  nativeClientKindLabel,
   type NativeClientFieldErrors,
   type NativeClientForm,
 } from './adminNativeClientForm';
@@ -67,10 +70,17 @@ function RedirectUriField({
         fullWidth
         required
         error={errors.length > 0}
-        helperText={t(
-          'pages.admin.nativeClients.dialog.redirectUrisHelp',
-          'One per line. Use a private-use reverse-domain scheme such as com.example.app:/oauth/callback, or a loopback address without a port such as http://127.0.0.1/callback.',
-        )}
+        helperText={
+          form.kind === 'mcp'
+            ? t(
+                'pages.admin.nativeClients.dialog.redirectUrisAgentHelp',
+                'One per line. Use a loopback address without a port such as http://127.0.0.1/callback, or an https address. With a metadata document, a sign-in uses an address that is in both.',
+              )
+            : t(
+                'pages.admin.nativeClients.dialog.redirectUrisHelp',
+                'One per line. Use a private-use reverse-domain scheme such as com.example.app:/oauth/callback, or a loopback address without a port such as http://127.0.0.1/callback.',
+              )
+        }
         slotProps={{ htmlInput: { 'data-testid': 'native-client-redirect-uris' } }}
       />
       {errors.map((reason) => (
@@ -79,6 +89,76 @@ function RedirectUriField({
         </FormHelperText>
       ))}
     </>
+  );
+}
+
+/** The kind is chosen once: the server refuses to change it later. */
+function KindField({
+  form,
+  update,
+  isEdit,
+}: {
+  readonly form: NativeClientForm;
+  readonly update: Update;
+  readonly isEdit: boolean;
+}) {
+  return (
+    <TextField
+      select
+      label={t('pages.admin.nativeClients.dialog.kind', 'Kind')}
+      value={form.kind}
+      onChange={(event) => {
+        update('kind', event.target.value === 'mcp' ? 'mcp' : 'app');
+      }}
+      disabled={isEdit}
+      fullWidth
+      helperText={
+        isEdit
+          ? t('pages.admin.nativeClients.dialog.kindFixed', 'The kind is fixed when the client is registered.')
+          : t(
+              'pages.admin.nativeClients.dialog.kindHelp',
+              'An MCP client is a coding agent or another program that works for a user. Only a global administrator can register one.',
+            )
+      }
+      slotProps={{ htmlInput: { 'data-testid': 'native-client-kind' } }}
+    >
+      {NATIVE_CLIENT_KINDS.map((kind) => (
+        <MenuItem key={kind} value={kind}>
+          {nativeClientKindLabel(kind)}
+        </MenuItem>
+      ))}
+    </TextField>
+  );
+}
+
+function MetadataDocumentField({
+  form,
+  update,
+  error,
+}: {
+  readonly form: NativeClientForm;
+  readonly update: Update;
+  readonly error: string | undefined;
+}) {
+  if (form.kind !== 'mcp') return null;
+  return (
+    <TextField
+      label={t('pages.admin.nativeClients.dialog.metadataDocument', 'Metadata document URL')}
+      value={form.metadataDocumentUrl}
+      onChange={(event) => {
+        update('metadataDocumentUrl', event.target.value);
+      }}
+      fullWidth
+      error={error !== undefined}
+      helperText={
+        error ??
+        t(
+          'pages.admin.nativeClients.dialog.metadataDocumentHelp',
+          'Optional. The https address the client sends as its client_id. The redirect URIs above still limit where a sign-in can go.',
+        )
+      }
+      slotProps={{ htmlInput: { 'data-testid': 'native-client-metadata-document' } }}
+    />
   );
 }
 
@@ -129,6 +209,7 @@ export function AdminNativeClientDialog({
           </Alert>
         ))}
 
+        <KindField form={form} update={update} isEdit={isEdit} />
         <TextField
           label={t('pages.admin.nativeClients.dialog.clientId', 'Client ID')}
           value={form.clientId}
@@ -169,6 +250,7 @@ export function AdminNativeClientDialog({
           slotProps={{ htmlInput: { 'data-testid': 'native-client-display-name' } }}
         />
         <RedirectUriField form={form} update={update} errors={fieldErrors.redirectUris} />
+        <MetadataDocumentField form={form} update={update} error={fieldErrors.metadataDocumentUrl} />
         <TextField
           label={t('pages.admin.nativeClients.dialog.minClientVersion', 'Minimum app version')}
           value={form.minClientVersion}

@@ -75,6 +75,11 @@ import type {
   AgentIdentityBindingCreate,
   AgentIdentityBindingListResponse,
   AgentLifecycleRefusal,
+  AgentPlan,
+  AgentPlanDecisionRequest,
+  AgentPlanRefusal,
+  AgentPlanSlotPage,
+  AgentPlanSlotRequest,
   AgentRegistryList,
   AgentToolkitPin,
   AgentToolkitPinRequest,
@@ -1027,7 +1032,7 @@ export type saveNativeClientResponse200 = {
 };
 
 export type saveNativeClientResponse400 = {
-  data: N400Response;
+  data: ReasonInvalidResponse;
   status: 400;
 };
 
@@ -1084,7 +1089,14 @@ export const getSaveNativeClientUrl = (clientId: string) => {
  * (`http://127.0.0.1/path`, registered without a port). Disabling a
  * client revokes every device of it in the same transaction; enabling it
  * again resurrects none. 409 while DEPLOYMENT_URL is not set (the issuer
- * every native sign-in carries). NOTE(W2): internal/api/nativeauth/admin.go:61.
+ * every native sign-in carries).
+ *
+ * A client of the kind `mcp` takes loopback or `https` redirect URIs.
+ * Registering, enabling or changing one is a dangerous action: it needs
+ * a `reason_code`, and `admin.auth.users.super_admin` by a standing role
+ * besides this route's permission. Personal access tokens and elevations
+ * cannot do it. A save that only switches it off needs neither.
+ * NOTE(W2): internal/api/nativeauth/admin.go:61.
  * @summary Register or update a native client
  */
 export const saveNativeClient = async (
@@ -1141,7 +1153,7 @@ export const getSaveNativeClientQueryKey = (
 export const getSaveNativeClientQueryOptions = <
   TData = Awaited<ReturnType<typeof saveNativeClient>>,
   TError =
-    | N400Response
+    | ReasonInvalidResponse
     | N401Response
     | N403Response
     | ErrorResponse
@@ -1190,7 +1202,7 @@ export type SaveNativeClientQueryResult = NonNullable<
   Awaited<ReturnType<typeof saveNativeClient>>
 >;
 export type SaveNativeClientQueryError =
-  | N400Response
+  | ReasonInvalidResponse
   | N401Response
   | N403Response
   | ErrorResponse
@@ -1199,7 +1211,7 @@ export type SaveNativeClientQueryError =
 export function useSaveNativeClient<
   TData = Awaited<ReturnType<typeof saveNativeClient>>,
   TError =
-    | N400Response
+    | ReasonInvalidResponse
     | N401Response
     | N403Response
     | ErrorResponse
@@ -1232,7 +1244,7 @@ export function useSaveNativeClient<
 export function useSaveNativeClient<
   TData = Awaited<ReturnType<typeof saveNativeClient>>,
   TError =
-    | N400Response
+    | ReasonInvalidResponse
     | N401Response
     | N403Response
     | ErrorResponse
@@ -1265,7 +1277,7 @@ export function useSaveNativeClient<
 export function useSaveNativeClient<
   TData = Awaited<ReturnType<typeof saveNativeClient>>,
   TError =
-    | N400Response
+    | ReasonInvalidResponse
     | N401Response
     | N403Response
     | ErrorResponse
@@ -1294,7 +1306,7 @@ export function useSaveNativeClient<
 export function useSaveNativeClient<
   TData = Awaited<ReturnType<typeof saveNativeClient>>,
   TError =
-    | N400Response
+    | ReasonInvalidResponse
     | N401Response
     | N403Response
     | ErrorResponse
@@ -7567,6 +7579,1689 @@ export function useDenyElevationRequest<
     elevationDenial,
     options,
   );
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export type getAgentPlanResponse200 = {
+  data: AgentPlan;
+  status: 200;
+};
+
+export type getAgentPlanResponse401 = {
+  data: ErrorResponse;
+  status: 401;
+};
+
+export type getAgentPlanResponse403 = {
+  data: AgentPlanRefusal;
+  status: 403;
+};
+
+export type getAgentPlanResponse404 = {
+  data: AgentPlanRefusal;
+  status: 404;
+};
+
+export type getAgentPlanResponseSuccess = getAgentPlanResponse200 & {
+  headers: Headers;
+};
+export type getAgentPlanResponseError = (
+  getAgentPlanResponse401 | getAgentPlanResponse403 | getAgentPlanResponse404
+) & {
+  headers: Headers;
+};
+
+export type getAgentPlanResponse =
+  getAgentPlanResponseSuccess | getAgentPlanResponseError;
+
+export const getGetAgentPlanUrl = (planID: string) => {
+  return `/admin/plans/${planID}`;
+};
+
+/**
+ * The plan an agent made with the administration MCP tools, as its page
+ * shows it (ADR-0064). The address is a link, not a capability: a browser
+ * session only, the caller's own plans only. Reading a plan confirms and
+ * applies nothing. A plan that ran out of time, or whose person, sign-in
+ * or state changed since it was made, is expired by the read.
+ * @summary Read a plan an agent made for the caller
+ */
+export const getAgentPlan = async (
+  planID: string,
+  options?: Parameters<typeof eliteaFetch>[1],
+): Promise<getAgentPlanResponse> => {
+  return eliteaFetch<getAgentPlanResponse>(getGetAgentPlanUrl(planID), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getGetAgentPlanQueryKey = (planID: string) => {
+  return [`/admin/plans/${planID}`] as const;
+};
+
+export const getGetAgentPlanQueryOptions = <
+  TData = Awaited<ReturnType<typeof getAgentPlan>>,
+  TError = ErrorResponse | AgentPlanRefusal,
+>(
+  planID: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof getAgentPlan>>, TError, TData>
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getGetAgentPlanQueryKey(planID);
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof getAgentPlan>>> = ({
+    signal,
+  }) => getAgentPlan(planID, { signal, ...requestOptions });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: planID !== null && planID !== undefined,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof getAgentPlan>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type GetAgentPlanQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getAgentPlan>>
+>;
+export type GetAgentPlanQueryError = ErrorResponse | AgentPlanRefusal;
+
+export function useGetAgentPlan<
+  TData = Awaited<ReturnType<typeof getAgentPlan>>,
+  TError = ErrorResponse | AgentPlanRefusal,
+>(
+  planID: string,
+  options: {
+    query: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof getAgentPlan>>, TError, TData>
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getAgentPlan>>,
+          TError,
+          Awaited<ReturnType<typeof getAgentPlan>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useGetAgentPlan<
+  TData = Awaited<ReturnType<typeof getAgentPlan>>,
+  TError = ErrorResponse | AgentPlanRefusal,
+>(
+  planID: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof getAgentPlan>>, TError, TData>
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getAgentPlan>>,
+          TError,
+          Awaited<ReturnType<typeof getAgentPlan>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useGetAgentPlan<
+  TData = Awaited<ReturnType<typeof getAgentPlan>>,
+  TError = ErrorResponse | AgentPlanRefusal,
+>(
+  planID: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof getAgentPlan>>, TError, TData>
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+/**
+ * @summary Read a plan an agent made for the caller
+ */
+
+export function useGetAgentPlan<
+  TData = Awaited<ReturnType<typeof getAgentPlan>>,
+  TError = ErrorResponse | AgentPlanRefusal,
+>(
+  planID: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof getAgentPlan>>, TError, TData>
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+} {
+  const queryOptions = getGetAgentPlanQueryOptions(planID, options);
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export type confirmAgentPlanResponse200 = {
+  data: AgentPlan;
+  status: 200;
+};
+
+export type confirmAgentPlanResponse400 = {
+  data: AgentPlanRefusal;
+  status: 400;
+};
+
+export type confirmAgentPlanResponse401 = {
+  data: ErrorResponse;
+  status: 401;
+};
+
+export type confirmAgentPlanResponse403 = {
+  data: AgentPlanRefusal;
+  status: 403;
+};
+
+export type confirmAgentPlanResponse404 = {
+  data: AgentPlanRefusal;
+  status: 404;
+};
+
+export type confirmAgentPlanResponse409 = {
+  data: AgentPlanRefusal;
+  status: 409;
+};
+
+export type confirmAgentPlanResponse422 = {
+  data: AgentPlanRefusal;
+  status: 422;
+};
+
+export type confirmAgentPlanResponseSuccess = confirmAgentPlanResponse200 & {
+  headers: Headers;
+};
+export type confirmAgentPlanResponseError = (
+  | confirmAgentPlanResponse400
+  | confirmAgentPlanResponse401
+  | confirmAgentPlanResponse403
+  | confirmAgentPlanResponse404
+  | confirmAgentPlanResponse409
+  | confirmAgentPlanResponse422
+) & {
+  headers: Headers;
+};
+
+export type confirmAgentPlanResponse =
+  confirmAgentPlanResponseSuccess | confirmAgentPlanResponseError;
+
+export const getConfirmAgentPlanUrl = (planID: string) => {
+  return `/admin/plans/${planID}/confirm`;
+};
+
+/**
+ * Records the caller's confirmation of a plan that grants access, adds an
+ * outside endpoint or is dangerous. It applies nothing: the client that made
+ * the plan applies it with its next call. The confirmation counts for this
+ * plan, its client, its sign-in and the content of `digest` only. The server
+ * compares `typed_name` with the target. A critical plan is not confirmed;
+ * it is applied with the apply operation. Refused under an active
+ * break-glass elevation. The reason goes on the audit row of each step.
+ * @summary Confirm a plan, so that its client may apply it
+ */
+export const confirmAgentPlan = async (
+  planID: string,
+  agentPlanDecisionRequest: AgentPlanDecisionRequest,
+  options?: Parameters<typeof eliteaFetch>[1],
+): Promise<confirmAgentPlanResponse> => {
+  const getHeaders = (
+    h?: NonNullable<RequestInit["headers"]>,
+  ): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(
+          h as Iterable<Iterable<string>>,
+          (entry) => Array.from(entry) as [string, string],
+        ),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<
+      string | readonly string[] | undefined
+    >(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+  return eliteaFetch<confirmAgentPlanResponse>(getConfirmAgentPlanUrl(planID), {
+    ...options,
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      ...getHeaders(options?.headers),
+    },
+    body: JSON.stringify(agentPlanDecisionRequest),
+  });
+};
+
+export const getConfirmAgentPlanQueryKey = (
+  planID: string,
+  agentPlanDecisionRequest?: AgentPlanDecisionRequest,
+) => {
+  return [
+    "POST",
+    `/admin/plans/${planID}/confirm`,
+    agentPlanDecisionRequest,
+  ] as const;
+};
+
+export const getConfirmAgentPlanQueryOptions = <
+  TData = Awaited<ReturnType<typeof confirmAgentPlan>>,
+  TError = AgentPlanRefusal | ErrorResponse,
+>(
+  planID: string,
+  agentPlanDecisionRequest: AgentPlanDecisionRequest,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof confirmAgentPlan>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ??
+    getConfirmAgentPlanQueryKey(planID, agentPlanDecisionRequest);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof confirmAgentPlan>>
+  > = ({ signal }) =>
+    confirmAgentPlan(planID, agentPlanDecisionRequest, {
+      signal,
+      ...requestOptions,
+    });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: planID !== null && planID !== undefined,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof confirmAgentPlan>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type ConfirmAgentPlanQueryResult = NonNullable<
+  Awaited<ReturnType<typeof confirmAgentPlan>>
+>;
+export type ConfirmAgentPlanQueryError = AgentPlanRefusal | ErrorResponse;
+
+export function useConfirmAgentPlan<
+  TData = Awaited<ReturnType<typeof confirmAgentPlan>>,
+  TError = AgentPlanRefusal | ErrorResponse,
+>(
+  planID: string,
+  agentPlanDecisionRequest: AgentPlanDecisionRequest,
+  options: {
+    query: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof confirmAgentPlan>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof confirmAgentPlan>>,
+          TError,
+          Awaited<ReturnType<typeof confirmAgentPlan>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useConfirmAgentPlan<
+  TData = Awaited<ReturnType<typeof confirmAgentPlan>>,
+  TError = AgentPlanRefusal | ErrorResponse,
+>(
+  planID: string,
+  agentPlanDecisionRequest: AgentPlanDecisionRequest,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof confirmAgentPlan>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof confirmAgentPlan>>,
+          TError,
+          Awaited<ReturnType<typeof confirmAgentPlan>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useConfirmAgentPlan<
+  TData = Awaited<ReturnType<typeof confirmAgentPlan>>,
+  TError = AgentPlanRefusal | ErrorResponse,
+>(
+  planID: string,
+  agentPlanDecisionRequest: AgentPlanDecisionRequest,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof confirmAgentPlan>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+/**
+ * @summary Confirm a plan, so that its client may apply it
+ */
+
+export function useConfirmAgentPlan<
+  TData = Awaited<ReturnType<typeof confirmAgentPlan>>,
+  TError = AgentPlanRefusal | ErrorResponse,
+>(
+  planID: string,
+  agentPlanDecisionRequest: AgentPlanDecisionRequest,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof confirmAgentPlan>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+} {
+  const queryOptions = getConfirmAgentPlanQueryOptions(
+    planID,
+    agentPlanDecisionRequest,
+    options,
+  );
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export type applyAgentPlanResponse200 = {
+  data: AgentPlan;
+  status: 200;
+};
+
+export type applyAgentPlanResponse400 = {
+  data: AgentPlanRefusal;
+  status: 400;
+};
+
+export type applyAgentPlanResponse401 = {
+  data: ErrorResponse;
+  status: 401;
+};
+
+export type applyAgentPlanResponse403 = {
+  data: AgentPlanRefusal;
+  status: 403;
+};
+
+export type applyAgentPlanResponse404 = {
+  data: AgentPlanRefusal;
+  status: 404;
+};
+
+export type applyAgentPlanResponse409 = {
+  data: AgentPlanRefusal;
+  status: 409;
+};
+
+export type applyAgentPlanResponse422 = {
+  data: AgentPlanRefusal;
+  status: 422;
+};
+
+export type applyAgentPlanResponseSuccess = applyAgentPlanResponse200 & {
+  headers: Headers;
+};
+export type applyAgentPlanResponseError = (
+  | applyAgentPlanResponse400
+  | applyAgentPlanResponse401
+  | applyAgentPlanResponse403
+  | applyAgentPlanResponse404
+  | applyAgentPlanResponse409
+  | applyAgentPlanResponse422
+) & {
+  headers: Headers;
+};
+
+export type applyAgentPlanResponse =
+  applyAgentPlanResponseSuccess | applyAgentPlanResponseError;
+
+export const getApplyAgentPlanUrl = (planID: string) => {
+  return `/admin/plans/${planID}/apply`;
+};
+
+/**
+ * Applies a plan that only a person applies: a critical plan, or one with a
+ * step that is done in the console only. Each step runs once, as the caller,
+ * under the rules of the console route it stands for: the permission, the
+ * reason, a recent sign-in, no elevation. The answer is the plan after the
+ * apply; a step that failed is in its `steps`. An applied plan answers what
+ * it did and changes nothing.
+ * @summary Apply a critical plan in the console
+ */
+export const applyAgentPlan = async (
+  planID: string,
+  agentPlanDecisionRequest: AgentPlanDecisionRequest,
+  options?: Parameters<typeof eliteaFetch>[1],
+): Promise<applyAgentPlanResponse> => {
+  const getHeaders = (
+    h?: NonNullable<RequestInit["headers"]>,
+  ): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(
+          h as Iterable<Iterable<string>>,
+          (entry) => Array.from(entry) as [string, string],
+        ),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<
+      string | readonly string[] | undefined
+    >(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+  return eliteaFetch<applyAgentPlanResponse>(getApplyAgentPlanUrl(planID), {
+    ...options,
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      ...getHeaders(options?.headers),
+    },
+    body: JSON.stringify(agentPlanDecisionRequest),
+  });
+};
+
+export const getApplyAgentPlanQueryKey = (
+  planID: string,
+  agentPlanDecisionRequest?: AgentPlanDecisionRequest,
+) => {
+  return [
+    "POST",
+    `/admin/plans/${planID}/apply`,
+    agentPlanDecisionRequest,
+  ] as const;
+};
+
+export const getApplyAgentPlanQueryOptions = <
+  TData = Awaited<ReturnType<typeof applyAgentPlan>>,
+  TError = AgentPlanRefusal | ErrorResponse,
+>(
+  planID: string,
+  agentPlanDecisionRequest: AgentPlanDecisionRequest,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof applyAgentPlan>>, TError, TData>
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ??
+    getApplyAgentPlanQueryKey(planID, agentPlanDecisionRequest);
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof applyAgentPlan>>> = ({
+    signal,
+  }) =>
+    applyAgentPlan(planID, agentPlanDecisionRequest, {
+      signal,
+      ...requestOptions,
+    });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: planID !== null && planID !== undefined,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof applyAgentPlan>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type ApplyAgentPlanQueryResult = NonNullable<
+  Awaited<ReturnType<typeof applyAgentPlan>>
+>;
+export type ApplyAgentPlanQueryError = AgentPlanRefusal | ErrorResponse;
+
+export function useApplyAgentPlan<
+  TData = Awaited<ReturnType<typeof applyAgentPlan>>,
+  TError = AgentPlanRefusal | ErrorResponse,
+>(
+  planID: string,
+  agentPlanDecisionRequest: AgentPlanDecisionRequest,
+  options: {
+    query: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof applyAgentPlan>>, TError, TData>
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof applyAgentPlan>>,
+          TError,
+          Awaited<ReturnType<typeof applyAgentPlan>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useApplyAgentPlan<
+  TData = Awaited<ReturnType<typeof applyAgentPlan>>,
+  TError = AgentPlanRefusal | ErrorResponse,
+>(
+  planID: string,
+  agentPlanDecisionRequest: AgentPlanDecisionRequest,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof applyAgentPlan>>, TError, TData>
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof applyAgentPlan>>,
+          TError,
+          Awaited<ReturnType<typeof applyAgentPlan>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useApplyAgentPlan<
+  TData = Awaited<ReturnType<typeof applyAgentPlan>>,
+  TError = AgentPlanRefusal | ErrorResponse,
+>(
+  planID: string,
+  agentPlanDecisionRequest: AgentPlanDecisionRequest,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof applyAgentPlan>>, TError, TData>
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+/**
+ * @summary Apply a critical plan in the console
+ */
+
+export function useApplyAgentPlan<
+  TData = Awaited<ReturnType<typeof applyAgentPlan>>,
+  TError = AgentPlanRefusal | ErrorResponse,
+>(
+  planID: string,
+  agentPlanDecisionRequest: AgentPlanDecisionRequest,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof applyAgentPlan>>, TError, TData>
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+} {
+  const queryOptions = getApplyAgentPlanQueryOptions(
+    planID,
+    agentPlanDecisionRequest,
+    options,
+  );
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export type discardAgentPlanResponse200 = {
+  data: AgentPlan;
+  status: 200;
+};
+
+export type discardAgentPlanResponse401 = {
+  data: ErrorResponse;
+  status: 401;
+};
+
+export type discardAgentPlanResponse403 = {
+  data: AgentPlanRefusal;
+  status: 403;
+};
+
+export type discardAgentPlanResponse404 = {
+  data: AgentPlanRefusal;
+  status: 404;
+};
+
+export type discardAgentPlanResponse409 = {
+  data: AgentPlanRefusal;
+  status: 409;
+};
+
+export type discardAgentPlanResponseSuccess = discardAgentPlanResponse200 & {
+  headers: Headers;
+};
+export type discardAgentPlanResponseError = (
+  | discardAgentPlanResponse401
+  | discardAgentPlanResponse403
+  | discardAgentPlanResponse404
+  | discardAgentPlanResponse409
+) & {
+  headers: Headers;
+};
+
+export type discardAgentPlanResponse =
+  discardAgentPlanResponseSuccess | discardAgentPlanResponseError;
+
+export const getDiscardAgentPlanUrl = (planID: string) => {
+  return `/admin/plans/${planID}/discard`;
+};
+
+/**
+ * Ends a plan that has not started to apply. Its inputs and its
+ * confirmation are deleted. Discarding a plan that waits for the caller is
+ * a refusal of what the agent asked, and is reported as a security signal.
+ * @summary Discard a plan an agent made for the caller
+ */
+export const discardAgentPlan = async (
+  planID: string,
+  options?: Parameters<typeof eliteaFetch>[1],
+): Promise<discardAgentPlanResponse> => {
+  return eliteaFetch<discardAgentPlanResponse>(getDiscardAgentPlanUrl(planID), {
+    ...options,
+    method: "POST",
+  });
+};
+
+export const getDiscardAgentPlanQueryKey = (planID: string) => {
+  return ["POST", `/admin/plans/${planID}/discard`] as const;
+};
+
+export const getDiscardAgentPlanQueryOptions = <
+  TData = Awaited<ReturnType<typeof discardAgentPlan>>,
+  TError = ErrorResponse | AgentPlanRefusal,
+>(
+  planID: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof discardAgentPlan>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ?? getDiscardAgentPlanQueryKey(planID);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof discardAgentPlan>>
+  > = ({ signal }) => discardAgentPlan(planID, { signal, ...requestOptions });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: planID !== null && planID !== undefined,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof discardAgentPlan>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type DiscardAgentPlanQueryResult = NonNullable<
+  Awaited<ReturnType<typeof discardAgentPlan>>
+>;
+export type DiscardAgentPlanQueryError = ErrorResponse | AgentPlanRefusal;
+
+export function useDiscardAgentPlan<
+  TData = Awaited<ReturnType<typeof discardAgentPlan>>,
+  TError = ErrorResponse | AgentPlanRefusal,
+>(
+  planID: string,
+  options: {
+    query: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof discardAgentPlan>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof discardAgentPlan>>,
+          TError,
+          Awaited<ReturnType<typeof discardAgentPlan>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useDiscardAgentPlan<
+  TData = Awaited<ReturnType<typeof discardAgentPlan>>,
+  TError = ErrorResponse | AgentPlanRefusal,
+>(
+  planID: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof discardAgentPlan>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof discardAgentPlan>>,
+          TError,
+          Awaited<ReturnType<typeof discardAgentPlan>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useDiscardAgentPlan<
+  TData = Awaited<ReturnType<typeof discardAgentPlan>>,
+  TError = ErrorResponse | AgentPlanRefusal,
+>(
+  planID: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof discardAgentPlan>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+/**
+ * @summary Discard a plan an agent made for the caller
+ */
+
+export function useDiscardAgentPlan<
+  TData = Awaited<ReturnType<typeof discardAgentPlan>>,
+  TError = ErrorResponse | AgentPlanRefusal,
+>(
+  planID: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof discardAgentPlan>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+} {
+  const queryOptions = getDiscardAgentPlanQueryOptions(planID, options);
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export type getAgentPlanSlotResponse200 = {
+  data: AgentPlanSlotPage;
+  status: 200;
+};
+
+export type getAgentPlanSlotResponse401 = {
+  data: ErrorResponse;
+  status: 401;
+};
+
+export type getAgentPlanSlotResponse403 = {
+  data: AgentPlanRefusal;
+  status: 403;
+};
+
+export type getAgentPlanSlotResponse404 = {
+  data: AgentPlanRefusal;
+  status: 404;
+};
+
+export type getAgentPlanSlotResponse409 = {
+  data: AgentPlanRefusal;
+  status: 409;
+};
+
+export type getAgentPlanSlotResponse503 = {
+  data: AgentPlanRefusal;
+  status: 503;
+};
+
+export type getAgentPlanSlotResponseSuccess = getAgentPlanSlotResponse200 & {
+  headers: Headers;
+};
+export type getAgentPlanSlotResponseError = (
+  | getAgentPlanSlotResponse401
+  | getAgentPlanSlotResponse403
+  | getAgentPlanSlotResponse404
+  | getAgentPlanSlotResponse409
+  | getAgentPlanSlotResponse503
+) & {
+  headers: Headers;
+};
+
+export type getAgentPlanSlotResponse =
+  getAgentPlanSlotResponseSuccess | getAgentPlanSlotResponseError;
+
+export const getGetAgentPlanSlotUrl = (planID: string, step: number) => {
+  return `/admin/plans/${planID}/slots/${step}`;
+};
+
+/**
+ * What secret a step of the caller's plan waits for, and whether one is
+ * entered. The value is never answered: a fingerprint stands for it. The
+ * caller needs the permission of the step itself, not one of the vault.
+ * @summary Read the credential slot of a step of a plan
+ */
+export const getAgentPlanSlot = async (
+  planID: string,
+  step: number,
+  options?: Parameters<typeof eliteaFetch>[1],
+): Promise<getAgentPlanSlotResponse> => {
+  return eliteaFetch<getAgentPlanSlotResponse>(
+    getGetAgentPlanSlotUrl(planID, step),
+    {
+      ...options,
+      method: "GET",
+    },
+  );
+};
+
+export const getGetAgentPlanSlotQueryKey = (planID: string, step: number) => {
+  return [`/admin/plans/${planID}/slots/${step}`] as const;
+};
+
+export const getGetAgentPlanSlotQueryOptions = <
+  TData = Awaited<ReturnType<typeof getAgentPlanSlot>>,
+  TError = ErrorResponse | AgentPlanRefusal,
+>(
+  planID: string,
+  step: number,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getAgentPlanSlot>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ?? getGetAgentPlanSlotQueryKey(planID, step);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof getAgentPlanSlot>>
+  > = ({ signal }) =>
+    getAgentPlanSlot(planID, step, { signal, ...requestOptions });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled:
+      planID !== null &&
+      planID !== undefined &&
+      step !== null &&
+      step !== undefined,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof getAgentPlanSlot>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type GetAgentPlanSlotQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getAgentPlanSlot>>
+>;
+export type GetAgentPlanSlotQueryError = ErrorResponse | AgentPlanRefusal;
+
+export function useGetAgentPlanSlot<
+  TData = Awaited<ReturnType<typeof getAgentPlanSlot>>,
+  TError = ErrorResponse | AgentPlanRefusal,
+>(
+  planID: string,
+  step: number,
+  options: {
+    query: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getAgentPlanSlot>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getAgentPlanSlot>>,
+          TError,
+          Awaited<ReturnType<typeof getAgentPlanSlot>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useGetAgentPlanSlot<
+  TData = Awaited<ReturnType<typeof getAgentPlanSlot>>,
+  TError = ErrorResponse | AgentPlanRefusal,
+>(
+  planID: string,
+  step: number,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getAgentPlanSlot>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getAgentPlanSlot>>,
+          TError,
+          Awaited<ReturnType<typeof getAgentPlanSlot>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useGetAgentPlanSlot<
+  TData = Awaited<ReturnType<typeof getAgentPlanSlot>>,
+  TError = ErrorResponse | AgentPlanRefusal,
+>(
+  planID: string,
+  step: number,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getAgentPlanSlot>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+/**
+ * @summary Read the credential slot of a step of a plan
+ */
+
+export function useGetAgentPlanSlot<
+  TData = Awaited<ReturnType<typeof getAgentPlanSlot>>,
+  TError = ErrorResponse | AgentPlanRefusal,
+>(
+  planID: string,
+  step: number,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getAgentPlanSlot>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+} {
+  const queryOptions = getGetAgentPlanSlotQueryOptions(planID, step, options);
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export type fillAgentPlanSlotResponse200 = {
+  data: AgentPlanSlotPage;
+  status: 200;
+};
+
+export type fillAgentPlanSlotResponse400 = {
+  data: AgentPlanRefusal;
+  status: 400;
+};
+
+export type fillAgentPlanSlotResponse401 = {
+  data: ErrorResponse;
+  status: 401;
+};
+
+export type fillAgentPlanSlotResponse403 = {
+  data: AgentPlanRefusal;
+  status: 403;
+};
+
+export type fillAgentPlanSlotResponse404 = {
+  data: AgentPlanRefusal;
+  status: 404;
+};
+
+export type fillAgentPlanSlotResponse409 = {
+  data: AgentPlanRefusal;
+  status: 409;
+};
+
+export type fillAgentPlanSlotResponse503 = {
+  data: AgentPlanRefusal;
+  status: 503;
+};
+
+export type fillAgentPlanSlotResponseSuccess = fillAgentPlanSlotResponse200 & {
+  headers: Headers;
+};
+export type fillAgentPlanSlotResponseError = (
+  | fillAgentPlanSlotResponse400
+  | fillAgentPlanSlotResponse401
+  | fillAgentPlanSlotResponse403
+  | fillAgentPlanSlotResponse404
+  | fillAgentPlanSlotResponse409
+  | fillAgentPlanSlotResponse503
+) & {
+  headers: Headers;
+};
+
+export type fillAgentPlanSlotResponse =
+  fillAgentPlanSlotResponseSuccess | fillAgentPlanSlotResponseError;
+
+export const getFillAgentPlanSlotUrl = (planID: string, step: number) => {
+  return `/admin/plans/${planID}/slots/${step}`;
+};
+
+/**
+ * Seals the value for this plan, this step and the caller, in place of the
+ * one before it, and voids a confirmation of the plan. Nothing on the
+ * platform changes until the plan is applied; the value is deleted when the
+ * plan is discarded, runs out of time or fails. Give the secret, or the name
+ * of a secret that is stored already where the setting takes one. A slot of a
+ * critical step needs a recent sign-in. Refused under an active break-glass
+ * elevation.
+ * @summary Enter the secret a step of a plan waits for
+ */
+export const fillAgentPlanSlot = async (
+  planID: string,
+  step: number,
+  agentPlanSlotRequest: AgentPlanSlotRequest,
+  options?: Parameters<typeof eliteaFetch>[1],
+): Promise<fillAgentPlanSlotResponse> => {
+  const getHeaders = (
+    h?: NonNullable<RequestInit["headers"]>,
+  ): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(
+          h as Iterable<Iterable<string>>,
+          (entry) => Array.from(entry) as [string, string],
+        ),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<
+      string | readonly string[] | undefined
+    >(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+  return eliteaFetch<fillAgentPlanSlotResponse>(
+    getFillAgentPlanSlotUrl(planID, step),
+    {
+      ...options,
+      method: "PUT",
+      headers: {
+        "Content-Type": "application/json",
+        ...getHeaders(options?.headers),
+      },
+      body: JSON.stringify(agentPlanSlotRequest),
+    },
+  );
+};
+
+export const getFillAgentPlanSlotQueryKey = (
+  planID: string,
+  step: number,
+  agentPlanSlotRequest?: AgentPlanSlotRequest,
+) => {
+  return [
+    "PUT",
+    `/admin/plans/${planID}/slots/${step}`,
+    agentPlanSlotRequest,
+  ] as const;
+};
+
+export const getFillAgentPlanSlotQueryOptions = <
+  TData = Awaited<ReturnType<typeof fillAgentPlanSlot>>,
+  TError = AgentPlanRefusal | ErrorResponse,
+>(
+  planID: string,
+  step: number,
+  agentPlanSlotRequest: AgentPlanSlotRequest,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof fillAgentPlanSlot>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ??
+    getFillAgentPlanSlotQueryKey(planID, step, agentPlanSlotRequest);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof fillAgentPlanSlot>>
+  > = ({ signal }) =>
+    fillAgentPlanSlot(planID, step, agentPlanSlotRequest, {
+      signal,
+      ...requestOptions,
+    });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled:
+      planID !== null &&
+      planID !== undefined &&
+      step !== null &&
+      step !== undefined,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof fillAgentPlanSlot>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type FillAgentPlanSlotQueryResult = NonNullable<
+  Awaited<ReturnType<typeof fillAgentPlanSlot>>
+>;
+export type FillAgentPlanSlotQueryError = AgentPlanRefusal | ErrorResponse;
+
+export function useFillAgentPlanSlot<
+  TData = Awaited<ReturnType<typeof fillAgentPlanSlot>>,
+  TError = AgentPlanRefusal | ErrorResponse,
+>(
+  planID: string,
+  step: number,
+  agentPlanSlotRequest: AgentPlanSlotRequest,
+  options: {
+    query: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof fillAgentPlanSlot>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof fillAgentPlanSlot>>,
+          TError,
+          Awaited<ReturnType<typeof fillAgentPlanSlot>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useFillAgentPlanSlot<
+  TData = Awaited<ReturnType<typeof fillAgentPlanSlot>>,
+  TError = AgentPlanRefusal | ErrorResponse,
+>(
+  planID: string,
+  step: number,
+  agentPlanSlotRequest: AgentPlanSlotRequest,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof fillAgentPlanSlot>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof fillAgentPlanSlot>>,
+          TError,
+          Awaited<ReturnType<typeof fillAgentPlanSlot>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useFillAgentPlanSlot<
+  TData = Awaited<ReturnType<typeof fillAgentPlanSlot>>,
+  TError = AgentPlanRefusal | ErrorResponse,
+>(
+  planID: string,
+  step: number,
+  agentPlanSlotRequest: AgentPlanSlotRequest,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof fillAgentPlanSlot>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+/**
+ * @summary Enter the secret a step of a plan waits for
+ */
+
+export function useFillAgentPlanSlot<
+  TData = Awaited<ReturnType<typeof fillAgentPlanSlot>>,
+  TError = AgentPlanRefusal | ErrorResponse,
+>(
+  planID: string,
+  step: number,
+  agentPlanSlotRequest: AgentPlanSlotRequest,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof fillAgentPlanSlot>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+} {
+  const queryOptions = getFillAgentPlanSlotQueryOptions(
+    planID,
+    step,
+    agentPlanSlotRequest,
+    options,
+  );
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export type emptyAgentPlanSlotResponse200 = {
+  data: AgentPlanSlotPage;
+  status: 200;
+};
+
+export type emptyAgentPlanSlotResponse401 = {
+  data: ErrorResponse;
+  status: 401;
+};
+
+export type emptyAgentPlanSlotResponse403 = {
+  data: AgentPlanRefusal;
+  status: 403;
+};
+
+export type emptyAgentPlanSlotResponse404 = {
+  data: AgentPlanRefusal;
+  status: 404;
+};
+
+export type emptyAgentPlanSlotResponse409 = {
+  data: AgentPlanRefusal;
+  status: 409;
+};
+
+export type emptyAgentPlanSlotResponse503 = {
+  data: AgentPlanRefusal;
+  status: 503;
+};
+
+export type emptyAgentPlanSlotResponseSuccess =
+  emptyAgentPlanSlotResponse200 & {
+    headers: Headers;
+  };
+export type emptyAgentPlanSlotResponseError = (
+  | emptyAgentPlanSlotResponse401
+  | emptyAgentPlanSlotResponse403
+  | emptyAgentPlanSlotResponse404
+  | emptyAgentPlanSlotResponse409
+  | emptyAgentPlanSlotResponse503
+) & {
+  headers: Headers;
+};
+
+export type emptyAgentPlanSlotResponse =
+  emptyAgentPlanSlotResponseSuccess | emptyAgentPlanSlotResponseError;
+
+export const getEmptyAgentPlanSlotUrl = (planID: string, step: number) => {
+  return `/admin/plans/${planID}/slots/${step}`;
+};
+
+/**
+ * Deletes the value and voids a confirmation of the plan. The plan waits for
+ * a value again.
+ * @summary Delete the secret entered for a step of a plan
+ */
+export const emptyAgentPlanSlot = async (
+  planID: string,
+  step: number,
+  options?: Parameters<typeof eliteaFetch>[1],
+): Promise<emptyAgentPlanSlotResponse> => {
+  return eliteaFetch<emptyAgentPlanSlotResponse>(
+    getEmptyAgentPlanSlotUrl(planID, step),
+    {
+      ...options,
+      method: "DELETE",
+    },
+  );
+};
+
+export const getEmptyAgentPlanSlotQueryKey = (planID: string, step: number) => {
+  return ["DELETE", `/admin/plans/${planID}/slots/${step}`] as const;
+};
+
+export const getEmptyAgentPlanSlotQueryOptions = <
+  TData = Awaited<ReturnType<typeof emptyAgentPlanSlot>>,
+  TError = ErrorResponse | AgentPlanRefusal,
+>(
+  planID: string,
+  step: number,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof emptyAgentPlanSlot>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ?? getEmptyAgentPlanSlotQueryKey(planID, step);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof emptyAgentPlanSlot>>
+  > = ({ signal }) =>
+    emptyAgentPlanSlot(planID, step, { signal, ...requestOptions });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled:
+      planID !== null &&
+      planID !== undefined &&
+      step !== null &&
+      step !== undefined,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof emptyAgentPlanSlot>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type EmptyAgentPlanSlotQueryResult = NonNullable<
+  Awaited<ReturnType<typeof emptyAgentPlanSlot>>
+>;
+export type EmptyAgentPlanSlotQueryError = ErrorResponse | AgentPlanRefusal;
+
+export function useEmptyAgentPlanSlot<
+  TData = Awaited<ReturnType<typeof emptyAgentPlanSlot>>,
+  TError = ErrorResponse | AgentPlanRefusal,
+>(
+  planID: string,
+  step: number,
+  options: {
+    query: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof emptyAgentPlanSlot>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof emptyAgentPlanSlot>>,
+          TError,
+          Awaited<ReturnType<typeof emptyAgentPlanSlot>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useEmptyAgentPlanSlot<
+  TData = Awaited<ReturnType<typeof emptyAgentPlanSlot>>,
+  TError = ErrorResponse | AgentPlanRefusal,
+>(
+  planID: string,
+  step: number,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof emptyAgentPlanSlot>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof emptyAgentPlanSlot>>,
+          TError,
+          Awaited<ReturnType<typeof emptyAgentPlanSlot>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useEmptyAgentPlanSlot<
+  TData = Awaited<ReturnType<typeof emptyAgentPlanSlot>>,
+  TError = ErrorResponse | AgentPlanRefusal,
+>(
+  planID: string,
+  step: number,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof emptyAgentPlanSlot>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+/**
+ * @summary Delete the secret entered for a step of a plan
+ */
+
+export function useEmptyAgentPlanSlot<
+  TData = Awaited<ReturnType<typeof emptyAgentPlanSlot>>,
+  TError = ErrorResponse | AgentPlanRefusal,
+>(
+  planID: string,
+  step: number,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof emptyAgentPlanSlot>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+} {
+  const queryOptions = getEmptyAgentPlanSlotQueryOptions(planID, step, options);
 
   const query = useQuery(queryOptions, queryClient) as UseQueryResult<
     TData,

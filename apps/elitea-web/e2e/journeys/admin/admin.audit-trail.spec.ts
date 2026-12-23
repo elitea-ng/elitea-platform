@@ -21,6 +21,7 @@ import { readFileSync } from 'node:fs';
 import { test as adminTest, expect, type Page } from '@playwright/test';
 
 import { checkA11y } from '../../fixtures/axe';
+import { openMuiSelect } from '../../fixtures/muiSelect';
 import { signInThroughOidc } from '../../fixtures/session';
 import { AUDIT_FIXTURE_ANCHOR, BASE_URL, E2E_TIMEZONE, STORAGE_STATE } from '../../../playwright.config';
 
@@ -276,7 +277,7 @@ adminTest('J29c: the errors-only filter is applied by the server, not the browse
     page.waitForResponse(
       (r) => r.url().includes('/elitea_core/audit/administration') && r.url().includes('is_error=true'),
     ),
-    page.getByRole('button', { name: 'Apply' }).click(),
+    page.getByRole('button', { name: 'Apply', exact: true }).click(),
   ]);
   expect(filtered.status()).toBe(200);
 
@@ -516,4 +517,38 @@ adminTest('J29e: the export holds exactly the filtered rows, and is itself a row
   const own = body.rows.find((row) => row.action === 'audit.export');
   expect(own, 'the export is a row of the trail').toBeDefined();
   expect(own?.entity_name).toContain('csv, 4 rows');
+});
+
+adminTest('J29h: the "Made by" filter keeps the rows an agent made, with what the agent recorded', async ({ page }) => {
+  await openAuditTrail(page, 'e2e');
+  await page.getByRole('tab', { name: 'Spans' }).click();
+  await openMuiSelect(page.getByRole('combobox', { name: 'Made by' }));
+  await page.getByRole('option', { name: 'Any agent' }).click();
+  const filtered = page.waitForResponse(
+    (r) =>
+      r.url().includes('/elitea_core/audit/administration') &&
+      new URL(r.url()).searchParams.get('via') === 'any_agent',
+  );
+  await page.getByRole('button', { name: 'Apply', exact: true }).click();
+  expect((await filtered).status()).toBe(200);
+
+  const row = page.getByTestId('audit-span-row').filter({ hasText: 'e2e-agent-row' });
+  await expect(row).toBeVisible({ timeout: 15_000 });
+  await expect(row).toContainText('Client: E2E Agent');
+  await expect(row).toContainText('Tool: plan_set_budget');
+  await expect(row).toContainText('Plan: e2e-plan');
+  // A row that a person made has no agent details.
+  const madeByPeople = page
+    .getByTestId('audit-span-row')
+    .filter({ hasNot: page.getByTestId('audit-agent-details') });
+  await expect(madeByPeople).toHaveCount(0);
+
+  // Removing the chip brings the rows of people back. Which of them stand on
+  // the first page depends on the journeys that ran before (the search also
+  // matches the test users' addresses), so any of them will do. No wait for a
+  // request: the page still has the unfiltered list and may show it at once.
+  // The icon goes by MUI's class: its own test id exists in development builds only.
+  await page.getByTestId('audit-via-chip').locator('.MuiChip-deleteIcon').click();
+  await expect(page.getByTestId('audit-via-chip')).toHaveCount(0);
+  await expect(madeByPeople.first()).toBeVisible({ timeout: 15_000 });
 });

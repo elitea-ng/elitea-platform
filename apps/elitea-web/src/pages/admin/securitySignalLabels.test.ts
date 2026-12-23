@@ -83,6 +83,7 @@ describe('the Audit Trail link', () => {
       projectId: '',
       dateFrom: null,
       dateTo: null,
+      via: '',
     });
     // A window that ends before it starts is no window.
     expect(auditLinkFilters('?date_from=2026-12-08T00:00:00Z&date_to=2026-12-07T00:00:00Z').dateFrom).toBeNull();

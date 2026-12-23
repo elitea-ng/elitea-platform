@@ -222,6 +222,7 @@
     "services/elitea-main/internal/api/v2/adminaccess/reviews.go": 2,
     "services/elitea-main/internal/api/v2/adminaccess/role_definitions.go": 1,
     "services/elitea-main/internal/api/v2/adminaccess/sealed_credentials.go": 2,
+    "services/elitea-main/internal/api/v2/adminplans/handler.go": 1,
     "services/elitea-main/internal/api/v2/agentexecution/application_task.go": 2,
     "services/elitea-main/internal/api/v2/agentexecution/cancel.go": 2,
     "services/elitea-main/internal/api/v2/agentexecution/interrupts.go": 1,

@@ -5,7 +5,7 @@ info:
   # The client contract (ADR-0025 decision 6): the major/minor version of the
   # `client`-tagged subset. internal/api/clientcontract pins it to the lock
   # file of the same major and to what discovery serves.
-  x-elitea-client-contract: "1.149"
+  x-elitea-client-contract: "1.150"
   description: |
     External REST API for the Elitea Platform (elitea-main Go service).
     Wire-compatible with the Elitea Python SDK and with the clients built for
@@ -419,6 +419,22 @@ components:
         type: string
         format: uuid
 
+    PlanStep:
+      name: step
+      in: path
+      required: true
+      description: The index of a step of the plan, from 0.
+      schema: { type: integer, minimum: 0, maximum: 49, example: 0 }
+    PlanID:
+      name: planID
+      in: path
+      required: true
+      description: The id of a plan an agent made; an id that is not one of the caller's plans answers 404 `admin_mcp.plan_not_found`.
+      schema:
+        type: string
+        pattern: '^pl_[0-9a-f]{32}$'
+        example: pl_4f9c1d2e3a4b5c6d7e8f901234567890
+
     # The filter set of the four Audit Trail reads (ADR-0058 E10.5a, issue
     # 2477): internal/api/v2/eliteacore/audit_query.go parseAuditFilters. A
     # value that does not parse is ignored, as the handler ignores it.
@@ -463,6 +479,16 @@ components:
       required: false
       schema: { type: string }
       description: "`true` keeps the failed rows only; any other value keeps every row."
+    AuditVia:
+      name: via
+      in: query
+      required: false
+      schema: { type: string, enum: [mcp, assistant, any_agent] }
+      description: >-
+        Client contract 1.150. The rows an agent made: through an MCP client
+        (`mcp`), through the assistant (`assistant`), or either
+        (`any_agent`). A plan an agent made and a person applied in the
+        console counts too. Another value answers 400 `audit.via_unknown`.
     AuditUserID:
       name: user_id
       in: query
@@ -10771,7 +10797,7 @@ components:
         for an expiry. No row carries a session secret or cookie value.
       required: [id, timestamp, user_id, user_email, project_id, event_type, action, http_method,
         http_route, status_code, duration_ms, is_error, entity_name, tool_name, model_name,
-        trace_id, span_id, parent_span_id]
+        trace_id, span_id, parent_span_id, via, mcp_client, tool, plan_id, approval_id, critical_apply]
       properties:
         id: { type: integer, format: int64 }
         timestamp: { type: string, format: date-time, nullable: true }
@@ -10796,6 +10822,21 @@ components:
         trace_id: { type: string, nullable: true }
         span_id: { type: string, nullable: true }
         parent_span_id: { type: string, nullable: true }
+        via:
+          type: string
+          nullable: true
+          description: >-
+            Client contract 1.150. `mcp` or `assistant` on a row an agent
+            made, also when a person applied the agent's plan in the console.
+            Null on every other row, as are the five fields below.
+        mcp_client: { type: string, nullable: true, description: The registered name of the MCP client. }
+        tool: { type: string, nullable: true, description: The administration tool of the step. }
+        plan_id: { type: string, nullable: true, description: The plan the step belongs to. }
+        approval_id: { type: string, nullable: true, description: The approval an apply used. }
+        critical_apply:
+          type: string
+          nullable: true
+          description: "`client` or `console`: where a critical plan was applied."
 
     AuditSpanPage:
       type: object
@@ -25310,6 +25351,153 @@ components:
             `admin.auth.users.super_admin` through a standing role, otherwise
             `admin`. The console shows it before the approver confirms.
 
+    AgentPlanRefusal:
+      type: object
+      description: Why a call on an agent's plan was refused, with a stable code.
+      required: [error, code]
+      properties:
+        error: { type: string }
+        code: { type: string }
+    AgentPlanDecisionRequest:
+      type: object
+      description: The caller's decision on a plan, on the content they saw.
+      required: [digest, typed_name]
+      additionalProperties: false
+      properties:
+        digest:
+          type: string
+          description: The `digest` of the plan as it was shown.
+        typed_name:
+          type: string
+          description: What the person typed for `target`. The server compares it.
+        reason_code:
+          type: string
+          enum: [incident, request, maintenance, correction, offboarding, other]
+          description: Needed here or in the header `Elitea-Reason-Code`.
+        reason:
+          type: string
+          maxLength: 2000
+          description: Free text for the audit trail. Required with `other`.
+    AgentPlanStep:
+      type: object
+      required: [index, kind, summary, danger, console_only, grants_access, status, error_code, created_id]
+      properties:
+        index: { type: integer }
+        kind: { type: string }
+        summary: { type: string }
+        danger:
+          type: string
+          description: Empty, `dangerous` or `critical`, as in the action table.
+        console_only:
+          type: boolean
+          description: Only a person does this step, in the console.
+        grants_access:
+          type: boolean
+          description: The step gives someone access, or adds an outside endpoint.
+        status:
+          type: string
+          enum: [not_run, committed, failed, outcome_unknown]
+        error_code: { type: string }
+        created_id: { type: string }
+    AgentPlanChange:
+      type: object
+      description: One field of the server's own comparison of now and after.
+      required: [step, field]
+      properties:
+        step: { type: integer }
+        field: { type: string }
+        before:
+          description: The value now; absent for a new or a redacted one.
+          x-elitea-passthrough: >-
+            NOTE(W2): the value of any field a plan tool compares, as JSON
+            (internal/agenticadmin/plans/create.go:39, DiffField): a
+            number, a string, a list. The page shows it as text and reads
+            nothing in it.
+        after:
+          description: The value after the plan; absent for a removed or a redacted one.
+          x-elitea-passthrough: >-
+            NOTE(W2): as `before`
+            (internal/agenticadmin/plans/create.go:39).
+        redacted: { type: string, description: Why the value is not shown. }
+        fingerprint: { type: string }
+    AgentPlanSlot:
+      type: object
+      description: A secret that a step of a plan waits for. Never its value.
+      required: [step, label, filled, reference, takes_reference, fingerprint, changed_at]
+      properties:
+        step: { type: integer }
+        label: { type: string, description: What the secret is. }
+        filled: { type: boolean }
+        reference: { type: boolean, description: The slot names a secret that is stored already. }
+        takes_reference: { type: boolean, description: The slot takes the name of a stored secret. }
+        fingerprint: { type: string, description: A keyed digest of the value; empty for an empty slot. }
+        changed_at: { type: string, format: date-time, nullable: true }
+    AgentPlanSlotPage:
+      type: object
+      required: [plan_id, state, plan_summary, step_summary, danger, slot, open_slots, expires_at]
+      properties:
+        plan_id: { type: string }
+        state: { type: string, enum: [pending_slots, ready] }
+        plan_summary: { type: string }
+        step_summary: { type: string }
+        danger: { type: string }
+        slot: { $ref: '#/components/schemas/AgentPlanSlot' }
+        open_slots:
+          type: array
+          description: The steps whose slot is still empty.
+          items: { type: integer }
+        expires_at: { type: string, format: date-time }
+    AgentPlanSlotRequest:
+      type: object
+      additionalProperties: false
+      description: One of the two. The value is sealed and never answered.
+      properties:
+        secret: { type: string, format: password, writeOnly: true, maxLength: 16384 }
+        reference: { type: string, maxLength: 128, description: The name of a stored secret. }
+    AgentPlan:
+      type: object
+      description: A plan an agent made, for its person's page.
+      required: [id, state, decision, tool, client, via, level, console_only, summary, target, people, projects, steps, slots, diff, digest, confirmation, outcome_code, created_at, expires_at, closed_at]
+      properties:
+        id: { type: string }
+        state:
+          type: string
+          enum: [pending_slots, ready, applying, applied, partially_applied, failed, expired, discarded]
+        decision:
+          type: string
+          enum: [none, fill, confirm, apply]
+          description: What the plan asks of its person now. `fill` waits for the secret of a step (`slots`).
+        tool: { type: string }
+        client: { type: string, description: The registered client that made the plan. }
+        via: { type: string, enum: [mcp, assistant] }
+        level: { type: string, enum: [none, access, dangerous, critical] }
+        console_only: { type: boolean }
+        summary: { type: string }
+        target: { type: string, description: The name the person types; empty once the plan is closed. }
+        people: { type: integer, nullable: true, description: How many people the plan reaches; null is unknown. }
+        projects: { type: integer, nullable: true, description: How many projects the plan reaches; null is unknown. }
+        steps:
+          type: array
+          items: { $ref: '#/components/schemas/AgentPlanStep' }
+        slots:
+          type: array
+          description: The credential slots of an open plan.
+          items: { $ref: '#/components/schemas/AgentPlanSlot' }
+        diff:
+          type: array
+          items: { $ref: '#/components/schemas/AgentPlanChange' }
+        digest: { type: string, description: The content a decision is about; empty once the plan is closed. }
+        confirmation:
+          type: object
+          nullable: true
+          required: [method, at]
+          properties:
+            method: { type: string, enum: [page, form] }
+            at: { type: string, format: date-time }
+        outcome_code: { type: string }
+        created_at: { type: string, format: date-time }
+        expires_at: { type: string, format: date-time }
+        closed_at: { type: string, format: date-time, nullable: true }
     ElevationRefusal:
       type: object
       required: [error]
@@ -29163,7 +29351,7 @@ components:
       description: >-
         One native device session (refresh-token family). NOTE(W2):
         internal/api/nativeauth/devices.go:36 (`UserDevice`).
-      required: [id, client_id, client_name, device_name, platform, client_version, created_at, last_seen_at, revoked_at, revoke_reason, current, resource, default_project_id, default_project_name]
+      required: [id, client_id, client_name, device_name, platform, client_version, created_at, last_seen_at, revoked_at, revoke_reason, kind, scopes, current, resource, default_project_id, default_project_name]
       properties:
         id: { type: string, format: uuid }
         client_id: { type: string }
@@ -29181,6 +29369,18 @@ components:
             signed_out, user, admin, refresh_reuse, code_replay,
             user_deactivated, client_disabled, client_removed, expired or
             setting_off (the endpoint of an `mcp` session was turned off).
+        kind:
+          type: string
+          enum: [app, mcp]
+          description: >-
+            Client contract 1.150. `app` for a native application, `mcp` for
+            the session of an agent client.
+        scopes:
+          type: array
+          items: { type: string }
+          description: >-
+            Client contract 1.150. What the person granted an `mcp` session.
+            Empty for an application session.
         current: { type: boolean, description: The device whose token authenticated this request. }
         resource:
           type: string
@@ -29414,7 +29614,7 @@ components:
         One registered native client, merged from the file and database
         layers. NOTE(W2): internal/nativeauth/registry.go:38 (`Client`) and
         internal/api/nativeauth/admin.go:28 (`AdminClientRow`).
-      required: [client_id, display_name, redirect_uris, enabled, min_client_version, source, overridden_file, active_devices]
+      required: [client_id, display_name, redirect_uris, enabled, min_client_version, kind, metadata_document_url, source, overridden_file, active_devices]
       properties:
         client_id: { type: string }
         display_name: { type: string }
@@ -29427,6 +29627,16 @@ components:
           description: >-
             This client's own minimum version, empty for none. It can only
             raise the native_client_policy minimum, never lower it.
+        kind:
+          type: string
+          enum: [app, mcp]
+          description: >-
+            `app` for a native application, `mcp` for an agent client. Fixed
+            when the client is registered.
+        metadata_document_url:
+          type: string
+          description: >-
+            The client ID metadata document of an `mcp` client, empty for none.
         source: { type: string, description: 'Which layer decides the client: db or file.' }
         overridden_file: { type: boolean, description: A database row that shadows a file entry. }
         active_devices: { type: integer, format: int64 }
@@ -29454,6 +29664,22 @@ components:
           description: >-
             Optional per-client minimum version (MAJOR.MINOR.PATCH with an
             optional -prerelease); empty or absent sets none.
+        kind:
+          type: string
+          enum: [app, mcp]
+          description: >-
+            Absent keeps the kind of a registered client, and is `app` for a
+            new one. The kind of a registered client cannot change (409).
+        metadata_document_url:
+          type: string
+          description: >-
+            An `mcp` client's client ID metadata document (https). Absent keeps
+            the stored one; empty removes it. The redirect URIs stay required:
+            a sign-in uses one that is in both.
+        reason_code: { $ref: '#/components/schemas/ActionReasonCode' }
+        reason:
+          type: string
+          description: The reason text. Needed with the code `other`.
     NativeClientWriteResult:
       type: object
       description: NOTE(W2) internal/api/nativeauth/admin.go:107.
@@ -33025,8 +33251,18 @@ paths:
         (`http://127.0.0.1/path`, registered without a port). Disabling a
         client revokes every device of it in the same transaction; enabling it
         again resurrects none. 409 while DEPLOYMENT_URL is not set (the issuer
-        every native sign-in carries). NOTE(W2): internal/api/nativeauth/admin.go:61.
+        every native sign-in carries).
+
+        A client of the kind `mcp` takes loopback or `https` redirect URIs.
+        Registering, enabling or changing one is a dangerous action: it needs
+        a `reason_code`, and `admin.auth.users.super_admin` by a standing role
+        besides this route's permission. Personal access tokens and elevations
+        cannot do it. A save that only switches it off needs neither.
+        NOTE(W2): internal/api/nativeauth/admin.go:61.
       tags: [admin]
+      parameters:
+        - $ref: '#/components/parameters/EliteaReasonCode'
+        - $ref: '#/components/parameters/EliteaReason'
       requestBody:
         required: true
         content:
@@ -33040,11 +33276,11 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/NativeClientWriteResult'
-        '400': { $ref: '#/components/responses/400' }
+        '400': { $ref: '#/components/responses/ReasonInvalid' }
         '401': { $ref: '#/components/responses/401' }
         '403': { $ref: '#/components/responses/403' }
         '409':
-          description: DEPLOYMENT_URL is not set on this deployment.
+          description: DEPLOYMENT_URL is not set on this deployment, or the save would change the kind of the client.
           content:
             application/json:
               schema:
@@ -35029,6 +35265,714 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
 
+  /admin/plans/{planID}:
+    get:
+      operationId: getAgentPlan
+      summary: Read a plan an agent made for the caller
+      description: |
+        The plan an agent made with the administration MCP tools, as its page
+        shows it (ADR-0064). The address is a link, not a capability: a browser
+        session only, the caller's own plans only. Reading a plan confirms and
+        applies nothing. A plan that ran out of time, or whose person, sign-in
+        or state changed since it was made, is expired by the read.
+      tags: [admin]
+      parameters:
+        - $ref: '#/components/parameters/PlanID'
+      responses:
+        '200':
+          description: The plan
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentPlan'
+              example:
+                id: pl_4f9c1d2e3a4b5c6d7e8f901234567890
+                state: ready
+                decision: confirm
+                tool: plan_set_budget
+                client: com.example.coding-agent
+                via: mcp
+                level: dangerous
+                console_only: false
+                summary: Set the monthly budget of project 12.
+                target: Team Blue
+                people: null
+                projects: 1
+                steps:
+                  - index: 0
+                    kind: budget_project
+                    summary: Set the budget of project 12.
+                    danger: dangerous
+                    console_only: false
+                    grants_access: false
+                    status: not_run
+                    error_code: ''
+                    created_id: ''
+                slots: []
+                diff:
+                  - { step: 0, field: limit_usd, before: 100, after: 250 }
+                digest: 3b1f0a2c9d8e7f6a5b4c3d2e1f0a9b8c7d6e5f4a3b2c1d0e9f8a7b6c5d4e3f2a
+                confirmation: null
+                outcome_code: ''
+                created_at: '2026-12-22T10:00:00Z'
+                expires_at: '2026-12-22T10:30:00Z'
+                closed_at: null
+        '401':
+          description: >-
+            Not signed in.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: >-
+            The credential is not a browser session (`admin_mcp.plan_browser_only`),
+            or the caller holds no administration permission
+            (`admin.permission_not_held`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentPlanRefusal'
+              example:
+                error: The page of a plan takes a signed-in browser session only.
+                code: admin_mcp.plan_browser_only
+        '404':
+          description: No plan of the caller has this id. The plan of another person answers the same.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentPlanRefusal'
+              example:
+                error: No plan of yours has this identifier, or it was removed.
+                code: admin_mcp.plan_not_found
+  /admin/plans/{planID}/confirm:
+    post:
+      operationId: confirmAgentPlan
+      summary: Confirm a plan, so that its client may apply it
+      description: |
+        Records the caller's confirmation of a plan that grants access, adds an
+        outside endpoint or is dangerous. It applies nothing: the client that made
+        the plan applies it with its next call. The confirmation counts for this
+        plan, its client, its sign-in and the content of `digest` only. The server
+        compares `typed_name` with the target. A critical plan is not confirmed;
+        it is applied with the apply operation. Refused under an active
+        break-glass elevation. The reason goes on the audit row of each step.
+      tags: [admin]
+      parameters:
+        - $ref: '#/components/parameters/PlanID'
+        - $ref: '#/components/parameters/EliteaReasonCode'
+        - $ref: '#/components/parameters/EliteaReason'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AgentPlanDecisionRequest'
+            example:
+              digest: 3b1f0a2c9d8e7f6a5b4c3d2e1f0a9b8c7d6e5f4a3b2c1d0e9f8a7b6c5d4e3f2a
+              typed_name: Team Blue
+              reason_code: request
+              reason: Asked for in the weekly review.
+      responses:
+        '200':
+          description: The confirmed plan
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentPlan'
+              example:
+                id: pl_4f9c1d2e3a4b5c6d7e8f901234567890
+                state: ready
+                decision: none
+                tool: plan_set_budget
+                client: com.example.coding-agent
+                via: mcp
+                level: dangerous
+                console_only: false
+                summary: Set the monthly budget of project 12.
+                target: Team Blue
+                people: null
+                projects: 1
+                steps:
+                  - index: 0
+                    kind: budget_project
+                    summary: Set the budget of project 12.
+                    danger: dangerous
+                    console_only: false
+                    grants_access: false
+                    status: not_run
+                    error_code: ''
+                    created_id: ''
+                slots: []
+                diff:
+                  - { step: 0, field: limit_usd, before: 100, after: 250 }
+                digest: 3b1f0a2c9d8e7f6a5b4c3d2e1f0a9b8c7d6e5f4a3b2c1d0e9f8a7b6c5d4e3f2a
+                confirmation: { method: page, at: '2026-12-22T10:05:00Z' }
+                outcome_code: ''
+                created_at: '2026-12-22T10:00:00Z'
+                expires_at: '2026-12-22T10:30:00Z'
+                closed_at: null
+        '400':
+          description: >-
+            The reason is missing (`reason_required`) or not valid
+            (`reason_invalid`), or the body cannot be read
+            (`admin_mcp.plan_decision_invalid`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentPlanRefusal'
+              examples:
+                plan_decision_invalid:
+                  summary: A body that cannot be read
+                  value:
+                    error: The confirmation of the plan could not be read, so nothing was confirmed or applied.
+                    code: admin_mcp.plan_decision_invalid
+                reason_required:
+                  summary: A decision sent without a reason code
+                  value:
+                    error: this administration action needs a reason_code
+                    code: reason_required
+                reason_invalid:
+                  summary: A reason the server cannot accept
+                  value:
+                    error: reason_code is not a known reason code; use one of incident, request, maintenance, correction, offboarding, other
+                    code: reason_invalid
+        '401':
+          description: >-
+            Not signed in.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: >-
+            The credential is not a browser session (`admin_mcp.plan_browser_only`),
+            or the caller holds no administration permission
+            (`admin.permission_not_held`),
+            the person holds an active elevation, or a permission of a step is gone.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentPlanRefusal'
+              example:
+                error: The page of a plan takes a signed-in browser session only.
+                code: admin_mcp.plan_browser_only
+        '404':
+          description: No plan of the caller has this id. The plan of another person answers the same.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentPlanRefusal'
+              example:
+                error: No plan of yours has this identifier, or it was removed.
+                code: admin_mcp.plan_not_found
+        '409':
+          description: >-
+            The plan ended, expired, changed since `digest` was read, waits for a value, or is not confirmed this way.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentPlanRefusal'
+              example:
+                error: This plan is not as it was when the page was opened, so nothing was confirmed or applied.
+                code: admin_mcp.plan_changed
+        '422':
+          description: The typed name is not the name of the plan's target (`admin_mcp.plan_name_mismatch`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentPlanRefusal'
+              example:
+                error: The name you typed is not the name of what this plan changes, so nothing was confirmed or applied.
+                code: admin_mcp.plan_name_mismatch
+  /admin/plans/{planID}/apply:
+    post:
+      operationId: applyAgentPlan
+      summary: Apply a critical plan in the console
+      description: |
+        Applies a plan that only a person applies: a critical plan, or one with a
+        step that is done in the console only. Each step runs once, as the caller,
+        under the rules of the console route it stands for: the permission, the
+        reason, a recent sign-in, no elevation. The answer is the plan after the
+        apply; a step that failed is in its `steps`. An applied plan answers what
+        it did and changes nothing.
+      tags: [admin]
+      parameters:
+        - $ref: '#/components/parameters/PlanID'
+        - $ref: '#/components/parameters/EliteaReasonCode'
+        - $ref: '#/components/parameters/EliteaReason'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AgentPlanDecisionRequest'
+            example:
+              digest: 3b1f0a2c9d8e7f6a5b4c3d2e1f0a9b8c7d6e5f4a3b2c1d0e9f8a7b6c5d4e3f2a
+              typed_name: Team Blue
+              reason_code: request
+              reason: Asked for in the weekly review.
+      responses:
+        '200':
+          description: The plan after the apply
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentPlan'
+              example:
+                id: pl_4f9c1d2e3a4b5c6d7e8f901234567890
+                state: applied
+                decision: none
+                tool: plan_set_budget
+                client: com.example.coding-agent
+                via: mcp
+                level: critical
+                console_only: false
+                summary: Set the monthly budget of project 12.
+                target: Team Blue
+                people: null
+                projects: 1
+                steps:
+                  - index: 0
+                    kind: budget_project
+                    summary: Set the budget of project 12.
+                    danger: critical
+                    console_only: false
+                    grants_access: false
+                    status: committed
+                    error_code: ''
+                    created_id: ''
+                slots: []
+                diff:
+                  - { step: 0, field: limit_usd, before: 100, after: 250 }
+                digest: 3b1f0a2c9d8e7f6a5b4c3d2e1f0a9b8c7d6e5f4a3b2c1d0e9f8a7b6c5d4e3f2a
+                confirmation: null
+                outcome_code: ''
+                created_at: '2026-12-22T10:00:00Z'
+                expires_at: '2026-12-22T10:30:00Z'
+                closed_at: '2026-12-22T10:06:00Z'
+        '400':
+          description: >-
+            The reason is missing (`reason_required`) or not valid
+            (`reason_invalid`), or the body cannot be read
+            (`admin_mcp.plan_decision_invalid`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentPlanRefusal'
+              examples:
+                plan_decision_invalid:
+                  summary: A body that cannot be read
+                  value:
+                    error: The confirmation of the plan could not be read, so nothing was confirmed or applied.
+                    code: admin_mcp.plan_decision_invalid
+                reason_required:
+                  summary: A decision sent without a reason code
+                  value:
+                    error: this administration action needs a reason_code
+                    code: reason_required
+                reason_invalid:
+                  summary: A reason the server cannot accept
+                  value:
+                    error: reason_code is not a known reason code; use one of incident, request, maintenance, correction, offboarding, other
+                    code: reason_invalid
+        '401':
+          description: >-
+            Not signed in, or the sign-in is older than the limit (`reauthentication_required`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: >-
+            The credential is not a browser session (`admin_mcp.plan_browser_only`),
+            or the caller holds no administration permission
+            (`admin.permission_not_held`),
+            the person holds an active elevation, or a permission of a step is gone.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentPlanRefusal'
+              example:
+                error: The page of a plan takes a signed-in browser session only.
+                code: admin_mcp.plan_browser_only
+        '404':
+          description: No plan of the caller has this id. The plan of another person answers the same.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentPlanRefusal'
+              example:
+                error: No plan of yours has this identifier, or it was removed.
+                code: admin_mcp.plan_not_found
+        '409':
+          description: >-
+            The plan ended, expired, changed since `digest` was read, waits for a value, runs already, or is not applied in the console.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentPlanRefusal'
+              example:
+                error: This plan is not as it was when the page was opened, so nothing was confirmed or applied.
+                code: admin_mcp.plan_changed
+        '422':
+          description: The typed name is not the name of the plan's target (`admin_mcp.plan_name_mismatch`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentPlanRefusal'
+              example:
+                error: The name you typed is not the name of what this plan changes, so nothing was confirmed or applied.
+                code: admin_mcp.plan_name_mismatch
+  /admin/plans/{planID}/discard:
+    post:
+      operationId: discardAgentPlan
+      summary: Discard a plan an agent made for the caller
+      description: |
+        Ends a plan that has not started to apply. Its inputs and its
+        confirmation are deleted. Discarding a plan that waits for the caller is
+        a refusal of what the agent asked, and is reported as a security signal.
+      tags: [admin]
+      parameters:
+        - $ref: '#/components/parameters/PlanID'
+      responses:
+        '200':
+          description: The discarded plan
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentPlan'
+              example:
+                id: pl_4f9c1d2e3a4b5c6d7e8f901234567890
+                state: discarded
+                decision: none
+                tool: plan_set_budget
+                client: com.example.coding-agent
+                via: mcp
+                level: dangerous
+                console_only: false
+                summary: Set the monthly budget of project 12.
+                target: Team Blue
+                people: null
+                projects: 1
+                steps:
+                  - index: 0
+                    kind: budget_project
+                    summary: Set the budget of project 12.
+                    danger: dangerous
+                    console_only: false
+                    grants_access: false
+                    status: not_run
+                    error_code: ''
+                    created_id: ''
+                slots: []
+                diff:
+                  - { step: 0, field: limit_usd, before: 100, after: 250 }
+                digest: 3b1f0a2c9d8e7f6a5b4c3d2e1f0a9b8c7d6e5f4a3b2c1d0e9f8a7b6c5d4e3f2a
+                confirmation: null
+                outcome_code: ''
+                created_at: '2026-12-22T10:00:00Z'
+                expires_at: '2026-12-22T10:30:00Z'
+                closed_at: '2026-12-22T10:06:00Z'
+        '401':
+          description: >-
+            Not signed in.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: >-
+            The credential is not a browser session (`admin_mcp.plan_browser_only`),
+            or the caller holds no administration permission
+            (`admin.permission_not_held`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentPlanRefusal'
+              example:
+                error: The page of a plan takes a signed-in browser session only.
+                code: admin_mcp.plan_browser_only
+        '404':
+          description: No plan of the caller has this id. The plan of another person answers the same.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentPlanRefusal'
+              example:
+                error: No plan of yours has this identifier, or it was removed.
+                code: admin_mcp.plan_not_found
+        '409':
+          description: >-
+            The plan ended or runs already.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentPlanRefusal'
+              example:
+                error: This plan is not as it was when the page was opened, so nothing was confirmed or applied.
+                code: admin_mcp.plan_changed
+  /admin/plans/{planID}/slots/{step}:
+    get:
+      operationId: getAgentPlanSlot
+      summary: Read the credential slot of a step of a plan
+      description: |
+        What secret a step of the caller's plan waits for, and whether one is
+        entered. The value is never answered: a fingerprint stands for it. The
+        caller needs the permission of the step itself, not one of the vault.
+      tags: [admin]
+      parameters:
+        - $ref: '#/components/parameters/PlanID'
+        - $ref: '#/components/parameters/PlanStep'
+      responses:
+        '200':
+          description: The slot, without its value
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentPlanSlotPage'
+              example:
+                plan_id: pl_4f9c1d2e3a4b5c6d7e8f901234567890
+                state: pending_slots
+                plan_summary: Add the provider Example.
+                step_summary: Create the provider Example.
+                danger: critical
+                slot:
+                  step: 0
+                  label: API key
+                  filled: false
+                  reference: false
+                  takes_reference: true
+                  fingerprint: ''
+                  changed_at: null
+                open_slots: [0]
+                expires_at: '2026-12-22T10:30:00Z'
+        '401':
+          description: >-
+            Not signed in.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: >-
+            The caller may not do the step (`admin.permission_not_held`), holds an
+            active elevation (`admin_mcp.elevation_active`), or does not use a browser
+            session (`admin_mcp.plan_browser_only`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentPlanRefusal'
+              example:
+                error: You do not hold the permission this needs.
+                code: admin.permission_not_held
+        '404':
+          description: No plan of the caller has this id, or the step has no slot.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentPlanRefusal'
+              example:
+                error: No plan of yours has this identifier, or it was removed.
+                code: admin_mcp.plan_not_found
+        '409':
+          description: The plan ended, is being applied, or is out of date.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentPlanRefusal'
+              example:
+                error: This plan has ended.
+                code: admin_mcp.plan_terminal
+        '503':
+          description: The deployment has no vault key to protect the value with.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentPlanRefusal'
+              example:
+                error: This deployment has no key to protect a credential with, so none can be entered for a plan.
+                code: admin_mcp.slots_unavailable
+    put:
+      operationId: fillAgentPlanSlot
+      summary: Enter the secret a step of a plan waits for
+      description: |
+        Seals the value for this plan, this step and the caller, in place of the
+        one before it, and voids a confirmation of the plan. Nothing on the
+        platform changes until the plan is applied; the value is deleted when the
+        plan is discarded, runs out of time or fails. Give the secret, or the name
+        of a secret that is stored already where the setting takes one. A slot of a
+        critical step needs a recent sign-in. Refused under an active break-glass
+        elevation.
+      tags: [admin]
+      parameters:
+        - $ref: '#/components/parameters/PlanID'
+        - $ref: '#/components/parameters/PlanStep'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AgentPlanSlotRequest'
+            example:
+              reference: example_provider_key
+      responses:
+        '200':
+          description: The slot, without its value
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentPlanSlotPage'
+              example:
+                plan_id: pl_4f9c1d2e3a4b5c6d7e8f901234567890
+                state: ready
+                plan_summary: Add the provider Example.
+                step_summary: Create the provider Example.
+                danger: critical
+                slot:
+                  step: 0
+                  label: API key
+                  filled: true
+                  reference: false
+                  takes_reference: true
+                  fingerprint: fp_4f9c1d2e3a4b5c6d
+                  changed_at: '2026-12-22T10:05:00Z'
+                open_slots: []
+                expires_at: '2026-12-22T10:30:00Z'
+        '400':
+          description: The value is empty, too long or not text.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentPlanRefusal'
+              example:
+                error: 'This value cannot be stored: it is empty, too long, or not plain text, so the slot is as it was.'
+                code: admin_mcp.slot_value_invalid
+        '401':
+          description: >-
+            Not signed in.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: >-
+            The caller may not do the step (`admin.permission_not_held`), holds an
+            active elevation (`admin_mcp.elevation_active`), or does not use a browser
+            session (`admin_mcp.plan_browser_only`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentPlanRefusal'
+              example:
+                error: You do not hold the permission this needs.
+                code: admin.permission_not_held
+        '404':
+          description: No plan of the caller has this id, or the step has no slot.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentPlanRefusal'
+              example:
+                error: No plan of yours has this identifier, or it was removed.
+                code: admin_mcp.plan_not_found
+        '409':
+          description: The plan ended, is being applied, or is out of date.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentPlanRefusal'
+              example:
+                error: This plan has ended.
+                code: admin_mcp.plan_terminal
+        '503':
+          description: The deployment has no vault key to protect the value with.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentPlanRefusal'
+              example:
+                error: This deployment has no key to protect a credential with, so none can be entered for a plan.
+                code: admin_mcp.slots_unavailable
+    delete:
+      operationId: emptyAgentPlanSlot
+      summary: Delete the secret entered for a step of a plan
+      description: |
+        Deletes the value and voids a confirmation of the plan. The plan waits for
+        a value again.
+      tags: [admin]
+      parameters:
+        - $ref: '#/components/parameters/PlanID'
+        - $ref: '#/components/parameters/PlanStep'
+      responses:
+        '200':
+          description: The slot, without its value
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentPlanSlotPage'
+              example:
+                plan_id: pl_4f9c1d2e3a4b5c6d7e8f901234567890
+                state: pending_slots
+                plan_summary: Add the provider Example.
+                step_summary: Create the provider Example.
+                danger: critical
+                slot:
+                  step: 0
+                  label: API key
+                  filled: false
+                  reference: false
+                  takes_reference: true
+                  fingerprint: ''
+                  changed_at: null
+                open_slots: [0]
+                expires_at: '2026-12-22T10:30:00Z'
+        '401':
+          description: >-
+            Not signed in.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: >-
+            The caller may not do the step (`admin.permission_not_held`), holds an
+            active elevation (`admin_mcp.elevation_active`), or does not use a browser
+            session (`admin_mcp.plan_browser_only`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentPlanRefusal'
+              example:
+                error: You do not hold the permission this needs.
+                code: admin.permission_not_held
+        '404':
+          description: No plan of the caller has this id, or the step has no slot.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentPlanRefusal'
+              example:
+                error: No plan of yours has this identifier, or it was removed.
+                code: admin_mcp.plan_not_found
+        '409':
+          description: The plan ended, is being applied, or is out of date.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentPlanRefusal'
+              example:
+                error: This plan has ended.
+                code: admin_mcp.plan_terminal
+        '503':
+          description: The deployment has no vault key to protect the value with.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentPlanRefusal'
+              example:
+                error: This deployment has no key to protect a credential with, so none can be entered for a plan.
+                code: admin_mcp.slots_unavailable
   /admin/access/elevations/{elevationID}/start:
     post:
       operationId: startElevation
@@ -55985,6 +56929,7 @@ paths:
         - $ref: '#/components/parameters/AuditEventType'
         - $ref: '#/components/parameters/AuditHTTPMethod'
         - $ref: '#/components/parameters/AuditIsError'
+        - $ref: '#/components/parameters/AuditVia'
         - $ref: '#/components/parameters/AuditUserID'
         - $ref: '#/components/parameters/AuditProjectID'
         - $ref: '#/components/parameters/AuditTraceID'
@@ -56037,6 +56982,12 @@ paths:
                         trace_id: 0e6f1d2c9a8b47e5b3c4d5e6f7a8b9c0
                         span_id: 7d3e2f1a0b9c8d7e
                         parent_span_id: null
+                        via: null
+                        mcp_client: null
+                        tool: null
+                        plan_id: null
+                        approval_id: null
+                        critical_apply: null
                       - id: 48207
                         timestamp: '2026-12-04T09:02:55.031Z'
                         user_id: 3
@@ -56055,6 +57006,12 @@ paths:
                         trace_id: 4bf92f3577b34da6a3ce929d0e0e4736
                         span_id: 00f067aa0ba902b7
                         parent_span_id: null
+                        via: null
+                        mcp_client: null
+                        tool: null
+                        plan_id: null
+                        approval_id: null
+                        critical_apply: null
                       - id: 1204
                         timestamp: '2026-11-28T16:20:03.000Z'
                         user_id: 3
@@ -56073,6 +57030,12 @@ paths:
                         trace_id: null
                         span_id: null
                         parent_span_id: null
+                        via: null
+                        mcp_client: null
+                        tool: null
+                        plan_id: null
+                        approval_id: null
+                        critical_apply: null
                       - id: 980
                         timestamp: '2026-11-20T11:00:41.772Z'
                         user_id: 31
@@ -56091,13 +57054,19 @@ paths:
                         trace_id: a1b2c3d4e5f60718293a4b5c6d7e8f90
                         span_id: 1a2b3c4d5e6f7081
                         parent_span_id: null
+                        via: null
+                        mcp_client: null
+                        tool: null
+                        plan_id: null
+                        approval_id: null
+                        critical_apply: null
         '400':
           description: >-
             `invalid_date_range`: date_from is later than date_to.
             `audit.cursor_invalid`: the cursor was not given out by this list,
             or the request sorts by another column or in the other direction.
             `audit.event_type_unknown`: an `event_type` value is not a type
-            `listAuditEventTypes` answers.
+            `listAuditEventTypes` answers. `audit.via_unknown`: an unknown `via`.
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
@@ -56141,6 +57110,7 @@ paths:
         - $ref: '#/components/parameters/AuditEventType'
         - $ref: '#/components/parameters/AuditHTTPMethod'
         - $ref: '#/components/parameters/AuditIsError'
+        - $ref: '#/components/parameters/AuditVia'
         - $ref: '#/components/parameters/AuditUserID'
         - $ref: '#/components/parameters/AuditProjectID'
         - $ref: '#/components/parameters/AuditTraceID'
@@ -56256,6 +57226,7 @@ paths:
         - $ref: '#/components/parameters/AuditEventType'
         - $ref: '#/components/parameters/AuditHTTPMethod'
         - $ref: '#/components/parameters/AuditIsError'
+        - $ref: '#/components/parameters/AuditVia'
         - $ref: '#/components/parameters/AuditUserID'
         - $ref: '#/components/parameters/AuditProjectID'
         - $ref: '#/components/parameters/AuditTraceID'
@@ -56320,6 +57291,7 @@ paths:
         - $ref: '#/components/parameters/AuditEventType'
         - $ref: '#/components/parameters/AuditHTTPMethod'
         - $ref: '#/components/parameters/AuditIsError'
+        - $ref: '#/components/parameters/AuditVia'
         - $ref: '#/components/parameters/AuditUserID'
         - $ref: '#/components/parameters/AuditProjectID'
         - $ref: '#/components/parameters/AuditTraceID'
@@ -56656,6 +57628,7 @@ paths:
         - $ref: '#/components/parameters/AuditEventType'
         - $ref: '#/components/parameters/AuditHTTPMethod'
         - $ref: '#/components/parameters/AuditIsError'
+        - $ref: '#/components/parameters/AuditVia'
         - $ref: '#/components/parameters/AuditUserID'
         - $ref: '#/components/parameters/AuditProjectID'
         - $ref: '#/components/parameters/AuditTraceID'
@@ -56685,8 +57658,8 @@ paths:
             text/csv:
               schema: { type: string }
               example: |
-                id,timestamp,user_id,user_email,project_id,event_type,action,http_method,http_route,status_code,duration_ms,is_error,entity_name,tool_name,model_name,trace_id,span_id,parent_span_id
-                48207,2026-12-04T09:02:55.031Z,3,compliance@example.com,42,legal_hold,legal_hold.create,POST,/api/v2/admin/legal_holds,201,18.4,false,project 42,,,4bf92f3577b34da6a3ce929d0e0e4736,00f067aa0ba902b7,
+                id,timestamp,user_id,user_email,project_id,event_type,action,http_method,http_route,status_code,duration_ms,is_error,entity_name,tool_name,model_name,trace_id,span_id,parent_span_id,via,mcp_client,tool,plan_id,approval_id,critical_apply
+                48207,2026-12-04T09:02:55.031Z,3,compliance@example.com,42,legal_hold,legal_hold.create,POST,/api/v2/admin/legal_holds,201,18.4,false,project 42,,,4bf92f3577b34da6a3ce929d0e0e4736,00f067aa0ba902b7,,,,,,,
             application/json:
               schema:
                 type: array
@@ -56710,6 +57683,12 @@ paths:
                   trace_id: 4bf92f3577b34da6a3ce929d0e0e4736
                   span_id: 00f067aa0ba902b7
                   parent_span_id: null
+                  via: null
+                  mcp_client: null
+                  tool: null
+                  plan_id: null
+                  approval_id: null
+                  critical_apply: null
         '400':
           description: A format or view that is not valid, `invalid_date_range`, or `audit.event_type_unknown` (an `event_type` value `listAuditEventTypes` does not answer)
           content:

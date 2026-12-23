@@ -194,6 +194,9 @@ var TokenRuleInHandler = map[Classifier]bool{
 	ClassifyGovernanceRow:  true,
 	ClassifyGlobalProvider: true,
 	ClassifyRetention:      true,
+	// The native client save (ADR-0064 decision 4): the handler classifies from
+	// the stored client, whose kind can never change.
+	ClassifyNativeClient: true,
 }
 
 type tokenCallerKey struct{}
