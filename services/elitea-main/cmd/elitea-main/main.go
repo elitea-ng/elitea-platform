@@ -3369,8 +3369,13 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 	// The routine that starts the due monitoring runs. Nil without a model
 	// gateway: nothing is scored and nothing is read.
 	if pool != nil {
-		if _, err := startAgentMonitoring(ctx, pool, predictCompleter, legacyrbac.NewPostgresResolver(pool),
-			evalDimensionsRepository(pool), monitoringLive(pool, evalRunsRepo, evalOrchestrator), logger); err != nil {
+		monitoringScheduler, err := startAgentMonitoring(ctx, pool, predictCompleter, legacyrbac.NewPostgresResolver(pool),
+			evalDimensionsRepository(pool), monitoringLive(pool, evalRunsRepo, evalOrchestrator), logger)
+		if err != nil {
+			return err
+		}
+		// Run now goes through the same scheduler; without one it answers 503.
+		if err := wireMonitoringRunNow(agentMonitoringHandler, monitoringScheduler, pool); err != nil {
 			return err
 		}
 	}

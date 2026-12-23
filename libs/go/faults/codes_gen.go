@@ -290,6 +290,8 @@ const (
 	MonitoringJudgeUnparseable Code = "monitoring.judge_unparseable"
 	// The platform setting for scoring chat history is off, so no chat turn was read.
 	MonitoringPlatformDisabled Code = "monitoring.platform_disabled"
+	// This agent already has a monitoring run in progress.
+	MonitoringRunInProgress Code = "monitoring.run_in_progress"
 	// Only a signed-in browser session can change the consent for scoring chat history.
 	MonitoringSessionRequired Code = "monitoring.session_required"
 	// The platform could not mask a chat turn with certainty, so it left the turn out of the sample.

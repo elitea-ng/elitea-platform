@@ -1418,6 +1418,14 @@
       "owner": "elitea-main"
     },
     {
+      "code": "monitoring.run_in_progress",
+      "sentence": "This agent already has a monitoring run in progress.",
+      "action": "Wait for the run to finish, then start another.",
+      "audience": "user",
+      "retryable": "yes",
+      "owner": "elitea-main"
+    },
+    {
       "code": "monitoring.judge_unparseable",
       "sentence": "The judge model answered in a form that the platform cannot read, so the turn has no score.",
       "action": "No action is needed; the next run judges the turn again.",

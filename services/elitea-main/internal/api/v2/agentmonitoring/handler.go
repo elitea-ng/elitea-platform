@@ -50,6 +50,9 @@ const (
 	OverviewPath = "/projects/{projectID}/agent_monitoring"
 	AgentPath    = "/projects/{projectID}/agent_monitoring/agents/{applicationID}"
 	ConsentPath  = "/projects/{projectID}/agent_monitoring/consent"
+	RunsPath     = "/projects/{projectID}/agent_monitoring/agents/{applicationID}/runs"
+	RunPath      = "/projects/{projectID}/agent_monitoring/agents/{applicationID}/runs/{runID}"
+	TurnPath     = "/projects/{projectID}/agent_monitoring/agents/{applicationID}/runs/{runID}/turns/{turnID}"
 )
 
 const maxBody = 4 << 10
@@ -61,6 +64,18 @@ type Store interface {
 	SaveAgent(ctx context.Context, tenantProjectID, applicationID int64, mode string, by int64, limit int) (agentmonitoring.Watched, bool, error)
 	RemoveAgent(ctx context.Context, tenantProjectID, applicationID, by int64) (bool, error)
 	AppendConsent(ctx context.Context, tenantProjectID int64, state string, decidedBy int64, note string, since time.Time) (agentmonitoring.ConsentRecord, bool, error)
+	RunDetail(ctx context.Context, tenantProjectID, applicationID, runID int64) (agentmonitoring.RunDetail, error)
+	TurnText(ctx context.Context, tenantProjectID, applicationID, runID, turnID int64) (agentmonitoring.TurnText, error)
+}
+
+// Starter starts one run for a person who pressed Run now (*agentmonitoring.Scheduler).
+type Starter interface {
+	RunNow(ctx context.Context, target agentmonitoring.Target) (agentmonitoring.Result, error)
+}
+
+// Viewed records that a person opened a turn (*repos.MonitoringEvidence).
+type Viewed interface {
+	TurnViewed(ctx context.Context, event agentmonitoring.TurnViewEvent) error
 }
 
 // Gate is *agentmonitoring.Gate.
@@ -73,10 +88,20 @@ type Holds func(r *http.Request, permission string) (bool, error)
 
 // Handler serves the routes.
 type Handler struct {
-	store Store
-	gate  Gate
-	holds Holds
-	now   func() time.Time
+	store   Store
+	gate    Gate
+	holds   Holds
+	now     func() time.Time
+	starter Starter
+	viewed  Viewed
+}
+
+// WithRuns sets what Run now and the turn read need. Without a starter Run now
+// answers 503 and starts nothing; without a viewed recorder the turn text is
+// never served (no event, no text).
+func (h *Handler) WithRuns(starter Starter, viewed Viewed) *Handler {
+	h.starter, h.viewed = starter, viewed
+	return h
 }
 
 // New builds the handler. A nil store or gate answers 503 on every route.
@@ -90,6 +115,11 @@ func (h *Handler) Mount(r chi.Router, gate func(permission string) func(http.Han
 	r.With(gate(PermissionManage)).Put(AgentPath, h.PutAgent)
 	r.With(gate(PermissionManage)).Delete(AgentPath, h.DeleteAgent)
 	r.With(gate(PermissionConsent)).Put(ConsentPath, h.PutConsent)
+	r.With(gate(PermissionManage)).Post(RunsPath, h.RunNow)
+	r.With(gate(PermissionRead)).Get(RunPath, h.RunFigures)
+	// The text of a turn is for the evidence permission alone (analyze:
+	// admin only). An editor reads the figures and no word of a chat.
+	r.With(gate(PermissionAnalyze)).Get(TurnPath, h.TurnText)
 }
 
 // Caps is the effective caps, in the section's own names.
@@ -457,6 +487,16 @@ func browserSession(r *http.Request) bool {
 	}
 	user, ok := auth.UserFromContext(r.Context())
 	return ok && user.TokenID == "" && (user.AuthType == "session" || user.AuthType == "user")
+}
+
+// caller is the signed-in person, or the 401 that was written.
+func caller(w http.ResponseWriter, r *http.Request) (int64, bool) {
+	user, ok := userID(r)
+	if !ok {
+		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "no signed-in user"})
+		return 0, false
+	}
+	return user, true
 }
 
 func userID(r *http.Request) (int64, bool) {

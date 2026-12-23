@@ -2,6 +2,7 @@ package repos
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strconv"
@@ -518,4 +519,76 @@ ORDER BY application_id, id DESC`, schema), applicationIDs, limit)
 		out[applicationID] = append(out[applicationID], run)
 	}
 	return out, rows.Err()
+}
+
+// RunDetail reads one run of an agent with the figures of its turns. It never
+// selects the rationale: the text has its own read (TurnText). A run of another
+// agent, or of another project, is not found.
+func (m *MonitoringWatch) RunDetail(ctx context.Context, tenantProjectID, applicationID, runID int64) (agentmonitoring.RunDetail, error) {
+	schema, err := tenantschema.QuoteInt(tenantProjectID)
+	if err != nil {
+		return agentmonitoring.RunDetail{}, err
+	}
+	var detail agentmonitoring.RunDetail
+	var outcome, fallback, reason, errorCode *string
+	err = m.pool.QueryRow(ctx, fmt.Sprintf(`
+SELECT id, mode, trigger, status, outcome, headline_score, judged_count, sampled_count,
+       fallback, reason, error_code, finished_at, created_at
+FROM %s.monitoring_runs WHERE id = $1 AND application_id = $2`, schema), runID, applicationID).Scan(
+		&detail.Run.ID, &detail.Run.Mode, &detail.Run.Trigger, &detail.Run.Status, &outcome, &detail.Run.Headline,
+		&detail.Run.Judged, &detail.Run.Sampled, &fallback, &reason, &errorCode, &detail.Run.FinishedAt, &detail.Run.CreatedAt)
+	if errors.Is(err, pgx.ErrNoRows) || undefinedTable(err) {
+		return agentmonitoring.RunDetail{}, agentmonitoring.ErrRunNotFound
+	}
+	if err != nil {
+		return agentmonitoring.RunDetail{}, err
+	}
+	detail.Run.Outcome, detail.Run.Fallback = derefString(outcome), derefString(fallback)
+	detail.Run.Reason, detail.Run.ErrorCode = derefString(reason), derefString(errorCode)
+	rows, err := m.pool.Query(ctx, fmt.Sprintf(`
+SELECT id, label, status, reason, score, dimension_scores::text, rationale IS NOT NULL
+FROM %s.monitoring_turn_results WHERE run_id = $1 ORDER BY id`, schema), runID)
+	if err != nil {
+		return agentmonitoring.RunDetail{}, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var turn agentmonitoring.TurnFigure
+		var reason *string
+		var dims string
+		if err := rows.Scan(&turn.ID, &turn.Label, &turn.Status, &reason, &turn.Score, &dims, &turn.HasText); err != nil {
+			return agentmonitoring.RunDetail{}, err
+		}
+		turn.Reason = derefString(reason)
+		if json.Unmarshal([]byte(dims), &turn.DimensionScores) != nil {
+			turn.DimensionScores = nil
+		}
+		detail.Turns = append(detail.Turns, turn)
+	}
+	return detail, rows.Err()
+}
+
+// TurnText reads the masked text of one turn of an agent's run. Nothing is
+// returned for a turn whose text is erased, or for a conversation under a legal
+// hold's erase (the hold keeps it, the read still stops with consent: the
+// handler checks that).
+func (m *MonitoringWatch) TurnText(ctx context.Context, tenantProjectID, applicationID, runID, turnID int64) (agentmonitoring.TurnText, error) {
+	schema, err := tenantschema.QuoteInt(tenantProjectID)
+	if err != nil {
+		return agentmonitoring.TurnText{}, err
+	}
+	out := agentmonitoring.TurnText{RunID: runID, TurnID: turnID}
+	var rationale *string
+	err = m.pool.QueryRow(ctx, fmt.Sprintf(`
+SELECT t.conversation_uuid::text, t.rationale
+FROM %[1]s.monitoring_turn_results t JOIN %[1]s.monitoring_runs r ON r.id = t.run_id
+WHERE t.id = $1 AND t.run_id = $2 AND r.application_id = $3`, schema), turnID, runID, applicationID).Scan(&out.ConversationUUID, &rationale)
+	if errors.Is(err, pgx.ErrNoRows) || undefinedTable(err) {
+		return agentmonitoring.TurnText{}, agentmonitoring.ErrRunNotFound
+	}
+	if err != nil {
+		return agentmonitoring.TurnText{}, err
+	}
+	out.Rationale = derefString(rationale)
+	return out, nil
 }

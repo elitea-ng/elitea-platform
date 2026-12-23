@@ -97,3 +97,22 @@ func startMonitoringEvidenceSweeper(ctx context.Context, pool *pgxpool.Pool, log
 	})
 	return nil
 }
+
+// wireMonitoringRunNow gives the routes their run starter and the recorder of
+// who opened a turn. A nil scheduler leaves Run now unavailable (503); the turn
+// text is served only with the recorder.
+func wireMonitoringRunNow(handler *v2agentmonitoring.Handler, scheduler *agentmonitoring.Scheduler, pool *pgxpool.Pool) error {
+	if handler == nil || pool == nil {
+		return nil
+	}
+	evidence, err := repos.NewMonitoringEvidence(pool)
+	if err != nil {
+		return fmt.Errorf("compose agent monitoring: %w", err)
+	}
+	var starter v2agentmonitoring.Starter
+	if scheduler != nil {
+		starter = scheduler
+	}
+	handler.WithRuns(starter, evidence)
+	return nil
+}

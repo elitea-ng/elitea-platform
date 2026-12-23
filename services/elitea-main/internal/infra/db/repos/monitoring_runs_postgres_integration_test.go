@@ -417,3 +417,55 @@ func TestALiveMonitoringRunIsStartedLinkedAndSettled(t *testing.T) {
 		t.Fatalf("a Live agent's own run: %v", err)
 	}
 }
+
+// The run read has figures and never the rationale; the text read is by the
+// agent's own run and turn in the project's own schema.
+func TestRunFiguresCarryNoTextAndTheTextIsReadOnlyThroughItsOwnAgent(t *testing.T) {
+	f := newMonitoringFixture(t)
+	f.legacyTables()
+	watch := newWatchStore(t, f)
+	runs, err := NewMonitoringRunStore(f.pool, watch)
+	if err != nil {
+		t.Fatal(err)
+	}
+	row, err := runs.StartLive(t.Context(), agentmonitoring.NewLiveRun{ProjectID: 1, ApplicationID: 3, VersionID: 9, Mode: "live", Trigger: "on_demand"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	const text = "masked reading of one turn"
+	var turnID int64
+	f.scan(&turnID, `INSERT INTO p_1.monitoring_turn_results (run_id, conversation_id, conversation_uuid, question_group_uuid,
+  response_group_uuid, text_digest, answering_version_id, label, status, score, rationale)
+VALUES ($1, 1, gen_random_uuid(), gen_random_uuid(), gen_random_uuid(), decode(repeat('ab', 32), 'hex'), 9, 'User 1', 'ok', 80, $2) RETURNING id`, row.ID, text)
+
+	detail, err := watch.RunDetail(t.Context(), 1, 3, row.ID)
+	if err != nil || len(detail.Turns) != 1 || !detail.Turns[0].HasText || detail.Turns[0].Label != "User 1" {
+		t.Fatalf("detail = %+v err = %v", detail, err)
+	}
+	if fmt.Sprintf("%+v", detail) != strings.ReplaceAll(fmt.Sprintf("%+v", detail), text, "") {
+		t.Fatalf("the figures carry the text: %+v", detail)
+	}
+	got, err := watch.TurnText(t.Context(), 1, 3, row.ID, turnID)
+	if err != nil || got.Rationale != text {
+		t.Fatalf("text = %+v err = %v", got, err)
+	}
+	for name, call := range map[string]func() error{
+		"another agent's run":    func() error { _, err := watch.RunDetail(t.Context(), 1, 4, row.ID); return err },
+		"another agent's turn":   func() error { _, err := watch.TurnText(t.Context(), 1, 4, row.ID, turnID); return err },
+		"another project":        func() error { _, err := watch.RunDetail(t.Context(), 2, 3, row.ID); return err },
+		"another project's turn": func() error { _, err := watch.TurnText(t.Context(), 2, 3, row.ID, turnID); return err },
+		"a turn of another run":  func() error { _, err := watch.TurnText(t.Context(), 1, 3, row.ID+99, turnID); return err },
+	} {
+		if err := call(); !errors.Is(err, agentmonitoring.ErrRunNotFound) {
+			t.Errorf("%s: err = %v", name, err)
+		}
+	}
+	// Erased text reads as nothing.
+	f.exec(`UPDATE p_1.monitoring_turn_results SET rationale = NULL, rationale_erased_at = now()`)
+	if got, err := watch.TurnText(t.Context(), 1, 3, row.ID, turnID); err != nil || got.Rationale != "" {
+		t.Fatalf("erased text = %+v err = %v", got, err)
+	}
+	if detail, _ := watch.RunDetail(t.Context(), 1, 3, row.ID); detail.Turns[0].HasText {
+		t.Fatal("an erased turn still says it has text")
+	}
+}

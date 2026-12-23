@@ -234,7 +234,7 @@
     "services/elitea-main/internal/api/v2/agentlifecycle/handler.go": 1,
     "services/elitea-main/internal/api/v2/agentmediaapi/handler.go": 1,
     "services/elitea-main/internal/api/v2/agentmemory/handler.go": 1,
-    "services/elitea-main/internal/api/v2/agentmonitoring/handler.go": 4,
+    "services/elitea-main/internal/api/v2/agentmonitoring/handler.go": 5,
     "services/elitea-main/internal/api/v2/agentproposals/handler.go": 1,
     "services/elitea-main/internal/api/v2/agentreleases/handler.go": 1,
     "services/elitea-main/internal/api/v2/agentteams/handler.go": 1,
