@@ -191,7 +191,7 @@ fn json_in_a_struct_reads_and_writes_the_same_bytes_as_an_i64() {
 
 #[test]
 fn ids_order_hash_and_copy_as_numbers() {
-    let mut ids = vec![
+    let mut ids = [
         SkillId::from_i64(10),
         SkillId::from_i64(-1),
         SkillId::from_i64(2),

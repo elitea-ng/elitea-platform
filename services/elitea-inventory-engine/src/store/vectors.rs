@@ -89,7 +89,6 @@
 //! graph did not change.
 
 use super::{GraphKey, Result, StoreError, lock};
-use elitea_object_ids::{ProjectId, ToolkitId};
 use elitea_vector_index::client::{
     ClaimToken, DeleteSelector, MAX_EXACT_LIMIT, SearchParams, VectorClient, inventory_namespace,
 };
@@ -911,6 +910,7 @@ async fn backfill_once(pool: &PgPool, key: GraphKey, vectors: &EntityVectors) ->
 #[cfg(test)]
 mod tests {
     use super::*;
+    use elitea_object_ids::{ProjectId, ToolkitId};
 
     #[test]
     fn the_namespace_is_the_documented_uuid_v5() {
