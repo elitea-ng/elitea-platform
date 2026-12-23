@@ -14,6 +14,7 @@ import io
 import json
 import os
 from pathlib import Path, PurePosixPath
+import platform as sys_platform
 import re
 import shutil
 import stat
@@ -24,6 +25,7 @@ import tempfile
 import time
 import tomllib
 from typing import Any
+import zipfile
 
 MAX_FILE_BYTES = 256 * 1024
 MAX_AST_NODES_PER_FILE = 40_000
@@ -36,10 +38,34 @@ MAX_BUNDLE_JSON_BYTES = 4 * 1024 * 1024
 MAX_JOB_BYTES = 1024 * 1024
 MAX_MARKER_BYTES = 256 * 1024
 MAX_SKILL_FILES = 256
+MAX_ALLOWLIST_ENTRIES = 256
+MAX_AUTHOR_LOCK_ENTRIES = 2048
+MAX_REGISTRY_URL_BYTES = 256
 BUNDLE_JSON_NAME = "bundle.json"
 LOCK_FILE_NAME = "elitea-python-lock.json"
 WHEELS_TAR_NAME = "skill-wheels.tar"
 SKILL_WHEELS_RUNTIME = "cpython-3.12-skill-wheels"
+JOB_REQUIRED_FIELDS = (
+    "revision",
+    "language",
+    "source",
+    "preparer_image_digest",
+    "policy_revision",
+    "timeout_seconds",
+)
+JOB_OPTIONAL_FIELDS = ("platform", "packages", "registries", "author_lock")
+MARKER_FIELDS = (
+    "revision",
+    "status",
+    "source_sha256",
+    "preparer_image_digest",
+    "policy_revision",
+    "timeout_seconds",
+    "started_unix_ms",
+    "deadline_unix_ms",
+    "bundle",
+)
+_SKIP_IMPORTS = frozenset({"micropip", "elitea_platform"})
 
 IMPORT_TO_PYPI_ALIASES: dict[str, str] = {
     "PIL": "Pillow",
@@ -69,6 +95,17 @@ _REQ_SPEC_RE = re.compile(
 _REQ_NAME_RE = re.compile(r"^([A-Za-z0-9][A-Za-z0-9._-]*)")
 _HEX64_RE = re.compile(r"^[a-f0-9]{64}$")
 _SAFE_IDENT_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
+_POLICY_REV_RE = re.compile(r"^[A-Za-z0-9._-]{1,128}$")
+_IMAGE_DIGEST_RE = re.compile(r"^sha256:[a-f0-9]{64}$")
+_DNS_LABEL_RE = re.compile(r"^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$")
+_URL_SEGMENT_RE = re.compile(r"^[A-Za-z0-9._~-]+$")
+_PRINTABLE_NO_SPACE_RE = re.compile(r"^[\x21-\x7e]+$")
+_ALLOW_PART_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,213}$")
+_WHEEL_FILENAME_RE = re.compile(
+    r"^(?P<name>[A-Za-z0-9](?:[A-Za-z0-9._]*[A-Za-z0-9])?)"
+    r"-(?P<version>[A-Za-z0-9.+!_]+)"
+    r"(?:-[0-9][A-Za-z0-9.]*)?-[^-]+-[^-]+-[^-]+\.whl$"
+)
 
 
 class SkillPreparationError(Exception):
@@ -120,6 +157,244 @@ def _requirement_pkg_key(spec: str) -> str:
     if not match:
         raise SkillPreparationError("invalid_requirement", "missing package name")
     return normalize_package_name(match.group(1))
+
+
+def _split_requirement_name_spec(spec: str) -> tuple[str, str | None]:
+    match = _REQ_NAME_RE.match(spec)
+    if not match:
+        raise SkillPreparationError("invalid_requirement", "missing package name")
+    name = match.group(1)
+    rest = spec[len(name) :].strip()
+    return normalize_package_name(name), rest or None
+
+
+def _registry_host(url: Any) -> str | None:
+    if not isinstance(url, str) or len(url) > MAX_REGISTRY_URL_BYTES or not url.endswith("/"):
+        return None
+    if not url.startswith("https://"):
+        return None
+    rest = url[len("https://") :]
+    slash = rest.find("/")
+    if slash <= 0:
+        return None
+    host = rest[:slash]
+    path = rest[slash + 1 :]
+    if len(host) > 253:
+        return None
+    labels = host.split(".")
+    if not all(_DNS_LABEL_RE.fullmatch(label) for label in labels):
+        return None
+    if labels[-1].isdigit():
+        return None
+    if path:
+        for segment in path[:-1].split("/"):
+            if not segment or segment in (".", "..") or not _URL_SEGMENT_RE.fullmatch(segment):
+                return None
+    return host
+
+
+def validate_platform(value: Any) -> dict[str, str]:
+    """Validate target platform triple matching Rust NativePlatform."""
+    if not isinstance(value, dict) or set(value.keys()) != {"os", "arch", "abi"}:
+        raise SkillPreparationError("invalid_preparation", "invalid platform fields")
+    os_name, arch, abi = value["os"], value["arch"], value["abi"]
+    if os_name != "linux" or arch not in ("amd64", "arm64") or abi != "gnu":
+        raise SkillPreparationError("invalid_preparation", "unsupported platform triple")
+    return {"os": os_name, "arch": arch, "abi": abi}
+
+
+def detect_runtime_platform() -> dict[str, str]:
+    """Detect the current runtime platform triple for Wave 7C lock metadata."""
+    os_name = "linux" if sys.platform.startswith("linux") else sys_platform.system().lower() or "unknown"
+    machine = sys_platform.machine().lower()
+    if machine in ("x86_64", "amd64"):
+        arch = "amd64"
+    elif machine in ("aarch64", "arm64"):
+        arch = "arm64"
+    else:
+        arch = machine or "unknown"
+    abi = "gnu" if os_name == "linux" else "none"
+    return {"os": os_name, "arch": arch, "abi": abi}
+
+
+def _validate_resolved_packages(value: Any) -> list[dict[str, str]]:
+    if not isinstance(value, list) or len(value) > MAX_BUNDLE_FILES:
+        raise SkillPreparationError("invalid_bundle_json", "invalid resolved_packages")
+    prev: tuple[str, str, str] | None = None
+    cleaned: list[dict[str, str]] = []
+    for item in value:
+        if not isinstance(item, dict) or set(item.keys()) != {"name", "version", "wheel_sha256"}:
+            raise SkillPreparationError("invalid_bundle_json", "invalid resolved package entry")
+        name, version, sha = item["name"], item["version"], item["wheel_sha256"]
+        if (
+            not isinstance(name, str)
+            or not name
+            or len(name) > 256
+            or not _PRINTABLE_NO_SPACE_RE.fullmatch(name)
+            or not isinstance(version, str)
+            or not version
+            or len(version) > 128
+            or not _PRINTABLE_NO_SPACE_RE.fullmatch(version)
+            or not isinstance(sha, str)
+            or not _HEX64_RE.fullmatch(sha)
+        ):
+            raise SkillPreparationError("invalid_bundle_json", "invalid resolved package fields")
+        key = (name, version, sha)
+        if prev is not None and key < prev:
+            raise SkillPreparationError("invalid_bundle_json", "unsorted resolved_packages")
+        prev = key
+        cleaned.append({"name": name, "version": version, "wheel_sha256": sha})
+    return cleaned
+
+
+def _validate_bundle_platform(value: Any) -> dict[str, str]:
+    if not isinstance(value, dict) or set(value.keys()) != {"os", "arch", "abi"}:
+        raise SkillPreparationError("invalid_bundle_json", "invalid bundle platform")
+    out: dict[str, str] = {}
+    for key in ("os", "arch", "abi"):
+        part = value[key]
+        if (
+            not isinstance(part, str)
+            or not part
+            or len(part) > 64
+            or not _PRINTABLE_NO_SPACE_RE.fullmatch(part)
+        ):
+            raise SkillPreparationError("invalid_bundle_json", "invalid bundle platform field")
+        out[key] = part
+    return out
+
+
+def parse_allowlist(packages: Any) -> list[tuple[str, str, str | None]] | None:
+    """Parse canonical Code package allowlist entries matching code_packages.mjs."""
+    if packages is None:
+        return None
+    if not isinstance(packages, list) or len(packages) > MAX_ALLOWLIST_ENTRIES:
+        raise SkillPreparationError("invalid_preparation", "invalid packages allowlist")
+    parsed: list[tuple[str, str, str | None]] = []
+    for entry in packages:
+        if not isinstance(entry, str) or not entry or len(entry) > 256 or entry.strip() != entry:
+            raise SkillPreparationError("invalid_preparation", "invalid allowlist entry")
+        if ":" not in entry:
+            raise SkillPreparationError("invalid_preparation", "missing ecosystem prefix")
+        ecosystem, rest = entry.split(":", 1)
+        if ecosystem not in ("npm", "jsr", "pypi", "crates"):
+            raise SkillPreparationError("invalid_preparation", "unsupported ecosystem")
+        at_idx = rest.find("@", 1 if rest.startswith("@") else 0)
+        if at_idx >= 0:
+            name, spec = rest[:at_idx], rest[at_idx + 1 :]
+            if not spec or any(ord(ch) < 0x20 or ord(ch) > 0x7E for ch in spec):
+                raise SkillPreparationError("invalid_preparation", "invalid allowlist spec")
+        else:
+            name, spec = rest, None
+        if ecosystem in ("pypi", "crates"):
+            if not _ALLOW_PART_RE.fullmatch(name):
+                raise SkillPreparationError("invalid_preparation", "invalid allowlist package name")
+        elif not name or len(name) > 256:
+            raise SkillPreparationError("invalid_preparation", "invalid allowlist package name")
+        if ecosystem == "pypi":
+            name = normalize_package_name(name)
+        elif ecosystem == "crates":
+            name = name.lower().replace("-", "_")
+        parsed.append((ecosystem, name, spec))
+    return parsed
+
+
+def parse_python_registries(registries: Any) -> dict[str, str] | None:
+    """Validate native CPython mirror registries (`pypi` required; `pyodide` optional)."""
+    if registries is None:
+        return None
+    if not isinstance(registries, dict):
+        raise SkillPreparationError("invalid_preparation", "registries must be an object")
+    keys = set(registries.keys())
+    if not keys or not keys.issubset({"pypi", "pyodide"}):
+        raise SkillPreparationError("invalid_preparation", "unexpected registry keys")
+    if "pypi" not in registries:
+        raise SkillPreparationError("missing_pypi_registry", "mirror mode requires pypi registry")
+    parsed: dict[str, str] = {}
+    for key in ("pypi", "pyodide"):
+        if key in registries:
+            url = registries[key]
+            if _registry_host(url) is None:
+                raise SkillPreparationError("invalid_preparation", f"invalid {key} registry URL")
+            parsed[key] = url
+    return parsed
+
+
+def validate_author_lock(author_lock: Any) -> dict[str, str] | None:
+    """Validate author package lock matching code_packages.mjs authorLockShape."""
+    if author_lock is None:
+        return None
+    if not isinstance(author_lock, dict) or not 1 <= len(author_lock) <= MAX_AUTHOR_LOCK_ENTRIES:
+        raise SkillPreparationError("invalid_preparation", "invalid author_lock bounds")
+    keys = list(author_lock.keys())
+    if keys != sorted(keys):
+        raise SkillPreparationError("invalid_preparation", "author_lock keys must be sorted")
+    out: dict[str, str] = {}
+    for key, value in author_lock.items():
+        if (
+            not isinstance(key, str)
+            or not 1 <= len(key) <= 512
+            or not _PRINTABLE_NO_SPACE_RE.fullmatch(key)
+            or not (key.startswith("https://") or "@" in key[1:])
+        ):
+            raise SkillPreparationError("invalid_preparation", "invalid author_lock key")
+        if (
+            not isinstance(value, str)
+            or not 1 <= len(value) <= 256
+            or not _PRINTABLE_NO_SPACE_RE.fullmatch(value)
+        ):
+            raise SkillPreparationError("invalid_preparation", "invalid author_lock value")
+        out[key] = value
+    return out
+
+
+def admit_requirements(
+    allowlist: list[tuple[str, str, str | None]] | None,
+    requirements: list[str],
+) -> None:
+    """Pre-check declared requirements against the package allowlist before download."""
+    if allowlist is None:
+        return
+    for req in requirements:
+        name, spec = _split_requirement_name_spec(req)
+        admitted = any(
+            eco == "pypi" and entry_name == name and (entry_spec is None or entry_spec == spec)
+            for eco, entry_name, entry_spec in allowlist
+        )
+        if not admitted:
+            raise SkillPreparationError("package_not_allowed", f"pypi:{name}")
+
+
+def admit_resolved_packages(
+    allowlist: list[tuple[str, str, str | None]] | None,
+    resolved_packages: list[dict[str, str]],
+) -> None:
+    """Post-check all resolved direct and transitive wheels against allowlist by name."""
+    if allowlist is None:
+        return
+    allowed_names = {entry_name for eco, entry_name, _ in allowlist if eco == "pypi"}
+    for pkg in resolved_packages:
+        if pkg["name"] not in allowed_names:
+            raise SkillPreparationError("package_not_allowed", f"pypi:{pkg['name']}")
+
+
+def check_author_lock(
+    resolved_packages: list[dict[str, str]],
+    author_lock: dict[str, str] | None,
+) -> None:
+    """Verify every pinned author_lock entry matches a resolved wheel SHA-256."""
+    if author_lock is None:
+        return
+    resolved_map = {
+        f"{normalize_package_name(pkg['name'])}@{pkg['version']}": pkg["wheel_sha256"].lower()
+        for pkg in resolved_packages
+    }
+    for key, expected in author_lock.items():
+        at = key.rfind("@")
+        pinned = f"{normalize_package_name(key[:at])}@{key[at + 1 :]}" if at > 0 else key
+        actual = resolved_map.get(pinned)
+        if actual is None or actual != expected.lower():
+            raise SkillPreparationError("author_lock_mismatch", pinned)
 
 
 def _decode_utf8_bounded(raw: bytes | str, label: str) -> str:
@@ -201,8 +476,27 @@ def parse_pep723_dependencies(content: str) -> list[str]:
     return requirements
 
 
-def extract_ast_imports(content: str, filename: str) -> list[str]:
-    """Statically parse Python source with bounded AST node count and extract level-0 import roots."""
+def _extract_literal_specs_from_node(node: ast.AST) -> list[str]:
+    if isinstance(node, ast.Constant) and isinstance(node.value, str):
+        return [validate_requirement(node.value)]
+    if isinstance(node, (ast.List, ast.Tuple)):
+        specs: list[str] = []
+        for elem in node.elts:
+            if not (isinstance(elem, ast.Constant) and isinstance(elem.value, str)):
+                raise SkillPreparationError(
+                    "invalid_micropip_spec",
+                    "micropip.install requires literal string requirements",
+                )
+            specs.append(validate_requirement(elem.value))
+        return specs
+    raise SkillPreparationError(
+        "invalid_micropip_spec",
+        "micropip.install requires literal string or list/tuple requirements",
+    )
+
+
+def extract_ast_imports_and_micropip(content: str, filename: str) -> tuple[list[str], list[str]]:
+    """Parse Python source once (bounded AST nodes) returning import roots and micropip specs."""
     try:
         tree = ast.parse(content, filename=filename, type_comments=False)
     except (SyntaxError, RecursionError, ValueError) as exc:
@@ -210,7 +504,11 @@ def extract_ast_imports(content: str, filename: str) -> list[str]:
 
     node_count = 0
     roots: list[str] = []
-    seen: set[str] = set()
+    seen_roots: set[str] = set()
+    micropip_modules: set[str] = {"micropip"}
+    micropip_installs: set[str] = set()
+    micropip_specs: list[str] = []
+
     for node in ast.walk(tree):
         node_count += 1
         if node_count > MAX_AST_NODES_PER_FILE:
@@ -221,16 +519,115 @@ def extract_ast_imports(content: str, filename: str) -> list[str]:
         if isinstance(node, ast.Import):
             for alias in node.names:
                 root = alias.name.split(".", 1)[0]
-                if root and _SAFE_IDENT_RE.fullmatch(root) and root not in seen:
-                    seen.add(root)
+                if root == "micropip":
+                    micropip_modules.add(alias.asname or root)
+                if (
+                    root
+                    and root not in _SKIP_IMPORTS
+                    and _SAFE_IDENT_RE.fullmatch(root)
+                    and root not in seen_roots
+                ):
+                    seen_roots.add(root)
                     roots.append(root)
         elif isinstance(node, ast.ImportFrom):
             if node.level == 0 and node.module:
                 root = node.module.split(".", 1)[0]
-                if root and _SAFE_IDENT_RE.fullmatch(root) and root not in seen:
-                    seen.add(root)
+                if root == "micropip":
+                    for alias in node.names:
+                        if alias.name == "install":
+                            micropip_installs.add(alias.asname or "install")
+                if (
+                    root
+                    and root not in _SKIP_IMPORTS
+                    and _SAFE_IDENT_RE.fullmatch(root)
+                    and root not in seen_roots
+                ):
+                    seen_roots.add(root)
                     roots.append(root)
+
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.Call):
+            continue
+        is_install = (
+            isinstance(node.func, ast.Attribute)
+            and node.func.attr == "install"
+            and isinstance(node.func.value, ast.Name)
+            and node.func.value.id in micropip_modules
+        ) or (
+            isinstance(node.func, ast.Name)
+            and node.func.id in micropip_installs
+        )
+        if not is_install:
+            continue
+        for kw in node.keywords:
+            if kw.arg == "index_urls":
+                raise SkillPreparationError(
+                    "invalid_micropip_spec",
+                    "micropip.install index_urls is forbidden; registry policy owns indexes",
+                )
+        if node.args:
+            if len(node.args) != 1:
+                raise SkillPreparationError(
+                    "invalid_micropip_spec",
+                    "micropip.install accepts one requirements argument",
+                )
+            micropip_specs.extend(_extract_literal_specs_from_node(node.args[0]))
+        else:
+            req_kw = next((kw.value for kw in node.keywords if kw.arg == "requirements"), None)
+            if req_kw is None:
+                raise SkillPreparationError(
+                    "invalid_micropip_spec",
+                    "micropip.install missing literal requirements argument",
+                )
+            micropip_specs.extend(_extract_literal_specs_from_node(req_kw))
+
+    return roots, micropip_specs
+
+
+def extract_ast_imports(content: str, filename: str) -> list[str]:
+    """Statically parse Python source with bounded AST node count and extract level-0 import roots."""
+    roots, _ = extract_ast_imports_and_micropip(content, filename)
     return roots
+
+
+def discover_code_requirements(
+    source: str,
+    *,
+    excluded_sys_paths: set[str] | None = None,
+) -> list[str]:
+    """Discover requirements for a single-script Python Code node (PEP 723, micropip, AST)."""
+    text = _decode_utf8_bounded(source, "<code_node>")
+    requirements: list[str] = []
+    declared_pkgs: set[str] = set()
+
+    def add_req(spec: str) -> None:
+        key = _requirement_pkg_key(spec)
+        if key not in declared_pkgs:
+            declared_pkgs.add(key)
+            requirements.append(spec)
+            if len(requirements) > MAX_REQUIREMENTS:
+                raise SkillPreparationError(
+                    "requirements_limit_exceeded",
+                    f"script exceeds {MAX_REQUIREMENTS} requirements",
+                )
+
+    for req in parse_pep723_dependencies(text):
+        add_req(req)
+
+    roots, micropip_specs = extract_ast_imports_and_micropip(text, "<code_node>")
+    for req in micropip_specs:
+        add_req(req)
+
+    for root_mod in roots:
+        if _is_preinstalled_module(root_mod, excluded_sys_paths):
+            continue
+        mapped = IMPORT_TO_PYPI_ALIASES.get(root_mod, root_mod)
+        req = validate_requirement(mapped)
+        if normalize_package_name(root_mod) in declared_pkgs:
+            continue
+        add_req(req)
+
+    return requirements
 
 
 def _collect_local_script_stems(file_paths: list[str]) -> set[str]:
@@ -324,10 +721,17 @@ def discover_skill_requirements_from_files(
         for req in parse_pep723_dependencies(text):
             add_req(req)
 
-    # Tier 3: Bounded static AST import scraping + alias mapping
+    # Tier 3: Bounded static AST micropip.install specs + import scraping + alias mapping
     local_stems = _collect_local_script_stems(list(normalized_files.keys()))
-    for path, text in decoded_scripts:
-        for root_mod in extract_ast_imports(text, path):
+    parsed_scripts = [
+        (path, *extract_ast_imports_and_micropip(text, path))
+        for path, text in decoded_scripts
+    ]
+    for _, _, micropip_specs in parsed_scripts:
+        for req in micropip_specs:
+            add_req(req)
+    for _, roots, _ in parsed_scripts:
+        for root_mod in roots:
             if root_mod in local_stems:
                 continue
             if _is_preinstalled_module(root_mod, excluded_sys_paths):
@@ -422,7 +826,13 @@ def compute_wheels_bundle_digest(requirements: list[str], files: list[dict[str, 
     return hashlib.sha256(encoded).hexdigest()
 
 
-def write_wheels_bundle_manifest(wheels_dir: Path, requirements: list[str]) -> dict[str, Any]:
+def write_wheels_bundle_manifest(
+    wheels_dir: Path,
+    requirements: list[str],
+    *,
+    target_platform: dict[str, str] | None = None,
+    resolved_packages: list[dict[str, str]] | None = None,
+) -> dict[str, Any]:
     """Walk unpacked wheels_dir, enforce bounds, hash every file, and write bundle.json."""
     if not wheels_dir.is_dir() or wheels_dir.is_symlink():
         raise SkillPreparationError("invalid_wheels_dir", "wheels directory invalid")
@@ -467,6 +877,10 @@ def write_wheels_bundle_manifest(wheels_dir: Path, requirements: list[str]) -> d
         "revision": 1,
         "runtime": SKILL_WHEELS_RUNTIME,
     }
+    if target_platform is not None:
+        manifest["platform"] = _validate_bundle_platform(target_platform)
+    if resolved_packages is not None:
+        manifest["resolved_packages"] = _validate_resolved_packages(resolved_packages)
     manifest_bytes = (
         json.dumps(manifest, separators=(",", ":"), sort_keys=True, ensure_ascii=True)
         + "\n"
@@ -505,8 +919,17 @@ def verify_wheels_dir(wheels_dir: Path, expected_digest: str) -> dict[str, Any]:
         raise SkillPreparationError("invalid_bundle_json", "malformed bundle.json") from exc
 
     required_keys = {"dependency_bundle_sha256", "files", "requirements", "revision", "runtime"}
-    if not isinstance(manifest, dict) or set(manifest.keys()) != required_keys:
+    allowed_keys = required_keys | {"platform", "resolved_packages"}
+    if (
+        not isinstance(manifest, dict)
+        or not required_keys.issubset(manifest.keys())
+        or not set(manifest.keys()).issubset(allowed_keys)
+    ):
         raise SkillPreparationError("invalid_bundle_json", "unexpected keys in bundle.json")
+    if "platform" in manifest:
+        _validate_bundle_platform(manifest["platform"])
+    if "resolved_packages" in manifest:
+        _validate_resolved_packages(manifest["resolved_packages"])
     if manifest["revision"] != 1 or manifest["runtime"] != SKILL_WHEELS_RUNTIME:
         raise SkillPreparationError("invalid_bundle_json", "invalid bundle revision/runtime")
 
@@ -581,6 +1004,63 @@ def verify_wheels_dir(wheels_dir: Path, expected_digest: str) -> dict[str, Any]:
     return manifest
 
 
+def _extract_wheel_identity(wheel_path: Path) -> tuple[str, str, str]:
+    """Extract normalized (name, version, wheel_sha256) from a downloaded wheel file."""
+    match = _WHEEL_FILENAME_RE.fullmatch(wheel_path.name)
+    if not match:
+        raise SkillPreparationError("invalid_wheel", f"unexpected wheel filename {wheel_path.name}")
+    fname_name = normalize_package_name(match.group("name"))
+    fname_ver = match.group("version")
+    size, wheel_sha = _sha256_file(wheel_path)
+    if size > MAX_BUNDLE_UNPACKED_BYTES:
+        raise SkillPreparationError("bundle_size_limit_exceeded", "wheel exceeds 256 MiB")
+    try:
+        with zipfile.ZipFile(wheel_path, "r") as zf:
+            meta_names = [
+                n for n in zf.namelist()
+                if n.count("/") == 1 and n.endswith(".dist-info/METADATA")
+            ]
+            if meta_names:
+                meta_text = zf.read(meta_names[0])[:65536].decode("utf-8", errors="replace")
+                meta_name = None
+                meta_ver = None
+                for line in meta_text.splitlines():
+                    if not line:
+                        break
+                    if line.startswith("Name:") and meta_name is None:
+                        meta_name = normalize_package_name(line[5:].strip())
+                    elif line.startswith("Version:") and meta_ver is None:
+                        meta_ver = line[8:].strip()
+                if meta_name is not None and meta_name != fname_name:
+                    raise SkillPreparationError("invalid_wheel", "wheel METADATA name mismatch")
+                if meta_ver is not None and meta_ver != fname_ver:
+                    if meta_ver.replace("-", "_") != fname_ver:
+                        raise SkillPreparationError("invalid_wheel", "wheel METADATA version mismatch")
+    except zipfile.BadZipFile as exc:
+        raise SkillPreparationError("invalid_wheel", f"corrupt wheel {wheel_path.name}") from exc
+    return fname_name, fname_ver, wheel_sha
+
+
+def _run_pip(cmd: list[str], scratch_dir: str, timeout_seconds: int, error_code: str) -> None:
+    env = {
+        "PATH": os.environ.get("PATH", "/usr/local/bin:/usr/bin:/bin"),
+        "HOME": scratch_dir,
+        "TMPDIR": scratch_dir,
+        "PIP_DISABLE_PIP_VERSION_CHECK": "1",
+        "PYTHONDONTWRITEBYTECODE": "1",
+    }
+    proc = subprocess.run(
+        cmd,
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=timeout_seconds,
+        check=False,
+    )
+    if proc.returncode != 0:
+        raise SkillPreparationError(error_code, f"pip exited with status {proc.returncode}")
+
+
 def install_wheels(
     requirements: list[str],
     wheels_dir: Path,
@@ -588,52 +1068,96 @@ def install_wheels(
     python_bin: str = sys.executable,
     pip_runner: Any | None = None,
     timeout_seconds: int = 120,
+    allowlist: list[tuple[str, str, str | None]] | None = None,
+    registries: dict[str, str] | None = None,
+    author_lock: dict[str, str] | None = None,
+    target_platform: dict[str, str] | None = None,
 ) -> dict[str, Any]:
-    """Install binary-only wheels (`--only-binary=:all: --no-compile`) into wheels_dir and write bundle.json."""
+    """Two-step verified install: download -> allowlist & author_lock -> offline install."""
     clean_reqs = [validate_requirement(req) for req in requirements]
     if len(clean_reqs) > MAX_REQUIREMENTS:
         raise SkillPreparationError("requirements_limit_exceeded", "too many requirements")
+    admit_requirements(allowlist, clean_reqs)
+
+    parsed_registries = parse_python_registries(registries) if registries is not None else None
+    pypi_url = parsed_registries["pypi"] if parsed_registries is not None else None
+    effective_platform = target_platform if target_platform is not None else detect_runtime_platform()
+    resolved_packages: list[dict[str, str]] = []
+
     wheels_dir.mkdir(parents=True, exist_ok=True)
     if clean_reqs:
         with tempfile.TemporaryDirectory(prefix="elitea-pip-") as scratch_dir:
-            cmd = [
+            dl_dir = Path(scratch_dir) / "downloads"
+            dl_dir.mkdir(mode=0o700)
+            dl_cmd = [
+                python_bin,
+                "-m",
+                "pip",
+                "download",
+                "--only-binary=:all:",
+                "--no-cache-dir",
+                "--disable-pip-version-check",
+                "--no-input",
+                "--dest",
+                str(dl_dir),
+            ]
+            if pypi_url is not None:
+                dl_cmd.extend(["--index-url", pypi_url])
+            dl_cmd.extend(clean_reqs)
+            if pip_runner is not None:
+                pip_runner(dl_cmd, dl_dir)
+            else:
+                _run_pip(dl_cmd, scratch_dir, timeout_seconds, "pip_download_failed")
+
+            wheel_paths: list[Path] = []
+            for entry in sorted(dl_dir.iterdir(), key=lambda p: p.name):
+                if entry.is_symlink() or not stat.S_ISREG(entry.lstat().st_mode):
+                    raise SkillPreparationError("invalid_wheel", "non-regular entry in downloads")
+                if not entry.name.endswith(".whl"):
+                    raise SkillPreparationError("invalid_wheel", f"unexpected download {entry.name}")
+                name, version, wheel_sha = _extract_wheel_identity(entry)
+                resolved_packages.append(
+                    {"name": name, "version": version, "wheel_sha256": wheel_sha}
+                )
+                wheel_paths.append(entry)
+            resolved_packages.sort(key=lambda item: (item["name"], item["version"], item["wheel_sha256"]))
+            if not wheel_paths:
+                raise SkillPreparationError("pip_download_failed", "no wheels downloaded")
+
+            # Enforce allowlist on direct + transitive resolved wheels and verify author_lock.
+            admit_resolved_packages(allowlist, resolved_packages)
+            check_author_lock(resolved_packages, author_lock)
+
+            inst_cmd = [
                 python_bin,
                 "-m",
                 "pip",
                 "install",
-                "--only-binary=:all:",
+                "--no-index",
+                "--find-links",
+                str(dl_dir),
+                "--no-deps",
                 "--no-compile",
                 "--no-cache-dir",
                 "--disable-pip-version-check",
                 "--no-input",
                 "--target",
                 str(wheels_dir),
-                *clean_reqs,
+                *(str(p) for p in wheel_paths),
             ]
             if pip_runner is not None:
-                pip_runner(cmd, wheels_dir)
+                pip_runner(inst_cmd, wheels_dir)
             else:
-                env = {
-                    "PATH": os.environ.get("PATH", "/usr/local/bin:/usr/bin:/bin"),
-                    "HOME": scratch_dir,
-                    "TMPDIR": scratch_dir,
-                    "PIP_DISABLE_PIP_VERSION_CHECK": "1",
-                    "PYTHONDONTWRITEBYTECODE": "1",
-                }
-                proc = subprocess.run(
-                    cmd,
-                    env=env,
-                    capture_output=True,
-                    text=True,
-                    timeout=timeout_seconds,
-                    check=False,
-                )
-                if proc.returncode != 0:
-                    raise SkillPreparationError(
-                        "pip_install_failed",
-                        f"pip exited with status {proc.returncode}",
-                    )
-    manifest = write_wheels_bundle_manifest(wheels_dir, clean_reqs)
+                _run_pip(inst_cmd, scratch_dir, timeout_seconds, "pip_install_failed")
+    else:
+        check_author_lock(resolved_packages, author_lock)
+
+    manifest = write_wheels_bundle_manifest(
+        wheels_dir,
+        clean_reqs,
+        target_platform=effective_platform,
+        resolved_packages=resolved_packages,
+    )
     verify_wheels_dir(wheels_dir, manifest["dependency_bundle_sha256"])
     return manifest
 
@@ -701,25 +1225,169 @@ def _decode_job_json(raw_bytes: bytes) -> dict[str, Any]:
         job = json.loads(text, object_pairs_hook=_no_dup_object_pairs_hook)
     except (UnicodeDecodeError, json.JSONDecodeError) as exc:
         raise SkillPreparationError("invalid_preparation", "malformed job JSON") from exc
-    required = {
-        "revision",
-        "language",
-        "source",
-        "preparer_image_digest",
-        "policy_revision",
-        "timeout_seconds",
-    }
-    if not isinstance(job, dict) or set(job.keys()) != required:
+    if not isinstance(job, dict):
+        raise SkillPreparationError("invalid_preparation", "job must be a JSON object")
+    required = set(JOB_REQUIRED_FIELDS)
+    allowed = required | set(JOB_OPTIONAL_FIELDS)
+    keys = set(job.keys())
+    if not required.issubset(keys) or not keys.issubset(allowed):
         raise SkillPreparationError("invalid_preparation", "unexpected job fields")
-    if job["revision"] != 3 or job["language"] != "python":
+    if type(job["revision"]) is not int or job["revision"] != 3 or job["language"] != "python":
         raise SkillPreparationError("invalid_preparation", "unsupported preparation revision/language")
     timeout = job["timeout_seconds"]
-    if not isinstance(timeout, int) or isinstance(timeout, bool) or timeout < 1 or timeout > 600:
+    if type(timeout) is not int or timeout < 1 or timeout > 600:
         raise SkillPreparationError("invalid_preparation", "invalid timeout_seconds")
-    for field in ("source", "preparer_image_digest", "policy_revision"):
-        if not isinstance(job[field], str) or not job[field]:
-            raise SkillPreparationError("invalid_preparation", f"invalid {field}")
+    if (
+        not isinstance(job["source"], str)
+        or not job["source"].strip()
+        or "\x00" in job["source"]
+        or len(job["source"].encode("utf-8")) > 768 * 1024
+    ):
+        raise SkillPreparationError("invalid_preparation", "invalid source")
+    if not isinstance(job["preparer_image_digest"], str) or not _IMAGE_DIGEST_RE.fullmatch(
+        job["preparer_image_digest"]
+    ):
+        raise SkillPreparationError("invalid_preparation", "invalid preparer_image_digest")
+    if not isinstance(job["policy_revision"], str) or not _POLICY_REV_RE.fullmatch(
+        job["policy_revision"]
+    ):
+        raise SkillPreparationError("invalid_preparation", "invalid policy_revision")
+    if "platform" in job:
+        job["platform"] = validate_platform(job["platform"])
+    if "packages" in job:
+        parse_allowlist(job["packages"])
+    if "registries" in job:
+        parse_python_registries(job["registries"])
+    if "author_lock" in job:
+        validate_author_lock(job["author_lock"])
     return job
+
+
+def _discover_job_requirements(source: str) -> list[str]:
+    """Support both skill multi-file JSON manifests and single-script Python Code source."""
+    source_payload: Any = None
+    try:
+        candidate = json.loads(source, object_pairs_hook=_no_dup_object_pairs_hook)
+        if (
+            isinstance(candidate, dict)
+            and set(candidate.keys()).issubset({"files", "script_path"})
+            and isinstance(candidate.get("files"), dict)
+        ):
+            source_payload = candidate
+    except (json.JSONDecodeError, SkillPreparationError):
+        source_payload = None
+
+    if source_payload is None:
+        return discover_code_requirements(source)
+
+    script_path = source_payload.get("script_path")
+    if script_path is not None and not isinstance(script_path, str):
+        raise SkillPreparationError("invalid_preparation", "invalid script_path")
+    raw_files: dict[str, bytes | str] = {}
+    for k, v in source_payload["files"].items():
+        if not isinstance(k, str) or not isinstance(v, str):
+            raise SkillPreparationError("invalid_preparation", "skill files must be strings")
+        raw_files[k] = v
+    return discover_skill_requirements_from_files(raw_files, script_path=script_path)
+
+
+def _validate_transport_bundle(bundle: Any) -> dict[str, Any]:
+    if not isinstance(bundle, dict) or set(bundle.keys()) != {
+        "revision",
+        "runtime",
+        "requirements",
+        "files",
+        "digest",
+    }:
+        raise SkillPreparationError("invalid_bundle", "unexpected transport bundle fields")
+    if (
+        type(bundle["revision"]) is not int
+        or bundle["revision"] != 1
+        or bundle["runtime"] != SKILL_WHEELS_RUNTIME
+        or not isinstance(bundle["digest"], str)
+        or not _HEX64_RE.fullmatch(bundle["digest"])
+    ):
+        raise SkillPreparationError("invalid_bundle", "invalid transport bundle header")
+    reqs = bundle["requirements"]
+    if not isinstance(reqs, list) or len(reqs) > MAX_REQUIREMENTS:
+        raise SkillPreparationError("invalid_bundle", "invalid transport requirements")
+    for req in reqs:
+        validate_requirement(req)
+    files = bundle["files"]
+    if not isinstance(files, list) or not files or len(files) > 2:
+        raise SkillPreparationError("invalid_bundle", "invalid transport files")
+    prev_name = ""
+    for entry in files:
+        if not isinstance(entry, dict) or set(entry.keys()) != {"name", "bytes", "sha256"}:
+            raise SkillPreparationError("invalid_bundle", "invalid transport file entry")
+        name, size, sha = entry["name"], entry["bytes"], entry["sha256"]
+        if (
+            name not in (LOCK_FILE_NAME, WHEELS_TAR_NAME)
+            or name <= prev_name
+            or type(size) is not int
+            or size < 0
+            or (name == LOCK_FILE_NAME and size > MAX_BUNDLE_JSON_BYTES)
+            or (name == WHEELS_TAR_NAME and size > MAX_TAR_BYTES)
+            or not isinstance(sha, str)
+            or not _HEX64_RE.fullmatch(sha)
+        ):
+            raise SkillPreparationError("invalid_bundle", "invalid transport file bounds")
+        prev_name = name
+    if len(files) != 2 or {entry["name"] for entry in files} != {LOCK_FILE_NAME, WHEELS_TAR_NAME}:
+        raise SkillPreparationError("invalid_bundle", "transport bundle must contain lock and tar")
+    if _compute_transport_bundle_digest(reqs, files) != bundle["digest"]:
+        raise SkillPreparationError("invalid_bundle", "transport bundle digest mismatch")
+    return bundle
+
+
+def _validate_reuse_marker(
+    workspace: Path,
+    deps_dir: Path,
+    marker_path: Path,
+    tmp_marker: Path,
+    job: dict[str, Any],
+    source_sha: str,
+    started_ms: int,
+) -> dict[str, Any]:
+    if not deps_dir.is_dir() or deps_dir.is_symlink() or tmp_marker.exists() or tmp_marker.is_symlink():
+        raise SkillPreparationError("invalid_reuse", "invalid reuse directory state")
+    if (deps_dir.lstat().st_mode & 0o077) != 0:
+        raise SkillPreparationError("invalid_reuse", "dependencies directory must be mode 0700")
+    if marker_path.is_symlink() or not marker_path.is_file():
+        raise SkillPreparationError("invalid_reuse", "invalid marker file")
+    mstat = marker_path.lstat()
+    if mstat.st_size > MAX_MARKER_BYTES:
+        raise SkillPreparationError("invalid_reuse", "marker exceeds 256 KiB")
+    text = marker_path.read_bytes().decode("utf-8")
+    marker = json.loads(text, object_pairs_hook=_no_dup_object_pairs_hook)
+    if (
+        not isinstance(marker, dict)
+        or tuple(marker.keys()) != MARKER_FIELDS
+        or json.dumps(marker, separators=(",", ":"), ensure_ascii=True) != text
+        or type(marker["revision"]) is not int
+        or marker["revision"] != 1
+        or marker["status"] != "resolved"
+        or marker["source_sha256"] != source_sha
+        or marker["preparer_image_digest"] != job["preparer_image_digest"]
+        or marker["policy_revision"] != job["policy_revision"]
+        or type(marker["timeout_seconds"]) is not int
+        or marker["timeout_seconds"] != job["timeout_seconds"]
+        or type(marker["started_unix_ms"]) is not int
+        or marker["started_unix_ms"] <= 0
+        or marker["started_unix_ms"] > started_ms
+        or type(marker["deadline_unix_ms"]) is not int
+        or marker["deadline_unix_ms"] - marker["started_unix_ms"] != job["timeout_seconds"] * 1000
+    ):
+        raise SkillPreparationError("invalid_reuse", "marker metadata mismatch")
+    bundle = _validate_transport_bundle(marker["bundle"])
+    for entry in bundle["files"]:
+        path = deps_dir / entry["name"]
+        if path.is_symlink() or not path.is_file():
+            raise SkillPreparationError("invalid_reuse", "missing prepared artifact")
+        actual_size, actual_sha = _sha256_file(path)
+        if actual_size != entry["bytes"] or actual_sha != entry["sha256"]:
+            raise SkillPreparationError("invalid_reuse", "prepared artifact digest mismatch")
+    return marker
 
 
 def _compute_transport_bundle_digest(
@@ -736,7 +1404,11 @@ def _compute_transport_bundle_digest(
     return hashlib.sha256(encoded).hexdigest()
 
 
-def run_preparation_job(workspace: Path = Path("/workspace")) -> dict[str, Any]:
+def run_preparation_job(
+    workspace: Path = Path("/workspace"),
+    *,
+    pip_runner: Any | None = None,
+) -> dict[str, Any]:
     """Container holding-preparer entrypoint reading /workspace/.elitea-code.json and emitting marker."""
     started_ms = int(time.time() * 1000)
     mono_start = time.monotonic()
@@ -756,95 +1428,96 @@ def run_preparation_job(workspace: Path = Path("/workspace")) -> dict[str, Any]:
             raise SkillPreparationError("deadline_exceeded", "preparation timed out")
         return remaining_secs
 
-    try:
-        source_payload = json.loads(job["source"], object_pairs_hook=_no_dup_object_pairs_hook)
-    except json.JSONDecodeError as exc:
-        raise SkillPreparationError("invalid_preparation", "malformed skill source payload") from exc
-    if (
-        not isinstance(source_payload, dict)
-        or not isinstance(source_payload.get("files"), dict)
-    ):
-        raise SkillPreparationError("invalid_preparation", "invalid skill source payload")
-    script_path = source_payload.get("script_path")
-    if script_path is not None and not isinstance(script_path, str):
-        raise SkillPreparationError("invalid_preparation", "invalid script_path")
-
-    raw_files: dict[str, bytes | str] = {}
-    for k, v in source_payload["files"].items():
-        if not isinstance(k, str) or not isinstance(v, str):
-            raise SkillPreparationError("invalid_preparation", "skill files must be strings")
-        raw_files[k] = v
-
-    requirements = discover_skill_requirements_from_files(raw_files, script_path=script_path)
-    check_deadline()
-
     deps_dir = workspace / "python-dependencies"
     marker_path = workspace / ".elitea-python-preparation.json"
+    tmp_marker = workspace / ".elitea-python-preparation.json.tmp"
     release_path = workspace / ".elitea-python-preparation-release"
     staging_dir = workspace / "wheels-staging"
     source_sha = hashlib.sha256(job["source"].encode("utf-8")).hexdigest()
 
-    if marker_path.exists():
-        raise SkillPreparationError("invalid_reuse", "marker reuse unsupported for skill python job")
+    if marker_path.exists() or marker_path.is_symlink():
+        marker = _validate_reuse_marker(
+            workspace, deps_dir, marker_path, tmp_marker, job, source_sha, started_ms
+        )
+        deadline_mono = min(deadline_mono, mono_start + (marker["deadline_unix_ms"] - started_ms) / 1000.0)
+        check_deadline()
+    else:
+        if deps_dir.exists() or staging_dir.exists() or tmp_marker.exists() or release_path.exists():
+            raise SkillPreparationError("invalid_reuse", "unexpected leftover preparation state")
+        requirements = _discover_job_requirements(job["source"])
+        check_deadline()
 
-    deps_dir.mkdir(mode=0o700, exist_ok=False)
-    staging_dir.mkdir(mode=0o700, exist_ok=False)
-    try:
-        rem = max(1, int(check_deadline()))
-        manifest = install_wheels(requirements, staging_dir, timeout_seconds=rem)
-        lock_bytes = (
-            json.dumps(manifest, separators=(",", ":"), sort_keys=True, ensure_ascii=True) + "\n"
-        ).encode("utf-8")
-        lock_path = deps_dir / LOCK_FILE_NAME
-        with lock_path.open("wb") as handle:
-            handle.write(lock_bytes)
+        allowlist = parse_allowlist(job["packages"]) if "packages" in job else None
+        registries = parse_python_registries(job["registries"]) if "registries" in job else None
+        author_lock = validate_author_lock(job["author_lock"]) if "author_lock" in job else None
+        target_platform = job.get("platform")
+
+        deps_dir.mkdir(mode=0o700, exist_ok=False)
+        staging_dir.mkdir(mode=0o700, exist_ok=False)
+        try:
+            rem = max(1, int(check_deadline()))
+            manifest = install_wheels(
+                requirements,
+                staging_dir,
+                pip_runner=pip_runner,
+                timeout_seconds=rem,
+                allowlist=allowlist,
+                registries=registries,
+                author_lock=author_lock,
+                target_platform=target_platform,
+            )
+            lock_bytes = (
+                json.dumps(manifest, separators=(",", ":"), sort_keys=True, ensure_ascii=True) + "\n"
+            ).encode("utf-8")
+            lock_path = deps_dir / LOCK_FILE_NAME
+            with lock_path.open("wb") as handle:
+                handle.write(lock_bytes)
+                handle.flush()
+                os.fsync(handle.fileno())
+            os.chmod(lock_path, 0o600)
+            lock_size, lock_sha = _sha256_file(lock_path)
+
+            tar_path = deps_dir / WHEELS_TAR_NAME
+            tar_size, tar_sha = _pack_wheels_tar(staging_dir, tar_path)
+        finally:
+            shutil.rmtree(staging_dir, ignore_errors=True)
+
+        transport_files = sorted(
+            [
+                {"name": LOCK_FILE_NAME, "bytes": lock_size, "sha256": lock_sha},
+                {"name": WHEELS_TAR_NAME, "bytes": tar_size, "sha256": tar_sha},
+            ],
+            key=lambda item: item["name"],
+        )
+        bundle_digest = _compute_transport_bundle_digest(requirements, transport_files)
+        marker_bundle = {
+            "revision": 1,
+            "runtime": SKILL_WHEELS_RUNTIME,
+            "requirements": requirements,
+            "files": transport_files,
+            "digest": bundle_digest,
+        }
+        marker = {
+            "revision": 1,
+            "status": "resolved",
+            "source_sha256": source_sha,
+            "preparer_image_digest": job["preparer_image_digest"],
+            "policy_revision": job["policy_revision"],
+            "timeout_seconds": job["timeout_seconds"],
+            "started_unix_ms": started_ms,
+            "deadline_unix_ms": started_ms + timeout_ms,
+            "bundle": marker_bundle,
+        }
+        marker_bytes = json.dumps(marker, separators=(",", ":"), ensure_ascii=True).encode("utf-8")
+        if len(marker_bytes) > MAX_MARKER_BYTES:
+            raise SkillPreparationError("invalid_bundle", "marker exceeds 256 KiB")
+
+        with os.fdopen(os.open(tmp_marker, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "wb") as handle:
+            handle.write(marker_bytes)
             handle.flush()
             os.fsync(handle.fileno())
-        os.chmod(lock_path, 0o600)
-        lock_size, lock_sha = _sha256_file(lock_path)
-
-        tar_path = deps_dir / WHEELS_TAR_NAME
-        tar_size, tar_sha = _pack_wheels_tar(staging_dir, tar_path)
-    finally:
-        shutil.rmtree(staging_dir, ignore_errors=True)
-
-    transport_files = sorted(
-        [
-            {"name": LOCK_FILE_NAME, "bytes": lock_size, "sha256": lock_sha},
-            {"name": WHEELS_TAR_NAME, "bytes": tar_size, "sha256": tar_sha},
-        ],
-        key=lambda item: item["name"],
-    )
-    bundle_digest = _compute_transport_bundle_digest(requirements, transport_files)
-    marker_bundle = {
-        "revision": 1,
-        "runtime": SKILL_WHEELS_RUNTIME,
-        "requirements": requirements,
-        "files": transport_files,
-        "digest": bundle_digest,
-    }
-    marker = {
-        "revision": 1,
-        "status": "resolved",
-        "source_sha256": source_sha,
-        "preparer_image_digest": job["preparer_image_digest"],
-        "policy_revision": job["policy_revision"],
-        "timeout_seconds": job["timeout_seconds"],
-        "started_unix_ms": started_ms,
-        "deadline_unix_ms": started_ms + timeout_ms,
-        "bundle": marker_bundle,
-    }
-    marker_bytes = json.dumps(marker, separators=(",", ":"), ensure_ascii=True).encode("utf-8")
-    if len(marker_bytes) > MAX_MARKER_BYTES:
-        raise SkillPreparationError("invalid_bundle", "marker exceeds 256 KiB")
-
-    tmp_marker = workspace / ".elitea-python-preparation.json.tmp"
-    with os.fdopen(os.open(tmp_marker, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "wb") as handle:
-        handle.write(marker_bytes)
-        handle.flush()
-        os.fsync(handle.fileno())
-    check_deadline()
-    os.replace(tmp_marker, marker_path)
+        check_deadline()
+        os.replace(tmp_marker, marker_path)
 
     while True:
         rem = check_deadline()

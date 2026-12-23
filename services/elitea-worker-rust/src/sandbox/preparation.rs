@@ -10,6 +10,153 @@ use super::request::{InvalidRequest, Language, PreparedJob};
 
 const MAX_TRANSPORT_BYTES: usize = 1024 * 1024;
 
+/// Execution policy revision that selects native air-gapped `CPython` 3.12.
+pub const PYTHON_NATIVE_POLICY_REVISION: &str = "python-native-v1";
+/// Preparation policy revision that selects `prepare_skill_python.py` (rev 3).
+pub const PYTHON_NATIVE_PREPARATION_POLICY_REVISION: &str = "python-native-preparation-v1";
+
+/// Whether an execution policy revision selects native `CPython` instead of Pyodide.
+#[must_use]
+pub fn is_native_python_policy(policy_revision: &str) -> bool {
+    policy_revision == PYTHON_NATIVE_POLICY_REVISION
+}
+
+/// Whether a preparation policy revision selects native `CPython` wheel preparation.
+#[must_use]
+pub fn is_native_python_preparation_policy(policy_revision: &str) -> bool {
+    policy_revision == PYTHON_NATIVE_PREPARATION_POLICY_REVISION
+}
+
+/// Wave 7C-ready canonical dependency specification input (strictly excludes
+/// script `source` body and `timeout_seconds` from the cache key).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct CanonicalDependencySpec<'a> {
+    pub language: Language,
+    pub runtime: &'a str,
+    pub policy_revision: &'a str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub platform: Option<&'a NativePlatform>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub registries: Option<&'a super::code_packages::Registries>,
+    pub requirements: Vec<String>,
+}
+
+/// Normalize, deduplicate, sort requirements and hash a Wave 7C-ready dependency
+/// spec without script `source` or `timeout_seconds`.
+///
+/// # Errors
+/// Returns `InvalidRequest` for invalid runtime/policy tokens, malformed Cargo
+/// TOML, control bytes, or oversized specs.
+pub fn canonical_dependency_spec(
+    language: Language,
+    runtime: &str,
+    policy_revision: &str,
+    platform: Option<&NativePlatform>,
+    registries: Option<&super::code_packages::Registries>,
+    raw_requirements: &[&str],
+) -> Result<[u8; 32], InvalidRequest> {
+    let valid_token = |s: &str, max: usize| {
+        !s.is_empty()
+            && s.len() <= max
+            && s.bytes()
+                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-' | b'+'))
+    };
+    if !valid_token(runtime, 128) || !valid_token(policy_revision, 128) {
+        return Err(InvalidRequest);
+    }
+    if let Some(p) = platform {
+        p.validate().map_err(|_| InvalidRequest)?;
+    }
+    if let Some(r) = registries
+        && !r.valid()
+    {
+        return Err(InvalidRequest);
+    }
+    let mut normalized = std::collections::BTreeSet::new();
+    for raw in raw_requirements {
+        let trimmed = raw.trim();
+        if trimmed.is_empty() || trimmed.len() > 64 * 1024 || trimmed.contains('\0') {
+            return Err(InvalidRequest);
+        }
+        match language {
+            Language::Python => {
+                if trimmed.len() > 256 || !trimmed.bytes().all(|b| (0x20..=0x7e).contains(&b)) {
+                    return Err(InvalidRequest);
+                }
+                let end = trimmed
+                    .find(|c: char| !(c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.')))
+                    .unwrap_or(trimmed.len());
+                if end == 0 {
+                    return Err(InvalidRequest);
+                }
+                let mut name = String::with_capacity(end);
+                let mut sep = false;
+                for c in trimmed[..end].chars() {
+                    if matches!(c, '-' | '_' | '.') {
+                        sep = true;
+                    } else {
+                        if sep && !name.is_empty() {
+                            name.push('-');
+                        }
+                        sep = false;
+                        name.push(c.to_ascii_lowercase());
+                    }
+                }
+                let rest: String = trimmed[end..]
+                    .chars()
+                    .filter(|c| !c.is_ascii_whitespace())
+                    .collect();
+                let entry = if rest.is_empty() {
+                    name
+                } else {
+                    format!("{name}{rest}")
+                };
+                normalized.insert(entry);
+            }
+            Language::JavaScript | Language::TypeScript => {
+                if trimmed.len() > 512 || !trimmed.bytes().all(|b| (0x20..=0x7e).contains(&b)) {
+                    return Err(InvalidRequest);
+                }
+                normalized.insert(trimmed.to_owned());
+            }
+            Language::Rust => {
+                let declared =
+                    super::code_packages::declared_crates(trimmed).ok_or(InvalidRequest)?;
+                for item in declared {
+                    let name = item.name.to_ascii_lowercase().replace('-', "_");
+                    let entry = match item.spec {
+                        Some(spec) => format!("{name}@{spec}"),
+                        None => name,
+                    };
+                    normalized.insert(entry);
+                }
+            }
+        }
+    }
+    if normalized.len() > 512 {
+        return Err(InvalidRequest);
+    }
+    let spec = CanonicalDependencySpec {
+        language,
+        runtime,
+        policy_revision,
+        platform,
+        registries,
+        requirements: normalized.into_iter().collect(),
+    };
+    let bytes = serde_json::to_vec(&spec).map_err(|_| InvalidRequest)?;
+    if bytes.len() > MAX_TRANSPORT_BYTES {
+        return Err(InvalidRequest);
+    }
+    let mut hash = digest::Context::new(&digest::SHA256);
+    hash.update(b"elitea.sandbox.dependency-spec.v1\0");
+    hash.update(&(bytes.len() as u64).to_be_bytes());
+    hash.update(&bytes);
+    let mut out = [0_u8; 32];
+    out.copy_from_slice(hash.finish().as_ref());
+    Ok(out)
+}
+
 /// Literal source and deployment-selected preparation policy, without execution state.
 /// No Debug: the source can contain private user data.
 #[derive(Serialize)]
@@ -275,7 +422,7 @@ impl PreparationJob {
         let Some(entries) = policy.canonical_entries() else {
             return Ok(self);
         };
-        if self.revision == 3 || self.packages.is_some() || self.author_lock.is_some() {
+        if self.packages.is_some() || self.author_lock.is_some() {
             return Err(InvalidRequest);
         }
         self.packages = Some(entries);
@@ -298,10 +445,24 @@ impl PreparationJob {
         let Some(lock) = lock else {
             return Ok(self);
         };
-        if self.revision == 3 || self.author_lock.is_some() || !author_lock_shape(lock) {
+        if self.author_lock.is_some() || !author_lock_shape(lock) {
             return Err(InvalidRequest);
         }
         self.author_lock = Some(lock.clone());
+        self.to_transport()?;
+        Ok(self)
+    }
+
+    /// Bind an explicit target platform on a native `CPython` preparation job (rev 3).
+    ///
+    /// # Errors
+    /// Returns `InvalidRequest` for non-rev-3 jobs, already-bound platforms, or invalid triples.
+    pub fn with_platform(mut self, platform: NativePlatform) -> Result<Self, InvalidRequest> {
+        if self.revision != 3 || self.platform.is_some() {
+            return Err(InvalidRequest);
+        }
+        platform.validate().map_err(|_| InvalidRequest)?;
+        self.platform = Some(platform);
         self.to_transport()?;
         Ok(self)
     }
@@ -313,9 +474,8 @@ impl PreparationJob {
     /// # Errors
     /// Returns `InvalidRequest` for registries that are already bound, a
     /// request over the transport limit, or a Python request in a `mirror`
-    /// mode that names no Python mirror (#3666): its preparation would need
-    /// the public Pyodide distribution, so it fails closed (the worker
-    /// refuses such a node before this, with the typed refusal).
+    /// mode that lacks the required mirrors (native `CPython` rev 3 requires
+    /// `pypi`; Pyodide rev 1 requires both `pyodide` and `pypi`).
     pub fn with_registries(
         mut self,
         policy: &super::code_packages::CodePackagePolicy,
@@ -323,13 +483,16 @@ impl PreparationJob {
         let Some(mirrors) = policy.mirrors() else {
             return Ok(self);
         };
-        if self.revision == 3 || self.registries.is_some() {
+        if self.registries.is_some() {
             return Err(InvalidRequest);
         }
         let registries = match self.language {
             Language::Rust => mirrors.for_rust(),
             Language::JavaScript | Language::TypeScript => mirrors.for_javascript(),
-            Language::Python if mirrors.has_python() => mirrors.for_python(),
+            Language::Python if self.revision == 3 && mirrors.has_native_python() => {
+                mirrors.for_native_python()
+            }
+            Language::Python if self.revision != 3 && mirrors.has_python() => mirrors.for_python(),
             Language::Python => return Err(InvalidRequest),
         };
         self.registries = Some(registries);
@@ -424,6 +587,33 @@ impl PreparationJob {
             _ => false,
         }
     }
+    fn apply_transport_registries(
+        self,
+        registries: Option<super::code_packages::Registries>,
+    ) -> Result<Self, InvalidRequest> {
+        let Some(registries) = registries else {
+            return Ok(self);
+        };
+        let scoped = match self.language {
+            Language::Rust => registries.for_rust(),
+            Language::JavaScript | Language::TypeScript => registries.for_javascript(),
+            Language::Python if self.revision == 3 && registries.has_native_python() => {
+                registries.for_native_python()
+            }
+            Language::Python if self.revision != 3 && registries.has_python() => {
+                registries.for_python()
+            }
+            Language::Python => return Err(InvalidRequest),
+        };
+        if scoped != registries || !registries.valid() {
+            return Err(InvalidRequest);
+        }
+        Ok(Self {
+            registries: Some(registries),
+            ..self
+        })
+    }
+
     /// Decode strict versioned JSON and reapply constructor validation.
     ///
     /// # Errors
@@ -477,6 +667,13 @@ impl PreparationJob {
                 wire.policy_revision,
                 wire.timeout_seconds,
             ),
+            (3, Language::Python, Some(platform), None, None) => Self::new_skill_python(
+                wire.source,
+                wire.preparer_image_digest,
+                wire.policy_revision,
+                wire.timeout_seconds,
+            )
+            .and_then(|job| job.with_platform(platform)),
             (2, language, Some(platform), Some(image), Some(policy)) => Self::new_native(
                 language,
                 wire.source,
@@ -489,30 +686,7 @@ impl PreparationJob {
             ),
             _ => Err(InvalidRequest),
         }?;
-        let job = match registries {
-            None => job,
-            // Only the registries of this language, each in its form.
-            Some(registries) => {
-                if job.revision == 3 {
-                    return Err(InvalidRequest);
-                }
-                let scoped = match job.language {
-                    Language::Rust => registries.for_rust(),
-                    Language::JavaScript | Language::TypeScript => registries.for_javascript(),
-                    // #3666: a Python request carries both Python mirrors
-                    // or no `registries` at all.
-                    Language::Python if registries.has_python() => registries.for_python(),
-                    Language::Python => return Err(InvalidRequest),
-                };
-                if scoped != registries || !registries.valid() {
-                    return Err(InvalidRequest);
-                }
-                Self {
-                    registries: Some(registries),
-                    ..job
-                }
-            }
-        };
+        let job = job.apply_transport_registries(registries)?;
         let Some(entries) = packages else {
             return job.with_author_lock(author_lock.as_ref());
         };
@@ -975,49 +1149,144 @@ mod tests {
     }
 
     #[test]
-    fn skill_python_refuses_code_node_packages_and_author_lock() {
+    fn skill_python_accepts_allowlist_pypi_mirror_author_lock_and_platform() {
         let skill = || {
             PreparationJob::new_skill_python(
                 r#"{"requirements":["pyyaml>=6.0"]}"#.to_owned(),
                 format!("sha256:{}", "a".repeat(64)),
-                "skill-py-v1".to_owned(),
+                PYTHON_NATIVE_PREPARATION_POLICY_REVISION.to_owned(),
                 60,
             )
             .unwrap()
         };
-        let lock = BTreeMap::from([("pyyaml@6.0".to_owned(), "sha256-abc".to_owned())]);
-        let py_mirror = python_mirror(
-            "https://pyodide.mirror.example/",
-            "https://pypi.mirror.example/simple/",
-            &[],
-        );
-        assert!(skill().with_packages(&allowlist(&["pypi:pyyaml"])).is_err());
-        assert!(skill().with_author_lock(Some(&lock)).is_err());
-        assert!(skill().with_registries(&py_mirror).is_err());
+        let lock = BTreeMap::from([("pyyaml@6.0".to_owned(), "a".repeat(64))]);
+        let pypi_only = crate::sandbox::code_packages::CodePackagePolicy::from_proto(Some(
+            &crate::protocol::elitea::runtime::v1::WorkerCodePackagesV1 {
+                mode: crate::protocol::elitea::runtime::v1::WorkerCodePackagesModeV1::Mirror.into(),
+                pypi_registry: "https://pypi.mirror.example/simple/".into(),
+                allow: vec!["pypi:pyyaml".into()],
+                ..Default::default()
+            },
+        ))
+        .unwrap();
+        let platform = NativePlatform {
+            os: "linux".into(),
+            arch: "arm64".into(),
+            abi: "gnu".into(),
+        };
+        let built = skill()
+            .with_platform(platform.clone())
+            .unwrap()
+            .with_packages(&pypi_only)
+            .unwrap()
+            .with_registries(&pypi_only)
+            .unwrap()
+            .with_author_lock(Some(&lock))
+            .unwrap();
+        let decoded = PreparationJob::from_transport(&built.to_transport().unwrap()).unwrap();
+        assert_eq!(decoded.fingerprint().unwrap(), built.fingerprint().unwrap());
+        assert_eq!(decoded.platform(), Some(&platform));
 
+        // Pyodide rev-1 job still fails closed when `pyodide_registry` is absent.
+        assert!(job_python().with_registries(&pypi_only).is_err());
+
+        // Rev 3 rejects `pyodide` registry in mirror object and non-Python registries.
         let base: serde_json::Value =
             serde_json::from_slice(&skill().to_transport().unwrap()).unwrap();
-        for (field, val) in [
-            ("packages", serde_json::json!(["pypi:pyyaml"])),
-            (
-                "author_lock",
-                serde_json::json!({"pyyaml@6.0": "sha256-abc"}),
-            ),
-            (
-                "registries",
-                serde_json::json!({
-                    "pyodide": "https://pyodide.mirror.example/",
-                    "pypi": "https://pypi.mirror.example/simple/",
-                }),
-            ),
+        for bad_reg in [
+            serde_json::json!({
+                "pyodide": "https://pyodide.mirror.example/",
+                "pypi": "https://pypi.mirror.example/simple/",
+            }),
+            serde_json::json!({"npm": "https://npm.mirror.example/"}),
+            serde_json::json!({"pyodide": "https://pyodide.mirror.example/"}),
         ] {
             let mut tampered = base.clone();
-            tampered[field] = val;
+            tampered["registries"] = bad_reg;
             assert!(
-                PreparationJob::from_transport(&serde_json::to_vec(&tampered).unwrap()).is_err(),
-                "{field} should fail on revision 3"
+                PreparationJob::from_transport(&serde_json::to_vec(&tampered).unwrap()).is_err()
             );
         }
+    }
+
+    #[test]
+    fn canonical_dependency_spec_normalizes_and_excludes_source_and_timeout() {
+        let pypi_only = crate::sandbox::code_packages::CodePackagePolicy::from_proto(Some(
+            &crate::protocol::elitea::runtime::v1::WorkerCodePackagesV1 {
+                mode: crate::protocol::elitea::runtime::v1::WorkerCodePackagesModeV1::Mirror.into(),
+                pypi_registry: "https://pypi.mirror.example/simple/".into(),
+                allow: vec!["pypi:pyyaml".into()],
+                ..Default::default()
+            },
+        ))
+        .unwrap();
+        let platform = NativePlatform {
+            os: "linux".into(),
+            arch: "arm64".into(),
+            abi: "gnu".into(),
+        };
+        let k1 = canonical_dependency_spec(
+            Language::Python,
+            "cpython-3.12-skill-wheels",
+            PYTHON_NATIVE_PREPARATION_POLICY_REVISION,
+            Some(&platform),
+            pypi_only.mirrors(),
+            &["PyYAML == 6.0.2", "numpy>=2.0"],
+        )
+        .unwrap();
+        let k2 = canonical_dependency_spec(
+            Language::Python,
+            "cpython-3.12-skill-wheels",
+            PYTHON_NATIVE_PREPARATION_POLICY_REVISION,
+            Some(&platform),
+            pypi_only.mirrors(),
+            &["numpy>=2.0", "pyyaml==6.0.2", "pyyaml==6.0.2"],
+        )
+        .unwrap();
+        assert_eq!(k1, k2);
+        let k_other_platform = canonical_dependency_spec(
+            Language::Python,
+            "cpython-3.12-skill-wheels",
+            PYTHON_NATIVE_PREPARATION_POLICY_REVISION,
+            Some(&NativePlatform {
+                os: "linux".into(),
+                arch: "amd64".into(),
+                abi: "gnu".into(),
+            }),
+            pypi_only.mirrors(),
+            &["numpy>=2.0", "pyyaml==6.0.2"],
+        )
+        .unwrap();
+        assert_ne!(k1, k_other_platform);
+        let k_js = canonical_dependency_spec(
+            Language::JavaScript,
+            "deno-2.5.4",
+            "javascript-preparation-v1",
+            None,
+            None,
+            &["npm:is-number@^7.0.0", "jsr:@std/path@1.0.0"],
+        )
+        .unwrap();
+        let k_rust = canonical_dependency_spec(
+            Language::Rust,
+            "cargo-1.99",
+            "rust-preparation-v1",
+            None,
+            None,
+            &["[dependencies]\nitoa = \"=1.0.18\"\nserde = \"1\"\n"],
+        )
+        .unwrap();
+        let k_rust_reordered = canonical_dependency_spec(
+            Language::Rust,
+            "cargo-1.99",
+            "rust-preparation-v1",
+            None,
+            None,
+            &["[dependencies]\nserde = \"1\"\nitoa = \"=1.0.18\"\n"],
+        )
+        .unwrap();
+        assert_ne!(k_js, k_rust);
+        assert_eq!(k_rust, k_rust_reordered);
     }
 
     /// #3493: the author lock is part of the request bytes, so of the

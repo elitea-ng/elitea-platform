@@ -794,6 +794,53 @@ fn sha256_lower_hex_bytes(digest: &[u8]) -> String {
 
 type ExpectedWheelsFiles = BTreeMap<String, (u64, String)>;
 
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct LockPlatform {
+    os: String,
+    arch: String,
+    abi: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct LockResolvedPackage {
+    name: String,
+    version: String,
+    wheel_sha256: String,
+}
+
+fn validate_wheels_lock_extensions(
+    platform: Option<&LockPlatform>,
+    resolved_packages: Option<&[LockResolvedPackage]>,
+    max_files: usize,
+) -> Result<(), &'static str> {
+    let valid_tok = |s: &str, max: usize| {
+        !s.is_empty() && s.len() <= max && s.bytes().all(|b| (0x21..=0x7e).contains(&b))
+    };
+    if let Some(platform) = platform
+        && (!valid_tok(&platform.os, 64)
+            || !valid_tok(&platform.arch, 64)
+            || !valid_tok(&platform.abi, 64))
+    {
+        return Err("invalid_wheels_lock_platform");
+    }
+    if let Some(packages) = resolved_packages {
+        if packages.len() > max_files {
+            return Err("invalid_wheels_lock_resolved_limit");
+        }
+        for pkg in packages {
+            if !valid_tok(&pkg.name, 256)
+                || !valid_tok(&pkg.version, 128)
+                || !is_lower_hex_sha256(&pkg.wheel_sha256)
+            {
+                return Err("invalid_wheels_lock_resolved_entry");
+            }
+        }
+    }
+    Ok(())
+}
+
 fn parse_wheels_lock_expected(
     lock_bytes: &[u8],
 ) -> Result<(ExpectedWheelsFiles, String), &'static str> {
@@ -813,6 +860,10 @@ fn parse_wheels_lock_expected(
     struct LockManifest {
         dependency_bundle_sha256: String,
         files: Vec<WheelFile>,
+        #[serde(default)]
+        platform: Option<LockPlatform>,
+        #[serde(default)]
+        resolved_packages: Option<Vec<LockResolvedPackage>>,
         requirements: Vec<String>,
         revision: u32,
         runtime: String,
@@ -837,6 +888,11 @@ fn parse_wheels_lock_expected(
     {
         return Err("invalid_wheels_lock_metadata");
     }
+    validate_wheels_lock_extensions(
+        manifest.platform.as_ref(),
+        manifest.resolved_packages.as_deref(),
+        MAX_FILES,
+    )?;
     let canonical = serde_json::to_vec(&Canonical {
         files: &manifest.files,
         requirements: &manifest.requirements,

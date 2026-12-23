@@ -358,11 +358,31 @@ struct WheelBundleFileEntry {
     sha256: String,
 }
 
+#[derive(Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+struct WheelPlatform {
+    os: String,
+    arch: String,
+    abi: String,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+struct ResolvedWheelPackage {
+    name: String,
+    version: String,
+    wheel_sha256: String,
+}
+
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct WheelBundleManifest {
     dependency_bundle_sha256: String,
     files: Vec<WheelBundleFileEntry>,
+    #[serde(default)]
+    platform: Option<WheelPlatform>,
+    #[serde(default)]
+    resolved_packages: Option<Vec<ResolvedWheelPackage>>,
     requirements: Vec<String>,
     revision: u32,
     runtime: String,
@@ -383,7 +403,7 @@ fn is_hex_sha256(value: &str) -> bool {
             .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
 }
 
-fn verify_wheels_bundle_dir(
+pub(crate) fn verify_wheels_bundle_dir(
     wheels_dir: &Path,
     expected_manifest_sha: Option<&str>,
 ) -> Result<(), String> {
@@ -410,6 +430,30 @@ fn verify_wheels_bundle_dir(
         || manifest.files.len() > MAX_WHEELS_BUNDLE_FILES
     {
         return Err("invalid wheels bundle metadata".to_owned());
+    }
+    if let Some(platform) = &manifest.platform {
+        let valid_part = |s: &str| {
+            !s.is_empty() && s.len() <= 64 && s.bytes().all(|b| (0x21..=0x7e).contains(&b))
+        };
+        if !valid_part(&platform.os) || !valid_part(&platform.arch) || !valid_part(&platform.abi) {
+            return Err("invalid wheels bundle platform".to_owned());
+        }
+    }
+    if let Some(packages) = &manifest.resolved_packages {
+        if packages.len() > MAX_WHEELS_BUNDLE_FILES {
+            return Err("invalid wheels bundle resolved_packages bound".to_owned());
+        }
+        let valid_token = |s: &str, max: usize| {
+            !s.is_empty() && s.len() <= max && s.bytes().all(|b| (0x21..=0x7e).contains(&b))
+        };
+        for pkg in packages {
+            if !valid_token(&pkg.name, 256)
+                || !valid_token(&pkg.version, 128)
+                || !is_hex_sha256(&pkg.wheel_sha256)
+            {
+                return Err("invalid wheels bundle resolved package".to_owned());
+            }
+        }
     }
     if let Some(expected) = expected_manifest_sha
         && manifest.dependency_bundle_sha256 != expected

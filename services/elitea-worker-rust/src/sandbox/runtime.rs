@@ -89,6 +89,17 @@ pub trait CodeJobRuntime: Send + Sync {
         identity: &CodeJobIdentity,
         manifest: &Manifest,
     ) -> Result<(), SandboxError>;
+    /// Provision once with a verified read-only `/workspace/wheels` bundle hydrated offline.
+    async fn prepare_with_wheels(
+        &self,
+        _identity: &CodeJobIdentity,
+        _manifest: &Manifest,
+        _wheels_tar: &[u8],
+    ) -> Result<(), SandboxError> {
+        Err(SandboxError::ExecutionFailed(
+            "read-only wheel bundle hydration is unavailable on this runtime".into(),
+        ))
+    }
     /// Provision an inert job with a job-owned read-only repository mount.
     /// Missing implementations reject before user execution.
     async fn prepare_workspace(
@@ -501,6 +512,16 @@ impl CodeJobRuntime for DockerClient {
         manifest: &Manifest,
     ) -> Result<(), SandboxError> {
         self.provision_code_job(identity, manifest)
+            .await
+            .map(|_| ())
+    }
+    async fn prepare_with_wheels(
+        &self,
+        identity: &CodeJobIdentity,
+        manifest: &Manifest,
+        wheels_tar: &[u8],
+    ) -> Result<(), SandboxError> {
+        self.provision_code_job_with_wheels(identity, manifest, wheels_tar)
             .await
             .map(|_| ())
     }

@@ -146,7 +146,11 @@ impl RemoteCodeRuntime {
             package_refusal("allowlist_invalid", "");
             CodePreparationFailure::Failed
         })?;
-        admit_declared_packages(&packages, invocation)?;
+        let is_native_python = invocation.language == CodeLanguage::Python
+            && crate::sandbox::preparation::is_native_python_preparation_policy(
+                &config.policy_revision,
+            );
+        admit_declared_packages(&packages, invocation, is_native_python)?;
         let job = if let Some(platform) = &config.native_platform {
             let (language, acquisition_source) =
                 native_acquisition(invocation).map_err(|_| CodePreparationFailure::Failed)?;
@@ -164,12 +168,21 @@ impl RemoteCodeRuntime {
             if invocation.language == CodeLanguage::Rust {
                 return Err(CodePreparationFailure::Failed);
             }
-            PreparationJob::new(
-                invocation.source.to_owned(),
-                config.image_digest.clone(),
-                config.policy_revision.clone(),
-                config.timeout_seconds,
-            )
+            if is_native_python {
+                PreparationJob::new_skill_python(
+                    invocation.source.to_owned(),
+                    config.image_digest.clone(),
+                    config.policy_revision.clone(),
+                    config.timeout_seconds,
+                )
+            } else {
+                PreparationJob::new(
+                    invocation.source.to_owned(),
+                    config.image_digest.clone(),
+                    config.policy_revision.clone(),
+                    config.timeout_seconds,
+                )
+            }
         }
         // Every preparer applies the list itself (#3492: Python too). Mirror
         // mode binds the mirror registries (#3490, #3491; Python #3666),
@@ -178,7 +191,7 @@ impl RemoteCodeRuntime {
         .and_then(|job| job.with_packages(&packages))
         .and_then(|job| job.with_registries(&packages))
         .and_then(|job| job.with_author_lock(invocation.package_lock))
-        .map_err(|_| unbound_failure(&packages, invocation))?;
+        .map_err(|_| unbound_failure(&packages, invocation, is_native_python))?;
         let digest = job
             .fingerprint()
             .map_err(|_| CodePreparationFailure::Failed)?;
@@ -679,12 +692,16 @@ pub(super) fn retryable(error: &SandboxCallError) -> bool {
 fn unbound_failure(
     policy: &crate::sandbox::code_packages::CodePackagePolicy,
     invocation: &CodeInvocation<'_>,
+    is_native_python: bool,
 ) -> CodePreparationFailure {
-    if invocation.language == CodeLanguage::Python
-        && policy
-            .mirrors()
-            .is_some_and(|mirrors| !mirrors.has_python())
-    {
+    let missing_python_mirror = policy.mirrors().is_some_and(|mirrors| {
+        if is_native_python {
+            !mirrors.has_native_python()
+        } else {
+            !mirrors.has_python()
+        }
+    });
+    if invocation.language == CodeLanguage::Python && missing_python_mirror {
         CodePreparationFailure::NotAllowed
     } else {
         CodePreparationFailure::Failed
@@ -732,22 +749,23 @@ fn package_refusal(reason: &'static str, package: &str) {
 fn admit_declared_packages(
     policy: &crate::sandbox::code_packages::CodePackagePolicy,
     invocation: &CodeInvocation<'_>,
+    is_native_python: bool,
 ) -> Result<(), CodePreparationFailure> {
     use crate::sandbox::code_packages::{declared_crates, declared_javascript};
     if !policy.restricts() {
         return Ok(());
     }
-    // Mirror mode without the Python mirrors (#3666): every Python
-    // preparation fails closed, import or not, as a package of any
-    // ecosystem without a mirror does. Python preparation always loads its
-    // own tooling (micropip, packaging) from the Pyodide distribution, which
-    // only the Pyodide mirror may serve in this mode; a public grant would
-    // be one the mirror NetworkPolicy blocks. With both mirrors, the Python
-    // preparer resolves from them and applies the list (#3492).
-    if policy
-        .mirrors()
-        .is_some_and(|mirrors| !mirrors.has_python())
-        && invocation.language == CodeLanguage::Python
+    // Mirror mode without the required Python mirror(s) fails closed:
+    // Pyodide requires both `pyodide` and `pypi` (#3666); native CPython
+    // requires `pypi`. With the required mirrors, the preparer resolves
+    // from them and applies the allowlist (#3492).
+    if policy.mirrors().is_some_and(|mirrors| {
+        if is_native_python {
+            !mirrors.has_native_python()
+        } else {
+            !mirrors.has_python()
+        }
+    }) && invocation.language == CodeLanguage::Python
     {
         package_refusal("python_mirror_not_set", "");
         return Err(CodePreparationFailure::NotAllowed);
@@ -828,7 +846,11 @@ mod tests {
         let policy = allowlist(&["crates:itoa@=1.0.18", "npm:is-number"]);
         let rust = |toml| invocation(CodeLanguage::Rust, "", Some(toml));
         assert_eq!(
-            admit_declared_packages(&policy, &rust("[dependencies]\nitoa = \"=1.0.18\"\n")),
+            admit_declared_packages(
+                &policy,
+                &rust("[dependencies]\nitoa = \"=1.0.18\"\n"),
+                false
+            ),
             Ok(())
         );
         for toml in [
@@ -837,25 +859,29 @@ mod tests {
             "[dependencies]\nnumber = { package = \"ryu\", version = \"1\" }\n",
         ] {
             assert_eq!(
-                admit_declared_packages(&policy, &rust(toml)),
+                admit_declared_packages(&policy, &rust(toml), false),
                 Err(CodePreparationFailure::NotAllowed),
                 "{toml}"
             );
         }
         let js = |source| invocation(CodeLanguage::TypeScript, source, None);
         assert_eq!(
-            admit_declared_packages(&policy, &js("import n from \"npm:is-number@7\";")),
+            admit_declared_packages(&policy, &js("import n from \"npm:is-number@7\";"), false),
             Ok(())
         );
         assert_eq!(
-            admit_declared_packages(&policy, &js("import p from 'npm:left-pad';")),
+            admit_declared_packages(&policy, &js("import p from 'npm:left-pad';"), false),
             Err(CodePreparationFailure::NotAllowed)
         );
         // #3492: the worker declares nothing for Python; the preparation
         // request carries the list and the Python preparer applies it.
         for source in ["print(1)", "import numpy"] {
             assert_eq!(
-                admit_declared_packages(&policy, &invocation(CodeLanguage::Python, source, None)),
+                admit_declared_packages(
+                    &policy,
+                    &invocation(CodeLanguage::Python, source, None),
+                    false
+                ),
                 Ok(())
             );
         }
@@ -864,7 +890,8 @@ mod tests {
         assert_eq!(
             admit_declared_packages(
                 &open,
-                &invocation(CodeLanguage::Python, "import numpy", None)
+                &invocation(CodeLanguage::Python, "import numpy", None),
+                false
             ),
             Ok(())
         );
@@ -891,11 +918,11 @@ mod tests {
         .unwrap();
         let js = |source| invocation(CodeLanguage::JavaScript, source, None);
         assert_eq!(
-            admit_declared_packages(&policy, &js("import p from 'npm:left-pad';")),
+            admit_declared_packages(&policy, &js("import p from 'npm:left-pad';"), false),
             Ok(())
         );
         assert_eq!(
-            admit_declared_packages(&policy, &js("import p from 'jsr:@std/path';")),
+            admit_declared_packages(&policy, &js("import p from 'jsr:@std/path';"), false),
             Err(CodePreparationFailure::NotAllowed)
         );
         assert_eq!(
@@ -905,25 +932,32 @@ mod tests {
                     CodeLanguage::Rust,
                     "",
                     Some("[dependencies]\nitoa = \"1\"\n")
-                )
+                ),
+                false
             ),
             Err(CodePreparationFailure::NotAllowed)
         );
         // No Python mirror in this policy: every Python preparation is
-        // refused before any job, import or not (its tooling would need the
-        // public Pyodide distribution).
-        for source in ["import numpy", "print(1)"] {
-            assert_eq!(
-                admit_declared_packages(&policy, &invocation(CodeLanguage::Python, source, None)),
-                Err(CodePreparationFailure::NotAllowed),
-                "{source}"
-            );
+        // refused before any job, import or not (both Pyodide and CPython).
+        for is_native in [false, true] {
+            for source in ["import numpy", "print(1)"] {
+                assert_eq!(
+                    admit_declared_packages(
+                        &policy,
+                        &invocation(CodeLanguage::Python, source, None),
+                        is_native
+                    ),
+                    Err(CodePreparationFailure::NotAllowed),
+                    "native={is_native} {source}"
+                );
+            }
         }
     }
 
     /// #3666: with the Pyodide and `PyPI` mirrors, a Python source that
     /// imports goes on to preparation, which resolves from the mirrors and
-    /// applies the list there.
+    /// applies the list there. With `pypi_registry` only, native `CPython` is
+    /// admitted while Pyodide fails closed.
     #[test]
     fn mirror_mode_with_the_python_mirrors_admits_a_python_import() {
         use crate::protocol::elitea::runtime::v1::{
@@ -940,7 +974,11 @@ mod tests {
         .unwrap();
         for source in ["print(1)", "import humanize", "import micropip"] {
             assert_eq!(
-                admit_declared_packages(&policy, &invocation(CodeLanguage::Python, source, None)),
+                admit_declared_packages(
+                    &policy,
+                    &invocation(CodeLanguage::Python, source, None),
+                    false
+                ),
                 Ok(()),
                 "{source}"
             );
@@ -953,7 +991,33 @@ mod tests {
                     CodeLanguage::JavaScript,
                     "import p from 'npm:left-pad';",
                     None
-                )
+                ),
+                false
+            ),
+            Err(CodePreparationFailure::NotAllowed)
+        );
+        // `pypi_registry` alone admits native CPython and refuses Pyodide.
+        let pypi_only = crate::sandbox::code_packages::CodePackagePolicy::from_proto(Some(
+            &WorkerCodePackagesV1 {
+                mode: WorkerCodePackagesModeV1::Mirror.into(),
+                pypi_registry: "https://pypi.mirror.example/simple/".into(),
+                ..Default::default()
+            },
+        ))
+        .unwrap();
+        assert_eq!(
+            admit_declared_packages(
+                &pypi_only,
+                &invocation(CodeLanguage::Python, "import humanize", None),
+                true
+            ),
+            Ok(())
+        );
+        assert_eq!(
+            admit_declared_packages(
+                &pypi_only,
+                &invocation(CodeLanguage::Python, "import humanize", None),
+                false
             ),
             Err(CodePreparationFailure::NotAllowed)
         );
@@ -977,16 +1041,36 @@ mod tests {
         let python = invocation(CodeLanguage::Python, "print(1)", None);
         let javascript = invocation(CodeLanguage::JavaScript, "", None);
         assert_eq!(
-            unbound_failure(&npm_only, &python),
+            unbound_failure(&npm_only, &python, false),
             CodePreparationFailure::NotAllowed
         );
         assert_eq!(
-            unbound_failure(&npm_only, &javascript),
+            unbound_failure(&npm_only, &python, true),
+            CodePreparationFailure::NotAllowed
+        );
+        assert_eq!(
+            unbound_failure(&npm_only, &javascript, false),
             CodePreparationFailure::Failed
         );
         let open = crate::sandbox::code_packages::CodePackagePolicy::default();
         assert_eq!(
-            unbound_failure(&open, &python),
+            unbound_failure(&open, &python, false),
+            CodePreparationFailure::Failed
+        );
+        let pypi_only = crate::sandbox::code_packages::CodePackagePolicy::from_proto(Some(
+            &WorkerCodePackagesV1 {
+                mode: WorkerCodePackagesModeV1::Mirror.into(),
+                pypi_registry: "https://pypi.mirror.example/simple/".into(),
+                ..Default::default()
+            },
+        ))
+        .unwrap();
+        assert_eq!(
+            unbound_failure(&pypi_only, &python, false),
+            CodePreparationFailure::NotAllowed
+        );
+        assert_eq!(
+            unbound_failure(&pypi_only, &python, true),
             CodePreparationFailure::Failed
         );
     }

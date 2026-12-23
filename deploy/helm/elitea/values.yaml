@@ -10074,6 +10074,10 @@ sandboxKubernetes:
     # Required when any preparation profile is enabled (or set
     # supervisor.contentStagingInitImage). Must be pinned by @sha256: digest.
     contentStagingInitImage: ""
+    # Python Code runtime: `pyodide` (default, upgrade safety #4387) or
+    # `cpython` (native air-gapped CPython 3.12 with python-native-v1 and
+    # python-native-preparation-v1).
+    pythonRuntime: pyodide
     material:
       ca: client-ca.pem
       keyring: command-signing-keyring.json

@@ -156,6 +156,7 @@ for name in expected_files:
         assert 'code_owner_requester' not in profile
 deno_profile = json.loads(cm['data']['code-deno.json'])
 assert deno_profile['languages'] == ['python']
+assert deno_profile['policy_revision'] == 'python-js-v1'
 assert 'native_platform' not in deno_profile
 deno_native = json.loads(cm['data']['code-deno-native.json'])
 assert deno_native['languages'] == ['javascript', 'typescript']
@@ -163,6 +164,7 @@ assert deno_native['native_platform'] == {'os': 'linux', 'arch': 'amd64', 'abi':
 assert deno_native['native_workspace_bytes'] == 536870912
 py_prep = json.loads(cm['data']['code-python-preparation.json'])
 assert py_prep['purpose'] == 'preparation' and py_prep['languages'] == ['python']
+assert py_prep['policy_revision'] == 'python-preparation-v1'
 assert 'native_platform' not in py_prep
 rust_profile = json.loads(cm['data']['code-rust.json'])
 assert rust_profile['native_platform'] == {'os': 'linux', 'arch': 'amd64', 'abi': 'gnu'}
@@ -335,9 +337,24 @@ assert not any(
 )
 PY
 
+# Test 4b: Opt-in native CPython runtime emits python-native-v1 / python-native-preparation-v1.
+helm template --api-versions cert-manager.io/v1 code "$chart" "${base[@]}" -f "$work/autopilot.yaml" --set sandboxKubernetes.code.pythonRuntime=cpython > "$work/cpython-out.yaml"
+python3 - "$work/cpython-out.yaml" <<'PY'
+import json, sys, yaml
+docs = [d for d in yaml.safe_load_all(open(sys.argv[1])) if d]
+cm = next(d for d in docs if d['kind'] == 'ConfigMap' and d['metadata']['name'] == 'elitea-sandbox-code-profiles')
+deno = json.loads(cm['data']['code-deno.json'])
+py_prep = json.loads(cm['data']['code-python-preparation.json'])
+assert deno['policy_revision'] == 'python-native-v1', deno['policy_revision']
+assert py_prep['policy_revision'] == 'python-native-preparation-v1', py_prep['policy_revision']
+assert deno['languages'] == ['python']
+assert py_prep['languages'] == ['python']
+PY
+
 # Test 5: Fail-closed refusals.
 for bad in \
   '--set-json main.runtime.sandboxAudiences=[]' \
+  '--set sandboxKubernetes.code.pythonRuntime=pypy' \
   '--set sandboxKubernetes.code.deno.image=registry.example/code:latest' \
   '--set sandboxKubernetes.code.imagePullPolicy=Always' \
   '--set sandboxKubernetes.code.databaseSslMode=disable' \

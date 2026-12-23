@@ -386,6 +386,71 @@ impl CodeJobRuntime for KubernetesRuntime {
     ) -> Result<(), SandboxError> {
         self.prepare_inner(job, manifest, None).await
     }
+    async fn prepare_with_wheels(
+        &self,
+        job: &CodeJobIdentity,
+        manifest: &Manifest,
+        wheels_tar: &[u8],
+    ) -> Result<(), SandboxError> {
+        let (identity, bound) = self.identity(job).map_err(failure)?;
+        if bound.is_some() {
+            return Err(failure(ControlError::Identity));
+        }
+        let (code, runner) = files(manifest).map_err(failure)?;
+        self.isolating().await.map_err(failure)?;
+        let startup_timeout = self.policy.startup_timeout(Duration::from_mins(1));
+        let operation = async {
+            let mut pod = self
+                .client
+                .create_with_wheels(&self.policy, &identity)
+                .await?;
+            let uid = pod.metadata.uid.clone().ok_or(ControlError::Identity)?;
+            self.client
+                .hydrate_wheels(&identity, &uid, wheels_tar, startup_timeout)
+                .await?;
+            loop {
+                if pod
+                    .status
+                    .as_ref()
+                    .and_then(|status| status.container_statuses.as_ref())
+                    .is_some_and(|states| {
+                        states.iter().any(|state| {
+                            state.name == "code"
+                                && state
+                                    .state
+                                    .as_ref()
+                                    .is_some_and(|state| state.running.is_some())
+                        })
+                    })
+                {
+                    break;
+                }
+                if self.client.terminated(&identity, &uid).await? {
+                    return Err(ControlError::Helper);
+                }
+                tokio::time::sleep(Duration::from_millis(250)).await;
+                pod = self
+                    .client
+                    .observe(&identity, Some(&uid))
+                    .await?
+                    .ok_or(ControlError::Identity)?;
+            }
+            self.client
+                .lifecycle(
+                    &identity,
+                    &uid,
+                    LifecycleCommand::Prepare,
+                    Some(code),
+                    Some(runner),
+                )
+                .await?;
+            Ok(())
+        };
+        tokio::time::timeout(startup_timeout, operation)
+            .await
+            .map_err(|_| failure(ControlError::Timeout))?
+            .map_err(failure)
+    }
     async fn prepare_skill_script(
         &self,
         job: &CodeJobIdentity,

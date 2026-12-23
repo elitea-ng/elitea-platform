@@ -24,8 +24,9 @@ import (
 //     `sparse+https://<host>/<path>/`). An ecosystem without one admits no
 //     package in that mode.
 //   - `pyodide_registry`, `pypi_registry` (#3666): the Python mirrors of
-//     `mirror` mode, set together or not at all: the Pyodide package
-//     distribution and the PyPI simple index (`https://<host>/<path>/`).
+//     `mirror` mode (`https://<host>/<path>/`). Native CPython requires only
+//     `pypi_registry`; Pyodide profiles still require both `pyodide_registry`
+//     and `pypi_registry`.
 //   - `allow`: entries `<ecosystem>:<name>` or `<ecosystem>:<name>@<spec>`,
 //     the ecosystem one of npm, jsr, pypi and crates. An entry without a spec
 //     admits the package with any declared version. An entry with a spec
@@ -96,7 +97,8 @@ type CodePackageSettings struct {
 	JsrRegistry    string
 	CratesRegistry string
 	// PyodideRegistry and PypiRegistry are the Python mirrors (#3666):
-	// both set, or both empty when either is not set or not valid.
+	// PypiRegistry may be set alone for native CPython; PyodideRegistry
+	// requires PypiRegistry.
 	PyodideRegistry string
 	PypiRegistry    string
 }
@@ -123,11 +125,13 @@ func CodePackageSettingsFromValues(values Values) CodePackageSettings {
 	settings.NpmRegistry = registry(KeyCodePackagesNpmRegistry, false)
 	settings.JsrRegistry = registry(KeyCodePackagesJsrRegistry, false)
 	settings.CratesRegistry = registry(KeyCodePackagesCratesRegistry, true)
-	// Half a Python pair cannot serve Python preparation: neither is used.
+	// Native CPython mirror mode needs only `pypi_registry`; Pyodide still
+	// requires `pyodide_registry` alongside `pypi_registry`.
 	pyodide := registry(KeyCodePackagesPyodideRegistry, false)
 	pypi := registry(KeyCodePackagesPypiRegistry, false)
-	if pyodide != "" && pypi != "" {
-		settings.PyodideRegistry, settings.PypiRegistry = pyodide, pypi
+	if pypi != "" {
+		settings.PypiRegistry = pypi
+		settings.PyodideRegistry = pyodide
 	}
 	if raw, present := values[KeyCodePackagesMode]; present {
 		mode, _ := raw.(string)
@@ -242,9 +246,9 @@ func validateCodePackageMirror(values map[string]any) string {
 }
 
 func codePackageMirrorNeedsRegistryMessage() string {
-	return fmt.Sprintf("%q mode needs at least one mirror: %q, %q, %q, or %q with %q", CodePackagesMirror,
+	return fmt.Sprintf("%q mode needs at least one mirror: %q, %q, %q, or %q (with optional %q for Pyodide)", CodePackagesMirror,
 		KeyCodePackagesNpmRegistry, KeyCodePackagesJsrRegistry, KeyCodePackagesCratesRegistry,
-		KeyCodePackagesPyodideRegistry, KeyCodePackagesPypiRegistry)
+		KeyCodePackagesPypiRegistry, KeyCodePackagesPyodideRegistry)
 }
 
 // ValidateCodePackageMirrorResult checks the section as a save leaves it
@@ -259,16 +263,15 @@ func ValidateCodePackageMirrorResult(stored, save map[string]any) string {
 	for key, value := range save {
 		merged[key] = value
 	}
-	// #3666: the Python mirrors are a pair in every mode, so a later switch
-	// to `mirror` cannot find half of one. Only a save that writes a pair key
-	// is judged on it: a half pair already stored (applied as no Python
-	// mirror) does not block an unrelated save.
+	// Native CPython mirror mode accepts `pypi_registry` without
+	// `pyodide_registry`; setting `pyodide_registry` still requires
+	// `pypi_registry`. Only a save that writes a Python mirror key is judged.
 	_, savesPyodide := save[KeyCodePackagesPyodideRegistry]
 	_, savesPypi := save[KeyCodePackagesPypiRegistry]
 	pyodide, _ := merged[KeyCodePackagesPyodideRegistry].(string)
 	pypi, _ := merged[KeyCodePackagesPypiRegistry].(string)
-	if (savesPyodide || savesPypi) && (pyodide == "") != (pypi == "") {
-		return fmt.Sprintf("%q and %q are set together or not at all", KeyCodePackagesPyodideRegistry,
+	if (savesPyodide || savesPypi) && pyodide != "" && pypi == "" {
+		return fmt.Sprintf("%q requires %q to be set", KeyCodePackagesPyodideRegistry,
 			KeyCodePackagesPypiRegistry)
 	}
 	mode, _ := merged[KeyCodePackagesMode].(string)

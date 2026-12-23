@@ -41,9 +41,10 @@ impl DockerSupervisor {
         {
             return Err(SupervisorError::Invalid);
         }
-        // Skill-script wheel bundles are verified and mounted read-only at
-        // `/workspace/wheels` during `provision_inert`; no Pyodide/Deno export applies.
-        if request.skill_script().is_some() {
+        // Native CPython and skill-script wheel bundles are verified and mounted
+        // read-only at `/workspace/wheels` during `provision_inert`; no
+        // Pyodide/Deno metadata export applies.
+        if request.skill_script().is_some() || delivery.bundle.is_skill_wheels() {
             return Ok(());
         }
         // Python metadata and native ready proofs are committed after complete hydration.

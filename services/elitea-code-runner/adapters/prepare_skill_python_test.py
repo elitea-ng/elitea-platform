@@ -183,13 +183,29 @@ class PrepareSkillPythonTests(unittest.TestCase):
 
             def fake_pip(cmd: list[str], target: Path) -> None:
                 seen_cmds.append(cmd)
-                (target / "demo").mkdir(parents=True, exist_ok=True)
-                (target / "demo" / "__init__.py").write_text("ANSWER = 42\n", encoding="utf-8")
+                if "download" in cmd:
+                    wheel_path = target / "demo-1.0.0-py3-none-any.whl"
+                    with __import__("zipfile").ZipFile(wheel_path, "w") as zf:
+                        zf.writestr("demo-1.0.0.dist-info/METADATA", "Name: demo\nVersion: 1.0.0\n\n")
+                else:
+                    (target / "demo").mkdir(parents=True, exist_ok=True)
+                    (target / "demo" / "__init__.py").write_text("ANSWER = 42\n", encoding="utf-8")
 
             manifest = psp.install_wheels(["demo==1.0.0"], wheels, pip_runner=fake_pip)
-            self.assertEqual(len(seen_cmds), 1)
+            self.assertEqual(len(seen_cmds), 2)
+            self.assertIn("download", seen_cmds[0])
             self.assertIn("--only-binary=:all:", seen_cmds[0])
-            self.assertIn("--no-compile", seen_cmds[0])
+            self.assertNotIn("--extra-index-url", seen_cmds[0])
+            self.assertIn("install", seen_cmds[1])
+            self.assertIn("--no-index", seen_cmds[1])
+            self.assertIn("--no-deps", seen_cmds[1])
+            self.assertIn("--no-compile", seen_cmds[1])
+            self.assertIn("platform", manifest)
+            self.assertEqual(len(manifest["resolved_packages"]), 1)
+            self.assertEqual(manifest["resolved_packages"][0]["name"], "demo")
+            self.assertEqual(manifest["resolved_packages"][0]["version"], "1.0.0")
+            self.assertNotIn("source_sha256", manifest)
+            self.assertNotIn("preparation_sha256", manifest)
 
             digest = manifest["dependency_bundle_sha256"]
             verified = psp.verify_wheels_dir(wheels, digest)
@@ -290,6 +306,200 @@ class PrepareSkillPythonTests(unittest.TestCase):
             + '"}],"requirements":["pkg==1.0"],"revision":1,"runtime":"cpython-3.12-skill-wheels"}'
         ).encode("utf-8")
         self.assertEqual(digest, hashlib.sha256(expected_json).hexdigest())
+
+    def test_single_script_code_mode_pep723_micropip_and_ast(self) -> None:
+        from unittest.mock import patch
+
+        script = (
+            "# /// script\n"
+            '# dependencies = ["pydantic>=2.0"]\n'
+            "# ///\n"
+            "import micropip\n"
+            "await micropip.install('PyYAML==6.0.2')\n"
+            "await micropip.install(['tabulate>=0.9'])\n"
+            "import yaml\n"
+            "import json\n"
+            "import fake_extra_mod_w7b\n"
+        )
+        with patch.object(
+            psp,
+            "_is_preinstalled_module",
+            side_effect=lambda mod, _=None: mod in sys.stdlib_module_names,
+        ):
+            reqs = psp._discover_job_requirements(script)
+        self.assertEqual(
+            reqs,
+            ["pydantic>=2.0", "PyYAML==6.0.2", "tabulate>=0.9", "fake_extra_mod_w7b"],
+        )
+        with self.assertRaises(psp.SkillPreparationError) as ctx:
+            psp.discover_code_requirements("import micropip\nawait micropip.install(pkg_name)\n")
+        self.assertEqual(ctx.exception.code, "invalid_micropip_spec")
+
+    def test_allowlist_pre_and_post_transitive_mirror_and_author_lock(self) -> None:
+        import zipfile
+
+        def write_fake_wheel(dest: Path, pkg: str, ver: str) -> str:
+            norm_file = pkg.replace("-", "_")
+            path = dest / f"{norm_file}-{ver}-py3-none-any.whl"
+            with zipfile.ZipFile(path, "w") as zf:
+                zf.writestr(
+                    f"{norm_file}-{ver}.dist-info/METADATA",
+                    f"Name: {pkg}\nVersion: {ver}\n\n",
+                )
+            return hashlib.sha256(path.read_bytes()).hexdigest()
+
+        with tempfile.TemporaryDirectory() as tmp:
+            wheels = Path(tmp) / "wheels"
+            seen_cmds: list[list[str]] = []
+
+            def fake_pip_with_transitive(cmd: list[str], target: Path) -> None:
+                seen_cmds.append(cmd)
+                if "download" in cmd:
+                    write_fake_wheel(target, "demo", "1.0.0")
+                    write_fake_wheel(target, "trans-dep", "2.0.0")
+                else:
+                    (target / "demo").mkdir(parents=True, exist_ok=True)
+                    (target / "demo" / "__init__.py").write_text("X = 1\n", encoding="utf-8")
+
+            # Pre-check refusal happens before pip runs.
+            with self.assertRaises(psp.SkillPreparationError) as ctx:
+                psp.install_wheels(
+                    ["demo==1.0.0"],
+                    wheels,
+                    pip_runner=fake_pip_with_transitive,
+                    allowlist=psp.parse_allowlist(["pypi:other"]),
+                )
+            self.assertEqual(ctx.exception.code, "package_not_allowed")
+            self.assertEqual(seen_cmds, [])
+
+            # Post-check catches unlisted transitive wheel before install runs.
+            with self.assertRaises(psp.SkillPreparationError) as ctx:
+                psp.install_wheels(
+                    ["demo==1.0.0"],
+                    wheels,
+                    pip_runner=fake_pip_with_transitive,
+                    allowlist=psp.parse_allowlist(["pypi:demo@==1.0.0"]),
+                )
+            self.assertEqual(ctx.exception.code, "package_not_allowed")
+            self.assertEqual(len(seen_cmds), 1)
+            self.assertIn("download", seen_cmds[0])
+
+            # Mirror mode uses --index-url (never --extra-index-url) and fails closed if pypi missing.
+            with self.assertRaises(psp.SkillPreparationError) as ctx:
+                psp.parse_python_registries({"pyodide": "https://pyodide.mirror.example/"})
+            self.assertEqual(ctx.exception.code, "missing_pypi_registry")
+
+            seen_cmds.clear()
+            hashes: dict[str, str] = {}
+
+            def fake_pip_record_hashes(cmd: list[str], target: Path) -> None:
+                seen_cmds.append(cmd)
+                if "download" in cmd:
+                    hashes["demo@1.0.0"] = write_fake_wheel(target, "demo", "1.0.0")
+                    hashes["trans-dep@2.0.0"] = write_fake_wheel(target, "trans-dep", "2.0.0")
+                else:
+                    (target / "demo").mkdir(parents=True, exist_ok=True)
+                    (target / "demo" / "__init__.py").write_text("X = 1\n", encoding="utf-8")
+
+            # Wrong author_lock refuses before offline install.
+            with self.assertRaises(psp.SkillPreparationError) as ctx:
+                psp.install_wheels(
+                    ["demo==1.0.0"],
+                    wheels,
+                    pip_runner=fake_pip_record_hashes,
+                    allowlist=psp.parse_allowlist(["pypi:demo@==1.0.0", "pypi:trans_dep"]),
+                    registries={"pypi": "https://pypi.mirror.example/simple/"},
+                    author_lock=psp.validate_author_lock({"demo@1.0.0": "0" * 64}),
+                )
+            self.assertEqual(ctx.exception.code, "author_lock_mismatch")
+            self.assertEqual(len(seen_cmds), 1)
+            idx_pos = seen_cmds[0].index("--index-url")
+            self.assertEqual(seen_cmds[0][idx_pos + 1], "https://pypi.mirror.example/simple/")
+            self.assertNotIn("--extra-index-url", seen_cmds[0])
+
+            # Matching author_lock + allowlist + mirror succeeds cleanly.
+            seen_cmds.clear()
+            manifest = psp.install_wheels(
+                ["demo==1.0.0"],
+                wheels,
+                pip_runner=fake_pip_record_hashes,
+                allowlist=psp.parse_allowlist(["pypi:demo@==1.0.0", "pypi:trans_dep"]),
+                registries={"pypi": "https://pypi.mirror.example/simple/"},
+                author_lock=psp.validate_author_lock(
+                    {"demo@1.0.0": hashes["demo@1.0.0"].upper()}
+                ),
+                target_platform={"os": "linux", "arch": "amd64", "abi": "gnu"},
+            )
+            self.assertEqual(len(seen_cmds), 2)
+            self.assertEqual(manifest["platform"], {"os": "linux", "arch": "amd64", "abi": "gnu"})
+            self.assertEqual(
+                [p["name"] for p in manifest["resolved_packages"]],
+                ["demo", "trans-dep"],
+            )
+
+    def test_preparation_job_marker_reuse_and_tamper_refusal(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            ws = Path(tmp)
+            job = {
+                "revision": 3,
+                "language": "python",
+                "source": "import json\njson.dumps({})\n",
+                "preparer_image_digest": "sha256:" + ("a" * 64),
+                "policy_revision": "python-native-preparation-v1",
+                "timeout_seconds": 30,
+                "platform": {"os": "linux", "arch": "arm64", "abi": "gnu"},
+                "packages": ["pypi:demo"],
+                "registries": {"pypi": "https://pypi.mirror.example/simple/"},
+            }
+            (ws / ".elitea-code.json").write_text(json.dumps(job), encoding="utf-8")
+
+            def release_later() -> None:
+                deadline = time.monotonic() + 5.0
+                while time.monotonic() < deadline:
+                    if (ws / ".elitea-python-preparation.json").exists():
+                        (ws / ".elitea-python-preparation-release").write_bytes(b"")
+                        return
+                    time.sleep(0.02)
+
+            t = threading.Thread(target=release_later, daemon=True)
+            t.start()
+            first = psp.run_preparation_job(workspace=ws)
+            t.join(timeout=5.0)
+
+            # Reuse succeeds without re-running pip.
+            reused = psp.run_preparation_job(
+                workspace=ws,
+                pip_runner=lambda *_: self.fail("pip must not run on valid marker reuse"),
+            )
+            self.assertEqual(reused, first)
+            self.assertNotIn("source_sha256", reused["bundle"])
+            self.assertNotIn("preparation_sha256", reused["bundle"])
+
+            # Tampering with skill-wheels.tar fails closed.
+            (ws / "python-dependencies" / "skill-wheels.tar").write_bytes(b"tampered")
+            with self.assertRaises(psp.SkillPreparationError) as ctx:
+                psp.run_preparation_job(workspace=ws)
+            self.assertEqual(ctx.exception.code, "invalid_reuse")
+
+    def test_decode_job_json_rejects_unknown_keys_and_invalid_options(self) -> None:
+        base = {
+            "revision": 3,
+            "language": "python",
+            "source": "x = 1\n",
+            "preparer_image_digest": "sha256:" + ("a" * 64),
+            "policy_revision": "python-native-preparation-v1",
+            "timeout_seconds": 30,
+        }
+        psp._decode_job_json(json.dumps(base).encode("utf-8"))
+        for bad in (
+            {**base, "extra": True},
+            {**base, "platform": {"os": "windows", "arch": "amd64", "abi": "msvc"}},
+            {**base, "registries": {"pyodide": "https://pyodide.mirror.example/"}},
+            {**base, "packages": ["badentry"]},
+            {**base, "author_lock": {"z@1": "a", "a@1": "b"}},
+        ):
+            with self.assertRaises(psp.SkillPreparationError):
+                psp._decode_job_json(json.dumps(bad).encode("utf-8"))
 
 
 if __name__ == "__main__":

@@ -900,6 +900,38 @@ async fn step_skill_wheel_preparation(
     }
 }
 
+fn build_skill_preparation_job(
+    packages: &crate::sandbox::code_packages::CodePackagePolicy,
+    prep_cfg: &crate::config::PythonPreparationConfig,
+    invocation: &crate::agents::skills_runtime::SkillScriptInvocation,
+) -> Result<
+    crate::sandbox::preparation::PreparationJob,
+    crate::agents::skills_runtime::SkillScriptExecError,
+> {
+    use crate::agents::skills_runtime::SkillScriptExecError;
+    use crate::sandbox::preparation::PreparationJob;
+
+    let source =
+        build_skill_preparation_source_json(&invocation.spec.script_path, &invocation.skill_files)?;
+    if packages
+        .mirrors()
+        .is_some_and(|mirrors| !mirrors.has_native_python())
+    {
+        return Err(SkillScriptExecError::Rejected(
+            "code_package_not_allowed".to_owned(),
+        ));
+    }
+    PreparationJob::new_skill_python(
+        source,
+        prep_cfg.image_digest.clone(),
+        prep_cfg.policy_revision.clone(),
+        prep_cfg.timeout_seconds,
+    )
+    .and_then(|job| job.with_packages(packages))
+    .and_then(|job| job.with_registries(packages))
+    .map_err(|_| SkillScriptExecError::Rejected("invalid_skill_preparation_job".to_owned()))
+}
+
 async fn prepare_skill_python_dependencies(
     control: &AgentControlClient<TonicControlRpc>,
     authority: &ClaimBoundSandboxAuthority,
@@ -911,7 +943,7 @@ async fn prepare_skill_python_dependencies(
     crate::agents::skills_runtime::SkillScriptExecError,
 > {
     use crate::agents::skills_runtime::SkillScriptExecError;
-    use crate::sandbox::preparation::{PreparationJob, preparation_activation};
+    use crate::sandbox::preparation::preparation_activation;
 
     let (Some(prep_cfg), Some(prep_client)) = (&profile.preparation, &profile.preparation_client)
     else {
@@ -920,15 +952,10 @@ async fn prepare_skill_python_dependencies(
                 .to_owned(),
         ));
     };
-    let source =
-        build_skill_preparation_source_json(&invocation.spec.script_path, &invocation.skill_files)?;
-    let job = PreparationJob::new_skill_python(
-        source,
-        prep_cfg.image_digest.clone(),
-        prep_cfg.policy_revision.clone(),
-        prep_cfg.timeout_seconds,
-    )
-    .map_err(|_| SkillScriptExecError::Rejected("invalid_skill_preparation_job".to_owned()))?;
+    let packages = authority
+        .code_packages()
+        .map_err(|_| SkillScriptExecError::Rejected("allowlist_invalid".to_owned()))?;
+    let job = build_skill_preparation_job(&packages, prep_cfg, invocation)?;
     let digest = job.fingerprint().map_err(|_| {
         SkillScriptExecError::Rejected("invalid_skill_preparation_digest".to_owned())
     })?;
@@ -2250,6 +2277,74 @@ mod skill_wheels_tests {
             bytes: b"# /// script\n# dependencies = [\"httpx\"]\n# ///\n".to_vec(),
         }];
         assert!(skill_requires_wheel_preparation(&with_pep723));
+    }
+
+    #[test]
+    fn skill_preparation_job_binds_code_packages_and_enforces_pypi_mirror() {
+        use crate::agents::skills_runtime::{HydratedSkillFile, SkillScriptInvocation};
+        use crate::protocol::elitea::runtime::v1::{
+            WorkerCodePackagesModeV1, WorkerCodePackagesV1,
+        };
+        use crate::sandbox::code_packages::CodePackagePolicy;
+        use crate::sandbox::skill_script::SkillScriptSpec;
+
+        let prep_cfg = crate::config::PythonPreparationConfig {
+            target: "elitea-sandbox-preparation:9448".into(),
+            audience: "dns:elitea-sandbox-preparation".into(),
+            image_digest: format!("sha256:{}", "a".repeat(64)),
+            policy_revision: "python-native-preparation-v1".into(),
+            timeout_seconds: 60,
+            native_platform: None,
+        };
+        let invocation = SkillScriptInvocation {
+            activation_key: [7; 32],
+            spec: SkillScriptSpec {
+                skill_version_id: 1,
+                manifest_sha256: "b".repeat(64),
+                script_path: "scripts/run.py".into(),
+                args: vec![],
+                input_artifacts: vec![],
+                env_empty: true,
+                network_none: true,
+                dependency_bundle_sha256: None,
+                timeout_seconds: 30,
+                stdin_sha256: None,
+            },
+            skill_files: vec![HydratedSkillFile {
+                path: "scripts/run.py".into(),
+                sha256: "c".repeat(64),
+                bytes: b"import yaml\n".to_vec(),
+            }],
+            input_files: vec![],
+            stdin: Vec::new(),
+        };
+
+        let npm_only = CodePackagePolicy::from_proto(Some(&WorkerCodePackagesV1 {
+            mode: WorkerCodePackagesModeV1::Mirror.into(),
+            npm_registry: "https://npm.mirror.example/".into(),
+            ..Default::default()
+        }))
+        .unwrap();
+        assert!(matches!(
+            build_skill_preparation_job(&npm_only, &prep_cfg, &invocation),
+            Err(crate::agents::skills_runtime::SkillScriptExecError::Rejected(msg))
+                if msg == "code_package_not_allowed"
+        ));
+
+        let pypi_mirror = CodePackagePolicy::from_proto(Some(&WorkerCodePackagesV1 {
+            mode: WorkerCodePackagesModeV1::Mirror.into(),
+            pypi_registry: "https://pypi.mirror.example/simple/".into(),
+            allow: vec!["pypi:PyYAML".into()],
+            ..Default::default()
+        }))
+        .unwrap();
+        let job = build_skill_preparation_job(&pypi_mirror, &prep_cfg, &invocation).unwrap();
+        let wire: serde_json::Value = serde_json::from_slice(&job.to_transport().unwrap()).unwrap();
+        assert_eq!(wire["packages"], serde_json::json!(["pypi:pyyaml"]));
+        assert_eq!(
+            wire["registries"],
+            serde_json::json!({"pypi": "https://pypi.mirror.example/simple/"})
+        );
     }
 
     #[test]
