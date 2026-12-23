@@ -12,7 +12,7 @@
 //
 // It works on the text of the file and changes only the nodes it names, so
 // comments, descriptions and the order of keys stay. It needs the `yaml`
-// package, like the other scripts in scripts/ci.
+// package, from scripts/ci/node_modules, like the other scripts in scripts/ci.
 //
 // An id that no rule classifies stops the run (exit 1) with its pointer. Add a
 // rule to the rules file; do not make the script guess. Names stay.
@@ -28,10 +28,15 @@ import { createHash } from 'node:crypto';
 import { readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import process from 'node:process';
+import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
-import YAML, { isMap, isScalar, isSeq } from 'yaml';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
+// `yaml` is installed for scripts/ci only (npm ci --prefix scripts/ci); a bare
+// import from here would not find it, so it is loaded from that folder.
+const YAML = createRequire(path.join(HERE, '../ci/package.json'))('yaml');
+const { isMap, isScalar, isSeq } = YAML;
+
 export const SPEC_PATH = path.resolve(HERE, '../../services/elitea-main/api/openapi/v2.yaml');
 export const RULES_PATH = path.join(HERE, 'contract-2.rules.json');
 export const CONTRACT_VERSION = '2.0';

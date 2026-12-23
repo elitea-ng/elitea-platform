@@ -132,6 +132,9 @@ test('an id of another product passes when its name says so', () => {
   assert.equal(isObjectID('listing_version_id'), false);
   assert.equal(isObjectID('listingVersionId'), false);
   assert.equal(isObjectID('version_id'), true);
+  assert.equal(isObjectID('listing_agent_id'), true);
+  assert.equal(isObjectID('listingApplicationId'), true);
+  assert.equal(isObjectID('listing_toolkit_id'), true);
 });
 
 test('a parameter, a list and an inline schema count in v2.yaml', () => {

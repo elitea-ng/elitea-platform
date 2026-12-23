@@ -72,7 +72,8 @@ const OTHER_PRODUCT =
 const ID_NAME = new RegExp(`(?:^|_|[a-z0-9])${OBJECT}_?ids?$`, 'i');
 // A marketplace listing and its versions stay as they are (ADR-0068, decision 1):
 // `listing_version_id` ends in `version_id` and is not the version of an agent.
-const LISTING = /(?:^|_)listing_?/i;
+// Only that name: a `listing_agent_id` is still the id of an agent.
+const LISTING = /listing_?version_?ids?$/i;
 
 /** isObjectID: the name is an id of an object that moves to a GUID. */
 export function isObjectID(name) {

@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import test from 'node:test';
-import YAML from 'yaml';
 import { CONTRACT_VERSION, SPEC_PATH, classify, guidFor, isIdName, loadRules, snake, transform } from './contract-2.mjs';
+
+const YAML = createRequire(new URL('../ci/package.json', import.meta.url))('yaml');
 
 const rules = {
   contexts: [
