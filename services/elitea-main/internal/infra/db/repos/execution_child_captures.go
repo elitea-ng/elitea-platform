@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 
 	scope "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/executionchildscope"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/storage"
@@ -106,7 +107,9 @@ func captureMainDefinition(ctx context.Context, tx sqlExecutor, project int64, a
 		return scope.ErrDenied
 	}
 	if _, err := tx.Exec(ctx, `INSERT INTO elitea_runtime.execution_captured_definitions(resource_project_id,application_id,version_id,definition_sha256,definition_bytes,byte_length) VALUES($1,$2,$3,$4,$5,$6) ON CONFLICT(resource_project_id,application_id,version_id,definition_sha256) DO NOTHING`, project, application, version, full, raw, len(raw)); err != nil {
-		return scope.ErrUnavailable
+		// The cause stays attached for the log; normalizeScopeTxErr removes it
+		// where the answer goes to the Worker.
+		return fmt.Errorf("%w: store the definition: %w", scope.ErrUnavailable, err)
 	}
 	var existing []byte
 	if err := tx.QueryRow(ctx, `SELECT definition_bytes FROM elitea_runtime.execution_captured_definitions WHERE resource_project_id=$1 AND application_id=$2 AND version_id=$3 AND definition_sha256=$4 FOR SHARE`, project, application, version, full).Scan(&existing); err != nil {

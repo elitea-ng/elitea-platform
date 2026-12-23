@@ -4,6 +4,8 @@ import (
 	"strconv"
 	"strings"
 	"unicode"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/faults"
 )
 
 // start_refusal.go holds the refusals of an agent turn that a person is told
@@ -53,6 +55,37 @@ const (
 	RefusalModelParticipant StartRefusal = "model_participant"
 )
 
+// The refusals only the log names (#4491). Each is a registered fault code
+// (libs/go/faults/registry/main.json), whose sentence and action are for an
+// operator. The sender still reads the generic sentence, so none of them may
+// get an entry in startRefusalSentences without a decision on the wording.
+const (
+	RefusalAdhocUnavailable      = StartRefusal(faults.StartAdhocUnavailable)
+	RefusalTargetInvalid         = StartRefusal(faults.StartTargetInvalid)
+	RefusalHistoryInvalid        = StartRefusal(faults.StartHistoryInvalid)
+	RefusalDocumentInvalid       = StartRefusal(faults.StartDocumentInvalid)
+	RefusalSnapshotInvalid       = StartRefusal(faults.StartSnapshotInvalid)
+	RefusalModelSnapshotInvalid  = StartRefusal(faults.StartModelSnapshotInvalid)
+	RefusalProjectContextInvalid = StartRefusal(faults.StartProjectContextInvalid)
+	RefusalSourceRefused         = StartRefusal(faults.StartSourceRefused)
+	RefusalInternalToolsInvalid  = StartRefusal(faults.StartInternalToolsInvalid)
+	RefusalStepLimitInvalid      = StartRefusal(faults.StartStepLimitInvalid)
+	RefusalSkillsInvalid         = StartRefusal(faults.StartSkillsInvalid)
+	RefusalHTTPActionInvalid     = StartRefusal(faults.StartHttpActionInvalid)
+	RefusalDBActionInvalid       = StartRefusal(faults.StartDbActionInvalid)
+	RefusalStartNestedInvalid    = StartRefusal(faults.StartNestedAgentInvalid)
+	RefusalCatalogueUnavailable  = StartRefusal(faults.StartCatalogueUnavailable)
+	RefusalConversationGone      = StartRefusal(faults.StartConversationGone)
+	RefusalTurnNotStored         = StartRefusal(faults.StartTurnNotStored)
+	RefusalSenderNotParticipant  = StartRefusal(faults.StartSenderNotParticipant)
+)
+
+// logged reports a code the operator log names: one with a sentence for the
+// sender, or a registered fault code.
+func (code StartRefusal) logged() bool {
+	return startRefusalSentences[code] != "" || faults.Code(code).Sentence() != ""
+}
+
 // startRefusalSentences maps each code to the fixed sentence the sender reads.
 // No id, name or other value from the request or conversation may appear here;
 // UnsupportedStartRefusedForToolkits adds the toolkit names on its own.
@@ -89,6 +122,12 @@ var startRefusalSentences = map[StartRefusal]string{
 // reason of. An unregistered code carries no sentence and is not shown.
 func UnsupportedStartRefused(code StartRefusal) error {
 	return &unsupportedCurrentAgentStart{reason: string(code), code: code}
+}
+
+// unsupportedStartRefusedBecause is UnsupportedStartRefused with the error of
+// the dependency that refused, for the log.
+func unsupportedStartRefusedBecause(code StartRefusal, cause error) error {
+	return &unsupportedCurrentAgentStart{reason: string(code), code: code, cause: cause}
 }
 
 const (
@@ -137,7 +176,7 @@ func UnsupportedRefusalCodes(err error) []StartRefusal {
 			return
 		}
 		if typed, ok := current.(*unsupportedCurrentAgentStart); ok {
-			if startRefusalSentences[typed.code] != "" {
+			if typed.code.logged() {
 				found := false
 				for _, existing := range codes {
 					if existing == typed.code {

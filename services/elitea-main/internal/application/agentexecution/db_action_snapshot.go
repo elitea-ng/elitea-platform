@@ -80,12 +80,12 @@ func freezeDBActionSnapshotOnInput(
 		}
 		encodedVersion, err := json.Marshal(versionFields)
 		if err != nil {
-			return ErrUnsupportedCurrentAgentStart
+			return UnsupportedStartRefused(RefusalDBActionInvalid)
 		}
 		appFields["version_details"] = encodedVersion
 		encodedApp, err := json.Marshal(appFields)
 		if err != nil {
-			return ErrUnsupportedCurrentAgentStart
+			return UnsupportedStartRefused(RefusalDBActionInvalid)
 		}
 		input.Application = encodedApp
 		return nil
@@ -97,20 +97,20 @@ func freezeDBActionSnapshotOnInput(
 	}
 	var instructions string
 	if json.Unmarshal(versionFields["instructions"], &instructions) != nil {
-		return ErrUnsupportedCurrentAgentStart
+		return UnsupportedStartRefused(RefusalDBActionInvalid)
 	}
 	ops, err := pipelinelimits.DBNodeOperations(instructions)
 	if err != nil {
 		if pipelinelimits.Refusal(err) != nil {
 			return unsupportedStartBecause("pipeline refused by start admission", err)
 		}
-		return ErrUnsupportedCurrentAgentStart
+		return UnsupportedStartRefused(RefusalDBActionInvalid)
 	}
 	if len(ops) == 0 {
 		return writeBackStripped()
 	}
 	if loader == nil {
-		return ErrUnsupportedCurrentAgentStart
+		return UnsupportedStartRefused(RefusalDBActionInvalid)
 	}
 	ruleNames := make([]string, 0, len(ops))
 	for _, op := range ops {
@@ -129,10 +129,10 @@ func freezeDBActionSnapshotOnInput(
 		if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
 			return err
 		}
-		return ErrUnsupportedCurrentAgentStart
+		return unsupportedStartRefusedBecause(RefusalDBActionInvalid, err)
 	}
 	if snapshot == nil {
-		return ErrUnsupportedCurrentAgentStart
+		return UnsupportedStartRefused(RefusalDBActionInvalid)
 	}
 	byName := make(map[string]dbaction.FrozenRule, len(snapshot.Rules))
 	for _, rule := range snapshot.Rules {
@@ -141,7 +141,7 @@ func freezeDBActionSnapshotOnInput(
 	for _, op := range ops {
 		rule, found := byName[op.Operation]
 		if !found {
-			return ErrUnsupportedCurrentAgentStart
+			return UnsupportedStartRefused(RefusalDBActionInvalid)
 		}
 		if err := pipelinelimits.ValidateDBNodeAgainstRule(op, rule.Dialect, rule.Mode); err != nil {
 			return unsupportedStartBecause("pipeline refused by start admission", err)
@@ -149,17 +149,17 @@ func freezeDBActionSnapshotOnInput(
 	}
 	encodedSnapshot, err := json.Marshal(snapshot)
 	if err != nil {
-		return ErrUnsupportedCurrentAgentStart
+		return UnsupportedStartRefused(RefusalDBActionInvalid)
 	}
 	versionFields["db_action_snapshot"] = encodedSnapshot
 	encodedVersion, err := json.Marshal(versionFields)
 	if err != nil {
-		return ErrUnsupportedCurrentAgentStart
+		return UnsupportedStartRefused(RefusalDBActionInvalid)
 	}
 	appFields["version_details"] = encodedVersion
 	encodedApp, err := json.Marshal(appFields)
 	if err != nil {
-		return ErrUnsupportedCurrentAgentStart
+		return UnsupportedStartRefused(RefusalDBActionInvalid)
 	}
 	input.Application = encodedApp
 	return nil
