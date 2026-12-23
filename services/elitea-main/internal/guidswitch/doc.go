@@ -239,12 +239,30 @@
 // killed runs again from its start.
 //
 // The command needs the agent-state database while the list holds the columns
-// of the sessions (NeedsAgentState). The columns of that database stay numbers
-// until the migration of the agent-state story lands, so sessions cannot be
-// written for a project that has a GUID before that story is done.
+// of the sessions (NeedsAgentState). There the sessions are deleted and the
+// project columns of all twelve tables become GUIDs (agentstate.go): the
+// sandbox receipts keep their rows, with tenant_id as the GUID text and
+// project_id as a uuid, so a project with a GUID can use sessions after the
+// switch. The migration that gives a fresh install the same columns belongs to
+// the stories that change the Rust code which reads them (#4468, #4477).
 //
-// Not done here: the budget counters in NATS, the cancel reason and its chat
-// text, and the other data of the stories 19 to 21 (see the pull request).
+// The runs that the switch ends carry the cancel reason platform_upgrade
+// (shared migration 0431): the chat shows why they ended and that they can be
+// started again (RuntimeOptions.CancelReason).
+//
+// # Budget counters
+//
+// CountersStep (Options.After) copies the counters of the gateway in NATS
+// (gateway.budget.counter.<scope>.<scope_id>.<period>) to subjects with the GUID
+// of the project, reads each back, and compares the counters with the ledger.
+// It adds a difference and never a total, so a repeat after a stop counts
+// nothing twice. CheckCounters is the start check: a counter above its ledger
+// row means a delta that the scheduler has not written yet, and the switch does
+// not start. RewriteBudgetScopeID converts the member scope of the ledger
+// ("<project>:<user>"). See counters.go.
+//
+// Not done here: the storage and vector readers (story 19) and the other data of
+// the stories 20 and 21 (see the pull request).
 //
 // # The step interface
 //
