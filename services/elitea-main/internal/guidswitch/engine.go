@@ -96,6 +96,9 @@ type Options struct {
 	// Before and After are the plug-in steps of other stories. They run before the
 	// file is written and the helper tables go, so they may read elitea_switch.guid_map.
 	Before, After []Step
+	// Last runs after the file of numbers is written and before the helper tables
+	// go. A step here may read the SHA-256 of the file (MappingSHA256) and the map.
+	Last []Step
 	// BeforeCommit is called inside a unit, after its work and before the
 	// commit. A test uses it to stop the process at that point.
 	BeforeCommit func(step, unit string)
@@ -233,7 +236,7 @@ func RunWithSummary(ctx context.Context, pool *pgxpool.Pool, rawList []byte, opt
 		options.Log.WarnContext(ctx, "guidswitch: columns are still numbers, so the helper tables stay and the switch is not finished",
 			"columns", len(kept), "first", kept[0].Key())
 	}
-	for _, step := range orderSteps(options.Before, options.After, len(kept) == 0) {
+	for _, step := range orderSteps(options.Before, options.After, options.Last, len(kept) == 0) {
 		if err := runStep(ctx, env, step); err != nil {
 			if errors.Is(err, ErrNotRestored) {
 				// Restore is repeated on the next run, now with the replacements
@@ -266,13 +269,14 @@ var ErrBlocked = errors.New("blocked")
 // orderSteps puts the plug-ins around the built-in steps: Before steps run
 // after the map and before drop, After steps run after rename and the functions
 // step and before the file and the clean-up.
-func orderSteps(before, after []Step, cleanup bool) []Step {
+func orderSteps(before, after, last []Step, cleanup bool) []Step {
 	var all []Step
 	all = append(all, mapStep{}, marketplaceDigestsBefore{})
 	all = append(all, before...)
 	all = append(all, dropStep{}, convertStep{}, restoreStep{}, verifyStep{}, renameStep{}, functionsStep{}, marketplaceDigestsAfter{})
 	all = append(all, after...)
 	all = append(all, exportStep{})
+	all = append(all, last...)
 	if cleanup {
 		all = append(all, cleanupStep{})
 	}

@@ -266,6 +266,9 @@ func runSwitch(args []string, stdout, stderr io.Writer) int {
 				if err := guidswitch.CheckCounters(ctx, pool, counters, budgetTolerance); err != nil {
 					return err
 				}
+				if err := guidswitch.CheckAuditOutbox(ctx, pool); err != nil {
+					return err
+				}
 				report, err := guids.Check(ctx, pool)
 				if err != nil {
 					return err
@@ -294,6 +297,11 @@ func runSwitch(args []string, stdout, stderr io.Writer) int {
 		options.Before = append(guidswitch.RuntimeSteps(runtime), digestBefore)
 		options.After = append(options.After, secrets, digestAfter, guidswitch.ServiceAccountsStep{},
 			guidswitch.CountersStep{Counters: counters, Tolerance: budgetTolerance})
+		if *noMapping {
+			logger.WarnContext(ctx, "no file of old numbers: the copies of numbers inside old audit evidence cannot be joined to the GUIDs afterwards, and the closing events say mapping_sha256:none")
+		}
+		options.After = append(options.After, guidswitch.AuditEvidenceSteps()...)
+		options.Last = guidswitch.AuditClosingSteps()
 		summary, err := guidswitch.RunWithSummary(ctx, pool, list, options)
 		if err != nil {
 			_, _ = fmt.Fprintln(stderr, err)
