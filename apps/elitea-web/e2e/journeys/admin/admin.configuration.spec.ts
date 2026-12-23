@@ -26,7 +26,7 @@
  * sections are, which one is not, and — because the difference is the whole
  * point of the page — that the two look different.
  *
- * **LLM Governance is unavailable for a CHANGED REASON, not a changed status.**
+ * **Model limits and rules is unavailable for a CHANGED REASON, not a changed status.**
  * It used to be withheld because nothing enforced it. #218 made the gateway
  * read and enforce `gateway.governance_config`, so the section now points at
  * `/admin/app/governance` and says the definitions take effect. It stays
@@ -84,7 +84,7 @@ adminTest('J34: the sidebar marks what this deployment cannot configure', async 
   // set on the server side, and the same reason: a section changing status has
   // to be written down next to what justifies it.
   //
-  // LLM Governance and Service Descriptors are authored on pages of their own
+  // Model limits and rules and Service Descriptors are authored on pages of their own
   // (/admin/app/governance, /admin/app/service-descriptors). Their rows declare a
   // `managed_surface`, so each is a link to that page and is NOT marked: a row
   // that read "Not available here" while its page worked sent operators away
@@ -92,7 +92,7 @@ adminTest('J34: the sidebar marks what this deployment cannot configure', async 
   // admin NAV RAIL carries the same two names.
   const sections = page.getByRole('navigation', { name: 'Configuration sections' });
   for (const [section, path] of [
-    ['LLM Governance', '/admin/app/governance'],
+    ['Model limits and rules', '/admin/app/governance'],
     ['Service Descriptors', '/admin/app/service-descriptors'],
   ] as const) {
     const row = sections.getByRole('link', { name: new RegExp(section) });
@@ -268,7 +268,7 @@ adminTest('J34d: Features is merged into Configuration; the agent policies and t
   }
 });
 
-adminTest('J34d2: /features redirects to Configuration, and Agent policies has its own page', async ({ page }) => {
+adminTest('J34d2: /features redirects to Configuration, and Agent rules has its own page', async ({ page }) => {
   const response = await page.goto(BASE_URL + '/admin/app/features', { waitUntil: 'domcontentloaded' });
   expect(response?.status(), 'the admin SPA must serve the old Features address').toBeLessThan(400);
   await page.waitForURL((url) => url.pathname === '/admin/app/configuration', { timeout: 20_000 });
@@ -276,7 +276,7 @@ adminTest('J34d2: /features redirects to Configuration, and Agent policies has i
 
   await page.getByTestId('admin-nav-item-agent-policies').click();
   await expect(page).toHaveURL(/\/admin\/app\/agent-policies$/);
-  await expect(page.getByRole('heading', { level: 1, name: 'Agent policies' })).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByRole('heading', { level: 1, name: 'Agent rules' })).toBeVisible({ timeout: 20_000 });
   await expect(page.getByTestId('admin-agent-policies-group-limits')).toBeVisible();
   await checkA11y(page);
 });

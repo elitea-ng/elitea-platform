@@ -717,3 +717,68 @@ func TestRustOnlyOverridesAreRefusedWhenTheyNameNothing(t *testing.T) {
 		t.Errorf("the override did not replace the pinned schema: %v", schemas["get_issues"])
 	}
 }
+
+// S10-f (#2283): the pinned catalogue has Bitbucket's project and repository
+// as required settings; the rust-only "settings_overrides" make them optional,
+// so a toolkit can be saved without a repository and each call names its own.
+func TestPinnedCatalogueMakesTheBitbucketRepositoryOptional(t *testing.T) {
+	t.Parallel()
+
+	required := func(snapshot *CurrentToolkitCatalogueSnapshot) []string {
+		t.Helper()
+		settings, _, found, err := snapshot.ToolkitCatalogueEntry("bitbucket")
+		if err != nil || !found {
+			t.Fatalf("bitbucket entry: found=%v err=%v", found, err)
+		}
+		list, _ := settings["required"].([]any)
+		names := make([]string, 0, len(list))
+		for _, name := range list {
+			names = append(names, name.(string))
+		}
+		return names
+	}
+	// Without the override the pinned file still requires both.
+	bare, err := loadCurrentToolkitCatalogueSnapshot(pinnedCurrentToolkitCatalogueSnapshotJSON, nil)
+	if err != nil {
+		t.Fatalf("load bare catalogue: %v", err)
+	}
+	if got := required(bare); len(got) != 3 {
+		t.Fatalf("the pinned file requires %v; this test needs it to name project and repository", got)
+	}
+	served, err := LoadPinnedCurrentToolkitCatalogueSnapshot()
+	if err != nil {
+		t.Fatalf("load pinned catalogue: %v", err)
+	}
+	if got := required(served); len(got) != 1 || got[0] != "bitbucket_configuration" {
+		t.Errorf("served required=%v, want only the credential", got)
+	}
+	settings, _, _, _ := served.ToolkitCatalogueEntry("bitbucket")
+	properties := settings["properties"].(map[string]any)
+	for _, name := range []string{"project", "repository"} {
+		property, ok := properties[name].(map[string]any)
+		if !ok {
+			t.Fatalf("%s is no longer a setting", name)
+		}
+		if _, hasDefault := property["default"]; !hasDefault {
+			t.Errorf("%s has no default; the form would mark it required", name)
+		}
+	}
+}
+
+func TestRustOnlySettingsOverridesAreRefusedWhenTheyNameNothing(t *testing.T) {
+	t.Parallel()
+
+	const head = `{"schema_version":"elitea.rust-only-toolkit-tools.v1","types":{},"overrides":{},"settings_overrides":`
+	for name, overlay := range map[string]string{
+		"an unknown type":     head + `{"nope":{"required":[]}}}`,
+		"an unknown property": head + `{"bitbucket":{"properties":{"no_such":{"type":"string"}}}}}`,
+		"a null property":     head + `{"bitbucket":{"properties":{"project":null}}}}`,
+		"a required name that is no property": head +
+			`{"bitbucket":{"required":["no_such"]}}}`,
+	} {
+		if _, err := loadCurrentToolkitCatalogueSnapshot(
+			pinnedCurrentToolkitCatalogueSnapshotJSON, []byte(overlay)); err == nil {
+			t.Errorf("%s was accepted", name)
+		}
+	}
+}

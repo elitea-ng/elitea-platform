@@ -62,22 +62,27 @@ export const SwitchesByKeyboard: Story = {
     const [system, dark, light] = within(canvasElement).getAllByRole('button');
     if (!system || !dark || !light) throw new Error('the toggle must have three buttons');
     const before = getComputedStyle(canvasElement.ownerDocument.body).backgroundColor;
-    await userEvent.tab();
-    await expect(system).toHaveFocus();
-    await userEvent.keyboard('{ArrowRight}');
-    await expect(dark).toHaveFocus();
-    await userEvent.keyboard('{ArrowRight}');
-    await expect(light).toHaveFocus();
-    await userEvent.keyboard('{Enter}');
-    await waitFor(() => expect(light).toHaveAttribute('aria-pressed', 'true'));
-    await expect(dark).toHaveAttribute('aria-pressed', 'false');
-    await waitFor(() => expect(getComputedStyle(canvasElement.ownerDocument.body).backgroundColor).not.toBe(before));
-    // The code that saves is loaded on demand.
-    await waitFor(() => expect(saved).toEqual([{ theme_mode: 'light' }]), { timeout: 5000 });
-    // Back to dark, or the other stories are light after a reload of the page.
-    await userEvent.keyboard('{ArrowLeft}{Enter}');
-    await waitFor(() => expect(getComputedStyle(canvasElement.ownerDocument.body).backgroundColor).toBe(before));
-    await waitFor(() => expect(saved).toEqual([{ theme_mode: 'light' }, { theme_mode: 'dark' }]));
+    try {
+      await userEvent.tab();
+      await expect(system).toHaveFocus();
+      await userEvent.keyboard('{ArrowRight}');
+      await expect(dark).toHaveFocus();
+      await userEvent.keyboard('{ArrowRight}');
+      await expect(light).toHaveFocus();
+      await userEvent.keyboard('{Enter}');
+      await waitFor(() => expect(light).toHaveAttribute('aria-pressed', 'true'));
+      await expect(dark).toHaveAttribute('aria-pressed', 'false');
+      await waitFor(() => expect(getComputedStyle(canvasElement.ownerDocument.body).backgroundColor).not.toBe(before));
+      // The code that saves is loaded on demand.
+      await waitFor(() => expect(saved).toEqual([{ theme_mode: 'light' }]), { timeout: 5000 });
+      // Back to dark, or the other stories are light after a reload of the page.
+      await userEvent.keyboard('{ArrowLeft}{Enter}');
+      await waitFor(() => expect(getComputedStyle(canvasElement.ownerDocument.body).backgroundColor).toBe(before));
+      await waitFor(() => expect(saved).toEqual([{ theme_mode: 'light' }, { theme_mode: 'dark' }]));
+    } finally {
+      // Also after a failure, or the other stories are light.
+      if (dark.getAttribute('aria-pressed') !== 'true') await userEvent.click(dark);
+    }
   },
 };
 

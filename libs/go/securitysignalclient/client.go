@@ -33,6 +33,7 @@ import (
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	securityv1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/security/v1"
 )
 
@@ -72,7 +73,7 @@ type Signal struct {
 	// OccurredAt is when it happened; zero means now.
 	OccurredAt time.Time
 	// ProjectID is the project of the reporter's own call, 0 for none.
-	ProjectID int64
+	ProjectID objectids.ProjectID
 	// ActorUserID is the person the signal is about, 0 for none.
 	ActorUserID int64
 	Labels      []string
@@ -316,7 +317,7 @@ func (c *Client) toProto(s Signal) *securityv1.ReportedSignalV1 {
 	}
 	msg := &securityv1.ReportedSignalV1{
 		EventId: s.EventID, Type: s.Type, Disposition: s.Disposition,
-		OccurredAtUnixMs: s.OccurredAt.UnixMilli(), ProjectId: s.ProjectID, ActorUserId: s.ActorUserID,
+		OccurredAtUnixMs: s.OccurredAt.UnixMilli(), ProjectId: s.ProjectID.Int64(), ActorUserId: s.ActorUserID,
 		Labels: append([]string(nil), s.Labels...), ClientKey: s.ClientKey,
 	}
 	if s.Count > 1 {

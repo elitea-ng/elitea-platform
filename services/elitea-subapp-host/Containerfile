@@ -18,6 +18,7 @@ COPY libs/proto/gen/go ./libs/proto/gen/go
 COPY libs/go/natsconn ./libs/go/natsconn
 # The shared error registry and fault convention (FU-299).
 COPY libs/go/faults ./libs/go/faults
+COPY libs/go/objectids ./libs/go/objectids
 # Shared OpenTelemetry setup (OTLP traces).
 COPY libs/go/observability ./libs/go/observability
 # The start-up check of the identity secret.

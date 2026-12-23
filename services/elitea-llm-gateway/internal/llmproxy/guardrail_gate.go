@@ -174,7 +174,7 @@ func (h *Handler) guardrailPipeline(ctx *schemas.BifrostContext, provider, model
 func guardrailRun(ctx *schemas.BifrostContext, sub policy.Subject) guardrail.RunScope {
 	run := guardrail.RunScope{Tenant: sub.TenantID, Execution: identityExecutionFromCtx(ctx)}
 	if sub.ProjectID > 0 {
-		run.Project = strconv.Itoa(sub.ProjectID)
+		run.Project = sub.ProjectID.String()
 	}
 	return run
 }

@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/libs/go/observability/grpctrace"
 	"github.com/elitea-ng/elitea-platform/libs/go/observability/servermetrics"
 	subappv1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/subapp/v1"
@@ -82,7 +83,7 @@ type WikiDeletion struct {
 
 // ProjectDeletion is what DeleteProject removed.
 type ProjectDeletion struct {
-	ProjectID          int32
+	ProjectID          objectids.ProjectID
 	Wikis              []WikiDeletion
 	LiveBuilds         int64
 	StaleBuildsRemoved int64
@@ -91,7 +92,7 @@ type ProjectDeletion struct {
 	// GraphToolkits are the toolkits whose Inventory graph was deleted, and
 	// Graphs what that removed in all. Empty for an application with no
 	// graphs. ToolkitGraphs is the same per toolkit, in deletion order.
-	GraphToolkits []int64
+	GraphToolkits []objectids.ToolkitID
 	Graphs        GraphDeletion
 	ToolkitGraphs []ToolkitGraphDeletion
 	// Incomplete is true when something of the project was left alone: an
@@ -103,13 +104,13 @@ type ProjectDeletion struct {
 	Incomplete bool
 	// BusyToolkits are the Inventory toolkits whose graph was not deleted
 	// because an ingest (or another write) holds it.
-	BusyToolkits []int64
+	BusyToolkits []objectids.ToolkitID
 }
 
 // ToolkitGraphDeletion is what one toolkit's graph held, within a project
 // deletion.
 type ToolkitGraphDeletion struct {
-	ToolkitID int64
+	ToolkitID objectids.ToolkitID
 	Removed   GraphDeletion
 }
 
@@ -120,7 +121,8 @@ type GraphDeletion struct {
 
 // ToolkitDeletion is what DeleteToolkit removed.
 type ToolkitDeletion struct {
-	ProjectID, ToolkitID int32
+	ProjectID objectids.ProjectID
+	ToolkitID objectids.ToolkitID
 	// Deleted is false when the toolkit had no graph.
 	Deleted bool
 	Removed GraphDeletion
@@ -130,7 +132,7 @@ type ToolkitDeletion struct {
 type PlatformOps interface {
 	// DeleteProject removes everything the application holds for the
 	// project, and answers what was removed. It must be idempotent.
-	DeleteProject(ctx context.Context, projectID int32) (*ProjectDeletion, error)
+	DeleteProject(ctx context.Context, projectID objectids.ProjectID) (*ProjectDeletion, error)
 }
 
 // ToolkitOps is what a runner offers when the application keeps something per
@@ -141,7 +143,7 @@ type PlatformOps interface {
 type ToolkitOps interface {
 	// DeleteToolkit removes what the application holds for one toolkit of
 	// one project. It must be idempotent.
-	DeleteToolkit(ctx context.Context, projectID, toolkitID int32) (*ToolkitDeletion, error)
+	DeleteToolkit(ctx context.Context, projectID objectids.ProjectID, toolkitID objectids.ToolkitID) (*ToolkitDeletion, error)
 }
 
 // PlatformClients parses <PREFIX>PLATFORM_CLIENTS: a comma-separated list of
@@ -366,8 +368,8 @@ func authorizeCall(ctx context.Context, method string, allowed []string, logger 
 }
 
 func (p *platformService) DeleteProject(ctx context.Context, request *subappv1.DeleteProjectRequest) (*subappv1.DeleteProjectResponse, error) {
-	project := request.GetProjectId()
-	if project <= 0 {
+	project := objectids.ProjectIDFromInt64(int64(request.GetProjectId()))
+	if !project.Valid() {
 		return nil, status.Error(codes.InvalidArgument, "project_id must be a positive integer")
 	}
 	caller, _ := ctx.Value(platformCaller{}).(string)
@@ -378,20 +380,20 @@ func (p *platformService) DeleteProject(ctx context.Context, request *subappv1.D
 		return nil, platformStatus(err)
 	}
 	response := &subappv1.DeleteProjectResponse{
-		ProjectId:          project,
+		ProjectId:          request.GetProjectId(),
 		LiveBuilds:         result.LiveBuilds,
 		StaleBuildsRemoved: result.StaleBuildsRemoved,
 		Errors:             result.Errors,
-		GraphToolkitIds:    result.GraphToolkits,
+		GraphToolkitIds:    toolkitInt64s(result.GraphToolkits),
 		Incomplete:         result.Incomplete,
-		BusyToolkitIds:     result.BusyToolkits,
+		BusyToolkitIds:     toolkitInt64s(result.BusyToolkits),
 	}
 	if len(result.GraphToolkits) > 0 {
 		response.Graphs = graphDeletionOf(result.Graphs)
 	}
 	for _, toolkit := range result.ToolkitGraphs {
 		response.ToolkitGraphs = append(response.ToolkitGraphs, &subappv1.ToolkitGraphDeletion{
-			ToolkitId: toolkit.ToolkitID, Removed: graphDeletionOf(toolkit.Removed),
+			ToolkitId: toolkit.ToolkitID.Int64(), Removed: graphDeletionOf(toolkit.Removed),
 		})
 	}
 	if result.Incomplete {
@@ -415,11 +417,12 @@ func graphDeletionOf(removed GraphDeletion) *subappv1.GraphDeletion {
 }
 
 func (t *toolkitService) DeleteToolkit(ctx context.Context, request *subappv1.DeleteToolkitRequest) (*subappv1.DeleteToolkitResponse, error) {
-	project, toolkit := request.GetProjectId(), request.GetToolkitId()
-	if project <= 0 {
+	project := objectids.ProjectIDFromInt64(int64(request.GetProjectId()))
+	toolkit := objectids.ToolkitIDFromInt64(int64(request.GetToolkitId()))
+	if !project.Valid() {
 		return nil, status.Error(codes.InvalidArgument, "project_id must be a positive integer")
 	}
-	if toolkit <= 0 {
+	if !toolkit.Valid() {
 		return nil, status.Error(codes.InvalidArgument, "toolkit_id must be a positive integer")
 	}
 	caller, _ := ctx.Value(platformCaller{}).(string)
@@ -430,7 +433,7 @@ func (t *toolkitService) DeleteToolkit(ctx context.Context, request *subappv1.De
 		return nil, platformStatus(err)
 	}
 	return &subappv1.DeleteToolkitResponse{
-		ProjectId: project, ToolkitId: toolkit,
+		ProjectId: request.GetProjectId(), ToolkitId: request.GetToolkitId(),
 		Deleted: result.Deleted, Removed: graphDeletionOf(result.Removed),
 	}, nil
 }
@@ -453,4 +456,16 @@ func platformStatus(err error) error {
 		return status.Error(codes.InvalidArgument, err.Error())
 	}
 	return status.Error(codes.Internal, err.Error())
+}
+
+// toolkitInt64s converts toolkit ids to the numbers the proto fields carry.
+func toolkitInt64s(ids []objectids.ToolkitID) []int64 {
+	if ids == nil {
+		return nil
+	}
+	out := make([]int64, len(ids))
+	for i, id := range ids {
+		out[i] = id.Int64()
+	}
+	return out
 }

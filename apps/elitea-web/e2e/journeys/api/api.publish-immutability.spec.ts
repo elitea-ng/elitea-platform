@@ -526,7 +526,7 @@ test('the operator dashboard names who published each version', async ({ request
     // The CALLER, not merely a number: an implementation that stamped the
     // agent's author would pass an "is not null" check while still answering
     // the wrong question on every publish made on somebody else's behalf.
-    expect(String(versions[0]['published_by'])).toBe(caller.id);
+    expect(String(versions[0]?.['published_by'])).toBe(caller.id);
   } finally {
     await withdrawAndDelete(request, projectId, agent.applicationId);
   }

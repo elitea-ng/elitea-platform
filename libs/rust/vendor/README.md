@@ -204,235 +204,149 @@ The Code job identity also supports an immutable persisted runtime binding.
 Docker observations reject a replacement container ID, even when its name and labels match.
 The supervisor stores this binding before dispatch in agentstate migration 0008.
 
-## `zavora-slide/`, `zavora-slide-render/`, `zavora-slide-pdf/` — zavora-slide 0.1.1 with three patches
+## `zavora-slide/`, `zavora-slide-render/`, `zavora-slide-pdf/` — zavora-slide 0.2.0 with three patches
 
-Patched copies of three published crates (ADR-0032 Risks and decision 5), applied
-through `[patch.crates-io]` in `libs/rust/Cargo.toml` and
+Patched copies of three published 0.2.0 crates (ADR-0032 Risks and decision 5),
+applied through `[patch.crates-io]` in `libs/rust/Cargo.toml` and
 `services/elitea-worker-rust/Cargo.toml`. Only `elitea-office-core` names them
-(through `zavora-slide`); the exact `=0.1.1` pins and the isolation test that
+(through `zavora-slide`); the exact `=0.2.0` pin and the isolation test that
 reads the lock are unchanged, because the patched crates keep their version.
-The desktop host does not link them (no `toolkit-office`).
+The other four crates of the family (`zavora-slide-layout`, `-oxml`, `-opc`,
+`-xlsx`, all 0.2.0) come from the registry. The desktop host does not link any
+of them (no `toolkit-office`).
 
-| Crate | Archive SHA-256 (crates.io) | Upstream commit |
+| Crate | Archive SHA-256 (crates.io) | Tree digest (files) |
 | --- | --- | --- |
-| zavora-slide 0.1.1 | `16dd3c2289cc7b520b53f4f7158fedf58cf242371145841686401fd6ee3fa7a8` | `82e407a9bc10f33f7e41b73b188092fa33b62973` (`crates/zavora-slide`) |
-| zavora-slide-render 0.1.1 | `897be0dd207ce289a43f3e9497a084f9bdc6f30cad1672b22fa18e25359647a6` | see its `.cargo_vcs_info.json` |
-| zavora-slide-pdf 0.1.1 | `25c5d8cd4ff4c3e74815b22dee18cbe308e081eeafe5bc045a5eb277a6b8847d` | see its `.cargo_vcs_info.json` |
+| zavora-slide 0.2.0 | `83c634f792decd833f9202c2025e12468e244864fd495274a0cd8f66c97e8a28` | `b6b059a353c9963b74acc3bb0627cacdbcf9b8630bc6d25deac013ec54f56bb2` (55 files) |
+| zavora-slide-render 0.2.0 | `45bb9329f000e614161f6cdec5826023079276f0b4fd4c3a9ba541445cf1ff17` | `842dddc1ca4ab2c85d2ba98f87d2150e0c61c3324cff19a28b05405cda3781ba` (8 files) |
+| zavora-slide-pdf 0.2.0 | `a7b2f30895348b4102fdb9ed3e1d052977302ba87029d6fd348f798399a4bb62` | `1f053f311cc4fe2161c135de6293c982e236049432019fe21017d833f33ac58e` (6 files) |
 
-Licence: `MIT OR Apache-2.0` (their `Cargo.toml`). Each archive's `Cargo.lock` and
-`.cargo-ok` are removed (as in "Why no `Cargo.lock`" above: cargo ignores a path dependency's
-lockfile, and GitHub's dependency graph would raise alerts for dependencies that
-do not ship); every other file is the archive's, byte for byte, except the files
-below.
+Upstream commit `4deeb77c32b01bf9f6f4288c5998e9a1335a6e3b`
+(`.cargo_vcs_info.json`, `crates/zavora-slide`, `-render` and `-pdf`),
+`https://github.com/zavora-ai/zavora-slide`. Published 2026-12-07, not yanked,
+owner `jkmaina`, licence `MIT OR Apache-2.0` (their `Cargo.toml`),
+`rust-version` 1.94.1. Each archive's `Cargo.lock` is removed (as in "Why no
+`Cargo.lock`" above); every other file is the archive's, byte for byte, except
+the files below. Tree digest command: see **Verify**.
 
 | File | Change | Why |
 | --- | --- | --- |
-| `zavora-slide-render/src/lib.rs`, `zavora-slide-render/src/text_shaper.rs`, `zavora-slide-pdf/src/lib.rs` | The three `load_system_fonts()` calls are removed; the bundled Liberation Sans face is the only font. | A render or PDF depended on the fonts of the host it ran on, so previews differed between machines and a deck that names a font the host has was measured with it. Decks that name fonts we do not bundle (Calibri, Arial, others) render with the bundled substitute. `office-core/tests/vendor_patches.rs` fails if any vendored crate calls `load_system_fonts` or `load_fonts_dir`. |
-| `zavora-slide/src/presentation.rs` | In `overlay_package` (the save of a deck opened from bytes): tables and chart frames from the build model are spliced into the slide DOM before `</p:spTree>` (renumbered above the file's own shape ids, as the model numbers from 2 on every slide), and pictures inserted into the DOM get their media part and relationship written, instead of re-authoring the slide. The same splice is applied to a slide added in the session. | Upstream dropped a table added to an opened slide on save, and re-authored any slide that gained a chart or a picture from the build model, which does not hold the tables, charts and pictures the file already had: they were lost silently. `tests/vendor_patches.rs` adds a table, a chart, a picture, text and a second table to one slide across four sessions and checks that nothing is lost and that shape ids stay unique. |
-| `zavora-slide/src/slide.rs` | `Table::graphic_frame_xml` is `pub(crate)`; `Slide::add_bullets` puts a text box in the file (one paragraph per item) when the slide has no body placeholder. | The first is used by the splice above. The second: a slide added to an opened deck starts blank, and upstream fell through to the build model, which an opened deck never writes, so bullets were reported as added and were not (`set_title` already did the equivalent). |
+| `zavora-slide-render/src/lib.rs`, `zavora-slide-render/src/text_shaper.rs`, `zavora-slide-pdf/src/lib.rs` | The three `load_system_fonts()` calls are removed; the bundled Liberation Sans face is the only font. | A render or PDF depended on the fonts of the host it ran on, so previews differed between machines and a deck that names a font the host has was drawn and measured with it. 0.2.0 still scans the system fonts (it only builds the database once per process). Decks that name fonts we do not bundle (Calibri, Arial, others) render with the bundled substitute. `office-core/tests/vendor_patches.rs` fails if any vendored crate calls `load_system_fonts` or `load_fonts_dir`. |
+| `zavora-slide/src/slide.rs` | New `Slide::table_set_cell_paragraphs` (about 45 lines): one paragraph per entry, an empty entry stays an empty paragraph, each copied from the cell's first paragraph. | `table_set_cell_text` writes a single paragraph, so a cell with several paragraphs lost its structure on any edit. `office-core/src/deck.rs` `Deck::set_cell_paragraphs` calls it; `office-core/tests/facts.rs` `a_cell_keeps_one_paragraph_per_line` checks it. |
+| `zavora-slide/src/from_dom.rs` | `push_table` sums, multiplies and offsets the widths and heights a table states with saturating arithmetic. The `gridSpan` walk is unchanged; the office-core gate (`TableSpan`, 1000) bounds it before the file gets here. | Table sizes come from the file; the copy computes them with saturating arithmetic. `vendor_patches.rs` `a_table_with_very_large_sizes_is_drawn` pins it. |
 
-**What the patches do not fix** (the pptx toolkit guards it instead, see
-`families/pptx/ops.rs::save_guarded`): adding speaker notes to a slide that has no
-notes part, and replacing the theme, make the library rewrite the whole file
-from its build model, which drops what an opened file held that the model does
-not (tables, charts, pictures) and re-authors Title-layout slides. The toolkit
-reopens the saved file, compares what it holds with what the file held before,
-and refuses the edit (nothing is written) if anything was lost. Also not
-fixed: a file with no slide list at all drops a slide added to it on save
-(`create_presentation` always creates one slide; `add_slide` verifies the
-saved file holds the slide).
+**What the 0.1.1 copy carried that is gone.** 0.1.1 had a splice in
+`overlay_package` (tables, charts and pictures added to an opened slide survived
+a save), `Table::graphic_frame_xml` made `pub(crate)` for it, and an
+`add_bullets` change for a slide with no body placeholder. 0.2.0 holds every
+slide as XML, so the save keeps what the file held and what was added
+(`Slide::add_table`, `add_image`, `set_background` and `add_chart` on an opened
+slide are fixed upstream), and `add_bullets` adds a body placeholder.
+`vendor_patches.rs` `tables_and_charts_added_to_opened_decks_survive_and_keep_what_was_there`
+(a table, a chart, a picture and text across four sessions, unique shape ids)
+passes on the stock crate, which is the proof that nothing is lost.
+
+**What a user sees.** A preview or a PDF now draws charts from their cached
+values, pictures, tables and backgrounds of an opened deck, preset shapes and
+paragraph spacing (0.1.1 drew a grey box for a chart and dropped pictures of an
+opened deck). Bullets added to a slide with no body get a real body placeholder
+that inherits the master's list style, not a text box with a typed bullet.
+Applying a theme, changing the slide size or adding the first notes to an
+opened deck edits the file in place, where 0.1.1 rebuilt it from its text and
+lost pictures, tables and charts. `to_markdown` keeps titles and tables. A
+slide authored in the session now takes run-level edits (`Deck::run_count`
+answered `Unsupported` for it before). A JPEG picture is declared in
+`[Content_Types].xml` for its own extension, which ends PowerPoint's repair
+prompt. Shape indices are one space for every call.
+
+**What the patches do not fix.** The pptx toolkit still guards what it can
+(`families/pptx/ops.rs::save_guarded`): it reopens the saved file, compares what
+it holds with what the file held before, and refuses the edit (nothing is
+written) if anything was lost.
+
+**Verify** (from `libs/rust`).
+
+```bash
+for c in zavora-slide zavora-slide-render zavora-slide-pdf; do
+  curl -sL https://static.crates.io/crates/$c/$c-0.2.0.crate -o /tmp/$c.crate
+  shasum -a 256 /tmp/$c.crate                       # the archive SHA-256 above
+  tar xzf /tmp/$c.crate -C /tmp && rm /tmp/$c-0.2.0/Cargo.lock
+  diff -r /tmp/$c-0.2.0 vendor/$c                   # only the files in the table
+  (cd vendor/$c && find . -type f | LC_ALL=C sort | xargs shasum -a 256) | shasum -a 256
+done
+```
 
 **Updating.** Replace the directories with the new archives, re-apply the
-changes (each is marked by an "Elitea patch" comment),
-update the table, and rerun `cargo test -p elitea-office-core` (the hostile
-corpus, the isolation test and `vendor_patches`). Drop a patch when the
-upstream release carries an equivalent, verified by the same tests.
+changes (each is marked by an "Elitea patch" comment), update the tables, and
+rerun `cargo test -p elitea-office-core` (the hostile corpus, the isolation test
+and `vendor_patches`). Drop a patch when the upstream release carries an
+equivalent, verified by the same tests. The three upstream submissions are
+written in `docs/upstream-patches/zavora-slide/`.
 
-## `zavora-docx-opc/` — zavora-docx-opc 0.1.4 on zip 9
+## `zavora-docx-opc` and `zavora-docx` — from crates.io since 2026-12-23 (no copy here)
 
 The OPC reader and writer under `zavora-docx`. `elitea-office-core` reaches it
-through `zavora-docx`; nothing names it directly.
+through `zavora-docx = "=0.2.0"`; nothing names it directly.
 
-**Why vendored.** The published 0.1.4 requires `zip ^8.1`, and it resolves
-`zip` 8.6.0. The nightly image scan fails that version: CVE-2026-115905
-(CRITICAL, fixed in 9.0.5) and CVE-2026-115907, CVE-2026-115908 and
-CVE-2026-115909 (HIGH, fixed in 9.0.0). 0.1.4 is the latest release, and
-upstream publishes no fix. A copy here moves the crate to `zip` 9.10.1, the
-version every direct declaration in this repository already pins.
+This was a patched copy of `zavora-docx-opc` 0.1.4 on `zip` 9.
+The three changes in it went upstream as
+https://github.com/zavora-ai/zavora-docx/pull/3 (merged 2026-12-06) and are in
+the published 0.2.0 in the same form, so the copy is deleted:
 
-| | |
+| Our change in the copy | In 0.2.0 |
 | --- | --- |
-| Source | `https://static.crates.io/crates/zavora-docx-opc/zavora-docx-opc-0.1.4.crate` |
-| Archive SHA-256 | `5aa20057a69df5fb2c19af1aa58a57112fdafb46385583f6d906de34e5baf96f` (equals the crates.io index `cksum`) |
-| Upstream commit | `2be0ad47f5454c16936664c60d625fffe2bb2d3f` (`.cargo_vcs_info.json`), `crates/zavora-docx-opc` |
-| Licence | `MIT OR Apache-2.0` (its `Cargo.toml`) |
+| `zip` 8.1 to an exact 9 pin | `zip = "9.9"`. `^9.9` accepts our `=9.10.1` (it would not have accepted the former `=9.1.3`). |
+| `zip` with `default-features = false` and `features = ["deflate"]` | The same block. The release notes say `zip` "is built with only its `deflate` feature". |
+| `OpcPackage::from_reader` reads `entry.name()?` | The same line (`src/package.rs`), so a name that does not decode fails the open with `OpcError::Zip`. |
 
-Keep the version at 0.1.4. `office-core/tests/isolation.rs` asserts that the
-lock holds `zavora-docx-opc` 0.1.4. A different version fails that test.
+`zavora-docx-opc` 0.2.0 needs `zavora-docx` 0.2.0 (the other way round, 0.1.4
+of `zavora-docx` takes only `zavora-docx-opc` `^0.1.4`), so the docx family
+moves as a set: `zavora-docx`, `-html`, `-layout`, `-opc`, `-oxml` and `-pdf`,
+all 0.2.0, published 2026-12-07, not yanked, owner `jkmaina`, `MIT OR Apache-2.0`,
+`rust-version` 1.94.1. The lock moves those six packages and nothing else.
 
-**Changes.** Three. Every other file is the archive's, byte for byte.
-
-| File | Change | Why |
-| --- | --- | --- |
-| `Cargo.toml` | `zip` moves from `8.1` to `=9.10.1`. | zip 8.6.0 carries the four CVEs above. The requirement is exact, not a caret: `^9.10.1` lets a workspace that reaches zip only through this crate resolve a later, unvetted 9.x on the next `cargo update` (scripts/ci/check-zip-pin.sh). |
-| `Cargo.toml` | `zip` takes `default-features = false` and `features = ["deflate"]`. | This is the feature set `office-core` already declares, so the lock gains no package. The published crate took the `zip` defaults, which also add `aes-crypto`, `bzip2`, `deflate64`, `lzma`, `ppmd`, `time`, `zstd` and `xz`. An OOXML package stores each part with Store or Deflate, so the reader still opens every conforming file. A part that uses another method now fails with an unsupported-method error. |
-| `src/package.rs` | `OpcPackage::from_reader` calls `entry.name()?` in place of `entry.name()`. | zip 9 returns `ZipResult<Cow<'_, str>>` from `ZipFile::name`. zip 8 returned `&str`. `?` maps the error through `OpcError::Zip`. The name value does not change. |
-
-The archive's `Cargo.lock` is removed (see "Why no `Cargo.lock`" above).
-`Cargo.toml.orig` keeps the upstream `zip = { workspace = true }` line; cargo
-reads `Cargo.toml`, not that file.
-
-**Verify** (from `libs/rust`).
-
-```bash
-curl -sL https://static.crates.io/crates/zavora-docx-opc/zavora-docx-opc-0.1.4.crate -o /tmp/d.crate
-shasum -a 256 /tmp/d.crate                          # the archive SHA-256 above
-tar xzf /tmp/d.crate -C /tmp && rm /tmp/zavora-docx-opc-0.1.4/Cargo.lock
-diff -r /tmp/zavora-docx-opc-0.1.4 vendor/zavora-docx-opc   # only Cargo.toml and src/package.rs
-(cd vendor/zavora-docx-opc && cargo check --all-features && cargo test && rm -f Cargo.lock)
-```
-
-**Review (2026-10-31).**
-
-- `unsafe`: none. No file in `src/` contains the word `unsafe`. The
-  workspace's own `unsafe_code = "forbid"` is unaffected: the lint table
-  applies per crate.
-- `zip` call sites: `ZipArchive::new`, `len`, `by_index`, `is_dir`, `name`,
-  `ZipWriter::new`, `start_file`, `finish`, and `CompressionMethod::Deflated`
-  through `SimpleFileOptions`. The writer API is the same in zip 8 and zip 9.
-- Round trip: `cargo test` passes 8 tests, `package::tests::round_trip_package`
-  among them. A scratch harness also read, wrote and re-read two real `.docx`
-  fixtures and compared every part, content type and relationship with the
-  unpatched 0.1.4 on zip 8.6.0. The results match.
-- I/O, network, environment, threads: none. The crate reads and writes the
-  reader and writer that the caller gives it.
-
-Updating: replace the directory with the new archive's contents, remove its
-`Cargo.lock`, re-apply the changes (each is marked by an "Elitea patch"
-comment), update this table, and rerun `cargo test -p elitea-office-core`.
-Drop the copy when an upstream release requires `zip` 9 or later.
-
-**Upstream.** The `zip` 9 move, on the current `zavora-ai/zavora-docx` default
-branch: https://github.com/zavora-ai/zavora-docx/pull/3.
-
-## `zavora-slide-opc/` — zavora-slide-opc 0.1.1 on zip 9
-
-The OPC reader and writer under `zavora-slide`. `elitea-office-core` reaches it
-through `zavora-slide`; nothing names it directly.
-
-**Why vendored.** The same four `zip` 8.6.0 CVEs as `zavora-docx-opc` above.
-0.1.1 is the latest release, and upstream publishes no fix.
-
-| | |
+| Archive | SHA-256 (equals the crates.io index `cksum` and every `Cargo.lock`) |
 | --- | --- |
-| Source | `https://static.crates.io/crates/zavora-slide-opc/zavora-slide-opc-0.1.1.crate` |
-| Archive SHA-256 | `127bd9f6cab49a8169e586f4d0fa35add68b909ec8087829d84ff5807d92da88` (equals the crates.io index `cksum`) |
-| Upstream commit | `82e407a9bc10f33f7e41b73b188092fa33b62973` (`.cargo_vcs_info.json`), `crates/zavora-slide-opc`; the same commit as the patched `zavora-slide/` above |
-| Licence | `MIT OR Apache-2.0` (its `Cargo.toml`) |
+| `zavora-docx-opc` 0.2.0 | `79e9de5e727133b1fccbf98d26dad1dbe40b47fb5a09f4af00a3324d359b6dd7` |
+| `zavora-docx` 0.2.0 | `0b6dcb1363179fde633df25aaaabafe5781f9211166d9d3938e9abc4cf120893` |
 
-Keep the version at 0.1.1. `office-core/tests/isolation.rs` asserts that the
-lock holds `zavora-slide-opc` 0.1.1. A different version fails that test.
+What a user sees: a new document declares Word 2013 compatibility, so Word opens
+it without "Compatibility Mode" (`tests/docx_output.rs`); opening a package is bounded by
+`ReadLimits` (10,000 entries, 512 MiB a part, 1 GiB in all) on top of the
+platform's own bounds; HTML output drops script-capable links; zip entries
+carry the fixed 1980-01-01 timestamp. `OpcError::Zip` and `OpcError`'s new
+`LimitExceeded` variant are `to_string()`ed by `elitea-office-core` like
+every other library error.
 
-**Changes.** Two. Every other file is the archive's, byte for byte.
+## `zavora-slide-opc`, `zavora-slide-xlsx`, `zavora-slide-layout`, `zavora-slide-oxml` — from crates.io since 2026-12-23 (no copy here)
 
-| File | Change | Why |
-| --- | --- | --- |
-| `Cargo.toml` | `zip` moves from `8.1` to `=9.10.1`. | zip 8.6.0 carries the four CVEs above. The requirement is exact, not a caret: `^9.10.1` lets a workspace that reaches zip only through this crate resolve a later, unvetted 9.x on the next `cargo update` (scripts/ci/check-zip-pin.sh). |
-| `src/package.rs` | `OpcPackage::from_reader` calls `entry.name()?` in place of `entry.name()`. | zip 9 returns `ZipResult<Cow<'_, str>>` from `ZipFile::name`. zip 8 returned `&str`. `?` maps the error through `OpcError::Zip`. The name value does not change. |
+The OPC reader and writer and the embedded-workbook builder under
+`zavora-slide`, and its layout and XML crates. `elitea-office-core` reaches
+them through `zavora-slide`; nothing names them directly.
 
-The published crate already declares `default-features = false` and
-`features = ["deflate"]`, so the feature set does not change. The archive's
-`Cargo.lock` is removed (see "Why no `Cargo.lock`" above).
+`zavora-slide-opc` and `zavora-slide-xlsx` were copies of 0.1.1 on `zip` 9.
+`zavora-slide-xlsx` differed only in its `Cargo.toml` (`zip` 8.1 to an exact 9
+pin; the sources were byte-identical to the archive), and `zavora-slide-opc`
+added `entry.name()?` to `OpcPackage::from_reader`. Both went upstream as
+https://github.com/zavora-ai/zavora-slide/pull/3 (merged 2026-11-03) and are in
+0.2.0: `zip = "9.1"` with `default-features = false` and `features = ["deflate"]`
+(`^9.1` accepts our `=9.10.1`, and the feature set equals the one
+`elitea-office-core` declares, so the lock gains no `zip` feature), and
+`entry.name()?.into_owned()` in `src/package.rs`, so a name that does not decode
+fails the open with `OpcError::Zip`.
 
-**Verify** (from `libs/rust`).
-
-```bash
-curl -sL https://static.crates.io/crates/zavora-slide-opc/zavora-slide-opc-0.1.1.crate -o /tmp/s.crate
-shasum -a 256 /tmp/s.crate                          # the archive SHA-256 above
-tar xzf /tmp/s.crate -C /tmp && rm /tmp/zavora-slide-opc-0.1.1/Cargo.lock
-diff -r /tmp/zavora-slide-opc-0.1.1 vendor/zavora-slide-opc  # only Cargo.toml and src/package.rs
-(cd vendor/zavora-slide-opc && cargo check --all-features && cargo test && rm -f Cargo.lock)
-```
-
-**Review (2026-10-31).**
-
-- `unsafe`: none. No file in `src/` contains the word `unsafe`.
-- `zip` call sites: the same set as `zavora-docx-opc` above. The writer API is
-  the same in zip 8 and zip 9.
-- Round trip: `cargo test` passes 8 tests,
-  `package::tests::round_trip_package` among them. A scratch harness also read,
-  wrote and re-read four real `.pptx` fixtures. Two of them are
-  `zavora-slide/tests/corpus/powerpoint_sample.pptx` and
-  `zavora-slide/tests/corpus/deck_with_a_chart.pptx`. The harness compared
-  every part, content type and relationship with the unpatched 0.1.1 on
-  zip 8.6.0. The results match.
-- I/O, network, environment, threads: none. The crate reads and writes the
-  reader and writer that the caller gives it.
-
-Updating: as for `zavora-docx-opc` above.
-
-**Upstream.** The `zip` 9 move of `zavora-slide-opc` and `zavora-slide-xlsx`,
-on the current `zavora-ai/zavora-slide` default branch: https://github.com/zavora-ai/zavora-slide/pull/3.
-
-## `zavora-slide-xlsx/` — zavora-slide-xlsx 0.1.1 on zip 9
-
-The embedded-workbook builder that writes chart data for a `.pptx` chart part.
-`elitea-office-core` reaches it through `zavora-slide`; nothing names it
-directly. It writes a workbook; it never reads one.
-
-**Why vendored.** The same four `zip` 8.6.0 CVEs as `zavora-docx-opc` above.
-0.1.1 is the latest release, and upstream publishes no fix.
-
-| | |
+| Archive | SHA-256 (equals the crates.io index `cksum` and every `Cargo.lock`) |
 | --- | --- |
-| Source | `https://static.crates.io/crates/zavora-slide-xlsx/zavora-slide-xlsx-0.1.1.crate` |
-| Archive SHA-256 | `27f1acbaab66f4f49d2fc8bf2d4a2ba24c5abc5d62026afa7ab76998f6bf3eb1` (equals the crates.io index `cksum`) |
-| Upstream commit | `82e407a9bc10f33f7e41b73b188092fa33b62973` (`.cargo_vcs_info.json`), `crates/zavora-slide-xlsx` |
-| Licence | `MIT OR Apache-2.0` (its `Cargo.toml`) |
+| `zavora-slide-opc` 0.2.0 | `a158c1202d0fc0247f22170c2acf00f85b1ae631040fef68e7709335a4434a60` |
+| `zavora-slide-xlsx` 0.2.0 | `307958e460b3835576544c8a813e856b2f58691dd2f48201b4f924b5c653160e` |
+| `zavora-slide-layout` 0.2.0 | `a2fa528a4d8481e6773ccaddd9af307e4281f16f2504358effcc54820d8193ea` |
+| `zavora-slide-oxml` 0.2.0 | `a357b2f22a4afb0c1815506111de74c81671b662d9adb9ce707dec0c21f508d3` |
 
-Keep the version at 0.1.1. `office-core/tests/isolation.rs` asserts that the
-lock holds `zavora-slide-xlsx` 0.1.1. A different version fails that test.
-
-**Changes.** One. Every other file is the archive's, byte for byte.
-
-| File | Change | Why |
-| --- | --- | --- |
-| `Cargo.toml` | `zip` moves from `8.1` to `=9.10.1`. | zip 8.6.0 carries the four CVEs above. The requirement is exact, not a caret: `^9.10.1` lets a workspace that reaches zip only through this crate resolve a later, unvetted 9.x on the next `cargo update` (scripts/ci/check-zip-pin.sh). |
-
-No source file changes. The crate uses the writer API only
-(`ZipWriter::new`, `start_file`, `finish`, `SimpleFileOptions`), and that API is
-the same in zip 8 and zip 9. The published crate already declares
-`default-features = false` and `features = ["deflate"]`, so the feature set
-does not change. The archive's `Cargo.lock` is removed (see "Why no
-`Cargo.lock`" above).
-
-**Verify** (from `libs/rust`).
-
-```bash
-curl -sL https://static.crates.io/crates/zavora-slide-xlsx/zavora-slide-xlsx-0.1.1.crate -o /tmp/x.crate
-shasum -a 256 /tmp/x.crate                          # the archive SHA-256 above
-tar xzf /tmp/x.crate -C /tmp && rm /tmp/zavora-slide-xlsx-0.1.1/Cargo.lock
-diff -r /tmp/zavora-slide-xlsx-0.1.1 vendor/zavora-slide-xlsx  # only Cargo.toml
-(cd vendor/zavora-slide-xlsx && cargo check --all-features && cargo test && rm -f Cargo.lock)
-```
-
-**Review (2026-10-31).**
-
-- `unsafe`: none. No file in `src/` contains the word `unsafe`.
-- `zip` call sites: `ZipWriter::new`, `start_file`, `finish`,
-  `SimpleFileOptions::default().compression_method(CompressionMethod::Deflated)`
-  in `build`, and `ZipArchive` in the crate's own tests.
-- Round trip: `cargo test` passes 11 tests and 1 doc test.
-  `output_is_valid_zip` and `output_contains_required_parts` read the built
-  workbook back. A scratch harness also built one workbook with both the
-  patched and the unpatched crate and compared every entry name and every
-  decompressed entry. The results match.
-- I/O, network, environment, threads: none. `build` returns a `Vec<u8>`.
-
-Updating: as for `zavora-docx-opc` above.
-
-**Upstream.** The `zip` 9 move of `zavora-slide-opc` and `zavora-slide-xlsx`,
-on the current `zavora-ai/zavora-slide` default branch: https://github.com/zavora-ai/zavora-slide/pull/3.
+All four: published 2026-12-07, not yanked, owner `jkmaina`,
+`MIT OR Apache-2.0`, `rust-version` 1.94.1. 0.2.0 opens a package under
+`PackageLimits` (20,000 entries, 512 MiB a part, 2 GiB in all), on top of the
+platform's own bounds. The lock moves `zavora-slide-layout` and `-oxml` from
+0.1.1 to 0.2.0, adds the other two from the registry, and nothing else.
 
 ## `calamine/` — calamine 0.36.2 (upstream 0.36.1 + zip 9 + quick-xml 0.42)
 
@@ -530,121 +444,35 @@ Updating: replace the directory with the new archive's contents, remove its
 `Cargo.lock`, re-apply the changes in the table, update the table and the review, and
 run the doc-extract spreadsheet tests.
 
-## `zavora-xlsx/` — zavora-xlsx 0.1.2 (zip 9)
+## `zavora-xlsx` — from crates.io since 2026-12-23 (no copy here)
 
-A copy of the published crate, migrated from `zip` 2 to `zip` 9.10.1. Apply it
-through `[patch.crates-io]` in `libs/rust/Cargo.toml` and
-`services/elitea-worker-rust/Cargo.toml`. Only `elitea-office-core` names it.
+The xlsx library under `elitea-office-core`. Only that crate names it
+(`zavora-xlsx = { version = "=0.2.0", default-features = false }`).
 
-**Why vendored.** The published 0.1.2 requires `zip ^2`, so it pulled a second
-`zip` into every build: 2.4.2 here and 2.6.1 in the worker. The nightly image
-scan failed the release on those copies (CVE-2026-115905 CRITICAL, fixed in
-9.0.5; CVE-2026-115907, CVE-2026-115908 and CVE-2026-115909 HIGH, fixed in
-9.0.0). 0.1.2 is the latest published version and upstream has no fix, so a
-version bump cannot remove them. This copy links the platform's own `zip`
-9.10.1, which `elitea-office-core` already pins.
+This was a patched copy of 0.1.2 on `zip` 9. Every change in it went upstream
+as https://github.com/zavora-ai/zavora-xlsx/pull/2 (merged 2026-12-07) and is
+in the published 0.2.0 in the same form, so the copy is deleted:
+
+| Our change in the copy | In 0.2.0 |
+| --- | --- |
+| `zip` 2 to `zip` 9, exact pin | `zip = "9.1"` with `deflate-flate2-zlib-rs` only. `^9.1` accepts our `=9.10.1`, and the feature is part of the `deflate` that `elitea-office-core` already enables, so the lock gains no `zip` feature. |
+| `ZipReader::new` skips an entry whose name does not decode | The same `if let Ok(name) = entry.name()` (`src/zip/zip_reader.rs`). |
+| The pass-through scan fails the open with `Error::Zip` on a name that does not decode; the pictures scan skips it | The same, in `src/workbook/mod.rs` (CHANGELOG 0.2.0, Changed). |
+| `unwrap()` after `name()` in 10 tests, `create_dir_all` in 10 tests and 1 example | Both are in the 0.2.0 tests. Registry crates build no tests, so this is moot for us. |
+| `tests/passthrough_survives_a_round_trip.rs` | Not upstream. The proof moved to `libs/rust/office-core/tests/xlsx_passthrough.rs` (it runs through `Workbook::open` and `save` of the crate that names the library). |
 
 | | |
 | --- | --- |
-| Source | `https://static.crates.io/crates/zavora-xlsx/zavora-xlsx-0.1.2.crate` |
-| Archive SHA-256 | `c5e2a142df28712030b103d2ac9dad6d127ed026a2d9053852c799bff7b63e67` (equals the crates.io index `cksum`) |
-| Upstream commit | `6e47878cc5631c48fd5cf411785a78a458dca2cb` (`.cargo_vcs_info.json`), `https://github.com/zavora-ai/zavora-xlsx` |
-| Tree digest | `a34f1f8837bb96d17bced6ea093400d9e55ba20e5c2108e921faa87b73d08a72` (243 files; command below) |
-| Licence | `Apache-2.0` (its `Cargo.toml`); the text is in the directory (`LICENSE`) |
-| Version | `0.1.2`, unchanged. `office-core/tests/isolation.rs` asserts the exact `=0.1.2` pin and the locked version. A patch crate must keep the version it replaces. |
+| Archive SHA-256 | `3ee47eba7c92e53d293b7ef51945269ebfac50b204e1922c6b77f4c810c5f211` (equals the crates.io index `cksum` and the `checksum` in every `Cargo.lock`) |
+| Published | 2026-12-07, not yanked, owner `jkmaina` (the owner of every zavora crate we use) |
+| Licence | `Apache-2.0`; `rust-version` 1.89 (the repository is on 1.99) |
 
-**Changes.** Every other file is the archive's, byte for byte.
-
-| File | Change | Why |
-| --- | --- | --- |
-| `Cargo.toml`, `Cargo.toml.orig` | The `zip` requirement becomes `=9.10.1`, exact and not a caret (scripts/ci/check-zip-pin.sh holds every manifest to it). `default-features = false` and `features = ["deflate"]` stay as upstream set them, which is what `libs/rust/office-core/Cargo.toml` takes for its own `zip`. | This is the whole point of the copy. Both manifests change so the generated and the original agree. |
-| `src/zip/zip_reader.rs` | `ZipReader::new` reads each entry name through `let Ok(name) = entry.name()`. | `zip` 9 returns `Result<Cow<str>, ZipError>` from `ZipFile::name`, not `&str`: a name is decoded on demand and can fail. An entry whose name does not decode stays out of the case-insensitive path cache, exactly as an entry that does not open already did. |
-| `src/workbook/mod.rs` | The pass-through part scan of `open_from_buffer` reads each name with `entry.name()?`: a name that does not decode fails the open with `Error::Zip`. An entry that `by_index_raw` refuses is still skipped, as upstream does. The `pictures` scan skips a name that does not decode. | The same signature change. The pass-through parts are written back on save, and `zip` 9 writes a name only from a `str` (the one raw-name path, `raw_copy_file`, needs the source archive, which the save no longer has). A part whose name does not decode can therefore not be preserved under its own bytes, and skipping it lost the part silently on the next save. A typed error is the loud failure; `elitea-office-core` maps it to `OfficeError::Malformed`. `pictures` only reads, so a skip loses nothing. |
-| `Cargo.toml`, `tests/passthrough_survives_a_round_trip.rs` | A new test target. It adds a `customXml/item1.xml` part and a part whose name bytes are not UTF-8 to a saved workbook, then opens, edits, saves and reopens it, and checks that both parts keep their content. | The round-trip proof for the change above. `zip` 9.10.1 reads a name that is not UTF-8 as CP437, which maps every byte, so that part decodes and is kept under the CP437 reading, as `zip` 2 also did. The error path is defensive on 9.10.1. |
-| 10 files under `tests/` | 37 call sites add one `unwrap()` after `name()` or `name_for_index(i).unwrap()`. | The same signature change. `grep -rn '\.name()\.unwrap()\|name_for_index(i)\.unwrap()\.unwrap()' tests/` lists every one. |
-| 4 files under `tests/` | 10 tests get one `std::fs::create_dir_all("output")` call, each marked `// Elitea patch`. The files are `format_variants_tests.rs` (4 tests), `named_ranges_crud_tests.rs` (2), `streaming_perf_tests.rs` (3) and `theme_color_tests.rs` (1). | The tests write to a relative `output/` path that nothing creates, so they failed with `Io(NotFound)` on a clean checkout. `tests/demo_integration.rs` already creates its directory this way. The call makes the suite pass without a prepared directory. |
-| `tests/read_sheet_protection_tests.rs`, `examples/read_sheet_protection.rs` | 4 tests and 1 example get one `std::fs::create_dir_all("target")` call, each marked `// Elitea patch`. | They write to a relative `target/` path. Cargo creates `target/` inside the crate only when `CARGO_TARGET_DIR` is unset, so the 4 tests failed with `Io(NotFound)` when it points elsewhere, a common CI setting. The call makes them pass with any target directory. |
-| `Cargo.lock` | Removed (see "Why no `Cargo.lock`" above). | Cargo ignores a path dependency's lockfile, and GitHub's dependency graph reads every lockfile in the repository. |
-| `AGENTS.md` | Removed. | The archive ships the upstream project's own agent instructions. An agent that works here finds the file and follows it, and it prescribes a five-crate workspace and `cargo test --workspace`, which do not exist in this repository. |
-
-The library changes carry an "Elitea patch (zip 9)" comment. Nothing else
-in the crate names `zip`: the reader and the writer wrap it in
-`src/zip/`, and `src/error.rs` holds `Error::Zip(zip::result::ZipError)`.
-`ZipError::FileNotFound`, `ZipArchive::{new, by_name, by_index_raw, len}`,
-`ZipWriter::{new, start_file, finish}`, `write::SimpleFileOptions` and
-`CompressionMethod::Deflated` keep their `zip` 2 names and shapes, so no other
-library call site changes. `ZipArchive::name_for_index` returns
-`Option<Result<Cow<str>, ZipError>>` in `zip` 9, not `Option<&str>`; only tests
-call it.
-
-**Verify** (from `libs/rust`).
-
-```bash
-curl -sL https://static.crates.io/crates/zavora-xlsx/zavora-xlsx-0.1.2.crate -o /tmp/x.crate
-shasum -a 256 /tmp/x.crate                     # the archive SHA-256 above
-tar xzf /tmp/x.crate -C /tmp && rm /tmp/zavora-xlsx-0.1.2/Cargo.lock
-diff -r /tmp/zavora-xlsx-0.1.2 vendor/zavora-xlsx   # the 21 files in the table,
-                                                   # and `Only in ...: AGENTS.md`
-(cd vendor/zavora-xlsx && find . -type f | LC_ALL=C sort | xargs shasum -a 256) | shasum -a 256
-(cd vendor/zavora-xlsx && cargo check --all-features && cargo test --all-features)
-rm -rf vendor/zavora-xlsx/output vendor/zavora-xlsx/target vendor/zavora-xlsx/Cargo.lock
-```
-
-**What the tests showed (2026-11-01, `zip` 9.1.3 pinned).** 46 suites, 603
-tests, 0 failures with `--all-features`; 578 tests, 0 failures with
-`--no-default-features`, which is how `elitea-office-core` links it. Two
-doctests are `ignore` upstream (`async_io`, `serde_support`).
-
-The round-trip suites matter most, and they pass. `demo_integration` (45 tests)
-writes workbooks with charts, tables, pictures, pivots and comments, reopens
-them, and reads the parts back. `edit_tests`, `formatting_survives_an_edit` and
-`tasks_77_82_tests` open a saved file, edit it and save it again.
-`integration_tests`, `phase3_tests` and `edit_tests` reopen the result with
-`calamine` (16 call sites), a second zip and xlsx parser, so the archives this
-crate writes through `zip` 9 are proven readable by something other than
-`zip` 9.
-
-Ten tests in four suites failed on a clean checkout because they write to a
-relative `output/` directory, and the published archive excludes `output/`
-(`exclude` in its `Cargo.toml`). Each test now creates the directory, as the
-table above records, so every test passes with no prepared directory. This
-was an upstream packaging gap, not a `zip` 9 effect. Do not commit the
-directory; the suites create it and `.gitignore` holds it.
-
-**Review (2026-10-31).**
-
-- `unsafe`: 27 lines, all behind a feature this build does not enable.
-  `src/cffi.rs` holds 26 (raw-pointer FFI) under `#[cfg(feature = "cffi")]`.
-  `Workbook::open_mmap` holds one (`memmap2::Mmap::map`) under
-  `#[cfg(feature = "mmap")]`. `elitea-office-core` takes the crate with
-  `default-features = false` and no features, so neither compiles. The
-  workspace `unsafe_code = "forbid"` lint is per crate and does not reach a
-  path dependency.
-- The `zip` paths hold no `unsafe`. `ZipReader` keeps the crate's own 200 MB
-  decompressed-entry cap; the migration does not change it.
-- `zip` 9 writes the same entries with the same method (`Deflated`), but its
-  deflate backend is not byte-identical to `zip` 2's. Compare content, never
-  archive bytes.
-- `Error::Zip` now wraps `zip` 9's `ZipError`, so its `Display` text changes.
-  `elitea-office-core` maps it with `e.to_string()` into
-  `OfficeError::Malformed`, so a test that asserts the exact message needs a
-  new expectation.
-- `tests/serde_tests.rs:154` warns `dead_code`: the fields of `NumRecord` are
-  never read. The warning is correct and it is kept. The struct declares the
-  schema that `test_serde_type_mismatch_error` deserializes into, and that test
-  asserts the read fails, so the success path never writes the fields. The
-  field names map to the header cells `name` and `value`, so a rename breaks
-  the test, and a read of the fields turns a negative test into a positive one.
-  An `#[allow(dead_code)]` would hide an upstream signal. `elitea-office-core`
-  never compiles this suite, so the warning does not reach a platform build.
-
-Updating: replace the directory with the new archive's contents, remove its
-`Cargo.lock`, re-apply the changes in the table, update the table and the
-review, and rerun `cargo test -p elitea-office-core` (the hostile corpus and
-the isolation test). Drop this copy when an upstream release requires `zip` 9.
-
-**Upstream.** The `zip` 9 move, the name handling above and the test-directory
-fixes, on the current `zavora-ai/zavora-xlsx` default branch: https://github.com/zavora-ai/zavora-xlsx/pull/2.
+What a user sees: a formula that this platform writes without a known result
+is saved without a cached value (0.1.2 saved `0`), so a reader that does not
+recalculate shows an empty cell and not a wrong `0`; our own reads show the
+formula text. `Error::Zip` carries `zip` 9's error, which `elitea-office-core`
+already printed with `to_string()`. The lock moves `atoi_simd` 0.16.1 to
+0.18.1 and nothing else.
 
 ## `agent-desktop/` — agent-desktop 1.2.0 (`core`, `macos`, `windows`, `linux`) with six patches
 
@@ -823,13 +651,16 @@ live test (`desktop-control/tests/macos_live.rs`) on a Mac; let
 ## Moving zip
 
 `zip` is pinned exactly, `=9.10.1`, in every manifest that names it: the host
-crates and the five vendored copies above (`calamine`, `zavora-xlsx`,
-`zavora-docx-opc`, `zavora-slide-opc`, `zavora-slide-xlsx`).
+crates and the one vendored copy that takes it (`calamine`). The zavora crates
+that were copies for the same reason (`zavora-xlsx`, `zavora-docx-opc`,
+`zavora-slide-opc`, `zavora-slide-xlsx`) take `zip` 9 from the registry now
+(`^9.1` for the xlsx and slide crates, `^9.9` for the docx family), so a `zip`
+bump no longer touches them; a bump past what they accept (a `zip` 10) would.
 `scripts/ci/check-zip-pin.sh` fails when two manifests disagree, when a pin is
 not exact, or when a lockfile resolves another `zip`. Dependabot cannot edit a
 vendored manifest, so `.github/dependabot.yml` ignores `zip` in every cargo
 entry: a scanner bump of the host pins alone fails resolution against the
-vendored pins and turns the shared nightly group PR red.
+vendored pin and turns the shared nightly group PR red.
 
 A `zip` bump is a re-vendor, in one reviewed PR:
 

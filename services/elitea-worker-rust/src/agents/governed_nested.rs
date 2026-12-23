@@ -31,6 +31,9 @@
 use std::sync::Arc;
 
 use adk_rust::Toolset;
+
+use super::served_tools::served_as;
+use crate::metrics::ToolClass;
 use serde_json::{Map, Value};
 
 use super::runtime::{NativeAgentAssemblyError, NativeAgentAssemblyErrorCode};
@@ -124,9 +127,11 @@ pub(in crate::agents) async fn materialize_nested_toolsets(
     delegated_authorization
         .merge(mcp_authorization)
         .map_err(|()| invalid_authorization_catalog())?;
+    // The tool-call metric tells toolkit and MCP tools apart by the toolset
+    // that listed them.
     Ok(NestedToolsets {
-        configured,
-        mcp,
+        configured: served_as(ToolClass::Toolkit, configured),
+        mcp: served_as(ToolClass::Mcp, mcp),
         delegated_authorization,
         left_out,
     })

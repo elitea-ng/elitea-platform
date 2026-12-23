@@ -16,6 +16,7 @@ import (
 
 	"github.com/maximhq/bifrost/core/schemas"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/cost"
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/failmode"
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/governance"
@@ -34,7 +35,7 @@ type heldAtBillGate struct {
 	block    chan struct{}
 }
 
-func (g *heldAtBillGate) UpdateUsage(ctx context.Context, projectID int, scope, scopeID, eventID string, costNano int64, periodStartUnix, periodEndUnix int64, dims *failmode.UsageDimensions) error {
+func (g *heldAtBillGate) UpdateUsage(ctx context.Context, projectID objectids.ProjectID, scope, scopeID, eventID string, costNano int64, periodStartUnix, periodEndUnix int64, dims *failmode.UsageDimensions) error {
 	if scope == "project" {
 		if g.entered != nil {
 			close(g.entered)

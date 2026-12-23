@@ -19,7 +19,7 @@ import { join } from 'node:path';
 import { ThemeProvider } from '@mui/material/styles';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { RouterProvider } from '@tanstack/react-router';
-import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { HttpResponse, http } from 'msw';
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
@@ -86,6 +86,7 @@ function serveQueues(): void {
   server.use(
     http.get('*/admin/moderation_statuses/administration', () => HttpResponse.json({ rows: [], total: 5 })),
     http.get('*/admin/connector_requests', () => HttpResponse.json({ rows: [], total: 2 })),
+    http.get('*/admin/security_signals/aggregates', () => HttpResponse.json({ open_high_severity: 6 })),
     http.get('*/admin/delegation_review', () =>
       HttpResponse.json({
         pending: 3,
@@ -132,12 +133,12 @@ function expectedCards(document: ConsoleDocument): Record<string, string[]> {
 const BREAK_GLASS_QUEUES = ['break-glass-approvals', 'break-glass-reviews', 'break-glass-reverts'];
 
 const QUEUES_AT_WRITE: Record<string, readonly string[]> = {
-  super_admin: ['app-requests', 'connector-requests', 'delegation-review', ...BREAK_GLASS_QUEUES],
-  admin: ['app-requests', 'connector-requests', 'delegation-review', ...BREAK_GLASS_QUEUES],
+  super_admin: ['app-requests', 'connector-requests', 'delegation-review', 'security-signals', ...BREAK_GLASS_QUEUES],
+  admin: ['app-requests', 'connector-requests', 'delegation-review', 'security-signals', ...BREAK_GLASS_QUEUES],
   llm_manager: [],
   project_administrator: ['app-requests'],
-  // The auditor reviews elevations and decides nothing else.
-  security_auditor: ['break-glass-reviews'],
+  // The auditor reviews elevations and reads the signals; it decides nothing else.
+  security_auditor: ['security-signals', 'break-glass-reviews'],
 };
 
 /**
@@ -232,6 +233,9 @@ describe('Admin › Home', () => {
     // Pending grants plus grants whose callee changed: 3 + 4.
     expect(await screen.findByText('7')).toBeInTheDocument();
     expect(screen.getByTestId('admin-home-queue-count-delegation-review')).toHaveTextContent('7');
+    // The overview's open high-severity count, the same one the Security page shows.
+    expect(await screen.findByText('6')).toBeInTheDocument();
+    expect(screen.getByTestId('admin-home-queue-count-security-signals')).toHaveTextContent('6');
   }, testTimeout(30_000));
 
   it('says a count could not be read rather than showing zero', async () => {
@@ -254,9 +258,92 @@ describe('Admin › Home', () => {
     serveDocument(readOnly);
     mountAdmin('/');
     expect(await screen.findByTestId('admin-home', undefined, { timeout: 10_000 })).toBeInTheDocument();
-    expect(renderedQueues()).toEqual(['app-requests', 'delegation-review', ...BREAK_GLASS_QUEUES]);
+    expect(renderedQueues()).toEqual(['app-requests', 'delegation-review', 'security-signals', ...BREAK_GLASS_QUEUES]);
     // The page itself stays on its area's card: reading it is still open.
     expect(screen.getByTestId('admin-home-item-connector-requests')).toBeInTheDocument();
+  }, testTimeout(30_000));
+
+  // Issue 4616: the line "Some pages need another role" and "First steps".
+  it('shows a Global administrator no missing-pages line and all five first steps', async () => {
+    serveDocument(golden('super_admin'));
+    mountAdmin('/');
+    await screen.findByTestId('admin-home', undefined, { timeout: 10_000 });
+    expect(screen.queryByTestId('admin-home-missing')).not.toBeInTheDocument();
+    const steps = screen.getByTestId('admin-home-first-steps');
+    expect(within(steps).getAllByRole('link').map((link) => link.textContent)).toEqual([
+      'Set up e-mail',
+      'Add a model provider',
+      'Set a budget',
+      'Invite a user',
+      'Set branding',
+    ]);
+  }, testTimeout(30_000));
+
+  it('tells an LLM manager what is missing, gives the Kill switch hint and the support contact, and links nothing to Access', async () => {
+    serveDocument(golden('llm_manager'));
+    mountAdmin('/');
+    const line = await screen.findByTestId('admin-home-missing', undefined, { timeout: 10_000 });
+    // 31 pages in the table, 8 open: the document lists 8 items, all of them pages.
+    expect(line).toHaveAttribute('data-count', '23');
+    expect(within(line).getByRole('heading', { name: 'Some pages need another role (23)' })).toBeInTheDocument();
+    expect(within(line).getByTestId('admin-home-missing-agents_governance')).toHaveTextContent('Kill switch');
+    expect(within(line).getByTestId('admin-home-missing-kill-switch')).toHaveTextContent(
+      'To stop an agent, ask an administrator who can open Kill switch.',
+    );
+    expect(await within(line).findByRole('link', { name: 'Service desk: help@example.com' })).toBeInTheDocument();
+    expect(within(line).queryByTestId('admin-access-link')).not.toBeInTheDocument();
+    // Only the steps the roles open.
+    const steps = within(screen.getByTestId('admin-home-first-steps')).getAllByRole('link');
+    expect(steps.map((link) => link.textContent)).toEqual(['Add a model provider', 'Set a budget']);
+  }, testTimeout(30_000));
+
+  it('folds the list of missing pages until it is opened', async () => {
+    serveDocument(golden('project_administrator'));
+    mountAdmin('/');
+    const toggle = await screen.findByTestId('admin-home-missing-toggle', undefined, { timeout: 10_000 });
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.getByTestId('admin-home-missing-list')).not.toBeVisible();
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByTestId('admin-home-missing-list')).toBeVisible();
+  }, testTimeout(30_000));
+
+  it('links a caller whose roles open Access to it, and names no person', async () => {
+    const document = golden('security_auditor');
+    serveDocument(document);
+    mountAdmin('/');
+    const line = await screen.findByTestId('admin-home-missing', undefined, { timeout: 10_000 });
+    const link = within(line).getByTestId('admin-access-link');
+    expect(link).toHaveTextContent('Who holds admin roles');
+    expect(link).toHaveAttribute('href', expect.stringContaining('/access?tab=administrators'));
+    expect(within(line).queryByRole('link', { name: 'Service desk: help@example.com' })).not.toBeInTheDocument();
+  }, testTimeout(30_000));
+
+  it('hides the first steps for good when the person says so, for that person only', async () => {
+    window.admin_ui_config = { user_id: 7 };
+    serveDocument(golden('super_admin'));
+    mountAdmin('/');
+    fireEvent.click(await screen.findByTestId('admin-home-first-steps-hide', undefined, { timeout: 10_000 }));
+    expect(screen.queryByTestId('admin-home-first-steps')).not.toBeInTheDocument();
+    cleanup();
+    serveDocument(golden('super_admin'));
+    mountAdmin('/');
+    await screen.findByTestId('admin-home', undefined, { timeout: 10_000 });
+    expect(screen.queryByTestId('admin-home-first-steps')).not.toBeInTheDocument();
+    // A second administrator on the same browser still sees the list.
+    cleanup();
+    window.admin_ui_config = { user_id: 8 };
+    serveDocument(golden('super_admin'));
+    mountAdmin('/');
+    expect(await screen.findByTestId('admin-home-first-steps', undefined, { timeout: 10_000 })).toBeInTheDocument();
+    delete window.admin_ui_config;
+  }, testTimeout(30_000));
+
+  it('shows no first step for a page the caller can only read', async () => {
+    serveDocument(golden('security_auditor'));
+    mountAdmin('/');
+    await screen.findByTestId('admin-home', undefined, { timeout: 10_000 });
+    expect(screen.queryByTestId('admin-home-first-steps')).not.toBeInTheDocument();
   }, testTimeout(30_000));
 
   it('shows the empty document the no-access page: the support contact, no administrator, no navigation', async () => {

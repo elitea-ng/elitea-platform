@@ -30,6 +30,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/egresslib/refusalsignal"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // SignalWindow is the default aggregation window.
@@ -58,7 +59,7 @@ type Signal struct {
 	// ExecutionID and ProjectID come from the verified run token; empty and
 	// 0 when the run is unknown.
 	ExecutionID string
-	ProjectID   int64
+	ProjectID   objectids.ProjectID
 	// ClientKey is set only when the run is unknown.
 	ClientKey string
 	Count     int64
@@ -131,7 +132,7 @@ func (s *Signals) Unkeyed() int64 { return s.unkeyed.Load() }
 type refusal struct {
 	reason      string
 	executionID string
-	projectID   int64
+	projectID   objectids.ProjectID
 	host        string
 	port        int
 	peer        string // the client's address, host:port as net/http has it
@@ -162,7 +163,7 @@ func (s *Signals) record(r refusal) {
 	// always keyed by the client. A run Main would not accept (an id outside
 	// its grammar, no project) is keyed by the client too, so the refusal is
 	// still a signal Main stores.
-	if typ != refusalsignal.TokenInvalid && refusalsignal.ValidID(r.executionID) && r.projectID > 0 {
+	if typ != refusalsignal.TokenInvalid && refusalsignal.ValidID(r.executionID) && r.projectID.Valid() {
 		key := runSignalKey{executionID: r.executionID, reason: r.reason}
 		entry = s.runs[key]
 		if entry == nil {

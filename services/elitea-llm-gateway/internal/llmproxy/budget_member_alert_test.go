@@ -23,6 +23,7 @@ import (
 
 	"github.com/maximhq/bifrost/core/schemas"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/failmode"
 )
 
@@ -46,7 +47,7 @@ type memberAlertGate struct {
 	billed       []scopeCall
 }
 
-func (g *memberAlertGate) CheckBudget(_ context.Context, _ int, scope, _ string, _, _ int64) (failmode.Decision, error) {
+func (g *memberAlertGate) CheckBudget(_ context.Context, _ objectids.ProjectID, scope, _ string, _, _ int64) (failmode.Decision, error) {
 	if scope != failmode.ScopeUser {
 		// The project ceiling: admits, and never near its threshold.
 		return failmode.Decision{Verdict: failmode.Allow, State: failmode.StateNATSHealthy}, nil
@@ -61,7 +62,7 @@ func (g *memberAlertGate) CheckBudget(_ context.Context, _ int, scope, _ string,
 	}, nil
 }
 
-func (g *memberAlertGate) UpdateUsage(_ context.Context, _ int, scope, scopeID, _ string, _, _, _ int64, _ *failmode.UsageDimensions) error {
+func (g *memberAlertGate) UpdateUsage(_ context.Context, _ objectids.ProjectID, scope, scopeID, _ string, _, _, _ int64, _ *failmode.UsageDimensions) error {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	g.billed = append(g.billed, scopeCall{scope: scope, scopeID: scopeID})
@@ -270,7 +271,7 @@ type alertsOffMemberGate struct {
 	memberAlertGate
 }
 
-func (g *alertsOffMemberGate) CheckBudget(ctx context.Context, pid int, scope, scopeID string, periodStart, reqCost int64) (failmode.Decision, error) {
+func (g *alertsOffMemberGate) CheckBudget(ctx context.Context, pid objectids.ProjectID, scope, scopeID string, periodStart, reqCost int64) (failmode.Decision, error) {
 	dec, err := g.memberAlertGate.CheckBudget(ctx, pid, scope, scopeID, periodStart, reqCost)
 	dec.SoftAlertsDisabled = true
 	return dec, err

@@ -34,6 +34,7 @@ import (
 	"github.com/maximhq/bifrost/core/providers/openai"
 	"github.com/maximhq/bifrost/core/schemas"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/config"
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/cost"
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/failmode"
@@ -262,7 +263,7 @@ func (g *recordingBudgetChecker) setVerdict(v failmode.Verdict) {
 	g.mu.Unlock()
 }
 
-func (g *recordingBudgetChecker) CheckBudget(_ context.Context, _ int, _, _ string, _, _ int64) (failmode.Decision, error) {
+func (g *recordingBudgetChecker) CheckBudget(_ context.Context, _ objectids.ProjectID, _, _ string, _, _ int64) (failmode.Decision, error) {
 	g.checks.Add(1)
 	g.mu.Lock()
 	defer g.mu.Unlock()
@@ -282,7 +283,7 @@ func (g *recordingBudgetChecker) waitForChecks(t *testing.T, n int64) {
 	}
 }
 
-func (g *recordingBudgetChecker) UpdateUsage(_ context.Context, _ int, scope, _, eventID string, costNano, _, _ int64, _ *failmode.UsageDimensions) error {
+func (g *recordingBudgetChecker) UpdateUsage(_ context.Context, _ objectids.ProjectID, scope, _, eventID string, costNano, _, _ int64, _ *failmode.UsageDimensions) error {
 	g.mu.Lock()
 	g.updates = append(g.updates, recordedUpdate{scope: scope, eventID: eventID, cost: costNano})
 	g.mu.Unlock()
@@ -1598,7 +1599,7 @@ func newStallingChecker(t *testing.T, answer int64) *stallingChecker {
 	return c
 }
 
-func (c *stallingChecker) CheckBudget(context.Context, int, string, string, int64, int64) (failmode.Decision, error) {
+func (c *stallingChecker) CheckBudget(context.Context, objectids.ProjectID, string, string, int64, int64) (failmode.Decision, error) {
 	if c.calls.Add(1) <= c.answer {
 		return failmode.Decision{Verdict: failmode.Allow, State: failmode.StateNATSHealthy}, nil
 	}
@@ -1606,7 +1607,7 @@ func (c *stallingChecker) CheckBudget(context.Context, int, string, string, int6
 	return failmode.Decision{Verdict: failmode.Allow, State: failmode.StateNATSHealthy}, nil
 }
 
-func (c *stallingChecker) UpdateUsage(context.Context, int, string, string, string, int64, int64, int64, *failmode.UsageDimensions) error {
+func (c *stallingChecker) UpdateUsage(context.Context, objectids.ProjectID, string, string, string, int64, int64, int64, *failmode.UsageDimensions) error {
 	return nil
 }
 

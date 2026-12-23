@@ -12,6 +12,7 @@ use crate::toolkits::families::ado::toolset::{
     reject_unknown_keys, required_id, required_str, schema,
 };
 use crate::toolkits::families::attachment_host::AttachmentHost;
+use crate::toolkits::mcp_error::McpErrorRedaction;
 use crate::toolkits::policy::ToolAdmissionPolicy;
 
 use super::client::{AdoWikiClient, GetWikiPage, ModifyWikiPage, PageAddress, RenameWikiPage};
@@ -273,6 +274,10 @@ impl AdoToolExecutor<AdoWikiToolKind> for AdoWikiClient {
         dispatch(self, kind, arguments)
             .await?
             .map_err(AdoClientError::into_adk)
+    }
+
+    fn redaction(&self) -> McpErrorRedaction {
+        McpErrorRedaction::new([self.credential()], "")
     }
 }
 

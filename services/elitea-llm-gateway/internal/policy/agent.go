@@ -35,6 +35,8 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // AgentLookup reads the agent of one runtime execution. found is false when
@@ -205,15 +207,15 @@ LIMIT 1`
 // LookupAgent implements AgentLookup.
 func (p *PostgresAgentLookup) LookupAgent(ctx context.Context, executionID string) (AgentRef, bool, error) {
 	var (
-		projectID     int
-		applicationID int64
+		project     int64
+		application int64
 	)
-	err := p.pool.QueryRow(ctx, agentLookupSQL, executionID).Scan(&projectID, &applicationID)
+	err := p.pool.QueryRow(ctx, agentLookupSQL, executionID).Scan(&project, &application)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return AgentRef{}, false, nil
 	}
 	if err != nil {
 		return AgentRef{}, false, err
 	}
-	return AgentRef{ProjectID: projectID, ApplicationID: applicationID}, true, nil
+	return AgentRef{ProjectID: objectids.ProjectIDFromInt64(project), ApplicationID: objectids.ApplicationIDFromInt64(application)}, true, nil
 }

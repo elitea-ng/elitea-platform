@@ -14,6 +14,7 @@ import (
 	"errors"
 	"log/slog"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/failmode"
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/infra/nats"
 )
@@ -34,7 +35,7 @@ import (
 // out of it.
 func (g *GovernanceStore) BudgetFraction(
 	ctx context.Context,
-	projectID int,
+	projectID objectids.ProjectID,
 	scope, scopeID string,
 	periodStartUnix int64,
 ) (float64, bool) {
@@ -45,7 +46,7 @@ func (g *GovernanceStore) BudgetFraction(
 	if err != nil {
 		if !errors.Is(err, failmode.ErrNoBudgetRow) {
 			g.log.Debug("governance: budget fraction unavailable; routing sees budget_used = 0",
-				slog.Int("project_id", projectID), slog.Any("err", err))
+				slog.Int64("project_id", projectID.Int64()), slog.Any("err", err))
 		}
 		return 0, false
 	}

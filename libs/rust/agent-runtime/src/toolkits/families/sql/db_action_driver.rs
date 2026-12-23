@@ -1015,7 +1015,7 @@ const fn map_lex_error(error: SqlLexError) -> DbActionError {
     clippy::needless_pass_by_value,
     reason = "Used directly as `.map_err(map_client_error)` across sqlx connect/session paths."
 )]
-const fn map_client_error(error: SqlClientError) -> DbActionError {
+fn map_client_error(error: SqlClientError) -> DbActionError {
     match error.code_internal() {
         SqlClientErrorCode::InvalidConfiguration => DbActionError::InvalidConfiguration,
         SqlClientErrorCode::EgressRefused => DbActionError::EgressRefused,

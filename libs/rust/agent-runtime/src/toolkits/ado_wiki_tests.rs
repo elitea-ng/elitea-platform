@@ -4,8 +4,8 @@ use reqwest::{Method, StatusCode};
 use serde_json::json;
 
 use super::ado_test_support::{
-    CapturedRequest, FixtureTransport, client, collection, context, expected_authorization, ok,
-    ok_with_etag, policy, settings, status, tool, tools,
+    CapturedRequest, FixtureTransport, TOKEN, client, collection, context, expected_authorization,
+    ok, ok_with_etag, policy, settings, status, tool, tools,
 };
 use super::attachment_test_support::{FakePlatform, PNG};
 use super::families::ado::client::{AdoBody, AdoClientError, AdoHttpResponse};
@@ -706,4 +706,23 @@ async fn a_wiki_page_too_large_with_descriptions_comes_back_without_them() {
     assert_eq!(page["page"]["content"], content.as_str());
     assert_eq!(page["image_descriptions"], dropped);
     assert_eq!(platform.model_calls().len(), 2);
+}
+
+/// The family's executor hands the toolkit credential to the error path: a
+/// sentence that holds it comes out redacted.
+#[test]
+fn the_wiki_executor_redacts_its_token_from_a_sentence() {
+    use super::families::ado::toolset::AdoToolExecutor;
+    use super::families::ado_wiki::tools::AdoWikiToolKind;
+
+    let transport = FixtureTransport::new(|_, _| panic!("no request"));
+    let executor = wiki(transport, None);
+    let redaction = AdoToolExecutor::<AdoWikiToolKind>::redaction(&executor);
+    let sentence = super::mcp_error::family_visible_error(
+        adk_core::ErrorCategory::Unauthorized,
+        &format!("denied for {TOKEN}"),
+        &redaction,
+    );
+    assert!(!sentence.message.contains(TOKEN), "{}", sentence.message);
+    assert!(sentence.message.contains("[redacted]"));
 }

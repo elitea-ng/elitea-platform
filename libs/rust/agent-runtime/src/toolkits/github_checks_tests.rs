@@ -1236,3 +1236,73 @@ async fn update_issue_sets_keeps_or_clears_the_milestone() {
     assert!(says.contains("labels, assignees or milestone"), "{says}");
     assert_eq!(script.writes().len(), 3);
 }
+
+// ----- the ref of a file read in another repository -------------------------------------
+
+/// A file answer for `GET /contents/{path}`.
+fn contents_of(text: &str) -> Value {
+    use base64::Engine as _;
+    json!({
+        "type": "file",
+        "encoding": "base64",
+        "size": text.len(),
+        "sha": SHA,
+        "content": base64::engine::general_purpose::STANDARD.encode(text),
+    })
+}
+
+/// The active branch belongs to the configured repository. A read in another
+/// repository names no `ref` unless the call gives a branch, so GitHub uses
+/// that repository's default branch; a read in the configured repository
+/// still uses the active branch.
+#[tokio::test]
+async fn a_file_read_in_another_repository_does_not_use_the_active_branch() {
+    for (arguments, other, query) in [
+        (
+            json!({"file_path": "notes.txt", "pattern": "beta", "repo_name": "EliteaAI/other"}),
+            true,
+            "",
+        ),
+        (
+            json!({"file_path": "notes.txt", "pattern": "beta", "repo_name": "EliteaAI/other",
+                   "branch": "release/v2"}),
+            true,
+            "ref=release%2Fv2",
+        ),
+        (
+            json!({"file_path": "notes.txt", "pattern": "beta"}),
+            false,
+            "ref=feature%2Fruntime",
+        ),
+    ] {
+        let script = Arc::new(Script::default());
+        if other {
+            script.json_at(
+                "GET",
+                "/repos/EliteaAI/other/contents/notes.txt",
+                200,
+                contents_of("alpha\nbeta\n"),
+            );
+        } else {
+            script.json(
+                "GET",
+                "/contents/notes.txt",
+                200,
+                contents_of("alpha\nbeta\n"),
+            );
+        }
+        let rig = rig(&script).await;
+        rig.try_call("grep_file", arguments.clone())
+            .await
+            .unwrap_or_else(|error| panic!("{arguments}: {error}"));
+        let hits = script.hits();
+        assert_eq!(hits.len(), 1, "{arguments}");
+        let expected = if other {
+            "/api/v3/repos/EliteaAI/other/contents/notes.txt"
+        } else {
+            "/api/v3/repos/EliteaAI/elitea-platform/contents/notes.txt"
+        };
+        assert_eq!(hits[0].path, expected, "{arguments}");
+        assert_eq!(hits[0].query, query, "{arguments}");
+    }
+}

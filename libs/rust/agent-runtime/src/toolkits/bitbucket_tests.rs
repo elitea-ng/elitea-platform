@@ -1180,3 +1180,123 @@ async fn the_same_repository_by_another_spelling_is_the_toolkits_own_and_bad_seg
             .ends_with("/repositories/%7B4f1a-90bc%7D/lib/pullrequests/1")
     );
 }
+
+// -- a toolkit with no configured repository (S10-f, #2283) ---------------------
+
+fn config_without(names: &[&str]) -> BitbucketToolkitConfig {
+    let mut settings = settings("https://bitbucket.example.test/ctx/", &Value::Null);
+    for name in names {
+        settings.remove(*name);
+    }
+    BitbucketToolkitConfig::parse(&settings).expect("a toolkit with no repository")
+}
+
+#[test]
+fn project_and_repository_are_optional_settings() {
+    assert!(!config_without(&["project", "repository"]).has_repository());
+    assert!(!config_without(&["repository"]).has_repository());
+    assert!(config_without(&[]).has_repository());
+    let mut blank = settings("https://bitbucket.example.test/ctx/", &Value::Null);
+    blank.insert("project".to_owned(), json!("  "));
+    blank.insert("repository".to_owned(), Value::Null);
+    assert!(
+        !BitbucketToolkitConfig::parse(&blank)
+            .expect("blank")
+            .has_repository()
+    );
+    // A value that is set is still checked.
+    for bad in [json!("a/b"), json!(".."), json!(4)] {
+        let mut bad_settings = settings("https://bitbucket.example.test/ctx/", &Value::Null);
+        bad_settings.insert("repository".to_owned(), bad);
+        assert!(BitbucketToolkitConfig::parse(&bad_settings).is_err());
+    }
+}
+
+#[tokio::test]
+async fn a_call_that_names_no_repository_gets_the_sdk_sentence_and_sends_nothing() {
+    for names in [&["project", "repository"][..], &["repository"][..]] {
+        let (client, transport) = client(config_without(names), []);
+        let error = client
+            .execute_for(
+                &BitbucketTarget::default(),
+                BitbucketOperation::GetPullRequest { pr_id: 1 },
+            )
+            .await
+            .expect_err("no repository");
+        assert_eq!(error.code(), BitbucketClientErrorCode::NoRepository);
+        let adk = error.into_adk();
+        assert!(
+            adk.message.contains(
+                "No repository specified: pass project='<project key or workspace>' and repository='<repository slug>', or configure them on the toolkit."
+            ),
+            "{}",
+            adk.message
+        );
+        // Half a repository is not enough either: a toolkit with neither
+        // setting cannot fill the missing half.
+        if names.len() == 2 {
+            let half = client
+                .execute_for(
+                    &target(None, Some("lib")),
+                    BitbucketOperation::GetPullRequest { pr_id: 1 },
+                )
+                .await
+                .expect_err("half");
+            assert_eq!(half.code(), BitbucketClientErrorCode::NoRepository);
+            let half = client
+                .execute_for(
+                    &target(Some("OTHER"), None),
+                    BitbucketOperation::GetPullRequest { pr_id: 1 },
+                )
+                .await
+                .expect_err("half");
+            assert_eq!(half.code(), BitbucketClientErrorCode::NoRepository);
+        }
+        assert!(transport.requests.lock().expect("requests").is_empty());
+    }
+}
+
+#[tokio::test]
+async fn a_call_that_names_the_repository_works_on_a_toolkit_without_one() {
+    let (toolkit, transport) = client(
+        config_without(&["project", "repository"]),
+        [
+            ok(json!({"id": "refs/heads/trunk", "displayId": "trunk"})),
+            ok(json!({"id": 3})),
+        ],
+    );
+    toolkit
+        .execute_for(
+            &target(Some("OTHER"), Some("lib")),
+            BitbucketOperation::GetPullRequest { pr_id: 3 },
+        )
+        .await
+        .expect("a named repository");
+    let requests = transport.requests.lock().expect("requests").clone();
+    assert!(
+        requests[1]
+            .url
+            .ends_with("/projects/OTHER/repos/lib/pull-requests/3")
+    );
+    // The configured project fills the half a call leaves out.
+    let (toolkit, transport) = client(
+        config_without(&["repository"]),
+        [
+            ok(json!({"id": "refs/heads/trunk", "displayId": "trunk"})),
+            ok(json!({"id": 3})),
+        ],
+    );
+    toolkit
+        .execute_for(
+            &target(None, Some("lib")),
+            BitbucketOperation::GetPullRequest { pr_id: 3 },
+        )
+        .await
+        .expect("the configured project and a named repository");
+    let requests = transport.requests.lock().expect("requests").clone();
+    assert!(
+        requests[1]
+            .url
+            .ends_with("/projects/PROJ/repos/lib/pull-requests/3")
+    );
+}

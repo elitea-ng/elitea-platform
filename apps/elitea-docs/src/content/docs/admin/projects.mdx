@@ -51,14 +51,14 @@ Deleting a project destroys its data irreversibly. There is no undo.
 
 ## Approving a member's project request
 
-A member does not have to ask you directly. From the project switcher, **+ Request a project** opens a small form — a name and a justification — that files a request the same way the Access requests moderation pattern already handles application access (see [App requests and toolkit types](/admin/app-requests-and-toolkit-types)). It lands on **this same Access requests page**, under the "Project Request" issue type.
+A member does not have to ask you directly. From the project switcher, **+ Request a project** opens a small form — a name and a justification — that files a request the same way the App and project requests moderation pattern already handles application access (see [App requests and toolkit types](/admin/app-requests-and-toolkit-types)). It lands on **this same App and project requests page**, under the "Project Request" issue type.
 
 <Steps>
   <Step title="Filter the queue">
-    On [Access requests](/admin/app-requests-and-toolkit-types), set the Issue Type filter to **Project Request**.
+    On [App and project requests](/admin/app-requests-and-toolkit-types), set the Issue Type filter to **Project Request**.
   </Step>
   <Step title="Approve or reject">
-    **Approve** runs the same multi-step creation process described above — schema, permissions, vault, the lot — with the requester made the new project's admin. **Reject** requires a reason, exactly like any other app request, and creates nothing.
+    **Approve** asks you to confirm, and says that a project will be created with the requester as its administrator. After you confirm, it runs the same multi-step creation process described above — schema, permissions, vault, the lot — with the requester made the new project's admin. **Reject** requires a reason, exactly like any other app request, and creates nothing.
   </Step>
   <Step title="The requester is notified either way">
     Approving names the new project's id in the queue and in the requester's notification; rejecting delivers your reason.
