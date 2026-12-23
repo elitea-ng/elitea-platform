@@ -11,12 +11,15 @@ import { expect, type Page } from '@playwright/test';
 /** Shows the side panel with tab `tab` selected (`conversation`, `filters`). */
 export async function openSidePanelTab(page: Page, tab: string): Promise<void> {
   const chip = page.getByTestId(`side-panel-chip-${tab}`);
-  if (!(await chip.isVisible())) {
-    const toggle = page.getByTestId('shell-side-panel-toggle');
-    await expect(toggle).toBeVisible({ timeout: 15_000 });
+  const toggle = page.getByTestId('shell-side-panel-toggle');
+  // Asked again until the tab shows: a panel that opens by itself between the
+  // question and the click is closed by that click.
+  await expect(async () => {
+    if (await chip.isVisible()) return;
+    await expect(toggle).toBeVisible({ timeout: 2_000 });
     if ((await toggle.getAttribute('aria-pressed')) !== 'true') await toggle.click();
-  }
-  await expect(chip).toBeVisible({ timeout: 15_000 });
+    await expect(chip).toBeVisible({ timeout: 2_000 });
+  }).toPass({ timeout: 20_000 });
   if ((await chip.getAttribute('aria-selected')) !== 'true') await chip.click();
 }
 
