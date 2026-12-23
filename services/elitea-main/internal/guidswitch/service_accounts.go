@@ -34,8 +34,8 @@ UPDATE `+userTable+` AS account
    SET email = 'system_user_' || map.guid::text || '@centry.user'
   FROM elitea_switch.guid_map AS map
  WHERE map.kind = 'project'
-   AND account.email ~ '^system_user_[0-9]+@centry[.]user$'
-   AND map.old_id = substring(account.email FROM '^system_user_([0-9]+)@')::bigint`)
+   AND account.email ~ '^system_user_[0-9]{1,18}@centry[.]user$'
+   AND map.old_id = substring(account.email FROM '^system_user_([0-9]{1,18})@')::bigint`)
 		if err != nil {
 			return nil, fmt.Errorf("guidswitch: rename the service accounts: %w", err)
 		}

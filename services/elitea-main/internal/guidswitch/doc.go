@@ -134,7 +134,18 @@
 // active during the switch, so an old token is simply not accepted by the server
 // of the new form, which reads a GUID there (the story of the runtime).
 //
-// // # One transaction per unit, and how it continues
+// Known gap: the server still matches the address of a project system account
+// in its number form (the minter of purpose tokens, the local validator, the
+// posture and directory readers and the credential kind). A database converted
+// by this step is therefore not served correctly on that point until the story
+// that reads GUID claims changes those readers too.
+//
+// Operator note: the guard of the releases is lifted by the audit unit and put
+// back by the last unit of the digests step. If a run stops in between, the
+// immutability of releases stays off until a rerun finishes; finish the run or
+// restore the database, do not serve from it as it is.
+//
+// # One transaction per unit, and how it continues
 //
 // A step is a list of units: the shared tables (one unit per table) and then
 // the projects (one unit per project, all its tables). A unit runs in one

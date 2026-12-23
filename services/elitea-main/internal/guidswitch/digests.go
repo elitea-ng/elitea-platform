@@ -235,11 +235,14 @@ func (s digestsStep) Units(_ context.Context, _ *Env) ([]Unit, error) {
 			if err != nil {
 				return nil, err
 			}
-			converted, err := rewriteReleaseDefinitions(ctx, tx)
+			converted, perPath, err := rewriteReleaseDefinitions(ctx, tx)
 			if err != nil {
 				return nil, err
 			}
 			detail["definitions rewritten"] = converted
+			for k, v := range perPath {
+				detail[k] = v
+			}
 			return detail, nil
 		}},
 		// The guard comes back and the audit goes only when both are done.
@@ -259,7 +262,7 @@ func (s digestsStep) Units(_ context.Context, _ *Env) ([]Unit, error) {
 
 // settle computes the digest again for the rows whose old digest was valid.
 func (s digestsStep) settle(ctx context.Context, tx pgx.Tx, table string) (map[string]any, error) {
-	detail := map[string]any{"computed again": 0, "left (not valid before)": 0}
+	detail := map[string]any{"computed again": 0, "left (not valid before)": 0, "left (no audit row)": 0}
 	if exists, err := tableExists(ctx, tx, table); err != nil || !exists {
 		return detail, err
 	}
@@ -267,26 +270,32 @@ func (s digestsStep) settle(ctx context.Context, tx pgx.Tx, table string) (map[s
 		return nil, errors.Join(err, errors.New("guidswitch: the digest audit is missing; it is written before the first change"))
 	}
 	rows, err := tx.Query(ctx, `
-SELECT t.id::text, t.tenant_project_id::text, t.application_id::text, t.application_version_id::text, a.valid
+SELECT t.id::text, t.tenant_project_id::text, t.application_id::text, t.application_version_id::text, COALESCE(a.valid, false), a.relation IS NULL
   FROM `+table+` AS t
-  JOIN `+digestAuditTable+` AS a ON a.relation = $1 AND a.row_key = t.id::text
+  LEFT JOIN `+digestAuditTable+` AS a ON a.relation = $1 AND a.row_key = t.id::text
  ORDER BY t.id::text FOR UPDATE OF t`, table)
 	if err != nil {
 		return nil, fmt.Errorf("guidswitch: read %s: %w", table, err)
 	}
 	type entry struct {
 		key, project, application, version string
-		valid                              bool
+		valid, unaudited                   bool
 	}
 	list, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (entry, error) {
 		var e entry
-		err := row.Scan(&e.key, &e.project, &e.application, &e.version, &e.valid)
+		err := row.Scan(&e.key, &e.project, &e.application, &e.version, &e.valid, &e.unaudited)
 		return e, err
 	})
 	if err != nil {
 		return nil, fmt.Errorf("guidswitch: read %s: %w", table, err)
 	}
 	for _, e := range list {
+		if e.unaudited {
+			// Added after the audit: nothing says it was valid, so it is not
+			// computed again, and the operator is told.
+			detail["left (no audit row)"] = detail["left (no audit row)"].(int) + 1
+			continue
+		}
 		if !e.valid {
 			// Stays as it was: a digest of the old form that no version has.
 			detail["left (not valid before)"] = detail["left (not valid before)"].(int) + 1
@@ -332,9 +341,10 @@ func parseGUIDs(project, application, version string) (p, a, v uuid.UUID, err er
 // rewriteReleaseDefinitions puts GUIDs into the ids of the frozen definition of
 // every release. A number that names no object stays as it is: the definition
 // is the evidence of what was published, and no reader resolves it.
-func rewriteReleaseDefinitions(ctx context.Context, tx pgx.Tx) (int, error) {
+func rewriteReleaseDefinitions(ctx context.Context, tx pgx.Tx) (int, map[string]int, error) {
+	perPath := map[string]int{}
 	if exists, err := tableExists(ctx, tx, releasesTable); err != nil || !exists {
-		return 0, err
+		return 0, nil, err
 	}
 	rows, err := tx.Query(ctx, `
 SELECT r.id::text, m.old_id, r.definition::text
@@ -342,7 +352,7 @@ SELECT r.id::text, m.old_id, r.definition::text
   JOIN elitea_switch.guid_map AS m ON m.kind = 'project' AND m.guid = r.tenant_project_id::uuid
  ORDER BY r.id::text FOR UPDATE OF r`)
 	if err != nil {
-		return 0, fmt.Errorf("guidswitch: read the definitions of the releases: %w", err)
+		return 0, nil, fmt.Errorf("guidswitch: read the definitions of the releases: %w", err)
 	}
 	type release struct {
 		key        string
@@ -357,7 +367,7 @@ SELECT r.id::text, m.old_id, r.definition::text
 		return r, err
 	})
 	if err != nil {
-		return 0, fmt.Errorf("guidswitch: read the definitions of the releases: %w", err)
+		return 0, nil, fmt.Errorf("guidswitch: read the definitions of the releases: %w", err)
 	}
 	changed := 0
 	for _, r := range list {
@@ -365,7 +375,7 @@ SELECT r.id::text, m.old_id, r.definition::text
 		for _, p := range releaseDefinitionPaths {
 			path, err := ParsePath(p.path)
 			if err != nil {
-				return changed, err
+				return changed, nil, err
 			}
 			scopeProject := r.project
 			kind := p.kind
@@ -383,22 +393,24 @@ SELECT r.id::text, m.old_id, r.definition::text
 			}}
 			next, did, err := w.rewrite(document)
 			if err != nil {
-				return changed, err
+				return changed, nil, err
 			}
+			perPath[p.path+" converted"] += w.Converted
+			perPath[p.path+" kept"] += w.Kept
 			if did {
 				document = next
 			}
 		}
 		if !json.Valid(document) {
-			return changed, fmt.Errorf("guidswitch: the definition of release %s is not JSON after the rewrite", r.key)
+			return changed, nil, fmt.Errorf("guidswitch: the definition of release %s is not JSON after the rewrite", r.key)
 		}
 		if string(document) == string(r.definition) {
 			continue
 		}
 		if _, err := tx.Exec(ctx, `UPDATE `+releasesTable+` SET definition = $2::jsonb WHERE id::text = $1`, r.key, string(document)); err != nil {
-			return changed, fmt.Errorf("guidswitch: write the definition of release %s: %w", r.key, err)
+			return changed, nil, fmt.Errorf("guidswitch: write the definition of release %s: %w", r.key, err)
 		}
 		changed++
 	}
-	return changed, nil
+	return changed, nil, nil
 }
