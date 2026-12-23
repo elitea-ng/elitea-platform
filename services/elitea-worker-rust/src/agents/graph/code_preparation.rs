@@ -686,9 +686,10 @@ pub(super) fn retryable(error: &SandboxCallError) -> bool {
 /// preparation failure.
 /// The failure of a preparation request that could not be built: the
 /// typed allowlist refusal for a Python node under a mirror policy without
-/// the Python mirrors (#3666), which `with_registries` refuses (the worker
-/// refuses it earlier, in `admit_declared_packages`, on every current
-/// path), else the generic preparation failure.
+/// the Python mirrors (#3666), which `with_registries` refuses (admission
+/// checks only the mirror of each declared package, so a Pyodide node under a
+/// `PyPI`-only mirror reaches this function), else the generic preparation
+/// failure.
 fn unbound_failure(
     policy: &crate::sandbox::code_packages::CodePackagePolicy,
     invocation: &CodeInvocation<'_>,

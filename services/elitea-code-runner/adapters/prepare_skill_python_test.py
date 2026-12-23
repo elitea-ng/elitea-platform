@@ -335,6 +335,20 @@ class PrepareSkillPythonTests(unittest.TestCase):
             psp.discover_code_requirements("import micropip\nawait micropip.install(pkg_name)\n")
         self.assertEqual(ctx.exception.code, "invalid_micropip_spec")
 
+    def test_pinned_allow_entry_binds_the_declaration_not_the_resolved_version(self) -> None:
+        allowlist = psp.parse_allowlist(["pypi:a@==1.0", "pypi:b"])
+        psp.admit_requirements(allowlist, ["a==1.0", "b"])
+        with self.assertRaises(psp.SkillPreparationError):
+            psp.admit_requirements(allowlist, ["a==2.0"])
+        # A transitive wheel is admitted by name, as the documentation says.
+        psp.admit_resolved_packages(
+            allowlist, [{"name": "a", "version": "2.0", "wheel_sha256": "0" * 64}]
+        )
+        with self.assertRaises(psp.SkillPreparationError):
+            psp.admit_resolved_packages(
+                allowlist, [{"name": "c", "version": "1.0", "wheel_sha256": "0" * 64}]
+            )
+
     def test_allowlist_pre_and_post_transitive_mirror_and_author_lock(self) -> None:
         import zipfile
 

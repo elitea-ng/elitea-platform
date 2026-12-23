@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
-"""Air-gapped native CPython 3.12 Code execution adapter (`python-native-v1`).
+"""Native CPython 3.12 Code execution adapter (`python-native-v1`).
 
-Runs only inside the resource-limited Code container with cleared env, no network,
-and read-only dependencies mounted at /workspace/wheels. Never holds credentials.
+Runs inside the resource-limited Code container with a cleared environment and
+read-only dependencies mounted at /workspace/wheels. The adapter itself holds no
+credentials. It is not a sandbox: unlike the Pyodide runtime it has no permission
+layer, so file, process and network limits come from the container and the cluster.
 """
 
 from __future__ import annotations

@@ -381,7 +381,11 @@ def admit_resolved_packages(
     allowlist: list[tuple[str, str, str | None]] | None,
     resolved_packages: list[dict[str, str]],
 ) -> None:
-    """Post-check all resolved direct and transitive wheels against allowlist by name."""
+    """Post-check all resolved direct and transitive wheels against the allowlist by name.
+
+    A version on an entry applies to the declared requirement only, as in the Deno and
+    Cargo checks and the documented rule: the resolved version is not compared.
+    """
     if allowlist is None:
         return
     allowed_names = {entry_name for eco, entry_name, _ in allowlist if eco == "pypi"}

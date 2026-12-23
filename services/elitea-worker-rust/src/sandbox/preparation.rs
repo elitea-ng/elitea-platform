@@ -10,7 +10,8 @@ use super::request::{InvalidRequest, Language, PreparedJob};
 
 const MAX_TRANSPORT_BYTES: usize = 1024 * 1024;
 
-/// Execution policy revision that selects native air-gapped `CPython` 3.12.
+/// Execution policy revision that selects native `CPython` 3.12. The container
+/// has no network; it does not have the Deno permission layer Pyodide runs under.
 pub const PYTHON_NATIVE_POLICY_REVISION: &str = "python-native-v1";
 /// Preparation policy revision that selects `prepare_skill_python.py` (rev 3).
 pub const PYTHON_NATIVE_PREPARATION_POLICY_REVISION: &str = "python-native-preparation-v1";
