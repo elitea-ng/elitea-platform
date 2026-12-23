@@ -23,6 +23,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/foldervisibility"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/chattemplates"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenantschema"
 )
@@ -50,8 +51,24 @@ func NewChatTemplates(pool *pgxpool.Pool) *ChatTemplates {
 }
 
 // List answers the project's templates by slot, each with the participants
-// that still exist, under the name they have now.
+// that still exist, under the name they have now. It is the server's view: it
+// names every participant. A request reads with ListFor.
 func (s *ChatTemplates) List(ctx context.Context, projectID int64) ([]chattemplates.Stored, error) {
+	return s.list(ctx, projectID, 0)
+}
+
+// ListFor is List for a person. A participant that sits in a folder which denies
+// that person access drops out of the answer with its name, as it drops out of
+// their agent, toolkit and skill lists: a template must not tell a name the
+// person could not find by hand.
+func (s *ChatTemplates) ListFor(ctx context.Context, projectID, viewer int64) ([]chattemplates.Stored, error) {
+	if viewer <= 0 {
+		return nil, errors.New("chat templates: the list for a person names no person")
+	}
+	return s.list(ctx, projectID, viewer)
+}
+
+func (s *ChatTemplates) list(ctx context.Context, projectID, viewer int64) ([]chattemplates.Stored, error) {
 	rows, err := s.pool.Query(ctx, `
 SELECT id, project_id, name, is_default, created_by, created_at, updated_at
 FROM elitea_chat.chat_templates WHERE project_id = $1 ORDER BY slot`, projectID)
@@ -67,15 +84,19 @@ FROM elitea_chat.chat_templates WHERE project_id = $1 ORDER BY slot`, projectID)
 	if err != nil {
 		return nil, fmt.Errorf("chat templates: list: %w", err)
 	}
-	if err := s.loadParticipants(ctx, stored); err != nil {
+	if err := s.loadParticipants(ctx, stored, viewer); err != nil {
 		return nil, err
 	}
 	return stored, nil
 }
 
-// Get answers one template of the project.
+// Get answers one template of the project (the server's view, as List).
 func (s *ChatTemplates) Get(ctx context.Context, projectID, templateID int64) (chattemplates.Stored, error) {
-	all, err := s.List(ctx, projectID)
+	return s.get(ctx, projectID, templateID, 0)
+}
+
+func (s *ChatTemplates) get(ctx context.Context, projectID, templateID, viewer int64) (chattemplates.Stored, error) {
+	all, err := s.list(ctx, projectID, viewer)
 	if err != nil {
 		return chattemplates.Stored{}, err
 	}
@@ -87,7 +108,7 @@ func (s *ChatTemplates) Get(ctx context.Context, projectID, templateID int64) (c
 	return chattemplates.Stored{}, chattemplates.ErrNotFound
 }
 
-func (s *ChatTemplates) loadParticipants(ctx context.Context, templates []chattemplates.Stored) error {
+func (s *ChatTemplates) loadParticipants(ctx context.Context, templates []chattemplates.Stored, viewer int64) error {
 	if len(templates) == 0 {
 		return nil
 	}
@@ -121,7 +142,7 @@ FROM elitea_chat.chat_template_participants WHERE template_id = ANY($1) ORDER BY
 	for i, item := range entries {
 		all[i] = item.Participant
 	}
-	names, err := s.names(ctx, templates[0].ProjectID, all)
+	names, err := s.names(ctx, templates[0].ProjectID, all, viewer)
 	if err != nil {
 		return err
 	}
@@ -142,7 +163,7 @@ FROM elitea_chat.chat_template_participants WHERE template_id = ANY($1) ORDER BY
 // template's project: an agent or a pipeline of another project (the public
 // one) is found only once it is published, as the catalogue lists it, so a
 // template never tells a draft's name.
-func (s *ChatTemplates) names(ctx context.Context, own int64, participants []chattemplates.Participant) (map[chattemplates.Participant]string, error) {
+func (s *ChatTemplates) names(ctx context.Context, own int64, participants []chattemplates.Participant, viewer int64) (map[chattemplates.Participant]string, error) {
 	type group struct {
 		project int64
 		kind    chattemplates.Kind
@@ -168,7 +189,11 @@ func (s *ChatTemplates) names(ctx context.Context, own int64, participants []cha
 		if err != nil {
 			continue
 		}
-		rows, err := s.pool.Query(ctx, chatTemplateNameQuery(schema, key.kind, key.project != own), grouped[key])
+		query, args, err := s.visibleNameQuery(ctx, schema, key.kind, key.project != own, grouped[key], viewer)
+		if err != nil {
+			return nil, err
+		}
+		rows, err := s.pool.Query(ctx, query, args...)
 		if err != nil {
 			return nil, fmt.Errorf("chat templates: read the %s names: %w", key.kind, err)
 		}
@@ -184,6 +209,34 @@ func (s *ChatTemplates) names(ctx context.Context, own int64, participants []cha
 	return found, nil
 }
 
+// visibleNameQuery is chatTemplateNameQuery for a person: where the schema holds
+// the optional folder access projection, an entity in a folder that denies the
+// person access is left out (foldervisibility, as every list applies it). A
+// viewer of 0 is the server's view and filters nothing.
+func (s *ChatTemplates) visibleNameQuery(ctx context.Context, schema string, kind chattemplates.Kind, foreign bool, ids []int64, viewer int64) (string, []any, error) {
+	query, args := chatTemplateNameQuery(schema, kind, foreign), []any{ids}
+	if viewer <= 0 {
+		return query, args, nil
+	}
+	access, err := foldervisibility.ResolveFor(ctx, s.pool, schema, viewer)
+	if err != nil {
+		return "", nil, fmt.Errorf("chat templates: folder access: %w", err)
+	}
+	if !access.FolderRestrictions {
+		return query, args, nil
+	}
+	folderKind := "toolkit"
+	switch kind {
+	case chattemplates.KindAgent:
+		folderKind = "agent"
+	case chattemplates.KindPipeline:
+		folderKind = "pipeline"
+	case chattemplates.KindSkill:
+		folderKind = "skill"
+	}
+	return query + " AND " + foldervisibility.ExclusionSQL(schema, "e.id", "$2", "$3"), append(args, []string{folderKind}, viewer), nil
+}
+
 // chatTemplateMCPToolkit is the server form of the web `isMcpToolkit` rule,
 // as toolkits' mcpToolkitPredicate: type 'mcp', a 'mcp_*' type, or meta.mcp
 // true. It holds a literal %, so it is joined, never passed as a format.
@@ -197,26 +250,28 @@ const chatTemplateMCPToolkit = `(type = 'mcp' OR type LIKE 'mcp\_%' ESCAPE '\' O
 func chatTemplateNameQuery(schema string, kind chattemplates.Kind, foreign bool) string {
 	published := ""
 	if foreign {
-		published = " AND EXISTS (SELECT 1 FROM " + schema + ".application_versions pv WHERE pv.application_id = app.id AND pv.status = 'published')"
+		published = " AND EXISTS (SELECT 1 FROM " + schema + ".application_versions pv WHERE pv.application_id = e.id AND pv.status = 'published')"
 	}
 	switch kind {
 	case chattemplates.KindAgent:
-		return "SELECT id::bigint, name FROM " + schema + ".applications app WHERE id = ANY($1) AND NOT " + applicationIsPipelineSQL(schema, "app") + published
+		return "SELECT e.id::bigint, e.name FROM " + schema + ".applications e WHERE e.id = ANY($1) AND NOT " + applicationIsPipelineSQL(schema, "e") + published
 	case chattemplates.KindPipeline:
-		return "SELECT id::bigint, name FROM " + schema + ".applications app WHERE id = ANY($1) AND " + applicationIsPipelineSQL(schema, "app") + published
+		return "SELECT e.id::bigint, e.name FROM " + schema + ".applications e WHERE e.id = ANY($1) AND " + applicationIsPipelineSQL(schema, "e") + published
 	case chattemplates.KindToolkit:
-		return "SELECT id::bigint, name FROM " + schema + ".elitea_tools WHERE id = ANY($1) AND type <> 'application' AND NOT " + chatTemplateMCPToolkit
+		return "SELECT e.id::bigint, e.name FROM " + schema + ".elitea_tools e WHERE e.id = ANY($1) AND type <> 'application' AND NOT " + chatTemplateMCPToolkit
 	case chattemplates.KindMCP:
-		return "SELECT id::bigint, name FROM " + schema + ".elitea_tools WHERE id = ANY($1) AND type <> 'application' AND " + chatTemplateMCPToolkit
+		return "SELECT e.id::bigint, e.name FROM " + schema + ".elitea_tools e WHERE e.id = ANY($1) AND type <> 'application' AND " + chatTemplateMCPToolkit
 	default:
-		return "SELECT id::bigint, name FROM " + schema + ".skills WHERE id = ANY($1)"
+		return "SELECT e.id::bigint, e.name FROM " + schema + ".skills e WHERE e.id = ANY($1)"
 	}
 }
 
 // requireExisting refuses a template that names a participant the project does
-// not hold, by position.
-func (s *ChatTemplates) requireExisting(ctx context.Context, own int64, participants []chattemplates.Participant) error {
-	names, err := s.names(ctx, own, participants)
+// not hold, or that the person saving may not see (a folder that denies them
+// access), by position. The two answers are the same, so a save tells nothing
+// about what the person cannot see.
+func (s *ChatTemplates) requireExisting(ctx context.Context, own int64, participants []chattemplates.Participant, viewer int64) error {
+	names, err := s.names(ctx, own, participants, viewer)
 	if err != nil {
 		return err
 	}
@@ -230,7 +285,7 @@ func (s *ChatTemplates) requireExisting(ctx context.Context, own int64, particip
 
 // Create saves a template in the lowest free slot of the project.
 func (s *ChatTemplates) Create(ctx context.Context, projectID, actorID int64, template chattemplates.Template) (chattemplates.Stored, error) {
-	if err := s.requireExisting(ctx, projectID, template.Participants); err != nil {
+	if err := s.requireExisting(ctx, projectID, template.Participants, actorID); err != nil {
 		return chattemplates.Stored{}, err
 	}
 	var id int64
@@ -263,12 +318,26 @@ VALUES ($1, $2, $3, $4, $5) RETURNING id`,
 	if err != nil {
 		return chattemplates.Stored{}, err
 	}
-	return s.Get(ctx, projectID, id)
+	return s.get(ctx, projectID, id, actorID)
 }
 
-// Update replaces a template's name, default flag and participants.
+// Update replaces a template's name, default flag and participants, as the
+// server (no folder access is applied). A request saves with UpdateFor.
 func (s *ChatTemplates) Update(ctx context.Context, projectID, templateID int64, template chattemplates.Template) (chattemplates.Stored, error) {
-	if err := s.requireExisting(ctx, projectID, template.Participants); err != nil {
+	return s.update(ctx, projectID, templateID, 0, template)
+}
+
+// UpdateFor is Update for a person: a participant they may not see is refused
+// like one that does not exist, and the answer lists what they may see.
+func (s *ChatTemplates) UpdateFor(ctx context.Context, projectID, templateID, actorID int64, template chattemplates.Template) (chattemplates.Stored, error) {
+	if actorID <= 0 {
+		return chattemplates.Stored{}, errors.New("chat templates: the save names no person")
+	}
+	return s.update(ctx, projectID, templateID, actorID, template)
+}
+
+func (s *ChatTemplates) update(ctx context.Context, projectID, templateID, actorID int64, template chattemplates.Template) (chattemplates.Stored, error) {
+	if err := s.requireExisting(ctx, projectID, template.Participants, actorID); err != nil {
 		return chattemplates.Stored{}, err
 	}
 	err := retryChatTemplateSave(func() error {
@@ -302,7 +371,7 @@ WHERE project_id = $1 AND id = $2`, projectID, templateID, template.Name, templa
 	if err != nil {
 		return chattemplates.Stored{}, err
 	}
-	return s.Get(ctx, projectID, templateID)
+	return s.get(ctx, projectID, templateID, actorID)
 }
 
 // Delete deletes a template of the project. Chats that started from it are

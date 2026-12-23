@@ -177,7 +177,7 @@ export function ChatWithEditors(): ReactNode {
   // subtree, so each click remounts it; see `useCreateChatReset` for the full
   // disclosure. The editors close first, as the reference app did on the same
   // trigger.
-  const newChatTemplate = useNewChatTemplate();
+  const newChatTemplate = useNewChatTemplate(projectId);
   const armTemplate = newChatTemplate.arm;
   const closeEditors = useCallback(() => {
     editAgent.onCloseAgentEditor();

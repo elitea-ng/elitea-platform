@@ -55,9 +55,9 @@ const (
 
 // Store is *repos.ChatTemplates.
 type Store interface {
-	List(ctx context.Context, projectID int64) ([]chattemplates.Stored, error)
+	ListFor(ctx context.Context, projectID, viewer int64) ([]chattemplates.Stored, error)
 	Create(ctx context.Context, projectID, actorID int64, template chattemplates.Template) (chattemplates.Stored, error)
-	Update(ctx context.Context, projectID, templateID int64, template chattemplates.Template) (chattemplates.Stored, error)
+	UpdateFor(ctx context.Context, projectID, templateID, actorID int64, template chattemplates.Template) (chattemplates.Stored, error)
 	Delete(ctx context.Context, projectID, templateID int64) error
 }
 
@@ -158,7 +158,11 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	stored, err := h.store.List(r.Context(), projectID)
+	viewer, ok := actor(w, r)
+	if !ok {
+		return
+	}
+	stored, err := h.store.ListFor(r.Context(), projectID, viewer)
 	if err != nil {
 		writeError(w, r, err)
 		return
@@ -208,11 +212,15 @@ func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	actorID, ok := actor(w, r)
+	if !ok {
+		return
+	}
 	template, ok := h.readBody(w, r, projectID)
 	if !ok {
 		return
 	}
-	stored, err := h.store.Update(r.Context(), projectID, templateID, template)
+	stored, err := h.store.UpdateFor(r.Context(), projectID, templateID, actorID, template)
 	if err != nil {
 		writeError(w, r, err)
 		return

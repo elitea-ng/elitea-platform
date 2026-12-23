@@ -22,12 +22,14 @@ type fakeStore struct {
 	err   error
 }
 
-func (s *fakeStore) List(context.Context, int64) ([]domain.Stored, error) { return nil, s.err }
+func (s *fakeStore) ListFor(context.Context, int64, int64) ([]domain.Stored, error) {
+	return nil, s.err
+}
 func (s *fakeStore) Create(_ context.Context, _, _ int64, template domain.Template) (domain.Stored, error) {
 	s.saved = append(s.saved, template)
 	return domain.Stored{ID: 1, Name: template.Name}, s.err
 }
-func (s *fakeStore) Update(_ context.Context, _, _ int64, template domain.Template) (domain.Stored, error) {
+func (s *fakeStore) UpdateFor(_ context.Context, _, _, _ int64, template domain.Template) (domain.Stored, error) {
 	s.saved = append(s.saved, template)
 	return domain.Stored{ID: 1, Name: template.Name}, s.err
 }

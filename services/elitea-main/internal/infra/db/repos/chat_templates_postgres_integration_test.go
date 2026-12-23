@@ -253,3 +253,82 @@ func TestChatTemplatesNameAnotherProjectsAgentOnlyOncePublished(t *testing.T) {
 		t.Fatalf("after withdrawal: %+v, err = %v", listed, err)
 	}
 }
+
+// A template names its participants to anyone who reads the project. A
+// participant in a folder that denies a member access must not be named to that
+// member (they cannot find it in their own lists), and that member cannot put
+// it in a template: the refusal is the one for an id that does not exist.
+func TestChatTemplatesDoNotNameWhatAFolderHidesFromAPerson(t *testing.T) {
+	pool, ctx := newChatTemplatesPool(t)
+	store := NewChatTemplates(pool)
+	const hiddenFrom = 8
+	for _, statement := range []string{
+		`CREATE TABLE IF NOT EXISTS p_1.entity_folders (id INTEGER PRIMARY KEY, entity_type VARCHAR(32) NOT NULL)`,
+		`CREATE TABLE IF NOT EXISTS p_1.social_folder_items (id INTEGER PRIMARY KEY, folder_id INTEGER NOT NULL, entity VARCHAR(32) NOT NULL, entity_id INTEGER NOT NULL)`,
+		`CREATE TABLE IF NOT EXISTS p_1.folder_access_overrides (id INTEGER PRIMARY KEY, folder_id INTEGER NOT NULL, user_id INTEGER NOT NULL, access_level VARCHAR(16) NOT NULL)`,
+		`INSERT INTO p_1.entity_folders (id, entity_type) VALUES (91, 'mixed')`,
+		`INSERT INTO p_1.social_folder_items (id, folder_id, entity, entity_id) VALUES
+		 (91, 91, 'agent', 231), (92, 91, 'pipeline', 232), (93, 91, 'toolkit', 251), (94, 91, 'toolkit', 252), (95, 91, 'skill', 261)`,
+		`INSERT INTO p_1.folder_access_overrides (id, folder_id, user_id, access_level) VALUES (91, 91, 8, 'no_access')`,
+	} {
+		if _, err := pool.Exec(ctx, statement); err != nil {
+			t.Fatalf("seed a folder: %v", err)
+		}
+	}
+	// The administrator (7) sees everything and saves a template of every kind.
+	created, err := store.Create(ctx, 1, templateActor, chattemplates.Template{Name: "Everything", Default: true, Participants: everyKind()})
+	if err != nil || len(created.Participants) != 5 {
+		t.Fatalf("the administrator's save: %+v, err = %v", created.Participants, err)
+	}
+	// A member the folder denies reads the template with none of the five named.
+	seen, err := store.ListFor(ctx, 1, hiddenFrom)
+	if err != nil || len(seen) != 1 || len(seen[0].Participants) != 0 {
+		t.Fatalf("the denied member reads %+v, err = %v", seen, err)
+	}
+	// Another member reads all five.
+	if all, err := store.ListFor(ctx, 1, 9); err != nil || len(all) != 1 || len(all[0].Participants) != 5 {
+		t.Fatalf("a member with no denial reads %+v, err = %v", all, err)
+	}
+	// The denied member cannot put one of them in a template, whatever the kind.
+	for index, participant := range everyKind() {
+		_, err := store.UpdateFor(ctx, 1, created.ID, hiddenFrom, chattemplates.Template{Name: "Everything", Participants: []chattemplates.Participant{participant}})
+		var unavailable *chattemplates.ParticipantUnavailable
+		if !errors.As(err, &unavailable) || unavailable.Position != 1 {
+			t.Fatalf("participant %d (%s): err = %v, want it refused as not existing", index, participant.Kind, err)
+		}
+	}
+}
+
+// An edit of a template another administrator deleted a moment ago says "not
+// found" and writes nothing, and a project delete takes its templates with it.
+func TestChatTemplatesUpdateOfADeletedTemplateAndProjectDeletion(t *testing.T) {
+	pool, ctx := newChatTemplatesPool(t)
+	store := NewChatTemplates(pool)
+	created, err := store.Create(ctx, 1, templateActor, chattemplates.Template{Name: "Gone soon", Default: true, Participants: everyKind()[:2]})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Delete(ctx, 1, created.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.UpdateFor(ctx, 1, created.ID, templateActor, chattemplates.Template{Name: "Gone soon", Default: true, Participants: everyKind()[:1]}); !errors.Is(err, chattemplates.ErrNotFound) {
+		t.Fatalf("update of a deleted template: err = %v, want not found", err)
+	}
+	var rows, participants int
+	if err := pool.QueryRow(ctx, `SELECT (SELECT count(*) FROM elitea_chat.chat_templates), (SELECT count(*) FROM elitea_chat.chat_template_participants)`).Scan(&rows, &participants); err != nil || rows != 0 || participants != 0 {
+		t.Fatalf("rows = %d, participants = %d after the delete and the late update, err = %v", rows, participants, err)
+	}
+
+	if _, err := pool.Exec(ctx, `INSERT INTO centry.project (id, create_success, suspended) VALUES (3, TRUE, FALSE) ON CONFLICT DO NOTHING`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.Create(ctx, 3, templateActor, chattemplates.Template{Name: "Doomed"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `DELETE FROM centry.project WHERE id = 3`); err != nil {
+		t.Fatalf("a project with templates could not be deleted: %v", err)
+	}
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM elitea_chat.chat_templates WHERE project_id = 3`).Scan(&rows); err != nil || rows != 0 {
+		t.Fatalf("templates of the deleted project = %d, err = %v", rows, err)
+	}
+}
