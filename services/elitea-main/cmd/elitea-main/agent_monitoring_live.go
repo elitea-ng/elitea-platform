@@ -3,10 +3,13 @@ package main
 import (
 	"context"
 	"errors"
-	"github.com/jackc/pgx/v5/pgxpool"
+	"fmt"
+	"math"
 	"net/http"
 	"strconv"
 	"strings"
+
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agentmonitoring"
 	v2evaluation "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/evaluation"
@@ -49,6 +52,15 @@ var _ monitoringSuites = (*repos.ScheduledEvaluations)(nil)
 var _ monitoringStarters = (*repos.MonitoringRunStore)(nil)
 var _ agentmonitoring.Evaluations = monitoringEvaluations{}
 
+// rowID narrows an id to the int that the evaluation contract uses. The id
+// columns behind it are 32-bit integers, so a larger value names no row.
+func rowID(what string, id int64) (int, error) {
+	if id < 1 || id > math.MaxInt32 {
+		return 0, fmt.Errorf("agent monitoring: the %s id is out of range", what)
+	}
+	return int(id), nil
+}
+
 func (e monitoringEvaluations) Source(ctx context.Context, projectID, applicationID, versionID int64, probes []string) (string, error) {
 	suites, err := e.suites.ListSuites(ctx, projectID, applicationID)
 	if err != nil {
@@ -68,7 +80,10 @@ func (e monitoringEvaluations) Source(ctx context.Context, projectID, applicatio
 		return "", agentmonitoring.ErrNoLiveSource
 	}
 	project := strconv.FormatInt(projectID, 10)
-	app := int(applicationID)
+	app, err := rowID("agent", applicationID)
+	if err != nil {
+		return "", err
+	}
 	datasets, err := e.datasets.ListDatasets(ctx, project, v2evaluation.DatasetListFilter{ApplicationID: &app})
 	if err != nil {
 		return "", err
@@ -143,7 +158,12 @@ func (e monitoringEvaluations) Start(ctx context.Context, start agentmonitoring.
 	if !ok || version.ID != start.VersionID {
 		return "", errors.New("agent monitoring: the default version changed before the run started")
 	}
-	app, ver, actor := int(start.ApplicationID), int(start.VersionID), int(start.Actor)
+	app, appErr := rowID("agent", start.ApplicationID)
+	ver, verErr := rowID("version", start.VersionID)
+	actor, actorErr := rowID("user", start.Actor)
+	if err := errors.Join(appErr, verErr, actorErr); err != nil {
+		return "", err
+	}
 	ids := start.DimensionIDs
 	if len(ids) > v2evaluation.MaxDimensionsPerRun {
 		ids = ids[:v2evaluation.MaxDimensionsPerRun]
