@@ -147,7 +147,7 @@ export interface AdminConfigSection {
    * `access`, whatever page shows it.
    */
   readonly page?: string;
-  /** The heading of the Agent policies page the section is listed under. */
+  /** The heading of the Agent rules page the section is listed under. */
   readonly group?: string;
   /** The console area of the section (R0.5), which Configuration groups by (R3.7, issue 2538). */
   readonly access?: { readonly area?: string };
@@ -155,7 +155,7 @@ export interface AdminConfigSection {
   readonly level?: 'read' | 'write';
 }
 
-/** The value of `page` for the sections the Agent policies page owns. */
+/** The value of `page` for the sections the Agent rules page owns. */
 export const ADMIN_CONFIG_PAGE_AGENT_POLICIES = 'agent_policies';
 
 /**
@@ -280,7 +280,7 @@ export function useAdminConfigValues(
 
 /**
  * The values query of one section, as options: `useAdminConfigValues` for a
- * page that shows one section, `useQueries` for the Agent policies page that
+ * page that shows one section, `useQueries` for the Agent rules page that
  * shows a group of them. One query key either way, so a save refreshes both.
  */
 export function adminConfigValuesQuery(sectionId: string) {
@@ -352,7 +352,7 @@ export function useSaveAdminConfigValues(): UseMutationResult<void, Error, Admin
 
 /**
  * The same save, for a section that never asks a reason: every section of the
- * Agent policies page (#4201). A separate hook, because the one above is the
+ * Agent rules page (#4201). A separate hook, because the one above is the
  * one that CAN send a reason and a caller of it must show the dialog
  * (`__tests__/dangerousAction.guard.test.ts`); this one cannot, so the group
  * save needs none.

@@ -60,8 +60,8 @@ const (
 	// accurate by the gateway catching up with it. Migration 0093 records that,
 	// because 0067 is checksum-immutable once applied
 	// (internal/infra/db/migrate/manifest.go) and cannot be edited.
-	governanceElsewhereUnavailable = "LLM governance is authored on the LLM Governance page (Admin › Models and " +
-		"spend › LLM Governance), not through this page, because a governance corpus is a list of scoped rows and this page is a flat form over a single " +
+	governanceElsewhereUnavailable = "LLM governance is authored on the Model limits and rules page (Admin › Models and " +
+		"spend › Model limits and rules), not through this page, because a governance corpus is a list of scoped rows and this page is a flat form over a single " +
 		"value document. Definitions saved there ARE enforced: the LLM gateway reads gateway.governance_config and " +
 		"applies budgets, rate limits, model and MCP allowlists, credential rate policy and CEL routing rules on " +
 		"every /llm request."
@@ -221,7 +221,7 @@ const (
 // default keeps a section added without thinking about placement on the general
 // page. The Features page is gone (#4201): its sections are ordinary
 // Configuration sections, grouped by console area like the rest, and `/features`
-// redirects. A section tagged `agent_policies` belongs to the Agent policies
+// redirects. A section tagged `agent_policies` belongs to the Agent rules
 // page (Agents and governance), which groups the small agent controls under
 // headings and saves one group at a time.
 //
@@ -231,7 +231,7 @@ const (
 const (
 	configPageAgentPolicies = "agent_policies"
 
-	// The headings of the Agent policies page. `group` is declared next to
+	// The headings of the Agent rules page. `group` is declared next to
 	// `page` so the client owns no list of section ids; a section with no
 	// group (or one this build does not know) is listed under "Other
 	// policies" rather than dropped. A new agent section joins the page by
@@ -242,7 +242,7 @@ const (
 	policyGroupRuntime   = "runtime"
 )
 
-// agentPolicyGroups places each Agent policies section in its group. The
+// agentPolicyGroups places each Agent rules section in its group. The
 // order of configSections() is the order within a group. circuit_breaker is
 // deliberately absent: its pair is the LLM policy pair, which the Agent
 // policies item does not map, so moving it would close it to a caller who
@@ -267,7 +267,7 @@ var agentPolicyGroups = map[string]string{
 	"worker_egress":     policyGroupRuntime,
 }
 
-// placeAgentPolicies tags the Agent policies sections with their page and
+// placeAgentPolicies tags the Agent rules sections with their page and
 // group. A section that already declares its own `page` keeps it.
 func placeAgentPolicies(sections []map[string]any) []map[string]any {
 	for _, section := range sections {
@@ -975,7 +975,7 @@ func governanceSection() map[string]any {
 		"access":             llmPolicySectionAccess,
 		"managed_surface":    "llm_governance",
 		"unavailable_reason": governanceElsewhereUnavailable,
-		"title":              "LLM Governance",
+		"title":              "Model limits and rules",
 		"description":        "Author LLM-gateway governance: budgets, rate limits, credential billing policy, per-model/provider scopes, MCP allowlists, egress allowlists, and CEL routing rules. Definitions are enforced by the LLM gateway on every request.",
 		"order":              5,
 		"icon":               "policy",

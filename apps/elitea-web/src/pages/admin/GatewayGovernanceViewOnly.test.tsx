@@ -1,5 +1,5 @@
 /**
- * Admin › LLM Governance in read-only mode (R3.4b, issue 2613): at the read
+ * Admin › Model limits and rules in read-only mode (R3.4b, issue 2613): at the read
  * level of `llm-governance` the notice shows, New entry, the guardrail preset
  * and every row action are disabled rather than hidden, and search still
  * filters the list.
@@ -30,7 +30,7 @@ afterEach(() => {
   resetGeneratedClient();
 });
 
-describe('Admin › LLM Governance › view only', () => {
+describe('Admin › Model limits and rules › view only', () => {
   it('disables every write at the read level and keeps search working', async () => {
     serveConsoleLevel('read', 'llm-governance');
     renderAdminRoute(<AdminGatewayGovernance />);

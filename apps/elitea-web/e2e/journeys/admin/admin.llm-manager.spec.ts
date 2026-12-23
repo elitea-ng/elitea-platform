@@ -10,7 +10,7 @@
  * that was a tab of Configuration › LLM Proxy until R3.5a (issue 2535).
  *
  * Then the refusal the ADR names: the role writes governance rows but not
- * guardrails. The LLM Governance page shows the guardrail control disabled,
+ * guardrails. The Model limits and rules page shows the guardrail control disabled,
  * and the same session's direct API save of a guardrail row answers 403. The
  * 403 is the security assertion; the disabled control is presentation only
  * (decision 6, "Hiding is not enforcement").

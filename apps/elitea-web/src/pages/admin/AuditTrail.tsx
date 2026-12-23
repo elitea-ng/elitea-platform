@@ -48,6 +48,7 @@ import { SimpleSearchBar } from '@/shared/ui/SimpleSearchBar';
 import { t } from '@/shared/i18n';
 import { DrawerPage } from '@/shared/ui/settings/DrawerPage';
 
+import { AdminAccessLink } from './AdminAccessLink';
 import { AuditChainVerify } from './AuditChainVerify';
 import { AuditHeatmap } from './AuditHeatmap';
 import { auditPageRange } from './auditPaging';
@@ -91,6 +92,7 @@ export function AdminAuditTrail() {
           {t('pages.admin.audit.title', 'Audit Trail')}
         </Typography>
         <Box sx={{ display: 'flex', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap' }}>
+          <AdminAccessLink />
           <AuditTrailExportButton filters={state.filters} viewMode={state.viewMode} sort={state.exportSort} />
           <SimpleSearchBar
             value={state.search}

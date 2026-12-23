@@ -182,7 +182,7 @@ describe('the Configuration sections whose editors moved', () => {
     ['identity_providers', 'Identity providers'],
     ['native_clients', 'Client applications'],
     ['microsoft_apps', 'Client applications'],
-    ['llm_governance', 'LLM Governance'],
+    ['llm_governance', 'Model limits and rules'],
     ['service_descriptors', 'Service Descriptors'],
     ['email', 'E-mail'],
   ] as const) {
@@ -247,7 +247,7 @@ describe('the Configuration sections whose editors moved', () => {
   // The same for the two page-backed sections: a document without the page's
   // item leaves the row a plain row and the card says why.
   for (const [surface, item, page] of [
-    ['llm_governance', 'llm-governance', 'LLM Governance'],
+    ['llm_governance', 'llm-governance', 'Model limits and rules'],
     ['service_descriptors', 'service-descriptors', 'Service Descriptors'],
   ] as const) {
     it(`does not link a caller to ${page} when its roles do not open it`, async () => {

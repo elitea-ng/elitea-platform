@@ -1,5 +1,5 @@
 /**
- * State and handlers of one group of the Agent policies page (#4201).
+ * State and handlers of one group of the Agent rules page (#4201).
  *
  * A group lists several Configuration sections under one heading and has ONE
  * Save. Storage does not change: every section is still its own value

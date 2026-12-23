@@ -17,6 +17,7 @@ import Tabs from '@mui/material/Tabs';
 import { t } from '@/shared/i18n';
 import { PageFrame, PageHeader } from '@/shared/ui/page-frame';
 
+import { AdminAccessLink } from './AdminAccessLink';
 import { useAdminConsole } from './api/adminConsoleApi';
 import { SECURITY_SIGNAL_TABS } from './securitySignalTabs';
 
@@ -30,6 +31,7 @@ export function AdminSecuritySignals(): ReactNode {
   return (
     <PageFrame>
       <PageHeader
+        actions={<AdminAccessLink />}
         title={t('pages.admin.console.item.security-signals', 'Security signals')}
         subtitle={t(
           'pages.admin.securitySignals.subtitle',
