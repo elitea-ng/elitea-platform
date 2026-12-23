@@ -23,6 +23,7 @@ import { useAddParticipantMutation } from '@/entities/participant';
 import { getExecutionTokens } from '@/features/mcps';
 import type { WorkspaceTurn } from '@/features/workspace';
 import { t } from '@/shared/i18n';
+import { chatRoute } from '@/shared/lib/chatAddress';
 
 import { isCloudOnlyPick, type AgentSelection } from './useAgentSelection';
 import { agentParticipants, useSignedInUserId } from './useEnsureConversation';
@@ -85,7 +86,7 @@ export function useRunInCloud(projectId: number, selection: AgentSelection): Run
             payload: { user_input: prompt },
           },
         });
-        void navigate({ to: '/chat/$conversationId', params: { conversationId } });
+        void navigate(chatRoute(projectId, uuid));
         return true;
       } catch {
         setError(t('workspace.runInCloud.failed', 'The pipeline could not be started in the cloud. Try again, or run it from Chat.'));

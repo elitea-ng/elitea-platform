@@ -17,9 +17,9 @@ import IconButton from '@mui/material/IconButton';
 import Tooltip from '@mui/material/Tooltip';
 import Typography from '@mui/material/Typography';
 import type { SxProps, Theme } from '@mui/material/styles';
-import { useRouterState } from '@tanstack/react-router';
 
 import { t } from '@/shared/i18n';
+import { useSectionPathname } from '@/shared/lib/chatAddress';
 import { PipelineEditorMode } from '@/shared/lib/enums';
 import type { CodeMirrorEditorHandle } from '@/shared/ui/CodeMirrorEditor';
 import { RefreshIcon } from '@/shared/ui/icons/refresh-icon';
@@ -188,7 +188,7 @@ export const EditorPanel = forwardRef<EditorPanelHandle, EditorPanelProps>(funct
     onCanvasNodeInteraction,
   } = props;
   const { isSmallWindow } = useIsSmallWindow();
-  const pathname = useRouterState({ select: (routerState) => routerState.location.pathname });
+  const pathname = useSectionPathname();
   const isFromChat = isChatPath(pathname);
   const [mode, setMode] = useState<PipelineEditorModeValue>(PipelineEditorMode.Flow);
   const flowEditorRef = useRef<FlowEditorHandle>(null);

@@ -40,6 +40,7 @@ import {
   chatTarget,
   agentOptions,
   agentsCanJoin,
+  conversationWebUrl,
   deletedToolkitsNotice,
   participantName,
   participantUserId,
@@ -302,7 +303,7 @@ export function ThreadView({
           threadId: pause.threadId,
         }
       : null;
-  const webUrl = workspace && detail?.id ? `${workspace.origin}/chat/${encodeURIComponent(String(detail.id))}` : null;
+  const webUrl = workspace ? conversationWebUrl(workspace.origin, projectId, detail) : null;
   // Back from the web app (a sign-in done there): read the transcript again.
   useEffect(() => {
     if (!pause) return;
@@ -338,9 +339,9 @@ export function ThreadView({
     messages,
     enabled: speaksContract(workspace?.discovery, 1, 24) && online && !isOfflineCopy(detail) && live?.settled !== false,
   });
+  const deletedToolkits = deletedToolkitsNotice(detail);
   // Before client contract 1.1 a model (adhoc) chat dropped mentions silently.
   const mentionHint =
-  const deletedToolkits = deletedToolkitsNotice(detail);
     people.length > 0 && target.ok && target.kind === 'model' && !contractAtLeast1_1 ? 'Mentions notify only in agent chats.' : null;
   const outbox = useOutboxItems(projectId, conversationUuid);
 

@@ -97,7 +97,7 @@ describe('useRunInCloud', () => {
     }
     const rootRoute = createRootRoute();
     const workspace = createRoute({ getParentRoute: () => rootRoute, path: '/workspaces', component: Probe });
-    const chat = createRoute({ getParentRoute: () => rootRoute, path: '/chat/$conversationId', component: () => <p>chat page</p> });
+    const chat = createRoute({ getParentRoute: () => rootRoute, path: '/$projectId/chat/$conversationId', component: () => <p>chat page</p> });
     const router = createRouter({ routeTree: rootRoute.addChildren([workspace, chat]), history: createMemoryHistory({ initialEntries: ['/workspaces'] }) });
     render(
       <AppProviders>

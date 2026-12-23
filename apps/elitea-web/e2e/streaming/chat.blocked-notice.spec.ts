@@ -28,6 +28,7 @@ import { test, expect, type Page } from '@playwright/test';
 import { BASE_URL } from '../../playwright.config';
 import { AUTOTEST_PREFIX, createConversation, deleteConversation, readCallerPersonalProjectId } from '../fixtures/api';
 import { BLOCKED_NOTICE_EXAMPLES } from '../fixtures/blockedNoticeExamples';
+import { chatRef } from '../fixtures/chatAddress';
 
 const USER_ID = '00000000-0000-4000-8000-000000002423';
 const ANSWER_ID = '00000000-0000-4000-8000-000000002424';
@@ -92,7 +93,7 @@ function noticesAnswer(notice: Readonly<Record<string, unknown>>) {
 }
 
 async function serve(page: Page, projectId: string, conversationId: string, notice: Readonly<Record<string, unknown>>): Promise<void> {
-  await page.route(new RegExp(`/elitea_core/messages/prompt_lib/${projectId}/${conversationId}\\b`), (route) =>
+  await page.route(new RegExp(`/elitea_core/messages/prompt_lib/${projectId}/${chatRef(conversationId)}`), (route) =>
     route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(transcript(conversationId)) }),
   );
   await page.route(/\/elitea_core\/message_traces\/prompt_lib\//, (route) =>

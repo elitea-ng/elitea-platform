@@ -29,6 +29,7 @@ import { expect, test } from '@playwright/test';
 
 import { BASE_URL } from '../../playwright.config';
 import { API_BASE, deleteConversation, expectStoredAssistantAnswer, readStoredMessageGroups, fillComposer } from '../fixtures/api';
+import { expectChatAddress } from '../fixtures/chatAddress';
 
 /** The model the standalone stack seeds; overridable for the real-model lane. */
 const MODEL_NAME = process.env['E2E_CHAT_MODEL'] || 'E2E-MOCK-MODEL';
@@ -106,7 +107,7 @@ test('rating a real assistant message persists, upserts, and reads back through 
       message: 'the turn must store its successful terminal answer before feedback',
     });
 
-    await page.waitForURL(new RegExp(`/app/chat/${conversationId}(?:[/?#]|$)`), { timeout: 60_000 });
+    await expectChatAddress(page, conversationId, { timeout: 60_000 });
     await expect(page.getByTestId('chat-input')).toBeVisible({ timeout: 30_000 });
 
     const groups = await readStoredMessageGroups(page, projectId, conversationId);

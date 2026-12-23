@@ -5386,6 +5386,15 @@
   "chat-participants.modal.wholeTeamAll": "整个团队",
   "chat-participants.modal.wholeTeamFailed": "整个团队：无法读取列表。选择此项可重试。",
   "chat-participants.modal.wholeTeamReading": "整个团队：正在读取列表…",
+  "chat.address.failed.retry": "重试",
+  "chat.address.failed.text": "请检查网络连接，然后重试。",
+  "chat.address.failed.title": "无法打开聊天",
+  "chat.address.newChat": "新建聊天",
+  "chat.address.noChat.text": "它已被删除、位于其他项目中，或者您无权访问。",
+  "chat.address.noChat.title": "此聊天不可用",
+  "chat.address.noProject.text": "此聊天位于您不是成员或已暂停的项目中。请让发送链接的人将您添加到该项目。",
+  "chat.address.noProject.title": "您无权访问此项目",
+  "chat.address.opening": "正在打开聊天…",
   "widgets.chatBox.toolkitDeleted": "已从项目中删除：{{names}}。智能体在没有这些工具包的情况下回答。您可以在“参与者”中移除它们。",
   "widgets.chatBox.toolkitDeleted.unnamed": "未命名的工具包"
 }

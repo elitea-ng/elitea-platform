@@ -15,6 +15,7 @@ import { DeleteEntityModal } from '@/shared/ui/DeleteEntityModal';
 import { usePageCrumbs } from '@/shared/ui/page-chrome';
 import { EntitySelectionProvider } from '@/shared/ui/EntityCardList';
 import { EntityListFiltersBody, useRailTagSelection } from '@/shared/ui/EntityRail';
+import { chatRoute } from '@/shared/lib/chatAddress';
 import { EntityFolderDnd, EntityFolderPanel, EntityFolderScope, MoveSelectionControl, useFolderFilter, useFolderOrder } from '@/widgets/entity-folders';
 import { EntityListSidebar, ListSelectionSection, pageBodySx, pageSx, useListSearchQuery, useListSelection } from '@/widgets/page-header';
 import { BlueprintGalleryButton } from '@/widgets/blueprint-gallery';
@@ -239,7 +240,7 @@ function TeamsMode({ base, projectId, permissions }: { readonly base: SidebarBas
               permissions={permissions}
             />
           }
-          onStarted={(conversation) => void navigate({ to: '/chat/$conversationId', params: { conversationId: conversation.id } })}
+          onStarted={(conversation) => void navigate(chatRoute(projectId, conversation))}
         />
       </Box>
     </>

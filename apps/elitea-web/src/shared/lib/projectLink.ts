@@ -36,12 +36,34 @@ export function buildProjectLink({ origin, basename, projectId, pathname, search
   return `${origin}${base}${scoped}${search}${hash}`;
 }
 
+/** Where a deployment serves the web app (`WebPrefixes` in `internal/api/webedge`). */
+const WEB_APP_BASE = '/app';
+
 function deploymentOrigin(serverUrl: string): string | undefined {
   try {
     return new URL(serverUrl).origin;
   } catch {
     return undefined;
   }
+}
+
+/** Where the app is opened: this page's origin, or the deployment's when the app is the desktop shell, which has none of its own (`tauri://`). */
+function appPlace(): { readonly origin: string; readonly basename: string } {
+  const config = getConfig();
+  const deployment = config.status === 'ok' ? config.config : undefined;
+  if (import.meta.env.MODE === 'desktop' && deployment !== undefined) {
+    const origin = deploymentOrigin(deployment.vite_server_url);
+    // The bundled desktop app is served from `/`; the deployment serves the web app under `/app`.
+    if (origin !== undefined) return { origin, basename: WEB_APP_BASE };
+  }
+  return { origin: window.location.origin, basename: import.meta.env.DEV || deployment === undefined ? '' : deployment.vite_base_uri };
+}
+
+/** The link to a path of the app that names its own project; `null` before the deployment is configured. */
+export function appPageLink(path: string): string | null {
+  if (getConfig().status !== 'ok') return null;
+  const { origin, basename } = appPlace();
+  return `${origin}${normalizeBasename(basename)}${path}`;
 }
 
 /**
@@ -51,11 +73,7 @@ function deploymentOrigin(serverUrl: string): string | undefined {
  * the best there is.
  */
 export function currentPageProjectLink(projectId: string | undefined): string {
-  const { href, origin, pathname, search, hash } = window.location;
+  const { href, pathname, search, hash } = window.location;
   if (projectId === undefined || projectId === '') return href;
-  const config = getConfig();
-  const deployment = config.status === 'ok' ? config.config : undefined;
-  const desktopOrigin = import.meta.env.MODE === 'desktop' && deployment ? deploymentOrigin(deployment.vite_server_url) : undefined;
-  const basename = import.meta.env.DEV || !deployment ? '' : deployment.vite_base_uri;
-  return buildProjectLink({ origin: desktopOrigin ?? origin, basename, projectId, pathname, search, hash });
+  return buildProjectLink({ ...appPlace(), projectId, pathname, search, hash });
 }

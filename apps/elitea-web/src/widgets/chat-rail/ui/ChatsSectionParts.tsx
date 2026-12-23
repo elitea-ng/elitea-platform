@@ -22,7 +22,7 @@ import { CharacterCounter } from '@/shared/ui/CharacterCounter';
 import { NeedsYouButton } from '@/shared/ui/ConversationActivity';
 
 import type { ConversationRowActions } from '../lib/conversationMenu';
-import type { ChatRail } from '../model/chatRail';
+import { isOpenConversation, type ChatRail } from '../model/chatRail';
 import { useNeedsYouGroup, type NeedsYouGroup } from '../model/useNeedsYouGroup';
 import { folderDropId, UNGROUPED_DROP_ID, type useSidebarChatDrag } from '../model/useSidebarChatDrag';
 import { ConversationRow, type NativeContextMenu } from './ConversationRow';
@@ -141,7 +141,7 @@ function Rows({ conversations, openId, indent, env }: RowsProps): React.JSX.Elem
     <>
       {shown.map((conversation) => (
         <li key={conversation.id}>
-          <ConversationRow conversation={conversation} selected={conversation.id === openId} indent={indent} actions={env.actions} projectId={env.projectId} onNativeContextMenu={env.onNativeContextMenu} />
+          <ConversationRow conversation={conversation} selected={isOpenConversation(conversation, openId)} indent={indent} actions={env.actions} projectId={env.projectId} onNativeContextMenu={env.onNativeContextMenu} />
         </li>
       ))}
     </>

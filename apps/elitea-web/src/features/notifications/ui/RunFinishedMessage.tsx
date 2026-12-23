@@ -19,6 +19,7 @@ import Typography from '@mui/material/Typography';
 import type { TypographyProps } from '@mui/material/Typography';
 
 import { t } from '@/shared/i18n';
+import { chatRoute } from '@/shared/lib/chatAddress';
 
 import type { FullNotificationMeta } from '../api/normalize';
 import { runFinishedTarget, runFinishedText } from '../lib/runFinished';
@@ -48,7 +49,7 @@ export function RunFinishedMessage(props: RunFinishedMessageProps): ReactElement
       void navigate({ to: '/workspaces', search: { conversation: target.threadId } });
       return;
     }
-    void navigate({ to: '/$projectId/$', params: { projectId: target.projectId, _splat: 'chat' }, search: { conversation: target.conversationUuid } });
+    void navigate(chatRoute(target.projectId, target.conversationUuid));
   };
 
   return (

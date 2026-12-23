@@ -4,7 +4,7 @@
  * ChatWrapper.jsx`): the SAME component renders both `/chat` and
  * `/chat/:conversationId` (a new, unsaved conversation vs. an existing
  * one), reading the optional `conversationId` param itself rather than
- * being two exclusive screens — see `src/routes/_shell/chat.tsx`'s own
+ * being two exclusive screens — see `src/routes/_shell/_chat.tsx`'s own
  * header comment for the TanStack-side reasoning.
  *
  * Real data (`useChatPageData`) + real active-participant selection
@@ -24,7 +24,7 @@
  * props already use — forwarded straight through to `ChatBox`'s matching
  * optional prop. Backward-compatible additive change: `ChatPage` took zero
  * props before this, so every existing `<ChatPage />` call site (just
- * `src/routes/_shell/chat.tsx`, until `processes/chat/ui/ChatWithEditors.tsx`
+ * `src/routes/_shell/_chat.tsx`, until `processes/chat/ui/ChatWithEditors.tsx`
  * landed) keeps compiling unchanged. See `ChatWithEditors.tsx`'s own module
  * doc comment for who actually supplies real (non-no-op) callbacks here.
  */
@@ -34,17 +34,17 @@ import { useQueryClient } from '@tanstack/react-query';
 
 import Box from '@mui/material/Box';
 
-import { conversationNavigation, useChatSessionStore } from '@/entities/conversation';
+import { useChatSessionStore } from '@/entities/conversation';
 import { useDeleteParticipantMutation, type Participant } from '@/entities/participant';
 import { useConversationActivity, useMarkConversationReadOnView } from '@/features/chat-conversation-list';
 import type { AnswerCanvasSelection, BuilderEntityOpener, CanvasEditPayload, CodeBlockInfo } from '@/features/chat-messages';
 import {
   AddNewUserModal,
   useIsMcpVisible,
-  useLocalActiveParticipant,
 } from '@/features/chat-participants';
 import type { ChatBoxProps } from '@/widgets/chat-box';
 import { ChatBox, toParticipant } from '@/widgets/chat-box';
+import { chatAddressId, chatRoute } from '@/shared/lib/chatAddress';
 import type { CreatedParticipantChannel } from '@/shared/lib/createdParticipantChannel';
 import { ErrorToast } from '@/shared/ui/ErrorToast';
 
@@ -59,42 +59,23 @@ import { useAutoConversationName } from './useAutoConversationName';
 import { useChatPageData } from './useChatPageData';
 import { useChatModelSettings } from './useChatModelSettings';
 import { useAddParticipants } from './useAddParticipants';
+import { useParticipantMemory } from './useParticipantMemory';
 
-/** The two deep-link search params a notification href carries — `src/features/notifications/lib/routes.ts`'s `chatHref`. */
+/** The message a link points at (`?message_id=`, `src/features/notifications/lib/routes.ts`). */
 interface ChatDeepLinkSearch {
-  readonly conversation?: string;
   readonly message_id?: string;
 }
 
-/**
- * Resolves the conversation from the path param OR from the
- * `?conversation=` search param, then canonicalises the URL.
- *
- * A notification link (`chatHref`) points at
- * `/{projectId}/chat?conversation=<id>&message_id=<id>`. The project splat
- * strips the project segment and lands on `/chat?conversation=<id>`, which
- * has NO path param. Reading only the path param therefore opened an empty
- * new chat. `resolveConversationIdFromUrl` is the ported baseline rule:
- * the path param wins, the search param is the fallback.
- *
- * After the fallback resolves, this replaces the URL with the canonical
- * `/chat/<id>` form. It also drops the consumed `conversation` param. A later
- * in-page navigation therefore cannot restore a stale conversation. TanStack drops
- * every search param unless the caller returns them, so `message_id` is
- * carried over explicitly here.
- */
-function useDeepLinkedConversationId(routeConversationId: string | undefined): { readonly conversationId: string | undefined; readonly messageId: string | undefined } {
-  const navigate = useNavigate();
-  const search = useSearch({ strict: false }) as ChatDeepLinkSearch;
-  const conversationId = conversationNavigation.resolveConversationIdFromUrl(routeConversationId, search.conversation);
-  const messageId = search.message_id || undefined;
+/** The chat in the address, by its GUID (`ChatAddressGate` settles the older forms before the page renders), and the message a link points at. */
+function useChatInAddress(): { readonly conversationId: string | undefined; readonly messageId: string | undefined } {
+  const { conversationId } = useParams({ strict: false });
+  const { message_id: messageId } = useSearch({ strict: false }) as ChatDeepLinkSearch;
+  return { conversationId, messageId: messageId || undefined };
+}
 
-  useEffect(() => {
-    if (routeConversationId || !conversationId) return;
-    void navigate({ to: '/chat/$conversationId', params: { conversationId }, search: (prev: ChatDeepLinkSearch) => ({ ...prev, conversation: undefined }), replace: true });
-  }, [navigate, routeConversationId, conversationId]);
-
-  return { conversationId, messageId };
+/** A Local work thread is recorded on this computer under the chat's number. */
+function localThreadId(conversationNumber: string | undefined, conversationId: string | undefined): string | undefined {
+  return conversationNumber ?? conversationId;
 }
 
 /**
@@ -176,14 +157,14 @@ export interface ChatPageProps {
 const ChatPage = memo(({ editorCallbacks, entitySubmenus }: ChatPageProps) => {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const { conversationId: routeConversationId } = useParams({ strict: false }) as { conversationId?: string };
-  const { conversationId, messageId } = useDeepLinkedConversationId(routeConversationId);
+  const { conversationId, messageId } = useChatInAddress();
   const { projectId, user, activeConversation, isLoadingConversation, localWork, handoff, forkedFrom } = useChatPageData({ conversationId });
   const fork = useChatFork(projectId, conversationId); // "Fork from here" (client contract 1.11)
   // Client contract 1.12: the open conversation is read while the person can see it.
   useMarkConversationReadOnView({ projectId, conversationId, revision: messageCountOf(activeConversation) });
   const llm = useChatModelSettings({ activeConversation, projectId, userId: user?.id });
-  const { getLocalActiveParticipant, setLocalActiveParticipant, setLocalModelSelected, clearLocalActiveParticipant } = useLocalActiveParticipant();
+  const { recall, remember, rememberModel, forget } = useParticipantMemory();
+  const conversationNumber = conversationIdOf(activeConversation);
   const { mutate: deleteParticipant } = useDeleteParticipantMutation();
   const removeError = useParticipantRemoveError();
   /**
@@ -196,7 +177,7 @@ const ChatPage = memo(({ editorCallbacks, entitySubmenus }: ChatPageProps) => {
    * points on.
    */
   const isMcpVisible = useIsMcpVisible();
-  useMessageIdToView(messageId, conversationIdOf(activeConversation));
+  useMessageIdToView(messageId, conversationNumber);
 
   const [activeParticipant, setActiveParticipant] = useState<unknown>(undefined);
   const [invitedPeople, setInvitedPeople] = useState(NOBODY_INVITED); // issue 4094
@@ -225,22 +206,20 @@ const ChatPage = memo(({ editorCallbacks, entitySubmenus }: ChatPageProps) => {
    * showing while it revalidates instead of collapsing to skeletons.
    */
   const handleConversationCreated = useCallback(
-    (created: { readonly id?: string | number; readonly activeParticipantId?: string }) => {
+    (created: { readonly id?: string | number; readonly uuid?: string; readonly activeParticipantId?: string }) => {
       if (created.id === undefined) return;
-      if (created.activeParticipantId) setLocalActiveParticipant(String(created.id), created.activeParticipantId);
+      if (created.activeParticipantId) remember(chatAddressId(created), created.activeParticipantId);
       void queryClient.invalidateQueries({ queryKey: ['folder', 'list'] });
-      void navigate({ to: '/chat/$conversationId', params: { conversationId: String(created.id) } });
+      void navigate(chatRoute(projectId, created));
     },
-    [navigate, queryClient, setLocalActiveParticipant],
+    [navigate, projectId, queryClient, remember],
   );
 
   // Restore the conversation's last-active participant once its real
   // participant list has loaded (baseline: `ChatWrapper.jsx`'s own
   // mount-time `getLocalActiveParticipant` read).
   useEffect(() => {
-    // `useLocalActiveParticipant` is `@ts-nocheck` (see that file) — its
-    // exports are untyped (`any`) from this call site's perspective.
-    const local = (conversationId ? getLocalActiveParticipant(conversationId) : {}) as { readonly participantId?: string; readonly isExplicitModel?: boolean };
+    const local = recall(conversationId, conversationNumber);
     // The plain model needs no participant row. Set before the rows load, the only agent does not show in between.
     if (local.isExplicitModel) {
       setActiveParticipant(null);
@@ -263,14 +242,14 @@ const ChatPage = memo(({ editorCallbacks, entitySubmenus }: ChatPageProps) => {
     setActiveParticipant(asWireParticipant(activeConversation?.participants, participant));
     if (!conversationId) return;
     if (participant === null) {
-      setLocalModelSelected(conversationId);
+      rememberModel(conversationId);
       return;
     }
     const id = (participant as { readonly id?: string } | null | undefined)?.id;
     if (id) {
-      setLocalActiveParticipant(conversationId, String(id));
+      remember(conversationId, String(id));
     } else {
-      clearLocalActiveParticipant(conversationId);
+      forget(conversationId, conversationNumber);
     }
   };
 
@@ -286,13 +265,13 @@ const ChatPage = memo(({ editorCallbacks, entitySubmenus }: ChatPageProps) => {
           onSuccess: () => {
             if ((activeParticipant as { readonly id?: unknown } | undefined)?.id !== participantId) return;
             setActiveParticipant(undefined);
-            clearLocalActiveParticipant(conversationId);
+            forget(conversationId, conversationNumber);
           },
           onError: removeError.report,
         },
       );
     },
-    [activeParticipant, clearLocalActiveParticipant, conversationId, deleteParticipant, projectId, removeError.report],
+    [activeParticipant, forget, conversationId, conversationNumber, deleteParticipant, projectId, removeError.report],
   );
 
   const handleEditParticipant = useCallback(
@@ -313,7 +292,7 @@ const ChatPage = memo(({ editorCallbacks, entitySubmenus }: ChatPageProps) => {
   return (
     <Box sx={{ display: 'flex', height: '100%', minHeight: 0, width: '100%' }}>
       <Box sx={{ flexGrow: 1, minWidth: 0, height: '100%', display: 'flex', flexDirection: 'column' }}>
-        <ForkedFromLink forkedFrom={forkedFrom} />
+        <ForkedFromLink forkedFrom={forkedFrom} projectId={projectId} />
         <Box sx={{ flex: '1 1 0', minHeight: 0 }}>
         <ChatBox
           conversation={{
@@ -337,7 +316,7 @@ const ChatPage = memo(({ editorCallbacks, entitySubmenus }: ChatPageProps) => {
               localWork,
               handoff,
               projectId,
-              conversationId,
+              conversationId: localThreadId(conversationNumber, conversationId),
               userId: user?.id,
               // The budget lives in the participants rail only (ContextBudget), not over the composer.
               contextIndicator: null,

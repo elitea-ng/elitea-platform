@@ -122,6 +122,7 @@ import { expect, test } from '@playwright/test';
 
 import { BASE_URL } from '../../playwright.config';
 import { expectStoredAssistantAnswer, readStoredTranscript, fillComposer } from '../fixtures/api';
+import { expectChatAddress } from '../fixtures/chatAddress';
 
 /** Matched WITHOUT a project id: the chat driver acts inside its own personal project (#290). */
 const CONVERSATIONS_RE = /\/elitea_core\/conversations\/prompt_lib\/(\d+)$/;
@@ -228,7 +229,7 @@ test('regenerating rewrites the SAME answer row rather than appending a second o
     ...(process.env['E2E_CHAT_MODEL'] ? {} : { contains: token }),
   });
 
-  await page.waitForURL(new RegExp(`/app/chat/${conversationId}(?:[/?#]|$)`), { timeout: 60_000 });
+  await expectChatAddress(page, conversationId, { timeout: 60_000 });
   await expect(page.getByTestId('chat-message-input')).toBeEditable({ timeout: 120_000 });
 
   // The transcript as it stands, captured BEFORE the click. Every claim about

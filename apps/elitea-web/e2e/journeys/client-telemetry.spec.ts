@@ -20,6 +20,7 @@ import { test, expect, type Page, type Request } from '@playwright/test';
 
 import { BASE_URL } from '../../playwright.config';
 import { AUTOTEST_PREFIX, DEFAULT_PROJECT_ID, createConversation, deleteConversation } from '../fixtures/api';
+import { chatRef } from '../fixtures/chatAddress';
 
 const MARKER_QUERY = 'marker-query-2460';
 
@@ -59,7 +60,7 @@ test.describe('a render error', () => {
 
   test('reaches the report route once, with no conversation text', async ({ page }) => {
     const reports = await interceptReports(page);
-    await page.route(new RegExp(`/elitea_core/messages/prompt_lib/${DEFAULT_PROJECT_ID}/${conversationId}\\b`), (route) =>
+    await page.route(new RegExp(`/elitea_core/messages/prompt_lib/${DEFAULT_PROJECT_ID}/${chatRef(conversationId)}`), (route) =>
       route.fulfill({
         status: 200,
         contentType: 'application/json',

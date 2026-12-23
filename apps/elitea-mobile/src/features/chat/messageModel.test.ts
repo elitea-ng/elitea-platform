@@ -1,5 +1,5 @@
 import { CAP_ASK_ADMIN, blockedNoticeLines } from '@/features/chat/blockedNotice';
-import { agentParticipant, agentsCanJoin, chatTarget, deletedToolkitsNotice, groupText, participantName, participantUserId, toChatMessages } from '@/features/chat/messageModel';
+import { agentParticipant, agentsCanJoin, chatTarget, conversationWebUrl, deletedToolkitsNotice, groupText, participantName, participantUserId, toChatMessages } from '@/features/chat/messageModel';
 
 const participants = [
   { id: 1, entity_name: 'user', entity_meta: { id: 9 } },
@@ -323,6 +323,18 @@ describe('a deleted toolkit (issue 4081)', () => {
 
   it('is not claimed for a toolkit that exists', () => {
     expect(deletedToolkitsNotice({ participants: [user, { ...deleted, meta: { name: 'Jira' } }] })).toBeNull();
+  });
+});
+
+describe('conversationWebUrl (issue 4458)', () => {
+  const uuid = '3f2a0000-0000-4000-8000-000000000001';
+  it('names the project and the chat by its GUID', () => {
+    expect(conversationWebUrl('https://elitea.example', 3, { id: '7', uuid })).toBe(`https://elitea.example/app/3/chat/${uuid}`);
+  });
+
+  it('falls back to the number, and gives nothing before the chat is read', () => {
+    expect(conversationWebUrl('https://elitea.example', 3, { id: '7' })).toBe('https://elitea.example/app/3/chat/7');
+    expect(conversationWebUrl('https://elitea.example', 3, undefined)).toBeNull();
   });
 });
 

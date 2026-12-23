@@ -5386,6 +5386,15 @@
   "chat-participants.modal.wholeTeamAll": "Todo el equipo",
   "chat-participants.modal.wholeTeamFailed": "Todo el equipo: no se pudo leer la lista. Selecciónelo para intentarlo de nuevo.",
   "chat-participants.modal.wholeTeamReading": "Todo el equipo: leyendo la lista…",
+  "chat.address.failed.retry": "Intentar de nuevo",
+  "chat.address.failed.text": "Compruebe su conexión e inténtelo de nuevo.",
+  "chat.address.failed.title": "No se pudo abrir el chat",
+  "chat.address.newChat": "Nuevo chat",
+  "chat.address.noChat.text": "Se eliminó, está en otro proyecto o usted no tiene acceso.",
+  "chat.address.noChat.title": "Este chat no está disponible",
+  "chat.address.noProject.text": "Este chat está en un proyecto del que usted no es miembro o que está suspendido. Pida a la persona que le envió el enlace que lo añada al proyecto.",
+  "chat.address.noProject.title": "No tiene acceso a este proyecto",
+  "chat.address.opening": "Abriendo el chat…",
   "widgets.chatBox.toolkitDeleted": "Eliminados del proyecto: {{names}}. Los agentes responden sin los kits de herramientas eliminados. Puede quitarlos en Participantes.",
   "widgets.chatBox.toolkitDeleted.unnamed": "un kit de herramientas sin nombre"
 }

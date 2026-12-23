@@ -10409,6 +10409,15 @@
   "chat-participants.modal.wholeTeamAll": "Whole team",
   "chat-participants.modal.wholeTeamFailed": "Whole team: the list could not be read. Select to try again.",
   "chat-participants.modal.wholeTeamReading": "Whole team: reading the list…",
+  "chat.address.failed.retry": "Try again",
+  "chat.address.failed.text": "Check your connection and try again.",
+  "chat.address.failed.title": "The chat could not be opened",
+  "chat.address.newChat": "New chat",
+  "chat.address.noChat.text": "It was deleted, it is in another project, or you do not have access to it.",
+  "chat.address.noChat.title": "This chat is not available",
+  "chat.address.noProject.text": "This chat is in a project that you are not a member of, or that is suspended. Ask the person who sent you the link to add you to the project.",
+  "chat.address.noProject.title": "You do not have access to this project",
+  "chat.address.opening": "Opening the chat…",
   "widgets.chatBox.toolkitDeleted": "Deleted from the project: {{names}}. Agents answer without the deleted toolkits. You can remove them in Participants.",
   "widgets.chatBox.toolkitDeleted.unnamed": "a toolkit without a name"
 }

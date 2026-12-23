@@ -45,6 +45,7 @@ import { expect, test } from '@playwright/test';
 
 import { BASE_URL } from '../../playwright.config';
 import { expectStoredAssistantAnswer, readStoredMessageGroups, fillComposer } from '../fixtures/api';
+import { expectChatAddress } from '../fixtures/chatAddress';
 
 /** The create and turn-start routes, matched on the pathname so a query string cannot break them. */
 const CONVERSATIONS_RE = /\/elitea_core\/conversations\/prompt_lib\/(\d+)$/;
@@ -125,7 +126,7 @@ test('deleting the last message removes the whole turn, on screen and in the sto
 
   // `handleConversationCreated` navigates here; waited for explicitly, because
   // interacting mid-navigation drives a component about to be replaced.
-  await page.waitForURL(new RegExp(`/app/chat/${conversationId}(?:[/?#]|$)`), { timeout: 60_000 });
+  await expectChatAddress(page, conversationId, { timeout: 60_000 });
   await expect(page.getByTestId('chat-input')).toBeVisible({ timeout: 30_000 });
 
   // The pair the delete is about, as the store holds it: the question and the

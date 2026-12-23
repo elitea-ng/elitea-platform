@@ -37,6 +37,7 @@ import {
   fillComposer,
   MOCK_CALL_TOOL_SENTINEL,
 } from '../fixtures/api';
+import { expectChatAddress } from '../fixtures/chatAddress';
 
 /** Matched WITHOUT a project id: the chat persona works inside its own personal project (#290). */
 const START_RE = /\/elitea_core\/messages\/prompt_lib\/(\d+)\/[0-9a-f-]+/;
@@ -135,7 +136,7 @@ async function prepareSandboxAgent(page: Page, name: string): Promise<PreparedAg
   const created = (await (await conversationCreated).json()) as { id?: string | number };
   const conversationId = String(created.id ?? '');
   expect(conversationId, 'the Chat button must create a conversation').not.toBe('');
-  await page.waitForURL(new RegExp(`/app/chat/${conversationId}(?:[/?#]|$)`), { timeout: 45_000 });
+  await expectChatAddress(page, conversationId, { timeout: 45_000 });
   return { projectId, conversationId };
 }
 

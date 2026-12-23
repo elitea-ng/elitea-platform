@@ -1,9 +1,9 @@
 /**
  * The bell row of a `chat_user_mentioned` notification (issue 3705):
  * "<sender> mentioned you · Open chat". The whole line is one button (issue
- * 3934) that opens the conversation at the mentioning message through `/$projectId/$` (ROUTE-070), which selects the
- * mention's project first; the chat page reads `conversation` and
- * `message_id` from the search (`pages/chat`, `useDeepLinkedConversationId`).
+ * 3934) that opens the conversation at the mentioning message by the chat's address,
+ * which selects the mention's project first; the chat page reads
+ * `message_id` from the search.
  */
 import type { MouseEvent, ReactElement } from 'react';
 
@@ -15,6 +15,7 @@ import Typography from '@mui/material/Typography';
 import type { TypographyProps } from '@mui/material/Typography';
 
 import { t } from '@/shared/i18n';
+import { chatRoute } from '@/shared/lib/chatAddress';
 
 import type { FullNotificationMeta } from '../api/normalize';
 import { mentionSender, mentionTarget } from '../lib/mention';
@@ -39,9 +40,8 @@ export function MentionMessage(props: MentionMessageProps): ReactElement {
     onCloseNotificationList?.();
     if (target === null) return;
     void navigate({
-      to: '/$projectId/$',
-      params: { projectId: target.projectId, _splat: 'chat' },
-      search: { conversation: target.conversationId, ...(target.messageId === undefined ? {} : { message_id: target.messageId }) },
+      ...chatRoute(target.projectId, { id: target.conversationId }),
+      search: target.messageId === undefined ? {} : { message_id: target.messageId },
     });
   };
 

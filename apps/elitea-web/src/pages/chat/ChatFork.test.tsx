@@ -27,7 +27,7 @@ function Harness({ details }: { readonly details: unknown }): React.JSX.Element 
   const fork = useChatFork('42', '7');
   return (
     <>
-      <ForkedFromLink forkedFrom={forkedFromOf(details)} />
+      <ForkedFromLink forkedFrom={forkedFromOf(details)} projectId="42" />
       <button type="button" onClick={() => fork.onForkFromMessage?.('group-uuid-3')}>
         fork-from-message
       </button>
@@ -41,7 +41,7 @@ function Harness({ details }: { readonly details: unknown }): React.JSX.Element 
 function mount(details: unknown) {
   const rootRoute = createRootRoute({ component: () => <Harness details={details} /> });
   const router = createRouter({
-    routeTree: rootRoute.addChildren([createRoute({ getParentRoute: () => rootRoute, path: '/chat/$conversationId', component: () => null })]),
+    routeTree: rootRoute.addChildren([createRoute({ getParentRoute: () => rootRoute, path: '/chat/$conversationId', component: () => null }), createRoute({ getParentRoute: () => rootRoute, path: '/$projectId/chat/$conversationId', component: () => null })]),
     history: createMemoryHistory({ initialEntries: ['/chat/7'] }),
   });
   render(
@@ -75,7 +75,7 @@ describe('useChatFork', () => {
     );
     const router = mount(undefined);
     await userEvent.setup().click(await screen.findByRole('button', { name: 'fork-from-message' }));
-    await waitFor(() => expect(router.state.location.pathname).toBe('/chat/91'));
+    await waitFor(() => expect(router.state.location.pathname).toBe('/42/chat/00000000-0000-4000-8000-000000000091'));
     expect(posted).toEqual([{ id: '7', body: { message_id: 'group-uuid-3' } }]);
   });
 
@@ -93,7 +93,7 @@ describe('ForkedFromLink', () => {
     const router = mount({ forked_from: { conversation_id: 5, conversation_uuid: '00000000-0000-4000-8000-000000000005', name: 'Release plan' } });
     expect(await screen.findByTestId('chat-forked-from')).toHaveTextContent('Forked from Release plan');
     await userEvent.setup().click(screen.getByRole('button', { name: 'Release plan' }));
-    await waitFor(() => expect(router.state.location.pathname).toBe('/chat/5'));
+    await waitFor(() => expect(router.state.location.pathname).toBe('/42/chat/00000000-0000-4000-8000-000000000005'));
   });
 
   it('shows nothing when the source is not named (deleted, or the reader cannot see it)', async () => {

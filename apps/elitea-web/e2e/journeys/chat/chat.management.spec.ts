@@ -89,6 +89,7 @@ import {
   deleteAgent,
   deleteConversation,
 } from '../../fixtures/api';
+import { expectChatAddress } from '../../fixtures/chatAddress';
 
 /** Every entity this file creates carries this suffix (concurrent-agent hygiene). */
 const SUFFIX = '-mgmt';
@@ -238,7 +239,7 @@ test('M1: deleting a conversation removes its rail row, blanks the route and 404
   // Open it: deleting the OPEN conversation is what navigates away from its
   // transcript (`widgets/chat-rail/model/useRowActions.ts`'s `remove`).
   await row.locator('.shell-row-main').click();
-  await expect(page).toHaveURL(new RegExp(`/app/chat/${conversationId}$`), { timeout: 15_000 });
+  await expectChatAddress(page, conversationId, { timeout: 15_000 });
 
   // Anything set on this page object dies with a reload or a navigation that
   // is not client-side. It is read back after the delete below.
@@ -453,7 +454,7 @@ test('M3: a cold deep link resolves a foreign participant server-side and captio
   await page.waitForLoadState('networkidle');
   await expect(page.getByText('Something went wrong.')).toHaveCount(0);
   await expect(page.getByTestId('chat-message-input')).toBeEditable();
-  expect(page.url()).toContain(`/app/chat/${conversationId}`);
+  await expectChatAddress(page, conversationId);
 
   // The payload really drove the screen: BOTH the conversation's agent and
   // its user participant are rendered. The user row is the participants-rail

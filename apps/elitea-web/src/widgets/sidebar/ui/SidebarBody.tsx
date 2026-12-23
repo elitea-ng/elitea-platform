@@ -1,6 +1,6 @@
 import { type ReactNode, useMemo } from 'react';
 
-import { useNavigate, useRouterState } from '@tanstack/react-router';
+import { useNavigate } from '@tanstack/react-router';
 
 import AddIcon from '@mui/icons-material/Add';
 import Box from '@mui/material/Box';
@@ -10,6 +10,7 @@ import type { Theme } from '@mui/material/styles';
 import Tooltip from '@mui/material/Tooltip';
 
 import type { Project } from '@/entities/project';
+import { useSectionPathname } from '@/shared/lib/chatAddress';
 import { t } from '@/shared/i18n';
 import { NAV_ICONS, NavRows, useStartChat } from '@/widgets/chat-rail';
 
@@ -58,7 +59,7 @@ function useNavItems(permissions: ReadonlySet<string>, projectId: string | undef
  * intercepts each one (an unsaved editor asks first).
  */
 export function SidebarBody({ collapsed, onToggleCollapsed, permissions, projects, selectedProjectId, onSelectProject, onToggleAssistant }: SidebarBodyProps): ReactNode {
-  const pathname = useRouterState({ select: (routerState) => routerState.location.pathname });
+  const pathname = useSectionPathname();
   const items = useNavItems(permissions, selectedProjectId);
   const mayCreate = useCreateGate(permissions, selectedProjectId);
   const hasCredentials = items.some((item) => item.value === 'credentials');

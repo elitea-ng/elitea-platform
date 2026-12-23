@@ -34,7 +34,7 @@ const FOLDER: Workspace = { id: 'w1', path: '/Users/me/code/app', name: 'app', p
 function mount(handoff: FakeHandoffIpc, path = '/workspaces/w1?conversation=77'): void {
   const rootRoute = createRootRoute();
   const session = createRoute({ getParentRoute: () => rootRoute, path: '/workspaces/$workspaceId', component: WorkspaceSessionPage });
-  const chat = createRoute({ getParentRoute: () => rootRoute, path: '/chat/$conversationId', component: () => <p>chat page</p> });
+  const chat = createRoute({ getParentRoute: () => rootRoute, path: '/$projectId/chat/$conversationId', component: () => <p>chat page</p> });
   const router = createRouter({ routeTree: rootRoute.addChildren([session, chat]), history: createMemoryHistory({ initialEntries: [path] }) });
   render(
     <AppProviders>

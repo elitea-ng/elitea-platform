@@ -1,6 +1,8 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 
-import { buildProjectLink, currentPageProjectLink } from './projectLink';
+import { resetConfigForTests } from '@/shared/config/get-config';
+
+import { appPageLink, buildProjectLink, currentPageProjectLink } from './projectLink';
 
 describe('buildProjectLink (#2148)', () => {
   it('puts the project segment between the basename and the page path', () => {
@@ -42,5 +44,28 @@ describe('currentPageProjectLink (#2148)', () => {
   it('names the project when one is selected', () => {
     window.history.pushState({}, '', '/toolkits/all/12?name=x');
     expect(currentPageProjectLink('9')).toBe(`${window.location.origin}/9/toolkits/all/12?name=x`);
+  });
+});
+
+describe('appPageLink (#4458)', () => {
+  const holder = globalThis as { elitea_ui_config?: unknown };
+  const before = holder.elitea_ui_config;
+  afterEach(() => {
+    holder.elitea_ui_config = before;
+    resetConfigForTests();
+  });
+
+  it('is the full link to a path that names its own project', () => {
+    holder.elitea_ui_config = { vite_server_url: 'https://elitea.example/api/v2', vite_base_uri: '/app/', vite_public_project_id: '1' };
+    resetConfigForTests();
+    expect(appPageLink('/5/chat/3f2a0000-0000-4000-8000-000000000001')).toBe(
+      `${window.location.origin}/5/chat/3f2a0000-0000-4000-8000-000000000001`,
+    );
+  });
+
+  it('is no link before the deployment is known', () => {
+    holder.elitea_ui_config = {};
+    resetConfigForTests();
+    expect(appPageLink('/5/chat/x')).toBeNull();
   });
 });

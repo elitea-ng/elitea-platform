@@ -1,6 +1,8 @@
 /** Where the shell is: an Elitea page, or a folder (and which of its threads). */
 import { useRouterState } from '@tanstack/react-router';
 
+import { useSectionPathname } from '@/shared/lib/chatAddress';
+
 export interface ShellLocation {
   pathname: string;
   /** Set on `/workspaces/$workspaceId`. */
@@ -27,7 +29,7 @@ function parseShellLocation(pathname: string, search: Record<string, unknown>): 
 }
 
 export function useShellLocation(): ShellLocation {
-  const pathname = useRouterState({ select: (state) => state.location.pathname });
+  const pathname = useSectionPathname();
   const search = useRouterState({ select: (state) => state.location.search as Record<string, unknown> });
   return parseShellLocation(pathname, search);
 }

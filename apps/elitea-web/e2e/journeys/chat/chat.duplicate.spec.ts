@@ -43,6 +43,7 @@ import {
   resolvePublishAuthorProjectId,
 } from '../../fixtures/api';
 import { ensureProjectSelected } from '../../fixtures/project';
+import { expectChatAddress } from '../../fixtures/chatAddress';
 
 /** Every entity this file creates carries this suffix (concurrent-agent hygiene). */
 const SUFFIX = '-dup';
@@ -156,7 +157,7 @@ test('D1: Duplicate creates an independent copy that lands the user in it, leavi
     expect(duplicate.name).toContain('(copy)');
 
     // Lands the user in the copy: the URL follows the newly created id.
-    await expect(page).toHaveURL(new RegExp(`/chat/${duplicateId}$`), { timeout: 15_000 });
+    await expectChatAddress(page, duplicateId, { timeout: 15_000 });
 
     // The original is untouched — read from the SERVER, not the sidebar.
     const original = await readConversationDetails(page.request, originalId);

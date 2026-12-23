@@ -34,7 +34,7 @@ describe('NotificationMessage', () => {
     );
     const link = screen.getByRole('link', { name: 'Chat' });
     expect(link).toHaveAttribute('target', '_blank');
-    expect(link.getAttribute('href')).toContain('/7/chat?conversation=c1');
+    expect(link.getAttribute('href')).toContain('/7/chat/c1');
   });
 
   it('renders the server sentence of chat_user_added with the conversation as the link (issue 3706)', () => {
@@ -53,7 +53,7 @@ describe('NotificationMessage', () => {
     );
     expect(screen.getByText(/Alice added you to/)).toHaveTextContent('Alice added you to Release plan in the QA TEAM project.');
     const link = screen.getByRole('link', { name: 'Release plan' });
-    expect(link.getAttribute('href')).toContain('/21/chat?conversation=11111111-2222-3333-4444-555555555555');
+    expect(link.getAttribute('href')).toContain('/21/chat/11111111-2222-3333-4444-555555555555');
   });
 
   it('renders the server sentence of a project invite with the project as the link to its chats (issue 3707)', () => {

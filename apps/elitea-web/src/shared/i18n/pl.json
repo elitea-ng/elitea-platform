@@ -5386,6 +5386,15 @@
   "chat-participants.modal.wholeTeamAll": "Cały zespół",
   "chat-participants.modal.wholeTeamFailed": "Cały zespół: nie udało się odczytać listy. Wybierz, aby spróbować ponownie.",
   "chat-participants.modal.wholeTeamReading": "Cały zespół: odczytywanie listy…",
+  "chat.address.failed.retry": "Spróbuj ponownie",
+  "chat.address.failed.text": "Sprawdź połączenie i spróbuj ponownie.",
+  "chat.address.failed.title": "Nie udało się otworzyć czatu",
+  "chat.address.newChat": "Nowy czat",
+  "chat.address.noChat.text": "Został usunięty, znajduje się w innym projekcie lub nie masz do niego dostępu.",
+  "chat.address.noChat.title": "Ten czat jest niedostępny",
+  "chat.address.noProject.text": "Ten czat znajduje się w projekcie, do którego nie należysz lub który jest zawieszony. Poproś osobę, która wysłała link, o dodanie Cię do projektu.",
+  "chat.address.noProject.title": "Nie masz dostępu do tego projektu",
+  "chat.address.opening": "Otwieranie czatu…",
   "widgets.chatBox.toolkitDeleted": "Usunięte z projektu: {{names}}. Agenci odpowiadają bez usuniętych zestawów narzędzi. Możesz je usunąć w sekcji Uczestnicy.",
   "widgets.chatBox.toolkitDeleted.unnamed": "zestaw narzędzi bez nazwy"
 }

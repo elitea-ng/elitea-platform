@@ -45,6 +45,7 @@ import {
   sendComposerMessage,
   settleStoredTurn,
 } from '../fixtures/api';
+import { expectChatAddress } from '../fixtures/chatAddress';
 
 const START_RE = /\/elitea_core\/messages\/prompt_lib\/(\d+)\/[0-9a-f-]+/;
 
@@ -188,7 +189,7 @@ test('internal tools all on, agent-as-tool attached — and the agent still answ
   );
   await page.getByTestId('chat-with-agent-button').click();
   const conversation = (await (await conversationCreated).json()) as { id?: string | number };
-  await page.waitForURL(new RegExp(`/app/chat/${String(conversation.id ?? '')}$`), { timeout: 30_000 });
+  await expectChatAddress(page, String(conversation.id ?? ''), { timeout: 30_000 });
 
   const participants = await page.request.get(
     `${BASE_URL}/api/v2/elitea_core/conversation/prompt_lib/${projectId}/${String(conversation.id ?? '')}`,

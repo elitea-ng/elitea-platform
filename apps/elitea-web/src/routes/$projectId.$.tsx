@@ -8,6 +8,7 @@ import { create } from 'zustand';
 import { createHttpClient } from '@/shared/api/http';
 import { clientTraceContextEnabled, getConfig } from '@/shared/config';
 import { t } from '@/shared/i18n';
+import { isAddressId } from '@/shared/lib/chatAddress';
 import { usePublicProjectScope } from '@/shared/lib/hooks/usePublicProjectId';
 import { writePersistedProject } from '@/shared/lib/selectedProjectPersistence';
 
@@ -47,8 +48,8 @@ import { NotFoundPage } from './__404';
  * ProjectSwitcher.jsx:15-93 closely: the ROUTER always matches this pattern
  * for any non-empty pathname (proved above) — it never declines at the
  * routing layer. What DOES vary is what the mounted component does once
- * matched: `parseInt(projectId) === project.id` is a STRICT numeric
- * comparison (line 29-31), so for a non-numeric `projectId` (e.g.
+ * matched: the project whose id is the whole segment, so for a `projectId`
+ * that names none (e.g.
  * `"artifacts"` from `/artifacts/edit-bucket`, or the D4 anomalies) the find
  * ALWAYS fails — there is no code path where a non-numeric segment resolves
  * to a real project and triggers the reload. §8.1's own prose ("swallowed
@@ -58,10 +59,11 @@ import { NotFoundPage } from './__404';
  * THIS route (`/artifacts/edit-bucket`, bare `/user-public`) the observable
  * result both apps share is an INLINE 404 render, not a completed reload —
  * D4's "reproduced exactly, bug-for-bug" mandate is satisfied by matching
- * ProjectSwitcher's actual (numeric-only) logic, not its prose gloss. This
- * module reproduces the numeric check byte-for-byte (`findProjectById`
- * below) so the real bug — including this exact edge case — carries over
- * unchanged.
+ * ProjectSwitcher's actual (numeric-only) logic, not its prose gloss.
+ *
+ * NOT reproduced: the old app read the segment with `parseInt`, so `12abc`,
+ * and a GUID such as `3f2a…`, opened project 12 or 3. Here the segment is a
+ * whole number or a whole GUID (`isAddressId`); any other is "not found".
  *
  * PROJECT STATE — zustand per the spec's state decision (replacing
  * `slices/settings.js`'s `setProject`). R2's app-wide bootstrap
@@ -168,29 +170,21 @@ async function fetchProjectList(publicProjectId: string): Promise<readonly Proje
  * Pure helpers — independently unit-tested, no DOM/React required.
  * ---------------------------------------------------------------------- */
 
-/** ProjectSwitcher.jsx:29-31 parity: strict numeric id match, nothing else. */
+/** The project whose id is the whole segment. Never a prefix of it: `3f2a…` is not project 3 (issue 4458). */
 export function findProjectById(
   projectList: readonly ProjectListItem[],
   projectId: string,
 ): ProjectListItem | undefined {
-  const numericId = Number.parseInt(projectId, 10);
-  return projectList.find((project) => project.id === numericId);
+  return projectList.find((project) => String(project.id) === projectId);
 }
 
 /**
- * ProjectSwitcher.jsx:17-19 parity: `useProjectListQuery(undefined, {skip:
- * !projectId || !parseInt(projectId)})` — the old app never fires the
- * project-list request at all for a non-numeric projectId (every D4 anomaly
- * this splat swallows: `/artifacts/edit-bucket`, bare `/user-public`). Ported
- * as the inverse `enabled` gate, bug-for-bug including the `parseInt(...)`
- * truthiness quirk: a projectId that parses to `0` also stays disabled
- * (`0` is falsy in the old `!parseInt(projectId)` check), even though `0` is
- * never a real project id either way — `findProjectById` above already
- * renders 404 for it regardless of whether the fetch ran.
+ * Whether the segment can name a project: a whole number, or a whole GUID.
+ * Any other one (`artifacts`, `user-public`, `12abc`) is "not found" without
+ * reading the project list, as in the old app (ProjectSwitcher.jsx:17-19).
  */
-export function isNumericProjectId(projectId: string): boolean {
-  const numericId = Number.parseInt(projectId, 10);
-  return projectId !== '' && numericId !== 0 && !Number.isNaN(numericId);
+export function isProjectId(projectId: string): boolean {
+  return isAddressId(projectId);
 }
 
 /** ProjectSwitcher.jsx:36-37 parity: a plain substring check, not route-aware. */
@@ -338,12 +332,12 @@ export function ProjectSwitcherView({ projectId }: { projectId: string }) {
   const { data: projectList, isLoading } = useQuery({
     queryKey: [...PROJECT_LIST_QUERY_KEY, publicProjectId],
     queryFn: () => fetchProjectList(publicProjectId),
-    // ProjectSwitcher.jsx:17-19 parity (see isNumericProjectId's doc comment):
+    // ProjectSwitcher.jsx:17-19 parity (see isProjectId's doc comment):
     // no network request at all for a non-numeric projectId. `isFetching`
     // never becomes true while disabled, so `isLoading` (isPending &&
     // isFetching) is false immediately — same "no loading flash" the old
     // app's skip produced, not just the same eventual 404.
-    enabled: isNumericProjectId(projectId) && settled && publicProjectId !== '',
+    enabled: isProjectId(projectId) && settled && publicProjectId !== '',
   });
 
   useEffect(() => {

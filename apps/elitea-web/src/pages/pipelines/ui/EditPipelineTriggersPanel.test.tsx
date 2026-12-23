@@ -391,7 +391,7 @@ describe('EditPipelineTriggersPanel', () => {
     await waitFor(() => expect(screen.getByTestId('pipeline-schedule-thread')).toHaveTextContent('Runs on Nightly checks'));
     expect(screen.getByTestId('pipeline-trigger-thread')).toHaveTextContent('Runs on Nightly checks');
     const link = screen.getAllByRole('link', { name: 'Nightly checks' })[0];
-    expect(link).toHaveAttribute('href', expect.stringContaining(`conversation=${thread}`));
+    expect(link).toHaveAttribute('href', expect.stringContaining(`/chat/${thread}`));
   });
 
   // Issue 3782: the help follows the stored type instead of always naming a bearer header.

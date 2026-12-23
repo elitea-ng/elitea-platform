@@ -121,7 +121,7 @@ function BoundSession(props: ThreadSessionInput): React.JSX.Element {
   // Away from this computer, the Browser tab streams the cloud run's browser (ADR-0048 decision 7).
   const cloudBrowser = useMemo(() => cloudBrowserTabSession(handoff.offLaptop, cloud.history), [handoff.offLaptop, cloud.history]);
 
-  useSessionMenuActions({ handoff, conversationId, workspace, hasIndex, agentRef: commands.agentRef, openIndexSettings: () => useDesktopLayout.getState().showInspector('index'), createAgent: () => setCreateAgentOpen(true) });
+  useSessionMenuActions({ handoff, conversationId, projectId, workspace, hasIndex, agentRef: commands.agentRef, openIndexSettings: () => useDesktopLayout.getState().showInspector('index'), createAgent: () => setCreateAgentOpen(true) });
   useBrowserEvents();
   useBrowserToggle(conversationId);
   const forking = useSessionFork({ ipc, workspaceId: workspace.id, projectId, conversationId, offLaptop: handoff.offLaptop });
@@ -169,6 +169,7 @@ function BoundSession(props: ThreadSessionInput): React.JSX.Element {
                   <ThreadIntro
                     workspace={workspace}
                     conversationId={conversationId}
+                    projectId={projectId}
                     unavailable={session.history.kind === 'unavailable'}
                     title={readThreads(workspace.id).find((x) => x.id === conversationId)?.title}
                   />

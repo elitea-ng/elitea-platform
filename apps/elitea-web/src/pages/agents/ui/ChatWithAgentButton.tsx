@@ -10,6 +10,7 @@ import { useAddParticipantMutation } from '@/entities/participant';
 import type { ApplicationVersionDetail } from '@/shared/api/generated/model';
 import { useGetCurrentAuthor } from '@/shared/api/generated/social/social';
 import { t } from '@/shared/i18n';
+import { chatRoute } from '@/shared/lib/chatAddress';
 
 import { currentUserIdOf, openAgentConversation, type AgentChatInput } from '../lib/useStartAgentChat';
 
@@ -120,7 +121,7 @@ export function ChatWithAgentButton({
     // (effectively unreachable for this static, well-formed `to`) still
     // reaches the same error surface via `.catch`.
     setIsStarting(false);
-    void navigate({ to: '/chat/$conversationId', params: { conversationId } }).catch(onError);
+    void navigate(chatRoute(input.projectId, conversationId)).catch(onError);
   }, [input, isStarting, createConversation, addParticipants, navigate, onError]);
 
   return (

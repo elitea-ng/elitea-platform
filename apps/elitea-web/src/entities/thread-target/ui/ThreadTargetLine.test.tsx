@@ -36,7 +36,7 @@ describe('ThreadTargetLine', () => {
     renderLine(<ThreadTargetLine projectId="1" target={{ target_kind: 'workspace_thread', conversation_uuid: THREAD }} />);
     await waitFor(() => expect(screen.getByTestId('thread-target-line')).toHaveTextContent('Runs on A colleague’s thread'));
     expect(asked).toBe(THREAD);
-    expect(screen.getByRole('link', { name: 'A colleague’s thread' })).toHaveAttribute('href', expect.stringContaining(`conversation=${THREAD}`));
+    expect(screen.getByRole('link', { name: 'A colleague’s thread' })).toHaveAttribute('href', expect.stringContaining(`/chat/${THREAD}`));
   });
 
   it('says "a handed-off thread" when the viewer cannot read the thread', async () => {

@@ -70,6 +70,7 @@ import {
   readCallerIdentity,
   readCallerPersonalProjectId,
 } from '../fixtures/api';
+import { expectChatAddress } from '../fixtures/chatAddress';
 
 const START_RE = /\/elitea_core\/messages\/prompt_lib\/(\d+)\/[0-9a-f-]+/;
 
@@ -131,7 +132,7 @@ test('a chat message carrying a mention is accepted by the start route', async (
     const conversationUuid = String(conversation.uuid ?? '');
     expect(conversationId, 'the Chat button must create a conversation').not.toBe('');
     expect(conversationUuid).toMatch(/^[0-9a-f-]{36}$/);
-    await page.waitForURL(new RegExp(`/app/chat/${conversationId}(?:[/?#]|$)`), { timeout: 45_000 });
+    await expectChatAddress(page, conversationId, { timeout: 45_000 });
 
     // ── The app's OWN start request, captured and replayed with a mention ──
     //
@@ -267,7 +268,7 @@ test('a mention typed into the composer reaches the start route', async ({ page 
     const conversation = (await (await conversationCreated).json()) as { id?: unknown };
     conversationId = String(conversation.id ?? '');
     expect(conversationId, 'the Chat button must create a conversation').not.toBe('');
-    await page.waitForURL(new RegExp(`/app/chat/${conversationId}(?:[/?#]|$)`), { timeout: 45_000 });
+    await expectChatAddress(page, conversationId, { timeout: 45_000 });
 
     // The body the APP sends, not one this test assembles.
     let sentBody = '';

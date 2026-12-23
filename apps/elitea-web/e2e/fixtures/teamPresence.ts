@@ -10,6 +10,7 @@
  * stack.
  */
 import type { Page, Route } from '@playwright/test';
+import { chatRef } from './chatAddress';
 
 const ANSWER_ID = '00000000-0000-4000-8000-000000003067';
 /** CI Doctor's own answer: Main names one participant, the run's, on every frame of an answer. */
@@ -104,7 +105,7 @@ async function openStream(page: Page, frames: readonly Record<string, unknown>[]
 /** Serves the page's reads of `conversationId` (a real conversation, so its uuid and rights are the stack's). */
 export async function serveTeamPresence(page: Page, conversationId: string, options: TeamPresenceOptions = {}): Promise<void> {
   const live = options.live ?? true;
-  const id = (resource: string) => new RegExp(`/api/v2/elitea_core/${resource}/prompt_lib/[^/?#]+/${conversationId}(?:[/?#]|$)`);
+  const id = (resource: string) => new RegExp(`/api/v2/elitea_core/${resource}/prompt_lib/[^/?#]+/${chatRef(conversationId)}(?:[/?#]|$)`);
   await page.route(id('conversation'), async (route) => {
     if (route.request().method() !== 'GET') return route.fallback();
     const real: Record<string, unknown> =

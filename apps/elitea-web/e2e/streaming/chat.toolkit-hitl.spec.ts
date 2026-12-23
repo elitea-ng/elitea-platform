@@ -75,6 +75,7 @@ import {
   setToolkitGuardrails,
   fillComposer,
 } from '../fixtures/api';
+import { expectChatAddress } from '../fixtures/chatAddress';
 
 /** Matched WITHOUT a project id: the chat persona works inside its own personal project (#290). */
 const START_RE = /\/elitea_core\/messages\/prompt_lib\/(\d+)\/[0-9a-f-]+/;
@@ -178,7 +179,7 @@ test('a sensitive tool call pauses, a rejection blocks the effect, and a read-on
     const body = (await (await created).json()) as { id?: string | number };
     const id = String(body.id ?? '');
     expect(id, 'the Chat button must create a conversation').not.toBe('');
-    await page.waitForURL(new RegExp(`/app/chat/${id}(?:[/?#]|$)`), { timeout: 45_000 });
+    await expectChatAddress(page, id, { timeout: 45_000 });
     await expect(page.getByTestId('chat-message-input')).toBeEditable({ timeout: 30_000 });
     return id;
   }

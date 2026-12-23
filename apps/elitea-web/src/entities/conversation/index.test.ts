@@ -32,7 +32,6 @@ const PUBLIC_SURFACE = [
   'contextManagementApi',
   'useChatSessionStore',
   'useConversationLifecycle',
-  'conversationNavigation',
   'useChatStreaming',
   'useAttachmentState',
   'useUploadAttachments',

@@ -5386,6 +5386,15 @@
   "chat-participants.modal.wholeTeamAll": "整個團隊",
   "chat-participants.modal.wholeTeamFailed": "整個團隊：無法讀取清單。選取此項可重試。",
   "chat-participants.modal.wholeTeamReading": "整個團隊：正在讀取清單…",
+  "chat.address.failed.retry": "重試",
+  "chat.address.failed.text": "請檢查網路連線，然後重試。",
+  "chat.address.failed.title": "無法開啟聊天",
+  "chat.address.newChat": "新建聊天",
+  "chat.address.noChat.text": "它已被刪除、位於其他專案中，或您沒有存取權。",
+  "chat.address.noChat.title": "此聊天無法使用",
+  "chat.address.noProject.text": "此聊天位於您不是成員或已暫停的專案中。請傳送連結的人將您加入該專案。",
+  "chat.address.noProject.title": "您沒有此專案的存取權",
+  "chat.address.opening": "正在開啟聊天…",
   "widgets.chatBox.toolkitDeleted": "已從專案中刪除：{{names}}。代理會在沒有這些工具組的情況下回答。您可以在「參與者」中移除它們。",
   "widgets.chatBox.toolkitDeleted.unnamed": "未命名的工具組"
 }

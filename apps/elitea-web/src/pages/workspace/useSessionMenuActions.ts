@@ -8,12 +8,14 @@ import { useEffect, useRef, type RefObject } from 'react';
 import { useNavigate } from '@tanstack/react-router';
 
 import { useActivityFeed, useDesktopLayout } from '@/widgets/desktop-shell';
+import { chatRoute } from '@/shared/lib/chatAddress';
 
 import type { ThreadHandoff } from './useThreadHandoff';
 
 export interface SessionMenuInput {
   handoff: ThreadHandoff;
   conversationId: string;
+  projectId: number | undefined;
   hasIndex: boolean;
   agentRef: RefObject<HTMLDivElement | null>;
   openIndexSettings: () => void;
@@ -37,7 +39,7 @@ export function useSessionMenuActions(input: SessionMenuInput): void {
       },
       openInChat: () => {
         const id = latest.current.conversationId;
-        if (id !== '') void navigate({ to: '/chat/$conversationId', params: { conversationId: id } });
+        if (id !== '') void navigate(chatRoute(latest.current.projectId, id));
       },
       chooseAgent: () => latest.current.agentRef.current?.querySelector<HTMLElement>('button')?.click(),
       createAgent: () => latest.current.createAgent(),

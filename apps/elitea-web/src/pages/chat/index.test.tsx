@@ -1,24 +1,7 @@
 /**
- * DEFECT: a notification deep link opened an empty new chat.
- *
- * `features/notifications/lib/routes.ts`'s `chatHref` builds every
- * `chat_user_added`/`chat_user_mentioned` link as
- * `/{projectId}/chat?conversation=<id>&message_id=<id>`, and the project
- * splat route strips the project segment, so the click lands on
- * `/chat?conversation=<id>&message_id=<id>` — a URL with NO path param.
- * `ChatPage` read the conversation only from `useParams`, so it saw
- * `undefined`, `useChatPageData` disabled its queries, and the user got a
- * blank new chat instead of the conversation they were mentioned in.
- *
- * The second half was dead as well: `chatSessionStore.messageIdToView` is
- * read by `ChatMessageList` and `useHighlightUserMessage`, but the only two
- * writers in the app both passed `''`, so `message_id` never scrolled
- * anywhere.
- *
- * These cases mount the real route tree, because the pure resolver
- * (`entities/conversation`'s `resolveConversationIdFromUrl`) already had a
- * green test while having zero production callers — which is exactly how
- * this shipped.
+ * The chat page as a person reaches it: a new chat, and a chat that is open by
+ * its address. How an address becomes an open chat (an older link, a number, a
+ * link of another project) is `routes/__tests__/chatAddress.test.tsx`.
  */
 import type { ReactNode } from 'react';
 
@@ -92,6 +75,13 @@ function handlers() {
     http.get(`${BASE}/elitea_core/messages/prompt_lib/${PROJECT}/${CONVERSATION}`, () =>
       HttpResponse.json({ items: [], total: 0, page: 0, page_size: 50, total_pages: 1 }),
     ),
+    // The same chat by its GUID, as the address names it once the chat is created.
+    http.get(`${BASE}/elitea_core/conversation/prompt_lib/${PROJECT}/conversation-uuid-5`, () =>
+      HttpResponse.json({ id: CONVERSATION, uuid: 'conversation-uuid-5', name: 'A conversation', participants: [] }),
+    ),
+    http.get(`${BASE}/elitea_core/messages/prompt_lib/${PROJECT}/conversation-uuid-5`, () =>
+      HttpResponse.json({ items: [], total: 0, page: 0, page_size: 50, total_pages: 1 }),
+    ),
     // `ChatBox` reads the model catalogue on mount; answered so the run is
     // not full of unhandled-request noise.
     http.get(`${BASE}/configurations/models/${PROJECT}`, () =>
@@ -123,13 +113,14 @@ function handlers() {
  */
 const ROUTER_CONTEXT = { auth: { getSelectedProjectId: () => PROJECT } };
 
-/** The two real chat routes, so `navigate({to:'/chat/$conversationId'})` resolves the same way it does in the app. */
+/** The chat routes, so a navigation resolves the same way it does in the app. */
 function renderAt(initialEntry: string, component: () => ReactNode = () => <ChatPage />) {
   const rootRoute = createRootRoute({ component: (): ReactNode => <Outlet /> });
   const chatRoute = createRoute({ getParentRoute: () => rootRoute, path: '/chat', component });
   const conversationRoute = createRoute({ getParentRoute: () => rootRoute, path: '/chat/$conversationId', component });
+  const projectRoute = createRoute({ getParentRoute: () => rootRoute, path: '/$projectId/chat/$conversationId', component });
   const router = createRouter({
-    routeTree: rootRoute.addChildren([chatRoute, conversationRoute]),
+    routeTree: rootRoute.addChildren([chatRoute, conversationRoute, projectRoute]),
     history: createMemoryHistory({ initialEntries: [initialEntry] }),
     context: ROUTER_CONTEXT,
   });
@@ -153,26 +144,8 @@ afterEach(() => {
 });
 
 describe('ChatPage deep links', () => {
-  it('opens the conversation named by `?conversation=`, not a blank new chat', async () => {
-    renderAt(`/chat?conversation=${CONVERSATION}`);
-
-    // A generous timeout: the detail request only starts after the author
-    // query resolves, so this is two sequential round trips on a loaded
-    // machine, not one.
-    await waitFor(() => expect(detailRequests).toHaveLength(1), { timeout: 5000 });
-  });
-
-  it('canonicalises the URL to /chat/<id> and drops the consumed param, keeping message_id', async () => {
-    const router = renderAt(`/chat?conversation=${CONVERSATION}&message_id=m1`);
-
-    await waitFor(() => expect(router.state.location.pathname).toBe(`/chat/${CONVERSATION}`), { timeout: 5000 });
-    const search = router.state.location.search as { readonly conversation?: string; readonly message_id?: string };
-    expect(search.conversation).toBeUndefined();
-    expect(search.message_id).toBe('m1');
-  });
-
   it('publishes `?message_id=` into the store the message list scrolls by', async () => {
-    renderAt(`/chat?conversation=${CONVERSATION}&message_id=m1`);
+    renderAt(`/chat/${CONVERSATION}?message_id=m1`);
 
     await waitFor(() => expect(useChatSessionStore.getState().messageIdToView).toBe('m1'), { timeout: 5000 });
   });
@@ -304,7 +277,7 @@ describe('ChatPage new-conversation promotion', () => {
       const input = await screen.findByPlaceholderText('Type your message...');
 
       await user.type(input, 'First turn{Enter}');
-      await waitFor(() => expect(router.state.location.pathname).toBe(`/chat/${CONVERSATION}`), { timeout: 5000 });
+      await waitFor(() => expect(router.state.location.pathname).toBe(`/${PROJECT}/chat/conversation-uuid-5`), { timeout: 5000 });
       await waitFor(() => expect(eventSources.getOpen()).toHaveLength(1));
 
       expect(conversationCreates).toHaveLength(1);
@@ -912,7 +885,7 @@ describe('ChatPage fresh-chat participant reload', () => {
         attached = true;
         return HttpResponse.json([participant]);
       }),
-      http.get(`${BASE}/elitea_core/conversation/prompt_lib/${PROJECT}/${CONVERSATION}`, () => HttpResponse.json({ id: Number(CONVERSATION), uuid: 'conversation-uuid-5', name: 'New Chat', participants: attached ? [participant] : [] })),
+      http.get(`${BASE}/elitea_core/conversation/prompt_lib/${PROJECT}/:conversationId`, () => HttpResponse.json({ id: Number(CONVERSATION), uuid: 'conversation-uuid-5', name: 'New Chat', participants: attached ? [participant] : [] })),
       http.get(`${BASE}/elitea_core/message_traces/prompt_lib/${PROJECT}/${CONVERSATION}`, () => HttpResponse.json({ items: [], total: 0 })),
       http.get(`${BASE}/configurations/tts_voices/${PROJECT}`, () => HttpResponse.json({ items: [] })),
       http.get(`${BASE}/elitea_core/context_analytics/prompt_lib/${PROJECT}/${CONVERSATION}`, () => HttpResponse.json({ current_tokens: 0, max_tokens: 0, message_groups_in_context: 0 })),
@@ -924,13 +897,13 @@ describe('ChatPage fresh-chat participant reload', () => {
       await user.click(await screen.findByTestId('plus-menu-button'));
       await user.click(screen.getByTestId('plus-menu-pipelines'));
       await user.click(await screen.findByRole('menuitem', { name: 'Reload Pipeline' }));
-      await waitFor(() => expect(router.state.location.pathname).toBe(`/chat/${CONVERSATION}`), { timeout: 5000 });
+      await waitFor(() => expect(router.state.location.pathname).toBe(`/${PROJECT}/chat/conversation-uuid-5`), { timeout: 5000 });
       const stored = JSON.parse(localStorage.getItem(key) ?? '{}') as Record<string, { cid: string; pid: string }[]>;
-      expect(stored[PROJECT]).toContainEqual({ cid: CONVERSATION, pid: '135' });
+      expect(stored[PROJECT]).toContainEqual({ cid: 'conversation-uuid-5', pid: '135' });
       expect(creates).toHaveLength(1);
       // Unmount the page and its React fallback. Keep only the durable local selection.
       cleanup();
-      renderAt(`/chat/${CONVERSATION}`, page);
+      renderAt(`/${PROJECT}/chat/conversation-uuid-5`, page);
       await waitFor(() => expect(screen.getByLabelText('Model Selector Menu')).toHaveTextContent('Reload Pipeline'), { timeout: 5000 });
       expect(creates).toHaveLength(1);
 
@@ -938,12 +911,12 @@ describe('ChatPage fresh-chat participant reload', () => {
       await user.click(await screen.findByRole('button', { name: 'Switch to model' }));
       await waitFor(() => {
         const afterUnselect = JSON.parse(localStorage.getItem(key) ?? '{}') as Record<string, { cid: string; pid: string }[]>;
-        expect(afterUnselect[PROJECT]).toContainEqual({ cid: CONVERSATION, pid: '__model__' });
+        expect(afterUnselect[PROJECT]).toContainEqual({ cid: 'conversation-uuid-5', pid: '__model__' });
       }, { timeout: 5000 });
       expect(await screen.findByTestId('chat-orchestrator-toggle')).toBeInTheDocument();
 
       cleanup();
-      renderAt(`/chat/${CONVERSATION}`, page);
+      renderAt(`/${PROJECT}/chat/conversation-uuid-5`, page);
       // The model stays selected from the first render to the loaded conversation: the toggle is never replaced.
       const toggle = await screen.findByTestId('chat-orchestrator-toggle');
       expect(await screen.findByTestId('participants-section-Pipelines')).toHaveTextContent('Reload Pipeline');

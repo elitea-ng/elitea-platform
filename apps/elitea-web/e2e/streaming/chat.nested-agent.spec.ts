@@ -105,6 +105,7 @@ import {
   sendComposerMessage,
   settleStoredTurn,
 } from '../fixtures/api';
+import { expectChatAddress } from '../fixtures/chatAddress';
 
 /** Matched WITHOUT a project id: the chat persona works inside its own personal project (#290). */
 const START_RE = /\/elitea_core\/messages\/prompt_lib\/(\d+)\/[0-9a-f-]+/;
@@ -204,7 +205,7 @@ test('a parent agent with a different child agent attached completes a turn', as
   const conversation = (await (await conversationCreated).json()) as { id?: string | number };
   const conversationId = String(conversation.id ?? '');
   expect(conversationId, 'the Chat button must create a conversation').not.toBe('');
-  await page.waitForURL(new RegExp(`/app/chat/${conversationId}$`), { timeout: 30_000 });
+  await expectChatAddress(page, conversationId, { timeout: 30_000 });
 
   // The parent, and the author the resolver's INNER JOIN needs. Asserted here
   // rather than trusted so a 422 below cannot be blamed on a missing user row.

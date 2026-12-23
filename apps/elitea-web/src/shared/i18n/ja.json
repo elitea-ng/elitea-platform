@@ -5386,6 +5386,15 @@
   "chat-participants.modal.wholeTeamAll": "チーム全員",
   "chat-participants.modal.wholeTeamFailed": "チーム全員: 一覧を読み取れませんでした。選択してもう一度お試しください。",
   "chat-participants.modal.wholeTeamReading": "チーム全員: 一覧を読み取り中…",
+  "chat.address.failed.retry": "再試行",
+  "chat.address.failed.text": "接続を確認して、もう一度お試しください。",
+  "chat.address.failed.title": "チャットを開けませんでした",
+  "chat.address.newChat": "新しいチャット",
+  "chat.address.noChat.text": "削除されたか、別のプロジェクトにあるか、アクセス権がありません。",
+  "chat.address.noChat.title": "このチャットは利用できません",
+  "chat.address.noProject.text": "このチャットは、あなたがメンバーではないプロジェクト、または停止中のプロジェクトにあります。リンクを送った人に、プロジェクトへの追加を依頼してください。",
+  "chat.address.noProject.title": "このプロジェクトへのアクセス権がありません",
+  "chat.address.opening": "チャットを開いています…",
   "widgets.chatBox.toolkitDeleted": "プロジェクトから削除されました: {{names}}。エージェントは削除されたツールキットなしで回答します。「参加者」で取り除けます。",
   "widgets.chatBox.toolkitDeleted.unnamed": "名前のないツールキット"
 }

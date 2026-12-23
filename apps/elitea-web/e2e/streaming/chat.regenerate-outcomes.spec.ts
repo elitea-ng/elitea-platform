@@ -39,6 +39,7 @@ import { expect, test, type Page } from '@playwright/test';
 
 import { BASE_URL } from '../../playwright.config';
 import { API_BASE, expectStoredAssistantAnswer, fillComposer } from '../fixtures/api';
+import { expectChatAddress } from '../fixtures/chatAddress';
 
 /** Matched WITHOUT a project id: the chat driver acts inside its own personal project (#290). */
 const CONVERSATIONS_RE = /\/elitea_core\/conversations\/prompt_lib\/(\d+)$/;
@@ -152,7 +153,7 @@ async function turnThenRegenerate(page: Page, tag: string): Promise<{
     message: 'there is no answer to regenerate — the first turn never stored one',
     ...(process.env['E2E_CHAT_MODEL'] ? {} : { contains: token }),
   });
-  await page.waitForURL(new RegExp(`/app/chat/${conversationId}(?:[/?#]|$)`), { timeout: 60_000 });
+  await expectChatAddress(page, conversationId, { timeout: 60_000 });
   await expect(page.getByTestId('chat-message-input')).toBeEditable({ timeout: 120_000 });
 
   const before = await readStoredTimes(page, projectId, conversationId);

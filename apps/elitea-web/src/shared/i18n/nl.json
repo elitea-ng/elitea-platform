@@ -5386,6 +5386,15 @@
   "chat-participants.modal.wholeTeamAll": "Hele team",
   "chat-participants.modal.wholeTeamFailed": "Hele team: de lijst kon niet worden gelezen. Selecteer om het opnieuw te proberen.",
   "chat-participants.modal.wholeTeamReading": "Hele team: de lijst wordt gelezen…",
+  "chat.address.failed.retry": "Opnieuw proberen",
+  "chat.address.failed.text": "Controleer uw verbinding en probeer het opnieuw.",
+  "chat.address.failed.title": "De chat kon niet worden geopend",
+  "chat.address.newChat": "Nieuwe chat",
+  "chat.address.noChat.text": "De chat is verwijderd, staat in een ander project of u hebt er geen toegang toe.",
+  "chat.address.noChat.title": "Deze chat is niet beschikbaar",
+  "chat.address.noProject.text": "Deze chat staat in een project waarvan u geen lid bent of dat is opgeschort. Vraag de persoon die u de link stuurde om u aan het project toe te voegen.",
+  "chat.address.noProject.title": "U hebt geen toegang tot dit project",
+  "chat.address.opening": "De chat wordt geopend…",
   "widgets.chatBox.toolkitDeleted": "Verwijderd uit het project: {{names}}. Agents antwoorden zonder de verwijderde toolkits. U kunt ze verwijderen bij Deelnemers.",
   "widgets.chatBox.toolkitDeleted.unnamed": "een toolkit zonder naam"
 }

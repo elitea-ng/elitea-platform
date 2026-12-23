@@ -42,6 +42,7 @@ import {
   readStoredTranscript,
   type MockLlmJournalEntry,
 } from '../fixtures/api';
+import { expectChatAddress } from '../fixtures/chatAddress';
 
 const START_RE = /\/elitea_core\/messages\/prompt_lib\/(\d+)\/[0-9a-f-]+/;
 const MOCK_MODEL = process.env['E2E_MOCK_MODEL'] ?? 'vllm/E2E-MOCK-MODEL';
@@ -95,7 +96,7 @@ async function openAgentChat(page: Page, agentId: string): Promise<string> {
   await page.getByTestId('chat-with-agent-button').click();
   const conversationId = String(((await (await conversationCreated).json()) as { id?: unknown }).id ?? '');
   expect(conversationId, 'the Chat button must create a conversation').not.toBe('');
-  await page.waitForURL(new RegExp(`/app/chat/${conversationId}(?:[/?#]|$)`), { timeout: 45_000 });
+  await expectChatAddress(page, conversationId, { timeout: 45_000 });
   return conversationId;
 }
 

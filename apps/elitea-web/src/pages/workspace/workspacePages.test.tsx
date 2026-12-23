@@ -44,7 +44,7 @@ function mount(ipc: FakeWorkspaceIpc, path: string, indexIpc?: FakeIndexIpc, app
   const rootRoute = createRootRoute();
   const list = createRoute({ getParentRoute: () => rootRoute, path: '/workspaces', component: WorkspacesPage });
   const session = createRoute({ getParentRoute: () => rootRoute, path: '/workspaces/$workspaceId', component: WorkspaceSessionPage });
-  const chat = createRoute({ getParentRoute: () => rootRoute, path: '/chat/$conversationId', component: () => <p>chat page</p> });
+  const chat = createRoute({ getParentRoute: () => rootRoute, path: '/$projectId/chat/$conversationId', component: () => <p>chat page</p> });
   const createAgent = createRoute({ getParentRoute: () => rootRoute, path: '/agents/create', component: () => <p>agent editor</p> });
   const router = createRouter({
     routeTree: rootRoute.addChildren([list, session, chat, createAgent]),

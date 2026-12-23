@@ -67,6 +67,7 @@ import { expect, test } from '@playwright/test';
 
 import { BASE_URL } from '../../playwright.config';
 import { readStoredAssistantAnswer, readStoredTranscript, fillComposer } from '../fixtures/api';
+import { expectChatAddress } from '../fixtures/chatAddress';
 
 /** Matched WITHOUT a project id: the chat persona works inside its own personal project (#290). */
 const CONVERSATIONS_RE = /\/elitea_core\/conversations\/prompt_lib\/(\d+)$/;
@@ -149,7 +150,7 @@ async function startSlowTurn(page: import('@playwright/test').Page, prompt: stri
   ).toBe(200);
   expect((await streamed).status(), 'the browser must be able to read the stream').toBe(200);
 
-  await page.waitForURL(new RegExp(`/app/chat/${conversationId}(?:[/?#]|$)`), { timeout: 60_000 });
+  await expectChatAddress(page, conversationId, { timeout: 60_000 });
   await expect(page.getByTestId('chat-input')).toBeVisible({ timeout: 30_000 });
 
   await expect

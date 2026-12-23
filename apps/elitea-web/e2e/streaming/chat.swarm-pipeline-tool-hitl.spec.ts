@@ -51,6 +51,7 @@ import {
   readCallerPersonalProjectId,
 } from '../fixtures/api';
 import { createPipelineThroughApi, deletePipeline, type CreatedPipeline } from '../fixtures/pipelines';
+import { expectChatAddress } from '../fixtures/chatAddress';
 
 const API = `${BASE_URL}/api/v2`;
 
@@ -191,7 +192,7 @@ async function openAgentChat(page: Page, agentId: string): Promise<string> {
   await page.getByTestId('chat-with-agent-button').click();
   const conversationId = String(((await (await conversationCreated).json()) as { id?: unknown }).id ?? '');
   expect(conversationId, 'the Chat button must create a conversation').not.toBe('');
-  await page.waitForURL(new RegExp(`/app/chat/${conversationId}(?:[/?#]|$)`), { timeout: 45_000 });
+  await expectChatAddress(page, conversationId, { timeout: 45_000 });
   return conversationId;
 }
 

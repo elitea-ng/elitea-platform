@@ -42,7 +42,7 @@ import {
   getBasename,
   getProjectStore,
   isArtifactsPath,
-  isNumericProjectId,
+  isProjectId,
   performProjectSwitch,
   resetProjectStoreForTests,
   stripProjectSegment,
@@ -151,27 +151,36 @@ describe('findProjectById — ProjectSwitcher.jsx:29-31 parity', () => {
     expect(findProjectById(list, '999')).toBeUndefined();
   });
 
+  it('never reads the start of a segment as a project number (issue 4458)', () => {
+    const three: readonly ProjectListItem[] = [{ id: 3, name: 'Three' }];
+    expect(findProjectById(three, '3f2a6c1e-0d4b-4e55-9a77-1b2c3d4e5f60')).toBeUndefined();
+    expect(findProjectById(three, '3x')).toBeUndefined();
+  });
+
   it('returns undefined for a non-numeric projectId — the D4-anomaly case', () => {
-    // parseInt('artifacts') is NaN; no project id ever equals NaN.
     expect(findProjectById(list, 'artifacts')).toBeUndefined();
     expect(findProjectById(list, 'user-public')).toBeUndefined();
   });
 });
 
-describe('isNumericProjectId — ProjectSwitcher.jsx:17-19 skip-condition parity', () => {
+describe('isProjectId — ProjectSwitcher.jsx:17-19 skip-condition', () => {
   it.each([
     ['29', true],
     ['1', true],
     ['artifacts', false],
     ['user-public', false],
     ['', false],
-    // parseInt('0') is 0, falsy in the old `!parseInt(projectId)` check —
-    // reproduced bug-for-bug, not "fixed" to treat '0' as numeric.
     ['0', false],
     ['00', false],
-    ['12abc', true], // parseInt('12abc') === 12, exactly like the old app
-  ])('isNumericProjectId(%j) === %s', (projectId, expected) => {
-    expect(isNumericProjectId(projectId)).toBe(expected);
+    ['029', false],
+    // Issue 4458: the old app read the start of the segment as a number, so
+    // these opened project 12 and project 3.
+    ['12abc', false],
+    ['3f2a6c1e-0d4b-4e55-9a77-1b2c3d4e5f60x', false],
+    ['3f2a6c1e', false],
+    ['3f2a6c1e-0d4b-4e55-9a77-1b2c3d4e5f60', true],
+  ])('isProjectId(%j) === %s', (projectId, expected) => {
+    expect(isProjectId(projectId)).toBe(expected);
   });
 });
 

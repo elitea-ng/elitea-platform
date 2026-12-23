@@ -47,7 +47,7 @@ export function rememberConversationDraftIds(params: {
   if (canonical !== undefined && alias !== undefined) rememberDraftAlias(alias, canonical);
 }
 
-type Created = { readonly id?: string | number };
+type Created = { readonly id?: string | number; readonly uuid?: string };
 
 /**
  * `onCreated` that first carries the composer's text to the new conversation's
@@ -61,6 +61,8 @@ export function withDraftCarry<C extends Created>(
     const to = conversation.id === undefined ? undefined : chatDraftKey({ projectId: params.projectId, conversationId: conversation.id, scratch: params.scratch });
     const text = params.text();
     if (to !== undefined && text.trim() !== '') carryDraft(to, text);
+    // The page opens the new conversation under its GUID: the draft is found there before the conversation loads.
+    rememberConversationDraftIds({ projectId: params.projectId, conversationId: conversation.id, conversationUuid: conversation.uuid, scratch: params.scratch });
     onCreated?.(conversation);
   };
 }

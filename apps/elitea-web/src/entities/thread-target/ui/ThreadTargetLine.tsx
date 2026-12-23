@@ -17,6 +17,7 @@ import { useGetConversation } from '@/shared/api/generated/chat/chat';
 import { unwrapBody } from '@/shared/api/unwrap';
 import { t } from '@/shared/i18n';
 import { isRecord, nonBlankText } from '@/shared/lib/object';
+import { chatRoute } from '@/shared/lib/chatAddress';
 
 import { isThreadTarget, type StoredThreadTarget } from '../model/threadTarget';
 
@@ -39,7 +40,7 @@ export function ThreadTargetLine({ projectId, target, testId = 'thread-target-li
       {projectId === undefined ? (
         title
       ) : (
-        <Link to="/$projectId/$" params={{ projectId, _splat: 'chat' }} search={{ conversation: uuid }}>
+        <Link {...chatRoute(projectId, uuid)}>
           {title}
         </Link>
       )}

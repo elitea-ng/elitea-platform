@@ -158,7 +158,7 @@ function buildTestRouter(
   // Same shape `pages/agents/__tests__/testRouter.tsx` gained for its twin.
   const chatRoute = createRoute({
     getParentRoute: () => rootRoute,
-    path: '/chat/$conversationId',
+    path: '/$projectId/chat/$conversationId',
     component: () => null,
   });
 

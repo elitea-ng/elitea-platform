@@ -50,6 +50,7 @@ import { expect, test } from '@playwright/test';
 
 import { BASE_URL } from '../../playwright.config';
 import { expectStoredAssistantAnswer, readStoredTranscript, fillComposer } from '../fixtures/api';
+import { expectChatAddress } from '../fixtures/chatAddress';
 
 /**
  * Route shapes, matched WITHOUT pinning a project id — the chat driver acts
@@ -170,7 +171,7 @@ test('a second turn lands in the SAME conversation and the transcript accumulate
   // into the composer mid-navigation types into a component that is about to
   // be replaced, and the resulting "the send did nothing" failure would be a
   // statement about this test rather than about the feature.
-  await page.waitForURL(new RegExp(`/app/chat/${conversationId}(?:[/?#]|$)`), { timeout: 60_000 });
+  await expectChatAddress(page, conversationId, { timeout: 60_000 });
   await expect(page.getByTestId('chat-input')).toBeVisible({ timeout: 30_000 });
 
   // The model must have survived the remount. It is asserted rather than

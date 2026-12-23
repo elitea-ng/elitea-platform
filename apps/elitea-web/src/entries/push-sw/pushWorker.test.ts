@@ -64,7 +64,7 @@ describe('push worker: push', () => {
     expect(fake.registration.showNotification).toHaveBeenCalledWith(title, {
       body,
       tag: 'elitea-123',
-      data: { url: `${SCOPE}1/chat?conversation=c-1` },
+      data: { url: `${SCOPE}1/chat/c-1` },
     });
   });
 
@@ -74,7 +74,7 @@ describe('push worker: push', () => {
     expect(fake.registration.showNotification).toHaveBeenCalledWith('Run finished', {
       body: 'A run is done.',
       tag: 'elitea-124',
-      data: { url: `${SCOPE}1/chat?conversation=c-1` },
+      data: { url: `${SCOPE}1/chat/c-1` },
     });
   });
 
@@ -85,7 +85,7 @@ describe('push worker: push', () => {
   });
 
   it('shows nothing while a focused window shows that conversation', async () => {
-    for (const url of [`${SCOPE}chat/c-1`, `${SCOPE}1/chat?conversation=c-1`]) {
+    for (const url of [`${SCOPE}chat/c-1`, `${SCOPE}1/chat/c-1`]) {
       const { fake, push } = worker([client(url, true)]);
       await push({ type: 'run_finished', notification_id: 1, project_id: 1, conversation_uuid: 'c-1', outcome: 'completed' });
       expect(fake.registration.showNotification).not.toHaveBeenCalled();
@@ -148,7 +148,7 @@ describe('push worker: push', () => {
 });
 
 describe('push worker: notification click', () => {
-  const notification = () => ({ close: vi.fn(), data: { url: `${SCOPE}1/chat?conversation=c-1` } });
+  const notification = () => ({ close: vi.fn(), data: { url: `${SCOPE}1/chat/c-1` } });
 
   it('focuses an open app window and navigates it to the conversation', async () => {
     const open = client(`${SCOPE}agents`);
@@ -157,14 +157,14 @@ describe('push worker: notification click', () => {
     await fire('notificationclick', { notification: clicked });
     expect(clicked.close).toHaveBeenCalled();
     expect(open.focus).toHaveBeenCalled();
-    expect(open.navigate).toHaveBeenCalledWith(`${SCOPE}1/chat?conversation=c-1`);
+    expect(open.navigate).toHaveBeenCalledWith(`${SCOPE}1/chat/c-1`);
     expect(fake.clients.openWindow).not.toHaveBeenCalled();
   });
 
   it('opens a new window when no app window is open', async () => {
     const { fake, fire } = worker([]);
     await fire('notificationclick', { notification: notification() });
-    expect(fake.clients.openWindow).toHaveBeenCalledWith(`${SCOPE}1/chat?conversation=c-1`);
+    expect(fake.clients.openWindow).toHaveBeenCalledWith(`${SCOPE}1/chat/c-1`);
   });
 
   it('opens a new window when the open one cannot be navigated', async () => {
@@ -172,7 +172,7 @@ describe('push worker: notification click', () => {
     open.navigate.mockRejectedValue(new TypeError('not controlled'));
     const { fake, fire } = worker([open]);
     await fire('notificationclick', { notification: notification() });
-    expect(fake.clients.openWindow).toHaveBeenCalledWith(`${SCOPE}1/chat?conversation=c-1`);
+    expect(fake.clients.openWindow).toHaveBeenCalledWith(`${SCOPE}1/chat/c-1`);
   });
 });
 

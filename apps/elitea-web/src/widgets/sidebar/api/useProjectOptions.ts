@@ -21,6 +21,9 @@ import { orderedProjectOptions } from '../lib/projectOptions';
 export interface ProjectOptionsResult {
   readonly projects: readonly Project[];
   readonly isLoading: boolean;
+  /** The list could not be read: a project that is missing from it may still be the caller's. */
+  readonly isError: boolean;
+  readonly refetch: () => Promise<unknown>;
 }
 
 /**
@@ -59,5 +62,5 @@ export function useProjectOptions(publicProjectId: string, personalProjectId?: s
     return orderedProjectOptions(list.map(toEntityProject), publicProjectId, personalProjectId);
   }, [query.data, publicProjectId, personalProjectId]);
 
-  return { projects, isLoading: query.isLoading };
+  return { projects, isLoading: query.isLoading, isError: query.isError, refetch: query.refetch };
 }

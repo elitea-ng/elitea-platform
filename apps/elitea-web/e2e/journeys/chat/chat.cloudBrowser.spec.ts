@@ -22,6 +22,7 @@ import { test, expect, type Page, type WebSocketRoute } from '@playwright/test';
 import { BASE_URL } from '../../../playwright.config';
 import { openSidePanelTab } from '../../fixtures/sidePanel';
 import { AUTOTEST_PREFIX, DEFAULT_PROJECT_ID, createConversation, deleteConversation } from '../../fixtures/api';
+import { chatRef } from '../../fixtures/chatAddress';
 
 const EXECUTION_ID = 'e2e0cloudbrowser0000000000000001';
 /** `elitea-br-` + sha256("elitea.browser-session\0" + EXECUTION_ID)[:24], as Main and the worker derive it. */
@@ -48,7 +49,7 @@ function messageRows(conversationId: string) {
 }
 
 async function serveTranscript(page: Page, conversationId: string): Promise<void> {
-  await page.route(new RegExp(`/elitea_core/messages/prompt_lib/${DEFAULT_PROJECT_ID}/${conversationId}\\b`), (route) =>
+  await page.route(new RegExp(`/elitea_core/messages/prompt_lib/${DEFAULT_PROJECT_ID}/${chatRef(conversationId)}`), (route) =>
     route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(messageRows(conversationId)) }));
   await page.route(/\/elitea_core\/message_traces\/prompt_lib\//, (route) =>
     route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ rows: [], total: 0 }) }));

@@ -60,6 +60,7 @@ import {
   readStoredTranscript,
 } from '../fixtures/api';
 import { ensureChatPanelExpanded } from '../fixtures/pipelines';
+import { expectChatAddress } from '../fixtures/chatAddress';
 
 const APPLICATIONS_RE = /\/elitea_core\/applications\/prompt_lib\/(\d+)/;
 /** Matched WITHOUT a project id: the chat persona works inside its own personal project (#290). */
@@ -452,7 +453,7 @@ test('a pipeline the runtime cannot compile fails its turn visibly, rather than 
   ).toBeLessThan(300);
   const conversationId = String(((await createdResponse.json()) as { id?: string | number }).id ?? '');
   expect(conversationId, 'the Chat button must create a conversation').not.toBe('');
-  await page.waitForURL(new RegExp(`/app/chat/${conversationId}$`), { timeout: 30_000 });
+  await expectChatAddress(page, conversationId, { timeout: 30_000 });
 
   const sendButton = await fillComposer(page, 'Reply to this: autotest empty pipeline');
   const started = page.waitForResponse((r) => START_RE.test(r.url()) && r.request().method() === 'POST', {

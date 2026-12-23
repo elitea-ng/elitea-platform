@@ -27,7 +27,7 @@
  * param-type exports.
  *
  * **`ChatWithEditors` landing (the real `app/`-level-equivalent consumer
- * this header above already anticipated — `src/routes/_shell/chat.tsx`,
+ * this header above already anticipated — `src/routes/_shell/_chat.tsx`,
  * unconstrained by any dependency-cruiser layer regex, renders it in
  * `pages/chat`'s place).** Already at 20/20 with no consumer anywhere yet
  * (verified: `grep -rln "from '@/processes/chat'" src` — zero hits before
@@ -82,5 +82,5 @@ export type { ChatEntityBucket } from './model/useChatEntityBrowser';
 // ── Agent<->participant variable sync (`utils/variableSync.js`) ──
 export { syncVariableKeys } from './model/variableSync';
 
-// ── Chat editor composition root (`src/routes/_shell/chat.tsx`'s real consumer — see `ui/ChatWithEditors.tsx`'s own module doc comment) ──
+// ── Chat editor composition root (`src/routes/_shell/_chat.tsx`'s real consumer — see `ui/ChatWithEditors.tsx`'s own module doc comment) ──
 export { ChatWithEditors } from './ui/ChatWithEditors';

@@ -36,6 +36,7 @@ import {
   readConversationDetails,
 } from '../../fixtures/api';
 import { openParticipants } from '../../fixtures/sidePanel';
+import { chatRef } from '../../fixtures/chatAddress';
 
 const SUFFIX = '-multi';
 const SYSTEM_LINE = 'The agents reached their turn limit for this message.';
@@ -115,7 +116,7 @@ async function serve(page: Page, fixture: Fixture, answerStart: (route: Route) =
       starts.push(request.postDataJSON() as Record<string, unknown>);
       return answerStart(route);
     }
-    if (request.method() === 'GET' && request.url().includes(`/${fixture.conversationId}`)) {
+    if (request.method() === 'GET' && new RegExp(`/${chatRef(fixture.conversationId)}(?:[?#]|$)`).test(request.url())) {
       return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(transcript(fixture.conversationId, fixture.agents)) });
     }
     return route.fallback();

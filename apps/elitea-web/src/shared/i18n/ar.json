@@ -5386,6 +5386,15 @@
   "chat-participants.modal.wholeTeamAll": "الفريق بالكامل",
   "chat-participants.modal.wholeTeamFailed": "الفريق بالكامل: تعذّرت قراءة القائمة. اختر الصف للمحاولة مرة أخرى.",
   "chat-participants.modal.wholeTeamReading": "الفريق بالكامل: جارٍ قراءة القائمة…",
+  "chat.address.failed.retry": "إعادة المحاولة",
+  "chat.address.failed.text": "تحقق من اتصالك وحاول مرة أخرى.",
+  "chat.address.failed.title": "تعذّر فتح المحادثة",
+  "chat.address.newChat": "دردشة جديدة",
+  "chat.address.noChat.text": "تم حذفها، أو أنها في مشروع آخر، أو ليس لديك حق الوصول إليها.",
+  "chat.address.noChat.title": "هذه المحادثة غير متاحة",
+  "chat.address.noProject.text": "هذه المحادثة في مشروع لست عضوًا فيه أو في مشروع معلّق. اطلب ممن أرسل إليك الرابط إضافتك إلى المشروع.",
+  "chat.address.noProject.title": "ليس لديك حق الوصول إلى هذا المشروع",
+  "chat.address.opening": "جارٍ فتح المحادثة…",
   "widgets.chatBox.toolkitDeleted": "حُذفت من المشروع: {{names}}. يجيب الوكلاء من دون مجموعات الأدوات المحذوفة. يمكنك إزالتها من «المشاركون».",
   "widgets.chatBox.toolkitDeleted.unnamed": "مجموعة أدوات بلا اسم"
 }

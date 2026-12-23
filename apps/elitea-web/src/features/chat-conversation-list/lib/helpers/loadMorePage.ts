@@ -11,6 +11,8 @@ function toConversation(ref: FolderConversationRef): Conversation {
     ...(ref.createdAt !== undefined ? { createdAt: ref.createdAt } : {}),
     ...(ref.isPlayback !== undefined ? { isPlayback: ref.isPlayback } : {}),
     ...(ref.source !== undefined ? { source: ref.source } : {}),
+    // The chat's address and its activity mark are read by it (issue 4458).
+    ...(ref.uuid !== undefined ? { uuid: ref.uuid } : {}),
   };
 }
 

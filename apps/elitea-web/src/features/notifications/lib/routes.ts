@@ -34,6 +34,7 @@
  * notification.project_id)`), not the app's globally-selected project —
  * preserved as `notification.projectId` below, for the same reason.
  */
+import { chatPath } from '@/shared/lib/chatAddress';
 import { PROJECT_ID_URL_PREFIX, replacePathParams } from '@/shared/lib/url';
 import { getConfig } from '@/shared/config';
 
@@ -49,8 +50,7 @@ const SETTINGS_TOKENS_PATH = '/settings/tokens';
 const TOOLKIT_DETAIL_TEMPLATE = `${PROJECT_ID_URL_PREFIX}/toolkits/:tab/:toolkitId`;
 const AGENT_VERSION_TEMPLATE = `${PROJECT_ID_URL_PREFIX}/agents/:tab/:agentId/:version`;
 
-/** Search-param key literals (`common/constants.js` `SearchParams`, confirmed against `src/routes/-search/common.ts`'s known-key list: `conversation`, `message_id`, `index_name`, `bucket`). */
-const SP_CONVERSATION = 'conversation';
+/** Search-param key literals (`common/constants.js` `SearchParams`, confirmed against `src/routes/-search/common.ts`'s known-key list: `message_id`, `index_name`, `bucket`). */
 const SP_MESSAGE_ID = 'message_id';
 const SP_INDEX_NAME = 'index_name';
 const SP_BUCKET = 'bucket';
@@ -77,13 +77,13 @@ function tokenHref(base: string): string | null {
   return `${base}${SETTINGS_TOKENS_PATH}`;
 }
 
+/** The chat's own address (issue 4458): it opens in place and selects the project itself. */
 function chatHref(base: string, meta: FullNotificationMeta | undefined, projectId: string | undefined): string | null {
   const convId = meta?.conversationId;
   const messageId = meta?.messageId;
-  const route = `${base}/${projectId}${CHAT_PATH}`;
-  if (convId === undefined) return route;
-  const url = `${route}?${SP_CONVERSATION}=${convId}`;
-  return messageId === undefined ? url : `${url}&${SP_MESSAGE_ID}=${messageId}`;
+  if (convId === undefined) return `${base}/${projectId}${CHAT_PATH}`;
+  const url = `${base}${chatPath(projectId, convId)}`;
+  return messageId === undefined ? url : `${url}?${SP_MESSAGE_ID}=${messageId}`;
 }
 
 function indexHref(base: string, meta: FullNotificationMeta | undefined, projectId: string | undefined): string | null {

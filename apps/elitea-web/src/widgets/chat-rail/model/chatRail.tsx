@@ -25,6 +25,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, t
 import type { Conversation } from '@/entities/conversation';
 import { useConversationRail } from '@/features/chat-conversation-list';
 import { useDebounce } from '@/shared/lib/useDebounce';
+import { withoutChatProject } from '@/shared/lib/chatAddress';
 
 export type ChatRail = ReturnType<typeof useConversationRail>;
 
@@ -96,8 +97,13 @@ export const ARCHIVED_PATH = '/chat/archived';
 
 /** The open conversation, from the route (`/chat/<id>`); `''` elsewhere. */
 export function openConversationId(pathname: string): string {
-  const match = /^\/chat\/([^/]+)\/?$/.exec(pathname);
+  const match = /^\/chat\/([^/]+)\/?$/.exec(withoutChatProject(pathname));
   return match?.[1] === undefined || pathname.startsWith(ARCHIVED_PATH) ? '' : decodeURIComponent(match[1]);
+}
+
+/** Whether `openId`, the id the address names, is this row: by its GUID, or by its number. */
+export function isOpenConversation(row: { readonly id: string; readonly uuid?: string | undefined }, openId: string): boolean {
+  return openId !== '' && (row.id === openId || row.uuid?.toLowerCase() === openId.toLowerCase());
 }
 
 /** Where a conversation is in the rail: its row, and the folder or date group that holds it. */
@@ -112,14 +118,14 @@ export const PINNED_GROUP = 'pinned';
 
 export function findInRail(rail: ChatRail | null, conversationId: string): RailPlace | undefined {
   if (rail === null || conversationId === '') return undefined;
-  const pinned = rail.pinned.find((item) => item.id === conversationId);
+  const pinned = rail.pinned.find((item) => isOpenConversation(item, conversationId));
   if (pinned !== undefined) return { conversation: pinned, group: PINNED_GROUP };
   for (const folder of rail.folders) {
-    const found = folder.conversations.find((item) => item.id === conversationId);
+    const found = folder.conversations.find((item) => isOpenConversation(item, conversationId));
     if (found !== undefined) return { conversation: found, folder: { id: folder.id, name: folder.name } };
   }
   for (const group of rail.dateGroups) {
-    const found = group.conversations.find((item) => item.id === conversationId);
+    const found = group.conversations.find((item) => isOpenConversation(item, conversationId));
     if (found !== undefined) return { conversation: found, group: group.name };
   }
   return undefined;

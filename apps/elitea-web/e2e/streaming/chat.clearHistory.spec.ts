@@ -39,6 +39,7 @@ import { expect, test } from '@playwright/test';
 
 import { BASE_URL } from '../../playwright.config';
 import { expectStoredAssistantAnswer, readStoredMessageGroups, fillComposer } from '../fixtures/api';
+import { expectChatAddress } from '../fixtures/chatAddress';
 
 /** The create and turn-start routes, matched on the pathname so a query string cannot break them. */
 const CONVERSATIONS_RE = /\/elitea_core\/conversations\/prompt_lib\/(\d+)$/;
@@ -117,7 +118,7 @@ test('clearing the chat empties the stored transcript and keeps the conversation
 
   // `handleConversationCreated` navigates here; waited for explicitly, because
   // interacting mid-navigation drives a component about to be replaced.
-  await page.waitForURL(new RegExp(`/app/chat/${conversationId}(?:[/?#]|$)`), { timeout: 60_000 });
+  await expectChatAddress(page, conversationId, { timeout: 60_000 });
   await expect(page.getByTestId('chat-input')).toBeVisible({ timeout: 30_000 });
 
   const before = await readStoredMessageGroups(page, projectId, conversationId);
@@ -169,7 +170,7 @@ test('clearing the chat empties the stored transcript and keeps the conversation
   await expect(page.getByText('Something went wrong.')).toHaveCount(0);
   await expect(page.getByTestId('user-message')).toHaveCount(0);
   await expect(page.getByTestId('application-answer')).toHaveCount(0);
-  expect(page.url()).toContain(`/app/chat/${conversationId}`);
+  await expectChatAddress(page, conversationId);
   expect(
     (await readStoredMessageGroups(page, projectId, conversationId)).length,
     'the conversation must survive its own clear',

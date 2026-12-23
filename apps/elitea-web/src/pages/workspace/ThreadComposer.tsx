@@ -54,6 +54,7 @@ import { FolderIndexOpener, IndexStatusIcon } from '@/features/workspace-index';
 import type { CustomCommand, WorkspaceIpc } from '@/shared/desktop/workspaceIpc';
 import { t } from '@/shared/i18n';
 import { useDoubleEscape } from '@/shared/lib/useDoubleEscape';
+import { chatRoute } from '@/shared/lib/chatAddress';
 import { useDesktopLayout } from '@/widgets/desktop-shell';
 
 import { BypassControls } from './BypassControls';
@@ -316,7 +317,7 @@ export function ThreadComposer({ ipc, workspaceId, projectId, conversationId, se
   // A new thread's first message shows at once, while the thread is prepared (#3127).
   const first = useFirstSend({ workspaceId, slot: session.first, fresh: isFresh(conversationId, local, session, turn), canSend: bound.canSend && !modes.settling, send: workIn.send });
   const gate = firstGate(bound, first.holding);
-  const openInChat = conversationId === '' ? undefined : () => void navigate({ to: '/chat/$conversationId', params: { conversationId } });
+  const openInChat = conversationId === '' ? undefined : () => void navigate(chatRoute(projectId, conversationId));
   const recorded = useMemo(() => recordedUsages(session.history), [session.history]);
   const usages = cloudMode ? NO_USAGE : turnUsages(turn, recorded);
   const modelNotice = cloudMode ? null : model.notice;

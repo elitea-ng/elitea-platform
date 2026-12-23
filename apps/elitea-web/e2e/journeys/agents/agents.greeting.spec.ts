@@ -23,6 +23,7 @@ import {
   deleteConversation,
   unpublishAllVersions,
 } from '../../fixtures/api';
+import { openChatNumber } from '../../fixtures/chatAddress';
 
 const STARTERS = ['Say hello', 'Tell me a fact', 'Give me a tip', 'Summarise yourself'];
 
@@ -74,8 +75,7 @@ test('Chat with agent opens a chat that shows the welcome message and the four s
 
   await page.goto(`${BASE_URL}/app/agents/all/${agent.id}`);
   await page.getByTestId('chat-with-agent-button').click();
-  await page.waitForURL(/\/app\/chat\/\d+(?:[/?#]|$)/, { timeout: 45_000 });
-  conversations.push(/\/app\/chat\/(\d+)/.exec(page.url())?.[1] ?? '');
+  conversations.push(await openChatNumber(page, { timeout: 45_000 }));
 
   await expect(page.getByTestId('chat-agent-welcome-message'), 'the empty chat must show the agent welcome').toHaveText(welcome, {
     timeout: 30_000,

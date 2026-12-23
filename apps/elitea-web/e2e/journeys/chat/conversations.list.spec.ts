@@ -41,6 +41,7 @@ import {
   createConversation,
   deleteConversation,
 } from '../../fixtures/api';
+import { expectChatAddress } from '../../fixtures/chatAddress';
 
 /** Every entity this file creates carries this suffix (concurrent-agent hygiene). */
 const SUFFIX = '-list';
@@ -145,7 +146,7 @@ async function openTodayGroup(page: Page): Promise<void> {
  */
 async function reopenFromRail(page: Page, conversationId: string): Promise<void> {
   await chatRow(page, conversationId).locator('.shell-row-main').click();
-  await expect(page).toHaveURL(new RegExp(`/app/chat/${conversationId}$`), { timeout: 15_000 });
+  await expectChatAddress(page, conversationId, { timeout: 15_000 });
   await expect(page.getByTestId('chat-message-input')).toBeEditable({ timeout: 15_000 });
   await expect(page.getByText('Something went wrong.')).toHaveCount(0);
 }
@@ -163,7 +164,7 @@ async function openFromRail(page: Page, conversationId: string): Promise<void> {
   expect((await fetched).status(), 'the route must resolve the conversation it navigated to').toBe(200);
   // `toHaveURL`, not `waitForURL`: a history push fires no navigation
   // lifecycle event for `waitForURL` to wait on.
-  await expect(page).toHaveURL(new RegExp(`/app/chat/${conversationId}$`), { timeout: 15_000 });
+  await expectChatAddress(page, conversationId, { timeout: 15_000 });
   await expect(page.getByTestId('chat-message-input')).toBeEditable({ timeout: 15_000 });
 }
 

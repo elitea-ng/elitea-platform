@@ -71,6 +71,7 @@ import { createHash } from 'node:crypto';
 
 import { BASE_URL } from '../../playwright.config';
 import { AUTOTEST_PREFIX, DEFAULT_PROJECT_ID, createAgentThroughForm, readMockLlmJournal, fillComposer } from '../fixtures/api';
+import { expectChatAddress } from '../fixtures/chatAddress';
 
 /** Matched WITHOUT a project id: the chat persona works inside its own personal project (#290). */
 const START_RE = /\/elitea_core\/messages\/prompt_lib\/(\d+)\/[0-9a-f-]+/;
@@ -187,7 +188,7 @@ async function prepareAgentWithModule(
   expect(conversationId, 'the Chat button must create a conversation').not.toBe('');
   const conversationUuid = conversation.uuid ?? '';
   expect(conversationUuid, 'the builder chat must have a runtime conversation identity').not.toBe('');
-  await page.waitForURL(new RegExp(`/app/chat/${conversationId}(?:[/?#]|$)`), { timeout: 45_000 });
+  await expectChatAddress(page, conversationId, { timeout: 45_000 });
 
   const attached = await page.request.get(
     `${BASE_URL}/api/v2/elitea_core/conversation/prompt_lib/${projectId}/${conversationId}`,

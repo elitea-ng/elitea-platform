@@ -5386,6 +5386,15 @@
   "chat-participants.modal.wholeTeamAll": "Toute l’équipe",
   "chat-participants.modal.wholeTeamFailed": "Toute l’équipe : la liste n’a pas pu être lue. Sélectionnez pour réessayer.",
   "chat-participants.modal.wholeTeamReading": "Toute l’équipe : lecture de la liste…",
+  "chat.address.failed.retry": "Réessayer",
+  "chat.address.failed.text": "Vérifiez votre connexion et réessayez.",
+  "chat.address.failed.title": "Le chat n’a pas pu être ouvert",
+  "chat.address.newChat": "Nouveau chat",
+  "chat.address.noChat.text": "Il a été supprimé, il se trouve dans un autre projet ou vous n’y avez pas accès.",
+  "chat.address.noChat.title": "Ce chat n’est pas disponible",
+  "chat.address.noProject.text": "Ce chat se trouve dans un projet dont vous n’êtes pas membre ou qui est suspendu. Demandez à la personne qui vous a envoyé le lien de vous ajouter au projet.",
+  "chat.address.noProject.title": "Vous n’avez pas accès à ce projet",
+  "chat.address.opening": "Ouverture du chat…",
   "widgets.chatBox.toolkitDeleted": "Supprimées du projet : {{names}}. Les agents répondent sans les boîtes à outils supprimées. Vous pouvez les retirer dans Participants.",
   "widgets.chatBox.toolkitDeleted.unnamed": "une boîte à outils sans nom"
 }

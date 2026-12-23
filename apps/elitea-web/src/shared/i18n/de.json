@@ -5386,6 +5386,15 @@
   "chat-participants.modal.wholeTeamAll": "Ganzes Team",
   "chat-participants.modal.wholeTeamFailed": "Ganzes Team: Die Liste konnte nicht gelesen werden. Wählen Sie die Zeile, um es erneut zu versuchen.",
   "chat-participants.modal.wholeTeamReading": "Ganzes Team: Liste wird gelesen…",
+  "chat.address.failed.retry": "Erneut versuchen",
+  "chat.address.failed.text": "Prüfen Sie Ihre Verbindung und versuchen Sie es erneut.",
+  "chat.address.failed.title": "Der Chat konnte nicht geöffnet werden",
+  "chat.address.newChat": "Neuer Chat",
+  "chat.address.noChat.text": "Er wurde gelöscht, liegt in einem anderen Projekt oder Sie haben keinen Zugriff darauf.",
+  "chat.address.noChat.title": "Dieser Chat ist nicht verfügbar",
+  "chat.address.noProject.text": "Dieser Chat liegt in einem Projekt, in dem Sie kein Mitglied sind oder das gesperrt ist. Bitten Sie die Person, die Ihnen den Link geschickt hat, Sie zum Projekt hinzuzufügen.",
+  "chat.address.noProject.title": "Sie haben keinen Zugriff auf dieses Projekt",
+  "chat.address.opening": "Chat wird geöffnet…",
   "widgets.chatBox.toolkitDeleted": "Aus dem Projekt gelöscht: {{names}}. Agents antworten ohne die gelöschten Toolkits. Sie können sie unter „Teilnehmer“ entfernen.",
   "widgets.chatBox.toolkitDeleted.unnamed": "ein Toolkit ohne Namen"
 }

@@ -5386,6 +5386,15 @@
   "chat-participants.modal.wholeTeamAll": "כל הצוות",
   "chat-participants.modal.wholeTeamFailed": "כל הצוות: לא ניתן היה לקרוא את הרשימה. בחרו כדי לנסות שוב.",
   "chat-participants.modal.wholeTeamReading": "כל הצוות: הרשימה נקראת…",
+  "chat.address.failed.retry": "ניסיון חוזר",
+  "chat.address.failed.text": "בדקו את החיבור ונסו שוב.",
+  "chat.address.failed.title": "לא ניתן היה לפתוח את הצ'אט",
+  "chat.address.newChat": "צ'אט חדש",
+  "chat.address.noChat.text": "הוא נמחק, נמצא בפרויקט אחר או שאין לכם גישה אליו.",
+  "chat.address.noChat.title": "הצ'אט הזה אינו זמין",
+  "chat.address.noProject.text": "הצ'אט הזה נמצא בפרויקט שאינכם חברים בו או שהושעה. בקשו ממי ששלח את הקישור להוסיף אתכם לפרויקט.",
+  "chat.address.noProject.title": "אין לכם גישה לפרויקט הזה",
+  "chat.address.opening": "הצ'אט נפתח…",
   "widgets.chatBox.toolkitDeleted": "נמחקו מהפרויקט: {{names}}. הסוכנים עונים בלי ערכות הכלים שנמחקו. אפשר להסיר אותן ב„משתתפים”.",
   "widgets.chatBox.toolkitDeleted.unnamed": "ערכת כלים ללא שם"
 }

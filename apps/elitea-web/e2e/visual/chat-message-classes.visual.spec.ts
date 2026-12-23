@@ -40,6 +40,7 @@ import { test } from './lib/test';
 import { BASE_URL } from '../../playwright.config';
 import { keepThemeOffTheServer } from '../fixtures/serverTheme';
 import { SNAPSHOT_TOLERANCE, settle, shellSettled, volatileRegions } from './lib/settle';
+import { chatRef } from '../fixtures/chatAddress';
 
 /** No tenant holds this id; the three reads below are served for it. */
 const CONVERSATION_ID = '990101';
@@ -53,7 +54,7 @@ const ICON_PNG = Buffer.from(
 );
 
 const routeFor = (resource: string): RegExp =>
-  new RegExp(`/api/v2/elitea_core/${resource}/prompt_lib/[^/?#]+/${CONVERSATION_ID}(?:[/?#]|$)`);
+  new RegExp(`/api/v2/elitea_core/${resource}/prompt_lib/[^/?#]+/${chatRef(CONVERSATION_ID)}(?:[/?#]|$)`);
 
 const PARTICIPANTS = [
   { id: '1', entity_name: 'user', kind: 'human', entity_meta: { id: 1 }, meta: { user_name: 'Visual Reader' } },

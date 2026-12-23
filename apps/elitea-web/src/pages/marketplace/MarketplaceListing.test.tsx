@@ -250,7 +250,7 @@ function mount(path: string) {
       }),
       createRoute({
         getParentRoute: () => rootRoute,
-        path: '/chat/$conversationId',
+        path: '/$projectId/chat/$conversationId',
         component: () => <p data-testid="chat-page" />,
       }),
       createRoute({
@@ -322,7 +322,7 @@ describe('MarketplaceListing', () => {
     const user = userEvent.setup();
 
     await user.click(await screen.findByTestId('marketplace-try-in-chat'));
-    await waitFor(() => expect(router.state.location.pathname).toBe('/chat/55'));
+    await waitFor(() => expect(router.state.location.pathname).toBe('/5/chat/55'));
     expect(createBodies).toEqual([{ name: 'Release Notes Writer', participants: [] }]);
     expect(participantBodies).toEqual([
       [

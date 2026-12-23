@@ -492,6 +492,18 @@ export function deletedToolkitsNotice(detail: Pick<ConversationDetail, 'particip
 }
 
 /**
+ * The conversation in the web app: `/app/{project}/chat/{conversation}`, by the
+ * conversation's GUID, so it opens the right chat whatever project the web app
+ * has selected (issue 4458).
+ */
+export function conversationWebUrl(origin: string, projectId: number | null, detail: Pick<ConversationDetail, 'id' | 'uuid'> | undefined): string | null {
+  const conversation = detail?.uuid || detail?.id;
+  if (!conversation) return null;
+  const project = projectId === null ? '' : `/${projectId}`;
+  return `${origin}/app${project}/chat/${encodeURIComponent(String(conversation))}`;
+}
+
+/**
  * Whether an agent may be added to the conversation from mobile. Not next to
  * toolkits: the server refuses a turn that mixes them, so adding one would
  * turn a working model chat into one that cannot be messaged.

@@ -114,6 +114,7 @@ import {
   fillComposer,
   readCallerPersonalProjectId,
 } from '../fixtures/api';
+import { expectChatAddress } from '../fixtures/chatAddress';
 
 /**
  * The offline-mock upstream `standalone-stack.sh`'s default `seed-llm` wiring
@@ -342,7 +343,7 @@ test('a generate_image call is dispatched by the model and the artifact lands in
     const conversation = (await (await conversationCreated).json()) as { id?: string | number };
     const conversationId = String(conversation.id ?? '');
     expect(conversationId, 'the Chat button must create a conversation').not.toBe('');
-    await page.waitForURL(new RegExp(`/app/chat/${conversationId}(?:[/?#]|$)`), { timeout: 45_000 });
+    await expectChatAddress(page, conversationId, { timeout: 45_000 });
 
     // The expected filepath is DERIVED from the toolkit's own configured
     // bucket/prefix — `ImageGenAPIWrapper._save_images` names the file

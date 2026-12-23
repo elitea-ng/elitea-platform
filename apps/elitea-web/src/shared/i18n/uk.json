@@ -5386,6 +5386,15 @@
   "chat-participants.modal.wholeTeamAll": "Уся команда",
   "chat-participants.modal.wholeTeamFailed": "Уся команда: не вдалося прочитати список. Виберіть рядок, щоб спробувати ще раз.",
   "chat-participants.modal.wholeTeamReading": "Уся команда: читання списку…",
+  "chat.address.failed.retry": "Спробувати ще раз",
+  "chat.address.failed.text": "Перевірте з’єднання та спробуйте ще раз.",
+  "chat.address.failed.title": "Не вдалося відкрити чат",
+  "chat.address.newChat": "Новий чат",
+  "chat.address.noChat.text": "Його видалено, він в іншому проєкті, або ви не маєте до нього доступу.",
+  "chat.address.noChat.title": "Цей чат недоступний",
+  "chat.address.noProject.text": "Цей чат у проєкті, учасником якого ви не є або який призупинено. Попросіть того, хто надіслав посилання, додати вас до проєкту.",
+  "chat.address.noProject.title": "Ви не маєте доступу до цього проєкту",
+  "chat.address.opening": "Чат відкривається…",
   "widgets.chatBox.toolkitDeleted": "Видалено з проєкту: {{names}}. Агенти відповідають без видалених наборів інструментів. Їх можна прибрати в розділі «Учасники».",
   "widgets.chatBox.toolkitDeleted.unnamed": "набір інструментів без назви"
 }

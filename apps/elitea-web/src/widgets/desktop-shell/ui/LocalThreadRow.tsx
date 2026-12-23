@@ -16,6 +16,7 @@ import type { Workspace } from '@/shared/desktop/workspaceIpc';
 import { t } from '@/shared/i18n';
 import { activityGlyph, activityTitleBold } from '@/shared/lib/conversationActivity';
 import { ConversationActivityGlyph } from '@/shared/ui/ConversationActivity';
+import { chatPath } from '@/shared/lib/chatAddress';
 import { CHILD_INDENT, conversationLink, copyText, RowMenu, ShellRow } from '@/widgets/chat-rail';
 
 import type { ShellAction } from '../lib/shellActions';
@@ -29,11 +30,12 @@ type WorkspaceThread = ReturnType<typeof readThreads>[number];
 type Run = (action: ShellAction) => void;
 
 /** A thread's native context menu: open it, open it in the web chat, copy its link, rename it (a bound folder's only). */
-function threadActions(workspace: Workspace, thread: WorkspaceThread, run: Run, rename: (() => void) | undefined): ContextAction[] {
-  const link = conversationLink(thread.id);
+function threadActions(workspace: Workspace, thread: WorkspaceThread, uuid: string | undefined, run: Run, rename: (() => void) | undefined): ContextAction[] {
+  const chat = { id: thread.id, uuid };
+  const link = conversationLink(chat, workspace.project_id);
   return [
     { id: 'open', label: t('desktop.menu.open', 'Open'), run: () => run({ type: 'open_workspace', workspaceId: workspace.id, conversationId: thread.id }) },
-    { id: 'chat', label: t('workspace.openInChat', 'Open in chat'), run: () => run({ type: 'go', to: `/chat/${thread.id}` }) },
+    { id: 'chat', label: t('workspace.openInChat', 'Open in chat'), run: () => run({ type: 'go', to: chatPath(workspace.project_id, chat) }) },
     { id: 'link', label: t('workspace.copyLink', 'Copy Link'), enabled: link !== null, run: () => link !== null && copyText(link) },
     { id: 'rename', label: t('workspace.thread.renameMenu', 'Rename…'), enabled: rename !== undefined, run: () => rename?.() },
   ];
@@ -71,7 +73,7 @@ export function LocalThreadRow({ workspace, thread, uuid, selected, run, status 
       </Box>
     );
   }
-  const items = [...threadActions(workspace, thread, run, projectId === null ? undefined : () => setRenaming(true)), { separator: true } as const, ...lifecycleActions(lifecycle)];
+  const items = [...threadActions(workspace, thread, uuid, run, projectId === null ? undefined : () => setRenaming(true)), { separator: true } as const, ...lifecycleActions(lifecycle)];
   return (
     <>
       <ShellRow

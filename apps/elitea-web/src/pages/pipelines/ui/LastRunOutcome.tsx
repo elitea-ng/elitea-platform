@@ -13,6 +13,7 @@ import Typography from '@mui/material/Typography';
 import { Link } from '@tanstack/react-router';
 
 import { t } from '@/shared/i18n';
+import { chatRoute } from '@/shared/lib/chatAddress';
 
 export interface LastRunFields {
   readonly last_run_status?: string | undefined;
@@ -73,7 +74,7 @@ export function LastRunOutcome(props: {
     >
       {text}{' '}
       {projectId !== undefined && uuid && (
-        <Link to="/$projectId/$" params={{ projectId, _splat: 'chat' }} search={{ conversation: uuid }} data-testid={`${testId}-link`}>
+        <Link {...chatRoute(projectId, uuid)} data-testid={`${testId}-link`}>
           {t('pages.pipelines.editPipeline.triggers.lastRun.openRun', 'Open the run')}
         </Link>
       )}
