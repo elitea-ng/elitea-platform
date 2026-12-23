@@ -14,7 +14,6 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/credentialbroker/epoch"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/credentialgovernance/profile"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal"
 )
 
 // modeBootActor is the proposer of a change boot applies: the operator who
@@ -197,10 +196,17 @@ VALUES ($1::uuid, $2, $3, $4, $5, $6, $7, 'boot', 'applied', $8, clock_timestamp
 	// change does: the same platform.control_disabled signal, in this
 	// transaction.
 	if step.Weakens() {
-		securityaudit.MarkControlDisabled(&event, securitysignal.ChangeCredentialGovernanceWeakened)
+		securityaudit.MarkControlDisabled(&event, changeCredentialGovernanceWeakened)
 	}
 	if err := s.appender.Append(ctx, tx, event); err != nil {
 		return "", fmt.Errorf("append credential governance audit event: %w", err)
 	}
 	return id, nil
 }
+
+// changeCredentialGovernanceWeakened is
+// securitysignal.ChangeCredentialGovernanceWeakened, the change kind of
+// platform.control_disabled for a lowered mode (ADR-0039 A2.6). This package
+// cannot import securitysignal (it is reachable from the internal
+// listeners); a test keeps the two equal.
+const changeCredentialGovernanceWeakened = "credential_governance_weakened"
