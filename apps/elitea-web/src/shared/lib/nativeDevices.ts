@@ -46,6 +46,8 @@ export function nativeRevokeReasonLabel(reason: string | null | undefined): stri
       return t('shared.nativeDevices.reason.clientRemoved', 'App removed by an administrator');
     case 'expired':
       return t('shared.nativeDevices.reason.expired', 'Expired');
+    case 'setting_off':
+      return t('shared.nativeDevices.reason.settingOff', 'Endpoint turned off by an administrator');
     default:
       return t('shared.nativeDevices.reason.unknown', 'Revoked');
   }
@@ -60,4 +62,49 @@ export function isNativeDeviceActive(device: Pick<NativeDevice, 'revoked_at'>): 
 export function formatNativeDeviceTime(value: string): string {
   const parsed = new Date(value);
   return Number.isNaN(parsed.getTime()) ? value : parsed.toLocaleString();
+}
+
+/**
+ * The endpoint an `mcp` sign-in is for, in words, from the address the server
+ * names (`resource`). An application session has none, so the cell is empty.
+ */
+export function nativeResourceLabel(resource: string | null | undefined): string {
+  if (resource === null || resource === undefined || resource === '') {
+    return '';
+  }
+  let path = resource;
+  try {
+    path = new URL(resource).pathname;
+  } catch {
+    // A relative address is read as sent.
+  }
+  path = path.replace(/\/+$/, '');
+  if (path === '/mcp/admin') {
+    return t('shared.nativeDevices.endpoint.admin', 'Administration');
+  }
+  if (path === '/llm') {
+    return t('shared.nativeDevices.endpoint.model', 'Model endpoint');
+  }
+  if (/^\/app\/[1-9][0-9]*\/mcp$/.test(path)) {
+    return t('shared.nativeDevices.endpoint.project', 'Project MCP server');
+  }
+  return t('shared.nativeDevices.endpoint.other', 'Other endpoint');
+}
+
+/**
+ * The project a model endpoint sign-in bills, in words: its name when the
+ * server gave one (it does so only to a member), else its number. Empty when
+ * the session has no default project.
+ */
+export function nativeDefaultProjectLabel(
+  device: Pick<NativeDevice, 'default_project_id' | 'default_project_name'>,
+): string {
+  const name = device.default_project_name ?? '';
+  if (name !== '') {
+    return t('shared.nativeDevices.defaultProject', 'Bills {{project}}', { project: name });
+  }
+  if (device.default_project_id !== null && device.default_project_id !== undefined) {
+    return t('shared.nativeDevices.defaultProjectId', 'Bills project {{id}}', { id: String(device.default_project_id) });
+  }
+  return '';
 }

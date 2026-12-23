@@ -199,6 +199,18 @@ export const getListNativeDevicesAdministrationResponseMock = (
         null,
       ]),
       current: faker.datatype.boolean(),
+      resource: faker.helpers.arrayElement([
+        faker.string.alpha({ length: { min: 10, max: 20 } }),
+        null,
+      ]),
+      default_project_id: faker.helpers.arrayElement([
+        faker.number.int(),
+        null,
+      ]),
+      default_project_name: faker.helpers.arrayElement([
+        faker.string.alpha({ length: { min: 10, max: 20 } }),
+        null,
+      ]),
     },
     ...{
       user_id: faker.number.int(),

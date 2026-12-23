@@ -314,6 +314,8 @@ impl Llm for EliteaAnthropicModel {
         // ADR-0058 E7.5 (#2685): each tool result's recorded step, for its
         // envelope header.
         let request = super::tool_envelope::with_step_refs(request, &self.execution_id);
+        // #4229, #4087: the pictures as the provider is to read them.
+        let request = super::tool_images::for_provider(request).await;
         let turn = self
             .calls
             .try_update(Ordering::AcqRel, Ordering::Acquire, |current| {

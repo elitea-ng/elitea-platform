@@ -64,6 +64,24 @@ export const NativeDevice = zod
     current: zod
       .boolean()
       .describe("The device whose token authenticated this request."),
+    resource: zod
+      .string()
+      .nullable()
+      .describe(
+        "Client contract 1.148. The endpoint an `mcp` sign-in is for (the administration endpoint, a project's MCP server, or the model endpoint), as the address it was signed in for. Null for an application session.",
+      ),
+    default_project_id: zod
+      .int()
+      .nullable()
+      .describe(
+        "Client contract 1.148. The project a model endpoint sign-in bills. Null for every other session.",
+      ),
+    default_project_name: zod
+      .string()
+      .nullable()
+      .describe(
+        "Client contract 1.148. The name of that project, given only to a viewer who belongs to it. Null when there is no default project or the viewer is not a member: the id is then all a client has.",
+      ),
   })
   .describe(
     "One native device session (refresh-token family). NOTE(W2): internal/api/nativeauth/devices.go:36 (`UserDevice`).",

@@ -488,7 +488,10 @@ func actionRows() []Action {
 	// administrator's permission, `deny` under an elevation (rule 7), no token
 	// whatever the outcome (seeded_only names are never a token scope).
 	agentic := section("agentic_administration", AdminAuthUsersSuperAdmin).elevation(deny).tokenNever()
+	coding := section("coding_clients", AdminAuthUsersSuperAdmin).elevation(deny).tokenNever()
 	rows = append(rows,
+		coding.outcome(ClassifyCodingClients, OutcomeWiden).dangerous(),
+		coding.outcome(ClassifyCodingClients, OutcomeNarrow),
 		section("agent_lifecycle", AgentsGovernanceManage),
 		section("agent_publishing", PlatformConfigManage),
 		agentic.outcome(ClassifyAgenticAdministration, OutcomeWidenCritical).critical(deny),

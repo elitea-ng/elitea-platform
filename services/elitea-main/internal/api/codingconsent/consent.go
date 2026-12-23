@@ -20,6 +20,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/adminmcp"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/personalproject"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/codingclients"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/nativeauth"
 )
 
@@ -86,6 +87,16 @@ func projectsOf(ctx context.Context, db nativeauth.Querier, userID int64) ([]cod
 		err := row.Scan(&project.id, &project.name, &project.personal)
 		return project, err
 	})
+}
+
+// liveLifetimes are the lifetimes a session made now would carry: the idle time
+// and the cap are the coding_clients section's, read at this consent.
+func liveLifetimes(ctx context.Context, resource nativeauth.Resource) nativeauth.ResourceLifetimes {
+	lifetimes := resource.Lifetimes
+	if set, ok := (codingclients.LifetimeSource{}).ResourceLifetimes(ctx, nil, resource.Kind); ok {
+		lifetimes.Idle, lifetimes.Session = set.Idle, set.Session
+	}
+	return lifetimes
 }
 
 // lifetimeSentence says how long a session of a resource lasts.
@@ -163,7 +174,7 @@ func (c Consent) projectMCPOffer(ctx context.Context, resource nativeauth.Resour
 	offer.Title = "the tools and agents of " + name
 	offer.Paragraph = "It asks to use the tools and agents of " + name + " in your name. It can list and call what " +
 		"your role in that project allows, never more, and it cannot reach another project."
-	offer.Lifetime = lifetimeSentence(resource.Lifetimes)
+	offer.Lifetime = lifetimeSentence(liveLifetimes(ctx, resource))
 	return offer, nil
 }
 
@@ -171,7 +182,7 @@ func (c Consent) modelOffer(ctx context.Context, resource nativeauth.Resource, p
 	offer := codingScopeOffer(resource.Kind)
 	offer.Paragraph = "It asks to use the model endpoint in your name. Its calls are billed to the project you choose " +
 		"below, within that project's budget and the models it grants, unless a call names another project that you belong to."
-	offer.Lifetime = lifetimeSentence(resource.Lifetimes)
+	offer.Lifetime = lifetimeSentence(liveLifetimes(ctx, resource))
 	owner, ok := person.OwningUserID()
 	if !ok || c.db == nil {
 		return nativeauth.ResourceOffer{}, nativeauth.ErrInvalidTarget

@@ -19,6 +19,9 @@ const row = (id: string, extra: Record<string, unknown> = {}) => ({
   revoked_at: null,
   revoke_reason: null,
   current: false,
+  resource: null,
+  default_project_id: null,
+  default_project_name: null,
   ...extra,
 });
 
@@ -38,6 +41,23 @@ describe('devicesOf', () => {
     expect(list[1]).toMatchObject({ name: 'Pixel', platform: 'android', current: false });
     expect(list[2].name.length).toBe(80);
     expect(list[2].platform).toBe('other');
+  });
+
+  it('names the endpoint of a coding sign-in and the project it bills, the name only when the server gave one', () => {
+    const list = devicesOf({
+      devices: [
+        row(A, { resource: 'https://w.example/llm', default_project_id: 7, default_project_name: 'Team Alpha' }),
+        row(B, { resource: 'https://w.example/llm', default_project_id: 7 }),
+        row(C, { resource: 'https://w.example/app/7/mcp' }),
+        row('44444444-4444-4444-8444-444444444444'),
+      ],
+    });
+    expect(list.map((d) => [d.endpoint, d.billing])).toEqual([
+      ['Model endpoint', 'Bills Team Alpha'],
+      ['Model endpoint', 'Bills project 7'],
+      ['Project MCP server', null],
+      [null, null],
+    ]);
   });
 
   it('a body that is not a device list is a failure, not an empty list', () => {

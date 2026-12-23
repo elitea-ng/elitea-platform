@@ -74,6 +74,8 @@ export function sampleDevices(now: number): NativeDevice[] {
       createdAt: at(9000),
       lastSeenAt: at(0),
       current: true,
+      endpoint: null,
+      billing: null,
     },
     {
       id: '22222222-2222-4222-8222-222222222222',
@@ -83,6 +85,8 @@ export function sampleDevices(now: number): NativeDevice[] {
       createdAt: at(20000),
       lastSeenAt: at(2 * 24 * 60),
       current: false,
+      endpoint: null,
+      billing: null,
     },
     {
       id: '33333333-3333-4333-8333-333333333333',
@@ -92,6 +96,8 @@ export function sampleDevices(now: number): NativeDevice[] {
       createdAt: at(40000),
       lastSeenAt: at(9 * 24 * 60),
       current: false,
+      endpoint: null,
+      billing: null,
     },
   ];
 }
