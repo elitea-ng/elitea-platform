@@ -31,6 +31,7 @@ pub(crate) mod figma;
 pub(crate) mod gcp;
 pub(crate) mod github;
 pub(crate) mod gitlab;
+pub(crate) mod gitlab_changes;
 pub(crate) mod gitlab_org;
 pub(crate) mod google_places;
 pub(crate) mod https_base_url;
