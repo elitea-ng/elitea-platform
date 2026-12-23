@@ -1713,6 +1713,7 @@ dependencies = [
  "elitea-connectors",
  "elitea-egress-guard",
  "elitea-llm-wire",
+ "elitea-object-ids",
  "elitea-platform-rpc",
  "elitea-untrusted-envelope",
  "fancy-regex 0.21.0",
@@ -2136,10 +2137,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "elitea-object-ids"
+version = "0.1.0"
+dependencies = [
+ "serde",
+]
+
+[[package]]
 name = "elitea-platform-rpc"
 version = "0.1.0"
 dependencies = [
  "bytes",
+ "elitea-object-ids",
  "elitea-trace-grpc",
  "futures-util",
  "prost",

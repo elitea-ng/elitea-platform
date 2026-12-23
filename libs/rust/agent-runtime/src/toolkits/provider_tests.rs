@@ -68,7 +68,7 @@ fn host(fake: &FakeInternalTools) -> ProviderToolHost {
     ProviderToolHost::new(
         InternalToolClient::new(serve(None, Some(fake.clone()))),
         Bearer::new(ACTOR).expect("bearer"),
-        7,
+        elitea_object_ids::ProjectId::from_i64(7),
     )
     .with_internal_run_token(InternalRunToken::new("eio1.eyJ2IjoxfQ.sig").expect("token"))
 }

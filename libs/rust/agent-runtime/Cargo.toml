@@ -48,6 +48,8 @@ toolkit-delta-lake = ["dep:delta_kernel", "dep:delta_kernel_default_engine"]
 # #2648): its own small crate so that the first-party engines share the
 # bytes without linking this runtime; `untrusted` re-exports it.
 elitea-untrusted-envelope = { path = "../untrusted-envelope" }
+# The typed ids of projects, applications and skills (epic #4459, ADR-0068).
+elitea-object-ids = { path = "../object-ids" }
 # Tilde, not caret: adk breaks its API between minors. adk-agent and
 # adk-runner are patched (libs/rust/vendor/README.md): this workspace and
 # every host that links this crate apply the same [patch.crates-io], so the
