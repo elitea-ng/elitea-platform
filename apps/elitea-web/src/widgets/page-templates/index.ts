@@ -7,8 +7,17 @@
  * template in stage 5.
  */
 export { AdminPageTemplate } from './ui/AdminPageTemplate';
+export { ListPageTemplate } from './ui/ListPageTemplate';
 export { ServicePageTemplate } from './ui/ServicePageTemplate';
+export { SettingsLayoutTemplate } from './ui/SettingsLayoutTemplate';
+export { SettingsPageTemplate } from './ui/SettingsPageTemplate';
 /** @public */
 export type { AdminPageTemplateProps } from './ui/AdminPageTemplate';
 /** @public */
+export type { ListPageTemplateProps } from './ui/ListPageTemplate';
+/** @public */
 export type { ServicePageTemplateProps } from './ui/ServicePageTemplate';
+/** @public */
+export type { SettingsLayoutTemplateProps } from './ui/SettingsLayoutTemplate';
+/** @public */
+export type { SettingsPageTemplateProps } from './ui/SettingsPageTemplate';
