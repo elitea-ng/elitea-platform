@@ -255,12 +255,6 @@ const ROUTES: readonly VisualRoute[] = [
     //
     // THE BASELINE PNG MUST BE REGENERATED with this change: the screen goes
     // from the toggle card + editor to the centred empty state.
-    //
-    // A PRIVATE PROJECT (#3962). The settings menu and this route now follow
-    // the server's `public_project_id` (project 1 on this stack), and Project
-    // Context is hidden in the public project: the persona's own project
-    // redirects to General, so this shot photographs the seeded wiki project.
-    project: { id: '90200', name: 'e2e-deepwiki' },
     landmark: (page) =>
       page.getByTestId('project-context-body').or(page.getByTestId('project-context-empty-state')),
   },
@@ -274,6 +268,12 @@ const ROUTES: readonly VisualRoute[] = [
     // answered (#3946: this screen had no baseline because it rendered nothing
     // on a stack whose build-time and server public project ids differed).
     // THE BASELINE PNG MUST BE GENERATED in the pinned container (README).
+    //
+    // The PUBLIC project (#3962). Environment exists only there, and the
+    // server's and the front end's public project are both 99 (`e2e-public`)
+    // on this stack, so the shot is taken in it. Project 1, where every other
+    // shot stands, is private: Project Context shows and Environment is hidden.
+    project: { id: '99', name: 'e2e-public' },
     landmark: (page) => page.getByLabel('Error toast duration'),
   },
   {

@@ -13,8 +13,9 @@ import type { Project } from '@/entities/project';
 import { t } from '@/shared/i18n';
 import { NAV_ICONS, NavRows, useStartChat } from '@/widgets/chat-rail';
 
-import { computeIsSelectedProjectPublic, navSections, selectedNavItem, visibleNavSections, type NavItem } from '../lib/navSections';
+import { navSections, selectedNavItem, visibleNavSections, type NavItem } from '../lib/navSections';
 import { useCreateGate } from '../model/useCreateGate';
+import { useIsSelectedProjectPublic } from '../model/useIsSelectedProjectPublic';
 import { ProjectSwitcher } from './ProjectSwitcher';
 import { SidebarChats } from './SidebarChats';
 import { SidebarAccount, SidebarFooterBar } from './SidebarFooter';
@@ -34,9 +35,10 @@ export interface SidebarBodyProps {
 
 /** The rows the rail shows: every item the person may open (SHELL-010, Skills off in the public project). */
 function useNavItems(permissions: ReadonlySet<string>, projectId: string | undefined): readonly NavItem[] {
+  const isSelectedProjectPublic = useIsSelectedProjectPublic(projectId);
   return useMemo(
-    () => visibleNavSections(navSections(), permissions, { isSelectedProjectPublic: computeIsSelectedProjectPublic(projectId) }).flatMap((section) => section.items),
-    [permissions, projectId],
+    () => visibleNavSections(navSections(), permissions, { isSelectedProjectPublic }).flatMap((section) => section.items),
+    [permissions, isSelectedProjectPublic],
   );
 }
 

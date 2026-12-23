@@ -4,10 +4,8 @@ import type { AuthContext, AuthUser, RouterContext } from '@/app/router-context'
 import { resetConfigForTests } from '@/shared/config/get-config';
 
 import { decideIndexRoute } from '../-guards/indexRoute';
-import { integrationGuardBeforeLoad } from '../-guards/integrationGuard';
-import { isPublicProject } from '../-guards/publicProject';
 import { requirePermission } from '../-guards/requirePermission';
-import { skillsGuardBeforeLoad, skillsLegacyIdRedirect } from '../-guards/skillsGuard';
+import { skillsLegacyIdRedirect } from '../-guards/skillsGuard';
 
 /**
  * Guard tests (spec §9.3 R1; PERM-058/059/060; task RED/GREEN (b)(c)(d)(f)).
@@ -61,27 +59,6 @@ afterEach(() => {
   resetConfigForTests();
 });
 
-describe('guards > SkillsGuard', () => {
-  it('RED/GREEN (b): redirects /skills/* to /chat when the selected project IS the public project', () => {
-    const to = catchRedirectTarget(() => {
-      skillsGuardBeforeLoad(makeContext(undefined, '11'));
-    });
-    expect(to).toBe('/chat');
-  });
-
-  it('does not redirect (passes through) for a non-public project', () => {
-    expect(() => {
-      skillsGuardBeforeLoad(makeContext(undefined, '42'));
-    }).not.toThrow();
-  });
-
-  it('does not redirect when no project is selected yet (safe default, R2 stub context)', () => {
-    expect(() => {
-      skillsGuardBeforeLoad(makeContext(undefined, undefined));
-    }).not.toThrow();
-  });
-});
-
 describe('guards > Skills legacy id link (#3695)', () => {
   it('redirects /skills/<numeric id> to that skill editor under the all tab', () => {
     let thrown: unknown;
@@ -103,58 +80,6 @@ describe('guards > Skills legacy id link (#3695)', () => {
   it.each(['all', 'latest', '58a', ''])('leaves the tab %j alone', (tab) => {
     expect(() => {
       skillsLegacyIdRedirect(tab);
-    }).not.toThrow();
-  });
-});
-
-describe('guards > IntegrationGuard', () => {
-  // The guard's strict `=== false` check (faithfully ported from
-  // IntegrationGuard.jsx:13, now read via F3's `getConfig().config
-  // .allow_project_own_llms` — see integrationGuard.ts's header for the
-  // retired `-guards/env.ts` workaround this replaced) can only be
-  // satisfied by a REAL JS boolean, which — for `allow_project_own_llms` —
-  // only source 1 (`window.elitea_ui_config`, the nginx entrypoint's raw JS
-  // object literal) can carry; `import.meta.env`/`process.env` (what
-  // `vi.stubEnv` writes) are always string-typed, exactly like real browser
-  // env vars. `globalThis.elitea_ui_config` is therefore the correct way to
-  // exercise the false branch here, not `vi.stubEnv`.
-  afterEach(() => {
-    delete (globalThis as { elitea_ui_config?: unknown }).elitea_ui_config;
-  });
-
-  it('RED/GREEN (c): redirects /settings/create-configuration to /settings/model-configuration when ALLOW_PROJECT_OWN_LLMS===false and the project is NOT public', () => {
-    (globalThis as { elitea_ui_config?: unknown }).elitea_ui_config = { allow_project_own_llms: false };
-    const to = catchRedirectTarget(() => {
-      integrationGuardBeforeLoad(makeContext(undefined, '42'));
-    });
-    expect(to).toBe('/settings/model-configuration');
-  });
-
-  it('does not redirect when ALLOW_PROJECT_OWN_LLMS is not strictly false (old app: strict === false comparison)', () => {
-    (globalThis as { elitea_ui_config?: unknown }).elitea_ui_config = { allow_project_own_llms: 'false' };
-    expect(() => {
-      integrationGuardBeforeLoad(makeContext(undefined, '42'));
-    }).not.toThrow();
-  });
-
-  it('does not redirect on the public project even when ALLOW_PROJECT_OWN_LLMS===false', () => {
-    (globalThis as { elitea_ui_config?: unknown }).elitea_ui_config = { allow_project_own_llms: false };
-    expect(() => {
-      integrationGuardBeforeLoad(makeContext(undefined, '11'));
-    }).not.toThrow();
-  });
-
-  it('does not redirect when ALLOW_PROJECT_OWN_LLMS is unset (defaults true, old getEnvVar fallback)', () => {
-    expect(() => {
-      integrationGuardBeforeLoad(makeContext(undefined, '42'));
-    }).not.toThrow();
-  });
-
-  it('falls back to true (does not redirect) when config has not resolved (defensive branch — unreachable in production, since app/App.tsx renders MissingEnvPage and returns before any router/beforeLoad mounts)', () => {
-    vi.unstubAllEnvs();
-    resetConfigForTests();
-    expect(() => {
-      integrationGuardBeforeLoad(makeContext(undefined, '42'));
     }).not.toThrow();
   });
 });
@@ -208,20 +133,3 @@ describe('guards > requirePermission (P8 fix)', () => {
     expect(to).toBe('/agents');
   });
 });
-
-describe('isPublicProject (branch coverage)', () => {
-  it('returns false when config has not resolved (safe default)', () => {
-    vi.unstubAllEnvs();
-    resetConfigForTests();
-    expect(isPublicProject('11')).toBe(false);
-  });
-});
-
-// `allow_project_own_llms`'s C6 4-source fallback chain (window.elitea_ui_config
-// -> import.meta.env -> globalThis.__ENV__ -> process.env) is unit F3's owned
-// resolution mechanism and already has dedicated coverage for exactly this key
-// in `shared/config/__tests__/get-config.test.ts` (see its "C6 resolution
-// order for allow_project_own_llms" and "unparsed passthrough + getEnvVar(key,
-// true) default" describe blocks) — no need to duplicate that here now that
-// `-guards/env.ts`'s narrower, interim 3-of-4-source reimplementation has been
-// retired in favour of reading `getConfig()` directly (integrationGuard.ts).

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log/slog"
 	"strconv"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -84,7 +85,7 @@ func (s *EvalRuntimeStore) PrepareConversation(
 	if runes := []rune(name); len(runes) > maxEvalConversationName {
 		name = string(runes[:maxEvalConversationName])
 	}
-	meta, err := json.Marshal(map[string]any{"conversation_type": EvalConversationSource})
+	meta, err := json.Marshal(map[string]any{"conversation_type": EvalConversationSource, "is_hidden": true})
 	if err != nil {
 		return "", 0, err
 	}
@@ -170,6 +171,38 @@ func (s *EvalRuntimeStore) DiscardConversation(ctx context.Context, projectID in
 	if _, err := DiscardUnadmittedConversation(context.WithoutCancel(ctx), s.pool, schema,
 		conversationUUID, EvalConversationSource); err != nil {
 		s.logger.Warn("evaluation: discard case conversation failed", "conversation_uuid", conversationUUID, "error", err)
+	}
+}
+
+// ForgetConversation deletes the conversation of a finished code validation
+// (issue 4128), through the same statement sequence the retention sweep and a
+// person's delete run: its message rows, answers and attachment journal go
+// with it. A validation's result (its score, its diagnostics and the id of
+// the sandbox execution) is stored on the evaluation result, so the transcript
+// is not needed afterwards, and a run of many cases must not leave one
+// conversation per case behind. A conversation under a legal hold, or one
+// that is held stays (the retention sweep skips it too). A run that is still
+// live is cancelled by the deletion, which is what a validation that timed out
+// or was cancelled wants; a completed one has nothing left to cancel.
+func (s *EvalRuntimeStore) ForgetConversation(ctx context.Context, projectID int64, conversationUUID string) {
+	schema, err := evalSchemaOf(projectID)
+	if err != nil || conversationUUID == "" {
+		return
+	}
+	ctx = context.WithoutCancel(ctx)
+	var id int64
+	if err := s.pool.QueryRow(ctx, fmt.Sprintf(
+		`SELECT id FROM %s.chat_conversations WHERE uuid = $1::uuid AND source = $2`, schema),
+		conversationUUID, EvalConversationSource).Scan(&id); err != nil {
+		if !errors.Is(err, pgx.ErrNoRows) {
+			s.logger.Warn("evaluation: read the validation conversation failed", "conversation_uuid", conversationUUID, "error", err)
+		}
+		return
+	}
+	// The cutoff is a moment after every message the validation can hold, so
+	// the age check passes; the legal-hold check still decides.
+	if _, _, err := NewConversationsRepo(s.pool).DeleteExpiredConversation(ctx, projectID, id, time.Now().Add(time.Hour)); err != nil {
+		s.logger.Warn("evaluation: delete the validation conversation failed", "conversation_uuid", conversationUUID, "error", err)
 	}
 }
 

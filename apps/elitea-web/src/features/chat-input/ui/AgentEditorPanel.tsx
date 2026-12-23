@@ -7,6 +7,7 @@ import Divider from '@mui/material/Divider';
 
 import { useIsActiveParticipantBeingEdited } from '@/entities/participant';
 import { t } from '@/shared/i18n';
+import { usePublicProjectId } from '@/shared/lib/hooks/usePublicProjectId';
 import { PERMISSIONS } from '@/shared/lib/permissions';
 
 import { useEditedParticipantId } from '../api/useEditedParticipantId';
@@ -22,7 +23,6 @@ import {
   isPipelineParticipant,
   isPublicParticipant,
   isSelectedVersionPublished,
-  resolvePublicProjectId,
   resolveSelectedVersion,
   settingsTooltipTitle,
   switchEntityTooltip,
@@ -136,7 +136,8 @@ export function AgentEditorPanel(props: AgentEditorPanelProps): ReactNode {
 
   const isPipeline = isPipelineParticipant(activeParticipant);
   const detailsLoading = isDetailsLoading(participantDetails, activeParticipant);
-  const isPublic = isPublicParticipant(activeParticipant, resolvePublicProjectId());
+  const publicProjectId = usePublicProjectId();
+  const isPublic = isPublicParticipant(activeParticipant, publicProjectId);
   const hasEditPermission = checkPermission(PERMISSIONS.applications.update);
   const canEdit = canEditParticipant(isPublic, hasEditPermission);
   const isBeingEdited = useIsActiveParticipantBeingEdited(activeParticipant, editedParticipantId);

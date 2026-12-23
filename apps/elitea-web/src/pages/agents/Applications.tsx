@@ -5,11 +5,11 @@ import Box from '@mui/material/Box';
 import { useNavigate, useParams } from '@tanstack/react-router';
 
 import { t } from '@/shared/i18n';
+import { usePublicProjectStatus } from '@/shared/lib/hooks/usePublicProjectId';
 import { EntityListFilters, useRailTagSelection } from '@/shared/ui/EntityRail';
 import { ListViewToggle, PageToolbar, pageBodySx, pageSx } from '@/widgets/page-header';
 
 import { AgentsWorkshop } from './AgentsWorkshop';
-import { isPublicAgentsProject } from './lib/isPublicAgentsProject';
 import { useHasAdminPermission } from './lib/useHasAdminPermission';
 import { useSelectedProjectId } from './lib/useSelectedProjectId';
 import { useApplicationsData } from './useApplicationsData';
@@ -34,8 +34,11 @@ interface AgentsRouteParams {
  */
 export function Applications(): ReactNode {
   const projectId = useSelectedProjectId();
-  if (!isPublicAgentsProject(projectId)) return <AgentsWorkshop />;
-  return <PublicApplications />;
+  const { isPublic, settled } = usePublicProjectStatus(projectId);
+  // Neither view is drawn until the server has said which project is public:
+  // the wrong one would show a list (or a feed) the person may not have.
+  if (!settled) return null;
+  return isPublic ? <PublicApplications /> : <AgentsWorkshop />;
 }
 
 /** The public project's feed: `Latest` (and `Admin` for a person who may list every agent), a read-only catalogue. */

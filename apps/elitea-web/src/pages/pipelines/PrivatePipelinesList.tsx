@@ -9,12 +9,12 @@ import { authorDisplayName, isDeletedAuthor } from '@/entities/author';
 import { useListApplications } from '@/shared/api/generated/applications/applications';
 import type { Application, ApplicationList } from '@/shared/api/generated/model';
 import { t } from '@/shared/i18n';
+import { useIsPublicProject } from '@/shared/lib/hooks/usePublicProjectId';
 import { useRailTagSelection } from '@/shared/ui/EntityRail';
 import { EntityFolderScope, folderIdParam, useFolderFilter } from '@/widgets/entity-folders';
 import { useListSearchQuery } from '@/widgets/page-header';
 import { usePermissionSet } from '@/widgets/sidebar';
 
-import { isPublicPipelinesProject } from './lib/isPublicPipelinesProject';
 import { sortPipelinesByField, type SortOrder } from './lib/sortPipelinesByField';
 import { useSelectedProjectId } from './lib/useSelectedProjectId';
 import { PipelineListPanel, type PipelineListRow } from './ui/PipelineListPanel';
@@ -135,7 +135,8 @@ export function PrivatePipelinesList({ cardContentType }: PrivatePipelinesListPr
   const query = useListSearchQuery();
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
   const { selectedTags } = useRailTagSelection();
-  const folderId = useFolderFilter(isPublicPipelinesProject(projectId) ? undefined : projectId, 'pipeline').folderId;
+  const isPublicProject = useIsPublicProject(projectId);
+  const folderId = useFolderFilter(isPublicProject ? undefined : projectId, 'pipeline').folderId;
   const permissions = usePermissionSet(projectId);
 
   // A new query or another folder restarts the "load more" window.
@@ -185,7 +186,7 @@ export function PrivatePipelinesList({ cardContentType }: PrivatePipelinesListPr
       sx={containerSx}
     >
       <EntityFolderScope
-        projectId={isPublicPipelinesProject(projectId) ? undefined : projectId}
+        projectId={isPublicProject ? undefined : projectId}
         kind="pipeline"
         permissions={permissions}
       >

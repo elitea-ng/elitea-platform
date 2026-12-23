@@ -50,7 +50,7 @@ func TestPostgresPrincipalSourcesReadRealAccess(t *testing.T) {
 	// cycle). Agent 4 (version 11) holds toolkit 99 and is not reachable.
 	exec(`
 CREATE SCHEMA p_7;
-CREATE TABLE p_7.applications (id SERIAL PRIMARY KEY, name VARCHAR);
+CREATE TABLE p_7.applications (id SERIAL PRIMARY KEY, name VARCHAR, meta jsonb);
 CREATE TABLE p_7.application_versions (
     id SERIAL PRIMARY KEY, application_id INTEGER NOT NULL, agent_type VARCHAR, instructions TEXT);
 CREATE TABLE p_7.elitea_tools (

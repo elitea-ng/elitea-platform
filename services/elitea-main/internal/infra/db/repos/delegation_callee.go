@@ -43,7 +43,7 @@ func (r *DelegationCallees) ApplicationName(ctx context.Context, projectID, appl
 		return "", err
 	}
 	var name string
-	err = r.pool.QueryRow(ctx, fmt.Sprintf(`SELECT name FROM %s.applications WHERE id = $1`, schema), applicationID).Scan(&name)
+	err = r.pool.QueryRow(ctx, fmt.Sprintf(`SELECT name FROM %s.applications WHERE id = $1 AND COALESCE(meta->>'system', '') = ''`, schema), applicationID).Scan(&name)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return "", dg.ErrCalleeNotFound
 	}
@@ -64,7 +64,8 @@ func (r *DelegationCallees) Snapshot(ctx context.Context, projectID, application
 SELECT application.name
 FROM %s.applications AS application
 JOIN %s.application_versions AS version ON version.application_id = application.id
-WHERE application.id = $1 AND version.id = $2`, schema, schema), applicationID, versionID).Scan(&snapshot.Name)
+WHERE application.id = $1 AND version.id = $2
+  AND COALESCE(application.meta->>'system', '') = ''`, schema, schema), applicationID, versionID).Scan(&snapshot.Name)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return dg.Callee{}, dg.ErrCalleeNotFound
 	}

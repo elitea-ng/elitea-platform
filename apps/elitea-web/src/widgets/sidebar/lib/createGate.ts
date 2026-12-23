@@ -13,7 +13,6 @@
  * The public-project rule that hides a whole row (Skills) is
  * `visibleNavSections`'; a hidden row has no "+".
  */
-import { getConfig } from '@/shared/config';
 import { PERMISSIONS } from '@/shared/lib/permissions';
 
 import type { NavItemValue } from './navSections';
@@ -46,10 +45,10 @@ function hasCreatePermission(value: CreatableNavItem, permissions: ReadonlySet<s
  * The public project with no personal project behind the person: nothing is
  * created there. An unresolved project (`undefined`) is not the public one.
  */
-function isPersonalSpaceBlocked(projectId: string | undefined, personalProjectId: string | undefined): boolean {
+function isPersonalSpaceBlocked(context: CreateContext): boolean {
+  const { projectId, personalProjectId, isPublicProject } = context;
   if (projectId === undefined || (personalProjectId !== undefined && personalProjectId !== '')) return false;
-  const config = getConfig();
-  return config.status === 'ok' && projectId === String(config.config.vite_public_project_id);
+  return isPublicProject;
 }
 
 export interface CreateContext {
@@ -58,10 +57,12 @@ export interface CreateContext {
   readonly personalProjectId: string | undefined;
   /** A new chat is being created right now. */
   readonly creatingChat: boolean;
+  /** The selected project is the public one, or the server has not said yet (`useIsSelectedProjectPublic`). */
+  readonly isPublicProject: boolean;
 }
 
 export function canCreate(value: string, context: CreateContext): boolean {
-  if (!isCreatable(value) || isPersonalSpaceBlocked(context.projectId, context.personalProjectId)) return false;
+  if (!isCreatable(value) || isPersonalSpaceBlocked(context)) return false;
   if (value === 'chat' && context.creatingChat) return false;
   return hasCreatePermission(value, context.permissions);
 }

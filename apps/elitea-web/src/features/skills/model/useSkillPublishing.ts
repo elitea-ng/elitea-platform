@@ -29,8 +29,7 @@ import { useCallback, useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { useGetPlatformSettings } from '@/shared/api/generated/admin/admin';
-import { isPublicProject } from '@/entities/project';
-import { getConfig } from '@/shared/config';
+import { useIsPublicProject } from '@/shared/lib/hooks/usePublicProjectId';
 import { PERMISSIONS } from '@/shared/lib/permissions';
 
 import {
@@ -75,16 +74,8 @@ function useSkillPublishPolicy(projectId: string | undefined): {
   // guardrail pairs it carries are platform-wide rows rather than per-project
   // ones. The project id is still needed HERE, to test the whitelist against.
   const settings = useGetPlatformSettings();
-  // `entities/project`'s selector + `shared/config`, not
-  // `src/routes/-guards/publicProject.ts`: that module has the same two-line
-  // body but lives in a layer `features/` must not depend on (routes compose
-  // features, not the other way around) — the same call
-  // `pages/agents/lib/isPublicAgentsProject.ts` makes for the same reason.
-  const config = getConfig();
-  const isAdminPublish =
-    projectId !== undefined &&
-    config.status === 'ok' &&
-    isPublicProject(projectId, config.config.vite_public_project_id);
+  // The shared hook, so this agrees with every other "is this the public project" question.
+  const isAdminPublish = useIsPublicProject(projectId);
 
   return useMemo(() => {
     const values = settings.data?.data as

@@ -21,7 +21,7 @@ import type { EvalRun, EvalSuite } from '@/shared/api/generated/model';
 import { t } from '@/shared/i18n';
 import { BaseBtn } from '@/shared/ui/BaseBtn';
 
-import { splitByScorability } from '../lib/dimensionScoring';
+import { splitByScorability, useCodeScoringAvailable } from '../lib/dimensionScoring';
 import type { VersionName } from '../lib/runLabels';
 import { useEvalDimensions } from '../model/useEvalDimensions';
 import { useEvalDatasets, useEvalRunMutations, useEvalRuns } from '../model/useEvalRuns';
@@ -110,12 +110,14 @@ export function EvaluationRunsView(props: EvaluationRunsViewProps): ReactNode {
       canViewAnalytics: permissions.canViewAnalytics,
     });
 
-  // The `ai` and `human` engines can be scored by this release. Offering a
-  // `code`-only dimension would produce a 501 the person could not have
+  // The `ai` and `human` engines are always scored; the `code` engine only
+  // where the deployment has a code sandbox. Offering a `code`-only dimension
+  // on a deployment without one would produce a 501 the person could not have
   // predicted from the form, so it is left out AND named, with the reason.
+  const codeAvailable = useCodeScoringAvailable();
   const { runnable: runnableDimensions, unscored: unscoredDimensions } = useMemo(
-    () => splitByScorability(dimensionsQuery.data),
-    [dimensionsQuery.data],
+    () => splitByScorability(dimensionsQuery.data, codeAvailable),
+    [dimensionsQuery.data, codeAvailable],
   );
 
   if (!permissions.canReadRuns) {

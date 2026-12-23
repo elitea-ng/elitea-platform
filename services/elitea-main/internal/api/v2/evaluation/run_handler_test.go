@@ -245,17 +245,10 @@ func TestScorecardNamesWhatItCannotServeInsteadOfAnsweringEmpty(t *testing.T) {
 	if err := json.Unmarshal(body["unavailable"], &gaps); err != nil {
 		t.Fatalf("decode unavailable: %v", err)
 	}
-	found := false
+	// Code dimensions are scored (issue 4128), so a run with none lists no gap:
+	// the old line said "no code sandbox" on every scorecard.
 	for _, gap := range gaps {
-		if gap.Key == "human_scores" {
-			t.Errorf("human scores are served now but the scorecard still lists them as unavailable: %+v", gap)
-		}
-		if gap.Key == "platform_validations" && gap.Reason != "" {
-			found = true
-		}
-	}
-	if !found {
-		t.Errorf("the omission of platform_validations is not explained: %+v", gaps)
+		t.Errorf("a run with no code dimension lists the gap %+v", gap)
 	}
 }
 
