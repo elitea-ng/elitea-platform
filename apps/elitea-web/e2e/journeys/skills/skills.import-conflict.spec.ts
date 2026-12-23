@@ -16,8 +16,9 @@ import { API_BASE, AUTOTEST_PREFIX, DEFAULT_PROJECT_ID } from '../../fixtures/ap
 
 import type { APIRequestContext } from '@playwright/test';
 
+/** An imported skill's name takes lowercase letters, digits and single hyphens, so the prefix's underscore becomes a hyphen. */
 function uniqueName(stem: string): string {
-  return `${AUTOTEST_PREFIX}${stem}-${String(Date.now()).slice(-7)}`;
+  return `${AUTOTEST_PREFIX.replaceAll('_', '-')}${stem}-${String(Date.now()).slice(-7)}`;
 }
 
 async function createSkill(request: APIRequestContext, name: string): Promise<string> {
