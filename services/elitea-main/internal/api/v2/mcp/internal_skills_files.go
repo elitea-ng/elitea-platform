@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"regexp"
@@ -184,6 +185,34 @@ func checkDraftSkillVersion(skill skillsapi.Skill) (internalApplicationExecution
 	default:
 		return internalApplicationExecution{}, false
 	}
+}
+
+// expectedManifestArgument is set by builder_apply: the file manifest the
+// proposal was made against. A write that finds another manifest answers with
+// the same conflict that builder_apply gives when the entity changed.
+const expectedManifestArgument = "expected_manifest_sha256"
+
+func withExpectedManifestArgument(ctx context.Context, arguments map[string]any) (context.Context, *internalApplicationExecution) {
+	raw, present := arguments[expectedManifestArgument]
+	if !present {
+		return ctx, nil
+	}
+	expected, ok := raw.(string)
+	if !ok {
+		res, _ := internalSkillBadRequest(expectedManifestArgument + " must be a string")
+		return ctx, &res
+	}
+	return skillsapi.WithExpectedManifest(ctx, expected), nil
+}
+
+func skillFileWriteError(err error) (internalApplicationExecution, error) {
+	if errors.Is(err, skillsapi.ErrSkillManifestChanged) {
+		return jsonExecution(http.StatusConflict, map[string]any{
+			"status":  "conflict",
+			"message": "Entity changed after changeset was proposed; re-read and re-propose.",
+		})
+	}
+	return internalSkillRepositoryError(err)
 }
 
 func skillFilesUnavailable() (internalApplicationExecution, error) {
@@ -381,12 +410,16 @@ func (executor *repositoryInternalSkillExecutor) putFile(
 	if !ok {
 		return skillFilesUnavailable()
 	}
+	guardedCtx, badArg := withExpectedManifestArgument(ctx, arguments)
+	if badArg != nil {
+		return *badArg, nil
+	}
 	saved, manifestSHA, err := boundedWriter.PutVersionFileWithLimits(
-		ctx, projectID, skillID, versionID, normalized, []byte(content),
+		guardedCtx, projectID, skillID, versionID, normalized, []byte(content),
 		maxMCPSkillPackageFiles, maxMCPSkillPackageTotalBytes,
 	)
 	if err != nil {
-		return internalSkillRepositoryError(err)
+		return skillFileWriteError(err)
 	}
 	resp := map[string]any{
 		"skill_id":        skillID,
@@ -484,9 +517,13 @@ func (executor *repositoryInternalSkillExecutor) renameFile(
 		}
 	}
 
-	updated, err := executor.files.RenameVersionFile(ctx, projectID, skillID, versionID, srcPath, dstPath)
+	guardedCtx, badArg := withExpectedManifestArgument(ctx, arguments)
+	if badArg != nil {
+		return *badArg, nil
+	}
+	updated, err := executor.files.RenameVersionFile(guardedCtx, projectID, skillID, versionID, srcPath, dstPath)
 	if err != nil {
-		return internalSkillRepositoryError(err)
+		return skillFileWriteError(err)
 	}
 	updatedEntries, err := executor.files.ListVersionFiles(ctx, projectID, skillID, versionID)
 	if err != nil {
@@ -532,8 +569,12 @@ func (executor *repositoryInternalSkillExecutor) deleteFile(
 		return conflict, nil
 	}
 
-	if err := executor.files.DeleteVersionFile(ctx, projectID, skillID, versionID, normalized); err != nil {
-		return internalSkillRepositoryError(err)
+	guardedCtx, badArg := withExpectedManifestArgument(ctx, arguments)
+	if badArg != nil {
+		return *badArg, nil
+	}
+	if err := executor.files.DeleteVersionFile(guardedCtx, projectID, skillID, versionID, normalized); err != nil {
+		return skillFileWriteError(err)
 	}
 	updatedEntries, err := executor.files.ListVersionFiles(ctx, projectID, skillID, versionID)
 	if err != nil {
@@ -834,9 +875,35 @@ func serializeBuilderSkillFileOps(target map[string]any, ops builderSkillFileOps
 	}
 }
 
+// filesBeforeUpserts returns the files that exist when the upserts of a
+// changeset run: apply deletes first, then renames, then upserts.
+func filesBeforeUpserts(existing []skillsapi.SkillFileEntry, ops builderSkillFileOps) map[string]skillsapi.SkillFileEntry {
+	state := make(map[string]skillsapi.SkillFileEntry, len(existing))
+	for _, e := range existing {
+		state[strings.ToLower(e.Path)] = e
+	}
+	for _, delPath := range ops.DeleteFiles {
+		delete(state, strings.ToLower(delPath))
+	}
+	for _, ren := range ops.RenameFiles {
+		fromLower := strings.ToLower(ren.From)
+		cur, ok := state[fromLower]
+		if !ok {
+			continue
+		}
+		delete(state, fromLower)
+		cur.Path = ren.To
+		state[strings.ToLower(ren.To)] = cur
+	}
+	return state
+}
+
 // summarizeSkillFileDiff replaces raw file bodies inside builder_propose's diff
 // with compact metadata so responses stay bounded while AfterJSON retains exact bytes.
-func summarizeSkillFileDiff(diff []map[string]any) []map[string]any {
+// An upsert onto a path that already holds other content is marked
+// replaces_existing and shows the old size and digest next to the new ones.
+func summarizeSkillFileDiff(diff []map[string]any, existing []skillsapi.SkillFileEntry, ops builderSkillFileOps) []map[string]any {
+	current := filesBeforeUpserts(existing, ops)
 	for i := range diff {
 		if diff[i]["field"] != "file_upserts" {
 			continue
@@ -854,11 +921,18 @@ func summarizeSkillFileDiff(diff []map[string]any) []map[string]any {
 			p, _ := m["path"].(string)
 			content, _ := m["content"].(string)
 			sum := sha256.Sum256([]byte(content))
-			summary = append(summary, map[string]any{
+			digest := hex.EncodeToString(sum[:])
+			entry := map[string]any{
 				"path":       p,
 				"size_bytes": len(content),
-				"sha256":     hex.EncodeToString(sum[:]),
-			})
+				"sha256":     digest,
+			}
+			if old, found := current[strings.ToLower(p)]; found && old.SHA256 != digest {
+				entry["replaces_existing"] = true
+				entry["old_size_bytes"] = old.Size
+				entry["old_sha256"] = old.SHA256
+			}
+			summary = append(summary, entry)
 		}
 		diff[i]["after"] = summary
 	}

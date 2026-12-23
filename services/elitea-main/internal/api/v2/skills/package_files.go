@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"mime"
 	"net/url"
@@ -129,6 +130,37 @@ type BoundedPackageFileWriter interface {
 		maxFiles int,
 		maxPackageBytes int64,
 	) (SkillFileEntry, string, error)
+}
+
+// ErrSkillManifestChanged is returned by a file write whose caller expected a
+// specific file manifest and found a different one under the write lock.
+var ErrSkillManifestChanged = errors.New("skill files changed since the expected manifest")
+
+type expectedManifestKey struct{}
+
+// WithExpectedManifest makes the file writes made with the returned context
+// (put, rename, delete) refuse with ErrSkillManifestChanged unless the
+// version's current manifest_sha256 equals expected. An empty value means the
+// version holds no files. The repository compares it under the version lock
+// that it already takes, so a save made by someone else in between is never
+// overwritten. Writes without this value are not checked.
+func WithExpectedManifest(ctx context.Context, expected string) context.Context {
+	return context.WithValue(ctx, expectedManifestKey{}, expected)
+}
+
+// ExpectedManifest returns the manifest set by WithExpectedManifest.
+func ExpectedManifest(ctx context.Context) (string, bool) {
+	expected, ok := ctx.Value(expectedManifestKey{}).(string)
+	return expected, ok
+}
+
+// CheckExpectedManifest returns ErrSkillManifestChanged when the manifest of
+// current differs from expected.
+func CheckExpectedManifest(expected string, current []SkillFileEntry) error {
+	if !strings.EqualFold(expected, ComputeManifestSHA256(current)) {
+		return ErrSkillManifestChanged
+	}
+	return nil
 }
 
 // ValidateRawFilePathParam inspects the raw URL path tail before chi/url

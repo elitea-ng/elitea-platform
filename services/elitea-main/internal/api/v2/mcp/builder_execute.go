@@ -1424,7 +1424,7 @@ func (h *Handler) executeBuilderPropose(ctx context.Context, projectID, actorID 
 	if cs.Destructive && (cs.ConfirmedBy == nil || *cs.ConfirmedBy != actorID) {
 		statusStr = "needs_confirmation"
 	}
-	diff := summarizeSkillFileDiff(computeFieldDiff(beforeState, afterState))
+	diff := summarizeSkillFileDiff(computeFieldDiff(beforeState, afterState), skillFileEntriesFromState(beforeState), skillFileOps)
 	resp := map[string]any{
 		"status":       statusStr,
 		"changeset_id": cs.ID,
@@ -1901,6 +1901,18 @@ func (h *Handler) applyApplicationChangeset(
 	return res, "", false, err
 }
 
+// skillFilesContinueHint tells the caller how to finish after a partial apply.
+// The changeset is closed, so the remaining work is a new proposal.
+const skillFilesContinueHint = "The changeset is closed. Read the skill again with builder_read, then propose an update for this skill that carries the files listed under remaining."
+
+func skillUpsertPaths(files []builderSkillFileUpsert) []string {
+	paths := make([]string, 0, len(files))
+	for _, f := range files {
+		paths = append(paths, f.Path)
+	}
+	return paths
+}
+
 func (h *Handler) applySkillChangeset(ctx context.Context, projectID, actorID int64, cs *BuilderChangeset, before, after map[string]any) (internalApplicationExecution, string, bool, error) {
 	if h.internalSkills == nil {
 		return internalApplicationExecution{}, "", false, errors.New("internal skill executor unavailable")
@@ -1950,6 +1962,8 @@ func (h *Handler) applySkillChangeset(ctx context.Context, projectID, actorID in
 				"version_id":      versionID,
 				"succeeded_files": []string{},
 				"failed_file":     fileOps.Files[0].Path,
+				"remaining":       map[string]any{"files": skillUpsertPaths(fileOps.Files)},
+				"next_step":       skillFilesContinueHint,
 				"error":           "created skill response did not contain skill_id/version_id for file writes",
 			})
 			return partialRes, name, true, encErr
@@ -1972,6 +1986,8 @@ func (h *Handler) applySkillChangeset(ctx context.Context, projectID, actorID in
 					"version_id":      versionID,
 					"succeeded_files": succeeded,
 					"failed_file":     f.Path,
+					"remaining":       map[string]any{"files": skillUpsertPaths(fileOps.Files[len(succeeded):])},
+					"next_step":       skillFilesContinueHint,
 					"error":           extractSkillFileErrorMessage(putRes, putErr),
 				})
 				return partialRes, name, true, encErr
@@ -2064,7 +2080,39 @@ func (h *Handler) applySkillChangeset(ctx context.Context, projectID, actorID in
 			lastRes = res
 		}
 
-		partialFailure := func(opKind, failedPath string, opRes internalApplicationExecution, opErr error) (internalApplicationExecution, string, bool, error) {
+		// Every file step must find the files as the proposal saw them, and
+		// afterwards as the step before it left them: the manifest that each
+		// step returns is the one the next step expects.
+		expectedManifest, guarded := "", false
+		if _, hasFiles := before["files"]; hasFiles {
+			guarded = true
+			expectedManifest, _ = before["manifest_sha256"].(string)
+		}
+		guard := func(args map[string]any) {
+			if guarded {
+				args[expectedManifestArgument] = expectedManifest
+			}
+		}
+		track := func(body []byte) {
+			var parsed map[string]any
+			if json.Unmarshal(body, &parsed) != nil {
+				return
+			}
+			if m, ok := parsed["manifest_sha256"].(string); ok {
+				lastManifest = m
+				expectedManifest = m
+			}
+		}
+
+		partialFailure := func(opKind, failedPath string, opRes internalApplicationExecution, opErr error, doneDeletes, doneRenames, donePuts int) (internalApplicationExecution, string, bool, error) {
+			remainingRenames := make([]map[string]string, 0, len(fileOps.RenameFiles))
+			for _, ren := range fileOps.RenameFiles[doneRenames:] {
+				remainingRenames = append(remainingRenames, map[string]string{"from": ren.From, "to": ren.To})
+			}
+			remainingWrites := make([]string, 0, len(fileOps.Files))
+			for _, f := range fileOps.Files[donePuts:] {
+				remainingWrites = append(remainingWrites, f.Path)
+			}
 			partialRes, encErr := jsonExecution(partialFailureStatus(opRes.status), map[string]any{
 				"status":          "partial_failure",
 				"code":            "skill_files_partial_failure",
@@ -2075,77 +2123,71 @@ func (h *Handler) applySkillChangeset(ctx context.Context, projectID, actorID in
 				"deleted_files":   deletedFiles,
 				"renamed_files":   renamedFiles,
 				"succeeded_files": writtenFiles,
-				"error":           extractSkillFileErrorMessage(opRes, opErr),
+				"remaining": map[string]any{
+					"delete_files": append([]string{}, fileOps.DeleteFiles[doneDeletes:]...),
+					"rename_files": remainingRenames,
+					"files":        remainingWrites,
+				},
+				"next_step": skillFilesContinueHint,
+				"error":     extractSkillFileErrorMessage(opRes, opErr),
 			})
 			return partialRes, name, true, encErr
 		}
 
-		for _, delPath := range fileOps.DeleteFiles {
+		for di, delPath := range fileOps.DeleteFiles {
 			delArgs := map[string]any{"skill_id": *cs.EntityID, "path": delPath}
 			if cs.VersionID != nil {
 				delArgs["version_id"] = *cs.VersionID
 			}
+			guard(delArgs)
 			delRes, delErr := h.internalSkills.Execute(ctx, projectID, actorID, internalDeleteSkillFile, delArgs)
 			if delErr != nil || delRes.status < http.StatusOK || delRes.status >= http.StatusBadRequest {
 				if !mutated {
 					return delRes, name, false, delErr
 				}
-				return partialFailure("delete", delPath, delRes, delErr)
+				return partialFailure("delete", delPath, delRes, delErr, di, 0, 0)
 			}
 			mutated = true
 			deletedFiles = append(deletedFiles, delPath)
-			var body map[string]any
-			if json.Unmarshal(delRes.body, &body) == nil {
-				if m, ok := body["manifest_sha256"].(string); ok {
-					lastManifest = m
-				}
-			}
+			track(delRes.body)
 			lastRes = delRes
 		}
 
-		for _, ren := range fileOps.RenameFiles {
+		for ri, ren := range fileOps.RenameFiles {
 			renArgs := map[string]any{"skill_id": *cs.EntityID, "path": ren.From, "new_path": ren.To}
 			if cs.VersionID != nil {
 				renArgs["version_id"] = *cs.VersionID
 			}
+			guard(renArgs)
 			renRes, renErr := h.internalSkills.Execute(ctx, projectID, actorID, internalRenameSkillFile, renArgs)
 			if renErr != nil || renRes.status < http.StatusOK || renRes.status >= http.StatusBadRequest {
 				if !mutated {
 					return renRes, name, false, renErr
 				}
-				return partialFailure("rename", ren.From+" -> "+ren.To, renRes, renErr)
+				return partialFailure("rename", ren.From+" -> "+ren.To, renRes, renErr, len(fileOps.DeleteFiles), ri, 0)
 			}
 			mutated = true
 			renamedFiles = append(renamedFiles, map[string]string{"from": ren.From, "to": ren.To})
-			var body map[string]any
-			if json.Unmarshal(renRes.body, &body) == nil {
-				if m, ok := body["manifest_sha256"].(string); ok {
-					lastManifest = m
-				}
-			}
+			track(renRes.body)
 			lastRes = renRes
 		}
 
-		for _, f := range fileOps.Files {
+		for pi, f := range fileOps.Files {
 			putArgs := map[string]any{"skill_id": *cs.EntityID, "path": f.Path, "content": f.Content}
 			if cs.VersionID != nil {
 				putArgs["version_id"] = *cs.VersionID
 			}
+			guard(putArgs)
 			putRes, putErr := h.internalSkills.Execute(ctx, projectID, actorID, internalPutSkillFile, putArgs)
 			if putErr != nil || putRes.status < http.StatusOK || putRes.status >= http.StatusBadRequest {
 				if !mutated {
 					return putRes, name, false, putErr
 				}
-				return partialFailure("put", f.Path, putRes, putErr)
+				return partialFailure("put", f.Path, putRes, putErr, len(fileOps.DeleteFiles), len(fileOps.RenameFiles), pi)
 			}
 			mutated = true
 			writtenFiles = append(writtenFiles, f.Path)
-			var body map[string]any
-			if json.Unmarshal(putRes.body, &body) == nil {
-				if m, ok := body["manifest_sha256"].(string); ok {
-					lastManifest = m
-				}
-			}
+			track(putRes.body)
 			lastRes = putRes
 		}
 

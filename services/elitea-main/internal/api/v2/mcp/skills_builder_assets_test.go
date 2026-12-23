@@ -43,6 +43,10 @@ type memSkillsRepo struct {
 	putCalls      int
 	updateCalls   int
 	createCalls   int
+	// beforeWrite runs once, just before the next file write takes the lock:
+	// a save made by someone else between the apply check and the write.
+	beforeWrite     func()
+	beforeWriteSkip int // writes that pass before the hook runs
 }
 
 func newMemSkillsRepo() *memSkillsRepo {
@@ -117,6 +121,31 @@ func (r *memSkillsRepo) listLocked(verID string) []skillsapi.SkillFileEntry {
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Path < out[j].Path })
 	return out
+}
+
+// concurrentWrite runs the one-shot hook; call it before taking r.mu.
+func (r *memSkillsRepo) concurrentWrite() {
+	r.mu.Lock()
+	hook := r.beforeWrite
+	if r.beforeWriteSkip > 0 {
+		r.beforeWriteSkip--
+		hook = nil
+	} else {
+		r.beforeWrite = nil
+	}
+	r.mu.Unlock()
+	if hook != nil {
+		hook()
+	}
+}
+
+// checkManifestLocked mirrors the repository: compare under the version lock.
+func (r *memSkillsRepo) checkManifestLocked(ctx context.Context, verID string) error {
+	expected, guarded := skillsapi.ExpectedManifest(ctx)
+	if !guarded {
+		return nil
+	}
+	return skillsapi.CheckExpectedManifest(expected, r.listLocked(verID))
 }
 
 func (r *memSkillsRepo) checkDraftLocked(skillID, verID string) error {
@@ -284,7 +313,8 @@ func (r *memSkillsRepo) PutVersionFile(ctx context.Context, projectID, skillID, 
 	return saved, err
 }
 
-func (r *memSkillsRepo) PutVersionFileWithLimits(_ context.Context, _, skillID, versionID, path string, data []byte, maxFiles int, maxPackageBytes int64) (skillsapi.SkillFileEntry, string, error) {
+func (r *memSkillsRepo) PutVersionFileWithLimits(ctx context.Context, _, skillID, versionID, path string, data []byte, maxFiles int, maxPackageBytes int64) (skillsapi.SkillFileEntry, string, error) {
+	r.concurrentWrite()
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.putCalls++
@@ -292,6 +322,9 @@ func (r *memSkillsRepo) PutVersionFileWithLimits(_ context.Context, _, skillID, 
 		return skillsapi.SkillFileEntry{}, "", &apierr.APIError{Status: http.StatusServiceUnavailable, Code: "storage_down", Message: "injected blob store failure"}
 	}
 	if err := r.checkDraftLocked(skillID, versionID); err != nil {
+		return skillsapi.SkillFileEntry{}, "", err
+	}
+	if err := r.checkManifestLocked(ctx, versionID); err != nil {
 		return skillsapi.SkillFileEntry{}, "", err
 	}
 	built, err := skillsapi.BuildSkillFileEntry(path, data)
@@ -309,10 +342,14 @@ func (r *memSkillsRepo) PutVersionFileWithLimits(_ context.Context, _, skillID, 
 	return built.Entry, skillsapi.ComputeManifestSHA256(r.listLocked(versionID)), nil
 }
 
-func (r *memSkillsRepo) RenameVersionFile(_ context.Context, _, skillID, versionID, path, newPath string) (skillsapi.SkillFileEntry, error) {
+func (r *memSkillsRepo) RenameVersionFile(ctx context.Context, _, skillID, versionID, path, newPath string) (skillsapi.SkillFileEntry, error) {
+	r.concurrentWrite()
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if err := r.checkDraftLocked(skillID, versionID); err != nil {
+		return skillsapi.SkillFileEntry{}, err
+	}
+	if err := r.checkManifestLocked(ctx, versionID); err != nil {
 		return skillsapi.SkillFileEntry{}, err
 	}
 	srcLower := strings.ToLower(path)
@@ -335,10 +372,14 @@ func (r *memSkillsRepo) RenameVersionFile(_ context.Context, _, skillID, version
 	return cur.entry, nil
 }
 
-func (r *memSkillsRepo) DeleteVersionFile(_ context.Context, _, skillID, versionID, path string) error {
+func (r *memSkillsRepo) DeleteVersionFile(ctx context.Context, _, skillID, versionID, path string) error {
+	r.concurrentWrite()
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if err := r.checkDraftLocked(skillID, versionID); err != nil {
+		return err
+	}
+	if err := r.checkManifestLocked(ctx, versionID); err != nil {
 		return err
 	}
 	lower := strings.ToLower(path)

@@ -1011,3 +1011,33 @@ func TestHTTP_CreateAndCreateVersionBodyCapAndExportRowID(t *testing.T) {
 		}
 	}
 }
+
+func TestCheckExpectedManifestComparesTheFilesOfTheVersion(t *testing.T) {
+	built, err := handler.BuildSkillFileEntry("references/a.md", []byte("a"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	files := []handler.SkillFileEntry{built.Entry}
+	manifest := handler.ComputeManifestSHA256(files)
+
+	ctx := handler.WithExpectedManifest(context.Background(), manifest)
+	expected, guarded := handler.ExpectedManifest(ctx)
+	if !guarded || expected != manifest {
+		t.Fatalf("expected manifest not carried: %q %v", expected, guarded)
+	}
+	if err := handler.CheckExpectedManifest(expected, files); err != nil {
+		t.Fatalf("same files must pass: %v", err)
+	}
+	if err := handler.CheckExpectedManifest(expected, nil); !errors.Is(err, handler.ErrSkillManifestChanged) {
+		t.Fatalf("other files must refuse: %v", err)
+	}
+	if err := handler.CheckExpectedManifest("", files); !errors.Is(err, handler.ErrSkillManifestChanged) {
+		t.Fatalf("an empty expectation means no files: %v", err)
+	}
+	if err := handler.CheckExpectedManifest("", nil); err != nil {
+		t.Fatalf("no files and no expectation must pass: %v", err)
+	}
+	if _, guarded := handler.ExpectedManifest(context.Background()); guarded {
+		t.Fatal("a plain context must not be guarded")
+	}
+}

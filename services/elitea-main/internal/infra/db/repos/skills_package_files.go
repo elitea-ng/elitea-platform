@@ -657,7 +657,17 @@ func (r *SkillsRepo) lockDraftVersionInTx(ctx context.Context, tx pgx.Tx, s, ski
 	if status == "embedded" {
 		return apierr.Conflict("Cannot modify files of an embedded version.")
 	}
-	return nil
+	// The caller may expect the files of the version to be exactly as it last
+	// saw them; compare under the row lock just taken.
+	expected, guarded := skills.ExpectedManifest(ctx)
+	if !guarded {
+		return nil
+	}
+	current, err := listVersionFilesInTx(ctx, tx, s, versionID)
+	if err != nil {
+		return err
+	}
+	return skills.CheckExpectedManifest(expected, current)
 }
 
 func (r *SkillsRepo) PutVersionFile(ctx context.Context, projectID, skillID, versionID, path string, data []byte) (skills.SkillFileEntry, error) {
