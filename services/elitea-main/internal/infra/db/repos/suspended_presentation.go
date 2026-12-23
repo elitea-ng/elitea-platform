@@ -50,11 +50,20 @@ func suspendedBrowserData(ctx context.Context, tx sqlExecutor) ([]byte, error) {
 // suspension stopped: streaming ends, and the response is an error with the
 // code and text. A run with no response group left updates nothing.
 func presentSuspendedAgentResponse(ctx context.Context, tx sqlExecutor, record outputRecord) error {
+	if err := presentTypedCancelResponse(ctx, tx, record, suspendedRunMessage, SuspendedRunCode); err != nil {
+		return fmt.Errorf("mark the agent response stopped by a suspension: %w", err)
+	}
+	return nil
+}
+
+// presentTypedCancelResponse ends the streaming of the run's response and marks
+// it as an error with the code and text of a typed cancel.
+func presentTypedCancelResponse(ctx context.Context, tx sqlExecutor, record outputRecord, message, code string) error {
 	schema, err := currentProjectSchema(record.ProjectionProjectID)
 	if err != nil {
 		return err
 	}
-	if _, err := tx.Exec(ctx, fmt.Sprintf(`
+	_, err = tx.Exec(ctx, fmt.Sprintf(`
 UPDATE %s AS message_group
 SET is_streaming = FALSE,
     meta = message_group.meta || jsonb_build_object(
@@ -75,8 +84,6 @@ WHERE agent.execution_id = $1
       agent.client_execution_generation`,
 		schema+".chat_message_group",
 		schema+".chat_conversations",
-	), record.ExecutionID, int64(record.Generation), suspendedRunMessage, SuspendedRunCode); err != nil {
-		return fmt.Errorf("mark the agent response stopped by a suspension: %w", err)
-	}
-	return nil
+	), record.ExecutionID, int64(record.Generation), message, code)
+	return err
 }

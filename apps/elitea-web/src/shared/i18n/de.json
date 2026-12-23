@@ -5475,5 +5475,7 @@
   "chat.address.noProject.title": "Sie haben keinen Zugriff auf dieses Projekt",
   "chat.address.opening": "Chat wird geöffnet…",
   "widgets.chatBox.toolkitDeleted": "Aus dem Projekt gelöscht: {{names}}. Agents antworten ohne die gelöschten Toolkits. Sie können sie unter „Teilnehmer“ entfernen.",
-  "widgets.chatBox.toolkitDeleted.unnamed": "ein Toolkit ohne Namen"
+  "widgets.chatBox.toolkitDeleted.unnamed": "ein Toolkit ohne Namen",
+  "runtimeFailure.upgradedBody": "Die Plattform wurde aktualisiert, während dieser Lauf offen war, deshalb wurde er beendet. Ihre Nachrichten bleiben erhalten. Senden Sie Ihre Nachricht erneut, um ihn neu zu starten.",
+  "runtimeFailure.upgradedTitle": "Lauf durch ein Upgrade beendet"
 }

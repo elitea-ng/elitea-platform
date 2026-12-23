@@ -469,6 +469,14 @@ If you stop the preparation, set `STORAGE_GUID_COPIES: "remove"`. elitea-main th
 
 A bucket with versioning or object lock keeps its own rules: a deleted copy stays as an old version until the rule of the bucket ends it, as for every other object.
 
+## The switch to GUIDs: budget counters, agent state and ended runs
+
+A later release converts the database to GUIDs with `elitea-migrate switch`, in a maintenance window with all servers stopped. Three parts of that command touch data outside the main tables:
+
+- **Budget counters.** The gateway keeps the spend of each project and member in the NATS stream `GATEWAY_BUDGET`, on subjects `gateway.budget.counter.<scope>.<id>.<period>`. The command copies each counter to the subject with the GUID of the project, reads every copy back, and compares the counters with the ledger `gateway.llm_budget_accumulators`. A repeat after a stop adds nothing. The old subjects stay until the cleanup after the switch. The command connects with the identity of the gateway: give it `GATEWAY_NATS_URL` and `GATEWAY_NATS_TLS_CA_FILE`, `GATEWAY_NATS_TLS_CERT_FILE` and `GATEWAY_NATS_TLS_KEY_FILE`, or `-no-budget-counters` when the gateway keeps none. It refuses to start while a counter is more than `-budget-tolerance-usd` (default 0.01) above its ledger row, because the scheduler has not written that spend yet. Wait for the scheduler, or accept a known difference with a larger tolerance. `-check` reports the same.
+- **Agent state.** With `AGENTSTATE_DATABASE_URL` the command deletes the sessions of the agent worker (the next turn builds the session again from the chat messages) and changes the project columns of that database to GUIDs. Sandbox receipts keep their rows. Rows of a project that no longer exists are removed.
+- **Open runs.** Every open or paused run is ended with the reason `platform_upgrade`. The chat shows "Run ended by an upgrade" and that the run can be started again. Open approval and question cards of these runs end with them.
+
 ## Administrative roles from the command line
 
 `elitea-main admin-role` gives, takes and lists administration roles, and repairs a built-in role, from inside the main workload. It is for the cases the console refuses by design:

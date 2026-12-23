@@ -160,6 +160,8 @@ UNION ALL SELECT credential_id, project_id FROM elitea_identity.credential_revie
 			"shared centry.secrets_key.id":                                         rewriteVaultRowKey,
 			"shared elitea_runtime.execution_jobs.idempotency_scope":               rewriteIdempotencyScope,
 			"shared elitea_runtime.agent_admission_reservations.idempotency_scope": rewriteIdempotencyScope,
+			// The member scope of the budget ledger: "<project>:<user>" (counters.go).
+			"shared gateway.llm_budget_accumulators.scope_id": RewriteBudgetScopeID,
 		},
 		Later: map[string]string{
 			"shared elitea_runtime.security_signal_counters.group_key": "story #4480 (SIEM version 2): the parts of the key depend on the rule, and the counters cover a short window",

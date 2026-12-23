@@ -5475,5 +5475,7 @@
   "chat.address.noProject.title": "به این پروژه دسترسی ندارید",
   "chat.address.opening": "در حال باز کردن چت…",
   "widgets.chatBox.toolkitDeleted": "از پروژه حذف شده: {{names}}. عامل‌ها بدون جعبه‌ابزارهای حذف‌شده پاسخ می‌دهند. می‌توانید آن‌ها را در «شرکت‌کنندگان» بردارید.",
-  "widgets.chatBox.toolkitDeleted.unnamed": "یک جعبه‌ابزار بدون نام"
+  "widgets.chatBox.toolkitDeleted.unnamed": "یک جعبه‌ابزار بدون نام",
+  "runtimeFailure.upgradedBody": "پلتفرم در زمانی که این اجرا باز بود ارتقا یافت، بنابراین اجرا پایان یافت. پیام‌های شما حفظ شده‌اند. برای شروع دوباره، پیام خود را دوباره بفرستید.",
+  "runtimeFailure.upgradedTitle": "اجرا به دلیل ارتقا پایان یافت"
 }

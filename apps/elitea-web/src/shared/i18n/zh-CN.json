@@ -5475,5 +5475,7 @@
   "chat.address.noProject.title": "您无权访问此项目",
   "chat.address.opening": "正在打开聊天…",
   "widgets.chatBox.toolkitDeleted": "已从项目中删除：{{names}}。智能体在没有这些工具包的情况下回答。您可以在“参与者”中移除它们。",
-  "widgets.chatBox.toolkitDeleted.unnamed": "未命名的工具包"
+  "widgets.chatBox.toolkitDeleted.unnamed": "未命名的工具包",
+  "runtimeFailure.upgradedBody": "此运行打开期间平台已升级，因此运行已结束。您的消息已保留。再次发送消息即可重新开始。",
+  "runtimeFailure.upgradedTitle": "运行因升级而结束"
 }

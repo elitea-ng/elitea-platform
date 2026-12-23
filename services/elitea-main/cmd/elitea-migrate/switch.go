@@ -19,6 +19,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/libs/go/faults/logx"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/guids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/guidswitch"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
 	platformmigrations "github.com/elitea-ng/elitea-platform/services/elitea-main/migrations"
 )
 
@@ -49,6 +50,8 @@ func runSwitch(args []string, stdout, stderr io.Writer) int {
 		noStreams  = flags.Bool("streams-empty", false, "say that no command stream is in use, so the streams are not read. Without it the command reads them through "+switchNATSURLEnv+" and refuses to start while a command waits there")
 		publicFlag = flags.Int64("public-project", 0, "number of the public project, which holds the catalogue twins of the Marketplace listings. Default: the variable the servers read (ELITEA_AI_PROJECT_ID or its older names), else the project that the data points to; the run stops if two fit equally well")
 		lockWait   = flags.Duration("lock-wait", 15*time.Second, "how long to wait while another switch command runs")
+		noCounters = flags.Bool("no-budget-counters", false, "say that the gateway keeps no budget counters, so they are not read. Without it the command reads them through "+switchGatewayNATSURLEnv+" with the gateway's NATS client files, copies them to the names with the GUIDs, and refuses to start while a counter is above its ledger row")
+		tolerance  = flags.Float64("budget-tolerance-usd", float64(guidswitch.DefaultBudgetTolerance)/1e9, "the difference between a budget counter and its ledger row that the comparison accepts, in USD (the ledger rounds each delta to 8 decimals)")
 	)
 	if err := flags.Parse(args); err != nil {
 		return switchExitUsage
@@ -170,7 +173,19 @@ func runSwitch(args []string, stdout, stderr io.Writer) int {
 				sealing = append(sealing, strings.Split(err.Error(), "\n")...)
 			}
 		}
-		ready := report.OK() && len(report.Deferred) == 0 && (objects == nil || objects.Complete()) && len(sealing) == 0
+		// The counters are read when the gateway's NATS settings are there; without
+		// them (and without the flag) the check says that they are not checked.
+		var counterProblems []string
+		if !started {
+			counters, closeCounters, err := switchBudgetCounters(*noCounters)
+			defer closeCounters()
+			if err != nil {
+				counterProblems = append(counterProblems, err.Error())
+			} else if err := guidswitch.CheckCounters(ctx, pool, counters, int64(*tolerance*1e9)); err != nil {
+				counterProblems = strings.Split(err.Error(), "\n")
+			}
+		}
+		ready := report.OK() && len(report.Deferred) == 0 && (objects == nil || objects.Complete()) && len(sealing) == 0 && len(counterProblems) == 0
 		encoder := json.NewEncoder(stdout)
 		encoder.SetIndent("", "  ")
 		if err := encoder.Encode(struct {
@@ -179,9 +194,11 @@ func runSwitch(args []string, stdout, stderr io.Writer) int {
 			Check   guidswitch.Report `json:"check"`
 			Guids   *guids.Report     `json:"guids,omitempty"`
 			Sealing []string          `json:"sealing,omitempty"`
+			// Counters says what keeps the budget counters from being copied.
+			Counters []string `json:"counters,omitempty"`
 
 			PublicProject *guidswitch.PublicProjectFit `json:"public_project,omitempty"`
-		}{ready, started, report, objects, sealing, marketplace}); err != nil {
+		}{ready, started, report, objects, sealing, counterProblems, marketplace}); err != nil {
 			return switchExitFailed
 		}
 		if !ready {
@@ -195,7 +212,14 @@ func runSwitch(args []string, stdout, stderr io.Writer) int {
 			return switchExitBlocked
 		}
 		defer closeStreams()
-		runtime := guidswitch.RuntimeOptions{}
+		counters, closeCounters, err := switchBudgetCounters(*noCounters)
+		if err != nil {
+			_, _ = fmt.Fprintln(stderr, err)
+			return switchExitBlocked
+		}
+		defer closeCounters()
+		budgetTolerance := int64(*tolerance * 1e9)
+		runtime := guidswitch.RuntimeOptions{CancelReason: repos.UpgradeCancelReason}
 		if agentURL := os.Getenv("AGENTSTATE_DATABASE_URL"); agentURL != "" {
 			agentPool, err := pgxpool.New(ctx, agentURL)
 			if err != nil {
@@ -239,6 +263,9 @@ func runSwitch(args []string, stdout, stderr io.Writer) int {
 				if err := guidswitch.QueuesDrained(ctx, pool, streams); err != nil {
 					return err
 				}
+				if err := guidswitch.CheckCounters(ctx, pool, counters, budgetTolerance); err != nil {
+					return err
+				}
 				report, err := guids.Check(ctx, pool)
 				if err != nil {
 					return err
@@ -265,7 +292,8 @@ func runSwitch(args []string, stdout, stderr io.Writer) int {
 		}
 		digestBefore, digestAfter := guidswitch.DigestSteps(readers)
 		options.Before = append(guidswitch.RuntimeSteps(runtime), digestBefore)
-		options.After = append(options.After, secrets, digestAfter, guidswitch.ServiceAccountsStep{})
+		options.After = append(options.After, secrets, digestAfter, guidswitch.ServiceAccountsStep{},
+			guidswitch.CountersStep{Counters: counters, Tolerance: budgetTolerance})
 		summary, err := guidswitch.RunWithSummary(ctx, pool, list, options)
 		if err != nil {
 			_, _ = fmt.Fprintln(stderr, err)

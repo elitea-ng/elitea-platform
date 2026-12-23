@@ -5475,5 +5475,7 @@
   "chat.address.noProject.title": "U hebt geen toegang tot dit project",
   "chat.address.opening": "De chat wordt geopend…",
   "widgets.chatBox.toolkitDeleted": "Verwijderd uit het project: {{names}}. Agents antwoorden zonder de verwijderde toolkits. U kunt ze verwijderen bij Deelnemers.",
-  "widgets.chatBox.toolkitDeleted.unnamed": "een toolkit zonder naam"
+  "widgets.chatBox.toolkitDeleted.unnamed": "een toolkit zonder naam",
+  "runtimeFailure.upgradedBody": "Het platform is geüpgraded terwijl deze uitvoering openstond, daarom is ze beëindigd. Je berichten blijven bewaard. Stuur je bericht opnieuw om de uitvoering weer te starten.",
+  "runtimeFailure.upgradedTitle": "Uitvoering beëindigd door een upgrade"
 }

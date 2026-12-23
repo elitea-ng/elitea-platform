@@ -1974,7 +1974,13 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// 414: shared/0414_admin_plan_slots.sql, the credential slots of a plan
 	// (ADR-0064, issue 3824): elitea_auth.admin_plan_slots, sealed and deleted with
 	// the plan payload, and the outbox of its audit rows. No permission.
-	require.EqualValues(t, 414, Head(shared))
+	//
+	// 431: shared/0431_execution_platform_upgrade_cancel_reason.sql, the
+	// cancel_reason platform_upgrade of a run that the switch to GUIDs ends
+	// (ADR-0068, issue 4481), which the cancellation projection turns into
+	// PLATFORM_UPGRADED. The number is taken on the integration branch and is
+	// renumbered when the branch merges. No table, no permission.
+	require.EqualValues(t, 431, Head(shared))
 
 	tenant, err := LoadManifest(platformmigrations.Files, ScopeTenant)
 	require.NoError(t, err)

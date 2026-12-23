@@ -5475,5 +5475,7 @@
   "chat.address.noProject.title": "У вас нет доступа к этому проекту",
   "chat.address.opening": "Чат открывается…",
   "widgets.chatBox.toolkitDeleted": "Удалены из проекта: {{names}}. Агенты отвечают без удалённых наборов инструментов. Их можно убрать в разделе «Участники».",
-  "widgets.chatBox.toolkitDeleted.unnamed": "набор инструментов без имени"
+  "widgets.chatBox.toolkitDeleted.unnamed": "набор инструментов без имени",
+  "runtimeFailure.upgradedBody": "Платформа была обновлена, пока этот запуск был открыт, поэтому он завершился. Ваши сообщения сохранены. Отправьте сообщение ещё раз, чтобы запустить его снова.",
+  "runtimeFailure.upgradedTitle": "Запуск завершён из-за обновления"
 }
