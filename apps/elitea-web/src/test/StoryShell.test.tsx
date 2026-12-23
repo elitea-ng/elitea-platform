@@ -24,6 +24,13 @@ describe('StoryShell', () => {
     expect(screen.queryByText('Types')).toBeNull();
   });
 
+  it('follows a changed address', async () => {
+    const { rerender } = renderWithTheme(<StoryShell path="/credentials/all">Page</StoryShell>);
+    expect(await screen.findByRole('heading', { level: 1, name: 'Credentials' })).toBeInTheDocument();
+    rerender(<StoryShell path="/agents/all">Page</StoryShell>);
+    expect(await screen.findByRole('heading', { level: 1, name: 'Agents' })).toBeInTheDocument();
+  });
+
   it('opens the panel for a story, and forgets it when the story ends', async () => {
     const { unmount } = renderWithTheme(
       <StoryShell path="/credentials/all" sidePanelOpen>

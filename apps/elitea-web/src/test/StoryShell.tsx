@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useMemo, type ReactNode } from 'react';
 
 import Box from '@mui/material/Box';
 import type { SxProps, Theme } from '@mui/material/styles';
@@ -37,11 +37,11 @@ const PageContext = createContext<Omit<StoryShellProps, 'path'>>({ children: nul
  * one starts as on a first visit.
  */
 export function StoryShell({ path, ...page }: StoryShellProps): ReactNode {
-  const [router] = useState(() => createStoryRouter(path));
+  const router = useMemo(() => createStoryRouter(path), [path]);
   useEffect(() => forgetSidePanel, []);
   return (
     <PageContext.Provider value={page}>
-      <RouterProvider router={router} />
+      <RouterProvider key={path} router={router} />
     </PageContext.Provider>
   );
 }

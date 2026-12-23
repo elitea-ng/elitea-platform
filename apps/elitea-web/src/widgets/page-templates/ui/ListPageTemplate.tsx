@@ -43,10 +43,9 @@ export function ListPageTemplate({ toolbar, sidePanel, children, overlays }: Lis
   );
 }
 
-/** Under tabs the body is their panel, named by the selected tab. */
+/** Under tabs the body is the panel of the selected tab, with its name. With no tab selected it is no panel. */
 function tabPanelProps(tabs: PageToolbarProps['tabs']): { readonly role?: 'tabpanel'; readonly 'aria-label'?: string } {
-  if (tabs === undefined) return {};
-  const { items, selectedIndex = false } = tabs;
-  const label = selectedIndex === false ? undefined : items[selectedIndex]?.label;
-  return { role: 'tabpanel', ...(label === undefined ? {} : { 'aria-label': label }) };
+  const selectedIndex = tabs?.selectedIndex ?? false;
+  const label = selectedIndex === false ? undefined : tabs?.items[selectedIndex]?.label;
+  return label === undefined ? {} : { role: 'tabpanel', 'aria-label': label };
 }

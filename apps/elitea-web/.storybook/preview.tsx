@@ -71,10 +71,8 @@ function ThemeFrame({
   // In render, because the children read the brand in their first render; and in the effect, because a cleanup that
   // React runs before a second mount has put the defaults back.
   serveDocument(variant);
-  useLayoutEffect(() => {
-    serveDocument({ scheme, brand, dir });
-    return () => serveDocument(DEFAULT_STORY_VARIANT);
-  }, [scheme, brand, dir]);
+  useLayoutEffect(() => serveDocument({ scheme, brand, dir }), [scheme, brand, dir]);
+  useLayoutEffect(() => () => serveDocument(DEFAULT_STORY_VARIANT), []);
   const themed = (
     <ThemeProvider key={`${scheme}-${brand}-${dir}`} theme={theme} defaultMode={scheme} storageManager={null}>
       <CssBaseline enableColorScheme />

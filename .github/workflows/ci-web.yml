@@ -199,8 +199,8 @@ jobs:
             echo "::error::apps/elitea-web/.storybook is missing, so the Storybook suite cannot run. Restore the directory under its old name, or point this job at the new one. Do not let the job pass."
             exit 1
           }
-          # The value of `stories:` on one line, also when the array is wrapped; a glob in a comment does not count.
-          globs=$(grep -vE '^ *(//|/?\*)' .storybook/main.ts | tr -d '\n' | grep -oE ' stories: *\[[^]]*\]' || true)
+          # The globs as Storybook reads them, whatever the format of the file; a glob in a comment does not count.
+          globs=$(node -e "import('./.storybook/main.ts').then((config) => console.log(config.default.stories.join('\n')))")
           for root in src/shared/ui src/widgets; do
             stories=$(find "${root}" -name '*.stories.ts' -o -name '*.stories.tsx' | grep -c '' || true)
             echo "${stories} story file(s) under ${root} — a .storybook/main.ts glob root"
@@ -208,7 +208,7 @@ jobs:
               echo "::error::no *.stories.ts(x) file under apps/elitea-web/${root}, so the Storybook suite would run none of them. Move the glob in .storybook/main.ts with the stories. Do not let the job pass."
               exit 1
             fi
-            grep -qF "'../${root}/**/*.stories." <<< "${globs}" || {
+            grep -qF "../${root}/**/*.stories." <<< "${globs}" || {
               echo "::error::the stories glob of .storybook/main.ts does not name ${root}, so the Storybook suite runs none of its ${stories} story file(s). Restore the glob, or change the list of roots here. Do not let the job pass."
               exit 1
             }
