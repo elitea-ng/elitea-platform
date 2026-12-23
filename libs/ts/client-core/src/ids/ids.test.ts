@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { hasId, sameId, wireId, wireIdOrNone } from './ids';
+import { hasId, idOrNone, isObjectId, parseObjectId, sameId, wireId, wireIdOrNone } from './ids';
 
 test('sameId treats a number and its text as one id', () => {
   assert.equal(sameId(7, '7'), true);
@@ -51,4 +51,37 @@ test('wireIdOrNone gives a number only for the form the server takes today', () 
   assert.equal(wireIdOrNone('3f2c9e0a-0000-4000-8000-000000000000'), undefined);
   assert.equal(wireIdOrNone(undefined), undefined);
   assert.equal(wireIdOrNone(null), undefined);
+});
+
+const GUID = '0f8fad5b-d9cb-469f-a165-70867728950e';
+
+test('idOrNone keeps a number above zero and text that is not empty, as it is', () => {
+  assert.equal(idOrNone(7), 7);
+  assert.equal(idOrNone('7'), '7');
+  assert.equal(idOrNone(GUID), GUID);
+});
+
+test('idOrNone gives undefined for everything else', () => {
+  for (const bad of [0, -1, 1.5, Number.NaN, Number.POSITIVE_INFINITY, 2 ** 60, '', undefined, null, true, {}, [], [7]]) {
+    assert.equal(idOrNone(bad), undefined, String(bad));
+  }
+});
+
+test('parseObjectId turns digit text into the number and keeps a GUID in lower case', () => {
+  assert.equal(parseObjectId('42'), 42);
+  assert.equal(parseObjectId(42), 42);
+  assert.equal(parseObjectId(GUID.toUpperCase()), GUID);
+});
+
+test('parseObjectId refuses what is not an id', () => {
+  for (const bad of ['', '0', '007', '-3', '1.5', 'abc', 0, -3, 1.5, null, undefined, {}, '12345678901234567890']) {
+    assert.equal(parseObjectId(bad), null, String(bad));
+  }
+});
+
+test('isObjectId reads the shape only', () => {
+  assert.equal(isObjectId(5), true);
+  assert.equal(isObjectId(GUID), true);
+  assert.equal(isObjectId('5'), false);
+  assert.equal(isObjectId(0), false);
 });

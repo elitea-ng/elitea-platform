@@ -14,7 +14,7 @@ import type { Participant } from '@/api/queries/participants';
 import { fetchToolkitRecord, toolkitSettingsOf } from '@/api/queries/wikis';
 import { participantName } from '@/features/chat/messageModel';
 import { leftOutToolkitReasons } from '@/features/chat/skippedNotice';
-import { type ObjectId, wireId } from '@/api/ids';
+import { type ObjectId, parseObjectId, wireId } from '@/api/ids';
 
 /**
  * Why an attached toolkit cannot run (#4010), for the participants sheet:
@@ -36,10 +36,7 @@ const MAX_CREDENTIAL_PAGES = 20;
 /** The most toolkit participants one sheet checks. */
 const MAX_CHECKED_TOOLKITS = 20;
 
-const asId = (value: unknown): number | null => {
-  const id = typeof value === 'string' && /^\d{1,15}$/.test(value) ? Number(value) : value;
-  return typeof id === 'number' && Number.isSafeInteger(id) && id > 0 ? id : null;
-};
+const asId = (value: unknown): ObjectId | null => parseObjectId(value);
 
 /** Every credential title the project answers to (its own and the ones shared into it), or null past the read's cap. */
 export async function fetchCredentialTitles(projectId: ObjectId, client: ApiClient = sessionApiClient(), signal?: AbortSignal): Promise<ReadonlySet<string> | null> {

@@ -24,7 +24,7 @@ import { BaseCheckbox } from '@/shared/ui/BaseCheckbox';
 import { BaseModal } from '@/shared/ui/BaseModal/BaseModal';
 
 import { GRANT_CAPABILITIES, capabilityLabel, obligationLabel } from './agentGovernanceCopy';
-import { futureInstant, positiveId, scopeList, scopesFit } from './agentGovernanceModel';
+import { futureInstant, objectIdText, scopeList, scopesFit } from './agentGovernanceModel';
 import type { CredentialUseGrantCreate } from './api/adminAgentGovernanceApi';
 import type { ProjectId } from '@elitea/client-core/ids';
 
@@ -79,7 +79,7 @@ function scopeFields(form: GrantForm): Pick<CredentialUseGrantCreate, 'operation
 }
 
 function grantBody(form: GrantForm, references: readonly ReferenceChoice[]): CredentialUseGrantCreate | undefined {
-  const toolkit = positiveId(form.toolkit);
+  const toolkit = objectIdText(form.toolkit);
   const reference = references.find((entry) => entry.id === form.reference);
   const scopes = scopeFields(form);
   const expires = futureInstant(form.expires);
@@ -255,7 +255,7 @@ export function CredentialGrantDialog({
             size="small"
             fullWidth
             value={form.toolkit}
-            error={form.toolkit.trim() !== '' && positiveId(form.toolkit) === undefined}
+            error={form.toolkit.trim() !== '' && objectIdText(form.toolkit) === undefined}
             label={t('pages.admin.credentialGrants.field.toolkit', 'Toolkit id')}
             onChange={(event) => set({ toolkit: event.target.value })}
             slotProps={{ htmlInput: { inputMode: 'numeric', 'data-testid': 'credential-grant-toolkit' } }}

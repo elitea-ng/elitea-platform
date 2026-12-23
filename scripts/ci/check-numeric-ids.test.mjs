@@ -10,7 +10,7 @@ import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 
-import { advice, areaOf, BLOCKING, compare, isObjectID, languageOf, LIST_PATH, listedColumns, render, scan } from './check-numeric-ids.mjs';
+import { advice, areaOf, BLOCKING, compare, isObjectID, languageOf, LIST_PATH, listedColumns, render, scan, scanTsParse } from './check-numeric-ids.mjs';
 
 const SCRIPT = fileURLToPath(new URL('./check-numeric-ids.mjs', import.meta.url));
 const ROOT = path.resolve(path.dirname(SCRIPT), '../..');
@@ -175,7 +175,7 @@ test('the report names the added use and not the old ones', () => {
 });
 
 test('every kind has advice', () => {
-  for (const kind of ['column', 'go', 'rust', 'ts', 'proto', 'openapi', 'schema']) {
+  for (const kind of ['column', 'go', 'rust', 'ts', 'tsparse', 'proto', 'openapi', 'schema']) {
     assert.ok(advice(kind, []).join(' ').length > 80, kind);
   }
 });
@@ -245,9 +245,11 @@ test('a warning together with a blocking kind exits 1 and prints both', () => {
 });
 
 test('every kind says whether it blocks, and columns and schema names do', () => {
-  assert.deepEqual(Object.keys(BLOCKING).sort(), ['column', 'go', 'openapi', 'proto', 'rust', 'schema', 'ts']);
+  assert.deepEqual(Object.keys(BLOCKING).sort(), ['column', 'go', 'openapi', 'proto', 'rust', 'schema', 'ts', 'tsparse']);
   assert.equal(BLOCKING.column, true);
   assert.equal(BLOCKING.schema, true);
+  assert.equal(BLOCKING.ts, true);
+  assert.equal(BLOCKING.tsparse, true);
 });
 
 test('the command compares the merge commit with its first parent', () => {
@@ -289,4 +291,52 @@ test('the checked-in list is complete in form', () => {
     assert.ok(actions.has(entry.on_deleted), key);
     if (entry.decision === 'stays') assert.equal(entry.on_deleted, 'none', key);
   }
+});
+
+const WEB = 'apps/elitea-web/src/a.ts';
+const parsed = (file, text) => scan(file, text, LISTED).filter((use) => use.kind === 'tsparse').map((use) => use.name);
+
+test('Number(), parseInt() and parseFloat() on an id fail in the four TypeScript clients and libs/ts (#4469)', () => {
+  const code = 'const a = Number(projectId);\nconst b = parseInt(row.agent_id, 10);\nconst c = Number.parseInt(versionId, 10);\nconst d = parseFloat(toolkitId);\n';
+  for (const file of ['apps/elitea-web/src/a.ts', 'apps/elitea-mobile/src/a.ts', 'apps/elitea-cli/src/a.ts', 'extensions/pi-elitea/src/a.ts', 'libs/ts/client-core/src/a/a.ts']) {
+    assert.deepEqual(parsed(file, code), ['projectId', 'agent_id', 'versionId', 'toolkitId'], file);
+  }
+  assert.deepEqual(grows(WEB, '', code), ['tsparse']);
+});
+
+test('a guard that reads an id as a number fails, and so does a map over a list of ids', () => {
+  const code = 'if (!Number.isInteger(chatId)) return;\nconst ok = Number.isFinite(numericProjectId);\nconst list = skillIds.map(Number);\nconst more = ids.map(Number);\n';
+  assert.deepEqual(parsed(WEB, code), ['chatId', 'numericProjectId', 'skillIds']);
+});
+
+test('arithmetic on an id and an order check against a number fail', () => {
+  const code = 'const next = agentId + 1;\nconst back = 1 - versionId;\nchatId++;\nconst some = projectId > 0;\nconst low = toolkitId <= 1;\n';
+  assert.deepEqual(parsed(WEB, code).sort(), ['agentId', 'chatId', 'projectId', 'toolkitId', 'versionId']);
+});
+
+test('text, comparison, a user id and another product are not read as an id parsed', () => {
+  const code = [
+    'const path = `/p/${projectId}/x` + projectId + "/";',
+    'const same = projectId === agentId;',
+    'const rank = Number(set.has(agentId)) - Number(a.agentId === b);',
+    'const user = Number(userId) + messageId + 1;',
+    'const other = Number(jiraProjectId);',
+    'const t = Number(timeoutSeconds);',
+  ].join('\n');
+  assert.deepEqual(parsed(WEB, code), []);
+});
+
+test('the check reads TypeScript only in the clients and libs/ts, and not tests or comments', () => {
+  const code = 'const a = Number(projectId);\n';
+  assert.deepEqual(parsed('apps/elitea-docs/src/a.ts', code), []);
+  assert.deepEqual(parsed('apps/elitea-web/src/a.test.ts', code), []);
+  assert.deepEqual(parsed(WEB, '// Number(projectId)\n/* parseInt(agentId) */\n'), []);
+});
+
+test('scanTsParse names the line of the use', () => {
+  assert.deepEqual(scanTsParse('const x = 1;\nconst y = Number(skillId);\n').map((use) => use.line), [2]);
+});
+
+test('a number type of an id in the TypeScript clients fails (ts is blocking)', () => {
+  assert.deepEqual(grows('apps/elitea-mobile/src/a.ts', '', 'export interface A {\n  agentId: number;\n}\n'), ['ts']);
 });
