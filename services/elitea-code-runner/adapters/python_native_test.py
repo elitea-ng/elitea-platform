@@ -406,6 +406,21 @@ class PythonNativeTests(unittest.TestCase):
         # Frames of the adapter itself are not part of what the author sees.
         self.assertNotIn("python_native.py", proc.stderr)
 
+    def test_syntax_error_is_shown_to_the_author(self) -> None:
+        proc = self._run_main("x = (\n")
+        self.assertEqual(proc.returncode, 1)
+        self.assertEqual(proc.stdout, "")
+        self.assertIn("SyntaxError", proc.stderr)
+        self.assertNotIn("python_native.py", proc.stderr)
+
+    def test_awaiting_node_error_shows_only_code_node_frames(self) -> None:
+        proc = self._run_main("import asyncio\nasync def f():\n    raise ValueError('boom')\nawait f()\n")
+        self.assertEqual(proc.returncode, 1)
+        self.assertIn("ValueError: boom", proc.stderr)
+        self.assertIn("<code_node>", proc.stderr)
+        self.assertNotIn("asyncio", proc.stderr.replace("import asyncio", ""))
+        self.assertNotIn("runners.py", proc.stderr)
+
     def test_size_limit_applies_to_the_result_not_its_envelope(self) -> None:
         payload = json.dumps("a" * (pn.MAX_RESULT_BYTES - 2))
         self.assertEqual(len(payload.encode("utf-8")), pn.MAX_RESULT_BYTES)

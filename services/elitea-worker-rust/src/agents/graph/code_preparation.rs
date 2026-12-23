@@ -679,11 +679,6 @@ pub(super) fn retryable(error: &SandboxCallError) -> bool {
     )
 }
 
-/// The typed failure of a failed preparation job (#3667). The supervisor
-/// carries a preparer-side refusal as one of a closed set of failure codes
-/// (`sandbox::preparation::preparer_failure`); any other code is
-/// bounded owner text, not an approved public reason, and stays the generic
-/// preparation failure.
 /// The failure of a preparation request that could not be built: the
 /// typed allowlist refusal for a Python node under a mirror policy without
 /// the Python mirrors (#3666), which `with_registries` refuses (admission
@@ -709,6 +704,11 @@ fn unbound_failure(
     }
 }
 
+/// The typed failure of a failed preparation job (#3667). The supervisor
+/// carries a preparer-side refusal as one of a closed set of failure codes
+/// (`sandbox::preparation::preparer_failure`); any other code is
+/// bounded owner text, not an approved public reason, and stays the generic
+/// preparation failure.
 fn preparation_failed(code: &str) -> CodePreparationFailure {
     use crate::sandbox::preparation::{PREPARATION_LOCK_MISMATCH, PREPARATION_PACKAGE_NOT_ALLOWED};
     match code {

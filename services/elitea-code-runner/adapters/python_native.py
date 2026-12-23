@@ -67,11 +67,19 @@ class UserCodeError(Exception):
 
 
 def _user_traceback(exc: BaseException) -> str:
-    """Format the author's traceback without the adapter's own frames."""
-    tb = exc.__traceback__
-    while tb is not None and tb.tb_frame.f_code.co_filename == __file__:
-        tb = tb.tb_next
-    return "".join(traceback.format_exception(type(exc), exc, tb)).rstrip("\n")
+    """Format only the author's own frames and the error line, as python.mjs showed."""
+    if isinstance(exc, SyntaxError):
+        return "".join(traceback.format_exception_only(type(exc), exc)).rstrip("\n")
+    kept = [
+        item
+        for item in traceback.extract_tb(exc.__traceback__)
+        if item.filename == "<code_node>"
+    ]
+    text = ""
+    if kept:
+        text = "Traceback (most recent call last):\n" + "".join(traceback.format_list(kept))
+    text += "".join(traceback.format_exception_only(type(exc), exc))
+    return text.rstrip("\n")
 
 
 def _is_hex(value: Any, pattern: re.Pattern[str]) -> bool:
@@ -433,14 +441,14 @@ def execute_python(
             namespace["elitea_client"] = client
             namespace["alita_client"] = client
 
-        code_obj, has_tail = _compile_source(source)
         try:
+            code_obj, has_tail = _compile_source(source)
             outcome = eval(code_obj, namespace, namespace)  # noqa: S307
             if inspect.iscoroutine(outcome):
                 asyncio.run(outcome)
         except (NativeExecutionError, SystemExit):
             raise
-        except Exception as exc:
+        except Exception as exc:  # includes SyntaxError from compiling the source
             raise UserCodeError(_user_traceback(exc)) from None
         result = namespace.pop(_RESULT_SENTINEL, None) if has_tail else None
         return _serialize_result(result)
