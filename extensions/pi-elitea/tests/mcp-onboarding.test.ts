@@ -159,7 +159,7 @@ test("the switch command re-registers the MCP server with the new project URL", 
     await cmd.handler("switch 9", ctx);
     await until(() => servers.length > 1);
     const urls = servers.map((s) => s.config.url);
-    assert.ok(urls.some((url) => url === "https://elitea.example.com/app/9/mcp"), `expected a re-registration with project #9, got ${urls}`);
+    assert.ok(urls.includes("https://elitea.example.com/app/9/mcp"), `expected a re-registration with project #9, got ${urls}`);
   } finally {
     globalThis.fetch = original;
     await rm(dir, { recursive: true, force: true });
