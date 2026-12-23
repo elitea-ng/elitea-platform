@@ -20,6 +20,7 @@ import {
 } from '../api/agentProposalsApi';
 import { AgentMadeError } from '../lib/proposalErrors';
 import { createRequestOf, type ReviewDraft } from '../lib/proposalDraft';
+import type { AgentId } from '@elitea/client-core/ids';
 
 /** The inbox shows at most this many open proposals at once (3 per proposing agent). */
 const INBOX_PAGE_SIZE = 50;
@@ -58,11 +59,11 @@ interface CreateVariables {
   /** Indexes into `proposal.memory_seeds` the person kept. */
   readonly seeds: readonly number[];
   /** The agent an earlier attempt already created (AgentMadeError): a retry only records it. */
-  readonly existingApplicationId?: number | undefined;
+  readonly existingApplicationId?: AgentId | undefined;
 }
 
 export interface CreatedAgent {
-  readonly applicationId: number;
+  readonly applicationId: AgentId;
   readonly memorySeeded: number;
 }
 
@@ -72,7 +73,7 @@ export function useProposalDecisions(projectId: string) {
   const invalidate = useCallback(() => queryClient.invalidateQueries({ queryKey: proposalsKey(projectId) }), [queryClient, projectId]);
   const create = useMutation<CreatedAgent, Error, CreateVariables>({
     mutationFn: async ({ proposal, review, seeds, existingApplicationId }) => {
-      const applicationId = existingApplicationId ?? Number((await createProposedAgent(projectId, createRequestOf(review))).id);
+      const applicationId = existingApplicationId ?? (await createProposedAgent(projectId, createRequestOf(review))).id;
       try {
         const marked = await markProposalCreated(projectId, proposal.id, applicationId, seeds);
         return { applicationId, memorySeeded: marked.memory_seeded };

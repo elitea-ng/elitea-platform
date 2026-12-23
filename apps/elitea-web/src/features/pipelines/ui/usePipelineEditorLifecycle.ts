@@ -15,6 +15,7 @@ import type { FlowEdge, FlowNode } from '../lib/flow-editor/reactFlowTypes';
 import type { usePipelineEditorCreate } from '../lib/usePipelineEditorCreate';
 import { usePipelineEditorStore } from '../model/pipelineEditorStore';
 import { usePipelineYamlStore } from '../model/pipelineYamlStore';
+import { wireId, type EntityId, type VersionId } from '@elitea/client-core/ids';
 
 /**
  * `PipelineEditor.jsx`'s top-level `useEffect`/data-fetching plumbing,
@@ -81,7 +82,7 @@ function readSavedLayoutVersion(pipelineSettings: Readonly<Record<string, unknow
 export interface UsePipelineVersionQueryArgs {
   readonly projectId: string | undefined;
   readonly pipelineId: string | number | undefined;
-  readonly versionId: string | number | undefined;
+  readonly versionId: VersionId | undefined;
   readonly isVisible: boolean;
   readonly isCreateMode: boolean;
   readonly isPublishedPipeline: boolean;
@@ -122,11 +123,11 @@ function selectVersionDetails(
 export function usePipelineVersionQuery(args: UsePipelineVersionQueryArgs): UsePipelineVersionQueryResult {
   const { projectId, pipelineId, versionId, isPublishedPipeline } = args;
 
-  const privateQuery = useGetApplicationVersionDetail(projectId ?? '', Number(pipelineId ?? 0), Number(versionId ?? 0), {
+  const privateQuery = useGetApplicationVersionDetail(projectId ?? '', wireId(pipelineId ?? 0), wireId(versionId ?? 0), {
     query: { enabled: isPrivateVersionQueryEnabled(args) },
   });
   // The newest published version: a published version has the name its publisher chose, not a fixed one.
-  const publicQuery = usePublicApplicationLatest(pipelineId === undefined ? undefined : Number(pipelineId), isPublicVersionQueryEnabled(args));
+  const publicQuery = usePublicApplicationLatest(pipelineId === undefined ? undefined : wireId(pipelineId), isPublicVersionQueryEnabled(args));
 
   const publicVersionDetails = publicQuery.data?.version_details;
   const privateVersionDetails = privateQuery.data?.data as ApplicationVersionDetail | undefined;
@@ -142,7 +143,7 @@ export function usePipelineVersionQuery(args: UsePipelineVersionQueryArgs): UseP
 
 export interface UsePipelineIdentityResetArgs {
   readonly isCreateMode: boolean;
-  readonly pipelineEntityId: string | number | undefined;
+  readonly pipelineEntityId: EntityId | undefined;
   readonly onReset: () => void;
 }
 
@@ -159,7 +160,7 @@ export function usePipelineIdentityReset({ isCreateMode, pipelineEntityId, onRes
 export interface UsePipelineVersionSyncArgs {
   readonly isCreateMode: boolean;
   readonly versionDetails: ApplicationVersionDetail | undefined;
-  readonly versionId: string | number | undefined;
+  readonly versionId: VersionId | undefined;
 }
 
 /** `PipelineEditor.jsx:345-405` — parse the loaded version's `instructions` YAML, lay out the graph (using any previously-saved node positions), and push both into the zustand stores. Guarded against re-initializing on an unchanged `instructions` string (baseline comment: prevents toolkit-association refetches, which only touch `tools[]`, from clobbering in-progress flow-editor edits). */
@@ -254,7 +255,7 @@ export function usePipelineEditorHandle<TEditorPanelHandle extends { readonly on
 
 export interface UsePipelineEditorActionsArgs {
   readonly isCreateMode: boolean;
-  readonly pipelineEntityId: string | number | undefined;
+  readonly pipelineEntityId: EntityId | undefined;
   readonly create: ReturnType<typeof usePipelineEditorCreate>;
   readonly onPipelineCreated: ((result: ApplicationCreatedResponse) => void) | undefined;
   readonly onPipelineSaved: ((savedFormData: unknown) => void) | undefined;

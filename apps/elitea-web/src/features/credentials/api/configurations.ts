@@ -38,6 +38,7 @@
  * convention for genuinely dynamic payloads.
  */
 import { eliteaFetch } from '@/shared/api/generated/mutator';
+import type { ProjectId } from '@elitea/client-core/ids';
 
 /**
  * `eliteaFetch<T>` always resolves to `{data: T, status, headers}` — the
@@ -98,7 +99,7 @@ export interface ConfigurationWire {
   readonly label?: string;
   readonly shared?: boolean;
   readonly section?: string;
-  readonly project_id?: string | number;
+  readonly project_id?: ProjectId;
   readonly is_pinned?: boolean;
   readonly [key: string]: unknown;
 }
@@ -165,7 +166,7 @@ export async function getAvailableConfigurationsType(
 /* ── API-146: GET /configurations/configurations/{projectId} (list) ─────── */
 
 export interface GetConfigurationsListParams {
-  readonly projectId: string | number;
+  readonly projectId: ProjectId;
   readonly page?: number;
   readonly pageSize?: number;
   readonly type?: string | readonly string[];
@@ -221,7 +222,7 @@ export async function getConfigurationsList(
 /* ── API-147: GET /configurations/configurations/{projectId} (by type) ──── */
 
 export interface GetConfigurationsByTypeParams {
-  readonly projectId: string | number;
+  readonly projectId: ProjectId;
   readonly type: string;
   readonly page?: number;
   readonly pageSize?: number;
@@ -248,7 +249,7 @@ export async function getConfigurationsByType(
 /* ── API-148: GET /configurations/configurations/{projectId} (by section) ── */
 
 export interface GetConfigurationsBySectionParams {
-  readonly projectId: string | number;
+  readonly projectId: ProjectId;
   readonly section: string | readonly string[];
   readonly page?: number;
   readonly pageSize?: number;
@@ -283,7 +284,7 @@ export interface CreateConfigurationBody {
 }
 
 export async function createConfiguration(
-  projectId: string | number,
+  projectId: ProjectId,
   body: CreateConfigurationBody,
 ): Promise<ConfigurationWire> {
   return fetchData<ConfigurationWire>(`/configurations/configurations/${projectId}`, {
@@ -296,7 +297,7 @@ export async function createConfiguration(
 /* ── API-150: GET /configurations/configuration/{projectId}/{configId} ──── */
 
 export async function getConfigurationDetail(
-  projectId: string | number,
+  projectId: ProjectId,
   configId: string | number,
   signal?: AbortSignal,
 ): Promise<ConfigurationWire> {
@@ -306,7 +307,7 @@ export async function getConfigurationDetail(
 /* ── API-151: GET /configurations/configurations/{projectId} (shared only) ── */
 
 export interface GetSharedConfigurationsParams {
-  readonly projectId: string | number;
+  readonly projectId: ProjectId;
   readonly page?: number;
   readonly pageSize?: number;
   readonly params?: Readonly<Record<string, string | number | boolean>>;
@@ -344,7 +345,7 @@ export interface UpdateConfigurationBody {
 }
 
 export async function updateConfiguration(
-  projectId: string | number,
+  projectId: ProjectId,
   configId: string | number,
   body: UpdateConfigurationBody,
 ): Promise<ConfigurationWire> {
@@ -358,7 +359,7 @@ export async function updateConfiguration(
 /* ── API-153: DELETE /configurations/configuration/{projectId}/{configId} ── */
 
 export async function deleteConfiguration(
-  projectId: string | number,
+  projectId: ProjectId,
   configId: string | number,
 ): Promise<unknown> {
   return fetchData<unknown>(`/configurations/configuration/${projectId}/${configId}`, { method: 'DELETE' });
@@ -373,12 +374,12 @@ export interface StoredConnectionCheckResult { readonly success?: boolean; reado
 export interface StoredConnectionCheckRow extends StoredConnectionCheckResult { readonly id: string; readonly unsupported?: boolean; }
 
 /** POST /configurations/check_stored_connection/{projectId}/{configId} — re-tests an already-stored config; no body (unlike `testConfigurationConnection`, which must send the not-yet-persisted candidate payload). */
-export async function checkStoredConfigurationConnection(projectId: string | number, configId: string | number): Promise<StoredConnectionCheckResult> {
+export async function checkStoredConfigurationConnection(projectId: ProjectId, configId: string | number): Promise<StoredConnectionCheckResult> {
   return fetchData<StoredConnectionCheckResult>(`/configurations/check_stored_connection/${projectId}/${configId}`, { method: 'POST' });
 }
 
 /** POST /configurations/check_stored_connections/{projectId} — batch form of the above. */
-export async function batchCheckStoredConfigurationConnections(projectId: string | number, configurationIds: readonly string[]): Promise<StoredConnectionCheckRow[]> {
+export async function batchCheckStoredConfigurationConnections(projectId: ProjectId, configurationIds: readonly string[]): Promise<StoredConnectionCheckRow[]> {
   return fetchData<StoredConnectionCheckRow[]>(`/configurations/check_stored_connections/${projectId}`, {
     method: 'POST',
     body: JSON.stringify({ configuration_ids: configurationIds }),
@@ -387,6 +388,6 @@ export async function batchCheckStoredConfigurationConnections(projectId: string
 }
 
 /** POST /configurations/revalidate/{projectId}/{configId} — returns the configuration row, same shape as `updateConfiguration`; no body. */
-export async function revalidateConfiguration(projectId: string | number, configId: string | number): Promise<ConfigurationWire> {
+export async function revalidateConfiguration(projectId: ProjectId, configId: string | number): Promise<ConfigurationWire> {
   return fetchData<ConfigurationWire>(`/configurations/revalidate/${projectId}/${configId}`, { method: 'POST' });
 }

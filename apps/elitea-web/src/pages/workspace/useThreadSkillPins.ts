@@ -11,6 +11,7 @@ import { describeWorkspaceError } from '@/features/workspace';
 import type { WorkspaceIpc } from '@/shared/desktop/workspaceIpc';
 
 import type { ComposerSkill } from './useAgentSkills';
+import { wireId, type ProjectId } from '@elitea/client-core/ids';
 
 /** What the "/" menu needs to pin and unpin. The actions reject with the host's refusal. */
 export interface SkillPinControls {
@@ -37,7 +38,7 @@ const threadSkillsKey = (workspaceId: string, conversationId: string) => ['works
  * The thread's pin controls; `undefined` while there is nothing to pin to (a new thread has no saved conversation
  * yet) or the thread does not run here (the cloud copy takes the server's pins).
  */
-export function useThreadSkillPins(ipc: WorkspaceIpc, workspaceId: string, projectId: number, conversationId: string, enabled: boolean): SkillPinControls | undefined {
+export function useThreadSkillPins(ipc: WorkspaceIpc, workspaceId: string, projectId: ProjectId, conversationId: string, enabled: boolean): SkillPinControls | undefined {
   const on = enabled && conversationId !== '';
   const client = useQueryClient();
   const key = threadSkillsKey(workspaceId, conversationId);
@@ -57,7 +58,7 @@ export function useThreadSkillPins(ipc: WorkspaceIpc, workspaceId: string, proje
   const pin = useCallback(
     async (skill: ComposerSkill): Promise<void> => {
       try {
-        await ipc.pinThreadSkill(workspaceId, conversationId, { projectId, skillId: Number(skill.id) });
+        await ipc.pinThreadSkill(workspaceId, conversationId, { projectId, skillId: wireId(skill.id) });
       } finally {
         await refresh();
       }
@@ -67,7 +68,7 @@ export function useThreadSkillPins(ipc: WorkspaceIpc, workspaceId: string, proje
   const unpin = useCallback(
     async (skill: Pick<ComposerSkill, 'id'>): Promise<void> => {
       try {
-        await ipc.unpinThreadSkill(workspaceId, conversationId, Number(skill.id));
+        await ipc.unpinThreadSkill(workspaceId, conversationId, wireId(skill.id));
       } finally {
         await refresh();
       }

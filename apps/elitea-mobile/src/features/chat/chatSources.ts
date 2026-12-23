@@ -1,6 +1,7 @@
 import { WIKI_QUERY_TOOLKIT_TYPE, answerSourcesFromText } from '@elitea/client-core/wiki';
 
 import type { ToolStep } from '@/features/chat/toolActivity';
+import { parseObjectId, type ObjectId } from '@/api/ids';
 
 /**
  * The Sources row of an answer (#4016): what the answer's markers cite
@@ -18,7 +19,7 @@ import type { ToolStep } from '@/features/chat/toolActivity';
  */
 
 export type SourceTarget =
-  | { kind: 'wiki'; toolkitId: number; page: string; slug: string | null }
+  | { kind: 'wiki'; toolkitId: ObjectId; page: string; slug: string | null }
   | { kind: 'web'; url: string }
   | { kind: 'link'; url: string };
 
@@ -40,11 +41,10 @@ export interface CitedEntity {
 const KIND_WORD: Record<ChatSource['kind'], string> = { wiki: 'Wiki page', code: 'Code', document: 'Document', entity: 'Inventory entity' };
 
 /** The one wiki toolkit the reply's `wikis_query` calls answered from, or null (none, or several). */
-export function wikiToolkitOf(steps: readonly ToolStep[]): number | null {
+export function wikiToolkitOf(steps: readonly ToolStep[]): ObjectId | null {
   const ids = new Set(steps.filter((step) => step.toolkitType === WIKI_QUERY_TOOLKIT_TYPE && step.toolkitId !== undefined).map((step) => step.toolkitId));
   if (ids.size !== 1) return null;
-  const id = Number([...ids][0]);
-  return Number.isSafeInteger(id) && id > 0 ? id : null;
+  return parseObjectId([...ids][0]);
 }
 
 /** The entities the reply's live `inventory_search` calls cited (a stored answer reads them with `useCitedEntities`). */

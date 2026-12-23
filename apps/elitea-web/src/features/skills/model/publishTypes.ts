@@ -1,3 +1,4 @@
+import type { AgentId, VersionId } from '@elitea/client-core/ids';
 /**
  * The shapes the publishing surface reads, declared here rather than pulled
  * from `shared/api/generated/model` for the same reason `types.ts` next door
@@ -79,7 +80,7 @@ export interface PublicSkillListPage {
  * nothing.
  */
 export interface AttachOutcome {
-  readonly agent_version_id?: number;
+  readonly agent_version_id?: VersionId;
   readonly ok?: boolean;
   readonly http_status?: number;
   readonly error?: string;
@@ -92,7 +93,7 @@ export interface AttachOutcome {
  * (`shared/api/generated/model/listAgentsWithSkill200.zod.ts`).
  */
 export interface AgentWithSkill {
-  readonly application_id?: number;
+  readonly application_id?: AgentId;
   readonly name?: string;
-  readonly entity_version_id?: number;
+  readonly entity_version_id?: VersionId;
 }

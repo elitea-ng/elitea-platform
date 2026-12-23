@@ -27,6 +27,7 @@ import {
   readNotification,
 } from './notifications';
 import type { ListNotificationsParams } from './notifications';
+import type { ProjectId } from '@elitea/client-core/ids';
 
 /** Root key every notifications query/mutation shares — the invalidation scope. */
 export const NOTIFICATIONS_QUERY_ROOT = ['notifications'] as const;
@@ -86,7 +87,7 @@ export function useNotificationsList(
  * load" comes from: a false `hasNextPage`, not a special partial-group case.
  */
 export interface NotificationsInfiniteListParams {
-  readonly projectId: string | number;
+  readonly projectId: ProjectId;
   readonly pageSize?: number;
   readonly params?: Readonly<Record<string, string | number | boolean>>;
 }
@@ -117,7 +118,7 @@ export function useNotificationsInfiniteList(
 export function useReadNotification(): UseMutationResult<
   unknown,
   Error,
-  { readonly projectId: string | number; readonly id: string | number }
+  { readonly projectId: ProjectId; readonly id: string | number }
 > {
   const queryClient = useQueryClient();
   return useMutation({
@@ -133,7 +134,7 @@ export function useReadNotification(): UseMutationResult<
 export function useDeleteNotification(): UseMutationResult<
   unknown,
   Error,
-  { readonly projectId: string | number; readonly id: string | number }
+  { readonly projectId: ProjectId; readonly id: string | number }
 > {
   const queryClient = useQueryClient();
   return useMutation({
@@ -149,7 +150,7 @@ export function useDeleteNotification(): UseMutationResult<
 export function useBulkDeleteNotifications(): UseMutationResult<
   unknown,
   Error,
-  { readonly projectId: string | number; readonly ids: readonly (string | number)[] }
+  { readonly projectId: ProjectId; readonly ids: readonly (string | number)[] }
 > {
   const queryClient = useQueryClient();
   return useMutation({
@@ -165,7 +166,7 @@ export function useBulkDeleteNotifications(): UseMutationResult<
 export function useBulkMarkSeenNotifications(): UseMutationResult<
   unknown,
   Error,
-  { readonly projectId: string | number; readonly ids: readonly (string | number)[] | 'all'; readonly isSeen: boolean }
+  { readonly projectId: ProjectId; readonly ids: readonly (string | number)[] | 'all'; readonly isSeen: boolean }
 > {
   const queryClient = useQueryClient();
   return useMutation({

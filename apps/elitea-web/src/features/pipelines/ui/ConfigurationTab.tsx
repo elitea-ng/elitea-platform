@@ -32,6 +32,7 @@ import { EditorPanel } from './EditorPanel';
 import type { EditorPanelHandle } from './EditorPanel';
 import { GeneralFormPanel } from './GeneralFormPanel';
 import type { GeneralFormPanelProps } from './GeneralFormPanel';
+import type { AgentId, ChatId } from '@elitea/client-core/ids';
 
 // Baseline `@/[fsd]/shared/lib/constants/llmSettings.constants.js` — not ported to `shared/lib/`
 // in this worktree (verified: `grep -rn DEFAULT_MAX_TOKENS src/shared` — zero hits).
@@ -43,7 +44,7 @@ const EMPTY_ARRAY: readonly never[] = [];
 interface UseConfigurationTabSettingsArgs {
   readonly chat: UsePipelineChatResult;
   readonly versionDetails: ChatPipelineVersionDetails | undefined;
-  readonly applicationId: string | number | undefined;
+  readonly applicationId: AgentId | undefined;
   readonly interaction_uuid: string;
   readonly unsavedLLMSettings: Readonly<Record<string, unknown>> | undefined;
   readonly setUnsavedLLMSettings: ((settings: Readonly<Record<string, unknown>>) => void) | undefined;
@@ -88,9 +89,9 @@ function useConfigurationTabSettings(args: UseConfigurationTabSettingsArgs): Rea
 }
 
 export interface ConfigurationTabRunHistoryRenderProps {
-  readonly applicationId: string | number | undefined;
+  readonly applicationId: AgentId | undefined;
   readonly versions: readonly unknown[];
-  readonly onRestoreConversation: (conversationId: string | number) => void;
+  readonly onRestoreConversation: (conversationId: ChatId) => void;
   readonly onClose: () => void;
 }
 
@@ -109,7 +110,7 @@ export interface ConfigurationTabSlots {
 export interface ConfigurationTabProps {
   readonly isFetching: boolean;
   readonly isError: boolean;
-  readonly applicationId: string | number | undefined;
+  readonly applicationId: AgentId | undefined;
   readonly pipelineName: string | undefined;
   readonly versionDetails: ChatPipelineVersionDetails | undefined;
   readonly versions?: readonly unknown[] | undefined;
@@ -155,7 +156,7 @@ function useGeneralAutoCollapse(isSmallWindow: boolean, foldGeneral: boolean, on
   return { effectiveCollapsed, handleCollapsedGeneralPane, handleCanvasNodeInteraction };
 }
 
-function resolveUnsavedTestReason(applicationId: string | number | undefined): string {
+function resolveUnsavedTestReason(applicationId: AgentId | undefined): string {
   return applicationId === undefined ? getUnsavedTestReason() : '';
 }
 
@@ -165,13 +166,13 @@ const mainContainerSx = (base: SxProps<Theme>, hidden: boolean): SxProps<Theme> 
 
 function resolveShowHistoryHandler(
   isReadOnly: boolean,
-  applicationId: string | number | undefined,
+  applicationId: AgentId | undefined,
   onShowHistory: () => void,
 ): (() => void) | undefined {
   return !isReadOnly && applicationId !== undefined ? onShowHistory : undefined;
 }
 
-function buildRestoreProp(restoredConversationID: string | number | null, onComplete: () => void) {
+function buildRestoreProp(restoredConversationID: ChatId | null, onComplete: () => void) {
   return {
     conversationId: restoredConversationID == null ? undefined : String(restoredConversationID),
     onComplete,

@@ -1,6 +1,7 @@
 import { useCallback } from 'react';
 
 import { ChatParticipantType } from '@/shared/lib/chat';
+import type { ProjectId, VersionId } from '@elitea/client-core/ids';
 
 /**
  * Ported from `apps/elitea-ui/src/hooks/chat/useAgentCreation.js`.
@@ -22,7 +23,7 @@ import { ChatParticipantType } from '@/shared/lib/chat';
 export interface CreatedAgentResult {
   readonly id: number | string;
   readonly name?: string;
-  readonly project_id?: string | number;
+  readonly project_id?: ProjectId;
   readonly version_details?: {
     readonly id?: number | string;
     readonly variables?: readonly unknown[];
@@ -35,10 +36,10 @@ export interface CreatedAgentParticipant {
   readonly entity_meta: {
     readonly id: number | string;
     readonly name: string | undefined;
-    readonly project_id: string | number | undefined;
+    readonly project_id: ProjectId | undefined;
   };
   readonly entity_settings: {
-    readonly version_id: number | string | undefined;
+    readonly version_id: VersionId | string | undefined;
     readonly variables: readonly unknown[];
     readonly icon_meta: unknown;
   };

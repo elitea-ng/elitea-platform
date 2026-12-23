@@ -21,6 +21,12 @@ describe('frozen Code debug consumer-contract2', () => {
     expect(codeDebugToolMeta(fixture.retry_current_warning)['code_debug_v1']).toEqual(fixture.retry_current_warning.metadata.code_debug_v1);
   });
 
+  it('keeps a GUID project id of the artifact and refuses junk', () => {
+    const guid = '0b9f6a52-3c1e-4f0a-9d57-2a6c8e1b7d44';
+    expect(parseCodeDebugProof(changed('artifact', { ...first.artifact, project_id: guid }))?.artifact?.project_id).toBe(guid);
+    expect(parseCodeDebugProof(changed('artifact', { ...first.artifact, project_id: 'abc' }))).toBeUndefined();
+  });
+
   it('accepts the real bounded execution grammar instead of recovery selectors', () => {
     expect(parseCodeDebugProof(changed('execution_id', 'execution-1'))).toBeDefined();
     expect(parseCodeDebugProof(changed('execution_id', 'é'.repeat(128)))).toBeDefined();

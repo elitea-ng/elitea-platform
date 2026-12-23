@@ -24,6 +24,7 @@ import { ApiClient, ApiError } from "./core/api.ts";
 import { prepareDestination, readBody, relativeSegments, writeStreamTo } from "./core/safe-fs.ts";
 import { readZipEntry } from "./zip.ts";
 import { safeLine } from "./core/safe-text.ts";
+import { parseObjectId, type ObjectId } from "./core/ids.ts";
 
 const MAX_SKILLS = 200;
 const PAGE_SIZE = 100;
@@ -60,7 +61,7 @@ export interface PlannedSkill {
 }
 
 export interface SyncPlan {
-  projectId: number;
+  projectId: ObjectId;
   planned: PlannedSkill[];
   skipped: Array<{ id: string; name: string; reason: string }>;
 }
@@ -68,7 +69,7 @@ export interface SyncPlan {
 const asRecord = (value: unknown): Record<string, unknown> => (typeof value === "object" && value !== null ? value as Record<string, unknown> : {});
 
 /** The skills of a project, with the id of the base version that is synced. */
-export async function listSkills(client: ApiClient, projectId: number, signal?: AbortSignal): Promise<SkillRow[]> {
+export async function listSkills(client: ApiClient, projectId: ObjectId, signal?: AbortSignal): Promise<SkillRow[]> {
   const rows: SkillRow[] = [];
   for (let page = 1; rows.length < MAX_SKILLS; page++) {
     const body = asRecord(await client.get(`/elitea_core/skills/prompt_lib/${projectId}`, { params: { page, page_size: PAGE_SIZE }, signal }));
@@ -98,7 +99,7 @@ export interface Trust {
   revision: string;
 }
 
-export async function readTrust(client: ApiClient, projectId: number, skillId: string, signal?: AbortSignal): Promise<Trust> {
+export async function readTrust(client: ApiClient, projectId: ObjectId, skillId: string, signal?: AbortSignal): Promise<Trust> {
   const body = asRecord(await client.get(`/elitea_core/skill_trust/prompt_lib/${projectId}/${skillId}`, { signal }));
   if (typeof body.revision !== "string" || typeof body.state !== "string") throw new ApiError("server", "The trust answer has no revision");
   return { foreign: body.foreign === true, state: body.state, revision: body.revision };
@@ -114,7 +115,7 @@ export function checkPackagePath(path: unknown): string {
   return path;
 }
 
-async function listFiles(client: ApiClient, projectId: number, row: SkillRow, signal?: AbortSignal): Promise<PackageFile[]> {
+async function listFiles(client: ApiClient, projectId: ObjectId, row: SkillRow, signal?: AbortSignal): Promise<PackageFile[]> {
   let body: Record<string, unknown>;
   try {
     body = asRecord(await client.get(`/elitea_core/skill_files/prompt_lib/${projectId}/${row.id}/${row.versionId}`, { signal }));
@@ -134,7 +135,7 @@ async function listFiles(client: ApiClient, projectId: number, row: SkillRow, si
 }
 
 /** Read what a sync would write, and write nothing. A skill that cannot be synced is named with the reason. */
-export async function planSync(client: ApiClient, projectId: number, signal?: AbortSignal): Promise<SyncPlan> {
+export async function planSync(client: ApiClient, projectId: ObjectId, signal?: AbortSignal): Promise<SyncPlan> {
   const rows = await listSkills(client, projectId, signal);
   const plan: SyncPlan = { projectId, planned: [], skipped: [] };
   for (const row of rows) {
@@ -179,7 +180,7 @@ export function withoutPreapprovedTools(markdown: string): string {
   return `${match[1]}${kept.join("\n")}${match[3]}${markdown.slice(match[0].length)}`;
 }
 
-async function readSkillMarkdown(client: ApiClient, projectId: number, skillId: string, signal?: AbortSignal): Promise<string> {
+async function readSkillMarkdown(client: ApiClient, projectId: ObjectId, skillId: string, signal?: AbortSignal): Promise<string> {
   const response = await client.raw(`/elitea_core/skill_export/prompt_lib/${projectId}/${skillId}`, { headers: { accept: "*/*" }, signal });
   const bytes = await readBody(response, MAX_EXPORT_BYTES);
   // The export is Markdown, or a zip when the skill has package files (skills/handler.go Export).
@@ -202,13 +203,13 @@ export interface ManifestSkill {
 
 export interface Manifest {
   origin: string;
-  projectId: number;
+  projectId: ObjectId;
   syncedAt: string;
   skills: ManifestSkill[];
 }
 
 /** Where the synced skills of one project of one deployment live. */
-export function projectCache(stateDir: string, origin: string, projectId: number): string {
+export function projectCache(stateDir: string, origin: string, projectId: ObjectId): string {
   return join(stateDir, "skills", sha256(origin).slice(0, 16), `p${projectId}`);
 }
 
@@ -261,7 +262,7 @@ export async function applySync(client: ApiClient, origin: string, stateDir: str
   return { manifest, failed };
 }
 
-export async function readManifest(stateDir: string, origin: string, projectId: number): Promise<Manifest | null> {
+export async function readManifest(stateDir: string, origin: string, projectId: ObjectId): Promise<Manifest | null> {
   try {
     const parsed = JSON.parse(await readFile(join(projectCache(stateDir, origin, projectId), "manifest.json"), "utf8")) as Manifest;
     return parsed.origin === origin && parsed.projectId === projectId && Array.isArray(parsed.skills) ? parsed : null;
@@ -282,7 +283,7 @@ export interface Usable {
  * project trusts the revision that was synced (`client` is null offline: such a
  * skill is left out then, never loaded unchecked).
  */
-export async function usableSkills(stateDir: string, origin: string, projectId: number, client: ApiClient | null, signal?: AbortSignal): Promise<Usable> {
+export async function usableSkills(stateDir: string, origin: string, projectId: ObjectId, client: ApiClient | null, signal?: AbortSignal): Promise<Usable> {
   const manifest = await readManifest(stateDir, origin, projectId);
   const usable: Usable = { paths: [], excluded: [] };
   if (!manifest) return usable;
@@ -296,7 +297,7 @@ export async function usableSkills(stateDir: string, origin: string, projectId: 
   return usable;
 }
 
-async function problemWith(dir: string, skill: ManifestSkill, projectId: number, client: ApiClient | null, signal?: AbortSignal): Promise<string | null> {
+async function problemWith(dir: string, skill: ManifestSkill, projectId: ObjectId, client: ApiClient | null, signal?: AbortSignal): Promise<string | null> {
   try {
     const info = await lstat(dir);
     if (info.isSymbolicLink() || !info.isDirectory()) return "its directory is not a plain directory";
@@ -365,7 +366,7 @@ export interface ImportedSkill {
   unusedKeys: string[];
 }
 
-export async function importSkill(client: ApiClient, projectId: number, text: string, signal?: AbortSignal): Promise<ImportedSkill> {
+export async function importSkill(client: ApiClient, projectId: ObjectId, text: string, signal?: AbortSignal): Promise<ImportedSkill> {
   const form = new FormData();
   form.append("file", new Blob([text], { type: "text/markdown" }), "SKILL.md");
   const response = await client.raw(`/elitea_core/skill_import/prompt_lib/${projectId}`, { method: "POST", body: form, signal, timeoutMs: 60_000 });
@@ -404,7 +405,7 @@ function validation(body: Record<string, unknown>): Validation {
 }
 
 /** The pre-publish checks. A FAIL is an answer (422), not an error. */
-export async function validateSkill(client: ApiClient, projectId: number, skillId: string, versionId: string, versionName: string, category: string | undefined, signal?: AbortSignal): Promise<Validation> {
+export async function validateSkill(client: ApiClient, projectId: ObjectId, skillId: string, versionId: string, versionName: string, category: string | undefined, signal?: AbortSignal): Promise<Validation> {
   try {
     return validation(asRecord(await client.post(`/elitea_core/publish_skill_validate/prompt_lib/${projectId}/${skillId}/${versionId}`, { version_name: versionName, ...(category ? { category } : {}) }, { signal })));
   } catch (error) {
@@ -415,9 +416,9 @@ export async function validateSkill(client: ApiClient, projectId: number, skillI
   }
 }
 
-export async function publishSkill(client: ApiClient, projectId: number, skillId: string, versionId: string, input: { versionName: string; category?: string; token?: string }, signal?: AbortSignal): Promise<{ publicSkillId?: number; versionName: string }> {
+export async function publishSkill(client: ApiClient, projectId: ObjectId, skillId: string, versionId: string, input: { versionName: string; category?: string; token?: string }, signal?: AbortSignal): Promise<{ publicSkillId?: ObjectId; versionName: string }> {
   const body = asRecord(await client.post(`/elitea_core/publish_skill/prompt_lib/${projectId}/${skillId}/${versionId}`, {
     version_name: input.versionName, ...(input.token ? { validation_token: input.token } : {}), ...(input.category ? { category: input.category } : {}),
   }, { signal }));
-  return { publicSkillId: typeof body.public_skill_id === "number" ? body.public_skill_id : undefined, versionName: typeof body.version_name === "string" ? body.version_name : input.versionName };
+  return { publicSkillId: parseObjectId(body.public_skill_id) ?? undefined, versionName: typeof body.version_name === "string" ? body.version_name : input.versionName };
 }

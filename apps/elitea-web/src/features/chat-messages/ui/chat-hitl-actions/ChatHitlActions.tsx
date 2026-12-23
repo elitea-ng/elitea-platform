@@ -48,6 +48,7 @@ import {
 } from './ChatHitlActions.styles';
 import { SensitiveSkillProvenance } from './SensitiveSkillProvenance';
 import { EditControl } from './EditControl';
+import type { ToolkitId } from '@elitea/client-core/ids';
 
 const SENSITIVE_PARAM_MASK = '***';
 const SENSITIVE_GUARDRAIL_TYPES = new Set(['sensitive_tool', 'parallel_sensitive_tools']);
@@ -98,7 +99,7 @@ export interface HitlInterrupt {
   readonly parent_agent_path?: readonly { readonly name: string }[];
   readonly server_url?: string;
   /** FU-250: a delegated-auth ledger card's frozen toolkit. */
-  readonly toolkit_id?: number;
+  readonly toolkit_id?: ToolkitId;
   readonly toolkit_type?: string;
   /** Untrusted cross-project skill script provenance emitted on `sensitive_tool` pauses. */
   readonly skill_script_confirmation?: SkillScriptConfirmationDetail;

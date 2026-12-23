@@ -1,5 +1,6 @@
 import { useValidateApplicationVersion } from '@/shared/api/generated/applications/applications';
 import type { UseValidateVersion } from '@/entities/application-form';
+import { wireId } from '@elitea/client-core/ids';
 
 /**
  * Local, `features/pipelines`-owned duplicate of `features/agents/lib/
@@ -24,7 +25,7 @@ type ValidateVersionResult = ReturnType<UseValidateVersion>;
 
 export const useValidatePipelineVersion: UseValidateVersion = ({ projectId, applicationId, versionId }: ValidateVersionArgs): ValidateVersionResult => {
   const enabled = projectId !== undefined && applicationId !== undefined && versionId !== undefined;
-  const query = useValidateApplicationVersion(projectId ?? '', applicationId ?? 0, versionId ?? 0, {
+  const query = useValidateApplicationVersion(projectId ?? '', wireId(applicationId ?? 0), wireId(versionId ?? 0), {
     query: { enabled },
   });
   return { isError: enabled && query.isError, error: query.error };

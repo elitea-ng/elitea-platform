@@ -13,6 +13,7 @@ import type {
 import { applicationErrorMessage } from '../lib/errorMessage';
 
 import { useApplicationsStore } from './applicationsStore';
+import { wireId, type AgentId, type VersionId } from '@elitea/client-core/ids';
 
 /**
  * Port of `apps/elitea-ui/src/hooks/application/useSaveVersion.js`.
@@ -112,8 +113,8 @@ const NO_CACHE = { query: { staleTime: 0 } } as const;
 
 export interface SaveVersionInput {
   readonly projectId: string;
-  readonly applicationId: number;
-  readonly versionId: number;
+  readonly applicationId: AgentId;
+  readonly versionId: VersionId;
   /** Version fields — mirrors `VersionWriteRequest` exactly (see the module doc for `pipeline_settings`, the one field this agents-domain hook has no state to send). */
   readonly version: VersionWriteRequest;
   /** Application-shell fields — omit any of these to leave that field alone (no `editApplication` call fires at all when all three are omitted). */
@@ -166,8 +167,8 @@ export function useSaveVersion(onSaveTools?: () => Promise<boolean>): UseSaveVer
       try {
         const versionOptions = getUpdateApplicationVersionQueryOptions(
           input.projectId,
-          input.applicationId,
-          input.versionId,
+          wireId(input.applicationId),
+          wireId(input.versionId),
           input.version,
           // A write is never answered from cache. The app-wide `staleTime` is
           // 30 s and this call runs through `queryClient.query`, which serves a
@@ -189,7 +190,7 @@ export function useSaveVersion(onSaveTools?: () => Promise<boolean>): UseSaveVer
           ...(input.applicationDescription !== undefined ? { description: input.applicationDescription } : {}),
           ...(input.applicationIcon !== undefined ? { icon: input.applicationIcon } : {}),
         };
-        const appOptions = getEditApplicationQueryOptions(input.projectId, input.applicationId, body, NO_CACHE);
+        const appOptions = getEditApplicationQueryOptions(input.projectId, wireId(input.applicationId), body, NO_CACHE);
         const appResponse = await queryClient.query(appOptions);
         const application = (appResponse as { data: ApplicationUpdatedResponse }).data;
 

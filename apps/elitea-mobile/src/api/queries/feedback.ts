@@ -3,6 +3,7 @@ import { z } from 'zod';
 
 import { sessionApiClient, type ApiClient } from '@/api/client';
 import { queryKeys } from '@/api/queries/keys';
+import { type ObjectId, isObjectId } from '@/api/ids';
 
 /**
  * Like / dislike on an answer, with an optional comment (client contract
@@ -77,14 +78,14 @@ function summaryOf(data: unknown): FeedbackSummary {
 const MESSAGE_ID = /^[0-9a-fA-F-]{36}$/;
 const PATH = '/elitea_core/message_feedback/prompt_lib/{project_id}/{message_id}' as const;
 
-function params(projectId: number, messageUuid: string) {
-  if (!Number.isSafeInteger(projectId) || projectId <= 0 || !MESSAGE_ID.test(messageUuid)) {
+function params(projectId: ObjectId, messageUuid: string) {
+  if (!isObjectId(projectId) || !MESSAGE_ID.test(messageUuid)) {
     throw new FeedbackError('invalid');
   }
   return { path: { project_id: String(projectId), message_id: messageUuid } };
 }
 
-export async function fetchFeedback(projectId: number, messageUuid: string, client: ApiClient = sessionApiClient()): Promise<FeedbackSummary> {
+export async function fetchFeedback(projectId: ObjectId, messageUuid: string, client: ApiClient = sessionApiClient()): Promise<FeedbackSummary> {
   const { data, response } = await client.GET(PATH, { params: params(projectId, messageUuid) });
   if (!response.ok) throw failureOf(response.status);
   return summaryOf(data);
@@ -92,7 +93,7 @@ export async function fetchFeedback(projectId: number, messageUuid: string, clie
 
 /** Records (or replaces) the caller's rating. An empty comment is not sent. */
 export async function setFeedback(
-  projectId: number,
+  projectId: ObjectId,
   messageUuid: string,
   rating: Rating,
   comment: string | null = null,
@@ -109,7 +110,7 @@ export async function setFeedback(
 }
 
 /** Retracts the caller's own rating (others' are untouched). */
-export async function clearFeedback(projectId: number, messageUuid: string, client: ApiClient = sessionApiClient()): Promise<FeedbackSummary> {
+export async function clearFeedback(projectId: ObjectId, messageUuid: string, client: ApiClient = sessionApiClient()): Promise<FeedbackSummary> {
   const { data, response } = await client.DELETE(PATH, { params: params(projectId, messageUuid) });
   if (!response.ok) throw failureOf(response.status);
   return summaryOf(data);
@@ -119,7 +120,7 @@ export async function clearFeedback(projectId: number, messageUuid: string, clie
  * The caller's rating of one answer: read when the actions sheet opens it and for the newest
  * answer's action row. With `enabled` false it still returns what the cache holds.
  */
-export function useFeedback(projectId: number | null, messageUuid: string | null, enabled: boolean) {
+export function useFeedback(projectId: ObjectId | null, messageUuid: string | null, enabled: boolean) {
   return useQuery({
     queryKey: [...queryKeys.feedback(projectId ?? 0), messageUuid ?? ''],
     queryFn: () => fetchFeedback(projectId!, messageUuid!),

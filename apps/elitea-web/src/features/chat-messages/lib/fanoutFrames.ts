@@ -10,6 +10,7 @@
  */
 import type { NormalizedHitlInterrupt } from './hitlInterrupts';
 import { normalizeAgentPath, type AgentPathTier } from './executionHierarchy';
+import { type ToolkitId, idOrNone } from '@elitea/client-core/ids';
 
 /** The frame `type`s of contract §9 the Web reads. */
 export const FanoutFrameType = {
@@ -50,8 +51,9 @@ function record(value: unknown): Raw | undefined {
   return typeof value === 'object' && value !== null && !Array.isArray(value) ? (value as Raw) : undefined;
 }
 
-function toolkitIdOf(value: unknown): { readonly toolkit_id?: number } {
-  return typeof value === 'number' && Number.isSafeInteger(value) && value > 0 ? { toolkit_id: value } : {};
+function toolkitIdOf(value: unknown): { readonly toolkit_id?: ToolkitId } {
+  const id = idOrNone(value);
+  return id === undefined ? {} : { toolkit_id: id };
 }
 
 function text(value: unknown): string {

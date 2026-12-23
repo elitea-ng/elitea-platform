@@ -20,6 +20,7 @@ import { t } from '@/shared/i18n';
 import { BaseCheckbox } from '@/shared/ui/BaseCheckbox';
 import { BaseModal } from '@/shared/ui/BaseModal';
 import { SimpleSearchBar } from '@/shared/ui/SimpleSearchBar';
+import { wireId } from '@elitea/client-core/ids';
 
 const PAGE_SIZE = 50;
 
@@ -44,7 +45,7 @@ interface Choice {
 
 /** The watched agents first, then the others; a search shows its matches only. */
 function choicesOf(watched: readonly MonitoringAgent[], rows: readonly Application[], searching: boolean): readonly Choice[] {
-  const found = rows.map((row) => ({ id: Number(row.id), name: row.name }));
+  const found = rows.map((row) => ({ id: wireId(row.id), name: row.name }));
   if (searching) return found;
   const known = new Set(watched.map((agent) => agent.application_id));
   return [...watched.map((agent) => ({ id: agent.application_id, name: agent.name })), ...found.filter((row) => !known.has(row.id))];

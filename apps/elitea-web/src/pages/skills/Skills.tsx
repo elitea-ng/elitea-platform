@@ -32,6 +32,7 @@ import { usePermissionSet } from '@/widgets/sidebar';
 import { useSelectedProjectId } from './lib/useSelectedProjectId';
 import { useSkillChatActions } from './lib/useSkillChatActions';
 import { SkillsLoadMore } from './SkillsLoadMore';
+import { type SkillId } from '@elitea/client-core/ids';
 
 /**
  * Client-side tag filter for the skills list.
@@ -65,10 +66,10 @@ export function sortSkills<T extends { readonly id?: string | number; readonly n
   items: readonly T[],
   sortBy: string | undefined,
   ascending: boolean,
-  pinnedIds: readonly number[] = [],
+  pinnedIds: readonly SkillId[] = [],
 ): T[] {
-  const pinned = new Set(pinnedIds);
-  const pinRank = (item: T): number => (item.id !== undefined && pinned.has(Number(item.id)) ? 0 : 1);
+  const pinned = new Set(pinnedIds.map(String));
+  const pinRank = (item: T): number => (item.id !== undefined && pinned.has(String(item.id)) ? 0 : 1);
   const unsorted = (sortBy === undefined || sortBy === '') && !ascending;
   const direction = ascending ? 1 : -1;
   const key = (item: T): string => (sortBy === 'name' ? item.name : (item.created_at ?? ''));

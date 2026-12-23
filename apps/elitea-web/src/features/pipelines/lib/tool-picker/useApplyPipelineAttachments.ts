@@ -11,6 +11,7 @@ import { encodeSafePathSegment } from './attachmentTool.helpers';
 import { isApplicationTool } from './pipelineToolUsage.helpers';
 import { IDEMPOTENT_RELATION_ERRORS } from './toolPicker.constants';
 import type { PickerToolEntry } from './toolPicker.types';
+import { type AgentId, type ToolkitId, type VersionId, hasId, idOrNone, wireId } from '@elitea/client-core/ids';
 
 const MISSING_TOOLKIT_ERROR = 'No such toolkit';
 
@@ -69,14 +70,10 @@ function formatRelationError(tool: PickerToolEntry, error: unknown, action: 'add
   return `Failed to ${verb} toolkit "${tool.toolkit_name || tool.name || ''}": ${detail}`;
 }
 
-function isPositiveInt(value: unknown): value is number {
-  return typeof value === 'number' && Number.isInteger(value) && value > 0;
-}
-
 async function patchToolkitRelation(params: {
   readonly projectId: string;
-  readonly applicationId: number;
-  readonly versionId: number;
+  readonly applicationId: AgentId;
+  readonly versionId: VersionId;
   readonly tool: PickerToolEntry;
   readonly hasRelation: boolean;
 }): Promise<void> {
@@ -101,18 +98,18 @@ async function patchToolkitRelation(params: {
 
 async function patchApplicationRelation(params: {
   readonly projectId: string;
-  readonly applicationId: number;
-  readonly versionId: number;
+  readonly applicationId: AgentId;
+  readonly versionId: VersionId;
   readonly tool: PickerToolEntry;
   readonly hasRelation: boolean;
-}): Promise<{ readonly tool_id?: number | undefined } | null> {
+}): Promise<{ readonly tool_id?: ToolkitId | undefined } | null> {
   const safeProject = encodeSafePathSegment(params.projectId);
   const childAppId = params.tool.settings?.application_id;
   const childVersionId = params.tool.settings?.application_version_id;
-  if (!safeProject || !isPositiveInt(childAppId) || !isPositiveInt(childVersionId)) {
+  if (!safeProject || !hasId(childAppId) || !hasId(childVersionId)) {
     throw new Error('Invalid project, application, or version identifier for application relation');
   }
-  const response = await updateApplicationRelation(safeProject, childAppId, childVersionId, {
+  const response = await updateApplicationRelation(safeProject, wireId(childAppId), wireId(childVersionId), {
     application_id: params.applicationId,
     version_id: params.versionId,
     has_relation: params.hasRelation,
@@ -120,12 +117,13 @@ async function patchApplicationRelation(params: {
   const body = unwrapBody(response);
   if (!body || typeof body !== 'object') return null;
   const toolId = (body as Record<string, unknown>)['tool_id'];
-  return typeof toolId === 'number' ? { tool_id: toolId } : {};
+  const id = idOrNone(toolId);
+  return id === undefined ? {} : { tool_id: id };
 }
 
 export interface ApplyAttachmentsInput {
-  readonly applicationId: number;
-  readonly versionId: number;
+  readonly applicationId: AgentId;
+  readonly versionId: VersionId;
   readonly initialTools?: readonly PickerToolEntry[] | undefined;
   readonly tools?: readonly PickerToolEntry[] | undefined;
 }
@@ -167,7 +165,7 @@ export function useApplyPipelineAttachments({
       );
       if (!hasChanges) return { tools };
 
-      const toolIdsByKey: Record<string, number> = {};
+      const toolIdsByKey: Record<string, ToolkitId> = {};
       const run = async <T,>(
         tool: PickerToolEntry,
         request: () => Promise<T>,

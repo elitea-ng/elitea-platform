@@ -22,6 +22,7 @@ import { threadForkCommands, threadSkillCommands, type ThreadForkCommands, type 
 import type { FloorDoneFields, UnattendedEvent, UnattendedStatusFields } from './unattendedIpc';
 import type { UsagePayload, UsageTotalPayload } from './turnUsage';
 import type { Workspace } from './workspace';
+import type { AgentId, ProjectId, VersionId } from '@elitea/client-core/ids';
 
 export type { ContextMeter } from './contextMeter';
 export type { AttachedImage, CustomCommand, TurnCommand, TurnImagePick, TurnMode, TurnModeChoice, TurnStartRequest } from './turnStart';
@@ -33,9 +34,9 @@ export { openedFolders, type Workspace } from './workspace';
 
 /** `agent_prewarm`: the agent version (and thread) the composer is about to send to. */
 export interface TurnPrewarmRequest {
-  project_id: number;
-  application_id: number;
-  version_id: number;
+  project_id: ProjectId;
+  application_id: AgentId;
+  version_id: VersionId;
   /** The thread's conversation, when it has one. */
   conversation_id?: string;
 }
@@ -260,7 +261,7 @@ export interface WorkspaceIpc extends ThreadForkCommands, ThreadSkillCommands, S
   open(): Promise<Workspace | null>;
   list(): Promise<Workspace[]>;
   remove(id: string): Promise<void>;
-  bindProject(id: string, projectId: number): Promise<void>;
+  bindProject(id: string, projectId: ProjectId): Promise<void>;
   /** The "@" picker: the workspace's files and folders matching `query`, best first. */
   files(workspaceId: string, query: string, limit?: number): Promise<WorkspaceFile[]>;
   /** The "/" menu's custom commands of the workspace and of the person's own folder, by name. */

@@ -6,6 +6,7 @@
  */
 import type { TurnModelChoice } from './turnModel';
 import type { UnattendedGrant } from './unattendedIpc';
+import type { AgentId, ProjectId, VersionId } from '@elitea/client-core/ids';
 
 /**
  * How a turn's tool calls are approved: as the rules say (Act), read-only until the plan is accepted (Plan), or
@@ -22,10 +23,10 @@ export type TurnModeChoice = TurnMode | { mode: TurnMode; grant: UnattendedGrant
 
 export interface TurnStartRequest {
   workspace_id: string;
-  project_id: number;
+  project_id: ProjectId;
   conversation_id: string;
-  application_id: number;
-  version_id: number;
+  application_id: AgentId;
+  version_id: VersionId;
   prompt: string;
   plan_mode: boolean;
   /** Bypass mode (IPC.md "Bypass mode"): every local tool call that would be asked runs without the question. Never with `plan_mode`. */
@@ -49,7 +50,7 @@ export interface TurnStartRequest {
    * The model the person chose for each agent of the thread (IPC.md "Model per agent", #3145), by application id: the
    * started agent runs on its entry when `model` is absent, and so does a later local agent of the message.
    */
-  agent_models?: { application_id: number; name: string; reasoning_effort?: TurnModelChoice['reasoning_effort'] }[] | undefined;
+  agent_models?: { application_id: AgentId; name: string; reasoning_effort?: TurnModelChoice['reasoning_effort'] }[] | undefined;
   /** A custom command the person picked with "/": the host reads and expands its file itself, and records the prompt as `/<name> <arguments>`. */
   command?: TurnCommand | undefined;
   /** Images attached to the message (IPC.md "Image input"), by the tokens `attachment_add` / `attachment_add_bytes` answered; at most five. */

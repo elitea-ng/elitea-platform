@@ -21,6 +21,7 @@
  * listing and a duplicate frame changes nothing.
  */
 import { create, type StoreApi, type UseBoundStore } from 'zustand';
+import { idOrNone } from '@elitea/client-core/ids';
 
 /** `activity.state` on the wire. A string, not an enum: an unknown value reads as `idle`. */
 export type ConversationActivityState = 'running' | 'needs_you' | 'idle';
@@ -113,8 +114,8 @@ export function parseActivityFrame(data: string): ActivityFrame | null {
   }
   if (typeof value !== 'object' || value === null) return null;
   const frame = value as Record<string, unknown>;
-  const id = frame['conversation_id'];
-  if (typeof id !== 'number' || !Number.isInteger(id) || id <= 0) return null;
+  const id = idOrNone(frame['conversation_id']);
+  if (id === undefined) return null;
   const uuid = textField(frame, 'conversation_uuid');
   const hint = frame['unread_hint'];
   return {

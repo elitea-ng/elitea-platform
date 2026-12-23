@@ -34,6 +34,7 @@ import { eliteaFetch } from '@/shared/api/generated/mutator';
 import { unwrapBody } from '@/shared/api/unwrap';
 
 import { configFailureReason, configFailureStatus } from './adminConfigurationApi';
+import type { ProjectId } from '@elitea/client-core/ids';
 
 /** The only mode the server registers on this path; a static segment on both sides. */
 const ADMIN_MODE = 'administration';
@@ -47,7 +48,7 @@ export type ToolkitTypeAvailability = 'default' | 'enabled' | 'disabled' | 'rest
 export type ToolkitTypeGrantAvailability = 'enabled' | 'disabled';
 
 interface AdminToolkitTypeGrant {
-  readonly project_id: number;
+  readonly project_id: ProjectId;
   readonly availability: ToolkitTypeGrantAvailability;
   readonly reason: string;
   readonly granted_by: string;
@@ -151,7 +152,7 @@ function typeUrl(type: string): string {
   return `${TOOLKIT_TYPES_URL}/${encodeURIComponent(type)}`;
 }
 
-function projectUrl(type: string, projectId: number): string {
+function projectUrl(type: string, projectId: ProjectId): string {
   return `${typeUrl(type)}/projects/${projectId}`;
 }
 
@@ -172,7 +173,7 @@ export function useSaveToolkitTypePolicy(): UseMutationResult<void, Error, SaveT
 
 export interface SaveToolkitTypeGrant {
   readonly type: string;
-  readonly projectId: number;
+  readonly projectId: ProjectId;
   readonly availability: ToolkitTypeGrantAvailability;
   readonly reason: string;
 }
@@ -194,7 +195,7 @@ export function useSaveToolkitTypeGrant(): UseMutationResult<void, Error, SaveTo
 
 export interface RevokeToolkitTypeGrant {
   readonly type: string;
-  readonly projectId: number;
+  readonly projectId: ProjectId;
 }
 
 /** `DELETE /admin/toolkit_types/administration/{type}/projects/{projectID}`. */

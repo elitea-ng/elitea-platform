@@ -10,6 +10,7 @@ import { t } from '@/shared/i18n';
 
 import { useReleaseGate } from '../api/governanceApi';
 import { formatUser, formatWhen } from './governanceLabels';
+import type { AgentId } from '@elitea/client-core/ids';
 
 /**
  * The release gate of a change request (ADR-0040 decision 4): its state, why
@@ -19,7 +20,7 @@ import { formatUser, formatWhen } from './governanceLabels';
  */
 export interface ChangeRequestGateProps {
   readonly projectId: string;
-  readonly applicationId: number;
+  readonly applicationId: AgentId;
   readonly request: AgentChangeRequest;
 }
 

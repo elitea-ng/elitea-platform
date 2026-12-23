@@ -3,22 +3,22 @@ import { useMemo } from 'react';
 import { useNavigate, useRouter, useRouterState, useSearch } from '@tanstack/react-router';
 
 import { SearchParams } from '@/shared/lib/params';
+import { type AgentId, type SkillId, parseObjectId } from '@elitea/client-core/ids';
 
 interface SkillNav {
   readonly createNew: () => void;
-  readonly openInNewTab: (skillId: number) => void;
+  readonly openInNewTab: (skillId: SkillId) => void;
   /** `?newSkillId=` New Skill came back with, for the Skills section to attach. */
-  readonly returnedSkillId: number | undefined;
+  readonly returnedSkillId: SkillId | undefined;
   /** Drops `newSkillId` from the address once the section has handled it. */
   readonly clearReturnedSkill: () => void;
 }
 
 const NEW_SKILL_ID_PARAM = 'newSkillId';
 
-/** A positive integer id, or undefined. A route without a `text()` schema hands a numeric id over as a number. */
-function readSkillId(raw: unknown): number | undefined {
-  const id = typeof raw === 'string' || typeof raw === 'number' ? Number(raw) : Number.NaN;
-  return Number.isInteger(id) && id > 0 ? id : undefined;
+/** A skill id, or undefined. A route without a `text()` schema hands a numeric id over as a number. */
+function readSkillId(raw: unknown): SkillId | undefined {
+  return parseObjectId(raw) ?? undefined;
 }
 
 /**
@@ -37,7 +37,7 @@ function readSkillId(raw: unknown): number | undefined {
  * through the router's own href helper, so the deployment's base path (or a
  * hash history) is honoured (issue 3389).
  */
-export function useSkillNav(applicationId: number | undefined): SkillNav {
+export function useSkillNav(applicationId: AgentId | undefined): SkillNav {
   const router = useRouter();
   const navigate = useNavigate();
   const currentHref = useRouterState({ select: (routerState) => routerState.location.href });
@@ -59,7 +59,7 @@ export function useSkillNav(applicationId: number | undefined): SkillNav {
           },
         }),
       // The detail route's `$tab` segment is required (`/skills/$tab/$skillId`); `all` is the list every skill is in.
-      openInNewTab: (skillId: number) =>
+      openInNewTab: (skillId: SkillId) =>
         openInTab(
           router.buildLocation({ to: '/skills/$tab/$skillId', params: { tab: 'all', skillId: String(skillId) } }),
         ),

@@ -20,6 +20,7 @@ import { eliteaFetch } from '@/shared/api/generated/mutator';
 
 import type { WikiManifest, WikiObject } from '../model/types';
 import { wikiPageObjectKey } from '../lib/pageKey';
+import type { ProjectId } from '@elitea/client-core/ids';
 
 /** The bucket wikis are stored in. Fixed by the provider at invoke time. */
 // Not exported: nothing outside this module names the bucket yet. The
@@ -75,11 +76,11 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null;
 }
 
-function objectsPath(projectId: string | number, bucket: string): string {
+function objectsPath(projectId: ProjectId, bucket: string): string {
   return `/artifacts/objects/${encodeURIComponent(String(projectId))}/${encodeURIComponent(bucket)}`;
 }
 
-function objectPath(projectId: string | number, bucket: string, key: string): string {
+function objectPath(projectId: ProjectId, bucket: string, key: string): string {
   // The key is a PATH with slashes (`wiki_id/wiki_pages/section/page.md`), so
   // each segment is encoded separately: encodeURIComponent on the whole key
   // would turn its slashes into %2F and address an object that does not exist.
@@ -93,7 +94,7 @@ function objectPath(projectId: string | number, bucket: string, key: string): st
  * and a delete built from it leaves their objects behind.
  */
 export async function listWikiObjects(
-  projectId: string | number,
+  projectId: ProjectId,
   bucket: string = WIKI_BUCKET,
 ): Promise<WikiObject[]> {
   const objects: WikiObject[] = [];
@@ -116,7 +117,7 @@ export function manifestKeys(objects: WikiObject[]): string[] {
 
 /** One wiki manifest. */
 export async function fetchWikiManifest(
-  projectId: string | number,
+  projectId: ProjectId,
   key: string,
   bucket: string = WIKI_BUCKET,
 ): Promise<WikiManifest | undefined> {
@@ -132,7 +133,7 @@ export async function fetchWikiManifest(
  * file is the engine's export, not a contract.
  */
 export async function fetchWikiStructure(
-  projectId: string | number,
+  projectId: ProjectId,
   key: string,
   bucket: string = WIKI_BUCKET,
 ): Promise<Record<string, unknown> | undefined> {
@@ -153,7 +154,7 @@ export async function fetchWikiStructure(
  * for a key that does not exist, and the page renders as "could not be loaded".
  */
 export async function fetchWikiPage(
-  projectId: string | number,
+  projectId: ProjectId,
   wikiId: string,
   page: string,
   bucket: string = WIKI_BUCKET,
@@ -177,7 +178,7 @@ export async function fetchWikiPage(
  * FormData body through untouched, so `fetch` sets the multipart boundary.
  */
 export async function putWikiPage(
-  projectId: string | number,
+  projectId: ProjectId,
   key: string,
   markdown: string,
   bucket: string = WIKI_BUCKET,

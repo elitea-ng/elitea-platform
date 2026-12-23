@@ -31,6 +31,7 @@ import { InfoLabelWithTooltip } from '@/shared/ui/InfoLabelWithTooltip';
 import { LLMModelSelector, toLlmModel, type LLMModel, type LLMSettingsValues } from '@/widgets/llm-model-selector';
 
 import { writeAgentLlmSettings } from '../lib/writeAgentLlmSettings';
+import { wireId, type ProjectId } from '@elitea/client-core/ids';
 
 export interface AgentModelSettingsProps {
   /** The project whose catalogue is offered. `undefined` disables the control — there is no catalogue to pick from. */
@@ -118,10 +119,10 @@ function findClickedRow(
 function findPinnedRow(
   items: readonly ConfigModel[],
   pinnedName: string,
-  pinnedProjectId: number | undefined,
+  pinnedProjectId: ProjectId | undefined,
 ): ConfigModel | undefined {
   if (pinnedProjectId === undefined) return items.find((item) => item.name === pinnedName);
-  return items.find((item) => item.name === pinnedName && Number(item.project_id) === pinnedProjectId);
+  return items.find((item) => item.name === pinnedName && wireId(item.project_id) === pinnedProjectId);
 }
 
 /**

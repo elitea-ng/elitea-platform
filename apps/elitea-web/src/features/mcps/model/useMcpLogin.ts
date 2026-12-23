@@ -18,6 +18,7 @@ import { useMcpAuthModal } from './useMcpAuthModal';
 import type { UseMcpAuthCheckValues } from './useMcpAuthCheck';
 import { useMcpAuthCheck } from './useMcpAuthCheck';
 import { useMcpTokenChange } from './useMcpTokenChange';
+import type { ProjectId } from '@elitea/client-core/ids';
 
 export interface McpLoginAuthConfig {
   /** Delegates the login action to an injected handler (e.g. an HTTP check_connection flow) instead of the socket-based `runAuthCheck`. Receives `handleMcpAuthRequired` so it can still open the OAuth modal on a 401. */
@@ -32,7 +33,7 @@ export interface UseMcpLoginOptions {
   values?: (McpAuthModalValues & UseMcpAuthCheckValues) | undefined;
   onSuccess?: (() => void) | undefined;
   authConfig?: McpLoginAuthConfig | undefined;
-  projectId?: string | number | undefined;
+  projectId?: ProjectId | undefined;
 }
 
 export interface UseMcpLoginResult {

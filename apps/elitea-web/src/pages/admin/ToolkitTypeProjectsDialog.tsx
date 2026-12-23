@@ -37,6 +37,7 @@ import {
   type AdminToolkitType,
   type ToolkitTypeGrantAvailability,
 } from './api/adminToolkitTypesApi';
+import { type ProjectId, parseObjectId, wireId } from '@elitea/client-core/ids';
 
 export interface ToolkitTypeProjectsDialogProps {
   /** `null` closes it. */
@@ -56,11 +57,11 @@ export function ToolkitTypeProjectsDialog({ toolkitType, onClose }: ToolkitTypeP
   const [reason, setReason] = useState('');
   const [failure, setFailure] = useState<string | null>(null);
 
-  const numericProjectId = Number.parseInt(projectId.trim(), 10);
+  const parsedProjectId = parseObjectId(projectId.trim());
   const trimmedReason = reason.trim();
   const submitting = saveGrant.isPending || revokeGrant.isPending;
   const submittable =
-    Number.isInteger(numericProjectId) && numericProjectId > 0 && trimmedReason !== '' && !submitting;
+    parsedProjectId !== null && trimmedReason !== '' && !submitting;
 
   const close = useCallback(() => {
     setProjectId('');
@@ -77,12 +78,12 @@ export function ToolkitTypeProjectsDialog({ toolkitType, onClose }: ToolkitTypeP
   }, []);
 
   const submit = useCallback(async () => {
-    if (toolkitType === null || !submittable) return;
+    if (toolkitType === null || parsedProjectId === null || !submittable) return;
     setFailure(null);
     try {
       await saveGrant.mutateAsync({
         type: toolkitType.type,
-        projectId: numericProjectId,
+        projectId: wireId(parsedProjectId),
         availability,
         reason: trimmedReason,
       });
@@ -93,7 +94,7 @@ export function ToolkitTypeProjectsDialog({ toolkitType, onClose }: ToolkitTypeP
     }
   }, [
     availability,
-    numericProjectId,
+    parsedProjectId,
     reportFailure,
     saveGrant,
     submittable,
@@ -102,7 +103,7 @@ export function ToolkitTypeProjectsDialog({ toolkitType, onClose }: ToolkitTypeP
   ]);
 
   const revoke = useCallback(
-    async (grantProjectId: number) => {
+    async (grantProjectId: ProjectId) => {
       if (toolkitType === null) return;
       setFailure(null);
       try {

@@ -73,10 +73,11 @@ import { t } from '@/shared/i18n';
 
 import { useChatSteeringStore, type SteeringHandoff } from './chatSteering.store';
 import { failureNotice, sleep, useRetryCountdown } from './chatSteeringNotice';
+import type { ProjectId } from '@elitea/client-core/ids';
 
 /** The answer that the owned run writes, as the transport reports it. */
 interface ChatSteeringRunTarget {
-  readonly projectId: string | number;
+  readonly projectId: ProjectId;
   readonly messageGroupUuid: string;
 }
 

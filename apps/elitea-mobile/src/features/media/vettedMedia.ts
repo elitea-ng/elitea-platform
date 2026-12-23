@@ -7,6 +7,7 @@ import type { BaseFetch } from '@/api/middleware';
 import { noRedirectFetch } from '@/api/noRedirectFetch';
 import { useSession } from '@/state/session';
 import { fetchBrandAsset } from '@/theme/brandAssets';
+import type { ObjectId } from '@/api/ids';
 
 /**
  * Publisher-chosen media from the workspace origin, downloaded the SEC-3 way (issue 1883: one
@@ -68,7 +69,7 @@ export async function fetchVettedMedia(uri: string, rules: VettedMediaRules, fet
  * time, no garbage collection) and never downloaded again in the session.
  */
 export function useVettedMedia<T>(
-  projectId: number | null,
+  projectId: ObjectId | null,
   segment: string,
   path: string | null,
   fetcher: (uri: string) => Promise<T | null>,
@@ -93,7 +94,7 @@ export function useVettedMedia<T>(
  * may evict while the query lives on. Once per path per mount, so a file that is bad on every
  * download cannot loop.
  */
-export function useVettedMediaReload(projectId: number | null, segment: string): (path: string | null) => void {
+export function useVettedMediaReload(projectId: ObjectId | null, segment: string): (path: string | null) => void {
   const queries = useQueryClient();
   const origin = useSession((s) => s.serverOrigin);
   const tried = useRef(new Set<string>());

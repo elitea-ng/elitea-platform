@@ -1,6 +1,7 @@
 import type { Participant } from '@/entities/participant';
 
 import type { EditorOpenInfo } from '../model/useEditorMutex';
+import type { ProjectId, VersionId } from '@elitea/client-core/ids';
 
 /**
  * Pure adapter functions converting `entities/participant`'s `Participant`
@@ -132,9 +133,9 @@ function readAgentVariables(value: unknown): readonly AgentVariableLike[] | unde
  */
 export interface AgentParticipantSnapshot {
   readonly id?: string | number;
-  readonly entity_meta?: { readonly id?: string | number; readonly project_id?: string | number };
+  readonly entity_meta?: { readonly id?: string | number; readonly project_id?: ProjectId };
   readonly entity_settings?: {
-    readonly version_id?: string | number;
+    readonly version_id?: VersionId;
     readonly variables?: readonly AgentVariableLike[];
     readonly llm_settings?: unknown;
   };
@@ -217,8 +218,8 @@ export function readAgentParticipantSnapshot(info: EditorOpenInfo): AgentPartici
  */
 export interface PipelineParticipantSnapshot {
   readonly id?: string | number;
-  readonly entity_meta?: { readonly id?: string | number; readonly project_id?: string | number };
-  readonly entity_settings?: { readonly version_id?: string | number };
+  readonly entity_meta?: { readonly id?: string | number; readonly project_id?: ProjectId };
+  readonly entity_settings?: { readonly version_id?: VersionId };
   readonly meta?: { readonly id?: string | number; readonly name?: string };
   readonly participantType?: string;
 }
@@ -269,7 +270,7 @@ export interface ToolkitParticipantSnapshot {
   readonly isCreating?: boolean;
   readonly isMCP?: boolean;
   readonly id?: string | number;
-  readonly entity_meta?: { readonly id?: string | number; readonly project_id?: string | number; readonly name?: string };
+  readonly entity_meta?: { readonly id?: string | number; readonly project_id?: ProjectId; readonly name?: string };
   readonly meta?: { readonly id?: string | number; readonly mcp?: boolean; readonly name?: string };
   readonly name?: string;
 }

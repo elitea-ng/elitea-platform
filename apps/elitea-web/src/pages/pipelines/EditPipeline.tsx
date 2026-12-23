@@ -37,6 +37,7 @@ import { EditPipelineAlerts } from './ui/EditPipelineAlerts';
 import { EditPipelineNotFound } from './ui/EditPipelineNotFound';
 import { EditPipelineSaveBar } from './ui/EditPipelineSaveBar';
 import { EditPipelineVersionBar } from './ui/EditPipelineVersionBar';
+import { wireId } from '@elitea/client-core/ids';
 
 /**
  * The `||` lives here rather than inline in `EditPipeline` purely to keep
@@ -100,7 +101,7 @@ interface EditPipelineSearch {
 
 function parseApplicationId(agentId: string | undefined): number | undefined {
   if (agentId === undefined || !/^\d+$/.test(agentId)) return undefined;
-  return Number(agentId);
+  return wireId(agentId);
 }
 
 /**
@@ -190,7 +191,7 @@ export function EditPipeline(): ReactNode {
     versionFields,
     attachments,
   );
-  const editor = useEditPipelineEditorBridge(form, versionFields, activeVersion === undefined ? undefined : Number(activeVersion.id));
+  const editor = useEditPipelineEditorBridge(form, versionFields, activeVersion === undefined ? undefined : wireId(activeVersion.id));
   const { setFieldValue, versionDetails } = useEditPipelineConfigurationTabBridge(activeVersion, form.setValue, versionFields, attachments.nodeToolRows);
   useRefetchPipelineAfterSave(isSaving, saveError, projectId, applicationId, explicitVersionId);
   // The real `ChatConversationAdapter`, and the signed-in user the test chat's

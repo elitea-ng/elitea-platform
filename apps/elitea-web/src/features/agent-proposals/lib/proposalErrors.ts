@@ -1,3 +1,4 @@
+import type { AgentId } from '@elitea/client-core/ids';
 /**
  * The proposal and copy routes answer `{error, code}` for every refusal a
  * person can act on (`proposal_decided`, `proposal_decision_forbidden`,
@@ -12,10 +13,10 @@
  * `applicationId` instead of making another one.
  */
 export class AgentMadeError extends Error {
-  readonly applicationId: number;
+  readonly applicationId: AgentId;
   override readonly cause: unknown;
 
-  constructor(applicationId: number, cause: unknown) {
+  constructor(applicationId: AgentId, cause: unknown) {
     super('the agent was made, the next step failed');
     this.name = 'AgentMadeError';
     this.applicationId = applicationId;

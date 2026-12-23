@@ -28,6 +28,7 @@ import { useAgentLeadSlot } from './ChatAgentLead';
 import { usePresenceSlot } from './ChatPresenceSlot';
 import { ConversationSkillsSection } from './ConversationSkillsSection';
 import { withInvitedPeople, type InvitedPeople } from './invitedPeople';
+import type { ChatId } from '@elitea/client-core/ids';
 
 /**
  * Baseline `rightPanelWidth` (`NewChat.jsx:187`). `ParticipantsWrapper`'s own
@@ -61,7 +62,7 @@ export function ChatParticipantsPanel({ activeConversation: savedConversation, i
   const [collapsed, setCollapsed] = useState(true);
   // Each agent's own meter in its row (issue 1610); one query with the panel.
   const renderAgentContext = useCallback(
-    ({ conversationId, participantId }: { conversationId: string | number; participantId: number }) => (
+    ({ conversationId, participantId }: { conversationId: ChatId; participantId: number }) => (
       <AgentContextMeter projectId={projectId} conversationId={conversationId} participantId={participantId} />
     ),
     [projectId],

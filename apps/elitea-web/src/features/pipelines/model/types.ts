@@ -17,6 +17,7 @@
  * type in create mode — tools are attached post-create).
  */
 import type { AgentLlmSettings } from '@/shared/api/agentLlmSettings';
+import type { AgentId } from '@elitea/client-core/ids';
 
 
 /** One `version_details.variables[]` entry — same shape as `apps/elitea-ui/src/components/VariableList.jsx:7-24` used for both agents and pipelines. */
@@ -53,7 +54,7 @@ interface PipelineVersionDetails {
 
 /** The full `CreateAgentForm`-level draft for a pipeline — `formik.values` at the top level in the baseline. */
 export interface PipelineDraftValues {
-  readonly id?: number | undefined;
+  readonly id?: AgentId | undefined;
   readonly name?: string | undefined;
   readonly description?: string | undefined;
   readonly version_details?: PipelineVersionDetails | undefined;

@@ -51,6 +51,7 @@ import { caseSourceLabel, DatasetCaseSourceControls } from './DatasetCaseSourceC
 import { EvaluationStatus } from './EvaluationStatus';
 import { ExpectedPathFields } from './ExpectedPathFields';
 import { secondaryTextSx } from './secondaryText';
+import type { AgentId } from '@elitea/client-core/ids';
 
 const panelSx: SxProps<Theme> = {
   display: 'flex',
@@ -205,7 +206,7 @@ function CasesHeader({ caseCount, activeCount, canDelete, onDeleteDataset }: Cas
 export interface DatasetCasesPanelProps {
   readonly projectId: string | undefined;
   readonly datasetId: string;
-  readonly applicationId: number | undefined;
+  readonly applicationId: AgentId | undefined;
   readonly canReadChats: boolean;
   readonly canEdit: boolean;
   readonly canDelete: boolean;

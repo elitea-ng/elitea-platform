@@ -31,6 +31,7 @@ import { clearRefreshPending, configureRefreshTrigger, markRefreshPending } from
 import { generateSessionId } from './crypto';
 import type { StoredMcpToken } from './types';
 import { stillOwnsToken, withRefreshOwnership } from './refreshOwnership';
+import type { ProjectId } from '@elitea/client-core/ids';
 
 interface ResolvedCredentials {
   clientId: string | null;
@@ -163,7 +164,7 @@ export interface RefreshAccessTokenOptions {
   tokenEndpoint?: string;
   clientId?: string;
   clientSecret?: string;
-  projectId?: string | number;
+  projectId?: ProjectId;
   toolkitId?: string;
 }
 

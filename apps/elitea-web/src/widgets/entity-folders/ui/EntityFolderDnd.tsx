@@ -16,6 +16,7 @@ import { entityFolderAccess } from '../lib/access';
 import { EntityFolderDndContext, entityAnnouncementLabels, entityDndPolicy, entityDragId, entityIdOfDragId } from '../lib/entityDnd';
 import type { FolderOrder } from '../lib/useFolderOrder';
 import { useFolderReorder, type FolderReorder } from '../lib/useFolderReorder';
+import { wireId, type EntityId } from '@elitea/client-core/ids';
 
 export interface EntityFolderDndProps {
   readonly projectId: string | undefined;
@@ -85,10 +86,10 @@ function ActiveDnd({
   const folders = useEntityFolders(projectId, kind).data;
   const { moveQuiet, refreshEntities } = useEntityFolderMutations(projectId, kind);
   const names = useRef(new Map<number, string>());
-  const register = useCallback((entityId: number, name: string): void => {
-    names.current.set(entityId, name);
+  const register = useCallback((entityId: EntityId, name: string): void => {
+    names.current.set(wireId(entityId), name);
   }, []);
-  const nameOf = useCallback((entityId: number): string => names.current.get(entityId) ?? String(entityId), []);
+  const nameOf = useCallback((entityId: EntityId): string => names.current.get(wireId(entityId)) ?? String(entityId), []);
   const [status, setStatus] = useState('');
   const [error, setError] = useState<string | undefined>(undefined);
   const moved = useRef(0);

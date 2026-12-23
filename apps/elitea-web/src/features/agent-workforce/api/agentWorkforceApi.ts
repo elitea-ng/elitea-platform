@@ -39,29 +39,30 @@ import type {
   ListAgentWorkforceProposalsParams,
   ProposeAgentWorkforceStageBody,
 } from '@/shared/api/generated/model';
+import { wireId, type AgentId } from '@elitea/client-core/ids';
 
 function bodyOf<T>(envelope: unknown): T {
   return (envelope as { readonly data: T }).data;
 }
 
 /* manifest: agentWorkforce.agent */
-export async function fetchWorkforceAgent(projectId: string, applicationId: number): Promise<AgentWorkforceAgent> {
-  return bodyOf<AgentWorkforceAgent>(await getAgentWorkforce(projectId, applicationId));
+export async function fetchWorkforceAgent(projectId: string, applicationId: AgentId): Promise<AgentWorkforceAgent> {
+  return bodyOf<AgentWorkforceAgent>(await getAgentWorkforce(projectId, wireId(applicationId)));
 }
 
 /* manifest: agentWorkforce.scorecards */
-export async function fetchScorecards(projectId: string, applicationId: number, days: number): Promise<ListAgentScorecards200> {
-  return bodyOf<ListAgentScorecards200>(await listAgentScorecards(projectId, applicationId, { days }));
+export async function fetchScorecards(projectId: string, applicationId: AgentId, days: number): Promise<ListAgentScorecards200> {
+  return bodyOf<ListAgentScorecards200>(await listAgentScorecards(projectId, wireId(applicationId), { days }));
 }
 
 /* manifest: agentWorkforce.impact */
-export async function fetchImpact(projectId: string, applicationId: number): Promise<AgentWorkforceImpact> {
-  return bodyOf<AgentWorkforceImpact>(await getAgentWorkforceImpact(projectId, applicationId));
+export async function fetchImpact(projectId: string, applicationId: AgentId): Promise<AgentWorkforceImpact> {
+  return bodyOf<AgentWorkforceImpact>(await getAgentWorkforceImpact(projectId, wireId(applicationId)));
 }
 
 /* manifest: agentWorkforce.reinstate */
-export async function reinstate(projectId: string, applicationId: number, note: string): Promise<AgentWorkforceAgent> {
-  return bodyOf<AgentWorkforceAgent>(await reinstateAgent(projectId, applicationId, note === '' ? {} : { note }));
+export async function reinstate(projectId: string, applicationId: AgentId, note: string): Promise<AgentWorkforceAgent> {
+  return bodyOf<AgentWorkforceAgent>(await reinstateAgent(projectId, wireId(applicationId), note === '' ? {} : { note }));
 }
 
 /* manifest: agentWorkforce.list */

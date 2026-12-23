@@ -44,3 +44,10 @@ describe('placeItem', () => {
     expect(placeItem([1, 2], 2, { above: 8, below: 9 })).toEqual([2, 1]);
   });
 });
+
+describe('a list that holds the same ids in two forms', () => {
+  it('finds a neighbour and the moved item whether it is 7 or "7"', () => {
+    expect(neighboursAt([1, '7', 3], 7, 2)).toEqual({ above: 3, below: null });
+    expect(placeItem([1, '7', 3], 7, { above: '3', below: null })).toEqual([1, 3, 7]);
+  });
+});

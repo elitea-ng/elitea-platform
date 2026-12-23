@@ -19,6 +19,7 @@ import { useToolkitTypeSchemas } from '../api/useToolkitTypeSchemas';
 import { EntityIcon } from './EntityIcon';
 import { ToolMenuDropdown } from './ToolMenuDropdown';
 import type { ToolMenuDropdownItem } from './ToolMenuDropdown';
+import type { AgentId, ToolkitId } from '@elitea/client-core/ids';
 
 /**
  * `ToolMenu.tsx`'s section subcomponents and their pure/data-fetching
@@ -63,7 +64,7 @@ function toEntityMenuItem(app: Application): { readonly data: { readonly id: str
 // instead of attaching and then doing nothing.
 export function buildInstanceItems(
   rows: readonly Toolkit[],
-  addedToolkitIds: ReadonlySet<string | number>,
+  addedToolkitIds: ReadonlySet<ToolkitId>,
   isMcp: boolean,
   search: string,
   onAttach: ((toolkit: Toolkit) => void) | undefined,
@@ -129,7 +130,7 @@ export function useEntityAssociationItems(
       description: app.description,
       icon: buildEntityIcon(entityType, app),
       disabledReason: swarmDisabledReason(app),
-      onClick: () => associate({ id: Number(app.id), name: app.name }),
+      onClick: () => associate({ id: app.id, name: app.name }),
     }));
   }, [rows, excludeId, filterItems, entityType, associate]);
 }
@@ -185,11 +186,11 @@ export interface InstanceSectionProps {
   readonly isMcp: boolean;
   /** The section pages its own server-filtered cursor (see {@link useToolkitInstancePager}) for this project. */
   readonly projectId: string | undefined;
-  readonly addedToolkitIds: ReadonlySet<string | number>;
+  readonly addedToolkitIds: ReadonlySet<ToolkitId>;
   readonly onAttach: ((toolkit: Toolkit) => void) | undefined;
   readonly createRoute: '/toolkits/create' | '/mcps/create';
   /** The current agent/pipeline's numeric id — sent as `SearchParams.SourceApplicationId` on "Create new" navigation (see this file's module doc comment). `undefined` while the entity is unsaved, but `onCreateNew` can only fire once the "Create new" menu item is reachable, which requires a saved entity (`isEntityUnsaved` disables the add button itself). */
-  readonly sourceApplicationId: number | undefined;
+  readonly sourceApplicationId: AgentId | undefined;
 }
 
 export function InstanceAddSection({ copy, testId, isEntityUnsaved, tooltip, isMcp, projectId, addedToolkitIds, onAttach, createRoute, sourceApplicationId }: InstanceSectionProps): ReactNode {

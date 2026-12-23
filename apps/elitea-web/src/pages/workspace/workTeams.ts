@@ -11,11 +11,12 @@
 import { FLOOR_POLICY } from '@elitea/client-core/conversation';
 
 import type { AgentTeam, Application } from '@/shared/api/generated/model';
+import type { AgentId, ProjectId, VersionId } from '@elitea/client-core/ids';
 
 /** One member of a team thread, on the version the team pinned. */
 interface WorkTeamMember {
-  applicationId: number;
-  versionId: number;
+  applicationId: AgentId;
+  versionId: VersionId;
   name: string;
 }
 
@@ -41,7 +42,7 @@ export type TeamChoice = { id: number; name: string; team: WorkTeam } | { id: nu
  * The picker's row for `team` in the thread's bound project: runnable when every member is one of the project's agents
  * (`agents`) and none is a pipeline (`pipelineIds`).
  */
-export function teamChoice(team: AgentTeam, projectId: number, agents: readonly Application[], pipelineIds: ReadonlySet<string>): TeamChoice {
+export function teamChoice(team: AgentTeam, projectId: ProjectId, agents: readonly Application[], pipelineIds: ReadonlySet<string>): TeamChoice {
   const members = team.members;
   if (members.length === 0) return { id: team.id, name: team.name, unavailable: 'no_members' };
   const known = new Set(agents.map((agent) => agent.id));

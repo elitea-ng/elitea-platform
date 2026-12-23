@@ -9,32 +9,33 @@ import { getGetAgentHeartbeatQueryKey, getListAgentHeartbeatsQueryKey } from '@/
 import type { AgentHeartbeatList, AgentHeartbeatSave, AgentHeartbeatSettings } from '@/shared/api/generated/model';
 
 import { fetchAgentHeartbeat, fetchAgentHeartbeats, storeAgentHeartbeat } from '../api/agentHeartbeatApi';
+import { wireId, type AgentId } from '@elitea/client-core/ids';
 
 const HEARTBEAT_HISTORY_LIMIT = 50;
 
-export function useAgentHeartbeat(projectId: string, applicationId: number) {
+export function useAgentHeartbeat(projectId: string, applicationId: AgentId) {
   return useQuery<AgentHeartbeatSettings>({
-    queryKey: getGetAgentHeartbeatQueryKey(projectId, applicationId),
+    queryKey: getGetAgentHeartbeatQueryKey(projectId, wireId(applicationId)),
     queryFn: () => fetchAgentHeartbeat(projectId, applicationId),
     retry: false,
   });
 }
 
-export function useAgentHeartbeatHistory(projectId: string, applicationId: number) {
+export function useAgentHeartbeatHistory(projectId: string, applicationId: AgentId) {
   return useQuery<AgentHeartbeatList>({
-    queryKey: getListAgentHeartbeatsQueryKey(projectId, applicationId, { limit: HEARTBEAT_HISTORY_LIMIT }),
+    queryKey: getListAgentHeartbeatsQueryKey(projectId, wireId(applicationId), { limit: HEARTBEAT_HISTORY_LIMIT }),
     queryFn: () => fetchAgentHeartbeats(projectId, applicationId, HEARTBEAT_HISTORY_LIMIT),
     retry: false,
   });
 }
 
-export function useSaveAgentHeartbeat(projectId: string, applicationId: number) {
+export function useSaveAgentHeartbeat(projectId: string, applicationId: AgentId) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (save: AgentHeartbeatSave) => storeAgentHeartbeat(projectId, applicationId, save),
     onSuccess: (settings) => {
-      queryClient.setQueryData(getGetAgentHeartbeatQueryKey(projectId, applicationId), settings);
-      void queryClient.invalidateQueries({ queryKey: getListAgentHeartbeatsQueryKey(projectId, applicationId) });
+      queryClient.setQueryData(getGetAgentHeartbeatQueryKey(projectId, wireId(applicationId)), settings);
+      void queryClient.invalidateQueries({ queryKey: getListAgentHeartbeatsQueryKey(projectId, wireId(applicationId)) });
     },
   });
 }

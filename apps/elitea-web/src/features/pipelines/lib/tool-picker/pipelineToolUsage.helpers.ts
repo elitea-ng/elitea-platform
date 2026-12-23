@@ -18,6 +18,7 @@ import type {
   ToolReference,
   ToolkitListRow,
 } from './toolPicker.types';
+import type { ToolkitId } from '@elitea/client-core/ids';
 
 export function isApplicationTool(tool: PickerToolEntry | ToolkitListRow | null | undefined): boolean {
   return tool?.type === APPLICATION_TOOL_TYPE;
@@ -189,7 +190,7 @@ export interface GroupAttachmentsByKindParams {
   readonly refs?: ReadonlyMap<string, ToolReference> | undefined;
   readonly getToolkitName?: GetToolkitNameFn | undefined;
   readonly hiddenKinds?: readonly PickerKind[] | undefined;
-  readonly hiddenToolIds?: readonly (number | string)[] | undefined;
+  readonly hiddenToolIds?: readonly (ToolkitId | string)[] | undefined;
 }
 
 /**

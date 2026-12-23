@@ -20,6 +20,7 @@ import { SECURITY_SIGNALS_CONSOLE } from '@/shared/config/securitySignalsConsole
 import { t } from '@/shared/i18n';
 
 import type { SecuritySignalActor } from '@/shared/api/generated/model';
+import { hasId, type ProjectId } from '@elitea/client-core/ids';
 
 /** Where a list row shows its actor: the source column, the affected column, or neither. */
 export type ActorPlacement = 'source' | 'affected' | 'other';
@@ -178,8 +179,8 @@ export function confidenceLabel(confidence: string | null | undefined): string {
   }
 }
 
-export function signalProjectLabel(projectId: number): string {
-  return projectId === 0
+export function signalProjectLabel(projectId: ProjectId): string {
+  return !hasId(projectId)
     ? t('pages.admin.securitySignals.top.platform', 'Platform')
     : t('pages.admin.securitySignals.top.project', 'Project {{id}}', { id: projectId });
 }
@@ -196,7 +197,7 @@ const AUDIT_WINDOW_MS = 60 * 60_000;
 const AUDIT_TRAIL_PATH = `${SECURITY_SIGNALS_CONSOLE.base}/audit`;
 
 export interface AuditLinkInput {
-  readonly project_id: number;
+  readonly project_id: ProjectId;
   readonly time: string;
   readonly correlation: { readonly trace_id: string | null };
 }
@@ -213,7 +214,7 @@ export function auditTrailHref(signal: AuditLinkInput): string {
   const trace = signal.correlation.trace_id;
   if (trace) {
     params.set('trace_id', trace);
-  } else if (signal.project_id > 0) {
+  } else if (hasId(signal.project_id)) {
     params.set('project_id', String(signal.project_id));
   }
   if (Number.isFinite(at)) {

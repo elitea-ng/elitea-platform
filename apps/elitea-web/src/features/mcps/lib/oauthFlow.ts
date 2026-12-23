@@ -19,8 +19,7 @@
 import { getConfig } from '@/shared/config';
 import { normalizeBasename } from '@/shared/lib/basename';
 
-import { exchangeMcpOAuthToken } from '../api/mcpOAuthClient';
-import type { McpOAuthGrantResponse } from '../api/mcpOAuthClient';
+import { exchangeMcpOAuthToken, type McpOAuthGrantResponse } from '../api/mcpOAuthClient';
 
 import { MCP_OAUTH_ERRORS } from './constants';
 import { normalizeScope, randomString, sha256, isOIDCFlow } from './crypto';
@@ -30,6 +29,7 @@ import { saveAuthorizationReference } from './authorizationReference';
 import { isPrebuildMcpType, setAccessToken } from './storage';
 import type { OAuthServerMetadata } from './types';
 import { createAuthorizationMonitor, navigateAuthPopup, openAuthPopup } from './window';
+import type { ProjectId } from '@elitea/client-core/ids';
 
 const MCP_AUTH_CALLBACK_PATH = '/mcp-auth-callback';
 
@@ -136,7 +136,7 @@ interface ClientCredentialsResolution {
 async function resolveClientCredentials(
   registrationEndpoint: string | undefined,
   initialClientId: string | undefined,
-  projectId: string | number | undefined,
+  projectId: ProjectId | undefined,
   binding: { tokenEndpoint: string | undefined; resource: string | undefined },
 ): Promise<ClientCredentialsResolution> {
   if (initialClientId) return { clientId: initialClientId, clientSecret: undefined, usedDCR: false };
@@ -186,7 +186,7 @@ interface ExchangeAuthorizationCodeParams {
   clientReference: string | undefined;
   resource: string | undefined;
   resourceMetadataUrl: string | undefined;
-  projectId: string | number | undefined;
+  projectId: ProjectId | undefined;
   tokenEndpoint: string | undefined;
   code: string;
   redirectUri: string;
@@ -256,7 +256,7 @@ interface TokenPersistenceMetadataParams {
   tokenEndpoint: string | undefined;
   clientId: string | undefined;
   clientSecret: string | undefined;
-  projectId: string | number | undefined;
+  projectId: ProjectId | undefined;
   toolkitId: string | undefined;
   resourceMetadataUrl: string | undefined;
   providedOauthMetadata: Partial<OAuthServerMetadata> | null | undefined;
@@ -302,7 +302,7 @@ export interface StartMcpAuthFlowOptions {
   clientSecret?: string | undefined;
   scope?: string | undefined;
   authWindow?: Window | null | undefined;
-  projectId?: string | number | undefined;
+  projectId?: ProjectId | undefined;
   toolkitId?: string | undefined;
   /** Pre-built MCP type (e.g. `mcp_github`) — used as the storage key when set. */
   toolkitType?: string | undefined;

@@ -26,6 +26,7 @@ import { buildFieldContextPrompt, getServicePromptKeyForFieldName } from '../lib
 import { useServicePromptByKey } from './useServicePromptByKey';
 
 import { useSocketClient } from '@/shared/api/socket/client';
+import type { ProjectId } from '@elitea/client-core/ids';
 
 /**
  * Port of `apps/elitea-ui/src/[fsd]/features/pipelines/ai-assistant/lib/
@@ -84,7 +85,7 @@ import { useSocketClient } from '@/shared/api/socket/client';
  */
 
 export interface UseAIContentGenerationStreamingOptions {
-  readonly projectId: string | number | undefined;
+  readonly projectId: ProjectId | undefined;
   readonly modelConfig: AiAssistantLlmSettings | null | undefined;
   readonly fieldName: string | undefined;
   readonly stateVariablesInfo?: string;

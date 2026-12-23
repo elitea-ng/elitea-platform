@@ -3,6 +3,7 @@ import { z } from 'zod';
 
 import { sessionApiClient, type ApiClient } from '@/api/client';
 import { queryKeys } from '@/api/queries/keys';
+import type { ObjectId } from '@/api/ids';
 
 /**
  * Current-period usage against the budget (client contract 1.3,
@@ -96,7 +97,7 @@ export function usageOf(data: unknown): UsageSummary | null {
 }
 
 /** The scope's usage, or null when the workspace does not answer it (an older server, no access, a bad body). */
-export async function fetchUsage(projectId: number, scope: UsageScope, client: ApiClient = sessionApiClient()): Promise<UsageSummary | null> {
+export async function fetchUsage(projectId: ObjectId, scope: UsageScope, client: ApiClient = sessionApiClient()): Promise<UsageSummary | null> {
   const { data, response } = await client.GET('/elitea_core/usage/prompt_lib/{project_id}/usage', {
     params: { path: { project_id: String(projectId) }, query: { scope } },
   });
@@ -104,7 +105,7 @@ export async function fetchUsage(projectId: number, scope: UsageScope, client: A
   return usageOf(data);
 }
 
-export function useUsage(projectId: number | null, scope: UsageScope, enabled: boolean) {
+export function useUsage(projectId: ObjectId | null, scope: UsageScope, enabled: boolean) {
   return useQuery({
     queryKey: [...queryKeys.usage(projectId ?? 0), scope],
     queryFn: () => fetchUsage(projectId!, scope),

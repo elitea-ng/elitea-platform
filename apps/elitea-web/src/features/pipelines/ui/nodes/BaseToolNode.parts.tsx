@@ -21,6 +21,7 @@ import { NodeSettings } from '../settings/NodeSettings';
 import { InputSelect } from '../select/InputSelect';
 import { OutputSelect } from '../select/OutputSelect';
 import { OfflineMcpStatus } from '../tool-picker/PickerMcpStatus';
+import type { ProjectId } from '@elitea/client-core/ids';
 
 const mcpHintSx: SxProps<Theme> = (theme: Theme) => ({
   display: 'flex',
@@ -58,7 +59,7 @@ function McpDisconnectedHintBox({ mcp, loginAction }: { readonly mcp: PickerTool
  * `online !== true` test showed it for a connected MCP and for one that needs
  * no login. While the state is unknown, it claims nothing.
  */
-export function McpDisconnectedHint({ mcp, projectId }: { readonly mcp: PickerToolEntry | undefined; readonly projectId?: string | number | undefined }): ReactNode {
+export function McpDisconnectedHint({ mcp, projectId }: { readonly mcp: PickerToolEntry | undefined; readonly projectId?: ProjectId | undefined }): ReactNode {
   if (!mcp || mcp.online === true) return null;
   return (
     <McpConnection

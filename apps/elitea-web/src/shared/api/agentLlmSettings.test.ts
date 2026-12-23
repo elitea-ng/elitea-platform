@@ -23,6 +23,11 @@ describe('toAgentLlmSettings', () => {
 
   // The export/import path normalises the id to a numeric string, so a stored
   // version can legitimately hold one.
+  it('keeps a GUID model_project_id', () => {
+    const guid = '0b9f6a52-3c1e-4f0a-9d57-2a6c8e1b7d44';
+    expect(toAgentLlmSettings({ model_name: 'qwen3.5', model_project_id: guid })?.model_project_id).toBe(guid);
+  });
+
   it('coerces a stringified model_project_id to a number', () => {
     const settings = toAgentLlmSettings({ model_name: 'qwen3.5', model_project_id: '17' });
     expect(settings?.model_project_id).toBe(17);

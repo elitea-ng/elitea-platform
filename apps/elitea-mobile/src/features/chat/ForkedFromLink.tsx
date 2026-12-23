@@ -1,6 +1,7 @@
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { Icon, Text } from '@/ui';
+import { type ObjectId, parseObjectId } from '@/api/ids';
 
 /**
  * The "Forked from" back-link's data (client contract 1.11): getConversation names the source
@@ -8,7 +9,7 @@ import { Icon, Text } from '@/ui';
  * source. Without a name there is nothing the reader could open, so there is no link.
  */
 export interface ForkedFrom {
-  conversationId: number;
+  conversationId: ObjectId;
   name: string;
 }
 
@@ -16,15 +17,15 @@ export function forkedFromOf(detail: unknown): ForkedFrom | null {
   const value = (detail as { forked_from?: unknown } | null | undefined)?.forked_from;
   if (typeof value !== 'object' || value === null) return null;
   const { conversation_id: id, name } = value as { conversation_id?: unknown; name?: unknown };
-  const numeric = typeof id === 'number' ? id : typeof id === 'string' && /^[1-9]\d{0,15}$/.test(id) ? Number(id) : NaN;
-  if (!Number.isSafeInteger(numeric) || numeric <= 0 || typeof name !== 'string') return null;
-  return { conversationId: numeric, name };
+  const conversationId = parseObjectId(id);
+  if (conversationId === null || typeof name !== 'string') return null;
+  return { conversationId, name };
 }
 
 export const UNTITLED_SOURCE = 'an untitled chat';
 
 /** One line above a fork's transcript: "Forked from <name>"; a tap opens the source. */
-export function ForkedFromLink({ forkedFrom, onOpen }: { forkedFrom: ForkedFrom | null; onOpen: (conversationId: number) => void }) {
+export function ForkedFromLink({ forkedFrom, onOpen }: { forkedFrom: ForkedFrom | null; onOpen: (conversationId: ObjectId) => void }) {
   if (forkedFrom === null) return null;
   const name = forkedFrom.name.trim() === '' ? UNTITLED_SOURCE : forkedFrom.name;
   return (

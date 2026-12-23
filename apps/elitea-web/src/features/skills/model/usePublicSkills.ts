@@ -16,12 +16,13 @@ import {
 } from '../api/skillPublishApi';
 import type { PublicSkillSummary } from './publishTypes';
 import { skillQueryKeys } from './useSkills';
+import type { SkillId, VersionId } from '@elitea/client-core/ids';
 
 const publicSkillQueryKeys = {
   list: (request: PublicSkillQuery) =>
     ['public-skills', request.query ?? '', request.category ?? ''] as const,
   all: (query: string) => ['public-skills', 'all', query] as const,
-  agentsWithSkill: (projectId: string | undefined, publicSkillId: number | undefined) =>
+  agentsWithSkill: (projectId: string | undefined, publicSkillId: SkillId | undefined) =>
     ['public-skills', 'agents-with-skill', projectId ?? '', publicSkillId ?? ''] as const,
 };
 
@@ -67,7 +68,7 @@ export function useAllPublicSkills(query: string, enabled: boolean) {
  * until both ids are known, so the dialog does not fire a request for
  * `undefined`/`skill?.id` while it is still resolving which skill was opened.
  */
-export function useAgentsWithSkill(projectId: string | undefined, publicSkillId: number | undefined, enabled = true) {
+export function useAgentsWithSkill(projectId: string | undefined, publicSkillId: SkillId | undefined, enabled = true) {
   return useQuery({
     queryKey: publicSkillQueryKeys.agentsWithSkill(projectId, publicSkillId),
     queryFn: () => fetchAgentsWithSkill(projectId ?? '', publicSkillId),
@@ -76,9 +77,9 @@ export function useAgentsWithSkill(projectId: string | undefined, publicSkillId:
 }
 
 export interface AttachSkillArgs {
-  readonly publicSkillId: number;
-  readonly publicVersionId: number;
-  readonly agentVersionIds: readonly number[];
+  readonly publicSkillId: SkillId;
+  readonly publicVersionId: VersionId;
+  readonly agentVersionIds: readonly VersionId[];
 }
 
 /**

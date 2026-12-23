@@ -36,6 +36,7 @@ import type {
   SecuritySignalReviewRequest,
 } from '@/shared/api/generated/model';
 import { unwrapBody } from '@/shared/api/unwrap';
+import type { ProjectId } from '@elitea/client-core/ids';
 
 export type { AccessReasonCode, EvidenceReferenceContent, RunStep, SecuritySignalReidentification, SecuritySignalReview };
 
@@ -158,7 +159,7 @@ export interface EvidenceReadInput {
  * served; never kept in the query cache.
  */
 export function useResolveEvidence(
-  projectId: number | undefined,
+  projectId: ProjectId | undefined,
 ): UseMutationResult<EvidenceReferenceContent, Error, EvidenceReadInput> {
   return useMutation({
     mutationFn: async (input: EvidenceReadInput): Promise<EvidenceReferenceContent> => {
@@ -179,7 +180,7 @@ export interface RunStepPage {
 }
 
 /** The run's step list (seq, kind, digests, sizes; never content), first page. */
-export function useRunSteps(projectId: number | undefined, runId: string | undefined): UseQueryResult<RunStepPage, Error> {
+export function useRunSteps(projectId: ProjectId | undefined, runId: string | undefined): UseQueryResult<RunStepPage, Error> {
   const enabled = projectId !== undefined && runId !== undefined;
   return useQuery({
     queryKey: ['/elitea_core/run_steps/prompt_lib', projectId, runId, 'evidence-panel'],

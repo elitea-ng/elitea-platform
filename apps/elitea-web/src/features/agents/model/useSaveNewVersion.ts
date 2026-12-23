@@ -10,6 +10,7 @@ import type {
 } from '@/shared/api/generated/model';
 
 import { applicationErrorMessage } from '../lib/errorMessage';
+import { wireId, type AgentId, type VersionId } from '@elitea/client-core/ids';
 
 /**
  * Port of `apps/elitea-ui/src/hooks/application/useSaveNewVersion.js`.
@@ -47,9 +48,9 @@ import { applicationErrorMessage } from '../lib/errorMessage';
 
 export interface SaveNewVersionInput {
   readonly projectId: string;
-  readonly applicationId: number;
+  readonly applicationId: AgentId;
   readonly name: string;
-  readonly sourceVersionId?: number;
+  readonly sourceVersionId?: VersionId;
   /** Every `VersionWriteRequest` field except `name` (supplied separately, see module doc — required on this operation only). */
   readonly version: Omit<VersionWriteRequest, 'name'>;
 }
@@ -85,9 +86,9 @@ export function useSaveNewVersion(options: UseSaveNewVersionOptions = {}): UseSa
           // started with an empty Tools area (#2132, #2139).
           ...(input.sourceVersionId === undefined
             ? {}
-            : { copy_skills_from_version_id: input.sourceVersionId, copy_tools_from_version_id: input.sourceVersionId }),
+            : { copy_skills_from_version_id: wireId(input.sourceVersionId), copy_tools_from_version_id: wireId(input.sourceVersionId) }),
         };
-        const queryOptions = getSaveApplicationNewVersionQueryOptions(input.projectId, input.applicationId, body);
+        const queryOptions = getSaveApplicationNewVersionQueryOptions(input.projectId, wireId(input.applicationId), body);
         const response = await queryClient.query(queryOptions);
         const created = (response as { data: ApplicationVersionDetail }).data;
 

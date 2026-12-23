@@ -37,6 +37,7 @@ import { SecuritySignalDrawer } from './SecuritySignalDrawer';
 import { SecuritySignalFilterBar, securitySignalsFiltered } from './SecuritySignalFilters';
 import { SecuritySignalLiveBar } from './SecuritySignalLiveBar';
 import { SecuritySignalTable } from './SecuritySignalTable';
+import type { ProjectId } from '@elitea/client-core/ids';
 
 /** How long a typed filter waits before the list is read again. */
 const FILTER_DEBOUNCE_MS = 300;
@@ -45,7 +46,7 @@ type List = ReturnType<typeof useSecuritySignalList>;
 
 export interface SecuritySignalListProps {
   /** Only this project's signals, through the project routes. */
-  readonly projectId?: number | undefined;
+  readonly projectId?: ProjectId | undefined;
   /** The signal open in the drawer, or null. */
   readonly selectedId: string | null;
   readonly onSelect: (signalId: string | null) => void;

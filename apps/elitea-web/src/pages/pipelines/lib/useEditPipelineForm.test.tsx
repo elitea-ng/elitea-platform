@@ -355,7 +355,7 @@ describe('useEditPipelineForm', () => {
     const attachments = {
       isDirty: true,
       isApplying: false,
-      apply: vi.fn((applicationId: number, versionId: number) => {
+      apply: vi.fn((applicationId: string | number, versionId: string | number) => {
         order.push(`apply:${applicationId}:${versionId}`);
         return Promise.resolve(true);
       }),

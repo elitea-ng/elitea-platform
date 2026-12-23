@@ -21,6 +21,7 @@
 import { useCallback, useRef } from 'react';
 
 import { useCanvasContentChangeSocket } from '@/entities/canvas/api/canvasSocket';
+import type { ChatId } from '@elitea/client-core/ids';
 
 /** Payload from the `chat_canvas_content_change` socket event — baseline unwraps `message.content` to `content`, `message.canvas_uuid` to `canvas_uuid`, `message.message_group_uuid` to `message_group_uuid`. */
 export interface CanvasContentChangePayload {
@@ -68,7 +69,7 @@ export interface UseChatCanvasContentChangeParams {
   /** Optional: updates the folders array (baseline: `setFolders`). */
   readonly setFolders?: (updater: (prev: readonly ChatFolder[]) => readonly ChatFolder[]) => void;
   /** Optional: called to update the conversation's `updated_at` timestamp on the backend. */
-  readonly timestampUpdate?: (conversationId: string | number) => void;
+  readonly timestampUpdate?: (conversationId: ChatId) => void;
   /**
    * Predicate to check if two conversations are the same.
    *

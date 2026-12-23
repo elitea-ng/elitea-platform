@@ -20,8 +20,9 @@ import { getSkillTrust, revokeSkillTrust, trustSkillRevision } from '@/shared/ap
 import type { SkillTrustStatus } from '@/shared/api/generated/model';
 import { unwrapBody } from '@/shared/api/unwrap';
 import { t } from '@/shared/i18n';
+import { hasId, wireIdOrNone, type SkillId } from '@elitea/client-core/ids';
 
-const key = (projectId: string, skillId: number) => ['skill-trust', projectId, skillId] as const;
+const key = (projectId: string, skillId: SkillId) => ['skill-trust', projectId, skillId] as const;
 
 export interface SkillTrustPanelProps {
   readonly projectId: string | undefined;
@@ -103,8 +104,8 @@ function UntrustedAlert({
 }
 
 export function SkillTrustPanel({ projectId, skillId, canEdit, revisionHint }: SkillTrustPanelProps): ReactNode {
-  const id = Number(skillId);
-  const enabled = projectId !== undefined && Number.isInteger(id) && id > 0;
+  const id = wireIdOrNone(skillId) ?? 0;
+  const enabled = projectId !== undefined && hasId(id);
   const queryClient = useQueryClient();
   const status = useQuery({
     queryKey: [...key(projectId ?? '', id), revisionHint ?? ''],

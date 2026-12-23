@@ -10,6 +10,7 @@ import type { ReactNode } from 'react';
 
 import { CreateAgentForm } from '@/features/agents';
 import type { AgentLlmSettings } from '@/shared/api/agentLlmSettings';
+import type { AgentId } from '@elitea/client-core/ids';
 
 /**
  * The create-mode form body `PipelineEditor` asks for through
@@ -59,7 +60,7 @@ export function renderPipelineCreateForm(props: PipelineCreateFormSlotLikeProps)
  */
 export interface PipelineCreateFormSlotLikeProps {
   readonly values: {
-    readonly id?: number | undefined;
+    readonly id?: AgentId | undefined;
     readonly name?: string | undefined;
     readonly description?: string | undefined;
     /**

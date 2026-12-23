@@ -12,6 +12,7 @@
  */
 import type { Participant } from '@/entities/participant';
 import { ChatParticipantType, transformParticipant } from '@/features/chat-participants';
+import type { ChatId, ProjectId } from '@elitea/client-core/ids';
 
 type CatalogSelection = Readonly<Record<string, unknown>>;
 
@@ -138,7 +139,7 @@ export interface CreatedConversation {
 async function withResolvedVersion(
   selection: unknown,
   fetchDetails: FetchParticipantDetails,
-  fallbackProjectId: string | number,
+  fallbackProjectId: ProjectId,
 ): Promise<unknown> {
   const candidate = selection as CatalogSelection;
   const type = selectionType(candidate);
@@ -172,15 +173,15 @@ function withShareFrom(input: ParticipantInput | undefined, shareFrom: ShareHist
 
 /** Everything one selection needs, read fresh off a ref so the hook's callback keeps two dependencies. */
 export interface ParticipantSelectionRuntime {
-  readonly projectId: string | number | undefined;
-  readonly conversationId: string | number | undefined;
+  readonly projectId: ProjectId | undefined;
+  readonly conversationId: ChatId | undefined;
   readonly onChangeParticipant?: ((participant: unknown) => void) | undefined;
   readonly addParticipant: (input: {
-    projectId: string | number;
+    projectId: ProjectId;
     conversationId: string;
     participants: readonly ParticipantInput[];
   }) => Promise<Participant[]>;
-  readonly deleteParticipant: (input: { projectId: string | number; conversationId: string; id: string }) => Promise<void>;
+  readonly deleteParticipant: (input: { projectId: ProjectId; conversationId: string; id: string }) => Promise<void>;
   readonly fetchDetails: FetchParticipantDetails;
   /** Creates the conversation a brand-new chat does not have yet — see `applyParticipantSelection`. */
   readonly createConversation?: (() => Promise<CreatedConversation | undefined>) | undefined;

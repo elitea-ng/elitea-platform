@@ -29,12 +29,13 @@ import {
 } from '../hire/hireModel';
 import { useBindingTargets } from '../hire/useBindingTargets';
 import { invalidateMarketplace } from '../invalidate';
+import { wireId, type AgentId } from '@elitea/client-core/ids';
 
 export interface BindingsEditorDialogProps {
   readonly open: boolean;
   readonly onClose: () => void;
   readonly projectId: string | undefined;
-  readonly applicationId: number;
+  readonly applicationId: AgentId;
 }
 
 function errorText(error: unknown): string {
@@ -60,7 +61,7 @@ export function BindingsEditorDialog({
     queryKey: ['marketplace', 'bindings', projectId, applicationId],
     enabled: open && projectId !== undefined,
     queryFn: async () =>
-      unwrapBody(await getMarketplaceBindings(projectId ?? '', applicationId)) as MarketplaceBindingsState,
+      unwrapBody(await getMarketplaceBindings(projectId ?? '', wireId(applicationId))) as MarketplaceBindingsState,
   });
   const loaded = state.data;
   // The choices start from what the server holds each time the dialog opens and the read arrives.
@@ -76,7 +77,7 @@ export function BindingsEditorDialog({
     mutationFn: async () => {
       const requirements = current?.requirements;
       if (requirements === undefined) throw new Error('The bindings did not load');
-      const response = await setMarketplaceBindings(projectId ?? '', applicationId, {
+      const response = await setMarketplaceBindings(projectId ?? '', wireId(applicationId), {
         bindings: bindingsOf(requirements, choices),
       });
       return unwrapBody(response) as MarketplaceBindingsState;

@@ -29,6 +29,7 @@ import { isPrebuildMcpType, logout } from '../lib/storage';
 
 import { McpAuthModal } from './McpAuthModal';
 import { McpLogoutModal } from './McpLogoutModal';
+import type { ProjectId } from '@elitea/client-core/ids';
 
 interface McpAuthStatusBadgeValues {
   id?: string | undefined;
@@ -38,7 +39,7 @@ interface McpAuthStatusBadgeValues {
 
 export interface McpAuthStatusBadgeProps {
   values: McpAuthStatusBadgeValues;
-  projectId?: string | number | undefined;
+  projectId?: ProjectId | undefined;
   authConfig?: McpLoginAuthConfig | undefined;
 }
 

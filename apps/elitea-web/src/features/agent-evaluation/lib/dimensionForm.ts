@@ -21,6 +21,7 @@ import {
   type EvalPolarity,
   type EvalTargetOperator,
 } from '../model/types';
+import type { AgentId } from '@elitea/client-core/ids';
 
 /** The name length the column and the server both cap at. */
 export const MAX_DIMENSION_NAME_LENGTH = 128;
@@ -142,7 +143,7 @@ function targetError(form: EvalDimensionForm): DimensionFormError | undefined {
  */
 export function validateDimensionForm(
   form: EvalDimensionForm,
-  applicationId: number | undefined,
+  applicationId: AgentId | undefined,
 ): DimensionFormError | undefined {
   if (isBlank(form.name)) return ERRORS.nameRequired;
   if (form.name.trim().length > MAX_DIMENSION_NAME_LENGTH) return ERRORS.nameTooLong;
@@ -167,7 +168,7 @@ export function validateDimensionForm(
  */
 export function toWriteInput(
   form: EvalDimensionForm,
-  applicationId: number | undefined,
+  applicationId: AgentId | undefined,
 ): EvalDimensionWriteInput {
   const isCode = isCodeOnly(form.allowed_engines);
   const hasTarget = !isBlank(form.default_target);

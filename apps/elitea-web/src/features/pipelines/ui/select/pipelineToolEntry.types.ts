@@ -1,3 +1,4 @@
+import type { AgentId, VersionId } from '@elitea/client-core/ids';
 /**
  * Shared local type for this sub-unit (A2h)'s `ui/select/` toolkit/tool
  * pickers (`ToolSelect.jsx`, `LoopToolSelect.jsx`, `ToolkitsSelect.jsx`,
@@ -30,7 +31,7 @@ export interface PipelineToolEntry {
   readonly tools?: readonly (string | { readonly name?: string })[];
   readonly settings?: Readonly<Record<string, unknown>> & {
     readonly selected_tools?: readonly string[];
-    readonly application_id?: number;
-    readonly application_version_id?: number;
+    readonly application_id?: AgentId;
+    readonly application_version_id?: VersionId;
   };
 }

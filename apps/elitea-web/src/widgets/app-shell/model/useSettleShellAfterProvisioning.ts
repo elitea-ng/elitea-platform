@@ -77,6 +77,7 @@ import { useQueryClient } from '@tanstack/react-query';
 
 import type { Project } from '@/entities/project';
 import { getListProjectsQueryKey } from '@/shared/api/generated/applications/applications';
+import { wireId, hasId } from '@elitea/client-core/ids';
 
 /**
  * `getPermissionListQueryKey` builds `['/auth/permissions/prompt_lib/{id}']`,
@@ -134,9 +135,8 @@ export function useSettleShellAfterProvisioning({
     if (projects.some((candidate) => String(candidate.id) === personalProjectId)) return;
     settledFor.current = personalProjectId;
 
-    const numericPublicProjectId = Number(publicProjectId);
-    if (Number.isFinite(numericPublicProjectId)) {
-      void queryClient.resetQueries({ queryKey: getListProjectsQueryKey(numericPublicProjectId) });
+    if (hasId(publicProjectId)) {
+      void queryClient.resetQueries({ queryKey: getListProjectsQueryKey(wireId(publicProjectId)) });
     }
     resetPermissionFamily();
   }, [personalProjectId, publicProjectId, projects, projectsLoading, queryClient, resetPermissionFamily]);

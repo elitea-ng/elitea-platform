@@ -24,6 +24,7 @@ import { useMicrosoftAppOffers } from '../../../api/useMicrosoftAppOffers';
 import { t } from '@/shared/i18n';
 
 import { EnumSelectField } from './ToolBaseProperty.renderers';
+import type { ProjectId } from '@elitea/client-core/ids';
 
 /** The select's value for Custom app; the credential stores no `oauth_app_id` then. */
 const CUSTOM_APP_VALUE = '';
@@ -33,7 +34,7 @@ export interface OauthAppSelectFieldProps {
   readonly description: string | undefined;
   readonly required: boolean;
   readonly credentialType: string | undefined;
-  readonly projectId: string | number | undefined;
+  readonly projectId: ProjectId | undefined;
   /** The credential's current `oauth_app_id`, or nothing for Custom app. */
   readonly value: string | null | undefined;
   readonly disabled: boolean;
@@ -96,7 +97,7 @@ interface OauthAppRenderContext {
   readonly required: boolean;
   readonly settings: Readonly<Record<string, unknown>>;
   readonly effectiveDisabled: boolean;
-  readonly credentialContext: { readonly credentialType?: string | undefined; readonly specifiedProjectId?: string | number | undefined } | undefined;
+  readonly credentialContext: { readonly credentialType?: string | undefined; readonly specifiedProjectId?: ProjectId | undefined } | undefined;
   readonly buildEditFieldPath: (fieldKey: string) => string;
   readonly editField: (fieldPath: string, value: never) => void;
 }

@@ -11,6 +11,7 @@
  */
 import type { AssistantMessage } from '../model/types';
 import type { HitlInterruptRawWire, MessageGroupWire, SkillScriptConfirmationDetail } from './wire';
+import { idOrNone, type ProjectId } from '@elitea/client-core/ids';
 
 /** The Worker's ancestry bounds (`MAX_AGENT_PATH_TIERS`, `MAX_CONTEXT_TEXT_BYTES`, the 512-byte tool identity). */
 const MAX_AGENT_PATH_TIERS = 6;
@@ -132,8 +133,8 @@ function normalizeArtifactLabel(item: unknown): string {
   return '';
 }
 
-function positiveProjectId(value: unknown): number | undefined {
-  return typeof value === 'number' && Number.isSafeInteger(value) && value > 0 ? value : undefined;
+function projectIdOrNone(value: unknown): ProjectId | undefined {
+  return idOrNone(value);
 }
 
 function normalizeArtifacts(value: unknown): readonly string[] {
@@ -142,7 +143,7 @@ function normalizeArtifacts(value: unknown): readonly string[] {
 
 function buildSkillConfirmation(
   skillName: string,
-  publisherId: number | undefined,
+  publisherId: ProjectId | undefined,
   scriptPath: string,
   scriptSha: string,
   artifacts: readonly string[],
@@ -160,7 +161,7 @@ function normalizeSkillConfirmation(value: unknown): SkillScriptConfirmationDeta
   if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined;
   const rec = value as RawRecord;
   const skillName = text(rec['skill_name']).slice(0, 256);
-  const publisherId = positiveProjectId(rec['publisher_project_id']);
+  const publisherId = projectIdOrNone(rec['publisher_project_id']);
   const scriptPath = text(rec['script_path']).slice(0, 512);
   const scriptSha = text(rec['script_sha256']).slice(0, 64);
   const artifacts = normalizeArtifacts(rec['input_artifacts']);

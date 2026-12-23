@@ -1,3 +1,4 @@
+import type { AgentId } from '@elitea/client-core/ids';
 /**
  * The evaluation DIMENSION vocabulary, ported from the baseline's
  * `apps/elitea-ui/src/[fsd]/widgets/evaluation/lib/constants/
@@ -59,7 +60,7 @@ export interface EvalDimension {
   readonly name: string;
   readonly description: string;
   readonly tier: EvalTier;
-  readonly application_id: number | null;
+  readonly application_id: AgentId | null;
   readonly allowed_engines: readonly EvalEngine[];
   readonly scale_type: EvalScaleType;
   readonly scale_min: number;
@@ -112,7 +113,7 @@ export interface EvalDimensionWriteInput {
   readonly name: string;
   readonly description: string;
   readonly tier: EvalTier;
-  readonly application_id: number | null;
+  readonly application_id: AgentId | null;
   readonly allowed_engines: readonly EvalEngine[];
   readonly scale_type: EvalScaleType;
   readonly scale_min: number;

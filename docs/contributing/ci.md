@@ -261,15 +261,24 @@ A change to `ci.yml`, to `tier-paths.json` or to the gate scripts runs every job
   the diff.
 - **Numeric ids only shrink.** Projects, chats, agents, agent versions, toolkits, skills, skill versions and agent
   teams move from numbers to GUIDs (#4459). The step `Numeric ids only shrink` of `No Binaries` runs
-  `scripts/ci/check-numeric-ids.mjs` on every pull request. Two kinds fail the pull request, and the others print a
+  `scripts/ci/check-numeric-ids.mjs` on every pull request. Four kinds fail the pull request, and the others print a
   warning. It fails when the pull request adds:
   - an integer `*_id` or `*_ids` column that is not in `services/elitea-main/migrations/id_columns.json`. Add the line
     that the message prints. Set `decision` to `moves` for an id of one of these objects and to `stays` for any other
     id. Set `on_deleted` to what happens to a reference whose object is gone. Write what you do not know in `unsure`;
   - a tenant schema name built or parsed outside `libs/go/tenantschema`. In elitea-main, use
-    `internal/infra/db/tenantschema`.
+    `internal/infra/db/tenantschema`;
+  - a number type for an id of these objects in TypeScript (`projectId: number`). Use `ProjectId`, `ChatId`,
+    `AgentId`, `VersionId`, `ToolkitId`, `SkillId`, `TeamId` or `ObjectId` from `@elitea/client-core/ids`;
+  - in the web app, the mobile app, the CLI, Pi and `libs/ts`: `Number()`, `parseInt()`, `parseFloat()`,
+    `Number.isInteger()` and the like, arithmetic (`+ 1`, `++`) or an order check against a number (`> 0`) on an id
+    of these objects. A GUID is text, so these turn it into `NaN` or give a wrong answer. Read an id from a link, a
+    route, a saved file or a payload with `parseObjectId` (digit text becomes the number, a GUID stays) or
+    `idOrNone`, test that it is set with `hasId`, compare two ids with `sameId`, and hand an id to a generated API
+    function with `wireId`. All of them are in `libs/ts/client-core/src/ids`. The check sees the name of the
+    variable, so an id in a variable called `id` is not seen; the review has to catch it.
 
-  It warns when the pull request adds an integer-typed id of these objects in Go, Rust, TypeScript, a `.proto` file or
+  It warns when the pull request adds an integer-typed id of these objects in Go, Rust, a `.proto` file or
   `v2.yaml`. Use the id type of the object if the code has one. Do not turn the id into text only to remove the
   warning: that makes the conversion harder. If the number belongs to another product, say so in the name
   (`jiraProjectID`).
@@ -281,7 +290,6 @@ A change to `ci.yml`, to `tier-paths.json` or to the gate scripts runs every job
   |---|---|
   | `go` | the last of #4464, #4465, #4466 and #4467 |
   | `rust` | #4468 |
-  | `ts` | #4469 |
   | `proto` | #4467 |
   | `openapi` | #4464 |
 

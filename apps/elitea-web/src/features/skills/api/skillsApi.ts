@@ -9,6 +9,7 @@ import type {
   SkillRecord,
   SkillWriteInput,
 } from '../model/types';
+import type { VersionId } from '@elitea/client-core/ids';
 
 interface Envelope<T> {
   readonly data: T;
@@ -174,7 +175,7 @@ export async function deleteSkill(
 export function setDefaultSkillVersion(
   projectId: string,
   skillId: string,
-  versionId: string | number,
+  versionId: VersionId,
 ): Promise<SkillRecord> {
   return fetchData<SkillRecord>(
     `/elitea_core/skill_default_version/prompt_lib/${projectId}/${skillId}`,
@@ -185,7 +186,7 @@ export function setDefaultSkillVersion(
 export function restoreSkillVersion(
   projectId: string,
   skillId: string,
-  versionId: string | number,
+  versionId: VersionId,
 ): Promise<SkillRecord> {
   return fetchData<SkillRecord>(
     `/elitea_core/skill_version_restore/prompt_lib/${projectId}/${skillId}/${versionId}`,

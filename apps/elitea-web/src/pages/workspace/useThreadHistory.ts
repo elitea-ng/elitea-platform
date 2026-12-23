@@ -16,6 +16,7 @@ import { useQuery } from '@tanstack/react-query';
 import { conversationApi } from '@/entities/conversation';
 import { unwrapList } from '@/shared/api/unwrap';
 import type { StoredTurn, WorkspaceIpc } from '@/shared/desktop/workspaceIpc';
+import type { ProjectId } from '@elitea/client-core/ids';
 
 /** The newest server messages a reopened thread shows (the rest are a click away, in chat). */
 const SERVER_MESSAGES = 100;
@@ -42,7 +43,7 @@ function toMessage(row: Record<string, unknown>): ServerMessage | null {
   return { id: key, role, content };
 }
 
-async function serverMessages(projectId: number, conversationId: string): Promise<ServerMessage[]> {
+async function serverMessages(projectId: ProjectId, conversationId: string): Promise<ServerMessage[]> {
   // Newest first (the route's default order), then put back in reading order.
   const payload = await conversationApi.messageList({ projectId, conversationId, page: 0, pageSize: SERVER_MESSAGES });
   return unwrapList<Record<string, unknown>>(payload, 'conversation.messageList')
@@ -51,7 +52,7 @@ async function serverMessages(projectId: number, conversationId: string): Promis
     .reverse();
 }
 
-async function readHistory(ipc: WorkspaceIpc, workspaceId: string, projectId: number, conversationId: string): Promise<ThreadHistory> {
+async function readHistory(ipc: WorkspaceIpc, workspaceId: string, projectId: ProjectId, conversationId: string): Promise<ThreadHistory> {
   // A host that cannot answer (not signed in, no store) reads as "nothing recorded".
   const local = await ipc.threadHistory(workspaceId, conversationId).catch((): StoredTurn[] => []);
   if (local.length > 0) return { kind: 'local', turns: local };
@@ -63,7 +64,7 @@ async function readHistory(ipc: WorkspaceIpc, workspaceId: string, projectId: nu
   }
 }
 
-export function useThreadHistory(ipc: WorkspaceIpc, workspaceId: string, projectId: number, conversationId: string): ThreadHistory {
+export function useThreadHistory(ipc: WorkspaceIpc, workspaceId: string, projectId: ProjectId, conversationId: string): ThreadHistory {
   const enabled = conversationId !== '';
   const query = useQuery({
     queryKey: ['workspace', 'thread-history', workspaceId, projectId, conversationId],

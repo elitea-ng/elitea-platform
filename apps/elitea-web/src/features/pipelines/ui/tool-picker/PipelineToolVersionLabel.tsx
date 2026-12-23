@@ -7,6 +7,7 @@ import { unwrapBody } from '@/shared/api/unwrap';
 
 import { useSelectedProjectId } from '../../lib/flow-editor/hooks/useSelectedProjectId';
 import type { PickerToolEntry } from '../../lib/tool-picker/toolPicker.types';
+import { wireId } from '@elitea/client-core/ids';
 
 interface ApplicationVersionsBody {
   readonly versions?: readonly { readonly id?: number | string | undefined; readonly name?: string | undefined }[] | undefined;
@@ -27,14 +28,14 @@ export const PipelineToolVersionLabel = memo(function PipelineToolVersionLabel({
   const applicationId = tool.settings?.application_id;
   const versionId = tool.settings?.application_version_id;
 
-  const query = useGetApplication(projectId, applicationId ?? 0, {
+  const query = useGetApplication(projectId, wireId(applicationId ?? 0), {
     query: { enabled: Boolean(projectId) && Boolean(applicationId) },
   });
 
   const application = unwrapBody(query.data) as ApplicationVersionsBody | undefined;
 
   const versionName = useMemo(
-    () => application?.versions?.find((version) => Number(version.id) === Number(versionId))?.name,
+    () => application?.versions?.find((version) => wireId(version.id) === wireId(versionId))?.name,
     [application?.versions, versionId],
   );
 

@@ -8,6 +8,7 @@ import { log } from '@/lib/log';
 import { isEndingSession, registerWipeHook } from '@/security/endSession';
 import { SECURE_KEYS, getSecureItem, setSecureItem } from '@/security/secureStorage';
 import { getSession, useSession } from '@/state/session';
+import { type ObjectId, objectIdSchema, parseObjectId } from '@/api/ids';
 
 /**
  * Who "me" is: the signed-in user's USER id, which tells my messages from
@@ -22,7 +23,7 @@ import { getSession, useSession } from '@/state/session';
  * personal project id); the profile's name, email and avatar are not stored.
  */
 
-let self: { origin: string; userId: number; personalProjectId: number | null } | null = null;
+let self: { origin: string; userId: number; personalProjectId: ObjectId | null } | null = null;
 const listeners = new Set<() => void>();
 
 function emit() {
@@ -53,12 +54,12 @@ export function useSelfUserId(): number | null {
  * (`SocialAuthorProfile.personal_project_id`, contract 1.2), or null while
  * unknown or still being provisioned.
  */
-export function getPersonalProjectId(): number | null {
+export function getPersonalProjectId(): ObjectId | null {
   const origin = getSession().serverOrigin;
   return self !== null && origin !== null && self.origin === origin ? self.personalProjectId : null;
 }
 
-export function usePersonalProjectId(): number | null {
+export function usePersonalProjectId(): ObjectId | null {
   useSession((s) => s.serverOrigin);
   return useSyncExternalStore(subscribeSelfIdentity, getPersonalProjectId, getPersonalProjectId);
 }
@@ -76,7 +77,7 @@ function sessionEnding(): boolean {
   return getSession().ending || isEndingSession();
 }
 
-function setSelf(origin: string, userId: number, personalProjectId: number | null): void {
+function setSelf(origin: string, userId: number, personalProjectId: ObjectId | null): void {
   if (self?.origin === origin && self.userId === userId && self.personalProjectId === personalProjectId) return;
   self = { origin, userId, personalProjectId };
   emit();
@@ -86,10 +87,10 @@ const PersistedSchema = z.object({
   origin: z.string().min(1),
   userId: z.number().int().positive(),
   // Added with the project switcher; absent in what earlier builds stored.
-  personalProjectId: z.number().int().positive().nullable().optional(),
+  personalProjectId: objectIdSchema.nullable().optional(),
 });
 
-async function persist(origin: string, userId: number, personalProjectId: number | null): Promise<void> {
+async function persist(origin: string, userId: number, personalProjectId: ObjectId | null): Promise<void> {
   // A write landing after endSession's secure delete would outlive the wipe.
   if (sessionEnding()) return;
   try {
@@ -146,7 +147,7 @@ export async function fetchSelfProfile(client: ApiClient = sessionApiClient(), s
 async function recordSelf(origin: string | null, profile: { id?: unknown; personal_project_id?: unknown } | undefined): Promise<number | null> {
   const userId = parseUserId(profile?.id);
   // "" while the personal project is still being provisioned.
-  const personalProjectId = parseUserId(profile?.personal_project_id);
+  const personalProjectId = parseObjectId(profile?.personal_project_id);
   // Workspace changed (or wiped, or being wiped) while reading: drop it.
   if (userId === null || origin === null || getSession().serverOrigin !== origin || sessionEnding()) return userId;
   const changed = self?.origin !== origin || self.userId !== userId || self.personalProjectId !== personalProjectId;
