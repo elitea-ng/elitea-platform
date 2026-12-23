@@ -69,7 +69,7 @@ Provides an opt-in air-gapped native CPython 3.12 runtime (`python-native-v1` / 
 
 | Suite | Command | Result |
 | --- | --- | --- |
-| Python adapters | `python3 -m unittest -v prepare_skill_python_test.py python_native_test.py` | **27 passed, 0 failed, 0 skipped** (3.259s) |
+| Python adapters | `python3 -m unittest -v prepare_skill_python_test.py python_native_test.py` | **28 passed, 0 failed, 0 skipped** (13.487s) |
 | Go Main | `gofmt -l`, `go vet`, `go test -race -count=1 ./internal/platformconfig/... ./internal/application/workercodepackages/... ./internal/infra/storage/...` | **8 packages ok, 0 failed** (`govulncheck` not installed) |
 | Helm | `deploy/helm/elitea/build-deps.sh && bash deploy/helm/tests/render-sandbox-code.sh && helm lint deploy/helm/elitea --set otelCollector.mtls.enabled=false` | **render checks passed; 1 chart linted, 0 failed** (`charts/` removed afterward) |
 | `elitea-code-runner` | `cargo fmt --all -- --check`, `cargo clippy --locked --offline --all-targets -- -D warnings`, `cargo test --locked --offline` (`--skip native_finalization` on `elitea-code-runner` and `elitea-code-rust`), `cargo deny --all-features check advisories` | `elitea-code-execute`: **26/26 passed**; `elitea-code-runner`: **41 passed, 0 failed, 4 filtered out** (1 pre-existing macOS failure in untouched `src/native_finalization.rs:232` observed in round 1); `elitea-code-rust`: **63 passed, 1 ignored, 4 filtered out** (2 pre-existing macOS failures in untouched `src/native_finalization.rs:203,232` observed in round 1); `elitea-code-rust-prepare`: **24 passed, 1 ignored**; `cargo deny`: **advisories ok** |

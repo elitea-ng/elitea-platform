@@ -433,14 +433,19 @@ def main(argv: list[str] | None = None) -> int:
         return 2
     sys.stdout.flush()
     sys.stderr.flush()
-    saved_out_fd = os.dup(1)
-    saved_in_fd = os.dup(0)
-    os.set_inheritable(saved_out_fd, False)
-    os.set_inheritable(saved_in_fd, False)
-    private_out = os.fdopen(saved_out_fd, "wb", buffering=0, closefd=False)
-    private_in = os.fdopen(saved_in_fd, "rb", buffering=0, closefd=False)
-    devnull_fd = os.open(os.devnull, os.O_RDONLY | os.O_CLOEXEC)
+    saved_out_fd = -1
+    saved_in_fd = -1
+    devnull_fd = -1
+    private_out: Any = None
+    private_in: Any = None
     try:
+        saved_out_fd = os.dup(1)
+        saved_in_fd = os.dup(0)
+        os.set_inheritable(saved_out_fd, False)
+        os.set_inheritable(saved_in_fd, False)
+        private_out = os.fdopen(saved_out_fd, "wb", buffering=0, closefd=False)
+        private_in = os.fdopen(saved_in_fd, "rb", buffering=0, closefd=False)
+        devnull_fd = os.open(os.devnull, os.O_RDONLY | os.O_CLOEXEC)
         # Isolate OS fd 1 -> stderr and fd 0 -> /dev/null so user code cannot forge
         # envelopes or corrupt rev-5 frames via os.write(1, ...) or sys.__stdout__.
         os.dup2(2, 1)
@@ -467,15 +472,24 @@ def main(argv: list[str] | None = None) -> int:
     finally:
         if devnull_fd >= 0:
             os.close(devnull_fd)
-        try:
-            os.dup2(saved_out_fd, 1)
-            os.dup2(saved_in_fd, 0)
-        except OSError:
-            pass
-        private_out.close()
-        private_in.close()
-        os.close(saved_out_fd)
-        os.close(saved_in_fd)
+        if saved_out_fd >= 0:
+            try:
+                os.dup2(saved_out_fd, 1)
+            except OSError:
+                pass
+        if saved_in_fd >= 0:
+            try:
+                os.dup2(saved_in_fd, 0)
+            except OSError:
+                pass
+        if private_out is not None:
+            private_out.close()
+        if private_in is not None:
+            private_in.close()
+        if saved_out_fd >= 0:
+            os.close(saved_out_fd)
+        if saved_in_fd >= 0:
+            os.close(saved_in_fd)
 
 
 if __name__ == "__main__":

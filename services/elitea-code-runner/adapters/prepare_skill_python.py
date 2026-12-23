@@ -9,6 +9,8 @@ from __future__ import annotations
 import argparse
 import ast
 import hashlib
+import html
+import html.parser
 import http.client
 import http.server
 import importlib.machinery
@@ -1071,8 +1073,8 @@ def _validate_wheel_zip_members(zf: zipfile.ZipFile) -> list[str]:
         ):
             raise SkillPreparationError("invalid_wheel", "unsafe member path in wheel")
         mode = info.external_attr >> 16
-        if stat.S_ISLNK(mode):
-            raise SkillPreparationError("invalid_wheel", "symlink entry rejected in wheel")
+        if stat.S_IFMT(mode) not in (0, stat.S_IFREG, stat.S_IFDIR):
+            raise SkillPreparationError("invalid_wheel", "unsupported entry type in wheel")
         is_dir = member.endswith("/")
         trimmed = member.rstrip("/")
         if not trimmed:
@@ -1136,8 +1138,88 @@ def _extract_wheel_identity(wheel_path: Path) -> tuple[str, str, str]:
     return fname_name, fname_ver, wheel_sha
 
 
+_ALLOWED_WHEEL_MEDIA_TYPES = frozenset(
+    {
+        "application/octet-stream",
+        "application/zip",
+        "application/x-wheel+zip",
+        "binary/octet-stream",
+        "application/python-wheel",
+        "application/x-python-wheel",
+    }
+)
+_INDEX_HTML_MEDIA_TYPES = frozenset({"text/html", "application/vnd.pypi.simple.v1+html"})
+_INDEX_JSON_MEDIA_TYPES = frozenset({"application/vnd.pypi.simple.v1+json"})
+_HTML_URL_ATTRS = frozenset({"href", "src", "action", "formaction", "poster", "data"})
+
+
+class _SafeIndexHTMLParser(html.parser.HTMLParser):
+    """Parse PyPI Simple HTML, reject unsafe tags/URLs, and rewrite every link locally."""
+
+    def __init__(self, proxy: _MirrorProxy, current_url: str) -> None:
+        super().__init__(convert_charrefs=True)
+        self._proxy = proxy
+        self._current_url = current_url
+        self._base_url = current_url
+        self.parts: list[str] = []
+        self.error_status: int | None = None
+
+    def _fail(self, status: int = 403) -> None:
+        self._proxy.blocked_redirect = True
+        if self.error_status is None:
+            self.error_status = status
+
+    def _handle_tag(self, tag: str, attrs: list[tuple[str, str | None]], *, self_closing: bool) -> None:
+        tag_l = tag.lower()
+        if tag_l == "script":
+            self._fail(403)
+            return
+        if tag_l == "meta":
+            for k, v in attrs:
+                if k.lower() == "http-equiv" and (v or "").strip().lower() == "refresh":
+                    self._fail(403)
+                    return
+        out_attrs: list[str] = []
+        for raw_name, raw_val in attrs:
+            name_l = raw_name.lower()
+            if raw_val is None:
+                out_attrs.append(raw_name)
+                continue
+            if name_l in _HTML_URL_ATTRS:
+                if tag_l == "base" and name_l == "href":
+                    rewritten = self._proxy._rewrite_index_url(self._current_url, raw_val)
+                    if rewritten is None:
+                        self._fail(403)
+                        return
+                    self._base_url = urllib.parse.urljoin(self._current_url, raw_val)
+                    out_attrs.append(f'{raw_name}="{html.escape(rewritten, quote=True)}"')
+                else:
+                    rewritten = self._proxy._rewrite_index_url(self._base_url, raw_val)
+                    if rewritten is None:
+                        self._fail(403)
+                        return
+                    out_attrs.append(f'{raw_name}="{html.escape(rewritten, quote=True)}"')
+            else:
+                out_attrs.append(f'{raw_name}="{html.escape(raw_val, quote=True)}"')
+        attr_str = (" " + " ".join(out_attrs)) if out_attrs else ""
+        suffix = " />" if self_closing else ">"
+        self.parts.append(f"<{tag}{attr_str}{suffix}")
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        self._handle_tag(tag, attrs, self_closing=False)
+
+    def handle_startendtag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        self._handle_tag(tag, attrs, self_closing=True)
+
+    def handle_endtag(self, tag: str) -> None:
+        self.parts.append(f"</{tag}>")
+
+    def handle_data(self, data: str) -> None:
+        self.parts.append(html.escape(data, quote=False))
+
+
 class _MirrorProxy:
-    """Loopback HTTPS-only forwarder that blocks off-host and path-escaping redirects."""
+    """Loopback HTTPS-only forwarder that blocks off-host and path-escaping redirects/links."""
 
     def __init__(
         self,
@@ -1153,12 +1235,16 @@ class _MirrorProxy:
             or parsed.port not in (None, 443)
             or parsed.username is not None
             or parsed.password is not None
+            or "@" in parsed.netloc
             or parsed.query
             or parsed.fragment
         ):
             raise SkillPreparationError("invalid_preparation", "invalid pypi mirror URL")
-        self.allowed_host = parsed.hostname
-        self.allowed_prefix = parsed.path if parsed.path.endswith("/") else parsed.path + "/"
+        self.allowed_host = parsed.hostname.lower()
+        prefix = parsed.path if parsed.path.endswith("/") else parsed.path + "/"
+        if self._validate_path(prefix, prefix) is None:
+            raise SkillPreparationError("invalid_preparation", "invalid pypi mirror path")
+        self.allowed_prefix = prefix
         self.timeout_seconds = max(1, timeout_seconds)
         self.connection_factory = connection_factory
         self.blocked_redirect = False
@@ -1170,6 +1256,41 @@ class _MirrorProxy:
     def local_index_url(self) -> str:
         return f"http://127.0.0.1:{self.port}{self.allowed_prefix}"
 
+    @staticmethod
+    def _validate_path(raw_path: str, allowed_prefix: str) -> str | None:
+        if not raw_path or not raw_path.startswith("/") or not raw_path.startswith(allowed_prefix):
+            return None
+        lower_raw = raw_path.lower()
+        if (
+            "\\" in raw_path
+            or "\x00" in raw_path
+            or "\r" in raw_path
+            or "\n" in raw_path
+            or "%2f" in lower_raw
+            or "%5c" in lower_raw
+            or "%00" in lower_raw
+        ):
+            return None
+        cur = raw_path
+        for _ in range(4):
+            nxt = urllib.parse.unquote(cur)
+            if nxt == cur:
+                break
+            cur = nxt
+        else:
+            if urllib.parse.unquote(cur) != cur:
+                return None
+        if (
+            "\\" in cur
+            or "\x00" in cur
+            or "\r" in cur
+            or "\n" in cur
+            or not cur.startswith(allowed_prefix)
+            or any(seg in (".", "..") for seg in cur.split("/"))
+        ):
+            return None
+        return raw_path
+
     def _open_conn(self, host: str) -> http.client.HTTPSConnection:
         if self.connection_factory is not None:
             return self.connection_factory(host, 443, self.timeout_seconds)
@@ -1180,20 +1301,97 @@ class _MirrorProxy:
             context=ssl.create_default_context(),
         )
 
-    def _is_allowed_target(self, raw_url: str) -> str | None:
+    @staticmethod
+    def _clean_suffix(value: str) -> bool:
+        return not any(ord(ch) < 0x20 or ord(ch) == 0x7f or ch == "\\" for ch in value)
+
+    def _parse_allowed_parts(self, raw_url: str) -> tuple[str, str, str] | None:
+        if not raw_url or any(ord(ch) < 0x20 or ord(ch) == 0x7f or ch == "\\" for ch in raw_url):
+            return None
         parts = urllib.parse.urlsplit(raw_url)
         if (
             parts.scheme != "https"
-            or parts.hostname != self.allowed_host
+            or (parts.hostname or "").lower() != self.allowed_host
             or parts.port not in (None, 443)
             or parts.username is not None
             or parts.password is not None
-            or not parts.path.startswith(self.allowed_prefix)
-            or any(seg == ".." for seg in parts.path.split("/"))
+            or "@" in parts.netloc
         ):
             return None
-        path = parts.path + (f"?{parts.query}" if parts.query else "")
-        return path
+        valid_path = self._validate_path(parts.path, self.allowed_prefix)
+        if valid_path is None or not self._clean_suffix(parts.query) or not self._clean_suffix(parts.fragment):
+            return None
+        return valid_path, parts.query, parts.fragment
+
+    def _is_allowed_target(self, raw_url: str) -> str | None:
+        parsed = self._parse_allowed_parts(raw_url)
+        if parsed is None:
+            return None
+        path, query, _fragment = parsed
+        return path + (f"?{query}" if query else "")
+
+    def _rewrite_index_url(self, base_url: str, raw_href: str) -> str | None:
+        stripped = raw_href.strip()
+        if not stripped or any(ord(ch) < 0x20 or ord(ch) == 0x7f or ch == "\\" for ch in stripped):
+            return None
+        resolved = urllib.parse.urljoin(base_url, stripped)
+        parsed = self._parse_allowed_parts(resolved)
+        if parsed is None:
+            return None
+        path, query, fragment = parsed
+        out = f"http://127.0.0.1:{self.port}{path}"
+        if query:
+            out += f"?{query}"
+        if fragment:
+            out += f"#{fragment}"
+        return out
+
+    def _rewrite_json_index(self, body: bytes, current_url: str) -> tuple[int, bytes]:
+        try:
+            doc = json.loads(body.decode("utf-8"), object_pairs_hook=_no_dup_object_pairs_hook)
+        except (UnicodeDecodeError, json.JSONDecodeError, SkillPreparationError):
+            self.blocked_redirect = True
+            return 502, b""
+        if not isinstance(doc, dict):
+            self.blocked_redirect = True
+            return 502, b""
+        files = doc.get("files")
+        if files is not None:
+            if not isinstance(files, list):
+                self.blocked_redirect = True
+                return 502, b""
+            for entry in files:
+                if not isinstance(entry, dict):
+                    self.blocked_redirect = True
+                    return 502, b""
+                for field in ("url", "provenance"):
+                    if field in entry and entry[field] is not None:
+                        if not isinstance(entry[field], str):
+                            self.blocked_redirect = True
+                            return 403, b""
+                        rewritten = self._rewrite_index_url(current_url, entry[field])
+                        if rewritten is None:
+                            self.blocked_redirect = True
+                            return 403, b""
+                        entry[field] = rewritten
+        return 200, json.dumps(doc, separators=(",", ":"), ensure_ascii=True).encode("utf-8")
+
+    def _rewrite_html_index(self, body: bytes, current_url: str) -> tuple[int, bytes]:
+        try:
+            text = body.decode("utf-8")
+        except UnicodeDecodeError:
+            self.blocked_redirect = True
+            return 502, b""
+        parser = _SafeIndexHTMLParser(self, current_url)
+        try:
+            parser.feed(text)
+            parser.close()
+        except Exception:
+            self.blocked_redirect = True
+            return 502, b""
+        if parser.error_status is not None:
+            return parser.error_status, b""
+        return 200, "".join(parser.parts).encode("utf-8")
 
     def __enter__(self) -> _MirrorProxy:
         proxy = self
@@ -1204,25 +1402,41 @@ class _MirrorProxy:
             def log_message(self, format: str, *args: Any) -> None:  # noqa: A002
                 del format, args
 
+            def _send_empty(self, status: int) -> None:
+                self.send_response(status)
+                self.send_header("Content-Length", "0")
+                self.send_header("Connection", "close")
+                self.end_headers()
+
             def _forward(self, method: str) -> None:
-                if not self.path.startswith(proxy.allowed_prefix) or ".." in self.path.split("/"):
+                if not self.path.startswith("/") or "#" in self.path:
                     proxy.blocked_redirect = True
-                    self.send_response(403)
-                    self.send_header("Content-Length", "0")
-                    self.end_headers()
+                    self._send_empty(403)
+                    return
+                req_parts = urllib.parse.urlsplit(self.path)
+                if (
+                    req_parts.scheme
+                    or req_parts.netloc
+                    or proxy._validate_path(req_parts.path, proxy.allowed_prefix) is None
+                    or not proxy._clean_suffix(req_parts.query)
+                ):
+                    proxy.blocked_redirect = True
+                    self._send_empty(403)
                     return
                 current_url = f"https://{proxy.allowed_host}{self.path}"
                 for _ in range(MAX_MIRROR_REDIRECTS + 1):
                     target_path = proxy._is_allowed_target(current_url)
                     if target_path is None:
                         proxy.blocked_redirect = True
-                        self.send_response(403)
-                        self.send_header("Content-Length", "0")
-                        self.end_headers()
+                        self._send_empty(403)
                         return
                     conn = proxy._open_conn(proxy.allowed_host)
                     try:
-                        headers = {"Host": proxy.allowed_host, "Connection": "close"}
+                        headers = {
+                            "Host": proxy.allowed_host,
+                            "Connection": "close",
+                            "Accept-Encoding": "identity",
+                        }
                         accept = self.headers.get("Accept")
                         if accept:
                             headers["Accept"] = accept
@@ -1233,41 +1447,62 @@ class _MirrorProxy:
                             resp.read(1024)
                             if not location:
                                 proxy.blocked_redirect = True
-                                self.send_response(403)
-                                self.send_header("Content-Length", "0")
-                                self.end_headers()
+                                self._send_empty(403)
                                 return
                             next_url = urllib.parse.urljoin(current_url, location)
                             if proxy._is_allowed_target(next_url) is None:
                                 proxy.blocked_redirect = True
-                                self.send_response(403)
-                                self.send_header("Content-Length", "0")
-                                self.end_headers()
+                                self._send_empty(403)
                                 return
                             current_url = next_url
                             continue
-                        content_type = resp.getheader("Content-Type", "application/octet-stream")
-                        is_index = content_type.startswith("text/html") or "pypi.simple" in content_type
-                        if is_index and method == "GET":
-                            body = resp.read(MAX_MIRROR_INDEX_BYTES + 1)
-                            if len(body) > MAX_MIRROR_INDEX_BYTES:
-                                self.send_response(502)
+                        content_encoding = (resp.getheader("Content-Encoding") or "").strip().lower()
+                        if content_encoding not in ("", "identity"):
+                            proxy.blocked_redirect = True
+                            self._send_empty(502)
+                            return
+                        if resp.status == 404:
+                            self._send_empty(404)
+                            return
+                        content_type = resp.getheader("Content-Type", "")
+                        media_type = content_type.split(";", 1)[0].strip().lower()
+                        is_json_index = media_type in _INDEX_JSON_MEDIA_TYPES
+                        is_html_index = media_type in _INDEX_HTML_MEDIA_TYPES
+                        if is_json_index or is_html_index:
+                            if method == "HEAD":
+                                self.send_response(resp.status)
+                                self.send_header("Content-Type", media_type)
                                 self.send_header("Content-Length", "0")
+                                self.send_header("Connection", "close")
                                 self.end_headers()
                                 return
-                            origin_a = f"https://{proxy.allowed_host}{proxy.allowed_prefix}".encode("ascii")
-                            origin_b = f"https://{proxy.allowed_host}:443{proxy.allowed_prefix}".encode("ascii")
-                            local_pfx = proxy.local_index_url.encode("ascii")
-                            body = body.replace(origin_a, local_pfx).replace(origin_b, local_pfx)
+                            body = resp.read(MAX_MIRROR_INDEX_BYTES + 1)
+                            if len(body) > MAX_MIRROR_INDEX_BYTES:
+                                self._send_empty(502)
+                                return
+                            if is_json_index:
+                                status, rewritten = proxy._rewrite_json_index(body, current_url)
+                                out_ct = "application/vnd.pypi.simple.v1+json"
+                            else:
+                                status, rewritten = proxy._rewrite_html_index(body, current_url)
+                                out_ct = "text/html; charset=utf-8"
+                            if status != 200:
+                                self._send_empty(status)
+                                return
                             self.send_response(resp.status)
-                            self.send_header("Content-Type", content_type)
-                            self.send_header("Content-Length", str(len(body)))
+                            self.send_header("Content-Type", out_ct)
+                            self.send_header("Content-Length", str(len(rewritten)))
                             self.send_header("Connection", "close")
                             self.end_headers()
-                            self.wfile.write(body)
+                            self.wfile.write(rewritten)
+                            return
+                        req_path_only = urllib.parse.urlsplit(current_url).path
+                        if not req_path_only.endswith(".whl") or media_type not in _ALLOWED_WHEEL_MEDIA_TYPES:
+                            proxy.blocked_redirect = True
+                            self._send_empty(502)
                             return
                         self.send_response(resp.status)
-                        self.send_header("Content-Type", content_type)
+                        self.send_header("Content-Type", media_type)
                         cl = resp.getheader("Content-Length")
                         if cl is not None and cl.isdigit():
                             self.send_header("Content-Length", cl)
@@ -1288,9 +1523,7 @@ class _MirrorProxy:
                     finally:
                         conn.close()
                 proxy.blocked_redirect = True
-                self.send_response(403)
-                self.send_header("Content-Length", "0")
-                self.end_headers()
+                self._send_empty(403)
 
             def do_GET(self) -> None:  # noqa: N802
                 self._forward("GET")
@@ -1668,11 +1901,28 @@ def _validate_reuse_marker(
         raise SkillPreparationError("invalid_reuse", "invalid reuse directory state")
     if (deps_dir.lstat().st_mode & 0o077) != 0:
         raise SkillPreparationError("invalid_reuse", "dependencies directory must be mode 0700")
-    if sidecar_path.is_symlink() or not sidecar_path.is_file():
-        raise SkillPreparationError("invalid_reuse", "missing preparation policy sidecar")
-    if sidecar_path.lstat().st_size > MAX_POLICY_SIDECAR_BYTES:
+    try:
+        sfd = os.open(sidecar_path, os.O_RDONLY | os.O_NOFOLLOW)
+    except OSError as exc:
+        raise SkillPreparationError("invalid_reuse", "missing preparation policy sidecar") from exc
+    try:
+        with os.fdopen(sfd, "rb") as handle:
+            sstat = os.fstat(handle.fileno())
+            if (
+                not stat.S_ISREG(sstat.st_mode)
+                or (sstat.st_mode & 0o077) != 0
+                or sstat.st_size > MAX_POLICY_SIDECAR_BYTES
+            ):
+                raise SkillPreparationError("invalid_reuse", "invalid preparation policy sidecar")
+            raw_sidecar = handle.read(MAX_POLICY_SIDECAR_BYTES + 1)
+    except OSError as exc:
+        raise SkillPreparationError("invalid_reuse", "unreadable preparation policy sidecar") from exc
+    if len(raw_sidecar) > MAX_POLICY_SIDECAR_BYTES:
         raise SkillPreparationError("invalid_reuse", "policy sidecar exceeds bound")
-    sidecar = json.loads(sidecar_path.read_bytes().decode("utf-8"), object_pairs_hook=_no_dup_object_pairs_hook)
+    try:
+        sidecar = json.loads(raw_sidecar.decode("utf-8"), object_pairs_hook=_no_dup_object_pairs_hook)
+    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise SkillPreparationError("invalid_reuse", "malformed preparation policy sidecar") from exc
     expected_policy_sha = _compute_policy_binding(job)
     if (
         not isinstance(sidecar, dict)

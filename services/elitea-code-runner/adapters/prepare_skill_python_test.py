@@ -757,6 +757,231 @@ class PrepareSkillPythonTests(unittest.TestCase):
                 psp.run_preparation_job(workspace=ws)
             self.assertEqual(ctx.exception.code, "invalid_reuse")
 
+    def test_mirror_proxy_path_encoding_html_json_and_content_encoding(self) -> None:
+        import http.client
+        import urllib.error
+        import urllib.request
+        import zipfile
+
+        class FakeResp:
+            def __init__(self, status: int, headers: dict[str, str], body: bytes) -> None:
+                self.status = status
+                self._headers = headers
+                self._buf = body
+                self._pos = 0
+
+            def getheader(self, name: str, default: str | None = None) -> str | None:
+                return self._headers.get(name, default)
+
+            def read(self, n: int = -1) -> bytes:
+                if n < 0:
+                    out = self._buf[self._pos :]
+                    self._pos = len(self._buf)
+                    return out
+                out = self._buf[self._pos : self._pos + n]
+                self._pos += len(out)
+                return out
+
+        class FakeConn:
+            def __init__(self, resp: FakeResp, seen_headers: list[dict[str, str]]) -> None:
+                self._resp = resp
+                self._seen_headers = seen_headers
+
+            def request(self, _method: str, _path: str, headers: dict[str, str] | None = None) -> None:
+                self._seen_headers.append(dict(headers or {}))
+
+            def getresponse(self) -> FakeResp:
+                return self._resp
+
+            def close(self) -> None:
+                return None
+
+        # Encoded traversal and backslash paths rejected on request before upstream call.
+        for bad_path in (
+            "/simple/%2e%2e/admin/",
+            "/simple/.%2e/",
+            "/simple/..%2fadmin/",
+            "/simple/pkg%5cfile",
+            "/simple/%252e%252e/admin/",
+        ):
+            called: list[dict[str, str]] = []
+            with psp._MirrorProxy(
+                "https://pypi.mirror.example/simple/",
+                connection_factory=lambda _h, _p, _t, c=called: FakeConn(
+                    FakeResp(200, {"Content-Type": "text/html"}, b""), c
+                ),
+            ) as proxy:
+                conn = http.client.HTTPConnection("127.0.0.1", proxy.port, timeout=5)
+                try:
+                    conn.request("GET", bad_path)
+                    resp = conn.getresponse()
+                    resp.read()
+                    self.assertEqual(resp.status, 403, bad_path)
+                finally:
+                    conn.close()
+                self.assertTrue(proxy.blocked_redirect, bad_path)
+                self.assertEqual(called, [], bad_path)
+
+        # Unsafe HTML index bodies (off-host, protocol-relative, localhost, entity-encoded, <base>, refresh).
+        bad_html_bodies = [
+            b'<a href="//evil.example/pkg.whl">x</a>',
+            b'<a href="https://evil.example/pkg.whl">x</a>',
+            b'<a href="http://127.0.0.1:9999/pkg.whl">x</a>',
+            b'<a href="&#x68;ttps://evil.example/pkg.whl">x</a>',
+            b'<base href="https://evil.example/"><a href="pkg.whl">x</a>',
+            b'<meta http-equiv="refresh" content="0;url=https://evil.example/">',
+            b'<a href="https://pypi.mirror.example@evil.example/simple/pkg.whl">x</a>',
+        ]
+        for body in bad_html_bodies:
+            seen_hdrs: list[dict[str, str]] = []
+            with psp._MirrorProxy(
+                "https://pypi.mirror.example/simple/",
+                connection_factory=lambda _h, _p, _t, b=body, s=seen_hdrs: FakeConn(
+                    FakeResp(200, {"Content-Type": "text/html"}, b), s
+                ),
+            ) as proxy:
+                with self.assertRaises(urllib.error.HTTPError) as err:
+                    urllib.request.urlopen(f"{proxy.local_index_url}demo/", timeout=5)
+                self.assertEqual(err.exception.code, 403, body)
+                self.assertTrue(proxy.blocked_redirect, body)
+                self.assertEqual(seen_hdrs[0].get("Accept-Encoding"), "identity")
+
+        # Unsafe PEP 503 JSON indexes rejected.
+        for bad_url in (
+            "https://evil.example/simple/pkg.whl",
+            "//evil.example/simple/pkg.whl",
+            "http://127.0.0.1:9999/simple/pkg.whl",
+            "https://pypi.mirror.example@evil.example/simple/pkg.whl",
+        ):
+            payload = json.dumps({"meta": {"api-version": "1.1"}, "name": "demo", "files": [{"url": bad_url}]}).encode(
+                "utf-8"
+            )
+            with psp._MirrorProxy(
+                "https://pypi.mirror.example/simple/",
+                connection_factory=lambda _h, _p, _t, p=payload: FakeConn(
+                    FakeResp(200, {"Content-Type": "application/vnd.pypi.simple.v1+json"}, p), []
+                ),
+            ) as proxy:
+                with self.assertRaises(urllib.error.HTTPError) as err:
+                    urllib.request.urlopen(f"{proxy.local_index_url}demo/", timeout=5)
+                self.assertEqual(err.exception.code, 403, bad_url)
+                self.assertTrue(proxy.blocked_redirect, bad_url)
+
+        # Content-Encoding: gzip and unknown Content-Type on non-wheel fail closed with 502.
+        for ct, extra_hdrs in (
+            ("text/html", {"Content-Encoding": "gzip"}),
+            ("text/plain", {}),
+        ):
+            hdrs = {"Content-Type": ct, **extra_hdrs}
+            with psp._MirrorProxy(
+                "https://pypi.mirror.example/simple/",
+                connection_factory=lambda _h, _p, _t, h=hdrs: FakeConn(FakeResp(200, h, b"body"), []),
+            ) as proxy:
+                with self.assertRaises(urllib.error.HTTPError) as err:
+                    urllib.request.urlopen(f"{proxy.local_index_url}demo/", timeout=5)
+                self.assertEqual(err.exception.code, 502, hdrs)
+                self.assertTrue(proxy.blocked_redirect, hdrs)
+
+        # Valid same-host HTML (with #sha256 fragment) and PEP 503 JSON rewrite cleanly to loopback.
+        good_html = (
+            b'<html><body>'
+            b'<a href="https://pypi.mirror.example/simple/pkg/demo-1.0.0.whl#sha256=deadbeef">abs</a>'
+            b'<a href="demo-1.0.1.whl#sha256=cafebabe">rel</a>'
+            b'</body></html>'
+        )
+        with psp._MirrorProxy(
+            "https://pypi.mirror.example/simple/",
+            connection_factory=lambda _h, _p, _t: FakeConn(
+                FakeResp(200, {"Content-Type": "application/vnd.pypi.simple.v1+html"}, good_html), []
+            ),
+        ) as proxy:
+            with urllib.request.urlopen(f"{proxy.local_index_url}demo/", timeout=5) as resp:
+                rewritten = resp.read().decode("utf-8")
+            self.assertFalse(proxy.blocked_redirect)
+            self.assertIn(f'href="{proxy.local_index_url}pkg/demo-1.0.0.whl#sha256=deadbeef"', rewritten)
+            self.assertIn(f'href="{proxy.local_index_url}demo/demo-1.0.1.whl#sha256=cafebabe"', rewritten)
+            self.assertNotIn("https://pypi.mirror.example/", rewritten)
+
+        good_json = json.dumps(
+            {
+                "meta": {"api-version": "1.1"},
+                "name": "demo",
+                "files": [
+                    {"filename": "demo-1.0.0.whl", "url": "https://pypi.mirror.example/simple/pkg/demo-1.0.0.whl#sha256=deadbeef"},
+                    {"filename": "demo-1.0.1.whl", "url": "demo-1.0.1.whl#sha256=cafebabe"},
+                ],
+            }
+        ).encode("utf-8")
+        with psp._MirrorProxy(
+            "https://pypi.mirror.example/simple/",
+            connection_factory=lambda _h, _p, _t: FakeConn(
+                FakeResp(200, {"Content-Type": "application/vnd.pypi.simple.v1+json"}, good_json), []
+            ),
+        ) as proxy:
+            with urllib.request.urlopen(f"{proxy.local_index_url}demo/", timeout=5) as resp:
+                doc = json.loads(resp.read().decode("utf-8"))
+            self.assertFalse(proxy.blocked_redirect)
+            self.assertEqual(
+                doc["files"][0]["url"],
+                f"{proxy.local_index_url}pkg/demo-1.0.0.whl#sha256=deadbeef",
+            )
+            self.assertEqual(
+                doc["files"][1]["url"],
+                f"{proxy.local_index_url}demo/demo-1.0.1.whl#sha256=cafebabe",
+            )
+
+        # Wheel ZIP FIFO entry rejected.
+        with tempfile.TemporaryDirectory() as tmp:
+            whl = Path(tmp) / "demo-1.0.0-py3-none-any.whl"
+            with zipfile.ZipFile(whl, "w") as zf:
+                meta_zi = zipfile.ZipInfo("demo-1.0.0.dist-info/METADATA")
+                meta_zi.external_attr = 0o100644 << 16
+                zf.writestr(meta_zi, b"Name: demo\nVersion: 1.0.0\n\n")
+                fifo_zi = zipfile.ZipInfo("demo/pipe")
+                fifo_zi.external_attr = 0o010644 << 16
+                zf.writestr(fifo_zi, b"")
+            with self.assertRaises(psp.SkillPreparationError) as ctx:
+                psp._extract_wheel_identity(whl)
+            self.assertEqual(ctx.exception.code, "invalid_wheel")
+
+        # Policy sidecar with loose mode (0644) or malformed JSON fails closed as invalid_reuse.
+        with tempfile.TemporaryDirectory() as tmp:
+            ws = Path(tmp)
+            job = {
+                "revision": 3,
+                "language": "python",
+                "source": "import json\n",
+                "preparer_image_digest": "sha256:" + ("a" * 64),
+                "policy_revision": "python-native-preparation-v1",
+                "timeout_seconds": 30,
+            }
+            (ws / ".elitea-code.json").write_text(json.dumps(job), encoding="utf-8")
+
+            def release_later() -> None:
+                deadline = time.monotonic() + 5.0
+                while time.monotonic() < deadline:
+                    if (ws / ".elitea-python-preparation.json").exists():
+                        (ws / ".elitea-python-preparation-release").write_bytes(b"")
+                        return
+                    time.sleep(0.02)
+
+            t = threading.Thread(target=release_later, daemon=True)
+            t.start()
+            psp.run_preparation_job(workspace=ws)
+            t.join(timeout=5.0)
+
+            sidecar = ws / psp.POLICY_SIDECAR_NAME
+            os.chmod(sidecar, 0o644)
+            with self.assertRaises(psp.SkillPreparationError) as ctx:
+                psp.run_preparation_job(workspace=ws)
+            self.assertEqual(ctx.exception.code, "invalid_reuse")
+
+            os.chmod(sidecar, 0o600)
+            sidecar.write_text("{bad-json", encoding="utf-8")
+            with self.assertRaises(psp.SkillPreparationError) as ctx:
+                psp.run_preparation_job(workspace=ws)
+            self.assertEqual(ctx.exception.code, "invalid_reuse")
+
 
 if __name__ == "__main__":
     unittest.main()
