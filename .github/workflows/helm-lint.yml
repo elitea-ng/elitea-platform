@@ -626,6 +626,7 @@ jobs:
           python3 -c 'import yaml' 2>/dev/null \
             || python3 -m pip install --quiet --disable-pip-version-check pyyaml
           bash deploy/helm/tests/render-nats-security.sh
+          bash deploy/helm/tests/render-sandbox-autopilot-warmup.sh
 
       # The gateway's security-signal stream (ADR-0058 E1.2, #2343): the
       # reconcile-window clamp min(7d, natsBootstrap.securitySignals.
