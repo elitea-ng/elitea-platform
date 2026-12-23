@@ -5378,5 +5378,8 @@
   "shared.ui.publishingTerms.title": "اشاعت کی شرائط",
   "shared.ui.publishingTerms.unpublish": "آپ خود اس کی اشاعت منسوخ کر سکتے ہیں۔",
   "shared.ui.publishingTerms.usage": "استعمال کا ڈیٹا جمع کیا جا سکتا ہے۔",
-  "skills.publish.continueNeeds": "ورژن کا نام درج کرنے، زمرہ منتخب کرنے اور اشاعت کی شرائط سے اتفاق کے بعد «جاری رکھیں» دستیاب ہوتا ہے۔"
+  "skills.publish.continueNeeds": "ورژن کا نام درج کرنے، زمرہ منتخب کرنے اور اشاعت کی شرائط سے اتفاق کے بعد «جاری رکھیں» دستیاب ہوتا ہے۔",
+  "processes.chat.entityConfig.loadError": "ترتیب لوڈ نہیں ہو سکی۔ ایڈیٹر بند کر کے دوبارہ کھولیں۔",
+  "processes.chat.entityConfig.noRight": "آپ کو اس پروجیکٹ میں ایجنٹس اور پائپ لائنز تبدیل کرنے کی اجازت نہیں، اس لیے محفوظ کریں دستیاب نہیں۔",
+  "processes.chat.entityConfig.publicReadOnly": "یہ کیٹلاگ کی شائع شدہ اندراج ہے۔ یہاں یہ صرف پڑھنے کے لیے ہے، اس لیے محفوظ کریں دستیاب نہیں۔"
 }

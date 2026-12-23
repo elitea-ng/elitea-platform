@@ -161,7 +161,7 @@ export const ProjectGeneral = memo(function ProjectGeneral({
           items={[
             {
               title: t('settings.projectGeneral.defaultModules.section', 'Default Modules'),
-              content: <DefaultModules canEdit={canEditModules} />,
+              content: <DefaultModules canEdit={canEditModules} projectId={projectId} />,
             },
           ]}
         />

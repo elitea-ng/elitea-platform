@@ -5378,5 +5378,8 @@
   "shared.ui.publishingTerms.title": "شرایط انتشار",
   "shared.ui.publishingTerms.unpublish": "می‌توانید خودتان انتشار آن را لغو کنید.",
   "shared.ui.publishingTerms.usage": "ممکن است داده‌های استفاده جمع‌آوری شود.",
-  "skills.publish.continueNeeds": "پس از وارد کردن نام ویرایش، انتخاب دسته و موافقت با شرایط انتشار، «ادامه» در دسترس می‌شود."
+  "skills.publish.continueNeeds": "پس از وارد کردن نام ویرایش، انتخاب دسته و موافقت با شرایط انتشار، «ادامه» در دسترس می‌شود.",
+  "processes.chat.entityConfig.loadError": "پیکربندی بارگیری نشد. ویرایشگر را ببندید و دوباره باز کنید.",
+  "processes.chat.entityConfig.noRight": "شما اجازهٔ تغییر عامل‌ها و پایپ‌لاین‌ها را در این پروژه ندارید، بنابراین ذخیره در دسترس نیست.",
+  "processes.chat.entityConfig.publicReadOnly": "این یک مورد منتشرشدهٔ کاتالوگ است. اینجا فقط‌خواندنی است، بنابراین ذخیره در دسترس نیست."
 }

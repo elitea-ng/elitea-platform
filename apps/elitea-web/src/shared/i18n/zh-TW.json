@@ -5378,5 +5378,8 @@
   "shared.ui.publishingTerms.title": "釋出條款",
   "shared.ui.publishingTerms.unpublish": "您可以自行取消釋出。",
   "shared.ui.publishingTerms.usage": "可能會收集使用資料。",
-  "skills.publish.continueNeeds": "輸入版本名稱、選擇類別並同意釋出條款後，才能繼續。"
+  "skills.publish.continueNeeds": "輸入版本名稱、選擇類別並同意釋出條款後，才能繼續。",
+  "processes.chat.entityConfig.loadError": "無法載入設定。請關閉編輯器後重新開啟。",
+  "processes.chat.entityConfig.noRight": "您無權變更此專案中的代理與管線，因此無法儲存。",
+  "processes.chat.entityConfig.publicReadOnly": "這是已發布的目錄項目。在此處為唯讀，因此無法儲存。"
 }

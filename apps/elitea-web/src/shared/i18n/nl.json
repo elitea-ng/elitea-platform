@@ -5378,5 +5378,8 @@
   "shared.ui.publishingTerms.title": "Publicatievoorwaarden",
   "shared.ui.publishingTerms.unpublish": "Je kunt de publicatie zelf ongedaan maken.",
   "shared.ui.publishingTerms.usage": "Gebruiksgegevens kunnen worden verzameld.",
-  "skills.publish.continueNeeds": "Doorgaan is beschikbaar zodra je een versienaam hebt ingevuld, een categorie hebt gekozen en akkoord bent gegaan met de Publicatievoorwaarden."
+  "skills.publish.continueNeeds": "Doorgaan is beschikbaar zodra je een versienaam hebt ingevuld, een categorie hebt gekozen en akkoord bent gegaan met de Publicatievoorwaarden.",
+  "processes.chat.entityConfig.loadError": "De configuratie kon niet worden geladen. Sluit de editor en open hem opnieuw.",
+  "processes.chat.entityConfig.noRight": "Je mag agents en pipelines in dit project niet wijzigen, dus Opslaan is niet beschikbaar.",
+  "processes.chat.entityConfig.publicReadOnly": "Dit is een gepubliceerd catalogusitem. Het is hier alleen-lezen, dus Opslaan is niet beschikbaar."
 }

@@ -226,4 +226,17 @@ describe('useAvailableInternalTools', () => {
     );
     vi.restoreAllMocks();
   });
+
+  // Issue 4233: an image model added only to a project turns the module on for that project; the answer is
+  // asked about the project, not only about the deployment.
+  it('asks the capabilities about the project it is given, and the deployment when it is given none', () => {
+    vi.spyOn(isMcpVisibleModule, 'useIsMcpVisible').mockReturnValue(true);
+    const capabilities = vi.spyOn(runtimeCapabilitiesModule, 'useRuntimeCapabilities').mockReturnValue(undefined);
+
+    renderHookWithProviders(() => useAvailableInternalTools({ projectId: 42 }));
+    expect(capabilities).toHaveBeenLastCalledWith(42);
+    renderHookWithProviders(() => useAvailableInternalTools());
+    expect(capabilities).toHaveBeenLastCalledWith(undefined);
+    vi.restoreAllMocks();
+  });
 });

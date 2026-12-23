@@ -10392,5 +10392,16 @@
   "shared.ui.publishingTerms.unpublish": "You can unpublish it yourself.",
   "shared.ui.publishingTerms.usage": "Usage data can be collected.",
   "skills.publish.continueNeeds": "Continue is available once you have entered a version name, chosen a category and agreed with the Publishing Terms.",
-  "skills.list.loadMoreFailed": "The next skills could not be loaded. Select Load more to try again."
+  "skills.list.loadMoreFailed": "The next skills could not be loaded. Select Load more to try again.",
+  "entities.runHistory.allVersions": "All versions",
+  "entities.runHistory.noMatchingRuns": "No runs match these filters.",
+  "entities.runHistory.startedBy": "Started by",
+  "entities.runHistory.startedBySchedule": "Schedule",
+  "entities.runHistory.startedByTest": "Test in the editor",
+  "entities.runHistory.startedByWebhook": "Webhook",
+  "entities.runHistory.versionFilter": "Version",
+  "entities.runHistory.triggerRuns": "Runs",
+  "processes.chat.entityConfig.loadError": "The configuration could not be loaded. Close the editor and open it again.",
+  "processes.chat.entityConfig.noRight": "You may not change agents and pipelines in this project, so Save is not available.",
+  "processes.chat.entityConfig.publicReadOnly": "This is a published catalogue entry. It is read-only here, so Save is not available."
 }

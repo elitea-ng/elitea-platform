@@ -28,7 +28,7 @@ Internal tools are capabilities you turn on from **Modules** in chat or an agent
 
 Lets the assistant generate images from a text prompt and shows them inline in the chat. Ask for an image in plain words, for example "draw a red fox in watercolor, 1536x1024". The images are saved automatically to the conversation's `attachments` bucket, where you can also download or delete them later from [Artifacts](/menus/artifacts).
 
-Image creation uses one image model for the whole deployment, set by the operator (`global.imageGenerationModel`, see [Deployment configuration](/deployment/configuration)). An image model that is added only to a project does not turn the module on: until the operator sets it, the module shows off with "No image model is configured for this deployment", in the chat's **Modules** menu and in **Settings › General › Default Modules** alike. The two places read the same answer, so a default that the deployment cannot run shows off and disabled in both.
+Image creation uses one image model for the whole deployment, set by the operator (`global.imageGenerationModel`, see [Deployment configuration](/deployment/configuration)). An image model that is added only to a project turns the module on for that project: the chat's **Modules** menu and **Settings › General › Default Modules** ask about the project you are in, so a project with its own image model shows the module on while another project, without one and on a deployment that names none, shows it off with "No image model is configured for this deployment". The two places read the same answer, so a default that the project cannot run shows off and disabled in both. When the deployment names an image model, that model is used in every project.
 
 The assistant can set these parameters:
 
@@ -43,7 +43,7 @@ The assistant can set these parameters:
 Image generation is billed per image by the LLM gateway, to the project, like every other model call. A budget limit refuses the call, and the assistant tells you so.
 </Warning>
 
-**Enabling it.** The toggle is on when the deployment has an image model. An administrator sets `global.imageGenerationModel` in the Helm values to the registry name of an image model the gateway serves. When it is empty, the toggle shows disabled with the note "No image model is configured for this deployment". The model is chosen for the whole deployment, and it must be a global shared model: a model that only one project owns is not available in other projects, and the assistant says so. Choosing it per project is not supported yet.
+**Enabling it.** The toggle is on when the deployment has an image model. An administrator sets `global.imageGenerationModel` in the Helm values to the registry name of an image model the gateway serves. When it is empty, the toggle shows disabled with the note "No image model is configured for this deployment". When the operator sets none, a project can use its own: add an image model to the project (or share one with it) and choose it as the project's default image model in **Settings › AI configuration**; the toggle is then on in that project, and a run there creates its images with that model. A model that only one project owns is not available in other projects. When the operator sets `global.imageGenerationModel`, that model is used everywhere and the project's choice does not apply.
 
 <Note title="Desktop">
 The cloud agent worker runs this tool. The desktop app's local agent loop does not offer it yet.

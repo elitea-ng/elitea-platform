@@ -269,6 +269,22 @@ mod recalled_memory_tests {
 }
 
 #[cfg(test)]
+mod image_generation_model_tests {
+    #[test]
+    fn the_image_model_is_trimmed_and_bounded() {
+        assert_eq!(
+            super::image_generation_model("  gpt-image-1 ").expect("model"),
+            "gpt-image-1"
+        );
+        let too_long = "m".repeat(257);
+        for bad in ["", "   ", "gpt\nimage", too_long.as_str()] {
+            assert!(super::image_generation_model(bad).is_err(), "{bad:?}");
+        }
+        assert!(super::image_generation_model(&"m".repeat(256)).is_ok());
+    }
+}
+
+#[cfg(test)]
 mod tool_envelope_tests {
     use super::tool_envelope;
     use crate::agents::AgentProtocolError;
@@ -715,6 +731,11 @@ pub fn request_from(
                     records_read: carried.records_read,
                 }
             }),
+            image_generation_model: message
+                .image_generation_model
+                .as_deref()
+                .map(image_generation_model)
+                .transpose()?,
             project_context: message.project_context.map(|context| {
                 super::request::ProjectContextSnapshot {
                     id: context.id,
@@ -899,6 +920,27 @@ fn current_message_id(id: &str) -> Result<String, AgentProtocolError> {
     uuid::Uuid::try_parse(id)
         .map(|id| id.hyphenated().to_string())
         .map_err(|_| AgentProtocolError::InvalidInput("the agent current message id is not a uuid"))
+}
+
+/// The longest image model name, the bound the worker's own
+/// `image_generation_model` setting has.
+const MAX_IMAGE_GENERATION_MODEL_CHARS: usize = 256;
+
+/// The image model Main named for this run: a registry name, non-empty after
+/// trimming, bounded, and free of control characters. An input that carries
+/// one the gateway could not be asked for is refused rather than dropped, so
+/// the tool is never silently withheld from a run Main meant to serve.
+fn image_generation_model(model: &str) -> Result<String, AgentProtocolError> {
+    let model = model.trim();
+    if model.is_empty()
+        || model.chars().count() > MAX_IMAGE_GENERATION_MODEL_CHARS
+        || model.chars().any(char::is_control)
+    {
+        return Err(AgentProtocolError::InvalidInput(
+            "the agent image generation model is invalid",
+        ));
+    }
+    Ok(model.to_owned())
 }
 
 /// The most entries Main recalls into one turn (`agentmemory.MaxRecallEntries`).

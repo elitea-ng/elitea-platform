@@ -5378,5 +5378,8 @@
   "shared.ui.publishingTerms.title": "شروط النشر",
   "shared.ui.publishingTerms.unpublish": "يمكنك إلغاء نشرها بنفسك.",
   "shared.ui.publishingTerms.usage": "قد تُجمع بيانات الاستخدام.",
-  "skills.publish.continueNeeds": "يصبح «متابعة» متاحًا بعد إدخال اسم الإصدار واختيار فئة والموافقة على شروط النشر."
+  "skills.publish.continueNeeds": "يصبح «متابعة» متاحًا بعد إدخال اسم الإصدار واختيار فئة والموافقة على شروط النشر.",
+  "processes.chat.entityConfig.loadError": "تعذر تحميل الإعدادات. أغلق المحرر وافتحه من جديد.",
+  "processes.chat.entityConfig.noRight": "لا يحق لك تغيير الوكلاء وخطوط المعالجة في هذا المشروع، لذا فإن الحفظ غير متاح.",
+  "processes.chat.entityConfig.publicReadOnly": "هذا إدخال منشور في الفهرس. هو للقراءة فقط هنا، لذا فإن الحفظ غير متاح."
 }

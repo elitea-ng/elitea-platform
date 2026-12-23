@@ -266,6 +266,15 @@ var conversationFilterParams = []string{"source", "entity_name", "entity_meta_id
 // `archived`) is still valid for the default list.
 func conversationListScope(projectID string, values url.Values, mode string) string {
 	base := projectID + "/" + changesync.FilterDigest(values, conversationFilterParams...)
+	// The run history's filters (client contract 1.147) join the identity only
+	// when stated, so a cursor issued before them stays valid for the list it
+	// came from.
+	if trigger := values.Get("trigger"); trigger != "" {
+		base += "/trigger=" + trigger
+	}
+	if version := values.Get("version_id"); version != "" {
+		base += "/version_id=" + version
+	}
 	if mode != archivedExclude {
 		base += "/archived=" + mode
 	}

@@ -91,6 +91,8 @@ export interface PlusChatButtonProps {
   attachmentButtonRef?: RefObject<AttachmentButtonHandle | null>;
   /** The desktop composer's look: the trigger is a plain `ComposerIconButton`; the menu is the same. */
   native?: boolean;
+  /** The project the Modules submenu answers for: an image model the project holds itself turns image creation on (client contract 1.147). */
+  projectId?: string | undefined;
   /** The "Skills" submenu (ADR-0050 amendment 3, decision 9): a pick pins the skill to the conversation. Absent: no row. */
   skills?: PlusChatButtonSkills | undefined;
 }
@@ -116,6 +118,7 @@ export const PlusChatButton = memo(
     attachmentButtonRef,
     native = false,
     skills,
+    projectId,
   }: PlusChatButtonProps) => {
     const [menuOpen, setMenuOpen] = useState(false);
     const [activeSubmenu, setActiveSubmenu] = useState<SubmenuKey | null>(null);
@@ -130,7 +133,7 @@ export const PlusChatButton = memo(
     // Issue 4093: the focus Escape hands back is not the user's; it must not reopen the tooltip.
     const quietFocusRef = useRef(false);
 
-    const availableTools = agentEditorHooks.useAvailableInternalTools();
+    const availableTools = agentEditorHooks.useAvailableInternalTools({ projectId });
     const isMcpVisible = agentEditorHooks.useIsMcpVisible();
 
     const { onOpen, onSearch, invite } = entitySubmenus ?? NO_SUBMENUS;

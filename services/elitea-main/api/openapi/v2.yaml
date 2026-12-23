@@ -5,7 +5,7 @@ info:
   # The client contract (ADR-0025 decision 6): the major/minor version of the
   # `client`-tagged subset. internal/api/clientcontract pins it to the lock
   # file of the same major and to what discovery serves.
-  x-elitea-client-contract: "1.146"
+  x-elitea-client-contract: "1.147"
   description: |
     External REST API for the Elitea Platform (elitea-main Go service).
     Wire-compatible with the Elitea Python SDK and with the clients built for
@@ -32738,6 +32738,15 @@ paths:
       parameters:
         - $ref: '#/components/parameters/Limit'
         - $ref: '#/components/parameters/Offset'
+        - name: search
+          in: query
+          required: false
+          schema: { type: string, maxLength: 100 }
+          description: >
+            Narrows the list to the members whose email address or name contains
+            the text, ignoring case. The total counts only the matches. The text
+            is trimmed, and a text longer than 100 characters is cut at 100.
+            Absent or blank: every member.
       responses:
         '200':
           description: User listing
@@ -44318,6 +44327,32 @@ paths:
             client before 1.10 reads: an archived conversation is an `access_lost` tombstone (with the archive
             time as `deleted_at`) and not a row, and an unarchived conversation is a row again. These tombstones
             count against the rows' `limit`.
+        - name: trigger
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [chat_message, schedule, webhook]
+          description: >
+            Client contract 1.147, the run history's trigger filter. How the run was started:
+            `chat_message` (a person sent a message, the Test chat included), `schedule` (a pipeline
+            schedule fired) or `webhook` (an inbound trigger fired). A value that is none of the three
+            answers 400. Together with `entity_name` and `entity_meta_id` the filter also finds the runs
+            a schedule or a webhook started for that entity: those conversations name their pipeline in
+            their participant, not in `meta.single_participant`. `total` counts only the matches. Part of
+            a delta list's identity, like `source`.
+        - name: version_id
+          in: query
+          required: false
+          schema:
+            type: string
+            pattern: '^[1-9][0-9]{0,17}$'
+          description: >
+            Client contract 1.147, the run history's version filter: only the conversations of that saved
+            version of the entity (the version a Test context was made on, or the version a schedule or a
+            webhook pinned, or the version the conversation's participant runs). A value that is not a
+            positive whole number answers 400. `total` counts only the matches. Part of a delta list's
+            identity, like `source`.
         - name: limit
           in: query
           required: false
@@ -64321,7 +64356,25 @@ paths:
         removed). It is empty only when the composition root wired no worker
         name — the honest "this deployment did not say" answer, not a guessed
         default.
+
+        Client contract 1.147: the optional `project_id` makes the answer
+        about one project of the caller. The deployment's image model is one
+        way to run the `image_generation` tool; a project can have an image
+        model of its own (added to the project, or a shared one the project is
+        granted), and with `project_id` the tool reads available when the
+        deployment has a model or that project has one, the same model the
+        project's Image Generation default names. Nothing else in the answer
+        depends on the project. The project must be one the caller belongs to
+        (the same gate as the project's model list): another project answers
+        403, never its models. Without `project_id` the answer is the
+        deployment's, as before.
       tags: [toolkits]
+      parameters:
+        - name: project_id
+          in: query
+          required: false
+          schema: { type: integer, minimum: 1 }
+          description: The project the answer is for. A malformed value answers 400.
       responses:
         '200':
           description: This deployment's worker and its capability gaps
@@ -64329,7 +64382,9 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/RuntimeCapabilities'
+        '400': { $ref: '#/components/responses/400' }
         '401': { $ref: '#/components/responses/401' }
+        '403': { $ref: '#/components/responses/403' }
 
   /elitea_core/toolkits/prompt_lib/{project_id}:
     parameters:

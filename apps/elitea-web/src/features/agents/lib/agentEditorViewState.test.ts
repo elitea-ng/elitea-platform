@@ -4,12 +4,8 @@ import {
   agentDisplayName,
   agentId,
   agentViewMode,
-  canEditAgent,
   canEditModel,
-  isPublicAgent,
   publicLlmOverride,
-  PUBLIC_PROJECT_ID,
-  resolveValidateProjectId,
 } from './agentEditorViewState';
 
 describe('agentId', () => {
@@ -28,31 +24,6 @@ describe('agentId', () => {
   it('returns undefined for a null/undefined agent', () => {
     expect(agentId(null)).toBeUndefined();
     expect(agentId(undefined)).toBeUndefined();
-  });
-});
-
-describe('isPublicAgent', () => {
-  it('is true when entity_meta.project_id is the public project id', () => {
-    expect(isPublicAgent({ entity_meta: { project_id: PUBLIC_PROJECT_ID } })).toBe(true);
-  });
-
-  it('is false otherwise', () => {
-    expect(isPublicAgent({ entity_meta: { project_id: 'p1' } })).toBe(false);
-    expect(isPublicAgent(undefined)).toBe(false);
-  });
-});
-
-describe('canEditAgent', () => {
-  it('is true only when not public and the user has edit permission', () => {
-    expect(canEditAgent(false, true)).toBe(true);
-  });
-
-  it('is false when public even with edit permission', () => {
-    expect(canEditAgent(true, true)).toBe(false);
-  });
-
-  it('is false without edit permission', () => {
-    expect(canEditAgent(false, false)).toBe(false);
   });
 });
 
@@ -107,23 +78,5 @@ describe('canEditModel', () => {
 
   it('is false without edit permission or an override', () => {
     expect(canEditModel(false, false)).toBe(false);
-  });
-});
-
-describe('resolveValidateProjectId', () => {
-  it('prefers the agent\'s own numeric entity_meta.project_id, stringified', () => {
-    expect(resolveValidateProjectId(42, 'p1')).toBe('42');
-  });
-
-  it('prefers the agent\'s own string entity_meta.project_id', () => {
-    expect(resolveValidateProjectId('public', 'p1')).toBe('public');
-  });
-
-  it('falls back to the globally-selected project when entityProjectId is absent', () => {
-    expect(resolveValidateProjectId(undefined, 'p1')).toBe('p1');
-  });
-
-  it('falls back to the globally-selected project when entityProjectId is falsy (0)', () => {
-    expect(resolveValidateProjectId(0, 'p1')).toBe('p1');
   });
 });

@@ -5378,5 +5378,8 @@
   "shared.ui.publishingTerms.title": "公開規約",
   "shared.ui.publishingTerms.unpublish": "ご自身で公開を取り消すことができます。",
   "shared.ui.publishingTerms.usage": "利用データが収集される場合があります。",
-  "skills.publish.continueNeeds": "「続行」は、バージョン名の入力、カテゴリの選択、公開規約への同意がそろうと使用できます。"
+  "skills.publish.continueNeeds": "「続行」は、バージョン名の入力、カテゴリの選択、公開規約への同意がそろうと使用できます。",
+  "processes.chat.entityConfig.loadError": "設定を読み込めませんでした。エディターを閉じて、もう一度開いてください。",
+  "processes.chat.entityConfig.noRight": "このプロジェクトでエージェントとパイプラインを変更する権限がないため、保存は利用できません。",
+  "processes.chat.entityConfig.publicReadOnly": "公開されたカタログのエントリです。ここでは読み取り専用のため、保存は利用できません。"
 }

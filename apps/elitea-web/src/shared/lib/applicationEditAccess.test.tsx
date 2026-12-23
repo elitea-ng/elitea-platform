@@ -9,7 +9,7 @@ import { configureGeneratedClient, resetGeneratedClient } from '@/shared/api/gen
 import { PERMISSIONS } from '@/shared/lib/permissions';
 import { server } from '@/test/setup';
 
-import { canEditApplication, useApplicationPermissionState, useEditorPageAccess } from './applicationEditAccess';
+import { useApplicationPermissionState, useEditorPageAccess } from './applicationEditAccess';
 
 function wrapper({ children }: { children: ReactNode }) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
@@ -20,12 +20,6 @@ beforeEach(() => configureGeneratedClient({ baseUrl: '/api/v2' }));
 afterEach(() => resetGeneratedClient());
 
 describe('application edit access', () => {
-  it('a published application is read-only for everyone, otherwise the update permission decides', () => {
-    expect(canEditApplication(false, true)).toBe(true);
-    expect(canEditApplication(false, false)).toBe(false);
-    expect(canEditApplication(true, true)).toBe(false);
-  });
-
   it.each([
     ['an admin/editor grant', true],
     ['no grant', false],

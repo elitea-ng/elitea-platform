@@ -5378,5 +5378,8 @@
   "shared.ui.publishingTerms.title": "Warunki publikowania",
   "shared.ui.publishingTerms.unpublish": "Możesz samodzielnie cofnąć publikację.",
   "shared.ui.publishingTerms.usage": "Dane o użyciu mogą być zbierane.",
-  "skills.publish.continueNeeds": "Dalej będzie dostępne po wpisaniu nazwy wersji, wybraniu kategorii i zaakceptowaniu Warunków publikowania."
+  "skills.publish.continueNeeds": "Dalej będzie dostępne po wpisaniu nazwy wersji, wybraniu kategorii i zaakceptowaniu Warunków publikowania.",
+  "processes.chat.entityConfig.loadError": "Nie udało się wczytać konfiguracji. Zamknij edytor i otwórz go ponownie.",
+  "processes.chat.entityConfig.noRight": "Nie możesz zmieniać agentów i potoków w tym projekcie, więc Zapisz jest niedostępne.",
+  "processes.chat.entityConfig.publicReadOnly": "To opublikowany wpis katalogu. Jest tu tylko do odczytu, więc Zapisz jest niedostępne."
 }

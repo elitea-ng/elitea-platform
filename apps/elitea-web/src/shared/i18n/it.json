@@ -5378,5 +5378,8 @@
   "shared.ui.publishingTerms.title": "Termini di pubblicazione",
   "shared.ui.publishingTerms.unpublish": "Puoi annullarne tu stesso la pubblicazione.",
   "shared.ui.publishingTerms.usage": "I dati di utilizzo possono essere raccolti.",
-  "skills.publish.continueNeeds": "Continua sarà disponibile dopo che avrai inserito un nome di versione, scelto una categoria e accettato i Termini di pubblicazione."
+  "skills.publish.continueNeeds": "Continua sarà disponibile dopo che avrai inserito un nome di versione, scelto una categoria e accettato i Termini di pubblicazione.",
+  "processes.chat.entityConfig.loadError": "Impossibile caricare la configurazione. Chiudi l’editor e aprilo di nuovo.",
+  "processes.chat.entityConfig.noRight": "Non puoi modificare agenti e pipeline in questo progetto, quindi Salva non è disponibile.",
+  "processes.chat.entityConfig.publicReadOnly": "Questa è una voce pubblicata del catalogo. Qui è di sola lettura, quindi Salva non è disponibile."
 }

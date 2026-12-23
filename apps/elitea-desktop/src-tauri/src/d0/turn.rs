@@ -8059,6 +8059,7 @@ fn execution_request(
             recalled_memory: Vec::new(),
             recalled_memory_tag: None,
             run_caps_carried: None,
+            image_generation_model: None,
         },
     }
 }

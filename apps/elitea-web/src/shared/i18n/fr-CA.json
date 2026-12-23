@@ -5378,5 +5378,8 @@
   "shared.ui.publishingTerms.title": "Conditions de publication",
   "shared.ui.publishingTerms.unpublish": "Vous pouvez la retirer vous-même.",
   "shared.ui.publishingTerms.usage": "Des données d’utilisation peuvent être collectées.",
-  "skills.publish.continueNeeds": "Continuer sera disponible une fois que vous aurez saisi un nom de version, choisi une catégorie et accepté les Conditions de publication."
+  "skills.publish.continueNeeds": "Continuer sera disponible une fois que vous aurez saisi un nom de version, choisi une catégorie et accepté les Conditions de publication.",
+  "processes.chat.entityConfig.loadError": "La configuration n’a pas pu être chargée. Fermez l’éditeur puis rouvrez-le.",
+  "processes.chat.entityConfig.noRight": "Vous ne pouvez pas modifier les agents ni les pipelines de ce projet, donc Enregistrer n’est pas disponible.",
+  "processes.chat.entityConfig.publicReadOnly": "Il s’agit d’une entrée publiée du catalogue. Elle est en lecture seule ici, donc Enregistrer n’est pas disponible."
 }

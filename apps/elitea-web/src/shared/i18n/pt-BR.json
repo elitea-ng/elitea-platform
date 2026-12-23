@@ -5378,5 +5378,8 @@
   "shared.ui.publishingTerms.title": "Termos de publicação",
   "shared.ui.publishingTerms.unpublish": "Você mesmo pode cancelar a publicação.",
   "shared.ui.publishingTerms.usage": "Dados de uso podem ser coletados.",
-  "skills.publish.continueNeeds": "Continuar fica disponível depois que você informar um nome de versão, escolher uma categoria e concordar com os Termos de publicação."
+  "skills.publish.continueNeeds": "Continuar fica disponível depois que você informar um nome de versão, escolher uma categoria e concordar com os Termos de publicação.",
+  "processes.chat.entityConfig.loadError": "Não foi possível carregar a configuração. Feche o editor e abra-o novamente.",
+  "processes.chat.entityConfig.noRight": "Você não pode alterar agentes e pipelines neste projeto, então Salvar não está disponível.",
+  "processes.chat.entityConfig.publicReadOnly": "Este é um item publicado do catálogo. Aqui ele é somente leitura, então Salvar não está disponível."
 }

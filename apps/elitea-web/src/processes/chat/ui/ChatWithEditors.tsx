@@ -210,7 +210,7 @@ export function ChatWithEditors(): ReactNode {
    * one draft — see `useChatPipelineConfig`'s own module doc comment.
    */
   const pipelineConfig = useChatPipelineConfig({
-    projectId,
+    conversationProjectId: projectId,
     participant: editPipeline.editingPipeline,
     enabled: isEditingPipeline && !editPipeline.isPipelineCreateMode,
   });
@@ -218,7 +218,7 @@ export function ChatWithEditors(): ReactNode {
   // The agent editor's EDIT-mode form and Save (#1972) — without it an agent
   // opened from the participant rail had a header over an empty body.
   const agentConfig = useChatAgentConfig({
-    projectId,
+    conversationProjectId: projectId,
     participant: agentForEditor,
     enabled: isEditingAgent && !editAgent.isCreateMode,
   });
