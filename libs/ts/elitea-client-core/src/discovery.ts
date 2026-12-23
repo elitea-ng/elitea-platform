@@ -9,6 +9,7 @@
 import { withTimeout } from "./api.ts";
 import { clientProfile } from "./client-profile.ts";
 import { requestHeaders } from "./headers.ts";
+import { normalizeOrigin } from "./origin.ts";
 
 /** Discovery is one small document; a deployment that does not answer in this long is down. */
 const DISCOVERY_TIMEOUT_MS = 10_000;
@@ -85,7 +86,7 @@ export async function fetchDiscovery(
   origin: string,
   signal?: AbortSignal,
 ): Promise<Discovery> {
-  const url = `${origin.replace(/\/+$/, "")}/.well-known/elitea-client`;
+  const url = `${normalizeOrigin(origin)}/.well-known/elitea-client`;
   let response: Response;
   try {
     response = await fetch(url, {

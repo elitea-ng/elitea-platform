@@ -9,6 +9,7 @@
 import { randomUUID } from "node:crypto";
 import { clientProfile } from "./client-profile.ts";
 import { ApiError, sleepFor, type ApiClient } from "./api.ts";
+import { normalizeOrigin } from "./origin.ts";
 import { asRecord, asString } from "./pause.ts";
 import { plainId, safeLine, safeText } from "./safe-text.ts";
 import type { TurnRef } from "./transcript.ts";
@@ -146,7 +147,7 @@ export function startedIds(started: Record<string, unknown> | undefined): { mess
 
 /** The conversation in the web app: the place for everything Pi cannot do. */
 export function webLink(origin: string, ref: Pick<TurnRef, "projectId" | "conversationUuid" | "conversationId">): string {
-  return `${origin.replace(/\/+$/, "")}/app/${ref.projectId}/chat/${encodeURIComponent(ref.conversationId ?? ref.conversationUuid)}`;
+  return `${normalizeOrigin(origin)}/app/${ref.projectId}/chat/${encodeURIComponent(ref.conversationId ?? ref.conversationUuid)}`;
 }
 
 /** What the tool result carries for programs (codemode, the transcript). */

@@ -131,7 +131,7 @@ test("whoami: names the deployment, the person and the project, and says where t
     await w.signIn();
     const result = await run(w.setup(), "whoami");
     assert.equal(result.code, 0, result.err);
-    assert.match(result.out, new RegExp(`Deployment  ${w.deployment.origin.replace(/[.]/g, "\\.")}`));
+    assert.ok(result.out.includes(`Deployment  ${w.deployment.origin}`), result.out);
     assert.match(result.out, /User        Example User <e@example\.test> \(id 42\)/);
     assert.match(result.out, /Project     Personal \(#7\), your personal project/);
     const asJson = JSON.parse((await run(w.setup(), "whoami", "--json")).out);

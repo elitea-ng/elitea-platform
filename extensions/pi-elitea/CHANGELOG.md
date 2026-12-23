@@ -4,6 +4,10 @@ Each release of `pi-elitea-ng` has one entry. The newest entry must be for the
 version in `package.json` (`scripts/ci/check-pi-elitea-release.mjs` fails the
 pull request otherwise). `whats-new.json` is the short, user-facing list and is kept by hand.
 
+## 0.4.4 - 2026-12-22
+
+- No change in what the extension does. The shared client core it carries removes the trailing slashes of the deployment address in one pass.
+
 ## 0.4.3 - 2026-12-22
 
 - No change in what the extension does. The shared client core it carries has a fix in the session file lock, which Pi does not use.

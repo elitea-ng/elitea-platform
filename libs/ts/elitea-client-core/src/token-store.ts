@@ -49,10 +49,6 @@ export class TokenStoreError extends Error {
   }
 }
 
-export function normalizeOrigin(origin: string): string {
-  return origin.replace(/\/+$/, "");
-}
-
 function isSession(value: unknown): value is StoredSession {
   if (typeof value !== "object" || value === null) return false;
   const { origin, credentials } = value as Record<string, unknown>;

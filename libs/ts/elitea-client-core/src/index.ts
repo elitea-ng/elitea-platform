@@ -5,6 +5,7 @@
  */
 export * from "./client-profile.ts";
 export * from "./headers.ts";
+export * from "./origin.ts";
 export * from "./pkce.ts";
 export * from "./loopback.ts";
 export * from "./discovery.ts";

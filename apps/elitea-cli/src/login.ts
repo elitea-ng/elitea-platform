@@ -7,7 +7,8 @@ import { startLoopbackCallback, type LoopbackCallback } from "./core/loopback.ts
 import { generatePkce, generateState } from "./core/pkce.ts";
 import { requestHeaders } from "./core/headers.ts";
 import { safeLine } from "./core/safe-text.ts";
-import { FileTokenStore, normalizeOrigin } from "./core/token-store.ts";
+import { normalizeOrigin } from "./core/origin.ts";
+import { FileTokenStore } from "./core/token-store.ts";
 import { TokenSession } from "./core/session.ts";
 import { EXIT, NO_BROWSER_SIGN_IN, SignInError, Unsupported, failureOf } from "./failure.ts";
 import { storeOf } from "./connection.ts";
