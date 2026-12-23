@@ -8,16 +8,11 @@ import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
 import Paper from '@mui/material/Paper';
 import Stack from '@mui/material/Stack';
-import Table from '@mui/material/Table';
-import TableBody from '@mui/material/TableBody';
-import TableCell from '@mui/material/TableCell';
-import TableContainer from '@mui/material/TableContainer';
-import TableHead from '@mui/material/TableHead';
-import TableRow from '@mui/material/TableRow';
 import Typography from '@mui/material/Typography';
 
 import type { AgentPlan, AgentPlanChange } from '@/shared/api/generated/model';
 import { t } from '@/shared/i18n';
+import { GridTable, GridTableBody, GridTableHeader, GridTableRow, type GridTableColumn } from '@/shared/ui/grid-table';
 import { StatusChip } from '@/shared/ui/status-chip';
 
 import {
@@ -92,50 +87,91 @@ export function AgentPlanSummary({ plan }: { readonly plan: AgentPlan }) {
   );
 }
 
+type PlanStep = AgentPlan['steps'][number];
+
+/** One table of the plan: the label of the section also names the table. */
+function PlanTable<Row>({ label, columns, rows, rowKey, rowTestId, testId }: {
+  readonly label: string;
+  readonly columns: readonly GridTableColumn<Row>[];
+  readonly rows: readonly Row[];
+  readonly rowKey: (row: Row) => string;
+  readonly rowTestId?: (row: Row) => string;
+  readonly testId?: string;
+}) {
+  const template = columns.map((column) => column.width ?? '1fr').join(' ');
+  return (
+    <Stack spacing={1}>
+      <Typography variant="headingSmall" component="h2">
+        {label}
+      </Typography>
+      <Box component="section" tabIndex={0} aria-label={label} sx={{ overflowX: 'auto' }}>
+        <GridTable data-testid={testId}>
+          <GridTableHeader columns={columns} gridTemplateColumns={template} />
+          <GridTableBody>
+            {rows.map((row) => (
+              <GridTableRow
+                key={rowKey(row)}
+                row={row}
+                columns={columns}
+                gridTemplateColumns={template}
+                data-testid={rowTestId?.(row)}
+              />
+            ))}
+          </GridTableBody>
+        </GridTable>
+      </Box>
+    </Stack>
+  );
+}
+
+function stepColumns(): readonly GridTableColumn<PlanStep>[] {
+  return [
+    { field: 'index', label: t('pages.admin.agentPlan.column.number', 'No.'), width: '3rem', render: (step) => step.index + 1 },
+    {
+      field: 'summary',
+      label: t('pages.admin.agentPlan.column.step', 'Step'),
+      width: 'minmax(10rem, 2fr)',
+      render: (step) => (
+        <Box sx={{ overflowWrap: 'anywhere', minWidth: 0 }}>
+          <Typography variant="bodyMedium" component="p">{step.summary}</Typography>
+          {step.error_code === '' ? null : (
+            <Typography variant="bodySmall" component="p" sx={{ color: 'role.text' }}>
+              {t('pages.admin.agentPlan.step.error', 'Error: {{code}}', { code: step.error_code })}
+            </Typography>
+          )}
+        </Box>
+      ),
+    },
+    {
+      field: 'danger',
+      label: t('pages.admin.agentPlan.column.danger', 'Danger'),
+      width: 'minmax(8rem, 1fr)',
+      render: (step) => (
+        <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1 }}>
+          {stepMarks(step).map((mark) => (
+            <StatusChip key={mark.label} variant="chip" tone={mark.tone} label={mark.label} />
+          ))}
+        </Box>
+      ),
+    },
+    {
+      field: 'status',
+      label: t('pages.admin.agentPlan.column.status', 'Status'),
+      width: 'minmax(6rem, 1fr)',
+      render: (step) => <StatusChip tone={stepStatusTone(step.status)} label={stepStatusLabel(step.status)} />,
+    },
+  ];
+}
+
 export function AgentPlanSteps({ plan }: { readonly plan: AgentPlan }) {
   return (
-    <Stack spacing={1} component="section">
-      <Typography variant="headingSmall" component="h2">
-        {t('pages.admin.agentPlan.steps', 'Steps')}
-      </Typography>
-      <TableContainer>
-        <Table size="small" aria-label={t('pages.admin.agentPlan.steps', 'Steps')}>
-          <TableHead>
-            <TableRow>
-              <TableCell>{t('pages.admin.agentPlan.column.number', 'No.')}</TableCell>
-              <TableCell>{t('pages.admin.agentPlan.column.step', 'Step')}</TableCell>
-              <TableCell>{t('pages.admin.agentPlan.column.danger', 'Danger')}</TableCell>
-              <TableCell>{t('pages.admin.agentPlan.column.status', 'Status')}</TableCell>
-            </TableRow>
-          </TableHead>
-          <TableBody>
-            {plan.steps.map((step) => (
-              <TableRow key={step.index} data-testid={`agent-plan-step-${String(step.index)}`}>
-                <TableCell>{step.index + 1}</TableCell>
-                <TableCell sx={{ overflowWrap: 'anywhere' }}>
-                  <Typography variant="bodyMedium" component="p">{step.summary}</Typography>
-                  {step.error_code === '' ? null : (
-                    <Typography variant="bodySmall" component="p" color="role.text">
-                      {t('pages.admin.agentPlan.step.error', 'Error: {{code}}', { code: step.error_code })}
-                    </Typography>
-                  )}
-                </TableCell>
-                <TableCell>
-                  <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1 }}>
-                    {stepMarks(step).map((mark) => (
-                      <StatusChip key={mark.label} variant="chip" tone={mark.tone} label={mark.label} />
-                    ))}
-                  </Box>
-                </TableCell>
-                <TableCell>
-                  <StatusChip tone={stepStatusTone(step.status)} label={stepStatusLabel(step.status)} />
-                </TableCell>
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
-      </TableContainer>
-    </Stack>
+    <PlanTable
+      label={t('pages.admin.agentPlan.steps', 'Steps')}
+      columns={stepColumns()}
+      rows={plan.steps}
+      rowKey={(step) => String(step.index)}
+      rowTestId={(step) => `agent-plan-step-${String(step.index)}`}
+    />
   );
 }
 
@@ -157,35 +193,33 @@ function afterText(change: AgentPlanChange): string {
     : t('pages.admin.agentPlan.hiddenFingerprint', 'Hidden (fingerprint {{fingerprint}})', { fingerprint: change.fingerprint });
 }
 
+/** The whole value, wrapped: the reader decides on it, so it is never cut to one line. */
+function ValueCell({ children }: { readonly children: string }) {
+  return (
+    <Typography variant="bodyMedium" component="p" sx={{ overflowWrap: 'anywhere', whiteSpace: 'pre-wrap', minWidth: 0 }}>
+      {children}
+    </Typography>
+  );
+}
+
+function changeColumns(): readonly GridTableColumn<AgentPlanChange>[] {
+  return [
+    { field: 'step', label: t('pages.admin.agentPlan.column.step', 'Step'), width: '3rem', render: (change) => change.step + 1 },
+    { field: 'field', label: t('pages.admin.agentPlan.column.field', 'Field'), width: 'minmax(8rem, 1fr)', render: (change) => <ValueCell>{change.field}</ValueCell> },
+    { field: 'before', label: t('pages.admin.agentPlan.column.now', 'Now'), width: 'minmax(6rem, 1fr)', render: (change) => <ValueCell>{beforeText(change)}</ValueCell> },
+    { field: 'after', label: t('pages.admin.agentPlan.column.after', 'After'), width: 'minmax(6rem, 1fr)', render: (change) => <ValueCell>{afterText(change)}</ValueCell> },
+  ];
+}
+
 export function AgentPlanChanges({ plan }: { readonly plan: AgentPlan }) {
   if (plan.diff.length === 0) return null;
   return (
-    <Stack spacing={1} component="section">
-      <Typography variant="headingSmall" component="h2">
-        {t('pages.admin.agentPlan.changes', 'What changes')}
-      </Typography>
-      <TableContainer>
-        <Table size="small" aria-label={t('pages.admin.agentPlan.changes', 'What changes')} data-testid="agent-plan-changes">
-          <TableHead>
-            <TableRow>
-              <TableCell>{t('pages.admin.agentPlan.column.step', 'Step')}</TableCell>
-              <TableCell>{t('pages.admin.agentPlan.column.field', 'Field')}</TableCell>
-              <TableCell>{t('pages.admin.agentPlan.column.now', 'Now')}</TableCell>
-              <TableCell>{t('pages.admin.agentPlan.column.after', 'After')}</TableCell>
-            </TableRow>
-          </TableHead>
-          <TableBody>
-            {plan.diff.map((change) => (
-              <TableRow key={`${String(change.step)}:${change.field}`}>
-                <TableCell>{change.step + 1}</TableCell>
-                <TableCell sx={{ overflowWrap: 'anywhere', minWidth: '8rem' }}>{change.field}</TableCell>
-                <TableCell sx={{ overflowWrap: 'anywhere', whiteSpace: 'pre-wrap', minWidth: '6rem' }}>{beforeText(change)}</TableCell>
-                <TableCell sx={{ overflowWrap: 'anywhere', whiteSpace: 'pre-wrap', minWidth: '6rem' }}>{afterText(change)}</TableCell>
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
-      </TableContainer>
-    </Stack>
+    <PlanTable
+      label={t('pages.admin.agentPlan.changes', 'What changes')}
+      columns={changeColumns()}
+      rows={plan.diff}
+      rowKey={(change) => `${String(change.step)}:${change.field}`}
+      testId="agent-plan-changes"
+    />
   );
 }

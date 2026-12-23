@@ -28,6 +28,7 @@ import { reauthenticationUrl, recentSignInRequest } from '@/shared/api/auth/reau
 import type { AgentPlanSlotPage } from '@/shared/api/generated/model';
 import { t } from '@/shared/i18n';
 import { StatusChip } from '@/shared/ui/status-chip';
+import { PageHeader } from '@/shared/ui/page-frame';
 import { DrawerPage } from '@/shared/ui/settings/DrawerPage';
 
 import { agentPlanFailure } from './api/adminAgentPlanApi';
@@ -250,9 +251,7 @@ export function AdminAgentPlanSlot(): ReactNode {
   const { planId, step } = useParams({ strict: false }) as { readonly planId?: string; readonly step?: string };
   return (
     <DrawerPage sx={{ padding: { xs: 2, sm: 3 }, gap: 2 }} data-testid="agent-slot">
-      <Typography variant="headingLarge" component="h1">
-        {t('pages.admin.agentPlanSlot.title', 'Secret for a plan')}
-      </Typography>
+      <PageHeader title={t('pages.admin.agentPlanSlot.title', 'Secret for a plan')} />
       {planId === undefined ? null : <SlotBody key={`${planId}:${step ?? ''}`} planId={planId} step={Number(step)} />}
     </DrawerPage>
   );

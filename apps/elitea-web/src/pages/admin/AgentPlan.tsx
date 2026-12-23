@@ -22,10 +22,10 @@ import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
 import LinearProgress from '@mui/material/LinearProgress';
 import Stack from '@mui/material/Stack';
-import Typography from '@mui/material/Typography';
 
 import type { AgentPlan } from '@/shared/api/generated/model';
 import { t } from '@/shared/i18n';
+import { PageHeader } from '@/shared/ui/page-frame';
 import { DrawerPage } from '@/shared/ui/settings/DrawerPage';
 
 import { AdminDangerousActionDialog } from './AdminDangerousActionDialog';
@@ -156,9 +156,7 @@ export function AdminAgentPlan(): ReactNode {
   const { planId } = useParams({ strict: false }) as { readonly planId?: string };
   return (
     <DrawerPage sx={{ padding: { xs: 2, sm: 3 }, gap: 2 }} data-testid="agent-plan">
-      <Typography variant="headingLarge" component="h1">
-        {t('pages.admin.agentPlan.title', 'Plan of an agent')}
-      </Typography>
+      <PageHeader title={t('pages.admin.agentPlan.title', 'Plan of an agent')} />
       {planId === undefined ? null : <PlanBody key={planId} planId={planId} />}
     </DrawerPage>
   );

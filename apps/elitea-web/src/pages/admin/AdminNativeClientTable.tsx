@@ -112,7 +112,7 @@ export function NativeClientTable({ clients, busyIds, onEdit, onToggleEnabled, o
                     </Typography>
                   ))}
                   {client.metadata_document_url !== '' ? (
-                    <Typography variant="bodySmall" component="div" color="text.secondary">
+                    <Typography variant="bodySmall" component="div" sx={{ color: 'role.textMuted' }}>
                       {t('pages.admin.nativeClients.metadataDocument', 'Metadata document: {{url}}', {
                         url: client.metadata_document_url,
                       })}

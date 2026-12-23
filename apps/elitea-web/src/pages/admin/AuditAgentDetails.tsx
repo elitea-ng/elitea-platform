@@ -53,7 +53,7 @@ export function AuditAgentDetails({ row }: { readonly row: AgentRow }) {
     >
       <Chip size="small" variant="outlined" label={auditViaLabel(row.via)} />
       {agentFacts(row).map((fact) => (
-        <Typography key={fact} variant="bodySmall" color="text.secondary">
+        <Typography key={fact} variant="bodySmall" sx={{ color: 'role.textMuted' }}>
           {fact}
         </Typography>
       ))}
