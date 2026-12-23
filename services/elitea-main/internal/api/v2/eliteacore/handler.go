@@ -153,6 +153,9 @@ type Handler struct {
 	// toolkitSettings decides what of a toolkit's settings may leave the
 	// project (export_settings.go); nil knows the built-in types only.
 	toolkitSettings ToolkitSettingsExporter
+	// toolkitTypes judges the type of an imported toolkit as a save does
+	// (import_type_check.go); nil knows the built-in types only.
+	toolkitTypes    ToolkitTypeChecker
 	delegatedAuth   DelegatedAuthToolkitSettingsResolver
 	dcrClients      MCPDCRClients
 	delegatedTokens MCPDelegatedTokens
@@ -1655,7 +1658,7 @@ func (h *Handler) embedSubAgentsRecursive(ctx context.Context, q pgx.Tx, schema,
 		if err := insertApplicationToolReference(
 			ctx, q, schema, int64(targetVersionID), ref.Name,
 			int64(embeddedAppID), int64(embeddedVerID),
-			ownerProjectID, embeddedAuthorID,
+			int64(ownerProjectID), int64(embeddedAuthorID),
 		); err != nil {
 			return fmt.Errorf("link embedded version %d: %w", embeddedVerID, err)
 		}
@@ -3882,11 +3885,28 @@ func (h *Handler) runImport(ctx context.Context, q relationQuerier, s, projectID
 	// It is the value phase 0 already resolved.
 	toolkitOwnerID, toolkitOwnerErr := destinationOwnerID, destinationOwnerErr
 
+	// One checker per request: each schema source is read once.
+	var checkToolkitType func(context.Context, string) error
+	if len(toolkitEntries) > 0 {
+		checkToolkitType = h.toolkitTypeChecker()
+	}
 	for _, tk := range toolkitEntries {
 		tkName, _ := tk.raw["name"].(string)
 		tkType, _ := tk.raw["type"].(string)
 		if tkType == "" {
 			tkType = "custom"
+		}
+
+		// A type the toolkits API refuses (400 "unknown toolkit type") is
+		// refused here too (#4510): no row is written, the entry names the
+		// toolkit and its type, and the agents that reference it import
+		// without it.
+		if refusal := importToolkitTypeRefusal(checkToolkitType(ctx, tkType), tkType); refusal != "" {
+			errorToolkits = append(errorToolkits, map[string]any{
+				"index": tk.entityIdx, "name": tkName, "type": tkType, "msg": refusal,
+			})
+			failedToolkitImportUUIDs[tk.importUUID] = true
+			continue
 		}
 
 		// A toolkit's settings hold its URL, its repository and everything else

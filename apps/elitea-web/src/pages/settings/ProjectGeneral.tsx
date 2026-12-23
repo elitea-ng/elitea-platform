@@ -41,6 +41,7 @@ import Box from '@mui/material/Box';
 import type { SxProps, Theme } from '@mui/material/styles';
 
 import { isPersonalProjectName, useUpdateProjectInfoMutation } from '@/entities/project';
+import { MonitoringConsentCard } from '@/features/agent-monitoring';
 import { ProjectCloudExecutorSection } from '@/features/cloud-executor-switch';
 import { ProjectExcerptSection } from '@/features/excerpt-switch';
 import { projectContextFeature, projectGeneralFeature, type SelectedProjectIcon } from '@/features/settings';
@@ -90,6 +91,13 @@ export const ProjectGeneral = memo(function ProjectGeneral({
    * and its write, so its section is shown to the project admin only.
    */
   const canEditCloudExecutor = permissionSet.has(PERMISSIONS.projectSettings.edit);
+
+  /*
+   * The agreement to evaluate agents from chat history (ADR-0040 Amendment
+   * 1, issue 4129) is shown to whoever may read the monitoring list; the
+   * server lets only the project admin change it.
+   */
+  const canSeeMonitoring = permissionSet.has(PERMISSIONS.monitoring.read);
 
   const updateProjectInfo = useUpdateProjectInfoMutation(projectId);
 
@@ -187,6 +195,20 @@ export const ProjectGeneral = memo(function ProjectGeneral({
               {
                 title: t('features.excerptSwitch.section', 'Security signal excerpts'),
                 content: <ProjectExcerptSection projectId={projectId} />,
+              },
+            ]}
+          />
+        ) : null}
+        {canSeeMonitoring ? (
+          <BasicAccordion
+            data-testid="monitoring-consent-section"
+            showMode={AccordionConstants.AccordionShowMode.LeftMode}
+            defaultExpanded
+            slotSx={{ details: detailsSx }}
+            items={[
+              {
+                title: t('features.agentMonitoring.consent.section', 'Agent monitoring'),
+                content: <MonitoringConsentCard projectId={projectId} />,
               },
             ]}
           />

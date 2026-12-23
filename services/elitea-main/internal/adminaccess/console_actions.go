@@ -46,6 +46,11 @@ var consoleActions = []ConsoleAction{
 	consoleAction("break_glass_manage", AccessBreakglassManage),
 	consoleAction("break_glass_request", AccessBreakglassRequest),
 	consoleAction("break_glass_review", AccessBreakglassReview),
+	// The runtime mode of credential governance (ADR-0039 A2.7): confirm and
+	// decline, and propose and cancel. No console item carries either name, so
+	// the Agent registry item cannot say this.
+	consoleAction("credential_governance_mode_approve", CredentialGovernanceModeApprove),
+	consoleAction("credential_governance_mode_manage", CredentialGovernanceModeManage),
 	consoleAction("descriptor_activate", ProviderHubDescriptorActivate),
 	consoleAction("entitlements_export", EntitlementsExport),
 	// A guardrail row of LLM Governance; the legacy name is its alternative.

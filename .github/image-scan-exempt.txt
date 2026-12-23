@@ -57,6 +57,21 @@
 #   No retirement issue is filed yet; file it and name it here.
 elitea-workspace-runner
 
+# findings — #3879: not measured yet; the first release scan records them
+#   here. The image is elitea-workspace-runner's userland (debian:trixie-slim
+#   plus build-essential, git, python3 and curl) with the Go, Rust, Node and
+#   pnpm toolchains of the factory, so its base findings are that image's,
+#   which no branch here clears: criterion 1. The toolchains are ours: a
+#   finding in one of them with a fix is cleared by moving its pinned version
+#   in Containerfile.factory. If the first scan reports zero HIGH or CRITICAL
+#   findings, the job fails as stale and this entry goes, with
+#   `blocking: true` in publish.yml.
+# retirement — the entry ends with elitea-workspace-runner's: when Debian
+#   publishes fixes for the base findings, or when the workspace sandbox
+#   moves to a minimal base. No retirement issue is filed yet; file it and
+#   name it here.
+elitea-workspace-runner-factory
+
 # findings — #1594: not measured yet; the first release scan records them
 #   here. The image is debian:trixie-slim plus the desktop libraries
 #   chrome-headless-shell links (glib, NSS, ATK, X11/xcb, libgbm, ALSA,

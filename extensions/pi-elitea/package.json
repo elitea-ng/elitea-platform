@@ -1,6 +1,6 @@
 {
   "name": "pi-elitea-ng",
-  "version": "0.4.3",
+  "version": "0.4.4",
   "description": "Pi extension for Elitea: native RFC 8252 browser sign-in (not only a PAT), automatic model discovery from the gateway, and full Elitea resource tools (toolkits, agents, pipelines, usage, budgets) \u2014 beyond local coding.",
   "type": "module",
   "main": "./index.ts",
@@ -44,9 +44,9 @@
     "@earendil-works/pi-ai": "^1.11.0",
     "@earendil-works/pi-coding-agent": "^1.11.0",
     "@earendil-works/pi-tui": "^1.11.0",
-    "@types/node": "^24",
+    "@types/node": "^26",
     "tsx": "^4",
-    "typescript": "^5",
+    "typescript": "^7",
     "typebox": "^1.3.7"
   },
   "keywords": [

@@ -19,6 +19,7 @@ import {
   PERMISSION_GATED_TABS,
   SECURITY_VIEW_PERMISSION,
   WORKFORCE_MANAGE_PERMISSION,
+  MONITORING_READ_PERMISSION,
   buildSettingsSections,
   isTabHidden,
   isTabPending,
@@ -122,6 +123,7 @@ export function SettingsLayout() {
     usageVisible,
     workforceManager: permissions.has(WORKFORCE_MANAGE_PERMISSION),
     securityViewer: permissions.has(SECURITY_VIEW_PERMISSION),
+    monitoringViewer: permissions.has(MONITORING_READ_PERMISSION),
   };
   const sections: SettingsSection[] = buildSettingsSections(gates);
 

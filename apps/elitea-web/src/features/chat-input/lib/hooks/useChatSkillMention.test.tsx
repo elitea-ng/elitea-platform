@@ -162,6 +162,23 @@ describe('useChatSkillMention', () => {
     expect(result.current.skillPhase).toBe('idle');
   });
 
+  it('offers the picked skill’s argument hint for the text the pick inserted, in a new or an existing chat (#4501)', async () => {
+    mockSkills([{ id: 's-1', name: 'Alpha', argument_hint: '[file]' }, { id: 's-2', name: 'Beta' }]);
+    for (const conversationId of [undefined, 'conv-1']) {
+      const chatInput = makeRef();
+      const handle = chatInput.current as FakeChatInput;
+      handle.content = '~al';
+      handle.cursor = 3;
+      const { result } = renderHookWithProviders(() => useChatSkillMention({ chatInput, activeParticipant: AGENT_PARTICIPANT, conversationId }));
+      act(() => result.current.onSkillInputChange('~al'));
+      await waitFor(() => expect(result.current.filteredItems).toHaveLength(1));
+      act(() => result.current.onSelectSkill(result.current.filteredItems[0]!));
+      expect(result.current.argumentHintFor(handle.content)).toBe('[file]');
+      expect(result.current.argumentHintFor(`${handle.content}x`)).toBeUndefined();
+      expect(result.current.argumentHintFor('~Beta ')).toBeUndefined();
+    }
+  });
+
   it('ArrowDown/ArrowUp/Enter navigate and select via onSkillKeyDown', async () => {
     mockSkills([{ id: 's-1', name: 'Alpha' }, { id: 's-2', name: 'Beta' }]);
     const chatInput = makeRef();

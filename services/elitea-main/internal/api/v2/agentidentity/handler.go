@@ -164,18 +164,19 @@ type listWindow struct {
 func parseListWindow(r *http.Request) (listWindow, bool) {
 	query := r.URL.Query()
 	var out listWindow
-	parseInt := func(name string, min int64) (int64, bool) {
+	parseInt := func(name string, min int) (int, bool) {
 		raw := query.Get(name)
 		if raw == "" {
 			return 0, true
 		}
-		value, err := strconv.ParseInt(raw, 10, 64)
+		value, err := strconv.Atoi(raw)
 		return value, err == nil && value >= min
 	}
-	var ok bool
-	if out.tenantProjectID, ok = parseInt("tenant_project_id", 1); !ok {
+	tenantProjectID, ok := parseInt("tenant_project_id", 1)
+	if !ok {
 		return listWindow{}, false
 	}
+	out.tenantProjectID = int64(tenantProjectID)
 	limit, ok := parseInt("limit", 1)
 	if !ok || limit > 200 {
 		return listWindow{}, false
@@ -184,7 +185,7 @@ func parseListWindow(r *http.Request) (listWindow, bool) {
 	if !ok {
 		return listWindow{}, false
 	}
-	out.limit, out.offset, out.state = int(limit), int(offset), query.Get("state")
+	out.limit, out.offset, out.state = limit, offset, query.Get("state")
 	return out, true
 }
 
@@ -523,4 +524,33 @@ func (h *Handler) SuspendMandate(w http.ResponseWriter, r *http.Request) {
 // RevokeMandate serves POST /admin/mandates/{id}:revoke.
 func (h *Handler) RevokeMandate(w http.ResponseWriter, r *http.Request) {
 	h.transitionMandate(mandate.ActionRevoke)(w, r)
+}
+
+// DefinitionDigestOf serves GET /admin/agent_identities/definition_digest: the
+// digest a binding pins for an agent version that has no identity yet, so an
+// operator does not type it. The version is read in the named project only.
+func (h *Handler) DefinitionDigestOf(w http.ResponseWriter, r *http.Request) {
+	if h.definitions == nil {
+		writeError(w, http.StatusNotFound, "definition digests are not available")
+		return
+	}
+	var ids [3]int64
+	for i, name := range []string{"project_id", "application_id", "version_id"} {
+		value, err := strconv.ParseInt(r.URL.Query().Get(name), 10, 64)
+		if err != nil || value <= 0 {
+			writeError(w, http.StatusBadRequest, name+" must be a positive integer")
+			return
+		}
+		ids[i] = value
+	}
+	digest, found, err := h.definitions.DefinitionDigest(r.Context(), ids[0], ids[1], ids[2])
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "agent identity admin: internal error")
+		return
+	}
+	if !found {
+		writeError(w, http.StatusNotFound, "no such agent version in that project")
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"digest": hex.EncodeToString(digest[:])})
 }

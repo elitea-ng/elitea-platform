@@ -122,9 +122,10 @@ export function CronFieldEditor(props: CronFieldEditorProps): JSX.Element {
         onChange={handleKindChange}
         aria-labelledby={kindLabelId}
         disabled={disabled}
+        fullWidth
       >
         {KIND_OPTIONS.map((option) => (
-          <ToggleButton key={option.value} value={option.value}>
+          <ToggleButton key={option.value} value={option.value} sx={{ px: 0.5 }}>
             {t(option.key, option.fallback)}
           </ToggleButton>
         ))}

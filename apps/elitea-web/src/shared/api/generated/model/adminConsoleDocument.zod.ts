@@ -60,6 +60,8 @@ export const AdminConsoleDocument = zod
           "break_glass_manage",
           "break_glass_request",
           "break_glass_review",
+          "credential_governance_mode_approve",
+          "credential_governance_mode_manage",
           "descriptor_activate",
           "entitlements_export",
           "guardrails_manage",

@@ -41,6 +41,7 @@
  * OpenAPI spec version: 2.0.0
  */
 import * as zod from "zod";
+import { EvalExpectedPath } from "./evalExpectedPath.zod";
 
 export const EvalDatasetCaseUpdateRequest = zod
   .object({
@@ -48,6 +49,10 @@ export const EvalDatasetCaseUpdateRequest = zod
     variables: zod.record(zod.string(), zod.unknown()).optional(),
     expected_output: zod.string().nullish(),
     excluded: zod.boolean().optional(),
+    expected_path: zod
+      .union([EvalExpectedPath, zod.null()])
+      .optional()
+      .describe("Absent keeps the stored rules; `null` removes them."),
   })
   .describe(
     "Two forms. A body whose ONLY key is `excluded` writes the exclusion flag and nothing else; the include/exclude toggle sends this, so it cannot write a stale copy of the case text back over a newer edit. Any other body is a full rewrite of the case and must carry `input`; in that form an absent `excluded` keeps the stored flag.\n",

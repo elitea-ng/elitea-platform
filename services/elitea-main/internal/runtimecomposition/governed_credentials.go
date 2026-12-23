@@ -69,3 +69,53 @@ func (s governedToolkitSource) StoredToolkit(ctx context.Context, projectID, too
 	}
 	return toolkit.Type, settings, true, nil
 }
+
+// auditOnlyEvaluator composes the Audit only evaluation of credential
+// governance (ADR-0039 Amendment 2, A2.2): what Enforce would refuse at
+// admission, recorded while the legacy path runs. It reads the same sources as
+// governedAgentCredentials and writes only the would-deny aggregate and its
+// audit event. Nil unless admissions are governed.
+func auditOnlyEvaluator(admission profile.Admission, pool *pgxpool.Pool) (*agentexecutionapp.AuditOnly, error) {
+	if !admission.Governed() {
+		return nil, nil
+	}
+	if pool == nil {
+		return nil, errors.New("the audit only evaluation needs the admission pool")
+	}
+	grants := repos.NewCredentialGrants(pool, nil)
+	resolver, err := configurationapp.NewGovernedReferenceResolver(grants, grants, grants, nil)
+	if err != nil {
+		return nil, err
+	}
+	toolkits, err := repos.NewCurrentToolkitsRepository(pool)
+	if err != nil {
+		return nil, err
+	}
+	// No appender: this path writes no definition-mismatch event.
+	definitions, err := repos.NewAgentDefinitionDigests(pool, nil)
+	if err != nil {
+		return nil, err
+	}
+	audit, err := securityaudit.NewPostgresAppender("elitea-main")
+	if err != nil {
+		return nil, fmt.Errorf("construct the would-deny security audit appender: %w", err)
+	}
+	store, err := repos.NewCredentialWouldDenyStore(pool, audit)
+	if err != nil {
+		return nil, err
+	}
+	return agentexecutionapp.NewAuditOnly(resolver, repos.NewAgentIdentityBindings(pool, nil),
+		governedToolkitSource{repository: toolkits}, definitions, wouldDenyRecorder{store: store}, nil)
+}
+
+// wouldDenyRecorder adapts the aggregate store to the evaluator.
+type wouldDenyRecorder struct {
+	store *repos.CredentialWouldDenyStore
+}
+
+func (r wouldDenyRecorder) RecordWouldDeny(ctx context.Context, denied agentexecutionapp.WouldDenyRecord) error {
+	return r.store.Record(ctx, repos.WouldDeny{
+		TenantProjectID: denied.TenantProjectID, ApplicationVersionID: denied.ApplicationVersionID, ToolkitID: denied.ToolkitID,
+		Reasons: denied.Reasons, ExecutionID: denied.ExecutionID,
+	})
+}

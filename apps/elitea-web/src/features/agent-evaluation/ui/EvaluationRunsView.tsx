@@ -17,7 +17,7 @@ import CircularProgress from '@mui/material/CircularProgress';
 import Typography from '@mui/material/Typography';
 import type { SxProps, Theme } from '@mui/material/styles';
 
-import type { EvalRun, EvalSuite } from '@/shared/api/generated/model';
+import type { EvalDataset, EvalRun, EvalSuite } from '@/shared/api/generated/model';
 import { t } from '@/shared/i18n';
 import { BaseBtn } from '@/shared/ui/BaseBtn';
 
@@ -65,6 +65,7 @@ function RunExportStatus({ error, isPending }: { readonly error: Error | null; r
 function RunLimitsToggle(props: {
   readonly projectId: string | undefined;
   readonly suites: readonly EvalSuite[];
+  readonly datasets: readonly EvalDataset[] | undefined;
   readonly canEdit: boolean;
 }): ReactNode {
   const [open, setOpen] = useState(false);
@@ -75,7 +76,7 @@ function RunLimitsToggle(props: {
           ? t('features.agentEvaluation.runs.hideLimits', 'Hide run limits')
           : t('features.agentEvaluation.runs.showLimits', 'Run limits')}
       </BaseBtn>
-      {open && <RunSuitesPanel projectId={props.projectId} suites={props.suites} canEdit={props.canEdit} />}
+      {open && <RunSuitesPanel projectId={props.projectId} suites={props.suites} datasets={props.datasets} canEdit={props.canEdit} />}
     </>
   );
 }
@@ -158,6 +159,7 @@ export function EvaluationRunsView(props: EvaluationRunsViewProps): ReactNode {
       <RunLimitsToggle
         projectId={projectId}
         suites={suitesQuery.data ?? []}
+        datasets={datasetsQuery.data}
         canEdit={permissions.canStartRuns}
       />
 

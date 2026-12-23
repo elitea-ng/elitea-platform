@@ -183,6 +183,7 @@ declare module '@mui/material/styles' {
       primary: string;
       primaryHover: string;
       primaryPressed: string;
+      primaryText: string;
       scrim: string;
       selected: string;
       signal: string;

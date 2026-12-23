@@ -74,6 +74,7 @@ GET /api/v2/admin/access/legacy_permissions | read_pending | Lists the custom ro
 GET /api/v2/admin/access/sealed_credentials | sealed_credentials | Lists the sealed break-glass credentials (metadata only); the entry is token: never and elevation: deny, and no tool touches sealed credentials in any phase
 GET /api/v2/admin/access/tokens | token_scopes | Lists the personal access tokens that carry administration access, with their scopes; tokens and their scopes are never read or set through a tool
 GET /api/v2/admin/agent_identities | read_pending | Lists agent identity bindings; the agents-and-governance area has no read view in the first catalogue, and binding names are user-controlled text that needs a length-capped view first
+GET /api/v2/admin/agent_identities/definition_digest | read_pending | Computes the definition digest of one agent version for the create form of a binding; bindings have no read view and no plan tool in the first set
 GET /api/v2/admin/agent_registry | read_pending | Lists the agent registry across projects; a cross-project list of user-named agents that needs a capped view before a tool returns it
 GET /api/v2/admin/audit_export/chain_state | export_destinations | Lists the audit export chain breaks of the SIEM export plane; the plane's routes are refused under elevation and its destinations are managed in the console
 GET /api/v2/admin/audit_export/settings | export_destinations | Reads the administrator sink settings of the audit export; the settings name the destinations the trail is sent to, so they are not offered to a client
@@ -86,6 +87,10 @@ GET /api/v2/admin/branding/package/administration/versions | read_pending | List
 GET /api/v2/admin/connector_inventory | read_pending | Counts the connectors in use without an approved request; it feeds the connector approval step of plan_toolkit_access, which has no tool yet
 GET /api/v2/admin/connector_requests | read_pending | Lists the connector requests of every project, each with a requester's note; the note is user-controlled text that needs a capped view before a model reads it
 GET /api/v2/admin/connector_requests/{requestID} | no_contract_operation | Reads one connector request and its note; it has no operation in v2.yaml, so there is no schema to build a view from
+GET /api/v2/admin/credential_governance | read_pending | Reads the credential governance mode and a pending change; the agents-and-governance area has no read view in the first catalogue
+GET /api/v2/admin/credential_governance/changes | read_pending | Lists the mode changes with the notes people wrote, which are user-controlled text that needs a length-capped view first
+GET /api/v2/admin/credential_governance/preflight | read_pending | Reports what blocks a mode change; it belongs to proposing one, which is a console task, and it has no view yet
+GET /api/v2/admin/credential_governance/would_deny | read_pending | Lists the agent versions that Enforce would refuse, a map of the missing grants whose view must be reviewed on its own
 GET /api/v2/admin/credential_inventory | read_pending | Lists every credential an agent can use, by reference and kind; it names credentials without a value, but it goes with the credential revoke action, which no tool has
 GET /api/v2/admin/credential_references | read_pending | Lists a project's credential references (names and state, no value); the credential reference lifecycle has no tool yet
 GET /api/v2/admin/credential_references/{id} | read_pending | Reads one credential reference; part of the same lifecycle as the list, and without a tool for the lifecycle it has no view
@@ -186,6 +191,10 @@ POST /api/v2/admin/branding/test_email/administration | write_console | Sends on
 POST /api/v2/admin/connector_inventory/requests | write_console | Creates connector requests for the connectors in use, which notifies the approvers; no plan tool creates requests
 POST /api/v2/admin/connector_requests/{requestID}/approve | plan_pending | Approves a connector request, which adds an outside endpoint; it is the answer step of plan_toolkit_access and always needs confirmation, but the tool is not built yet
 POST /api/v2/admin/connector_requests/{requestID}/reject | plan_pending | Rejects a connector request; the other answer step of plan_toolkit_access, not built yet
+POST /api/v2/admin/credential_governance/changes | write_console | Proposes a credential governance mode, which can loosen the control over every agent credential; the action table says token: never, so a person proposes it in the console
+POST /api/v2/admin/credential_governance/changes/{id}:cancel | write_console | Withdraws a pending mode change; the action table says token: never, so a person does it in the console
+POST /api/v2/admin/credential_governance/changes/{id}:confirm | write_console | Applies a pending mode change (critical); a different person than the proposer confirms it in the console, and the action table says token: never
+POST /api/v2/admin/credential_governance/changes/{id}:decline | write_console | Declines a pending mode change; the second person decides in the console, and the action table says token: never
 POST /api/v2/admin/credential_inventory/revoke | write_console | Revokes a personal access token or a credential use grant (dangerous); revocation of credentials has no plan tool
 POST /api/v2/admin/credential_references | write_console | Creates a staged credential reference, the first step of a secret handled through the secret slot page; a model never carries a secret
 POST /api/v2/admin/credential_references/{id}:activate | write_console | Activates a staged credential reference, which makes the credential usable by agents; approval stays with a person

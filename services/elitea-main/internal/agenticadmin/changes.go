@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"strings"
 	"sync"
 
@@ -127,13 +128,9 @@ func Widenings(before, after State) Widening {
 // Merge is the section as stored after a per-key save: the prior rows with
 // the saved keys on top.
 func Merge(prior platformconfig.Values, saved map[string]any) platformconfig.Values {
-	merged := make(platformconfig.Values, len(prior)+len(saved))
-	for key, value := range prior {
-		merged[key] = value
-	}
-	for key, value := range saved {
-		merged[key] = value
-	}
+	merged := make(platformconfig.Values, len(prior))
+	maps.Copy(merged, prior)
+	maps.Copy(merged, saved)
 	return merged
 }
 

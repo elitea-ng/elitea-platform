@@ -100,7 +100,7 @@ func requireNoMarker(t *testing.T, text string, wants ...string) {
 func TestExportDocumentsFollowTheSettingsSchema(t *testing.T) {
 	pool := newImportLinkPool(t)
 	exporter, _ := exportCatalogueHandler(t, pool)
-	handler := eliteacore.NewHandler(pool, eliteacore.WithToolkitSettingsExporter(exporter))
+	handler := eliteacore.NewHandler(pool, eliteacore.WithToolkitSettingsExporter(exporter), eliteacore.WithToolkitTypeChecker(exporter))
 	seed := seedAgentWithPipeline(t, pool)
 	deepID, deepVersionID := nestedSeedApplication(t, pool, "Deep agent", "openai", "Answer.")
 	nestedAttach(t, pool, seed.pipelineVersionID, deepID, deepVersionID, "Deep agent")
@@ -171,7 +171,7 @@ func markedSettings(properties map[string]any) map[string]any {
 func TestExportOfEveryToolkitTypeFollowsItsSchema(t *testing.T) {
 	pool := newImportLinkPool(t)
 	exporter, catalogue := exportCatalogueHandler(t, pool)
-	handler := eliteacore.NewHandler(pool, eliteacore.WithToolkitSettingsExporter(exporter))
+	handler := eliteacore.NewHandler(pool, eliteacore.WithToolkitSettingsExporter(exporter), eliteacore.WithToolkitTypeChecker(exporter))
 	seed := seedAgentWithPipeline(t, pool)
 
 	served := servedToolkitTypes(t, exporter)
@@ -229,7 +229,7 @@ func servedToolkitTypes(t *testing.T, handler *toolkits.Handler) map[string]map[
 func TestImportNamesTheSettingsAnExportWithheld(t *testing.T) {
 	pool := newImportLinkPool(t)
 	exporter, _ := exportCatalogueHandler(t, pool)
-	handler := eliteacore.NewHandler(pool, eliteacore.WithToolkitSettingsExporter(exporter))
+	handler := eliteacore.NewHandler(pool, eliteacore.WithToolkitSettingsExporter(exporter), eliteacore.WithToolkitTypeChecker(exporter))
 	seed := seedRoundTripAgent(t, pool)
 	roundTripExec(t, pool, `DELETE FROM p_1.entity_tool_mapping`)
 	seedToolkitOn(t, pool, seed.versionID, "mcp", map[string]any{

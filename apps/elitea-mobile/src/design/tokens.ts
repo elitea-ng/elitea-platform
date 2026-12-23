@@ -68,6 +68,8 @@ export interface SemanticColors {
   primary: string;
   primaryPressed: string;
   primaryOn: string;
+  /** The brand colour as text, an icon or a thin edge on a surface (`role.primaryText`, ADR-0062 Amendment 3). */
+  primaryText: string;
   secondary: string;
   secondarySoft: string;
   secondarySoftOn: string;
@@ -141,6 +143,7 @@ export const colors: Record<Scheme, SemanticColors> = {
     primary: LIGHT.primary,
     primaryPressed: LIGHT.primaryPressed,
     primaryOn: LIGHT.onPrimary,
+    primaryText: LIGHT.primaryText,
     secondary: LIGHT.textMuted,
     secondarySoft: '#E8EBF3',
     secondarySoftOn: LIGHT.text,
@@ -190,6 +193,7 @@ export const colors: Record<Scheme, SemanticColors> = {
     primary: DARK.primary,
     primaryPressed: DARK.primaryPressed,
     primaryOn: DARK.onPrimary,
+    primaryText: DARK.primaryText,
     secondary: DARK.textMuted,
     secondarySoft: DARK.border,
     secondarySoftOn: DARK.text,
@@ -258,6 +262,8 @@ export const PROOFS: readonly (readonly [ColorKey, ProofGround])[] = [
   // Brand v3: the primary fill's label, AI text on every ground it appears on, AI marks (non-text).
   ['primaryOn', 'primary'], ['aiText', 'background'], ['aiText', 'surface'], ['aiText', 'elevated'],
   ['aiText', 'secondarySoft'], ['ai', 'background'],
+  // The brand colour as text, an icon or a thin edge (ADR-0062 Amendment 3).
+  ['primaryText', 'background'], ['primaryText', 'surface'], ['primaryText', 'elevated'],
 ];
 
 /** Non-text UI (borders, focus rings) needs 3:1; everything else is text at 4.5:1. */
@@ -382,7 +388,7 @@ export const icons = {
 /** Tokens a workspace brand pack may change (docs/design-system.md §3.1). Everything else is fixed. */
 export const BRAND_OVERRIDABLE = [
   'accent', 'accentPressed', 'accentOn', 'accentSoft', 'accentSoftOn', 'primary', 'primaryPressed', 'primaryOn',
-  'bubbleUser', 'bubbleUserText', 'chipSelected', 'chipSelectedText',
+  'primaryText', 'bubbleUser', 'bubbleUserText', 'chipSelected', 'chipSelectedText',
 ] as const satisfies readonly ColorKey[];
 
 export type BrandOverridableKey = (typeof BRAND_OVERRIDABLE)[number];

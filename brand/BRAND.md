@@ -49,7 +49,7 @@ Four colours, taken from the mark in layer order, and each one has exactly one j
 
 ### One colour, one job
 
-- **Indigo is the single primary action colour in both themes**: buttons, primary actions, selected states, toggles on. White text on it is 5.97:1.
+- **Indigo is the single primary action colour in both themes**: buttons, primary actions, selected states, toggles on. White text on it is 5.97:1. Indigo is a fill: as text, an icon or a thin edge on a surface, use `primaryText` (Indigo itself on light; on dark the same hue made lighter, `#7E91FF`, 5.66:1 or better on every surface).
 - **Cyan is the dark-theme signal**: links, active navigation, focus rings on Ink (8.92:1). On light, the signal role is Indigo and cyan appears only inside the mark.
 - **Violet is the AI accent only**: model badges, AI feature markers, assistant presence. Never buttons, never large fills. Text in the AI role uses `aiText`.
 - **Orange is the dot only**: a notification dot or a live/run marker. At most one per view. Counts and badges are Indigo or danger, never orange. If orange appears twice, it means nothing.
@@ -133,7 +133,7 @@ Every text pair below is measured (WCAG 2.2 relative luminance), not guessed; th
 
 - **Focus is always visible**: a 2 px ring in `signal` with a 2 px offset in the page colour. The offset matters on light, where `signal` and `primary` are the same Indigo: a ring flush on an Indigo button would vanish.
 - **Control boundaries use `borderStrong`** (3:1 or better against every surface, WCAG 1.4.11). Hairline `border` is for dividers only, never the only edge of an input.
-- **Indicators on dark surfaces**: Indigo on `surface` is 2.97:1, under the 3:1 non-text bar. A selected nav item therefore pairs the Indigo fill with white text, or uses a `signal` indicator bar; a toggle's "on" state relies on its white thumb, not the track alone.
+- **Indicators on dark surfaces**: Indigo on `surface` is 2.97:1, under the 3:1 non-text bar. A selected nav item therefore pairs the Indigo fill with white text, or uses a `signal` indicator bar; a brand-coloured label, icon or thin edge takes `primaryText`, never `primary`; a toggle's "on" state relies on its white thumb, not the track alone.
 - **Never colour alone**: status carries an icon or a word as well as a hue.
 - Interactive targets are at least 24 × 24 px.
 - Motion is removed under `prefers-reduced-motion: reduce`. Agent avatars then show their still and a text label, the hand-off baton becomes an instant change, and a polite live region announces state changes (at most once per agent per second), so no meaning rides on motion alone.
@@ -177,6 +177,7 @@ The v2 proposal was reviewed against WCAG 2.2, the running product and its own r
 - **The focus ring vanished on light primary buttons**, because `signal` = `primary` = Indigo there. The ring now has a 2 px offset.
 - **Violet text was below AA in both themes** (4.37:1 on white, 4.47:1 on Ink). Added `aiText`: `#6447F0` on light, `#9A8CFF` on dark.
 - **Indigo indicators on dark surfaces** (2.97:1 on `surface`) now have a written rule.
+- **Indigo as text on dark was unreadable.** `primary` is a fill: as a label it is 2.97:1 on `surface`. Added `primaryText`: Indigo on light, `#7E91FF` on dark. A client brand that sets only a hue gets its own `primaryText`, moved only as far as 4.5:1 needs, and its links, status text and strong edges are held to their pairs above the same way (a value the brand pack states is never changed).
 - **States were missing**: hover, pressed, disabled, selected, scrim and code tokens were added, all measured.
 - **Internal contradictions were resolved**: "two weights per family" against a scale that used three Manrope weights; a 96 px lockup minimum against "below 24 px, drop the wordmark"; eyebrow tracking given as both 0.22em and 0.16em; 16.5 px body text against a 13–16 px scale.
 - **Fonts came from a CDN.** They are now self-hosted, because the app's policy is same-origin only and the desktop app must work offline.

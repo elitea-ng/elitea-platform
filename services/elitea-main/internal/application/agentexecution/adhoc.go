@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"maps"
 	"math"
 	"strconv"
 	"strings"
@@ -423,11 +424,9 @@ func currentAdhocSnapshot(
 	// Merge override onto dummy BEFORE validating so explicit nil values clear
 	// conflicting temperature/reasoning_effort keys stuck on dummy, and stale
 	// dummy fields do not block a turn whose override supplies a valid model.
-	merged := make(map[string]any, len(rawBase)+len(rawOverride))
+	merged := make(map[string]any, len(rawBase))
+	maps.Copy(merged, rawBase)
 	fromOverride := make(map[string]bool, len(rawOverride))
-	for key, value := range rawBase {
-		merged[key] = value
-	}
 	if overrideSuppliesValidModel && overrideModel != baseModel {
 		delete(merged, "temperature")
 		delete(merged, "reasoning_effort")

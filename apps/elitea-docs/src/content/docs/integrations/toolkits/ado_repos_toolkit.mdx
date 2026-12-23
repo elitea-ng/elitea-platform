@@ -65,6 +65,25 @@ The category of a tool decides when a run needs human approval to call it. See [
 
 </Accordion>
 
+## Large pull requests
+
+**List pull request files** reads every changed file of the pull request's latest iteration, up to 5,000 files, and always says how many files there are and how many it returned.
+
+- A pull request of up to 100 files, called with only `pull_request_id`, answers a list of `{path, diff}` as before.
+- A larger pull request, or a call with any option below, answers an object: `total_files`, `total_is_lower_bound`, `matching_files`, `offset`, `returned`, `next_offset`, `notes` and then `files`. If `next_offset` is a number, call again with that `offset` to read the next part. The tool returns at most 100 files with diffs per call, because it reads both versions of every edited file.
+- Above 5,000 changed files, the tool lists the first 5,000, `total_is_lower_bound` is `true` and a note says so. Files past the 5,000th cannot be read with this tool.
+- If any page of the changes cannot be read, the call fails with an error instead of a shorter list.
+
+Optional arguments:
+
+| Argument | Meaning |
+|---|---|
+| `paths_only` | List only `{path, change_type}` and read no file content. Returns up to 1,000 files by default and at most 5,000. Use it first on a large pull request. |
+| `max_files` | The most files to return. Default 100 with diffs, 1,000 with `paths_only`. |
+| `offset` | Matching files to skip, starting at 0. |
+| `name_filter` | Only files whose path contains this text, ignoring case. It is plain text, not a pattern. |
+| `change_types` | Only files with one of these change types: `add`, `edit`, `delete`, `rename`. |
+
 ## Common issues
 
 <Note>

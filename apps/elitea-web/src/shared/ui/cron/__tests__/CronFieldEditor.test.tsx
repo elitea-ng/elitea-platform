@@ -7,6 +7,29 @@ import { CronFieldEditor, normalizeSelectMultipleValue } from '../CronFieldEdito
 import { weekdayShortLabel } from '../labels';
 import { CRON_FIELD_BOUNDS } from '../model';
 
+describe('CronFieldEditor — layout', () => {
+  it('shares the width of the field between the kind buttons, with a narrow padding for long labels', () => {
+    renderWithTheme(
+      <CronFieldEditor
+        fieldId="minute"
+        label="Minute"
+        bounds={CRON_FIELD_BOUNDS.minute}
+        state={{ kind: 'every' }}
+        onChange={vi.fn()}
+      />,
+    );
+    expect(getComputedStyle(screen.getByRole('group', { name: 'Minute' })).width).toBe('100%');
+    const buttons = screen.getAllByRole('button');
+    expect(buttons).toHaveLength(4);
+    for (const button of buttons) {
+      const style = getComputedStyle(button);
+      expect(style.width).toBe('100%');
+      const half = 'calc(0.5 * var(--el-spacing))';
+      expect([style.paddingLeft, style.paddingRight]).toEqual([half, half]);
+    }
+  });
+});
+
 describe('CronFieldEditor — kind switching', () => {
   it('renders no value picker for the "every" kind', () => {
     renderWithTheme(

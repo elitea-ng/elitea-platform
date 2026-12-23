@@ -2,6 +2,7 @@ package skills
 
 import (
 	"fmt"
+	"maps"
 	"strings"
 	"unicode/utf8"
 
@@ -189,10 +190,8 @@ func fillMissingKeys(base, extra map[string]any) map[string]any {
 	if len(extra) == 0 {
 		return base
 	}
-	out := make(map[string]any, len(base)+len(extra))
-	for k, v := range base {
-		out[k] = v
-	}
+	out := make(map[string]any, len(base))
+	maps.Copy(out, base)
 	for k, v := range extra {
 		existing, present := out[k]
 		if !present {

@@ -124,6 +124,8 @@ Each field is listed with a status in words. Conflicts, where both sides changed
 
 **Propose the merge** writes the result as a **new draft** of the fork and a change request of kind `upstream_merge`. A fork is never updated without a person. At low tier the person who merges is that person, and the request is recorded as approved by them. Above low tier an approver decides. The fork's origin moves to the new version when the request is approved, so the next review starts from there. A fork made before forks recorded their origin version has no base, so its review is a two-way view of theirs and ours.
 
+The review shows only the version the fork came from and the versions your project can use. A yanked, withdrawn, or delisted version is refused with the same message as the merge, and the same holds for the plan of an upgrade. The fork's own base stays open for review even after it was yanked or withdrawn.
+
 ## Yanked versions
 
 When a version is yanked, every installed agent and fork that holds it shows a banner with the reason. The agent's people (the person who hired it and the owners in its registry row) get one notification. The agents keep running on their copy. To stop them as well, a platform administrator ticks **Also suspend the agents installed from this version** when yanking. That suspends each installed agent with a reason that starts with `listing_yanked`, and an administrator resumes them from the kill switch. Restoring a version does not resume them.

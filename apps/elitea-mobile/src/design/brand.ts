@@ -112,6 +112,8 @@ export function brandOverrides(
     primary: formatColor(accent),
     primaryPressed: formatColor(pressed),
     primaryOn: formatColor(on),
+    // The brand colour as text or an edge: the accent is already held to 4.5:1 on every ground.
+    primaryText: formatColor(accent),
     bubbleUser: formatColor(bubble),
     bubbleUserText: formatColor(bestOn(bubble)),
     chipSelected: formatColor(soft),

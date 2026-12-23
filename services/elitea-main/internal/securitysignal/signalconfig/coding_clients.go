@@ -27,7 +27,7 @@ const ActionCodingClientsConfigChanged = "config.coding_clients.changed"
 func RecordCodingClientsConfigChangeTx(
 	ctx context.Context, tx pgx.Tx, prior platformconfig.Values, saved map[string]any, boot codingclients.Boot, author string,
 ) error {
-	changed := make([]string, 0, len(saved)+1)
+	changed := make([]string, 0, len(saved))
 	for key, value := range saved {
 		if old, ok := prior[key]; ok && decodedJSONEqual(old, value) {
 			continue

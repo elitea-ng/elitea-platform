@@ -137,6 +137,8 @@ export interface NewChatInputContentProps {
   readonly clearInputAfterSubmit?: boolean | undefined;
   readonly tooltipOfSendButton?: string | undefined;
   readonly slashHighlights?: readonly { readonly start: number; readonly end: number }[] | undefined;
+  /** The dimmed hint to show after the text, or undefined (a picked skill's `argument-hint`, #4501). Display only: never part of the text, the draft or the send. */
+  readonly argumentHintFor?: ((text: string) => string | undefined) | undefined;
   /** What the unsent text belongs to (a conversation, a thread, "new chat in project N"): it is kept per key and restored (`shared/lib/composerDrafts.ts`). */
   readonly draftKey?: string | undefined;
 }

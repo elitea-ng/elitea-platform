@@ -25,13 +25,13 @@ import { t } from '@/shared/i18n';
 import { BaseBtn } from '@/shared/ui/BaseBtn';
 import { BaseModal } from '@/shared/ui/BaseModal';
 
-import type { AppliedFix } from '../api/evaluationInsightsApi';
+import type { AppliedFix, VersionBase } from '../api/evaluationInsightsApi';
 import { evaluationErrorSentence } from '../lib/evaluationError';
 import { analyseRun, type RunAnalysis } from '../lib/runAnalysis';
 import { scorecardResultAnchor } from '../lib/scorecardSummary';
 import { useRequestPublishSlot } from '../model/requestPublishSlot';
 import { useEvalDimensions } from '../model/useEvalDimensions';
-import { useApplyEnhancement, useEnhanceRun, useVersionInstructions } from '../model/useEnhance';
+import { useApplyEnhancement, useEnhanceRun, useVersionBase } from '../model/useEnhance';
 import { useAcceptance } from '../model/useEnhanceAcceptance';
 import { EnhanceAnalysis } from './EnhanceAnalysis';
 import { EnhanceReview, type EnhanceReviewProps } from './EnhanceReview';
@@ -143,7 +143,7 @@ function EnhanceWizardBody(props: EnhanceWizardBodyProps): ReactNode {
 
   const proposal = enhance.data;
   const accepted = useAcceptance(proposal);
-  const current = useVersionInstructions(projectId, proposal);
+  const current = useVersionBase(projectId, proposal);
   const library = useEvalDimensions(projectId, proposal?.application_id ?? undefined);
   const renderRequestPublish = useRequestPublishSlot();
 
@@ -153,12 +153,13 @@ function EnhanceWizardBody(props: EnhanceWizardBodyProps): ReactNode {
     const saved = (fix: Pick<AppliedFix, 'kind' | 'id'>): boolean =>
       outcomes.get(fixKey(fix)) !== undefined && outcomes.get(fixKey(fix))?.error === undefined;
     return {
+      version: accepted.version,
       instructions:
         accepted.instructions && !!proposal?.instruction_patch && !saved({ kind: 'instructions', id: 'instructions' }),
       dimensionIds: new Set([...accepted.dimensionIds].filter((id) => !saved({ kind: 'dimension', id }))),
       caseIds: new Set([...accepted.caseIds].filter((id) => !saved({ kind: 'case', id }))),
     };
-  }, [accepted.instructions, accepted.dimensionIds, accepted.caseIds, proposal, outcomes]);
+  }, [accepted.instructions, accepted.version, accepted.dimensionIds, accepted.caseIds, proposal, outcomes]);
   const counts = {
     instructions: pending.instructions ? 1 : 0,
     dimensions: pending.dimensionIds.size,
@@ -209,7 +210,7 @@ function EnhanceWizardBody(props: EnhanceWizardBodyProps): ReactNode {
             onOpenResult={onOpenResult}
             step={step}
             accepted={accepted}
-            currentInstructions={current.data}
+            base={current.data}
             review={{
               counts,
               applied,
@@ -274,7 +275,7 @@ interface WizardContentProps {
   readonly onOpenResult: (resultId: string) => void;
   readonly step: StepKey;
   readonly accepted: Acceptance;
-  readonly currentInstructions: string | undefined;
+  readonly base: VersionBase | undefined;
   readonly review: EnhanceReviewProps;
 }
 
@@ -286,7 +287,7 @@ function WizardContent({
   onOpenResult,
   step,
   accepted,
-  currentInstructions,
+  base,
   review,
 }: WizardContentProps): ReactNode {
   return (
@@ -308,7 +309,7 @@ function WizardContent({
         </Alert>
       )}
       {proposal !== undefined && (
-        <Stepper activeStep={STEP_KEYS.indexOf(step)}>
+        <Stepper alternativeLabel activeStep={STEP_KEYS.indexOf(step)} sx={{ pt: 2 }}>
           {STEP_KEYS.map((key) => (
             <Step key={key}>
               <StepLabel>{stepLabel(key)}</StepLabel>
@@ -325,7 +326,7 @@ function WizardContent({
           proposal={proposal}
           analysis={analysis}
           accepted={accepted}
-          currentInstructions={currentInstructions}
+          base={base}
           review={review}
         />
       )}
@@ -338,19 +339,23 @@ interface StepBodyProps {
   readonly proposal: EvalEnhanceProposal;
   readonly analysis: RunAnalysis;
   readonly accepted: Acceptance;
-  readonly currentInstructions: string | undefined;
+  readonly base: VersionBase | undefined;
   readonly review: EnhanceReviewProps;
 }
 
-function StepBody({ step, proposal, analysis, accepted, currentInstructions, review }: StepBodyProps): ReactNode {
+function StepBody({ step, proposal, analysis, accepted, base, review }: StepBodyProps): ReactNode {
   switch (step) {
     case 'instructions':
       return (
         <InstructionStep
           proposal={proposal}
-          current={currentInstructions}
+          base={base}
           accepted={accepted.instructions}
           onChange={accepted.setInstructions}
+          versionName={accepted.versionName}
+          onVersionName={accepted.setVersionName}
+          inPlace={accepted.inPlace}
+          onInPlace={accepted.setInPlace}
         />
       );
     case 'dimensions':

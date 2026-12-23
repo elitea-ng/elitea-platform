@@ -219,6 +219,19 @@ impl ShellConfig {
             .unwrap_or_else(|| self.temp_dir.join("build-cache"))
     }
 
+    /// Where a container host keeps the build tools' caches: under `.git`
+    /// of the workspace `root`, which is on the workspace volume (disk, not
+    /// the small memory-backed `/tmp`), never in the checkout (`git status`
+    /// does not see it), never in the archive that leaves the container
+    /// (`.git` is not packed), and counted in the workspace's size like any
+    /// other file. `None` while `root` is no git repository (the caller
+    /// then keeps the default). The caches live as long as the run's volume.
+    #[must_use]
+    pub fn container_cache_dir(root: &std::path::Path) -> Option<PathBuf> {
+        let git = root.join(".git");
+        git.is_dir().then(|| git.join("elitea-cache"))
+    }
+
     /// The deny list these settings name: the one [`Self::freeze_deny_list`]
     /// kept, else built now.
     #[must_use]
@@ -667,6 +680,37 @@ fn environment_from(config: &ShellConfig, passed: Vec<(String, String)>) -> Vec<
         }
         None => out.push(("MAVEN_OPTS".to_owned(), maven_repo)),
     }
+    // A container host (the cloud executor's runner): the root file system
+    // is read-only, so the home's package caches cannot be written either,
+    // and `/tmp` may be `noexec`. The dependency caches go beside Go's, on
+    // the cache root (the workspace volume, see `container_cache_dir`);
+    // Go's temporary directory too, because `go run` and `go test` execute
+    // what they build there. The desktop is not touched: a person's own
+    // module, crate and package caches stay where they are. A value the
+    // host passes wins, as for the caches above. `CARGO_HOME` holds only
+    // crates and git checkouts: the toolchain's own binaries are on `PATH`
+    // (the image), never under it.
+    if config.sandbox.container {
+        let container_caches = [
+            ("GOMODCACHE", cache.join("go-mod")),
+            ("GOTMPDIR", cache.join("go-tmp")),
+            ("CARGO_HOME", cache.join("cargo")),
+            ("npm_config_cache", cache.join("npm")),
+            ("npm_config_store_dir", cache.join("pnpm-store")),
+            ("XDG_CACHE_HOME", cache.join("xdg-cache")),
+            ("XDG_DATA_HOME", cache.join("xdg-data")),
+            ("XDG_STATE_HOME", cache.join("xdg-state")),
+        ];
+        for (name, dir) in container_caches {
+            if !out.iter().any(|(existing, _)| existing == name) {
+                out.push((name.to_owned(), dir.display().to_string()));
+            }
+        }
+        // `go` never fetches a toolchain of its own into the cache.
+        if !out.iter().any(|(name, _)| name == "GOTOOLCHAIN") {
+            out.push(("GOTOOLCHAIN".to_owned(), "local".to_owned()));
+        }
+    }
     // A container host's workspace root that git must trust although
     // another uid owns it (empty on the desktop).
     let trust = config.sandbox.git_trust_env();
@@ -703,6 +747,12 @@ pub fn sandbox_request(
         .map_err(|error| ToolError::io("cannot create the build tools' cache", &error))?;
     let cache = crate::sys::canonicalize(&cache)
         .map_err(|error| ToolError::io("cannot resolve the build tools' cache", &error))?;
+    // Go makes no temporary directory of its own: a container host's
+    // `GOTMPDIR` (see `environment_from`) must exist before `go run`.
+    if config.sandbox.container {
+        std::fs::create_dir_all(cache.join("go-tmp"))
+            .map_err(|error| ToolError::io("cannot create the build tools' cache", &error))?;
+    }
     let mut writable_roots = vec![workspace.root().to_path_buf(), temp];
     if !writable_roots.iter().any(|root| cache.starts_with(root)) {
         writable_roots.push(cache);
@@ -1672,6 +1722,72 @@ mod tests {
         );
         let env = super::environment_from(&config, passed(&[("MAVEN_OPTS", "-Xmx1g")]));
         assert_eq!(value(&env, "MAVEN_OPTS"), Some(format!("-Xmx1g {repo}")));
+    }
+
+    /// In a container the dependency caches and Go's temporary directory
+    /// move to the cache root (the workspace volume); on the desktop, and
+    /// for a value the host passes, nothing moves.
+    #[test]
+    fn a_container_keeps_dependency_caches_on_the_cache_root_only() {
+        const MOVED: [&str; 9] = [
+            "GOMODCACHE",
+            "GOTMPDIR",
+            "CARGO_HOME",
+            "npm_config_cache",
+            "npm_config_store_dir",
+            "XDG_CACHE_HOME",
+            "XDG_DATA_HOME",
+            "XDG_STATE_HOME",
+            "GOTOOLCHAIN",
+        ];
+        let (dir, workspace, mut config) = setup();
+        let value = |env: &[(String, String)], name: &str| {
+            env.iter()
+                .find(|(key, _)| key == name)
+                .map(|(_, value)| value.clone())
+        };
+        let desktop = super::environment_from(&config, Vec::new());
+        for name in MOVED {
+            assert_eq!(value(&desktop, name), None, "{name} moved on the desktop");
+        }
+        config.sandbox.container = true;
+        let cache = dir.path().join("volume/.git/elitea-cache");
+        config.cache_dir = Some(cache.clone());
+        let env = super::environment_from(&config, Vec::new());
+        for name in MOVED {
+            let got = value(&env, name).unwrap_or_else(|| panic!("{name} not set"));
+            assert!(
+                name == "GOTOOLCHAIN" || got.starts_with(&cache.display().to_string()),
+                "{name}={got}"
+            );
+        }
+        assert_eq!(
+            value(&env, "GOMODCACHE"),
+            Some(cache.join("go-mod").display().to_string())
+        );
+        // The caches never sit on the toolchain's binaries.
+        let cargo = value(&env, "CARGO_HOME").expect("cargo home");
+        assert!(!cargo.ends_with("/bin") && !cargo.contains("/.cargo"));
+        super::sandbox_request(&workspace, &config, SandboxMode::WorkspaceWrite, false)
+            .expect("request");
+        assert!(cache.join("go-tmp").is_dir(), "GOTMPDIR is created");
+        let passed = vec![("CARGO_HOME".to_owned(), "/host/cargo".to_owned())];
+        let env = super::environment_from(&config, passed);
+        assert_eq!(value(&env, "CARGO_HOME").as_deref(), Some("/host/cargo"));
+        assert_eq!(env.iter().filter(|(n, _)| n == "CARGO_HOME").count(), 1);
+    }
+
+    /// The container's cache directory is inside `.git`, so it is outside
+    /// the checkout and the archive, and only when the root is a repository.
+    #[test]
+    fn the_container_cache_dir_is_inside_git_of_a_repository_only() {
+        let dir = tempfile::tempdir().expect("dir");
+        assert_eq!(ShellConfig::container_cache_dir(dir.path()), None);
+        std::fs::create_dir(dir.path().join(".git")).expect("git");
+        assert_eq!(
+            ShellConfig::container_cache_dir(dir.path()),
+            Some(dir.path().join(".git/elitea-cache"))
+        );
     }
 
     #[tokio::test]

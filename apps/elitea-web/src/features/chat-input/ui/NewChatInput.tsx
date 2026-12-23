@@ -209,7 +209,7 @@ export const NewChatInput = forwardRef(function NewChatInput(
       }}
       slotProps={{
         container: { onDrop },
-        field: { placeholder, draftKey: content.draftKey },
+        field: { placeholder, draftKey: content.draftKey, argumentHintFor: content.argumentHintFor },
         mention: mentions,
         highlight: { ranges: content.slashHighlights },
         sendButton: { tooltipOfSendButton: content.tooltipOfSendButton, keepWhileStreaming: state.allowSendWhileStreaming },

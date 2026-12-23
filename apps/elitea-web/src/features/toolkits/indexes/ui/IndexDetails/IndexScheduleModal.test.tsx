@@ -1,3 +1,4 @@
+import { screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -15,6 +16,16 @@ describe('IndexScheduleModal', () => {
       />,
     );
     expect(queryByText('Schedule settings')).not.toBeInTheDocument();
+  });
+
+  it('leaves the minimum width to the dialog, so a narrow one does not scroll sideways', () => {
+    renderWithTheme(<IndexScheduleModal open onClose={vi.fn()} onSubmit={vi.fn()} cron="0 0 * * 6" />);
+    const dialog = screen.getByRole('dialog');
+    let element: HTMLElement | null = screen.getByRole('radiogroup', { name: 'Schedule type' });
+    expect(dialog).toContainElement(element);
+    for (; element && element !== dialog; element = element.parentElement) {
+      expect(getComputedStyle(element).minWidth).not.toMatch(/[1-9]/);
+    }
   });
 
   it('seeds the field from the cron prop when opened and previews it', () => {
