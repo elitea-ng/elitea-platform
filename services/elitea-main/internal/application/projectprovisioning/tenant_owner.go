@@ -3,11 +3,11 @@ package projectprovisioning
 import (
 	"context"
 	"log/slog"
-	"strconv"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/audit"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenantschema"
 )
 
 // THE OWNER SEAM (issue 2965). elitea-main serves traffic as the database APP
@@ -107,6 +107,7 @@ func (p *Provisioner) recordOwnerOperation(ctx context.Context, projectID int64,
 	}
 	if recorder := p.tenantOwner.recorder; recorder != nil {
 		project := projectID
+		schema, _ := tenantschema.NameInt(projectID)
 		// WithoutCancel: a compensation or a client that hung up must still
 		// leave the record of DDL that ran.
 		recorder.Record(context.WithoutCancel(ctx), audit.Event{
@@ -117,7 +118,7 @@ func (p *Provisioner) recordOwnerOperation(ctx context.Context, projectID int64,
 			ProjectID:      &project,
 			EntityType:     "project",
 			EntityID:       &project,
-			EntityName:     "p_" + strconv.FormatInt(projectID, 10),
+			EntityName:     schema,
 			CredentialKind: audit.CredentialKindSystem,
 		})
 	}

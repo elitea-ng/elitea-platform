@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"strconv"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -15,6 +14,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/dbaction"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenantschema"
 )
 
 // DB action rule store failures. None of the messages carries a submitted
@@ -311,7 +311,7 @@ func checkDBActionRuleConfiguration(
 	if projectID <= 0 || projectID > 2147483647 || actorID <= 0 || configurationID <= 0 {
 		return DBActionConfigurationTarget{}, ErrDBActionRuleConfigurationInvalid
 	}
-	table := pgx.Identifier{"p_" + strconv.FormatInt(projectID, 10), "configuration"}.Sanitize()
+	table := tenantschema.QuoteIntOrInvalid(projectID) + ".configuration"
 	query := `SELECT type, data::text, shared, author_id FROM ` + table + ` WHERE id = $1 AND project_id = $2`
 	if lock {
 		query += ` FOR SHARE`

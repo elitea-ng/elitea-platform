@@ -1939,8 +1939,14 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// (ADR-0064, issue 3820): elitea_auth.admin_plans, admin_plan_payloads and
 	// admin_plan_receipts, empty after the migration. No permission.
 	//
-	// 0407 and 0408 are claimed by an open pull request (the id preparation);
-	// a gap costs nothing.
+	// 407: shared/0407_project_and_team_guids.sql, centry.project.uuid and
+	// elitea_chat.agent_teams.uuid (random default, unique, not null) and
+	// elitea_runtime.guid_check, the record of the last GUID check (issue
+	// 4470). No permission.
+	//
+	// 408: shared/0408_storage_guid_copies.sql, the state of the storage copy to
+	// names with GUIDs: elitea_storage.guid_projects and guid_copies, empty
+	// after the migration (issue 4471). No permission.
 	//
 	// 409: shared/0409_credential_would_deny_event_time.sql,
 	// credential_would_deny.last_event_at: when the audit event of a would-deny
@@ -2355,8 +2361,9 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// story 2; issue 4131). No permission; the monitoring permissions are
 	// story 1's shared migration.
 	//
-	// 0266 is claimed by an open pull request (the id preparation); a gap
-	// costs nothing.
+	// 266: tenant/0266_object_guids.sql, no NULL in the uuid column of chats,
+	// agents, agent versions, toolkits, skills and skill versions (issue 4470).
+	// No permission.
 	//
 	// 267: tenant/0267_eval_expected_path.sql, eval_dataset_cases.expected_path
 	// (the rules of a case's tool path) and the built-in platform dimension

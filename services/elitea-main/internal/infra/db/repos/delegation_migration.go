@@ -6,6 +6,7 @@ import (
 	"log/slog"
 
 	dg "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/delegationgrant"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenantschema"
 )
 
 // DelegationMigrationReport counts what one pass of the startup migration did.
@@ -106,7 +107,7 @@ func (e *DelegationEdges) SyncQuietly(ctx context.Context, projectID, actorID in
 func (e *DelegationEdges) projectIDs(ctx context.Context) ([]int64, error) {
 	rows, err := e.grants.pool.Query(ctx, `
 SELECT p.id FROM centry.project AS p
-WHERE to_regclass(format('%I.delegation_migration_runs', 'p_' || p.id)) IS NOT NULL
+WHERE to_regclass(format('%I.delegation_migration_runs', `+tenantschema.SQLName("p.id")+`)) IS NOT NULL
 ORDER BY p.id`)
 	if undefinedTable(err) {
 		return nil, nil

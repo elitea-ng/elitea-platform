@@ -259,6 +259,38 @@ A change to `ci.yml`, to `tier-paths.json` or to the gate scripts runs every job
   shared fixture `libs/go/faults/testdata/legacy-scan-fixture.txt` exactly. Change a scan rule in both scanners
   and the fixture together. To shrink the baseline after a migration, run the script with `--write` and review
   the diff.
+- **Numeric ids only shrink.** Projects, chats, agents, agent versions, toolkits, skills, skill versions and agent
+  teams move from numbers to GUIDs (#4459). The step `Numeric ids only shrink` of `No Binaries` runs
+  `scripts/ci/check-numeric-ids.mjs` on every pull request. Two kinds fail the pull request, and the others print a
+  warning. It fails when the pull request adds:
+  - an integer `*_id` or `*_ids` column that is not in `services/elitea-main/migrations/id_columns.json`. Add the line
+    that the message prints. Set `decision` to `moves` for an id of one of these objects and to `stays` for any other
+    id. Set `on_deleted` to what happens to a reference whose object is gone. Write what you do not know in `unsure`;
+  - a tenant schema name built or parsed outside `libs/go/tenantschema`. In elitea-main, use
+    `internal/infra/db/tenantschema`.
+
+  It warns when the pull request adds an integer-typed id of these objects in Go, Rust, TypeScript, a `.proto` file or
+  `v2.yaml`. Use the id type of the object if the code has one. Do not turn the id into text only to remove the
+  warning: that makes the conversion harder. If the number belongs to another product, say so in the name
+  (`jiraProjectID`).
+
+  A warning becomes a failure when the typed ids of its kind are on `main`. The story that brings them sets the line
+  of the kind in `BLOCKING` (`scripts/ci/check-numeric-ids.mjs`) to `true`:
+
+  | Kind | Story |
+  |---|---|
+  | `go` | the last of #4464, #4465, #4466 and #4467 |
+  | `rust` | #4468 |
+  | `ts` | #4469 |
+  | `proto` | #4467 |
+  | `openapi` | #4464 |
+
+  The baseline is the base commit, not a file: the check counts the uses in the changed files before and after, per
+  kind and per area (`services/elitea-main`, `libs/go`, `apps/elitea-web`). Moved code passes, and so does a change
+  that removes as many uses as it adds. A use that is already on `main` is never reported. Before you push,
+  commit and run `node scripts/ci/check-numeric-ids.mjs --base origin/main`. `--report [path]` prints the counts of
+  the whole tree, and `--list [path]` prints each use. `TestIDColumnListMatchesTheMigratedDatabase` (ci-go) compares
+  the list with a freshly migrated database.
 - **Rust.** `ci-rust-lint.yml` runs `cargo fmt` and one `cargo clippy` per Cargo workspace in the fast tier. The
   test jobs no longer run them. Those runs use `--all-features`, which turns on the agent runtime's
   `test-support` and with it switches off its panic guard, so the `libs/rust` leg also lints the agent runtime

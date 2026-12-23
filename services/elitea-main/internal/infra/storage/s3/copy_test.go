@@ -7,6 +7,7 @@ import (
 	"encoding/base64"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -50,5 +51,73 @@ func TestCopyIsOneServerSideCopyObject(t *testing.T) {
 	}
 	if !bytes.Equal(info.DigestSHA256, digest[:]) {
 		t.Fatalf("copy digest = %x", info.DigestSHA256)
+	}
+}
+
+// An object over 5 GiB is copied in parts of its one version, and a part that
+// fails aborts the upload.
+func TestCopyOfALargeObjectGoesInParts(t *testing.T) {
+	const size = 11<<30 + 5
+	for name, replaced := range map[string]bool{"complete": false, "replaced during the copy": true} {
+		t.Run(name, func(t *testing.T) {
+			var mu sync.Mutex
+			var ranges []string
+			var completed, aborted bool
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				mu.Lock()
+				defer mu.Unlock()
+				w.Header().Set("Content-Type", "application/xml")
+				query := r.URL.Query()
+				switch {
+				case r.Method == http.MethodHead:
+					w.Header().Set("Content-Length", strconv.FormatInt(size, 10))
+					w.Header().Set("Content-Type", "video/mp4")
+					w.Header().Set("ETag", `"v1"`)
+				case r.Method == http.MethodPost && query.Has("uploads"):
+					if got := r.Header.Get("Content-Type"); got != "video/mp4" {
+						t.Errorf("content type of the copy = %q", got)
+					}
+					_, _ = w.Write([]byte(`<InitiateMultipartUploadResult><UploadId>u</UploadId></InitiateMultipartUploadResult>`))
+				case r.Method == http.MethodPut && query.Has("partNumber"):
+					if r.Header.Get("x-amz-copy-source-if-match") != `"v1"` {
+						t.Errorf("a part is not bound to the version of the source")
+					}
+					ranges = append(ranges, r.Header.Get("x-amz-copy-source-range"))
+					if replaced && len(ranges) == 2 {
+						w.WriteHeader(http.StatusPreconditionFailed)
+						_, _ = w.Write([]byte(`<Error><Code>PreconditionFailed</Code></Error>`))
+						return
+					}
+					_, _ = w.Write([]byte(`<CopyPartResult><ETag>"p"</ETag></CopyPartResult>`))
+				case r.Method == http.MethodPut:
+					w.WriteHeader(http.StatusBadRequest)
+					_, _ = w.Write([]byte(`<Error><Code>InvalidRequest</Code><Message>too large</Message></Error>`))
+				case r.Method == http.MethodPost:
+					completed = true
+					_, _ = w.Write([]byte(`<CompleteMultipartUploadResult><ETag>"whole-11"</ETag></CompleteMultipartUploadResult>`))
+				case r.Method == http.MethodDelete:
+					aborted = true
+					w.WriteHeader(http.StatusNoContent)
+				}
+			}))
+			defer server.Close()
+			src, _ := storage.NewObjectRef("7", "docs", "film")
+			dst, _ := storage.NewObjectRef("7", "docs", "copy")
+			info, err := checksumBackend(t, server.URL, "physical").Copy(context.Background(), src, dst)
+			mu.Lock()
+			defer mu.Unlock()
+			if replaced {
+				if err == nil || !aborted || completed {
+					t.Fatalf("err = %v, aborted = %v, completed = %v", err, aborted, completed)
+				}
+				return
+			}
+			if err != nil || info.ETag != "whole-11" || info.Size != size || aborted {
+				t.Fatalf("Copy = %+v, %v (aborted %v)", info, err, aborted)
+			}
+			if len(ranges) != 12 || ranges[0] != "bytes=0-1073741823" || ranges[11] != "bytes=11811160064-11811160068" {
+				t.Fatalf("ranges = %v", ranges)
+			}
+		})
 	}
 }

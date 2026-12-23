@@ -11,6 +11,7 @@ require (
 	github.com/elitea-ng/elitea-platform/libs/go/natsconn v0.0.0-00010101000000-000000000000
 	github.com/elitea-ng/elitea-platform/libs/go/observability v0.0.0
 	github.com/elitea-ng/elitea-platform/libs/go/routines v0.0.0-00010101000000-000000000000
+	github.com/elitea-ng/elitea-platform/libs/go/tenantschema v0.0.0-00010101000000-000000000000
 	github.com/google/uuid v1.6.0
 	github.com/jackc/pgx/v5 v5.13.0
 	github.com/nats-io/nats.go v1.56.0
@@ -69,3 +70,5 @@ require (
 replace github.com/elitea-ng/elitea-platform/libs/go/routines => ../../libs/go/routines
 
 replace github.com/elitea-ng/elitea-platform/libs/go/faults => ../../libs/go/faults
+
+replace github.com/elitea-ng/elitea-platform/libs/go/tenantschema => ../../libs/go/tenantschema

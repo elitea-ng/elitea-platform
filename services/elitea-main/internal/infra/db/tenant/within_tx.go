@@ -4,10 +4,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"strconv"
+
+	"github.com/jackc/pgx/v5"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/db/sqlcgen"
-	"github.com/jackc/pgx/v5"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenantschema"
 )
 
 // ErrProjectUnavailable is wrapped by the errors that say the project, or its
@@ -48,7 +49,10 @@ func BindProject(ctx context.Context, tx pgx.Tx, project Project) error {
 		return fmt.Errorf("tenant: transaction is required")
 	}
 
-	schema := "p_" + strconv.FormatInt(project.ID, 10)
+	schema, err := tenantschema.NameInt(project.ID)
+	if err != nil {
+		return fmt.Errorf("tenant: %w", err)
+	}
 	queries := sqlcgen.New(tx)
 	resolved, err := queries.ResolveCurrentTenantContext(
 		ctx,

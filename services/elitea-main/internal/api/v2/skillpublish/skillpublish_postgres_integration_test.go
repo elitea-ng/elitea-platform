@@ -290,6 +290,27 @@ func TestPublishLandsInThePublicCatalog(t *testing.T) {
 	}
 }
 
+// TestAdminPublishRecordsTheProjectItPublishesFrom: a publish inside the public
+// project stored 0 as its source project, because it cut "p_" off a quoted
+// schema name.
+func TestAdminPublishRecordsTheProjectItPublishesFrom(t *testing.T) {
+	pool := newSkillPublishPool(t)
+	router := newRouter(skillpublish.NewHandler(pool))
+	skillID, versionID := seedSkill(t, pool, publicSchema, "pr-reviewer", goodDescription, goodInstructions, []string{"review"})
+
+	recorder := do(t, router, http.MethodPost,
+		fmt.Sprintf("/elitea_core/publish_skill/prompt_lib/%s/%d/%d", publicProject, skillID, versionID),
+		map[string]any{"version_name": "v1.0-initial", "category": "Development"})
+	if recorder.Code != http.StatusOK {
+		t.Fatalf("publish status = %d, want 200 (body %s)", recorder.Code, recorder.Body.String())
+	}
+	if count := countRows(t, pool,
+		`SELECT COUNT(*) FROM p_1.skill_versions WHERE skill_id = $1 AND status = 'published' AND meta->>'source_project_id' = $2`,
+		skillID, publicProject); count != 1 {
+		t.Errorf("published versions that name project %s = %d, want 1", publicProject, count)
+	}
+}
+
 // TestUnpublishRemovesTheCatalogRowAndRevertsTheSource is the other half.
 func TestUnpublishRemovesTheCatalogRowAndRevertsTheSource(t *testing.T) {
 	pool := newSkillPublishPool(t)
