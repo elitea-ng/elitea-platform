@@ -2,6 +2,7 @@ package control
 
 import (
 	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
+	executiondomain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/execution"
 	runtimedomain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/runtime"
 )
 
@@ -16,6 +17,7 @@ var builtInServerCapabilities = []string{
 	runtimedomain.CapabilityPipelineTraceV1,
 	runtimedomain.CapabilityPipelineStateWritersV1,
 	runtimedomain.CapabilityWorkerEgressProxyRenewal,
+	runtimedomain.CapabilityToolkitDiscoveryCause,
 }
 
 type effectiveWorkerCapabilities struct {
@@ -84,6 +86,12 @@ func (s *Server) serverCapabilitiesForClaim(command *runtimev1.WorkerCommandV1) 
 	}
 	if advertisesTypedToolRefusals(command) {
 		caps, err = caps.With(runtimedomain.CapabilityToolkitTypedRefusals)
+		if err != nil {
+			return nil, err
+		}
+	}
+	if command.GetCapabilityId() == executiondomain.ToolkitAvailableToolsCapability {
+		caps, err = caps.With(runtimedomain.CapabilityToolkitDiscoveryCause)
 		if err != nil {
 			return nil, err
 		}

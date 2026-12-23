@@ -171,6 +171,9 @@ func (h *Handler) resumeToolStream(w http.ResponseWriter, r *http.Request, schem
 		httperr.Write(w, r, slog.Default(), http.StatusForbidden, faults.New(faults.McpResumeCursorUnavailable, nil))
 		return
 	}
+	if refuseScope(w, r, target) {
+		return
+	}
 	if cursor.Complete {
 		w.WriteHeader(http.StatusNoContent)
 		return

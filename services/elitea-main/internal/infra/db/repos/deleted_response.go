@@ -19,9 +19,11 @@ import (
 // such a run from staying open for ever:
 //
 //   - the delete asks the run to stop, in its own transaction;
-//   - a terminal frame whose answer is deleted settles the run and writes no
-//     message. This ends a run that lost its answer before the first rule
-//     applied: under an older Main, or in a race with the delete.
+//   - a terminal frame whose answer is deleted, or taken by a newer run of the
+//     same conversation, settles the run and writes no message. This ends a
+//     run that lost its answer before the first rule applied (under an older
+//     Main, or in a race with the delete), and a run a newer one superseded
+//     (#3945: its worker would otherwise replay a refused frame for ever).
 
 var (
 	errRuntimeTerminalResponseUnavailable = errors.New("current agent terminal response message group is unavailable")
@@ -185,39 +187,52 @@ RETURNING job.execution_id, job.generation`, schema(projectID), pgx.Identifier{g
 	return nil
 }
 
-// responseDeleted reports whether the answer the run was admitted with no
-// longer exists. The caller holds the run's accepted terminal frame in this
+// responseGone says why the answer the run was admitted with can no longer
+// take its terminal frame: "deleted" when it no longer exists, "superseded"
+// when it exists in the run's own conversation but a newer run or generation
+// has taken it. The caller holds the run's accepted terminal frame in this
 // transaction, so the fence is checked and the admission, which writes the
-// job and its answer together, is visible. An answer that exists but belongs
-// to another run, generation or conversation is not deleted: that frame
-// stays refused.
-func responseDeleted(ctx context.Context, tx sqlExecutor, projectID int64, executionID string, generation uint64) (bool, error) {
+// job and its answer together, is visible. In both cases the run ends without
+// writing a message, since nothing can be written that is its own. An answer
+// of another conversation, or a job that cannot be read, answers "": that
+// frame stays refused, as it would point at a damaged binding.
+func responseGone(ctx context.Context, tx sqlExecutor, projectID int64, executionID string, generation uint64) (string, error) {
 	schemaName, err := currentProjectSchema(projectID)
 	if err != nil {
-		return false, err
+		return "", err
 	}
-	var deleted bool
+	var gone string
 	err = tx.QueryRow(ctx, fmt.Sprintf(`
-SELECT NOT EXISTS (
-  SELECT 1 FROM %s.chat_message_group AS message_group
-  WHERE message_group.uuid::text = agent.client_message_id)
+SELECT CASE
+  WHEN NOT EXISTS (
+    SELECT 1 FROM %[1]s.chat_message_group AS message_group
+    WHERE message_group.uuid::text = agent.client_message_id) THEN 'deleted'
+  WHEN EXISTS (
+    SELECT 1 FROM %[1]s.chat_message_group AS message_group
+    JOIN %[1]s.chat_conversations AS conversation ON conversation.id = message_group.conversation_id
+    WHERE message_group.uuid::text = agent.client_message_id
+      AND conversation.uuid::text = agent.client_stream_id
+      AND (message_group.task_id IS DISTINCT FROM agent.execution_id
+        OR message_group.meta->>'execution_generation' IS DISTINCT FROM agent.client_execution_generation)
+  ) THEN 'superseded'
+  ELSE '' END
 FROM elitea_runtime.agent_execution_jobs AS agent
 JOIN elitea_runtime.execution_jobs AS job
   ON job.execution_id = agent.execution_id AND job.generation = agent.generation
 WHERE agent.execution_id = $1 AND agent.generation = $2 AND job.projection_project_id = $3`, schemaName),
-		executionID, int64(generation), projectID).Scan(&deleted)
+		executionID, int64(generation), projectID).Scan(&gone)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return false, nil
+		return "", nil
 	}
 	if err != nil {
-		return false, fmt.Errorf("look up the run's answer: %w", err)
+		return "", fmt.Errorf("look up the run's answer: %w", err)
 	}
-	return deleted, nil
+	return gone, nil
 }
 
 // logResponseMissing records, after the commit, that a run ended without an
 // answer to write.
-func logResponseMissing(ctx context.Context, executionID string) {
+func logResponseMissing(ctx context.Context, executionID, gone string) {
 	faults.Log(faults.WithSupportRef(ctx, executionID), slog.Default(), slog.LevelWarn,
-		faults.New(faults.OutputResponseMissing, nil, slog.String("execution_id", executionID)))
+		faults.New(faults.OutputResponseMissing, nil, slog.String("execution_id", executionID), slog.String("answer", gone)))
 }

@@ -54,9 +54,10 @@ export interface MermaidDiagramProps {
  * bind script. (`'sandbox'` renders into an iframe, which would cut the diagram
  * off from the page's own theme tokens and its measured size; `'loose'`, which
  * the baseline used, actively permits label HTML and is the wrong default for
- * this input.) `htmlLabels: false` removes the `foreignObject` escape hatch, and
- * `sanitizeDiagramSvg` runs DOMPurify over the finished markup before it is
- * injected. See `mermaidLoader.ts` for the full rationale.
+ * this input.) mermaid 13 has no `htmlLabels` option: labels are SVG text unless the
+ * HTML-labels plugin is registered, which this component never does, so there is no
+ * `foreignObject` escape hatch to close. `sanitizeDiagramSvg` also runs DOMPurify
+ * over the finished markup before it is injected. See `mermaidLoader.ts` for the full rationale.
  */
 export function MermaidDiagram({ code, onError, sx, 'data-testid': dataTestId }: MermaidDiagramProps): ReactNode {
   const containerRef = useRef<HTMLDivElement>(null);
@@ -102,7 +103,6 @@ export function MermaidDiagram({ code, onError, sx, 'data-testid': dataTestId }:
           securityLevel: 'strict',
           theme: 'base',
           themeVariables,
-          htmlLabels: false,
           // Spread rather than `fontFamily` outright: under
           // `exactOptionalPropertyTypes` an explicit `undefined` is not the
           // same as an absent key, and mermaid's own default must win when the

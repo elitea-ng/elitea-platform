@@ -195,11 +195,11 @@ async fn an_internal_call_is_one_trace_the_server_span_is_the_client_span_s_chil
             .map(|attribute| attribute.key.as_str())
             .collect();
         assert!(keys.contains(&"rpc.method"), "{keys:?}");
-        assert!(keys.contains(&"rpc.response.status_code"), "{keys:?}");
+        assert!(keys.contains(&"rpc.status_code"), "{keys:?}");
         for key in keys {
             assert!(
                 key == "rpc.method"
-                    || key == "rpc.response.status_code"
+                    || key == "rpc.status_code"
                     || key.starts_with("code.")
                     || key.starts_with("thread.")
                     || key == "busy_ns"
@@ -242,7 +242,7 @@ async fn a_transport_failure_is_an_error_span_that_names_no_status_code() {
         !client
             .attributes
             .iter()
-            .any(|attribute| attribute.key.as_str() == "rpc.response.status_code"),
+            .any(|attribute| attribute.key.as_str() == "rpc.status_code"),
         "a transport failure must not guess a status code: {:?}",
         client.attributes
     );

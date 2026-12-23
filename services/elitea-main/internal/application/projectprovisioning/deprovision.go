@@ -114,6 +114,13 @@ var ErrProjectNotRemoved = errors.New("projectprovisioning: project was not remo
 // retries it.
 var ErrTenantSchemaNotRemoved = errors.New("projectprovisioning: tenant schema was not removed")
 
+// ErrWorkspaceNotRemoved reports a delete that removed the project and left its
+// workspace segments' objects or the rows of the workspace tables behind: the
+// store that holds them failed or is not configured. The segment rows are kept
+// on purpose, as the artifact bucket rows are: they are the only handle on the
+// bytes in a dedicated workspace bucket. The cleanup journal retries.
+var ErrWorkspaceNotRemoved = errors.New("projectprovisioning: workspace store was not purged")
+
 // ErrArtifactsNotRemoved reports a delete that removed the project and left live
 // artifact buckets behind: their object purge failed, or no object store is
 // configured to run it.
@@ -295,6 +302,9 @@ type cleanupStep struct {
 // one step per wired application (application_data.go).
 func cleanupSteps() []cleanupStep {
 	return []cleanupStep{
+		// Before the buckets: the workspace purge names its objects by the
+		// project's hidden workspace bucket, which the next step soft-deletes.
+		{name: StepWorkspaceStore, notDone: ErrWorkspaceNotRemoved, run: cleanupWorkspaceStore},
 		{name: StepArtifactBuckets, notDone: ErrArtifactsNotRemoved, run: cleanupArtifactBuckets},
 		{name: StepProjectSchema, notDone: ErrTenantSchemaNotRemoved, run: withState(removeProjectSchema)},
 	}
@@ -345,7 +355,10 @@ func cleanupArtifactBuckets(ctx context.Context, p *Provisioner, projectID int64
 	}
 	if present {
 		if _, err := p.pool.Exec(ctx,
-			`DELETE FROM elitea_storage.buckets WHERE project_id = $1 AND deleted_at IS NOT NULL`, projectID); err != nil {
+			`DELETE FROM elitea_storage.buckets AS b WHERE b.project_id = $1 AND b.deleted_at IS NOT NULL
+  AND NOT (b.bucket_type = 'workspace'
+           AND to_regclass('elitea_runtime.workspace_segments') IS NOT NULL
+           AND EXISTS (SELECT 1 FROM elitea_runtime.workspace_segments AS s WHERE s.project_id = b.project_id AND s.object_deleted_at IS NULL))`, projectID); err != nil {
 			return "", errors.Join(purgeErr, fmt.Errorf("delete purged bucket rows: %w", err))
 		}
 	}
@@ -360,6 +373,106 @@ func cleanupArtifactBuckets(ctx context.Context, p *Provisioner, projectID int64
 		return "", fmt.Errorf("%d live bucket(s) left to purge", live)
 	}
 	return "", nil
+}
+
+// workspaceTables are the project's workspace rows, children before nothing:
+// none has a foreign key, and each statement takes the project id as $1. The
+// segments come last, after the purge has marked every object gone.
+var workspaceTables = []string{
+	"elitea_runtime.workspace_change_diffs",
+	"elitea_runtime.workspace_turn_changes",
+	"elitea_runtime.workspace_refs",
+	"elitea_runtime.workspace_handoffs",
+	"elitea_runtime.workspace_segments",
+}
+
+// cleanupWorkspaceStore purges the project's workspace segments' objects
+// through the store the workspace writer uses, then deletes the project's rows
+// in every workspace table (#3853). The bytes go first, the rows after: a
+// segment row is the only handle on an object in a dedicated bucket, so a crash
+// between the two leaves rows a repeat finds, never objects nothing names. Each
+// statement is scoped to the project, and a repeat of any part is a no-op.
+func cleanupWorkspaceStore(ctx context.Context, p *Provisioner, projectID int64, _ *deletionCleanup) (string, error) {
+	return "", p.removeWorkspaceStore(ctx, projectID)
+}
+
+// removeWorkspaceStore is the step's work, repeatable at any point: the bytes,
+// then the rows, then the soft-deleted workspace bucket row the purge named the
+// objects by (the artifact step leaves it while segment objects remain).
+func (p *Provisioner) removeWorkspaceStore(ctx context.Context, projectID int64) error {
+	present := map[string]bool{}
+	for _, table := range workspaceTables {
+		var exists bool
+		if err := p.pool.QueryRow(ctx, `SELECT to_regclass($1) IS NOT NULL`, table).Scan(&exists); err != nil {
+			return fmt.Errorf("resolve %s: %w", table, err)
+		}
+		present[table] = exists
+	}
+	if present["elitea_runtime.workspace_segments"] {
+		if p.workspace != nil {
+			if err := p.workspace.PurgeProject(ctx, projectID); err != nil {
+				return fmt.Errorf("purge workspace segments: %w", err)
+			}
+		} else {
+			var live int64
+			if err := p.pool.QueryRow(ctx,
+				`SELECT count(*) FROM elitea_runtime.workspace_segments WHERE project_id = $1 AND object_deleted_at IS NULL`,
+				projectID).Scan(&live); err != nil {
+				return fmt.Errorf("count workspace segments: %w", err)
+			}
+			if live > 0 {
+				return fmt.Errorf("%d workspace segment(s) hold objects and no workspace store is configured to purge them", live)
+			}
+		}
+	}
+	for _, table := range workspaceTables {
+		if !present[table] {
+			continue
+		}
+		if _, err := p.pool.Exec(ctx, `DELETE FROM `+table+` WHERE project_id = $1`, projectID); err != nil {
+			return fmt.Errorf("delete rows in %s: %w", table, err)
+		}
+	}
+	var bucketsPresent bool
+	if err := p.pool.QueryRow(ctx, `SELECT to_regclass('elitea_storage.buckets') IS NOT NULL`).Scan(&bucketsPresent); err != nil {
+		return fmt.Errorf("resolve elitea_storage.buckets: %w", err)
+	}
+	if bucketsPresent {
+		if _, err := p.pool.Exec(ctx,
+			`DELETE FROM elitea_storage.buckets WHERE project_id = $1 AND bucket_type = 'workspace' AND deleted_at IS NOT NULL`,
+			projectID); err != nil {
+			return fmt.Errorf("delete the soft-deleted workspace bucket row: %w", err)
+		}
+	}
+	return nil
+}
+
+// ReconcileWorkspaceOrphans finishes what a delete left when the replica that
+// ran it did not know the workspace step (a rolling upgrade: an older replica
+// completes a journal row from its own, shorter step list, and a completed row
+// is never reopened). It purges the workspace store of up to limit projects
+// that have segment objects, a completed journal row and no project row, and
+// answers how many it finished. It never touches a project that exists, one
+// whose journal row is still open (that row's own run does the step), or one
+// that is missing with no recorded delete.
+func (p *Provisioner) ReconcileWorkspaceOrphans(ctx context.Context, limit int) (int, error) {
+	if p.pool == nil || p.workspace == nil {
+		return 0, nil
+	}
+	ids, err := p.workspace.PurgeOrphanedProjects(ctx, limit)
+	finished := 0
+	var failures []error
+	if err != nil {
+		failures = append(failures, err)
+	}
+	for _, id := range ids {
+		if err := p.removeWorkspaceStore(ctx, id); err != nil {
+			failures = append(failures, err)
+			continue
+		}
+		finished++
+	}
+	return finished, errors.Join(failures...)
 }
 
 // failure is the joined error a failed step contributes: the sentinel a caller

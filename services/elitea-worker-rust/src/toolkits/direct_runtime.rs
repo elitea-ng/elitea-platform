@@ -11,9 +11,10 @@ use super::direct_execution::{
 };
 use super::{
     AdkHttpMcpConnector, ArtifactToolAuthority, DirectToolkitRequest, FrozenToolKind,
-    IndexToolSupport, IndexToolsWithheld, McpConnector, McpMaterializationErrorCode,
-    ToolsetMaterializationErrorCode, materialize_configured_toolsets_with_authorities_governed,
-    materialize_governed_mcp_toolsets, materialize_mcp_toolsets_with_tokens_and_authorization,
+    IndexToolSupport, IndexToolsWithheld, McpConnector, McpFailureCause,
+    McpMaterializationErrorCode, ToolsetMaterializationErrorCode,
+    materialize_configured_toolsets_with_authorities_governed, materialize_governed_mcp_toolsets,
+    materialize_mcp_toolsets_with_tokens_and_authorization,
 };
 use elitea_agent_runtime::toolkits::governed::GovernedOperationClient;
 
@@ -44,6 +45,13 @@ pub(crate) struct DirectToolkitRuntimeError {
     /// #4249: why the tool failed, in the tool's own bounded and redacted
     /// words; only a `ToolError` has it.
     tool_message: Option<Box<str>>,
+    /// #4053: why an MCP server could not be listed, when its transport said
+    /// (an unreachable host, a refused connection, an untrusted certificate, a
+    /// timeout, an HTTP status). Only a `DependencyUnavailable` of an MCP
+    /// server has it. It names no host, address, certificate or error text,
+    /// and a host the egress guard refuses has the same one as a host that
+    /// does not resolve.
+    discovery_cause: Option<McpFailureCause>,
 }
 
 impl DirectToolkitRuntimeError {
@@ -63,6 +71,12 @@ impl DirectToolkitRuntimeError {
     #[must_use]
     pub(crate) fn tool_message(&self) -> Option<&str> {
         self.tool_message.as_deref()
+    }
+
+    /// Why an MCP server could not be listed (#4053); `None` when unknown.
+    #[must_use]
+    pub(crate) const fn discovery_cause(&self) -> Option<McpFailureCause> {
+        self.discovery_cause
     }
 
     pub(crate) fn authorization(&self) -> Option<&super::DelegatedAuthorizationRequirement> {
@@ -419,6 +433,7 @@ impl DirectToolkitRuntime {
                 toolsets
             }
             FrozenToolKind::Mcp => {
+                let refused_before = egress_refusals(request);
                 let (toolsets, authorization) = self
                     .materialize_mcp(&admitted, request, tokens)
                     .await
@@ -433,7 +448,7 @@ impl DirectToolkitRuntime {
                             failure(DirectToolkitRuntimeErrorCode::AuthorizationRequired, false)
                         }
                         McpMaterializationErrorCode::DependencyUnavailable => {
-                            failure(DirectToolkitRuntimeErrorCode::DependencyUnavailable, true)
+                            unreachable_server(error.cause())
                         }
                         // Unsupported authority, retired SSE and the OAuth-app refusals:
                         // none can succeed on retry.
@@ -443,6 +458,13 @@ impl DirectToolkitRuntime {
                     .requirement_for_direct(request.toolkit_name(), request.tool_name())
                 {
                     return Err(authorization_failure(requirement.clone()));
+                }
+                // #4053: a server the run's egress rules refuse is left out
+                // of the toolsets (no tool is selected to name it). It reads
+                // as the same unreachable host as one that does not resolve,
+                // not as a toolkit this worker cannot list.
+                if toolsets.is_empty() && egress_refusals(request) > refused_before {
+                    return Err(unreachable_server(Some(McpFailureCause::HostUnreachable)));
                 }
                 toolsets
             }
@@ -539,6 +561,27 @@ fn map_execution_error(
     }
 }
 
+/// How many requests the run's egress rules have refused so far. A rise
+/// across one materialization is that materialization's own refusal.
+fn egress_refusals(request: &DirectToolkitRequest) -> u64 {
+    request
+        .policy()
+        .egress()
+        .summary()
+        .refused
+        .iter()
+        .map(|host| host.count)
+        .sum()
+}
+
+/// A server that could not be listed, with the cause its transport named.
+fn unreachable_server(cause: Option<McpFailureCause>) -> DirectToolkitRuntimeError {
+    DirectToolkitRuntimeError {
+        discovery_cause: cause,
+        ..failure(DirectToolkitRuntimeErrorCode::DependencyUnavailable, true)
+    }
+}
+
 fn authorization_failure(
     requirement: super::DelegatedAuthorizationRequirement,
 ) -> DirectToolkitRuntimeError {
@@ -548,6 +591,7 @@ fn authorization_failure(
         authorization: Some(Box::new(requirement)),
         configuration_reason: None,
         tool_message: None,
+        discovery_cause: None,
     }
 }
 
@@ -579,6 +623,7 @@ const fn failure(
         authorization: None,
         configuration_reason: None,
         tool_message: None,
+        discovery_cause: None,
     }
 }
 
@@ -591,6 +636,7 @@ const fn invalid_configuration(reason: Option<&'static str>) -> DirectToolkitRun
         authorization: None,
         configuration_reason: reason,
         tool_message: None,
+        discovery_cause: None,
     }
 }
 

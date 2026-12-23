@@ -15,7 +15,7 @@ Select **Settings** in the sidebar to manage Elitea at two levels: **project** s
   <Card title="Analytics & usage" icon="chart-line" href="/menus/settings/analytics-and-usage">Adoption, cost, and health metrics; budget consumption.</Card>
 </CardGroup>
 
-Some project sections only appear in specific contexts: **Project Context**, **Prompts**, and **Environment** are visible only in the Public project; **Users** is hidden in a personal project; **Analytics** requires the `analytics_enabled` admin flag and **Usage** requires `cost_budgets_enabled`.
+Some project sections only appear in specific contexts: **Project Context** is hidden in the Public project, and **Prompts** and **Environment** are visible only there (the Public project is the one the server names, `public_project_id`, with the web build's `VITE_PUBLIC_PROJECT_ID` as the fallback; while the server's answer is loading these three are not drawn and the page does not redirect); **Users** is hidden in a personal project; **Analytics** requires the `analytics_enabled` admin flag and **Usage** requires `cost_budgets_enabled`.
 
 ## Personal settings
 

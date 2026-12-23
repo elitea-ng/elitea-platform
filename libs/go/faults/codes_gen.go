@@ -32,14 +32,24 @@ const (
 	AdminMcpNoAdministrationAccess Code = "admin_mcp.no_administration_access"
 	// The request came from a web origin this endpoint does not accept, so it was refused.
 	AdminMcpOriginRefused Code = "admin_mcp.origin_refused"
+	// This view returns personal data, and this deployment does not allow personal data reads for external clients.
+	AdminMcpPersonalDataExternalOff Code = "admin_mcp.personal_data_external_off"
+	// This view returns personal data, and this client was not granted the personal data scope.
+	AdminMcpPersonalDataScopeMissing Code = "admin_mcp.personal_data_scope_missing"
+	// There is no administration prompt with this name for this client, or its argument is not valid.
+	AdminMcpPromptUnknown Code = "admin_mcp.prompt_unknown"
 	// The client asked for an MCP protocol version this endpoint does not support.
 	AdminMcpProtocolVersionUnsupported Code = "admin_mcp.protocol_version_unsupported"
+	// The record this read names does not exist, or you may not see it.
+	AdminMcpReadNotFound Code = "admin_mcp.read_not_found"
 	// This client made too many administration reads in the last hour, so this read was refused.
 	AdminMcpReadRateLimited Code = "admin_mcp.read_rate_limited"
 	// No refused request of yours has that request id, so there is nothing to explain.
 	AdminMcpRefusalNotFound Code = "admin_mcp.refusal_not_found"
 	// The reserved break-glass account cannot be used by an agent.
 	AdminMcpReservedAccount Code = "admin_mcp.reserved_account"
+	// There is no administration resource with this address for this client.
+	AdminMcpResourceUnknown Code = "admin_mcp.resource_unknown"
 	// The sign-in of this client has ended, was revoked, or its client is switched off.
 	AdminMcpSessionEnded Code = "admin_mcp.session_ended"
 	// This credential cannot run an administration step, so it was refused.
@@ -58,6 +68,8 @@ const (
 	AgentSwarmToolRefused Code = "agent.swarm_tool_refused"
 	// The Worker left this run's command unacknowledged, so the command bus delivers it again after a delay and the run continues from its last checkpoint.
 	AgentDeliveryRetainedNoAck Code = "agent_delivery.retained_no_ack"
+	// The Worker stopped redelivering an agent command because Main kept refusing its terminal output with an answer that cannot succeed.
+	AgentDeliveryTerminalAbandoned Code = "agent_delivery.terminal_abandoned"
 	// The Worker's output delivery settings are invalid, so this run's output could not be prepared.
 	AgentOutputInvalidConfiguration Code = "agent_output.invalid_configuration"
 	// This run's saved output failed the Worker's validation, so it was not sent.
@@ -294,6 +306,8 @@ const (
 	NativeAuthClientKindNotEditable Code = "native_auth.client_kind_not_editable"
 	// A sign-in with a login and password cannot approve an MCP client on this deployment.
 	NativeAuthFormSessionRefused Code = "native_auth.form_session_refused"
+	// This sign-in does not hold the scope that this request needs.
+	NativeAuthInsufficientScope Code = "native_auth.insufficient_scope"
 	// The sign-in names a resource that is missing, unknown or not the one that was approved.
 	NativeAuthInvalidTarget Code = "native_auth.invalid_target"
 	// This server is not set up to sign in an MCP client.
@@ -310,7 +324,7 @@ const (
 	OutputAuthorizationFailed Code = "output.authorization_failed"
 	// Main rejected an execution output frame from a Worker.
 	OutputFrameRejected Code = "output.frame_rejected"
-	// A run ended after its chat answer was deleted, so Main settled the run and wrote no message.
+	// A run ended after its chat answer was deleted or taken by a newer run, so Main settled the run and wrote no message.
 	OutputResponseMissing Code = "output.response_missing"
 	// A Worker reported a terminal runtime failure for an execution, and Main recorded it.
 	OutputRuntimeFailureRecorded Code = "output.runtime_failure_recorded"
@@ -420,6 +434,8 @@ const (
 	PipelineToolkitFailed Code = "pipeline.toolkit.failed"
 	// The Toolkit node exceeded its execution timeout.
 	PipelineToolkitTimeout Code = "pipeline.toolkit.timeout"
+	// The run stopped reporting and the platform ended it, so its answer may be incomplete.
+	RunAbandoned Code = "run.abandoned"
 	// The person who started the run can no longer continue it, so the run did not continue after CI.
 	RunExternalWaitActorNotAllowed Code = "run.external_wait.actor_not_allowed"
 	// The run could not continue after waiting for CI, so its wait was closed.
@@ -624,6 +640,20 @@ const (
 	ToolkitAlwaysDraftInvalid Code = "toolkit.always_draft_invalid"
 	// The credential this toolkit uses was deleted or is not shared with you, so the turn ran without the toolkit.
 	ToolkitCredentialUnavailable Code = "toolkit.credential_unavailable"
+	// The MCP server closed the connection before it answered, so its tools could not be listed.
+	ToolkitMcpConnectionClosed Code = "toolkit.mcp_connection_closed"
+	// The MCP server refused the connection, so its tools could not be listed.
+	ToolkitMcpConnectionRefused Code = "toolkit.mcp_connection_refused"
+	// The MCP server's host name does not resolve, or its host or port is not one this deployment connects to, so its tools could not be listed.
+	ToolkitMcpHostUnreachable Code = "toolkit.mcp_host_unreachable"
+	// The MCP server answered with an HTTP error status, so its tools could not be listed.
+	ToolkitMcpHttpStatus Code = "toolkit.mcp_http_status"
+	// The MCP server did not answer the secure connection with TLS, so its tools could not be listed.
+	ToolkitMcpNotTls Code = "toolkit.mcp_not_tls"
+	// The MCP server did not answer in time, so its tools could not be listed.
+	ToolkitMcpTimeout Code = "toolkit.mcp_timeout"
+	// The MCP server's TLS certificate is not trusted or does not match its host name, so its tools could not be listed.
+	ToolkitMcpTlsUntrusted Code = "toolkit.mcp_tls_untrusted"
 	// The OAuth discovery endpoint could not be read, so the connection check could not find the identity provider.
 	ToolkitOauthDiscoveryFailed Code = "toolkit.oauth_discovery_failed"
 	// The server failed to complete the toolkit request.

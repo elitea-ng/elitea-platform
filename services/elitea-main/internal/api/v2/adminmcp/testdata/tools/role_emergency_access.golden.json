@@ -1,0 +1,10 @@
+{
+  "granted_scopes": null,
+  "role": "emergency_access",
+  "tools/list": {
+    "cacheScope": "private",
+    "resultType": "complete",
+    "tools": [],
+    "ttlMs": 60000
+  }
+}

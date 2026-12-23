@@ -41,6 +41,20 @@ describe('SkillForm', () => {
 
   // #2101: the old comma-joined text field parsed the comma away as it was
   // typed and had no Enter handler, so no tag could be added.
+  // #4373: the name is free text; the form says what an export will call it and never refuses a name for it.
+  it('shows the export name under Name; a name without one is a hint, not an error', () => {
+    const { rerender } = renderWithProviders(<SkillForm value={{ ...value, name: 'QA5 Bad_Name!' }} onChange={vi.fn()} />);
+    expect(screen.getByText(/Export name: qa5-bad-name\. The name you typed is kept/)).toBeInTheDocument();
+    expect(screen.getByTestId('skill-name-input')).toHaveAttribute('aria-invalid', 'false');
+
+    rerender(<SkillForm value={{ ...value, name: 'release-notes' }} onChange={vi.fn()} />);
+    expect(screen.getByText('Export name: release-notes')).toBeInTheDocument();
+
+    rerender(<SkillForm value={{ ...value, name: 'Мій скіл' }} onChange={vi.fn()} />);
+    expect(screen.getByText(/Export name: skill\. Add a Latin letter or a digit/)).toBeInTheDocument();
+    expect(screen.getByTestId('skill-name-input')).toHaveAttribute('aria-invalid', 'false');
+  });
+
   it('adds a tag on Enter and on a comma', async () => {
     const user = userEvent.setup();
     const onChange = vi.fn();

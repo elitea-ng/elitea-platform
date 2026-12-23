@@ -156,3 +156,19 @@ func writeGatewayRouteMiss(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(status)
 	_, _ = w.Write([]byte(`{"error":{"message":"` + message + `","type":"invalid_request_error"}}` + "\n"))
 }
+
+// ServesModelInvoke reports whether (method, path) is a route an `mcp` session
+// for the model endpoint may use (ADR-0064 A2.3, `llm.invoke`): chat,
+// completions, responses, messages, token counting, embeddings and the model
+// list. Everything else under /llm is refused to that credential, whatever its
+// scope: the provider checks and listings take a provider configuration, the
+// audio, image and realtime routes are other products, and the metered routes
+// belong to the runtime worker.
+func ServesModelInvoke(method, path string) bool {
+	switch routeOf(method, path) {
+	case rpcChatCompletions, rpcCompletions, rpcMessages, rpcCountTokens, rpcResponses, rpcEmbeddings,
+		rpcListModels, rpcGetModel:
+		return true
+	}
+	return false
+}

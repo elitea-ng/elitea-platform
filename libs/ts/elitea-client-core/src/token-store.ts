@@ -17,7 +17,7 @@
  * A token is never put in a message, an error or a log line in this file.
  */
 import { randomBytes } from "node:crypto";
-import { chmod, mkdir, open, readFile, rename, stat, unlink, utimes } from "node:fs/promises";
+import { chmod, link, mkdir, open, readFile, rename, stat, unlink, utimes, writeFile } from "node:fs/promises";
 import { hostname } from "node:os";
 import { dirname } from "node:path";
 import type { Credentials } from "./auth.ts";
@@ -163,8 +163,10 @@ function processAlive(pid: number): boolean {
  * by writing a temporary file in the same directory and renaming it, so a
  * reader sees the old session or the new one, never half of one.
  *
- * The lock is a file made with exclusive create, holding its owner's process
- * id. A lock whose owner is gone (a crash) is broken. A lock whose owner is a
+ * The lock is a file that appears whole, holding its owner's process id: it is
+ * written under another name and hard-linked into place, which fails when a lock
+ * is there. So a process killed at any moment leaves no lock, or one that names
+ * it. A lock whose owner is gone (a crash) is broken. A lock whose owner is a
  * live process on this host is never broken while the owner keeps touching the
  * file (it does, every quarter of `staleAfterMs`), because it may be spending
  * a refresh token; a lock nobody touches for `staleAfterMs` is broken even if
@@ -260,22 +262,37 @@ export class FileTokenStore implements TokenStore {
     const deadline = Date.now() + this.options.lockTimeoutMs;
     for (;;) {
       if (signal?.aborted) throw new TokenStoreError("cancelled", "Waiting for the sign-in lock was cancelled.");
-      try {
-        const handle = await open(this.lockPath, "wx", 0o600);
-        try {
-          await handle.writeFile(JSON.stringify(record), "utf8");
-        } finally {
-          await handle.close();
-        }
-        return id;
-      } catch (error) {
-        if (!isErrno(error, "EEXIST")) throw error;
-      }
+      if (await this.createLock(record)) return id;
       if (await this.breakIfStale()) continue;
       if (Date.now() >= deadline) {
         throw new TokenStoreError("locked", "Another process is refreshing the sign-in. Try again in a moment.");
       }
       await sleepFor(this.options.lockPollMs + Math.random() * this.options.lockPollMs, signal);
+    }
+  }
+
+  /** Creates the lock with its owner in it. False when there is a lock already. */
+  private async createLock(record: LockRecord): Promise<boolean> {
+    const text = JSON.stringify(record);
+    const temporary = `${this.lockPath}.${record.id}.tmp`;
+    try {
+      await writeFile(temporary, text, { flag: "wx", mode: 0o600 });
+      await link(temporary, this.lockPath);
+      return true;
+    } catch (error) {
+      if (isErrno(error, "EEXIST")) return false;
+      if (!isErrno(error, "EPERM", "ENOTSUP", "EOPNOTSUPP", "ENOSYS", "EMLINK")) throw error;
+    } finally {
+      await unlink(temporary).catch(() => undefined);
+    }
+    // A file system without hard links: create, then write. A process killed in
+    // between leaves a lock without an owner, which is judged by age.
+    try {
+      await writeFile(this.lockPath, text, { flag: "wx", mode: 0o600 });
+      return true;
+    } catch (error) {
+      if (isErrno(error, "EEXIST")) return false;
+      throw error;
     }
   }
 
@@ -294,13 +311,13 @@ export class FileTokenStore implements TokenStore {
       if (typeof value.id === "string" && typeof value.pid === "number" && typeof value.host === "string") {
         return { record: value as LockRecord, modified };
       }
-    } catch { /* an unfinished write: judged by age below */ }
+    } catch { /* no owner in it (see createLock): judged by age below */ }
     return { modified };
   }
 
   private isStale(lock: { record?: LockRecord; modified: number }): boolean {
     const age = Date.now() - lock.modified;
-    // No readable owner yet: its writer may be between create and write.
+    // No readable owner: without hard links its writer may be between create and write.
     if (!lock.record) return age > this.options.staleAfterMs;
     // Another host's owner cannot be looked up. On this host, a gone process is
     // stale at once; a live one only while its lock is still being touched.

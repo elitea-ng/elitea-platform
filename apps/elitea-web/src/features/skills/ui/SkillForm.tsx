@@ -15,6 +15,7 @@ import { CharacterCounter } from '@/shared/ui/CharacterCounter';
 import { Markdown } from '@/shared/ui/Markdown';
 
 import type { SkillIconMeta } from '../api/skillIconApi';
+import { skillExportName } from '../lib/skillExportName';
 import { stripFrontmatter } from '../lib/skillImport';
 import {
   publishShortfall,
@@ -56,6 +57,53 @@ export interface SkillFormProps {
 }
 
 type FieldName = 'name' | 'description';
+
+interface SkillNameFieldProps {
+  readonly value: string;
+  readonly onChange: (event: ChangeEvent<HTMLInputElement>) => void;
+  readonly disabled: boolean;
+  readonly error: string | undefined;
+  /** Whether the form shows its errors yet (after Save was tried). */
+  readonly showError: boolean;
+}
+
+/** The Name field with what an export will call the skill under it (#4373). */
+function SkillNameField({ value, onChange, disabled, error, showError }: SkillNameFieldProps): ReactNode {
+  const shown = showError ? error : undefined;
+  return (
+    <TextField
+      fullWidth
+      required
+      label={t('skills.form.name', 'Name')}
+      value={value}
+      onChange={onChange}
+      disabled={disabled}
+      error={shown !== undefined}
+      helperText={shown ?? exportNameHint(value)}
+      slotProps={{ htmlInput: { 'data-testid': 'skill-name-input' } }}
+    />
+  );
+}
+
+/**
+ * What an export will call the skill, under the Name field (#4373). The name
+ * itself is free text; an export writes a lowercase name and keeps this one
+ * with it, so the person sees the result before it matters.
+ */
+function exportNameHint(name: string): string | undefined {
+  const trimmed = name.trim();
+  const exportName = skillExportName(trimmed);
+  if (trimmed === '') return undefined;
+  if (exportName === undefined) {
+    return t(
+      'skills.form.exportNameFallback',
+      'Export name: skill. Add a Latin letter or a digit to the name and the export gets a name of its own.',
+    );
+  }
+  return exportName === trimmed
+    ? t('skills.form.exportNameSame', 'Export name: {{exportName}}', { exportName })
+    : t('skills.form.exportNameDiffers', 'Export name: {{exportName}}. The name you typed is kept with the export.', { exportName });
+}
 
 interface SkillFormHeaderProps {
   readonly disabled: boolean;
@@ -214,16 +262,12 @@ export function SkillForm({
           disabled={disabled}
           skillName={value.name}
         />
-        <TextField
-          fullWidth
-          required
-          label={t('skills.form.name', 'Name')}
+        <SkillNameField
           value={value.name}
           onChange={changeField('name')}
           disabled={disabled}
-          error={fieldErrors && errors.name !== undefined}
-          helperText={fieldErrors ? errors.name : undefined}
-          slotProps={{ htmlInput: { 'data-testid': 'skill-name-input' } }}
+          error={errors.name}
+          showError={fieldErrors}
         />
       </Box>
       <CharacterCounter

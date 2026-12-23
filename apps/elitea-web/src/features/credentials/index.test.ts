@@ -53,7 +53,7 @@ import * as slice from './index';
 const PUBLIC_SURFACE = [
   'useAvailableConfigurationsType',
   'useConfigurationDetail',
-  'useConfigurationsList',
+  'ConfigurationLists',
   'useCreateConfiguration',
   'useDeleteConfiguration',
   'useUpdateConfiguration',

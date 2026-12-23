@@ -53,6 +53,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/eliteacore"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/agentmedia"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
 )
 
 // blueprintImported is one agent the import created, with the file it came from.
@@ -63,6 +64,12 @@ type blueprintImported struct {
 }
 
 func TestBlueprintsImportRoundTrip(t *testing.T) {
+	// Every step needs the database and skips without one; the parent skips
+	// with them, or its "at least one agent" check would fail a run in which
+	// no step ran. With a database that check still fails over an empty tree.
+	if testpg.DSN(os.Getenv("ELITEA_TEST_DATABASE_URL")) == "" {
+		t.Skip("set ELITEA_TEST_DATABASE_URL to run the PostgreSQL blueprint import round trip")
+	}
 	var assets []blueprintAsset
 	listed := -1
 	if dir := os.Getenv("ELITEA_BLUEPRINTS_DIR"); dir != "" {

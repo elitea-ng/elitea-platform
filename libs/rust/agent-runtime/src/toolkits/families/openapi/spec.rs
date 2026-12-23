@@ -29,7 +29,7 @@ pub(crate) const MAX_SCHEMA_EXPANSION_NODES: usize = 65_536;
 pub(crate) const MAX_SPEC_EXPANSION_NODES: usize = 16 * MAX_SCHEMA_EXPANSION_NODES;
 /// YAML text is bounded before the tree is built. `validate_tree` counts values only, while
 /// the YAML budget also counts mapping keys, so the node bound is doubled.
-const SPEC_YAML_BUDGET: YamlBudget = YamlBudget {
+pub(crate) const SPEC_YAML_BUDGET: YamlBudget = YamlBudget {
     nodes: 2 * MAX_SPEC_NODES,
     scalar_bytes: MAX_SPEC_BYTES,
     depth: MAX_SPEC_DEPTH,

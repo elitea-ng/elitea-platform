@@ -5365,5 +5365,13 @@
   "entities.runHistory.table.status": "Status",
   "entities.runHistory.table.version": "Versie",
   "features.agentLifecycle.menu.runHistory": "Uitvoeringsgeschiedenis",
-  "pages.pipelines.runHistory.title": "Uitvoeringsgeschiedenis"
+  "pages.pipelines.runHistory.title": "Uitvoeringsgeschiedenis",
+  "credentials.list.loadMoreFailed": "De volgende credentials konden niet worden geladen. Selecteer ‘Meer laden’ om het opnieuw te proberen.",
+  "skills.form.exportNameSame": "Exportnaam: {{exportName}}",
+  "skills.form.exportNameDiffers": "Exportnaam: {{exportName}}. De naam die u hebt getypt wordt bij de export bewaard.",
+  "features.chatMessages.stepCategory.skillApplied": "Skill toegepast:",
+  "skills.form.exportNameFallback": "Exportnaam: skill. Voeg een Latijnse letter of een cijfer aan de naam toe en de export krijgt een eigen naam.",
+  "marketplace.hire.bindings.skillsTruncated": "Dit project heeft meer skills dan deze lijst kan tonen, dus sommige ontbreken in de keuzes.",
+  "skills.list.loadMoreFailed": "De volgende skills konden niet worden geladen. Selecteer ‘Meer laden’ om het opnieuw te proberen.",
+  "skills.list.loadMore": "Meer laden"
 }

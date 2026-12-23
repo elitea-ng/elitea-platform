@@ -1,0 +1,68 @@
+name: CI — elitea command line
+
+# The `elitea` command line (apps/elitea-cli). It is its own npm package with its
+# own lockfile, so a change to it starts this workflow and nothing else. So does a
+# change to the shared client core it ships (libs/ts/elitea-client-core), which
+# the build copies into the package, and to the fake deployment its tests use
+# (extensions/pi-elitea/tests/support). It runs the package's own `npm run check`
+# (typecheck, the tests with real processes, a build and the package contents),
+# the release consistency check (scripts/ci/check-pi-elitea-release.mjs, run for
+# this directory) and an install of the packed tarball into an empty directory.
+# publish-elitea-cli.yml runs the same steps again before it publishes.
+on:
+  # Called by ci.yml, which owns the PR tiers and the path filter
+  # (scripts/ci/tier-paths.json); no `pull_request` arm of its own.
+  workflow_call:
+  # No push arm: a merge starts no run (scripts/ci/check-no-push-triggers.mjs).
+  workflow_dispatch:
+
+concurrency:
+  group: ci-elitea-cli-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  elitea-cli:
+    name: Release check, typecheck, tests and pack
+    runs-on: ${{ (vars.ENG_RUNNER == 'on' && github.repository == 'elitea-ng/elitea-platform' && github.actor != 'dependabot[bot]' && github.triggering_actor != 'dependabot[bot]' && ((github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login != 'dependabot[bot]') || github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')) && 'eng-runner' || 'ubuntu-latest' }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      # eng-runner: caches and TMPDIR on the work volume (does nothing on hosted).
+      - uses: ./.github/actions/eng-runner-env
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "26"
+          # No npm cache: the lockfile is three development tools, and a cache entry of its own
+          # would take room from the budget (scripts/ci/check-cache-budget.mjs) for little.
+          package-manager-cache: false
+      # On a pull request the check also needs the base branch: a change to the
+      # extension must raise the version (the merge commit is checked out, so
+      # a two-dot diff against the base tip is the pull request's change).
+      - name: Fetch the base branch
+        if: github.event_name == 'pull_request'
+        env:
+          BASE: ${{ github.base_ref }}
+        run: git fetch --no-tags --depth=1 origin "refs/heads/${BASE}:refs/remotes/origin/${BASE}"
+      - name: Version, lockfile and changelog agree; a change raises the version
+        env:
+          BASE: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || '' }}
+        run: node scripts/ci/check-pi-elitea-release.mjs ${BASE:+--base "$BASE"} apps/elitea-cli
+      - name: Release check script tests
+        run: node --test scripts/ci/check-pi-elitea-release.test.mjs
+      - name: Install (locked)
+        working-directory: apps/elitea-cli
+        run: npm ci --no-audit --no-fund
+      - name: Typecheck, tests and package contents
+        working-directory: apps/elitea-cli
+        run: npm run check
+      # What `npm install -g` gets: the tarball, installed into an empty directory, runs.
+      - name: Install the packed tarball in an empty directory and run it
+        working-directory: apps/elitea-cli
+        env:
+          NPM_CONFIG_FETCH_RETRIES: "6"
+          NPM_CONFIG_FETCH_RETRY_MINTIMEOUT: "20000"
+          NPM_CONFIG_FETCH_RETRY_MAXTIMEOUT: "120000"
+        run: node scripts/check-installed.mjs

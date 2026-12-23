@@ -6,6 +6,7 @@ import type { ApplicationAnswerContinuation, ApplicationAnswerStaticPause } from
 import type { HitlResumePayload } from '../chat-hitl-actions/ChatHitlActions';
 import type { CanvasEditPayload, CodeBlockInfo } from '../canvas/Canvas';
 
+import type { BuilderEntityOpener } from '../../lib/builderResult';
 import type { ChatMessage } from '../../lib/convertMessagesToChatHistory';
 
 /**
@@ -47,6 +48,8 @@ export interface ChatMessageListCanvas {
   readonly onCreateFromSelection?: ((payload: AnswerCanvasSelection) => void) | undefined;
   /** Opens a text-like message attachment in the canvas editor (issue #878) — forwarded to every `UserMessage` row. */
   readonly onOpenFile?: ((source: { readonly bucket: string; readonly name: string }) => void) | undefined;
+  /** Opens an agent or pipeline the builder made in an answer in the editor beside the chat (#4106). */
+  readonly onOpenBuilderEntity?: BuilderEntityOpener | undefined;
 }
 
 /** Read-aloud (TTS) props, grouped to stay under the component-props budget. */

@@ -184,6 +184,12 @@ func (v *AccessValidator) ValidateToken(ctx context.Context, token string) (auth
 // another resource. It wraps auth.ErrCredentialRejected.
 var ErrWrongAudience = fmt.Errorf("%w: the token was not issued for this resource", auth.ErrCredentialRejected)
 
+// ErrNoAudience is a token with no audience: the access token of an `app`
+// session, which a route that also serves resource tokens leaves to the
+// general validator. It wraps ErrWrongAudience, so a server of ONE resource,
+// which has no other validator, refuses it as before.
+var ErrNoAudience = fmt.Errorf("%w: the token has no audience", ErrWrongAudience)
+
 // ResourceValidator authenticates the access tokens of ONE resource. It is the
 // opposite of AccessValidator: it admits only a session whose audience is
 // exactly the resource, of a client that is an enabled `mcp` client now.
@@ -217,6 +223,9 @@ func (v *ResourceValidator) Authenticate(ctx context.Context, token string) (aut
 	row, err := readAccess(ctx, v.pool, token)
 	if err != nil {
 		return auth.User{}, err
+	}
+	if row.resource == "" {
+		return auth.User{}, ErrNoAudience
 	}
 	if row.resource != v.resource.URI {
 		return auth.User{}, ErrWrongAudience

@@ -1,0 +1,50 @@
+{
+  "name": "@elitea-ng/cli",
+  "version": "0.2.0-beta.1",
+  "description": "The elitea command line: sign in to an Elitea deployment, print a fresh access token for tools that take a static key, show who you are and ask an agent.",
+  "type": "module",
+  "bin": {
+    "elitea": "bin/elitea.mjs"
+  },
+  "files": [
+    "bin",
+    "dist",
+    "CHANGELOG.md",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "sync-core": "node scripts/sync-core.mjs",
+    "pretest": "node scripts/sync-core.mjs",
+    "test": "tsx --test tests/*.test.ts",
+    "pretypecheck": "node scripts/sync-core.mjs",
+    "typecheck": "tsc --noEmit --pretty false",
+    "build": "node scripts/sync-core.mjs && node scripts/build.mjs",
+    "prepack": "npm run build",
+    "check": "npm run typecheck && npm test && node --test scripts/check-packed.test.mjs && npm run build && npm pack --dry-run --json --ignore-scripts > /dev/null && node scripts/check-packed.mjs"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "license": "Apache-2.0",
+  "devDependencies": {
+    "@types/node": "^24",
+    "tsx": "^4",
+    "typescript": "^5"
+  },
+  "keywords": [
+    "elitea",
+    "cli",
+    "coding-agent"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/elitea-ng/elitea-platform.git",
+    "directory": "apps/elitea-cli"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "homepage": "https://github.com/elitea-ng/elitea-platform/tree/main/apps/elitea-cli",
+  "bugs": "https://github.com/elitea-ng/elitea-platform/issues"
+}

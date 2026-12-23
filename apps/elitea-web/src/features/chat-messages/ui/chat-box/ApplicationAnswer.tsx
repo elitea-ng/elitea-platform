@@ -42,6 +42,7 @@ import { AnswerSources } from './AnswerSources';
 import { GroundingIndicator } from './GroundingIndicator';
 import { AnswerMarkers, StepLimitNotice } from './UnattendedMarkers';
 import { stoppedAtStepLimit } from '../../lib/unattendedMarks';
+import { appliedSkillActions, appliedSkillNames } from '../../lib/appliedSkills';
 import { groundingOf } from '../../lib/grounding';
 import { ApplicationAnswerActions } from './ApplicationAnswerActions';
 import { answerRootSx, answerSurfaceSx, swarmAgentBadgeSx } from './ApplicationAnswer.styles';
@@ -115,7 +116,7 @@ export function ApplicationAnswer({
   isLastMessage = false,
   author: { participantName, isSwarmChild = false, swarmAgentName = '', motion } = {},
   status: { isLoading = false, isStreaming = false, isRegenerating = false } = {},
-  actions: { onCopy, onCopyText, onDelete, onRegenerate, onFork, shouldDisableRegenerate = false, onEditCanvas, selectedCodeBlockInfo, onCreateCanvasFromSelection, onOpenFileInCanvas } = {},
+  actions: { onCopy, onCopyText, onDelete, onRegenerate, onFork, shouldDisableRegenerate = false, onEditCanvas, selectedCodeBlockInfo, onCreateCanvasFromSelection, onOpenFileInCanvas, onOpenBuilderEntity } = {},
   tts: { onAutoSpeak, speakingMessageId, spokenRange } = {},
   continuation: { onContinueMcpExecution, onContinueTokenLimitExecution, renderAuthModal, renderLedgerSignIn, hideContinueButton = false } = {},
   hitl: { hitlInterrupt, hitlInterrupts, onHitlResume, staticPause, onStopRun, isStopping: isStoppingRun } = {},
@@ -190,8 +191,10 @@ export function ApplicationAnswer({
     if (isProcessing) return { swarmChildActions: [] as readonly SubAgentGroupable[], nonSwarmChildActions: toolActions };
     const swarm = toolActions.filter((action) => asDraft(action).type === TOOL_ACTION_TYPES.SwarmChild);
     const others = toolActions.filter((action) => asDraft(action).type !== TOOL_ACTION_TYPES.SwarmChild);
-    return { swarmChildActions: swarm, nonSwarmChildActions: others };
-  }, [toolActions, isProcessing]);
+    // The skills the run applied (#4091), ahead of the steps that used them.
+    const applied = appliedSkillActions(appliedSkillNames({ responseMetadata, invokedSkills: answer.invokedSkills }), others[0] === undefined ? undefined : asDraft(others[0]));
+    return { swarmChildActions: swarm, nonSwarmChildActions: [...applied, ...others] as readonly SubAgentGroupable[] };
+  }, [toolActions, isProcessing, responseMetadata, answer.invokedSkills]);
 
   const subAgentTypeByName = useMemo(() => deriveSubAgentTypeByName(nonSwarmChildActions), [nonSwarmChildActions]);
   const { unmatchedLanes: fallbackSubAgents } = useMemo(() => matchSubAgentLanesToActions(nonSwarmChildActions, answer.subAgents), [nonSwarmChildActions, answer.subAgents]);
@@ -301,7 +304,7 @@ export function ApplicationAnswer({
         >
           {recovery && <NodeRecoveryNotice binding={recovery} />}
           {canRenderContent && toolActions.length > 0 && <AskUserAnswerSummary toolActions={toolActions} />}
-          {canRenderContent && <AnswerRememberedChips toolActions={toolActions} projectId={feedbackProjectId} applicationId={answer.authorApplicationId} agentName={participantName ?? answer.authorName} />}
+          {canRenderContent && <AnswerRememberedChips toolActions={toolActions} projectId={feedbackProjectId} applicationId={answer.authorApplicationId} agentName={participantName ?? answer.authorName} onOpenBuilderEntity={onOpenBuilderEntity} />}
           {continuationFailed ? (
             <ContinuationError error={exception} partialOutput={partialOutput}>
               {renderedContent}

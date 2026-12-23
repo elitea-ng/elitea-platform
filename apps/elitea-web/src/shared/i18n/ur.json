@@ -5365,5 +5365,13 @@
   "entities.runHistory.table.status": "اسٹیٹس",
   "entities.runHistory.table.version": "ورژن",
   "features.agentLifecycle.menu.runHistory": "رن ہسٹری",
-  "pages.pipelines.runHistory.title": "رن ہسٹری"
+  "pages.pipelines.runHistory.title": "رن ہسٹری",
+  "credentials.list.loadMoreFailed": "اگلی اسناد لوڈ نہیں ہو سکیں۔ دوبارہ کوشش کے لیے «مزید لوڈ کریں» منتخب کریں۔",
+  "skills.form.exportNameSame": "ایکسپورٹ کا نام: {{exportName}}",
+  "skills.form.exportNameDiffers": "ایکسپورٹ کا نام: {{exportName}}。 آپ کا لکھا ہوا نام ایکسپورٹ کے ساتھ محفوظ رہتا ہے۔",
+  "features.chatMessages.stepCategory.skillApplied": "مہارت لاگو ہوئی:",
+  "skills.form.exportNameFallback": "ایکسپورٹ کا نام: skill۔ نام میں ایک لاطینی حرف یا ہندسہ شامل کریں تو ایکسپورٹ کو اپنا نام مل جائے گا۔",
+  "marketplace.hire.bindings.skillsTruncated": "اس پروجیکٹ میں اس فہرست سے زیادہ مہارتیں ہیں، اس لیے کچھ مہارتوں کے انتخاب میں نہیں ہیں۔",
+  "skills.list.loadMoreFailed": "اگلی مہارتیں لوڈ نہیں ہو سکیں۔ دوبارہ کوشش کے لیے «مزید لوڈ کریں» منتخب کریں۔",
+  "skills.list.loadMore": "مزید لوڈ کریں"
 }

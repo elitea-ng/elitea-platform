@@ -21,6 +21,12 @@ export interface SettingsSectionGates {
   /** The selected project is the tenant's PUBLIC project. */
   readonly isPublicProject: boolean;
   /**
+   * The server has answered which project is public. Until then the rows that
+   * depend on it are neither drawn nor redirected away from: the answer is
+   * the build-time copy, which can name another project. Omitted means settled.
+   */
+  readonly publicProjectSettled?: boolean;
+  /**
    * The selected project is the caller's OWN personal project.
    *
    * `routes/-guards/personalProject.ts` is what answers this, and it is not a
@@ -60,6 +66,14 @@ export const PERMISSION_GATED_TABS: readonly string[] = ['agent-workforce', 'sec
 /** Tabs that exist only in the public project (`publicOnly` in the reference). */
 const PUBLIC_ONLY_TABS = ['prompts', 'environment'] as const;
 
+/** Tabs whose visibility is decided by the public-project answer. */
+const PUBLIC_DEPENDENT_TABS: readonly string[] = ['prompts', 'environment', 'project-params'];
+
+/** The tab's gate is still unknown (the public-project answer has not arrived). */
+export function isTabPending(tab: string | undefined, gates: SettingsSectionGates): boolean {
+  return tab !== undefined && PUBLIC_DEPENDENT_TABS.includes(tab) && gates.publicProjectSettled === false;
+}
+
 /**
  * Tabs a URL can reach but the drawer may be hiding. `settings-layout.tsx`
  * redirects away from these, because each one renders an EMPTY body rather
@@ -68,6 +82,7 @@ const PUBLIC_ONLY_TABS = ['prompts', 'environment'] as const;
  */
 export function isTabHidden(tab: string | undefined, gates: SettingsSectionGates): boolean {
   if (tab === undefined) return false;
+  if (isTabPending(tab, gates)) return false;
   if (PUBLIC_ONLY_TABS.includes(tab as (typeof PUBLIC_ONLY_TABS)[number])) {
     return !gates.isPublicProject;
   }
@@ -81,11 +96,12 @@ export function isTabHidden(tab: string | undefined, gates: SettingsSectionGates
 export function buildSettingsSections(gates: SettingsSectionGates): SettingsSection[] {
   const { isPublicProject, isPersonalProject, analyticsVisible, usageVisible, workforceManager, securityViewer } = gates;
 
+  const publicKnown = gates.publicProjectSettled !== false;
   const projectTabs = [
     { id: 'project-general', label: 'General' },
     { id: 'model-configuration', label: 'AI Providers' },
-    ...(isPublicProject ? [] : [{ id: 'project-params', label: 'Project Context' }]),
-    ...(isPublicProject
+    ...(isPublicProject || !publicKnown ? [] : [{ id: 'project-params', label: 'Project Context' }]),
+    ...(isPublicProject && publicKnown
       ? [
           { id: 'prompts', label: 'Service Prompts' },
           { id: 'environment', label: 'Environment' },

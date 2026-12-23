@@ -393,6 +393,11 @@ pub enum PoisonReason {
     /// state: a committed terminal settles through its stored proposal).
     /// Redelivery cannot change that; it is dead-lettered so it can be found.
     CommittedTerminalUnvalidated,
+    /// Main refused the exact terminal of a verified agent command on every
+    /// delivery up to the worker's bound, with an answer that is not
+    /// retryable (#3945). Each delivery replays the same bytes, so more of
+    /// them cannot change it; the delivery is abandoned and counted.
+    TerminalAbandoned,
 }
 
 impl PoisonReason {
@@ -409,6 +414,7 @@ impl PoisonReason {
                 | Self::SubjectMismatch
                 | Self::TerminalRefused
                 | Self::CommittedTerminalUnvalidated
+                | Self::TerminalAbandoned
         )
     }
 
@@ -423,6 +429,7 @@ impl PoisonReason {
             Self::UnsupportedCommand => "unsupported_command",
             Self::TerminalRefused => "terminal_refused",
             Self::CommittedTerminalUnvalidated => "committed_terminal_unvalidated",
+            Self::TerminalAbandoned => "agent_delivery.terminal_abandoned",
         }
     }
 }

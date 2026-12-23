@@ -117,6 +117,15 @@ func remoteMCPSettingsProperties() map[string]any {
 			"description": "Cache TTL in seconds (60-3600)",
 			"default":     300,
 		},
+		// #4055: the same setting the static `mcp` entry serves, so every MCP
+		// type, pre-built ones included, offers and keeps it.
+		"max_tool_description_length": map[string]any{
+			"type": "integer", "title": "Max Tool Description Length", "default": 0,
+			"minimum":     0,
+			"description": "Maximum agent-facing MCP tool description length in characters (0 keeps the full description)",
+			"tooltip": "Use 0 to preserve full MCP tool descriptions. A positive value " +
+				"shortens descriptions at a readable boundary and logs a warning.",
+		},
 		// NO `items.enum`, and that absence is load-bearing.
 		//
 		// `ToolBase.render.tsx`'s `resolveAvailableTools` picks the tool list

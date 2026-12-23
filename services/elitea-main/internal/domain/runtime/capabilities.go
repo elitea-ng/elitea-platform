@@ -52,6 +52,11 @@ const (
 	// RenewLeaseRequestV1.egress_proxy_expires_at_unix_millis only when the
 	// receipt carries it, so an older Main never sees that field.
 	CapabilityWorkerEgressProxyRenewal = "runtime.worker_egress_proxy_renewal.v1"
+	// CapabilityToolkitDiscoveryCause: this Main reads RuntimeErrorV1's
+	// discovery_cause and discovery_http_status on a failed tool listing
+	// (issue 4053). Output frames are checked for unknown fields, so a worker
+	// sends them only on a claim that advertises this.
+	CapabilityToolkitDiscoveryCause = "runtime.toolkit_discovery_cause.v1"
 )
 
 var (

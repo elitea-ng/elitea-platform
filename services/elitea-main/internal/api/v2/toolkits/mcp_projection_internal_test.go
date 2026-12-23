@@ -63,6 +63,7 @@ func TestRemoteMCPTypeRestatesTheSDKSettingsSchema(t *testing.T) {
 	want := []string{
 		"url", "headers", "client_id", "client_secret", "scopes",
 		"timeout", "selected_tools", "enable_caching", "cache_ttl",
+		"max_tool_description_length",
 	}
 	for _, field := range want {
 		if _, found := properties[field]; !found {
@@ -328,5 +329,35 @@ func TestMCPProjectionIsNamedInItsLogLine(t *testing.T) {
 	}
 	if got := (remoteMCPProjection{}).Name(); got == "" {
 		t.Fatal("a source that fails must be identifiable in the log")
+	}
+}
+
+// #4055: every MCP type the catalogue serves offers max_tool_description_length,
+// and the shared list of pass-through settings is a subset of what the form can
+// set (excluded_tools is the one the agent run reads and the form never serves).
+func TestEveryMCPTypeServesTheMaxToolDescriptionLength(t *testing.T) {
+	entries := []mcpregistry.PrebuiltServer{
+		{Key: "context7", Enabled: true, ServerURL: "https://ctx7.example/mcp"},
+		{Key: "tavily", DisplayName: "Tavily", Enabled: true},
+		{Key: "with_parameters", Enabled: true, ConfigSchema: map[string]any{
+			"properties": map[string]any{"region": map[string]any{"type": "string"}},
+		}},
+	}
+	projected, err := (&prebuiltMCPProjection{catalogue: &stubCatalogue{entries: entries}}).ProjectToolkitTypes(context.Background())
+	if err != nil || len(projected) != len(entries) {
+		t.Fatalf("projected %d types, err %v", len(projected), err)
+	}
+	projected = append(projected, remoteMCPType())
+	for _, entry := range projected {
+		properties, _ := entry.Schema["properties"].(map[string]any)
+		limit, ok := properties["max_tool_description_length"].(map[string]any)
+		if !ok || limit["type"] != "integer" || limit["default"] != 0 || limit["minimum"] != 0 {
+			t.Errorf("%s: max_tool_description_length = %#v", entry.Type, limit)
+		}
+		for _, name := range mcpregistry.PrebuiltPassthroughSettings {
+			if _, served := properties[name]; !served && name != "excluded_tools" {
+				t.Errorf("%s does not serve the shared setting %q", entry.Type, name)
+			}
+		}
 	}
 }
