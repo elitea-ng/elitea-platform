@@ -35,7 +35,7 @@ export const Preset: Story = {
     const canvas = within(canvasElement);
     await expect(canvas.getByRole('combobox', { name: /Preset/ })).toHaveTextContent('Every Saturday at midnight');
     await expect(canvas.getByRole('status')).toHaveTextContent('At 00:00, only on Saturday');
-    await expect(canvas.getAllByRole('group').map((group) => group.getAttribute('aria-labelledby'))).toHaveLength(5);
+    await expect(canvas.getAllByRole('group')).toHaveLength(5);
     const weekday = within(canvas.getByRole('group', { name: 'Day of week' }));
     await expect(weekday.getByRole('button', { name: 'Specific' })).toHaveAttribute('aria-pressed', 'true');
   },
@@ -67,7 +67,7 @@ export const EachKind: Story = {
   },
 };
 
-/** The first button of a field that is not in force changes the kind of that field only. */
+/** A click changes the kind of one field. The other fields keep their values. */
 export const ChangesOneField: Story = {
   args: { value: '0 9 * * *' },
   play: async ({ canvasElement, args }) => {
