@@ -3657,10 +3657,8 @@ func intFromAny(v any) int {
 	switch val := v.(type) {
 	// Ids and offsets are int4 in the database.
 	case float64:
-		if val < math.MinInt32 || val > math.MaxInt32 {
-			return 0
-		}
-		return int(val)
+		// A number too large for int64 converts to one that is out of range here too.
+		return intFromAny(int64(val))
 	case int:
 		return val
 	case int64:
