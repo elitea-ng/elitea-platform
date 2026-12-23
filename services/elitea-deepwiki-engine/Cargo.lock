@@ -606,6 +606,7 @@ dependencies = [
  "elitea-graph-algos",
  "elitea-model-client",
  "elitea-model-rpc",
+ "elitea-object-ids",
  "elitea-pg-migrate",
  "elitea-platform-rpc",
  "elitea-repo-ingest",

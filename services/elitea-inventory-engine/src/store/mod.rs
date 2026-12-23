@@ -485,8 +485,8 @@ pub async fn write_graph(
              updated_at = clock_timestamp()
          RETURNING revision",
     )
-    .bind(key.project_id)
-    .bind(key.application_id)
+    .bind(key.project_id.as_i64())
+    .bind(key.application_id.as_i64())
     .bind(Json(Value::Object(graph.attributes.clone())))
     .bind(Json(Value::Object(metadata)))
     .bind(graph.schema.clone().map(Json))
@@ -497,8 +497,8 @@ pub async fn write_graph(
     sqlx::query(
         "DELETE FROM inventory_graph.entities WHERE project_id = $1 AND application_id = $2",
     )
-    .bind(key.project_id)
-    .bind(key.application_id)
+    .bind(key.project_id.as_i64())
+    .bind(key.application_id.as_i64())
     .execute(&mut **transaction)
     .await?;
     insert_entities(transaction, key, entities).await?;
@@ -519,8 +519,8 @@ async fn insert_entities(
                   embedding_text_hash) ",
         );
         insert.push_values(batch, |mut row, entity| {
-            row.push_bind(key.project_id)
-                .push_bind(key.application_id)
+            row.push_bind(key.project_id.as_i64())
+                .push_bind(key.application_id.as_i64())
                 .push_bind(&entity.0)
                 .push_bind(entity.1)
                 .push_bind(&entity.2)
@@ -548,8 +548,8 @@ async fn insert_relations(
                  (project_id, application_id, source_id, target_id, ordinal, attributes) ",
         );
         insert.push_values(batch, |mut row, relation| {
-            row.push_bind(key.project_id)
-                .push_bind(key.application_id)
+            row.push_bind(key.project_id.as_i64())
+                .push_bind(key.application_id.as_i64())
                 .push_bind(&relation.0)
                 .push_bind(&relation.1)
                 .push_bind(relation.2)
@@ -569,8 +569,8 @@ async fn lock(transaction: &mut sqlx::PgTransaction<'_>, key: GraphKey) -> Resul
     sqlx::query(
         "SELECT pg_advisory_xact_lock(hashtext('elitea_inventory.graph'), hashtext($1 || '/' || $2))",
     )
-    .bind(key.project_id.to_string())
-    .bind(key.application_id.to_string())
+    .bind(key.project_id.as_i64().to_string())
+    .bind(key.application_id.as_i64().to_string())
     .execute(&mut **transaction)
     .await?;
     Ok(())
@@ -627,8 +627,8 @@ async fn load_graph(pool: &PgPool, key: GraphKey, vectors: bool) -> Result<Optio
            FROM inventory_graph.graphs
           WHERE project_id = $1 AND application_id = $2",
     )
-    .bind(key.project_id)
-    .bind(key.application_id)
+    .bind(key.project_id.as_i64())
+    .bind(key.application_id.as_i64())
     .fetch_optional(&mut *transaction)
     .await?
     else {
@@ -657,8 +657,8 @@ async fn load_graph(pool: &PgPool, key: GraphKey, vectors: bool) -> Result<Optio
           WHERE project_id = $1 AND application_id = $2
           ORDER BY ordinal"
     })
-    .bind(key.project_id)
-    .bind(key.application_id)
+    .bind(key.project_id.as_i64())
+    .bind(key.application_id.as_i64())
     .fetch_all(&mut *transaction)
     .await?;
     let mut embedded = Vec::new();
@@ -690,8 +690,8 @@ async fn load_graph(pool: &PgPool, key: GraphKey, vectors: bool) -> Result<Optio
           WHERE r.project_id = $1 AND r.application_id = $2
           ORDER BY s.ordinal, r.ordinal",
     )
-    .bind(key.project_id)
-    .bind(key.application_id)
+    .bind(key.project_id.as_i64())
+    .bind(key.application_id.as_i64())
     .fetch_all(&mut *transaction)
     .await?;
     for row in relations {
@@ -737,8 +737,8 @@ pub async fn stamp(pool: &PgPool, key: GraphKey) -> Result<Option<GraphStamp>> {
         "SELECT graph_id::text, revision FROM inventory_graph.graphs
           WHERE project_id = $1 AND application_id = $2",
     )
-    .bind(key.project_id)
-    .bind(key.application_id)
+    .bind(key.project_id.as_i64())
+    .bind(key.application_id.as_i64())
     .fetch_optional(pool)
     .await?;
     Ok(row.map(|(incarnation, revision)| GraphStamp {
@@ -859,16 +859,16 @@ async fn import_prepared(
         *count = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
             "SELECT count(*) FROM {table} WHERE project_id = $1 AND application_id = $2"
         )))
-        .bind(key.project_id)
-        .bind(key.application_id)
+        .bind(key.project_id.as_i64())
+        .bind(key.application_id.as_i64())
         .fetch_one(&mut *transaction)
         .await?;
         if replace_state {
             sqlx::query(sqlx::AssertSqlSafe(format!(
                 "DELETE FROM {table} WHERE project_id = $1 AND application_id = $2"
             )))
-            .bind(key.project_id)
-            .bind(key.application_id)
+            .bind(key.project_id.as_i64())
+            .bind(key.application_id.as_i64())
             .execute(&mut *transaction)
             .await?;
         }

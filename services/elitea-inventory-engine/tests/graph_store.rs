@@ -485,8 +485,8 @@ async fn staged_rows(pool: &PgPool, key: GraphKey) -> i64 {
         "SELECT count(*) FROM inventory_graph.vector_staged_generations
           WHERE project_id = $1 AND application_id = $2",
     )
-    .bind(key.project_id)
-    .bind(key.application_id)
+    .bind(key.project_id.as_i64())
+    .bind(key.application_id.as_i64())
     .fetch_one(pool)
     .await
     .expect("count")
