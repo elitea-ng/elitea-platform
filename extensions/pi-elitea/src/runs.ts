@@ -22,7 +22,7 @@ import { safeLine, safeText } from "./core/safe-text.ts";
 import type { EliteaSession } from "./tools.ts";
 import { readAnswer, type AnswerState, type TurnRef } from "./core/transcript.ts";
 import { followTurn, type Deps, type TurnOutcome } from "./core/turn.ts";
-import type { ObjectId } from "./core/ids.ts";
+import { parseObjectId, type ObjectId } from "./core/ids.ts";
 
 const ENTRY = "elitea-run";
 /** Runs that Pi follows at the same time. */
@@ -97,7 +97,7 @@ export class Runs {
     for (const entry of ctx.sessionManager?.getEntries() ?? []) {
       if (entry.type !== "custom" || entry.customType !== ENTRY) continue;
       const data = asRecord(entry.data);
-      if (typeof data?.key !== "string" || typeof data.projectId !== "number" || typeof data.origin !== "string") continue;
+      if (typeof data?.key !== "string" || parseObjectId(data.projectId) === null || typeof data.origin !== "string") continue;
       runs.set(data.key, data as unknown as RunRecord);
     }
     return [...runs.values()];

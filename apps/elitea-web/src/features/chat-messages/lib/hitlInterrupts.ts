@@ -180,7 +180,7 @@ function normalizeArtifactPath(item: unknown): string {
   return '';
 }
 
-function positiveProjectId(value: unknown): ProjectId | undefined {
+function projectIdOrNone(value: unknown): ProjectId | undefined {
   return idOrNone(value);
 }
 
@@ -208,7 +208,7 @@ function normalizeSkillConfirmation(value: unknown): SkillScriptConfirmationDeta
   if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined;
   const rec = value as RawInterrupt;
   const skillName = nonEmpty(rec['skill_name']).slice(0, 256);
-  const publisherId = positiveProjectId(rec['publisher_project_id']);
+  const publisherId = projectIdOrNone(rec['publisher_project_id']);
   const scriptPath = nonEmpty(rec['script_path']).slice(0, 512);
   const scriptSha = nonEmpty(rec['script_sha256']).slice(0, 64);
   const artifacts = normalizeArtifacts(rec['input_artifacts']);

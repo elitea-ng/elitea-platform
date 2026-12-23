@@ -24,7 +24,7 @@ import { ApiClient, ApiError } from "./core/api.ts";
 import { prepareDestination, readBody, relativeSegments, writeStreamTo } from "./core/safe-fs.ts";
 import { readZipEntry } from "./zip.ts";
 import { safeLine } from "./core/safe-text.ts";
-import type { ObjectId } from "./core/ids.ts";
+import { parseObjectId, type ObjectId } from "./core/ids.ts";
 
 const MAX_SKILLS = 200;
 const PAGE_SIZE = 100;
@@ -420,5 +420,5 @@ export async function publishSkill(client: ApiClient, projectId: ObjectId, skill
   const body = asRecord(await client.post(`/elitea_core/publish_skill/prompt_lib/${projectId}/${skillId}/${versionId}`, {
     version_name: input.versionName, ...(input.token ? { validation_token: input.token } : {}), ...(input.category ? { category: input.category } : {}),
   }, { signal }));
-  return { publicSkillId: typeof body.public_skill_id === "number" ? body.public_skill_id : undefined, versionName: typeof body.version_name === "string" ? body.version_name : input.versionName };
+  return { publicSkillId: parseObjectId(body.public_skill_id) ?? undefined, versionName: typeof body.version_name === "string" ? body.version_name : input.versionName };
 }

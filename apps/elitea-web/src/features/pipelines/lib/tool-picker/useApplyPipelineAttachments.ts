@@ -11,7 +11,7 @@ import { encodeSafePathSegment } from './attachmentTool.helpers';
 import { isApplicationTool } from './pipelineToolUsage.helpers';
 import { IDEMPOTENT_RELATION_ERRORS } from './toolPicker.constants';
 import type { PickerToolEntry } from './toolPicker.types';
-import { type AgentId, type ToolkitId, type VersionId, hasId, wireId } from '@elitea/client-core/ids';
+import { type AgentId, type ToolkitId, type VersionId, hasId, idOrNone, wireId } from '@elitea/client-core/ids';
 
 const MISSING_TOOLKIT_ERROR = 'No such toolkit';
 
@@ -117,7 +117,8 @@ async function patchApplicationRelation(params: {
   const body = unwrapBody(response);
   if (!body || typeof body !== 'object') return null;
   const toolId = (body as Record<string, unknown>)['tool_id'];
-  return typeof toolId === 'number' ? { tool_id: toolId } : {};
+  const id = idOrNone(toolId);
+  return id === undefined ? {} : { tool_id: id };
 }
 
 export interface ApplyAttachmentsInput {

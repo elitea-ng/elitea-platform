@@ -30,15 +30,15 @@ export type AgentRegistryFilters = {
 
 export const EMPTY_REGISTRY_FILTERS: AgentRegistryFilters = { tier: '', state: '', ownerId: '', projectId: '' };
 
-function positiveId(value: string): number | undefined {
+function adminProjectId(value: string): number | undefined {
   const id = parseObjectId(value.trim());
   return id === null ? undefined : wireId(id);
 }
 
 /** The query parameters of a filter set; an id that is not a positive integer is left out. */
 function registryParams(filters: AgentRegistryFilters): ListAdminAgentRegistryParams {
-  const ownerId = positiveId(filters.ownerId);
-  const projectId = positiveId(filters.projectId);
+  const ownerId = adminProjectId(filters.ownerId);
+  const projectId = adminProjectId(filters.projectId);
   return {
     ...(filters.tier === '' ? {} : { tier: filters.tier }),
     ...(filters.state === '' ? {} : { state: filters.state }),

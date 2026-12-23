@@ -314,6 +314,19 @@ test('arithmetic on an id and an order check against a number fail', () => {
   assert.deepEqual(parsed(WEB, code).sort(), ['agentId', 'chatId', 'projectId', 'toolkitId', 'versionId']);
 });
 
+test('typeof id === "number" and a positive-number helper on an id fail; a guard that takes text too does not (#4469)', () => {
+  const code = [
+    "const a = typeof row.version_id === 'number' ? row.version_id : undefined;",
+    "const b = asPositiveNumber(settingsBlob.application_id);",
+    "const c = readNumber(record['model_project_id']);",
+    "const d = positiveInteger(row['project_id'], 9);",
+    "const ok = typeof projectId === 'string' || typeof projectId === 'number' ? projectId : undefined;",
+    "const user = typeof row.user_id === 'number' ? row.user_id : 0;",
+    "const count = readNumber(record['max_tokens']);",
+  ].join('\n');
+  assert.deepEqual(parsed(WEB, code), ['version_id', 'application_id', 'model_project_id', 'project_id']);
+});
+
 test('text, comparison, a user id and another product are not read as an id parsed', () => {
   const code = [
     'const path = `/p/${projectId}/x` + projectId + "/";',

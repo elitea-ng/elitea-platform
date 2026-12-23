@@ -65,7 +65,7 @@ function savedModelSettings(conversation: ActiveConversation, userId: string | u
     : EMPTY_MODEL_SETTINGS;
 }
 
-function positiveProjectId(value: unknown): ProjectId | undefined {
+function projectIdOrNone(value: unknown): ProjectId | undefined {
   return parseObjectId(value) ?? undefined;
 }
 
@@ -127,7 +127,7 @@ function applyRetiredModelFallback(
   catalogLookup: ResolvedCatalogModel,
 ): Record<string, unknown> {
   if (!catalogLookup.retired || !catalogLookup.resolved) return { ...persisted };
-  const fallbackProject = positiveProjectId(catalogLookup.resolved.project_id);
+  const fallbackProject = projectIdOrNone(catalogLookup.resolved.project_id);
   const fallbackRestrictsTemperature =
     Boolean(catalogLookup.resolved['supports_reasoning']) || isSamplingRestrictedModel(catalogLookup.resolved.name);
   const effective = withoutKeys(persisted, [
@@ -186,7 +186,7 @@ function initialSettings(
   const base = !catalogLookup.retired && isReasoning && effective['temperature'] == null
     ? withoutKeys(effective, ['temperature'])
     : effective;
-  const modelProjectId = positiveProjectId(base['model_project_id']);
+  const modelProjectId = projectIdOrNone(base['model_project_id']);
   const stepsLimit = conversationMeta?.['steps_limit'];
   return reconcileTemperature({
     ...base,

@@ -94,14 +94,14 @@ function findSelectedModel<T extends ModelLike>(items: readonly T[], keys: Model
   return own ?? named[0];
 }
 
-function positiveProject(value: string | number | undefined): ProjectId | undefined {
+function projectIdOrNone(value: string | number | undefined): ProjectId | undefined {
   return parseObjectId(value) ?? undefined;
 }
 
 /** The resolved model's project, only for a configured name saved with no project id. */
 function configuredProjectOf(configuredName: unknown, configuredProject: unknown, resolved: ModelLike | undefined): ProjectId | undefined {
   const hasConfiguredName = typeof configuredName === 'string' && configuredName !== '';
-  return hasConfiguredName && configuredProject == null ? positiveProject(resolved?.project_id) : undefined;
+  return hasConfiguredName && configuredProject == null ? projectIdOrNone(resolved?.project_id) : undefined;
 }
 
 function resolveEffectiveLlmSettings<T extends ModelLike & { readonly supports_reasoning?: unknown }>(
@@ -118,7 +118,7 @@ function resolveEffectiveLlmSettings<T extends ModelLike & { readonly supports_r
   delete next['integration_uid'];
   if (isRetired) {
     next['model_name'] = resolved.name;
-    const resolvedProject = positiveProject(resolved.project_id);
+    const resolvedProject = projectIdOrNone(resolved.project_id);
     if (resolvedProject !== undefined) next['model_project_id'] = resolvedProject;
     else delete next['model_project_id'];
   }

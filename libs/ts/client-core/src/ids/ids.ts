@@ -52,6 +52,10 @@ export function parseObjectId(value: unknown): ObjectId | null {
  * empty, comes back as it is; everything else (missing, 0, NaN, a fraction, a negative number,
  * empty text, an object) gives `undefined`. It does not look inside the text, so it accepts a
  * GUID and today's number alike. It replaces every check of the kind "is a positive integer".
+ *
+ * One rule per source: a value that the server wrote into a payload is read with `idOrNone`; text
+ * from a link, a route, a saved file or a form that a person can edit is read with `parseObjectId`,
+ * which refuses text that is neither a number nor a GUID.
  */
 export function idOrNone(value: unknown): ObjectId | undefined {
   if (typeof value === 'number') return Number.isSafeInteger(value) && value > 0 ? value : undefined;
