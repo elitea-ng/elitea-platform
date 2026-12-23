@@ -415,11 +415,16 @@ FROM p_1.chat_message_group AS consult WHERE consult.conversation_id = $1 AND co
 // TestPostgresHandCasesFixtureCloudAndLocal runs the shared fixture through
 // the cloud listener's repository (HandFloorInExchange with the
 // listener's own decision) and through handLocalFloor: every case gives the
-// same handed agents and stop.
+// same handed agents and stop, except a case with its own `cloud` answer.
 func TestPostgresHandCasesFixtureCloudAndLocal(t *testing.T) {
 	raw, err := os.ReadFile("../../../domain/turntaking/testdata/hand_cases.json")
 	if err != nil {
 		t.Fatal(err)
+	}
+	type want struct {
+		HandedTo []int  `json:"handed_to"`
+		Stopped  string `json:"stopped"`
+		Limit    int    `json:"limit"`
 	}
 	var fixture struct {
 		Cases []struct {
@@ -432,11 +437,11 @@ func TestPostgresHandCasesFixtureCloudAndLocal(t *testing.T) {
 				From int
 				To   []int
 			} `json:"steps"`
-			Want struct {
-				HandedTo []int  `json:"handed_to"`
-				Stopped  string `json:"stopped"`
-				Limit    int    `json:"limit"`
-			} `json:"want"`
+			Want  want `json:"want"`
+			Cloud *struct {
+				Steps int  `json:"steps"`
+				Want  want `json:"want"`
+			} `json:"cloud"`
 		} `json:"cases"`
 	}
 	if err := json.Unmarshal(raw, &fixture); err != nil {
@@ -512,6 +517,9 @@ func TestPostgresHandCasesFixtureCloudAndLocal(t *testing.T) {
 			}
 
 			// The cloud listener's repository.
+			if c.Cloud != nil {
+				c.Steps, c.Want = c.Steps[:c.Cloud.Steps], c.Cloud.Want
+			}
 			f := newFloorHarness(t)
 			// The harness's first agent has no name; the fixture's is Ada.
 			f.exec(`UPDATE p_1.chat_participants SET meta = json_build_object('name', 'Ada') WHERE id = $1`, f.agents[0])
@@ -564,7 +572,9 @@ WHERE question_id = $2::uuid AND position = $3`, run.ExecutionID, cloudQuestion,
 				}
 			}
 			check(t, "cloud", cloud, c.Want.HandedTo, c.Want.Stopped, c.Want.Limit)
-			if cloud.message != local.message {
+			// A made hand-off, and a case with its own cloud answer, read
+			// differently: only the cloud's floor returns.
+			if c.Cloud == nil && len(cloud.handed) == 0 && cloud.message != local.message {
 				t.Fatalf("the model reads %q in the cloud and %q locally", cloud.message, local.message)
 			}
 		})
