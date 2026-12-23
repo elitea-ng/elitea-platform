@@ -10802,5 +10802,7 @@
   "skills.import.done.duplicated": "Created the duplicate \"{{name}}\".",
   "skills.import.done.many": "Imported {{count}} skills.",
   "skills.import.done.manyReplaced": "{{count}} replaced; each old version is saved in Versions.",
-  "skills.import.done.replaced": "Replaced \"{{name}}\". The old version is saved as {{version}}; restore it from Versions."
+  "skills.import.done.replaced": "Replaced \"{{name}}\". The old version is saved as {{version}}; restore it from Versions.",
+  "skills.import.conflict.hidden": "You may not see the skills of this project, so you cannot replace the existing one. You can create a duplicate under a new name instead.",
+  "skills.import.conflict.titleSome": "Some skills in this file already exist"
 }
