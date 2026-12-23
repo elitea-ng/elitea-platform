@@ -12,6 +12,8 @@
  * address in it must still not open.
  */
 
+import { trimEndChars } from '../text/trimChars';
+
 /** The server's bound (`platformconfig.MaxSupportContactRunes`), in characters. */
 export const MAX_SUPPORT_CONTACT_CHARS = 200;
 
@@ -41,7 +43,8 @@ export function effectiveSupportContact(managed: unknown, workspace: unknown): s
   return normalizeSupportContact(managed) ?? normalizeSupportContact(workspace);
 }
 
-const EMAIL = /[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+/;
+// The local part has at most 64 characters (RFC 5321), and starts where its run of characters does.
+const EMAIL = /(?<![A-Za-z0-9._%+-])[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+/;
 const HTTPS = /https:\/\/[^\s<>"'`]+/i;
 // An https address with a host and no userinfo: `https://host[:port][/path][?query][#fragment]`.
 // Parsed here rather than with `URL`, whose React Native polyfill reads an `@` anywhere as userinfo.
@@ -69,11 +72,13 @@ export function supportContactLink(text: string): SupportContact {
   return { text, href: null };
 }
 
+const SENTENCE_PUNCTUATION = '.,;:!?\'"';
+
 /** Sentence punctuation after an address is not part of it; a `)` or `]` is, when the address opened one. */
 function trimTrailing(address: string): string {
-  let out = address.replace(/[.,;:!?'"]+$/, '');
+  let out = trimEndChars(address, SENTENCE_PUNCTUATION);
   for (const [open, close] of [['(', ')'], ['[', ']']] as const) {
-    while (out.endsWith(close) && out.split(close).length > out.split(open).length) out = out.slice(0, -1).replace(/[.,;:!?'"]+$/, '');
+    while (out.endsWith(close) && out.split(close).length > out.split(open).length) out = trimEndChars(out.slice(0, -1), SENTENCE_PUNCTUATION);
   }
   return out;
 }

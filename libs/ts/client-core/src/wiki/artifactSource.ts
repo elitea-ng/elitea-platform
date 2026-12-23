@@ -16,6 +16,7 @@
  * already rewritten. These settings are the facade's INPUT, and its input is
  * the two JSON tags on `ArtifactSourceIn`.
  */
+import { trimChars } from '../text/trimChars';
 import type { RepositoryIdentity } from './types';
 
 /** The keys a folder source arrives under, prefixed or not. */
@@ -61,7 +62,7 @@ type ArtifactSourceReading =
 
 /** The prefix as an object-key prefix: trimmed, and without its outer slashes. */
 function canonicalPrefix(value: string): string {
-  return value.trim().replace(/^\/+|\/+$/g, '');
+  return trimChars(value.trim(), '/');
 }
 
 /**

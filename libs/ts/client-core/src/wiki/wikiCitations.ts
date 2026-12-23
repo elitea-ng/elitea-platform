@@ -181,8 +181,11 @@ export function splitCitations(text: string, options: { readonly inline?: boolea
   return parts;
 }
 
-/** Markdown links `[text](url)` keep their text. */
-const LINK = /\[([^\]]*)\]\([^)]*\)/g;
+/**
+ * Markdown links `[text](url)` keep their text. Neither part holds a `[`: a
+ * failed match then ends at the next one, and the time stays linear.
+ */
+const LINK = /\[([^[\]]*)\]\([^)[]*\)/g;
 
 /**
  * A heading as a table of contents shows it, and the citations it carried.

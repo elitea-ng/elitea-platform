@@ -10,6 +10,8 @@
  * nothing the loader does not decide again on every read.
  */
 
+import { trimEndChars } from '../text/trimChars';
+
 /** The loader's file name and its cap on all AGENTS.md text one turn reads (`FILE_NAME`, `MAX_TOTAL_BYTES`). */
 export const AGENTS_FILE = 'AGENTS.md';
 export const AGENTS_MAX_TOTAL_BYTES = 32 * 1024;
@@ -41,7 +43,7 @@ export function utf8Bytes(text: string): number {
 
 /** A scope as typed (`./apps/web/`, ` `) in its canonical form (`apps/web`, `root`). */
 export function normalizeScope(scope: string): string {
-  const trimmed = scope.trim().replace(/^\.\/+/u, '').replace(/\/+$/u, '');
+  const trimmed = trimEndChars(scope.trim().replace(/^\.\/+/u, ''), '/');
   return trimmed === '' || trimmed === '.' ? 'root' : trimmed;
 }
 

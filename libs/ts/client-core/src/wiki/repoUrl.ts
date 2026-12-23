@@ -6,6 +6,7 @@
  * project whose wikis disappear or whose neighbour's appear. Where the legacy
  * logic looks arbitrary it is preserved and the reason is written down.
  */
+import { trimChars } from '../text/trimChars';
 import type { RepositoryIdentity } from './types';
 
 
@@ -29,7 +30,7 @@ function repoPathFromUrl(value: string): string | null {
     return null;
   }
   const hostname = url.hostname.toLowerCase();
-  const path = url.pathname.replace(/^\/+|\/+$/g, '');
+  const path = trimChars(url.pathname, '/');
   if (!path.includes('/_git/')) return path;
 
   const [projectPath, repoName] = path.split('/_git/');
@@ -94,7 +95,7 @@ export function parseRepositoryIdentity(value: unknown): RepositoryIdentity {
   const split = splitPathAndBranch(repoPath0);
   if (split === null) return { repository: null, branch: null };
 
-  const repoPath = split.path.replace(/\.git$/, '').replace(/^\/+|\/+$/g, '');
+  const repoPath = trimChars(split.path.replace(/\.git$/, ''), '/');
 
   return { repository: repoPath || null, branch: split.branch };
 }
