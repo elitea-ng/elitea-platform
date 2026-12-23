@@ -102,11 +102,11 @@ var (
 // table, in id order.
 func (m *MonitoringEvidence) Projects(ctx context.Context) ([]int64, error) {
 	rows, err := m.pool.Query(ctx, `
-SELECT substring(namespace.nspname FROM 3)::bigint
+SELECT `+tenantschema.SQLProjectID("namespace.nspname")+`
 FROM pg_class AS relation
 JOIN pg_namespace AS namespace ON namespace.oid = relation.relnamespace
 WHERE relation.relname = 'monitoring_turn_results' AND relation.relkind = 'r'
-  AND namespace.nspname ~ '^p_[0-9]+$'
+  AND `+tenantschema.SQLIsSchema("namespace.nspname")+`
 ORDER BY 1`)
 	if err != nil {
 		return nil, err
