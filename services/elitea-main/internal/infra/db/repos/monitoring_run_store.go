@@ -2,6 +2,7 @@ package repos
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strconv"
@@ -199,4 +200,127 @@ func (m *MonitoringRunStore) FinishRun(ctx context.Context, projectID, runID int
 // SetReason records why an agent was not evaluated, or clears it.
 func (m *MonitoringRunStore) SetReason(ctx context.Context, projectID, applicationID int64, reason string) error {
 	return m.watch.SetNotEvaluatedReason(ctx, projectID, applicationID, reason)
+}
+
+var _ agentmonitoring.LiveStore = (*MonitoringRunStore)(nil)
+
+// StartLive records the running monitoring run of a Live agent (or of a Hybrid
+// agent that fell back to Live), one per agent at a time and not after a newer
+// run than the decision saw (the guard of StartRun). It takes nothing from the
+// day's cap: a Live run reads no chat and the judge's calls are the evaluation
+// run's.
+func (m *MonitoringRunStore) StartLive(ctx context.Context, run agentmonitoring.NewLiveRun) (agentmonitoring.LiveRow, error) {
+	schema, err := tenantschema.QuoteInt(run.ProjectID)
+	if err != nil {
+		return agentmonitoring.LiveRow{}, err
+	}
+	tx, err := m.pool.Begin(ctx)
+	if err != nil {
+		return agentmonitoring.LiveRow{}, err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	if err := projectLock(ctx, tx, "monitoring_runs", run.ProjectID); err != nil {
+		return agentmonitoring.LiveRow{}, err
+	}
+	if run.AfterRunID != nil {
+		var newer bool
+		if err := tx.QueryRow(ctx, fmt.Sprintf(`SELECT EXISTS (SELECT 1 FROM %s.monitoring_runs
+WHERE application_id = $1 AND mode = $2 AND id > $3)`, schema), run.ApplicationID, run.Mode, *run.AfterRunID).Scan(&newer); err != nil {
+			return agentmonitoring.LiveRow{}, err
+		}
+		if newer {
+			return agentmonitoring.LiveRow{}, agentmonitoring.ErrRunInProgress
+		}
+	}
+	var actor *int64
+	if run.Actor > 0 {
+		actor = &run.Actor
+	}
+	var row agentmonitoring.LiveRow
+	err = tx.QueryRow(ctx, fmt.Sprintf(`
+INSERT INTO %s.monitoring_runs (application_id, application_version_id, mode, trigger, status, fallback, reason, created_by, started_at)
+VALUES ($1::int, $2::int, $3, $4, 'running', NULLIF($5, ''), NULLIF($6, ''), $7, now())
+RETURNING id, uuid::text`, schema), run.ApplicationID, run.VersionID, run.Mode, run.Trigger, run.Fallback, run.Reason, actor).Scan(&row.ID, &row.UUID)
+	var pgErr *pgconn.PgError
+	if errors.As(err, &pgErr) && pgErr.Code == "23505" {
+		return agentmonitoring.LiveRow{}, agentmonitoring.ErrRunInProgress
+	}
+	if err != nil {
+		return agentmonitoring.LiveRow{}, fmt.Errorf("monitoring runs: start the live run: %w", err)
+	}
+	return row, tx.Commit(ctx)
+}
+
+// Link records the evaluation run a Live run started.
+func (m *MonitoringRunStore) Link(ctx context.Context, projectID, runID int64, evalRunID string) error {
+	schema, err := tenantschema.QuoteInt(projectID)
+	if err != nil {
+		return err
+	}
+	id, err := strconv.ParseInt(evalRunID, 10, 64)
+	if err != nil || id <= 0 {
+		return fmt.Errorf("monitoring runs: %q is not an evaluation run id", evalRunID)
+	}
+	_, err = m.pool.Exec(ctx, fmt.Sprintf(`UPDATE %s.monitoring_runs SET live_eval_run_id = $2 WHERE id = $1 AND status = 'running'`, schema), runID, id)
+	return err
+}
+
+// Pending lists the running Live and Hybrid runs of a project that have started
+// an evaluation run, or have none and are old enough to be timed out. A project
+// without the table has none.
+func (m *MonitoringRunStore) Pending(ctx context.Context, projectID int64) ([]agentmonitoring.PendingLive, error) {
+	schema, err := tenantschema.QuoteInt(projectID)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := m.pool.Query(ctx, fmt.Sprintf(`SELECT id, application_id::bigint, application_version_id::bigint, mode,
+       COALESCE(live_eval_run_id::text, ''), COALESCE(started_at, created_at)
+FROM %s.monitoring_runs
+WHERE status = 'running' AND (mode = 'live' OR (mode = 'hybrid' AND fallback = 'live'))
+ORDER BY id`, schema))
+	if err != nil {
+		if undefinedTable(err) {
+			return nil, nil
+		}
+		return nil, err
+	}
+	defer rows.Close()
+	var out []agentmonitoring.PendingLive
+	for rows.Next() {
+		var p agentmonitoring.PendingLive
+		if err := rows.Scan(&p.ID, &p.ApplicationID, &p.VersionID, &p.Mode, &p.EvalRunID, &p.StartedAt); err != nil {
+			return nil, err
+		}
+		out = append(out, p)
+	}
+	return out, rows.Err()
+}
+
+// ConversationStarters reads the conversation starters of an application
+// version: the texts the author offers a user to begin with. Anything that is
+// not a list of texts gives none.
+func (m *MonitoringRunStore) ConversationStarters(ctx context.Context, projectID, versionID int64) ([]string, error) {
+	schema, err := tenantschema.QuoteInt(projectID)
+	if err != nil {
+		return nil, err
+	}
+	var raw *string
+	err = m.pool.QueryRow(ctx, fmt.Sprintf(`SELECT conversation_starters::text FROM %s.application_versions WHERE id = $1`, schema), versionID).Scan(&raw)
+	if errors.Is(err, pgx.ErrNoRows) || undefinedColumnOrTable(err) || raw == nil {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var decoded []any
+	if json.Unmarshal([]byte(*raw), &decoded) != nil {
+		return nil, nil
+	}
+	var out []string
+	for _, item := range decoded {
+		if text, ok := item.(string); ok {
+			out = append(out, text)
+		}
+	}
+	return out, nil
 }

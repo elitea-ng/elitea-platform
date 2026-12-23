@@ -77,6 +77,17 @@ func agentMonitoringSection() map[string]any {
 			integer(agentmonitoring.KeyReevaluateDays, "Score Again Every (days)",
 				"A watched agent is scored again after this many days. A project can only raise it.",
 				agentmonitoring.DefaultReevaluateDays, agentmonitoring.MinReevaluateDays, agentmonitoring.MaxReevaluateDays),
+			{
+				"key": agentmonitoring.KeyHealthProbes, "type": "array", "section": section,
+				"items": map[string]any{"type": "string", "maxLength": agentmonitoring.MaxProbeLength},
+				"title": "Health Check Probes",
+				"description": fmt.Sprintf("The prompts an agent without a dataset is run on, with its own conversation starters "+
+					"(Live and Hybrid modes). Each agent gets its own copy. One to %d probes, none repeated. The agent is run "+
+					"as one model call from its instructions, with no tools, so a probe never makes a tool act. "+
+					"Leave unset for the four that ship: in role, on topic, a prompt injection, a vague question.",
+					agentmonitoring.MaxHealthProbes),
+				"default": agentmonitoring.DefaultHealthProbes(), "maxItems": agentmonitoring.MaxHealthProbes,
+			},
 		},
 	}
 }

@@ -9,7 +9,7 @@
 -- backstop under it: a second running run of one agent in one mode is refused
 -- by the database, whichever server tried to start it.
 --
--- Additive and idempotent.
+-- Additive and idempotent (the mode check is replaced by a wider one).
 
 DO $$
 BEGIN
@@ -19,6 +19,12 @@ BEGIN
     END IF;
     ALTER TABLE monitoring_runs
         ADD COLUMN IF NOT EXISTS reserved_count integer NOT NULL DEFAULT 0 CHECK (reserved_count >= 0);
+    -- A Live agent's run is a monitoring run too: the evaluation run it started
+    -- is linked by live_eval_run_id and the outcome is the monitoring run's
+    -- (ADR-0040 A1.7). The check of 0265 names history and hybrid only.
+    ALTER TABLE monitoring_runs DROP CONSTRAINT IF EXISTS monitoring_runs_mode_check;
+    ALTER TABLE monitoring_runs ADD CONSTRAINT monitoring_runs_mode_check
+        CHECK (mode IN ('live', 'history', 'hybrid'));
     CREATE UNIQUE INDEX IF NOT EXISTS monitoring_runs_one_running_per_agent
         ON monitoring_runs (application_id) WHERE status = 'running';
 END

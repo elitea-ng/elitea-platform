@@ -3370,7 +3370,7 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 	// gateway: nothing is scored and nothing is read.
 	if pool != nil {
 		if _, err := startAgentMonitoring(ctx, pool, predictCompleter, legacyrbac.NewPostgresResolver(pool),
-			evalDimensionsRepository(pool), logger); err != nil {
+			evalDimensionsRepository(pool), monitoringLive(pool, evalRunsRepo, evalOrchestrator), logger); err != nil {
 			return err
 		}
 	}

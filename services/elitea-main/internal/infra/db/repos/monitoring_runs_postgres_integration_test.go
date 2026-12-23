@@ -370,3 +370,50 @@ func TestAPipelineCannotBeWatched(t *testing.T) {
 		t.Fatalf("a pipeline row was written")
 	}
 }
+
+// A Live run is a monitoring run: one per agent at a time, linked to its
+// evaluation run, pending until settled, and a settle keeps the fallback and its
+// reason the start recorded.
+func TestALiveMonitoringRunIsStartedLinkedAndSettled(t *testing.T) {
+	f := newMonitoringFixture(t)
+	f.legacyTables()
+	runs, err := NewMonitoringRunStore(f.pool, newWatchStore(t, f))
+	if err != nil {
+		t.Fatal(err)
+	}
+	row, err := runs.StartLive(t.Context(), agentmonitoring.NewLiveRun{
+		ProjectID: 1, ApplicationID: 3, VersionID: 9, Mode: "hybrid", Trigger: "scheduled", Actor: 7,
+		Fallback: "live", Reason: agentmonitoring.ReasonConsentMissing,
+	})
+	if err != nil || row.ID == 0 || row.UUID == "" {
+		t.Fatalf("row = %+v err = %v", row, err)
+	}
+	if _, err := runs.StartLive(t.Context(), agentmonitoring.NewLiveRun{ProjectID: 1, ApplicationID: 3, VersionID: 9, Mode: "hybrid", Trigger: "scheduled"}); !errors.Is(err, agentmonitoring.ErrRunInProgress) {
+		t.Fatalf("a second running run: err = %v", err)
+	}
+	if err := runs.Link(t.Context(), 1, row.ID, "55"); err != nil {
+		t.Fatal(err)
+	}
+	pending, err := runs.Pending(t.Context(), 1)
+	if err != nil || len(pending) != 1 || pending[0].EvalRunID != "55" || pending[0].Mode != "hybrid" || pending[0].VersionID != 9 {
+		t.Fatalf("pending = %+v err = %v", pending, err)
+	}
+	headline := 82.5
+	if err := runs.FinishRun(t.Context(), 1, row.ID, agentmonitoring.RunEnd{Status: "finished", Outcome: "passed", Headline: &headline}); err != nil {
+		t.Fatal(err)
+	}
+	var fallback, reason, outcome string
+	f.scan(&fallback, `SELECT fallback FROM p_1.monitoring_runs WHERE id = $1`, row.ID)
+	f.scan(&reason, `SELECT reason FROM p_1.monitoring_runs WHERE id = $1`, row.ID)
+	f.scan(&outcome, `SELECT outcome FROM p_1.monitoring_runs WHERE id = $1`, row.ID)
+	if fallback != "live" || reason != agentmonitoring.ReasonConsentMissing || outcome != "passed" {
+		t.Fatalf("fallback %q reason %q outcome %q", fallback, reason, outcome)
+	}
+	if pending, _ := runs.Pending(t.Context(), 1); len(pending) != 0 {
+		t.Fatalf("a settled run is still pending: %+v", pending)
+	}
+	// The list reads it as the agent's newest scored run.
+	if _, err := runs.StartLive(t.Context(), agentmonitoring.NewLiveRun{ProjectID: 1, ApplicationID: 3, VersionID: 9, Mode: "live", Trigger: "on_demand"}); err != nil {
+		t.Fatalf("a Live agent's own run: %v", err)
+	}
+}

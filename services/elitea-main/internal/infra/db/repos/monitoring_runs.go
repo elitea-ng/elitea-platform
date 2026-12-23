@@ -144,7 +144,7 @@ func (r *MonitoringRuns) FinishRun(ctx context.Context, projectID string, runID 
 UPDATE %s.monitoring_runs
 SET status = $2, eligible_count = $3, after_conversation_cap = $4, after_user_cap = $5,
     sampled_count = $6, unmaskable_count = $7, guardrail_blocked_count = $8, judged_count = $9,
-    headline_score = $10, fallback = NULLIF($11, ''), reason = NULLIF($12, ''),
+    headline_score = $10, fallback = COALESCE(NULLIF($11, ''), fallback), reason = COALESCE(NULLIF($12, ''), reason),
     error_code = NULLIF($13, ''), outcome = NULLIF($14, ''), finished_at = now()
 WHERE id = $1 AND status = 'running'`, schema),
 		runID, end.Status, end.Counts.Eligible, end.Counts.AfterConversationCap, end.Counts.AfterUserCap,

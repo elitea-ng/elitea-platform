@@ -199,6 +199,7 @@ func startAgentMonitoring(
 	completer predictapi.Completer,
 	permissions auth.PermissionResolver,
 	dimensions v2evaluation.Repository,
+	live monitoringLiveDeps,
 	logger *slog.Logger,
 ) (*agentmonitoring.Scheduler, error) {
 	if pool == nil || completer == nil || permissions == nil || dimensions == nil {
@@ -229,11 +230,23 @@ func startAgentMonitoring(
 	if err != nil {
 		return nil, fmt.Errorf("compose agent monitoring runs: %w", err)
 	}
-	scheduler, err := agentmonitoring.NewScheduler(gate, watch,
-		monitoringPlanner{suites: suites, dimensions: dimensions, runs: runs},
-		runner, actorCheck, runs.SetReason, logger)
+	planner := monitoringPlanner{suites: suites, dimensions: dimensions, runs: runs}
+	scheduler, err := agentmonitoring.NewScheduler(gate, watch, planner, runner, actorCheck, runs.SetReason, logger)
 	if err != nil {
 		return nil, fmt.Errorf("compose agent monitoring runs: %w", err)
+	}
+	// The Live path needs the evaluation plane. Without it a Live agent, and a
+	// Hybrid agent that cannot read history, is Not Evaluated with
+	// no_live_source: it says so and starts nothing.
+	if live.datasets != nil && live.starter != nil && live.runs != nil {
+		liveRunner, err := agentmonitoring.NewLiveRunner(gate, runs, monitoringEvaluations{
+			suites: suites, runStore: runs, datasets: live.datasets, starter: live.starter, runs: live.runs,
+		}, planner)
+		if err != nil {
+			return nil, fmt.Errorf("compose agent monitoring runs: %w", err)
+		}
+		runner.Live = liveRunner
+		scheduler.WithLiveSettle(liveRunner.Settle)
 	}
 	scheduler.WithPause(maintenanceActive(pool))
 	loop := &routines.Loop{
@@ -262,4 +275,12 @@ func startAgentMonitoring(
 		return routines.OutcomeOK, nil
 	})
 	return scheduler, nil
+}
+
+// monitoringLiveDeps are the evaluation plane's parts the Live path uses. Any
+// of them nil: no Live path.
+type monitoringLiveDeps struct {
+	datasets v2evaluation.DatasetRepository
+	starter  releasegate.Starter
+	runs     releasegate.Runs
 }
