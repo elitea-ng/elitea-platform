@@ -1,39 +1,46 @@
 /**
  * Who the person last talked to in a chat, kept in this browser
- * (`useLocalActiveParticipant`). It is written under the id in the address,
- * the chat's GUID. What an earlier version wrote under the chat's number is
- * still read once the chat is loaded and its number is known (issue 4458).
+ * (`useLocalActiveParticipant`) under the id in the address, the chat's GUID.
+ *
+ * An earlier version kept it under the chat's number. The first time such a
+ * chat is loaded, which is when its number is known, the entry moves to the
+ * GUID (issue 4458). A choice already kept under the GUID is newer and wins.
  */
-import { useCallback } from 'react';
+import { useEffect } from 'react';
 
 import { useLocalActiveParticipant } from '@/features/chat-participants';
 
-interface RememberedParticipant {
-  readonly conversationId?: string;
+export interface RememberedParticipant {
   readonly participantId?: string;
   readonly isExplicitModel?: boolean;
 }
 
-export function useParticipantMemory() {
-  const { getLocalActiveParticipant, clearLocalActiveParticipant, setLocalActiveParticipant, setLocalModelSelected } = useLocalActiveParticipant();
+interface LoadedChat {
+  readonly id?: string | number | undefined;
+  readonly uuid?: string | undefined;
+}
 
-  const recall = useCallback(
-    (conversationId: string | undefined, conversationNumber: string | undefined): RememberedParticipant => {
-      if (!conversationId) return {};
-      const own: RememberedParticipant = getLocalActiveParticipant(conversationId);
-      if (own.conversationId || conversationNumber === undefined) return own;
-      return getLocalActiveParticipant(conversationNumber);
-    },
-    [getLocalActiveParticipant],
-  );
+/** The number of the chat in the address; `undefined` while another chat, or none, is loaded. */
+function numberOf(conversationId: string | undefined, loaded: LoadedChat | undefined): string | undefined {
+  if (conversationId === undefined || loaded?.id === undefined) return undefined;
+  if (loaded.uuid?.toLowerCase() !== conversationId.toLowerCase()) return undefined;
+  return String(loaded.id);
+}
 
-  const forget = useCallback(
-    (conversationId: string, conversationNumber: string | undefined): void => {
-      clearLocalActiveParticipant(conversationId);
-      if (conversationNumber !== undefined) clearLocalActiveParticipant(conversationNumber);
-    },
-    [clearLocalActiveParticipant],
-  );
+/** Call it above the effect that recalls the participant: the move runs first, in the same commit. */
+export function useParticipantMemory(conversationId: string | undefined, loaded: LoadedChat | undefined) {
+  const { getLocalActiveParticipant, moveLocalActiveParticipant, clearLocalActiveParticipant, setLocalActiveParticipant, setLocalModelSelected } =
+    useLocalActiveParticipant();
+  const conversationNumber = numberOf(conversationId, loaded);
 
-  return { recall, forget, remember: setLocalActiveParticipant, rememberModel: setLocalModelSelected };
+  useEffect(() => {
+    if (conversationId !== undefined && conversationNumber !== undefined) moveLocalActiveParticipant(conversationNumber, conversationId);
+  }, [conversationId, conversationNumber, moveLocalActiveParticipant]);
+
+  return {
+    recall: getLocalActiveParticipant,
+    forget: clearLocalActiveParticipant,
+    remember: setLocalActiveParticipant,
+    rememberModel: setLocalModelSelected,
+  };
 }

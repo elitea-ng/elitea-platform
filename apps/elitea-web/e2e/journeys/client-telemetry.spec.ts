@@ -19,8 +19,8 @@
 import { test, expect, type Page, type Request } from '@playwright/test';
 
 import { BASE_URL } from '../../playwright.config';
-import { AUTOTEST_PREFIX, DEFAULT_PROJECT_ID, createConversation, deleteConversation } from '../fixtures/api';
-import { chatRef } from '../fixtures/chatAddress';
+import { AUTOTEST_PREFIX, createConversation, deleteConversation } from '../fixtures/api';
+import { chatIds, chatPath } from '../fixtures/chatAddress';
 
 const MARKER_QUERY = 'marker-query-2460';
 
@@ -60,7 +60,8 @@ test.describe('a render error', () => {
 
   test('reaches the report route once, with no conversation text', async ({ page }) => {
     const reports = await interceptReports(page);
-    await page.route(new RegExp(`/elitea_core/messages/prompt_lib/${DEFAULT_PROJECT_ID}/${chatRef(conversationId)}`), (route) =>
+    const chat = await chatIds(page.request, conversationId);
+    await page.route(chatPath(chat, 'messages'), (route) =>
       route.fulfill({
         status: 200,
         contentType: 'application/json',
@@ -88,8 +89,9 @@ test.describe('a render error', () => {
     const sent = bodyOf(reports[0]);
     const raw = JSON.stringify(sent);
     expect(raw).not.toContain(CONVERSATION_TEXT);
-    // The id is a short number, so look for it where a leak would put it: in a path.
-    expect(raw).not.toContain(`/${conversationId}`);
+    // The number is short, so look for it where a leak would put it: in a path. The address holds the GUID.
+    expect(raw).not.toContain(`/${chat.number}`);
+    expect(raw).not.toContain(chat.guid);
     expect(sent['platform']).toBe('web');
     expect(String(sent['route'] ?? '')).not.toContain('?');
   });

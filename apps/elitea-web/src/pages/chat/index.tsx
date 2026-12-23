@@ -59,7 +59,7 @@ import { useAutoConversationName } from './useAutoConversationName';
 import { useChatPageData } from './useChatPageData';
 import { useChatModelSettings } from './useChatModelSettings';
 import { useAddParticipants } from './useAddParticipants';
-import { useParticipantMemory } from './useParticipantMemory';
+import { useParticipantMemory, type RememberedParticipant } from './useParticipantMemory';
 
 /** The message a link points at (`?message_id=`, `src/features/notifications/lib/routes.ts`). */
 interface ChatDeepLinkSearch {
@@ -163,7 +163,7 @@ const ChatPage = memo(({ editorCallbacks, entitySubmenus }: ChatPageProps) => {
   // Client contract 1.12: the open conversation is read while the person can see it.
   useMarkConversationReadOnView({ projectId, conversationId, revision: messageCountOf(activeConversation) });
   const llm = useChatModelSettings({ activeConversation, projectId, userId: user?.id });
-  const { recall, remember, rememberModel, forget } = useParticipantMemory();
+  const { recall, remember, rememberModel, forget } = useParticipantMemory(conversationId, activeConversation);
   const conversationNumber = conversationIdOf(activeConversation);
   const { mutate: deleteParticipant } = useDeleteParticipantMutation();
   const removeError = useParticipantRemoveError();
@@ -219,7 +219,7 @@ const ChatPage = memo(({ editorCallbacks, entitySubmenus }: ChatPageProps) => {
   // participant list has loaded (baseline: `ChatWrapper.jsx`'s own
   // mount-time `getLocalActiveParticipant` read).
   useEffect(() => {
-    const local = recall(conversationId, conversationNumber);
+    const local: RememberedParticipant = conversationId ? recall(conversationId) : {};
     // The plain model needs no participant row. Set before the rows load, the only agent does not show in between.
     if (local.isExplicitModel) {
       setActiveParticipant(null);
@@ -249,7 +249,7 @@ const ChatPage = memo(({ editorCallbacks, entitySubmenus }: ChatPageProps) => {
     if (id) {
       remember(conversationId, String(id));
     } else {
-      forget(conversationId, conversationNumber);
+      forget(conversationId);
     }
   };
 
@@ -265,13 +265,13 @@ const ChatPage = memo(({ editorCallbacks, entitySubmenus }: ChatPageProps) => {
           onSuccess: () => {
             if ((activeParticipant as { readonly id?: unknown } | undefined)?.id !== participantId) return;
             setActiveParticipant(undefined);
-            forget(conversationId, conversationNumber);
+            forget(conversationId);
           },
           onError: removeError.report,
         },
       );
     },
-    [activeParticipant, forget, conversationId, conversationNumber, deleteParticipant, projectId, removeError.report],
+    [activeParticipant, forget, conversationId, deleteParticipant, projectId, removeError.report],
   );
 
   const handleEditParticipant = useCallback(
