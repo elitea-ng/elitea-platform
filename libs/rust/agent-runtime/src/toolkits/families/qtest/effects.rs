@@ -130,6 +130,7 @@ impl Qtest {
                     query: Vec::new(),
                     body: None,
                     effect: true,
+                    project: None,
                 })
                 .await?;
                 Ok(Value::String(format!(
@@ -371,7 +372,7 @@ impl Qtest {
         let test_run = required_text(arguments, "test_run_id")?;
         let status = required_text(arguments, "status")?;
         let note = optional_text(arguments, "note")?;
-        let version = optional_integer(arguments, "testcase_version_id")?;
+        let reference = version_reference(arguments)?;
         let status_id = self.execution_status(status).await?;
         let Some(run) = self.entity("test-runs", test_run).await? else {
             return Err(Failure::Message(format!(
@@ -385,10 +386,14 @@ impl Qtest {
                 self.project_id
             )));
         };
-        if let Some(version) = version
-            && let Some(test_case) = run.get("Test Case Id").map(PyValue::to_json).filter(truthy)
-        {
-            self.validate_version(&test_case, version).await?;
+        let mut version = None;
+        if let Some(reference) = &reference {
+            let test_case = run.get("Test Case Id").map(PyValue::to_json).filter(truthy);
+            let resolved = self.resolve_version(test_case.as_ref(), reference).await?;
+            if let Some(test_case) = &test_case {
+                self.validate_version(test_case, resolved).await?;
+            }
+            version = Some(resolved);
         }
         let end = Utc::now().with_nanosecond(0).unwrap_or_else(Utc::now);
         let start = end - TimeDelta::minutes(1);
@@ -428,6 +433,64 @@ impl Qtest {
             let _ = write!(message, " Test log id: {}.", str_of(log));
         }
         Ok(Value::String(message))
+    }
+
+    /// `__resolve_test_case_version_reference`: a numeric ID is used as given;
+    /// a decimal version name is looked up among the test case's versions.
+    async fn resolve_version(
+        &self,
+        test_case: Option<&Value>,
+        reference: &str,
+    ) -> Result<i64, Failure> {
+        if !reference.contains('.') {
+            return reference
+                .parse::<i64>()
+                .map_err(|_| version_reference_error());
+        }
+        let Some(test_case) = test_case else {
+            return Err(Failure::Message(format!(
+                "Unable to resolve test case version '{reference}' because the selected test run exposes no test case ID. Use a numeric version ID instead."
+            )));
+        };
+        let versions = self.versions(test_case).await?;
+        let named = |version: &Value| {
+            version
+                .get("version")
+                .filter(|name| !name.is_null())
+                .map_or_else(String::new, |name| str_of(name).trim().to_owned())
+        };
+        let id = versions
+            .iter()
+            .find(|version| named(*version) == reference)
+            .and_then(|version| version.get("version_id"))
+            .and_then(|id| id.as_i64().or_else(|| id.as_str()?.parse().ok()));
+        if let Some(id) = id {
+            return Ok(id);
+        }
+        let available = versions
+            .iter()
+            .map(|version| {
+                format!(
+                    "{} (id={})",
+                    version
+                        .get("version")
+                        .map_or_else(|| "None".to_owned(), str_of),
+                    version
+                        .get("version_id")
+                        .map_or_else(|| "None".to_owned(), str_of)
+                )
+            })
+            .collect::<Vec<_>>();
+        let available = if available.is_empty() {
+            "none".to_owned()
+        } else {
+            available.join(", ")
+        };
+        Err(Failure::Message(format!(
+            "Version '{reference}' is not among the versions qTest lists for test case {} in project {}. Known versions: {available}. Use get_test_case_versions to retrieve valid version names and IDs.",
+            str_of(test_case),
+            self.project_id
+        )))
     }
 
     /// `__validate_test_case_version_id`: a 400/404 from the per-version
@@ -476,4 +539,37 @@ impl Qtest {
         }
         Ok(())
     }
+}
+
+/// The `testcase_version_id` argument: a numeric ID or a decimal version name,
+/// as text of at most ten characters (a number is read as its digits).
+fn version_reference(arguments: &Map<String, Value>) -> Result<Option<String>, Failure> {
+    let reference = match arguments.get("testcase_version_id") {
+        None | Some(Value::Null) => return Ok(None),
+        Some(Value::String(text)) => text.trim().to_owned(),
+        Some(Value::Number(number)) => number.to_string(),
+        Some(_) => return Err(Failure::Adk(invalid_arguments())),
+    };
+    let mut parts = reference.split('.');
+    let digits = |part: Option<&str>| {
+        part.is_some_and(|part| !part.is_empty() && part.bytes().all(|byte| byte.is_ascii_digit()))
+    };
+    let whole = digits(parts.next());
+    let fraction = parts.next();
+    let valid = whole
+        && (fraction.is_none() || digits(fraction))
+        && parts.next().is_none()
+        && reference.len() <= 10;
+    if valid {
+        Ok(Some(reference))
+    } else {
+        Err(version_reference_error())
+    }
+}
+
+fn version_reference_error() -> Failure {
+    Failure::Message(
+        "Test case version must be a numeric ID or decimal version name such as '2.0', up to 10 characters."
+            .to_owned(),
+    )
 }

@@ -812,6 +812,786 @@
     "title": "GetIssuesModel",
     "type": "object"
    }
+  },
+  "qtest": {
+   "add_file_to_test_case": {
+    "properties": {
+     "filename": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Name of the file to upload. If not provided, uses the original filename from artifact.",
+      "title": "Filename"
+     },
+     "filepath": {
+      "description": "File path in format /{bucket}/{filename} from artifact storage",
+      "title": "Filepath",
+      "type": "string"
+     },
+     "project_id": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "QTest project id; leave empty to use the toolkit's configured project",
+      "title": "Project Id"
+     },
+     "test_case_id": {
+      "description": "Test case ID in format TC-123 or QTest numeric ID",
+      "title": "Test Case Id",
+      "type": "string"
+     },
+     "test_step_number": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Optional: Test step number (e.g., 1, 2, 3) to attach file to specific step. If not provided, file will be attached to test case level.",
+      "title": "Test Step Number"
+     }
+    },
+    "required": [
+     "test_case_id",
+     "filepath"
+    ],
+    "title": "addFileToTestCase",
+    "type": "object"
+   },
+   "create_test_cases": {
+    "properties": {
+     "folder_to_place_test_cases_to": {
+      "default": "",
+      "description": "Folder to place test cases to. Default is empty value",
+      "title": "Folder To Place Test Cases To",
+      "type": "string"
+     },
+     "project_id": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "QTest project id; leave empty to use the toolkit's configured project",
+      "title": "Project Id"
+     },
+     "test_case_content": {
+      "description": "\nProvide test case in json format strictly following CRITERIA:\n\nIf there is no provided test case, try to extract data to fill json from history, otherwise generate some relevant data.\nIf generated data was used, put appropriate note to the test case description field.\n\n### CRITERIA\n1. The structure should be as in EXAMPLE.\n2. Case and spaces for field names should be exactly the same as in NOTES.\n3. Extra fields are allowed and will be mapped to project's custom fields if they exist.\n4. \"QTest Id\" is required to update, change or replace values in test case.\n5. Do not provide \"Id\" and \"QTest Id\" to create test case.\n6. \"Steps\" is a list of test step objects with fields \"Test Step Number\", \"Test Step Description\", \"Test Step Expected Result\".\n7. For updates, provide ONLY the fields you want to change. Omitted fields will remain unchanged.\n\n### NOTES\nId: Unique identifier (e.g., TC-123). Read-only.\nQTest id: Unique identifier (e.g., 4626964). Required for updates.\nName: Brief title of the test case.\nDescription: Short description of the test purpose.\nType: Type of test (e.g., 'Manual', 'Automation - UTAF').\nStatus: Current status (e.g., 'New', 'In Progress', 'Completed').\nPriority: Priority level (e.g., 'High', 'Medium', 'Low').\nTest Type: Category of test (e.g., 'Functional', 'Regression', 'Smoke').\nPrecondition: Prerequisites for the test, formatted as: <Step1> <Step2> Leave blank if none.\nSteps: Array of test steps with Description and Expected Result.\n\n**Multi-select fields**: For fields that allow multiple values (e.g., Team, Assigned To etc.), you can provide:\n- Single value: \"Team\": \"Epam\"\n- Multiple values: \"Team\": [\"Epam\", \"EJ\"]\n\n**Clearing/Unsetting fields**: To clear a field value (unassign, set to empty/blank):\n- Use `null` in JSON: \"Priority\": null\n- Works for multi-select fields, user assignments, etc. (Note: single-select dropdowns have API limitations)\n- Example: {\"QTest Id\": \"4626964\", \"Assigned To\": null, \"Review status\": null}\n\n**For Updates**: Include only the fields you want to modify. The system will validate property values against project configuration.\n\n### EXAMPLE\n{\n    \"Id\": \"TC-12780\",\n    \"QTest Id\": \"4626964\",\n    \"Name\": \"Brief title.\",\n    \"Description\": \"Short purpose.\",\n    \"Type\": \"Manual\",\n    \"Status\": \"New\",\n    \"Priority\": \"\",\n    \"Test Type\": \"Functional\",\n    \"Precondition\": \"<ONLY provided by user precondition>\",\n    \"Team\": [\"Epam\", \"EJ\"],\n    \"Steps\": [\n        { \"Test Step Number\": 1, \"Test Step Description\": \"Navigate to url\", \"Test Step Expected Result\": \"Page content is loaded\"},\n        { \"Test Step Number\": 2, \"Test Step Description\": \"Click 'Login'\", \"Test Step Expected Result\": \"Form is expanded\"},\n    ]\n}\n\n### OUTPUT\nJson object\n",
+      "title": "Test Case Content",
+      "type": "string"
+     }
+    },
+    "required": [
+     "test_case_content"
+    ],
+    "title": "QtestCreateTestCase",
+    "type": "object"
+   },
+   "delete_test_case": {
+    "properties": {
+     "project_id": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "QTest project id; leave empty to use the toolkit's configured project",
+      "title": "Project Id"
+     },
+     "qtest_id": {
+      "description": "Qtest id e.g. 3253490123",
+      "title": "Qtest Id",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "qtest_id"
+    ],
+    "title": "DeleteTestCase",
+    "type": "object"
+   },
+   "find_defects_by_test_run_id": {
+    "properties": {
+     "project_id": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "QTest project id; leave empty to use the toolkit's configured project",
+      "title": "Project Id"
+     },
+     "test_run_id": {
+      "description": "Test run ID in format TR-123. This will find all defects associated with this test run.",
+      "title": "Test Run Id",
+      "type": "string"
+     }
+    },
+    "required": [
+     "test_run_id"
+    ],
+    "title": "FindDefectsByTestRunId",
+    "type": "object"
+   },
+   "find_entity_by_id": {
+    "properties": {
+     "entity_id": {
+      "description": "Entity ID with prefix: TC-123 (test case), RQ-15 (requirement), DF-100 (defect), TR-39 (test run), TS-5 (test suite), CL-3 (test cycle), RL-1 (release), or BL-2 (build). Note: test-logs and modules do NOT have ID prefixes.",
+      "title": "Entity Id",
+      "type": "string"
+     },
+     "project_id": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "QTest project id; leave empty to use the toolkit's configured project",
+      "title": "Project Id"
+     }
+    },
+    "required": [
+     "entity_id"
+    ],
+    "title": "FindEntityById",
+    "type": "object"
+   },
+   "find_requirements_by_test_case_id": {
+    "properties": {
+     "project_id": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "QTest project id; leave empty to use the toolkit's configured project",
+      "title": "Project Id"
+     },
+     "test_case_id": {
+      "description": "Test case ID in format TC-123. This will find all requirements linked to this test case.",
+      "title": "Test Case Id",
+      "type": "string"
+     }
+    },
+    "required": [
+     "test_case_id"
+    ],
+    "title": "FindRequirementsByTestCaseId",
+    "type": "object"
+   },
+   "find_test_case_by_id": {
+    "properties": {
+     "extract_images": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": false,
+      "description": "Whether embedded images should be processed by LLM. If enabled and no custom prompt is provided, the repository default image-processing prompt is used.",
+      "title": "Extract Images"
+     },
+     "project_id": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "QTest project id; leave empty to use the toolkit's configured project",
+      "title": "Project Id"
+     },
+     "prompt": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Optional override prompt for image processing. If omitted or empty, the repository default image-processing prompt is used.",
+      "title": "Prompt"
+     },
+     "test_id": {
+      "description": "Test case ID e.g. TC-1234",
+      "title": "Test Id",
+      "type": "string"
+     }
+    },
+    "required": [
+     "test_id"
+    ],
+    "title": "FindTestCaseById",
+    "type": "object"
+   },
+   "find_test_cases_by_requirement_id": {
+    "properties": {
+     "include_details": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": false,
+      "description": "If true, returns full test case details. If false (default), returns Id, QTest Id, Name, and Description fields.",
+      "title": "Include Details"
+     },
+     "project_id": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "QTest project id; leave empty to use the toolkit's configured project",
+      "title": "Project Id"
+     },
+     "requirement_id": {
+      "description": "QTest requirement ID in format RQ-123. This will find all test cases linked to this requirement.",
+      "title": "Requirement Id",
+      "type": "string"
+     }
+    },
+    "required": [
+     "requirement_id"
+    ],
+    "title": "FindTestCasesByRequirementId",
+    "type": "object"
+   },
+   "find_test_runs_by_test_case_id": {
+    "properties": {
+     "project_id": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "QTest project id; leave empty to use the toolkit's configured project",
+      "title": "Project Id"
+     },
+     "test_case_id": {
+      "description": "Test case ID in format TC-123. This will find all test runs associated with this test case.",
+      "title": "Test Case Id",
+      "type": "string"
+     }
+    },
+    "required": [
+     "test_case_id"
+    ],
+    "title": "FindTestRunsByTestCaseId",
+    "type": "object"
+   },
+   "get_all_test_cases_fields_for_project": {
+    "properties": {
+     "force_refresh": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": false,
+      "description": "Set to true to reload field definitions from API if project configuration has changed (new fields added, dropdown values modified). Default: false (uses cached data).",
+      "title": "Force Refresh"
+     },
+     "project_id": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "QTest project id; leave empty to use the toolkit's configured project",
+      "title": "Project Id"
+     }
+    },
+    "title": "GetAllTestCasesFieldsForProject",
+    "type": "object"
+   },
+   "get_modules": {
+    "properties": {
+     "parent_id": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "ID of the parent Module. Leave it blank to retrieve Modules under root",
+      "title": "Parent Id"
+     },
+     "project_id": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "QTest project id; leave empty to use the toolkit's configured project",
+      "title": "Project Id"
+     },
+     "search": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "The free-text to search for Modules by names. You can utilize this parameter to search for Modules. Leave it blank to retrieve all Modules under root or the parent Module",
+      "title": "Search"
+     }
+    },
+    "title": "GetModules",
+    "type": "object"
+   },
+   "get_test_case_versions": {
+    "properties": {
+     "project_id": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "QTest project id; leave empty to use the toolkit's configured project",
+      "title": "Project Id"
+     },
+     "test_case_id": {
+      "description": "Test case ID in format TC-123 or QTest numeric ID",
+      "title": "Test Case Id",
+      "type": "string"
+     },
+     "version_name": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Optional version name to look up, e.g. '2.0'. If omitted, every version qTest lists is returned.",
+      "title": "Version Name"
+     }
+    },
+    "required": [
+     "test_case_id"
+    ],
+    "title": "GetTestCaseVersions",
+    "type": "object"
+   },
+   "link_tests_to_jira_requirement": {
+    "properties": {
+     "json_list_of_test_case_ids": {
+      "description": "List of the test case ids to be linked to particular requirement. \n                                              Create a list of the test case ids in the following format '[\"TC-123\", \"TC-234\", \"TC-456\"]' which represents json array as a string.\n                                              It should be capable to be extracted directly by python json.loads method.",
+      "title": "Json List Of Test Case Ids",
+      "type": "string"
+     },
+     "project_id": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "QTest project id; leave empty to use the toolkit's configured project",
+      "title": "Project Id"
+     },
+     "requirement_external_id": {
+      "description": "Qtest requirement external id which represent jira issue id linked to Qtest as a requirement e.g. SITEPOD-4038",
+      "title": "Requirement External Id",
+      "type": "string"
+     }
+    },
+    "required": [
+     "requirement_external_id",
+     "json_list_of_test_case_ids"
+    ],
+    "title": "QtestLinkTestCaseToJiraRequirement",
+    "type": "object"
+   },
+   "link_tests_to_qtest_requirement": {
+    "properties": {
+     "json_list_of_test_case_ids": {
+      "description": "List of the test case ids to be linked to particular requirement. \n                                              Create a list of the test case ids in the following format '[\"TC-123\", \"TC-234\", \"TC-456\"]' which represents json array as a string.\n                                              It should be capable to be extracted directly by python json.loads method.",
+      "title": "Json List Of Test Case Ids",
+      "type": "string"
+     },
+     "project_id": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "QTest project id; leave empty to use the toolkit's configured project",
+      "title": "Project Id"
+     },
+     "requirement_id": {
+      "description": "QTest internal requirement ID in format RQ-123",
+      "title": "Requirement Id",
+      "type": "string"
+     }
+    },
+    "required": [
+     "requirement_id",
+     "json_list_of_test_case_ids"
+    ],
+    "title": "QtestLinkTestCaseToQtestRequirement",
+    "type": "object"
+   },
+   "search_by_dql": {
+    "properties": {
+     "append_test_steps": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": false,
+      "description": "When True, include full test-step data for every result. Defaults to False for lighter, faster responses; opt in only when step-level detail is needed.",
+      "title": "Append Test Steps"
+     },
+     "dql": {
+      "description": "Qtest Data Query Language (DQL) query string",
+      "title": "Dql",
+      "type": "string"
+     },
+     "extract_images": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": false,
+      "description": "Whether embedded images should be processed by LLM. If enabled and no custom prompt is provided, the repository default image-processing prompt is used.",
+      "title": "Extract Images"
+     },
+     "include_external_properties": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": false,
+      "description": "When True, include all external properties for every result. Defaults to False for lighter responses.",
+      "title": "Include External Properties"
+     },
+     "max_results": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": 20,
+      "description": "Maximum total results to fetch across all pages. Set to 0 or negative for unlimited. Default: 20",
+      "title": "Max Results"
+     },
+     "project_id": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "QTest project id; leave empty to use the toolkit's configured project",
+      "title": "Project Id"
+     },
+     "prompt": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Optional override prompt for image processing. If omitted or empty, the repository default image-processing prompt is used.",
+      "title": "Prompt"
+     }
+    },
+    "required": [
+     "dql"
+    ],
+    "title": "QtestDataQuerySearch",
+    "type": "object"
+   },
+   "search_entities_by_dql": {
+    "properties": {
+     "dql": {
+      "description": "QTest Data Query Language (DQL) query string",
+      "title": "Dql",
+      "type": "string"
+     },
+     "object_type": {
+      "description": "Entity type to search: 'test-cases', 'test-runs', 'defects', 'requirements', 'test-suites', 'test-cycles', 'test-logs', 'releases', or 'builds'. Note: test-logs only support date queries; modules are NOT searchable - use get_modules tool.",
+      "title": "Object Type",
+      "type": "string"
+     },
+     "project_id": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "QTest project id; leave empty to use the toolkit's configured project",
+      "title": "Project Id"
+     }
+    },
+    "required": [
+     "object_type",
+     "dql"
+    ],
+    "title": "GenericDqlSearch",
+    "type": "object"
+   },
+   "update_test_case": {
+    "properties": {
+     "project_id": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "QTest project id; leave empty to use the toolkit's configured project",
+      "title": "Project Id"
+     },
+     "test_case_content": {
+      "description": "\nProvide test case in json format strictly following CRITERIA:\n\nIf there is no provided test case, try to extract data to fill json from history, otherwise generate some relevant data.\nIf generated data was used, put appropriate note to the test case description field.\n\n### CRITERIA\n1. The structure should be as in EXAMPLE.\n2. Case and spaces for field names should be exactly the same as in NOTES.\n3. Extra fields are allowed and will be mapped to project's custom fields if they exist.\n4. \"QTest Id\" is required to update, change or replace values in test case.\n5. Do not provide \"Id\" and \"QTest Id\" to create test case.\n6. \"Steps\" is a list of test step objects with fields \"Test Step Number\", \"Test Step Description\", \"Test Step Expected Result\".\n7. For updates, provide ONLY the fields you want to change. Omitted fields will remain unchanged.\n\n### NOTES\nId: Unique identifier (e.g., TC-123). Read-only.\nQTest id: Unique identifier (e.g., 4626964). Required for updates.\nName: Brief title of the test case.\nDescription: Short description of the test purpose.\nType: Type of test (e.g., 'Manual', 'Automation - UTAF').\nStatus: Current status (e.g., 'New', 'In Progress', 'Completed').\nPriority: Priority level (e.g., 'High', 'Medium', 'Low').\nTest Type: Category of test (e.g., 'Functional', 'Regression', 'Smoke').\nPrecondition: Prerequisites for the test, formatted as: <Step1> <Step2> Leave blank if none.\nSteps: Array of test steps with Description and Expected Result.\n\n**Multi-select fields**: For fields that allow multiple values (e.g., Team, Assigned To etc.), you can provide:\n- Single value: \"Team\": \"Epam\"\n- Multiple values: \"Team\": [\"Epam\", \"EJ\"]\n\n**Clearing/Unsetting fields**: To clear a field value (unassign, set to empty/blank):\n- Use `null` in JSON: \"Priority\": null\n- Works for multi-select fields, user assignments, etc. (Note: single-select dropdowns have API limitations)\n- Example: {\"QTest Id\": \"4626964\", \"Assigned To\": null, \"Review status\": null}\n\n**For Updates**: Include only the fields you want to modify. The system will validate property values against project configuration.\n\n### EXAMPLE\n{\n    \"Id\": \"TC-12780\",\n    \"QTest Id\": \"4626964\",\n    \"Name\": \"Brief title.\",\n    \"Description\": \"Short purpose.\",\n    \"Type\": \"Manual\",\n    \"Status\": \"New\",\n    \"Priority\": \"\",\n    \"Test Type\": \"Functional\",\n    \"Precondition\": \"<ONLY provided by user precondition>\",\n    \"Team\": [\"Epam\", \"EJ\"],\n    \"Steps\": [\n        { \"Test Step Number\": 1, \"Test Step Description\": \"Navigate to url\", \"Test Step Expected Result\": \"Page content is loaded\"},\n        { \"Test Step Number\": 2, \"Test Step Description\": \"Click 'Login'\", \"Test Step Expected Result\": \"Form is expanded\"},\n    ]\n}\n\n### OUTPUT\nJson object\n",
+      "title": "Test Case Content",
+      "type": "string"
+     },
+     "test_id": {
+      "description": "Test ID e.g. TC-1234",
+      "title": "Test Id",
+      "type": "string"
+     }
+    },
+    "required": [
+     "test_id",
+     "test_case_content"
+    ],
+    "title": "UpdateTestCase",
+    "type": "object"
+   },
+   "update_test_run_status": {
+    "properties": {
+     "note": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Optional execution note/comment to attach to the test log.",
+      "title": "Note"
+     },
+     "project_id": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "QTest project id; leave empty to use the toolkit's configured project",
+      "title": "Project Id"
+     },
+     "status": {
+      "description": "Manual test run status. Standard values: 'Passed', 'Failed', 'Blocked', 'Unexecuted', 'Incomplete'. Must match a status name configured in the project's Field Settings.",
+      "title": "Status",
+      "type": "string"
+     },
+     "test_run_id": {
+      "description": "Test run ID in format TR-123 or QTest numeric ID",
+      "title": "Test Run Id",
+      "type": "string"
+     },
+     "testcase_version_id": {
+      "anyOf": [
+       {
+        "maxLength": 10,
+        "pattern": "^\\d+(?:\\.\\d+)?$",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Optional numeric test case version ID or decimal version name such as '2.0'. Decimal names are resolved to qTest's internal ID before submission. If omitted, the test run's current version is used.",
+      "title": "Testcase Version Id"
+     }
+    },
+    "required": [
+     "test_run_id",
+     "status"
+    ],
+    "title": "UpdateTestRunStatus",
+    "type": "object"
+   },
+   "upload_attachment_to_test_run": {
+    "properties": {
+     "attachment_type": {
+      "description": "Where to attach the file: 'test-case' attaches to the test run's underlying test case; 'test-log' attaches to the test run's latest test log (execution record). QTest has no attachment slot on the bare test run itself.",
+      "enum": [
+       "test-case",
+       "test-log"
+      ],
+      "title": "Attachment Type",
+      "type": "string"
+     },
+     "filename": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Name of the file to upload. If not provided, uses the original filename from artifact.",
+      "title": "Filename"
+     },
+     "filepath": {
+      "description": "File path in format /{bucket}/{filename} from artifact storage (covers both chat inline attachments and the Artifacts bucket)",
+      "title": "Filepath",
+      "type": "string"
+     },
+     "project_id": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "QTest project id; leave empty to use the toolkit's configured project",
+      "title": "Project Id"
+     },
+     "test_run_id": {
+      "description": "Test run ID in format TR-123 or QTest numeric ID",
+      "title": "Test Run Id",
+      "type": "string"
+     }
+    },
+    "required": [
+     "test_run_id",
+     "attachment_type",
+     "filepath"
+    ],
+    "title": "UploadAttachmentToTestRun",
+    "type": "object"
+   }
   }
  }
 }
