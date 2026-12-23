@@ -1,7 +1,7 @@
 /**
  * One row of the admin nav: a real anchor (tab-reachable, openable in a new
- * tab) drawn as a list button. Pages, Home and the work views share it, so the
- * three look and behave alike. The active row carries `aria-current`, so it is
+ * tab) drawn as a list button. Pages, Home, the work views and the pinned Kill
+ * switch link share it, so they look and behave alike. The active row carries `aria-current`, so it is
  * announced and not merely tinted. Collapsed, the row is its icon with the label
  * in a tooltip, which is also its accessible name.
  */
@@ -34,6 +34,35 @@ export interface AdminNavLinkProps {
   readonly tag?: string | undefined;
   /** A number at the end of the row, such as the pages a view holds. */
   readonly count?: number;
+  /** A red row with an edge, for the pinned Kill switch link. */
+  readonly danger?: boolean;
+}
+
+function rowColour(theme: Theme, active: boolean, danger: boolean): string {
+  if (danger) return theme.vars.palette.role.danger;
+  return active ? theme.vars.palette.role.text : theme.vars.palette.text.metrics;
+}
+
+function rowSx(theme: Theme, { active, collapsed, danger }: { active: boolean; collapsed: boolean; danger: boolean }) {
+  return {
+    padding: 1,
+    height: '2rem',
+    // MUI's own ListItemButton root sets `flex-grow: 1`: it is built for a row
+    // inside a List. Here the rows sit in a COLUMN, and on the column's main
+    // axis that grow makes every row absorb a share of the leftover height, so
+    // `height: '2rem'` above would never hold.
+    flexGrow: 0,
+    flexShrink: 0,
+    borderRadius: theme.vars.shape.radiusMd,
+    boxSizing: 'border-box',
+    justifyContent: collapsed ? 'center' : 'flex-start',
+    color: rowColour(theme, active, danger),
+    ...(danger && { marginTop: 1, marginX: 1.5, border: `0.0625rem solid ${theme.vars.palette.role.danger}` }),
+    '&:hover': { background: theme.vars.palette.background.button.drawerMenu.hover },
+    '&.Mui-selected': { background: theme.vars.palette.background.button.drawerMenu.selected },
+    '&.Mui-selected:hover': { background: theme.vars.palette.background.button.drawerMenu.hover },
+    ...focusRing(theme),
+  } as const;
 }
 
 /** The number is a count of pages: the name says so, and the tooltip shows it when collapsed. */
@@ -55,6 +84,7 @@ export function AdminNavLink({
   current = 'page',
   tag,
   count,
+  danger = false,
 }: AdminNavLinkProps): ReactNode {
   const router = useRouter();
   // The router calls a link to the open page `page` by itself. A view row is not the page (it
@@ -83,24 +113,7 @@ export function AdminNavLink({
         // Announced, not merely tinted. The reference conveys "active" through
         // colour alone.
         aria-current={active ? current : undefined}
-        sx={(theme: Theme) => ({
-          padding: '0.5rem',
-          height: '2rem',
-          // MUI's own ListItemButton root sets `flex-grow: 1` — it is built for
-          // a row inside a List. Here the rows sit in a COLUMN, and on the
-          // column's main axis that grow makes every row absorb a share of the
-          // leftover height, so `height: '2rem'` above would never hold.
-          flexGrow: 0,
-          flexShrink: 0,
-          borderRadius: theme.vars.shape.radiusMd,
-          boxSizing: 'border-box',
-          justifyContent: collapsed ? 'center' : 'flex-start',
-          color: active ? theme.vars.palette.text.secondary : theme.vars.palette.text.metrics,
-          '&:hover': { background: theme.vars.palette.background.button.drawerMenu.hover },
-          '&.Mui-selected': { background: theme.vars.palette.background.button.drawerMenu.selected },
-          '&.Mui-selected:hover': { background: theme.vars.palette.background.button.drawerMenu.hover },
-          ...focusRing(theme),
-        })}
+        sx={(theme: Theme) => rowSx(theme, { active, collapsed, danger })}
       >
         <ListItemIcon
           sx={{
@@ -108,7 +121,7 @@ export function AdminNavLink({
             minWidth: '1rem',
             width: '1rem',
             height: '1rem',
-            marginRight: collapsed ? 0 : '0.5rem',
+            marginRight: collapsed ? 0 : 1,
           }}
         >
           <Icon sx={{ width: '1rem', height: '1rem' }} />
@@ -125,7 +138,7 @@ export function AdminNavLink({
               <Typography
                 variant="labelSmall"
                 data-testid={`admin-nav-tag-${name}`}
-                sx={(theme: Theme) => ({ color: theme.vars.palette.text.metrics, whiteSpace: 'nowrap', marginLeft: '0.5rem' })}
+                sx={(theme: Theme) => ({ color: theme.vars.palette.text.metrics, whiteSpace: 'nowrap', marginLeft: 1 })}
               >
                 {tag}
               </Typography>
@@ -135,7 +148,7 @@ export function AdminNavLink({
                 variant="labelSmall"
                 data-testid={`admin-nav-count-${name}`}
                 aria-hidden
-                sx={(theme: Theme) => ({ color: theme.vars.palette.text.metrics, marginLeft: '0.5rem' })}
+                sx={(theme: Theme) => ({ color: theme.vars.palette.text.metrics, marginLeft: 1 })}
               >
                 {count}
               </Typography>

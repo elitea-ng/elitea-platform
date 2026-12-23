@@ -22,17 +22,17 @@ import type { OpenWorkView } from './adminWorkViews';
 const cardSx = (theme: Theme) => ({
   display: 'flex',
   flexDirection: 'column',
-  gap: '0.5rem',
-  padding: '1rem',
+  gap: 1,
+  padding: 2,
   borderRadius: theme.vars.shape.radiusMd,
-  border: `0.0625rem solid ${theme.vars.palette.border.lines}`,
+  border: `0.0625rem solid ${theme.vars.palette.role.border}`,
   background: theme.vars.palette.background.secondary,
 });
 
 const gridSx = {
   display: 'grid',
   gridTemplateColumns: 'repeat(auto-fill, minmax(16rem, 1fr))',
-  gap: '1rem',
+  gap: 2,
   margin: 0,
   padding: 0,
   listStyle: 'none',
@@ -48,7 +48,7 @@ function ViewCard({ view }: { readonly view: OpenWorkView }): ReactNode {
           {view.label}
         </Link>
       </Typography>
-      <Typography variant="bodyMedium" component="p" sx={(theme: Theme) => ({ color: theme.vars.palette.text.secondary, margin: 0 })}>
+      <Typography variant="bodyMedium" component="p" sx={(theme: Theme) => ({ color: theme.vars.palette.role.text, margin: 0 })}>
         {view.line}
       </Typography>
       <Typography variant="bodySmall" component="p" sx={(theme: Theme) => ({ color: theme.vars.palette.text.metrics, margin: 0 })}>
@@ -61,7 +61,7 @@ function ViewCard({ view }: { readonly view: OpenWorkView }): ReactNode {
 export function HomeViews({ views }: { readonly views: readonly OpenWorkView[] }): ReactNode {
   if (views.length === 0) return null;
   return (
-    <Box component="section" aria-labelledby="admin-home-views-label" sx={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+    <Box component="section" aria-labelledby="admin-home-views-label" sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
       <Typography id="admin-home-views-label" variant="headingMedium" component="h2" sx={{ margin: 0 }}>
         {t('pages.admin.nav.views', 'Work views')}
       </Typography>

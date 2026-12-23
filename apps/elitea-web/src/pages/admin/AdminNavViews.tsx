@@ -36,7 +36,7 @@ export function AdminNavViews({ views, currentId, collapsed }: AdminNavViewsProp
       component="section"
       aria-labelledby="admin-nav-views-label"
       data-testid="admin-nav-views"
-      sx={{ display: 'flex', flexDirection: 'column', gap: '0.25rem', padding: '0.5rem 0.75rem 0' }}
+      sx={{ display: 'flex', flexDirection: 'column', gap: 0.5, paddingTop: 1, paddingX: 1.5 }}
     >
       <Box
         id="admin-nav-views-label"
@@ -46,7 +46,8 @@ export function AdminNavViews({ views, currentId, collapsed }: AdminNavViewsProp
             ? visuallyHidden
             : {
                 margin: 0,
-                padding: '0.25rem 0.5rem 0',
+                paddingTop: 0.5,
+                paddingX: 1,
                 typography: 'labelSmall',
                 color: theme.vars.palette.text.metrics,
               }
