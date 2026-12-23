@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
-import { expect, within } from 'storybook/test';
+import { expect, userEvent, within } from 'storybook/test';
 
 import { lineDiff } from '@/shared/lib/lineDiff';
 
@@ -57,15 +57,14 @@ export const OnlyAdded: Story = {
   },
 };
 
-/** A long line does not wrap: the block scrolls, and the page does not become wider. */
+/** A long line does not wrap: the block scrolls, the page does not become wider, and the keyboard can scroll the block. */
 export const LongLine: Story = {
-  // The block scrolls, but it is not a keyboard stop: axe reports `scrollable-region-focusable`. `DiffView.tsx` sets
-  // `overflowX: 'auto'` with no `tabIndex` and no name. The correction is in the part, so only this story is relaxed (#4623).
-  parameters: { a11y: { test: 'todo' } },
   args: { parts: lineDiff('', `Client --> ${'Gateway --> '.repeat(30)}Orders`) },
   play: async ({ canvasElement }) => {
     const diff = within(canvasElement).getByTestId('diff');
     await expect(diff.scrollWidth).toBeGreaterThan(diff.clientWidth);
+    await userEvent.tab();
+    await expect(within(canvasElement).getByRole('region', { name: 'Changes' })).toHaveFocus();
     const page = canvasElement.ownerDocument.documentElement;
     await expect(page.scrollWidth).toBe(page.clientWidth);
   },

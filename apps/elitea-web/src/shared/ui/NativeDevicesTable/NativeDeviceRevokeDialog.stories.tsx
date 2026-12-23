@@ -19,12 +19,12 @@ const meta = {
       last_seen_at: '2026-12-21T17:40:00Z',
       revoked_at: null,
       revoke_reason: null,
+      kind: 'app',
+      scopes: [],
       current: true,
       resource: null,
       default_project_id: null,
       default_project_name: null,
-      kind: 'app',
-      scopes: [],
     },
     busy: false,
     onCancel: fn(),
@@ -55,12 +55,14 @@ export const ByKeyboard: Story = {
   },
 };
 
-/** The server revokes the device: both buttons are off. Escape still cancels (#4623). */
+/** The server revokes the device: both buttons are off, and Escape does not cancel. */
 export const Busy: Story = {
   args: { busy: true },
-  play: async ({ canvasElement }) => {
+  play: async ({ canvasElement, args }) => {
     const dialog = dialogOf(canvasElement);
     await expect(dialog.getByRole('button', { name: 'Cancel' })).toBeDisabled();
     await expect(dialog.getByRole('button', { name: 'Revoke' })).toBeDisabled();
+    await userEvent.keyboard('{Escape}');
+    await expect(args.onCancel).not.toHaveBeenCalled();
   },
 };

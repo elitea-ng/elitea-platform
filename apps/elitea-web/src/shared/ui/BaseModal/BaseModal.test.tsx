@@ -254,4 +254,30 @@ describe('BaseModal', () => {
     );
     expect(getByTestId('my-modal')).toBeInTheDocument();
   });
+
+  it('names each dialog by its own title when two are open', () => {
+    const { getAllByRole } = renderWithTheme(
+      <>
+        <BaseModal open title="First title" content="a" />
+        <BaseModal open title="Second title" content="b" />
+      </>,
+    );
+    const names = getAllByRole('dialog', { hidden: true }).map((dialog) => {
+      const id = dialog.getAttribute('aria-labelledby') ?? '';
+      return document.getElementById(id)?.textContent;
+    });
+    expect(names).toEqual(['First title', 'Second title']);
+  });
+
+  it('shows the confirm of a destructive action in its own colour, not the brand colour', () => {
+    const fillOf = (alarm: boolean): string => {
+      const { getByRole, unmount } = renderWithTheme(
+        <BaseModal open title="T" content="c" onConfirm={vi.fn()} actions={{ alarm, confirmText: 'Go' }} />,
+      );
+      const fill = getComputedStyle(getByRole('button', { name: 'Go' })).backgroundColor;
+      unmount();
+      return fill;
+    };
+    expect(fillOf(true)).not.toBe(fillOf(false));
+  });
 });

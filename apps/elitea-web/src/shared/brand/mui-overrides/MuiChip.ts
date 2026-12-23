@@ -11,6 +11,9 @@ import { typeScale } from '../typeScale';
  * delete, and the canonical two-slot override below is scheme-correct by
  * construction.
  */
+/** The colours of a filled chip that states one: the fill is that colour and the label its `contrastText`. */
+const CHIP_COLORS = ['primary', 'secondary', 'error', 'warning', 'success', 'info'] as const;
+
 export const MuiChip: EliteaComponents['MuiChip'] = {
   styleOverrides: {
     root: ({ theme }) => ({
@@ -35,4 +38,13 @@ export const MuiChip: EliteaComponents['MuiChip'] = {
       color: theme.vars.palette.text.secondary,
     }),
   },
+  // The root sets `background.avatar` for every chip. A chip with a colour has the label of that colour
+  // (white, or dark on amber) and so was unreadable on it: 1.27:1 for `warning` in the dark scheme.
+  variants: CHIP_COLORS.map((color) => ({
+    props: { variant: 'filled', color },
+    style: ({ theme }) => ({
+      background: theme.vars.palette[color].main,
+      color: theme.vars.palette[color].contrastText,
+    }),
+  })),
 };

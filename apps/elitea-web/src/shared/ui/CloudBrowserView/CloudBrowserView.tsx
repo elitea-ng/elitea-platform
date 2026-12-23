@@ -108,7 +108,7 @@ function Toolbar({ state, connection, onHandBack }: { readonly state: BrowserVie
   return (
     <Box data-testid="cloud-browser-toolbar" sx={(theme: Theme) => ({ display: 'flex', alignItems: 'center', gap: 0.75, paddingX: 1, paddingY: 0.5, borderBottom: `1px solid ${theme.vars.palette.divider}`, flexShrink: 0 })}>
       <Tooltip title={state.title}>
-        <Typography variant="bodySmall" data-testid="cloud-browser-address" aria-label={t('cloudBrowser.address', 'Address')} noWrap sx={(theme: Theme) => ({ flex: 1, minWidth: 0, paddingX: 1, height: '1.75rem', lineHeight: '1.75rem', borderRadius: 'var(--el-shape-radiusSm, 4px)', background: theme.vars.palette.background.default })}>
+        <Typography variant="bodySmall" data-testid="cloud-browser-address" component="output" aria-live="off" aria-label={t('cloudBrowser.address', 'Address')} noWrap sx={(theme: Theme) => ({ flex: 1, minWidth: 0, paddingX: 1, height: '1.75rem', lineHeight: '1.75rem', borderRadius: 'var(--el-shape-radiusSm, 4px)', background: theme.vars.palette.background.default })}>
           {state.url}
         </Typography>
       </Tooltip>
@@ -210,7 +210,17 @@ function PageCanvas({ canvas, title, input, shown }: { readonly canvas: React.Re
       aria-label={title === '' ? t('cloudBrowser.page', 'The cloud browser page') : title}
       data-testid="cloud-browser-canvas"
       {...input}
-      sx={{ display: shown ? 'block' : 'none', maxWidth: '100%', maxHeight: '100%', objectFit: 'contain', cursor: driving ? 'pointer' : 'default', outline: 'none', touchAction: 'none' }}
+      sx={(theme: Theme) => ({
+        display: shown ? 'block' : 'none',
+        maxWidth: '100%',
+        maxHeight: '100%',
+        objectFit: 'contain',
+        cursor: driving ? 'pointer' : 'default',
+        touchAction: 'none',
+        // A click puts the focus on the page, and the keys go to it: the ring says so.
+        outline: 'none',
+        '&:focus': { outline: `0.125rem solid ${theme.vars.palette.role.primary}`, outlineOffset: '-0.125rem' },
+      })}
     />
   );
 }

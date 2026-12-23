@@ -31,10 +31,6 @@ const meta = {
   },
 } satisfies Meta<typeof IconPickerDialog>;
 
-// `CircularProgress` has no name (axe: aria-progressbar-name). The fix is in `IconPickerDialog.tsx`, so the check is
-// relaxed for the two stories that show it (#4623).
-const SPINNER_NAME = { a11y: { test: 'todo' } } as const;
-
 export default meta;
 type Story = StoryObj<typeof meta>;
 
@@ -47,12 +43,10 @@ async function openDialog(canvasElement: HTMLElement) {
 
 const QUESTION = 'Are you sure to delete this icon?';
 
-/** The question is found by its text: both dialogs have the same title id, so its name is the title of the first one. */
+/** The question is a second dialog, found by its own title. */
 async function openQuestion(canvasElement: HTMLElement) {
-  const text = await within(canvasElement.ownerDocument.body).findByText(QUESTION);
-  await waitFor(() => expect(text).toBeVisible());
-  const question = text.closest<HTMLElement>('[role="dialog"]');
-  if (question === null) throw new Error('the question is not in a dialog');
+  const question = await within(canvasElement.ownerDocument.body).findByRole('dialog', { name: 'Warning' });
+  await waitFor(() => expect(within(question).getByText(QUESTION)).toBeVisible());
   return within(question);
 }
 
@@ -64,6 +58,19 @@ export const Default: Story = {
     await userEvent.click(dialog.getByRole('img', { name: 'square' }));
     await expect(args.onSelectIcon).toHaveBeenCalledWith('square');
     await expect(args.onClose).toHaveBeenCalledOnce();
+  },
+};
+
+/** The icon is chosen with the keyboard. With an icon chosen, the letter is still a tile to go back to. */
+export const KeyboardAndBackToLetter: Story = {
+  args: { selectedIcon: { name: 'square' } },
+  play: async ({ canvasElement, args }) => {
+    const dialog = await openDialog(canvasElement);
+    await expect(dialog.getByRole('button', { name: 'square' })).toHaveAttribute('aria-pressed', 'true');
+    const letter = dialog.getByRole('button', { name: 'R' });
+    letter.focus();
+    await userEvent.keyboard('{Enter}');
+    await expect(args.onSelectIcon).toHaveBeenCalledWith(null);
   },
 };
 
@@ -120,11 +127,10 @@ export const NoUploadedIcons: Story = {
 };
 
 export const Loading: Story = {
-  parameters: SPINNER_NAME,
   args: { defaultIcons: [], uploadedIcons: [], loadingDefaultIcons: true, loadingUploadedIcons: true },
   play: async ({ canvasElement }) => {
     const dialog = await openDialog(canvasElement);
-    await expect(dialog.getByRole('progressbar')).toBeVisible();
+    await expect(dialog.getByRole('progressbar', { name: 'Loading icons' })).toBeVisible();
     await expect(dialog.queryByText('No uploaded icons yet')).not.toBeInTheDocument();
   },
 };
@@ -142,7 +148,6 @@ export const FileTooLarge: Story = {
 
 /** The upload is in progress: a second one is not possible. */
 export const Uploading: Story = {
-  parameters: SPINNER_NAME,
   args: { onUpload: fn(() => new Promise<void>(() => undefined)), uploadLimits: { extensions: ['.tiff'] } },
   play: async ({ canvasElement, args }) => {
     const dialog = await openDialog(canvasElement);
@@ -151,5 +156,6 @@ export const Uploading: Story = {
     await userEvent.upload(dialog.getByTestId('icon-picker-file-input'), file);
     await waitFor(() => expect(args.onUpload).toHaveBeenCalledWith(file, { width: 64, height: 64 }));
     await expect(dialog.getByRole('button', { name: 'Upload an icon' })).toBeDisabled();
+    await expect(dialog.getByRole('progressbar', { name: 'Uploading the icon' })).toBeVisible();
   },
 };

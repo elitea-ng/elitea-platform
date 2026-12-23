@@ -18,6 +18,7 @@ import {
 import { serverErrorOf } from '@/shared/api/serverErrorMessage';
 import { t } from '@/shared/i18n';
 import { EntityRowSlotProvider, type EntityListItem, type EntityRowSlot } from '@/shared/ui/EntityCardList';
+import { ErrorToast } from '@/shared/ui/ErrorToast';
 import { NoticeToast } from '@/shared/ui/NoticeToast';
 
 import { entityFolderAccess } from '../lib/access';
@@ -115,25 +116,18 @@ export function EntityFolderScope({ projectId, kind, permissions, children }: En
   return (
     <EntityRowSlotProvider value={slot}>
       {children}
-      <Snackbar
-        open={move.isError || pin.isError}
-        autoHideDuration={6000}
+      <ErrorToast
+        message={
+          move.isError || pin.isError
+            ? (serverErrorOf(move.error ?? pin.error) ?? t('widgets.entityFolders.moveFailed', 'The item could not be moved to that folder.'))
+            : undefined
+        }
         onClose={() => {
           move.reset();
           pin.reset();
         }}
-      >
-        <Alert
-          severity="error"
-          data-testid="entity-folder-move-error"
-          onClose={() => {
-            move.reset();
-          pin.reset();
-          }}
-        >
-          {serverErrorOf(move.error ?? pin.error) ?? t('widgets.entityFolders.moveFailed', 'The item could not be moved to that folder.')}
-        </Alert>
-      </Snackbar>
+        testId="entity-folder-move-error"
+      />
       <Snackbar
         open={halfDone !== undefined}
         autoHideDuration={10000}

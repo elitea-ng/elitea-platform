@@ -18,6 +18,7 @@ import DialogTitle from '@mui/material/DialogTitle';
 import FormControl from '@mui/material/FormControl';
 import InputLabel from '@mui/material/InputLabel';
 import MenuItem from '@mui/material/MenuItem';
+import Box from '@mui/material/Box';
 import MuiSelect from '@mui/material/Select';
 import type { SxProps, Theme } from '@mui/material/styles';
 import Typography from '@mui/material/Typography';
@@ -138,11 +139,15 @@ export const EditUserRolesDialog = ({
                 value={option.value}
                 sx={menuItemSx}
               >
-                <BaseCheckbox
-                  size="small"
-                  checked={selectedRoleIds.includes(option.value)}
-                  sx={checkboxSx}
-                />
+                {/* A picture of the choice: the option itself is the control and says "selected", so the box has no name and no tab stop. */}
+                <Box component="span" aria-hidden sx={{ display: 'inline-flex' }}>
+                  <BaseCheckbox
+                    size="small"
+                    tabIndex={-1}
+                    checked={selectedRoleIds.includes(option.value)}
+                    sx={checkboxSx}
+                  />
+                </Box>
                 <Typography variant="bodyMedium">{option.label}</Typography>
               </MenuItem>
             ))}

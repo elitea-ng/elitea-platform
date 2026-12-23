@@ -25,7 +25,8 @@ export interface NativeDeviceRevokeDialogProps {
 
 export function NativeDeviceRevokeDialog({ device, busy, onCancel, onConfirm }: NativeDeviceRevokeDialogProps) {
   return (
-    <Dialog open={device !== undefined} onClose={onCancel} maxWidth="xs" fullWidth data-testid="native-device-revoke-dialog">
+    // While the server revokes, Escape and the backdrop do nothing, like the two buttons.
+    <Dialog open={device !== undefined} onClose={busy ? undefined : onCancel} maxWidth="xs" fullWidth data-testid="native-device-revoke-dialog">
       <DialogTitle>{t('shared.nativeDevices.revokeDialog.title', 'Revoke device')}</DialogTitle>
       <DialogContent>
         <Typography variant="bodyMedium">

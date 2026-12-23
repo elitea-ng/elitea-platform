@@ -1,5 +1,5 @@
 import type { KeyboardEvent, ReactNode } from 'react';
-import { useCallback } from 'react';
+import { useCallback, useId } from 'react';
 
 // [S1] Interim icon: `apps/elitea-ui`'s baseline uses a hand-rolled
 // `CloseIcon` (`@/components/Icons/CloseIcon`), which is not one of the 39
@@ -113,8 +113,8 @@ function ModalActions({ actions, onClose, onConfirm }: ModalActionsProps): React
       )}
       {onConfirm && (
         <BaseBtn
-          variant="contained"
-          color={actions?.alarm ? 'error' : 'primary'}
+          // `contained` is the brand colour whatever its `color`: the destructive confirm has its own variant.
+          variant={actions?.alarm ? 'alarm' : 'contained'}
           onClick={onConfirm}
           disabled={isConfirmBlocked(actions)}
         >
@@ -130,12 +130,14 @@ interface ModalHeaderProps {
   header: ModalHeaderOptions | undefined;
   isSimple: boolean;
   onClose?: (() => void) | undefined;
+  /** The id the dialog names itself by: one per dialog, so a second dialog is not announced with the first one's title. */
+  titleId: string;
 }
 
 /** The title row + close button, split out for the same reason as `ModalActions`. */
-function ModalHeader({ title, header, isSimple, onClose }: ModalHeaderProps): ReactNode {
+function ModalHeader({ title, header, isSimple, onClose, titleId }: ModalHeaderProps): ReactNode {
   // The heading is the title ALONE: `DialogTitle` renders a plain `div` row,
-  // and the `<h2>` inside it carries `base-modal-title` (the dialog's
+  // and the `<h2>` inside it carries the title id (the dialog's
   // `aria-labelledby`). With `DialogTitle` itself as the `<h2>`, the close
   // button's "Close" joined the heading's accessible name ("Delete node?
   // Close"), so a dialog was not findable by its own title. Every dialog
@@ -143,7 +145,7 @@ function ModalHeader({ title, header, isSimple, onClose }: ModalHeaderProps): Re
   const titleNode =
     typeof title === 'string' ? (
       <Typography
-        id="base-modal-title"
+        id={titleId}
         variant="headingMedium"
         component="h2"
         // A title can carry a long unbroken token (a folder path): it wraps
@@ -154,7 +156,7 @@ function ModalHeader({ title, header, isSimple, onClose }: ModalHeaderProps): Re
       </Typography>
     ) : (
       <Box
-        id="base-modal-title"
+        id={titleId}
         component="h2"
         sx={{ m: 0, minWidth: 0, fontSize: 'inherit', fontWeight: 'inherit', lineHeight: 'inherit' }}
       >
@@ -166,8 +168,8 @@ function ModalHeader({ title, header, isSimple, onClose }: ModalHeaderProps): Re
     <DialogTitle
       component="div"
       // Its own id: without one, MUI gives the row the Dialog's
-      // `aria-labelledby` id too, duplicating `base-modal-title`.
-      id="base-modal-header"
+      // `aria-labelledby` id too, duplicating the title's id.
+      id={`${titleId}-header`}
       sx={{
         width: '100%',
         display: 'flex',
@@ -241,6 +243,9 @@ function contentSx(isSimple: boolean, isFullscreen: boolean, hasActions: boolean
     maxHeight: isFullscreen || isSimple ? 'none' : 'calc(100vh - 23.75rem)',
     boxSizing: 'border-box' as const,
     color: theme.vars.palette.text.secondary,
+    // MUI takes the top padding off the content that follows a title, so the content touched the line under the title.
+    // `&&` has the weight of that rule, and comes after it.
+    ...(isSimple ? {} : { '&&': { paddingTop: theme.spacing(2) } }),
     ...(isFullscreen ? { flex: 1, minHeight: 0 } : {}),
     ...(isSimple ? { flex: '1 1 auto', minHeight: 0 } : {}),
     ...(isSimple
@@ -296,6 +301,7 @@ export function BaseModal({
   header,
   actions,
 }: BaseModalProps): ReactNode {
+  const titleId = useId();
   const isSimple = variant === 'simple';
   const isFullscreen = variant === 'complex' && fullscreen === true;
   const isWide = variant === 'complex' && fullscreen === 'wide';
@@ -316,7 +322,7 @@ export function BaseModal({
   return (
     <Dialog
       open={open}
-      aria-labelledby="base-modal-title"
+      aria-labelledby={titleId}
       maxWidth={false}
       data-testid={dataTestId}
       onClose={onClose}
@@ -331,6 +337,7 @@ export function BaseModal({
         header={header}
         isSimple={isSimple}
         onClose={onClose}
+        titleId={titleId}
       />
 
       <DialogContent sx={contentSx(isSimple, isFullscreen, hasActions)}>{content}</DialogContent>

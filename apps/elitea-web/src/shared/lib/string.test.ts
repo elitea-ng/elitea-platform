@@ -1,11 +1,14 @@
 import { describe, expect, it } from 'vitest';
 
+import { contrastRatio } from '@/shared/brand/preview';
+
 import {
   capitalizeFirstChar,
   contextResolver,
   escapeString,
   extractPlaceholders,
   getInitials,
+  readableTextOn,
   splitStringByKeyword,
   stringToColor,
 } from './string';
@@ -170,5 +173,23 @@ describe('contextResolver', () => {
 
   it('tolerates whitespace inside the braces', () => {
     expect(contextResolver('{{  spaced_var  }}')).toEqual(['spaced_var']);
+  });
+});
+
+/** The `#rrggbb` of a grey: 0 is black, 255 is white. */
+const grey = (level: number): string => `#${level.toString(16).padStart(2, '0').repeat(3)}`;
+
+describe('readableTextOn', () => {
+  it('names a text colour with 4.5:1 on the colour of any name', () => {
+    for (const name of ['Maria Novak', 'Release notes', 'A', 'zz', 'Ben Ito', 'Ola', 'Kim Lee', 'x1', 'Team Blue']) {
+      const fill = stringToColor(name);
+      const text = readableTextOn(fill) === 'dark' ? grey(0) : grey(255);
+      expect(contrastRatio(text, fill), name).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+
+  it('is dark on white and light on black', () => {
+    expect(readableTextOn(grey(255))).toBe('dark');
+    expect(readableTextOn(grey(0))).toBe('light');
   });
 });

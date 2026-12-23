@@ -45,6 +45,9 @@ describe('CloudBrowserView', () => {
     expect(screen.getByTestId('cloud-browser-address')).toHaveTextContent('https://shop.test/cart');
     expect(screen.getByTestId('cloud-browser-pill')).toHaveTextContent('Agent');
     expect(screen.getByTestId('cloud-browser-canvas')).toHaveAttribute('aria-label', 'Cart');
+    // A name belongs on an element with a role that takes one: the address is an `output`, not a bare span.
+    expect(screen.getByLabelText('Address')).toBe(screen.getByTestId('cloud-browser-address'));
+    expect(screen.getByTestId('cloud-browser-address').tagName).toBe('OUTPUT');
   });
 
   it('takes over, sends input in frame pixels, and hands back with a note', async () => {

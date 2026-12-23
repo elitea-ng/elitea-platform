@@ -1,8 +1,7 @@
 import type { ReactNode } from 'react';
 import { useCallback, useState } from 'react';
 
-import Alert from '@mui/material/Alert';
-import Snackbar from '@mui/material/Snackbar';
+import { ErrorToast } from '@/shared/ui/ErrorToast';
 
 /**
  * The composer's voice-control feedback seam (issues #932, #934).
@@ -57,19 +56,13 @@ export function useChatBoxVoiceFeedback(): ChatBoxVoiceFeedback {
   }, []);
 
   const alert = (
-    <Snackbar
-      open={error !== null}
+    <ErrorToast
+      message={error ?? undefined}
       autoHideDuration={VOICE_ERROR_AUTO_HIDE_MS}
       onClose={onClose}
-    >
-      <Alert
-        severity="error"
-        onClose={onClose}
-        data-testid="chat-voice-error"
-      >
-        {error}
-      </Alert>
-    </Snackbar>
+      testId="chat-voice-error"
+      variant="standard"
+    />
   );
 
   return { isRecording, onRecordingChange, onError, alert };

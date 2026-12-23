@@ -51,10 +51,6 @@ export const Filled: Story = {
 
 /** The message names each address that is not correct, and nobody is invited until it is corrected. */
 export const InvalidAddress: Story = {
-  // The message has a contrast of 3.67:1 in the dark scheme (4.5:1 is necessary): `color="error"` reads `error.main`, which
-  // is the same red in the two schemes. The cause is in the theme, so only this story is relaxed
-  // (#4623).
-  parameters: { a11y: { test: 'todo' } },
   play: async ({ canvasElement }) => {
     const dialog = dialogOf(canvasElement);
     await userEvent.click(dialog.getByRole('textbox', { name: /Emails/ }));
@@ -66,10 +62,6 @@ export const InvalidAddress: Story = {
 
 /** The answer of the server for each address. The dialog stays open, so that it can be read. */
 export const Results: Story = {
-  // "Invited" has a contrast of 1.21:1 in the dark scheme. `color="success"` gives the chip a dark label for a green fill,
-  // but `shared/brand/mui-overrides/MuiChip.ts` sets one fill for every `color`. The cause is in the theme
-  // (#4623).
-  parameters: { a11y: { test: 'todo' } },
   args: {
     results: [
       { email: 'ana@example.com', outcome: 'invited', message: '', delivered: true },
