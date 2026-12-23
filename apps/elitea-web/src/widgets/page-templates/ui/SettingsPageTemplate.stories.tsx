@@ -51,20 +51,20 @@ const SECTIONS: SettingsLayoutTemplateProps['sections'] = [
 interface Token {
   readonly id: string;
   readonly name: string;
-  readonly token: string;
+  readonly masked: string;
   readonly project: string;
   readonly expires: string;
 }
 
 const TOKENS: readonly Token[] = [
-  { id: '1', name: 'Build server', token: '••••4f2a', project: 'Delivery', expires: '14 Mar 2027' },
-  { id: '2', name: 'Laptop', token: '••••91c7', project: 'Delivery', expires: 'Never' },
-  { id: '3', name: 'Report script', token: '••••0b3e', project: 'Research', expires: '2 Feb 2027' },
+  { id: '1', name: 'Build server', masked: '••••4f2a', project: 'Delivery', expires: '14 Mar 2027' },
+  { id: '2', name: 'Laptop', masked: '••••91c7', project: 'Delivery', expires: 'Never' },
+  { id: '3', name: 'Report script', masked: '••••0b3e', project: 'Research', expires: '2 Feb 2027' },
 ];
 
 const COLUMNS: readonly GridTableColumn<Token>[] = [
   { field: 'name', label: 'Token name', width: '1.5fr' },
-  { field: 'token', label: 'Token value' },
+  { field: 'masked', label: 'Token value' },
   { field: 'project', label: 'Project' },
   { field: 'expires', label: 'Expiration' },
   {
@@ -85,7 +85,7 @@ const GRID = '1.5fr 1fr 1fr 1fr 6rem';
 const MANY = Array.from({ length: 60 }, (_, index): Token => ({
   id: String(index),
   name: `Token ${index + 1}`,
-  token: '••••4f2a',
+  masked: '••••4f2a',
   project: 'Delivery',
   expires: 'Never',
 }));
