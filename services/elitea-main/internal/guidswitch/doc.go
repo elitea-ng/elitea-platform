@@ -92,6 +92,15 @@
 // DigestsGuard (and CheckDigests before the first change) stops the switch while
 // one exists, until the step that computes them is written.
 //
+// # Audit evidence (story 20)
+//
+// See audit.go. CheckAuditOutbox refuses a start while events of the security
+// audit are not delivered. AuditEvidenceSteps (Options.After) claims the nine
+// columns that keep their number and gives legal_holds the GUIDs beside it.
+// AuditClosingSteps (Options.Last, after the file of numbers) appends a closing
+// event to the old admin chain and to every old partition of the security audit;
+// it names the new chain and holds the SHA-256 of the file.
+//
 // # One transaction per unit, and how it continues
 //
 // A step is a list of units: the shared tables (one unit per table) and then

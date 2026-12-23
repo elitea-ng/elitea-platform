@@ -206,6 +206,9 @@ func runSwitch(args []string, stdout, stderr io.Writer) int {
 				if err := guidswitch.QueuesDrained(ctx, pool, streams); err != nil {
 					return err
 				}
+				if err := guidswitch.CheckAuditOutbox(ctx, pool); err != nil {
+					return err
+				}
 				report, err := guids.Check(ctx, pool)
 				if err != nil {
 					return err
@@ -229,6 +232,8 @@ func runSwitch(args []string, stdout, stderr io.Writer) int {
 		}
 		defer release()
 		options.After = append(options.After, secrets, guidswitch.DigestsGuard{})
+		options.After = append(options.After, guidswitch.AuditEvidenceSteps()...)
+		options.Last = guidswitch.AuditClosingSteps()
 		if err := guidswitch.Run(ctx, pool, list, options); err != nil {
 			_, _ = fmt.Fprintln(stderr, err)
 			if errors.Is(err, guidswitch.ErrBlocked) {
