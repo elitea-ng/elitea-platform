@@ -1,0 +1,80 @@
+/** Opening the stored session of a deployment for the commands that use it. */
+import { join } from "node:path";
+import { ApiClient } from "./core/api.ts";
+import { FileTokenStore, normalizeOrigin } from "./core/token-store.ts";
+import { TokenSession } from "./core/session.ts";
+import { OVERRIDE_CODE, readBinding, BINDING_DIRECTORY, BINDING_FILE } from "./core/binding.ts";
+import { ApiError } from "./core/api.ts";
+import { ProjectResolver, type ProjectOverride, type Resolution } from "./core/projects.ts";
+import { NotSignedIn } from "./failure.ts";
+import type { Runtime } from "./io.ts";
+import { SESSION_FILE, UsageError, configDir, namedOrigin } from "./paths.ts";
+
+export function storeOf(rt: Pick<Runtime, "env">): FileTokenStore {
+  return new FileTokenStore(join(configDir(rt.env), SESSION_FILE));
+}
+
+export interface Connection {
+  origin: string;
+  /** True when this run named the deployment (--url or the environment), so a hint must repeat it. */
+  named: boolean;
+  store: FileTokenStore;
+  session: TokenSession;
+  api: ApiClient;
+}
+
+/** The session of the named deployment, or of the one that was signed in to last. Throws NotSignedIn without one. */
+export async function connect(rt: Runtime, flagUrl: string | undefined, options: { minValidMs?: number } = {}): Promise<Connection> {
+  const store = storeOf(rt);
+  const named = namedOrigin(flagUrl, rt.env);
+  const stored = await store.read();
+  const origin = named ?? (stored ? normalizeOrigin(stored.origin) : undefined);
+  if (!origin) throw new NotSignedIn();
+  if (!stored || normalizeOrigin(stored.origin) !== origin) {
+    throw new NotSignedIn(
+      stored
+        ? `Not signed in to ${origin} (the stored sign-in is for ${normalizeOrigin(stored.origin)}). Run: elitea login --url ${origin}`
+        : `Not signed in to ${origin}. Run: elitea login --url ${origin}`,
+    );
+  }
+  const now = options.minValidMs ? () => Date.now() + options.minValidMs! : undefined;
+  const session = new TokenSession({ store, origin, ...(now ? { now } : {}) });
+  const api = new ApiClient(origin, () => session.accessToken(rt.signal));
+  return { origin, named: named !== undefined, store, session, api };
+}
+
+/** `--project <id>`, else the repository's `.elitea/project.json`. The flag wins. */
+export function projectOverride(rt: Runtime, flag: string | undefined): () => Promise<ProjectOverride | null> {
+  return async () => {
+    if (flag !== undefined) {
+      const id = Number(flag);
+      if (!/^\d+$/.test(flag.trim()) || !Number.isSafeInteger(id) || id <= 0) throw new UsageError("--project needs a project id: a positive whole number");
+      return { projectId: id, source: "flag", label: "--project" };
+    }
+    const binding = await readBinding(rt.cwd);
+    return binding ? { projectId: binding.projectId, source: "binding", label: `${BINDING_DIRECTORY}/${BINDING_FILE}` } : null;
+  };
+}
+
+/** Where the project came from, in words. */
+export function sourceNote(resolution: Resolution): string {
+  switch (resolution.source) {
+    case "flag": return "--project";
+    case "binding": return `${BINDING_DIRECTORY}/${BINDING_FILE} of this repository`;
+    case "personal": return "your personal project";
+    case "selection": return "your saved choice";
+    case "session": return "chosen in this session";
+    default: return "the first project you can use";
+  }
+}
+
+export async function resolveProject(rt: Runtime, connection: Connection, flag: string | undefined): Promise<Resolution & { project: NonNullable<Resolution["project"]> }> {
+  const resolver = new ProjectResolver(() => connection.api, configDir(rt.env), connection.origin, { override: projectOverride(rt, flag) });
+  const resolution = await resolver.current(rt.signal);
+  if (resolution.project === null) {
+    throw new ApiError("not-found", "You have no project that can be used. Open the web app once to create your personal project, or ask an administrator to add you to one.");
+  }
+  return resolution as Resolution & { project: NonNullable<Resolution["project"]> };
+}
+
+export { OVERRIDE_CODE };

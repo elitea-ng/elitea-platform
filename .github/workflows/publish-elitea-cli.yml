@@ -1,0 +1,100 @@
+name: Publish — elitea command line
+
+# Prepared, NOT live. This workflow verifies the `elitea` command line
+# (apps/elitea-cli) the way a release would, and packs it. It publishes nothing:
+#
+#   * package.json says `"private": true`, which makes `npm publish` refuse;
+#   * the publish job runs only when started by hand with `publish: true`, and it
+#     stops with an explanation while the package is private.
+#
+# Before the first release the owner decides three things (see the pull request
+# that added this file): the npm package name and scope (the name in package.json
+# is a placeholder; `elitea` itself and `@elitea/...` are not claimed), whether
+# the package goes to npmjs, to GitHub Packages or to both, and the trusted-
+# publisher setup on the registry. Then: set the name, remove `"private"`, and
+# either keep this manual trigger or call the jobs from publish.yml after its
+# `release` job the way `pi-elitea-verify` and `npm` do (a stable release only,
+# from the release tag, on a GitHub-hosted runner with `id-token: write`).
+on:
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: "Publish to npmjs (refused while package.json is private)"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: elitea — verify and pack (dry run)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "26"
+          package-manager-cache: false
+      - name: Version, lockfile and changelog agree
+        run: node scripts/ci/check-pi-elitea-release.mjs apps/elitea-cli
+      - name: Install (locked, with registry retries)
+        working-directory: apps/elitea-cli
+        env:
+          NPM_CONFIG_FETCH_RETRIES: "6"
+          NPM_CONFIG_FETCH_RETRY_MINTIMEOUT: "20000"
+          NPM_CONFIG_FETCH_RETRY_MAXTIMEOUT: "120000"
+        run: npm ci --no-audit --no-fund
+      - name: Typecheck, tests and package contents
+        working-directory: apps/elitea-cli
+        run: npm run check
+      - name: Install the packed tarball in an empty directory and run it
+        working-directory: apps/elitea-cli
+        run: node scripts/check-installed.mjs
+      - name: What would be published (dry run)
+        working-directory: apps/elitea-cli
+        run: npm publish --dry-run --access public
+
+  npm:
+    name: npm — publish the elitea command line
+    needs: [verify]
+    if: inputs.publish == true
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "26"
+          package-manager-cache: false
+      - name: Refuse while the package is private or the name is a placeholder
+        working-directory: apps/elitea-cli
+        run: |
+          set -euo pipefail
+          if [ "$(node -p "require('./package.json').private === true")" = "true" ]; then
+            echo "::error::apps/elitea-cli/package.json is private: the npm name, scope and registry are not decided yet. Nothing was published."
+            exit 1
+          fi
+      - name: Check the package against the published one
+        id: latest
+        working-directory: apps/elitea-cli
+        run: |
+          set -euo pipefail
+          name=$(node -p "require('./package.json').name")
+          pkg=$(node -p "require('./package.json').version")
+          published=$(npm view "${name}@${pkg}" version 2>/dev/null || true)
+          if [ "$pkg" = "$published" ]; then
+            echo "same-version=true" >> "$GITHUB_OUTPUT"
+          fi
+      # Trusted publishing needs npm >= 11.5.1; node 26 ships a newer npm.
+      - name: Publish to npmjs (trusted publisher, with provenance)
+        if: steps.latest.outputs.same-version != 'true'
+        working-directory: apps/elitea-cli
+        run: npm publish --access public --provenance

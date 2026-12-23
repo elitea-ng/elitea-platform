@@ -111,6 +111,18 @@
         ".github/actions/npm-cache/**"
       ]
     },
+    "ci-elitea-cli": {
+      "tier": "fast",
+      "paths": [
+        "apps/elitea-cli/**",
+        "libs/ts/elitea-client-core/**",
+        "extensions/pi-elitea/tests/support/**",
+        "testdata/client-frames/**",
+        "scripts/ci/check-pi-elitea-release.mjs",
+        "scripts/ci/check-pi-elitea-release.test.mjs",
+        ".github/workflows/ci-elitea-cli.yml"
+      ]
+    },
     "ci-go": {
       "tier": "fast",
       "paths": [

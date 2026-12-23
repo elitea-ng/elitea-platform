@@ -1,0 +1,154 @@
+---
+title: "Elitea command line"
+description: "Sign in to Elitea from a terminal, print a fresh access token for tools that take a key from a helper command (Claude Code apiKeyHelper, Codex auth command), and ask an agent a question from a script."
+---
+
+The `elitea` command line signs you in to a deployment with the browser, keeps the session fresh, and gives other tools a token. It has four jobs: `elitea login` and `elitea logout` manage the sign-in, `elitea token` prints a short-lived access token for tools that call the gateway, `elitea whoami` shows who you are, and `elitea ask` asks an agent or pipeline a question and prints the answer.
+
+<Note>
+Browser sign-in needs an admin to register the `elitea-cli` native client once on the deployment. A deployment without it answers `elitea login` with a message that names the client. Use a personal access token in the meantime.
+</Note>
+
+## For admins: register the client
+
+Register one native client with these values, in the same place as the desktop, mobile and Pi clients:
+
+| Field | Value |
+| --- | --- |
+| Client id | `elitea-cli` |
+| Display name | `Elitea CLI` |
+| Redirect URI | `http://127.0.0.1/oauth/callback` |
+| Enabled | yes |
+
+The redirect URI has no port: the command picks a free local port for each sign-in. The deployment needs client contract 1.2 or newer.
+
+A sign-in of the command line has the project permissions of the person, and no more. It cannot use the administration pages, also when the person is an administrator. When you or the person revoke the device, the server refuses its next request. An access token lives 15 minutes.
+
+## Install and sign in
+
+<Steps>
+<Step title="Install">
+The package is not on npm yet. Until it is, build it from the repository: in `apps/elitea-cli` run `npm ci` and `npm run build`, then `npm link` to get the `elitea` command. It needs Node.js 22 or newer and has no other dependency.
+</Step>
+<Step title="Sign in">
+Run `elitea login --url https://your.deployment.example`. The browser opens, you approve, and the command says who you are. The address is remembered: later commands need no `--url`. The command keeps one sign-in; signing in to another deployment replaces it here, and the earlier device stays signed in on the server until you run `elitea logout` for it first or revoke it in the web app.
+</Step>
+<Step title="Check">
+`elitea whoami` shows the deployment, you and the project that is used.
+</Step>
+</Steps>
+
+If the browser is on another machine, or none can be opened, use `elitea login --no-browser`. The command prints an address. Open it anywhere, approve, and paste the address the browser ends on (it starts with `http://127.0.0.1`, and the page may say it cannot be reached; that is expected) back into the terminal. The pasted address must carry the `state` and `iss` values the server added.
+
+## Commands
+
+| Command | What it does |
+| --- | --- |
+| `elitea login [--url U] [--no-browser]` | Sign in with the browser (PKCE and a loopback redirect) |
+| `elitea logout [--local]` | Revoke this sign-in on the server, then remove it from this machine. `--local` removes it here only, when the server is out of reach |
+| `elitea whoami [--json]` | The deployment, you, and the project that is used and where it comes from |
+| `elitea token [--min-valid S]` | A fresh access token on standard output, and nothing else. Exits 3 when you are signed out. `--min-valid` refreshes a token that would not stay good for that many seconds (0 to 600) |
+| `elitea ask <agent-id> <question...> [--timeout S] [--json]` | Ask an agent or pipeline by its numeric id and print the answer. The question can come from standard input (`-`). The wait is 60 seconds by default |
+| `elitea resume <conversation> <answer>` | Read the answer of an `ask` that was still running, waiting for a decision, or cut off |
+
+If the server does not confirm a revoke, `elitea logout` keeps the sign-in and exits 5; run it again, or use `--local`.
+
+`--url` (or `ELITEA_URL`) names the deployment. It must be an `https://` address (`ELITEA_ALLOW_HTTP=1` allows plain `http://` for a test deployment on a trusted network; a loopback address is always allowed). Without it the command uses the one you signed in to. `--json` prints one JSON document on standard output where a script wants it (`login`, `logout`, `whoami`, `ask`, `resume`); it never prints a token.
+
+When a question is not answered in time, `elitea ask` exits 6 and prints the command that reads the answer later. The run goes on at the server: pressing Ctrl-C stops the waiting (exit 130), not the run. A run that waits for an approval is parked; open it in the web app to decide.
+
+### Exit codes
+
+| Code | Meaning |
+| --- | --- |
+| 0 | Done |
+| 1 | Failed (the message says why) |
+| 2 | Wrong use: an unknown option or a missing value |
+| 3 | Not signed in, or the server ended the sign-in. Run `elitea login` |
+| 4 | This deployment or this version cannot do it: no native client registered, or the command is too old |
+| 5 | A temporary problem: the server could not be reached or was busy. Try again |
+| 6 | The run is not finished (parked or still working) |
+| 130 | Interrupted |
+
+## One project per repository
+
+A repository can fix the project the command uses, the same way as for the [Pi extension](/integrations/apps/pi-extension#one-project-per-repository): create `.elitea/project.json` at the repository root, or pass `--project <id>`.
+
+```json
+{ "version": 1, "project_id": 42 }
+```
+
+The flag wins over the file, and the file over your personal project. A file that is not valid, or names a project you cannot use, is reported and not replaced by another project. The file names a project and nothing else; an address in it is ignored.
+
+## Where the sign-in is kept
+
+The session is one file, `session.json`, in `~/.config/elitea` (`$XDG_CONFIG_HOME/elitea` when set, `%APPDATA%\elitea` on Windows). `ELITEA_CONFIG_DIR` moves it. On macOS and Linux the directory is `0700` and the file `0600`. On Windows the file inherits the access list of your profile directory, which other users cannot read by default; use a directory in your profile.
+
+The command never takes a token as an option, so a token cannot end up in the process list or the shell history. It never prints a token except `elitea token` on standard output, and it makes text that comes from the server safe before it reaches the terminal. Two terminals that refresh at the same moment share one lock: only one asks the server, the other reads the result, and neither ends the other's session.
+
+## Use it as the key helper of another tool
+
+Tools that call a model gateway can run a command to get their key. `elitea token` is that command: it prints the token and nothing else, refreshes it when needed, and exits non-zero when you are signed out, which these tools show as a failed helper. The token is a bearer token for the deployment's gateway at `/llm`, where the model calls of those tools are served, with the permissions of your sign-in.
+
+<Note>
+The gateway picks the project of a call from the header `X-Project-Id`, and uses your personal project when there is none. A tool that takes only a key sends no header on its own, so set it in the tool (examples below) when the calls should count against another project.
+</Note>
+
+### Claude Code
+
+Claude Code runs the command of [`apiKeyHelper`](https://code.claude.com/docs/en/settings-reference#apikeyhelper) and sends its output as `X-Api-Key` and as `Authorization: Bearer`. Put this in `~/.claude/settings.json`:
+
+```json
+{
+  "apiKeyHelper": "elitea token",
+  "env": {
+    "ANTHROPIC_BASE_URL": "https://your.deployment.example/llm",
+    "ANTHROPIC_CUSTOM_HEADERS": "X-Project-Id: 42"
+  }
+}
+```
+
+- `ANTHROPIC_BASE_URL` is the deployment's address with `/llm`. The gateway serves `/llm/v1/messages`. Leave `ANTHROPIC_CUSTOM_HEADERS` out to use your personal project.
+- The output must be one printable token of at most 16,384 characters; anything else on standard output makes Claude Code treat the helper as failed. `elitea token` prints the token and a newline, and everything else on standard error.
+- Claude Code caches the result for 5 minutes (`CLAUDE_CODE_API_KEY_HELPER_TTL_MS` changes that) and runs the helper again after a 401 or 403. The token lives 15 minutes, so the default works. If you raise the cache time above about 10 minutes, use `"apiKeyHelper": "elitea token --min-valid 600"`, so a token is never handed out that ends sooner.
+- If the helper fails, see the vendor's [troubleshooting](https://code.claude.com/docs/en/errors#your-apikeyhelper-script-is-failing). Run `elitea token` in a terminal first; it must print one line.
+
+Vendor documentation: [settings reference](https://code.claude.com/docs/en/settings-reference#apikeyhelper), [rotating credentials with `apiKeyHelper`](https://code.claude.com/docs/en/llm-gateway-connect#rotate-credentials-with-apikeyhelper), [credential management](https://code.claude.com/docs/en/authentication#credential-management).
+
+### Codex
+
+Codex runs a command to get a provider's token when the provider has an `auth` table: [`command`](https://learn.chatgpt.com/docs/config-file/config-reference) must print the token on standard output, `args` are its arguments, and `refresh_interval_ms` says how often it runs again. Add this to `~/.codex/config.toml`:
+
+```toml
+model_provider = "elitea"
+
+[model_providers.elitea]
+name = "Elitea"
+base_url = "https://your.deployment.example/llm/v1"
+wire_api = "responses"
+http_headers = { "X-Project-Id" = "42" }
+
+[model_providers.elitea.auth]
+command = "elitea"
+args = ["token"]
+timeout_ms = 10000
+refresh_interval_ms = 600000
+```
+
+- Leave `http_headers` out to use your personal project.
+- `refresh_interval_ms` of 10 minutes is shorter than the 15 minutes a token lives. The default of 5 minutes also works. `timeout_ms` is higher than Codex's default of 5 seconds because a refresh asks the server.
+- The model names are the ones the gateway lists for you; pick one with `model = "..."`.
+
+Vendor documentation: [Codex configuration reference](https://learn.chatgpt.com/docs/config-file/config-reference) (`model_providers.<id>.auth`).
+
+### Other tools and MCP clients
+
+Any tool that takes a bearer token from a command can use `elitea token` the same way: for example a header helper for an MCP client that reaches a project's MCP endpoint (`/app/<project-id>/mcp`) with `Authorization: Bearer <token>`. A tool that cannot run a command can use a personal access token instead; it does not refresh.
+
+## Troubleshooting
+
+- **`no native client is registered`** (exit 4): an admin has to register `elitea-cli`, see above. Coding clients that are switched off on a deployment give the same answer.
+- **`Not signed in`** (exit 3): run `elitea login --url <deployment>`. This also happens when the server ended the sign-in because the device was revoked.
+- **The helper of a tool fails**: run `elitea token; echo $?` in a terminal. A token and `0` mean the helper is fine and the tool's own settings are wrong.
+- **The browser cannot open**: use `--no-browser`.
+- **`This version is too old`** (exit 4): update the package.
