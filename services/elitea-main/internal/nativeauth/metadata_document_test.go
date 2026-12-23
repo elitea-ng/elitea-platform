@@ -47,7 +47,7 @@ func TestReadMetadataDocument(t *testing.T) {
 	}
 	for uri, want := range map[string]bool{"https://agent.example.test/cb": true, "http://127.0.0.1:4711/cb": true,
 		"https://agent.example.test/cb/": false, "https://agent.example.test:8443/cb": false, "": false} {
-		if document.AdmitsRedirect(uri) != want {
+		if document.AdmitsRedirect(uri, false) != want {
 			t.Errorf("admits %q = %t", uri, !want)
 		}
 	}

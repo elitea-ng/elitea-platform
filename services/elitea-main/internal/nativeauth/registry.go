@@ -57,6 +57,12 @@ type Client struct {
 	// MetadataDocumentURL is the client ID metadata document of an `mcp`
 	// client, "" for none.
 	MetadataDocumentURL string `json:"-"`
+	// AllowLocalhostRedirect lets an `mcp` client register `http://localhost/...`
+	// redirect URIs besides the loopback addresses (ADR-0064 A2.6). It is set
+	// only by an entry of the file layer (an operator's choice, default off):
+	// the admin API and the database carry no such field, so a row read from
+	// the database never has it.
+	AllowLocalhostRedirect bool `json:"-"`
 	// Source is SourceFile or SourceDB.
 	Source string `json:"source"`
 	// OverriddenFile is true on a DB row that shadows a file entry.
@@ -124,6 +130,9 @@ func ValidateClient(client Client) error {
 		strings.ContainsFunc(name, func(r rune) bool { return r < 0x20 || r == 0x7f }) {
 		reasons["display_name"] = "1 to 64 characters without control characters"
 	}
+	if client.AllowLocalhostRedirect && kind != KindMCP {
+		reasons["allow_localhost_redirect"] = "only an mcp client may allow localhost redirects"
+	}
 	switch {
 	case len(client.RedirectURIs) == 0:
 		reasons["redirect_uris"] = "at least one redirect URI is required"
@@ -133,7 +142,7 @@ func ValidateClient(client Client) error {
 		seen := map[string]bool{}
 		for index, uri := range client.RedirectURIs {
 			key := fmt.Sprintf("redirect_uris[%d]", index)
-			if _, err := ValidateRedirectURIFor(kind, uri); err != nil {
+			if _, err := ValidateRedirectURIWith(kind, uri, client.AllowLocalhostRedirect); err != nil {
 				reasons[key] = RedirectReason(err)
 				continue
 			}
@@ -184,6 +193,9 @@ type fileClient struct {
 	Kind string `yaml:"kind"`
 	// MetadataDocumentURL is optional, for an mcp client only.
 	MetadataDocumentURL string `yaml:"metadata_document_url"`
+	// AllowLocalhostRedirect is optional, for an mcp client only (ADR-0064
+	// A2.6): default off.
+	AllowLocalhostRedirect bool `yaml:"allow_localhost_redirect"`
 }
 
 // ParseClientsFile parses the file layer. JSON is valid YAML, so one decoder
@@ -210,8 +222,9 @@ func ParseClientsFile(content []byte) ([]Client, error) {
 			MinClientVersion: strings.TrimSpace(entry.MinClientVersion),
 			Kind:             entry.Kind,
 
-			MetadataDocumentURL: entry.MetadataDocumentURL,
-			Source:              SourceFile,
+			MetadataDocumentURL:    entry.MetadataDocumentURL,
+			AllowLocalhostRedirect: entry.AllowLocalhostRedirect,
+			Source:                 SourceFile,
 		}
 		client.Kind = client.EffectiveKind()
 		if err := ValidateClient(client); err != nil {
