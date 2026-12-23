@@ -50,7 +50,7 @@ pub const TARGET: &str = "elitea_trace_grpc";
 const HEALTH_PREFIX: &str = "/grpc.health.v1.Health/";
 
 /// The gRPC status code names (`google.rpc.Code`), the bounded values of the
-/// `rpc.response.status_code` span attribute, as the Go handlers write it.
+/// `rpc.status_code` span attribute, as the Go handlers write it.
 const STATUS_NAMES: [&str; 17] = [
     "OK",
     "CANCELLED",
@@ -72,7 +72,7 @@ const STATUS_NAMES: [&str; 17] = [
 ];
 
 /// The name of gRPC status code `code` (`INVALID_ARGUMENT` for 3), the value
-/// of the `rpc.response.status_code` span attribute, or `None` for anything
+/// of the `rpc.status_code` span attribute, or `None` for anything
 /// that is not one of the 17 codes. For spans opened outside this crate (the
 /// document extractor's), so every service spells the attribute one way.
 #[must_use]
