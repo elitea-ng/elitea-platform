@@ -877,6 +877,29 @@ func (r *EvalRunsRepo) AgentVersion(
 	return version, nil
 }
 
+// AgentVersionOwner says whether the agent is a row of the project and the
+// version is one of that agent's (evaluation.VersionOwnerReader). The run
+// start refuses a pair that does not go together before it records one.
+func (r *EvalRunsRepo) AgentVersionOwner(
+	ctx context.Context,
+	projectID string,
+	applicationID, versionID int,
+) (evaluation.VersionOwner, error) {
+	schema, err := tenantSchema(projectID)
+	if err != nil {
+		return evaluation.VersionOwner{}, err
+	}
+	var owner evaluation.VersionOwner
+	err = r.pool.QueryRow(ctx, fmt.Sprintf(`
+		SELECT EXISTS (SELECT 1 FROM %[1]s.applications WHERE id = $1),
+		       EXISTS (SELECT 1 FROM %[1]s.application_versions WHERE id = $2 AND application_id = $1)`,
+		schema), applicationID, versionID).Scan(&owner.AgentInProject, &owner.VersionOfAgent)
+	if err != nil {
+		return evaluation.VersionOwner{}, fmt.Errorf("eval runs: agent version owner: %w", err)
+	}
+	return owner, nil
+}
+
 // DatasetCases reads a dataset's cases in run order.
 //
 // It is on the RUN repository and not only on the dataset one because the
