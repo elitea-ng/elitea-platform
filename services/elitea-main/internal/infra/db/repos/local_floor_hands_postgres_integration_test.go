@@ -572,8 +572,9 @@ WHERE question_id = $2::uuid AND position = $3`, run.ExecutionID, cloudQuestion,
 				}
 			}
 			check(t, "cloud", cloud, c.Want.HandedTo, c.Want.Stopped, c.Want.Limit)
-			// A made hand-off reads differently: only the cloud's floor returns.
-			if len(cloud.handed) == 0 && cloud.message != local.message {
+			// A made hand-off, and a case with its own cloud answer, read
+			// differently: only the cloud's floor returns.
+			if c.Cloud == nil && len(cloud.handed) == 0 && cloud.message != local.message {
 				t.Fatalf("the model reads %q in the cloud and %q locally", cloud.message, local.message)
 			}
 		})
