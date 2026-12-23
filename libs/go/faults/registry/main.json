@@ -1610,6 +1610,22 @@
       "owner": "elitea-main"
     },
     {
+      "code": "native_auth.redirect_not_registered",
+      "sentence": "The app's return address is not registered with this server.",
+      "action": "Register the exact return address of the client, then connect it again.",
+      "audience": "both",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "native_auth.redirect_host_refused",
+      "sentence": "This client may not use the host localhost as its return address.",
+      "action": "Use the loopback address 127.0.0.1 or [::1], or ask an administrator to allow localhost for this client's entry in the client registry file.",
+      "audience": "both",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
       "code": "native_auth.browser_session_refused",
       "sentence": "This browser session cannot approve an MCP client.",
       "action": "Sign in with single sign-on or with a login and password, then connect the client again.",

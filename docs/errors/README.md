@@ -320,6 +320,8 @@ Panics and unexpected errors also carry a bounded stack (Go `stack`, Rust `backt
 | `native_auth.mcp_sign_in_unavailable` | This server is not set up to sign in an MCP client. | Report it to the platform team with the time of the attempt. | both | no | elitea-main |
 | `native_auth.metadata_document_refused` | The metadata document of this client could not be read or does not match its registration. | Check the document address and the redirect addresses of the registered client. | both | no | elitea-main |
 | `native_auth.recent_sign_in_required` | To approve an MCP client you must have signed in recently. | Sign in again and return to the page. | both | no | elitea-main |
+| `native_auth.redirect_host_refused` | This client may not use the host localhost as its return address. | Use the loopback address 127.0.0.1 or [::1], or ask an administrator to allow localhost for this client's entry in the client registry file. | both | no | elitea-main |
+| `native_auth.redirect_not_registered` | The app's return address is not registered with this server. | Register the exact return address of the client, then connect it again. | both | no | elitea-main |
 | `native_auth.resource_disabled` | The endpoint this client signs in for is switched off, so no token was issued. | Ask a global administrator to enable it, then connect the client again. | both | no | elitea-main |
 | `native_auth.scope_refused` | The sign-in asks for a permission that does not exist or that the person does not hold. | Start the sign-in again and choose from the permissions the page offers. | both | no | elitea-main |
 

@@ -116,6 +116,8 @@ export interface SkillPublishingState {
   readonly versionNameError: string | undefined;
   readonly category: string;
   readonly releaseNotes: string;
+  /** The person ticked "I agree with the Publishing Terms" in this dialog. */
+  readonly agreed: boolean;
   readonly categories: readonly SkillCategory[];
   readonly report: SkillValidationReport | undefined;
   readonly error: string | undefined;
@@ -127,6 +129,7 @@ export interface SkillPublishingState {
   readonly setVersionName: (value: string) => void;
   readonly setCategory: (value: string) => void;
   readonly setReleaseNotes: (value: string) => void;
+  readonly setAgreed: (value: boolean) => void;
   /** Clears a refusal that was surfaced outside the dialog (unpublish). */
   readonly dismissError: () => void;
   readonly validate: () => Promise<void>;
@@ -152,6 +155,8 @@ export function useSkillPublishing(
   const [category, setCategoryState] = useState('');
   // Not part of the validation verdict: notes do not change what the gate checks.
   const [releaseNotes, setReleaseNotes] = useState('');
+  // Never kept between openings: the terms are agreed to for one publish.
+  const [agreed, setAgreed] = useState(false);
   const [report, setReport] = useState<SkillValidationReport>();
   const [token, setToken] = useState<string>();
   const [error, setError] = useState<string>();
@@ -249,6 +254,7 @@ export function useSkillPublishing(
     setVersionNameState('');
     setCategoryState('');
     setReleaseNotes('');
+    setAgreed(false);
     setReport(undefined);
     setToken(undefined);
     setError(undefined);
@@ -314,6 +320,7 @@ export function useSkillPublishing(
     versionNameError,
     category,
     releaseNotes,
+    agreed,
     categories: categories.data ?? [],
     report,
     error,
@@ -325,6 +332,7 @@ export function useSkillPublishing(
     setVersionName,
     setCategory,
     setReleaseNotes,
+    setAgreed,
     dismissError,
     validate,
     publish,

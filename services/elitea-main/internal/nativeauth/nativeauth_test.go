@@ -109,7 +109,7 @@ func TestRedirectMatching(t *testing.T) {
 		{"http://127.0.0.1/cb", "https://127.0.0.1:80/cb", false},
 	}
 	for _, c := range cases {
-		if got := RedirectMatches(c.registered, c.presented); got != c.want {
+		if got := RedirectMatches(c.registered, c.presented, false); got != c.want {
 			t.Fatalf("RedirectMatches(%q, %q) = %v, want %v", c.registered, c.presented, got, c.want)
 		}
 	}
@@ -247,7 +247,7 @@ func TestRedirectURIRulesPerClientKind(t *testing.T) {
 		hosted: true, hosted + "/": false, "https://agent.example.test:8443/oauth/callback": false,
 		"https://agent.example.test/oauth/Callback": false, "https://evil.example.test/oauth/callback": false,
 	} {
-		if got := RedirectMatches(hosted, presented); got != want {
+		if got := RedirectMatches(hosted, presented, false); got != want {
 			t.Errorf("RedirectMatches(%q) = %v, want %v", presented, got, want)
 		}
 	}
