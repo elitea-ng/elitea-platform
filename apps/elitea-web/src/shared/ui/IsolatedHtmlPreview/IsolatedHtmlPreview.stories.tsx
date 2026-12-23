@@ -92,8 +92,10 @@ export const NotText: Story = {
 
 /** The caller gives no download, so the message stands alone. */
 export const WithoutDownload: Story = {
-  args: { html: '', onDownload: undefined },
+  render: ({ title }) => <IsolatedHtmlPreview html="" title={title} />,
   play: async ({ canvasElement }) => {
-    await expect(within(canvasElement).queryByRole('button')).not.toBeInTheDocument();
+    const canvas = within(canvasElement);
+    await expect(canvas.getByText('The HTML file is empty and cannot be previewed.')).toBeVisible();
+    await expect(canvas.queryByRole('button')).not.toBeInTheDocument();
   },
 };
