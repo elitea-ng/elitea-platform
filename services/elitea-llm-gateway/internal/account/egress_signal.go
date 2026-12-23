@@ -60,6 +60,7 @@ import (
 	"golang.org/x/net/idna"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/guardrailoutcome"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/signalpub"
 )
 
@@ -309,7 +310,7 @@ func egressRefusalSignal(projectID string, c credential, exec signalpub.Executio
 	if owner := positiveID(c.ownerProjectID); owner > 0 {
 		s.Labels = append(s.Labels, signalpub.Label("credential_project:"+strconv.FormatInt(owner, 10)))
 	}
-	s.ProjectID = positiveID(projectID)
+	s.ProjectID = objectids.ProjectIDFromInt64(positiveID(projectID))
 	s.ExecutionID = exec
 	if host, err := signalpub.ParseURLHost(egressHostPort(c.apiBase)); err == nil {
 		s.Provenance = &signalpub.Provenance{URLHost: host}
@@ -328,7 +329,7 @@ func egressOverflowSignal(project string, exec signalpub.ExecutionID, at time.Ti
 	}
 	s.Labels = append(s.Labels, signalpub.LabelOverflow)
 	if project != egressOverflowAll {
-		s.ProjectID = positiveID(project)
+		s.ProjectID = objectids.ProjectIDFromInt64(positiveID(project))
 	}
 	s.ExecutionID = exec
 	return s, true

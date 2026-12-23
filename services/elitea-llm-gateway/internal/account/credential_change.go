@@ -15,7 +15,6 @@ package account
 // the key, do not matter: a change of the row makes every copy stale.
 
 import (
-	"strconv"
 	"strings"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/natsconn"
@@ -46,7 +45,7 @@ func (r *RemoteResolver) ApplyCredentialChange(change natsconn.CredentialChange)
 			return k.kind == kindRow && strings.HasPrefix(k.binding, credentialgrant.BindingModelPrefix)
 		})
 	}
-	owner := strconv.FormatInt(change.OwnerProjectID, 10)
+	owner := change.OwnerProjectID.String()
 	if change.ConfigurationID != "" {
 		return r.cache.dropMatching(func(k cacheKey) bool {
 			return k.kind == kindRow && k.a == owner && k.b == change.ConfigurationID

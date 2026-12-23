@@ -17,6 +17,7 @@ import (
 	bifrost "github.com/maximhq/bifrost/core"
 	"github.com/maximhq/bifrost/core/schemas"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/cost"
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/failmode"
 )
@@ -29,7 +30,7 @@ type BudgetChecker interface {
 	// (typically "project" + numeric project ID string). periodStartUnix is
 	// the current billing-period start in Unix seconds. reqCostNano is the
 	// pre-estimated request cost (0 is valid for a pure admission check).
-	CheckBudget(ctx context.Context, projectID int, scope, scopeID string, periodStartUnix, reqCostNano int64) (failmode.Decision, error)
+	CheckBudget(ctx context.Context, projectID objectids.ProjectID, scope, scopeID string, periodStartUnix, reqCostNano int64) (failmode.Decision, error)
 
 	// UpdateUsage records a billed completion onto the authoritative counter
 	// and publishes a write-behind delta. eventID must be unique per billed
@@ -39,7 +40,7 @@ type BudgetChecker interface {
 	// (issue #320) and may be nil. It never influences the counter. A request
 	// billed against two scopes passes dims on ONE of them, so the ledger holds
 	// one row per request.
-	UpdateUsage(ctx context.Context, projectID int, scope, scopeID, eventID string, costNano int64, periodStartUnix, periodEndUnix int64, dims *failmode.UsageDimensions) error
+	UpdateUsage(ctx context.Context, projectID objectids.ProjectID, scope, scopeID, eventID string, costNano int64, periodStartUnix, periodEndUnix int64, dims *failmode.UsageDimensions) error
 
 	// TryAlertCooldown checks and claims the soft-alert cooldown for the
 	// given scope/scopeID/period. Returns true when the soft-alert should

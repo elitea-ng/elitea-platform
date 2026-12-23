@@ -23,6 +23,7 @@ import (
 
 	"github.com/maximhq/bifrost/core/schemas"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/failmode"
 )
 
@@ -366,11 +367,11 @@ type softAlertChecker struct {
 	alertCalled atomic.Int64
 }
 
-func (s *softAlertChecker) CheckBudget(_ context.Context, _ int, _, _ string, _, _ int64) (failmode.Decision, error) {
+func (s *softAlertChecker) CheckBudget(_ context.Context, _ objectids.ProjectID, _, _ string, _, _ int64) (failmode.Decision, error) {
 	return s.checkResult, s.checkErr
 }
 
-func (s *softAlertChecker) UpdateUsage(_ context.Context, _ int, _, _, _ string, _, _, _ int64, _ *failmode.UsageDimensions) error {
+func (s *softAlertChecker) UpdateUsage(_ context.Context, _ objectids.ProjectID, _, _, _ string, _, _, _ int64, _ *failmode.UsageDimensions) error {
 	return nil
 }
 

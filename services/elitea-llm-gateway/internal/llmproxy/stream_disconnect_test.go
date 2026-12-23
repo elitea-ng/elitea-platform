@@ -22,6 +22,7 @@ import (
 
 	"github.com/maximhq/bifrost/core/schemas"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/config"
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/failmode"
 )
@@ -1243,7 +1244,7 @@ type deadlineObservingChecker struct {
 	seen chan bool
 }
 
-func (d *deadlineObservingChecker) CheckBudget(ctx context.Context, _ int, _, _ string, _, _ int64) (failmode.Decision, error) {
+func (d *deadlineObservingChecker) CheckBudget(ctx context.Context, _ objectids.ProjectID, _, _ string, _, _ int64) (failmode.Decision, error) {
 	_, has := ctx.Deadline()
 	select {
 	case d.seen <- has:

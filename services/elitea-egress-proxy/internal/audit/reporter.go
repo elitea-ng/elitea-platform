@@ -330,7 +330,7 @@ func signalEntry(s proxy.Signal) *runtimev1.EgressSignalV1 {
 	return &runtimev1.EgressSignalV1{
 		EventId: s.EventID, Type: signalType(s.Type), Reason: s.Reason,
 		Host: s.Host, Port: uint32(max(s.Port, 0)), //nolint:gosec // a port is 0..65535
-		ExecutionId: s.ExecutionID, ProjectId: s.ProjectID, ClientKey: s.ClientKey,
+		ExecutionId: s.ExecutionID, ProjectId: s.ProjectID.Int64(), ClientKey: s.ClientKey,
 		Count: s.Count, FirstSeenUnixMs: s.FirstSeen.UnixMilli(), LastSeenUnixMs: s.LastSeen.UnixMilli(),
 	}
 }
@@ -404,7 +404,7 @@ func (r *Reporter) deliver(request *runtimev1.ReportRunSummaryRequestV1) {
 
 func (r *Reporter) request(s proxy.Summary) *runtimev1.ReportRunSummaryRequestV1 {
 	request := &runtimev1.ReportRunSummaryRequestV1{
-		ReplicaId: r.replicaID, ExecutionId: s.ExecutionID, ProjectId: s.ProjectID,
+		ReplicaId: r.replicaID, ExecutionId: s.ExecutionID, ProjectId: s.ProjectID.Int64(),
 		Final: s.Final, ReplicaShutdown: s.ReplicaShutdown, TokenExpiresAtUnix: s.TokenExpiresAt.Unix(),
 		Connections: s.Connections, BytesUp: s.BytesUp, BytesDown: s.BytesDown, OtherHosts: s.OtherHosts,
 	}

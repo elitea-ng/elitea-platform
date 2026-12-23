@@ -42,6 +42,7 @@ import (
 
 	"github.com/elitea-ng/elitea-platform/libs/go/egresslib/addrcheck"
 	"github.com/elitea-ng/elitea-platform/libs/go/egresslib/runtoken"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // RefusalHeader carries the reason of a refusal, from the fixed set in
@@ -237,7 +238,7 @@ func (s *Server) waitSessions(stop <-chan struct{}) bool {
 type record struct {
 	mode        string
 	executionID string
-	projectID   int64
+	projectID   objectids.ProjectID
 	host        string
 	port        int
 	outcome     string
@@ -260,7 +261,7 @@ func (s *Server) log(rec *record) {
 		slog.Int64("duration_ms", s.opts.Now().Sub(rec.start).Milliseconds()),
 	}
 	if rec.executionID != "" {
-		attrs = append(attrs, slog.String("execution_id", rec.executionID), slog.Int64("project_id", rec.projectID))
+		attrs = append(attrs, slog.String("execution_id", rec.executionID), slog.Int64("project_id", rec.projectID.Int64()))
 	}
 	if rec.reason != "" {
 		attrs = append(attrs, slog.String("reason", rec.reason))
