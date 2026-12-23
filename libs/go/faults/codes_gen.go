@@ -690,6 +690,42 @@ const (
 	SandboxSignalReportUnconfigured Code = "sandbox.signal_report.unconfigured"
 	// The sandbox supervisor exited with an error.
 	SandboxSupervisorExitFailed Code = "sandbox.supervisor.exit_failed"
+	// This deployment cannot start a chat without an agent, so the message was refused.
+	StartAdhocUnavailable Code = "start.adhoc_unavailable"
+	// This deployment has no project for published agents, so the published agent could not start.
+	StartCatalogueUnavailable Code = "start.catalogue_unavailable"
+	// The chat was deleted before the message was stored, so the message was refused.
+	StartConversationGone Code = "start.conversation_gone"
+	// The database actions of the pipeline could not be authorized and frozen, so the message was refused.
+	StartDbActionInvalid Code = "start.db_action_invalid"
+	// A stored settings document of the turn is not one valid JSON value, so the message was refused.
+	StartDocumentInvalid Code = "start.document_invalid"
+	// The chat history and its message references do not agree, so the message was refused.
+	StartHistoryInvalid Code = "start.history_invalid"
+	// The HTTP actions of the pipeline could not be frozen, so the message was refused.
+	StartHttpActionInvalid Code = "start.http_action_invalid"
+	// The chat or the agent names an internal tool the platform does not have, so the message was refused.
+	StartInternalToolsInvalid Code = "start.internal_tools_invalid"
+	// The frozen model settings of the turn are not valid, so the message was refused.
+	StartModelSnapshotInvalid Code = "start.model_snapshot_invalid"
+	// An agent or a skill that the agent uses is missing or cannot be used from this project, so the message was refused.
+	StartNestedAgentInvalid Code = "start.nested_agent_invalid"
+	// The frozen project context of the turn is not valid, so the message was refused.
+	StartProjectContextInvalid Code = "start.project_context_invalid"
+	// The sender is not a participant of the chat, so the message was refused.
+	StartSenderNotParticipant Code = "start.sender_not_participant"
+	// The skills of the turn could not be read, so the message was refused.
+	StartSkillsInvalid Code = "start.skills_invalid"
+	// The frozen settings of the turn miss a required part, so the message was refused.
+	StartSnapshotInvalid Code = "start.snapshot_invalid"
+	// The definition of the turn could not be stored as an unchanged source, so the message was refused.
+	StartSourceRefused Code = "start.source_refused"
+	// The step limit of the agent is outside the allowed range, so the message was refused.
+	StartStepLimitInvalid Code = "start.step_limit_invalid"
+	// The saved data of the chat's responder is not in the form a turn needs, so the message was refused.
+	StartTargetInvalid Code = "start.target_invalid"
+	// The chat changed between the check and the store of the message, so the message was refused.
+	StartTurnNotStored Code = "start.turn_not_stored"
 	// The GitHub toolkit's Always Draft Pull Requests setting must be on or off, so the toolkit was not saved.
 	ToolkitAlwaysDraftInvalid Code = "toolkit.always_draft_invalid"
 	// The credential this toolkit uses was deleted or is not shared with you, so the turn ran without the toolkit.

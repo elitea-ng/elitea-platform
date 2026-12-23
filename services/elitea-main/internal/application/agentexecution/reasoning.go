@@ -79,11 +79,11 @@ func currentFrozenModelReasoning(version map[string]any) (*runtimev1.ModelReason
 	}
 	encoded, err := json.Marshal(value)
 	if err != nil {
-		return nil, ErrUnsupportedCurrentAgentStart
+		return nil, UnsupportedStartRefused(RefusalModelSnapshotInvalid)
 	}
 	var reasoning runtimev1.ModelReasoningV1
 	if json.Unmarshal(encoded, &reasoning) != nil || !configurationapp.IsReasoningControl(reasoning.Control) {
-		return nil, ErrUnsupportedCurrentAgentStart
+		return nil, UnsupportedStartRefused(RefusalModelSnapshotInvalid)
 	}
 	return &reasoning, nil
 }

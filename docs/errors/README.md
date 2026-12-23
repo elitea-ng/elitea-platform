@@ -517,6 +517,29 @@ Panics and unexpected errors also carry a bounded stack (Go `stack`, Rust `backt
 | `sandbox.signal_report.unconfigured` | The sandbox supervisor cannot report security signals to Main. | Set every ELITEA_SANDBOX_SIGNAL_REPORT_* variable or none, and check the client certificate files they name. | operator | no | elitea-worker-rust |
 | `sandbox.supervisor.exit_failed` | The sandbox supervisor exited with an error. | Check the supervisor configuration, runtime profile, and container health. | operator | no | elitea-worker-rust |
 
+### start
+
+| Code | What happened | What to do | Who sees it | Retry | Raised by |
+|---|---|---|---|---|---|
+| `start.adhoc_unavailable` | This deployment cannot start a chat without an agent, so the message was refused. | Check that the agent runtime is configured on Main. | operator | no | elitea-main |
+| `start.catalogue_unavailable` | This deployment has no project for published agents, so the published agent could not start. | Check that the public project is configured on Main. | operator | no | elitea-main |
+| `start.conversation_gone` | The chat was deleted before the message was stored, so the message was refused. | No action is needed; the person can start a new chat. | operator | no | elitea-main |
+| `start.db_action_invalid` | The database actions of the pipeline could not be authorized and frozen, so the message was refused. | Check the database nodes of the pipeline, their rules and the person's access. | operator | no | elitea-main |
+| `start.document_invalid` | A stored settings document of the turn is not one valid JSON value, so the message was refused. | Save the agent or the chat settings again; report the support reference if it repeats. | operator | no | elitea-main |
+| `start.history_invalid` | The chat history and its message references do not agree, so the message was refused. | Look at the chat's messages in the database; report the support reference. | operator | no | elitea-main |
+| `start.http_action_invalid` | The HTTP actions of the pipeline could not be frozen, so the message was refused. | Check the HTTP nodes of the pipeline and save it. | operator | no | elitea-main |
+| `start.internal_tools_invalid` | The chat or the agent names an internal tool the platform does not have, so the message was refused. | Correct the internal tools of the chat or the agent. | operator | no | elitea-main |
+| `start.model_snapshot_invalid` | The frozen model settings of the turn are not valid, so the message was refused. | Check the model, its limits and its reasoning settings in the model catalogue. | operator | no | elitea-main |
+| `start.nested_agent_invalid` | An agent or a skill that the agent uses is missing or cannot be used from this project, so the message was refused. | Open the agent and remove or replace the agents and skills that no longer exist. | operator | no | elitea-main |
+| `start.project_context_invalid` | The frozen project context of the turn is not valid, so the message was refused. | Save the project context again; report the support reference if it repeats. | operator | no | elitea-main |
+| `start.sender_not_participant` | The sender is not a participant of the chat, so the message was refused. | Add the person to the chat if access is intended. | operator | no | elitea-main |
+| `start.skills_invalid` | The skills of the turn could not be read, so the message was refused. | Save the skills of the agent again; report the support reference if it repeats. | operator | no | elitea-main |
+| `start.snapshot_invalid` | The frozen settings of the turn miss a required part, so the message was refused. | Report the support reference to the platform team. | operator | no | elitea-main |
+| `start.source_refused` | The definition of the turn could not be stored as an unchanged source, so the message was refused. | Report the support reference; the stored definition or its receipt does not match this turn. | operator | no | elitea-main |
+| `start.step_limit_invalid` | The step limit of the agent is outside the allowed range, so the message was refused. | Correct the step limit of the agent and save it. | operator | no | elitea-main |
+| `start.target_invalid` | The saved data of the chat's responder is not in the form a turn needs, so the message was refused. | Look at the chat and its participants in the database; report the support reference if they look healthy. | operator | no | elitea-main |
+| `start.turn_not_stored` | The chat changed between the check and the store of the message, so the message was refused. | The person can send the message again; report the support reference if it repeats. | operator | yes | elitea-main |
+
 ### toolkit
 
 | Code | What happened | What to do | Who sees it | Retry | Raised by |

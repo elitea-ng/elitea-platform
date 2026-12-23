@@ -3,6 +3,8 @@ package agentexecution
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"fmt"
 
 	scope "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/executionchildscope"
 )
@@ -30,6 +32,18 @@ func (service *CurrentApplicationStartService) WithOriginalSourceDefinitions(own
 	}
 	return service
 }
+
+// originalSourceCaptureError keeps a refusal and a failure of the source store
+// apart. Only a denial (the stored bytes or the receipt are not this turn's)
+// says that the turn cannot run. Everything else is a dependency failure, and
+// it was answered as "not supported" with its cause dropped (#4491).
+func originalSourceCaptureError(err error) error {
+	if errors.Is(err, scope.ErrDenied) {
+		return unsupportedStartRefusedBecause(RefusalSourceRefused, err)
+	}
+	return fmt.Errorf("capture the original source: %w", err)
+}
+
 func (service *CurrentApplicationStartService) captureApplicationSource(ctx context.Context, project, actor int64, target *CurrentApplicationTarget) error {
 	// Always overwrite a resolver/editable marker. Nil preserves the old input.
 	target.OriginalSource = nil
@@ -40,11 +54,14 @@ func (service *CurrentApplicationStartService) captureApplicationSource(ctx cont
 	// An enabled producer refuses a resolver that discarded that source.
 	raw := target.SourceVersionDetails
 	if len(raw) == 0 {
-		return ErrUnsupportedCurrentAgentStart
+		return UnsupportedStartRefused(RefusalSourceRefused)
 	}
 	ref, err := service.originalSources.CaptureOriginalRootSource(ctx, RootSourceCaptureRequest{project, actor, uint64(target.ApplicationID), uint64(target.ApplicationVersionID), raw})
-	if err != nil || ref.Validate() != nil || ref.Kind != "saved_application" || ref.ApplicationID != uint64(target.ApplicationID) || ref.VersionID != uint64(target.ApplicationVersionID) {
-		return ErrUnsupportedCurrentAgentStart
+	if err != nil {
+		return originalSourceCaptureError(err)
+	}
+	if ref.Validate() != nil || ref.Kind != "saved_application" || ref.ApplicationID != uint64(target.ApplicationID) || ref.VersionID != uint64(target.ApplicationVersionID) {
+		return UnsupportedStartRefused(RefusalSourceRefused)
 	}
 	target.OriginalSource = &ref
 	return nil
@@ -56,7 +73,7 @@ func (service *CurrentApplicationStartService) captureAdhocSource(ctx context.Co
 	}
 	var fields map[string]json.RawMessage
 	if json.Unmarshal(snapshot, &fields) != nil || fields == nil {
-		return ErrUnsupportedCurrentAgentStart
+		return UnsupportedStartRefused(RefusalSnapshotInvalid)
 	}
 	// The source snapshot precedes runtime memory/project additions, exactly as
 	// the existing Main-resolved ephemeral instructions and static tools stand.
@@ -64,11 +81,14 @@ func (service *CurrentApplicationStartService) captureAdhocSource(ctx context.Co
 	fields["agent_type"] = json.RawMessage(`"agent"`)
 	raw, err := json.Marshal(fields)
 	if err != nil {
-		return ErrUnsupportedCurrentAgentStart
+		return UnsupportedStartRefused(RefusalSnapshotInvalid)
 	}
 	ref, err := service.originalSources.CaptureOriginalRootSource(ctx, RootSourceCaptureRequest{ProjectID: project, ActorID: actor, VersionDetails: raw})
-	if err != nil || ref.Validate() != nil || ref.Kind != "ephemeral_definition" {
-		return ErrUnsupportedCurrentAgentStart
+	if err != nil {
+		return originalSourceCaptureError(err)
+	}
+	if ref.Validate() != nil || ref.Kind != "ephemeral_definition" {
+		return UnsupportedStartRefused(RefusalSourceRefused)
 	}
 	target.OriginalSource = &ref
 	return nil
