@@ -841,6 +841,10 @@ A `zip` bump is a re-vendor, in one reviewed PR:
    digest, and record any API change in its table.
 4. Run `cargo test --locked -p elitea-office-core` from `libs/rust`.
 
+Last move: 2026-12-23, from `=9.1.3` to `=9.10.1`. It changed only the pin in
+`calamine/`, `zavora-xlsx/`, `zavora-docx-opc/`, `zavora-slide-opc/` and `zavora-slide-xlsx/`;
+no source line of a copy changed.
+
 ## `sqlx-postgres/`, `sqlx-mysql/` — SQLx 0.9.0 guarded dial and environment-free options
 
 Patched copies of `sqlx-postgres 0.9.0` and `sqlx-mysql 0.9.0`, applied via
