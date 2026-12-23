@@ -1,4 +1,5 @@
 import type { EliteaComponents } from '../theme-types';
+import { MuiButtonBuiltInVariants } from './MuiButton.builtIn';
 import { MuiButtonDefaultProps, MuiButtonStyleOverrides } from './MuiButton.root';
 
 /**
@@ -389,5 +390,6 @@ export const MuiButton: EliteaComponents['MuiButton'] = {
         },
       }),
     },
+    ...MuiButtonBuiltInVariants,
   ],
 };
