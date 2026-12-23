@@ -42,6 +42,7 @@ const TOOLKIT = 'Design system repository';
 const sectionsSx: SxProps<Theme> = { display: 'flex', flexDirection: 'column', gap: 4 };
 // The top space is for the label on the first field's edge.
 const fieldsSx: SxProps<Theme> = { display: 'flex', flexDirection: 'column', gap: 2, paddingTop: 1 };
+const actionsSx: SxProps<Theme> = { display: 'flex', alignItems: 'center', gap: 1 };
 const stripSx: SxProps<Theme> = { borderBottom: 1, borderColor: 'divider', marginBottom: 2 };
 const centreSx: SxProps<Theme> = { display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100%' };
 const paneSx: SxProps<Theme> = (theme: Theme) => ({
@@ -134,7 +135,7 @@ const AGENT_SECTIONS = ['Configuration', 'Persona', 'Evaluation', 'Memory', 'His
 function AgentSections({ children }: { readonly children: ReactNode }): ReactNode {
   return (
     <Named name={AGENT}>
-      <Box sx={stripSx}>
+      <Box data-testid="form-strip" sx={stripSx}>
         <BaseTabs value="Configuration" onChange={noop} aria-label="Agent editor sections" variant="scrollable" scrollButtons="auto">
           {AGENT_SECTIONS.map((label) => (
             <BaseTab key={label} value={label} label={label} />
@@ -186,10 +187,10 @@ const versionSelector = (
 );
 
 const editActions = (
-  <>
+  <Box sx={actionsSx}>
     {versionSelector}
     <CreateApplicationTabBar variant="edit" onSave={noop} onCancel={noop} canSave />
-  </>
+  </Box>
 );
 
 const agentPage = {
@@ -267,7 +268,7 @@ const STATES = {
     ...TOOLKIT_SHELL,
     page: {
       ...toolkitPage,
-      actions: undefined,
+      actions: <CreateApplicationTabBar variant="edit" onSave={noop} onCancel={noop} canSave={false} cancelDisabled />,
       children: (
         <Named name={TOOLKIT}>
           <Box sx={centreSx}>
@@ -305,7 +306,10 @@ const STATES = {
   long: { ...AGENT_SHELL, page: { ...agentPage, children: <AgentSections><AgentForm caps={8} /></AgentSections> } },
 } satisfies Record<string, PageState>;
 
-const WINDOWS = { narrow: { name: 'Narrow window', styles: { width: '600px', height: '900px' } } };
+const WINDOWS = {
+  narrow: { name: 'Narrow window', styles: { width: '600px', height: '900px' } },
+  medium: { name: 'Medium window', styles: { width: '1000px', height: '900px' } },
+};
 
 type StateName = keyof typeof STATES;
 type VariantName = keyof typeof STORY_VARIANTS;
@@ -315,9 +319,10 @@ const field = (canvasElement: HTMLElement, name: string | RegExp): HTMLElement =
 const toolbar = (canvasElement: HTMLElement): HTMLElement => within(canvasElement).getByTestId('page-toolbar');
 const chat = (canvasElement: HTMLElement): HTMLElement => within(canvasElement).getByRole('region', { name: 'Chat with this agent' });
 
-/** The form and the pane do not cover each other, and the pane ends inside the window. Returns how much wider the pane is. */
-async function expectSideBySide(form: DOMRect, pane: DOMRect): Promise<number> {
-  await expect(form.right <= pane.left || pane.right <= form.left).toBe(true);
+/** The form comes first in the reading direction, the pane after it, and the pane ends inside the window. Returns how much wider the pane is. */
+async function expectSideBySide(canvasElement: HTMLElement, form: DOMRect, pane: DOMRect): Promise<number> {
+  const rtl = getComputedStyle(canvasElement).direction === 'rtl';
+  await expect(rtl ? form.left - pane.right : pane.left - form.right).toBeGreaterThan(0);
   await expect(pane.height).toBeGreaterThan(window.innerHeight * 0.75);
   await expect(pane.bottom).toBeLessThan(window.innerHeight);
   return pane.width / form.width;
@@ -339,8 +344,9 @@ async function expectSaveButtons(canvasElement: HTMLElement): Promise<void> {
 const SHOWN: Record<StateName, (canvasElement: HTMLElement) => Promise<void>> = {
   data: async (canvasElement) => {
     await expectSaveButtons(canvasElement);
-    const ratio = await expectSideBySide(rectOf(within(canvasElement).getByRole('tablist', { name: 'Agent editor sections' })), rectOf(chat(canvasElement)));
-    await expect(ratio).toBeCloseTo(1, 0);
+    await expect(within(canvasElement).getByRole('tablist', { name: 'Agent editor sections' })).toBeInTheDocument();
+    const ratio = await expectSideBySide(canvasElement, rectOf(within(canvasElement).getByTestId('form-strip')), rectOf(chat(canvasElement)));
+    await expect(ratio).toBeCloseTo(1, 2);
   },
   newEntity: async (canvasElement) => {
     await expect(within(toolbar(canvasElement)).getByRole('button', { name: 'Save' })).toBeDisabled();
@@ -351,10 +357,10 @@ const SHOWN: Record<StateName, (canvasElement: HTMLElement) => Promise<void>> = 
     const canvas = within(canvasElement);
     await expect(canvas.getByRole('tabpanel', { name: 'Configuration' })).toContainElement(field(canvasElement, /^Toolkit Name/));
     const pane = rectOf(canvas.getByRole('region', { name: 'Tool run' }));
-    await expect(await expectSideBySide(rectOf(field(canvasElement, /^Toolkit Name/)), pane)).toBeGreaterThan(1.75);
+    await expect(await expectSideBySide(canvasElement, rectOf(field(canvasElement, /^Toolkit Name/)), pane)).toBeGreaterThan(1.75);
   },
   loading: async (canvasElement) => {
-    await expect(within(canvasElement).queryByRole('button', { name: 'Save' })).toBeNull();
+    await expect(within(toolbar(canvasElement)).getByRole('button', { name: 'Save' })).toBeDisabled();
     await expectInMiddle(within(canvasElement).getByRole('progressbar', { name: 'Loading toolkit' }), rectOf(toolbar(canvasElement)).bottom);
   },
   saveError: async (canvasElement) => {
@@ -399,6 +405,12 @@ async function expectPaneUnderForm(canvasElement: HTMLElement): Promise<void> {
   await waitFor(() => expect(rectOf(chat(canvasElement)).bottom).toBeLessThanOrEqual(window.innerHeight));
   await expect(rectOf(caps).top).toBeLessThan(rectOf(chat(canvasElement)).top);
   await expect(rectOf(toolbar(canvasElement)).top).toBeGreaterThanOrEqual(0);
+}
+
+/** The `wide` pane needs more room: in a window where the agent's chat still stands beside its form, it stands under. */
+async function expectWidePaneUnderForm(canvasElement: HTMLElement): Promise<void> {
+  const pane = within(canvasElement).getByRole('region', { name: 'Tool run' });
+  await expect(rectOf(pane).top).toBeGreaterThan(rectOf(field(canvasElement, /^Description/)).bottom);
 }
 
 const meta = {
@@ -483,5 +495,11 @@ export const LongDark = story('long', 'dark');
 export const DataNarrowWindow: Story = {
   ...story('data', 'dark', expectPaneUnderForm),
   globals: { ...STORY_VARIANTS.dark, viewport: { value: 'narrow' } },
+  parameters: { viewport: { options: WINDOWS } },
+};
+
+export const WidePaneMediumWindow: Story = {
+  ...story('widePane', 'dark', expectWidePaneUnderForm),
+  globals: { ...STORY_VARIANTS.dark, viewport: { value: 'medium' } },
   parameters: { viewport: { options: WINDOWS } },
 };

@@ -53,7 +53,7 @@ export function EditorPageTemplate({
   return (
     <Box sx={pageSx}>
       {hasToolbar ? <PageToolbar {...(tabs === undefined ? {} : { tabs })} secondaryActions={actions} /> : null}
-      {isEmptyNode(notices) ? null : <Box sx={noticesSx}>{notices}</Box>}
+      <Box sx={noticesSx}>{notices}</Box>
       <Box sx={layout.body} {...tabPanelProps(tabs)}>
         <Box sx={layout.form}>{children}</Box>
         {hasPane ? <Box sx={layout.pane}>{testPane}</Box> : null}
@@ -63,8 +63,9 @@ export function EditorPageTemplate({
   );
 }
 
-// The form under it brings its own space on top.
-const noticesSx: SxProps<Theme> = { flexShrink: 0, paddingX: 3, paddingTop: 2 };
+// The form under it brings its own space on top. `:empty`: a page passes one component for all its notices
+// (`EditApplicationNotices.tsx`), and with nothing to say that component draws nothing.
+const noticesSx: SxProps<Theme> = { flexShrink: 0, paddingX: 3, paddingTop: 2, '&:empty': { display: 'none' } };
 
 const bodySx = { flex: 1, minHeight: 0, display: 'grid' } as const satisfies SxProps<Theme>;
 
@@ -88,17 +89,23 @@ function split(from: 'md' | 'lg', columns: string) {
       gridTemplateColumns: { xs: 'minmax(0, 1fr)', [from]: columns },
       gridTemplateRows: { xs: `${FORM_ROW} auto`, [from]: 'minmax(0, 1fr)' },
     },
-    // The space around the form is inside its scroll box, so the box does not cut a focus ring or a label on a field's edge.
-    form: { ...formSx, overflowY: { xs: 'visible', [from]: 'auto' } },
+    // The space around the form and the pane is inside their scroll boxes, so a box does not cut a focus ring or a
+    // label on a field's edge. Each takes half of the space between them, so `half` gives both the same width.
+    form: {
+      ...formSx,
+      overflowY: { xs: 'visible', [from]: 'auto' },
+      paddingBottom: { xs: 1.5, [from]: 3 },
+      paddingInlineEnd: { xs: 3, [from]: 1.5 },
+    },
     pane: {
       minWidth: 0,
       boxSizing: 'content-box',
       height: { xs: '32rem', [from]: 'auto' },
       minHeight: 0,
       overflowY: 'auto',
-      paddingTop: { xs: 0, [from]: 3 },
+      paddingTop: { xs: 1.5, [from]: 3 },
       paddingBottom: 3,
-      paddingInlineStart: { xs: 3, [from]: 0 },
+      paddingInlineStart: { xs: 3, [from]: 1.5 },
       paddingInlineEnd: 3,
     },
   } as const satisfies Record<'body' | 'form' | 'pane', SxProps<Theme>>;

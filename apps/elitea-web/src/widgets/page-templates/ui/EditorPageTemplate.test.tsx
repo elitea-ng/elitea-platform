@@ -51,15 +51,31 @@ describe('EditorPageTemplate', () => {
     }
   });
 
-  it.each([undefined, null, false, ''])('leaves no empty zone for actions, notices and a test pane that are %j', (nothing) => {
+  const Nothing = () => null;
+  it.each([
+    ['undefined', undefined],
+    ['null', null],
+    ['false', false],
+    ['an empty string', ''],
+    ['a component that draws nothing', <Nothing key="nothing" />],
+  ])('takes no space for notices that are %s', (_, notices) => {
+    renderWithTheme(
+      <EditorPageTemplate notices={notices}>
+        <p>Form</p>
+      </EditorPageTemplate>,
+    );
+    const zone = screen.getByText('Form').parentElement?.parentElement?.previousElementSibling;
+    expect(zone).toBeInstanceOf(HTMLElement);
+    expect(zone).not.toBeVisible();
+  });
+
+  it.each([undefined, null, false, ''])('leaves no empty zone for actions and a test pane that are %j', (nothing) => {
     const { container } = renderWithTheme(
-      <EditorPageTemplate actions={nothing} notices={nothing} testPane={nothing}>
+      <EditorPageTemplate actions={nothing} testPane={nothing}>
         <p>Not found</p>
       </EditorPageTemplate>,
     );
-    const page = container.firstElementChild;
-    expect(page?.children).toHaveLength(1);
-    expect(page?.firstElementChild?.children).toHaveLength(1);
+    expect(container.firstElementChild?.lastElementChild?.children).toHaveLength(1);
     expect(screen.queryByTestId('page-toolbar')).toBeNull();
   });
 });
