@@ -1,6 +1,6 @@
 ---
 title: "Admin console overview"
-description: "What the admin console is, who can open it, and how its navigation is organized in six labelled areas."
+description: "What the admin console is, who can open it, and how its menu is organized in five work views."
 ---
 
 The admin console is a separate application at `/admin/app`, distinct from the main Elitea app. It is where an administrator manages the deployment as a whole: users, projects, authentication, the LLM proxy, budgets, branding, and platform-wide configuration.
@@ -11,18 +11,32 @@ Sign in to Elitea, open the account menu at the bottom of the sidebar, and selec
 
 <Screenshot id="admin-overview-nav" alt="Admin console Home beside the sidebar with its labelled areas" />
 
-## Six labelled areas
+<a id="six-labelled-areas"></a>
 
-The sidebar lists the console's pages in six labelled areas, in this order. Each area holds at most eight items. In a short window the links scroll, and your account stays at the bottom. When the sidebar is collapsed, the area labels are hidden and a line separates the areas; screen readers still announce each label.
+## Five work views
 
-| Area | Items |
+Earlier versions listed six labelled areas. The server still has the six areas, and the console groups them into the five views below.
+
+The menu shows one **work view** at a time, named by the job you are doing. At the top it lists the views you can open, each with its icon, its name and the number of pages you can open in it. Below that it lists only the pages of the current view. A view is a way to sort pages. It is not a role, and it does not change what you may do: your roles decide which pages you can open.
+
+| Work view | Pages |
 | --- | --- |
-| **People and access** | Users, Access, Identity providers, SCIM |
-| **Projects and requests** | Projects, App and project requests |
+| **People and projects** | Users, Projects, App and project requests, Access, Identity providers, SCIM |
 | **Models and spend** | Providers and models, Models and pricing, Tool prices, Usage, Logs, Model limits and rules, Budgets and alerts |
-| **Agents and governance** | Agent registry, Connector requests, Delegations awaiting review, Toolkits, Agent credentials, Kill switch, Agent rules |
+| **Agents** | Agent registry, Connector requests, Delegations awaiting review, Toolkits, Agent credentials, Kill switch, Agent rules |
 | **Security** | Security signals, Audit, Break-glass, Data retention |
 | **Platform** | Configuration, Branding, E-mail, Schedules and tasks, Service Descriptors, Platform secrets, Client applications |
+
+Every page is in exactly one view and keeps its address, so an old link, a bookmark or a link in an e-mail shows the right menu.
+
+- The view comes from the address of the page you are on.
+- On **Home**, on a plan page and on the access denied page the address gives no view. The menu then shows the view you used last in this browser. If there is none, it shows the first view with a page you can change, otherwise the first view you can open.
+- Choosing a view opens the page you last had in it in this session, otherwise its first page.
+- A page you can open but not change carries the tag **Read only**.
+- If you can open only one view, the menu has no list of views and the console opens that view's first page.
+- When the sidebar is collapsed, the views are icons with tooltips. The keyboard works as for pages, and focus stays on the view you chose.
+
+If your roles open **Kill switch**, a red outlined link **Open Kill switch** stays at the bottom of the menu in every view. It opens the page and does nothing else. Collapsed, it is a red icon with a tooltip. In a short window the page links scroll, and this link and your account stay in view.
 
 **Schedules and tasks** is one item for two pages: the recurring schedules and the background tasks. A strip of two tabs at the top of either page links the other, and the item is marked on both. The old addresses `/admin/app/schedules` and `/admin/app/tasks` keep working.
 
@@ -32,14 +46,14 @@ The sidebar lists the console's pages in six labelled areas, in this order. Each
 
 ## What a narrow role sees
 
-The areas and items in the sidebar come from the [capability document](#what-the-console-shows-follows-your-roles): an item is listed when one of your administration roles opens it, and an area is listed when it has an item for you. An area with nothing for you is left out. For the built-in roles:
+The views and pages in the menu come from the [capability document](#what-the-console-shows-follows-your-roles): a page is listed when one of your administration roles opens it, and a view is listed when it has a page for you. A view with nothing for you is left out. For the built-in roles:
 
-| Role | Areas and items |
+| Role | Views and pages |
 | --- | --- |
-| [Global administrator](/admin/roles/global-administrator), [Platform administrator](/admin/roles/platform-administrator) | All six areas and all their items |
-| [LLM manager](/admin/roles/llm-manager) | Projects (Projects, view only), Models and spend (all seven items; Usage and Logs view only) |
-| [Project administrator (all projects)](/admin/roles/project-administrator) | People and access (SCIM, view only), Projects and requests (Projects, App and project requests), Models and spend (Budgets and alerts, view only) |
-| [Security auditor](/admin/roles/security-auditor) | People and access (Access, view only), Security (Security signals and Audit, both tabs of Audit view only; Break-glass, to review elevations) |
+| [Global administrator](/admin/roles/global-administrator), [Platform administrator](/admin/roles/platform-administrator) | All five views and all their pages |
+| [LLM manager](/admin/roles/llm-manager) | People and projects (Projects, view only), Models and spend (all seven pages; Usage and Logs view only) |
+| [Project administrator (all projects)](/admin/roles/project-administrator) | People and projects (Projects, App and project requests, SCIM view only), Models and spend (Budgets and alerts, view only) |
+| [Security auditor](/admin/roles/security-auditor) | People and projects (Access, view only), Security (Security signals and Audit, both tabs of Audit view only; Break-glass, to review elevations) |
 | [Emergency access](/admin/roles/emergency-access) | Security (Break-glass, to request an elevation) |
 
 ## The Security area
@@ -110,7 +124,7 @@ Below the cards, Home answers "why can I not see this page?":
 
 Home also shows the elevation of your browser session and, when you may ask for one, your own break-glass request (see [Break-glass access](/admin/break-glass#on-home)).
 
-If your roles open only one area, the console skips Home and opens that area's first item. The exception is a role that opens Break-glass alone (Emergency access): its Home is the break-glass request form. If they open no area, the console shows a page that says you have no administration access and whom to ask: your deployment's IT support contact, or otherwise the people who manage the deployment. That page has no sidebar and names no administrator.
+If your roles open only one view, the console skips Home and opens that view's first page. The exception is a role that opens Break-glass alone (Emergency access): its Home is the break-glass request form. If they open no area, the console shows a page that says you have no administration access and whom to ask: your deployment's IT support contact, or otherwise the people who manage the deployment. That page has no sidebar and names no administrator.
 
 If you type the address of a page your roles do not open, the console shows an access-denied page for that item instead. It names the item, lists the roles that open it, and says whom to ask: the IT support contact your deployment has set, or otherwise the people who manage the deployment. It never names an administrator. If the roles cannot be read, the page says so rather than claiming that no role opens the item.
 
@@ -143,7 +157,7 @@ While the console reads the capability document, the sidebar shows that it is lo
 
 ### The earlier navigation is gone
 
-Every deployment shows the six areas. The earlier navigation, two unlabelled groups, and the **Admin › Features › Administration console** setting that kept it on an upgraded deployment were removed after one release.
+Every deployment shows the work views. The earlier navigation, two unlabelled groups, and the **Admin › Features › Administration console** setting that kept it on an upgraded deployment were removed after one release.
 
 ## Dangerous actions ask for a reason
 
@@ -218,4 +232,4 @@ The document is computed from the same permission table that the server's checks
 
 `GET /api/v2/admin/console/items/{item_id}` names the roles, built-in and custom, that open one item, so a page you cannot open can tell you which role to ask for. It names no administrator.
 
-The sidebar's six areas are drawn from this document, and the console reads nothing else to decide what to show. The document only decides what to show: the server still checks every request.
+The sidebar's work views are drawn from this document (the server's six areas are grouped into the views on the web), and the console reads nothing else to decide what to show. The document only decides what to show: the server still checks every request.

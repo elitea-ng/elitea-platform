@@ -5482,6 +5482,8 @@
   "pages.admin.console.view.agents": "Agentes",
   "pages.admin.console.view.security": "Segurança",
   "pages.admin.console.view.platform": "Plataforma",
+  "pages.admin.nav.views": "Visões de trabalho",
+  "pages.admin.nav.readOnly": "Somente leitura",
   "pages.admin.console.item.audit": "Auditoria",
   "pages.admin.console.item.break-glass": "Acesso de emergência",
   "pages.admin.console.item.budgets-alerts": "Orçamentos e alertas",

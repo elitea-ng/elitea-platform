@@ -47,6 +47,7 @@ import {
   type AdminConsoleNavItem,
 } from './adminConsoleAreas';
 import { AdminNav } from './AdminNav';
+import { rememberWorkView } from './adminWorkViewMemory';
 import { readPersistedAdminNavCollapsed, useAdminNavCollapsedStore } from './adminNavCollapsed';
 import { adminApiBaseUrl } from './adminUiConfig';
 import { createAdminRouter } from './router';
@@ -136,7 +137,7 @@ describe('the rendered navigation', () => {
     expect(window.location.pathname).toBe('/admin/app/projects');
   });
 
-  it('separates the areas by their labels, with one divider above the footer', async () => {
+  it('has one divider, above the footer', async () => {
     await mountAdmin();
     expect(screen.getByTestId('admin-nav').querySelectorAll('hr')).toHaveLength(1);
   });
@@ -158,7 +159,7 @@ describe('the rendered navigation', () => {
 
 describe('collapsed state', () => {
   it('hides the labels but keeps every item reachable', async () => {
-    await mountAdmin();
+    await mountAdmin('/schedules');
     expect(screen.getByText('Schedules and tasks')).toBeInTheDocument();
 
     await userEvent.click(screen.getByTestId('admin-nav-collapse-toggle'));
@@ -208,7 +209,7 @@ describe('collapsed state', () => {
     // alike. Mutation testing found `title={collapsed ? item.label : ''}`
     // unprotected: swapped, the tooltip appears when the label is already
     // visible and vanishes when it is the only cue left.
-    await mountAdmin();
+    await mountAdmin('/schedules');
     const nav = screen.getByTestId('admin-nav');
     await userEvent.click(screen.getByTestId('admin-nav-collapse-toggle'));
 
@@ -293,7 +294,7 @@ describe('accessibility', () => {
     for (const link of links) expect(link).toHaveAttribute('href');
   });
 
-  it('contributes no heading but the area labels, so the title cannot break the page heading order', async () => {
+  it('contributes no heading but the view labels, so the title cannot break the page heading order', async () => {
     /*
      * Caught by axe on the running stack, on all ten pages at once.
      * `MuiTypography`'s override maps the `headingSmall` variant to a real
@@ -304,8 +305,8 @@ describe('accessibility', () => {
      */
     await mountAdmin();
     const nav = screen.getByRole('navigation', { name: 'Admin navigation' });
-    // The area labels are the nav's own h2s (R3.2), named by their sections.
-    expect(within(nav).queryAllByRole('heading').map((heading) => heading.tagName)).toEqual(Array(6).fill('H2'));
+    // The nav's own h2s: the name of the list of views, and the name of the current view.
+    expect(within(nav).queryAllByRole('heading').map((heading) => heading.tagName)).toEqual(['H2', 'H2']);
     expect(within(nav).getByText('Elitea Admin').closest('h1, h2, h3, h4, h5, h6')).toBeNull();
   });
 
@@ -509,70 +510,30 @@ function serveDocument(document: ConsoleDocument): void {
   server.use(getGetAdminConsoleDocumentMockHandler(document));
 }
 
-const EVERYTHING = {
-  people_access: ['users', 'access', 'identity-providers', 'scim'],
-  projects: ['projects', 'app-requests'],
-  models_spend: [
-    'providers-models',
-    'models-pricing',
-    'tool-prices',
-    'usage',
-    'logs',
-    'llm-governance',
-    'budgets-alerts',
-  ],
-  agents_governance: [
-    'agent-registry',
-    'connector-requests',
-    'delegation-review',
-    'toolkits',
-    'credential-inventory',
-    'kill-switch',
-    'agent-policies',
-  ],
-  security: ['security-signals', 'audit-trail', 'break-glass', 'data-retention'],
-  platform: [
-    'configuration',
-    'branding',
-    'email',
-    'schedules-tasks',
-    'service-descriptors',
-    'secrets',
-    'client-applications',
-  ],
-};
-
-/** What each built-in role sees: its areas, in console order, and the items of each. */
-const EXPECTED_AREAS: Record<string, Partial<Record<string, readonly string[]>>> = {
-  super_admin: EVERYTHING,
-  admin: EVERYTHING,
+/** The work views each built-in role can open, with the number of pages in each (the switcher's counts). */
+const EXPECTED_VIEWS: Record<string, readonly (readonly [string, number])[]> = {
+  super_admin: [['people_projects', 6], ['models_spend', 7], ['agents', 7], ['security', 4], ['platform', 7]],
+  admin: [['people_projects', 6], ['models_spend', 7], ['agents', 7], ['security', 4], ['platform', 7]],
   // The gateway tabs are pages of Models and spend since R3.5a (issue 2535).
-  llm_manager: { projects: ['projects'], models_spend: EVERYTHING.models_spend },
+  llm_manager: [['people_projects', 1], ['models_spend', 7]],
   // SCIM is a page of its own since R3.6 (issue 2537).
-  project_administrator: {
-    people_access: ['scim'],
-    projects: ['projects', 'app-requests'],
-    models_spend: ['budgets-alerts'],
-  },
+  project_administrator: [['people_projects', 3], ['models_spend', 1]],
   // access.roles.view opens Access, at read (R3.6, R3.9a), and the access
   // history (R3.17). access.breakglass.review opens Break-glass (R3.10a,
   // issue 2541). Data retention has no read half (R3.12). security.signals.view
   // opens Security signals (ADR-0058 E5.3).
-  security_auditor: {
-    people_access: ['access'],
-    security: ['security-signals', 'audit-trail', 'break-glass'],
-  },
+  security_auditor: [['people_projects', 1], ['security', 3]],
 };
 
-function renderedAreas(): Record<string, string[]> {
-  const out: Record<string, string[]> = {};
-  for (const section of screen.queryAllByTestId(/^admin-nav-area-/)) {
-    const id = section.getAttribute('data-testid')!.replace('admin-nav-area-', '');
-    out[id] = within(section)
-      .queryAllByTestId(/^admin-nav-item-/)
-      .map((link) => link.getAttribute('data-testid')!.replace('admin-nav-item-', ''));
-  }
-  return out;
+/** The views the switcher lists, in order, with the number each shows. */
+function renderedViews(): (readonly [string, number])[] {
+  const switcher = screen.getByTestId('admin-nav-views');
+  return within(switcher)
+    .getAllByTestId(/^admin-nav-view-[a-z_]+$/)
+    .map((link) => {
+      const id = link.getAttribute('data-testid')!.replace('admin-nav-view-', '');
+      return [id, Number(within(link).getByTestId(`admin-nav-count-view-${id}`).textContent)] as const;
+    });
 }
 
 /** Items whose path, or any further path, no route declares. */
@@ -647,17 +608,17 @@ describe('the six labelled areas', () => {
     expect([...placed].sort()).toEqual([...served].sort());
   });
 
-  for (const role of Object.keys(EXPECTED_AREAS)) {
-    it(`shows the ${role} persona exactly its areas, from its capability document`, async () => {
+  for (const role of Object.keys(EXPECTED_VIEWS)) {
+    it(`shows the ${role} persona exactly its work views, from its capability document`, async () => {
       serveDocument(goldenDocument(role));
-      await mountAdmin('/projects');
-      await vi.waitFor(() => expect(renderedAreas()).toEqual(EXPECTED_AREAS[role]));
+      await mountAdmin('/');
+      await vi.waitFor(() => expect(renderedViews()).toEqual(EXPECTED_VIEWS[role]));
     }, testTimeout(30_000));
   }
 
   // Its one name opens Break-glass (R3.10a, issue 2541): one item, and every
-  // other page answers with the denied page (issue 2533).
-  it('shows the emergency_access persona Break-glass alone', async () => {
+  // other page answers with the denied page (issue 2533). There is no menu.
+  it('shows the emergency_access persona no menu, and Break-glass alone', async () => {
     serveDocument(goldenDocument('emergency_access'));
     window.history.replaceState(null, '', '/admin/app/projects');
     render(
@@ -668,7 +629,7 @@ describe('the six labelled areas', () => {
       </QueryClientProvider>,
     );
     expect(await screen.findByTestId('admin-item-denied')).toHaveAttribute('data-item-id', 'projects');
-    await vi.waitFor(() => expect(renderedAreas()).toEqual({ security: ['break-glass'] }));
+    expect(screen.queryByTestId('admin-nav')).toBeNull();
   }, testTimeout(30_000));
 
   // The request e-mail links `/admin/app/break-glass/requests/<id>`
@@ -681,11 +642,12 @@ describe('the six labelled areas', () => {
     expect(navItem('break-glass')).toHaveAttribute('aria-current', 'page');
   }, testTimeout(30_000));
 
-  it('labels each area', async () => {
-    await mountAdmin('/users');
-    const area = screen.getByTestId('admin-nav-area-models_spend');
-    expect(within(area).getByRole('heading', { name: 'Models and spend' })).toBeInTheDocument();
-    expect(area).toHaveAccessibleName('Models and spend');
+  it('names the current view over its pages', async () => {
+    await mountAdmin('/models/usage');
+    const pages = screen.getByTestId('admin-nav-view-pages-models_spend');
+    expect(within(pages).getByRole('heading', { name: 'Models and spend' })).toBeInTheDocument();
+    expect(pages).toHaveAccessibleName('Models and spend');
+    expect(screen.queryByTestId('admin-nav-item-users')).toBeNull();
   });
 
   it('shows one item, active, for both /schedules and /tasks', async () => {
@@ -754,9 +716,9 @@ function withSecurityItems(document: ConsoleDocument, itemIds: readonly string[]
 
 /** The labels of the Security area's links, in the order the navigation shows them. */
 function securityLabels(): string[] {
-  return within(screen.getByTestId('admin-nav-area-security'))
+  return within(screen.getByTestId('admin-nav-view-pages-security'))
     .getAllByRole('link')
-    .map((link) => link.textContent);
+    .map((link) => link.querySelector('span')?.textContent ?? '');
 }
 
 describe('the Security area', () => {
@@ -870,8 +832,10 @@ describe('the Security area', () => {
     const document = withSecurityItems(goldenDocument('super_admin'), SECURITY_ITEMS);
     const level = (itemId: string) =>
       document.areas.flatMap((area) => area.items).find((entry) => entry.id === itemId)?.level ?? null;
+    // No address gives a view here: the view used last is Security.
+    rememberWorkView('security');
     const navigation = createRootRoute({
-      component: () => <AdminNav areas={visibleConsoleNavAreas(level, shipped)} />,
+      component: () => <AdminNav areas={visibleConsoleNavAreas(level, shipped)} itemLevel={level} />,
     });
     render(
       <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } })}>
@@ -880,7 +844,7 @@ describe('the Security area', () => {
         </ThemeProvider>
       </QueryClientProvider>,
     );
-    await screen.findByTestId('admin-nav-area-security');
+    await screen.findByTestId('admin-nav-view-pages-security');
     expect(securityLabels()).toEqual(SECURITY_LABELS);
   }, testTimeout(30_000));
 });

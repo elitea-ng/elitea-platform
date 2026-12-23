@@ -120,11 +120,11 @@ describe('AdminLayout when the server refuses the document itself', () => {
 });
 
 describe('AdminLayout once the document answers', () => {
-  it('renders the six labelled areas', async () => {
+  it('renders the work views and the pages of the current one', async () => {
     server.use(getGetAdminConsoleDocumentMockHandler(getGetAdminConsoleDocumentResponseMock()));
     await mountLayout();
 
-    expect(await screen.findByTestId('admin-nav-area-people_access')).toBeInTheDocument();
+    expect(await screen.findByTestId('admin-nav-view-pages-people_projects')).toBeInTheDocument();
     expect(screen.getByTestId('admin-nav-item-users')).toBeInTheDocument();
   });
 

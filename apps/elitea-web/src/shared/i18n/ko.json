@@ -5482,6 +5482,8 @@
   "pages.admin.console.view.agents": "에이전트",
   "pages.admin.console.view.security": "보안",
   "pages.admin.console.view.platform": "플랫폼",
+  "pages.admin.nav.views": "작업 보기",
+  "pages.admin.nav.readOnly": "읽기 전용",
   "pages.admin.console.item.audit": "감사",
   "pages.admin.console.item.break-glass": "긴급 액세스",
   "pages.admin.console.item.budgets-alerts": "예산 및 알림",

@@ -5482,6 +5482,8 @@
   "pages.admin.console.view.agents": "عامل‌ها",
   "pages.admin.console.view.security": "امنیت",
   "pages.admin.console.view.platform": "پلتفرم",
+  "pages.admin.nav.views": "نماهای کاری",
+  "pages.admin.nav.readOnly": "فقط خواندنی",
   "pages.admin.console.item.audit": "ممیزی",
   "pages.admin.console.item.break-glass": "دسترسی اضطراری",
   "pages.admin.console.item.budgets-alerts": "بودجه‌ها و هشدارها",

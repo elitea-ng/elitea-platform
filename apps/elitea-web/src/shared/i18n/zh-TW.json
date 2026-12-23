@@ -5482,6 +5482,8 @@
   "pages.admin.console.view.agents": "代理程式",
   "pages.admin.console.view.security": "安全性",
   "pages.admin.console.view.platform": "平台",
+  "pages.admin.nav.views": "工作檢視",
+  "pages.admin.nav.readOnly": "唯讀",
   "pages.admin.console.item.audit": "稽核",
   "pages.admin.console.item.break-glass": "緊急存取",
   "pages.admin.console.item.budgets-alerts": "預算與警示",

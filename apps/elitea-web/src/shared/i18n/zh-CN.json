@@ -5482,6 +5482,8 @@
   "pages.admin.console.view.agents": "智能体",
   "pages.admin.console.view.security": "安全",
   "pages.admin.console.view.platform": "平台",
+  "pages.admin.nav.views": "工作视图",
+  "pages.admin.nav.readOnly": "只读",
   "pages.admin.console.item.audit": "审计",
   "pages.admin.console.item.break-glass": "紧急访问",
   "pages.admin.console.item.budgets-alerts": "预算与告警",

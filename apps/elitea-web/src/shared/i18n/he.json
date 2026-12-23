@@ -5482,6 +5482,8 @@
   "pages.admin.console.view.agents": "סוכנים",
   "pages.admin.console.view.security": "אבטחה",
   "pages.admin.console.view.platform": "פלטפורמה",
+  "pages.admin.nav.views": "תצוגות עבודה",
+  "pages.admin.nav.readOnly": "לקריאה בלבד",
   "pages.admin.console.item.audit": "ביקורת",
   "pages.admin.console.item.break-glass": "גישת חירום",
   "pages.admin.console.item.budgets-alerts": "תקציבים והתראות",

@@ -5482,6 +5482,8 @@
   "pages.admin.console.view.agents": "Агенти",
   "pages.admin.console.view.security": "Безпека",
   "pages.admin.console.view.platform": "Платформа",
+  "pages.admin.nav.views": "Робочі розділи",
+  "pages.admin.nav.readOnly": "Лише читання",
   "pages.admin.console.item.audit": "Аудит",
   "pages.admin.console.item.break-glass": "Аварійний доступ",
   "pages.admin.console.item.budgets-alerts": "Бюджети та сповіщення",

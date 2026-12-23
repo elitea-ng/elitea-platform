@@ -5482,6 +5482,8 @@
   "pages.admin.console.view.agents": "エージェント",
   "pages.admin.console.view.security": "セキュリティ",
   "pages.admin.console.view.platform": "プラットフォーム",
+  "pages.admin.nav.views": "作業ビュー",
+  "pages.admin.nav.readOnly": "読み取り専用",
   "pages.admin.console.item.audit": "監査",
   "pages.admin.console.item.break-glass": "緊急アクセス",
   "pages.admin.console.item.budgets-alerts": "予算とアラート",
