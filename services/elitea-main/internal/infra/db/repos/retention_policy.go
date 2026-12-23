@@ -403,13 +403,13 @@ func (r *RetentionPolicyRepo) DeleteProjectOverride(
 	return nil
 }
 
-const legalHoldColumns = `id, scope, project_id, agent_id, user_id, reason, created_by, created_at,
+const legalHoldColumns = `id, scope, project_id, agent_id, project_guid, agent_guid, user_id, reason, created_by, created_at,
 	released_by, released_at, release_reason`
 
 func scanLegalHold(row pgx.Row) (retention.Hold, error) {
 	var h retention.Hold
 	var scope string
-	err := row.Scan(&h.ID, &scope, &h.ProjectID, &h.AgentID, &h.UserID, &h.Reason, &h.CreatedBy, &h.CreatedAt,
+	err := row.Scan(&h.ID, &scope, &h.ProjectID, &h.AgentID, &h.ProjectGUID, &h.AgentGUID, &h.UserID, &h.Reason, &h.CreatedBy, &h.CreatedAt,
 		&h.ReleasedBy, &h.ReleasedAt, &h.ReleaseReason)
 	h.Scope = retention.HoldScope(scope)
 	return h, err
@@ -439,10 +439,10 @@ func (r *RetentionPolicyRepo) CreateHold(ctx context.Context, h retention.Hold) 
 		return retention.Hold{}, apierr.BadRequest("a hold needs a creating user")
 	}
 	stored, err := scanLegalHold(r.pool.QueryRow(ctx, `
-		INSERT INTO elitea_runtime.legal_holds (scope, project_id, agent_id, user_id, reason, created_by)
-		VALUES ($1, $2, $3, $4, $5, $6)
+		INSERT INTO elitea_runtime.legal_holds (scope, project_id, agent_id, project_guid, agent_guid, user_id, reason, created_by)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
 		RETURNING `+legalHoldColumns,
-		string(h.Scope), h.ProjectID, h.AgentID, h.UserID, h.Reason, h.CreatedBy))
+		string(h.Scope), h.ProjectID, h.AgentID, h.ProjectGUID, h.AgentGUID, h.UserID, h.Reason, h.CreatedBy))
 	if err != nil {
 		return retention.Hold{}, fmt.Errorf("retention: create hold: %w", err)
 	}

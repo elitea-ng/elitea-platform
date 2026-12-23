@@ -6,6 +6,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"regexp"
 	"strings"
 	"time"
 
@@ -65,6 +66,21 @@ func Verify(ctx context.Context, db Querier, source Source, tenantProjectID, fro
 // acknowledged position becomes the anchor, and the walk goes on after it.
 // A link that does not verify leaves the break, with the reason.
 func VerifyAcknowledging(ctx context.Context, db Querier, source Source, tenantProjectID, from int64, keys chainlink.KeySource) (VerifyReport, error) {
+	if tenantProjectID < 0 {
+		return VerifyReport{}, errors.New("tenant must be 0 or more and from must be 1 or more")
+	}
+	return VerifyPartitionAcknowledging(ctx, db, source, PartitionKeyFor(tenantProjectID), from, keys)
+}
+
+// partitionKeyForm is a partition key: a project number, or a GUID (the chains
+// that start at the switch).
+var partitionKeyForm = regexp.MustCompile(`^(0|[1-9][0-9]{0,18}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$`)
+
+// VerifyPartitionAcknowledging is VerifyAcknowledging for a partition named by
+// its key: the number of an old chain, or the GUID of a chain that starts at the
+// switch (the nil GUID is the platform). Both forms verify with the same walk;
+// the event says which form it is hashed in (its data schema).
+func VerifyPartitionAcknowledging(ctx context.Context, db Querier, source Source, partition string, from int64, keys chainlink.KeySource) (VerifyReport, error) {
 	if db == nil {
 		return VerifyReport{}, errors.New("security audit verify needs a database")
 	}
@@ -72,14 +88,13 @@ func VerifyAcknowledging(ctx context.Context, db Querier, source Source, tenantP
 	if err != nil {
 		return VerifyReport{}, err
 	}
-	if tenantProjectID < 0 || from < 1 {
-		return VerifyReport{}, errors.New("tenant must be 0 or more and from must be 1 or more")
+	if !partitionKeyForm.MatchString(partition) || from < 1 {
+		return VerifyReport{}, errors.New("the partition must be a project number or a GUID and from must be 1 or more")
 	}
 	pager, ok := db.(chainlink.Querier)
 	if !ok {
 		return VerifyReport{}, errors.New("security audit verify needs a database that can query rows")
 	}
-	partition := PartitionKeyFor(tenantProjectID)
 	report := VerifyReport{PartitionKey: partition, From: from, Anchored: true}
 
 	links := &chainlink.Resolver{Stream: chainlink.StreamSecurityAudit, Partition: partition, Keys: keys}
@@ -328,19 +343,32 @@ func RunVerify(ctx context.Context, args []string, lookup func(string) (string, 
 func runVerify(ctx context.Context, args []string, lookup func(string) (string, bool), stdout, stderr io.Writer, connect Connect, keys chainlink.KeySource) int {
 	flags := flag.NewFlagSet(VerifyCommand, flag.ContinueOnError)
 	flags.SetOutput(stderr)
-	tenant := flags.Int64("tenant", -1, "the tenant project id whose chain to verify (0 is the platform partition)")
+	tenant := flags.Int64("tenant", -1, "the tenant project number whose old chain to verify (0 is the old platform partition)")
+	partition := flags.String("partition", "", "the partition to verify, instead of --tenant: a project number, or the GUID of a chain that starts at the switch (the nil GUID is the platform)")
 	from := flags.Int64("from", 1, "the first partition sequence to verify")
 	source := flags.String("source", string(SourceEvents), "the table to verify: events (the durable store) or outbox")
 	flags.Usage = func() {
-		say(stderr, "usage: elitea-main %s --tenant <id> [--from N] [--source events|outbox]\n", VerifyCommand)
+		say(stderr, "usage: elitea-main %s (--tenant <number> | --partition <number|guid>) [--from N] [--source events|outbox]\n", VerifyCommand)
 		say(stderr, "reads DATABASE_URL (the platform database)\n\n")
 		flags.PrintDefaults()
 	}
 	if err := flags.Parse(args); err != nil || flags.NArg() != 0 {
 		return VerifyExitInvalidUsage
 	}
-	if *tenant < 0 {
-		say(stderr, "--tenant is required and must be 0 or more\n")
+	if *partition != "" && *tenant >= 0 {
+		say(stderr, "give --tenant or --partition, not both\n")
+		return VerifyExitInvalidUsage
+	}
+	key := *partition
+	if key == "" {
+		if *tenant < 0 {
+			say(stderr, "--tenant or --partition is required\n")
+			return VerifyExitInvalidUsage
+		}
+		key = PartitionKeyFor(*tenant)
+	}
+	if !partitionKeyForm.MatchString(key) {
+		say(stderr, "--partition must be a project number or a lower-case GUID\n")
 		return VerifyExitInvalidUsage
 	}
 	if *from < 1 {
@@ -371,7 +399,7 @@ func runVerify(ctx context.Context, args []string, lookup func(string) (string, 
 	}
 	defer func() { _ = db.Close(context.WithoutCancel(ctx)) }()
 
-	report, err := VerifyAcknowledging(ctx, db, Source(*source), *tenant, *from, keys)
+	report, err := VerifyPartitionAcknowledging(ctx, db, Source(*source), key, *from, keys)
 	if err != nil {
 		say(stderr, "verify: %v\n", err)
 		return VerifyExitFailure

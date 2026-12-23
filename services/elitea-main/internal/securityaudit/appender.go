@@ -41,7 +41,35 @@ const lockHeadSQL = `
 INSERT INTO elitea_runtime.security_audit_heads AS head (partition_key)
 VALUES ($1)
 ON CONFLICT (partition_key) DO UPDATE SET partition_key = head.partition_key
-RETURNING head.last_seq, head.last_hash`
+RETURNING head.last_seq, head.last_hash, head.closed_to`
+
+// closeChainSQL marks the partition as closed to the partition that goes on
+// (ADR-0068). It is written once; a second call changes nothing.
+const closeChainSQL = `
+UPDATE elitea_runtime.security_audit_heads SET closed_to = $2, updated_at = clock_timestamp()
+ WHERE partition_key = $1 AND closed_to IS NULL`
+
+// ErrChainClosed refuses an append to a partition the switch closed. Every
+// event after the switch goes on the chain of its project GUID (SecurityEvent.InProject).
+var ErrChainClosed = errors.New("security audit chain is closed: the event belongs on the chain of its project GUID")
+
+// CloseChain marks a partition of the number-named chains as closed to the
+// partition of a GUID, in the caller's transaction. The head must exist: a
+// chain with no event has nothing to close. It reports whether it changed the
+// head.
+func CloseChain(ctx context.Context, tx pgx.Tx, partition, closedTo string) (bool, error) {
+	if tx == nil {
+		return false, ErrNoTransaction
+	}
+	if _, err := uuid.Parse(closedTo); err != nil || closedTo != strings.ToLower(closedTo) {
+		return false, fmt.Errorf("%w: closed_to must be a lower-case GUID", ErrInvalidEvent)
+	}
+	tag, err := tx.Exec(ctx, closeChainSQL, partition, closedTo)
+	if err != nil {
+		return false, fmt.Errorf("%w: close partition: %w", ErrAppendFailed, err)
+	}
+	return tag.RowsAffected() == 1, nil
+}
 
 // insertEventSQL appends the event and moves the head in one statement.
 const insertEventSQL = `
@@ -122,12 +150,16 @@ func (a *PostgresAppender) AppendRecord(ctx context.Context, tx pgx.Tx, e Securi
 	var (
 		lastSeq  int64
 		lastHash []byte
+		closedTo *string
 	)
 	lockStarted := time.Now()
-	err := tx.QueryRow(ctx, lockHeadSQL, partition).Scan(&lastSeq, &lastHash)
+	err := tx.QueryRow(ctx, lockHeadSQL, partition).Scan(&lastSeq, &lastHash, &closedTo)
 	recordHeadLockWait(ctx, a.headLockWait, e.TenantProjectID, err, time.Since(lockStarted))
 	if err != nil {
 		return Record{}, fmt.Errorf("%w: lock partition head: %w", ErrAppendFailed, err)
+	}
+	if closedTo != nil {
+		return Record{}, fmt.Errorf("%w: partition %s is closed to %s", ErrChainClosed, partition, *closedTo)
 	}
 	if len(lastHash) != len(Hash{}) {
 		return Record{}, fmt.Errorf("%w: partition head hash has length %d", ErrAppendFailed, len(lastHash))

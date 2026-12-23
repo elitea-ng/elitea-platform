@@ -293,8 +293,13 @@ const (
 const (
 	// SpecVersion is the CloudEvents version of the envelope.
 	SpecVersion = "1.0"
-	// DataSchema identifies the data payload schema.
+	// DataSchema identifies the data payload schema of the chains that are
+	// named by a project number.
 	DataSchema = "urn:elitea:security-audit:v1"
+	// DataSchemaV2 identifies the payload of the chains that are named by the
+	// GUID of a project (ADR-0068, decision 10): data.project_guid takes the
+	// place of data.tenant_project_id, and the partition key is the GUID.
+	DataSchemaV2 = "urn:elitea:security-audit:v2"
 	// DataContentType is the content type of the data payload.
 	DataContentType = "application/json"
 
@@ -325,6 +330,16 @@ type SecurityEvent struct {
 	// TenantProjectID is the chain partition. 0 is the platform partition
 	// (events with no tenant, for example a policy revision change).
 	TenantProjectID int64
+	// GUIDChain puts the event on the chain that is named by a GUID
+	// (ADR-0068): the partition is ProjectGUID, and the nil GUID is the
+	// platform. It is false on every event that the number-named chains hold.
+	// Set it with InProject or OnPlatform; the call sites of the server that
+	// still write TenantProjectID are named in the story that types the ids
+	// (#4475), and each of them changes to InProject there.
+	GUIDChain bool
+	// ProjectGUID is the GUID of the project of a GUIDChain event; the nil GUID
+	// is the platform.
+	ProjectGUID uuid.UUID
 
 	// Action is the governed operation ("credential.use", "grant.revoke").
 	Action string
@@ -398,8 +413,26 @@ type SecurityEvent struct {
 
 // PartitionKey is the chain partition of the event.
 func (e SecurityEvent) PartitionKey() string {
+	if e.GUIDChain {
+		return e.ProjectGUID.String()
+	}
 	return PartitionKeyFor(e.TenantProjectID)
 }
+
+// InProject returns the event on the chain of the project with this GUID. It is
+// the one call #4475 puts where a handler wrote TenantProjectID.
+func (e SecurityEvent) InProject(project uuid.UUID) SecurityEvent {
+	e.TenantProjectID, e.GUIDChain, e.ProjectGUID = 0, true, project
+	return e
+}
+
+// OnPlatform returns the event on the platform chain that follows the switch
+// (the partition is the nil GUID), where a number 0 was written before.
+func (e SecurityEvent) OnPlatform() SecurityEvent { return e.InProject(uuid.Nil) }
+
+// PlatformPartitionGUID is the partition key of the platform chain after the
+// switch.
+const PlatformPartitionGUID = "00000000-0000-0000-0000-000000000000"
 
 // PartitionKeyFor is the chain partition of a tenant project id.
 func PartitionKeyFor(tenantProjectID int64) string {
@@ -438,6 +471,16 @@ func (e SecurityEvent) Validate() error {
 	}
 	if e.TenantProjectID < 0 {
 		return fmt.Errorf("%w: tenant_project_id must not be negative", ErrInvalidEvent)
+	}
+	if e.GUIDChain {
+		if e.TenantProjectID != 0 {
+			return fmt.Errorf("%w: an event on a GUID chain has no tenant_project_id", ErrInvalidEvent)
+		}
+		if e.ProjectGUID != uuid.Nil && e.ProjectGUID.Version() != 4 {
+			return fmt.Errorf("%w: project_guid must be a version 4 GUID or the nil GUID", ErrInvalidEvent)
+		}
+	} else if e.ProjectGUID != uuid.Nil {
+		return fmt.Errorf("%w: project_guid needs a GUID chain", ErrInvalidEvent)
 	}
 	if e.Action == "" {
 		return fmt.Errorf("%w: action is required", ErrInvalidEvent)
@@ -579,7 +622,13 @@ type envelope struct {
 }
 
 type eventData struct {
-	TenantProjectID      int64    `json:"tenant_project_id"`
+	// TenantProjectID is set on the chains named by a number (schema v1), as 0
+	// for the platform, and nil on the chains named by a GUID. A pointer keeps
+	// the 0 in the bytes of a v1 event, which the old hashes cover.
+	TenantProjectID *int64 `json:"tenant_project_id,omitempty"`
+	// ProjectGUID is set on the chains named by a GUID (schema v2): the project,
+	// or the nil GUID for the platform. It follows the place of the number.
+	ProjectGUID          string   `json:"project_guid,omitempty"`
 	Action               string   `json:"action"`
 	Effect               string   `json:"effect,omitempty"`
 	Reasons              []string `json:"reasons"`
@@ -632,6 +681,14 @@ func (e SecurityEvent) Canonical(partitionSeq int64) ([]byte, error) {
 		return nil, fmt.Errorf("%w: partition sequence must be positive", ErrInvalidEvent)
 	}
 	class := ocsfClasses[e.Type]
+	schema := DataSchema
+	var tenant *int64
+	projectGUID := ""
+	if e.GUIDChain {
+		schema, projectGUID = DataSchemaV2, e.ProjectGUID.String()
+	} else {
+		tenant = &e.TenantProjectID
+	}
 	subject := ""
 	if e.ResourceType != "" && e.ResourceID != "" {
 		subject = e.ResourceType + "/" + e.ResourceID
@@ -644,13 +701,14 @@ func (e SecurityEvent) Canonical(partitionSeq int64) ([]byte, error) {
 		Subject:         subject,
 		Time:            e.Time.UTC().Format(time.RFC3339Nano),
 		DataContentType: DataContentType,
-		DataSchema:      DataSchema,
+		DataSchema:      schema,
 		PartitionKey:    e.PartitionKey(),
 		Sequence:        FormatSequence(partitionSeq),
 		OCSFClassUID:    class,
 		OCSFCategoryUID: class / 1000,
 		Data: eventData{
-			TenantProjectID:      e.TenantProjectID,
+			TenantProjectID:      tenant,
+			ProjectGUID:          projectGUID,
 			Action:               e.Action,
 			Effect:               string(e.Effect),
 			Reasons:              nonNil(e.Reasons),
@@ -708,6 +766,18 @@ func recanonicalize(stored []byte) (envelope, []byte, error) {
 	}
 	if decoder.More() {
 		return envelope{}, nil, errors.New("stored event has trailing data")
+	}
+	switch env.DataSchema {
+	case DataSchema:
+		if env.Data.TenantProjectID == nil || env.Data.ProjectGUID != "" {
+			return envelope{}, nil, errors.New("stored event does not match its data schema")
+		}
+	case DataSchemaV2:
+		if env.Data.TenantProjectID != nil || env.Data.ProjectGUID == "" {
+			return envelope{}, nil, errors.New("stored event does not match its data schema")
+		}
+	default:
+		return envelope{}, nil, errors.New("stored event has an unknown data schema")
 	}
 	env.Data.Reasons = nonNil(env.Data.Reasons)
 	env.Data.ActorChain = nonNil(env.Data.ActorChain)

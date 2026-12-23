@@ -37,6 +37,8 @@ import (
 	"errors"
 	"fmt"
 	"time"
+
+	"github.com/google/uuid"
 )
 
 // DataClass names one kind of retained data.
@@ -304,10 +306,15 @@ const (
 
 // Hold is one row of elitea_runtime.legal_holds.
 type Hold struct {
-	ID            int64
-	Scope         HoldScope
-	ProjectID     *int64
-	AgentID       *int64
+	ID        int64
+	Scope     HoldScope
+	ProjectID *int64
+	AgentID   *int64
+	// ProjectGUID and AgentGUID name the project and the agent of a hold made
+	// after the switch (ADR-0068). A hold made before it has the number beside
+	// the GUID the switch gave it; the number is what holds the older audit rows.
+	ProjectGUID   *uuid.UUID
+	AgentGUID     *uuid.UUID
 	UserID        *int64
 	Reason        string
 	CreatedBy     int64
@@ -326,17 +333,33 @@ func ValidateHold(h Hold) error {
 		return fmt.Errorf("%w: a hold needs a reason of 1 to 2000 characters", ErrInvalid)
 	}
 	positive := func(v *int64) bool { return v != nil && *v > 0 }
+	// A project or an agent is named by a number or by a GUID, not by both and
+	// not by none. The number form is deleted with the numbers, in the story that
+	// types the ids (#4475); the GUID form is the only one then.
+	named := func(number *int64, guid *uuid.UUID) (set, ok bool) {
+		switch {
+		case number == nil && guid == nil:
+			return false, true
+		case number != nil && guid != nil:
+			return true, false
+		case guid != nil:
+			return true, *guid != uuid.Nil
+		}
+		return true, positive(number)
+	}
+	project, projectOK := named(h.ProjectID, h.ProjectGUID)
+	agent, agentOK := named(h.AgentID, h.AgentGUID)
 	switch h.Scope {
 	case HoldProject:
-		if !positive(h.ProjectID) || h.AgentID != nil || h.UserID != nil {
+		if !project || !projectOK || agent || h.UserID != nil {
 			return fmt.Errorf("%w: a project hold names project_id only", ErrInvalid)
 		}
 	case HoldAgent:
-		if !positive(h.ProjectID) || !positive(h.AgentID) || h.UserID != nil {
+		if !project || !projectOK || !agent || !agentOK || h.UserID != nil {
 			return fmt.Errorf("%w: an agent hold names project_id and agent_id", ErrInvalid)
 		}
 	case HoldUser:
-		if !positive(h.UserID) || h.ProjectID != nil || h.AgentID != nil {
+		if !positive(h.UserID) || project || agent {
 			return fmt.Errorf("%w: a user hold names user_id only", ErrInvalid)
 		}
 	default:

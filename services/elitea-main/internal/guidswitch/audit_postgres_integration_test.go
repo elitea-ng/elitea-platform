@@ -17,6 +17,7 @@ import (
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/audit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/guidswitch"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
 	platformmigrations "github.com/elitea-ng/elitea-platform/services/elitea-main/migrations"
 )
@@ -123,55 +124,79 @@ func TestTheSwitchClosesTheOldChainsAndTheyVerifyFromEndToEnd(t *testing.T) {
 INSERT INTO elitea_runtime.legal_holds (scope, project_id, agent_id, reason, created_by) VALUES
   ('project', 1, NULL, 'case a', 1), ('agent', 1, 2, 'case b', 1), ('project', 99, NULL, 'case c', 1)`)
 	oldAdmin := scalar[int](t, pool, `SELECT count(*) FROM centry.audit_events`)
+	// A run of the held agent: evidence that the retention jobs read by project and agent.
+	exec(t, pool, `INSERT INTO elitea_runtime.run_step_heads (run_id, project_id, application_id, actor_user_id) VALUES ('run-held', 1, 2, 1)`)
 
 	o, file := auditOptions(t, pool)
 	require.NoError(t, guidswitch.Run(ctx, pool, platformmigrations.IDColumns, o))
 
-	// The admin chain: the old rows and the closing row verify, with the real verifier.
-	report, err := audit.VerifyChain(ctx, pool, 0, 0)
+	// The admin chain: the old rows and the closing row verify in the old
+	// partition, the opening row starts the new one, and the verifier joins them.
+	series, err := audit.VerifyChainSeries(ctx, pool, 0, nil)
 	require.NoError(t, err)
-	require.Nil(t, report.Break)
-	require.EqualValues(t, oldAdmin+1, report.Checked)
-	require.Zero(t, report.Unchained)
+	require.Nil(t, series.Break)
+	require.True(t, series.Linked, "the first event of the new chain names the last event of the old one")
+	require.Len(t, series.Reports, 2)
+	require.EqualValues(t, oldAdmin+1, series.Reports[0].Checked)
+	require.EqualValues(t, 1, series.Reports[1].Checked)
+	require.Equal(t, guidswitch.NilGUID, series.Reports[1].Partition)
+	require.Zero(t, series.Reports[0].Unchained)
 
 	sum, err := os.ReadFile(guidswitch.SumPath(file))
 	require.NoError(t, err)
 	hash := strings.Fields(string(sum))[0]
 	var action, code, reason, name string
-	require.NoError(t, pool.QueryRow(ctx, `SELECT action, reason_code, reason, entity_name FROM centry.audit_events ORDER BY id DESC LIMIT 1`).Scan(&action, &code, &reason, &name))
-	require.Equal(t, guidswitch.ClosingAction, action)
+	require.NoError(t, pool.QueryRow(ctx, `SELECT action, reason_code, reason, entity_name FROM centry.audit_events WHERE action = $1`, guidswitch.ClosingAction).Scan(&action, &code, &reason, &name))
 	require.Equal(t, guidswitch.ClosingReasonCode, code)
-	require.Equal(t, "new_chain:not_started mapping_sha256:"+hash, reason, "no storage of the new chain yet: no pointer, and the closing event holds the SHA-256 of the file")
-	require.Equal(t, "not_started", name)
-	require.Equal(t, oldAdmin, scalar[int](t, pool, `SELECT count(*) FROM centry.audit_events WHERE action <> $1`, guidswitch.ClosingAction), "no old row was changed or removed")
+	require.Equal(t, "new_chain:"+guidswitch.NilGUID+" mapping_sha256:"+hash, reason, "the closing event names the new chain and holds the SHA-256 of the file")
+	require.Equal(t, guidswitch.NilGUID, name)
+	require.Equal(t, oldAdmin, scalar[int](t, pool, `SELECT count(*) FROM centry.audit_events WHERE action NOT IN ($1, $2)`, guidswitch.ClosingAction, guidswitch.OpeningAction), "no old row was changed or removed")
+	require.Equal(t, guidswitch.NilGUID, scalar[string](t, pool, `SELECT closed_to FROM elitea_runtime.audit_events_chain_heads WHERE partition_key = '0'`))
+	require.Equal(t, oldAdmin+1, scalar[int](t, pool, `SELECT count(*) FROM elitea_runtime.audit_events_chain WHERE partition_key = '0'`))
 
 	// The security audit: every partition ends with one closing event that names
-	// its new chain, in the outbox and, once relayed, in the durable store.
-	closing := func(partition string) (reasons string) {
-		var event []byte
-		require.NoError(t, pool.QueryRow(ctx, `SELECT event FROM elitea_runtime.security_audit_outbox WHERE partition_key = $1 ORDER BY partition_seq DESC LIMIT 1`, partition).Scan(&event))
-		return string(event)
+	// its new chain, and the chain of the GUID starts with an event that names the
+	// hash of the closing one.
+	last := func(partition string) string {
+		return scalar[string](t, pool, `SELECT event::text FROM elitea_runtime.security_audit_outbox WHERE partition_key = $1 ORDER BY partition_seq DESC LIMIT 1`, partition)
 	}
-	require.Contains(t, closing("0"), "new_chain:not_started")
-	require.Contains(t, closing("1"), "new_chain:not_started")
-	require.NotContains(t, closing("1"), projectGUID, "no pointer to a chain that nothing writes")
-	require.Contains(t, closing("1"), "mapping_sha256:"+hash)
-	// The real relay, not SQL, stores the closing events after the switch.
+	require.Contains(t, last("0"), "new_chain:"+guidswitch.NilGUID)
+	require.Contains(t, last("1"), "new_chain:"+projectGUID)
+	require.Contains(t, last("99"), "new_chain:none")
+	require.Contains(t, last("1"), "mapping_sha256:"+hash)
+	require.Contains(t, last(projectGUID), `"dataschema": "urn:elitea:security-audit:v2"`)
+	require.Contains(t, last(projectGUID), `"project_guid": "`+projectGUID+`"`)
+	require.NotContains(t, last(projectGUID), "tenant_project_id")
+	closing := scalar[string](t, pool, `SELECT encode(hash, 'hex') FROM elitea_runtime.security_audit_outbox WHERE partition_key = '1' AND partition_seq = 3`)
+	require.Contains(t, last(projectGUID), "closed_by:"+closing)
+	// The real relay, not SQL, stores the new events after the switch.
 	realRelay, err := securityaudit.NewRelay(pool, securityaudit.RelayConfig{BacklogAlertThreshold: 100, BatchSize: 100})
 	require.NoError(t, err)
 	_, err = realRelay.Drain(ctx)
 	require.NoError(t, err)
-	require.Zero(t, scalar[int](t, pool, `SELECT count(*) FROM elitea_runtime.security_audit_outbox WHERE stored_at IS NULL`), "the real relay took the closing events")
-	require.NoError(t, guidswitch.CheckAuditOutbox(ctx, pool))
+	require.Zero(t, scalar[int](t, pool, `SELECT count(*) FROM elitea_runtime.security_audit_outbox WHERE stored_at IS NULL`), "the real relay took the closing and opening events")
 	relay(t, pool)
-	for partition, length := range map[int64]int64{0: 2, 1: 3, 99: 2} {
+	require.NoError(t, guidswitch.CheckAuditOutbox(ctx, pool))
+	for partition, length := range map[string]int64{"0": 2, "1": 3, "99": 2, guidswitch.NilGUID: 1, projectGUID: 1} {
 		for _, source := range []securityaudit.Source{securityaudit.SourceEvents, securityaudit.SourceOutbox} {
-			r, err := securityaudit.Verify(ctx, pool, source, partition, 1)
+			r, err := securityaudit.VerifyPartitionAcknowledging(ctx, pool, source, partition, 1, nil)
 			require.NoError(t, err)
-			require.Nil(t, r.Break, "partition %d, %s", partition, source)
-			require.Equal(t, length, r.Checked, "partition %d, %s: the old events and the closing one", partition, source)
+			require.Nil(t, r.Break, "partition %s, %s", partition, source)
+			require.Equal(t, length, r.Checked, "partition %s, %s", partition, source)
 		}
 	}
+
+	// The old partitions take no event any more; the chain of the GUID does.
+	appender, err := securityaudit.NewPostgresAppender("test/audit")
+	require.NoError(t, err)
+	tx, err := pool.Begin(ctx)
+	require.NoError(t, err)
+	err = appender.Append(ctx, tx, securityaudit.SecurityEvent{Type: securityaudit.TypeConfigChanged, TenantProjectID: 1, Action: "config.test", Effect: securityaudit.EffectAllow})
+	require.ErrorIs(t, err, securityaudit.ErrChainClosed)
+	require.NoError(t, tx.Rollback(ctx))
+
+	// The ledger of signals: one closure row for each head. Run chains: a count.
+	require.Equal(t, scalar[int](t, pool, `SELECT count(*) FROM elitea_runtime.security_signal_heads`), scalar[int](t, pool, `SELECT count(*) FROM elitea_runtime.security_signal_chain_closures`))
 
 	// Legal holds: the numbers stay, so they still hold the old rows; the GUIDs
 	// come beside them where the object exists.
@@ -196,31 +221,120 @@ INSERT INTO elitea_runtime.legal_holds (scope, project_id, agent_id, reason, cre
 	require.NotNil(t, holds[1].agentGUID)
 	require.EqualValues(t, 99, *holds[2].project, "the number of a project that is gone is the evidence of the hold")
 	require.Nil(t, holds[2].projectGUID)
-	// The question the retention jobs ask of an old audit row is still answered.
+
+	// The question the retention jobs ask of old evidence is still answered, by the
+	// real reader of the run evidence, after the conversion: the hold of project 1
+	// holds the run of its agent.
+	steps, err := repos.ComposeRunSteps(pool)
+	require.NoError(t, err)
+	held, err := steps.RunHeld(ctx, "run-held")
+	require.NoError(t, err)
+	require.True(t, held, "an old hold still protects old evidence after the conversion")
+	// And an old audit row, whose project number was not changed, is held by the number.
 	require.Equal(t, 3, scalar[int](t, pool, `
 SELECT count(*) FROM centry.audit_events e
- WHERE e.action LIKE 'GET %' AND EXISTS (SELECT 1 FROM elitea_runtime.legal_holds h WHERE h.released_at IS NULL AND h.scope = 'project' AND h.project_id = e.project_id)`))
+ WHERE e.action LIKE 'GET %' AND EXISTS (SELECT 1 FROM elitea_runtime.legal_holds h WHERE h.released_at IS NULL AND h.scope = 'project' AND h.project_id::text = e.project_id::text)`))
 
 	// A second run does nothing: no second closing event.
 	require.NoError(t, guidswitch.Run(ctx, pool, platformmigrations.IDColumns, o))
 	require.Equal(t, 1, scalar[int](t, pool, `SELECT count(*) FROM centry.audit_events WHERE action = $1`, guidswitch.ClosingAction))
+	require.Equal(t, 1, scalar[int](t, pool, `SELECT count(*) FROM centry.audit_events WHERE action = $1`, guidswitch.OpeningAction))
 }
 
-func TestTheClosingEventsPointAtTheNewChainOnceItIsStored(t *testing.T) {
+func TestRowsOfTheNewAdminChainAreHashedWithTheirProjectGUID(t *testing.T) {
 	pool, _, _, _ := runtimeDatabases(t)
 	ctx := context.Background()
-	appendSecurity(t, pool, 0, 1, 99)
-	relay(t, pool)
-	exec(t, pool, `ALTER TABLE centry.audit_events ADD COLUMN project_guid uuid`)
-	projectGUID := scalar[string](t, pool, `SELECT uuid::text FROM centry.project WHERE id = 1`)
+	exec(t, pool, `INSERT INTO centry.audit_events (event_type, action, project_id) VALUES ('api', 'GET /old', 1)`)
+	project := scalar[string](t, pool, `SELECT uuid::text FROM centry.project WHERE id = 1`)
 	o, _ := auditOptions(t, pool)
 	require.NoError(t, guidswitch.Run(ctx, pool, platformmigrations.IDColumns, o))
-	last := func(partition string) string {
-		return scalar[string](t, pool, `SELECT event::text FROM elitea_runtime.security_audit_outbox WHERE partition_key = $1 ORDER BY partition_seq DESC LIMIT 1`, partition)
+
+	// What the recorder writes after the switch: the GUID, no number.
+	exec(t, pool, `INSERT INTO centry.audit_events (event_type, action, project_guid) VALUES ('api', 'GET /new', $1::text::uuid)`, project)
+	exec(t, pool, `INSERT INTO centry.audit_events (event_type, action) VALUES ('api', 'GET /platform')`)
+	series, err := audit.VerifyChainSeries(ctx, pool, 0, nil)
+	require.NoError(t, err)
+	require.Nil(t, series.Break)
+	require.True(t, series.Linked)
+	require.EqualValues(t, 3, series.Reports[1].Checked, "the opening row and the two rows after the switch")
+	require.Equal(t, "5", scalar[string](t, pool, `SELECT (centry.audit_event_canonical(e, c.partition_key, c.partition_seq)::jsonb ->> 0) FROM centry.audit_events e JOIN elitea_runtime.audit_events_chain c ON c.audit_id = e.id WHERE e.action = 'GET /new'`)[len("elitea.audit_events.v"):])
+
+	// The GUID is part of the hash: a changed GUID is refused, and so is a number
+	// that is written later.
+	_, err = pool.Exec(ctx, `UPDATE centry.audit_events SET project_guid = gen_random_uuid() WHERE action = 'GET /new'`)
+	require.Error(t, err)
+	_, err = pool.Exec(ctx, `UPDATE centry.audit_events SET project_id = 5 WHERE action = 'GET /new'`)
+	require.Error(t, err)
+}
+
+func TestTheNewAdminChainIsPrunedAfterTheOldOne(t *testing.T) {
+	pool, _, _, _ := runtimeDatabases(t)
+	ctx := context.Background()
+	exec(t, pool, `INSERT INTO centry.audit_events (timestamp, event_type, action, project_id) VALUES (now() - interval '40 days', 'api', 'GET /old', 1)`)
+	o, _ := auditOptions(t, pool)
+	require.NoError(t, guidswitch.Run(ctx, pool, platformmigrations.IDColumns, o))
+	// The two rows of the switch were written now; age them for the test, with the
+	// guard of the table off for the statement (a test database only).
+	exec(t, pool, `ALTER TABLE centry.audit_events DISABLE TRIGGER audit_events_append_only`)
+	exec(t, pool, `UPDATE centry.audit_events SET timestamp = now() - interval '30 days' WHERE action IN ($1, $2)`, guidswitch.ClosingAction, guidswitch.OpeningAction)
+	exec(t, pool, `ALTER TABLE centry.audit_events ENABLE TRIGGER audit_events_append_only`)
+	exec(t, pool, `INSERT INTO centry.audit_events (timestamp, event_type, action) VALUES (now() - interval '20 days', 'api', 'GET /new')`)
+
+	retire := func() int64 {
+		return scalar[int64](t, pool, `SELECT deleted FROM elitea_runtime.audit_events_retention_batch(now() - interval '10 days', 100, NULL, NULL, NULL)`)
 	}
-	require.Contains(t, last("0"), "new_chain:"+guidswitch.NilGUID)
-	require.Contains(t, last("1"), "new_chain:"+projectGUID)
-	require.Contains(t, last("99"), "new_chain:none")
+	// The first pass takes the old partition to its end (the old row and the
+	// closing row) and not a row of the new one.
+	require.EqualValues(t, 2, retire())
+	require.EqualValues(t, 2, scalar[int64](t, pool, `SELECT pruned_seq FROM elitea_runtime.audit_events_chain_heads WHERE partition_key = '0'`))
+	require.EqualValues(t, 0, scalar[int64](t, pool, `SELECT pruned_seq FROM elitea_runtime.audit_events_chain_heads WHERE partition_key = $1`, guidswitch.NilGUID))
+	// The second one prunes the new partition the same way.
+	require.EqualValues(t, 2, retire())
+	require.EqualValues(t, 2, scalar[int64](t, pool, `SELECT pruned_seq FROM elitea_runtime.audit_events_chain_heads WHERE partition_key = $1`, guidswitch.NilGUID))
+
+	series, err := audit.VerifyChainSeries(ctx, pool, 0, nil)
+	require.NoError(t, err)
+	require.Nil(t, series.Break, "both chains verify from their prune anchors")
+	require.Zero(t, scalar[int](t, pool, `SELECT count(*) FROM centry.audit_events`), "every row was past the cutoff")
+	// A row written after the pruning goes on in the new chain and verifies.
+	exec(t, pool, `INSERT INTO centry.audit_events (event_type, action) VALUES ('api', 'GET /later')`)
+	series, err = audit.VerifyChainSeries(ctx, pool, 0, nil)
+	require.NoError(t, err)
+	require.Nil(t, series.Break)
+	require.EqualValues(t, 1, series.Reports[1].Checked)
+}
+
+func TestARowThatAppearsInTheOutboxAfterTheStartRefusesTheClosing(t *testing.T) {
+	pool, _, _, _ := runtimeDatabases(t)
+	ctx := context.Background()
+	appendSecurity(t, pool, 0, 1)
+	relay(t, pool)
+	require.NoError(t, guidswitch.CheckAuditOutbox(ctx, pool), "the start check passes")
+	o, _ := auditOptions(t, pool)
+	// A server that was not stopped writes after the start: the closing asks again.
+	o.Last = append([]guidswitch.Step{lateWriter{pool: pool}}, o.Last...)
+	err := guidswitch.Run(ctx, pool, platformmigrations.IDColumns, o)
+	require.ErrorIs(t, err, guidswitch.ErrAuditOutboxPending)
+	require.Zero(t, scalar[int](t, pool, `SELECT count(*) FROM centry.audit_events WHERE action = $1`, guidswitch.ClosingAction), "nothing was closed")
+	require.Zero(t, scalar[int](t, pool, `SELECT count(*) FROM elitea_runtime.security_audit_heads WHERE closed_to IS NOT NULL`))
+
+	// The relay finishes, the run goes on and closes.
+	relay(t, pool)
+	o.Last = guidswitch.AuditClosingSteps()
+	require.NoError(t, guidswitch.Run(ctx, pool, platformmigrations.IDColumns, o))
+	require.Equal(t, 1, scalar[int](t, pool, `SELECT count(*) FROM centry.audit_events WHERE action = $1`, guidswitch.ClosingAction))
+}
+
+func TestTheClosingRefusesADatabaseWithoutTheStorageOfTheNewChains(t *testing.T) {
+	pool, _, _, _ := runtimeDatabases(t)
+	ctx := context.Background()
+	appendSecurity(t, pool, 0, 1)
+	relay(t, pool)
+	exec(t, pool, `ALTER TABLE elitea_runtime.security_audit_heads DROP COLUMN closed_to`)
+	o, _ := auditOptions(t, pool)
+	err := guidswitch.Run(ctx, pool, platformmigrations.IDColumns, o)
+	require.ErrorIs(t, err, guidswitch.ErrNewChainStorageMissing)
+	require.Zero(t, scalar[int](t, pool, `SELECT count(*) FROM centry.audit_events WHERE action = $1`, guidswitch.ClosingAction), "no old chain ends at a chain that nothing writes")
 }
 
 func TestAnExportBehindRefusesTheStart(t *testing.T) {
@@ -233,4 +347,22 @@ func TestAnExportBehindRefusesTheStart(t *testing.T) {
 	require.ErrorIs(t, err, guidswitch.ErrAuditExportBehind)
 	exec(t, pool, `UPDATE elitea_runtime.audit_export_cursors SET last_txid = 5, last_id = (SELECT max(id) FROM centry.audit_events)`)
 	require.NoError(t, guidswitch.CheckAuditOutbox(ctx, pool))
+}
+
+// lateWriter is a server that was not stopped: one event reaches the outbox
+// after the start check passed.
+type lateWriter struct{ pool *pgxpool.Pool }
+
+func (lateWriter) Name() string { return "late-writer" }
+
+func (lateWriter) Units(context.Context, *guidswitch.Env) ([]guidswitch.Unit, error) {
+	return []guidswitch.Unit{{Key: "write", Group: 0, Run: func(ctx context.Context, tx pgx.Tx) (map[string]any, error) {
+		appender, err := securityaudit.NewPostgresAppender("test/late")
+		if err != nil {
+			return nil, err
+		}
+		return nil, appender.Append(ctx, tx, securityaudit.SecurityEvent{
+			Type: securityaudit.TypeConfigChanged, TenantProjectID: 1, Action: "config.late", Effect: securityaudit.EffectAllow,
+		})
+	}}}, nil
 }

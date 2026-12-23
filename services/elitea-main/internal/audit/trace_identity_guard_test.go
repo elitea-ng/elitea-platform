@@ -101,6 +101,9 @@ var reviewedRawInserts = map[string]string{
 	"internal/infra/db/repos/run_steps.go":       EventTypeAPI,
 	"internal/infra/db/repos/access_review.go":   EventTypeAPI,
 	"internal/api/v2/eliteacore/audit_export.go": EventTypeAPI,
+	// The switch to GUIDs (ADR-0068): the closing row of the old chain and the
+	// opening row of the new one, written in the transaction that moves the head.
+	"internal/guidswitch/audit.go": EventTypeAdminTask,
 	// The legacy-shaped fixture of the database tests.
 	"internal/infra/db/dbtest/legacyshape/legacyshape.go": EventTypeAPI,
 	// Test producer of the no-content journey (ADR-0058 E3.12, issue 2386):

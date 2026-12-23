@@ -55,10 +55,12 @@ package guidswitch
 
 import (
 	"context"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"strconv"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
@@ -82,7 +84,6 @@ const (
 	closingPrincipal    = "elitea-migrate"
 	noNewChain          = "none"
 	noMappingFile       = "none"
-	adminChainEventType = "admin_task"
 )
 
 // ErrAuditOutboxPending refuses a start while events of the security audit
@@ -95,6 +96,18 @@ const auditOutboxTable = "elitea_runtime.security_audit_outbox"
 // is not yet in the durable store, or not yet taken by the exporter. It changes
 // nothing.
 func CheckAuditOutbox(ctx context.Context, db rowQuerier) error {
+	if err := checkOutboxRows(ctx, db); err != nil {
+		return err
+	}
+	return checkAuditExportCursors(ctx, db)
+}
+
+// checkOutboxRows is the first half of CheckAuditOutbox: the outbox of the
+// security audit. The closing of the chains asks it again after it holds the
+// locks of the heads (rows that came after the start). It does not read the
+// export positions of the admin audit, which the closing rows of the other unit
+// move.
+func checkOutboxRows(ctx context.Context, db rowQuerier) error {
 	exists, err := tableExists(ctx, db, auditOutboxTable)
 	if err != nil || !exists {
 		return err
@@ -109,7 +122,7 @@ SELECT count(*) FILTER (WHERE stored_at IS NULL),
 	if unstored+unexported > 0 {
 		return fmt.Errorf("%w: %d not stored yet and %d not exported yet; let the relay finish while the servers run, then stop them and start the switch. If the exporter is down, repair it; if it is not wanted any more, remove its setting and let the relay finish without it", ErrAuditOutboxPending, unstored, unexported)
 	}
-	return checkAuditExportCursors(ctx, db)
+	return nil
 }
 
 // ErrAuditExportBehind refuses a start while a sink of the admin audit export
@@ -144,18 +157,25 @@ SELECT coalesce(max(n), 0), coalesce((array_agg(sink ORDER BY n DESC))[1], '') F
 	return nil
 }
 
-// newChainStored says whether the storage of the new chains exists. The column
-// project_guid of centry.audit_events is what the migration of the new chains
-// adds. Until then a closing event must not point at a chain that nothing writes.
+// ErrNewChainStorageMissing refuses the closing of the old chains on a database
+// that has not the storage of the new ones (shared migration 0432). A closing
+// event must not point at a chain that nothing writes; the switch runs the
+// migrations first, so this is a database that was not migrated.
+var ErrNewChainStorageMissing = errors.New("guidswitch: the storage of the new audit chains is missing (shared migration 0432)")
+
+// newChainStored says whether the storage of the new chains exists: the column
+// project_guid of centry.audit_events and the column closed_to of the heads of
+// both old chains.
 func newChainStored(ctx context.Context, db rowQuerier) (bool, error) {
 	var found bool
 	err := db.QueryRow(ctx, `
-SELECT EXISTS (SELECT 1 FROM information_schema.columns
-                WHERE table_schema = 'centry' AND table_name = 'audit_events' AND column_name = 'project_guid')`).Scan(&found)
+SELECT (SELECT count(*) FROM information_schema.columns
+         WHERE (table_schema, table_name, column_name) IN
+               (('centry', 'audit_events', 'project_guid'),
+                ('elitea_runtime', 'audit_events_chain_heads', 'closed_to'),
+                ('elitea_runtime', 'security_audit_heads', 'closed_to'))) = 3`).Scan(&found)
 	return found, err
 }
-
-const chainNotStarted = "not_started"
 
 // keptNumberColumns are the columns of the list that keep their number
 // (on_deleted keep-number). A test compares this with the list.
@@ -229,6 +249,13 @@ UPDATE `+legalHoldsTable+` h SET agent_guid = m.guid
 
 /* ── the closing events ────────────────────────────────────────────────── */
 
+const (
+	// OpeningAction is the action of the first event of a new chain. Its reason
+	// names the last event of the old chain by its hash.
+	OpeningAction = "audit.chain.opened"
+	closedByKey   = "closed_by:"
+)
+
 type auditClosingStep struct{}
 
 func (auditClosingStep) Name() string { return "audit-closing" }
@@ -237,6 +264,8 @@ func (auditClosingStep) Units(context.Context, *Env) ([]Unit, error) {
 	return []Unit{
 		{Key: "admin-chain", Group: groupShared, Run: closeAdminChain},
 		{Key: "security-chain", Group: groupShared, Run: closeSecurityChains},
+		{Key: "signal-ledger", Group: groupShared, Run: closeSignalLedger},
+		{Key: "run-chains", Group: groupShared, Run: reportRunChains},
 	}, nil
 }
 
@@ -258,8 +287,17 @@ func sumOrNone(sum string) string {
 	return sum
 }
 
-// closeAdminChain adds one row to centry.audit_events. The trigger of the table
-// chains it, so the old chain verifies up to and with this row.
+// closeAdminChain closes the old chain of centry.audit_events and opens the new
+// one, in one transaction:
+//
+//  1. the head of '0' is locked, so no insert slips in between, and the export
+//     positions are read again (a sink that fell behind after the start refuses
+//     the closing, as the start does);
+//  2. the closing row goes into the old chain, which verifies up to and with it;
+//  3. the old head is marked closed to the nil GUID, and the head of the new
+//     chain is created;
+//  4. the first row of the new chain names the hash of the closing row, so the
+//     two chains are one for the verifier (audit.VerifyChainSeries).
 func closeAdminChain(ctx context.Context, tx pgx.Tx) (map[string]any, error) {
 	exists, err := tableExists(ctx, tx, "centry.audit_events")
 	if err != nil || !exists {
@@ -273,23 +311,60 @@ func closeAdminChain(ctx context.Context, tx pgx.Tx) (map[string]any, error) {
 	if err != nil {
 		return nil, err
 	}
-	next := chainNotStarted
-	if stored {
-		next = NilGUID
+	if !stored {
+		return nil, ErrNewChainStorageMissing
+	}
+	next := NilGUID
+	if _, err := tx.Exec(ctx, `
+INSERT INTO elitea_runtime.audit_events_chain_heads AS h (partition_key) VALUES ('0')
+ON CONFLICT (partition_key) DO UPDATE SET partition_key = h.partition_key`); err != nil {
+		return nil, fmt.Errorf("lock the head of the admin audit chain: %w", err)
+	}
+	if err := checkAuditExportCursors(ctx, tx); err != nil {
+		return nil, err
 	}
 	if _, err := tx.Exec(ctx, `
 INSERT INTO centry.audit_events (event_type, action, entity_type, entity_name, reason_code, reason, is_error)
-VALUES ($1, $2, $3, $4, $5, $6, false)`,
-		adminChainEventType, ClosingAction, ClosingResourceType, next, ClosingReasonCode,
+VALUES ('admin_task', $1, $2, $3, $4, $5, false)`,
+		ClosingAction, ClosingResourceType, next, ClosingReasonCode,
 		"new_chain:"+next+" mapping_sha256:"+sumOrNone(sum)); err != nil {
 		return nil, fmt.Errorf("close the admin audit chain: %w", err)
 	}
-	return map[string]any{"closed": true, "new_chain": next, "mapping_sha256": sumOrNone(sum)}, nil
+	var closingHash []byte
+	if err := tx.QueryRow(ctx, `
+UPDATE elitea_runtime.audit_events_chain_heads SET closed_to = $1, updated_at = clock_timestamp()
+ WHERE partition_key = '0' AND closed_to IS NULL RETURNING last_hash`, NilGUID).Scan(&closingHash); err != nil {
+		return nil, fmt.Errorf("mark the admin audit chain closed: %w", err)
+	}
+	// The head of the new chain exists before its first row, so the trigger
+	// finds it; the row itself is chained by the trigger of the table.
+	if _, err := tx.Exec(ctx, `INSERT INTO elitea_runtime.audit_events_chain_heads (partition_key) VALUES ($1) ON CONFLICT (partition_key) DO NOTHING`, NilGUID); err != nil {
+		return nil, fmt.Errorf("create the head of the new admin audit chain: %w", err)
+	}
+	if _, err := tx.Exec(ctx, `
+INSERT INTO centry.audit_events (event_type, action, entity_type, entity_name, reason_code, reason, is_error)
+VALUES ('admin_task', $1, $2, $3, $4, $5, false)`,
+		OpeningAction, ClosingResourceType, NilGUID, ClosingReasonCode,
+		"old_chain:0 "+closedByKey+hex.EncodeToString(closingHash)+" mapping_sha256:"+sumOrNone(sum)); err != nil {
+		return nil, fmt.Errorf("open the new admin audit chain: %w", err)
+	}
+	return map[string]any{"closed": true, "new_chain": next, "mapping_sha256": sumOrNone(sum), "closed_by": hex.EncodeToString(closingHash)}, nil
 }
 
-// closeSecurityChains appends one closing event to every partition of the
-// security audit that holds an event. A project that no longer exists has no new
-// chain, and its event says so.
+// closeSecurityChains closes every partition of the security audit that holds an
+// event and opens the chain of its GUID. For each partition, in one transaction
+// that holds the locks of all heads:
+//
+//  1. the outbox is read again: a row that appeared after the start (a server
+//     that was not stopped) refuses the closing with ErrAuditOutboxPending,
+//     with no override, because the rows are chained under a number and their
+//     export after the switch is not defined;
+//  2. the closing event goes into the old partition;
+//  3. the partition is marked closed, so the appender refuses a late writer;
+//  4. the first event of the new partition names the hash of the closing event.
+//
+// A project that no longer exists has no new chain: its event says "none" and
+// its partition is closed to the nil GUID, so nothing can write to it.
 func closeSecurityChains(ctx context.Context, tx pgx.Tx) (map[string]any, error) {
 	exists, err := tableExists(ctx, tx, "elitea_runtime.security_audit_heads")
 	if err != nil || !exists {
@@ -303,7 +378,11 @@ func closeSecurityChains(ctx context.Context, tx pgx.Tx) (map[string]any, error)
 	if err != nil {
 		return nil, err
 	}
+	if !stored {
+		return nil, ErrNewChainStorageMissing
+	}
 	type partition struct {
+		key    string
 		number int64
 		next   string
 	}
@@ -312,31 +391,26 @@ func closeSecurityChains(ctx context.Context, tx pgx.Tx) (map[string]any, error)
 SELECT h.partition_key, m.guid::text
   FROM elitea_runtime.security_audit_heads h
   LEFT JOIN elitea_switch.guid_map m ON m.kind = $1 AND h.partition_key ~ '^[0-9]{1,18}$' AND m.project_id = h.partition_key::bigint AND m.old_id = h.partition_key::bigint
- WHERE h.last_seq > 0
- ORDER BY h.partition_key`, KindProject)
+ WHERE h.last_seq > 0 AND h.closed_to IS NULL
+ ORDER BY h.partition_key
+   FOR UPDATE OF h`, KindProject)
 	if err != nil {
 		return nil, fmt.Errorf("read the partitions of the security audit: %w", err)
 	}
 	for rows.Next() {
 		var p partition
 		var guid *string
-		var key string
-		if err := rows.Scan(&key, &guid); err != nil {
+		if err := rows.Scan(&p.key, &guid); err != nil {
 			rows.Close()
 			return nil, err
 		}
 		// The check allows 19 digits, which can be more than an int64. Such a
 		// key cannot be a project, so it gets no new chain and no stop.
-		number, parseErr := strconv.ParseInt(key, 10, 64)
-		if parseErr != nil {
-			number = -1
-		}
+		number, parseErr := strconv.ParseInt(p.key, 10, 64)
 		p.number = number
 		switch {
-		case !stored:
-			p.next = chainNotStarted
 		case parseErr != nil:
-			p.next = noNewChain
+			p.number, p.next = -1, noNewChain
 		case p.number == 0:
 			p.next = NilGUID
 		case guid != nil:
@@ -350,15 +424,23 @@ SELECT h.partition_key, m.guid::text
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
+	if len(partitions) > 0 {
+		// The heads are locked now: whatever an appender committed before this
+		// point is visible, and nothing is appended after it.
+		if err := checkOutboxRows(ctx, tx); err != nil {
+			return nil, err
+		}
+	}
 	appender, err := securityaudit.NewPostgresAppender(closingSource)
 	if err != nil {
 		return nil, err
 	}
+	opened := 0
 	for _, p := range partitions {
 		if p.number < 0 {
 			continue // not a project; nothing can be appended with this key
 		}
-		event := securityaudit.SecurityEvent{
+		closing, err := appender.AppendRecord(ctx, tx, securityaudit.SecurityEvent{
 			Type:            securityaudit.TypeConfigChanged,
 			TenantProjectID: p.number,
 			Action:          ClosingAction,
@@ -367,10 +449,90 @@ SELECT h.partition_key, m.guid::text
 			ResourceType:    ClosingResourceType,
 			ResourceID:      p.next,
 			Reasons:         []string{ClosingReasonCode, "old_chain:" + strconv.FormatInt(p.number, 10), "new_chain:" + p.next, "mapping_sha256:" + sumOrNone(sum)},
-		}
-		if err := appender.Append(ctx, tx, event); err != nil {
+		})
+		if err != nil {
 			return nil, fmt.Errorf("close the security audit chain of partition %d: %w", p.number, err)
 		}
+		closedTo := p.next
+		if p.next == noNewChain {
+			closedTo = NilGUID
+		}
+		if _, err := securityaudit.CloseChain(ctx, tx, p.key, closedTo); err != nil {
+			return nil, fmt.Errorf("mark the security audit chain of partition %d closed: %w", p.number, err)
+		}
+		if p.next == noNewChain {
+			continue
+		}
+		project, err := uuid.Parse(p.next)
+		if err != nil {
+			return nil, fmt.Errorf("the GUID of partition %d: %w", p.number, err)
+		}
+		if _, err := appender.AppendRecord(ctx, tx, securityaudit.SecurityEvent{
+			Type:         securityaudit.TypeConfigChanged,
+			Action:       OpeningAction,
+			Effect:       securityaudit.EffectAllow,
+			PrincipalRef: closingPrincipal,
+			ResourceType: ClosingResourceType,
+			ResourceID:   p.next,
+			Reasons: []string{ClosingReasonCode, "old_chain:" + strconv.FormatInt(p.number, 10),
+				closedByKey + hex.EncodeToString(closing.Hash[:]), "mapping_sha256:" + sumOrNone(sum)},
+		}.InProject(project)); err != nil {
+			return nil, fmt.Errorf("open the security audit chain of %s: %w", p.next, err)
+		}
+		opened++
 	}
-	return map[string]any{"closed": len(partitions), "mapping_sha256": sumOrNone(sum)}, nil
+	return map[string]any{"closed": len(partitions), "opened": opened, "mapping_sha256": sumOrNone(sum)}, nil
+}
+
+// closeSignalLedger records the closing of the ledger of security signals, which
+// has one chain for each project, named by its number. The ledger is evidence
+// and is not rewritten. The switch does not append to it either: its epochs are
+// linked with a signature of the checkpoint key (ADR-0058), and the command
+// holds no key. It writes one row for each partition: what the chain was called,
+// the GUID the number became, and where it stopped. The ledger writer opens
+// the chains of the GUIDs with the signed link in the story that types the
+// project ids of the signals (#4475, internal/securitysignal/ledger.go).
+func closeSignalLedger(ctx context.Context, tx pgx.Tx) (map[string]any, error) {
+	for _, table := range []string{"elitea_runtime.security_signal_heads", "elitea_runtime.security_signal_chain_closures"} {
+		exists, err := tableExists(ctx, tx, table)
+		if err != nil || !exists {
+			return map[string]any{"closed": 0}, err
+		}
+	}
+	sum, err := MappingSHA256(ctx, tx)
+	if err != nil {
+		return nil, err
+	}
+	tag, err := tx.Exec(ctx, `
+INSERT INTO elitea_runtime.security_signal_chain_closures (partition, project_guid, mapping_sha256, last_epoch, last_seq, last_hash)
+SELECT h.partition, m.guid, $2, h.epoch, h.last_seq, h.last_hash
+  FROM elitea_runtime.security_signal_heads h
+  LEFT JOIN elitea_switch.guid_map m ON m.kind = $1 AND h.partition ~ '^[0-9]{1,18}$' AND m.project_id = h.partition::bigint AND m.old_id = h.partition::bigint
+ON CONFLICT (partition) DO NOTHING`, KindProject, sumOrNone(sum))
+	if err != nil {
+		return nil, fmt.Errorf("record the closing of the signal ledger: %w", err)
+	}
+	return map[string]any{"closed": tag.RowsAffected(), "mapping_sha256": sumOrNone(sum)}, nil
+}
+
+// reportRunChains is the decision for the step records of a run (ADR-0068
+// decision 10: run evidence is found by run id). The chain of a run is one chain
+// for each run, named by the run id, which is not a number of an object, and it
+// ends with the run: the switch ends every active and paused run through the
+// normal path, and settling a run anchors its chain in the security audit. So no
+// chain of steps needs a closing event, and a run that starts after the switch
+// starts a chain of its own, whose rows get the GUID columns of run_steps
+// (project_guid, application_guid) from the story that moves them (#4475,
+// internal/infra/db/repos/run_steps.go). This unit only reports how many chains
+// still have steps that no anchor covers, for the summary; it refuses nothing.
+func reportRunChains(ctx context.Context, tx pgx.Tx) (map[string]any, error) {
+	exists, err := tableExists(ctx, tx, "elitea_runtime.run_step_heads")
+	if err != nil || !exists {
+		return map[string]any{"unanchored_run_chains": 0}, err
+	}
+	var open int64
+	if err := tx.QueryRow(ctx, `SELECT count(*) FROM elitea_runtime.run_step_heads WHERE anchored_seq < last_seq`).Scan(&open); err != nil {
+		return nil, fmt.Errorf("count the run chains with no anchor: %w", err)
+	}
+	return map[string]any{"unanchored_run_chains": open}, nil
 }
