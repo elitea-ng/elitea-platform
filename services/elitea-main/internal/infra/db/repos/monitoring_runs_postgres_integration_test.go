@@ -337,6 +337,13 @@ func TestTwoServersStartingTheSameAgentRunItOnce(t *testing.T) {
 	if err != nil || len(both) != 2 || both[0].Actor != 8 || both[1].Actor != 8 {
 		t.Fatalf("targets = %+v err = %v", both, err)
 	}
+	// A watch row of a deleted agent is on no list anyone sees, and its saver
+	// is not the actor of the agents that are.
+	f.exec(`DELETE FROM p_1.applications WHERE id = 4`)
+	ghost, err := watch.Targets(t.Context())
+	if err != nil || len(ghost) != 1 || ghost[0] != (agentmonitoring.Target{ProjectID: 1, ApplicationID: 3, Mode: "history", Actor: 7}) {
+		t.Fatalf("targets with a deleted agent's row = %+v err = %v", ghost, err)
+	}
 	f.exec(`DELETE FROM elitea_lifecycle.monitored_agents WHERE application_id = 4`)
 	targets, err := watch.Targets(t.Context())
 	if err != nil || len(targets) != 1 || targets[0] != (agentmonitoring.Target{ProjectID: 1, ApplicationID: 3, Mode: "history", Actor: 7}) {
@@ -433,6 +440,8 @@ func TestRunFiguresCarryNoTextAndTheTextIsReadOnlyThroughItsOwnAgent(t *testing.
 		t.Fatal(err)
 	}
 	const text = "masked reading of one turn"
+	// The run was made under consent 3; that is the consent that counts below.
+	f.exec(`UPDATE p_1.monitoring_runs SET consent_id = 3 WHERE id = $1`, row.ID)
 	var turnID int64
 	f.scan(&turnID, `INSERT INTO p_1.monitoring_turn_results (run_id, conversation_id, conversation_uuid, question_group_uuid,
   response_group_uuid, text_digest, answering_version_id, label, status, score, rationale)
@@ -445,27 +454,149 @@ VALUES ($1, 1, gen_random_uuid(), gen_random_uuid(), gen_random_uuid(), decode(r
 	if fmt.Sprintf("%+v", detail) != strings.ReplaceAll(fmt.Sprintf("%+v", detail), text, "") {
 		t.Fatalf("the figures carry the text: %+v", detail)
 	}
-	got, err := watch.TurnText(t.Context(), 1, 3, row.ID, turnID)
+	got, err := watch.TurnText(t.Context(), 1, 3, row.ID, turnID, 3)
 	if err != nil || got.Rationale != text {
 		t.Fatalf("text = %+v err = %v", got, err)
 	}
 	for name, call := range map[string]func() error{
 		"another agent's run":    func() error { _, err := watch.RunDetail(t.Context(), 1, 4, row.ID); return err },
-		"another agent's turn":   func() error { _, err := watch.TurnText(t.Context(), 1, 4, row.ID, turnID); return err },
+		"another agent's turn":   func() error { _, err := watch.TurnText(t.Context(), 1, 4, row.ID, turnID, 3); return err },
 		"another project":        func() error { _, err := watch.RunDetail(t.Context(), 2, 3, row.ID); return err },
-		"another project's turn": func() error { _, err := watch.TurnText(t.Context(), 2, 3, row.ID, turnID); return err },
-		"a turn of another run":  func() error { _, err := watch.TurnText(t.Context(), 1, 3, row.ID+99, turnID); return err },
+		"another project's turn": func() error { _, err := watch.TurnText(t.Context(), 2, 3, row.ID, turnID, 3); return err },
+		"a turn of another run":  func() error { _, err := watch.TurnText(t.Context(), 1, 3, row.ID+99, turnID, 3); return err },
 	} {
 		if err := call(); !errors.Is(err, agentmonitoring.ErrRunNotFound) {
 			t.Errorf("%s: err = %v", name, err)
 		}
 	}
+	// A consent that was withdrawn and granted again is a new consent: the text
+	// of a run made under the old one is not served, whatever the sweeper has
+	// done yet.
+	if _, err := watch.TurnText(t.Context(), 1, 3, row.ID, turnID, 4); !errors.Is(err, agentmonitoring.ErrRunNotFound) {
+		t.Fatalf("the text of a run under an earlier consent was served: err = %v", err)
+	}
 	// Erased text reads as nothing.
 	f.exec(`UPDATE p_1.monitoring_turn_results SET rationale = NULL, rationale_erased_at = now()`)
-	if got, err := watch.TurnText(t.Context(), 1, 3, row.ID, turnID); err != nil || got.Rationale != "" {
+	if got, err := watch.TurnText(t.Context(), 1, 3, row.ID, turnID, 3); err != nil || got.Rationale != "" {
 		t.Fatalf("erased text = %+v err = %v", got, err)
 	}
 	if detail, _ := watch.RunDetail(t.Context(), 1, 3, row.ID); detail.Turns[0].HasText {
 		t.Fatal("an erased turn still says it has text")
+	}
+}
+
+// A result whose source turn was deleted while the run was judging is stored
+// without its rationale: the delete that erased the text of the stored results
+// could not see it. A turn that is still there keeps its text.
+func TestAResultForATurnDeletedMidRunIsStoredWithoutItsText(t *testing.T) {
+	f := newMonitoringFixture(t)
+	f.legacyTables()
+	runs, err := NewMonitoringRunStore(f.pool, newWatchStore(t, f))
+	if err != nil {
+		t.Fatal(err)
+	}
+	row, err := runs.StartLive(t.Context(), agentmonitoring.NewLiveRun{ProjectID: 1, ApplicationID: 3, VersionID: 9, Mode: "live", Trigger: "on_demand"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	conversations := NewConversationsRepo(f.pool)
+	var results []agentmonitoring.TurnResult
+	var ids []int
+	for i := 0; i < 2; i++ {
+		conversation := f.conversation(7, "elitea")
+		question, response := f.turn(monitoringTurn{conversation: conversation, user: 7, version: 9, agoMinutes: 5, question: "Q", answer: "A"})
+		var cUUID, qUUID, rUUID string
+		f.scan(&cUUID, `SELECT uuid::text FROM p_1.chat_conversations WHERE id = $1`, conversation)
+		f.scan(&qUUID, `SELECT uuid::text FROM p_1.chat_message_group WHERE id = $1`, question)
+		f.scan(&rUUID, `SELECT uuid::text FROM p_1.chat_message_group WHERE id = $1`, response)
+		score := 80.0
+		results = append(results, agentmonitoring.TurnResult{
+			ConversationID: int64(conversation), ConversationUUID: cUUID, QuestionGroupUUID: qUUID, ResponseGroupUUID: rUUID,
+			AnsweringVersionID: 9, Label: "User 1", Status: agentmonitoring.StatusOK, Score: &score,
+			DimensionScores: map[string]float64{"5": 80}, Rationale: "The answer named a person.",
+		})
+		ids = append(ids, conversation)
+	}
+	// The first conversation is deleted by its owner while the run judges.
+	if _, err := conversations.Delete(t.Context(), "1", fmt.Sprint(ids[0])); err != nil {
+		t.Fatal(err)
+	}
+	if err := runs.AddResults(t.Context(), 1, row.ID, results); err != nil {
+		t.Fatal(err)
+	}
+	var kept, erased, total int
+	f.scan(&kept, `SELECT count(*) FROM p_1.monitoring_turn_results WHERE rationale IS NOT NULL`)
+	f.scan(&erased, `SELECT count(*) FROM p_1.monitoring_turn_results WHERE rationale IS NULL AND rationale_erased_at IS NOT NULL AND score = 80`)
+	f.scan(&total, `SELECT count(*) FROM p_1.monitoring_turn_results`)
+	if total != 2 || kept != 1 || erased != 1 {
+		t.Fatalf("results %d, with text %d, erased with their score kept %d", total, kept, erased)
+	}
+}
+
+// A run whose server died holds its agent's one running slot until it is ended.
+// A start sees it as abandoned after the time, ends it errored with what it
+// judged still counted, and leaves a younger run and a Live run alone.
+func TestAnAbandonedRunIsEndedAndItsAgentCanRunAgain(t *testing.T) {
+	f := newMonitoringFixture(t)
+	f.legacyTables()
+	runs, err := NewMonitoringRunStore(f.pool, newWatchStore(t, f))
+	if err != nil {
+		t.Fatal(err)
+	}
+	started, err := runs.StartRun(t.Context(), agentmonitoring.NewRun{
+		ProjectID: 1, ApplicationID: 3, VersionID: 9, Mode: "history", Trigger: "on_demand", ConsentID: 3, Actor: 7,
+		Want: 50, DailyCap: 500, Day: time.Now().UTC().Truncate(24 * time.Hour), Min: 3,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.exec(`INSERT INTO p_1.monitoring_turn_results (run_id, conversation_id, conversation_uuid, question_group_uuid,
+  response_group_uuid, text_digest, answering_version_id, label, status, score)
+VALUES ($1, 1, gen_random_uuid(), gen_random_uuid(), gen_random_uuid(), decode(repeat('ab', 32), 'hex'), 9, 'User 1', 'ok', 80)`, started.ID)
+	if _, err := runs.StartRun(t.Context(), agentmonitoring.NewRun{
+		ProjectID: 1, ApplicationID: 3, VersionID: 9, Mode: "history", Trigger: "on_demand", Want: 50, DailyCap: 500,
+		Day: time.Now().UTC().Truncate(24 * time.Hour), Min: 3,
+	}); !errors.Is(err, agentmonitoring.ErrRunInProgress) {
+		t.Fatalf("a second start while one runs: %v", err)
+	}
+	// A run that is young enough is left alone.
+	if n, err := runs.SettleAbandoned(t.Context(), 1, time.Now().Add(-agentmonitoring.AbandonedAfter)); err != nil || n != 0 {
+		t.Fatalf("a run that just started was settled: %d err = %v", n, err)
+	}
+	f.exec(`UPDATE p_1.monitoring_runs SET started_at = now() - interval '4 hours' WHERE id = $1`, started.ID)
+	if n, err := runs.SettleAbandoned(t.Context(), 1, time.Now().Add(-agentmonitoring.AbandonedAfter)); err != nil || n != 1 {
+		t.Fatalf("the abandoned run: %d err = %v", n, err)
+	}
+	var status, code string
+	var judged int
+	f.scan(&status, `SELECT status FROM p_1.monitoring_runs WHERE id = $1`, started.ID)
+	f.scan(&code, `SELECT error_code FROM p_1.monitoring_runs WHERE id = $1`, started.ID)
+	f.scan(&judged, `SELECT judged_count FROM p_1.monitoring_runs WHERE id = $1`, started.ID)
+	if status != "errored" || code != agentmonitoring.ErrorRunAbandoned || judged != 1 {
+		t.Fatalf("status %q code %q judged %d", status, code, judged)
+	}
+	if _, err := runs.StartRun(t.Context(), agentmonitoring.NewRun{
+		ProjectID: 1, ApplicationID: 3, VersionID: 9, Mode: "history", Trigger: "on_demand", Want: 50, DailyCap: 500,
+		Day: time.Now().UTC().Truncate(24 * time.Hour), Min: 3,
+	}); err != nil {
+		t.Fatalf("the agent could not run again: %v", err)
+	}
+}
+
+// A day with less room left than a run needs is the day's cap, not a run of too
+// few turns to count.
+func TestLessRoomThanMinTurnsIsTheDailyCap(t *testing.T) {
+	f := newMonitoringFixture(t)
+	f.legacyTables()
+	runs, err := NewMonitoringRunStore(f.pool, newWatchStore(t, f))
+	if err != nil {
+		t.Fatal(err)
+	}
+	day := time.Now().UTC().Truncate(24 * time.Hour)
+	if _, err := runs.StartRun(t.Context(), agentmonitoring.NewRun{ProjectID: 1, ApplicationID: 4, VersionID: 9, Mode: "history", Trigger: "on_demand", Want: 48, DailyCap: 50, Day: day, Min: 3}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := runs.StartRun(t.Context(), agentmonitoring.NewRun{ProjectID: 1, ApplicationID: 3, VersionID: 9, Mode: "history", Trigger: "on_demand", Want: 48, DailyCap: 50, Day: day, Min: 3}); !errors.Is(err, agentmonitoring.ErrDailyCap) {
+		t.Fatalf("two turns of room with min 3: err = %v", err)
 	}
 }

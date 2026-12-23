@@ -5438,5 +5438,6 @@
   "features.agentMonitoring.error.runInProgress": "Для цього агента вже виконується запуск.",
   "features.agentMonitoring.row.runNow": "Запустити моніторинг агента {{name}} зараз",
   "features.agentMonitoring.run.notEvaluated": "Для {{name}} нічого не оцінено: {{reason}}",
-  "features.agentMonitoring.run.started": "Запуск для {{name}} розпочато."
+  "features.agentMonitoring.run.started": "Запуск для {{name}} прийнято. Рядок покаже, чим він закінчиться.",
+  "features.agentMonitoring.live.note": "Перевірка Live ставить агентові кілька запитань одним викликом моделі за його інструкціями, без його інструментів. Успішний результат не означає, що його інструменти, тулкіти чи джерела знань працюють."
 }

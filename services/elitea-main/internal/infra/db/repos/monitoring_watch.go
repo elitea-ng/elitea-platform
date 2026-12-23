@@ -5,11 +5,13 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agentmonitoring"
@@ -447,18 +449,17 @@ ORDER BY lower(a.name), w.application_id`, schema, visible), args...)
 }
 
 // Targets lists every watched agent of every project, with the user who last
-// saved the project's watch list: the newest save of any row (ADR-0040 A1.8, "the
-// user who last saved the watch list"), the actor of the model calls of every
-// run of the project. Rows only: whether the agent
-// still exists is the planner's to find out. A deployment without the table
-// has none.
+// saved the project's watch list: the newest save of any row of an agent that
+// still exists (ADR-0040 A1.8, "the user who last saved the watch list"), the
+// actor of the model calls of every run of the project. The row of a deleted
+// agent is left out and does not count: it is not on the list anyone sees, and
+// its saver would otherwise stay the actor of the agents that are. A deployment
+// without the table has none.
 func (m *MonitoringWatch) Targets(ctx context.Context) ([]agentmonitoring.Target, error) {
 	rows, err := m.pool.Query(ctx, `
-SELECT tenant_project_id, application_id, mode,
-       FIRST_VALUE(COALESCE(updated_by, added_by, 0)) OVER (
-           PARTITION BY tenant_project_id ORDER BY updated_at DESC, application_id DESC)
+SELECT tenant_project_id, application_id, mode, COALESCE(updated_by, added_by, 0)
 FROM elitea_lifecycle.monitored_agents
-ORDER BY tenant_project_id, application_id`)
+ORDER BY tenant_project_id, updated_at DESC, application_id DESC`)
 	if err != nil {
 		if undefinedTable(err) {
 			return nil, nil
@@ -466,15 +467,78 @@ ORDER BY tenant_project_id, application_id`)
 		return nil, err
 	}
 	defer rows.Close()
-	var out []agentmonitoring.Target
+	// Rows come newest first within a project.
+	byProject := map[int64][]agentmonitoring.Target{}
+	var order []int64
 	for rows.Next() {
 		var t agentmonitoring.Target
 		if err := rows.Scan(&t.ProjectID, &t.ApplicationID, &t.Mode, &t.Actor); err != nil {
 			return nil, err
 		}
-		out = append(out, t)
+		if _, seen := byProject[t.ProjectID]; !seen {
+			order = append(order, t.ProjectID)
+		}
+		byProject[t.ProjectID] = append(byProject[t.ProjectID], t)
 	}
-	return out, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	rows.Close()
+	var out []agentmonitoring.Target
+	for _, project := range order {
+		saved := byProject[project]
+		ids := make([]int64, 0, len(saved))
+		for _, t := range saved {
+			ids = append(ids, t.ApplicationID)
+		}
+		existing, err := m.existingApplications(ctx, project, ids)
+		if err != nil {
+			return nil, err
+		}
+		var live []agentmonitoring.Target
+		for _, t := range saved {
+			if existing[t.ApplicationID] {
+				live = append(live, t)
+			}
+		}
+		if len(live) == 0 {
+			continue
+		}
+		actor := live[0].Actor
+		for i := range live {
+			live[i].Actor = actor
+		}
+		sort.Slice(live, func(i, j int) bool { return live[i].ApplicationID < live[j].ApplicationID })
+		out = append(out, live...)
+	}
+	return out, nil
+}
+
+// existingApplications answers which of the ids are applications of the project.
+// A project whose schema or table is gone has none.
+func (m *MonitoringWatch) existingApplications(ctx context.Context, projectID int64, ids []int64) (map[int64]bool, error) {
+	schema, err := tenantschema.QuoteInt(projectID)
+	if err != nil {
+		return nil, err
+	}
+	found := map[int64]bool{}
+	rows, err := m.pool.Query(ctx, fmt.Sprintf(`SELECT id::bigint FROM %s.applications WHERE id = ANY($1::int[])`, schema), ids)
+	if err != nil {
+		var pgErr *pgconn.PgError
+		if undefinedTable(err) || (errors.As(err, &pgErr) && pgErr.Code == "3F000") {
+			return found, nil
+		}
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		found[id] = true
+	}
+	return found, rows.Err()
 }
 
 var _ agentmonitoring.Roster = (*MonitoringWatch)(nil)
@@ -568,11 +632,13 @@ FROM %s.monitoring_turn_results WHERE run_id = $1 ORDER BY id`, schema), runID)
 	return detail, rows.Err()
 }
 
-// TurnText reads the masked text of one turn of an agent's run. Nothing is
-// returned for a turn whose text is erased, or for a conversation under a legal
+// TurnText reads the masked text of one turn of an agent's run, only when the
+// run was made under the consent that counts now (consentID): the text of a run
+// under a consent that was withdrawn is not served again because the project
+// agreed anew. Nothing is returned for a turn whose text is erased, or for a conversation under a legal
 // hold's erase (the hold keeps it, the read still stops with consent: the
 // handler checks that).
-func (m *MonitoringWatch) TurnText(ctx context.Context, tenantProjectID, applicationID, runID, turnID int64) (agentmonitoring.TurnText, error) {
+func (m *MonitoringWatch) TurnText(ctx context.Context, tenantProjectID, applicationID, runID, turnID, consentID int64) (agentmonitoring.TurnText, error) {
 	schema, err := tenantschema.QuoteInt(tenantProjectID)
 	if err != nil {
 		return agentmonitoring.TurnText{}, err
@@ -582,7 +648,7 @@ func (m *MonitoringWatch) TurnText(ctx context.Context, tenantProjectID, applica
 	err = m.pool.QueryRow(ctx, fmt.Sprintf(`
 SELECT t.conversation_uuid::text, t.rationale
 FROM %[1]s.monitoring_turn_results t JOIN %[1]s.monitoring_runs r ON r.id = t.run_id
-WHERE t.id = $1 AND t.run_id = $2 AND r.application_id = $3`, schema), turnID, runID, applicationID).Scan(&out.ConversationUUID, &rationale)
+WHERE t.id = $1 AND t.run_id = $2 AND r.application_id = $3 AND r.consent_id = $4`, schema), turnID, runID, applicationID, consentID).Scan(&out.ConversationUUID, &rationale)
 	if errors.Is(err, pgx.ErrNoRows) || undefinedTable(err) {
 		return agentmonitoring.TurnText{}, agentmonitoring.ErrRunNotFound
 	}

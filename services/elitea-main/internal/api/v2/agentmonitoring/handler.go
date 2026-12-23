@@ -65,7 +65,7 @@ type Store interface {
 	RemoveAgent(ctx context.Context, tenantProjectID, applicationID, by int64) (bool, error)
 	AppendConsent(ctx context.Context, tenantProjectID int64, state string, decidedBy int64, note string, since time.Time) (agentmonitoring.ConsentRecord, bool, error)
 	RunDetail(ctx context.Context, tenantProjectID, applicationID, runID int64) (agentmonitoring.RunDetail, error)
-	TurnText(ctx context.Context, tenantProjectID, applicationID, runID, turnID int64) (agentmonitoring.TurnText, error)
+	TurnText(ctx context.Context, tenantProjectID, applicationID, runID, turnID, consentID int64) (agentmonitoring.TurnText, error)
 }
 
 // Starter starts one run for a person who pressed Run now (*agentmonitoring.Scheduler).

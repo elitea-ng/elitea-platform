@@ -5438,5 +5438,6 @@
   "features.agentMonitoring.error.runInProgress": "Dieser Agent hat bereits einen laufenden Durchlauf.",
   "features.agentMonitoring.row.runNow": "Überwachung für {{name}} jetzt ausführen",
   "features.agentMonitoring.run.notEvaluated": "Für {{name}} wurde nichts bewertet: {{reason}}",
-  "features.agentMonitoring.run.started": "Der Durchlauf für {{name}} hat begonnen."
+  "features.agentMonitoring.run.started": "Der Durchlauf für {{name}} wurde angenommen. Die Zeile zeigt, wie er endet.",
+  "features.agentMonitoring.live.note": "Eine Live-Prüfung stellt dem Agenten einige Fragen als einen einzigen Modellaufruf aus seinen Anweisungen, ohne seine Werkzeuge. Ein Bestehen zeigt nicht, dass seine Werkzeuge, Toolkits oder Wissensquellen funktionieren."
 }

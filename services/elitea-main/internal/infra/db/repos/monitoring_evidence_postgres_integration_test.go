@@ -24,8 +24,10 @@ import (
 // turn, and returns the result id.
 func (f *monitoringFixture) resultOf(conversation, question, response int) int {
 	var run int
-	f.scan(&run, `INSERT INTO p_1.monitoring_runs (application_id, application_version_id, mode, status, judged_count)
-VALUES (3, 9, 'history', 'finished', 1) RETURNING id`)
+	// A run is made under the consent that is the newest when it starts.
+	f.scan(&run, `INSERT INTO p_1.monitoring_runs (application_id, application_version_id, mode, status, judged_count, consent_id)
+VALUES (3, 9, 'history', 'finished', 1,
+        (SELECT max(id) FROM elitea_lifecycle.monitoring_consents WHERE tenant_project_id = 1)) RETURNING id`)
 	var id int
 	f.scan(&id, `INSERT INTO p_1.monitoring_turn_results
  (run_id, conversation_id, conversation_uuid, question_group_uuid, response_group_uuid, text_digest,
@@ -127,6 +129,7 @@ func sweeperOverDatabase(t *testing.T, f *monitoringFixture, store *MonitoringEv
 // that too. The scores stay throughout.
 func TestAWithdrawnConsentErasesTheTextExceptUnderALegalHold(t *testing.T) {
 	f, store, _ := evidenceFixture(t)
+	grantedBeforeTheTurns(f)
 	free := f.conversation(7, "elitea")
 	q1, r1 := f.turn(monitoringTurn{conversation: free, user: 7, version: 9, agoMinutes: 5, question: "Q", answer: "A"})
 	held := f.conversation(8, "elitea")
@@ -136,7 +139,6 @@ func TestAWithdrawnConsentErasesTheTextExceptUnderALegalHold(t *testing.T) {
 	sweeper := sweeperOverDatabase(t, f, store)
 
 	// Consent active: nothing is erased.
-	grantedBeforeTheTurns(f)
 	if _, err := sweeper.Pass(t.Context()); err != nil {
 		t.Fatal(err)
 	}
@@ -276,4 +278,31 @@ func TestWithdrawingConsentDoesNotFailOnTheAuditAndAGrantDoes(t *testing.T) {
 		t.Fatalf("pending %d, event written: %v", pending, strings.Contains(dump, ActionConsentRevoked))
 	}
 	_ = store
+}
+
+// A consent that is withdrawn and granted again between two passes is a new
+// consent: the text kept under the old one is erased, and the text of a run made
+// under the new one stays. Without this the text would outlive the withdrawal
+// for as long as the age sweep lets it, and be served again.
+func TestAConsentGrantedAgainDoesNotBringBackTheTextOfTheOneThatWasWithdrawn(t *testing.T) {
+	f, store, _ := evidenceFixture(t)
+	grantedBeforeTheTurns(f)
+	c1 := f.conversation(7, "elitea")
+	q1, r1 := f.turn(monitoringTurn{conversation: c1, user: 7, version: 9, agoMinutes: 5, question: "Q", answer: "A"})
+	before := f.resultOf(c1, q1, r1)
+	// Withdrawn and granted again, with no pass in between.
+	f.exec(`INSERT INTO elitea_lifecycle.monitoring_consents (tenant_project_id, state, decided_by) VALUES (1, 'revoked', 7)`)
+	f.exec(`INSERT INTO elitea_lifecycle.monitoring_consents (tenant_project_id, state, decided_by) VALUES (1, 'granted', 7)`)
+	c2 := f.conversation(7, "elitea")
+	q2, r2 := f.turn(monitoringTurn{conversation: c2, user: 7, version: 9, agoMinutes: 0, question: "Q", answer: "A"})
+	after := f.resultOf(c2, q2, r2)
+	if _, err := sweeperOverDatabase(t, f, store).Pass(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if text, erased, score := f.rationaleOf(before); text != nil || erased == nil || score != 80 {
+		t.Fatalf("the text of the withdrawn consent: %v erased %v score %v", text, erased, score)
+	}
+	if text, _, _ := f.rationaleOf(after); text == nil {
+		t.Fatal("the text of a run under the current consent was erased")
+	}
 }

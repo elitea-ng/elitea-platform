@@ -12,12 +12,14 @@ import (
 type fakeEvidence struct {
 	projects []int64
 	erased   []int64
+	kept     []int64
 	deleted  map[int64]time.Time
 }
 
 func (e *fakeEvidence) Projects(context.Context) ([]int64, error) { return e.projects, nil }
-func (e *fakeEvidence) EraseText(_ context.Context, p int64) (int, error) {
+func (e *fakeEvidence) EraseText(_ context.Context, p, keep int64) (int, error) {
 	e.erased = append(e.erased, p)
+	e.kept = append(e.kept, keep)
 	return 2, nil
 }
 func (e *fakeEvidence) DeleteOlderThan(_ context.Context, p int64, cutoff time.Time) (int, error) {
@@ -80,8 +82,15 @@ func TestTheSweeperErasesTheTextOfAProjectThatIsNoLongerAllowed(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			store := &fakeEvidence{projects: []int64{1}}
 			result, err := sweeperOver(t, c.settings, c.consents, store, policies).Pass(t.Context())
-			if err != nil || (len(store.erased) == 1) != c.erased {
-				t.Fatalf("result = %+v err = %v erased = %v", result, err, store.erased)
+			// A pass always asks: with a consent that allows reading it keeps the
+			// results of runs under that consent and erases the rest; without
+			// one it keeps none.
+			wantKeep := int64(0)
+			if !c.erased {
+				wantKeep = 3
+			}
+			if err != nil || len(store.erased) != 1 || store.kept[0] != wantKeep {
+				t.Fatalf("result = %+v err = %v erased = %v kept = %v, want keep %d", result, err, store.erased, store.kept, wantKeep)
 			}
 		})
 	}

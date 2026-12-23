@@ -19,7 +19,7 @@ A project watches at most 25 agents. The limit is held by the server: when two p
 
 ## Modes
 
-- **Live** runs the agent on a health check and scores the answers. It reads no chat, so it needs no agreement.
+- **Live** runs the agent on a health check and scores the answers. It reads no chat, so it needs no agreement. It does not run the agent's tools: see the health check below before you read a pass as "the agent works".
 - **History** scores the agent from chats already stored in the project.
 - **Hybrid** uses history and falls back to the Live health check when it cannot: the project has not agreed, the platform setting is off, there are not enough chats, or the day's limit is spent. The row says which reason.
 
@@ -31,9 +31,11 @@ An agent that has an evaluation suite is run on that suite's dataset. An agent w
 
 A health check is one model call built from the agent's instructions and the probe. No tool and no toolkit is attached, so a probe can never make a tool act. It is an ordinary evaluation run, and its score is the monitoring score, against the targets of the agent's release gate or, without one, the platform's default dimensions.
 
+**A pass here does not mean the agent works.** It means the agent's instructions give acceptable answers to these questions when the model answers alone. Tools, toolkits, knowledge sources and memory are not used, so an agent whose toolkit is broken, whose credentials expired or whose knowledge base is empty still passes. Test those with an evaluation dataset or a run of the agent itself.
+
 ## Run now and the routine
 
-The play button on a row runs that agent now. It needs the same permission as changing the list, runs as the person who pressed it and is charged to the project like any model call. It goes through the same checks as the routine: without the agreement nothing reads a chat, and an agent with a run in progress is refused with a message. If nothing could be judged the page says why.
+The play button on a row runs that agent now. It needs the same permission as changing the list, runs as the person who pressed it and is charged to the project like any model call. It goes through the same checks as the routine: without the agreement nothing reads a chat, and an agent with a run in progress is refused with a message. If nothing could be judged the page says why. A scoring run can take minutes, and it goes on if the page is closed or the connection drops. Each press is a run that is charged: a run from chat history is bounded by the day's limit of judged turns, and a Live run is not. A run that its server never finished (a restart in the middle, say) is ended as abandoned after three hours, and the agent can run again.
 
 The routine runs every hour by default (at least 5 minutes), once per agent when it is due: never run, a new default version, or the last run is older than the re-evaluation days. Two servers, or two presses of the button, make one run. The routine runs as the person who last saved the list. If that person has left the project or lost permission, the agents say so and nothing runs or is charged until someone saves the list again. An agent that is a pipeline cannot be watched.
 
@@ -44,13 +46,14 @@ Reading the real chats of a project is off by default, in two places:
 1. A platform administrator turns on the **Agent Monitoring** section under Administration > Configuration. The switch can only be changed from a signed-in browser session, and the same section holds the sampling limits.
 2. A project admin then turns on **Evaluate agents from chat history** under Settings > General. The agreement is recorded with who gave it and when, and it counts only if it was given after the platform switch was last turned on, so turning the platform switch off and on again does not bring an old agreement back.
 
-Without both, nothing reads a chat turn: not a scheduled run, not a run started by hand, not a retry. Withdrawing the agreement stops the next read. The list says why agents are not evaluated: the project has not agreed, or the platform has the setting off.
+Without both, nothing reads a chat turn: not a scheduled run, not a run started by hand, not a retry. Withdrawing the agreement stops the next read. The list says why agents are not evaluated: the project has not agreed, or the platform has the setting off. An agreement given again later is a new agreement: the text kept under the one that was withdrawn is erased and does not come back.
 
 ## What is protected
 
-- Names, secrets, email addresses, phone numbers and card numbers are masked before a judge sees a turn and before anything is stored, returned or logged. What a judge writes is masked again.
+- Secrets, email addresses, phone numbers, card numbers and bank account numbers (IBAN) are masked before a judge sees a turn and before anything is stored, returned or logged. What a judge writes is masked again. **Names, postal addresses and free-text identifiers are not masked.** A judge can see them, through the project's configured model gateway. A deployment that runs a name-masking guardrail at the gateway covers the judge call too; ask your administrator before you agree.
 - Only a project admin (the analyze permission) can open the masked reading of a judged turn, and each opening is audited by who, which run and which chat, never the words. Editors see figures only. The reading stops being served the moment the agreement is withdrawn or the platform setting is turned off, and is erased within the hour.
 - Deleting a message, clearing a chat or deleting a conversation erases the text kept from it. Scores stay. A conversation under a legal hold is kept until the hold is released. The text is also deleted after 180 days by default (a project can shorten this, never lengthen it).
+- A turn counts against the day's limit once a judge has answered about it, whether or not the answer could be scored.
 - Another project's agents and chats never appear in the list.
 - The platform sets the sampling limits (days looked back, turns per agent, turns per chat, share of one user, the daily number of turns judged). A project can only make them stricter.
 - A deleted agent leaves the list and no longer counts against the limit of 25.

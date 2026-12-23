@@ -5438,5 +5438,6 @@
   "features.agentMonitoring.error.runInProgress": "此代理已有一次執行正在進行。",
   "features.agentMonitoring.row.runNow": "立即執行 {{name}} 的監控",
   "features.agentMonitoring.run.notEvaluated": "未對 {{name}} 進行任何評估：{{reason}}",
-  "features.agentMonitoring.run.started": "{{name}} 的執行已開始。"
+  "features.agentMonitoring.run.started": "已接受 {{name}} 的執行。該列會顯示其結果。",
+  "features.agentMonitoring.live.note": "Live 檢查僅根據代理的指示，以一次模型呼叫的方式向其提出幾個問題，不使用它的工具。通過並不代表它的工具、工具包或知識來源可用。"
 }

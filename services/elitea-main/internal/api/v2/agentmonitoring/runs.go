@@ -1,6 +1,7 @@
 package agentmonitoring
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"strconv"
@@ -124,7 +125,10 @@ func (h *Handler) RunNow(w http.ResponseWriter, r *http.Request) {
 		writeCode(w, http.StatusNotFound, faults.MonitoringAgentNotFound)
 		return
 	}
-	result, err := h.starter.RunNow(r.Context(), agentmonitoring.Target{
+	// The run goes on when the browser or a proxy gives up waiting: a run that
+	// lost its request would be cut off half way, and pressing the button again
+	// would pay for the same turns twice. The runner bounds it (RunTimeout).
+	result, err := h.starter.RunNow(context.WithoutCancel(r.Context()), agentmonitoring.Target{
 		ProjectID: projectID, ApplicationID: got[0], Mode: watched.Mode, Actor: user,
 	})
 	switch {
@@ -250,7 +254,7 @@ func (h *Handler) TurnText(w http.ResponseWriter, r *http.Request) {
 		h.internal(r.Context(), w, err)
 		return
 	}
-	text, err := h.store.TurnText(r.Context(), projectID, got[0], got[1], got[2])
+	text, err := h.store.TurnText(r.Context(), projectID, got[0], got[1], got[2], consent.ID)
 	if errors.Is(err, agentmonitoring.ErrRunNotFound) || (err == nil && text.Rationale == "") {
 		writeCode(w, http.StatusNotFound, faults.MonitoringAgentNotFound)
 		return

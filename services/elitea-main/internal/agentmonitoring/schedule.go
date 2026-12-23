@@ -124,11 +124,9 @@ func (s *Scheduler) Pass(ctx context.Context) (PassResult, error) {
 	}
 	settled := map[int64]bool{}
 	for _, target := range targets {
-		if s.settle != nil && !settled[target.ProjectID] {
+		if !settled[target.ProjectID] {
 			settled[target.ProjectID] = true
-			if _, err := s.settle(ctx, target.ProjectID); err != nil {
-				s.log.Warn("agent monitoring: settling Live runs failed", "project", target.ProjectID, "err", err)
-			}
+			s.settleProject(ctx, target.ProjectID)
 		}
 		// The switch is read for every target, not once per pass: turning it
 		// off stops the very next start. A History agent is then not started at
@@ -158,7 +156,23 @@ func (s *Scheduler) Pass(ctx context.Context) (PassResult, error) {
 // project on their behalf. A due check does not apply.
 func (s *Scheduler) RunNow(ctx context.Context, target Target) (Result, error) {
 	target.Actor = max(target.Actor, 0)
+	// A run whose server died would answer "in progress" for ever: end it first.
+	s.settleProject(ctx, target.ProjectID)
 	return s.runTarget(ctx, target, TriggerOnDemand)
+}
+
+// settleProject ends the runs of the project that nothing will finish: Live
+// runs whose evaluation run is over, and History runs abandoned by a server that
+// died. A failure is logged and tried again at the next pass.
+func (s *Scheduler) settleProject(ctx context.Context, projectID int64) {
+	if s.settle != nil {
+		if _, err := s.settle(ctx, projectID); err != nil {
+			s.log.Warn("agent monitoring: settling Live runs failed", "project", projectID, "err", err)
+		}
+	}
+	if _, err := s.runner.SettleAbandoned(ctx, projectID); err != nil {
+		s.log.Warn("agent monitoring: settling abandoned runs failed", "project", projectID, "err", err)
+	}
 }
 
 func (s *Scheduler) due(ctx context.Context, target Target, plan Plan, last *LastRun) (bool, error) {

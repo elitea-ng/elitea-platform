@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"sync"
 	"testing"
@@ -30,7 +31,7 @@ func (f *fakeStore) RunDetail(_ context.Context, _, applicationID, runID int64) 
 	}, nil
 }
 
-func (f *fakeStore) TurnText(_ context.Context, _, applicationID, runID, turnID int64) (agentmonitoring.TurnText, error) {
+func (f *fakeStore) TurnText(_ context.Context, _, applicationID, runID, turnID, _ int64) (agentmonitoring.TurnText, error) {
 	if applicationID != 5 || runID != 9 || turnID != 31 {
 		return agentmonitoring.TurnText{}, agentmonitoring.ErrRunNotFound
 	}
@@ -38,15 +39,18 @@ func (f *fakeStore) TurnText(_ context.Context, _, applicationID, runID, turnID 
 }
 
 type fakeStarter struct {
+	// ctxErr is the error of the context the last run was given.
+	ctxErr  error
 	mu      sync.Mutex
 	targets []agentmonitoring.Target
 	result  agentmonitoring.Result
 	err     error
 }
 
-func (f *fakeStarter) RunNow(_ context.Context, t agentmonitoring.Target) (agentmonitoring.Result, error) {
+func (f *fakeStarter) RunNow(ctx context.Context, t agentmonitoring.Target) (agentmonitoring.Result, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	f.ctxErr = ctx.Err()
 	f.targets = append(f.targets, t)
 	return f.result, f.err
 }
@@ -201,5 +205,21 @@ func TestRunNowAnswersTheStateOfTheStart(t *testing.T) {
 	}
 	if rec := call(serveRuns(&fakeStore{}, enabledGate(), nil, nil), http.MethodPost, runBase, "admin", session, ""); rec.Code != http.StatusServiceUnavailable {
 		t.Fatalf("no starter: %d", rec.Code)
+	}
+}
+
+// A run goes on when the browser or a proxy gives up waiting: the run is not
+// given the request's cancellation, so it ends with its own end and not cut off
+// half way with its agent's one running slot held.
+func TestARunNowOutlivesItsRequest(t *testing.T) {
+	starter := &fakeStarter{result: agentmonitoring.Result{RunID: 4, Status: "finished", Outcome: "passed", Judged: 3}}
+	router := serveRuns(&fakeStore{}, enabledGate(), starter, &fakeViewed{})
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	req := httptest.NewRequest(http.MethodPost, runBase, nil).WithContext(ctx)
+	req = req.WithContext(auth.ContextWithAuthenticatedUser(req.Context(), auth.User{ID: "7", UserID: "7", Name: "admin", AuthType: "session"}, auth.AuthenticationSourceSession))
+	router.ServeHTTP(httptest.NewRecorder(), req)
+	if len(starter.targets) != 1 || starter.ctxErr != nil {
+		t.Fatalf("targets %d, the run's context error = %v", len(starter.targets), starter.ctxErr)
 	}
 }

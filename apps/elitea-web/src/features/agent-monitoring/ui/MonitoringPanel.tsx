@@ -100,6 +100,14 @@ export function MonitoringPanel({ projectId }: MonitoringPanelProps): ReactNode 
       <Typography variant="bodySmall" color="role.textMuted" data-testid="agent-monitoring-count">
         {t('features.agentMonitoring.count', '{{count}} of {{max}} agents watched', { count: data.agents.length, max: data.watched_limit })}
       </Typography>
+      {data.agents.some((agent) => agent.mode !== 'history') ? (
+        <Typography variant="bodySmall" color="role.textMuted" data-testid="agent-monitoring-live-note">
+          {t(
+            'features.agentMonitoring.live.note',
+            "A Live check asks the agent a few questions as one model call from its instructions, without its tools. A pass does not show that its tools, toolkits or knowledge sources work.",
+          )}
+        </Typography>
+      ) : null}
       {data.agents.length === 0 ? (
         <Typography component="output" variant="bodyMedium" data-testid="agent-monitoring-empty">
           {t('features.agentMonitoring.empty', 'No agent is watched yet.')}

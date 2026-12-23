@@ -5438,5 +5438,6 @@
   "features.agentMonitoring.error.runInProgress": "این عامل از قبل یک اجرای در حال انجام دارد.",
   "features.agentMonitoring.row.runNow": "اجرای نظارت برای {{name}} را همین حالا شروع کن",
   "features.agentMonitoring.run.notEvaluated": "برای {{name}} چیزی ارزیابی نشد: {{reason}}",
-  "features.agentMonitoring.run.started": "اجرای {{name}} شروع شد."
+  "features.agentMonitoring.run.started": "اجرای {{name}} پذیرفته شد. ردیف نشان می‌دهد چگونه پایان می‌یابد.",
+  "features.agentMonitoring.live.note": "بررسی Live چند پرسش را به‌صورت یک فراخوانی مدل از روی دستورالعمل‌های عامل و بدون ابزارهای آن از او می‌پرسد. قبولی نشان نمی‌دهد که ابزارها، تول‌کیت‌ها یا منابع دانش آن کار می‌کنند."
 }

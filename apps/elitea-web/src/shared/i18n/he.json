@@ -5438,5 +5438,6 @@
   "features.agentMonitoring.error.runInProgress": "לסוכן הזה כבר יש הרצה בתהליך.",
   "features.agentMonitoring.row.runNow": "הפעל עכשיו ניטור עבור {{name}}",
   "features.agentMonitoring.run.notEvaluated": "לא הוערך דבר עבור {{name}}: {{reason}}",
-  "features.agentMonitoring.run.started": "ההרצה עבור {{name}} התחילה."
+  "features.agentMonitoring.run.started": "ההרצה של {{name}} התקבלה. השורה מציגה כיצד היא מסתיימת.",
+  "features.agentMonitoring.live.note": "בדיקת Live שואלת את הסוכן כמה שאלות כקריאה אחת למודל על סמך ההוראות שלו, בלי הכלים שלו. מעבר אינו מראה שהכלים, ערכות הכלים או מקורות הידע שלו פועלים."
 }

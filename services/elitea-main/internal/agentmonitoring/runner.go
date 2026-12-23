@@ -39,6 +39,23 @@ const (
 // the call. The run stops with ErrorBudgetExhausted and keeps what it judged.
 var ErrBudgetExhausted = errors.New("agent monitoring: the project's budget is exhausted")
 
+// RunTimeout bounds one run. A run that is still judging after it ends errored
+// (judge_failed): a hung judge cannot keep an agent's one running slot.
+const RunTimeout = 2 * time.Hour
+
+// AbandonedAfter is how long a run may stay running before another start treats
+// it as abandoned (its server died, or it was cut off before it could write its
+// end) and ends it errored with ErrorRunAbandoned. It is longer than RunTimeout,
+// so a run that is alive is never taken for a dead one.
+const AbandonedAfter = RunTimeout + time.Hour
+
+// ErrorRunAbandoned ends a run that nothing finished: see AbandonedAfter.
+const ErrorRunAbandoned = "run_abandoned"
+
+// finishTimeout bounds the write of a run's end after its own context was
+// cancelled, so that a stopped request or a shutdown still ends the run.
+const finishTimeout = 30 * time.Second
+
 // BatchSize is how many turns are judged between two reads of the consent. A
 // revoked consent stops a running run at the next batch (A1.2).
 const BatchSize = 5
@@ -113,6 +130,11 @@ type RunStore interface {
 	// SetReason records why an agent was not evaluated, or clears the reason
 	// when it is "".
 	SetReason(ctx context.Context, projectID, applicationID int64, reason string) error
+	// SettleAbandoned ends, errored with ErrorRunAbandoned, the History runs of
+	// the project that started before the time and are still running, and
+	// returns how many. Without it a run whose server died would hold its
+	// agent's one running slot for ever.
+	SettleAbandoned(ctx context.Context, projectID int64, startedBefore time.Time) (int, error)
 }
 
 // NewRun is the row a run starts with.
@@ -126,6 +148,9 @@ type NewRun struct {
 	Want     int
 	DailyCap int
 	Day      time.Time
+	// Min is the fewest turns that make a run (min_turns): a day with less
+	// room than this left is spent (ErrDailyCap), not a run of too few turns.
+	Min int
 	// AfterRunID is RunRequest.AfterRunID.
 	AfterRunID *int64
 }
@@ -157,6 +182,8 @@ type RunEnd struct {
 	Outcome   string
 	ErrorCode string
 	Headline  *float64
+	// Judged is the turns the judge answered about, scored or not. The day's
+	// cap counts them.
 	Judged    int
 	Guardrail int
 	// Reason is the closed-list reason of a run that judged nothing.
@@ -259,7 +286,7 @@ func (r *Runner) Run(ctx context.Context, req RunRequest) (Result, error) {
 		ProjectID: req.ProjectID, ApplicationID: req.ApplicationID, VersionID: req.VersionID,
 		Mode: req.Mode, Trigger: req.Trigger, ConsentID: consent.ID, Actor: req.Actor,
 		Want: platform.Caps.MaxTurnsPerAgent, DailyCap: platform.Caps.MaxJudgedTurnsPerProjectPerDay,
-		Day: r.now().UTC().Truncate(24 * time.Hour), AfterRunID: req.AfterRunID,
+		Day: r.now().UTC().Truncate(24 * time.Hour), Min: platform.Caps.MinTurns, AfterRunID: req.AfterRunID,
 	})
 	switch {
 	case errors.Is(err, ErrDailyCap):
@@ -279,17 +306,24 @@ func (r *Runner) Run(ctx context.Context, req RunRequest) (Result, error) {
 	}); err != nil {
 		return r.endRun(ctx, req, runID, RunEnd{Status: RunErrored, ErrorCode: ErrorAuditFailed})
 	}
+	// The run ends within RunTimeout, and its end is written even when the
+	// caller has gone (a closed request, a shutdown).
+	ctx, cancel := context.WithTimeout(ctx, RunTimeout)
+	defer cancel()
 	session, err := r.store.OpenReader(ctx, req.ProjectID)
 	if err != nil {
 		_, _ = r.endRun(ctx, req, runID, RunEnd{Status: RunErrored, ErrorCode: ErrorJudgeFailed})
 		return Result{}, err
 	}
-	defer func() { _ = session.Close(ctx) }()
 	start := r.now()
 	sample, err := session.Read(ctx, consent, Request{
 		ApplicationID: req.ApplicationID, VersionID: req.VersionID,
 		RunID: runID, Now: start, Caps: platform.Caps,
 	})
+	// The sample is in memory: the connection goes back to the pool before the
+	// first judge call, which can take minutes. A read transaction held across
+	// the judge would pin one connection per run.
+	_ = session.Close(ctx)
 	if err != nil {
 		if code, ok := RefusalCode(err); ok {
 			end := RunEnd{Status: RunCancelled, ErrorCode: ErrorConsentRevoked}
@@ -330,7 +364,9 @@ func (r *Runner) scoreTurns(ctx context.Context, req RunRequest, runID int64, tu
 			headline, outcome := r.outcome(ctx, req, sums, n)
 			out.Headline, out.Outcome = headline, outcome
 		}
-		if err := r.store.FinishRun(ctx, req.ProjectID, runID, out); err != nil {
+		fin, cancel := finishContext(ctx)
+		defer cancel()
+		if err := r.store.FinishRun(fin, req.ProjectID, runID, out); err != nil {
 			return Result{}, err
 		}
 		return Result{RunID: runID, Status: status, Outcome: out.Outcome, Judged: judged}, nil
@@ -364,8 +400,14 @@ func (r *Runner) scoreTurns(ctx context.Context, req RunRequest, runID int64, tu
 					}
 					if len(perDimension) > 0 {
 						results = append(results, mergeTurn(perDimension))
+						if reachedJudge(perDimension) {
+							judged++
+						}
 					}
-					if err := r.store.AddResults(ctx, req.ProjectID, runID, results); err != nil {
+					fin, cancel := finishContext(ctx)
+					err := r.store.AddResults(fin, req.ProjectID, runID, results)
+					cancel()
+					if err != nil {
 						return Result{}, err
 					}
 					return end(RunErrored, code)
@@ -380,7 +422,10 @@ func (r *Runner) scoreTurns(ctx context.Context, req RunRequest, runID int64, tu
 				}
 			}
 			merged := mergeTurn(perDimension)
-			if merged.Status == StatusOK {
+			// A turn counts as judged (and against the day's cap) once the
+			// judge answered about it, scored or not: an answer that does not
+			// parse was paid for too.
+			if reachedJudge(perDimension) {
 				judged++
 			}
 			results = append(results, merged)
@@ -395,10 +440,24 @@ func (r *Runner) scoreTurns(ctx context.Context, req RunRequest, runID int64, tu
 // endRun records the end of a run that read nothing (or stopped early) and
 // reports it.
 func (r *Runner) endRun(ctx context.Context, req RunRequest, runID int64, end RunEnd) (Result, error) {
-	if err := r.store.FinishRun(ctx, req.ProjectID, runID, end); err != nil {
+	fin, cancel := finishContext(ctx)
+	defer cancel()
+	if err := r.store.FinishRun(fin, req.ProjectID, runID, end); err != nil {
 		return Result{}, err
 	}
 	return Result{RunID: runID, Status: end.Status}, nil
+}
+
+// finishContext is a context for writing the end of a run: it keeps the values
+// of ctx and ignores its cancellation.
+func finishContext(ctx context.Context) (context.Context, context.CancelFunc) {
+	return context.WithTimeout(context.WithoutCancel(ctx), finishTimeout)
+}
+
+// SettleAbandoned ends the History runs of the project that nothing finished
+// (AbandonedAfter), so that their agents can run again.
+func (r *Runner) SettleAbandoned(ctx context.Context, projectID int64) (int, error) {
+	return r.store.SettleAbandoned(ctx, projectID, r.now().Add(-AbandonedAfter))
 }
 
 func (r *Runner) recheck(ctx context.Context, projectID int64) (Consent, PlatformSettings, error) {
@@ -495,6 +554,16 @@ func ContextWithBilling(ctx context.Context, b Billing) context.Context {
 func BillingFrom(ctx context.Context) (Billing, bool) {
 	b, ok := ctx.Value(billingKey{}).(Billing)
 	return b, ok && b.ProjectID > 0 && b.Actor > 0
+}
+
+// reachedJudge is true when the judge answered about the turn on any dimension.
+func reachedJudge(results []TurnResult) bool {
+	for _, result := range results {
+		if result.Status == StatusOK || result.Status == StatusError {
+			return true
+		}
+	}
+	return false
 }
 
 // mergeTurn folds the results of one turn on every dimension into one result:

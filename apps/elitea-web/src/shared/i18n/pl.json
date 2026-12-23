@@ -5438,5 +5438,6 @@
   "features.agentMonitoring.error.runInProgress": "Ten agent ma już uruchomione sprawdzenie.",
   "features.agentMonitoring.row.runNow": "Uruchom teraz monitorowanie agenta {{name}}",
   "features.agentMonitoring.run.notEvaluated": "Dla agenta {{name}} nic nie oceniono: {{reason}}",
-  "features.agentMonitoring.run.started": "Uruchomiono sprawdzenie agenta {{name}}."
+  "features.agentMonitoring.run.started": "Uruchomienie dla {{name}} zostało przyjęte. Wiersz pokazuje, jak się zakończy.",
+  "features.agentMonitoring.live.note": "Kontrola Live zadaje agentowi kilka pytań jako jedno wywołanie modelu na podstawie jego instrukcji, bez jego narzędzi. Zaliczenie nie dowodzi, że jego narzędzia, toolkity lub źródła wiedzy działają."
 }

@@ -5438,5 +5438,6 @@
   "features.agentMonitoring.error.runInProgress": "اس ایجنٹ کی ایک رن پہلے سے جاری ہے۔",
   "features.agentMonitoring.row.runNow": "{{name}} کی نگرانی ابھی چلائیں",
   "features.agentMonitoring.run.notEvaluated": "{{name}} کے لیے کچھ جانچا نہیں گیا: {{reason}}",
-  "features.agentMonitoring.run.started": "{{name}} کے لیے رن شروع ہو گیا ہے۔"
+  "features.agentMonitoring.run.started": "{{name}} کا رن قبول کر لیا گیا۔ قطار دکھاتی ہے کہ یہ کیسے ختم ہوتا ہے۔",
+  "features.agentMonitoring.live.note": "Live جانچ ایجنٹ سے چند سوال اس کی ہدایات کی بنیاد پر ماڈل کی ایک کال کے طور پر پوچھتی ہے، اس کے ٹولز کے بغیر۔ کامیابی سے یہ ثابت نہیں ہوتا کہ اس کے ٹولز، ٹول کٹس یا علمی ذرائع کام کرتے ہیں۔"
 }

@@ -10459,5 +10459,6 @@
   "features.agentMonitoring.error.runInProgress": "This agent already has a run in progress.",
   "features.agentMonitoring.row.runNow": "Run monitoring for {{name}} now",
   "features.agentMonitoring.run.notEvaluated": "Nothing was judged for {{name}}: {{reason}}",
-  "features.agentMonitoring.run.started": "The run for {{name}} has started."
+  "features.agentMonitoring.run.started": "The run for {{name}} was accepted. The row shows how it ends.",
+  "features.agentMonitoring.live.note": "A Live check asks the agent a few questions as one model call from its instructions, without its tools. A pass does not show that its tools, toolkits or knowledge sources work."
 }

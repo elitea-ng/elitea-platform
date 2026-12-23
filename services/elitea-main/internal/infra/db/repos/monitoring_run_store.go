@@ -151,7 +151,7 @@ WHERE application_id = $1 AND mode = $2 AND id > $3)`, schema), run.ApplicationI
 		return agentmonitoring.StartedRun{}, err
 	}
 	room := run.DailyCap - used
-	if room <= 0 {
+	if room <= 0 || room < run.Min {
 		return agentmonitoring.StartedRun{}, agentmonitoring.ErrDailyCap
 	}
 	reserved := min(run.Want, room)
@@ -200,6 +200,30 @@ func (m *MonitoringRunStore) FinishRun(ctx context.Context, projectID, runID int
 // SetReason records why an agent was not evaluated, or clears it.
 func (m *MonitoringRunStore) SetReason(ctx context.Context, projectID, applicationID int64, reason string) error {
 	return m.watch.SetNotEvaluatedReason(ctx, projectID, applicationID, reason)
+}
+
+// SettleAbandoned ends the History runs of the project that started before the
+// time and are still running. The turns they judged stay counted: their judged
+// count is the results they stored. A Live run (or a Hybrid run that fell back
+// to Live) is settled by its evaluation run instead.
+func (m *MonitoringRunStore) SettleAbandoned(ctx context.Context, projectID int64, startedBefore time.Time) (int, error) {
+	schema, err := tenantschema.QuoteInt(projectID)
+	if err != nil {
+		return 0, err
+	}
+	tag, err := m.pool.Exec(ctx, fmt.Sprintf(`
+UPDATE %[1]s.monitoring_runs AS r
+SET status = 'errored', error_code = $2, finished_at = now(),
+    judged_count = (SELECT count(*) FROM %[1]s.monitoring_turn_results AS t WHERE t.run_id = r.id AND t.status IN ('ok', 'error'))
+WHERE r.status = 'running' AND r.mode IN ('history', 'hybrid') AND r.fallback IS NULL
+  AND COALESCE(r.started_at, r.created_at) < $1`, schema), startedBefore, agentmonitoring.ErrorRunAbandoned)
+	if err != nil {
+		if undefinedTable(err) {
+			return 0, nil
+		}
+		return 0, err
+	}
+	return int(tag.RowsAffected()), nil
 }
 
 var _ agentmonitoring.LiveStore = (*MonitoringRunStore)(nil)

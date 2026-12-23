@@ -119,10 +119,11 @@ func (m *MonitoringEvidence) heldClause(ctx context.Context, s string) (string, 
 }
 
 // EraseText erases the rationale of every result of the project that no legal
-// hold covers (the consent was withdrawn or the platform switch went off). It
-// returns the number of rows erased. Held rows are erased by a later pass, once
-// the hold is released.
-func (m *MonitoringEvidence) EraseText(ctx context.Context, projectID int64) (int, error) {
+// hold covers (the consent was withdrawn or the platform switch went off),
+// except the results of runs made under the consent keepConsentID. It returns
+// the number of rows erased. Held rows are erased by a later pass, once the
+// hold is released.
+func (m *MonitoringEvidence) EraseText(ctx context.Context, projectID, keepConsentID int64) (int, error) {
 	s, err := tenantschema.QuoteInt(projectID)
 	if err != nil {
 		return 0, err
@@ -133,7 +134,8 @@ func (m *MonitoringEvidence) EraseText(ctx context.Context, projectID int64) (in
 	}
 	tag, err := m.pool.Exec(ctx, fmt.Sprintf(`UPDATE %[1]s.monitoring_turn_results AS r
 SET rationale = NULL, rationale_erased_at = now()
-WHERE r.rationale IS NOT NULL AND NOT (%[2]s)`, s, held), projectID)
+WHERE r.rationale IS NOT NULL AND NOT (%[2]s)
+  AND NOT EXISTS (SELECT 1 FROM %[1]s.monitoring_runs AS run WHERE run.id = r.run_id AND run.consent_id = $2)`, s, held), projectID, keepConsentID)
 	if err != nil {
 		return 0, err
 	}

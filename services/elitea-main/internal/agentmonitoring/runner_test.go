@@ -23,7 +23,10 @@ func (s fakeSession) Read(_ context.Context, consent Consent, _ Request) (Sample
 	return Sample{Turns: s.store.turns, Counts: Counts{Eligible: len(s.store.turns), AfterConversationCap: len(s.store.turns), AfterUserCap: len(s.store.turns), Sampled: len(s.store.turns)}}, nil
 }
 
-func (fakeSession) Close(context.Context) error { return nil }
+func (s fakeSession) Close(context.Context) error {
+	s.store.closed++
+	return nil
+}
 
 type fakeStore struct {
 	turns      []Turn
@@ -33,6 +36,11 @@ type fakeStore struct {
 	previous   *float64
 	opened     int
 	reads      int
+	closed     int
+	// finishErrs is ctx.Err() of every FinishRun: a run's end is written with a
+	// context that is still alive.
+	finishErrs []error
+	abandoned  int
 	started    []NewRun
 	results    []TurnResult
 	ends       []RunEnd
@@ -66,7 +74,12 @@ func (s *fakeStore) AddResults(_ context.Context, _, _ int64, results []TurnResu
 	}
 	return nil
 }
-func (s *fakeStore) FinishRun(_ context.Context, _, _ int64, end RunEnd) error {
+func (s *fakeStore) SettleAbandoned(context.Context, int64, time.Time) (int, error) {
+	s.abandoned++
+	return 0, nil
+}
+func (s *fakeStore) FinishRun(ctx context.Context, _, _ int64, end RunEnd) error {
+	s.finishErrs = append(s.finishErrs, ctx.Err())
 	s.ends = append(s.ends, end)
 	return nil
 }
@@ -99,14 +112,25 @@ type recordingJudge struct {
 	billing  []Billing
 	score    float64
 	failFrom int // 1-based call number from which the judge returns budget exhausted; 0 never
+	// answer replaces the well-formed answer when set; onCall runs before each call.
+	answer string
+	onCall func(ctx context.Context) error
 }
 
 func (j *recordingJudge) Complete(ctx context.Context, prompt string) (string, error) {
 	j.prompts = append(j.prompts, prompt)
 	billing, _ := BillingFrom(ctx)
 	j.billing = append(j.billing, billing)
+	if j.onCall != nil {
+		if err := j.onCall(ctx); err != nil {
+			return "", err
+		}
+	}
 	if j.failFrom > 0 && len(j.prompts) >= j.failFrom {
 		return "", ErrBudgetExhausted
+	}
+	if j.answer != "" {
+		return j.answer, nil
 	}
 	return fmt.Sprintf(`{"score": %v, "reason": "fine"}`, j.score), nil
 }
@@ -471,5 +495,64 @@ func TestAnActorWhoLostAccessIsNeverChargedAndStopsARunningRun(t *testing.T) {
 	}
 	if last(g.store.reasons) != ReasonActorLostAccess {
 		t.Fatalf("reasons = %v", g.store.reasons)
+	}
+}
+
+// The turns are in memory after the read, so the read's connection goes back to
+// the pool before the first judge call: a judge call can take minutes and a
+// transaction held across it pins one connection per run.
+func TestTheReaderIsReleasedBeforeTheFirstJudgeCall(t *testing.T) {
+	f := newRunnerFixture(t, 6)
+	f.judge.onCall = func(context.Context) error {
+		if f.store.closed != 1 {
+			t.Errorf("the reader was closed %d times at a judge call, want 1", f.store.closed)
+		}
+		return nil
+	}
+	if _, err := f.runner.Run(t.Context(), runRequest(ModeHistory, TriggerScheduled)); err != nil {
+		t.Fatal(err)
+	}
+	if len(f.judge.prompts) == 0 || f.store.closed != 1 {
+		t.Fatalf("judge calls %d, reader closed %d times", len(f.judge.prompts), f.store.closed)
+	}
+}
+
+// A judge answer that does not parse was paid for: the turn counts as judged and
+// against the day's cap, so a model that never answers in shape cannot make the
+// cap read zero while a Run now loop spends.
+func TestAnAnswerThatDoesNotParseCountsAgainstTheDay(t *testing.T) {
+	f := newRunnerFixture(t, 6)
+	f.judge.answer = "I cannot answer in JSON."
+	result, err := f.runner.Run(t.Context(), runRequest(ModeHistory, TriggerOnDemand))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(f.judge.prompts) != 6 || result.Judged != 6 || len(f.store.ends) != 1 || f.store.ends[0].Judged != 6 {
+		t.Fatalf("judge calls %d, result %+v, ends %+v", len(f.judge.prompts), result, f.store.ends)
+	}
+	if f.store.ends[0].Headline != nil {
+		t.Fatalf("nothing scored, so there is no headline: %+v", f.store.ends[0])
+	}
+}
+
+// The end of a run is written even when the caller has gone away (a closed
+// request, a shutdown): a run whose end could not be written would hold its
+// agent's one running slot.
+func TestARunWhoseCallerWentAwayStillEnds(t *testing.T) {
+	f := newRunnerFixture(t, 12)
+	ctx, cancel := context.WithCancel(t.Context())
+	f.judge.onCall = func(ctx context.Context) error {
+		cancel()
+		return ctx.Err()
+	}
+	result, err := f.runner.Run(ctx, runRequest(ModeHistory, TriggerOnDemand))
+	if err != nil {
+		t.Fatalf("err = %v, result = %+v", err, result)
+	}
+	if len(f.store.ends) != 1 || f.store.ends[0].Status != RunErrored {
+		t.Fatalf("ends = %+v", f.store.ends)
+	}
+	if f.store.finishErrs[0] != nil {
+		t.Fatalf("the end was written with a cancelled context: %v", f.store.finishErrs[0])
 	}
 }

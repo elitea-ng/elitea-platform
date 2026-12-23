@@ -5438,5 +5438,6 @@
   "features.agentMonitoring.error.runInProgress": "此智能体已有一次运行正在进行。",
   "features.agentMonitoring.row.runNow": "立即运行 {{name}} 的监控",
   "features.agentMonitoring.run.notEvaluated": "未对 {{name}} 做任何评估：{{reason}}",
-  "features.agentMonitoring.run.started": "{{name}} 的运行已开始。"
+  "features.agentMonitoring.run.started": "已接受 {{name}} 的运行。该行会显示其结果。",
+  "features.agentMonitoring.live.note": "Live 检查仅根据智能体的指令，以一次模型调用的方式向其提出几个问题，不使用它的工具。通过并不表示它的工具、工具包或知识源可用。"
 }

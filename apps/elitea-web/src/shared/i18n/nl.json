@@ -5438,5 +5438,6 @@
   "features.agentMonitoring.error.runInProgress": "Deze agent heeft al een lopende uitvoering.",
   "features.agentMonitoring.row.runNow": "Bewaking van {{name}} nu uitvoeren",
   "features.agentMonitoring.run.notEvaluated": "Er is niets beoordeeld voor {{name}}: {{reason}}",
-  "features.agentMonitoring.run.started": "De uitvoering voor {{name}} is gestart."
+  "features.agentMonitoring.run.started": "De run voor {{name}} is geaccepteerd. De rij toont hoe die afloopt.",
+  "features.agentMonitoring.live.note": "Een Live-controle stelt de agent een paar vragen als één modelaanroep op basis van zijn instructies, zonder zijn tools. Slagen laat niet zien dat zijn tools, toolkits of kennisbronnen werken."
 }

@@ -39,8 +39,11 @@ type EvidenceStore interface {
 	// Projects lists the projects that hold monitoring results.
 	Projects(ctx context.Context) ([]int64, error)
 	// EraseText erases the rationale of every result of the project that no
-	// legal hold covers, and returns how many rows it erased.
-	EraseText(ctx context.Context, projectID int64) (int, error)
+	// legal hold covers, except the results of runs made under the consent
+	// keepConsentID (0 keeps none), and returns how many rows it erased. A
+	// result of an older consent is chat-derived text that the project took
+	// back: a consent granted again does not bring it back.
+	EraseText(ctx context.Context, projectID, keepConsentID int64) (int, error)
 	// DeleteOlderThan deletes the results created before the cutoff that no
 	// legal hold covers, and returns how many rows it deleted.
 	DeleteOlderThan(ctx context.Context, projectID int64, cutoff time.Time) (int, error)
@@ -137,8 +140,16 @@ func (s *EvidenceSweeper) Pass(ctx context.Context) (SweepResult, error) {
 		case err != nil:
 			result.Skipped++
 			s.log.Warn("monitoring evidence sweep: the consent could not be read", "project", project)
-		case consent.Allows() != nil:
-			erased, err := s.store.EraseText(ctx, project)
+		default:
+			// With no consent that allows reading, all text goes. With one,
+			// the text of runs made under an earlier consent still goes: a
+			// consent withdrawn and granted again between two passes took that
+			// text back, and nothing else would ever erase it.
+			keep := int64(0)
+			if consent.Allows() == nil {
+				keep = consent.ID
+			}
+			erased, err := s.store.EraseText(ctx, project, keep)
 			if err != nil {
 				return result, err
 			}

@@ -187,6 +187,17 @@ describe('MonitoringPanel', () => {
     expect(screen.queryByTestId('agent-monitoring-run-41')).toBeNull();
   });
 
+  it('says that a Live check does not exercise the agent\'s tools, and leaves the note off a History-only list', async () => {
+    mock(overview({ agents: [agent({ mode: 'live' })] }));
+    const first = renderWithQueryAndTheme(<MonitoringPanel projectId="7" />);
+    expect(await screen.findByTestId('agent-monitoring-live-note')).toHaveTextContent('does not show that its tools');
+    first.unmount();
+    mock(overview());
+    renderWithQueryAndTheme(<MonitoringPanel projectId="7" />);
+    await screen.findByTestId('agent-monitoring-row-41');
+    expect(screen.queryByTestId('agent-monitoring-live-note')).toBeNull();
+  });
+
   it('reports a failed read instead of an empty list', async () => {
     server.use(http.get(ROOT, () => HttpResponse.json({ error: 'x' }, { status: 500 })));
     renderWithQueryAndTheme(<MonitoringPanel projectId="7" />);

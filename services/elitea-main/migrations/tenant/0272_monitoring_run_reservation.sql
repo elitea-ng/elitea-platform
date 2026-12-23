@@ -9,6 +9,10 @@
 -- backstop under it: a second running run of one agent in one mode is refused
 -- by the database, whichever server tried to start it.
 --
+-- Two indexes serve the passes that read by time: the day's cap sums the runs
+-- of the UTC day, and the evidence sweeper ages results out by created_at every
+-- few minutes for every project. Without them each pass reads every row.
+--
 -- Additive and idempotent (the mode check is replaced by a wider one).
 
 DO $$
@@ -27,5 +31,7 @@ BEGIN
         CHECK (mode IN ('live', 'history', 'hybrid'));
     CREATE UNIQUE INDEX IF NOT EXISTS monitoring_runs_one_running_per_agent
         ON monitoring_runs (application_id) WHERE status = 'running';
+    CREATE INDEX IF NOT EXISTS monitoring_runs_created_idx ON monitoring_runs (created_at);
+    CREATE INDEX IF NOT EXISTS monitoring_turn_results_created_idx ON monitoring_turn_results (created_at);
 END
 $$;

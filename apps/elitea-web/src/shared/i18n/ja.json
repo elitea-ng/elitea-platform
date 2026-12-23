@@ -5438,5 +5438,6 @@
   "features.agentMonitoring.error.runInProgress": "このエージェントはすでに実行中です。",
   "features.agentMonitoring.row.runNow": "{{name}} のモニタリングを今すぐ実行",
   "features.agentMonitoring.run.notEvaluated": "{{name}} では何も評価されませんでした: {{reason}}",
-  "features.agentMonitoring.run.started": "{{name}} の実行を開始しました。"
+  "features.agentMonitoring.run.started": "{{name}} の実行を受け付けました。行に結果が表示されます。",
+  "features.agentMonitoring.live.note": "Live チェックは、エージェントの指示だけから、ツールを使わずに 1 回のモデル呼び出しでいくつかの質問をします。合格しても、ツール、ツールキット、ナレッジソースが動作することは示されません。"
 }

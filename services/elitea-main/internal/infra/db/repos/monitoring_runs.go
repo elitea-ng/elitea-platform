@@ -56,7 +56,12 @@ RETURNING id`, schema),
 
 // RecordResults writes the results of a run in one transaction. A result for a
 // response group that the run already holds is ignored: a retry of a batch
-// cannot double a turn.
+// cannot double a turn. A result whose source turn was deleted while the run was
+// judging is stored without its rationale: the text follows its source (ADR-0040
+// A1.7), and the delete that erased the text of the stored results could not see
+// a result that was not stored yet. The groups still there are locked FOR SHARE
+// until the commit, so a delete that comes next waits and then erases what this
+// call stored, and one that came first has already removed the group.
 func (r *MonitoringRuns) RecordResults(ctx context.Context, projectID string, runID int64, results []agentmonitoring.TurnResult) error {
 	schema, err := tenantSchema(projectID)
 	if err != nil {
@@ -64,6 +69,35 @@ func (r *MonitoringRuns) RecordResults(ctx context.Context, projectID string, ru
 	}
 	if err := r.requireRunning(ctx, schema, runID); err != nil {
 		return err
+	}
+	if len(results) == 0 {
+		return nil
+	}
+	tx, err := r.pool.Begin(ctx)
+	if err != nil {
+		return fmt.Errorf("monitoring runs: begin: %w", err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	responses := make([]string, 0, len(results))
+	for _, result := range results {
+		responses = append(responses, result.ResponseGroupUUID)
+	}
+	rows, err := tx.Query(ctx, fmt.Sprintf(`SELECT uuid::text FROM %s.chat_message_group WHERE uuid = ANY($1::uuid[]) FOR SHARE`, schema), responses)
+	if err != nil {
+		return fmt.Errorf("monitoring runs: lock the source turns: %w", err)
+	}
+	present := map[string]bool{}
+	for rows.Next() {
+		var uuid string
+		if err := rows.Scan(&uuid); err != nil {
+			rows.Close()
+			return fmt.Errorf("monitoring runs: lock the source turns: %w", err)
+		}
+		present[uuid] = true
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return fmt.Errorf("monitoring runs: lock the source turns: %w", err)
 	}
 	batch := &pgx.Batch{}
 	for _, result := range results {
@@ -79,28 +113,23 @@ func (r *MonitoringRuns) RecordResults(ctx context.Context, projectID string, ru
 		if result.Reason != "" {
 			reason = &result.Reason
 		}
-		if result.Rationale != "" {
+		sourceGone := !present[result.ResponseGroupUUID]
+		if result.Rationale != "" && !sourceGone {
 			rationale = &result.Rationale
 		}
 		batch.Queue(fmt.Sprintf(`
 INSERT INTO %s.monitoring_turn_results (
     run_id, conversation_id, conversation_uuid, question_group_uuid, response_group_uuid,
     text_digest, answering_version_id, answering_release_id, label, status, reason,
-    score, dimension_scores, rationale)
-VALUES ($1, $2::int, $3::uuid, $4::uuid, $5::uuid, $6, $7::int, $8::bigint, $9, $10, $11, $12, $13::jsonb, $14)
+    score, dimension_scores, rationale, rationale_erased_at)
+VALUES ($1, $2::int, $3::uuid, $4::uuid, $5::uuid, $6, $7::int, $8::bigint, $9, $10, $11, $12, $13::jsonb, $14,
+        CASE WHEN $15::boolean AND $16::boolean THEN now() END)
 ON CONFLICT (run_id, response_group_uuid) DO NOTHING`, schema),
 			runID, result.ConversationID, result.ConversationUUID, result.QuestionGroupUUID,
 			result.ResponseGroupUUID, result.Digest[:], result.AnsweringVersionID, release,
-			result.Label, result.Status, reason, result.Score, string(scores), rationale)
+			result.Label, result.Status, reason, result.Score, string(scores), rationale,
+			sourceGone, result.Rationale != "")
 	}
-	if batch.Len() == 0 {
-		return nil
-	}
-	tx, err := r.pool.Begin(ctx)
-	if err != nil {
-		return fmt.Errorf("monitoring runs: begin: %w", err)
-	}
-	defer func() { _ = tx.Rollback(ctx) }()
 	sent := tx.SendBatch(ctx, batch)
 	for range results {
 		if _, err := sent.Exec(); err != nil {

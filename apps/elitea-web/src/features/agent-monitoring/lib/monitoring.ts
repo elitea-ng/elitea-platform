@@ -93,5 +93,5 @@ export function runStartedMessage(name: string, result: MonitoringRunStarted): s
       reason: reasonLabel(result.not_evaluated),
     });
   }
-  return t('features.agentMonitoring.run.started', 'The run for {{name}} has started.', { name });
+  return t('features.agentMonitoring.run.started', 'The run for {{name}} was accepted. The row shows how it ends.', { name });
 }

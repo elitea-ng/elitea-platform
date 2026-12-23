@@ -5438,5 +5438,6 @@
   "features.agentMonitoring.error.runInProgress": "لدى هذا الوكيل تشغيل قيد التنفيذ بالفعل.",
   "features.agentMonitoring.row.runNow": "شغّل المراقبة لـ {{name}} الآن",
   "features.agentMonitoring.run.notEvaluated": "لم يتم تقييم أي شيء لـ {{name}}: {{reason}}",
-  "features.agentMonitoring.run.started": "بدأ التشغيل لـ {{name}}."
+  "features.agentMonitoring.run.started": "تم قبول التشغيل لـ {{name}}. يعرض الصف كيف ينتهي.",
+  "features.agentMonitoring.live.note": "يطرح فحص Live على الوكيل بضعة أسئلة كاستدعاء واحد للنموذج انطلاقًا من تعليماته، دون أدواته. النجاح لا يدل على أن أدواته أو مجموعات أدواته أو مصادر معرفته تعمل."
 }

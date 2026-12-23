@@ -5438,5 +5438,6 @@
   "features.agentMonitoring.error.runInProgress": "Este agente já tem uma execução em andamento.",
   "features.agentMonitoring.row.runNow": "Executar agora o monitoramento de {{name}}",
   "features.agentMonitoring.run.notEvaluated": "Nada foi avaliado para {{name}}: {{reason}}",
-  "features.agentMonitoring.run.started": "A execução de {{name}} foi iniciada."
+  "features.agentMonitoring.run.started": "A execução de {{name}} foi aceita. A linha mostra como ela termina.",
+  "features.agentMonitoring.live.note": "Uma verificação Live faz ao agente algumas perguntas como uma única chamada ao modelo a partir de suas instruções, sem suas ferramentas. Passar não mostra que suas ferramentas, toolkits ou fontes de conhecimento funcionam."
 }
