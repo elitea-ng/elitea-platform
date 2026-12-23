@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { type ComponentProps, useState } from 'react';
 
 import Box from '@mui/material/Box';
 import type { Meta, StoryObj } from '@storybook/react-vite';
@@ -6,25 +6,28 @@ import { expect, fn, userEvent, waitFor, within } from 'storybook/test';
 
 import { PublishingTerms } from '.';
 
+/** The dialog that owns the terms keeps the answer. */
+function Dialog({ agreed: initial, onAgreedChange, ...rest }: ComponentProps<typeof PublishingTerms>) {
+  const [agreed, setAgreed] = useState(initial);
+  return (
+    <PublishingTerms
+      {...rest}
+      agreed={agreed}
+      onAgreedChange={(next) => {
+        setAgreed(next);
+        onAgreedChange(next);
+      }}
+    />
+  );
+}
+
 const meta = {
   title: 'shared/ui/PublishingTerms',
   component: PublishingTerms,
   parameters: { a11y: { test: 'error' } },
   args: { kind: 'agent', agreed: false, onAgreedChange: fn() },
-  // The dialog that owns the terms keeps the answer.
-  render: function Dialog({ agreed: initial, onAgreedChange, ...rest }) {
-    const [agreed, setAgreed] = useState(initial);
-    return (
-      <PublishingTerms
-        {...rest}
-        agreed={agreed}
-        onAgreedChange={(next) => {
-          setAgreed(next);
-          onAgreedChange(next);
-        }}
-      />
-    );
-  },
+  // A new value from the controls starts the owner again.
+  render: (args) => <Dialog key={String(args.agreed)} {...args} />,
   decorators: [
     (Story) => (
       <Box sx={{ maxWidth: '30rem' }}>

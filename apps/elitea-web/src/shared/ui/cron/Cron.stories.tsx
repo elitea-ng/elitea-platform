@@ -1,29 +1,32 @@
-import { useState } from 'react';
+import { type ComponentProps, useState } from 'react';
 
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { expect, fn, userEvent, waitFor, within } from 'storybook/test';
 
 import { CronField, TimeZoneField } from '.';
 
+/** The dialog that owns the schedule keeps the expression. */
+function Schedule({ value: initial, onChange, ...rest }: ComponentProps<typeof CronField>) {
+  const [value, setValue] = useState(initial);
+  return (
+    <CronField
+      {...rest}
+      value={value}
+      onChange={(next) => {
+        setValue(next);
+        onChange(next);
+      }}
+    />
+  );
+}
+
 const meta = {
   title: 'shared/ui/Cron',
   component: CronField,
   parameters: { a11y: { test: 'error' } },
   args: { value: '0 0 * * 6', onChange: fn() },
-  // The dialog that owns the schedule keeps the expression.
-  render: function Schedule({ value: initial, onChange, ...rest }) {
-    const [value, setValue] = useState(initial);
-    return (
-      <CronField
-        {...rest}
-        value={value}
-        onChange={(next) => {
-          setValue(next);
-          onChange(next);
-        }}
-      />
-    );
-  },
+  // A new value from the controls starts the owner again.
+  render: (args) => <Schedule key={args.value} {...args} />,
 } satisfies Meta<typeof CronField>;
 
 export default meta;

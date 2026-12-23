@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { type ComponentProps, useState } from 'react';
 
 import Box from '@mui/material/Box';
 import type { Meta, StoryObj } from '@storybook/react-vite';
@@ -6,25 +6,28 @@ import { expect, fn, userEvent, waitFor, within } from 'storybook/test';
 
 import { OutputContractField } from '.';
 
+/** The editor that owns the agent keeps the contract. */
+function Editor({ value: initial, onChange, ...rest }: ComponentProps<typeof OutputContractField>) {
+  const [value, setValue] = useState(initial);
+  return (
+    <OutputContractField
+      {...rest}
+      value={value}
+      onChange={(next) => {
+        setValue(next);
+        onChange(next);
+      }}
+    />
+  );
+}
+
 const meta = {
   title: 'shared/ui/OutputContractField',
   component: OutputContractField,
   parameters: { a11y: { test: 'error' } },
   args: { value: null, onChange: fn() },
-  // The editor that owns the agent keeps the contract.
-  render: function Editor({ value: initial, onChange, ...rest }) {
-    const [value, setValue] = useState(initial);
-    return (
-      <OutputContractField
-        {...rest}
-        value={value}
-        onChange={(next) => {
-          setValue(next);
-          onChange(next);
-        }}
-      />
-    );
-  },
+  // A new value from the controls starts the owner again.
+  render: (args) => <Editor key={JSON.stringify(args.value)} {...args} />,
   decorators: [
     (Story) => (
       <Box sx={{ maxWidth: '30rem' }}>

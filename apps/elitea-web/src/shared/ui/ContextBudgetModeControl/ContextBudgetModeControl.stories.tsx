@@ -1,29 +1,32 @@
-import { useState } from 'react';
+import { type ComponentProps, useState } from 'react';
 
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { expect, fn, userEvent, waitFor, within } from 'storybook/test';
 
 import { ContextBudgetModeControl } from '.';
 
+/** The page that owns the setting keeps the choice. */
+function Setting({ value: initial, onChange, ...rest }: ComponentProps<typeof ContextBudgetModeControl>) {
+  const [value, setValue] = useState(initial);
+  return (
+    <ContextBudgetModeControl
+      {...rest}
+      value={value}
+      onChange={(next) => {
+        setValue(next);
+        onChange(next);
+      }}
+    />
+  );
+}
+
 const meta = {
   title: 'shared/ui/ContextBudgetModeControl',
   component: ContextBudgetModeControl,
   parameters: { a11y: { test: 'error' } },
   args: { value: 'balanced', onChange: fn() },
-  // The page that owns the setting keeps the choice.
-  render: function Setting({ value: initial, onChange, ...rest }) {
-    const [value, setValue] = useState(initial);
-    return (
-      <ContextBudgetModeControl
-        {...rest}
-        value={value}
-        onChange={(next) => {
-          setValue(next);
-          onChange(next);
-        }}
-      />
-    );
-  },
+  // A new value from the controls starts the owner again.
+  render: (args) => <Setting key={args.value} {...args} />,
 } satisfies Meta<typeof ContextBudgetModeControl>;
 
 export default meta;

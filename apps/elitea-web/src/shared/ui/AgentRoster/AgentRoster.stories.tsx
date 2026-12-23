@@ -82,7 +82,7 @@ export const Default: Story = {
     await expect(list.getAllByText('Lead')).toHaveLength(1);
     await expect(within(writer).getByText('Writes the regression tests')).toBeVisible();
     await expect(within(reviewer).queryByRole('button')).not.toBeInTheDocument();
-    await expect(reviewer.clientHeight).toBeLessThanOrEqual(writer.clientHeight);
+    await expect(reviewer.clientHeight).toBeLessThan(writer.clientHeight);
   },
 };
 

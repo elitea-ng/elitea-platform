@@ -11,7 +11,7 @@ const saved: unknown[] = [];
 
 /** The settings of the user, with no server: each saved choice goes to `saved`. The theme of the browser comes back after the story. */
 function keepChoices(): () => void {
-  const stored = Object.fromEntries(Object.entries(localStorage)) as Record<string, string>;
+  const mode = localStorage.getItem('mui-mode');
   // The start is the default theme of Storybook, not the last choice.
   localStorage.removeItem('mui-mode');
   configureGeneratedClient({ baseUrl: '/api/v2' });
@@ -21,16 +21,16 @@ function keepChoices(): () => void {
     refresh: () => Promise.resolve('unavailable'),
     signOut: () => undefined,
     fetch: async (input, init) => {
-      const body: unknown = await new Request(input, init).json();
-      saved.push(body);
-      return Response.json(body);
+      const text = await new Request(input, init).text();
+      if (text !== '') saved.push(JSON.parse(text));
+      return Response.json({});
     },
   });
   return () => {
     setNativeTransport(undefined);
     resetGeneratedClient();
-    localStorage.clear();
-    for (const [key, value] of Object.entries(stored)) localStorage.setItem(key, value);
+    if (mode === null) localStorage.removeItem('mui-mode');
+    else localStorage.setItem('mui-mode', mode);
   };
 }
 
@@ -97,6 +97,7 @@ export const FullWidth: Story = {
     await expect(Math.round(group.getBoundingClientRect().width)).toBe(220);
     for (const button of within(group).getAllByRole('button')) {
       await expect(button.scrollWidth).toBeLessThanOrEqual(button.clientWidth);
+      await expect(button.getBoundingClientRect().right).toBeLessThanOrEqual(group.getBoundingClientRect().right + 1);
     }
   },
 };
