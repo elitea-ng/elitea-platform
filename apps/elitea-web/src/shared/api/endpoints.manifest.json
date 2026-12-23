@@ -5132,6 +5132,18 @@
       "usedBy": [
         "features/agent-monitoring"
       ]
+    },
+    {
+      "id": "agentMonitoring.runNow",
+      "method": "POST",
+      "path": "/projects/{project_id}/agent_monitoring/agents/{application_id}/runs",
+      "operationId": "runMonitoredAgentNow",
+      "source": "generated",
+      "responseSchema": "MonitoringRunStarted",
+      "fixture": null,
+      "usedBy": [
+        "features/agent-monitoring"
+      ]
     }
   ]
 }

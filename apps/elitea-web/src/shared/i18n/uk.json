@@ -5434,5 +5434,9 @@
   "features.agentMonitoring.status.passed": "Пройдено",
   "features.agentMonitoring.status.warning": "Попередження",
   "pages.settings.monitoring.description": "Оберіть агентів, за якими стежить цей проєкт, і дивіться, як у кожного справи. Оцінювання за справжніми чатами потребує згоди проєкту в розділі «Налаштування > Загальні» і вимкнене, доки адміністратор проєкту її не надасть.",
-  "pages.settings.monitoring.title": "Моніторинг"
+  "pages.settings.monitoring.title": "Моніторинг",
+  "features.agentMonitoring.error.runInProgress": "Для цього агента вже виконується запуск.",
+  "features.agentMonitoring.row.runNow": "Запустити моніторинг агента {{name}} зараз",
+  "features.agentMonitoring.run.notEvaluated": "Для {{name}} нічого не оцінено: {{reason}}",
+  "features.agentMonitoring.run.started": "Запуск для {{name}} розпочато."
 }

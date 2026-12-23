@@ -5434,5 +5434,9 @@
   "features.agentMonitoring.status.passed": "موفق",
   "features.agentMonitoring.status.warning": "هشدار",
   "pages.settings.monitoring.description": "عامل‌هایی را که این پروژه پایش می‌کند انتخاب کنید و وضعیت هر یک را ببینید. امتیازدهی از گفتگوهای واقعی به موافقت پروژه در تنظیمات > عمومی نیاز دارد و تا زمانی که مدیر پروژه آن را ندهد خاموش است.",
-  "pages.settings.monitoring.title": "پایش"
+  "pages.settings.monitoring.title": "پایش",
+  "features.agentMonitoring.error.runInProgress": "این عامل از قبل یک اجرای در حال انجام دارد.",
+  "features.agentMonitoring.row.runNow": "اجرای نظارت برای {{name}} را همین حالا شروع کن",
+  "features.agentMonitoring.run.notEvaluated": "برای {{name}} چیزی ارزیابی نشد: {{reason}}",
+  "features.agentMonitoring.run.started": "اجرای {{name}} شروع شد."
 }

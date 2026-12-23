@@ -3,7 +3,7 @@
  * closed lists has its own sentence; a code this build does not know is shown
  * as the generic one, never as the raw code.
  */
-import type { MonitoringAgent } from '@/shared/api/generated/model';
+import type { MonitoringAgent, MonitoringRunStarted } from '@/shared/api/generated/model';
 import { EliteaApiError } from '@/shared/api/generated/mutator';
 import { t } from '@/shared/i18n';
 
@@ -70,6 +70,11 @@ export function monitoringError(error: unknown): string {
     if (code === 'monitoring.disabled_by_platform') {
       return t('features.agentMonitoring.error.disabledByPlatform', 'Monitoring of chat history is off on this platform.');
     }
+    if (code === 'monitoring.run_in_progress') {
+      return t('features.agentMonitoring.error.runInProgress', 'This agent already has a run in progress.');
+    }
+    if (code === 'monitoring.consent_missing') return reasonLabel('consent_missing');
+    if (code === 'monitoring.platform_disabled') return reasonLabel('platform_disabled');
     if (code === 'monitoring.session_required') {
       return t('features.agentMonitoring.error.sessionRequired', 'Sign in to the web app to change this.');
     }
@@ -78,4 +83,15 @@ export function monitoringError(error: unknown): string {
     }
   }
   return t('features.agentMonitoring.error.generic', 'That did not go through.');
+}
+
+/** What a started run says: it began, or why nothing was judged. */
+export function runStartedMessage(name: string, result: MonitoringRunStarted): string {
+  if (result.not_evaluated !== undefined && result.not_evaluated !== '') {
+    return t('features.agentMonitoring.run.notEvaluated', 'Nothing was judged for {{name}}: {{reason}}', {
+      name,
+      reason: reasonLabel(result.not_evaluated),
+    });
+  }
+  return t('features.agentMonitoring.run.started', 'The run for {{name}} has started.', { name });
 }

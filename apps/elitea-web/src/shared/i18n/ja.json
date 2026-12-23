@@ -5434,5 +5434,9 @@
   "features.agentMonitoring.status.passed": "合格",
   "features.agentMonitoring.status.warning": "警告",
   "pages.settings.monitoring.description": "このプロジェクトが監視するエージェントを選び、それぞれの状況を確認します。実際のチャットからの採点には、設定 > 一般でのプロジェクトの同意が必要で、プロジェクト管理者が同意するまでオフです。",
-  "pages.settings.monitoring.title": "モニタリング"
+  "pages.settings.monitoring.title": "モニタリング",
+  "features.agentMonitoring.error.runInProgress": "このエージェントはすでに実行中です。",
+  "features.agentMonitoring.row.runNow": "{{name}} のモニタリングを今すぐ実行",
+  "features.agentMonitoring.run.notEvaluated": "{{name}} では何も評価されませんでした: {{reason}}",
+  "features.agentMonitoring.run.started": "{{name}} の実行を開始しました。"
 }

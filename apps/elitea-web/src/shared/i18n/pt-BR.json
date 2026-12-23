@@ -5434,5 +5434,9 @@
   "features.agentMonitoring.status.passed": "Aprovado",
   "features.agentMonitoring.status.warning": "Aviso",
   "pages.settings.monitoring.description": "Escolha os agentes que este projeto acompanha e veja como cada um está. A pontuação a partir de chats reais exige a concordância do projeto em Configurações > Geral e fica desativada até que um administrador do projeto a conceda.",
-  "pages.settings.monitoring.title": "Monitoramento"
+  "pages.settings.monitoring.title": "Monitoramento",
+  "features.agentMonitoring.error.runInProgress": "Este agente já tem uma execução em andamento.",
+  "features.agentMonitoring.row.runNow": "Executar agora o monitoramento de {{name}}",
+  "features.agentMonitoring.run.notEvaluated": "Nada foi avaliado para {{name}}: {{reason}}",
+  "features.agentMonitoring.run.started": "A execução de {{name}} foi iniciada."
 }

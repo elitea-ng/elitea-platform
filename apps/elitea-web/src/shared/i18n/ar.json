@@ -5434,5 +5434,9 @@
   "features.agentMonitoring.status.passed": "نجح",
   "features.agentMonitoring.status.warning": "تحذير",
   "pages.settings.monitoring.description": "اختر الوكلاء الذين يراقبهم هذا المشروع وشاهد حال كل منهم. يتطلب التقييم من المحادثات الفعلية موافقة المشروع في الإعدادات > عام، ويبقى متوقفًا حتى يمنحها مسؤول المشروع.",
-  "pages.settings.monitoring.title": "المراقبة"
+  "pages.settings.monitoring.title": "المراقبة",
+  "features.agentMonitoring.error.runInProgress": "لدى هذا الوكيل تشغيل قيد التنفيذ بالفعل.",
+  "features.agentMonitoring.row.runNow": "شغّل المراقبة لـ {{name}} الآن",
+  "features.agentMonitoring.run.notEvaluated": "لم يتم تقييم أي شيء لـ {{name}}: {{reason}}",
+  "features.agentMonitoring.run.started": "بدأ التشغيل لـ {{name}}."
 }

@@ -154,6 +154,39 @@ describe('MonitoringPanel', () => {
     expect(await screen.findByTestId('agent-monitoring-refusal')).toHaveTextContent('most agents it can');
   });
 
+  it('runs an agent now and says what came of it, or why nothing was judged', async () => {
+    const runs: string[] = [];
+    mock(overview());
+    server.use(
+      http.post(`${ROOT}/agents/:applicationId/runs`, ({ params }) => {
+        runs.push(String(params['applicationId']));
+        return HttpResponse.json({ run_id: 0, status: 'not_evaluated', not_evaluated: 'consent_missing', judged_turns: 0 }, { status: 202 });
+      }),
+    );
+    renderWithQueryAndTheme(<MonitoringPanel projectId="7" />);
+    await userEvent.click(await screen.findByTestId('agent-monitoring-run-41'));
+    await waitFor(() => expect(runs).toEqual(['41']));
+    expect(await screen.findByTestId('agent-monitoring-run-result')).toHaveTextContent('Nothing was judged for Triage');
+    expect(screen.getByTestId('agent-monitoring-run-result')).toHaveTextContent('has not agreed');
+  });
+
+  it('shows the server refusal of a run that is already in progress, and offers an editor no run button', async () => {
+    mock(overview());
+    server.use(
+      http.post(`${ROOT}/agents/:applicationId/runs`, () =>
+        HttpResponse.json({ error: 'monitoring.run_in_progress', code: 'monitoring.run_in_progress', message: 'busy' }, { status: 409 }),
+      ),
+    );
+    const { unmount } = renderWithQueryAndTheme(<MonitoringPanel projectId="7" />);
+    await userEvent.click(await screen.findByTestId('agent-monitoring-run-41'));
+    expect(await screen.findByTestId('agent-monitoring-refusal')).toHaveTextContent('already has a run in progress');
+    unmount();
+    mock(overview({ can_manage: false, can_consent: false }));
+    renderWithQueryAndTheme(<MonitoringPanel projectId="7" />);
+    await screen.findByTestId('agent-monitoring-row-41');
+    expect(screen.queryByTestId('agent-monitoring-run-41')).toBeNull();
+  });
+
   it('reports a failed read instead of an empty list', async () => {
     server.use(http.get(ROOT, () => HttpResponse.json({ error: 'x' }, { status: 500 })));
     renderWithQueryAndTheme(<MonitoringPanel projectId="7" />);

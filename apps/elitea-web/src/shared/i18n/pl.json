@@ -5434,5 +5434,9 @@
   "features.agentMonitoring.status.passed": "Zaliczono",
   "features.agentMonitoring.status.warning": "Ostrzeżenie",
   "pages.settings.monitoring.description": "Wybierz agentów, których obserwuje ten projekt, i zobacz, jak radzi sobie każdy z nich. Ocenianie na podstawie rzeczywistych czatów wymaga zgody projektu w Ustawienia > Ogólne i jest wyłączone, dopóki administrator projektu jej nie udzieli.",
-  "pages.settings.monitoring.title": "Monitorowanie"
+  "pages.settings.monitoring.title": "Monitorowanie",
+  "features.agentMonitoring.error.runInProgress": "Ten agent ma już uruchomione sprawdzenie.",
+  "features.agentMonitoring.row.runNow": "Uruchom teraz monitorowanie agenta {{name}}",
+  "features.agentMonitoring.run.notEvaluated": "Dla agenta {{name}} nic nie oceniono: {{reason}}",
+  "features.agentMonitoring.run.started": "Uruchomiono sprawdzenie agenta {{name}}."
 }

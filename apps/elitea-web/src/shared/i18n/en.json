@@ -10455,5 +10455,9 @@
   "features.agentMonitoring.status.passed": "Passed",
   "features.agentMonitoring.status.warning": "Warning",
   "pages.settings.monitoring.description": "Choose the agents this project watches and see how each one stands. Scoring from real chats needs the project's agreement in Settings > General and is off until a project admin gives it.",
-  "pages.settings.monitoring.title": "Monitoring"
+  "pages.settings.monitoring.title": "Monitoring",
+  "features.agentMonitoring.error.runInProgress": "This agent already has a run in progress.",
+  "features.agentMonitoring.row.runNow": "Run monitoring for {{name}} now",
+  "features.agentMonitoring.run.notEvaluated": "Nothing was judged for {{name}}: {{reason}}",
+  "features.agentMonitoring.run.started": "The run for {{name}} has started."
 }

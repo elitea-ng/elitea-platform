@@ -5434,5 +5434,9 @@
   "features.agentMonitoring.status.passed": "Bestanden",
   "features.agentMonitoring.status.warning": "Warnung",
   "pages.settings.monitoring.description": "Wählen Sie die Agenten, die dieses Projekt beobachtet, und sehen Sie, wie jeder abschneidet. Die Bewertung anhand echter Chats braucht die Zustimmung des Projekts unter Einstellungen > Allgemein und ist aus, bis ein Projektadministrator sie erteilt.",
-  "pages.settings.monitoring.title": "Überwachung"
+  "pages.settings.monitoring.title": "Überwachung",
+  "features.agentMonitoring.error.runInProgress": "Dieser Agent hat bereits einen laufenden Durchlauf.",
+  "features.agentMonitoring.row.runNow": "Überwachung für {{name}} jetzt ausführen",
+  "features.agentMonitoring.run.notEvaluated": "Für {{name}} wurde nichts bewertet: {{reason}}",
+  "features.agentMonitoring.run.started": "Der Durchlauf für {{name}} hat begonnen."
 }

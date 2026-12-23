@@ -5434,5 +5434,9 @@
   "features.agentMonitoring.status.passed": "Пройдено",
   "features.agentMonitoring.status.warning": "Предупреждение",
   "pages.settings.monitoring.description": "Выберите агентов, за которыми следит этот проект, и смотрите, как у каждого дела. Оценка по реальным чатам требует согласия проекта в разделе «Настройки > Общие» и отключена, пока администратор проекта его не даст.",
-  "pages.settings.monitoring.title": "Мониторинг"
+  "pages.settings.monitoring.title": "Мониторинг",
+  "features.agentMonitoring.error.runInProgress": "У этого агента уже выполняется запуск.",
+  "features.agentMonitoring.row.runNow": "Запустить мониторинг агента {{name}} сейчас",
+  "features.agentMonitoring.run.notEvaluated": "Для {{name}} ничего не оценено: {{reason}}",
+  "features.agentMonitoring.run.started": "Запуск для {{name}} начался."
 }

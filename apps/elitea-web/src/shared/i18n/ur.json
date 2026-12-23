@@ -5434,5 +5434,9 @@
   "features.agentMonitoring.status.passed": "کامیاب",
   "features.agentMonitoring.status.warning": "انتباہ",
   "pages.settings.monitoring.description": "وہ ایجنٹس منتخب کریں جن کی یہ پروجیکٹ نگرانی کرتا ہے اور دیکھیں کہ ہر ایک کی کیا صورتحال ہے۔ حقیقی چیٹس سے اسکورنگ کے لیے ترتیبات > عمومی میں پروجیکٹ کی رضامندی درکار ہے اور جب تک پروجیکٹ ایڈمن نہ دے یہ بند رہتی ہے۔",
-  "pages.settings.monitoring.title": "نگرانی"
+  "pages.settings.monitoring.title": "نگرانی",
+  "features.agentMonitoring.error.runInProgress": "اس ایجنٹ کی ایک رن پہلے سے جاری ہے۔",
+  "features.agentMonitoring.row.runNow": "{{name}} کی نگرانی ابھی چلائیں",
+  "features.agentMonitoring.run.notEvaluated": "{{name}} کے لیے کچھ جانچا نہیں گیا: {{reason}}",
+  "features.agentMonitoring.run.started": "{{name}} کے لیے رن شروع ہو گیا ہے۔"
 }

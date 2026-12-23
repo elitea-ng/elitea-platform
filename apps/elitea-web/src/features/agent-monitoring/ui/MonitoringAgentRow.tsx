@@ -6,6 +6,7 @@
 import type { ReactNode } from 'react';
 
 import DeleteOutlineIcon from '@mui/icons-material/DeleteOutlined';
+import PlayArrowIcon from '@mui/icons-material/PlayArrowOutlined';
 import Box from '@mui/material/Box';
 import IconButton from '@mui/material/IconButton';
 import MenuItem from '@mui/material/MenuItem';
@@ -27,9 +28,10 @@ export interface MonitoringAgentRowProps {
   readonly busy: boolean;
   readonly onMode: (mode: MonitoringMode) => void;
   readonly onRemove: () => void;
+  readonly onRun: () => void;
 }
 
-export function MonitoringAgentRow({ agent, canManage, busy, onMode, onRemove }: MonitoringAgentRowProps): ReactNode {
+export function MonitoringAgentRow({ agent, canManage, busy, onMode, onRemove, onRun }: MonitoringAgentRowProps): ReactNode {
   const id = agent.application_id;
   const trend = agent.trend.map((point) => Math.round(point.score)).join(' · ');
   return (
@@ -88,6 +90,17 @@ export function MonitoringAgentRow({ agent, canManage, busy, onMode, onRemove }:
         <IconButton
           size="small"
           disabled={busy}
+          onClick={onRun}
+          aria-label={t('features.agentMonitoring.row.runNow', 'Run monitoring for {{name}} now', { name: agent.name })}
+          data-testid={`agent-monitoring-run-${id}`}
+        >
+          <PlayArrowIcon fontSize="small" />
+        </IconButton>
+      ) : null}
+      {canManage ? (
+        <IconButton
+          size="small"
+          disabled={busy}
           onClick={onRemove}
           aria-label={t('features.agentMonitoring.row.remove', 'Stop watching {{name}}', { name: agent.name })}
           data-testid={`agent-monitoring-remove-${id}`}
@@ -101,7 +114,7 @@ export function MonitoringAgentRow({ agent, canManage, busy, onMode, onRemove }:
 
 const rowSx: SxProps<Theme> = (theme: Theme) => ({
   display: 'grid',
-  gridTemplateColumns: 'minmax(8rem, 1fr) 7rem auto 6rem minmax(6rem, 10rem) auto',
+  gridTemplateColumns: 'minmax(8rem, 1fr) 7rem auto 6rem minmax(6rem, 10rem) auto auto',
   alignItems: 'center',
   gap: theme.spacing(1.5),
   padding: theme.spacing(1, 0),

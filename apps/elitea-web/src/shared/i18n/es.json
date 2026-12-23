@@ -5434,5 +5434,9 @@
   "features.agentMonitoring.status.passed": "Superado",
   "features.agentMonitoring.status.warning": "Advertencia",
   "pages.settings.monitoring.description": "Elija los agentes que vigila este proyecto y vea cómo está cada uno. Puntuar a partir de chats reales requiere el acuerdo del proyecto en Ajustes > General y está desactivado hasta que un administrador del proyecto lo conceda.",
-  "pages.settings.monitoring.title": "Supervisión"
+  "pages.settings.monitoring.title": "Supervisión",
+  "features.agentMonitoring.error.runInProgress": "Este agente ya tiene una ejecución en curso.",
+  "features.agentMonitoring.row.runNow": "Ejecutar ahora la supervisión de {{name}}",
+  "features.agentMonitoring.run.notEvaluated": "No se evaluó nada para {{name}}: {{reason}}",
+  "features.agentMonitoring.run.started": "La ejecución de {{name}} ha comenzado."
 }

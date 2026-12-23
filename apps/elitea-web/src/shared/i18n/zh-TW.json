@@ -5434,5 +5434,9 @@
   "features.agentMonitoring.status.passed": "通過",
   "features.agentMonitoring.status.warning": "警告",
   "pages.settings.monitoring.description": "選擇此專案監控的代理程式，並查看每個代理程式的狀況。依據真實聊天評分需要專案在「設定 > 一般」中同意，在專案管理員同意之前保持關閉。",
-  "pages.settings.monitoring.title": "監控"
+  "pages.settings.monitoring.title": "監控",
+  "features.agentMonitoring.error.runInProgress": "此代理已有一次執行正在進行。",
+  "features.agentMonitoring.row.runNow": "立即執行 {{name}} 的監控",
+  "features.agentMonitoring.run.notEvaluated": "未對 {{name}} 進行任何評估：{{reason}}",
+  "features.agentMonitoring.run.started": "{{name}} 的執行已開始。"
 }

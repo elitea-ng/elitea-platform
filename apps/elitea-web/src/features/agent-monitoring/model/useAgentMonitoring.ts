@@ -6,9 +6,15 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { getGetAgentMonitoringQueryKey } from '@/shared/api/generated/applications/applications';
-import type { MonitoringAgent, MonitoringConsentResult, MonitoringOverview, MonitoringAgentRequest } from '@/shared/api/generated/model';
+import type {
+  MonitoringAgent,
+  MonitoringAgentRequest,
+  MonitoringConsentResult,
+  MonitoringOverview,
+  MonitoringRunStarted,
+} from '@/shared/api/generated/model';
 
-import { decideConsent, fetchOverview, unwatchAgent, watchAgent } from '../api/agentMonitoringApi';
+import { decideConsent, fetchOverview, runNow, unwatchAgent, watchAgent } from '../api/agentMonitoringApi';
 
 export function useMonitoringOverview(projectId: string, enabled = true) {
   return useQuery<MonitoringOverview>({
@@ -34,5 +40,9 @@ export function useMonitoringActions(projectId: string) {
     mutationFn: (granted) => decideConsent(projectId, granted),
     onSuccess: invalidate,
   });
-  return { watch, unwatch, consent };
+  const run = useMutation<MonitoringRunStarted, Error, number>({
+    mutationFn: (applicationId) => runNow(projectId, applicationId),
+    onSuccess: invalidate,
+  });
+  return { watch, unwatch, consent, run };
 }

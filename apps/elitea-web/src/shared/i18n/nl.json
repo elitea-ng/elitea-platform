@@ -5434,5 +5434,9 @@
   "features.agentMonitoring.status.passed": "Geslaagd",
   "features.agentMonitoring.status.warning": "Waarschuwing",
   "pages.settings.monitoring.description": "Kies de agenten die dit project volgt en zie hoe elk ervoor staat. Beoordelen op basis van echte chats vereist de toestemming van het project in Instellingen > Algemeen en staat uit totdat een projectbeheerder die geeft.",
-  "pages.settings.monitoring.title": "Bewaking"
+  "pages.settings.monitoring.title": "Bewaking",
+  "features.agentMonitoring.error.runInProgress": "Deze agent heeft al een lopende uitvoering.",
+  "features.agentMonitoring.row.runNow": "Bewaking van {{name}} nu uitvoeren",
+  "features.agentMonitoring.run.notEvaluated": "Er is niets beoordeeld voor {{name}}: {{reason}}",
+  "features.agentMonitoring.run.started": "De uitvoering voor {{name}} is gestart."
 }

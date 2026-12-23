@@ -8,12 +8,14 @@ import {
   getAgentMonitoring,
   putMonitoredAgent,
   putMonitoringConsent,
+  runMonitoredAgentNow,
 } from '@/shared/api/generated/applications/applications';
 import type {
   MonitoringAgent,
   MonitoringAgentRequest,
   MonitoringConsentResult,
   MonitoringOverview,
+  MonitoringRunStarted,
 } from '@/shared/api/generated/model';
 
 function bodyOf<T>(envelope: unknown): T {
@@ -38,4 +40,9 @@ export async function unwatchAgent(projectId: string, applicationId: number): Pr
 /* manifest: agentMonitoring.consent */
 export async function decideConsent(projectId: string, granted: boolean): Promise<MonitoringConsentResult> {
   return bodyOf<MonitoringConsentResult>(await putMonitoringConsent(projectId, { granted }));
+}
+
+/* manifest: agentMonitoring.runNow */
+export async function runNow(projectId: string, applicationId: number): Promise<MonitoringRunStarted> {
+  return bodyOf<MonitoringRunStarted>(await runMonitoredAgentNow(projectId, applicationId));
 }

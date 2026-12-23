@@ -15,10 +15,10 @@ import Box from '@mui/material/Box';
 import LinearProgress from '@mui/material/LinearProgress';
 import Typography from '@mui/material/Typography';
 
-import type { Application } from '@/shared/api/generated/model';
+import type { Application, MonitoringAgent } from '@/shared/api/generated/model';
 import { t } from '@/shared/i18n';
 
-import { monitoringError, reasonLabel, type MonitoringMode } from '../lib/monitoring';
+import { monitoringError, reasonLabel, runStartedMessage, type MonitoringMode } from '../lib/monitoring';
 import { useMonitoringActions, useMonitoringOverview } from '../model/useAgentMonitoring';
 import { MonitoringAgentPicker } from './MonitoringAgentPicker';
 import { MonitoringAgentRow } from './MonitoringAgentRow';
@@ -31,8 +31,9 @@ const DEFAULT_MODE: MonitoringMode = 'live';
 
 export function MonitoringPanel({ projectId }: MonitoringPanelProps): ReactNode {
   const overview = useMonitoringOverview(projectId);
-  const { watch, unwatch } = useMonitoringActions(projectId);
+  const { watch, unwatch, run } = useMonitoringActions(projectId);
   const [refusal, setRefusal] = useState<string | undefined>(undefined);
+  const [started, setStarted] = useState<string | undefined>(undefined);
 
   if (overview.isPending) return <LinearProgress data-testid="agent-monitoring-loading" />;
   if (overview.isError) {
@@ -43,7 +44,7 @@ export function MonitoringPanel({ projectId }: MonitoringPanelProps): ReactNode 
     );
   }
   const data = overview.data;
-  const busy = watch.isPending || unwatch.isPending;
+  const busy = watch.isPending || unwatch.isPending || run.isPending;
   const full = data.agents.length >= data.watched_limit;
   const settle = (error: unknown): void => setRefusal(monitoringError(error));
   const add = (agent: Application): void => {
@@ -53,6 +54,14 @@ export function MonitoringPanel({ projectId }: MonitoringPanelProps): ReactNode 
   const change = (applicationId: number, mode: MonitoringMode): void => {
     setRefusal(undefined);
     watch.mutate({ applicationId, body: { mode } }, { onError: settle });
+  };
+  const runNow = (agent: MonitoringAgent): void => {
+    setRefusal(undefined);
+    setStarted(undefined);
+    run.mutate(agent.application_id, {
+      onSuccess: (result) => setStarted(runStartedMessage(agent.name, result)),
+      onError: settle,
+    });
   };
   const remove = (applicationId: number): void => {
     setRefusal(undefined);
@@ -69,6 +78,11 @@ export function MonitoringPanel({ projectId }: MonitoringPanelProps): ReactNode 
       {refusal === undefined ? null : (
         <Alert severity="error" role="alert" data-testid="agent-monitoring-refusal">
           {refusal}
+        </Alert>
+      )}
+      {started === undefined ? null : (
+        <Alert severity="info" data-testid="agent-monitoring-run-result">
+          {started}
         </Alert>
       )}
       {data.can_manage ? (
@@ -100,6 +114,7 @@ export function MonitoringPanel({ projectId }: MonitoringPanelProps): ReactNode 
               busy={busy}
               onMode={(mode) => change(agent.application_id, mode)}
               onRemove={() => remove(agent.application_id)}
+              onRun={() => runNow(agent)}
             />
           ))}
         </Box>
