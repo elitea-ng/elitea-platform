@@ -897,9 +897,10 @@ jobs:
 
       # Issue #4462. Projects, chats, agents, toolkits and skills move from
       # numbers to GUIDs. A pull request must not add an integer id column that
-      # is not in services/elitea-main/migrations/id_columns.json, an
-      # integer-typed id of these objects, or a tenant schema name built outside
-      # libs/go/tenantschema. The baseline is the base commit: the checkout is
+      # is not in services/elitea-main/migrations/id_columns.json, or a tenant
+      # schema name built outside libs/go/tenantschema. A new integer-typed id
+      # of these objects is a warning until the typed ids are on main (BLOCKING
+      # in the script). The baseline is the base commit: the checkout is
       # the merge commit, so its first parent shows exactly what the pull
       # request changes. docs/contributing/ci.md says what to do when it fails.
       # -- Numeric ids only shrink --

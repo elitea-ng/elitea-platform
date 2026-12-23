@@ -3,7 +3,7 @@
 // skills, skill versions and agent teams (issue #4462). These objects move to
 // GUIDs (epic #4459); a number added now is one more place to convert.
 //
-// It fails a pull request that adds:
+// It reports a pull request that adds:
 //
 //   column  an integer `*_id` / `*_ids` column in a migration that is not in
 //           services/elitea-main/migrations/id_columns.json;
@@ -12,10 +12,13 @@
 //   schema  a tenant schema name (`p_<id>`) built or parsed outside
 //           libs/go/tenantschema.
 //
+// `column` and `schema` fail the pull request. The other kinds only warn until
+// the typed ids are on main: see BLOCKING.
+//
 // THE BASELINE IS THE BASE COMMIT. The check counts the uses in the files that
 // the pull request changes, at the base and at the head, and adds them up per
-// kind and area (services/elitea-main, libs/go, apps/elitea-web, ...). It fails
-// when a sum grows. No file with counts exists, so nothing goes stale, nothing
+// kind and area (services/elitea-main, libs/go, apps/elitea-web, ...). It reports
+// a sum that grows. No file with counts exists, so nothing goes stale, nothing
 // conflicts when two pull requests remove uses, and a moved line, a renamed
 // file or a split file changes no sum. After a merge the new, lower number is
 // the baseline.
@@ -48,6 +51,18 @@ const FIRST_MIGRATION = 'services/elitea-main/internal/infra/db/migrations/';
 const OPENAPI = 'services/elitea-main/api/openapi/v2.yaml';
 const SCHEMA_HOMES = ['libs/go/tenantschema/', 'services/elitea-main/internal/infra/db/tenantschema/'];
 const DOCS = 'docs/contributing/ci.md, "Numeric ids only shrink"';
+
+// Which kinds fail a pull request; the others print a warning and exit 0. The
+// story that brings the typed ids of a kind to main sets its line to true.
+export const BLOCKING = {
+  column: true,
+  schema: true,
+  go: false, // the last of #4464, #4465, #4466 and #4467
+  rust: false, // #4468
+  ts: false, // #4469
+  proto: false, // #4467
+  openapi: false, // #4464
+};
 
 const OBJECT = '(?:project|conversation|chat|application|agent|version|toolkit|skill|tool|entity|team)';
 // A number that belongs to another product is not one of our ids. Its name must
@@ -333,11 +348,10 @@ export function compare(files, listed = new Set()) {
 }
 
 const TYPED_ADVICE = (example) => [
-  `This is a number for an object that moves to a GUID. Do one of these:`,
-  `  - carry the id as text: the GUID if the object has one, or else the number as text, so that`,
-  `    the same field can hold the GUID later;`,
-  `  - use an id type instead of a bare integer (${example});`,
-  `  - if the number belongs to another product, say so in the name (jiraProjectID).`,
+  `This is a number for an object that moves to a GUID.`,
+  `  - Use the id type of the object if the code has one (${example}).`,
+  `  - Do not turn the id into text only to pass this check: that makes the conversion harder.`,
+  `  - If the number belongs to another product, say so in the name (jiraProjectID).`,
   `A change that removes as many uses in the same area as it adds passes.`,
 ];
 
@@ -367,9 +381,9 @@ export function advice(kind, added) {
       return TYPED_ADVICE("type ProjectId = number & { readonly __id: 'project' }");
     default:
       return [
-        `This is a number for an object that moves to a GUID. Make the new field a string: it holds the`,
-        `GUID if the object has one, or else the number as text, and can hold the GUID later. An`,
-        `existing field keeps its type.`,
+        `This is a number for an object that moves to a GUID. If the object has a GUID, add the GUID as`,
+        `a string field. Do not send the number as text only to pass this check. An existing field`,
+        `keeps its type.`,
       ];
   }
 }
@@ -382,11 +396,11 @@ export function suggestedEntry(use) {
   });
 }
 
-/** render returns the failure text and the workflow annotations. */
+/** render returns the text for the log of the step. */
 export function render(grown) {
   const out = [];
   for (const group of grown) {
-    out.push(`${group.kind}: ${group.area} goes from ${group.base} to ${group.head} use(s) in the changed files.`);
+    out.push(`${BLOCKING[group.kind] ? 'FAILS' : 'warning'}, ${group.kind}: ${group.area} goes from ${group.base} to ${group.head} use(s) in the changed files.`);
     for (const use of group.added) out.push(`  ${use.file}:${use.line}  ${use.text.slice(0, 160)}`);
     out.push(...advice(group.kind, group.added).map((line) => `    ${line}`), '');
   }
@@ -496,11 +510,12 @@ function main() {
   }
   console.error(render(grown));
   for (const group of grown) {
-    for (const use of group.added.slice(0, 10)) {
-      console.error(`::error file=${use.file},line=${use.line}::numeric ids (${group.kind}): ${use.name} — see the log of this step for what to do`);
+    const level = BLOCKING[group.kind] ? 'error' : 'warning';
+    for (const use of group.added) {
+      console.error(`::${level} file=${use.file},line=${use.line}::numeric ids (${group.kind}): ${use.name} — see the log of this step for what to do`);
     }
   }
-  return 1;
+  return grown.some((group) => BLOCKING[group.kind]) ? 1 : 0;
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

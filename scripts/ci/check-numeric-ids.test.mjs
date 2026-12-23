@@ -10,7 +10,7 @@ import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 
-import { advice, areaOf, compare, isObjectID, languageOf, LIST_PATH, listedColumns, render, scan } from './check-numeric-ids.mjs';
+import { advice, areaOf, BLOCKING, compare, isObjectID, languageOf, LIST_PATH, listedColumns, render, scan } from './check-numeric-ids.mjs';
 
 const SCRIPT = fileURLToPath(new URL('./check-numeric-ids.mjs', import.meta.url));
 const ROOT = path.resolve(path.dirname(SCRIPT), '../..');
@@ -180,7 +180,8 @@ test('every kind has advice', () => {
   }
 });
 
-test('the command compares the merge commit with its first parent and fails without one', () => {
+/** withRepository gives a throwaway repository with one base commit. */
+function withRepository(body) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'numeric-ids-'));
   try {
     const git = (...args) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.invalid', '-c', 'commit.gpgsign=false', ...args], { cwd: root });
@@ -194,14 +195,68 @@ test('the command compares the merge commit with its first parent and fails with
     write(GO, 'package a\n');
     git('add', '-A');
     git('commit', '-qm', 'base', '--no-verify');
-    assert.equal(run().status, 1, 'no parent: nothing was checked');
-    assert.match(run().stderr, /nothing was checked/);
+    // Without a parent commit nothing can be compared, and that must not pass.
+    const alone = run();
+    assert.equal(alone.status, 1);
+    assert.match(alone.stderr, /nothing was checked/);
+    body({ git, write, run });
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+}
 
+const GO_ID = 'package a\n\nfunc f(projectID int64) {}\n';
+const NEW_COLUMN = 'CREATE TABLE elitea_x.runs (project_id bigint);\n';
+
+test('a kind that warns prints the annotation and exits 0', () => {
+  withRepository(({ git, write, run }) => {
+    write(GO, GO_ID);
+    git('commit', '-qam', 'change', '--no-verify');
+    const result = run();
+    assert.equal(result.status, 0, result.stderr);
+    assert.match(result.stderr, /^::warning file=services\/elitea-main\/internal\/a\/a\.go,line=3::/m);
+    assert.doesNotMatch(result.stderr, /::error/);
+  });
+});
+
+test('a kind that blocks exits 1', () => {
+  withRepository(({ git, write, run }) => {
+    write(SHARED, NEW_COLUMN);
+    git('add', '-A');
+    git('commit', '-qm', 'change', '--no-verify');
+    const result = run();
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /^::error file=services\/elitea-main\/migrations\/shared\/0900_x\.sql,line=1::/m);
+    assert.doesNotMatch(result.stderr, /::warning/);
+  });
+});
+
+test('a warning together with a blocking kind exits 1 and prints both', () => {
+  withRepository(({ git, write, run }) => {
+    write(GO, GO_ID);
+    write(SHARED, NEW_COLUMN);
+    git('add', '-A');
+    git('commit', '-qm', 'change', '--no-verify');
+    const result = run();
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /^::warning file=.*a\.go,line=3::/m);
+    assert.match(result.stderr, /^::error file=.*0900_x\.sql,line=1::/m);
+  });
+});
+
+test('every kind says whether it blocks, and columns and schema names do', () => {
+  assert.deepEqual(Object.keys(BLOCKING).sort(), ['column', 'go', 'openapi', 'proto', 'rust', 'schema', 'ts']);
+  assert.equal(BLOCKING.column, true);
+  assert.equal(BLOCKING.schema, true);
+});
+
+test('the command compares the merge commit with its first parent', () => {
+  withRepository(({ git, write, run }) => {
     git('checkout', '-qb', 'change');
-    write(GO, 'package a\n\nfunc f(projectID int64) {}\n');
+    write(GO, 'package a\n\nconst s = "p_"\n');
     git('commit', '-qam', 'change', '--no-verify');
     git('checkout', '-q', 'main');
-    write('services/elitea-main/internal/b/b.go', 'package b\n\nfunc g(agentID int64) {}\n');
+    write('services/elitea-main/internal/b/b.go', 'package b\n\nconst s = "p_"\n');
     git('add', '-A');
     git('commit', '-qm', 'work of another person', '--no-verify');
     git('merge', '-q', '--no-ff', '-m', 'merge', 'change', '--no-verify');
@@ -215,9 +270,7 @@ test('the command compares the merge commit with its first parent and fails with
     write(GO, 'package a\n');
     git('commit', '-qam', 'fix', '--no-verify');
     assert.equal(run().status, 0);
-  } finally {
-    fs.rmSync(root, { recursive: true, force: true });
-  }
+  });
 });
 
 test('the checked-in list is complete in form', () => {
