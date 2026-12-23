@@ -285,11 +285,11 @@ Every refused tool call raises `access.agent_admin_refused`. Its `reason` is one
 
 ## Plans
 
-A plan is the way an AI client changes anything: it prepares the change, a person reviews it, and only then is it applied. A plan is stored by Main, belongs to one person and one client, and lives for 30 minutes. The tools that make plans arrive in later releases; this release has the store, the three verbs, and the limits and kill switches around them. The verbs are listed only while *Allow plans* is on, and each one answers `admin_mcp.writes_disabled` when it is off.
+A plan is the way an AI client changes anything: it prepares the change, a person reviews it, and only then is it applied. A plan is stored by Main, belongs to one person and one client, and lives for 30 minutes. This release has the store, the three verbs, the limits and kill switches around them, and the first tool that makes plans, `plan_set_budget` ([Budgets](/admin/budgets-and-governance#set-a-budget-from-an-ai-client)); the other plan tools arrive in later releases. The verbs are listed only while *Allow plans* is on, and each one answers `admin_mcp.writes_disabled` when it is off.
 
 | Verb | What it does |
 | --- | --- |
-| `show_plan` | Shows a plan of yours: its state, its steps and their danger, the diff of what would change, what ran so far, and the link to its page in the console. A plan that ran out of time, or whose roles, sign-in or state changed since it was made, is expired when you look at it. |
+| `show_plan` | Shows a plan of yours: its state, its steps and their danger, the diff of what would change, what ran so far, and the link to its page in the console. A plan that ran out of time, or whose roles, sign-in or state changed since it was made, is expired when you look at it, and applying it answers `admin_mcp.plan_stale`. |
 | `discard_plan` | Throws away a plan that has not started to apply. Nothing on the platform changes. |
 | `apply_plan` | Applies a plan, once, step by step, as you. Every answer carries the console link of the plan. |
 
@@ -297,7 +297,7 @@ A plan is the way an AI client changes anything: it prepares the change, a perso
 
 ### The life of a plan
 
-A plan is `ready` (or `pending_slots` while it waits for a value only you can enter), then `applying`, then `applied`, `partially_applied` or `failed`. A plan you discard is `discarded`, and one that was not applied in time, or whose conditions changed, is `expired`. A plan that has ended never runs again: applying it answers `admin_mcp.plan_terminal`, except that applying an `applied` plan answers what the first apply did and changes nothing, so a client may retry safely.
+A plan is `ready` (or `pending_slots` while it waits for a value only you can enter), then `applying`, then `applied`, `partially_applied` or `failed`. A plan you discard is `discarded`, and one that was not applied in time, or whose conditions changed, is `expired`. A plan that has ended (applied, failed, discarded or partly applied) never runs again: applying it answers `admin_mcp.plan_terminal`, except that applying an `applied` plan answers what the first apply did and changes nothing, so a client may retry safely.
 
 A plan is **not atomic**. Its steps run in order, each as you, each through the same checks as a REST call and each with its own audit row that names the plan. The first step that fails stops the plan. The steps before it stay done, there is no undo, and the answer lists each step as done, failed or not run. You make a new plan from the state you find.
 
@@ -346,7 +346,7 @@ A prompt is text that the person picks. It holds the product name that the brand
 
 Every route of the administration surface is either reached by a tool or listed, with its reason, in `admin_mcp_not_exposed.txt` beside the endpoint's code. A build fails when a new administration route has neither, so a new route cannot land without a decision. The reached routes are read from the tools themselves.
 
-Some routes are never reached, whatever a later release adds: break-glass and sealed credentials, the role matrix, token scopes and minting, a secret value, the re-identification of a signal, the resolving of an evidence reference, the exports of personal data and of the audit trail, and the Configuration sections `agentic_administration` and `break_glass`. The other routes are changes that the plan tools of a later release will plan, changes that stay in the console, and reads that have no view yet.
+Some routes are never reached, whatever a later release adds: break-glass and sealed credentials, the role matrix, token scopes and minting, a secret value, the re-identification of a signal, the resolving of an evidence reference, the exports of personal data and of the audit trail, and the Configuration sections `agentic_administration` and `break_glass`. The other routes are changes that a plan tool plans (the budget routes, by `plan_set_budget`) or that the plan tools of a later release will plan, changes that stay in the console, and reads that have no view yet.
 
 ## Every tool result is structured
 

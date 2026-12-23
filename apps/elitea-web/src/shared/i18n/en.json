@@ -10642,5 +10642,6 @@
   "shared.ui.publishingTerms.title": "Publishing Terms",
   "shared.ui.publishingTerms.unpublish": "You can unpublish it yourself.",
   "shared.ui.publishingTerms.usage": "Usage data can be collected.",
-  "skills.publish.continueNeeds": "Continue is available once you have entered a version name, chosen a category and agreed with the Publishing Terms."
+  "skills.publish.continueNeeds": "Continue is available once you have entered a version name, chosen a category and agreed with the Publishing Terms.",
+  "chatInput.versionSelector.tooltipNamed": "Version selector: {{name}}"
 }

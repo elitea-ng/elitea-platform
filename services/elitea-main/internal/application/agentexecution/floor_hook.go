@@ -6,7 +6,10 @@ package agentexecution
 // exchange settles, its floor turn is DONE and the exchange's lowest QUEUED
 // turn starts, as the person, with the answering agent's own grants. A run
 // that failed, was cancelled, or paused for a person skips the exchange's
-// remaining turns: the person decides what happens next.
+// remaining turns: the person decides what happens next. Only the floor's
+// return to an agent that waits for the paused one stays queued: when the
+// person has answered and the paused agent finishes, that agent gets its
+// answer (issue 3931).
 //
 // The hook fires on replays too. It is idempotent: a QUEUED turn's start is
 // keyed by its turn question id (the admission's idempotency key), and the
@@ -47,13 +50,20 @@ type QueuedFloorTurn struct {
 	FromParticipantID int64
 	FromName          string
 	Cause             string
-	// Message is the handing agent's message; empty for an addressed agent.
+	// Message is the handing agent's message; empty for an addressed agent
+	// and for a return.
 	Message string
+	// Returned, Answers and FloorReturns are FloorTurn's.
+	Returned     bool
+	Answers      []FloorPeerAnswer
+	FloorReturns bool
 }
 
 // FloorSettleView is what the hook reads of a settled run of an exchange.
 type FloorSettleView struct {
-	Exchange      FloorExchangeKey
+	Exchange FloorExchangeKey
+	// ParticipantID is the agent whose run settled.
+	ParticipantID int64
 	OwnerUserID   int64
 	TriggerOrigin string
 	Paused        bool
@@ -79,6 +89,9 @@ type FloorSettleStore interface {
 	// a run that is no turn of an exchange.
 	FloorSettle(ctx context.Context, executionID string) (FloorSettleView, bool, error)
 	SkipFloorTurns(ctx context.Context, exchange FloorExchangeKey, code string) error
+	// PauseFloorTurns skips them (FloorSkipPaused) except the returns to
+	// the agents that wait for participantID, the paused agent.
+	PauseFloorTurns(ctx context.Context, exchange FloorExchangeKey, participantID int64) error
 }
 
 // FloorStarter starts a floor turn (CurrentApplicationStartService).
@@ -135,7 +148,7 @@ func (h *FloorSettleHook) Settle(ctx context.Context, executionID string, outcom
 	case outcome == executionapp.SettlementFailed || view.IsError:
 		return h.store.SkipFloorTurns(ctx, view.Exchange, FloorSkipFailed)
 	case view.Paused:
-		return h.store.SkipFloorTurns(ctx, view.Exchange, FloorSkipPaused)
+		return h.store.PauseFloorTurns(ctx, view.Exchange, view.ParticipantID)
 	case view.StepLimitReached || view.OutputLimitReached:
 		if continuesAtLimit(view) {
 			// The unattended chain continues this turn; the settle of its
@@ -143,7 +156,7 @@ func (h *FloorSettleHook) Settle(ctx context.Context, executionID string, outcom
 			return nil
 		}
 		// The person continues it: the turn is not done.
-		return h.store.SkipFloorTurns(ctx, view.Exchange, FloorSkipPaused)
+		return h.store.PauseFloorTurns(ctx, view.Exchange, view.ParticipantID)
 	case view.Next == nil || view.Busy:
 		return nil
 	}
@@ -157,7 +170,7 @@ func (h *FloorSettleHook) Settle(ctx context.Context, executionID string, outcom
 		TriggerOrigin:       executiondomain.TriggerOrigin(view.TriggerOrigin),
 		FloorTurn: &FloorTurn{
 			Cause: next.Cause, FromParticipantID: next.FromParticipantID, FromName: next.FromName,
-			Position: next.Position,
+			Position: next.Position, Returned: next.Returned, Answers: next.Answers, FloorReturns: next.FloorReturns,
 		},
 	}
 	if next.Cause == turntaking.CauseHumanMessage {
@@ -166,6 +179,9 @@ func (h *FloorSettleHook) Settle(ctx context.Context, executionID string, outcom
 		// this agent too.
 		request.FloorTurn.ReplyToQuestionID = view.Exchange.QuestionID
 		request.UserInput = turntaking.AddressedNote
+	}
+	if next.Returned {
+		request.UserInput = turntaking.ReturnNote
 	}
 	if view.Chain != nil {
 		request.UnattendedContinuation = &UnattendedContinuation{Chain: *view.Chain, Kind: unattended.LinkAgentTurn}

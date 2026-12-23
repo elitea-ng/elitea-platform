@@ -9,6 +9,7 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -35,7 +36,12 @@ func monitoringSeededText() string {
 		" call " + monitoringSeeded[3] + " key " + monitoringSeeded[4]
 }
 
+// generatedValues are the UUIDs and timestamps of a row. Their random digits can
+// spell a short part of the seeded text, so they are not searched.
+var generatedValues = regexp.MustCompile(`[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}|\d{4}-\d{2}-\d{2}T[0-9:.]+`)
+
 func monitoringHolds(text string) (string, bool) {
+	text = generatedValues.ReplaceAllString(text, "")
 	for _, value := range monitoringSeeded {
 		for _, needle := range []string{value, strings.ReplaceAll(value, " ", "")} {
 			if strings.Contains(text, needle) {
@@ -458,4 +464,14 @@ func (j *recordingJudge) Complete(_ context.Context, prompt string) (string, err
 		j.answers = j.answers[1:]
 	}
 	return answer, nil
+}
+
+func TestMonitoringHoldsIgnoresOnlyGeneratedValues(t *testing.T) {
+	generated := `{"id": "0c4111aa-0532-4111-8946-794605324111", "created_at": "2026-12-23T03:58:58.411105+00:00"}`
+	if needle, found := monitoringHolds(generated); found {
+		t.Errorf("a generated value counts as the seeded value %q", needle)
+	}
+	if _, found := monitoringHolds(generated + ` "rationale": "card 4111 was used"`); !found {
+		t.Error("a part of the seeded text is not found")
+	}
 }

@@ -89,16 +89,8 @@ jobs:
         with:
           cache-dependency-path: apps/elitea-web/package-lock.json
       - name: Install (locked)
-        # npm's fetch retries (the npm-cache action) cover a refused request,
-        # not a registry reset mid-tarball (`read ECONNRESET`), which ends
-        # `npm ci` at once. Three bounded attempts on a clean tree.
-        run: |
-          for attempt in 1 2 3; do
-            npm ci && exit 0
-            [ "$attempt" = 3 ] && { echo "::error::npm ci failed after 3 attempts"; exit 1; }
-            echo "::warning::npm ci attempt $attempt failed; retrying in $((attempt * 20))s"
-            sleep $((attempt * 20))
-          done
+        # Retries, and fails when npm left out a native package: see the script.
+        run: node "$GITHUB_WORKSPACE/scripts/ci/npm-ci.mjs"
       - name: Typecheck
         run: npm run typecheck
       - name: Lint (oxlint + tsgolint + elitea/* + i18next bridge)
@@ -156,16 +148,8 @@ jobs:
         with:
           cache-dependency-path: apps/elitea-web/package-lock.json
       - name: Install (locked)
-        # npm's fetch retries (the npm-cache action) cover a refused request,
-        # not a registry reset mid-tarball (`read ECONNRESET`), which ends
-        # `npm ci` at once. Three bounded attempts on a clean tree.
-        run: |
-          for attempt in 1 2 3; do
-            npm ci && exit 0
-            [ "$attempt" = 3 ] && { echo "::error::npm ci failed after 3 attempts"; exit 1; }
-            echo "::warning::npm ci attempt $attempt failed; retrying in $((attempt * 20))s"
-            sleep $((attempt * 20))
-          done
+        # Retries, and fails when npm left out a native package: see the script.
+        run: node "$GITHUB_WORKSPACE/scripts/ci/npm-ci.mjs"
       # A hosted runner (a fork, Dependabot, or ENG_RUNNER off) fetches Chromium
       # and its system libraries. eng-runner has them in its image
       # (/ms-playwright, PLAYWRIGHT_BROWSERS_PATH, the same Playwright release:
@@ -232,13 +216,7 @@ jobs:
           cache-dependency-path: apps/elitea-web/package-lock.json
       - name: Install (locked)
         shell: bash
-        run: |
-          for attempt in 1 2 3; do
-            npm ci && exit 0
-            [ "$attempt" = 3 ] && { echo "::error::npm ci failed after 3 attempts"; exit 1; }
-            echo "::warning::npm ci attempt $attempt failed; retrying in $((attempt * 20))s"
-            sleep $((attempt * 20))
-          done
+        run: node "$GITHUB_WORKSPACE/scripts/ci/npm-ci.mjs"
       # A hosted runner (a fork, Dependabot, or ENG_RUNNER off) fetches Chromium
       # and its system libraries. eng-runner has them in its image
       # (/ms-playwright, PLAYWRIGHT_BROWSERS_PATH, the same Playwright release:
@@ -297,16 +275,8 @@ jobs:
         with:
           cache-dependency-path: apps/elitea-web/package-lock.json
       - name: Install (locked)
-        # npm's fetch retries (the npm-cache action) cover a refused request,
-        # not a registry reset mid-tarball (`read ECONNRESET`), which ends
-        # `npm ci` at once. Three bounded attempts on a clean tree.
-        run: |
-          for attempt in 1 2 3; do
-            npm ci && exit 0
-            [ "$attempt" = 3 ] && { echo "::error::npm ci failed after 3 attempts"; exit 1; }
-            echo "::warning::npm ci attempt $attempt failed; retrying in $((attempt * 20))s"
-            sleep $((attempt * 20))
-          done
+        # Retries, and fails when npm left out a native package: see the script.
+        run: node "$GITHUB_WORKSPACE/scripts/ci/npm-ci.mjs"
       # No coverage here: it slows every shard and its thresholds are proved by
       # ci-web-coverage.yml in the heavy tier. This is the fast signal.
       - name: Unit tests (shard)
@@ -362,16 +332,8 @@ jobs:
         # 'success'`. One pull request then reports every red gate at once,
         # as the old one-job-per-gate layout did, instead of one per push.
         id: install
-        # npm's fetch retries (the npm-cache action) cover a refused request,
-        # not a registry reset mid-tarball (`read ECONNRESET`), which ends
-        # `npm ci` at once. Three bounded attempts on a clean tree.
-        run: |
-          for attempt in 1 2 3; do
-            npm ci && exit 0
-            [ "$attempt" = 3 ] && { echo "::error::npm ci failed after 3 attempts"; exit 1; }
-            echo "::warning::npm ci attempt $attempt failed; retrying in $((attempt * 20))s"
-            sleep $((attempt * 20))
-          done
+        # Retries, and fails when npm left out a native package: see the script.
+        run: node "$GITHUB_WORKSPACE/scripts/ci/npm-ci.mjs"
 
       # ── Rule-layer self-test ────────────────────────────────────────────
       - name: Rule-layer self-test
@@ -733,16 +695,8 @@ jobs:
         with:
           cache-dependency-path: apps/elitea-web/package-lock.json
       - name: Install (locked)
-        # npm's fetch retries (the npm-cache action) cover a refused request,
-        # not a registry reset mid-tarball (`read ECONNRESET`), which ends
-        # `npm ci` at once. Three bounded attempts on a clean tree.
-        run: |
-          for attempt in 1 2 3; do
-            npm ci && exit 0
-            [ "$attempt" = 3 ] && { echo "::error::npm ci failed after 3 attempts"; exit 1; }
-            echo "::warning::npm ci attempt $attempt failed; retrying in $((attempt * 20))s"
-            sleep $((attempt * 20))
-          done
+        # Retries, and fails when npm left out a native package: see the script.
+        run: node "$GITHUB_WORKSPACE/scripts/ci/npm-ci.mjs"
       - name: Build (app + admin + maintenance + brand-preview)
         # The docs site is its own app now (apps/elitea-docs, Astro
         # Starlight); CI — Docs builds it, and the web image's docs stage
