@@ -2471,6 +2471,7 @@
   "skills.import.confirm": "インポート",
   "skills.import.file": "ファイル",
   "skills.import.invalid": "無効なスキルファイルです。",
+  "skills.import.instructions": "指示",
   "skills.import.onlyMarkdown": "インポートできるのは .md ファイルのみです。",
   "skills.import.title": "スキルをインポート",
   "skills.list.delete": "削除",

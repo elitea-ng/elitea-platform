@@ -2471,6 +2471,7 @@
   "skills.import.confirm": "Importer",
   "skills.import.file": "Fichier",
   "skills.import.invalid": "Fichier de skill non valide.",
+  "skills.import.instructions": "Instructions",
   "skills.import.onlyMarkdown": "Seuls les fichiers .md peuvent être importés.",
   "skills.import.title": "Importer un skill",
   "skills.list.delete": "Supprimer",

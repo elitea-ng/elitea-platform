@@ -2471,6 +2471,7 @@
   "skills.import.confirm": "Импорт",
   "skills.import.file": "Файл",
   "skills.import.invalid": "Недопустимый файл навыка.",
+  "skills.import.instructions": "Инструкции",
   "skills.import.onlyMarkdown": "Можно импортировать только файлы .md.",
   "skills.import.title": "Импортировать навык",
   "skills.list.delete": "Удалить",

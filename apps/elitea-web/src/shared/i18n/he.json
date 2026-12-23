@@ -2471,6 +2471,7 @@
   "skills.import.confirm": "ייבוא",
   "skills.import.file": "קובץ",
   "skills.import.invalid": "קובץ מיומנות לא תקין.",
+  "skills.import.instructions": "הוראות",
   "skills.import.onlyMarkdown": "אפשר לייבא רק קובצי .md.",
   "skills.import.title": "ייבוא מיומנות",
   "skills.list.delete": "מחיקה",

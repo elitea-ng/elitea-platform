@@ -27,8 +27,9 @@ export function resolveField(field: UserInputSlotProps['field']): {
   readonly color: string | undefined;
   readonly iconColor: string | undefined;
   readonly draftKey: string | undefined;
+  readonly argumentHintFor: ((text: string) => string | undefined) | undefined;
 } {
-  return { placeholder: field?.placeholder, color: field?.color, iconColor: field?.iconColor, draftKey: field?.draftKey };
+  return { placeholder: field?.placeholder, color: field?.color, iconColor: field?.iconColor, draftKey: field?.draftKey, argumentHintFor: field?.argumentHintFor };
 }
 
 export function resolveMention(mention: UserInputSlotProps['mention']): {

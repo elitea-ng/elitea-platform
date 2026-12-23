@@ -132,7 +132,7 @@ export const UserInput = forwardRef(function UserInput(props: UserInputProps, re
 
   const hasHighlights = highlightRanges.length > 0 && inputContent !== '';
 
-  useUserInputScrollSync(inputRef, mirrorRef, hasHighlights);
+  useUserInputScrollSync(inputRef, mirrorRef, hasHighlights, inputContent);
   useUserInputRowCollapse(showExpandIcon, MAX_ROWS, setRows);
   useUserInputAutoFocus(inputRef, isCreatingConversation);
 

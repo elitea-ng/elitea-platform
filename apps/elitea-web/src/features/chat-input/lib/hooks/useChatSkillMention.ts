@@ -43,6 +43,7 @@ import { MentionPhase, SKILL_TRIGGER } from '../constants/mention.constants';
 import type { MentionPhaseValue } from '../constants/mention.constants';
 import { parseMentionRanges } from '../utils/instructionsMention.utils';
 import { handleSkillListKey } from './skillMentionKeys';
+import { skillArgumentHint } from './skillArgumentHint';
 import { invocableEntries, useProjectSkillList } from './useProjectSkillList';
 import { useSkillPins } from './useSkillPins';
 import { untrustedSkillIds } from './useSkillPickerTrust';
@@ -187,6 +188,8 @@ function mentionedProjectSkillIds(text: string, items: readonly SkillMentionItem
 }
 
 export interface UseChatSkillMentionResult {
+  /** The hint to show after `text` (see `skillArgumentHint`); the composer asks with its own current text. */
+  readonly argumentHintFor: (text: string) => string | undefined;
   readonly skillPhase: MentionPhaseValue;
   /** An agent is active and at least one skill can be mentioned: the "~" picker can open with something in it. */
   readonly hasMentionableSkills: boolean;
@@ -359,6 +362,7 @@ export function useChatSkillMention({ chatInput, activeParticipant, fallbackAppV
     [phase, filteredItems, highlightedIndex, onSelectSkill, resetSkill],
   );
 
+  const argumentHintFor = useCallback((text: string) => skillArgumentHint(text, mentionableItems), [mentionableItems]);
   const { projectSkillIdsFor, resolveProjectSkillIds } = useProjectSkillIds(canUseProjectSkills, projectSkills, versionItems, mentionableItems);
 
   const skillHighlightRanges = useMemo(() => parseMentionRanges(inputContent, mentionableItems, SKILL_TRIGGER), [inputContent, mentionableItems]);
@@ -369,6 +373,7 @@ export function useChatSkillMention({ chatInput, activeParticipant, fallbackAppV
   );
 
   return {
+    argumentHintFor,
     skillPhase: phase,
     hasMentionableSkills: canMentionSkills(canUseProjectSkills, mentionableItems),
     filteredItems,
