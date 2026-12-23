@@ -348,17 +348,15 @@
     },
     {
       "pointer": "^#/components/schemas/ConversationParticipant/properties/entity_meta/properties/id$",
-      "decision": "guid",
+      "decision": "stay",
       "name": "id",
-      "kind": "entity",
-      "why": "the agent, pipeline, toolkit or model of a participant; a user participant is an open question (see the pull request)"
+      "why": "a user participant (a number) or an agent, pipeline or toolkit (a GUID): a textFix writes the one-of"
     },
     {
       "pointer": "^#/components/schemas/ConversationParticipantCreate/properties/entity_meta/properties/id$",
-      "decision": "guid",
+      "decision": "stay",
       "name": "id",
-      "kind": "entity",
-      "why": "the agent, pipeline, toolkit or model of a participant; a user participant is an open question (see the pull request)"
+      "why": "a user participant (a number) or an agent, pipeline or toolkit (a GUID): a textFix writes the one-of"
     },
     {
       "pointer": "^#/components/schemas/Notification/properties/meta/properties/(sender|actor)/properties/id$",
@@ -516,6 +514,48 @@
       "pointer": "^#/components/schemas/(NotificationBulkDeleteRequest|UserRolesUpdateRequest)/",
       "decision": "stay",
       "why": "notifications and users"
+    }
+  ],
+  "textFixes": [
+    {
+      "why": "entity_meta.id of a participant holds a user id (a number, users stay) or a GUID",
+      "from": "            id:\n              type: integer\n              description: The entity id (user, application, pipeline or toolkit). Absent for `llm` and `dummy`.\n",
+      "to": "            id:\n              oneOf:\n                - { type: integer, format: int64 }\n                - { type: string, format: uuid }\n              description: The entity id. A `user` participant carries the user id (a number); an application, pipeline or toolkit carries a GUID. Absent for `llm` and `dummy`.\n"
+    },
+    {
+      "why": "entity_meta.id of a participant holds a user id (a number, users stay) or a GUID",
+      "from": "            id:\n              type: integer\n              description: The user, application, pipeline or toolkit id.\n",
+      "to": "            id:\n              oneOf:\n                - { type: integer, format: int64 }\n                - { type: string, format: uuid }\n              description: The user id (a number) of a `user` participant, or the GUID of an application, pipeline or toolkit.\n"
+    },
+    {
+      "why": "SecuritySignalTarget.id is a GUID for an agent and an opaque surrogate for a person: a plain string, not a uuid format",
+      "from": "id: { type: string, description: 'The agent id, or a subject surrogate for a person.' }",
+      "to": "id: { type: string, description: 'The agent id (a GUID) for a type of application, and an opaque subject surrogate for a user (so not a uuid format).' }"
+    },
+    {
+      "why": "the example of SecuritySignalTarget is an agent",
+      "from": "        type: application\n        id: '31'\n",
+      "to": "        type: application\n        id: '{{guid:agent:31}}'\n"
+    },
+    {
+      "why": "the stored definition in the ApplicationReleaseDetail example is the agent of application_id",
+      "from": "        definition:\n          id: 118\n",
+      "to": "        definition:\n          id: \"66c32f2a-cf41-4b52-9e60-419965a1015e\"\n"
+    },
+    {
+      "why": "the toolkit of that definition is the toolkit_id of the pin below it",
+      "from": "tools: [{ id: 55, type: github, name: GitHub }]",
+      "to": "tools: [{ id: \"f68a0eec-df38-4c0e-b654-a1063fdf815c\", type: github, name: GitHub }]"
+    },
+    {
+      "why": "a uuid string has no length to bound (conversation_uuid)",
+      "from": "          format: uuid\n          maxLength: 36\n          description: Optional. When set, it must be the conversation of the response.",
+      "to": "          format: uuid\n          description: Optional. When set, it must be the conversation of the response."
+    },
+    {
+      "why": "a uuid string has no length to bound (message_id)",
+      "from": "          format: uuid\n          maxLength: 36\n          description: The agent response that ended with CAP_REACHED.",
+      "to": "          format: uuid\n          description: The agent response that ended with CAP_REACHED."
     }
   ]
 }

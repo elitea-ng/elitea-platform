@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import test from 'node:test';
-import { CONTRACT_VERSION, SPEC_PATH, classify, guidFor, isIdName, loadRules, snake, transform } from './contract-2.mjs';
+import { CONTRACT_VERSION, SPEC_PATH, applyFixes, classify, guidFor, isIdName, loadRules, snake, transform } from './contract-2.mjs';
 
 const YAML = createRequire(new URL('../ci/package.json', import.meta.url))('yaml');
 
@@ -209,4 +209,26 @@ test('the rules settle every id of v2.yaml, and a second run changes nothing', (
   const second = transform(first.text, loadRules());
   assert.deepEqual(second.problems, []);
   assert.equal(second.text, first.text);
+});
+
+test('a text fix applies once, is repeatable, and a text that is not there is reported', () => {
+  const fixes = [{ why: 'x', from: 'name: a', to: 'name: {{guid:agent:7}}' }];
+  const problems = [];
+  const once = applyFixes('name: a\n', fixes, problems);
+  assert.equal(once, `name: ${guidFor('agent', 7)}\n`);
+  assert.equal(applyFixes(once, fixes, problems), once);
+  assert.deepEqual(problems, []);
+  applyFixes('other\n', fixes, problems);
+  applyFixes('name: a name: a\n', fixes, problems);
+  assert.equal(problems.length, 2);
+});
+
+test('a participant id is a number or a GUID, and the target of a security signal is a plain string', () => {
+  const real = transform(readFileSync(SPEC_PATH, 'utf8'), loadRules()).text;
+  const spec = YAML.parse(real);
+  const id = spec.components.schemas.ConversationParticipant.properties.entity_meta.properties.id;
+  assert.deepEqual(id.oneOf, [{ type: 'integer', format: 'int64' }, { type: 'string', format: 'uuid' }]);
+  const target = spec.components.schemas.SecuritySignalTarget;
+  assert.equal(target.properties.id.format, undefined);
+  assert.match(target.example.id, /^[0-9a-f]{8}-/);
 });

@@ -22,7 +22,11 @@
 //   ids       the `id` of a schema: every schema that has one needs a line;
 //   names     exact names (after camelCase to snake_case) and their plural;
 //   patterns  regular expressions on the name, first match wins;
-//   stay      names and patterns that keep their number.
+//   stay      names and patterns that keep their number;
+//   textFixes exact text of the result that a type rule cannot say (a field that
+//             holds a number or a GUID, a description, one example). `from` must
+//             occur once, or `to` must already be there; `{{guid:kind:n}}` in `to`
+//             is the GUID of that kind and number.
 
 import { createHash } from 'node:crypto';
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -78,6 +82,7 @@ export function loadRules(file = RULES_PATH) {
     patterns: (rules.patterns ?? []).map((rule) => ({ ...rule, regex: new RegExp(rule.match) })),
     stay: new Set(rules.stay?.names ?? []),
     stayPatterns: (rules.stay?.patterns ?? []).map((pattern) => new RegExp(pattern)),
+    textFixes: rules.textFixes ?? [],
   };
 }
 
@@ -383,6 +388,18 @@ export function apply(text, edits) {
   return out;
 }
 
+/** applyFixes runs the textFixes of the rules over the new text. */
+export function applyFixes(text, fixes, problems) {
+  let out = text;
+  for (const fix of fixes) {
+    const to = fix.to.replace(/\{\{guid:([a-z_]+):(\d+)\}\}/g, (_, kind, number) => guidFor(kind, Number(number)));
+    const count = out.split(fix.from).length - 1;
+    if (count === 1) out = out.replace(fix.from, () => to);
+    else if (!(count === 0 && out.includes(to))) problems.push(`textFix "${fix.why}": its text occurs ${count} times, not once`);
+  }
+  return out;
+}
+
 /**
  * transform returns { text, decisions, problems }. `problems` are the ids no
  * rule classifies and the examples it cannot convert; text is unchanged when
@@ -437,7 +454,9 @@ export function transform(source, rules) {
     edits.push({ start: contract.range[0], end: contract.range[1], text: `"${CONTRACT_VERSION}"` });
   }
   if (problems.length) return { text: source, decisions, problems };
-  return { text: apply(source, edits), decisions, problems };
+  const text = applyFixes(apply(source, edits), rules.textFixes ?? [], problems);
+  if (problems.length) return { text: source, decisions, problems };
+  return { text, decisions, problems };
 }
 
 function main() {
